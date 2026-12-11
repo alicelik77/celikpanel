@@ -194,6 +194,11 @@ func dbmEngineCheck(t dbmTarget, engines []transport.DBManagerEngine) (dbmTarget
 			if t.Cluster != "" && e.Version+"/"+e.Cluster != t.Cluster {
 				continue
 			}
+			if e.Closed != "" {
+				// Part D fix round 1: the Agent closes Open for this
+				// engine's databases (DBM_NO_MAIL_BLOCK).
+				return dbmTarget{}, &dbmSeamRefusal{Code: string(dbmCodeNoMailBlock)}
+			}
 			if !e.Online {
 				return dbmTarget{}, &dbmSeamRefusal{Code: dbmRefuseEngineDown}
 			}

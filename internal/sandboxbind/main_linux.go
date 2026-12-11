@@ -164,6 +164,42 @@ func egressGuidance(unit string) []string {
 	}
 }
 
+// egressAddGuidance is what the journal says after egress-add failed (fix
+// round 1 of the database tool's part D, review B SHOULD FIX 2): a place
+// error says the unit's place, as before; for the database tool's instance
+// every other failure says who acts too: a table that cannot be loaded
+// names its file and the check the administrator runs, any other failure
+// the command that shows the block. The instance starts again by itself at
+// the next Open. A site's unit says, as before, only its place.
+func egressAddGuidance(unit string, err error) []string {
+	var place *PlaceError
+	if errors.As(err, &place) {
+		return egressGuidance(unit)
+	}
+	if !sitesandbox.DBManagerInstanceName(unit) {
+		return nil
+	}
+	var load *LoadError
+	if errors.As(err, &load) {
+		return []string{
+			"celikpanel-sandbox: the SMTP block's table could not be loaded, so the database tool's instance " + unit + " was not started. " +
+				"The server's administrator checks the table's file with: nft -c -f " + sitesandbox.EgressFile +
+				"; once it loads, the next Open of the database tool starts the instance by itself.",
+			"celikpanel-sandbox: posta engelinin tablosu yüklenemedi, bu yüzden veritabanı aracının " + unit + " örneği başlatılmadı. " +
+				"Sunucu yöneticisi tablonun dosyasını şu komutla denetler: nft -c -f " + sitesandbox.EgressFile +
+				"; tablo yüklenince veritabanı aracının bir sonraki açılışı örneği kendiliğinden başlatır.",
+		}
+	}
+	return []string{
+		"celikpanel-sandbox: the SMTP block could not take the database tool's instance " + unit + ", so it was not started (the line above says why). " +
+			"The server's administrator looks at the block with: nft list table inet " + sitesandbox.EgressTable +
+			"; the next Open of the database tool starts the instance again by itself.",
+		"celikpanel-sandbox: posta engeli veritabanı aracının " + unit + " örneğini alamadı, bu yüzden örnek başlatılmadı (nedeni yukarıdaki satırda). " +
+			"Sunucu yöneticisi engele şu komutla bakar: nft list table inet " + sitesandbox.EgressTable +
+			"; veritabanı aracının bir sonraki açılışı örneği kendiliğinden yeniden başlatır.",
+	}
+}
+
 // CheckAppFolder is the Agent's check of an app folder before it writes or
 // starts a unit: the helper's walk, without a mount.
 func CheckAppFolder(appDir string, uid uint32) error {
@@ -275,9 +311,8 @@ func Main(args []string, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stderr, "celikpanel-sandbox: %s %s: %v\n", args[0], *unit, err)
-	var place *PlaceError
-	if args[0] == "egress-add" && errors.As(err, &place) {
-		for _, line := range egressGuidance(*unit) {
+	if args[0] == "egress-add" {
+		for _, line := range egressAddGuidance(*unit, err) {
 			fmt.Fprintln(stderr, line)
 		}
 	}

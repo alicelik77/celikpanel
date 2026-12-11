@@ -68,6 +68,7 @@ const (
 	dbmCodeStopUnknown     dbmCode = "DBM_STOP_UNKNOWN"
 	dbmCodeInvalidSub      dbmCode = "DBM_INVALID_SUBSCRIPTION"
 	dbmCodeAgentAway       dbmCode = dbmAgentNotAnswering
+	dbmCodeNoMailBlock     dbmCode = "DBM_NO_MAIL_BLOCK"
 )
 
 // dbmListenerCodes are the codes the door's listener can hold.
@@ -196,6 +197,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeLeaseUnknown:    rowTryAgain,
 	dbmCodeStopUnknown:     rowWait,
 	dbmCodeInvalidSub:      rowServices,
+	dbmCodeNoMailBlock:     {dbmKindPrerequisite, dbmWhoAdmin, "give_server_mail_block"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

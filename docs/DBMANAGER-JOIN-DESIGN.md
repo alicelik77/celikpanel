@@ -1873,8 +1873,9 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   nothing in S1 blocks their connections to port 25: without proven address rules to any
 >   address, and with them to a mail server on the server itself (localhost is allowed). A test
 >   (`TestDBManagerSMTPBlockDoesNotReachTheTool`) names the gap and fails when it closes. *(Part D,
->   11 December 2026: gap (1) is closed by part D, pending its real-system check; that test is
->   replaced by tests that hold it closed. See the amendment at the end of this section.)* (2)
+>   11 December 2026: gap (1) is closed by part D and its fix round 1, pending its real-system
+>   check; that test is replaced by tests that hold it closed. See the amendment at the end of
+>   this section.)* (2)
 >   Without the BPF framework
 >   (`SocketBindDeny=` not enforced) an instance with a network can listen on any TCP port.
 > - **Owner independence:** sockets and instances already started keep running after the panel or
@@ -1972,8 +1973,10 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 > - **Port 25 is an open acceptance item with a gate.** The gap named in fix round 1 (the SMTP
 >   block does not reach the tool's instances) must be closed, or accepted by the owner, before
 >   the first build that carries the program (S2a). S1 carries none, so nothing can run.
->   *(Part D, 11 December 2026: the gate is met by part D, pending its real-system check on
->   Debian 13 and Ubuntu 24.04; see the amendment at the end of this section.)*
+>   *(Part D, 11 December 2026, with its fix round 1: the gate is closed by part D, pending its
+>   real-system check on Debian 13 and Ubuntu 24.04: where the server holds the block the
+>   instances are in it, and where it verifiably cannot the tool is not opened for PostgreSQL
+>   databases; see the amendment at the end of this section.)*
 
 > **Amendment of 10 December 2026, the real-system step of slice S1 and fix round 3 (as seen
 > and as built; nothing here changes a decision).** The step ran on Debian 13 (systemd 257) and
@@ -2017,9 +2020,10 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >     Prepare uses (`dbmPrepareVerdict`). Prepare's other checks (the locks, owed work, the
 >     instance's account, the program's checksum, an engine present) remain Prepare's alone.
 
-> **Amendment of 11 December 2026, part D: the SMTP block reaches the tool's instances (as built;
-> pending its real-system check on Debian 13 and Ubuntu 24.04).** Gap (1) of fix round 1 is
-> closed; gap (2) (listening without the BPF framework) is unchanged and stays named above.
+> **Amendment of 11 December 2026 (slice S2b part D: the SMTP block reaches the tool's instances;
+> as built with its fix round 1, pending its real-system check on Debian 13 and Ubuntu 24.04).**
+> Gap (1) of fix round 1 is closed; gap (2) (listening without the BPF framework) is unchanged and
+> stays named above.
 >
 > - **The template carries the program kind's two lines.** Where PostgreSQL gives the instances a
 >   network and the server holds the SMTP block (`Caps.EgressEnforced`: nftables matches a
@@ -2036,7 +2040,13 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   (`PrivateNetwork=yes`) there is no network to block and the template has neither line.
 >   Before it writes a template that names them, the Agent puts the sandbox helper and the
 >   block's table, guard and timer in place as every sandboxed write does; if that fails, no unit
->   file is written (`DBM_WRITE_FAILED`) and the same operation completes it.
+>   file is written (`DBM_WRITE_FAILED`) and the same operation completes it. *(Fix round 1:)* the
+>   copy at the helper's path must then be this Agent's own (the record of its sandbox files; its
+>   own older copy is replaced as before). A copy that is kept (the server owner's file, or one
+>   CelikPanel has no record of), or a record that cannot be read, also writes no unit file:
+>   `DBM_WRITE_FAILED` names the file and says that the server's administrator moves it aside (or
+>   checks the record), and that the next Open tries again by itself; the file is never
+>   overwritten (D-022).
 > - **The same block, unchanged.** The instance's cgroup is
 >   `/celikpanel_dbmanager.slice/celikpanel-dbmanager@<N>.service`, depth two, which the set's
 >   `socket cgroupv2 level 2` matches. The table refuses the tool what it refuses a site's
@@ -2048,29 +2058,107 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   and the guard take exactly `celikpanel-dbmanager@<N>.service` (N one to sixteen digits
 >   without a leading zero) and only in exactly its own slice; anywhere else the start is refused
 >   with a place error and the guard names it in the journal and leaves it out. The sites' rules
->   (`ValidUnitName`, `UnitControlGroupAllowed` and every caller of them, `bind` and `unbind`
->   included) answer as before for every name; a table test holds that. The guard lists the
->   running instances with the sites' units and re-adds each whose helper line loads the block,
->   after an `nft flush ruleset` or a reload of the table. The element is quoted as every other
+>   (`ValidUnitName`, `UnitControlGroupAllowed`) answer as before for every name: a table test
+>   holds that for the functions themselves and the package's functions built on them
+>   (`TestDBManagerSitesRulesAnswerAsBefore`), and a helper test for `bind`, `unbind` and its
+>   start; the callers outside the package (`cmd/agent`, the escape kit's renderer) are not
+>   exercised by those tests and are unchanged by this part's diff, so they answer as before by
+>   construction. CelikPanel's guard lists the running instances with the sites' units and
+>   re-adds each whose helper line loads the block, after an `nft flush ruleset` or a reload of
+>   the table; a guard of the server owner's without the tool's part does not (see "the owner's
+>   guard" below). A misplaced instance fails the guard's run and the units after it are still
+>   added in the same run (a test). The element is quoted as every other
 >   (`{ "celikpanel_dbmanager.slice/celikpanel-dbmanager@7.service" }`): nft reads `@` inside
 >   quotes as part of the path (it names a set only outside quotes); on the real-system list.
 > - **Read back and the owner's change.** The read-back compares both lines (`ExecStartPre`,
 >   `ExecStopPost`, with `%i` expanded). A file of the server owner's that takes them out (a
 >   drop-in's `ExecStartPre=` reset, or the template changed without them) is
 >   `DBM_PROTECTION_REDUCED_BY_OWNER` naming that file, named once, and Open keeps working
->   (§D.6's rule). Missing lines that no file of the owner's explains are `DBM_UNITS_DIFFER`.
-> - **A server that cannot hold the block.** There the template has no helper line, and Prepare
->   and State answer `DBM_REDUCED_PROTECTION` (verified, not blocking, D.3's form) with the
->   setting "SMTP block: port 25 on every address, ports 465 and 587 at this server's own
->   addresses". Open works; nobody can change it from the panel. Its words for the screen:
->   - EN: "The database tool's instances can connect to mail servers, port 25 included, on this
->     server and beyond it; everything else of their sandbox is in force. The panel cannot change
->     this."
->   - TR: "Veritabanı aracının örnekleri posta sunucularına, 25 numaralı port dahil, bu sunucuda
->     ve dışında bağlanabilir; korumalarının geri kalanı yürürlüktedir. Panel bunu değiştiremez."
+>   (§D.6's rule). Missing lines that no file of the owner's explains are `DBM_UNITS_DIFFER`;
+>   *(fix round 1)* where the lines are expected, such a difference on `ExecStartPre` or
+>   `ExecStopPost` closes Open for the subscription (`DBManagerBlockingUnexplained`): the instance
+>   would run with a network outside the block. Its words name the unit and say that the next
+>   Open renders the tool's files again first, which puts the lines back; that Open then works.
+>   The instance is one for all of a subscription's databases, so this closes it for its MariaDB
+>   databases too on a server that has both engines (their instance has the same network). A drop-in
+>   of the owner's that resets only `ExecStopPost=` is named as reduced protection, as the
+>   `ExecStartPre=` reset is, and closes nothing.
+> - **Three answers, kept apart (fix round 1).** Whether the server holds the block is one of the
+>   render's inputs, with three answers (`Caps.EgressAnswer`): it holds it; it verifiably cannot
+>   (the unified cgroup hierarchy is not mounted, nft is not installed, or nft checked the table
+>   and refused it); the check gave no answer (nft could not be run, was killed or ran out of
+>   time). Where PostgreSQL is present the write reads the answer anew when the cached one is not
+>   "holds". "Cannot" while the server shows the block (the table is loaded, or the tool's sealed
+>   service template carries the lines), on a server with the unified hierarchy, is counted as no
+>   answer: a check that failed once never takes the lines away. No answer refuses the write:
+>   nothing is written, the template and the instances stay as they are, and the answer is
+>   `DBM_HOST_UNREADABLE` (unknown) whose words give the reason, say that the server's
+>   administrator checks it with `nft -c -f /usr/lib/celikpanel-sandbox/egress.nft` (and `nft
+>   list table inet celikpanel_egress`), and that the next Open tries again by itself; where only
+>   the tool's own template shows the block, they add that turning the tool off and on again lets
+>   the panel take a lasting "cannot". A change from "cannot" to "holds" renders again at the next
+>   Open, as an engine's change does: every Prepare after a "cannot" render reads the answer anew,
+>   and "holds" takes the Prepare's own lease and renders; nobody presses anything and the Agent
+>   need not restart.
+> - **A server that verifiably cannot hold the block does not open the tool for PostgreSQL
+>   databases (fix round 1, the planner's decision of 11 December 2026; this replaces the
+>   `DBM_REDUCED_PROTECTION` warning "naming the mail ports" of the first build of this part,
+>   which is gone).** There the service template is rendered in the MariaDB-only form
+>   (`PrivateNetwork=yes`, no helper line, no block file): no instance has a network, so none can
+>   run outside the block. Instances started from an earlier template are stopped when it is
+>   rewritten, as for an engine's change. Prepare and State mark each PostgreSQL engine
+>   `closed: DBM_NO_MAIL_BLOCK` and the door refuses Open for those databases with that code;
+>   MariaDB databases open as before, and PostgreSQL, its databases and the sites run as before.
+>   Prepare and State also carry the finding `DBM_NO_MAIL_BLOCK` (it does not close Open for the
+>   subscription). The address rules' findings are not given there: the instances have no
+>   network. The words:
+>   - Administrator, EN: "This server cannot keep the database tool away from the mail ports: its
+>     firewall program, nftables, cannot match a program's group, or the unified cgroup hierarchy
+>     is not mounted. So the tool does not open PostgreSQL databases here; MariaDB databases open
+>     as before, and PostgreSQL and its databases run as before. Give the server an nftables that
+>     matches a program's group and the unified cgroup hierarchy; the next Open then opens this
+>     database by itself."
+>   - Administrator, TR: "Bu sunucu veritabanı aracını posta portlarından uzak tutamıyor: güvenlik
+>     duvarı programı nftables bir programı grubundan tanıyamıyor ya da birleşik cgroup
+>     hiyerarşisi bağlı değil. Bu yüzden araç burada PostgreSQL veritabanlarını açmıyor; MariaDB
+>     veritabanları önceki gibi açılır, PostgreSQL ve veritabanları önceki gibi çalışır. Sunucuya
+>     bir programı grubundan tanıyan bir nftables ve birleşik cgroup hiyerarşisini sağlayın;
+>     sonraki Aç bu veritabanını kendiliğinden açar."
+>   - Everyone else, EN: "The database tool does not open PostgreSQL databases on this server yet.
+>     The database itself works as before, and your sites and programs still reach it. Tell the
+>     server's administrator; the tool opens it once the server is ready."
+>   - Everyone else, TR: "Veritabanı aracı bu sunucuda PostgreSQL veritabanlarını henüz açmıyor.
+>     Veritabanının kendisi önceki gibi çalışır; siteleriniz ve programlarınız ona ulaşmaya devam
+>     eder. Sunucu yöneticisine söyleyin; sunucu hazır olunca araç onu açar."
+>
+>   | Code | Kind | When |
+>   |---|---|---|
+>   | `DBM_NO_MAIL_BLOCK` | prerequisite | PostgreSQL is present and the server verifiably cannot hold the SMTP block: the tool is not opened for PostgreSQL databases (a PostgreSQL engine's `closed`, and a finding of Prepare and State that does not close Open for MariaDB databases); the server's administrator gives the server an nftables that matches a program's group and the unified cgroup hierarchy; the next Open renders again by itself and opens them |
+>
+> - **The owner's guard (fix round 1).** Where the instances carry the lines and the block's guard
+>   (`/usr/lib/celikpanel-sandbox/egress-guard.sh`) is a file of the server owner's (kept, never
+>   overwritten) that lacks the tool's part, Prepare and State carry
+>   `DBM_PROTECTION_REDUCED_BY_OWNER` naming it: after the firewall's rules are reloaded a running
+>   instance is put back into the block only at its next start, not within the guard's half
+>   minute; the way back is CelikPanel's text, which is beside it when CelikPanel left it there,
+>   or moving the file aside (CelikPanel writes its own text the next time it renders the tool's
+>   files). Open is not closed.
+> - **A refused start says who acts (fix round 1).** Every failure of `egress-add` for the tool's
+>   instance prints guidance in English and Turkish to the journal: for a table that cannot be
+>   loaded its file and the check `nft -c -f /usr/lib/celikpanel-sandbox/egress.nft`; for any
+>   other failure the command that shows the block; for a place error the place, as before. Each
+>   says that the next Open starts the instance again by itself. A site's unit keeps its words.
 > - **Without the panel.** The lines, the helper, the table and the guard's timer are native files;
 >   an instance started after the panel or the Agent stopped is put into the block by its own
->   start, and the guard keeps re-adding it.
+>   start, and CelikPanel's guard keeps re-adding it (a guard of the owner's without the tool's
+>   part does not: it is named, above).
+> - **The gate is closed by this part (pending its real-system check).** Where the server holds
+>   the block, the instances are in it; where it verifiably cannot, the tool is not opened for
+>   PostgreSQL databases and its instances have no network; where the answer is unknown, nothing
+>   is written and the files stay as they were. Open acceptance items stay open: the real-system
+>   check on Debian 13 and Ubuntu 24.04 (the block refusing the mail ports for an instance started
+>   through its socket, PostgreSQL still working, the guard after a reload, a refused start's
+>   words, MariaDB only, an owner's drop-in).
 > - **Not established here:** how the helper's line runs for a socket-activated `Type=exec`
 >   instance with `DynamicUser=yes`, `PrivatePIDs=yes` and `ProtectControlGroups=strict` on 257 is
 >   read from systemd's documented rule for `+` (full privileges, outside the sandbox) and from the

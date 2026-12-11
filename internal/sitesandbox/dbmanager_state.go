@@ -68,6 +68,18 @@ func DBManagerSocketShowProperties() []string {
 // tool or its isolation (§D.6): Open is closed until the owner changes it.
 var DBManagerBreaking = []string{"ExecStart", "User", "DynamicUser", "PrivateUsers", "Slice"}
 
+// DBManagerBlockingUnexplained are the service properties whose difference
+// closes Open only when no file of the server owner's explains it (fix round
+// 1 of part D, review B SHOULD FIX 1 c): the SMTP block's helper lines, which
+// are expected only where PostgreSQL gives the instances a network and the
+// server holds the block. Missing with nothing of the owner's behind them,
+// they are CelikPanel's own state (DBM_UNITS_DIFFER) and the instance would
+// run with a network outside the block, so Open stays closed until the
+// render has put them back. An owner's file that takes them out stays
+// "protection reduced by your settings in {file}" and does not close Open
+// (§D.6, D-022).
+var DBManagerBlockingUnexplained = []string{"ExecStartPre", "ExecStopPost"}
+
 // DBManagerUnreadServiceKeys and DBManagerUnreadSocketKeys are unit-file
 // keys the read-back does not compare but which weaken the sandbox, its
 // limits or the stop, or let another account reach the sockets, or whose
@@ -424,9 +436,12 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 	if in.TemplateChanged {
 		out = append(out, DBManagerFinding{Code: DBMTemplateChanged, Unit: in.Unit, File: in.Template})
 	}
-	breaking := map[string]bool{}
+	breaking, unexplained := map[string]bool{}, map[string]bool{}
 	for _, name := range DBManagerBreaking {
 		breaking[name] = true
+	}
+	for _, name := range DBManagerBlockingUnexplained {
+		unexplained[name] = !in.AllBreaking
 	}
 	// named: a file and key a compared difference already names, so the key
 	// list below does not name the same change twice (part D: ExecStartPre and
@@ -454,7 +469,7 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 		blocks := in.AllBreaking || breaking[m.Property]
 		switch {
 		case file == "":
-			f.Code, f.Blocking = DBMUnitsDiffer, blocks
+			f.Code, f.Blocking = DBMUnitsDiffer, blocks || unexplained[m.Property]
 		case blocks:
 			f.Code, f.Blocking = DBMBreakingSetting, true
 		case looser(m.Property, m.Got, want.Value):

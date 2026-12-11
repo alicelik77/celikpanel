@@ -430,6 +430,13 @@ var dbmEnterWords = map[dbmCode][2]string{
 	dbmCodePartlyInstalled: dbmCannotOpenNow,
 	dbmCodeStaticAccount:   dbmCannotOpenNow,
 	dbmCodeBreaking:        dbmCannotOpenNow,
+
+	// Part D fix round 1: the server cannot keep the tool away from the mail
+	// ports, so it does not open PostgreSQL databases (the database works).
+	dbmCodeNoMailBlock: {
+		"The database tool does not open PostgreSQL databases on this server yet. The database itself works as before, and your sites and programs still reach it. Tell the server's administrator; the tool opens it once the server is ready.",
+		"Veritabanı aracı bu sunucuda PostgreSQL veritabanlarını henüz açmıyor. Veritabanının kendisi önceki gibi çalışır; siteleriniz ve programlarınız ona ulaşmaya devam eder. Sunucu yöneticisine söyleyin; sunucu hazır olunca araç onu açar.",
+	},
 }
 
 // dbmBeingTurned and dbmCannotOpenNow are design G.3's words for states the
@@ -464,6 +471,10 @@ var dbmAdminWords = map[dbmCode][2]string{
 	dbmCodeDidNotStart: {
 		"The database tool did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number; when it starts again, open the database again from the panel.",
 		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır. Araç yeniden başladığında veritabanını panelden yeniden açın.",
+	},
+	dbmCodeNoMailBlock: {
+		"This server cannot keep the database tool away from the mail ports: its firewall program, nftables, cannot match a program's group, or the unified cgroup hierarchy is not mounted. So the tool does not open PostgreSQL databases here; MariaDB databases open as before, and PostgreSQL and its databases run as before. Give the server an nftables that matches a program's group and the unified cgroup hierarchy; the next Open then opens this database by itself.",
+		"Bu sunucu veritabanı aracını posta portlarından uzak tutamıyor: güvenlik duvarı programı nftables bir programı grubundan tanıyamıyor ya da birleşik cgroup hiyerarşisi bağlı değil. Bu yüzden araç burada PostgreSQL veritabanlarını açmıyor; MariaDB veritabanları önceki gibi açılır, PostgreSQL ve veritabanları önceki gibi çalışır. Sunucuya bir programı grubundan tanıyan bir nftables ve birleşik cgroup hiyerarşisini sağlayın; sonraki Aç bu veritabanını kendiliğinden açar.",
 	},
 	dbmCodeControlRefused: {
 		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@N.socket, and its service, celikpanel-dbmanager@N.service, where N is the subscription's number; then open the database again from the panel.",

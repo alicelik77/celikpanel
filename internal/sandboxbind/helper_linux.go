@@ -366,6 +366,14 @@ type PlaceError struct {
 
 func (e *PlaceError) Error() string { return e.Detail }
 
+// LoadError: the SMTP block's table could not be loaded from its file (the
+// file is missing, does not load, or nft failed), so the unit is not
+// started (fix round 1 of the database tool's part D: the journal then says
+// who acts for the tool's instance).
+type LoadError struct{ Detail string }
+
+func (e *LoadError) Error() string { return e.Detail }
+
 // EgressAdd loads the SMTP block and adds the unit's cgroup (the sandboxed
 // unit's ExecStartPre=+, run inside the unit's cgroup).
 func (h Helper) EgressAdd(unit string) error {
@@ -374,7 +382,7 @@ func (h Helper) EgressAdd(unit string) error {
 		return err
 	}
 	if err := h.NFT("-f", sitesandbox.EgressFile); err != nil {
-		return fmt.Errorf("the SMTP block could not be loaded from %s: %v", sitesandbox.EgressFile, err)
+		return &LoadError{Detail: fmt.Sprintf("the SMTP block could not be loaded from %s: %v", sitesandbox.EgressFile, err)}
 	}
 	if err := h.NFT("add", "element", "inet", sitesandbox.EgressTable, sitesandbox.EgressSet, element); err != nil {
 		detail := fmt.Sprintf("the unit's cgroup %s could not be added to the SMTP block: %v", element, err)

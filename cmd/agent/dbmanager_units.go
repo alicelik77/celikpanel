@@ -20,6 +20,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
 	"github.com/alicelik/celikpanel/internal/hostcmd"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -82,6 +83,11 @@ const (
 	dbmProtectionUnknown   = "DBM_PROTECTION_UNKNOWN"
 	dbmOwnerFile           = "DBM_OWNER_FILE"
 	dbmRunsWithoutTemplate = "DBM_RUNS_WITHOUT_TEMPLATE"
+	// dbmNoMailBlock (fix round 1 of part D, 11 December 2026): this server
+	// verifiably cannot hold the SMTP block, so the instances get no network
+	// and the tool is not opened for PostgreSQL databases (a PostgreSQL
+	// engine's Closed); MariaDB databases open as before.
+	dbmNoMailBlock = "DBM_NO_MAIL_BLOCK"
 )
 
 // dbmCodeKind is the one kind of every code the Agent answers or finds
@@ -112,6 +118,7 @@ var dbmCodeKind = map[string]string{
 	dbmProtectionUnknown:           transport.DBManagerKindUnknown,
 	dbmOwnerFile:                   transport.DBManagerKindVerified,
 	dbmRunsWithoutTemplate:         transport.DBManagerKindVerified,
+	dbmNoMailBlock:                 transport.DBManagerKindPrerequisite,
 	sitesandbox.DBMBreakingSetting: transport.DBManagerKindVerified,
 	sitesandbox.DBMUnitsDiffer:     transport.DBManagerKindUnknown,
 	sitesandbox.DBMTemplateChanged: transport.DBManagerKindVerified,
@@ -143,6 +150,15 @@ type dbManagerSystem struct {
 	// place (part D): run before a service template that names them is
 	// written.
 	egress func(ctx context.Context, caps sitesandbox.Caps) error
+	// Fix round 1 of part D. capsFresh reads the host's answer anew, past
+	// the one-minute cache (nil: caps); tableLoaded says whether the SMTP
+	// block's table is loaded now (nil: not known, read as no);
+	// keptGuard names the block's guard when it is a file of the server
+	// owner's that lacks the tool's part, with CelikPanel's text beside it
+	// when that is there (nil: none).
+	capsFresh   func(ctx context.Context) sitesandbox.Caps
+	tableLoaded func(ctx context.Context) bool
+	keptGuard   func() (path, pending string)
 }
 
 // dbManagerEngines is what Prepare step 6 read.
@@ -172,8 +188,22 @@ func productionDBManagerSystem() *dbManagerSystem {
 		withLease:  dbManagerWithOwnLease,
 		now:        time.Now,
 		egress:     ensureDBManagerEgress,
+		capsFresh: func(ctx context.Context) sitesandbox.Caps {
+			resetSandboxCapsCache()
+			return sandboxCaps(ctx)
+		},
+		tableLoaded: dbManagerTableLoaded,
+		keptGuard:   dbManagerKeptGuard,
 	}
 }
+
+// dbmAdminStep is a failure of putting the SMTP block's files in place that
+// only the server's administrator can clear (fix round 1 of part D, review
+// A minor 2): its text names the file and the step, and no "the same
+// operation completes it" follows it.
+type dbmAdminStep struct{ text string }
+
+func (e *dbmAdminStep) Error() string { return e.text }
 
 // ensureDBManagerEgress puts the sandbox helper's copy and the SMTP block's
 // files (the table, its guard and the guard's timer, started) in place, as
@@ -181,14 +211,189 @@ func productionDBManagerSystem() *dbManagerSystem {
 // (runtime_apps.go). A server where no site program ever ran has neither, and
 // an instance whose helper line names a missing helper would never start.
 // The bind templates are not needed by the tool and are not written here.
+//
+// Fix round 1 of part D (review A minor 2): the copy at the helper's path
+// must then be this Agent's own (the ledger's rule: CelikPanel's own older
+// copy is replaced by ensureSandboxHelperBinary, a file of the server
+// owner's is kept). A kept copy, an older copy CelikPanel has no record of,
+// or a ledger that cannot be read refuses, so no template that names the
+// helper is written over a helper that may refuse the instance's name.
 func ensureDBManagerEgress(_ context.Context, caps sitesandbox.Caps) error {
 	sandboxHelperMu.Lock()
 	err := ensureSandboxHelperBinary()
+	self := sandboxHelperSelfSum
 	sandboxHelperMu.Unlock()
 	if err != nil {
 		return err
 	}
+	if err := dbManagerHelperIsOurs(filepath.Join(sandboxEgressDir, sitesandbox.HelperName), self); err != nil {
+		return err
+	}
 	return ensureSandboxEgress(caps)
+}
+
+// dbManagerHelperIsOurs checks that the helper copy at path is this Agent's
+// (digest self) and that the Agent's record of its files can be read.
+func dbManagerHelperIsOurs(path, self string) error {
+	if _, err := loadSandboxLedger(); err != nil {
+		return &dbmAdminStep{text: fmt.Sprintf("the Agent's record of its sandbox files (%s) could not be read, so whether %s is CelikPanel's copy is not known: %v. The server's administrator checks or removes that record; the next Open tries again by itself", sandboxLedgerPath, path, err)}
+	}
+	sum, err := fileSHA256(path)
+	if err != nil {
+		return fmt.Errorf("%s could not be read: %v", path, err)
+	}
+	if self == "" || sum != self {
+		return &dbmAdminStep{text: fmt.Sprintf("%s is not this release's copy of the sandbox helper (a file of the server owner's, or a copy CelikPanel has no record of), so it was kept as it is. The server's administrator moves it aside; the next Open then puts this release's copy in place by itself", path)}
+	}
+	return nil
+}
+
+// dbManagerTableLoaded says whether the SMTP block's table is loaded: its
+// output chain names the set (as SandboxCapsV1 reads it).
+func dbManagerTableLoaded(ctx context.Context) bool {
+	out, err := sandboxRunner.Run(ctx, "", sitesandbox.NFT, "list", "chain", "inet", sitesandbox.EgressTable, "output")
+	return err == nil && strings.Contains(string(out), "@"+sitesandbox.EgressSet)
+}
+
+// dbManagerGuardToolMark is a line of the guard's text that only a guard
+// carrying the tool's part has (sitesandbox.EgressGuardScriptText).
+const dbManagerGuardToolMark = "'celikpanel-dbmanager@*.service'"
+
+// dbManagerKeptGuard names the SMTP block's guard when the file on disk is
+// the server owner's (kept, never overwritten: D-022) and lacks the tool's
+// part (fix round 1 of part D, review A minor 1), with CelikPanel's text
+// beside it when ensureSandboxEgress left it there. It only reads.
+func dbManagerKeptGuard() (string, string) {
+	files, err := sandboxNativeFiles(false)
+	if err != nil {
+		return "", ""
+	}
+	for _, f := range files {
+		if f.Kind != "sandbox_egress_guard" {
+			continue
+		}
+		result, _, _ := services.InspectManagedSiteFile(f.managed(readSandboxLedger()[f.Path].RenderSHA256))
+		switch result.State {
+		case transport.SiteFileOwnerEdited, transport.SiteFileForeign, transport.SiteFileUnknownOrigin:
+		default:
+			return "", ""
+		}
+		raw, err := os.ReadFile(f.Path)
+		if err != nil || strings.Contains(string(raw), dbManagerGuardToolMark) {
+			return "", ""
+		}
+		return f.Path, result.PendingPath
+	}
+	return "", ""
+}
+
+// The SMTP block's answer for the tool's render (fix round 1 of part D,
+// review B SHOULD FIX 1, and the planner's decision of 11 December 2026 that
+// a server that verifiably cannot hold the block does not open the tool for
+// PostgreSQL databases).
+type dbmBlock struct {
+	Caps   sitesandbox.Caps
+	Answer string // sitesandbox.EgressHolds, EgressCannot or EgressUnknown
+	Reason string
+	// ByTemplate: the answer is unknown only because the tool's own template
+	// still carries the block's lines.
+	ByTemplate bool
+}
+
+// dbmBlockUnknownWords is the refusal of a write when whether the server can
+// hold the SMTP block is not known: the reason, who acts, the next step, and
+// that the next Open tries again by itself.
+func dbmBlockUnknownWords(b dbmBlock) string {
+	words := fmt.Sprintf("whether this server can hold the SMTP block, which keeps the database tool's instances away from the mail ports, could not be found out: %s. Nothing was written; the tool's files and instances stay as they are. "+
+		"The server's administrator checks it with: nft -c -f %s (and nft list table inet %s); the next Open tries again by itself",
+		b.Reason, sitesandbox.EgressFile, sitesandbox.EgressTable)
+	if b.ByTemplate {
+		words += ". If this server can no longer hold the block, turning the database tool off and on again lets the panel take that answer"
+	}
+	return words
+}
+
+// block is the host's answer, from the cache or read anew (fresh). A
+// "cannot" while this server shows the block (its table is loaded, or the
+// tool's sealed service template on disk carries the helper's lines) is no
+// answer: a check that failed once must never take the block away. Without
+// the unified hierarchy nothing of the block can work, so that "cannot"
+// stands.
+func (s *dbManagerSystem) block(ctx context.Context, record sitesandbox.DBManagerRecord, fresh bool) dbmBlock {
+	caps := s.caps(ctx)
+	if fresh && s.capsFresh != nil {
+		caps = s.capsFresh(ctx)
+	}
+	answer, reason := caps.EgressAnswer()
+	b := dbmBlock{Caps: caps, Answer: answer, Reason: reason}
+	if answer == sitesandbox.EgressCannot && caps.CgroupV2 {
+		if shown, template := s.blockShown(ctx, record); shown != "" {
+			b.Answer, b.Reason, b.ByTemplate = sitesandbox.EgressUnknown, "the check answered that this server cannot hold it ("+reason+"), but "+shown, template
+		}
+	}
+	return b
+}
+
+// dbmTemplateMark is the helper line's command as the service template
+// writes it.
+var dbmTemplateMark = "ExecStartPre=+" + sitesandbox.HelperCommand(sitesandbox.EgressAddArgs("celikpanel-dbmanager@%i.service"))
+
+// blockShown says what on this server shows the block ("" for nothing), and
+// whether that is the tool's own template alone.
+func (s *dbManagerSystem) blockShown(ctx context.Context, record sitesandbox.DBManagerRecord) (string, bool) {
+	if s.tableLoaded != nil && s.tableLoaded(ctx) {
+		return "its table " + sitesandbox.EgressTable + " is loaded", false
+	}
+	path := s.path(sitesandbox.DBManagerServiceTemplate)
+	if raw, err := os.ReadFile(path); err == nil && record.Sealed(path, sha256HexOf(raw)) && strings.Contains(string(raw), dbmTemplateMark) {
+		return "the tool's template " + path + " still carries the block's lines from when this server held it", true
+	}
+	return "", false
+}
+
+// dbmRender is what the last successful write rendered from: the host's
+// answer, and NoBlock when PostgreSQL is present but the server cannot hold
+// the block, so the instances got no network.
+type dbmRender struct {
+	Caps    sitesandbox.Caps
+	NoBlock bool
+	Reason  string
+}
+
+// dbManagerLastRender is the last successful write's basis in this Agent's
+// life (nil after its start, when the first Prepare renders first).
+var dbManagerLastRender atomic.Pointer[dbmRender]
+
+// basis is what the files on disk were rendered from: the last successful
+// write's, or, before one in this Agent's life (State), the host's answer
+// now from the cache.
+func (s *dbManagerSystem) basis(ctx context.Context, record sitesandbox.DBManagerRecord, engines dbManagerEngines) dbmRender {
+	if last := dbManagerLastRender.Load(); last != nil {
+		return *last
+	}
+	b := s.block(ctx, record, false)
+	return dbmRender{Caps: b.Caps, NoBlock: engines.PostgreSQL && b.Answer == sitesandbox.EgressCannot, Reason: b.Reason}
+}
+
+// dbmNetwork is the instances' network: PostgreSQL's, unless the server
+// cannot hold the SMTP block (then none, as with MariaDB alone).
+func dbmNetwork(engines dbManagerEngines, record sitesandbox.DBManagerRecord, noBlock bool) sitesandbox.DBManagerNetwork {
+	return sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL && !noBlock, AddressRules: record.AddressRules()}
+}
+
+// closeWithoutBlock marks every PostgreSQL engine closed where the server
+// cannot hold the block: the door refuses Open for those databases.
+func closeWithoutBlock(list []transport.DBManagerEngine, noBlock bool) []transport.DBManagerEngine {
+	if !noBlock {
+		return list
+	}
+	out := append([]transport.DBManagerEngine(nil), list...)
+	for i := range out {
+		if out[i].Engine == "postgresql" {
+			out[i].Closed = dbmNoMailBlock
+		}
+	}
+	return out
 }
 
 // The tool lock and the per-subscription locks (§D.5, §D.10).
@@ -284,9 +489,10 @@ func (s *dbManagerSystem) socketFile(which string, sub int64) string {
 // texts renders the four files for this host: its systemd, its memory, the
 // engines present and the last proven probe verdict. On failure it answers
 // the code: the server's memory unreadable is DBM_HOST_UNREADABLE, a render
-// refused is DBM_RENDER_FAILED.
-func (s *dbManagerSystem) texts(caps sitesandbox.Caps, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, string, error) {
-	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
+// refused is DBM_RENDER_FAILED. noBlock: the server cannot hold the SMTP
+// block, so the instances get no network (fix round 1 of part D).
+func (s *dbManagerSystem) texts(caps sitesandbox.Caps, noBlock bool, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, string, error) {
+	network := dbmNetwork(engines, record, noBlock)
 	service, err := sitesandbox.DBManagerServiceText(caps, carried.LargeAnswers, carried.MemoryMaxMiB, network)
 	if err != nil {
 		return nil, dbmRenderFailed, err
@@ -459,6 +665,20 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 	if create && !engines.MariaDB && !engines.PostgreSQL {
 		return dbmRefuse(dbmNoEngine, "the database tool needs MariaDB or PostgreSQL on this server")
 	}
+	// The SMTP block's answer (fix round 1 of part D): read anew when the
+	// cache does not say "holds"; no answer writes nothing; "cannot" renders
+	// the instances without a network and closes the tool for PostgreSQL
+	// databases (dbmNoMailBlock).
+	blk := dbmBlock{Caps: s.caps(ctx), Answer: sitesandbox.EgressHolds}
+	if engines.PostgreSQL {
+		if blk = s.block(ctx, record, false); blk.Answer != sitesandbox.EgressHolds {
+			blk = s.block(ctx, record, true)
+		}
+		if blk.Answer == sitesandbox.EgressUnknown {
+			return dbmRefuse(dbmHostUnreadable, "%s", dbmBlockUnknownWords(blk))
+		}
+	}
+	noBlock := engines.PostgreSQL && blk.Answer == sitesandbox.EgressCannot
 	at := s.now().UTC().Format(time.RFC3339)
 	if engines.PostgreSQL {
 		verdict, evidence := s.probe(ctx)
@@ -469,8 +689,8 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 			return dbmRefuse(dbmWriteFailed, "the probe's result could not be recorded: %v; no unit file was written", err)
 		}
 	}
-	caps := s.caps(ctx)
-	files, code, err := s.texts(caps, carried, engines, record)
+	caps := blk.Caps
+	files, code, err := s.texts(caps, noBlock, carried, engines, record)
 	if err != nil {
 		return dbmRefuse(code, "%v; no unit file was written", err)
 	}
@@ -488,11 +708,15 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 	// sandbox helper and the block's table is written only once both are in
 	// place, so no instance ever starts from it without them (its start would
 	// be refused, fail closed, but the tool would not open).
-	if len(sitesandbox.DBManagerEgressLines(caps, sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL})) > 0 {
+	if len(sitesandbox.DBManagerEgressLines(caps, dbmNetwork(engines, record, noBlock))) > 0 {
 		if s.egress == nil {
 			return dbmRefuse(dbmWriteFailed, "the SMTP block's files could not be put in place: this Agent has no way to write them; no unit file was written")
 		}
 		if err := s.egress(ctx, caps); err != nil {
+			var step *dbmAdminStep
+			if errors.As(err, &step) {
+				return dbmRefuse(dbmWriteFailed, "the SMTP block's files could not be put in place, so no unit file was written: %v", err)
+			}
 			return dbmRefuse(dbmWriteFailed, "the SMTP block's files (the sandbox helper, the table %s and its guard) could not be put in place: %v; no unit file was written, and the same operation completes it", sitesandbox.EgressFile, err)
 		}
 	}
@@ -505,6 +729,10 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 		}
 		return dbmFail(resp, dbmWriteFailed, "%v; the files above say what was written, and the same operation completes it", err)
 	}
+	// What the files on disk now are rendered from; a changed service
+	// template (a network given or taken away) owes the instances' stop,
+	// which settlePending does, as for an engine's change.
+	dbManagerLastRender.Store(&dbmRender{Caps: caps, NoBlock: noBlock, Reason: blk.Reason})
 	return s.settlePending(resp)
 }
 
@@ -993,11 +1221,13 @@ type dbmRead struct {
 }
 
 // read reads one subscription's three units back and applies §D.6's rule.
-func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) (dbmRead, error) {
+// The render it compares with is the one the files on disk were written from
+// (basis, fix round 1 of part D).
+func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord, basis dbmRender) (dbmRead, error) {
 	var out dbmRead
-	caps := s.caps(ctx)
-	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
-	files, _, err := s.texts(caps, carried, engines, record)
+	caps := basis.Caps
+	network := dbmNetwork(engines, record, basis.NoBlock)
+	files, _, err := s.texts(caps, basis.NoBlock, carried, engines, record)
 	if err != nil {
 		return out, err
 	}
@@ -1065,20 +1295,34 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 // was proven and when the latest run could not confirm it, with that run's
 // evidence; the rules stay as proven (fix round 2, minor 3).
 //
-// Part D (11 December 2026): where PostgreSQL gives the instances a network
-// and this host cannot hold the SMTP block (Caps.EgressEnforced false: nft
-// without socket cgroupv2 matching, or no unified cgroup hierarchy), the
-// template has no helper lines, and DBM_REDUCED_PROTECTION names the mail
-// ports in the same form: the server's administrator reads it, and the panel
-// cannot change it.
-func protectionFinding(caps sitesandbox.Caps, engines dbManagerEngines, record sitesandbox.DBManagerRecord) []transport.DBManagerFinding {
+// Fix round 1 of part D (11 December 2026, the planner's decision): where
+// PostgreSQL is present and the server verifiably cannot hold the SMTP block
+// (basis.NoBlock), the instances have no network, so the address rules say
+// nothing; DBM_NO_MAIL_BLOCK (an unmet prerequisite, not closing Open for
+// MariaDB databases) says why the tool is not opened for PostgreSQL
+// databases, who acts and how it resumes. Where the instances carry the
+// block's lines and the block's guard is a file of the server owner's that
+// lacks the tool's part, DBM_PROTECTION_REDUCED_BY_OWNER names it (review A
+// minor 1); Open is not closed and the file is never overwritten.
+func (s *dbManagerSystem) protectionFinding(basis dbmRender, engines dbManagerEngines, record sitesandbox.DBManagerRecord) []transport.DBManagerFinding {
 	if !engines.PostgreSQL {
 		return nil
 	}
+	if basis.NoBlock {
+		return []transport.DBManagerFinding{{Code: dbmNoMailBlock, Setting: dbmMailPortSetting, Want: dbmNoMailBlockWant,
+			Got: "this server cannot hold the SMTP block (" + basis.Reason + "), so the database tool is not opened for PostgreSQL databases here and its instances run without a network; MariaDB databases open as before, and PostgreSQL and its databases run as before"}}
+	}
 	var out []transport.DBManagerFinding
-	if !caps.EgressEnforced() {
-		out = append(out, transport.DBManagerFinding{Code: dbmReducedProtection, Setting: dbmMailPortSetting, Want: "enforced on this server",
-			Got: "this server cannot hold the SMTP block (nftables cannot match a socket's cgroup, or the unified cgroup hierarchy is missing): the instances can connect to mail servers, port 25 included, on this server and beyond it; everything else of their sandbox is in force, and the panel cannot change it"})
+	if s.keptGuard != nil && len(sitesandbox.DBManagerEgressLines(basis.Caps, dbmNetwork(engines, record, false))) > 0 {
+		if guard, pending := s.keptGuard(); guard != "" {
+			way := "move it aside: CelikPanel writes its own text the next time it renders the database tool's files (the first Open after the Agent's next start, or a change of a database engine)"
+			if pending != "" {
+				way = "put CelikPanel's text in its place (it is beside it, in " + pending + "), or " + way
+			}
+			out = append(out, transport.DBManagerFinding{Code: sitesandbox.DBMReducedByOwner, File: guard, Setting: "the SMTP block's guard",
+				Got:  "this file was changed on this server and is kept as it is; it lacks the database tool's part, so after the firewall's rules are reloaded a running instance is put back into the block only at its next start, not within the guard's half minute",
+				Want: "the way back: " + way})
+		}
 	}
 	const setting = "IPAddressDeny=any IPAddressAllow=localhost"
 	switch record.Probe.Proven {
@@ -1103,9 +1347,16 @@ func protectionFinding(caps sitesandbox.Caps, engines dbManagerEngines, record s
 // 587 at this server's own addresses.
 const dbmMailPortSetting = "SMTP block: port 25 on every address, ports 465 and 587 at this server's own addresses"
 
+// dbmNoMailBlockWant is DBM_NO_MAIL_BLOCK's who acts and how it resumes.
+const dbmNoMailBlockWant = "the server's administrator gives this server what the block needs: an nftables that can match a program's group, and the unified cgroup hierarchy mounted; the next Open then sees it by itself, renders the tool's files again and opens PostgreSQL databases"
+
 // unitsDifferDetail words a blocking DBM_UNITS_DIFFER for Prepare.
 func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool) string {
 	what := fmt.Sprintf("%s of %s shows %q where CelikPanel's render gives %s, and no file of the server owner's sets it", f.Setting, f.Unit, f.Got, f.Want)
+	if dbmEgressKey(f.Setting) {
+		// Fix round 1 of part D (review B SHOULD FIX 1 c).
+		what = fmt.Sprintf("%s of %s lacks the SMTP block's line (CelikPanel's render gives %s), and no file of the server owner's takes it out, so the instance would run with a network outside the block. Open stays closed for this subscription until CelikPanel's render has put the line back; the next Open renders the tool's files again first", f.Setting, f.Unit, f.Want)
+	}
 	switch {
 	case owed:
 		return what + "; CelikPanel still owes the reload of its files, which the next Open does first. Nothing was started"
@@ -1114,6 +1365,9 @@ func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool)
 	}
 	return what + "; systemd shows no pending reload, so the cause is not known. Services shows the difference. Nothing was started"
 }
+
+// dbmEgressKey: the setting is one of the SMTP block's helper lines.
+func dbmEgressKey(setting string) bool { return setting == "ExecStartPre" || setting == "ExecStopPost" }
 
 // dbmPrepareVerdict is the one place that decides whether what the reading
 // found closes Open: a blocking DBM_BREAKING_SETTING first, then any other
@@ -1153,7 +1407,11 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	if err != nil {
 		return dbmRefuse(dbmRecordUnreadable, "%v", err)
 	}
-	if !dbManagerRendered.Load() || peek.Pending.Any() {
+	// Fix round 1 of part D (1b): what the server can hold is one of the
+	// render's inputs. Where the last render found that it cannot hold the
+	// SMTP block, every Open reads the answer anew, and "holds" renders
+	// again, as an engine's change does: nobody presses anything.
+	if !dbManagerRendered.Load() || peek.Pending.Any() || s.blockReturned(ctx, peek) {
 		if last, next, recent := dbManagerRecentRenderFailure(s.now()); recent {
 			last.Detail += fmt.Sprintf(" (the last attempt; the next Open from %s renders again)", next.UTC().Format(time.RFC3339))
 			return last
@@ -1232,14 +1490,20 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	if !engines.MariaDB && !engines.PostgreSQL {
 		return dbmRefuse(dbmNoEngine, "neither MariaDB nor PostgreSQL is installed on this server any more; nothing was started")
 	}
-	read, err := s.read(ctx, sub, carried, engines, record)
+	basis := s.basis(ctx, record, engines)
+	read, err := s.read(ctx, sub, carried, engines, record, basis)
 	if err != nil {
 		return dbmRefuse(dbmHostUnreadable, "%v", err)
 	}
-	findings := append(read.Findings, protectionFinding(s.caps(ctx), engines, record)...)
-	resp := transport.DBManagerResponse{OK: true, Engines: engines.List, Findings: findings,
+	findings := append(read.Findings, s.protectionFinding(basis, engines, record)...)
+	resp := transport.DBManagerResponse{OK: true, Engines: closeWithoutBlock(engines.List, basis.NoBlock), Findings: findings,
 		Probe: record.Probe.Last, ProbeProven: record.Probe.Proven, ProbeEvidence: record.Probe.Evidence}
 	if v := dbmPrepareVerdict(findings, read.NeedReload, record.Pending.Any()); v.Refuses {
+		if v.Finding != nil && dbmEgressKey(v.Finding.Setting) {
+			// The SMTP block's line is missing with nothing of the owner's
+			// to explain it (1c): the next Open renders first.
+			dbManagerRendered.Store(false)
+		}
 		return dbmFail(resp, v.Code, "%s", v.Detail)
 	}
 	units := []string{sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)}
@@ -1280,6 +1544,13 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	}
 	resp.Units = dbmUnits(after)
 	return resp
+}
+
+// blockReturned: the last render found that this server cannot hold the SMTP
+// block, and the answer read anew now is that it holds it.
+func (s *dbManagerSystem) blockReturned(ctx context.Context, record sitesandbox.DBManagerRecord) bool {
+	last := dbManagerLastRender.Load()
+	return last != nil && last.NoBlock && s.block(ctx, record, true).Answer == sitesandbox.EgressHolds
 }
 
 // dbmNothingToStop: systemd does not hold the unit (its file is gone) and it
@@ -1450,11 +1721,12 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	}
 	files := s.fileNames()
 	var engines dbManagerEngines
-	caps := s.caps(ctx)
+	var basis dbmRender
 	if carries {
 		engines = s.engines(ctx)
 		if engines.Unreadable == "" {
-			if rendered, _, err := s.texts(caps, carried, engines, record); err == nil {
+			basis = s.basis(ctx, record, engines)
+			if rendered, _, err := s.texts(basis.Caps, basis.NoBlock, carried, engines, record); err == nil {
 				files = rendered
 			}
 		}
@@ -1488,13 +1760,13 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	if engines.Unreadable != "" {
 		return fail(dbmHostUnreadable, "the database engines could not be read: "+engines.Unreadable)
 	}
-	resp.Engines = engines.List
-	resp.Findings = append(resp.Findings, protectionFinding(caps, engines, record)...)
+	resp.Engines = closeWithoutBlock(engines.List, basis.NoBlock)
+	resp.Findings = append(resp.Findings, s.protectionFinding(basis, engines, record)...)
 	resp.Detail = owedNote
 	if sub == 0 {
 		return resp
 	}
-	read, err := s.read(ctx, sub, carried, engines, record)
+	read, err := s.read(ctx, sub, carried, engines, record, basis)
 	resp.Findings = append(read.Findings, resp.Findings...)
 	if units, unitErr := s.unitStates(sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)); unitErr == nil {
 		resp.Units = dbmUnits(units)
