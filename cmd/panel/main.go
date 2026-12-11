@@ -710,7 +710,7 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainDatabases(w, r)
 	case "database-delete":
 		p.handleDeleteDatabase(w, r)
-	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check":
+	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass":
 		p.handleDatabaseTools(w, r, match.domainID, match.kind)
 	case "database-users", "database-user", "database-user-password":
 		p.handleDatabaseUsersRoute(w, r, match.domainID, match.kind)

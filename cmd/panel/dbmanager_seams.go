@@ -18,11 +18,14 @@ import (
 //     (dbmToucher), the admission of a proxied request as use or not
 //     (dbmUseRule) and the stop of an instance (dbmStopper).
 //
-// The production value of each REFUSES: it answers errDBManagerNotBuilt and
-// the door answers its "not available" code (DBM_NOT_AVAILABLE). None of them
-// opens anything, registers anything or counts anything as use. Tests give
-// fakes (dbmanager_door_test.go). In a build that carries no screens the door
-// is never bound at all (dbmanager_door.go), so none of them is reached.
+// A seam that is not filled REFUSES: it answers errDBManagerNotBuilt and the
+// door answers its "not available" code (DBM_NOT_AVAILABLE). None of them
+// opens anything, registers anything or counts anything as use. Part B's two
+// (the target check, dbmanager_target.go, and the registration,
+// dbmanager_control.go) are filled when the door starts (dbmFillPartB); part
+// C's four keep refusing. Tests give fakes (dbmanager_door_test.go). In a
+// build that carries no screens the door is never bound at all
+// (dbmanager_door.go), so none of them is reached.
 //
 // Veritabanı aracının kapısının dikiş yerleri: B ve C parçaları doldurur;
 // üretimdeki her değer reddeder, hiçbir şey açmaz.
@@ -32,23 +35,51 @@ import (
 var errDBManagerNotBuilt = errors.New("this part of the database tool's door is not in this build")
 
 // dbmSeamRefusal is a refusal a seam answers with a code of design C.7
-// (DBM_PASSWORD_REFUSED, DBM_CAP_OWN, ...). Status is the door's status for
-// the enter page (0: 409).
+// (DBM_PASSWORD_REFUSED, DBM_CAP_OWN, ...): nothing was registered. Status is
+// the door's status for the enter page (0: 409). Rights are the kinds of
+// right a privileged user holds, as the tool names them (stable words only);
+// Field the member a disagreeing tool named. Neither is ever a value.
 type dbmSeamRefusal struct {
 	Code   string
 	Status int
+	Rights []string
+	Field  string
 }
 
 func (r *dbmSeamRefusal) Error() string { return "refused: " + r.Code }
 
-// dbmTarget is what the target check found at enter for the pass's database
-// (design C.1): the subscription whose instance the window uses, and the
-// database and its user. Part B fills it.
+// dbmUnknownResult is a registration whose result is unknown (a deadline, a
+// reset, an answer the door cannot read) or that the Agent read as a failed
+// start after its binding may have been sent: the door ends the record and
+// hands its binding to the end seam (design C.3 step 5). Code is the door's
+// code for the enter page (DBM_START_UNKNOWN, DBM_BAD_ANSWER,
+// DBM_DID_NOT_START).
+type dbmUnknownResult struct {
+	Code string
+}
+
+func (r *dbmUnknownResult) Error() string { return "result unknown: " + r.Code }
+
+// dbmTarget is what the target function found for a database (design C.1):
+// the subscription whose instance the window uses, the database and its main
+// user, and the engine as the panel records it and as the Agent reported it
+// at the last Prepare. Sealed is the user's stored password as the panel's
+// database holds it (ciphertext, never decrypted by the target function; the
+// registration decrypts it for its one call). Socket is MariaDB's configured
+// socket from that Prepare. Nothing of it is logged or sent to a browser.
 type dbmTarget struct {
 	Subscription   int64
 	DomainID       int64
 	DatabaseID     int64
 	DatabaseUserID int64
+	ServerID       int64
+	Database       string
+	User           string
+	Sealed         string
+	Engine         string
+	Port           int
+	Cluster        string
+	Socket         string
 }
 
 // dbmTargetCheck re-runs the target function at enter (design C.1, C.3 step
@@ -67,6 +98,12 @@ type dbmRegistration struct {
 	ReturnLink       string
 	PanelSessionHash string
 	UserID           int
+	// Language is "en" or "tr"; Idle and Life are the registered limits in
+	// whole seconds (design C.4: the window's idle plus 120 s, at most the
+	// life; the life at most 24 h and the panel session's remaining life).
+	Language string
+	Idle     int64
+	Life     int64
 }
 
 // dbmRegistrar sends /v1/register for a window whose record is already made
@@ -110,7 +147,24 @@ type dbmSeams struct {
 	stopper   dbmStopper
 }
 
-// dbmRefusing is the production value of every seam.
+// dbmFillPartB installs part B's target check and registration (design
+// C.1-C.3) when the door starts in a build that carries the screens, on
+// HTTPS; a seam a test set is kept. In every other build the door is never
+// bound and the zero seams refuse. End, touch, use rule and stop stay part
+// C's seams and keep refusing.
+func (p *Panel) dbmFillPartB() {
+	s := &p.dbManager
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seams.target == nil {
+		s.seams.target = dbmPanelTarget{p: p}
+	}
+	if s.seams.registrar == nil {
+		s.seams.registrar = dbmControlRegistrar{p: p}
+	}
+}
+
+// dbmRefusing is the value of every seam that is not filled.
 type dbmRefusing struct{}
 
 func (dbmRefusing) CheckAtEnter(context.Context, *Caller, dbmPass) (dbmTarget, error) {

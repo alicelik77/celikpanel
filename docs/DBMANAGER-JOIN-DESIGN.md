@@ -956,6 +956,50 @@ Verified failure, unmet prerequisite or unknown result; who acts; the next actio
 
 The present door reasons stay for every admission refusal (the address change among them).
 
+> **Amendment of 11 December 2026 (slice S2b part B, as built; nothing here changes a decision).**
+> - **The pass route** is `POST /api/v1/domains/{id}/databases/{id}/tool-pass`. It answers
+>   `{"action","pass","expires_in"}`: the form's action on 1925 and the pass in the body, never in
+>   an address. Its order: the dispatcher's ownership and `databases` checks, an explicit refusal
+>   of team members, a browser session only, `DBM_NOT_AVAILABLE` where the door is not bound, the
+>   target function, the kept refusal (below), 20 presses per panel session in five minutes,
+>   `DBManager.Prepare`, the engine check, the mint.
+> - **The target function's words.** When the one query finds nothing, a second query with the
+>   same joins and the same standing condition, but without the status and the host, only chooses
+>   the words: `DBM_SUSPENDED`, `DBM_NOT_LOCAL`, or otherwise `DBM_NOT_YOURS` (403: deleted, not
+>   the caller's, or a crossing row; the same words for all, so nothing can be probed). It never
+>   turns a refusal into an answer.
+> - **A kept refusal that refuses the pass.** Five refusals cannot be fixed by pressing again:
+>   `DBM_PASSWORD_REFUSED`, `DBM_PRIVILEGED_USER`, `DBM_NO_PASSWORD_CHECK`,
+>   `DBM_DATABASE_NOT_LISTED` and `DBM_PANEL_TOOL_DISAGREE`. Each refuses the next pass for the
+>   same panel session and database until one of these happens: the main user, its stored
+>   password, the engine, the port or the cluster changes; ten minutes pass; or an Open succeeds.
+>   Every other refusal is kept for the card only.
+> - **Codes added beside the table**, each mapped from the tool's code at `47879fe`:
+>   - `DBM_NOT_YOURS` (403): the target function.
+>   - `DBM_NO_PASSWORD_CHECK`: `no_password_check`.
+>   - `DBM_DATABASE_NOT_LISTED`: `database_not_listed`, or `sign_in_failed` with that
+>     `engine_code`. At `47879fe` it is a use-time answer (`403`); the registration does not send it.
+>   - `DBM_ENGINE_UNREACHABLE`: `unreachable`.
+>   - `DBM_SIGN_IN_SLOW`: `time_limit`.
+>   - `DBM_SIGN_IN_FAILED`: `sign_in_failed`.
+>   - `DBM_ENDED_WHILE_OPENING`: `ended`.
+>
+>   Each is a refusal at enter and over for its page. The tool's other request codes
+>   (`unknown_field`, `duplicate_field`, `invalid_json`, `unsupported_content_type`,
+>   `method_not_allowed`, `not_found`, `too_large`, `tls_failed`) are `DBM_PANEL_TOOL_DISAGREE`.
+>   `unreadable_body` and `body_timeout` are `DBM_INTERNAL`. A code the door does not know, a
+>   `cap_reached` without a known cap, and any answer other than `201` with a `connection` are
+>   `DBM_BAD_ANSWER` (unknown: the binding goes to the end seam).
+> - **`DBM_CONTROL_REFUSED`** is a connect to the control socket refused for lack of right
+>   (`EACCES`, `EPERM`). Nothing was sent, and no second Prepare is made.
+> - **No listener** (no socket file, or the connection refused) means nothing was sent. The
+>   panel runs `DBManager.Prepare` once more and tries once more, within the same 20 seconds. If
+>   there is still no listener, the answer is `DBM_DID_NOT_START` when the agent reads a unit
+>   failed, and otherwise `DBM_START_UNKNOWN` (passing). Neither sends an end.
+> - **The agent's calls.** `DBManager.State` is a read; `DBManager.Prepare` is a host change
+>   under the service-lifecycle capability (3 minutes; the door's own deadline is 90 seconds).
+>   Before this, the panel's call policy had no entry for either.
+
 ---
 
 ## D. Units

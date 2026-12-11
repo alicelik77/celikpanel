@@ -60,7 +60,34 @@ const (
 	dbmCodePass           dbmCode = "DBM_PASS"
 	dbmCodeEnterRefused   dbmCode = "DBM_ENTER_REFUSED"
 
+	// Refusals of an Open at enter (slice S2b part B; design C.7, G.3, G.4):
+	// the target function, the limits and the tool's registration answers.
+	// Each is OVER for the page that met it (no window was made live).
+	dbmCodeNotYours           dbmCode = "DBM_NOT_YOURS"
+	dbmCodeSuspendedSub       dbmCode = "DBM_SUSPENDED"
+	dbmCodeNoPassword         dbmCode = "DBM_NO_PASSWORD"
+	dbmCodeNotLocal           dbmCode = "DBM_NOT_LOCAL"
+	dbmCodeEngineDown         dbmCode = "DBM_ENGINE_DOWN"
+	dbmCodeEngineSocket       dbmCode = "DBM_ENGINE_SOCKET"
+	dbmCodeLifeTooShort       dbmCode = "DBM_LIFE_TOO_SHORT"
+	dbmCodePasswordRefused    dbmCode = "DBM_PASSWORD_REFUSED"
+	dbmCodePrivilegedUser     dbmCode = "DBM_PRIVILEGED_USER"
+	dbmCodeNoPasswordCheck    dbmCode = "DBM_NO_PASSWORD_CHECK"
+	dbmCodeDatabaseNotListed  dbmCode = "DBM_DATABASE_NOT_LISTED"
+	dbmCodeTooManyConnections dbmCode = "DBM_TOO_MANY_CONNECTIONS"
+	dbmCodeCapOwn             dbmCode = "DBM_CAP_OWN"
+	dbmCodeCapAll             dbmCode = "DBM_CAP_ALL"
+	dbmCodePanelToolDisagree  dbmCode = "DBM_PANEL_TOOL_DISAGREE"
+	dbmCodeInternal           dbmCode = "DBM_INTERNAL"
+	dbmCodeEngineUnreachable  dbmCode = "DBM_ENGINE_UNREACHABLE"
+	dbmCodeSignInSlow         dbmCode = "DBM_SIGN_IN_SLOW"
+	dbmCodeSignInFailed       dbmCode = "DBM_SIGN_IN_FAILED"
+	dbmCodeEndedWhileOpening  dbmCode = "DBM_ENDED_WHILE_OPENING"
+	dbmCodeDidNotStart        dbmCode = "DBM_DID_NOT_START"
+	dbmCodeControlRefused     dbmCode = "DBM_CONTROL_REFUSED"
+
 	// Passing.
+	dbmCodeStartUnknown     dbmCode = "DBM_START_UNKNOWN"
 	dbmCodeTooMany          dbmCode = "DBM_TOO_MANY"
 	dbmCodeCheckUnavailable dbmCode = "DBM_CHECK_UNAVAILABLE"
 	dbmCodeNotAnswering     dbmCode = "DBM_NOT_ANSWERING"
@@ -71,6 +98,7 @@ const (
 
 // dbmCodePassing are the passing codes and their one status each.
 var dbmCodePassing = map[dbmCode]int{
+	dbmCodeStartUnknown:     http.StatusServiceUnavailable,
 	dbmCodeTooMany:          http.StatusTooManyRequests,
 	dbmCodeCheckUnavailable: http.StatusServiceUnavailable,
 	dbmCodeNotAnswering:     http.StatusServiceUnavailable,
@@ -233,6 +261,75 @@ var dbmWords = map[dbmCode][2]string{
 		"The panel's door to the database tool met an error, so this request was not done. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
 		"Panelin veritabanı aracına açılan kapısı bir hatayla karşılaştı; bu istek yapılmadı. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
 	},
+}
+
+// dbmEnterSuffix ends every page of a refusal at enter: the card shows the
+// state with its fix (design C.3, G.4).
+var dbmEnterSuffix = [2]string{
+	" The panel's Databases page shows what to do.",
+	" Ne yapılacağı panelin Veritabanları sayfasında görünür.",
+}
+
+// dbmEnterWords are the first sentences of design G.3 for each state that
+// arises at enter (and, for the tool's answers G.3 has no state for, words of
+// the same kind); the page adds dbmEnterSuffix.
+var dbmEnterWords = map[dbmCode][2]string{
+	dbmCodeNotYours: {
+		"This database or its user was deleted, or is no longer yours to open, so the tool did not open it.",
+		"Bu veritabanı ya da kullanıcısı silindi ya da artık sizin açabileceğiniz bir veritabanı değil; araç onu açmadı.",
+	},
+	dbmCodeSuspendedSub: {"This subscription is suspended, so the database tool does not open.", "Bu abonelik askıya alındı; veritabanı aracı açılmaz."},
+	dbmCodeNoPassword: {
+		"This user's password is not stored in the panel, so the tool cannot open as it.",
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor.",
+	},
+	dbmCodeNotLocal: {
+		"This database is not on this server's own database server, so the tool does not open it.",
+		"Bu veritabanı bu sunucunun kendi veritabanı sunucusunda değil; bu yüzden araç onu açmaz.",
+	},
+	dbmCodeEngineDown: {"The database server is not running, so the tool does not open.", "Veritabanı sunucusu çalışmıyor; araç açılmaz."},
+	dbmCodeEngineSocket: {
+		"The database tool cannot reach the database server's socket on this server.",
+		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor.",
+	},
+	dbmCodeLifeTooShort: {"Your panel sign-in ends in under two minutes.", "Panel oturumunuz iki dakikadan kısa sürede bitiyor."},
+	dbmCodePasswordRefused: {
+		"The database did not accept this user's stored password.",
+		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi.",
+	},
+	dbmCodePrivilegedUser: {
+		"This database's first user has rights over the whole server, and the tool does not open as such a user.",
+		"Bu veritabanının ilk kullanıcısı bütün sunucu üzerinde yetkili ve araç böyle bir kullanıcıyla açılmaz.",
+	},
+	dbmCodeNoPasswordCheck: {
+		"The database server lets this user in without checking its password, and the tool opens only as a user whose password is checked.",
+		"Veritabanı sunucusu bu kullanıcıyı parolasını denetlemeden içeri alıyor; araç yalnız parolası denetlenen bir kullanıcıyla açılır.",
+	},
+	dbmCodeDatabaseNotListed: {
+		"This database's first user can reach databases other than this subscription's own on this server, and the tool does not open as such a user.",
+		"Bu veritabanının ilk kullanıcısı bu sunucuda bu aboneliğin kendi veritabanları dışındaki veritabanlarına da ulaşabiliyor; araç böyle bir kullanıcıyla açılmaz.",
+	},
+	dbmCodeTooManyConnections: {
+		"The database has no free connection for this user right now.",
+		"Veritabanında bu kullanıcı için şu an boş bağlantı yok.",
+	},
+	dbmCodeCapOwn:            {"You have the database tool open in too many places.", "Veritabanı aracını çok fazla yerde açtınız."},
+	dbmCodeCapAll:            {"The database tool has as many sign-ins as it takes at once.", "Veritabanı aracı aynı anda alabileceği kadar oturum açmış durumda."},
+	dbmCodePanelToolDisagree: {"The database tool cannot open right now.", "Veritabanı aracı şu an açılamıyor."},
+	dbmCodeInternal:          {"The panel could not reach the database tool.", "Panel veritabanı aracına ulaşamadı."},
+	dbmCodeEngineUnreachable: {"The database tool could not connect to the database server.", "Veritabanı aracı veritabanı sunucusuna bağlanamadı."},
+	dbmCodeSignInSlow:        {"The database server did not finish the sign-in in time.", "Veritabanı sunucusu girişi zamanında tamamlamadı."},
+	dbmCodeSignInFailed:      {"The database server did not let the tool sign in.", "Veritabanı sunucusu aracın giriş yapmasına izin vermedi."},
+	dbmCodeEndedWhileOpening: {"This Open was ended while the tool was signing in.", "Bu açma, araç giriş yaparken sonlandırıldı."},
+	dbmCodeDidNotStart:       {"The database tool did not start.", "Veritabanı aracı başlamadı."},
+	dbmCodeControlRefused:    {"The database tool refused the panel's connection.", "Veritabanı aracı panelin bağlantısını reddetti."},
+	dbmCodeStartUnknown:      {"The panel could not tell whether the tool started.", "Panel aracın başlayıp başlamadığını anlayamadı."},
+}
+
+func init() {
+	for code, words := range dbmEnterWords {
+		dbmWords[code] = [2]string{words[0] + dbmEnterSuffix[0], words[1] + dbmEnterSuffix[1]}
+	}
 }
 
 // dbmWordsFor returns a code's words with {n} filled.

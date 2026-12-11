@@ -95,8 +95,6 @@ const (
 	dbmBodyMax = 1<<20 + 64<<10
 	// dbmProxyDeadline: one total deadline per proxied request (design B.6).
 	dbmProxyDeadline = 300 * time.Second
-	// dbmRegisterDeadline: the registration's total deadline (design C.3).
-	dbmRegisterDeadline = 20 * time.Second
 	// dbmTouchDeadline: the control calls' deadline (design C.4).
 	dbmTouchDeadline = 15 * time.Second
 	// dbmFormMax bounds the enter and end forms.
@@ -104,6 +102,10 @@ const (
 	// dbmRebindEvery bounds the binds ensureDBManagerDoor makes.
 	dbmRebindEvery = 10 * time.Second
 )
+
+// dbmRegisterDeadline: the registration's one total deadline (design C.3:
+// connect, write, read); a variable only so tests can shorten it.
+var dbmRegisterDeadline = 20 * time.Second
 
 // dbManagerScreens are the tool's screens (design E.2): nil in a build that
 // carries none, which is every build until the delivery slice embeds the
@@ -179,6 +181,16 @@ type dbManagerState struct {
 
 	listener dbmListenerState
 	seams    dbmSeams
+
+	// Part B (design C.1-C.3): what the Agent reported at each subscription's
+	// last Prepare, the last enter refusal per (panel session, database), the
+	// pass route's limiter and K, the key of the registration's opaque values
+	// (made at the first use in this panel process, kept in memory only).
+	prepared map[int64]dbmPrepared
+	refusals map[dbmRefusalKey]dbmEnterRefusal
+	passOnce sync.Once
+	passes20 *rateLimiter
+	k        []byte
 
 	proxyOnce sync.Once
 	proxy     http.Handler
@@ -615,7 +627,14 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 	}
 	target, err := p.dbManager.seams.targetCheck().CheckAtEnter(r.Context(), caller, pass)
 	if err != nil {
-		p.dbmRefuseSeam(w, err)
+		p.dbmEnterRefused(w, admitted, pass, dbmTarget{}, err)
+		return
+	}
+	// The registered limits (design C.4): nothing is sent when the panel
+	// sign-in ends in under two minutes.
+	idleSeconds, lifeSeconds, limitsErr := p.dbmRegistrationLimits(r.Context(), pass.sessionHash, now)
+	if limitsErr != nil {
+		p.dbmEnterRefused(w, admitted, pass, target, limitsErr)
 		return
 	}
 	binding, err := dbToolsRandom()
@@ -647,6 +666,7 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		Target: target, Binding: binding, Origin: dbmOriginOf(host),
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
+		Language: accountMailLang(r.Header.Get("Accept-Language")), Idle: idleSeconds, Life: lifeSeconds,
 	})
 	cancel()
 	if err != nil {
@@ -655,20 +675,25 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 			// Nothing was registered: the record goes without an end call.
 			p.dbManager.forgetWindow(id)
 		} else {
-			// Unknown result: the record ends and its end call is queued.
+			// Unknown result: the record ends and its binding goes to the end
+			// seam (design C.3 step 5).
 			p.dbManager.endWindow(id, dbmCodeNotReachable, 0)
 		}
-		p.dbmRefuseSeam(w, err)
+		p.dbmEnterRefused(w, admitted, pass, target, err)
 		return
 	}
 	start, live, ended := p.dbManager.windowLive(id, now)
 	dbmSendEnds(&p.dbManager, ended)
 	if !live {
 		// The record ended while it registered (its set was replaced, the
-		// panel session ended): its end call is queued; this Open is over.
+		// panel session ended): its end call was queued when it ended; this
+		// Open is over.
+		p.dbmAuditOpen(admitted, pass.databaseID, target, string(dbmCodeOpenAgain))
 		p.dbmRefuse(w, http.StatusConflict, dbmCodeOpenAgain, 0, "", false)
 		return
 	}
+	p.dbManager.clearEnterRefusal(pass.sessionHash, pass.databaseID)
+	p.dbmAuditOpen(admitted, pass.databaseID, target, "opened")
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	if newCookie {
@@ -681,11 +706,42 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusSeeOther)
 }
 
-// dbmRefuseSeam answers a seam's refusal at enter: not built (passing),
-// a refusal with its C.7 code (the window was never made live), or an
-// unknown result (passing: the person tries again).
+// dbmEnterRefused answers a refusal of the target check, the limits or the
+// registration at enter: it keeps the refusal for the card (design C.3, ten
+// minutes, per panel session and database), writes the Open's audit record
+// (design H) and answers the page.
+func (p *Panel) dbmEnterRefused(w http.ResponseWriter, admitted *http.Request, pass dbmPass, target dbmTarget, err error) {
+	code := ""
+	var refusal *dbmSeamRefusal
+	var unknown *dbmUnknownResult
+	switch {
+	case errors.As(err, &refusal):
+		code = refusal.Code
+	case errors.As(err, &unknown):
+		code = unknown.Code
+	}
+	if code != "" {
+		kept := dbmEnterRefusal{Code: code, At: time.Now()}
+		if refusal != nil {
+			kept.Rights = refusal.Rights
+		}
+		if target.DatabaseID != 0 {
+			kept.fingerprint = dbmTargetFingerprint(target)
+		}
+		p.dbManager.keepEnterRefusal(pass.sessionHash, pass.databaseID, kept)
+		p.dbmAuditOpen(admitted, pass.databaseID, target, code)
+	}
+	p.dbmRefuseSeam(w, err)
+}
+
+// dbmRefuseSeam answers a seam's refusal at enter: not built (passing); a
+// refusal with its C.7 code and that code's page (the window was never made
+// live; a code the door has no page for gets the generic enter page); an
+// unknown result with its code (the record ended and its end was sent); any
+// other error as the instance not answering (passing).
 func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error) {
 	var refusal *dbmSeamRefusal
+	var unknown *dbmUnknownResult
 	switch {
 	case errors.Is(err, errDBManagerNotBuilt):
 		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", false)
@@ -694,11 +750,52 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error) {
 		if status == 0 {
 			status = http.StatusConflict
 		}
+		code := dbmCode(refusal.Code)
+		if _, known := dbmWords[code]; !known {
+			code = dbmCodeEnterRefused
+		}
 		w.Header().Set("X-CelikPanel-Door-Refusal", refusal.Code)
-		p.dbmRefuse(w, status, dbmCodeEnterRefused, 0, "", false)
+		p.dbmRefuse(w, status, code, 0, "", false)
+	case errors.As(err, &unknown):
+		code := dbmCode(unknown.Code)
+		if _, known := dbmWords[code]; !known {
+			code = dbmCodeNotAnswering
+		}
+		w.Header().Set("X-CelikPanel-Door-Refusal", string(code))
+		p.dbmRefuse(w, http.StatusConflict, code, 0, "", false)
 	default:
 		p.dbmRefuse(w, 0, dbmCodeNotAnswering, 0, "", false)
 	}
+}
+
+// dbmRegistrationLimits are the registered idle and life in whole seconds
+// (design C.4): life = min(24 h, the panel session's remaining life); idle =
+// the window's idle + 120 s, at most the life. Under two minutes of life
+// nothing is sent (DBM_LIFE_TOO_SHORT).
+func (p *Panel) dbmRegistrationLimits(ctx context.Context, sessionHash string, now time.Time) (int64, int64, error) {
+	if p.db == nil {
+		return 0, 0, errors.New("the panel's database is not open")
+	}
+	var expiresAt string
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT expires_at FROM sessions WHERE token_hash = ?`, sessionHash).Scan(&expiresAt); err != nil {
+		return 0, 0, err
+	}
+	expires, err := time.Parse(time.RFC3339, expiresAt)
+	if err != nil {
+		return 0, 0, err
+	}
+	life := expires.Sub(now)
+	if life > dbmWindowLife {
+		life = dbmWindowLife
+	}
+	if life < 2*time.Minute {
+		return 0, 0, &dbmSeamRefusal{Code: dbmRefuseLifeShort}
+	}
+	idle := dbmWindowIdle(p.panelAccess(ctx).idle) + 2*time.Minute
+	if idle > life {
+		idle = life
+	}
+	return int64(idle / time.Second), int64(life / time.Second), nil
 }
 
 // dbmEnterFetchAllowed: Sec-Fetch-Site same-site or absent; when present,
@@ -1477,6 +1574,7 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 	l.config = config.Clone()
 	l.names = dbToolsCertificateNames(l.config)
 	l.mu.Unlock()
+	p.dbmFillPartB()
 	p.bindDBManagerDoor()
 }
 

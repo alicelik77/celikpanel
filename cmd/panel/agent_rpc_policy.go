@@ -174,6 +174,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.ReadSideDoorsV1 Agent.ReadReachV1 Agent.ReachHeldPortsV1
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
 		Agent.SitePHPServicesV1
+		DBManager.State
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -193,6 +194,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.EnsureNginxReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
 		Agent.StartServiceMutation Agent.SetEmergencyUnitLockV1
 		Agent.ServerRebootV1
+		DBManager.Prepare
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityHostConfig, `
 		Agent.SetSSHPasswordLoginV1
@@ -738,6 +740,13 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.ServerRebootV1":              agentRPCQuickReadTimeout,
 	"Agent.CertificateRequestCreateV1":  agentRPCMutationTimeout,
 	"Agent.CertificateRequestDiscardV1": agentRPCQuickReadTimeout,
+
+	// Slice S2b (the database tool's door): the tool's state (a read) and the
+	// preparation of one subscription's sockets at an Open (transient unit
+	// state only; a first Prepare after an Agent start renders first under a
+	// lease of its own, design D.5).
+	"DBManager.State":   agentRPCQuickReadTimeout,
+	"DBManager.Prepare": agentRPCMutationTimeout,
 }
 
 var agentRPCPolicies = buildAgentRPCPolicies()

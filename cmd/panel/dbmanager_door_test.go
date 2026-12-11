@@ -846,6 +846,32 @@ func TestDBManagerOverRule(t *testing.T) {
 				cookies: w.cookies(f), headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}})
 		}},
 	}
+	// Part B (11 December 2026): every refusal of an Open at enter answers its
+	// own code and page and is over for that page; a result that is not known
+	// is passing (Retry-After) or, for a start the Agent read as failed, over.
+	// An enter request is not a window's page, so the open window lives on.
+	enterWith := func(name string, code dbmCode, status int, err error) row {
+		return row{"enter, " + name, code, status, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			f.fakes.registerErr = err
+			return f.request(dbmEnterPath, dbmCall{method: http.MethodPost, body: "t=" + url.QueryEscape(f.mintDBM(t, w.user, 57, 1)),
+				cookies: w.cookies(f), headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}})
+		}}
+	}
+	for _, code := range []dbmCode{
+		dbmCodeSuspendedSub, dbmCodeNoPassword, dbmCodeNotLocal, dbmCodeEngineDown, dbmCodeEngineSocket, dbmCodeLifeTooShort,
+		dbmCodePasswordRefused, dbmCodePrivilegedUser, dbmCodeNoPasswordCheck, dbmCodeDatabaseNotListed, dbmCodeTooManyConnections,
+		dbmCodeCapOwn, dbmCodeCapAll, dbmCodePanelToolDisagree, dbmCodeInternal, dbmCodeEngineUnreachable, dbmCodeSignInSlow,
+		dbmCodeSignInFailed, dbmCodeEndedWhileOpening, dbmCodeDidNotStart, dbmCodeControlRefused, dbmCodeOpenAgain,
+	} {
+		rows = append(rows, enterWith("refused "+string(code), code, 409, &dbmSeamRefusal{Code: string(code)}))
+	}
+	rows = append(rows,
+		enterWith("not the caller's", dbmCodeNotYours, 403, &dbmSeamRefusal{Code: string(dbmCodeNotYours), Status: http.StatusForbidden}),
+		enterWith("start unknown before sending", dbmCodeStartUnknown, 503, &dbmSeamRefusal{Code: string(dbmCodeStartUnknown), Status: http.StatusServiceUnavailable}),
+		enterWith("start unknown after sending", dbmCodeStartUnknown, 503, &dbmUnknownResult{Code: string(dbmCodeStartUnknown)}),
+		enterWith("registration answer unreadable", dbmCodeBadAnswer, 503, &dbmUnknownResult{Code: string(dbmCodeBadAnswer)}),
+		enterWith("start failed after sending", dbmCodeDidNotStart, 409, &dbmUnknownResult{Code: string(dbmCodeDidNotStart)}),
+	)
 	for _, x := range rows {
 		t.Run(x.name, func(t *testing.T) {
 			f := newDBMFixture(t)
@@ -1244,5 +1270,25 @@ func TestDBManagerSeamsRefuseInProduction(t *testing.T) {
 	got = f.enter(f.mintDBM(t, doorAdminID, 5, 6), doorAdminID, nil, nil)
 	if got.Code != http.StatusServiceUnavailable || dbmAnswerCode(got) != string(dbmCodeNotAnswering) || f.fakes.endCount() != 1 {
 		t.Fatalf("an unknown registration: %d %s ends %d", got.Code, dbmAnswerCode(got), f.fakes.endCount())
+	}
+	// Part B (11 December 2026): the door's start installs part B's target
+	// check and registration and nothing else; part C's four keep refusing,
+	// and a seam already set (a test's) is kept.
+	p := &Panel{}
+	p.dbmFillPartB()
+	if _, ok := p.dbManager.seams.target.(dbmPanelTarget); !ok {
+		t.Fatal("the door's start did not install part B's target check")
+	}
+	if _, ok := p.dbManager.seams.registrar.(dbmControlRegistrar); !ok {
+		t.Fatal("the door's start did not install part B's registration")
+	}
+	if p.dbManager.seams.ender != nil || p.dbManager.seams.toucher != nil || p.dbManager.seams.use != nil || p.dbManager.seams.stopper != nil {
+		t.Fatal("the door's start filled a seam of part C")
+	}
+	fakes := &dbmFakes{}
+	p.dbManager.seams = dbmSeams{target: fakes, registrar: fakes}
+	p.dbmFillPartB()
+	if p.dbManager.seams.target != dbmTargetCheck(fakes) || p.dbManager.seams.registrar != dbmRegistrar(fakes) {
+		t.Fatal("the door's start replaced a seam already set")
 	}
 }

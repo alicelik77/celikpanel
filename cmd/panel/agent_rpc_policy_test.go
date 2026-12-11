@@ -185,7 +185,7 @@ func TestProductionAgentRPCLiteralsHavePolicies(t *testing.T) {
 					return true
 				}
 				value, err := strconv.Unquote(literal.Value)
-				if err == nil && strings.HasPrefix(value, "Agent.") &&
+				if err == nil && (strings.HasPrefix(value, "Agent.") || strings.HasPrefix(value, "DBManager.")) &&
 					!strings.ContainsAny(value, " \t\r\n") {
 					found[value] = path
 				}
