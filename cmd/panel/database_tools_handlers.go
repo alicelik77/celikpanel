@@ -69,6 +69,9 @@ var databaseToolsKinds = map[string][]string{
 	"import/upload": {http.MethodPost},
 	"copy":          {http.MethodPost},
 	"check":         {http.MethodPost},
+	// Slice S2b part B: the database tool's pass (dbmanager_target.go). Not
+	// mapped for team members, and refused to them by its own check.
+	"tool-pass": {http.MethodPost},
 }
 
 // matchDatabaseToolsRoute matches databases/{id}/<tool> under a domain.
@@ -90,7 +93,7 @@ func matchDatabaseToolsRoute(tail []string) (string, []string, bool) {
 func init() {
 	// D-042: the plan's databases permission; an export download is the use
 	// itself, so it is gated on reads too.
-	for _, kind := range []string{"database-tools", "database-import", "database-import-upload", "database-copy", "database-check"} {
+	for _, kind := range []string{"database-tools", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass"} {
 		domainSubrouteRights[kind] = domainSubrouteRight{right: rightDatabases}
 	}
 	domainSubrouteRights["database-export"] = domainSubrouteRight{right: rightDatabases, gateReads: true}
@@ -213,6 +216,8 @@ func (p *Panel) handleDatabaseTools(w http.ResponseWriter, r *http.Request, doma
 		p.handleDatabaseCopy(w, r, domainID)
 	case "database-check":
 		p.handleDatabaseCheck(w, r, domainID)
+	case "database-tool-pass":
+		p.handleDBManagerPass(w, r, domainID)
 	default:
 		http.NotFound(w, r)
 	}

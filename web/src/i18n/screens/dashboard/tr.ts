@@ -279,6 +279,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.database.user.add': '{target} veritabanı kullanıcısını ekledi',
     'dashboard.audit.action.database.user.password': '{target} veritabanı kullanıcısına yeni parola verdi',
     'dashboard.audit.action.database.user.remove': '{target} veritabanı kullanıcısını kaldırdı',
+    'dashboard.audit.action.database_tool_open': 'bir veritabanı için veritabanı aracında Aç düğmesine bastı; açılıp açılmadığı kayıtta yazar',
     'dashboard.audit.action.dns.engine.reinstall.accepted': 'DNS motorunu yeniden kurmaya başladı',
     'dashboard.audit.action.dns.engine.reinstall.change_not_committed': 'DNS motorunu yeniden kurmayı hiçbir şey değiştirmeden bitirdi',
     'dashboard.audit.action.dns.engine.reinstall.failed': 'DNS motorunu yeniden kuramadı',

@@ -298,6 +298,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.database.user.add': 'added the database user {target}',
     'dashboard.audit.action.database.user.password': 'set a new password for the database user {target}',
     'dashboard.audit.action.database.user.remove': 'removed the database user {target}',
+    'dashboard.audit.action.database_tool_open': 'pressed Open for the database tool on a database; the record says whether it opened',
     'dashboard.audit.action.dns.engine.reinstall.accepted': 'started reinstalling the DNS engine',
     'dashboard.audit.action.dns.engine.reinstall.change_not_committed': 'ended the DNS engine reinstall without changing anything',
     'dashboard.audit.action.dns.engine.reinstall.failed': 'could not reinstall the DNS engine',

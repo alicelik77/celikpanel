@@ -224,6 +224,7 @@ func (p *Panel) handleAssignPlan(w http.ResponseWriter, r *http.Request, c *Call
 		writeServerError(w, err)
 		return
 	}
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	// Its database users follow the plan's database limits (this route did
 	// not start the rewrite before; the subscriptions/{id}/rights route does).
 	p.reapplyDBConnectionLimitsFrom([]int{subID}, prevConnections)

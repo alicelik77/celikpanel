@@ -104,6 +104,9 @@ var auditActionNames = []string{
 	"database.user.add",
 	"database.user.password",
 	"database.user.remove",
+	// Slice S2b: one record per Open of the database tool (design H); the
+	// details name the database, its user and the outcome.
+	"database_tool_open",
 	// Slice C2: the database tools' local server keyed by the side doors step.
 	"dbtools.server.failed",
 	"dbtools.server.keyed",

@@ -827,6 +827,9 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE database_users SET password = ?, updated_at = datetime('now') WHERE id = ?`, sealed, e.Ref.DBUserID); err != nil {
 			return "", "", "", err
 		}
+		// The database tool's windows as this user are checked at once, after
+		// the write (design C.5; fix round 1): the engine's old password is gone.
+		p.dbManager.endWhere(dbmFilter{DatabaseUserID: int64(e.Ref.DBUserID)}, dbmRecheck)
 	}
 	switch {
 	case resp.Absent:

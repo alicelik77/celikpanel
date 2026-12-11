@@ -270,6 +270,9 @@ func (p *Panel) changeTOTPStateAndRevokeSessions(
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit TOTP state change: %w", err)
 	}
+	// Every sign-in of the account is gone: its database tool windows end
+	// with it (design C.5), checked after the commit.
+	p.dbManager.endWhere(dbmFilter{Account: userID}, dbmRecheck)
 	return expectedEpoch + 1, nil
 }
 
