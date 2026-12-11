@@ -111,6 +111,9 @@ type Panel struct {
 	// dbtool_gate.go): its passes, tools sessions, listener and firewall
 	// step, in memory only.
 	dbTools dbToolsState
+	// dbManager is the database tool's door on port 1925 (slice S2b,
+	// dbmanager_door.go): its passes, windows and listener, in memory only.
+	dbManager dbManagerState
 	// Screens' last-known DNS proofs (alpha.127, display_checks.go).
 	displayChecks displayChecks
 	// Site disk measurements run once per site (alpha.127, domain_usage_handlers.go).
@@ -2174,6 +2177,9 @@ func main() {
 	// kept and shown (Problems now, the tools card); it never stops the
 	// panel. Its firewall step waits at least three minutes and a quiet server.
 	panel.startDBToolsDoor(server.TLSConfig, tlsOn)
+	// Slice S2b: the database tool's door on port 1925, opened the same way
+	// and only while the build carries its screens and the tool is installed.
+	panel.startDBManagerDoor(server.TLSConfig, tlsOn)
 	if tlsOn {
 		panel.startDBToolsFirewallStep(time.Now())
 	}
@@ -2181,6 +2187,7 @@ func main() {
 		<-discoveryCtx.Done()
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		panel.closeDBToolsDoor(closeCtx)
+		panel.closeDBManagerDoor(closeCtx)
 		closeCancel()
 	}()
 	// alpha.107 (D-038 §12): vendor repositories enabled before this

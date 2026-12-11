@@ -91,26 +91,35 @@ func (s *dbToolsState) endLocked(key string, cause dbToolsReason, now time.Time,
 	}
 	client := dbToolsHash("client:" + session.client)
 	delete(s.sessions, key)
-	if s.ended == nil {
-		s.ended = map[string]dbToolsEnded{}
+	s.ended = keepDBToolsEnded(s.ended, key, dbToolsEnded{cause: cause, at: now, minutes: minutes, client: client}, now)
+}
+
+// keepDBToolsEnded records ended under key in records (made when nil) and
+// keeps the record bounded: dbToolsEndedMax entries, each forgotten after
+// dbToolsEndedLife; when full, the oldest goes first. Shared by the database
+// tools' door (1924) and the database tool's door (1925, dbmanager_door.go).
+func keepDBToolsEnded(records map[string]dbToolsEnded, key string, ended dbToolsEnded, now time.Time) map[string]dbToolsEnded {
+	if records == nil {
+		records = map[string]dbToolsEnded{}
 	}
-	if len(s.ended) >= dbToolsEndedMax {
-		for old, ended := range s.ended {
-			if now.Sub(ended.at) >= dbToolsEndedLife {
-				delete(s.ended, old)
+	if len(records) >= dbToolsEndedMax {
+		for old, kept := range records {
+			if now.Sub(kept.at) >= dbToolsEndedLife {
+				delete(records, old)
 			}
 		}
 	}
-	for len(s.ended) >= dbToolsEndedMax {
+	for len(records) >= dbToolsEndedMax {
 		oldestKey, oldest := "", time.Time{}
-		for old, ended := range s.ended {
-			if oldestKey == "" || ended.at.Before(oldest) {
-				oldestKey, oldest = old, ended.at
+		for old, kept := range records {
+			if oldestKey == "" || kept.at.Before(oldest) {
+				oldestKey, oldest = old, kept.at
 			}
 		}
-		delete(s.ended, oldestKey)
+		delete(records, oldestKey)
 	}
-	s.ended[key] = dbToolsEnded{cause: cause, at: now, minutes: minutes, client: client}
+	records[key] = ended
+	return records
 }
 
 // whyEnded says why the tools session of a cookie value is not there, to a

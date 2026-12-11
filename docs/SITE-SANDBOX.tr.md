@@ -2512,6 +2512,7 @@ Kaynakta tek bir listedir (`internal/sitesandbox/reach.go` içindeki `ReachClose
 | 953 | DNS sunucusunun denetim kanalı | hayır |
 | 1923 | panel (yeni kurulumların varsayılan portu) | hayır |
 | 1924 | veritabanı araçlarının kapısı | hayır |
+| 1925 | veritabanı aracının kapısı (CelikDBManager; yalnız araç kuruluyken dinler) | hayır |
 | 2083 | alpha.114'ten önce yapılmış kurulumların paneli | hayır |
 | 2084 | panelin kurtarma görünümü | hayır |
 | 6379 | Redis (parola yok) | evet, tam bir kayıtla |

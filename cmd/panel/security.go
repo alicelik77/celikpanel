@@ -22,7 +22,14 @@ func securityHeaders(secure bool, next http.Handler) http.Handler {
 		// that one origin: this host name on port 1924, over HTTPS only.
 		if secure {
 			if host := dbToolsHostName(r.Host); host != "" {
-				w.Header().Set("Content-Security-Policy", panelContentSecurityPolicy(dbToolsOriginOf(host)))
+				// Slice S2b (design B.8): in a build that carries the
+				// database tool's screens, form-action and connect-src gain
+				// exactly the tool's door, this host name on port 1925.
+				managerOrigin := ""
+				if dbManagerScreens != nil {
+					managerOrigin = dbmOriginOf(host)
+				}
+				w.Header().Set("Content-Security-Policy", panelContentSecurityPolicyWith(dbToolsOriginOf(host), managerOrigin))
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -46,13 +53,26 @@ var panelSecurityHeaderNames = []string{
 // ve React satır içi stil koyduğundan style-src 'unsafe-inline'
 // gerektirir; script-src bilinçli olarak gerektirmez.
 func panelContentSecurityPolicy(toolsOrigin string) string {
+	return panelContentSecurityPolicyWith(toolsOrigin, "")
+}
+
+// panelContentSecurityPolicyWith is the panel's page policy with, when
+// managerOrigin is given (slice S2b, design B.8), the database tool's door:
+// the Open form posts there (form-action) and the card's check reaches its
+// ping (connect-src). Nothing else of that origin is allowed.
+func panelContentSecurityPolicyWith(toolsOrigin, managerOrigin string) string {
 	connect := "'self'"
 	if toolsOrigin != "" {
 		connect += " " + toolsOrigin
 	}
+	form := "'self'"
+	if managerOrigin != "" {
+		connect += " " + managerOrigin
+		form += " " + managerOrigin
+	}
 	return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data:; connect-src " + connect + "; frame-ancestors 'none'; " +
-		"base-uri 'self'; form-action 'self'"
+		"base-uri 'self'; form-action " + form
 }
 
 // setPanelSecurityHeaders sets the panel's own security headers.
