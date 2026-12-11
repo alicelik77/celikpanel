@@ -263,12 +263,9 @@ type reachFacts struct {
 // the default said beside it.
 var reachHostFacts = func() reachFacts {
 	f := reachFacts{}
-	if raw, err := os.ReadFile("/etc/resolv.conf"); err == nil {
-		f.Resolvers = parseResolvConf(string(raw))
-	}
-	if len(f.Resolvers) == 0 {
-		f.Resolvers = []string{"127.0.0.1", "::1"}
-	}
+	// The one resolver reader (11 Dec 2026: moved into sitesandbox, where
+	// the address block's condition reads it too; same file, same default).
+	f.Resolvers = sitesandbox.HostResolvers(os.ReadFile)
 	f.Own = reachOwnAddrs()
 	f.DNSUDPOnly = reachDNSEngineHeld(f.Resolvers, reachDNSEngineListeners(), f.Own)
 	if raw, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start"); err == nil {
@@ -457,18 +454,6 @@ func reachDNSKeep(f reachFacts, kept []string) []string {
 		}
 	}
 	sort.Strings(out)
-	return out
-}
-
-// parseResolvConf reads the "nameserver" lines of /etc/resolv.conf.
-func parseResolvConf(text string) []string {
-	out := []string{}
-	for _, line := range strings.Split(text, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == "nameserver" {
-			out = append(out, fields[1])
-		}
-	}
 	return out
 }
 

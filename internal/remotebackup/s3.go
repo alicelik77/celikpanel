@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/netguard"
 )
 
 // S3-compatible object storage: AWS S3, Backblaze B2 (S3 API), Wasabi,
@@ -48,7 +50,14 @@ type S3Config struct {
 	// accepts).
 	VirtualHosted bool
 
-	HTTPClient *http.Client  // nil: a client with sane timeouts
+	// Guard, when set, lets the connection reach only a public address of
+	// another machine (a destination owned by an account, not the
+	// administrator): the address really dialled is judged before each
+	// connection, and no proxy is used (with a proxy the dial would see only
+	// the proxy's address). nil keeps the administrator's free choice.
+	Guard *netguard.Guard
+
+	HTTPClient *http.Client  // nil: a client with sane timeouts; refused together with Guard
 	PartSize   int64         // 0: 16 MiB
 	Attempts   int           // per request; 0: 4
 	RetryDelay time.Duration // first retry delay; doubles; 0: 2s
@@ -86,13 +95,25 @@ func NewS3(cfg S3Config) (Store, error) {
 		return nil, err
 	}
 	endpoint, _ := url.Parse(cfg.Endpoint)
+	if cfg.Guard != nil {
+		if cfg.HTTPClient != nil {
+			return nil, newError(KindConfig, "settings", "a destination limited to public addresses uses its own connection settings", nil)
+		}
+		if err := refuseLiteral(cfg.Guard, "connect", endpoint.Hostname()); err != nil && !cfg.VirtualHosted {
+			return nil, err
+		}
+	}
 	client := cfg.HTTPClient
 	if client == nil {
+		proxy := http.ProxyFromEnvironment
+		if cfg.Guard != nil {
+			proxy = nil
+		}
 		client = &http.Client{
 			Timeout: 0, // bodies are large; requests are bounded by ctx and the transport timeouts
 			Transport: &http.Transport{
-				Proxy:                 http.ProxyFromEnvironment,
-				DialContext:           (&net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				Proxy:                 proxy,
+				DialContext:           cfg.Guard.Dialer(20*time.Second, 30*time.Second).DialContext,
 				TLSHandshakeTimeout:   20 * time.Second,
 				ResponseHeaderTimeout: 5 * time.Minute,
 				ExpectContinueTimeout: 2 * time.Second,
@@ -353,7 +374,10 @@ func (s *s3Store) do(ctx context.Context, op string, r s3Request, retryIntegrity
 		if err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp, nil
 		}
-		if err != nil {
+		if refused := addressError(op, s.endpoint.Hostname(), err); refused != nil {
+			// Refused at the dial, before any connection: not retried.
+			return nil, refused
+		} else if err != nil {
 			last = classifyTransportError(op, ctx, err)
 		} else {
 			last = s3ResponseError(op, resp)

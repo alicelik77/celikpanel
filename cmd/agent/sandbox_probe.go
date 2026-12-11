@@ -65,7 +65,8 @@ func resetSandboxCapsCache() {
 }
 
 func transportSandboxCaps(c sitesandbox.Caps) transport.SandboxCaps {
-	return transport.SandboxCaps{SystemdVersion: c.SystemdVersion, BPFFramework: c.BPFFramework, CgroupV2: c.CgroupV2, NFTSocketCgroup: c.NFTSocketCgroup}
+	return transport.SandboxCaps{SystemdVersion: c.SystemdVersion, BPFFramework: c.BPFFramework, CgroupV2: c.CgroupV2, NFTSocketCgroup: c.NFTSocketCgroup,
+		ResolverInBlock: c.ResolverInBlock, Container: c.Container}
 }
 
 // sandboxNativeFile is one CelikPanel-owned native file of the sandbox.
@@ -328,6 +329,9 @@ func (a *Agent) SandboxCapsV1(_ *transport.Empty, resp *transport.SandboxCapsRes
 	}
 	for _, e := range assessment.Extras {
 		resp.Extras = append(resp.Extras, string(e))
+	}
+	for _, n := range assessment.Notes {
+		resp.Notes = append(resp.Notes, string(n))
 	}
 	resp.Generation = sitesandbox.Generation
 	resp.SMTPRejects = -1

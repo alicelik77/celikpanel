@@ -333,6 +333,13 @@ type serviceAppSandboxLvl struct {
 	Level      string   `json:"level,omitempty"`
 	Gaps       []string `json:"gaps"`
 	EgressFile string   `json:"egress_file,omitempty"`
+	// ResolverInBlock (11 Dec 2026): the address the note resolver_in_block
+	// names; Container the container manager the note container names; Notes
+	// (fix round 2) the host's notes, shown beside the gaps, never accepted
+	// and closing nothing (sitesandbox.Note).
+	ResolverInBlock string   `json:"resolver_in_block,omitempty"`
+	Container       string   `json:"container,omitempty"`
+	Notes           []string `json:"notes,omitempty"`
 }
 
 // runtimeGuidanceInput is what decides the states of an app.
@@ -453,6 +460,7 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 	view.Rechecking = capsErr == nil && capsView.Rechecking
 	if capsErr == nil {
 		view.Sandbox = serviceAppSandboxLvl{Known: true, Level: caps.Level, Gaps: caps.Gaps, EgressFile: caps.EgressFile}
+		view.Sandbox.ResolverInBlock, view.Sandbox.Container, view.Sandbox.Notes = caps.Caps.ResolverInBlock, caps.Caps.Container, caps.Notes
 		if view.Sandbox.Gaps == nil {
 			view.Sandbox.Gaps = []string{}
 		}

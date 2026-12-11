@@ -131,10 +131,16 @@ type Profile struct {
 	// and NoExecPaths/ExecPaths included. The Panel's record decides it, never
 	// a marker in the unit.
 	WriteExecute bool
+	// DBManager is the database tool's network (KindDBManager only, §D.3 of
+	// docs/DBMANAGER-JOIN-DESIGN.md); the zero value for every other kind.
+	DBManager DBManagerNetwork
 }
 
 // SliceUnit is the slice the unit is placed in.
 func (p Profile) SliceUnit() string {
+	if p.Kind == KindDBManager {
+		return DBManagerSlice
+	}
 	if p.InSlice && p.SiteID > 0 {
 		return SliceName(p.SiteID)
 	}
@@ -223,8 +229,13 @@ func PortRange(k Kind) (int, int) {
 func (p Profile) Validate() error {
 	switch p.Kind {
 	case KindServiceApp, KindPython, KindProgram, KindNode, KindPHP:
+	case KindDBManager:
+		return p.validateDBManager()
 	default:
 		return errors.New("unknown sandbox kind")
+	}
+	if p.DBManager != (DBManagerNetwork{}) {
+		return errors.New("only the database tool has a network of its own")
 	}
 	if !ValidUnitName(p.Unit) {
 		return errors.New("the sandbox needs its unit's name")

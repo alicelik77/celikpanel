@@ -1582,6 +1582,51 @@ stop_new_agent_and_hold_mutation_lock() {
         "$PREFLIGHT_AGENT" "$held_checker" \
         || die "agent/package state changed before the locked restore; rollback refused"
 }
+# Stop every database tool instance and socket and confirm none is left
+# running. The units systemd holds are listed first and judged as the Agent
+# judges a stop (cmd/agent/dbmanager_units.go, dbManagerStopVerdict): a unit
+# that is inactive or failed with no process left in its cgroup is stopped,
+# whatever its last result; any other state (active, activating,
+# deactivating, reloading, refreshing, ...) and a process left in an inactive
+# or failed unit are not. With nothing to stop, systemctl stop is not run, so
+# the return never depends on what it answers for patterns that match no
+# unit. The verdict is the listing after the stop, not the stop's exit
+# status; a unit not stopped, or a listing or a unit that cannot be read,
+# refuses the return.
+# Veritabanı aracının birimleri önce listelenir ve Ajan'ın durdurma kararıyla
+# aynı biçimde değerlendirilir; durdurulacak bir şey yoksa durdurma komutu
+# çalıştırılmaz. Karar durdurmadan sonraki listedir.
+stop_dbmanager_units() {
+    local pass listing line unit state cgroup running left
+    local -a fields
+    local -a patterns=('celikpanel-dbmanager@*.service' 'celikpanel-dbmanager-http@*.socket'
+        'celikpanel-dbmanager-control@*.socket')
+    for pass in found after; do
+        listing=$(systemctl list-units --all --plain --no-legend --no-pager "${patterns[@]}") \
+            || die "the database tool's units could not be listed; rollback refused"
+        running="" left=""
+        while IFS= read -r line; do
+            read -r -a fields <<< "$line"
+            [[ "${fields[0]:-}" != "●" ]] || fields=("${fields[@]:1}")
+            unit=${fields[0]:-} state=${fields[2]:-}
+            [[ -n "$unit" ]] || continue
+            case "$state" in
+                inactive|failed)
+                    cgroup=$(systemctl show -p ControlGroup --value -- "$unit") \
+                        || die "the database tool unit $unit could not be read; rollback refused"
+                    [[ -z "$cgroup" ]] || left+="${left:+; }$unit ($cgroup)"
+                    ;;
+                *) running+="${running:+; }$unit (${state:-state not shown})" ;;
+            esac
+        done <<< "$listing"
+        [[ "$pass" == found ]] || break
+        [[ -n "$running$left" ]] || return 0
+        systemctl stop "${patterns[@]}" \
+            || echo "!! systemctl stop of the database tool's units answered an error; the units are listed again" >&2
+    done
+    [[ -z "$running" ]] || die "a database tool unit is still running: $running; rollback refused"
+    [[ -z "$left" ]] || die "a process is left in a database tool unit: $left; rollback refused"
+}
 # Normal admission already proves that this ledger equals the snapshot. Keep
 # that inode: unlink/reinstall would create an unrecoverable missing-ledger gap.
 # Shared Agent validation rechecks owner/mode/nlink, canonical bytes, idle state
@@ -2415,6 +2460,12 @@ case "$current_transition_phase" in
         ;;
     *) die "invalid current transition phase: $current_transition_phase" ;;
 esac
+# The database tool's instances and sockets stop with the agent, under the held
+# lock and before the older panel starts (docs/DBMANAGER-JOIN-DESIGN.md D.8).
+# Idempotent: where no such unit exists the patterns match nothing.
+# Veritabanı aracının örnekleri ve soketleri ajanla birlikte, eski panel
+# başlamadan önce durur; böyle bir birim yoksa hiçbir şey yapmaz.
+stop_dbmanager_units
 # Re-observe after coordinator shutdown under the common mutation lock, before
 # any payload restoration. Earlier compatibility is not continuing authority.
 "$mail_compatibility_inspector" verify-mail-application --bin "$snap/bin" \

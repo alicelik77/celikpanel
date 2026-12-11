@@ -38,6 +38,7 @@ func TestDurableServiceMutationHandlersDoNotBypassTrackedCommands(t *testing.T) 
 		"runtime_rpc.go",
 		"service_prepare.go",
 		"service_mutation_systemd.go",
+		"vpn_forward_filter.go",
 		"vpn_rpc.go",
 		"webmail_rpc.go",
 	}

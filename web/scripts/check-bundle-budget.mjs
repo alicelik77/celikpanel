@@ -564,6 +564,25 @@ const screenPartBudgets = {
   // Node.js site's environment). A new part, since "reachWords" and "reachLines" are full; set
   // with at least 25% headroom from its Turkish file (measured 5.18 / 1.83 KiB).
   reachAnswers: kib(6.5, 2.5),
+  // 8 Dec 2026: the VPN's forward filter - what a VPN device reaches (the VPN
+  // page) and the Problems now lines where the filter could not be brought by
+  // itself (vpn., pnow.vpn_forward_), and the Recent activity sentence of the
+  // step (dashboard.audit.action.vpn.forward_filter.). A part of its own, so
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file: 1.93 / 0.78 KiB. (Fix round, 10 Dec 2026: its Problems now
+  // lines moved to vpnFilterLines, so this part only shrank.)
+  vpnFilter: kib(3, 1.25),
+  // 10 Dec 2026, the VPN filter's fix round: the administrator's Problems
+  // now lines about the VPN's limit (pnow.vpn_forward), a part of its own so
+  // no part's budget is raised; set with at least 25% headroom from its
+  // Turkish file: 8.22 / 1.65 KiB.
+  vpnFilterLines: kib(11, 2.25),
+  // 11 Dec 2026 (the address block's fix round): the Problems now lines of the step that brings the
+  // block of cloud metadata addresses to this release's form in site units written before it (one
+  // body per reason code, moved out of "siteTasksProblems", which had no room for them) and the
+  // two sandbox gaps of that round ("serviceAppsAdmin" has no room either). A new part, so no
+  // existing part's budget is raised; set with at least 25% headroom from its Turkish file.
+  addressBlock: kib(11, 3),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

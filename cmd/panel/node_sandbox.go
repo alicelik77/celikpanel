@@ -41,6 +41,13 @@ type nodeSandboxView struct {
 	Gaps           []string `json:"gaps"`
 	SystemdVersion int      `json:"systemd_version,omitempty"`
 	EgressLoaded   bool     `json:"egress_loaded"`
+	// ResolverInBlock (11 Dec 2026): the address the note resolver_in_block
+	// names; Container the container manager the note container names; Notes
+	// (fix round 2) the host's notes, shown beside the gaps, never accepted
+	// and closing nothing (sitesandbox.Note).
+	ResolverInBlock string   `json:"resolver_in_block,omitempty"`
+	Container       string   `json:"container,omitempty"`
+	Notes           []string `json:"notes"`
 	// EgressFile is the D-031 state of the mail block's file
 	// (transport.SandboxCapsResponse.EgressFile): when the server's owner
 	// keeps their own file, that file decides which mail ports the sites
@@ -129,8 +136,12 @@ func (p *Panel) nodeSandboxPlan(ctx context.Context) (transport.SandboxCapsRespo
 	view.Known = true
 	view.Level, view.Gaps, view.SystemdVersion, view.EgressLoaded = caps.Level, caps.Gaps, caps.Caps.SystemdVersion, caps.EgressLoaded
 	view.EgressFile = caps.EgressFile
+	view.ResolverInBlock, view.Container, view.Notes = caps.Caps.ResolverInBlock, caps.Caps.Container, caps.Notes
 	if view.Gaps == nil {
 		view.Gaps = []string{}
+	}
+	if view.Notes == nil {
+		view.Notes = []string{}
 	}
 	for _, c := range candidates {
 		view.NeedsMove = append(view.NeedsMove, c.site)

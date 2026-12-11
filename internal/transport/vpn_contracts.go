@@ -77,4 +77,92 @@ type VPNStatusResponse struct {
 	Endpoint        string        `json:"endpoint,omitempty"`
 	Peers           []VPNPeerStat `json:"peers,omitempty"`
 	Error           string        `json:"error,omitempty"`
+	// ForwardFilter is what a read of the VPN's nftables table says of the
+	// filter (8 December 2026): VPNForwardFilterSeen (the running table holds
+	// the current filter), VPNForwardFilterNotSeen (it does not, or the VPN
+	// interface is up without the table), VPNForwardFilterChanged (second
+	// fix round: the table holds the filter's chains, but changed from what
+	// CelikPanel loaded: the owner's live change), or empty when the VPN is
+	// not running or nothing could be read. An earlier Agent leaves it empty.
+	ForwardFilter string `json:"forward_filter,omitempty"`
+	// ForwardFilterConfig is what a read of the configuration says of the
+	// filter line (first fix round, 10 December 2026): VPNForwardFilterSeen
+	// (the configuration holds the current line), VPNForwardFilterNotSeen
+	// (CelikPanel's VPN without it; ForwardFilterLine is the line to add) or
+	// VPNForwardFilterConfigForeign (a WireGuard configuration with no marker
+	// of CelikPanel at all). Empty: no configuration, one that could not be
+	// read, or an earlier Agent.
+	ForwardFilterConfig string `json:"forward_filter_config,omitempty"`
+	ForwardFilterLine   string `json:"forward_filter_line,omitempty"`
+}
+
+// The VPN's filter (8 December 2026; cmd/agent/vpn_forward_filter.go,
+// docs/VPN.md): a packet that arrives on the VPN interface is forwarded only
+// to a public address of another machine; nothing on this server but root
+// opens a connection to a device; a device reaches no service on the
+// server's private addresses.
+const (
+	VPNForwardFilterSeen          = "on"
+	VPNForwardFilterNotSeen       = "off"
+	VPNForwardFilterChanged       = "changed"
+	VPNForwardFilterConfigForeign = "foreign"
+)
+
+// VPNForwardFilterRequest is Agent.VPNForwardFilterV1's request: the step
+// that brings the filter to a server that already runs the VPN, run by the
+// Panel once after its start in its own job (vpn_forward_filter).
+type VPNForwardFilterRequest struct {
+	ServiceMutationBinding
+}
+
+// The step's answers.
+const (
+	// VPNForwardFilterNone: no CelikPanel VPN configuration on this server.
+	VPNForwardFilterNone = "none"
+	// VPNForwardFilterFiltered: the configuration and the running table
+	// already hold the filter; nothing was changed. Part owner (second fix
+	// round): the configuration is the owner's own, holding the current line
+	// as CelikPanel asked; Filtered and Unloaded then speak of that line.
+	VPNForwardFilterFiltered = "filtered"
+	// VPNForwardFilterApplied: the step added the filter (to the running
+	// table without taking the interface down, and to the configuration).
+	VPNForwardFilterApplied = "applied"
+	// VPNForwardFilterOwnerChanged: the configuration (config), the running
+	// table (table) or the configuration's permissions (permissions) are not
+	// what CelikPanel set, the owner removed the line CelikPanel had written
+	// (removed), or (second fix round) the configuration holds the current
+	// line but the running filter's chains were changed (live: the owner's
+	// live change, which a restart of the VPN discards); nothing was changed.
+	VPNForwardFilterOwnerChanged = "owner_changed"
+	// VPNForwardFilterFailed: the step could not finish (Part: read,
+	// interface, table, apply, verify, write; record: the Agent's record of
+	// the line could not be written; restarting: the VPN was restarting, the
+	// result is not known and the Panel tries again); the VPN keeps running
+	// as it was.
+	VPNForwardFilterFailed = "failed"
+	// VPNForwardFilterUnloaded: the configuration holds the line, but the
+	// running VPN's rules are not loaded with it (a firewall service that
+	// cleared every table, or a restart that raced the step); restarting the
+	// VPN loads them again.
+	VPNForwardFilterUnloaded = "unloaded"
+	// VPNForwardFilterUnknown: kept by the Panel when the step could not run
+	// after its attempts while a read says CelikPanel's VPN runs without the
+	// filter; answered by the Agent (Part record, second fix round) when its
+	// record of the line cannot be read, so it cannot tell a line its owner
+	// removed from one never written (Detail names the file); nothing was
+	// changed.
+	VPNForwardFilterUnknown = "unknown"
+)
+
+// VPNForwardFilterResponse is the step's answer. Line is the exact
+// configuration line that holds the filter (for the Problems now line;
+// empty when it could not be known), Part names where an owner change or a
+// failure was found.
+type VPNForwardFilterResponse struct {
+	State     string `json:"state,omitempty"`
+	Part      string `json:"part,omitempty"`
+	Line      string `json:"line,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+	CheckedAt string `json:"checked_at,omitempty"`
+	Error     string `json:"error,omitempty"`
 }

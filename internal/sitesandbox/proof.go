@@ -53,6 +53,75 @@ type Expectation struct {
 	// them (alpha.157 seventh fix round: how systemctl show prints a path
 	// with the "-" prefix is for the lab to confirm on systemd 255 and 257).
 	Either []string
+	// Set, when set, are the space-separated words the property must show,
+	// in any order and nothing else (the database tool's
+	// RestrictAddressFamilies=; CompareShow only).
+	Set []string
+	// Sets, when set, are alternative word sets: the property must show
+	// exactly one of them, in any order (the database tool's address rules,
+	// which systemd prints as an unordered list; fix round 1, A4).
+	Sets [][]string
+}
+
+// sameWords says whether got holds exactly the words of want, in any order.
+func sameWords(got string, want []string) bool {
+	fields := strings.Fields(got)
+	if len(fields) != len(want) {
+		return false
+	}
+	w := append([]string{}, want...)
+	sort.Strings(fields)
+	sort.Strings(w)
+	return strings.Join(fields, " ") == strings.Join(w, " ")
+}
+
+// matches says whether a shown value meets the expectation (CompareShow).
+func (e Expectation) matches(got string) bool {
+	switch {
+	case len(e.Sets) > 0:
+		for _, set := range e.Sets {
+			if sameWords(got, set) {
+				return true
+			}
+		}
+		return false
+	case len(e.Set) > 0:
+		return sameWords(got, e.Set)
+	case len(e.Either) > 0:
+		for _, value := range e.Either {
+			if got == value {
+				return true
+			}
+		}
+		return false
+	case e.Contains:
+		for _, part := range append([]string{e.Value}, e.Also...) {
+			if !strings.Contains(got, part) {
+				return false
+			}
+		}
+		return true
+	}
+	return got == e.Value
+}
+
+// describe is the expectation in words for a report.
+func (e Expectation) describe() string {
+	switch {
+	case len(e.Sets) > 0:
+		var forms []string
+		for _, set := range e.Sets {
+			forms = append(forms, strings.Join(set, " "))
+		}
+		return strings.Join(forms, ", or ") + " (in any order)"
+	case len(e.Set) > 0:
+		return strings.Join(e.Set, " ") + " (in any order)"
+	case len(e.Either) > 0:
+		return "one of " + strings.Join(e.Either, ", ")
+	case e.Contains:
+		return "including " + strings.Join(append([]string{e.Value}, e.Also...), ", ")
+	}
+	return e.Value
 }
 
 // ShowProperties are the properties Prove reads (systemctl show -p ...).
@@ -133,11 +202,13 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 			e["MemoryDenyWriteExecute"] = Expectation{Either: []string{"no", "yes"}}
 		}
 	}
-	if c.bpfEnforced() {
+	// The address block wherever it is rendered (AddressBlockEnforced); the
+	// port-bind rule only where systemd's BPF framework enforces it.
+	if c.AddressBlockEnforced() && !c.UnitWithoutAddressBlock {
 		e["IPAddressDeny"] = Expectation{Value: "169.254.0.0/16", Contains: true}
-		if c.SystemdVersion >= 249 {
-			e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
-		}
+	}
+	if c.socketBindEnforced() && c.SystemdVersion >= 249 {
+		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
 	}
 	// The bind unit binds the folder before every start (its source is the
 	// root-owned mount point); where the host holds it, the unit's helper

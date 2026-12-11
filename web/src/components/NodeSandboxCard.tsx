@@ -17,7 +17,7 @@ import { Button } from './ui';
 import { useRemote } from '../lib/remote';
 import { readApiError, apiErrorText } from '../lib/apiError';
 import { confirmAction, type OperationEnd } from '../lib/confirmAction';
-import { mailBlockState, sandboxGapText } from '../lib/mailBlock';
+import { mailBlockState, sandboxGapText, sandboxNoteText } from '../lib/mailBlock';
 
 interface Site {
     domain_id: number;
@@ -32,6 +32,11 @@ interface NodeSandboxView {
     // The mail block file's D-031 state: an owner-kept file decides which
     // mail ports the sites reach (lib/mailBlock.ts).
     egress_file?: string;
+    // The host's notes (fix round 2, 11 Dec 2026: not gaps, nothing closed), the name server the
+    // note resolver_in_block names and the container manager the note container names.
+    notes?: string[];
+    resolver_in_block?: string;
+    container?: string;
     sandboxed: number;
     needs_move: Site[];
     running: number;
@@ -97,6 +102,8 @@ export function NodeSandboxCard() {
     // host holds no block (the gap line above says so), the owner's file
     // deciding where it is kept, else CelikPanel's own rule.
     const mail = mailBlockState(v.gaps, v.egress_file);
+    // Notes (fix round 2): not gaps, nothing to accept, nothing closed; shown at either level.
+    const notes = (v.notes ?? []).map((note) => sandboxNoteText(note, t, v.resolver_in_block, v.container)).filter(Boolean);
 
     const move = async () => {
         const count = v.needs_move.length;
@@ -145,6 +152,7 @@ export function NodeSandboxCard() {
                 {t(reduced ? 'nodesandbox.reduced' : 'nodesandbox.full', { systemd: v.systemd_version ?? '?' })}
                 {reduced && ' ' + v.gaps.map((gap) => sandboxGapText(gap, t, true)).join(' ')}
             </p>
+            {notes.length > 0 && <p className="text-fg-muted" data-sandbox-notes="">{notes.join(' ')}</p>}
             {v.sandboxed > 0 && (
                 <p className="text-fg-muted">
                     {t('nodesandbox.inside', { count: v.sandboxed })}

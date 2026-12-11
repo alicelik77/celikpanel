@@ -137,7 +137,13 @@ export type ProblemKind =
     | 'reach_seen_full'
     | 'reach_local_range_low'
     | 'reach_unsupported'
-    | 'reach_not_in_place';
+    | 'reach_not_in_place'
+    | 'vpn_forward_owner_changed'
+    | 'vpn_forward_failed'
+    | 'vpn_forward_removed'
+    | 'vpn_forward_unloaded'
+    | 'vpn_forward_unknown'
+    | 'site_address_block';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -256,6 +262,15 @@ const KINDS: readonly ProblemKind[] = [
     // Fix round 8: after the step after the start has ended, the table is not in place and no error is
     // known (with Try again).
     'reach_not_in_place',
+    // 8 Dec 2026: the VPN's forward filter on a server that already ran the
+    // VPN - an owner's configuration or table left alone, or a step that did
+    // not finish; since its fix round also the line the owner removed, rules
+    // no longer loaded and a step that could not run (their words: the
+    // screen part vpnFilterLines).
+    'vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_removed', 'vpn_forward_unloaded', 'vpn_forward_unknown',
+    // 10 Dec 2026: site units without the address block after the step after the start (worded
+    // by reason: kept as the owner changed them, not changed now, the step not run, not yet read).
+    'site_address_block',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -276,6 +291,19 @@ const REACH_TELL: readonly string[] = ['reach_owner_entry_unused', 'reach_seen',
 const REACH_PORT_KINDS: readonly string[] = ['closed', 'closed_cache', 'closed_never', 'site', 'service', 'account', 'nothing', 'unproven'];
 const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) < 65536;
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
+// The VPN's filter: the parts an owner's change is about and the steps a
+// failure can name; anything else reads as "unknown", never as fine.
+const VPN_FORWARD_PARTS = ['config', 'table'];
+const VPN_FORWARD_REASONS = ['read', 'interface', 'table', 'apply', 'verify', 'write', 'record'];
+
+/** The VPN's filter lines' {other} and {detail} (fix round, 10 Dec 2026). */
+export function vpnForwardVars(problem: { kind: string; name?: string; reason?: string }, t: ReturnType<typeof useI18n>['t']): { other: string; detail: string } {
+    const part = problem.reason ?? '';
+    const other = problem.kind === 'vpn_forward_failed'
+        ? t(`pnow.vpn_forward.reason.${VPN_FORWARD_REASONS.includes(part) ? part : 'unknown'}` as TranslationKey)
+        : t(`pnow.vpn_forward.part.${VPN_FORWARD_PARTS.includes(part) ? part : 'unknown'}` as TranslationKey);
+    return { other, detail: problem.name ? t('pnow.vpn_forward.detail', { detail: problem.name }) : '' };
+}
 // Slice B1: the administrator's Try again and Open the port of those lines.
 const DBTOOLS_PORT_URL = '/api/v1/metrics/dbtools-port';
 // alpha.149: Apply again for those users; the panel runs it apart from the page.
@@ -305,7 +333,7 @@ const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 's
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
-    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string; port?: number; holder?: string; ports?: number[] },
+    problem: { kind: string; subject?: string; name?: string; value: number; detail?: string; port?: number; holder?: string; ports?: number[]; reason?: string },
     t: ReturnType<typeof useI18n>['t'],
 ): Record<string, string | number> {
     const vars: Record<string, string | number> = {
@@ -330,6 +358,10 @@ export function problemVars(
         vars.other = files;
         vars.why = reason ? ` ${t('php.limitsWhy', { reason })}` : '';
     }
+    // The VPN's filter (fix round, 10 Dec 2026): {other} is a plain clause in
+    // the reader's language; the command or the agent's own words follow as
+    // the administrator's technical detail, marked as such.
+    if (problem.kind.startsWith('vpn_forward_')) Object.assign(vars, vpnForwardVars(problem, t));
     return vars;
 }
 
@@ -359,6 +391,15 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'webmail_address_refused' && !problem.subject) return (problem.name ? 'pnow.webmail_local_server.refused' : 'pnow.webmail_local_server.refused_unnamed') as TranslationKey;
     if (problem.kind === 'webmail_address_kept' && !problem.subject) return ((problem.name ?? '').endsWith('.celikpanel-pending') ? 'pnow.webmail_local_server.kept' : 'pnow.webmail_local_server.kept_no_text') as TranslationKey;
     if (problem.kind === 'webmail_address_refused' && !problem.name) return 'pnow.webmail_address_refused.body_unnamed' as TranslationKey;
+    // The VPN's filter (fix round, 10 Dec 2026): the configuration's
+    // permissions and a VPN that was restarting have words of their own;
+    // without the line to add, the words do not offer one.
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'permissions') return 'pnow.vpn_forward_owner_changed.body_permissions';
+    // VPN filter, second fix round: the owner's live change and the agent's unreadable record need no line to add.
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.body_live';
+    if (problem.kind === 'vpn_forward_unknown' && problem.reason === 'record') return 'pnow.vpn_forward_unknown.body_record';
+    if (problem.kind === 'vpn_forward_failed' && problem.reason === 'restarting') return 'pnow.vpn_forward_failed.body_restarting';
+    if (['vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_unknown'].includes(problem.kind) && !problem.subject) return `pnow.${problem.kind}.body_noline` as TranslationKey;
     // CelikPanel's text is named only when it lies beside the owner's file.
     if (problem.kind === 'webmail_address_kept' && !(problem.name ?? '').endsWith('.celikpanel-pending')) return 'pnow.webmail_address_kept.body_no_text' as TranslationKey;
     // alpha.145 (review of PR #357, finding 2): CelikPanel's own earlier text
@@ -403,6 +444,16 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // of their own; another customer's user keeps the first words. (Each key function stays
     // self-contained: tests evaluate them alone.)
     if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
+    // 10 Dec 2026: the address block's line by its reason code (11 Dec 2026: one code per line, each
+    // with its own actor and action); a code this page does not know reads as not brought to its
+    // form now, with the detail in the Agent's journal - never as a verified failure (fix round 2).
+    if (problem.kind === 'site_address_block') {
+        const known = ['owner_changed', 'reload', 'reload_off', 'busy', 'in_move', 'move_running', 'update_running', 'update_unknown',
+            'write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'older', 'no_header', 'off_waits', 'off_failed',
+            'still_carries', 'not_read_now', 'older_off', 'unknown', 'unknown_run'];
+        const reason = known.includes(problem.reason ?? '') ? problem.reason : (problem.subject ? 'unknown' : 'unknown_run');
+        return `pnow.site_address_block.body_${reason}` as TranslationKey;
+    }
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
@@ -423,11 +474,15 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
+    if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.title_live' as TranslationKey;
     // alpha.149 (lab O3; fix round F9).
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
     if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
     if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return 'pnow.reach_not_installed.title_loaded' as TranslationKey;
+    // 11 Dec 2026: where the block is not written on this server, the lines name units whose line
+    // could not be taken out yet.
+    if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;

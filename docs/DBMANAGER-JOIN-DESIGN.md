@@ -778,7 +778,7 @@ Verified failure, unmet prerequisite or unknown result; who acts; the next actio
 | `DBM_OFF` | prerequisite | not installed | administrator → turn it on (F) |
 | `DBM_INSTALLING` / `DBM_REMOVING` | prerequisite | `Install` or `Remove` in progress (D.10) | nobody → the state clears when the operation ends; Open is refused meanwhile |
 | `DBM_REDUCED_PROTECTION` | verified, not blocking | the probe proved that an address rule the profile needs is not enforced on this server (D.3) | administrator → reads which rule and what it means; Open works; nobody can change it from the panel |
-| `DBM_PROTECTION_UNKNOWN` | unknown, not blocking | the probe has never given a result on this server (D.3) | nobody → the agent probes again at the next `Prepare`; Open works with the rules rendered as last proven, or left out if never proven |
+| `DBM_PROTECTION_UNKNOWN` | unknown, not blocking | the probe has never given a result on this server, or its latest run could not confirm the verdict proven earlier (D.3) | nobody → ~~the agent probes again at the next `Prepare`~~ *(amended 10 December 2026, as built: the agent probes again at its next `Render`: the first `Prepare` after an agent start, a `Prepare` after a failed `Render` or while work is owed, and the end of an engine's operation; and at `Install`)*; Open works with the rules rendered as last proven, or left out if never proven |
 | `DBM_NOT_HTTPS` | prerequisite | panel without TLS | administrator → set `CELIKPANEL_TLS=1` and restart the panel (present words) |
 | `DBM_PORT_IN_USE` / `DBM_PORT_SITE` | verified | 1925 taken by another program / recorded for a site | administrator → free it / move the site; the door retries by itself |
 | `DBM_NO_PASSWORD` | prerequisite | target function: no stored password | the person → enter the user's current password (G.3) |
@@ -825,6 +825,18 @@ seal them, read their effective settings and start and stop template instances.
 Three template units and a slice (`celikpanel_dbmanager.slice`, below), written when the tool is turned on, removed when it is turned off; instances are named by the subscription's id (`%i`), which the agent validates as a positive
 integer naming an existing subscription before any `systemctl` call. No `[Install]`: nothing starts
 at boot. **Rejected:** files per subscription (more files and seals for nothing).
+
+> **Amendment of 9 December 2026 (`%i` is checked for its form).** The agent checks the instance
+> name's FORM only: a positive integer from 1 to 9 999 999 999 999 999 (sixteen digits keep
+> `celikpanel-dbm-<id>` within the 31 characters systemd accepts for an account name; the panel's
+> ids are SQLite row ids counted from 1), and nothing else in the name
+> (`sitesandbox.ValidDBManagerSubscription`). "Exists and is not suspended" is not checked by the
+> agent. Reason: today's agent keeps no record of subscriptions or of their suspension (a
+> subscription without a site has no folder; suspension is the panel's record), and neither a list
+> of the agent's own nor a proof handed by the panel would be more than the panel's word again.
+> Existence and suspension rest on the panel's target function (C.1: at the pass, at enter and in
+> every sweep) and on its stop at a suspension (D.7). A wrong form is refused with
+> `DBM_INVALID_SUBSCRIPTION` before any `systemctl` call.
 
 ```ini
 # /etc/systemd/system/celikpanel-dbmanager-http@.socket
@@ -994,9 +1006,20 @@ same probe, and needless on a server with `AF_UNIX` only),
 `GOMAXPROCS=1` in the unit (so Go never sizes its threads for every core and stays under
 `TasksMax=64`), `TasksMax=64`, `LimitNOFILE`, `LimitCORE=0`, `MemoryDenyWriteExecute`,
 `NoExecPaths=/`, and on systemd 257 `PrivatePIDs=yes` and `ProtectControlGroups=strict`, otherwise
-`ProtectControlGroups=yes` (`:256–265`, minimums `:85–95`). If the lab shows the tool's handed-socket
+`ProtectControlGroups=yes` (`:256–265`, minimums `:85–95`). ~~If the lab shows the tool's handed-socket
 check fails under `PrivatePIDs=` (`panelway_linux.go:284–290`), the profile leaves `PrivatePIDs=`
-out on 257 too: `ProtectProc=invisible` and the per-instance uid already hide other processes.
+out on 257 too.~~
+
+> **Amendment of 8 December 2026 (resolved: `PrivatePIDs=yes` is kept).** The other project
+> proved on Debian 13 (systemd 257) that the tool's panel way takes the handed sockets under
+> `PrivatePIDs=yes` with `ProtectControlGroups=strict` (its S0 item 11), and found that
+> `systemctl stop` of a one-process unit in a process namespace of its own sends SIGTERM and
+> SIGKILL at once. Decision: the profile keeps `PrivatePIDs=yes` on 257 and the kill at a stop is
+> accepted. No `SendSIGKILL=` and no `KillMode=` that weakens the stop is rendered: a hung program
+> must not survive a stop. Reason: a unit stop is never the first way a person's work ends (C.5:
+> every end goes through the confirmed end call first). The Agent's `Stop` reads a unit that ends
+> with `Result=signal` after its own stop as a successful stop, never as a failure the screens
+> show. The render of slice S1 (`internal/sitesandbox/dbmanager.go`) carries this.
 
 `MemoryMax=` is the pin's `memory_max_mib` (E.3), the figure the pinned release proves under such a
 unit with the bound on large answers the panel sets (D.1). **Rejected:** 256 MiB with the tool's
@@ -1054,6 +1077,18 @@ address rules are rendered is decided by a probe of those rules themselves:
   so a slow start at boot never removes rules proven before. Nothing leaves the server: both
   addresses are the server's own, and the listeners close when the probe ends. The verdict, with
   its time and its evidence, is kept beside the sandbox ledger and shown on Services.
+
+  > **Amendment of 10 December 2026 (fix round 2 of slice S1: what "unknown" allows).** Any
+  > connection to the probe's listeners that does not present the run's own secret makes the run
+  > "unknown" (fix round 1); that is the safe choice, and it means that any account on the server
+  > can keep every run "unknown" for as long as it likes. "Not enforced" can no longer be forged
+  > that way, and "unknown" never changes the render. The effect: where no verdict was ever
+  > proven, the address rules are never rendered (`DBM_PROTECTION_UNKNOWN` says so with the
+  > evidence); where a verdict was proven, it stays in force, and Prepare and State add a
+  > `DBM_PROTECTION_UNKNOWN` note that does not close Open, saying when the verdict was proven,
+  > when the latest run could not confirm it and that run's evidence. A change of the server's
+  > enforcement after the verdict was proven is therefore not seen while the runs stay "unknown";
+  > the note is what says that it has not been confirmed since.
 - **Enforced:** the address rules are rendered and the instance reaches loopback only.
 - **Not enforced, or never proven:** the tool still installs and opens. The rules are left out (a
   rule systemd accepts but does not apply would only look like protection). The administrator reads
@@ -1104,7 +1139,9 @@ is to leave out lines that are not enforced, and changing that rule is not this 
 1. refuse at once while `Install` or `Remove` holds the agent's tool lock (D.10);
 2. the first `Prepare` after each agent start runs `Render` first (D.5): the probe, `MemTotal`,
    the templates and the slice of the running release compared with the seals (D.6);
-3. validate `sub` (positive integer, existing, not suspended);
+3. validate `sub` (positive integer, existing, not suspended); *amended 9 December 2026: the
+   agent checks the form only, see D.1's amendment; existence and suspension are the panel's
+   target function (C.1);*
 4. refuse when a static account or group named `celikpanel-dbm-<sub>` exists
    (`DBM_STATIC_ACCOUNT_CONFLICT`: with `DynamicUser=` systemd would use that account instead of a
    dynamic one, and a static group without a static user makes the start fail). The agent reads
@@ -1262,6 +1299,291 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 | A socket template changed while sockets listen | socket settings apply only when a socket starts, so after `Render` rewrites a socket template it stops every subscription's sockets and instances, and the next `Prepare` starts them with the new settings. Rendered text changes only with a new release, after an update whose panel restart already stopped every instance (C.6); a window that exists anyway ends with the "restarted" page | `Render` holds the tool lock exclusively; every other `Prepare` waits for nothing and refuses while it runs (`DBM_PREPARING`) |
 | A database engine installed or removed after the tool | the engine's catalogue operation, under the server-wide lease it already holds, ends with `Render`: the probe runs again (D.3), the service template gets the profile for the engines now present (`AF_UNIX` only, or `AF_INET`/`AF_INET6` with the address rules where proven), and running instances are stopped so their next start uses it; until then a PostgreSQL database is not offered an Open (its engine is not yet in the profile) | the server-wide service mutation lease, then the tool lock (exclusive) |
 
+> **Amendment of 9 December 2026 (slice S1 as built; nothing here changes a decision).**
+>
+> - **Where the pin's values come from before S2a.** S1 ships no program and no pin. The agent
+>   asks one seam, `internal/dbmanagerpin` (`Current()`), for the carried program's checksum, its
+>   memory figure and its bound on large answers, or "this build carries none". S2a fills it from
+>   the verified pin at release build (E.3, E.4), not with link-time variables. Every S1 build
+>   answers "none": `Install` and `Prepare` refuse with `DBM_NOT_CARRIED` (prerequisite) before
+>   they write or start anything, `Render` writes nothing, and `Stop`, `StopInstances` and
+>   `Remove` still work, for a return from a later release.
+> - **How the calls are reached.** The agent's RPC service `DBManager` offers `Prepare`, `Stop`,
+>   `StopInstances` and `State`, the calls the door makes. `Install` and `Remove` are the
+>   catalogue's carried-program kind (F): `Agent.InstallService` and `Agent.UninstallService` with
+>   the id `dbmanager`, under the catalogue's own held step. `Render` is the agent's own: at the
+>   end of an engine's catalogue operation (inside the step that operation holds) and in the first
+>   `Prepare` after an agent start, under a lease of its own (kind `dbmanager-render`) taken
+>   without waiting. `Prepare` tries the tool lock and never waits; `Stop` and `StopInstances`
+>   wait for it shared.
+> - **The seal check comes first.** `services.ApplyManagedSiteFile` takes any file whose render
+>   header matches its own body for CelikPanel's unchanged text, whoever wrote it. So before it
+>   is called for one of the four files, the whole file's SHA-256 is compared with the sealed
+>   entries for that path (one per release text); a file that matches none is the owner's and is
+>   not handed to it. The seals of the texts about to be written are recorded before the write.
+> - **The probe** runs where PostgreSQL is installed, the only case in which its verdict changes
+>   the render (D.3).
+> - **Codes added to C.7's family:** `DBM_NOT_CARRIED` (prerequisite: this build carries no
+>   program); `DBM_NO_ENGINE` (prerequisite: neither MariaDB nor PostgreSQL, G.3's "No database
+>   server installed"); `DBM_INVALID_SUBSCRIPTION` (verified: an instance name of another form);
+>   and two findings that do not close Open, as D.6's table shows them: `DBM_OWNER_SETTING` (an
+>   owner's drop-in or instance file, or a tightening) and `DBM_PROTECTION_REDUCED_BY_OWNER`
+>   ("protection reduced by your settings in {file}"). The complete list of the agent's codes,
+>   each with its one kind, is the table of the fix-round amendment below.
+> - **The return's stop (D.8)** is in `rollback.sh`, after the locked agent stop of every
+>   transition phase. The return's list of what stays (D.8, §N invariant 2) is not built in S1.
+
+> **Amendment of 9 December 2026, fix round 1 of slice S1 (as built; nothing here changes a
+> decision).**
+>
+> - **Every code the agent answers has one kind** (D-024; `cmd/agent/dbmanager_units.go`,
+>   `dbmCodeKind`; a test reads this table). The install and removal answers of the carried kind
+>   carry the code as a code (`ErrorCode`), and an agent that has these calls lists the capability
+>   `dbmanager_v1` in `Agent.Version`, so a panel tells Install, Remove and an older agent apart
+>   without reading text.
+>
+>   | Code | Kind | When |
+>   |---|---|---|
+>   | `DBM_NOT_CARRIED` | prerequisite | this build carries no program; nothing written or started |
+>   | `DBM_NO_ENGINE` | prerequisite | neither MariaDB nor PostgreSQL (Install, and Prepare when the last engine went after the tool) |
+>   | `DBM_OFF` | prerequisite | the tool is not installed (no seal) |
+>   | `DBM_PARTLY_INSTALLED` | prerequisite | some files are sealed, but not every one of the four is present and sealed; ~~turning the tool on completes it, turning it off clears it~~ *(fix round 2: the text says per file what is true: a missing file is written by turning the tool on; a file that is not CelikPanel's is the server owner's to move away; turning it off clears what is CelikPanel's)* |
+>   | `DBM_INSTALLING` | prerequisite | Install holds the tool lock; Prepare refuses at once |
+>   | `DBM_REMOVING` | prerequisite | Remove holds the tool lock; Prepare refuses at once |
+>   | `DBM_PREPARING` | prerequisite | a Render holds the tool lock, or another operation holds the server-wide lease a Prepare's Render needs |
+>   | `DBM_INVALID_SUBSCRIPTION` | verified | an instance name of another form |
+>   | `DBM_RECORD_UNREADABLE` | verified | the agent's seal and probe record exists but cannot be read; never written over |
+>   | `DBM_PROGRAM_CHANGED` | verified | the program on disk is not the one this panel carries |
+>   | `DBM_PROGRAM_MISSING` | verified | the program is not on the server |
+>   | `DBM_STATIC_ACCOUNT_CONFLICT` | verified | `/etc/passwd` or `/etc/group` names the instance's account |
+>   | `DBM_STOP_FAILED` | verified | a unit read after the stop is still running, or a process is left in its cgroup, or a socket file is left |
+>   | `DBM_DID_NOT_START` | verified | `systemctl start` failed and the units were read; *(fix round 2)* or `reset-failed` of a failed unit failed, so start was not run |
+>   | `DBM_WRITE_FAILED` | verified | a unit file or the record could not be written; the same operation completes it |
+>   | `DBM_RELOAD_FAILED` | verified | `systemctl daemon-reload` failed; the reload stays owed in the record |
+>   | `DBM_RENDER_FAILED` | verified | the render refused this host (its systemd or memory figures) |
+>   | `DBM_REDUCED_PROTECTION` | verified | finding: PostgreSQL gives the instances a network and the probe proved the address rules are not enforced here |
+>   | `DBM_BREAKING_SETTING` | verified | a file of the owner's sets a property that breaks the tool or its isolation; closes Open |
+>   | `DBM_TEMPLATE_CHANGED` | verified | finding: a sealed template matches no seal (the owner changed it) |
+>   | `DBM_PROTECTION_REDUCED_BY_OWNER` | verified | finding: an owner's file loosens a compared property, or sets a key of the fixed list below |
+>   | `DBM_OWNER_SETTING` | verified | finding: an owner's file that neither breaks nor loosens |
+>   | `DBM_HOST_UNREADABLE` | unknown | the server's memory, the account files, the engines, the program or a unit could not be read |
+>   | `DBM_STOP_UNKNOWN` | unknown | whether a unit stopped could not be read (never a failure, never a success) |
+>   | `DBM_START_UNKNOWN` | unknown | the sockets' states could not be read around the start~~, or `reset-failed` failed~~ *(fix round 2: that is `DBM_DID_NOT_START`)* |
+>   | `DBM_LEASE_UNKNOWN` | unknown | the server-wide lease could not be used; ~~whether the Render ran is not known~~ *(fix round 2: the answer says whether the Render ran: not run when the lease could not be taken, run and succeeded when only the lease's end could not be recorded)* |
+>   | `DBM_PROTECTION_UNKNOWN` | unknown | finding: PostgreSQL gives the instances a network and the probe never gave a verdict here |
+>   | `DBM_UNITS_DIFFER` | unknown | an effective value differs from the render and no file of the owner's explains it: CelikPanel's own state (a reload not yet done) or a form of `systemctl show` the reading does not know; it closes Open on a breaking property, and its text says whether systemd reports `NeedDaemonReload=yes` and whether CelikPanel owes a reload |
+>
+> - **"Installed"** is every one of the four files present and sealed. The seals (and the work the
+>   writes owe) are recorded before the files are written, so a crash between them reads
+>   `DBM_PARTLY_INSTALLED`, never "installed" with a file absent. Remove forgets the seals of
+>   every path, also of a file the owner changed, which it keeps and names ("left with the
+>   server's owner"); after it the tool reads `DBM_OFF`. On a server where the tool never was,
+>   Remove writes nothing and reloads nothing.
+> - **Owed work survives a retry.** The record holds `pending` (`reload`, `stop_sockets`,
+>   `stop_instances`, `since`), recorded with the seals before any file is written and cleared
+>   only when the reload and the stops are confirmed. Install, Render, Remove and the next
+>   Prepare do what it holds, although no file changes then. A Prepare renders first after an
+>   agent start, after a Render that failed, and while work is owed; a Render that keeps failing
+>   takes the server-wide lease (and runs the probe) at most once a minute, and in between a
+>   Prepare answers the last failure with the time of the next attempt. The lease records the
+>   Render's real result. The note an engine's operation shows after a failed Render says that
+>   the next Open of the tool renders again; on a build without the program it says the units
+>   were left as they are; an unreadable record is said, not skipped.
+> - **The record keeps a newer release's fields** at the top, in every seal, in the probe and in
+>   the pending work. After a write each path keeps only the seal of the text on disk~~, and seals of
+>   paths that are not one of the four files are dropped~~ *(fix round 2: they are kept)*. State and the write path share one
+>   rule: a file is CelikPanel's when it matches a seal or is byte for byte the text this build
+>   renders.
+> - **What a stop did to one unit** is decided in one place (`dbManagerStopVerdict`), from the
+>   unit as this call found it and as it is after:
+>
+>   | After the stop | Verdict |
+>   |---|---|
+>   | could not be read | unknown (`DBM_STOP_UNKNOWN`) |
+>   | ~~`LoadState=not-found`~~ | ~~stopped: nothing to stop~~ *(fix round 2: judged by its state first; the corrected table is in the fix round 2 amendment below)* |
+>   | active, activating, deactivating, reloading | not stopped (`DBM_STOP_FAILED`) |
+>   | inactive or failed with a process in its cgroup | not stopped (`DBM_STOP_FAILED`) |
+>   | inactive, no process | stopped |
+>   | failed, no process, and already failed when this call came | stopped; its result is reported as found |
+>   | failed with `Result=signal`, a service this call saw running | stopped: this stop's signal (`PrivatePIDs=yes` on 257) |
+>   | failed otherwise | stopped; its result is reported |
+>
+>   A crash, an out-of-memory kill or a start limit before the stop never makes Remove refuse or
+>   StopInstances fail. Each unit's state as found (result and restarts) is in the answer and the
+>   log before `reset-failed`, which is run only for failed units. The stops list the loaded units
+>   first: with none loaded no `systemctl stop` is run. Prepare also returns a failed instance's
+>   result before it resets it, then starts the sockets.
+> - **The read-back** no longer reads `ControlGroup=`: systemd shows it empty for an instance that
+>   does not run, which is every instance at its first Open (seen on 257); `Slice=` carries the
+>   placement check. The address rules are compared as exact sets in systemd's order-free form:
+>   with the rules proven, `IPAddressDeny=` is the metadata prefixes with `0.0.0.0/0 ::/0` (as 257
+>   prints it) or `0.0.0.0/0 ::/0` alone, and `IPAddressAllow=` is `127.0.0.0/8 ::1/128`. A fixed
+>   list of keys the reading does not compare but which weaken the sandbox or open the sockets
+>   (`DBManagerUnreadServiceKeys`, `DBManagerUnreadSocketKeys`: extra groups and bind paths,
+>   writable paths, an `InaccessiblePaths=` reset, extra commands, environment files, kill
+>   settings, runtime directories, credentials, namespaces; for sockets `DirectoryMode=`,
+>   `Service=`, `Accept=`, `Symlinks=` and their commands) in an owner's drop-in, own unit file or
+>   changed template is `DBM_PROTECTION_REDUCED_BY_OWNER`.
+> - **The metadata deny** (`IPAddressDeny=` of the link-local and cloud metadata prefixes) stays on
+>   the program kind's own condition, whatever the probe says: the tool never has less than the
+>   program kind on the same host. Since v0.1.0-alpha.163 that condition is the address block's own
+>   (`AddressBlockEnforced`: the unified hierarchy, and no name server of the server inside the
+>   refused addresses), no longer systemd's BPF framework. Only `IPAddressDeny=any` with
+>   `IPAddressAllow=localhost` waits for the probe.
+> - **The probe's runs carry a secret.** Each run is handed a fresh random secret on its standard
+>   input (`systemd-run --pipe`), which the unit copies into its private `/tmp` and sends on each
+>   connection; it is in none of the unit's properties, its command line or its environment, and
+>   the fixed text holds no `$` (systemd expands one in a transient command line). Only a
+>   connection that presents the run's own secret from an allowed peer counts. Any other
+>   connection (another account on the server, an earlier run's secret) and a run that failed
+>   give "unknown", never "not enforced"; "unknown" never changes the render.
+> - **Two gaps, named, not closed in S1.** (1) Port 25 and the SMTP block: the program kind loads
+>   its SMTP block through the helper lines of `internal/sitesandbox`, whose unit-name rule
+>   (`ValidUnitName`) refuses `celikpanel-dbmanager@N.service`, whose cgroup rule
+>   (`UnitControlGroupAllowed`) allows only `system.slice` and the sites' slices, and whose egress
+>   guard's unit patterns do not name the tool. So where PostgreSQL gives the instances a network,
+>   nothing in S1 blocks their connections to port 25: without proven address rules to any
+>   address, and with them to a mail server on the server itself (localhost is allowed). A test
+>   (`TestDBManagerSMTPBlockDoesNotReachTheTool`) names the gap and fails when it closes. (2) Without the BPF framework
+>   (`SocketBindDeny=` not enforced) an instance with a network can listen on any TCP port.
+> - **Owner independence:** sockets and instances already started keep running after the panel or
+>   the agent stops, until they are stopped or the server restarts (`systemctl stop
+>   'celikpanel-dbmanager*'`).
+
+> **Amendment of 10 December 2026, fix round 2 of slice S1 (after the re-check of fix round 1; as
+> built; nothing here changes a decision).**
+>
+> - **Codes added** (each with one kind, D-024):
+>
+>   | Code | Kind | When |
+>   |---|---|---|
+>   | `DBM_OWNER_FILE` | verified | Install: a file at one of the four paths is the server owner's (no seal of that path: his own file, or one he changed that Remove left with him), or is not a regular file. Install writes no unit file and does not answer OK; the server's owner moves the file away, and turning the tool on then writes CelikPanel's text, or he keeps it and leaves the tool off |
+>   | `DBM_RUNS_WITHOUT_TEMPLATE` | verified | State's finding: a unit of the tool runs although systemd no longer finds its file (the server's owner removed a template while an instance ran, D-022); the administrator stops it with the tool's Stop of that subscription, or `systemctl stop <unit>` |
+>
+> - **What a stop did to one unit**, corrected (`dbManagerStopVerdict`). systemd keeps a running
+>   unit after its file is deleted and reloaded and shows it `LoadState=not-found` while it is
+>   still active (inferred from systemd's behaviour; on the real-system list), so the state is
+>   judged before the load state:
+>
+>   | After the stop | Verdict |
+>   |---|---|
+>   | could not be read | unknown (`DBM_STOP_UNKNOWN`) |
+>   | active, activating, deactivating, reloading, refreshing, whether or not its file is found | not stopped (`DBM_STOP_FAILED`); a unit whose file is gone says so |
+>   | any other state but inactive or failed | not stopped (`DBM_STOP_FAILED`) |
+>   | inactive or failed with a process in its cgroup, whether or not its file is found | not stopped (`DBM_STOP_FAILED`) |
+>   | `LoadState=not-found`, inactive, no process | stopped: nothing to stop *(fix round 3: the words follow what this call found: "was running, stopped" when it found the unit running, or a process left, and stopped it)* |
+>   | inactive, no process | stopped |
+>   | failed, no process, and already failed when this call came | stopped; its result is reported as found |
+>   | failed with `Result=signal`, a service this call saw running | stopped: this stop's signal (`PrivatePIDs=yes` on 257) |
+>   | failed otherwise (its file found or not) | stopped; its result is reported |
+>
+>   `Stop` leaves a unit out of its `systemctl stop` only when systemd does not find its file and
+>   it is inactive or failed with no process left; a unit that runs without its file is stopped
+>   and confirmed like any other. State names such a unit (`DBM_RUNS_WITHOUT_TEMPLATE`).
+> - **The return's stop judges as the Agent does.** `rollback.sh` lists every unit of the tool
+>   systemd holds (`list-units --all`), counts as running every state but inactive and failed
+>   (so `refreshing` too), and reads `ControlGroup` of each inactive or failed unit: a process
+>   left there is not stopped. With nothing to stop it runs no stop; after the stop it lists
+>   again and refuses the return while a unit is not stopped or cannot be read. The committed
+>   contract has ten cases; "none" and "a failed and an inactive unit, nothing to stop" are now
+>   different inputs.
+> - **Every key the templates write is judged.** Each key CelikPanel's service and socket
+>   templates write is read back and compared, or is on a fixed list that an owner's file
+>   changing it makes `DBM_PROTECTION_REDUCED_BY_OWNER` or `DBM_BREAKING_SETTING`, or is one of
+>   three neutral keys; a test derives this from the rendered templates for every supported
+>   systemd and engine set, so a key added later fails until it is judged. A line that is the same
+>   as a line of CelikPanel's render changes nothing; a changed template or an owner's own unit
+>   file is judged by the lines it adds and the lines it leaves out (so CelikPanel's own lines in
+>   it are never read as the owner's). Per family:
+>
+>   | Keys | Verdict | Why |
+>   |---|---|---|
+>   | `SystemCallFilter`, `SystemCallArchitectures`, `RestrictNamespaces` | reduced | they widen what the program may ask of the kernel; their printed form is too long or too varied to compare exactly, so any change by the owner is named |
+>   | `LimitCORE`, `LimitNOFILE`, `CPUQuota`, `LogRateLimitIntervalSec` | reduced | limits: a core file of an instance holds database passwords; the others bound files, processor time and the journal |
+>   | `Environment`, `UnsetEnvironment`, `EnvironmentFile`, `PassEnvironment` | reduced | the environment steers the program and its memory limit (`GOMEMLIMIT`) |
+>   | `Type`, `Restart`, `StartLimitIntervalSec`, `StartLimitBurst` | reduced | they change how often and how a failing instance is started again; the reading cannot judge the effect, and it never calls harmless what it cannot judge |
+>   | `SocketBindAllow` | reduced | it widens `SocketBindDeny=any`, which is compared only as "contains" |
+>   | `Delegate`, `DeviceAllow`, `DevicePolicy` | reduced | the instance's own control of its cgroup, and devices beyond `PrivateDevices=` |
+>   | `StandardInput`, `StandardOutput`, `StandardError` to a file (`file:`, `append:`, `truncate:`) | reduced | the service manager opens that file outside the sandbox and hands it to the instance |
+>   | `PAMName` | reduced | a session opened for the instance's account through the server's own sign-in modules |
+>   | `RootImage`, `MountImages`, `ExtensionImages`, `ExtensionDirectories` | reduced | files placed over the instance's view of the system |
+>   | `TimeoutStopSec`, `TimeoutSec`, `TimeoutStopFailureMode`, `KillSignal`, `FinalKillSignal` (beside `KillMode`, `SendSIGKILL`) | reduced | they can let a hung program outlive a stop; the stop is still confirmed by reading the unit after it, so such a program reads `DBM_STOP_FAILED`, never stopped |
+>   | the keys of fix round 1 (extra groups and bind paths, writable paths, an `InaccessiblePaths=` reset, extra commands, `Sockets`, runtime directories, credentials, namespaces) | reduced | unchanged |
+>   | socket `Service`, `Accept` | breaking | the panel's connections would go to another unit |
+>   | socket `FileDescriptorName` | breaking | the tool tells its two sockets apart by it |
+>   | socket `RemoveOnStop` | breaking | a stop is confirmed when the socket files are gone (D.4); without it no stop of the subscription can be confirmed |
+>   | socket `DirectoryMode`, `Symlinks`, extra commands | reduced | unchanged |
+>   | `Description`, `Requires`, `After` | neutral | they name the unit, or order it and the other units it starts with; nothing of the instance's sandbox, limits, account, command, sockets or stop |
+>
+>   The slice's own file is sealed but not read back: its drop-ins and effective limits are not
+>   compared (named in the pull request's "NOT covered").
+> - **"Partly installed" always has a way out, and Install never answers OK into it.** A gap is
+>   either a file that is absent (turning the tool on writes it) or a path that holds a file that
+>   is not CelikPanel's (the owner's to move away). Install refuses the second with
+>   `DBM_OWNER_FILE` before it writes any unit file, and answers OK only when the tool then reads
+>   installed. Turning the tool off clears what is CelikPanel's and leaves the owner's files.
+>   The text of `DBM_PARTLY_INSTALLED` says per file which case it is.
+> - **Owed work is said, and who settles it.** State answers the work still owed (`owed`, with
+>   `owed_since`) and says who does it: on a build that carries the program the next turning on,
+>   `Render`, turning off or Open; on a build without the program (where Install, Prepare and
+>   Render refuse before they reach it) only turning the tool off, which works on every build.
+>   A Prepare that finds work owed again after it holds the shared lock (an engine's `Render`
+>   took the tool lock in between and failed at its reload) starts nothing and answers
+>   `DBM_PREPARING`.
+> - **The probe's denial** is named in §D.3 (amendment of this date), with the note Prepare and
+>   State add when a proven verdict could not be confirmed since.
+> - **Seals of paths this release does not manage are kept** by the write and by Remove: a newer
+>   release may manage a file this one does not know. `KeepSeal` still keeps one seal per path.
+> - **Answers that say what is known:** State answers `OK: false` whenever it answers a code (not
+>   installed, partly installed, no program carried, something unreadable); a failed
+>   `reset-failed` is `DBM_DID_NOT_START`; `DBM_LEASE_UNKNOWN` says whether the Render ran; a
+>   failing Render's once-a-minute bound counts from the end of the failing attempt.
+> - **Port 25 is an open acceptance item with a gate.** The gap named in fix round 1 (the SMTP
+>   block does not reach the tool's instances) must be closed, or accepted by the owner, before
+>   the first build that carries the program (S2a). S1 carries none, so nothing can run.
+
+> **Amendment of 10 December 2026, the real-system step of slice S1 and fix round 3 (as seen
+> and as built; nothing here changes a decision).** The step ran on Debian 13 (systemd 257) and
+> Ubuntu 24.04 (systemd 255), system manager, as root, on the pull request's head `ac85ada90`.
+>
+> - **Seen, confirming fix round 2's inference:** a running instance whose template is moved
+>   away and systemd reloaded shows `LoadState=not-found` with `ActiveState=active` on 257 and
+>   on 255; the tool's Stop stops it and no process is left.
+> - **Seen, narrowing §D.4 and the stop table:** our stop of a running instance read
+>   `inactive/dead/success` on both systems, with `ControlGroup=` empty and the socket files
+>   gone. `failed/signal` after our stop (`PrivatePIDs=yes` on 257), which the table allows,
+>   was not seen; the row stays.
+> - **Seen:** a listening socket's `ControlGroup` is empty while its instance is inactive and set
+>   while the instance runs. Neither system has a distribution drop-in for the tool's service or
+>   sockets: `DropInPaths=` is empty on a clean system.
+> - **Seen, as a fact for §D.8, which stays open:** after an automatic return to a release that
+>   carries the tool, what stays is the four unit files (sealed; State reads the tool
+>   installed), the Agent's record, the program `/opt/celikpanel/bin/celikdbmanager` (restored
+>   with the release's files), the empty folder `/run/celikpanel-dbmanager`, the slice systemd
+>   keeps loaded, and copies of the program in the update's recovery folder under
+>   `/opt/celikpanel/.recovery-publications/`. The return's list of what stays is not built.
+> - **Seen, the gap fix round 1 names:** Ubuntu 24.04's systemd is built without the BPF
+>   framework, so its render has no `SocketBindDeny=`, and an instance with a network there could
+>   listen on a TCP port. The address rules were enforced there (the probe, and connections tried
+>   from inside a running instance's cgroup).
+> - **Fix round 3, what the answers say:**
+>   - Stop's words follow what the call found: a unit this call found running (also one whose
+>     file is gone) and stopped reads "was running, stopped", never "not loaded: nothing to
+>     stop"; the verdict is unchanged.
+>   - Where the tool is off, State names a file of the server owner's at one of the four paths
+>     with `DBM_OWNER_FILE`, as a finding that closes nothing, and with Install's meaning: the
+>     server's owner moves it away and then turns the tool on, which writes CelikPanel's text, or
+>     keeps it and leaves the tool off. State reads no file beyond the four paths for it.
+>   - Remove names what it keeps on purpose, one clause each: the Agent's record, the program,
+>     the sockets' folder under `/run`, and the slice systemd may keep loaded without its file;
+>     it deletes nothing more. A Remove that found nothing to stop or remove answers the
+>     catalogue `MutationApplied=false`, as for a package that is not installed.
+>   - **State's `OK` means that the state could be read, never that an Open would work (10
+>     December 2026);** for a subscription State answers `prepare`: whether Prepare would refuse
+>     now on what was read, with the code, the words and the finding, decided by the function
+>     Prepare uses (`dbmPrepareVerdict`). Prepare's other checks (the locks, owed work, the
+>     instance's account, the program's checksum, an engine present) remain Prepare's alone.
+
 ---
 
 ## E. Delivery
@@ -1367,6 +1689,15 @@ CELIKBROS-owned portions of CelikPanel" (`LICENSE:6–7`); which licence governs
 and its screens is the owner's decision (§J.3), and each path names what `LICENSE` and `NOTICE`
 must then say.
 
+> **Amendment of 8 December 2026 (the licence is settled).** The tool's `LICENSE` is the
+> "CELIKBROS FREE-USE LICENSE", version 1.3, copyright CELIKBROS: free use; complete unmodified
+> copies may be passed on free of charge, also beside a paid product; no sale, no modification,
+> no use of its code elsewhere. Path B of §J.3 applies with no grant between parties: the panel
+> carries the tool unmodified, `third-party/celikdbmanager/` holds its `LICENSE` and
+> third-party notices, and the panel charges nothing for the tool by itself. E.4's "Rejected:
+> porting their `release-verify` (GPLv3 code)" keeps its result for the new reason that the
+> tool's licence forbids use of its code elsewhere.
+
 ### E.6 Update, automatic return, recovery
 
 The update's bin snapshot copies the whole directory (`update.sh:4328`); the return restores it and
@@ -1390,6 +1721,12 @@ until S3):
 - **A carried program.** The catalogue installs from distribution packages (`Packages`); this
   component has none. S1 adds an install kind whose install and removal are the agent's
   `DBManager.Install` and `DBManager.Remove` (D.5).
+
+> **Amendment of 9 December 2026 (slice S1 as built).** The entry is `core.DBManagerComponent`
+> with the install kind `carried`. Until S3 it is kept OUT of the catalogue's list
+> (`ManagedServices`): no screen, bundle, setup step, store or firewall sync sees it, and only the
+> agent's install and removal reach it by its id. Its `FirewallPorts` (1925) take effect only when
+> S3 joins it to the list.
 
 "Requires MariaDB or PostgreSQL" needs no new catalogue field. `Requires` holds service IDs or
 conflict-group names, each of which must be satisfied (`internal/core/managed_services.go:322–334`),
@@ -1636,6 +1973,10 @@ Each slice ships alone; S1, S2a and S2b change nothing a customer sees.
 | S3 Screens and turning on | Open as the main user, the password window, states, door pages, the idle warning from the door, Components entry with the reduced-protection line, the existing-server offer, rights, team-member check, audit | S0's codes | words EN = TR; rights tables (customer, reseller, administrator, team member, suspended, expired); a refusal at enter shown on the card with its fix; lists refresh |
 | S4 PHP tools' end | not offered on new installs, bundles changed, the removal note | — | catalogue and bundle tables; an existing server keeps 1924 |
 
+> **Amendment of 8 December 2026.** The licence answers that S2a and S2b need from the tool exist
+> (§J.3, E.5): program and screens are carried under Path B. What S2a and S2b still need from the
+> tool is S0's other items.
+
 S2a can ship as soon as S0's signed release and the program's licence answer exist: it carries the
 program unused. The recovery drill is the longest part of the delivery, and it no longer waits for
 the door. **S2b starts only after the licence decision for the screens** (§J.3), because it is the
@@ -1643,6 +1984,14 @@ slice that embeds them in the panel's program.
 
 **S0: what the other program must deliver** (the complete list; §L says what its code has today).
 Every item is required for the beta unless it says "may come later".
+
+> **Amendment of 8 December 2026.** On 8 December 2026 the owner said that CelikDBManager need not
+> be complete in the first beta and is completed through its own releases; a newer release of the
+> tool reaches a server with the CelikPanel release that pins it. This relaxes features inside the
+> tool, not the join: the door's and the units' security conditions (S0 items 1 to 12) and the two
+> independent reviews and the check on real systems for every slice stay as written. The two PHP
+> database tools are no longer offered once the tool is (S4); on a server that has them nothing is
+> removed silently, the removal is offered on the screen and is the server owner's action.
 
 1. A signed linux/amd64 release, its public key published, the exact source published.
 2. The screens as a `screens/` folder inside the release archive, so the archive's checksum in the
@@ -1799,6 +2148,11 @@ and update from the published archive). It must show:
      and S2b grows by that slot, its drill and its tests, roughly a third more work in the slice
      with the most risk.
    Recommendation: Path B.
+
+   > **Amendment of 8 December 2026: settled.** The tool is no longer under the GPL; its
+   > `LICENSE` is the "CELIKBROS FREE-USE LICENSE" 1.3, copyright CELIKBROS. Both works are
+   > CELIKBROS's own, so Path B stands with no grant between parties (E.5). Path A and the GPL
+   > text above are kept only as considered; they no longer apply.
 4. **When the PHP door and its code leave.** Paths: (a) at 1.0, where the release that removes the
    door refuses to update (a preflight with the reason and the fix) while a PHP tool is installed;
    (b) only when the owner decides, release by release. Recommendation: (a), with removal offered
@@ -1901,8 +2255,11 @@ At `2a11d25` (2026-12-06 04:36 +0300; the branch moved from `2803a2e` through `e
 
 ## M. What is not established
 
-- Whether `LISTEN_PID` and the tool's handed-socket check hold under `PrivatePIDs=` on systemd 257
-  (the fallback is decided, D.2); S1's real-system step settles it.
+- ~~Whether `LISTEN_PID` and the tool's handed-socket check hold under `PrivatePIDs=` on systemd 257.~~
+  *Established 8 December 2026 by the other project on Debian 13 (systemd 257): they hold
+  (D.2's amendment); S1's real-system step repeats it under CelikPanel's own render, and shows
+  that a stop there ends with `Result=signal` and is read as stopped.*
+- *Established 8 December 2026:* the licence of the carried copy (§J.3, E.5).
 - Each browser's `Origin` and `Sec-Fetch-Site` for the form submitted from the panel's empty window
   (expected `null` and `same-site`), and that the panel's reference reads `closed` after the
   answer (C.3's browser check).

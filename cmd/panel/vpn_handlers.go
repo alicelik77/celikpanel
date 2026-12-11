@@ -73,6 +73,10 @@ func (p *Panel) handleVPNStatus(w http.ResponseWriter, r *http.Request) {
 		writeAgentError(w, err, "VPN")
 		return
 	}
+	// A Problems now line about the filter leaves once a read sees it in
+	// place (running and in the configuration); rules that are no longer
+	// loaded are named (vpn_forward_filter.go).
+	p.noteVPNForwardFilterRead(r.Context(), status)
 	peerCount, pendingCount, errorCount, err := p.vpnVisibleSyncSummary(r.Context(), caller)
 	if err != nil {
 		writeServerError(w, err)
@@ -82,6 +86,10 @@ func (p *Panel) handleVPNStatus(w http.ResponseWriter, r *http.Request) {
 		"installed": status.Installed, "configured": status.Configured,
 		"running": status.Running, "server_public_key": status.ServerPublicKey,
 		"port": status.Port, "endpoint": status.Endpoint, "peer_count": peerCount,
+		// The filter's state now: "on" only when the running VPN and its
+		// configuration both hold it; the page says what a device reaches
+		// only then.
+		"forward_filter": vpnForwardFilterPageState(status),
 		"sync": map[string]any{
 			"in_sync": pendingCount == 0 && errorCount == 0,
 			"pending": pendingCount,
@@ -307,7 +315,12 @@ func (p *Panel) handleVPNSetup(w http.ResponseWriter, r *http.Request) {
 	// that lease is released, while the panel-level VPN lock still serializes it.
 	// Kurulum tek bir kalıcı agent mutasyonuna sahiptir. Eşitleme bu kira
 	// bırakıldıktan sonra, panel düzeyindeki VPN kilidi sıralamayı sürdürürken başlar.
-	if err := p.syncVPNPeersLocked(r.Context()); err != nil {
+	syncErr := p.syncVPNPeersLocked(r.Context())
+	// The VPN runs now: the filter's step keeps its answer and the hourly
+	// read starts, after the peer sync's lease, without waiting for the
+	// panel's next start (vpn_forward_filter.go, second fix round).
+	p.startVPNForwardFilterAfterSetup()
+	if err := syncErr; err != nil {
 		if writeVPNRefusal(w, err) {
 			return
 		}

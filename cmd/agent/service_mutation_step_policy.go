@@ -59,6 +59,7 @@ const (
 	serviceMutationStepRemoveNodeVersion        serviceMutationStepMethod = "Agent.RemoveNodeVersion"
 	serviceMutationStepSetupVPN                 serviceMutationStepMethod = "Agent.SetupVPN"
 	serviceMutationStepSyncVPNPeers             serviceMutationStepMethod = "Agent.SyncVPNPeersV2"
+	serviceMutationStepVPNForwardFilter         serviceMutationStepMethod = "Agent.VPNForwardFilterV1"
 	serviceMutationStepInstallRoundcube         serviceMutationStepMethod = "Agent.InstallRoundcube"
 	serviceMutationStepRemoveRoundcube          serviceMutationStepMethod = "Agent.RemoveRoundcube"
 	serviceMutationStepConfigureWebmail         serviceMutationStepMethod = "Agent.ConfigureWebmail"
@@ -650,6 +651,12 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 		}
 		return serviceMutationJobMatches(job, "vpn_peer_sync", "wireguard", claim.packageName)
 
+	case serviceMutationStepVPNForwardFilter:
+		// 8 Dec 2026: the VPN's forward filter brought to a server that
+		// already runs the VPN, once after each Panel start, in its own job.
+		return claim.target == "wireguard" && claim.packageName == "" && claim.action == "filter" &&
+			serviceMutationJobMatches(job, "vpn_forward_filter", "wireguard", "")
+
 	case serviceMutationStepApplyFirewall:
 		if claim.target != "nftables" ||
 			!mutationpayload.ValidFirewallApplyQualifier(claim.packageName) {
@@ -694,6 +701,11 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 				claim.packageName,
 			)
 
+	case serviceMutationStepDBManagerRender:
+		// The first Prepare after an Agent start renders the database tool's
+		// units under a lease of its own (docs/DBMANAGER-JOIN-DESIGN.md §D.5).
+		return claim.target == dbManagerRenderTarget && claim.packageName == "" && claim.action == "render" &&
+			serviceMutationJobMatches(job, dbManagerRenderKind, dbManagerRenderTarget, "")
 	case serviceMutationStepActivatePanelCertificate:
 		return serviceMutationCanonicalFQDN(claim.target) &&
 			claim.packageName == "" && claim.action == "activate" &&

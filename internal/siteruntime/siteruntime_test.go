@@ -286,8 +286,11 @@ func TestReducedLevelNeverPassesSilently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(text, "SocketBind") || strings.Contains(text, "IPAddressDeny") {
+	if strings.Contains(text, "SocketBind") {
 		t.Fatal("unenforced BPF directives written")
+	}
+	if !strings.Contains(text, "\n"+sitesandbox.AddressBlockLine()+"\n") {
+		t.Fatal("the address block is missing without the BPF framework (10 Dec 2026)")
 	}
 	a := sitesandbox.Assess(p.Caps)
 	if GapsCovered(a.Gaps, nil) || !GapsCovered(a.Gaps, []string{"bpf_missing"}) {

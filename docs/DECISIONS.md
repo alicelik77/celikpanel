@@ -95,6 +95,36 @@ update of an installed panel by the assistant (the owner updates from the panel'
 screen); nothing removed from an installed server without the owner's or the administrator's own
 action; no build or release before its slices are reviewed and tested.
 
+**Amendment of 8 December 2026.**
+
+- *The carried copy's licence is settled.* CelikDBManager is no longer under the GPL: its
+  `LICENSE` is the "CELIKBROS FREE-USE LICENSE", version 1.3, copyright CELIKBROS (free use;
+  complete unmodified copies may be passed on free of charge, also beside a paid product; no
+  sale, no modification, no use of its code elsewhere). Both works are CELIKBROS's own, so the
+  design's Path B stands with no grant between parties: the panel carries the tool unmodified
+  with its `LICENSE` and third-party notices and charges nothing for the tool by itself. Path A
+  and the GPL text remain in the design only as considered and no longer applying.
+- *The stop under `PrivatePIDs=yes`.* The other project proved on Debian 13 (systemd 257) that
+  the tool's panel way takes the handed sockets under `PrivatePIDs=yes` with
+  `ProtectControlGroups=strict`, and that `systemctl stop` of such a one-process unit sends
+  SIGTERM and SIGKILL at once. The tool's unit keeps `PrivatePIDs=yes` on 257 and the kill at a
+  stop is accepted; `SendSIGKILL=no` is refused (a hung program must not survive a stop),
+  because a unit stop is never the first way a person's work ends (design §C.5). The Agent reads
+  a service that ends with `Result=signal` after its own stop as stopped, not as a failure, when
+  it saw that service running before the stop; a unit it found already failed is reported as
+  found, with its result, and is stopped too (design §D.10, amendment of 9 December 2026).
+- *The tool need not be complete in the first beta.* On 8 December 2026 the owner said:
+  "celikdbmanager betada tam ve eksiksiz olarak bitmemiş olarak çalışsa da olur. celikdbmanager
+  güncellemeleri ile tamamlanır." ("It is fine if celikdbmanager works in the beta without being
+  fully and completely finished. It is completed with celikdbmanager's updates.") A newer
+  release of the tool reaches a server with the CelikPanel release that pins it. This relaxes
+  features inside the tool, not the join: the door's and the units' security conditions (S0
+  items 1 to 12) and the two independent reviews and the check on real systems for every slice
+  stay as written. The owner also said "phpmyadmin ve phppgadmin i kaldıralım. gerek kalmayacak
+  zaten" ("let us remove phpMyAdmin and phpPgAdmin; they will not be needed anyway"): the two PHP
+  database tools are no longer offered once the tool is; on a server that has them nothing is
+  removed silently, the removal is offered on the screen and is the server owner's action.
+
 ## D-049 · A program that compiles code while it runs can be allowed per program
 
 *2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*
