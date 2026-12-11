@@ -213,6 +213,31 @@ test('when no token can be made the card says why and who acts, and offers no fo
   globalThis.a128Role = 'customer';
 });
 
+// alpha.164 (the alpha.163 lab): a customer or reseller without a token is
+// not told that the administrator can turn the remote API on: they cannot act
+// on it. With a token of theirs the line stays (it says why that token does
+// not work now); the administrator always has it with the way to turn it on.
+test('with the remote API off, an account without a token sees no line about it', async () => {
+  const off = { server_enabled: false, can_create: false, refused_by: 'server' };
+  for (const role of ['customer', 'reseller']) {
+    for (const [tokens, shown] of [[[], false], [[listAnswer().tokens[1]], false], [listAnswer().tokens, true]]) {
+      assert.equal(refusalKey(decodeApiTokens(listAnswer({ ...off, tokens })), false), shown ? 'apitok.off.other' : null);
+      globalThis.a128Role = role;
+      serve({ '/api/v1/account/api-tokens': () => Response.json(listAnswer({ ...off, tokens })) });
+      try {
+        await mount(ApiTokensCard);
+        assert.equal(text().includes(say('apitok.off.other')), shown, `${role} tokens=${tokens.length}: ${text()}`);
+        assert.equal(tree.root.findAll((node) => node.props && node.props['data-api-tokens-refusal'] !== undefined).length, shown ? 1 : 0);
+        assert.equal(tree.root.findAll((node) => node.type === 'form').length, 0, 'a form was offered');
+      } finally {
+        await cleanup();
+      }
+    }
+  }
+  assert.equal(refusalKey(decodeApiTokens(listAnswer({ ...off, tokens: [] })), true), 'apitok.off.admin');
+  globalThis.a128Role = 'customer';
+});
+
 test('a create whose answer did not arrive is unknown, not failed, and the list is read again', async () => {
   serve({ '/api/v1/account/api-tokens': () => Response.json(listAnswer()) },
     { 'POST /api/v1/account/api-tokens': () => { throw new TypeError('network'); } });

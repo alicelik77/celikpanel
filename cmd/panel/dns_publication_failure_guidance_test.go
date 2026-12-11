@@ -34,6 +34,22 @@ func TestDNSPublicationFailureReasonReachesDeletionGuidance(t *testing.T) {
 	if _, ok := dnsPublicationGuidanceAPIError(errors.New("agent did not confirm the exact DNS publication")); ok {
 		t.Fatal("generic failure gained a reason")
 	}
+	// alpha.164: the DNS service answers at none of the server's addresses.
+	notListening, ok := dnsPublicationGuidanceAPIError(fmt.Errorf("publish DNS zone: %w", &dnsAgentPublicationError{
+		Err: &dnsPublicationFailureReasonError{Reason: transport.DNSPublicationFailureDNSNotListening},
+	}))
+	if !ok || notListening.Code != errCodeDNSPublicationFailed ||
+		notListening.Reason != transport.DNSPublicationFailureDNSNotListening {
+		t.Fatalf("not listening=%+v ok=%v", notListening, ok)
+	}
+	for _, want := range []string{
+		"does not answer at any of this server's own addresses", "nothing on the server was changed",
+		"not held", "Who acts: the server's administrator", "Next step:", "retry this same publication",
+	} {
+		if !strings.Contains(notListening.Error, want) {
+			t.Fatalf("guidance lacks %q: %s", want, notListening.Error)
+		}
+	}
 	// Peer pending codes keep their own guidance.
 	peer, ok := dnsPublicationGuidanceAPIError(&dnsZoneV3PropagationPendingError{
 		Code: transport.DNSPeerPendingNativeUnknown, Exact: true,

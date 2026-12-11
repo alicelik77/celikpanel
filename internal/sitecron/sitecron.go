@@ -101,6 +101,37 @@ const (
 // after the schedule's fields and the blanks that follow them).
 func CommandFits(command string) bool { return len(command) < MaxCommand-1 }
 
+// screenScheduleField is one field of a time the Scheduled tasks screen
+// accepts: "*", numbers, ranges and lists of them, or "*/N".
+var screenScheduleField = regexp.MustCompile(`^(\*|[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*|(\*/[0-9]+))$`)
+
+// ScreenScheduleAccepted is the one rule for the time of a task made or
+// changed on the Scheduled tasks screen: five fields, each of the forms
+// above, separated by ASCII spaces and tabs only (as cron separates them).
+// No "@" word (@reboot, @daily and the like) is accepted from the screen:
+// the screen never offers one and an owner's hand-written line keeps its own
+// rendering (alpha.164; before it the Panel answered such a time with 500).
+func ScreenScheduleAccepted(schedule string) bool {
+	if strings.ContainsAny(schedule, "\r\n\x00") {
+		return false
+	}
+	fields := SplitFields(schedule)
+	if len(fields) != 5 {
+		return false
+	}
+	for _, field := range fields {
+		if !screenScheduleField.MatchString(field) {
+			return false
+		}
+	}
+	return true
+}
+
+// ScreenCommandGiven reports whether a task's command has anything but white
+// space: a time without a command is no task (alpha.164; before it the line
+// was written, made no timer and was not listed).
+func ScreenCommandGiven(command string) bool { return strings.TrimSpace(command) != "" }
+
 // isBlank is cron's field separator: an ASCII space or tab only
 // (Skip_Blanks/Skip_Nonblanks in cron.h). Any other byte, a no-break space
 // or another Unicode blank included, is part of a field.

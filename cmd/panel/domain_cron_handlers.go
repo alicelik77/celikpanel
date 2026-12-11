@@ -145,6 +145,10 @@ func (p *Panel) handleAddCronJob(w http.ResponseWriter, r *http.Request, tenant 
 	if refuseCronLineBreak(w, req.Schedule, req.Command, req.Comment) {
 		return
 	}
+	// alpha.164: a time the screen cannot run and an empty command, in words.
+	if refuseCronScheduleOrCommand(w, req.Schedule, req.Command) {
+		return
+	}
 	if !requireCronVersion(w, req.Version) {
 		return
 	}
@@ -190,6 +194,10 @@ func (p *Panel) handleUpdateCronJob(w http.ResponseWriter, r *http.Request, tena
 		return
 	}
 	if refuseCronLineBreak(w, req.Schedule, req.Command, req.Comment) {
+		return
+	}
+	// alpha.164: as for a new task.
+	if refuseCronScheduleOrCommand(w, req.Schedule, req.Command) {
 		return
 	}
 	if !requireCronVersion(w, req.Version) {

@@ -99,9 +99,22 @@ function grantorText(state: ApiTokensState, w: Words): string {
 }
 
 // The one sentence above the form: why no token can be made now, and who
-// changes that. null when a token can be made.
+// changes that. null when a token can be made, and for a customer or a
+// reseller without a token while the remote API is off (whether the form
+// shows is the server's canCreate, not this line).
+//
+// alpha.164 (the alpha.163 lab): with the remote API off, a customer or a
+// reseller without a token read "The administrator can turn it on" on My
+// account, a line about something they cannot act on (the lab's collection
+// of status lines showed it beside the backup destinations' refusal). The
+// administrator, who turns it on, keeps the line; another account sees it
+// only while it has a token, because then it says why that token does not
+// work now.
 export function refusalKey(state: ApiTokensState, isAdmin: boolean): ApiTokensKey | null {
-    if (!state.serverEnabled) return isAdmin ? 'apitok.off.admin' : 'apitok.off.other';
+    if (!state.serverEnabled) {
+        if (isAdmin) return 'apitok.off.admin';
+        return state.tokens.some((item) => item.state === 'active') ? 'apitok.off.other' : null;
+    }
     switch (state.refusedBy) {
         case '': return null;
         case 'impersonation': return 'apitok.refused.impersonation';

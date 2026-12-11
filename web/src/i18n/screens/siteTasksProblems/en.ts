@@ -52,6 +52,11 @@ export const enSiteTasksProblemsScreens = {
     // (the record Problems now's site_move_kept line opens); moved here from
     // "siteTasks" in fix round 4, whose Turkish file had no room left.
     'slim.tasks.unresolved': 'It is this site’s scheduled tasks (step {step}): their record keeps the crontab, so nothing is lost. The administrator presses Try again; CelikPanel also tries at its next start. If Try again cannot finish it, the server owner puts the tasks back into cron by hand, each step only if the one before worked (the timers off, then the task file as it is now as the account’s crontab, so a task switched off on the server comes back as the task file has it; it stops, changing nothing, while the account has a crontab, and can be run again after a stop): {steps} Then the administrator presses Try again: it finds the crontab back, removes the timer files left and the record, and lets the account use cron, so sites can be moved again.',
+    // alpha.164: the Scheduled tasks screen's refusals of a time it cannot run
+    // and of a task without a command; here because the Turkish file of
+    // "siteTasks" has no room left.
+    'err.CRON_SCHEDULE_UNSUPPORTED': 'This time cannot be used here, so nothing was saved. Write the time as five fields (minute, hour, day of the month, month, day of the week), for example 0 3 * * * for every day at 03:00, or choose one from the list. Words such as @reboot or @daily are not accepted here.',
+    'err.CRON_COMMAND_EMPTY': 'The task has no command, so nothing was saved. Write the command the task runs, then save again.',
 };
 
 export type SiteTasksProblemsScreenKey = keyof typeof enSiteTasksProblemsScreens;

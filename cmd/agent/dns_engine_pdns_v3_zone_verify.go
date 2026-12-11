@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"reflect"
-	"strings"
 
 	"github.com/alicelik/celikpanel/internal/dnsengineartifact"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -126,14 +125,11 @@ var pdnsLegacyClusterPairingConfigured = func(ctx context.Context) (bool, error)
 // zone's publication is verified at (verifyDNSZoneAuthorities), replaced only
 // by tests.
 var standalonePDNSDeletionProofAddress = func(ctx context.Context) (string, error) {
-	addresses, err := publicListenAddresses(ctx)
+	// alpha.164: the address PowerDNS is bound at (dns_authority_address.go).
+	address, err := dnsZoneAuthorityAnswerAddress(ctx)
 	if err != nil {
 		return "", fmt.Errorf("discover PowerDNS deletion proof address: %w", err)
 	}
-	if len(addresses) == 0 {
-		return "", errors.New("no PowerDNS deletion proof address is available")
-	}
-	address := strings.TrimSpace(addresses[0])
 	if !canonicalDNSDeletionProofIP(address) {
 		return "", errors.New("PowerDNS deletion proof selected an unsafe address")
 	}

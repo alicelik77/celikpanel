@@ -1459,6 +1459,54 @@
           "says": "A server whose own name server lies inside those addresses"
         }
       ]
+    },
+    {
+      "id": "CP-2026-74",
+      "opened": "2026-12-11",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.164",
+      "summary": {
+        "en": "On a server where PowerDNS answers DNS and the optional VPN was set up afterwards, the check after a DNS change asked the VPN’s address, where PowerDNS does not answer, and every other change on the server waited, the update included.",
+        "tr": "DNS’i PowerDNS’in yanıtladığı ve isteğe bağlı VPN’in sonradan kurulduğu bir sunucuda, bir DNS değişikliğinden sonraki denetim PowerDNS’in yanıt vermediği VPN adresine soruyordu ve sunucudaki öteki bütün değişiklikler, güncelleme de, bekliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:34",
+          "says": "What a person saw:** on a server where PowerDNS answers DNS"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-75",
+      "opened": "2026-12-11",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.164",
+      "summary": {
+        "en": "On the Scheduled tasks screen a time such as @reboot gave a server error, and a task with an empty command was written into the task file, where the screen could not show or remove it.",
+        "tr": "Zamanlanmış görevler ekranında @reboot gibi bir zaman sunucu hatası veriyordu ve boş komutlu bir görev, ekranın gösteremediği ve kaldıramadığı biçimde görev dosyasına yazılıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:64",
+          "says": "What a person saw:** a task saved with a time such as"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-76",
+      "opened": "2026-12-11",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.164",
+      "summary": {
+        "en": "With the remote API off, a customer’s or reseller’s My account page said that the administrator can turn it on, also when that person had no token.",
+        "tr": "Uzak API kapalıyken bir müşterinin ya da bayinin Hesabım sayfası, o kişinin hiç jetonu olmasa da yöneticinin onu açabileceğini söylüyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:90",
+          "says": "What a person saw:** with the remote API turned off"
+        }
+      ]
     }
   ]
 }

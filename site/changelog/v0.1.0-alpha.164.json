@@ -1,0 +1,58 @@
+{
+  "version": "v0.1.0-alpha.164",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:5",
+    "says": "A small release with three corrections."
+  },
+  "lines": [
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a server where PowerDNS answers DNS and the optional VPN was set up afterwards, a new domain’s DNS change no longer holds every other change: the check now asks the DNS service at an address where it answers.",
+        "tr": "DNS’i PowerDNS’in yanıtladığı ve isteğe bağlı VPN’in sonradan kurulduğu bir sunucuda yeni bir alan adının DNS değişikliği artık öteki bütün değişiklikleri bekletmez: denetim DNS hizmetine artık yanıt verdiği bir adreste sorar."
+      },
+      "case": "CP-2026-74",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:32",
+        "says": "A new domain's DNS change no longer holds the server"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The Scheduled tasks screen refuses a time it cannot run, such as @reboot, with a plain sentence, and a task without a command can no longer be saved. Lines written into a task file by hand are not changed.",
+        "tr": "Zamanlanmış görevler ekranı, @reboot gibi çalıştıramadığı bir zamanı anlaşılır bir cümleyle reddeder; komutu olmayan bir görev de artık kaydedilemez. Görev dosyasına elle yazılmış satırlar değiştirilmez."
+      },
+      "case": "CP-2026-75",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:62",
+        "says": "Scheduled tasks: a time the screen cannot run, and a task without a command"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A customer’s or reseller’s My account page shows the line about the remote API being off only when they have a token it stops.",
+        "tr": "Bir müşterinin ya da bayinin Hesabım sayfası, uzak API’nin kapalı olduğunu söyleyen satırı yalnız bunun durdurduğu bir jetonu varsa gösterir."
+      },
+      "case": "CP-2026-76",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:88",
+        "says": "My account: no line a person cannot act on"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A server whose changes are already held by the DNS check cannot start this update until the hold is released; the release notes give the server’s owner four short steps for it.",
+        "tr": "Değişiklikleri DNS denetimi yüzünden zaten bekleyen bir sunucu, bekleme kalkana kadar bu güncellemeyi başlatamaz; sürüm notları sunucu sahibine bunun için dört kısa adım verir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.164.md:103",
+        "says": "Nothing has to be done before this update"
+      }
+    }
+  ]
+}

@@ -1011,6 +1011,12 @@ func (hostDNSEngineBackend) Sync(
 		}
 		legacyConfigMigration = &migration
 	}
+	// alpha.164: as for PowerDNS, the proof's address is chosen before
+	// anything is staged; named bound at none of the server's addresses is
+	// refused here as an unmet prerequisite.
+	if err := requireDNSZoneAuthorityAnswerAddress(ctx); err != nil {
+		return "", err
+	}
 	plan, err := binddns.ApplyDelta(current, binddns.ZoneSnapshot{
 		DesiredGeneration: commitment.DesiredGeneration,
 		Domain:            commitment.Domain,
@@ -3146,6 +3152,13 @@ func syncPDNSV3Zone(
 				return "", proofErr
 			}
 		}
+	}
+	// alpha.164: the proof after the change asks the address PowerDNS is
+	// bound at; when it is bound at none of the server's addresses the
+	// change is refused here, before anything is written (an unmet
+	// prerequisite, not a hold of every other change).
+	if err := requireDNSZoneAuthorityAnswerAddress(ctx); err != nil {
+		return "", err
 	}
 	if err := applyPDNSV3ZoneDatabaseForState(
 		ctx, pdnsDBPath(), commitment, binding, state,

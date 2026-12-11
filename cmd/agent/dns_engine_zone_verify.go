@@ -85,12 +85,14 @@ func exactDNSZoneSerialAtWithProbe(
 	return serial, nil
 }
 
+// bindLocalProofAddress is the address this server's DNS answers at
+// (dns_authority_address.go), no longer simply the first global address.
 func bindLocalProofAddress() (string, error) {
-	addresses, err := publicListenAddresses(context.Background())
+	address, err := dnsZoneAuthorityAnswerAddress(context.Background())
 	if err != nil {
 		return "", fmt.Errorf("discover BIND pair proof address: %w", err)
 	}
-	return addresses[0], nil
+	return address, nil
 }
 
 var dnsPairLocalProofAddress = bindLocalProofAddress
@@ -447,11 +449,12 @@ func verifyDNSZoneAuthorities(
 	ctx context.Context,
 	expected []expectedDNSZoneAuthority,
 ) error {
-	addresses, err := publicListenAddresses(ctx)
+	// alpha.164: the address the DNS service is bound at, not the first
+	// global address (dns_authority_address.go).
+	address, err := dnsZoneAuthorityAnswerAddress(ctx)
 	if err != nil {
 		return fmt.Errorf("discover authoritative DNS verification address: %w", err)
 	}
-	address := strings.TrimSpace(addresses[0])
 	if ip := net.ParseIP(address); ip == nil || ip.IsUnspecified() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
 		return errors.New("authoritative DNS verification selected an unsafe address")
 	}
