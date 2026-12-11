@@ -232,15 +232,24 @@ func (h Helper) egressElement(unit string, removing bool) (string, error) {
 // not established (step 3: the system slice's element is used without
 // knowing where the unit runs).
 func (h Helper) egressTarget(unit string, removing bool) (cgroup, element string, err error) {
-	if !sitesandbox.ValidUnitName(unit) {
+	// The database tool's instance (part D of docs/DBMANAGER-JOIN-DESIGN.md)
+	// is taken by its own rule, in exactly its own slice; every other unit by
+	// the sites' rules, unchanged (sitesandbox.EgressUnitName,
+	// EgressControlGroupAllowed, EgressElementFor).
+	if !sitesandbox.EgressUnitName(unit) {
 		return "", "", errors.New("not a sandboxed unit name")
+	}
+	tool := sitesandbox.DBManagerInstanceName(unit)
+	places := "one of the two places"
+	if tool {
+		places = "its one place, " + sitesandbox.DBManagerInstanceControlGroup(unit)
 	}
 	own := "not read"
 	if h.SelfCgroup != nil {
 		self, err := h.SelfCgroup()
 		if err == nil {
-			if _, ok := sitesandbox.UnitControlGroupAllowed(self, unit); ok {
-				element, err := sitesandbox.CgroupElementFor(self, unit)
+			if sitesandbox.EgressControlGroupAllowed(self, unit) {
+				element, err := sitesandbox.EgressElementFor(self, unit)
 				return self, element, err
 			}
 			own = fmt.Sprintf("%q", self)
@@ -252,12 +261,12 @@ func (h Helper) egressTarget(unit string, removing bool) (cgroup, element string
 	if h.ControlGroup != nil {
 		named, err := h.ControlGroup(unit)
 		if err == nil && named != "" {
-			element, err := sitesandbox.CgroupElementFor(named, unit)
+			element, err := sitesandbox.EgressElementFor(named, unit)
 			if err != nil {
-				h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not one of the two places; systemd says it runs in %q, which the SMTP block cannot hold", unit, own, named)
+				h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not %s; systemd says it runs in %q, which the SMTP block cannot hold", unit, own, places, named)
 				return "", "", &PlaceError{Unit: unit, Detail: err.Error()}
 			}
-			h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not one of the two places; systemd says it runs in %s, so the SMTP block uses %s", unit, own, named, element)
+			h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not %s; systemd says it runs in %s, so the SMTP block uses %s", unit, own, places, named, element)
 			return named, element, nil
 		}
 		reason = "systemd named no place"
@@ -269,8 +278,14 @@ func (h Helper) egressTarget(unit string, removing bool) (cgroup, element string
 	if removing {
 		action = "removes the system slice's element, as before"
 	}
-	h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not one of the two places and %s; the SMTP block %s", unit, own, reason, action)
-	element, err = sitesandbox.CgroupElement(unit)
+	if tool {
+		action = "adds it in its own slice (nft refuses that path if the instance runs elsewhere)"
+		if removing {
+			action = "removes its own slice's element"
+		}
+	}
+	h.logf("celikpanel-sandbox: %s: its own cgroup line (%s) is not %s and %s; the SMTP block %s", unit, own, places, reason, action)
+	element, err = sitesandbox.EgressDefaultElement(unit)
 	return "", element, err
 }
 

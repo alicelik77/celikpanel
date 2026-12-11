@@ -125,10 +125,35 @@ func ProductionHelper(log io.Writer) Helper {
 	}
 }
 
+// unitAccepted is the unit rule of each --unit command: egress-add and
+// egress-remove take a sandboxed unit or the database tool's instance
+// (sitesandbox.EgressUnitName, part D); bind and unbind take a sandboxed unit
+// only (sitesandbox.ValidUnitName, unchanged).
+func unitAccepted(command, unit string) bool {
+	switch command {
+	case "egress-add", "egress-remove":
+		return sitesandbox.EgressUnitName(unit)
+	case "bind", "unbind":
+		return sitesandbox.ValidUnitName(unit)
+	}
+	return false
+}
+
 // egressGuidance is what the journal says after egress-add refused a start:
 // what was being established, who acts, and the command that shows the
 // unit's place.
 func egressGuidance(unit string) []string {
+	if sitesandbox.DBManagerInstanceName(unit) {
+		place := sitesandbox.DBManagerInstanceControlGroup(unit)
+		return []string{
+			"celikpanel-sandbox: the SMTP block could not take " + unit + " where it runs, so the database tool's instance was not started. " +
+				"The server's administrator checks its place with: systemctl show -p ControlGroup,Slice " + unit +
+				" (it must be " + place + "), corrects it, then opens the database tool again from the panel.",
+			"celikpanel-sandbox: posta engeli " + unit + " birimini çalıştığı yerde tutamadı, bu yüzden veritabanı aracı başlatılmadı. " +
+				"Sunucu yöneticisi yerini şu komutla görür: systemctl show -p ControlGroup,Slice " + unit +
+				" (" + place + " olmalı); düzeltir, sonra veritabanı aracını panelden yeniden açar.",
+		}
+	}
 	return []string{
 		"celikpanel-sandbox: the SMTP block could not take " + unit + " where it runs, so it was not started. " +
 			"The server's administrator checks its place with: systemctl show -p ControlGroup,Slice " + unit +
@@ -211,7 +236,7 @@ func Main(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sandbox-helper "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	unit := fs.String("unit", "", "the sandboxed unit")
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || !sitesandbox.ValidUnitName(*unit) {
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || !unitAccepted(args[0], *unit) {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}

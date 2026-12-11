@@ -356,8 +356,21 @@ func unitSections(text string) []string {
 	return out
 }
 
+// dbmEgressLines are the SMTP block's two helper lines (part D) as the
+// template writes them: systemd expands %i to the subscription's number.
+var dbmEgressLines = []string{
+	"ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikpanel-dbmanager@%i.service",
+	"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikpanel-dbmanager@%i.service",
+}
+
+// TestDBManagerServiceTemplateText is the whole template per case. Part D
+// (11 December 2026): where PostgreSQL gives the instances a network and the
+// host holds the SMTP block (Caps.EgressEnforced), the helper's two lines
+// follow Environment=, in the program kind's form; MariaDB alone (a private
+// network) or a host without the block has none.
 func TestDBManagerServiceTemplateText(t *testing.T) {
-	for _, c := range []Caps{fullCaps(257), {SystemdVersion: 255, CgroupV2: true}} {
+	for _, c := range []Caps{fullCaps(257), {SystemdVersion: 255, CgroupV2: true, NFTSocketCgroup: true}, {SystemdVersion: 255, CgroupV2: true},
+		{SystemdVersion: 257, BPFFramework: true, NFTSocketCgroup: true}} {
 		for _, n := range []DBManagerNetwork{dbmMariaDBOnly, dbmPGUnproven, dbmPGRulesEnforce} {
 			text, err := DBManagerServiceText(c, 2, dbmTestMemory, n)
 			if err != nil {
@@ -381,7 +394,14 @@ func TestDBManagerServiceTemplateText(t *testing.T) {
 				"Environment=GOMEMLIMIT=204MiB GOMAXPROCS=1",
 			}
 			sandbox := dbmLines(t, c, n)
-			if !reflect.DeepEqual(lines, append(append([]string{}, head...), sandbox...)) {
+			var egress []string
+			if n.PostgreSQL && c.NFTSocketCgroup && c.CgroupV2 {
+				egress = dbmEgressLines
+			}
+			if got := DBManagerEgressLines(c, n); !reflect.DeepEqual(got, egress) {
+				t.Fatalf("%+v %+v: egress lines %q", c, n, got)
+			}
+			if !reflect.DeepEqual(lines, joinLines(head, egress, sandbox)) {
 				t.Fatalf("%+v %+v: template\n%s", c, n, text)
 			}
 			// "%i" only in the lines the template writer writes.

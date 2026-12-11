@@ -41,14 +41,16 @@ const (
 // does not run, which is every instance at its first Open (seen on systemd
 // 257, fix round 1), and Slice= carries the same check as a configured value.
 // NeedDaemonReload tells a reload not yet done from an owner's setting.
+// ExecStartPre and ExecStopPost carry the SMTP block's helper lines where the
+// template has them (part D, 11 December 2026).
 func DBManagerShowProperties() []string {
 	out := []string{"FragmentPath", "DropInPaths", "NeedDaemonReload", "ExecStart", "DynamicUser", "PrivateUsers", "Slice",
 		"PrivateNetwork", "RestrictAddressFamilies", "IPAddressAllow", "NoExecPaths", "ExecPaths",
 		"SystemCallErrorNumber", "LoadState", "ActiveState", "SubState", "Result"}
 	for _, name := range ShowProperties() {
 		switch name {
-		case "Group", "ControlGroup", "BindPaths", "BindReadOnlyPaths", "Requires", "After", "ExecStartPre", "ExecStartPost",
-			"ExecStopPost", "StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths":
+		case "Group", "ControlGroup", "BindPaths", "BindReadOnlyPaths", "Requires", "After", "ExecStartPost",
+			"StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths":
 			continue
 		}
 		out = append(out, name)
@@ -182,6 +184,14 @@ func DBManagerExpected(c Caps, largeAnswers, memoryMiB int, network DBManagerNet
 	}
 	if c.socketBindEnforced() && c.SystemdVersion >= 249 {
 		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
+	}
+	// The SMTP block's helper lines (part D), where the template writes them:
+	// systemctl show prints them with "%i" expanded. A file of the owner's
+	// that takes them out is "protection reduced by your settings in {file}"
+	// (D.6); a difference no file of the owner's explains is DBM_UNITS_DIFFER.
+	if len(DBManagerEgressLines(c, network)) > 0 {
+		e["ExecStartPre"] = Expectation{Value: "argv[]=" + HelperCommand(EgressAddArgs(unit)), Contains: true}
+		e["ExecStopPost"] = Expectation{Value: "argv[]=" + HelperCommand(EgressRemoveArgs(unit)), Contains: true}
 	}
 	return e
 }
@@ -346,20 +356,21 @@ func ownerSetKeys(text, render string, whole bool) map[string]bool {
 
 // ownerFileKey is the first key of the fixed lists an owner's file changes
 // ("" for none), and whether it breaks the tool: the breaking keys are
-// judged first.
-func ownerFileKey(text, render string, whole, socket bool) (string, bool) {
+// judged first. A key a compared difference already names for this file
+// (already) is passed over, so another key of the file is still named.
+func ownerFileKey(text, render string, whole, socket bool, already func(string) bool) (string, bool) {
 	set := ownerSetKeys(text, render, whole)
 	breaking, reduced := []string(nil), DBManagerUnreadServiceKeys
 	if socket {
 		breaking, reduced = DBManagerBreakingSocketKeys, DBManagerUnreadSocketKeys
 	}
 	for _, key := range breaking {
-		if set[key] {
+		if set[key] && !already(key) {
 			return key, true
 		}
 	}
 	for _, key := range reduced {
-		if set[key] {
+		if set[key] && !already(key) {
 			return key, false
 		}
 	}
@@ -417,6 +428,10 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 	for _, name := range DBManagerBreaking {
 		breaking[name] = true
 	}
+	// named: a file and key a compared difference already names, so the key
+	// list below does not name the same change twice (part D: ExecStartPre and
+	// ExecStopPost are compared and on the list).
+	named := map[string]bool{}
 	for _, m := range CompareShow(in.Show, in.Expected) {
 		key := showDirective(m.Property)
 		file := ""
@@ -447,6 +462,9 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 		default:
 			f.Code = DBMOwnerSetting
 		}
+		if file != "" {
+			named[file+"\x00"+key] = true
+		}
 		out = append(out, f)
 	}
 	ownerFiles := append([]string{}, files...)
@@ -469,7 +487,8 @@ func AssessDBManagerUnit(in DBManagerUnitRead) []DBManagerFinding {
 		if whole && fragment != in.Template {
 			render = strings.ReplaceAll(render, "%i", dbManagerInstanceOf(in.Unit))
 		}
-		if key, breaks := ownerFileKey(texts[path], render, whole, in.AllBreaking); key != "" {
+		already := func(key string) bool { return named[path+"\x00"+key] }
+		if key, breaks := ownerFileKey(texts[path], render, whole, in.AllBreaking, already); key != "" {
 			code := DBMReducedByOwner
 			if breaks {
 				code = DBMBreakingSetting

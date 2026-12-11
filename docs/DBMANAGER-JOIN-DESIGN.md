@@ -1872,7 +1872,10 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   guard's unit patterns do not name the tool. So where PostgreSQL gives the instances a network,
 >   nothing in S1 blocks their connections to port 25: without proven address rules to any
 >   address, and with them to a mail server on the server itself (localhost is allowed). A test
->   (`TestDBManagerSMTPBlockDoesNotReachTheTool`) names the gap and fails when it closes. (2) Without the BPF framework
+>   (`TestDBManagerSMTPBlockDoesNotReachTheTool`) names the gap and fails when it closes. *(Part D,
+>   11 December 2026: gap (1) is closed by part D, pending its real-system check; that test is
+>   replaced by tests that hold it closed. See the amendment at the end of this section.)* (2)
+>   Without the BPF framework
 >   (`SocketBindDeny=` not enforced) an instance with a network can listen on any TCP port.
 > - **Owner independence:** sockets and instances already started keep running after the panel or
 >   the agent stops, until they are stopped or the server restarts (`systemctl stop
@@ -1969,6 +1972,8 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 > - **Port 25 is an open acceptance item with a gate.** The gap named in fix round 1 (the SMTP
 >   block does not reach the tool's instances) must be closed, or accepted by the owner, before
 >   the first build that carries the program (S2a). S1 carries none, so nothing can run.
+>   *(Part D, 11 December 2026: the gate is met by part D, pending its real-system check on
+>   Debian 13 and Ubuntu 24.04; see the amendment at the end of this section.)*
 
 > **Amendment of 10 December 2026, the real-system step of slice S1 and fix round 3 (as seen
 > and as built; nothing here changes a decision).** The step ran on Debian 13 (systemd 257) and
@@ -2011,6 +2016,66 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >     now on what was read, with the code, the words and the finding, decided by the function
 >     Prepare uses (`dbmPrepareVerdict`). Prepare's other checks (the locks, owed work, the
 >     instance's account, the program's checksum, an engine present) remain Prepare's alone.
+
+> **Amendment of 11 December 2026, part D: the SMTP block reaches the tool's instances (as built;
+> pending its real-system check on Debian 13 and Ubuntu 24.04).** Gap (1) of fix round 1 is
+> closed; gap (2) (listening without the BPF framework) is unchanged and stays named above.
+>
+> - **The template carries the program kind's two lines.** Where PostgreSQL gives the instances a
+>   network and the server holds the SMTP block (`Caps.EgressEnforced`: nftables matches a
+>   socket's cgroup and the unified hierarchy is mounted), the service template carries, after
+>   `Environment=`:
+>
+>   ```
+>   ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikpanel-dbmanager@%i.service
+>   ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikpanel-dbmanager@%i.service
+>   ```
+>
+>   (`DBManagerEgressLines`). The first refuses the instance's start when its cgroup cannot be
+>   put into the set (fail closed); the second takes it out after the stop. With MariaDB alone
+>   (`PrivateNetwork=yes`) there is no network to block and the template has neither line.
+>   Before it writes a template that names them, the Agent puts the sandbox helper and the
+>   block's table, guard and timer in place as every sandboxed write does; if that fails, no unit
+>   file is written (`DBM_WRITE_FAILED`) and the same operation completes it.
+> - **The same block, unchanged.** The instance's cgroup is
+>   `/celikpanel_dbmanager.slice/celikpanel-dbmanager@<N>.service`, depth two, which the set's
+>   `socket cgroupv2 level 2` matches. The table refuses the tool what it refuses a site's
+>   program: port 25 on every address, the server's own included, and 465 and 587 through the
+>   loopback interface (the server's own addresses) unless the exception for the server's own
+>   submission ports is on, which then opens them to the tool as to the sites. Its connections to
+>   PostgreSQL are not touched. Read from `internal/sitesandbox/egress.go`; on the real-system list.
+> - **Accepted by a rule of the instance's own.** The helper's `egress-add` and `egress-remove`
+>   and the guard take exactly `celikpanel-dbmanager@<N>.service` (N one to sixteen digits
+>   without a leading zero) and only in exactly its own slice; anywhere else the start is refused
+>   with a place error and the guard names it in the journal and leaves it out. The sites' rules
+>   (`ValidUnitName`, `UnitControlGroupAllowed` and every caller of them, `bind` and `unbind`
+>   included) answer as before for every name; a table test holds that. The guard lists the
+>   running instances with the sites' units and re-adds each whose helper line loads the block,
+>   after an `nft flush ruleset` or a reload of the table. The element is quoted as every other
+>   (`{ "celikpanel_dbmanager.slice/celikpanel-dbmanager@7.service" }`): nft reads `@` inside
+>   quotes as part of the path (it names a set only outside quotes); on the real-system list.
+> - **Read back and the owner's change.** The read-back compares both lines (`ExecStartPre`,
+>   `ExecStopPost`, with `%i` expanded). A file of the server owner's that takes them out (a
+>   drop-in's `ExecStartPre=` reset, or the template changed without them) is
+>   `DBM_PROTECTION_REDUCED_BY_OWNER` naming that file, named once, and Open keeps working
+>   (§D.6's rule). Missing lines that no file of the owner's explains are `DBM_UNITS_DIFFER`.
+> - **A server that cannot hold the block.** There the template has no helper line, and Prepare
+>   and State answer `DBM_REDUCED_PROTECTION` (verified, not blocking, D.3's form) with the
+>   setting "SMTP block: port 25 on every address, ports 465 and 587 at this server's own
+>   addresses". Open works; nobody can change it from the panel. Its words for the screen:
+>   - EN: "The database tool's instances can connect to mail servers, port 25 included, on this
+>     server and beyond it; everything else of their sandbox is in force. The panel cannot change
+>     this."
+>   - TR: "Veritabanı aracının örnekleri posta sunucularına, 25 numaralı port dahil, bu sunucuda
+>     ve dışında bağlanabilir; korumalarının geri kalanı yürürlüktedir. Panel bunu değiştiremez."
+> - **Without the panel.** The lines, the helper, the table and the guard's timer are native files;
+>   an instance started after the panel or the Agent stopped is put into the block by its own
+>   start, and the guard keeps re-adding it.
+> - **Not established here:** how the helper's line runs for a socket-activated `Type=exec`
+>   instance with `DynamicUser=yes`, `PrivatePIDs=yes` and `ProtectControlGroups=strict` on 257 is
+>   read from systemd's documented rule for `+` (full privileges, outside the sandbox) and from the
+>   program kind, which runs the same line under the same options; the real-system check confirms
+>   it, with the connection tests above.
 
 ---
 

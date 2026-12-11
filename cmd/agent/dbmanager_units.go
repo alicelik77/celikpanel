@@ -139,6 +139,10 @@ type dbManagerSystem struct {
 	// is the step's recorded outcome.
 	withLease func(fn func(ctx context.Context) error) (busy bool, err error)
 	now       func() time.Time
+	// egress puts the sandbox helper and the SMTP block's native files in
+	// place (part D): run before a service template that names them is
+	// written.
+	egress func(ctx context.Context, caps sitesandbox.Caps) error
 }
 
 // dbManagerEngines is what Prepare step 6 read.
@@ -167,7 +171,24 @@ func productionDBManagerSystem() *dbManagerSystem {
 		carried:    dbmanagerpin.Current,
 		withLease:  dbManagerWithOwnLease,
 		now:        time.Now,
+		egress:     ensureDBManagerEgress,
 	}
+}
+
+// ensureDBManagerEgress puts the sandbox helper's copy and the SMTP block's
+// files (the table, its guard and the guard's timer, started) in place, as
+// every sandboxed write does before it writes a unit that names them
+// (runtime_apps.go). A server where no site program ever ran has neither, and
+// an instance whose helper line names a missing helper would never start.
+// The bind templates are not needed by the tool and are not written here.
+func ensureDBManagerEgress(_ context.Context, caps sitesandbox.Caps) error {
+	sandboxHelperMu.Lock()
+	err := ensureSandboxHelperBinary()
+	sandboxHelperMu.Unlock()
+	if err != nil {
+		return err
+	}
+	return ensureSandboxEgress(caps)
 }
 
 // The tool lock and the per-subscription locks (§D.5, §D.10).
@@ -264,9 +285,8 @@ func (s *dbManagerSystem) socketFile(which string, sub int64) string {
 // engines present and the last proven probe verdict. On failure it answers
 // the code: the server's memory unreadable is DBM_HOST_UNREADABLE, a render
 // refused is DBM_RENDER_FAILED.
-func (s *dbManagerSystem) texts(ctx context.Context, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, string, error) {
+func (s *dbManagerSystem) texts(caps sitesandbox.Caps, carried dbmanagerpin.Carried, engines dbManagerEngines, record sitesandbox.DBManagerRecord) ([]dbManagerFile, string, error) {
 	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
-	caps := s.caps(ctx)
 	service, err := sitesandbox.DBManagerServiceText(caps, carried.LargeAnswers, carried.MemoryMaxMiB, network)
 	if err != nil {
 		return nil, dbmRenderFailed, err
@@ -449,7 +469,8 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 			return dbmRefuse(dbmWriteFailed, "the probe's result could not be recorded: %v; no unit file was written", err)
 		}
 	}
-	files, code, err := s.texts(ctx, carried, engines, record)
+	caps := s.caps(ctx)
+	files, code, err := s.texts(caps, carried, engines, record)
 	if err != nil {
 		return dbmRefuse(code, "%v; no unit file was written", err)
 	}
@@ -461,6 +482,18 @@ func (s *dbManagerSystem) write(ctx context.Context, create bool) transport.DBMa
 	if create {
 		if foreign := dbmOwnerFiles(record, files); len(foreign) > 0 {
 			return dbmRefuse(dbmOwnerFile, "%s, so no unit file was written: %s", dbmOwnerFileWords(foreign), dbmOwnerFileWay)
+		}
+	}
+	// The SMTP block (part D): a service template whose helper lines name the
+	// sandbox helper and the block's table is written only once both are in
+	// place, so no instance ever starts from it without them (its start would
+	// be refused, fail closed, but the tool would not open).
+	if len(sitesandbox.DBManagerEgressLines(caps, sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL})) > 0 {
+		if s.egress == nil {
+			return dbmRefuse(dbmWriteFailed, "the SMTP block's files could not be put in place: this Agent has no way to write them; no unit file was written")
+		}
+		if err := s.egress(ctx, caps); err != nil {
+			return dbmRefuse(dbmWriteFailed, "the SMTP block's files (the sandbox helper, the table %s and its guard) could not be put in place: %v; no unit file was written, and the same operation completes it", sitesandbox.EgressFile, err)
 		}
 	}
 	states, err := applyDBManagerFiles(s.recordPath, files, s.release, at, create)
@@ -964,7 +997,7 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 	var out dbmRead
 	caps := s.caps(ctx)
 	network := sitesandbox.DBManagerNetwork{PostgreSQL: engines.PostgreSQL, AddressRules: record.AddressRules()}
-	files, _, err := s.texts(ctx, carried, engines, record)
+	files, _, err := s.texts(caps, carried, engines, record)
 	if err != nil {
 		return out, err
 	}
@@ -1031,12 +1064,23 @@ func (s *dbManagerSystem) read(ctx context.Context, sub int64, carried dbmanager
 // DBM_PROTECTION_UNKNOWN note that does not close Open says when the verdict
 // was proven and when the latest run could not confirm it, with that run's
 // evidence; the rules stay as proven (fix round 2, minor 3).
-func protectionFinding(engines dbManagerEngines, record sitesandbox.DBManagerRecord) []transport.DBManagerFinding {
+//
+// Part D (11 December 2026): where PostgreSQL gives the instances a network
+// and this host cannot hold the SMTP block (Caps.EgressEnforced false: nft
+// without socket cgroupv2 matching, or no unified cgroup hierarchy), the
+// template has no helper lines, and DBM_REDUCED_PROTECTION names the mail
+// ports in the same form: the server's administrator reads it, and the panel
+// cannot change it.
+func protectionFinding(caps sitesandbox.Caps, engines dbManagerEngines, record sitesandbox.DBManagerRecord) []transport.DBManagerFinding {
 	if !engines.PostgreSQL {
 		return nil
 	}
-	const setting = "IPAddressDeny=any IPAddressAllow=localhost"
 	var out []transport.DBManagerFinding
+	if !caps.EgressEnforced() {
+		out = append(out, transport.DBManagerFinding{Code: dbmReducedProtection, Setting: dbmMailPortSetting, Want: "enforced on this server",
+			Got: "this server cannot hold the SMTP block (nftables cannot match a socket's cgroup, or the unified cgroup hierarchy is missing): the instances can connect to mail servers, port 25 included, on this server and beyond it; everything else of their sandbox is in force, and the panel cannot change it"})
+	}
+	const setting = "IPAddressDeny=any IPAddressAllow=localhost"
 	switch record.Probe.Proven {
 	case sitesandbox.DBMProbeEnforced:
 	case sitesandbox.DBMProbeNotEnforced:
@@ -1053,6 +1097,11 @@ func protectionFinding(engines dbManagerEngines, record sitesandbox.DBManagerRec
 	}
 	return out
 }
+
+// dbmMailPortSetting names, in the finding, what the SMTP block refuses
+// (internal/sitesandbox/egress.go): port 25 on every address, ports 465 and
+// 587 at this server's own addresses.
+const dbmMailPortSetting = "SMTP block: port 25 on every address, ports 465 and 587 at this server's own addresses"
 
 // unitsDifferDetail words a blocking DBM_UNITS_DIFFER for Prepare.
 func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool) string {
@@ -1187,7 +1236,7 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	if err != nil {
 		return dbmRefuse(dbmHostUnreadable, "%v", err)
 	}
-	findings := append(read.Findings, protectionFinding(engines, record)...)
+	findings := append(read.Findings, protectionFinding(s.caps(ctx), engines, record)...)
 	resp := transport.DBManagerResponse{OK: true, Engines: engines.List, Findings: findings,
 		Probe: record.Probe.Last, ProbeProven: record.Probe.Proven, ProbeEvidence: record.Probe.Evidence}
 	if v := dbmPrepareVerdict(findings, read.NeedReload, record.Pending.Any()); v.Refuses {
@@ -1401,10 +1450,11 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	}
 	files := s.fileNames()
 	var engines dbManagerEngines
+	caps := s.caps(ctx)
 	if carries {
 		engines = s.engines(ctx)
 		if engines.Unreadable == "" {
-			if rendered, _, err := s.texts(ctx, carried, engines, record); err == nil {
+			if rendered, _, err := s.texts(caps, carried, engines, record); err == nil {
 				files = rendered
 			}
 		}
@@ -1439,7 +1489,7 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 		return fail(dbmHostUnreadable, "the database engines could not be read: "+engines.Unreadable)
 	}
 	resp.Engines = engines.List
-	resp.Findings = append(resp.Findings, protectionFinding(engines, record)...)
+	resp.Findings = append(resp.Findings, protectionFinding(caps, engines, record)...)
 	resp.Detail = owedNote
 	if sub == 0 {
 		return resp

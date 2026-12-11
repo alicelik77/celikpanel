@@ -66,6 +66,10 @@ type dbmFake struct {
 	onStop func(args []string)
 	// showEdit changes a read-back show's text.
 	showEdit func(unit, text string) string
+	// egressCalls counts the SMTP block's files put in place (part D);
+	// egressErr makes that fail.
+	egressCalls int
+	egressErr   error
 }
 
 func newDBMFake(t *testing.T, carried bool, engines dbManagerEngines) *dbmFake {
@@ -88,7 +92,11 @@ func newDBMFake(t *testing.T, carried bool, engines dbManagerEngines) *dbmFake {
 		recordPath: filepath.Join(dir, "record.json"), program: filepath.Join(dir, "bin", "celikdbmanager"), release: "N",
 		systemctl: f.systemctl,
 		caps: func(context.Context) sitesandbox.Caps {
-			return sitesandbox.Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true}
+			return sitesandbox.Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}
+		},
+		egress: func(context.Context, sitesandbox.Caps) error {
+			f.egressCalls++
+			return f.egressErr
 		},
 		memTotal: func() (int, error) { return 2048, nil },
 		engines:  func(context.Context) dbManagerEngines { return engines },
@@ -735,6 +743,154 @@ func TestDBManagerProtectionFindings(t *testing.T) {
 	dbmInstalled(t, f)
 	if resp := f.sys.Prepare(context.Background(), 7); len(resp.Findings) != 0 {
 		t.Fatalf("%+v", resp)
+	}
+}
+
+// dbmMailPortFinding is the finding that names the SMTP block (part D), nil
+// for none.
+func dbmMailPortFinding(findings []transport.DBManagerFinding) *transport.DBManagerFinding {
+	for i := range findings {
+		if findings[i].Setting == dbmMailPortSetting {
+			return &findings[i]
+		}
+	}
+	return nil
+}
+
+// TestDBManagerInstancesCarryTheSMTPBlock (part D, 11 December 2026): where
+// PostgreSQL gives the instances a network and the server holds the SMTP
+// block, the block's files are put in place before the service template is
+// written, the template carries the helper's two lines, and the read-back
+// expects them; a failure to put the files in place writes no unit file.
+// MariaDB alone (a private network) writes no line and needs no file.
+func TestDBManagerInstancesCarryTheSMTPBlock(t *testing.T) {
+	const pre = "ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikpanel-dbmanager@%i.service\n"
+	const post = "ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikpanel-dbmanager@%i.service\n"
+	template := func(f *dbmFake) string {
+		raw, err := os.ReadFile(filepath.Join(f.sys.unitDir, sitesandbox.DBManagerServiceTemplate))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+
+	f := newDBMFake(t, true, dbmBoth)
+	dbmInstalled(t, f)
+	if text := template(f); !strings.Contains(text, pre) || !strings.Contains(text, post) || f.egressCalls != 1 {
+		t.Fatalf("egress %d:\n%s", f.egressCalls, text)
+	}
+	for name, resp := range map[string]transport.DBManagerResponse{
+		"prepare": f.sys.Prepare(context.Background(), 7),
+		"state":   f.sys.State(context.Background(), 7),
+	} {
+		if !resp.OK || len(resp.Findings) != 0 {
+			t.Fatalf("%s: %+v", name, resp)
+		}
+	}
+	// The read-back compares the two lines: an instance that shows none,
+	// with no file of the owner's to explain it, is CelikPanel's own state.
+	f.showEdit = func(unit, text string) string {
+		return dbmBlankProperty(text, "ExecStartPre")
+	}
+	resp := f.sys.Prepare(context.Background(), 7)
+	if len(resp.Findings) != 1 || resp.Findings[0].Code != sitesandbox.DBMUnitsDiffer || resp.Findings[0].Setting != "ExecStartPre" {
+		t.Fatalf("%+v", resp)
+	}
+
+	g := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, g)
+	if text := template(g); strings.Contains(text, "sandbox-helper") || g.egressCalls != 0 {
+		t.Fatalf("MariaDB only: egress %d:\n%s", g.egressCalls, text)
+	}
+
+	h := newDBMFake(t, true, dbmBoth)
+	h.egressErr = errors.New("nft: no such file")
+	resp = h.sys.Install(context.Background())
+	if resp.OK || resp.Code != dbmWriteFailed || !strings.Contains(resp.Detail, "no unit file was written") || !strings.Contains(resp.Detail, "nft: no such file") {
+		t.Fatalf("%+v", resp)
+	}
+	if entries, _ := os.ReadDir(h.sys.unitDir); len(entries) != 0 {
+		t.Fatal("a unit file was written without the SMTP block's files")
+	}
+	h.egressErr = nil
+	if resp := h.sys.Install(context.Background()); !resp.OK || h.egressCalls != 2 {
+		t.Fatalf("the same operation completes it: %+v", resp)
+	}
+}
+
+// dbmBlankProperty prints a property of a show's text empty.
+func dbmBlankProperty(text, property string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, property+"=") {
+			lines[i] = property + "="
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// TestDBManagerOwnerRemovingTheSMTPBlockIsReducedProtection: a drop-in of
+// the owner's that resets ExecStartPre= takes the instance out of the SMTP
+// block; that is "protection reduced by your settings in {file}", named once,
+// and Open stays open (§D.6's rule, part D).
+func TestDBManagerOwnerRemovingTheSMTPBlockIsReducedProtection(t *testing.T) {
+	f := newDBMFake(t, true, dbmBoth)
+	dbmInstalled(t, f)
+	drop := filepath.Join(t.TempDir(), "mail.conf")
+	_ = os.WriteFile(drop, []byte("[Service]\nExecStartPre=\n"), 0o644)
+	f.dropIns["celikpanel-dbmanager@7.service"] = drop
+	f.showEdit = func(unit, text string) string {
+		if unit == "celikpanel-dbmanager@7.service" {
+			return dbmBlankProperty(text, "ExecStartPre")
+		}
+		return text
+	}
+	resp := f.sys.Prepare(context.Background(), 7)
+	if !resp.OK || len(resp.Findings) != 1 || resp.Findings[0].Code != sitesandbox.DBMReducedByOwner ||
+		resp.Findings[0].Setting != "ExecStartPre" || resp.Findings[0].File != drop || resp.Findings[0].Blocking {
+		t.Fatalf("%+v", resp)
+	}
+	if len(f.called("start")) != 1 {
+		t.Fatalf("Open was closed: %q", f.called("start"))
+	}
+	if raw, _ := os.ReadFile(drop); string(raw) != "[Service]\nExecStartPre=\n" {
+		t.Fatal("the owner's drop-in was changed")
+	}
+}
+
+// TestDBManagerServerWithoutTheSMTPBlock: where PostgreSQL gives the
+// instances a network and this server cannot hold the SMTP block, the
+// template has no helper line, no block file is written, and Prepare and
+// State name the mail ports with DBM_REDUCED_PROTECTION (§D.3's form); Open
+// stays open. MariaDB alone has nothing to say.
+func TestDBManagerServerWithoutTheSMTPBlock(t *testing.T) {
+	for _, caps := range []sitesandbox.Caps{
+		{SystemdVersion: 257, BPFFramework: true, CgroupV2: true},
+		{SystemdVersion: 257, BPFFramework: true, NFTSocketCgroup: true},
+	} {
+		f := newDBMFake(t, true, dbmBoth)
+		f.sys.caps = func(context.Context) sitesandbox.Caps { return caps }
+		dbmInstalled(t, f)
+		raw, _ := os.ReadFile(filepath.Join(f.sys.unitDir, sitesandbox.DBManagerServiceTemplate))
+		if strings.Contains(string(raw), "sandbox-helper") || f.egressCalls != 0 {
+			t.Fatalf("%+v: egress %d:\n%s", caps, f.egressCalls, raw)
+		}
+		for name, resp := range map[string]transport.DBManagerResponse{
+			"prepare": f.sys.Prepare(context.Background(), 7),
+			"state":   f.sys.State(context.Background(), 7),
+		} {
+			mail := dbmMailPortFinding(resp.Findings)
+			if !resp.OK || mail == nil || mail.Code != dbmReducedProtection || mail.Blocking ||
+				!strings.Contains(mail.Got, "port 25 included") || len(resp.Findings) != 1 {
+				t.Fatalf("%+v %s: %+v", caps, name, resp)
+			}
+		}
+		g := newDBMFake(t, true, dbmMariaDB)
+		g.sys.caps = f.sys.caps
+		dbmInstalled(t, g)
+		if resp := g.sys.Prepare(context.Background(), 7); !resp.OK || len(resp.Findings) != 0 {
+			t.Fatalf("%+v MariaDB only: %+v", caps, resp)
+		}
 	}
 }
 
