@@ -98,6 +98,35 @@ panelin asistan tarafından güncellenmesi yok (sahip, panelin kendi güncelleme
 günceller); kurulu bir sunucudan sahibin ya da yöneticinin kendi işlemi olmadan hiçbir şey
 kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
 
+**8 Aralık 2026 eki.**
+
+- *Taşınan kopyanın lisansı belli oldu.* CelikDBManager artık GPL altında değildir: `LICENSE`
+  dosyası "CELIKBROS FREE-USE LICENSE" sürüm 1.3'tür, telif CELIKBROS'a aittir (serbest kullanım;
+  eksiksiz ve değiştirilmemiş kopyalar ücretsiz olarak, ücretli bir ürünün yanında da verilebilir;
+  satış, değiştirme ve kodunun başka yerde kullanılması yok). İki eser de CELIKBROS'undur; bu
+  yüzden tasarımdaki B yolu taraflar arasında bir izin gerekmeden geçerlidir: panel aracı
+  `LICENSE` ve üçüncü taraf bildirimleriyle değiştirmeden taşır ve araç için ayrıca ücret almaz.
+  A yolu ve GPL metni tasarımda yalnız düşünülmüş ve artık geçerli olmayan seçenek olarak kalır.
+- *`PrivatePIDs=yes` altında durdurma.* Öteki proje Debian 13'te (systemd 257) aracın panel
+  yolunun `PrivatePIDs=yes` ve `ProtectControlGroups=strict` altında devredilen soketleri
+  aldığını, böyle tek süreçli bir birimin `systemctl stop` ile durdurulmasında SIGTERM ile
+  SIGKILL'in aynı anda gönderildiğini gösterdi. Aracın birimi 257'de `PrivatePIDs=yes` ayarını
+  korur ve durdurmadaki öldürme kabul edilir; `SendSIGKILL=no` kullanılmaz (takılan bir program
+  durdurmadan sağ çıkmamalı), çünkü birim durdurma hiçbir zaman bir kişinin işini bitiren ilk yol
+  değildir (tasarım §C.5). Ajan, kendi durdurmasından sonra `Result=signal` ile biten bir
+  hizmeti, durdurmadan önce onu çalışırken gördüyse hata olarak değil, durdurulmuş olarak okur;
+  zaten başarısız bulduğu bir birimi sonucuyla birlikte bulduğu gibi bildirir ve onu da
+  durdurulmuş sayar (tasarım §D.10, 9 Aralık 2026 eki).
+- *Araç ilk betada tamamlanmış olmak zorunda değil.* Sahip 8 Aralık 2026'da şöyle dedi:
+  "celikdbmanager betada tam ve eksiksiz olarak bitmemiş olarak çalışsa da olur. celikdbmanager
+  güncellemeleri ile tamamlanır." Aracın yeni bir sürümü, onu sabitleyen CelikPanel sürümüyle
+  sunucuya ulaşır. Bu, aracın içindeki özellikleri gevşetir, birleşimi gevşetmez: kapının ve
+  birimlerin güvenlik koşulları (S0'ın 1–12. maddeleri) ve her dilim için iki bağımsız inceleme
+  ile gerçek sistem denemesi yazıldığı gibi kalır. Sahip ayrıca "phpmyadmin ve phppgadmin i
+  kaldıralım. gerek kalmayacak zaten" dedi: araç sunulduğunda iki PHP veritabanı aracı artık
+  sunulmaz; onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz, kaldırma
+  ekranda önerilir ve sunucu sahibinin işlemidir.
+
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
 
 *2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*

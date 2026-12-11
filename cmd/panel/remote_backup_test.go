@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/backupspec"
+	"github.com/alicelik/celikpanel/internal/netguard"
 	"github.com/alicelik/celikpanel/internal/remotebackup"
 	"github.com/alicelik/celikpanel/internal/secrets"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -33,6 +34,7 @@ type memStore struct {
 	objects map[string][]byte
 	failPut []error // returned by the next Put calls, in order
 	puts    int
+	opened  []bool // one per opening of the store: whether it was guarded
 }
 
 func newMemStore() *memStore { return &memStore{objects: map[string][]byte{}} }
@@ -251,10 +253,22 @@ func newRemoteFixture(t *testing.T) remoteFixture {
 
 	f.store = newMemStore()
 	oldOpen := openRemoteBackupStore
-	openRemoteBackupStore = func(context.Context, string, remoteDestinationConfig, remoteDestinationSecret, string) (remotebackup.Store, error) {
+	openRemoteBackupStore = func(_ context.Context, _ string, _ remoteDestinationConfig, _ remoteDestinationSecret, _ string, guard *netguard.Guard) (remotebackup.Store, error) {
+		f.store.mu.Lock()
+		f.store.opened = append(f.store.opened, guard != nil)
+		f.store.mu.Unlock()
 		return f.store, nil
 	}
 	t.Cleanup(func() { openRemoteBackupStore = oldOpen })
+	// Destinations owned by an account are judged by their address; tests
+	// never resolve real names or read real interfaces.
+	withRemoteDestinationSeams(t, map[string][]string{
+		"s3.example":          {"203.0.114.20"},
+		"backup.example":      {"203.0.114.21"},
+		"b.s3.example":        {"203.0.114.20"},
+		"rebind.example":      {"192.168.10.4"},
+		"storage.lan.example": {"10.20.30.40"},
+	}, []string{"198.51.101.9"})
 	if err := f.panel.setSetting(context.Background(), settingRemoteBackupServerTag, "panel.example"); err != nil {
 		t.Fatal(err)
 	}
@@ -637,22 +651,24 @@ func TestRemoteBackupSFTPHostKeyConfirmation(t *testing.T) {
 	ctx := context.Background()
 	presented := remotebackup.SFTPHostKey{Key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl", Fingerprint: "SHA256:presented"}
 	oldProbe := probeRemoteHostKey
-	probeRemoteHostKey = func(context.Context, string, int) (remotebackup.SFTPHostKey, error) { return presented, nil }
+	probeRemoteHostKey = func(context.Context, string, int, *netguard.Guard) (remotebackup.SFTPHostKey, error) {
+		return presented, nil
+	}
 	t.Cleanup(func() { probeRemoteHostKey = oldProbe })
 	cfg := remoteDestinationConfig{Host: "backup.example", Port: 22, User: "u", Path: "/b"}
 	secret := remoteDestinationSecret{Password: "pw-123456"}
-	result := f.panel.testDestination(ctx, remoteDestinationKindSFTP, cfg, secret, "", "")
+	result := f.panel.testDestination(ctx, 0, remoteDestinationKindSFTP, cfg, secret, "", "")
 	if result.OK || result.HostKey == nil || result.Guidance.Code != "REMOTE_HOST_KEY_CONFIRM" || f.store.puts != 0 {
 		t.Fatalf("unconfirmed: %+v", result)
 	}
-	result = f.panel.testDestination(ctx, remoteDestinationKindSFTP, cfg, secret, "", "SHA256:presented")
+	result = f.panel.testDestination(ctx, 0, remoteDestinationKindSFTP, cfg, secret, "", "SHA256:presented")
 	if !result.OK || result.pinned != presented.Key {
 		t.Fatalf("confirmed: %+v", result)
 	}
 	// A stored key that the server no longer shows: refused, nothing sent.
 	puts := f.store.puts
 	stored := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	result = f.panel.testDestination(ctx, remoteDestinationKindSFTP, cfg, secret, stored, "")
+	result = f.panel.testDestination(ctx, 0, remoteDestinationKindSFTP, cfg, secret, stored, "")
 	if result.OK || result.Guidance.Code != "REMOTE_HOST_KEY" || f.store.puts != puts {
 		t.Fatalf("changed key: %+v", result)
 	}

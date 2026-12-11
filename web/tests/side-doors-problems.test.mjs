@@ -32,8 +32,11 @@ import { trSiteLimitsLane } from '../src/i18n/siteLimitsLane/tr.ts';
 import { trWebmailAddressScreens } from '../src/i18n/screens/webmailAddress/tr.ts';
 import { enSiteTasksScreens as enSiteTasksPart } from '../src/i18n/screens/siteTasks/en.ts';
 import { enSiteTasksProblemsScreens as enSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/en.ts';
+// 11 Dec 2026: the address block's lines moved from siteTasksProblems to their own part.
+import { enAddressBlockScreens } from '../src/i18n/screens/addressBlock/en.ts';
+import { trAddressBlockScreens } from '../src/i18n/screens/addressBlock/tr.ts';
 // alpha.150: the part siteTasksProblems holds the words split out of this part.
-const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit };
+const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit, ...enAddressBlockScreens };
 import { trSiteTasksScreens as trSiteTasksPart } from '../src/i18n/screens/siteTasks/tr.ts';
 import { trSiteTasksProblemsScreens as trSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/tr.ts';
 // alpha.151: the line of the remote database filter's timer the server's owner changed, in the security part.
@@ -66,7 +69,10 @@ import { trReachMoreScreens } from '../src/i18n/screens/reachMore/tr.ts';
 // R4a fix round 7: the line of a server without nftables is in reachWords.
 import { enReachWordsScreens } from '../src/i18n/screens/reachWords/en.ts';
 import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
-const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit };
+// 8 Dec 2026: the VPN's filter lines, in the vpnFilterLines part since its fix round.
+import { enVpnFilterLinesScreens } from '../src/i18n/screens/vpnFilterLines/en.ts';
+import { trVpnFilterLinesScreens } from '../src/i18n/screens/vpnFilterLines/tr.ts';
+const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit, ...trAddressBlockScreens };
 
 const kinds = ['tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed'];
 
@@ -87,8 +93,8 @@ test('every kind the list shows has a title, body and action in English and Turk
   // own words fetched with the line (src/i18n/dbLimitsWords); S4 R2b's lines
   // (tasks, cron.allow, lingering) in the siteTasks part; alpha.150's line of a site the panel could
   // not move by itself in the site limits lane, loaded with Problems now (src/i18n/siteLimitsLane).
-  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens };
-  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens };
+  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens, ...enVpnFilterLinesScreens };
+  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens, ...trVpnFilterLinesScreens };
   for (const kind of shown) {
     // alpha.143: mail_signing and mail_autoresponder_foreign have one body
     // per state instead of one body (their own tests check them).

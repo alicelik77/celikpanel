@@ -89,8 +89,10 @@ type Unit struct {
 	// Line is the source line the task comes from.
 	Line int
 	// Egress: the host holds the SMTP block (the unit adds itself to it);
-	// BPF: systemd can enforce IPAddressDeny=.
-	Egress, BPF bool
+	// AddressBlock: systemd enforces IPAddressDeny= on this host
+	// (sitesandbox.Caps.AddressBlockEnforced: the unified hierarchy, with or
+	// without systemd's BPF framework).
+	Egress, AddressBlock bool
 	// SliceFile is the site's slice file (its limits): the service runs only
 	// while it exists (ConditionPathExists=), also after a reboot and
 	// without the panel (second fix round).
@@ -221,8 +223,8 @@ func ServiceText(u Unit) (string, error) {
 	b.WriteString("LogRateLimitIntervalSec=30s\n")
 	b.WriteString("LogRateLimitBurst=1000\n")
 	b.WriteString("LimitCORE=0\n")
-	if u.BPF {
-		b.WriteString("IPAddressDeny=" + strings.Join(sitesandbox.DeniedAddresses, " ") + "\n")
+	if u.AddressBlock {
+		b.WriteString(sitesandbox.AddressBlockLine() + "\n")
 	}
 	return b.String(), nil
 }

@@ -1500,7 +1500,7 @@ func TestReachDatabasePortBeforeEngine(t *testing.T) {
 }
 
 func TestParseResolvConf(t *testing.T) {
-	got := parseResolvConf("# comment\nnameserver 127.0.0.53\noptions edns0\nnameserver   192.0.2.10 \nsearch test\nnameserver\n")
+	got := sitesandbox.ParseResolvConf("# comment\nnameserver 127.0.0.53\noptions edns0\nnameserver   192.0.2.10 \nsearch test\nnameserver\n")
 	if len(got) != 2 || got[0] != "127.0.0.53" || got[1] != "192.0.2.10" {
 		t.Fatalf("%q", got)
 	}

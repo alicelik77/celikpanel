@@ -305,6 +305,21 @@ var problemKindOrder = map[string]int{
 	// Fix round 8: the table is not in place and no error of an attempt is
 	// known (after the step after the start has ended).
 	"reach_not_in_place": 101,
+	// 10 Dec 2026: site units that do not carry the address block after the
+	// step after the start (kept as the owner changed them, not changed now,
+	// or not yet read by systemd).
+	"site_address_block": 102,
+	// 8 Dec 2026: the VPN's forward filter on a server that already ran the
+	// VPN: an owner's configuration or table left alone, or a step that did
+	// not finish (vpn_forward_filter.go). Joined after alpha.162's kinds and
+	// the address block's 102.
+	"vpn_forward_owner_changed": 103,
+	"vpn_forward_failed":        104,
+	// First fix round (10 Dec 2026): the line the owner removed, rules no
+	// longer loaded, and a step that could not run.
+	"vpn_forward_removed":  105,
+	"vpn_forward_unloaded": 106,
+	"vpn_forward_unknown":  107,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -367,6 +382,9 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(sideDoorsProblems(p.setting(ctx, settingSideDoorsState)), nil)
 	// R4a: the reach table, as the step or the hourly read left it (site_reach.go).
 	add(p.reachProblemsNow(ctx), nil)
+	// 8 Dec 2026: the VPN's forward filter the step could not bring
+	// (vpn_forward_filter.go).
+	add(vpnForwardFilterProblems(p.setting(ctx, settingVPNForwardFilter)), nil)
 	// S4 R1: site crontab lines not made in CelikPanel and at (side_doors_jobs.go).
 	add(p.siteJobsProblems(ctx, db), nil)
 	// S1b: PostgreSQL databases made before alpha.141 still open to other

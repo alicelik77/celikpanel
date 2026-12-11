@@ -45,6 +45,9 @@ func inaccessiblePathsOf(k Kind) []string {
 	if k == KindPHP {
 		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus)
 	}
+	if k == KindDBManager {
+		return dbManagerHiddenPaths()
+	}
 	return InaccessiblePaths
 }
 
@@ -57,6 +60,11 @@ var DeniedAddresses = []string{
 	"fd00:ec2::254/128",
 	"100.100.100.200/32",
 }
+
+// AddressBlockLine is the one IPAddressDeny= line every sandboxed unit
+// carries where AddressBlockEnforced holds (a scheduled task's unit and the
+// step that adds it to units written before it included).
+func AddressBlockLine() string { return "IPAddressDeny=" + strings.Join(DeniedAddresses, " ") }
 
 // SyscallDeny is subtracted from @system-service: the plan's groups and the
 // kernel keyring (escape matrix item 15; @system-service includes @keyring)
@@ -71,6 +79,9 @@ type directive struct {
 	// bpf: enforced only with systemd's BPF framework; left out without it
 	// (it would be accepted and silently not enforced).
 	bpf bool
+	// cgroup: enforced wherever the unified hierarchy is mounted
+	// (AddressBlockEnforced), BPF framework or not.
+	cgroup bool
 	// transient: the systemd-run --property form when it differs from the
 	// unit-file line (TransientDirectives). systemd 257's systemd-run parses
 	// ProtectControlGroups= as a boolean only ("Failed to parse
@@ -182,20 +193,35 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "SystemCallFilter=@system-service"},
 		{line: "SystemCallFilter=" + SyscallDeny},
 		{line: "SystemCallErrorNumber=EPERM"},
-		{line: "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK"},
+		{line: "RestrictAddressFamilies=" + addressFamiliesOf(p)},
 		{line: "UMask=" + kindUMask(p.Kind)},
-		// Every other site and subscription disappears: an empty read-only
-		// hosting tree with only this program's folder bound into it. The
-		// source is the helper's root-owned mount point, never the folder's
-		// name in the site home: systemd resolves a source as root and
-		// follows links (helper.go). The destination is created by systemd
-		// inside the empty tmpfs, so nothing of the customer's lies on its
-		// way. A BindPaths= mount is writable; no ReadWritePaths= is needed
-		// (systemd drops one at the same path as a duplicate of the bind).
-		{line: "TemporaryFileSystem=" + hostingpath.HostingBase() + ":ro"},
-		{line: "BindPaths=" + BindSource(p.Unit) + ":" + p.AppDir},
-		{line: "InaccessiblePaths=" + withOptional(inaccessiblePathsOf(p.Kind))},
-		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true},
+	}...)
+	if p.Kind != KindDBManager {
+		list = append(list, []directive{
+			// Every other site and subscription disappears: an empty read-only
+			// hosting tree with only this program's folder bound into it. The
+			// source is the helper's root-owned mount point, never the folder's
+			// name in the site home: systemd resolves a source as root and
+			// follows links (helper.go). The destination is created by systemd
+			// inside the empty tmpfs, so nothing of the customer's lies on its
+			// way. A BindPaths= mount is writable; no ReadWritePaths= is needed
+			// (systemd drops one at the same path as a duplicate of the bind).
+			// The database tool has no folder of its own: its render hides the
+			// whole hosting tree instead (docs/DBMANAGER-JOIN-DESIGN.md §D.2).
+			{line: "TemporaryFileSystem=" + hostingpath.HostingBase() + ":ro"},
+			{line: "BindPaths=" + BindSource(p.Unit) + ":" + p.AppDir},
+		}...)
+	}
+	list = append(list, directive{line: "InaccessiblePaths=" + withOptional(inaccessiblePathsOf(p.Kind))})
+	if p.Kind == KindDBManager {
+		// The database tool's network (docs/DBMANAGER-JOIN-DESIGN.md §D.3):
+		// a private network where only MariaDB is installed, otherwise the
+		// address rules only where the probe proved them enforced.
+		list = append(list, dbManagerNetworkDirectives(p.DBManager)...)
+	} else {
+		list = append(list, directive{line: AddressBlockLine(), cgroup: true})
+	}
+	list = append(list, []directive{
 		{line: "LogRateLimitIntervalSec=30s"},
 		{line: "LogRateLimitBurst=1000"},
 	}...)
@@ -242,6 +268,15 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		list = append(list, directive{line: "SocketBindAllow=tcp:" + strconv.Itoa(port), min: 249, bpf: true})
 	}
 	list = append(list, directive{line: "SocketBindDeny=any", min: 249, bpf: true})
+	if p.Kind == KindDBManager {
+		// The carried program is static: it executes only its own file
+		// (§D.2; ExecPaths= may name a single file, systemd.exec(5)).
+		list = append(list,
+			directive{line: "MemoryDenyWriteExecute=yes"},
+			directive{line: "NoExecPaths=/", min: 248},
+			directive{line: "ExecPaths=" + DBManagerProgram, min: 248},
+		)
+	}
 	if p.Kind == KindProgram {
 		// Defence in depth, not the boundary: an uploaded program cannot
 		// map writable memory executable, and executes only from its own
@@ -272,7 +307,10 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		if d.min > 0 && c.SystemdVersion < d.min {
 			continue
 		}
-		if d.bpf && !c.bpfEnforced() {
+		if d.bpf && !c.socketBindEnforced() {
+			continue
+		}
+		if d.cgroup && !c.AddressBlockEnforced() {
 			continue
 		}
 		line := d.line
@@ -291,7 +329,16 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 // keeps the full /proc view, as Node.js sites do: WordPress reads
 // /proc/loadavg and /proc/meminfo (sys_getloadavg()); ProtectProc=invisible
 // still hides every other account's processes.
-func ProcSubsetPID(k Kind) bool { return k == KindPython || k == KindProgram }
+func ProcSubsetPID(k Kind) bool { return k == KindPython || k == KindProgram || k == KindDBManager }
+
+// addressFamiliesOf is RestrictAddressFamilies= of the profile: the family's
+// set, or the database tool's (§D.2: never AF_NETLINK).
+func addressFamiliesOf(p Profile) string {
+	if p.Kind == KindDBManager {
+		return dbManagerAddressFamilies(p.DBManager)
+	}
+	return "AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+}
 
 // PrivatePIDs reports whether a kind gets PrivatePIDs=yes (systemd 257+). A
 // site's PHP service does not (R3a decision): php-fpm's master as PID 1 of its

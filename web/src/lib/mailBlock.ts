@@ -81,6 +81,20 @@ export function sandboxGapText(gap: string, t: (key: never) => string, whole: bo
     return more === moreKey ? first : first + ' ' + more;
 }
 
+/**
+ * The words of one sandbox note (fix round 2, 11 Dec 2026; internal/sitesandbox/caps.go Note): a
+ * fact about this server shown beside the gaps that is not one - nothing is accepted for it and it
+ * closes nothing. address is the name server the note resolver_in_block names, container the
+ * container manager systemd reports (the server's sandbox answer). A note this page has no words
+ * for (a newer Agent's) gives "" and is not shown.
+ */
+export function sandboxNoteText(note: string, t: (key: never) => string, address = '', container = ''): string {
+    const say = t as unknown as (key: string, vars?: Record<string, string | number>) => string;
+    const key = 'svcapps.sandbox.note.' + note;
+    const text = say(key, { address, name: container });
+    return text === key ? '' : text;
+}
+
 /** The words of one code: the outgoing connections' sentence by the server's state. */
 export function riskKey(code: string, mail: RiskMailState): string {
     if (code !== 'outbound_open' || mail === 'ours') return 'runtime.risk.' + code;

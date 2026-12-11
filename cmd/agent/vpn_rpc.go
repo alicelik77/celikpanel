@@ -492,7 +492,10 @@ func reconcileVPNNFTTable(
 	if err != nil || !exists {
 		return err
 	}
-	if !managedVPNConfig(config) || !managedVPNNFTTable(table) {
+	// A table that holds only the filter's chains is the one the filter's
+	// PreUp line leaves when wg-quick stops before its PostUp lines
+	// (vpnFilterOnlyTable): CelikPanel's own, stale like the other.
+	if !managedVPNConfig(config) || !(managedVPNNFTTable(table) || vpnFilterOnlyTable(table)) {
 		return errors.New("an unmanaged nftables policy conflicts with CelikPanel VPN")
 	}
 	if interfaceRunning {
@@ -558,21 +561,12 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 			response.Error = err.Error()
 			return nil
 		}
-		// A dedicated nftables table provides client NAT and clean teardown.
-		// Ayrı nftables tablosu istemci NAT'ını ve temiz kapanışı sağlar.
-		postUp := fmt.Sprintf(
-			`nft add table inet celikpanel_vpn '{ comment "%s"; }'; nft add chain inet celikpanel_vpn postrouting '{ type nat hook postrouting priority 100 ; }'; nft add rule inet celikpanel_vpn postrouting ip saddr %s oifname "%s" masquerade comment "%s"`,
-			wgNFTMarker, wgSubnet, wanInterface, wgNFTMarker,
-		)
-		postDown := `nft delete table inet celikpanel_vpn`
-		current = []byte(fmt.Sprintf(`[Interface]
-# CelikPanel VPN server - managed by the panel.
-Address = %s/24
-ListenPort = %d
-PrivateKey = %s
-PostUp = %s
-PostDown = %s
-`, wgServerIP, wgDefaultPt, private, postUp, postDown))
+		// A dedicated nftables table provides client NAT, the forward filter
+		// (vpn_forward_filter.go: clients reach only public addresses of
+		// other machines) and clean teardown.
+		// Ayrı nftables tablosu istemci NAT'ını, yönlendirme süzgecini ve
+		// temiz kapanışı sağlar.
+		current = renderVPNServerConfig(private, wanInterface)
 		newConfig = true
 	case configErr != nil:
 		response.Error = "VPN configuration failed security validation"
@@ -628,6 +622,7 @@ PostDown = %s
 	}
 	sysctlAttempted := false
 	runtimeForwardingAttempted := false
+	recordAttempted := false
 	configAttempted := false
 	serviceAttempted := false
 
@@ -669,6 +664,12 @@ PostDown = %s
 				rollbackErrors = append(
 					rollbackErrors, fmt.Errorf("VPN configuration: %w", err),
 				)
+			} else if recordAttempted {
+				// CelikPanel removes the VPN it had just written: the only
+				// place the filter's record is erased.
+				if err := removeVPNForwardFilterRecord(vpnForwardFilterRecordPath); err != nil {
+					rollbackErrors = append(rollbackErrors, fmt.Errorf("VPN filter record: %w", err))
+				}
 			}
 			response.Created = false
 		}
@@ -729,6 +730,18 @@ PostDown = %s
 	}
 
 	if newConfig {
+		// The filter's record comes before the configuration that holds its
+		// line (vpn_forward_filter.go, D-022): a line CelikPanel writes always
+		// has its record, so an owner who removes it is never overruled. A
+		// record that cannot be written means no configuration is written.
+		recordAttempted = true
+		if err := setupVPNSaveFilterRecord(vpnForwardFilterRecordPath, vpnForwardFilterRecord{
+			Written: vpnForwardFilterVersion, At: time.Now().UTC().Format(time.RFC3339),
+		}); err != nil {
+			log.Printf("VPN setup: %v", err)
+			failSetup(vpnForwardFilterRecordSetupError)
+			return nil
+		}
 		configAttempted = true
 		if err := writeSecureRootFile(wgConfPath(), current, 0o600); err != nil {
 			failSetup("could not persist the VPN server configuration")
@@ -1156,6 +1169,13 @@ func (a *Agent) VPNStatus(_ *transport.Empty, response *VPNStatusResponse) error
 			response.Error = "VPN configuration failed security validation"
 		}
 		return nil
+	}
+	// The filter, read even in a configuration the owner wrote, so the
+	// Panel's line about it leaves once the owner's own line is seen: the
+	// running table and the configuration, as two facts.
+	response.ForwardFilterConfig, response.ForwardFilterLine = observeVPNForwardFilterConfig(config)
+	if response.ForwardFilterConfig != transport.VPNForwardFilterConfigForeign {
+		response.ForwardFilter = observeVPNForwardFilter()
 	}
 	if !managedVPNConfig(config) {
 		response.Error = "the VPN configuration is not managed by CelikPanel"
