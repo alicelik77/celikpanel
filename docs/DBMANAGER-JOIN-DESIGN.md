@@ -268,7 +268,11 @@ Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 > | A body over 1 MiB + 64 KiB, or of unknown length | `413` | over | the key's window |
 > | A start code from another set or another address; the panel's cookie missing at start | `403` / `401` | over | the window never started |
 > | Enter: an answer that failed while registering and is unknown | `503` + `Retry-After` | passing | the record that was being made (its end call is sent) |
+> | A window the sweep could not check (the session row, the account, a rights read or the target could not be read; C.5) | `503` + `Retry-After` | passing | none |
+> | The instance holds no sign-in for the window's binding (its `401` with `sign_in_required`, or a touch answering `touched: 0`) | `401` | over | the key's window (`DBM_ENDED_OPEN_AGAIN`); with the units' proof of a kill, every live window of its subscription (`DBM_ENDED_TOOL_RESTARTED`) |
+> | An instance's own `401` with any other code | the instance's `401` | passing: the instance's answer, unmarked | none |
 > | A key whose window has ended | `410` | over | none: already ended (the cause is told only to its set at its address) |
+> | An activity report for a window that ended while its touch ran | `410` | over | none: already ended (its cause) |
 >
 > **Refusals that never end a live window, with their stated statuses.** These come from a page that
 > is not the window's, so they cannot be used to end someone's window:
@@ -282,7 +286,7 @@ Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 > | A start code that is unknown, spent or late | `410` | A started window's code is gone, so it names no live window. Opening an old history entry harms nobody. |
 > | Too many from one address | `429` | Passing. |
 > | A host name that is not the panel's | `421` | Refused before the routes. |
-> | Enter refused: the pass spent, unknown, late or of another session; another site; a foreign Origin; the target check's refusal (C.7, its status or `409`) | `403` / `409` | Enter creates; it names no existing window. |
+> | Enter refused: the pass spent, unknown, late or of another session; another site; a foreign Origin; the target check's refusal (C.7, its status or `409`); a stop of the instance owed (`DBM_STOP_PENDING`, `409`) | `403` / `409` | Enter creates; it names no existing window. |
 
 **Who may fetch the screens.** The screen files are the pinned release's and hold nothing of any
 person, so a same-origin or same-site request, or one with no fetch metadata (an address typed in),
@@ -999,6 +1003,85 @@ The present door reasons stay for every admission refusal (the address change am
 > - **The agent's calls.** `DBManager.State` is a read; `DBManager.Prepare` is a host change
 >   under the service-lifecycle capability (3 minutes; the door's own deadline is 90 seconds).
 >   Before this, the panel's call policy had no entry for either.
+
+> **Amendment of 11 December 2026 (slice S2b part C, as built; nothing here changes a decision
+> except where it says so).**
+> - **The clock (C.4)** is as written. The window keeps its own life end, set at enter
+>   (`dbmanager_door.go`, `lifeEnd`), so the sweep and each request read one value.
+> - **The sweep (C.5)** runs every 30 seconds while the door listens (`dbmanager_sweep.go`). It
+>   copies the live windows under the door's lock, checks each one outside it, and applies the
+>   verdicts under the lock again. An idle verdict is dropped when the window was used in the
+>   meantime. The order of the checks: the window's own idle and life; the panel session row by
+>   its hash (gone, expired, idle, another account); the acting account as the admission reads it
+>   (`403` suspended, `401` signed out); a "log in as" whose operator may no longer manage the
+>   account; the administrators' address list for the address recorded at enter; the remaining
+>   admission gates (licence, team member, any other); the target function; and then a comparison
+>   with the target recorded at enter (the subscription or the user changed: `DBM_ENDED_DELETED`;
+>   the sealed password changed: `DBM_ENDED_PASSWORD`; the server, engine, port, cluster, socket,
+>   database or database user changed: `DBM_ENDED_OPEN_AGAIN`). A check that cannot be read
+>   (the database, the account, a rights read, the target) ends nothing: the window is held, its
+>   requests answer the passing `503` "the panel cannot check right now", and the next sweep
+>   decides again. Raw changes in the panel's database (an owner or reseller moved, a right set
+>   removed, the stored password replaced) are ended by the sweep alone.
+> - **Immediate ends** go through `endWhere(filter, cause)`. The filter names a panel session, an
+>   account, a subscription, a database, a database user or all windows; an empty filter matches
+>   nothing. Sign-out, Log in as, Return and a database user's password change end at once with
+>   their own page. Every other writer asks for a check (`recheck`): the sweep runs at once for
+>   the windows the filter names, outside the writer's transaction and lock, so the verdict is
+>   the sweep's own. Each call stands after the writer's commit and outside every transaction
+>   and lock. A suspension change is covered where every committed suspension change already
+>   wakes the suspension worker (`suspension_run.go`), not in each handler. Grants and users
+>   removed sit in `database_access_users_change.go`, `database_v2_handlers.go` and
+>   `database_grant_forms.go`; a database deleted in `database_delete.go`; a database or a port
+>   moved in `postgresql_clusters_handlers.go`. The tool turned off ends every window before the
+>   agent's removal (`dbtool_removal.go`), which is reached once slice S3 lists the tool.
+>   `TestDBManagerImmediateEndsStayBesideTheirWriters` holds each placement.
+> - **Every end is confirmed** as C.5 says, by one worker per subscription: three tries 20
+>   seconds apart, each within the end's 25 seconds. When the third is not confirmed, the door
+>   stops that subscription's instance for safety: every window of the subscription ends with
+>   `DBM_ENDED_STOPPED`, a window still registering ends with it as soon as its registration
+>   returns, and the agent's `Stop` is called (two minutes). While that stop is owed, the pass, the
+>   enter and the registration of that subscription refuse with `DBM_STOP_PENDING` (`409`), and
+>   the door asks the agent again every 30 seconds. After the stop succeeds, the ends still queued
+>   are dropped: the instance and its bindings are gone.
+> - **A hung instance.** Two touches in a row that pass their deadline, while windows of the
+>   subscription are live, start the same stop for safety.
+> - **The unused-instance stop.** An instance is stopped five minutes after the last window of its
+>   subscription ended, or at the next tick after a suspension verdict, when nothing is open for
+>   the subscription (no window, no unspent pass), no end is queued and the panel started that
+>   instance itself since its own start. A failed unused stop is not retried: the next Open starts
+>   the instance again, and the next unused period stops it.
+> - **Use.** Only the window's activity report (`/.celikpanel/activity`) counts as use. A proxied
+>   request does not, so the door's idle clock is the person's activity, as C.4 says.
+> - **The tool lost the sign-in.** When the instance answers `401 sign_in_required`, or a touch
+>   answers `touched: 0`, the window ends with `DBM_ENDED_OPEN_AGAIN` and its end call. The page
+>   "the tool was restarted" (`DBM_ENDED_TOOL_RESTARTED`, the design's `DBM_RESTARTED`) is shown
+>   only with proof that the instance was killed: the agent's state reads the service's result as
+>   a signal, a core dump, the memory killer or the watchdog. Then every live window of that
+>   subscription ends with that page. **Differs from the design, and is open:** the design proves
+>   a restart by a newer instance; the agent reports no instance identity and the tool's answers
+>   carry none, and systemd clears the result when the service starts again. So after a
+>   re-activation the generic page is shown. Proving the restart needs an instance identity from
+>   the agent (its invocation) or from the tool.
+> - **The panel's start (C.6)** is as written: the door stays closed with `DBM_STARTING`, asks
+>   the agent's `StopInstances` (one minute per call) after 2, 4, 8, 16 and 30 seconds and then
+>   every 30 seconds, and binds only after a success. After two minutes the state is
+>   `DBM_STOP_FAILED` with the agent's reason, or `DBM_AGENT_NOT_ANSWERING`; the line is logged
+>   once. **The clean stop:** closing the door stops the timers, closes the listener and asks
+>   `StopInstances` in the same moment, for at most five seconds. If it fails, the next start's
+>   stop covers it.
+> - **The agent's calls.** `DBManager.Stop` and `DBManager.StopInstances` are host changes under
+>   the service-lifecycle capability, with three minutes, like `Prepare`. They change unit state
+>   under the tool's lock and may wait behind an `Install`, a `Remove` or a `Render`. The door
+>   bounds its own calls: two minutes for a stop, one minute at start, five seconds at the clean
+>   stop.
+> - **States (C.7).** Every code the door can show has a row of kind, who acts and the next action
+>   (`dbmanager_states.go`). The enter page and the JSON answer carry them. `DBM_RESTARTED` is
+>   `DBM_ENDED_TOOL_RESTARTED`, and `DBM_STOPPED_FOR_SAFETY` is `DBM_ENDED_STOPPED`. Codes added:
+>   `DBM_STOP_PENDING` (verified; nobody acts, Opens resume when the stop succeeds) and
+>   `DBM_AGENT_NOT_ANSWERING` (unknown; nobody acts, the panel keeps trying by itself).
+> - **No schema step.** Part C keeps everything in memory. A panel restart forgets the stops it
+>   owed, and its start stops every instance (C.6).
 
 ---
 
