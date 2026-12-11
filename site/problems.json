@@ -1407,7 +1407,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:34",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:36",
           "says": "Since the VPN's first release, a device connected through the panel's VPN"
         }
       ]
@@ -1423,7 +1423,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:74",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:76",
           "says": "Remote backup destinations of resellers and customers"
         }
       ]
@@ -1439,7 +1439,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:106",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:108",
           "says": "Site programs and the cloud metadata addresses"
         }
       ]
@@ -1455,7 +1455,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:120",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:122",
           "says": "A server whose own name server lies inside those addresses"
         }
       ]

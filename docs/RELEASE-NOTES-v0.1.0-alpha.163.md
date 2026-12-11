@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.163.tr.md)
 
+> **Published** on 2026-12-11 (UTC): release commit `d53ecde7d`, GitHub pre-release at 10:47:57Z, download portal at about 10:51Z (public check 27/27).
+
 **A security release with three corrections.** A device connected through
 the panel's VPN now reaches only the internet. A reseller's or customer's
 remote backup destination must now be a public address of another machine.

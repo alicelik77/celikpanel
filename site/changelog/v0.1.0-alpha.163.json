@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.163",
-  "published": "",
+  "published": "2026-12-11",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:7",
     "says": "A security release with three corrections."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-70",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:32",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:34",
         "says": "The VPN reaches the internet, nothing more"
       }
     },
@@ -27,7 +27,7 @@
       },
       "case": "CP-2026-71",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:74",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:76",
         "says": "Remote backup destinations of resellers and customers"
       }
     },
@@ -39,7 +39,7 @@
       },
       "case": "CP-2026-72",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:106",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:108",
         "says": "Site programs and the cloud metadata addresses"
       }
     },
@@ -51,7 +51,7 @@
       },
       "case": "CP-2026-73",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:120",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:122",
         "says": "A server whose own name server lies inside those addresses"
       }
     },
@@ -62,7 +62,7 @@
         "tr": "Sürüm, iki PHP veritabanı aracının yerini alacak veritabanı aracının ilk, görünmeyen bölümünü taşır. Hiçbir şey sunulmaz ve hiçbir sunucuda hiçbir şey değişmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:141",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:143",
         "says": "This release also carries the first, unseen part of the database tool that"
       }
     },
@@ -73,7 +73,7 @@
         "tr": "Güncellemeden sonra isteğe bağlı VPN’in bir cihazı sunucunun özel ağına ya da başka cihazlara artık ulaşamaz ve bir bayinin ya da müşterinin özel bir adresteki yedek hedefi bir sonraki çalışmasında reddedilir. Sürüm notları her biri için kimin işlem yapacağını söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:148",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:150",
         "says": "After this update some things a VPN device and a backup destination did"
       }
     }
