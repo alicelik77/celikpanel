@@ -34,7 +34,8 @@ instance (B.11). Each changed choice keeps the old one under "Rejected" with the
 person's own standing on the subscription. The target function now proves it, with the
 `databases` right, at the pass, at enter and in every sweep (C.1). In the panel way the tool
 connects only to the databases the registration lists (C.2, S0). Several parts were cut: the
-one-time value (the window key travels in the fragment, B.9), `/v1/about` at every enter, the
+one-time value (the window key travels in the fragment, B.9; *overturned on 10 December 2026: a
+one-time start code travels there and is traded for the key, B.9's amendment*), `/v1/about` at every enter, the
 tool's own idle exit as a requirement, and a code that could not occur. What can wait without a
 known gap moved after the beta. S2 is split in two (§I), and the remaining findings are answered
 where they apply.
@@ -160,8 +161,16 @@ POST /.celikpanel/enter
             Sec-Fetch-Dest: document
     -> the pass is taken (spent) first; full admission; target re-checked (C.1); window record
        made (state "registering"); /v1/register; record re-checked (C.3);
-       303 Location: /#k=<window key>; an existing cookie is kept only when the door made it
+       303 Location: /#s=<start code>   [amended 10 December 2026; was /#k=<window key>]
+       an existing cookie is kept only when the door made it
        for this same panel session, otherwise it is replaced and the windows of the old set end
+POST /.celikpanel/start               [added 10 December 2026] X-CDM-Start: <start code>; no
+                                      body; the door's cookie; Sec-Fetch-Site same-origin or
+                                      absent -> 200, the door's JSON (B.11) plus "window": <key>
+POST /.celikpanel/end                 [added 10 December 2026] the key in X-CDM-Window, or for a
+                                      beacon the form body k=<key>; the door's cookie;
+                                      Sec-Fetch-Site same-origin or absent -> the window ends
+                                      (its end call follows, C.5); 204
 POST /.celikpanel/activity
     from the screens after the person's input; Sec-Fetch-Site same-origin or absent; X-CDM-Window
     -> admitted as use; the window's clock touched; the door then sends /v1/touch for the
@@ -185,6 +194,95 @@ GET|HEAD anything else                a screen file from the pinned release, or 
 
 Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 `X-CelikPanel-Door: 1`; no answer from an instance can carry it (B.5).
+
+> **Amendment of 10 December 2026 (decisions given to the other project that day, `ORTAK/NOTLAR.md`;
+> built in slice S2b part A on 11 December 2026).** Four decisions change this section and B.9-B.11.
+> What each replaces is marked where it stood.
+>
+> 1. **The start exchange.** The 303 after enter goes to `/#s=<start code>`, never `#k=`. The start
+>    code is 32 random bytes, kept hashed, lives 60 s and is accepted once. It is bound to the
+>    window record and to the browser's set (the `__Host-celikpanel_dbm` cookie) and is taken only
+>    from the address and host name the window was opened from. As its first statement, the page
+>    removes the fragment and sends `POST /.celikpanel/start` with `X-CDM-Start: <start code>`, no
+>    body, the door's cookie, and `Sec-Fetch-Site` same-origin or absent. Only then does the door
+>    make the window key (32 random bytes, kept hashed). It answers `200`, `application/json`,
+>    `Cache-Control: no-store`, marked: the state object of B.11 plus `"window": "<key>"`. A code
+>    that is unknown, spent or older than 60 s gets `410` with the generic page's code. A started
+>    window's code is gone, so such a code names no live window and nothing ends. A code sent
+>    with another set's cookie or from another address is refused with `403`. The window it
+>    would have started has never been started, and no page can ever hold its key, so it ends
+>    then (end call, C.5). A code that is not used ends its window the same way when it
+>    expires. When the panel cannot check the sign-in, the start is refused with a passing
+>    `503`. The code is kept and the page may send it again within its 60 s. A reload still
+>    loses the key (memory only) and shows the generic page.
+> 2. **`POST /.celikpanel/end`.** The key comes in `X-CDM-Window`, or for a beacon as the form
+>    body `k=<key>` (`application/x-www-form-urlencoded`, at most 1 KiB). `Sec-Fetch-Site` must be
+>    same-origin or absent, and the request comes with the door's cookie. The door ends that
+>    window (its end call follows, C.5) and answers `204`, marked, whether or not the key named a
+>    window, so the answer tells nothing. The screens call it from "Back to the panel" before they
+>    go to `/.celikpanel/back`, and send it as a beacon on `pagehide`. A window whose page is gone
+>    then ends within seconds, not at its idle limit. Only the window's own page holds its key:
+>    memory only, never in an address, never sent to the instance (B.4).
+> 3. **The cookie** is `__Host-celikpanel_dbm`: `Secure`, `Path=/`, no `Domain`, `HttpOnly`,
+>    `SameSite=Strict`, a browser-session cookie (no `Expires`, no `Max-Age`). Its value is this
+>    panel process's prefix, a dot, and 32 random bytes, so a cookie of an earlier panel process
+>    is read as "the panel was restarted". The state object also carries `"panel_user"`, the
+>    signed-in panel user's name, the door's value and never the instance's.
+> 4. **One "over" rule.** On an answer marked `X-CelikPanel-Door: 1`, a `429`, or a `503` with
+>    `Retry-After`, is passing: the screens show it in place and keep the window. Every other
+>    error status on a marked answer means the window is over. If the request named a live
+>    window, the door has ended that window before it writes the answer. The door's passing
+>    troubles are all `503` with `Retry-After`: the panel cannot check the sign-in or the licence
+>    right now; the instance did not answer; an instance answer the door refuses (B.5); a part of
+>    the door this build does not carry; an error the door caught. When such a trouble does not
+>    pass, the door stops the instance (part C of this slice) and the next answer is an end. An
+>    answer not marked is the tool's own and is never followed (B.10).
+>
+> **Which request names a window.** A request names the window its `X-CDM-Window` key belongs to,
+> and only when it comes from the window's own page. That page's requests are same-origin and
+> carry the key; no other page can learn the key. So the door ends a window only for a refused
+> request that carries the window's live key and that is refused after the fetch rule has passed.
+> A refusal before the key is read, or with no key or an unknown key, ends nothing. Such a
+> request is not the window's page, whatever status it is given, and a page that never held the
+> key cannot end the window. The screens follow only their own window's answers.
+>
+> **Every answer the door writes, under the rule** (`cmd/panel/dbmanager_door.go`,
+> `dbmanager_proxy.go`, `dbmanager_words.go`; `TestDBManagerOverRule` holds each row):
+>
+> | Answer | Status | Side of the rule | The window it ends |
+> |---|---|---|---|
+> | Too many: requests in flight for a window (8), activity reports (10 a minute), enters from one address (30 in 5 minutes), screen requests without a live set (120 in 5 minutes) | `429` + `Retry-After` | passing | none |
+> | The panel cannot check the sign-in or the licence right now (the admission's "status unavailable" codes) | `503` + `Retry-After` | passing | none |
+> | The instance did not answer (no socket, refused, reset, past the 300 s deadline) | `503` + `Retry-After` | passing | none |
+> | An instance answer the door refuses (B.5, its headers over 64 KiB included) | `503` + `Retry-After` | passing | none |
+> | A part of the door this build does not carry (a seam's production value) | `503` + `Retry-After` | passing | none |
+> | An error caught in the door, nothing written yet | `503` + `Retry-After` | passing | none |
+> | The key's window, without the door's cookie | `401` | over | the key's window |
+> | The key's window, with another set's cookie | `403` | over | the key's window |
+> | The key's window, from another host name of the panel | `421` | over | the key's window |
+> | The key's window, from another address | `403` | over | the key's window |
+> | The key's window, without the panel's cookie, or with another panel session's | `401` / `403` | over | the key's window |
+> | The admission refuses (signed out, Log in as, Return, suspended, team member, address list, licence, any other refusal) | the admission's status | over | the key's window |
+> | The window's idle or life is past | `401` | over | the key's window |
+> | A method a route does not take; an upgrade; `/api/v1/presence`; an unknown `/.celikpanel/` path or a path under `/api/` outside `/api/v1/`, with a live key | `405` / `400` / `404` | over | the key's window |
+> | A body over 1 MiB + 64 KiB, or of unknown length | `413` | over | the key's window |
+> | A start code from another set or another address; the panel's cookie missing at start | `403` / `401` | over | the window never started |
+> | Enter: an answer that failed while registering and is unknown | `503` + `Retry-After` | passing | the record that was being made (its end call is sent) |
+> | A key whose window has ended | `410` | over | none: already ended (the cause is told only to its set at its address) |
+>
+> **Refusals that never end a live window, with their stated statuses.** These come from a page that
+> is not the window's, so they cannot be used to end someone's window:
+>
+> | Refusal | Status | Why it cannot end someone's window |
+> |---|---|---|
+> | `Sec-Fetch-Site` other than same-origin on `/api/v1/`, start, end, activity or state | `403` | Refused before the key is read. The window's page only makes same-origin requests. A page of another site, or of another port of this host, cannot end, start or act on a window, even with a key. |
+> | A service worker's fetch (`Service-Worker` header) | `403` | Refused before anything else. The screens register none, so it is never the window's page. |
+> | No key | `401` | Names nothing. |
+> | A key that names no live window (wrong, made up, or of an ended window) | `410` | Names nothing. A made-up key cannot name a window. |
+> | A start code that is unknown, spent or late | `410` | A started window's code is gone, so it names no live window. Opening an old history entry harms nobody. |
+> | Too many from one address | `429` | Passing. |
+> | A host name that is not the panel's | `421` | Refused before the routes. |
+> | Enter refused: the pass spent, unknown, late or of another session; another site; a foreign Origin; the target check's refusal (C.7, its status or `409`) | `403` / `409` | Enter creates; it names no existing window. |
 
 **Who may fetch the screens.** The screen files are the pinned release's and hold nothing of any
 person, so a same-origin or same-site request, or one with no fetch metadata (an address typed in),
@@ -313,21 +411,40 @@ The panel's `form-action 'self'` (`cmd/panel/security.go:48–56`) gains exactly
 `https://<host>:1925`, the origin the Open form posts to; `connect-src` gains the same origin for
 the ping, as it gained 1924's (`cmd/panel/security.go:21`, `:54`).
 
+> **As built, 11 December 2026 (slice S2b, part A).** The panel's headers are set by a function
+> that holds no panel state (`securityHeaders`, `cmd/panel/security.go`). To widen the policy
+> only while the door listens, a new moving part would be needed: a flag kept in step with the
+> listener. So the widening is in force in a build that carries the tool's screens, on HTTPS
+> (`panelContentSecurityPolicyWith`). No released build carries them yet, so released panels
+> are unchanged. When the tool is not installed, the widened policy allows a form post and a
+> ping to a port where nothing answers.
+
 ### B.9 Window keys, and several databases per browser
 
-At enter the door makes the window key (32 random bytes, kept hashed) and puts it in the 303's
+~~At enter the door makes the window key (32 random bytes, kept hashed) and puts it in the 303's
 fragment (`/#k=<key>`; a fragment never reaches a server or a log). The screens read it at start,
 keep it in memory only, and remove the fragment from the address at once by replacing the history
-entry. They send it as `X-CDM-Window` on every `/api/v1/` and `/.celikpanel/` request. The door
+entry.~~ *(Amended 10 December 2026: at enter the door puts a start code in the fragment,
+`/#s=<start code>`. The screens remove the fragment at once and trade the code, once, for the key
+at `POST /.celikpanel/start`, B.3's amendment. The key is never in an address.)* They send it as
+`X-CDM-Window` on every `/api/v1/` and `/.celikpanel/` request. The door
 checks it against the browser's window set; the tool never sees it.
 
-A browser may record the address with the fragment before the screens remove it, and history may be
+~~A browser may record the address with the fragment before the screens remove it, and history may be
 copied to other devices. That is enough protection because the key alone does nothing: the door
 accepts it only together with the `__Host-celikpanel_dbm` cookie of the set it belongs to, which is
 HttpOnly, and only from the client address the window was opened from (B.2). Whoever holds that
 cookie at that address can already have the panel mint passes, which is the accepted limit of §A.
 **Rejected:** a one-time value in the fragment exchanged for the working key (one more route, one
-more state and two timing rules, and it defended only the case that limit already covers).
+more state and two timing rules, and it defended only the case that limit already covers).~~
+
+> **Amendment of 10 December 2026: the rejection above is overturned.** The other project showed
+> with a real browser that the address with the fragment is recorded in the browser's history
+> before the page can remove it, and it builds the page's half of the exchange. That changes the
+> cost the rejection weighed. A key in history would work for as long as the window lives. A
+> start code in history is spent within seconds, at the window's first request, and dies unused
+> after 60 s. The key itself never enters an address. The door's cookie and the client address
+> still bind the key as before. The exchange is B.3's amendment, point 1.
 
 **Choice: several databases per browser, up to the existing limit of tools sessions per panel
 session (5, `cmd/panel/dbtool_gate.go:88`).** The cookie names the browser's set; the key chooses
@@ -339,16 +456,23 @@ nothing about one window decides another. The 1924 door keeps one tool at a time
 
 A window that is reloaded loses its key (memory only): the screens start with no fragment and
 show the door's generic "open the database again from the panel" page, the same as a visit without
-a key; there is no separate "reloaded" page, since the door cannot tell the two apart. The window
-it held ends at its idle time. **Rejected:** keeping the key in `sessionStorage` (it would survive
+a key; there is no separate "reloaded" page, since the door cannot tell the two apart. ~~The window
+it held ends at its idle time.~~ *(Amended 10 December 2026: the page sends `/.celikpanel/end` as
+a beacon on `pagehide`, so the window it held ends within seconds; only when the beacon is lost
+does it end at its idle time.)* **Rejected:** keeping the key in `sessionStorage` (it would survive
 a reload, but memory only was chosen); one database per browser at a time
 (the reason for it was the cookie choosing the binding, which the key removes).
 
 ### B.10 The door's pages
 
 The screens navigate to `/.celikpanel/ended?c=<code>` when an answer marked as the door's
-(`X-CelikPanel-Door: 1`, B.3) carries a door code; an error from an instance that copies a door
-code is shown as the tool's own error, never followed. The door renders the page for the code (it
+(`X-CelikPanel-Door: 1`, B.3) carries a door code ~~;~~ *(amended 10 December 2026: and its status
+means "over" under B.3's one rule; a marked `429`, or `503` with `Retry-After`, is shown in place
+and the window kept)*; an error from an instance that copies a door
+code is shown as the tool's own error, never followed. *(As built, 11 December 2026: the door has
+already ended the window it names before it writes an "over" answer, so every page under
+`/.celikpanel/ended` is served for a window that has ended; the cause is told only to a request
+with `Sec-Fetch-Site: same-origin` and `Sec-Fetch-Mode: navigate`.)* The door renders the page for the code (it
 never echoes text from the address), and names the cause only to a request with
 `Sec-Fetch-Site: same-origin`, the screens' own navigation; any other request gets the generic
 "open the database again from the panel" page, as the present door tells a cause only to the
@@ -362,14 +486,17 @@ Two things the screens show could mislead if an instance chose them: the way bac
 and the time left. Both come from the door's record of the window, never from an instance's JSON.
 
 - **The way back.** The screens' "Back to the panel" is the fixed same-origin address
-  `/.celikpanel/back`; the door answers it with a 303 to `https://<host>:<port>/databases`, where
+  `/.celikpanel/back` *(amended 10 December 2026: after `POST /.celikpanel/end` for the window)*; the door answers it with a 303 to `https://<host>:<port>/databases`, where
   the port is the panel port recorded for the browser's window set at its first enter (the
   Origin's port when one was sent, otherwise the panel's first port). The `return_link` the
   instance's state carries (`celikdbmanager/internal/core/httpapi/panelway.go:181–191`) is never
   used by the screens.
 - **The time left.** `GET /.celikpanel/state` (the screens' first request) and
   `POST /.celikpanel/activity` answer with the door's own JSON:
-  `{"idle_seconds_left": n, "idle_minutes": m, "life_seconds_left": l}`. The screens count down
+  `{"idle_seconds_left": n, "idle_minutes": m, "life_seconds_left": l}` *(amended 10 December 2026:
+  plus `"panel_user": "<the signed-in panel user's name>"`, the door's value, which the screens show
+  beside the connection's name; `POST /.celikpanel/start` answers the same object plus
+  `"window": "<key>"`)*. The screens count down
   from it on their own clock, read `/.celikpanel/state` again before they warn, and show the warning
   "This window closes in 2 minutes without use" two minutes before the door's end, so the warning
   always comes before the door ends the window. They never take the time from the tool's
@@ -543,6 +670,14 @@ server's page as today.
   a path the instance's sandbox hides (D.2), is a stated mismatch (`DBM_ENGINE_SOCKET`, C.7)
   rather than a failed connect.
 
+  > **Amendment of 10 December 2026 (decision given to the other project that day).** A MariaDB
+  > registration also carries `"connections": 2`, the bound of §I S0 item 9: one connection for
+  > work and one to stop a running statement, so the tool can send the stop when the door ends a
+  > window during a console statement. One case is accepted. The account's own connection limit
+  > may already be used up by the customer's sites, so that the second connection cannot be made.
+  > The running statement then goes on to its own time limit; the window is ended all the same.
+  > PostgreSQL registrations are unchanged. Built with the registration in part B of slice S2b.
+
 - **The databases the window may reach.** `databases` lists the databases of the same
   subscription and database server on which the panel records a grant for this user. In the panel
   way the tool connects only to the databases listed (S0, a requirement). Today the list is for
@@ -554,6 +689,15 @@ server's page as today.
   page (`cmd/agent/pg_public_access.go:791`, `web/src/components/PostgreSQLManagement.tsx:166`).
   That is an existing condition of those servers and outside this design; the list above keeps
   the window from reaching such a database.
+
+  > **Amendment of 10 December 2026: no separate word for `PUBLIC`.** On MariaDB 10.11 and later,
+  > the sample rows a first-run step writes belong to the role `PUBLIC`. The tool names a
+  > `PUBLIC` grant as `schema` (or `global`), which is enough for the door: no word of its own is
+  > registered or shown. What is owed instead is an agent line that names three things to the
+  > administrator: the `PUBLIC` rows, the nameless accounts, and the pre-10.11 rows of a
+  > nameless account on a pattern that matches no existing database (rows the tool shows
+  > nowhere). The line is assigned to the door's slice S2b, part C, beside the agent's other
+  > reads for the door. Listed, not built.
 - `secrets.password` is decrypted only for this call (as the import does,
   `cmd/panel/database_tools_handlers.go:474`); it is never sent to a browser, a log or an audit
   record, and no record keeps it. The registration's body is written by the door into one byte
@@ -591,7 +735,7 @@ server's page as today.
    timeout, a reset or unreadable (the result is unknown), it queues `/v1/end` for that binding.
    The tool remembers a binding an end named while no sign-in had it, and refuses a registration
    with that binding at the moment it would become live (S0 item 6); so no registration can
-   outlive its record, even one still signing in. On success the door answers 303 with the window key (B.9).
+   outlive its record, even one still signing in. On success the door answers 303 with ~~the window key~~ *(amended 10 December 2026: a start code, traded once for the window key, B.3's amendment)* (B.9).
 
 **A refusal at enter reaches the card.** States that arise only at enter (a refused password, a
 privileged user, too many connections, a cap, a failed start, an unknown result) are shown in the
