@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/sitecron"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -148,6 +149,14 @@ func writeCronAgentError(w http.ResponseWriter, err error, reason string) {
 	case agentAnsweredExactly(err, transport.CronCommandTooLong):
 		writeCodedError(w, http.StatusBadRequest, errCodeCronCommandTooLong, cronCommandTooLongMessage, "")
 		return
+	// alpha.164: the Agent's own refusals of such a time or command (an
+	// Agent asked by another path) get the same words, never a 500.
+	case agentAnsweredWithPrefix(err, "invalid cron schedule:"):
+		writeCodedError(w, http.StatusBadRequest, errCodeCronScheduleUnsupported, cronScheduleUnsupportedMessage, "")
+		return
+	case agentAnsweredExactly(err, transport.CronCommandEmpty):
+		writeCodedError(w, http.StatusBadRequest, errCodeCronCommandEmpty, cronCommandEmptyMessage, "")
+		return
 	case agentRefusedCronLineBreak(err):
 		writeCodedError(w, http.StatusBadRequest, errCodeCronTaskLineBreak, cronTaskLineBreakMessage, "")
 		return
@@ -217,6 +226,32 @@ const (
 	cronTaskLineBreakMessage = "A task is one line, and its command, schedule or description has a line break, so nothing was saved. " +
 		"Write the command on one line, give each further command a task of its own, or put the commands into a script file and run the script from the task."
 )
+
+// alpha.164 (the alpha.163 lab): a time the screen cannot run (@reboot or any
+// other "@" word, or not five fields of the screen's forms) answered 500, and
+// an empty command was written as a line that made no timer and was not
+// listed. Both are refused before the Agent is asked, with words; nothing is
+// saved. Who acts: whoever writes the task.
+const (
+	errCodeCronScheduleUnsupported = "CRON_SCHEDULE_UNSUPPORTED"
+	cronScheduleUnsupportedMessage = "This time cannot be used here, so nothing was saved. Write the time as five fields (minute, hour, day of the month, month, day of the week), for example 0 3 * * * for every day at 03:00, or choose one from the list. Words such as @reboot or @daily are not accepted here."
+	errCodeCronCommandEmpty        = "CRON_COMMAND_EMPTY"
+	cronCommandEmptyMessage        = "The task has no command, so nothing was saved. Write the command the task runs, then save again."
+)
+
+// refuseCronScheduleOrCommand answers 400 for a time the screen does not
+// accept or an empty command; nothing reaches the Agent then.
+func refuseCronScheduleOrCommand(w http.ResponseWriter, schedule, command string) bool {
+	if !sitecron.ScreenScheduleAccepted(schedule) {
+		writeCodedError(w, http.StatusBadRequest, errCodeCronScheduleUnsupported, cronScheduleUnsupportedMessage, "")
+		return true
+	}
+	if !sitecron.ScreenCommandGiven(command) {
+		writeCodedError(w, http.StatusBadRequest, errCodeCronCommandEmpty, cronCommandEmptyMessage, "")
+		return true
+	}
+	return false
+}
 
 // cronLineBreakFields are the Agent's own refusals of a field with a line
 // break (cron_rpc.go rejectCrontabInjection), answered with the same words.

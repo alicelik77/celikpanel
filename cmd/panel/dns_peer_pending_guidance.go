@@ -254,10 +254,17 @@ func dnsPublicationFailureEnglish(reason string) string {
 	switch reason {
 	case transport.DNSPublicationFailureBINDRNDCUnavailable:
 		return "The DNS change is saved, but this server could not prove the zone was removed: named cannot be asked about zone state because no usable rndc key is present. The server owner fixes this on this server: run sudo rndc-confgen -a, then sudo systemctl restart named. The restart briefly interrupts DNS answers from this server; on Debian the unit is also named and the key is /etc/bind/rndc.key. Then use “Retry this deletion” to retry the same publication. Until then the deletion stays pending, nothing else is changed and DNS answers are unaffected."
+	case transport.DNSPublicationFailureDNSNotListening:
+		return dnsNotListeningEnglish
 	default:
 		return "The DNS change is saved, but it could not be published or verified. The server administrator must inspect the exact DNS operation, then retry this same publication."
 	}
 }
+
+// dnsNotListeningEnglish (alpha.164): the DNS service answers at none of the
+// server's own addresses, so the change was refused before anything was
+// written; no other change is held. Reason, actor, next action, resumption.
+const dnsNotListeningEnglish = "The DNS change is saved, but it was not published: this server's DNS service does not answer at any of this server's own addresses (it does not listen on port 53 there), so the change could not be checked and nothing on the server was changed. Other changes on this server are not held. Who acts: the server's administrator. Next step: under DNS and peer servers, check that the DNS service is running; if its listen addresses were changed by hand, add this server's public address back. Then retry this same publication; it continues from where it stopped."
 
 // dnsPublicationAgentHeldReason names an exact DNS publication that the Agent
 // cannot move because it refuses every durable change (its hold). It is a

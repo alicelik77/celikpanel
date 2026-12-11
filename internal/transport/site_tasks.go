@@ -78,6 +78,9 @@ const (
 	// CronCommandTooLong: cron 3.0pl1 refuses a command of 999 bytes or more
 	// (MAX_COMMAND); a task is saved only as cron would run it.
 	CronCommandTooLong = "cron_command_too_long: cron runs a command of at most 998 bytes"
+	// CronCommandEmpty (alpha.164): a task whose command is empty or only
+	// white space is refused before anything is read or written.
+	CronCommandEmpty = "cron_command_empty: a task needs a command; nothing was changed"
 	// SiteTasksEnvValue: a setting line of the task file holds a value
 	// systemd cannot read (not UTF-8, a quote mark, a backslash, a control
 	// character); a save is refused until it is corrected.

@@ -135,6 +135,10 @@ func cronStoreFor(tenant transport.CronTenant, username string) (cronStore, erro
 // command of MAX_COMMAND-1 bytes or more; a task is saved only as cron
 // would run it).
 func cronCommandFits(command string) error {
+	// alpha.164: a time without a command made no timer and was not listed.
+	if !sitecron.ScreenCommandGiven(command) {
+		return errors.New(transport.CronCommandEmpty)
+	}
 	if !sitecron.CommandFits(strings.TrimLeft(command, " \t")) {
 		return errors.New(transport.CronCommandTooLong)
 	}
@@ -813,24 +817,10 @@ func rejectCrontabInjection(fields map[string]string) error {
 func isValidCronSchedule(schedule string) bool {
 	// Only ASCII spaces and tabs separate fields, as in cron (fix round): a
 	// no-break space or another Unicode blank is part of a field, so the
-	// field is refused here exactly as crontab would refuse the line.
-	if strings.ContainsAny(schedule, "\r\n\x00") {
-		return false
-	}
-	fields := sitecron.SplitFields(schedule)
-	if len(fields) != 5 {
-		return false
-	}
-
-	// Basic validation - each field should be valid cron expression
-	cronFieldPattern := regexp.MustCompile(`^(\*|[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*|(\*/[0-9]+))$`)
-	for _, field := range fields {
-		if !cronFieldPattern.MatchString(field) {
-			return false
-		}
-	}
-
-	return true
+	// field is refused here exactly as crontab would refuse the line. The
+	// rule is shared with the Panel, which refuses such a time in words before
+	// asking (alpha.164).
+	return sitecron.ScreenScheduleAccepted(schedule)
 }
 
 // cronMu makes read, compare and write one step for the Panel's own requests,

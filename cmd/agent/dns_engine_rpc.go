@@ -245,6 +245,14 @@ func (a *Agent) SyncDNSZoneV3(request *SyncDNSZoneV3Request, response *SyncDNSZo
 		}
 		log.Printf("%s zone publication failed for %s at epoch %d: %v", commitment.Engine, commitment.Domain, commitment.EngineEpoch, err)
 		response.Error = "DNS zone publication failed; inspect the agent log"
+		// alpha.164: refused before anything was written because the DNS
+		// service is bound at none of the server's addresses (an unmet
+		// prerequisite; nothing is held for it).
+		if dnsAuthorityNotListening(err) {
+			response.Error = "DNS zone publication refused: the DNS service does not answer at any of this server's addresses"
+			response.FailureReason = transport.DNSPublicationFailureDNSNotListening
+			return nil
+		}
 		// Only the reviewed reason crosses the wire; its detail (rndc's first
 		// output line) stays in the log above.
 		if unavailable, ok := bindrndckey.ReasonOf(err); ok {

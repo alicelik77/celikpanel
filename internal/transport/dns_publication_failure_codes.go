@@ -18,11 +18,17 @@ const (
 	// control channel refused it (missing or unreadable rndc.key, refused
 	// authentication, nothing listening on the control port).
 	DNSPublicationFailureBINDRNDCUnavailable = "bind_rndc_unavailable"
+	// DNSPublicationFailureDNSNotListening (alpha.164): the server's DNS
+	// service (named or PowerDNS) listens on port 53 for UDP and TCP at none
+	// of the server's own global addresses, so the change's result could not
+	// be checked; the change was refused before anything was written (an
+	// unmet prerequisite; no other change is held for it).
+	DNSPublicationFailureDNSNotListening = "dns_not_listening"
 )
 
 func ValidDNSPublicationFailureReason(reason string) bool {
 	switch reason {
-	case DNSPublicationFailureBINDRNDCUnavailable:
+	case DNSPublicationFailureBINDRNDCUnavailable, DNSPublicationFailureDNSNotListening:
 		return true
 	default:
 		return false

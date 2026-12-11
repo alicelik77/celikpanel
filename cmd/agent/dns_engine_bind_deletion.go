@@ -118,14 +118,12 @@ func verifyBINDV3AuthoritiesAt(
 }
 
 func verifyBINDV3Authorities(ctx context.Context, expected []expectedDNSZoneAuthority) error {
-	addresses, err := publicListenAddresses(ctx)
-	if err != nil || len(addresses) == 0 {
-		if err == nil {
-			err = errors.New("no BIND verification address")
-		}
+	// alpha.164: the address named is bound at (dns_authority_address.go).
+	address, err := dnsZoneAuthorityAnswerAddress(ctx)
+	if err != nil {
 		return fmt.Errorf("discover BIND authority verification address: %w", err)
 	}
-	return verifyBINDV3AuthoritiesAt(ctx, strings.TrimSpace(addresses[0]), expected, probeDNSZoneSOA, probeBINDZoneStatus)
+	return verifyBINDV3AuthoritiesAt(ctx, address, expected, probeDNSZoneSOA, probeBINDZoneStatus)
 }
 
 func verifyBINDV3ZoneManifestAuthority(
