@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.163.md)
 
+> **Yayımlandı**, 11 Aralık 2026 (UTC): sürüm commit'i `d53ecde7d`, GitHub ön sürümü 10:47:57Z, indirme portalı yaklaşık 10:51Z (dış denetim 27/27).
+
 **Üç düzeltme getiren bir güvenlik sürümü.** Panelin VPN'i üzerinden bağlanan
 bir cihaz artık yalnız internete ulaşır. Bir bayinin ya da müşterinin uzak
 yedek hedefi artık başka bir makinenin herkese açık adresi olmalıdır. Site
