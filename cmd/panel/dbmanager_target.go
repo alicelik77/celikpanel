@@ -738,7 +738,7 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	}
 	caller := currentCaller(r)
 	admin := caller != nil && caller.hasAccountRole(roleAdmin)
-	words := dbmWordsAs(dbmCode(code), 0, admin)
+	words := dbmWordsOf(dbmCode(code), 0, admin, t.Subscription)
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)
 	}

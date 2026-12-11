@@ -29,36 +29,35 @@ const (
 	dbmCodeStart     dbmCode = "DBM_START"
 
 	// Ends (OVER).
-	dbmCodeIdle           dbmCode = "DBM_ENDED_IDLE"
-	dbmCodeSignedOut      dbmCode = "DBM_ENDED_SIGNED_OUT"
-	dbmCodeLogInAs        dbmCode = "DBM_ENDED_LOG_IN_AS"
-	dbmCodeReturn         dbmCode = "DBM_ENDED_RETURN"
-	dbmCodeAddress        dbmCode = "DBM_ENDED_ADDRESS"
-	dbmCodeReplaced       dbmCode = "DBM_ENDED_REPLACED"
-	dbmCodeOldest         dbmCode = "DBM_ENDED_OLDEST"
-	dbmCodeDeleted        dbmCode = "DBM_ENDED_DELETED"
-	dbmCodePassword       dbmCode = "DBM_ENDED_PASSWORD"
-	dbmCodeSuspended      dbmCode = "DBM_ENDED_SUSPENDED"
-	dbmCodeTurnedOff      dbmCode = "DBM_ENDED_TURNED_OFF"
-	dbmCodeSubSuspended   dbmCode = "DBM_ENDED_SUBSCRIPTION_SUSPENDED"
-	dbmCodeStopped        dbmCode = "DBM_ENDED_STOPPED"
-	dbmCodeLicence        dbmCode = "DBM_ENDED_LICENCE"
-	dbmCodePanelRestarted dbmCode = "DBM_ENDED_PANEL_RESTARTED"
-	dbmCodeNotReachable   dbmCode = "DBM_ENDED_NOT_REACHABLE"
-	dbmCodeTeamMember     dbmCode = "DBM_ENDED_TEAM_MEMBER"
-	dbmCodeAddressList    dbmCode = "DBM_ENDED_ADDRESS_LIST"
-	dbmCodeRefused        dbmCode = "DBM_ENDED_REFUSED"
-	dbmCodeOtherSignin    dbmCode = "DBM_ENDED_OTHER_SIGNIN"
-	dbmCodeNoPanelCookie  dbmCode = "DBM_ENDED_NO_PANEL_COOKIE"
-	dbmCodeTooLarge       dbmCode = "DBM_ENDED_TOO_LARGE"
-	dbmCodeNotFound       dbmCode = "DBM_NOT_FOUND"
-	dbmCodeMethod         dbmCode = "DBM_METHOD"
-	dbmCodeCrossSite      dbmCode = "DBM_CROSS_SITE"
-	dbmCodeServiceWorker  dbmCode = "DBM_SERVICE_WORKER"
-	dbmCodeUpgrade        dbmCode = "DBM_UPGRADE"
-	dbmCodePresence       dbmCode = "DBM_PRESENCE"
-	dbmCodePass           dbmCode = "DBM_PASS"
-	dbmCodeEnterRefused   dbmCode = "DBM_ENTER_REFUSED"
+	dbmCodeIdle          dbmCode = "DBM_ENDED_IDLE"
+	dbmCodeSignedOut     dbmCode = "DBM_ENDED_SIGNED_OUT"
+	dbmCodeLogInAs       dbmCode = "DBM_ENDED_LOG_IN_AS"
+	dbmCodeReturn        dbmCode = "DBM_ENDED_RETURN"
+	dbmCodeAddress       dbmCode = "DBM_ENDED_ADDRESS"
+	dbmCodeReplaced      dbmCode = "DBM_ENDED_REPLACED"
+	dbmCodeOldest        dbmCode = "DBM_ENDED_OLDEST"
+	dbmCodeDeleted       dbmCode = "DBM_ENDED_DELETED"
+	dbmCodePassword      dbmCode = "DBM_ENDED_PASSWORD"
+	dbmCodeSuspended     dbmCode = "DBM_ENDED_SUSPENDED"
+	dbmCodeTurnedOff     dbmCode = "DBM_ENDED_TURNED_OFF"
+	dbmCodeSubSuspended  dbmCode = "DBM_ENDED_SUBSCRIPTION_SUSPENDED"
+	dbmCodeStopped       dbmCode = "DBM_ENDED_STOPPED"
+	dbmCodeLicence       dbmCode = "DBM_ENDED_LICENCE"
+	dbmCodeNotReachable  dbmCode = "DBM_ENDED_NOT_REACHABLE"
+	dbmCodeTeamMember    dbmCode = "DBM_ENDED_TEAM_MEMBER"
+	dbmCodeAddressList   dbmCode = "DBM_ENDED_ADDRESS_LIST"
+	dbmCodeRefused       dbmCode = "DBM_ENDED_REFUSED"
+	dbmCodeOtherSignin   dbmCode = "DBM_ENDED_OTHER_SIGNIN"
+	dbmCodeNoPanelCookie dbmCode = "DBM_ENDED_NO_PANEL_COOKIE"
+	dbmCodeTooLarge      dbmCode = "DBM_ENDED_TOO_LARGE"
+	dbmCodeNotFound      dbmCode = "DBM_NOT_FOUND"
+	dbmCodeMethod        dbmCode = "DBM_METHOD"
+	dbmCodeCrossSite     dbmCode = "DBM_CROSS_SITE"
+	dbmCodeServiceWorker dbmCode = "DBM_SERVICE_WORKER"
+	dbmCodeUpgrade       dbmCode = "DBM_UPGRADE"
+	dbmCodePresence      dbmCode = "DBM_PRESENCE"
+	dbmCodePass          dbmCode = "DBM_PASS"
+	dbmCodeEnterRefused  dbmCode = "DBM_ENTER_REFUSED"
 
 	// dbmCodeToolChanging: a window ended when a removal of the tool began
 	// (fix round 2: true also when the removal then fails and the tool
@@ -189,10 +188,6 @@ var dbmWords = map[dbmCode][2]string{
 		"The panel's licence is not active, so the database tool is closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the database again.",
 		"Panelin lisansı etkin değil; veritabanı aracı da her panel ekranı gibi kapalı. Web siteleri ve veritabanları çalışmaya devam eder. Sunucu yöneticisi lisansı panelde yeniler; sonra veritabanını yeniden açın.",
 	},
-	dbmCodePanelRestarted: {
-		"The panel was restarted, so this window was closed. Open the database again from the panel.",
-		"Panel yeniden başlatıldı, bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
-	},
 	dbmCodeNotReachable: {
 		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server's administrator.",
 		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin.",
@@ -274,8 +269,8 @@ var dbmWords = map[dbmCode][2]string{
 		"Panel şu an oturumunuzu denetleyemiyor; bu yüzden bu pencere bekliyor. Bir şey yapmanız gerekmez; panel denetleyebildiği anda yeniden çalışır.",
 	},
 	dbmCodeNotAnswering: {
-		"The database tool did not answer just now, so nothing was done. Nothing to do; try again in a moment.",
-		"Veritabanı aracı az önce yanıt vermedi; hiçbir şey yapılmadı. Bir şey yapmanız gerekmez; birazdan yeniden deneyin.",
+		"The database tool did not answer just now, so nothing was done. Try again in a moment; if it still does not answer, open the database again from the panel.",
+		"Veritabanı aracı az önce yanıt vermedi; hiçbir şey yapılmadı. Birazdan yeniden deneyin; yine yanıt vermezse veritabanını panelden yeniden açın.",
 	},
 	dbmCodeBadAnswer: {
 		"The database tool's answer was not one the panel passes on, so it was not shown. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
@@ -482,6 +477,30 @@ var dbmAdminWords = map[dbmCode][2]string{
 	},
 }
 
+// dbmAdminUnitWords are the administrator's copies of dbmAdminWords where the
+// door knows the subscription (fix round 3, D3): they name the real units,
+// {sub} being the subscription's number, in place of "@N, where N is the
+// subscription's number". Where the door does not know it, dbmAdminWords
+// stay; nobody but the administrator reads a unit name.
+var dbmAdminUnitWords = map[dbmCode][2]string{
+	dbmCodeNotReachable: {
+		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@{sub}.service and its two sockets, celikpanel-dbmanager-http@{sub}.socket and celikpanel-dbmanager-control@{sub}.socket.",
+		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@{sub}.service ve iki soketi, celikpanel-dbmanager-http@{sub}.socket ile celikpanel-dbmanager-control@{sub}.socket.",
+	},
+	dbmCodePanelToolDisagree: {
+		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service.",
+		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service.",
+	},
+	dbmCodeDidNotStart: {
+		"The database tool did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service; when it starts again, open the database again from the panel.",
+		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service. Araç yeniden başladığında veritabanını panelden yeniden açın.",
+	},
+	dbmCodeControlRefused: {
+		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@{sub}.socket, and its service, celikpanel-dbmanager@{sub}.service; then open the database again from the panel.",
+		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@{sub}.socket, ve hizmetine, celikpanel-dbmanager@{sub}.service, bakın. Sonra veritabanını panelden yeniden açın.",
+	},
+}
+
 // dbmCannotOpenNowAdmin is dbmCannotOpenNow's administrator's copy.
 var dbmCannotOpenNowAdmin = [2]string{
 	"The database tool cannot open on this server right now. Look on the server at the tool's units, celikpanel-dbmanager@.service and its sockets, and at the panel's own log; when the cause is gone, press Open again.",
@@ -505,12 +524,25 @@ func dbmWordsFor(code dbmCode, minutes int) [2]string {
 // dbmWordsAs returns a code's words with {n} filled: the administrator's
 // copy when admin and the code has one.
 func dbmWordsAs(code dbmCode, minutes int, admin bool) [2]string {
+	return dbmWordsOf(code, minutes, admin, 0)
+}
+
+// dbmWordsOf is dbmWordsAs with the subscription the door knows (0 when it
+// knows none): the administrator's copy then names the real units
+// (dbmAdminUnitWords).
+func dbmWordsOf(code dbmCode, minutes int, admin bool, subscription int64) [2]string {
 	words, ok := dbmWords[code]
 	if !ok {
 		words = dbmGeneric
 	}
 	if own, has := dbmAdminWords[code]; admin && has {
 		words = own
+	}
+	if own, has := dbmAdminUnitWords[code]; admin && has && subscription > 0 {
+		words = own
+		for i := range words {
+			words[i] = strings.ReplaceAll(words[i], "{sub}", strconv.FormatInt(subscription, 10))
+		}
 	}
 	if minutes <= 0 {
 		minutes = sessionIdleDefault
@@ -535,13 +567,14 @@ func setDBManagerDoorMark(h http.Header) { h.Set("X-CelikPanel-Door", "1") }
 // acts, the next step, English and Turkish, and the link back (design G.4).
 // No script, no tool content, nothing from the address.
 func writeDBManagerPage(w http.ResponseWriter, status int, code dbmCode, minutes int) {
-	writeDBManagerPageAs(w, status, code, minutes, false)
+	writeDBManagerPageAs(w, status, code, minutes, false, 0)
 }
 
 // writeDBManagerPageAs is writeDBManagerPage with the administrator's copy of
-// the words when admin (dbmAdminWords).
-func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool) {
-	words := dbmWordsAs(code, minutes, admin)
+// the words when admin (dbmAdminWords), naming the real units when the
+// subscription is known (dbmWordsOf).
+func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
+	words := dbmWordsOf(code, minutes, admin, subscription)
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -592,9 +625,9 @@ func writeDBManagerJSON(w http.ResponseWriter, status int, value any) {
 
 // writeDBManagerErrorJSON writes a door error as JSON. Callers go through
 // dbmRefuse, which keeps the one rule.
-func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool) {
+func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
 	var body dbmErrorBody
-	words := dbmWordsAs(code, minutes, admin)
+	words := dbmWordsOf(code, minutes, admin, subscription)
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
 	row := dbmStateFor(code)
 	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next

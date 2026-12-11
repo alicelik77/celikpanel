@@ -542,7 +542,12 @@ func TestDBManagerPrepareReadsAnInstanceThatIsNotRunning(t *testing.T) {
 			f.states["celikpanel-dbmanager@7.service"] = state
 		}
 		resp := f.sys.Prepare(context.Background(), 7)
-		if !resp.OK || len(resp.Findings) != 0 {
+		// A failed instance is named (fix round 3, D2) and does not close Open.
+		want := 0
+		if strings.HasPrefix(state, "failed") {
+			want = 1
+		}
+		if !resp.OK || len(resp.Findings) != want || (want == 1 && resp.Findings[0].Code != dbmUnitFailed) {
 			t.Fatalf("%q: %+v", state, resp)
 		}
 	}

@@ -782,7 +782,7 @@ func TestDBManagerStatesTable(t *testing.T) {
 		}
 	}
 	recorder := httptest.NewRecorder()
-	writeDBManagerErrorJSON(recorder, http.StatusGone, dbmCodeStopped, 0, false)
+	writeDBManagerErrorJSON(recorder, http.StatusGone, dbmCodeStopped, 0, false, 0)
 	var body dbmErrorBody
 	if json.Unmarshal(recorder.Body.Bytes(), &body) != nil || body.Error.Kind != dbmKindVerified || body.Error.Who != dbmWhoPerson || body.Error.Next != "open_again" {
 		t.Fatalf("JSON %s", recorder.Body.String())

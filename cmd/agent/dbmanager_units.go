@@ -83,6 +83,9 @@ const (
 	dbmProtectionUnknown   = "DBM_PROTECTION_UNKNOWN"
 	dbmOwnerFile           = "DBM_OWNER_FILE"
 	dbmRunsWithoutTemplate = "DBM_RUNS_WITHOUT_TEMPLATE"
+	// dbmUnitFailed (fix round 3 after the real-system step, D2): State's and
+	// Prepare's finding for a failed unit of a subscription's instance.
+	dbmUnitFailed = "DBM_UNIT_FAILED"
 	// dbmNoMailBlock (fix round 1 of part D, 11 December 2026): this server
 	// verifiably cannot hold the SMTP block, so the instances get no network
 	// and the tool is not opened for PostgreSQL databases (a PostgreSQL
@@ -118,6 +121,7 @@ var dbmCodeKind = map[string]string{
 	dbmProtectionUnknown:           transport.DBManagerKindUnknown,
 	dbmOwnerFile:                   transport.DBManagerKindVerified,
 	dbmRunsWithoutTemplate:         transport.DBManagerKindVerified,
+	dbmUnitFailed:                  transport.DBManagerKindVerified,
 	dbmNoMailBlock:                 transport.DBManagerKindPrerequisite,
 	sitesandbox.DBMBreakingSetting: transport.DBManagerKindVerified,
 	sitesandbox.DBMUnitsDiffer:     transport.DBManagerKindUnknown,
@@ -1514,6 +1518,7 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 		return dbmFail(resp, dbmHostUnreadable, "%v; nothing was started", err)
 	}
 	resp.Found = dbmUnits(found)
+	resp.Findings = append(resp.Findings, dbmFailedUnitFindings(found, true)...)
 	var failed []string
 	for _, u := range found {
 		if u.ActiveState == "failed" {
@@ -1544,6 +1549,30 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	}
 	resp.Units = dbmUnits(after)
 	return resp
+}
+
+// dbmFailedUnitFindings names each failed unit of a subscription's instance
+// (fix round 3 after the real-system step, D2: State answered OK with no
+// finding while all three units had hit their start limit). A verified
+// failure that does not close Open: the server's administrator reads why in
+// the unit's log, and the next Open resets the failed units (systemctl
+// reset-failed) and starts the sockets again. atOpen words it for Prepare,
+// which does exactly that right after; State only reads.
+func dbmFailedUnitFindings(units []dbmUnitRead, atOpen bool) []transport.DBManagerFinding {
+	var out []transport.DBManagerFinding
+	for _, u := range units {
+		if u.ActiveState != "failed" {
+			continue
+		}
+		got := fmt.Sprintf("failed with result %s after %s restarts", orDash(u.Result), orDash(u.Restarts))
+		want := "the server's administrator reads why in its log (journalctl -u " + u.Unit + "); the next Open of the database tool for this subscription resets the failed units (systemctl reset-failed) and starts its sockets again; this read changed nothing"
+		if atOpen {
+			got = "was " + got + " when this Open came"
+			want = "this Open resets the failed units (systemctl reset-failed) and starts its sockets again; if it fails again, the server's administrator reads why in its log (journalctl -u " + u.Unit + ")"
+		}
+		out = append(out, transport.DBManagerFinding{Code: dbmUnitFailed, Unit: u.Unit, Setting: "ActiveState", Got: got, Want: want})
+	}
+	return out
 }
 
 // blockReturned: the last render found that this server cannot hold the SMTP
@@ -1770,6 +1799,9 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	resp.Findings = append(read.Findings, resp.Findings...)
 	if units, unitErr := s.unitStates(sitesandbox.DBManagerInstanceSocket("http", sub), sitesandbox.DBManagerInstanceSocket("control", sub), sitesandbox.DBManagerInstanceUnit(sub)); unitErr == nil {
 		resp.Units = dbmUnits(units)
+		// A failed unit is named (fix round 3 after the real-system step,
+		// D2); this read changes nothing, the next Open resets it.
+		resp.Findings = append(resp.Findings, dbmFailedUnitFindings(units, false)...)
 	}
 	if err != nil {
 		return fail(dbmHostUnreadable, err.Error())

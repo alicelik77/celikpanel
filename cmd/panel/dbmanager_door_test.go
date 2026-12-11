@@ -116,6 +116,14 @@ type dbmFixture struct {
 	inward     http.Header
 	inwardHost string
 	reachedAPI int
+	// lines: every request the instance received, its request line and
+	// body as read off the socket (fix round 3, D1).
+	lines []dbmInwardLine
+}
+
+// dbmInwardLine is one request as the fake instance read it.
+type dbmInwardLine struct {
+	method, target, body string
 }
 
 func newDBMFixture(t *testing.T) *dbmFixture {
@@ -156,9 +164,10 @@ func newDBMFixture(t *testing.T) *dbmFixture {
 				if err != nil {
 					return
 				}
-				_, _ = io.Copy(io.Discard, request.Body)
+				body, _ := io.ReadAll(request.Body)
 				f.mu.Lock()
 				f.inward, f.inwardHost, f.reachedAPI = request.Header.Clone(), request.Host, f.reachedAPI+1
+				f.lines = append(f.lines, dbmInwardLine{method: request.Method, target: request.RequestURI, body: string(body)})
 				answer := f.answer
 				f.mu.Unlock()
 				_, _ = io.WriteString(conn, answer(request))

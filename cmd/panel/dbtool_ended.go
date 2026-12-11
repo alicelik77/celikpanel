@@ -63,6 +63,9 @@ type dbToolsEnded struct {
 	// the administrator's copy of its words (dbmanager_words.go); the 1924
 	// door leaves it false.
 	admin bool
+	// subscription: the 1925 window's subscription, so the administrator's
+	// copy names its real units (fix round 3, D3); the 1924 door leaves it 0.
+	subscription int64
 }
 
 // dbToolsInstanceRandom names a panel process; swapped by tests.

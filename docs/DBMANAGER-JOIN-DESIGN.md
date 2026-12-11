@@ -129,7 +129,9 @@ sessions (`cmd/panel/auth_handlers.go:158`, `cmd/panel/account_handlers.go:686`,
 Admission path: every 1925 request is admitted under the fixed path `/dbtool/celikdbmanager/`, as
 the present door admits under `"/dbtool/" + tool + "/"` (`cmd/panel/dbtool_gate.go:1019–1022`), so
 no path of the tool ever reaches the path-dependent gates (`cmd/panel/middleware.go:419`, `:428`,
-`:448`). The name `celikdbmanager` is **not** added to `dbToolNames`
+`:448`). *(Fix round 3 of 11 December 2026: the fixed path is the admission's copy only; what is
+forwarded to an instance is the person's own request with its own method, path, query and body.
+The real-system step found the admission's copy forwarded, see the note after part C.)* The name `celikdbmanager` is **not** added to `dbToolNames`
 (`cmd/panel/dbtool_gate.go:101–104`): 1924 must never route it (`:571–572`, `:643–654`). The 1925
 door keeps its own state type beside `dbToolsState`, with the same end point.
 
@@ -225,8 +227,10 @@ Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 >    memory only, never in an address, never sent to the instance (B.4).
 > 3. **The cookie** is `__Host-celikpanel_dbm`: `Secure`, `Path=/`, no `Domain`, `HttpOnly`,
 >    `SameSite=Strict`, a browser-session cookie (no `Expires`, no `Max-Age`). Its value is this
->    panel process's prefix, a dot, and 32 random bytes, so a cookie of an earlier panel process
->    is read as "the panel was restarted". The state object also carries `"panel_user"`, the
+>    panel process's prefix, a dot, and 32 random bytes. ~~so a cookie of an earlier panel process
+>    is read as "the panel was restarted".~~ *(Fix round 3: nothing is told from the prefix; a
+>    cookie the door never issued, of an earlier process or made up, reads the general page.)*
+>    The state object also carries `"panel_user"`, the
 >    signed-in panel user's name, the door's value and never the instance's.
 > 4. **One "over" rule.** On an answer marked `X-CelikPanel-Door: 1`, a `429`, or a `503` with
 >    `Retry-After`, is passing: the screens show it in place and keep the window. Every other
@@ -255,7 +259,7 @@ Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 > |---|---|---|---|
 > | Too many: requests in flight for a window (8), activity reports (10 a minute), enters from one address (30 in 5 minutes), screen requests without a live set (120 in 5 minutes) | `429` + `Retry-After` | passing | none |
 > | The panel cannot check the sign-in or the licence right now (the admission's "status unavailable" codes) | `503` + `Retry-After` | passing | none |
-> | The instance did not answer (no socket, refused, reset, past the 300 s deadline) | `503` + `Retry-After` | passing | none |
+> | The instance did not answer (no socket, refused, reset, past the ~~300 s~~ 345 s deadline *(fix round 3)*) | `503` + `Retry-After` | passing | none |
 > | An instance answer the door refuses (B.5, its headers over 64 KiB included) | `503` + `Retry-After` | passing | none |
 > | A part of the door this build does not carry (a seam's production value) | `503` + `Retry-After` | passing | none |
 > | An error caught in the door, nothing written yet | `503` + `Retry-After` | passing | none |
@@ -387,7 +391,9 @@ text body are refused.
 
 Request body at most 1 MiB plus 64 KiB headroom, the tool's own bound for signed-in routes
 (`celikdbmanager/internal/core/httpapi/server.go:24–30`); header read 10 s; one total deadline per
-proxied request of 300 s (long queries); at most 8 requests in flight per window; the present
+proxied request of ~~300 s~~ 345 s (long queries; *fix round 3 of 11 December 2026: above the
+tool's own 330 s request for a structure change or a definition run, so the tool's own answer
+comes first; the door's listener reads with a deadline of 360 s, above it*); at most 8 requests in flight per window; the present
 limits of passes and of tools sessions per panel session stay (`cmd/panel/dbtool_gate.go:85–93`).
 
 ### B.7 Policy headers
@@ -836,7 +842,7 @@ Services shows it.
 time out (each under its 15 s deadline; a touch does no work, so only a hang delays it), the door
 asks the agent to
 `Stop` that subscription at once, with the same page in its windows. A proxied request that takes
-long is not a sign of a hang (a long statement may run up to the 300 s bound, B.6); the control
+long is not a sign of a hang (a long statement may run up to the ~~300 s~~ 345 s bound, B.6); the control
 socket answers beside it.
 
 **Admission refusals.** The present door ends a tools session only on `401`
@@ -962,11 +968,11 @@ Verified failure, unmet prerequisite or unknown result; who acts; the next actio
 | `DBM_STOPPED_FOR_SAFETY` | verified | the door stopped the instance because an end was not confirmed or the instance hung (C.5) | the person → open again; every window of that subscription says so |
 | `DBM_STOP_PENDING` | verified | that stop could not yet be done (C.5) | nobody → the panel keeps trying by itself; Opens of that subscription are refused until then; administrator → Services shows why |
 | `DBM_STARTING` | prerequisite | the panel's start has not yet stopped the earlier instances (C.6) | nobody → the panel keeps trying by itself |
-| `DBM_STOP_FAILED` | verified | the same, after two minutes (C.6) | administrator → Services shows the agent's reason; the panel keeps trying and opens the tool by itself |
+| `DBM_STOP_FAILED` | verified | the same, after two minutes (C.6) | administrator → Services shows the agent's reason; the panel keeps trying and opens the tool by itself *(fix round 3: while the Agent is away at the panel's start the panel's own `PANEL_STARTING` gate answers first, so no person sees this or `DBM_STARTING` then)* |
 | `DBM_SUSPENDED` | prerequisite | the subscription is suspended | reseller or administrator → unsuspend |
 | `DBM_LIFE_TOO_SHORT` | prerequisite | the panel sign-in ends in under two minutes | the person → sign in to the panel again |
 | `DBM_INTERNAL` | verified | `500 internal`: nothing was registered (`control.go:107`) | anyone → try again; Services keeps the log line |
-| `DBM_BAD_ANSWER` | unknown | a malformed or oversized control answer (B.5) | anyone → try again; the door sends an end for the binding first (C.3) |
+| `DBM_BAD_ANSWER` | unknown | a malformed or oversized control answer (B.5); *(fix round 3)* also the door's answer to a web answer of the instance that the door does not pass on (B.5: not JSON or an empty `204`, a `3xx`, headers over 64 KiB), passing, `503` with `Retry-After` | anyone → try again; the door sends an end for the binding first (C.3) |
 | `DBM_NOT_LOCAL` | prerequisite | the target's engine is not one the agent reports running on this server (C.1) | administrator → none from the tool; the database is managed from its own page |
 | `DBM_NO_SCREENS` | prerequisite | a build of the panel without the tool's screens (E.2) | administrator → install a published release |
 | `DBM_PREPARING` | prerequisite | `Prepare` met a `Render` holding the tool lock past its wait (D.5) | nobody → try again in a moment |
@@ -1082,7 +1088,9 @@ The present door reasons stay for every admission refusal (the address change am
 >   the agent's `StopInstances` (one minute per call) after 2, 4, 8, 16 and 30 seconds and then
 >   every 30 seconds, and binds only after a success. After two minutes the state is
 >   `DBM_STOP_FAILED` with the agent's reason, or `DBM_AGENT_NOT_ANSWERING`; the line is logged
->   once. **The clean stop:** closing the door stops the timers, closes the listener and asks
+>   once. *(Fix round 3, as seen on real systems: with the Agent away at the panel's start, a
+>   person meets the panel's own "starting" gate first, `503 PANEL_STARTING`, and never sees
+>   `DBM_STARTING` or `DBM_STOP_FAILED`; see the note after part C.)* **The clean stop:** closing the door stops the timers, closes the listener and asks
 >   `StopInstances` in the same moment, for at most five seconds. If it fails, the next start's
 >   stop covers it. *(Fix round 1: the panel now waits for that close before it exits; see the
 >   note below.)*
@@ -1184,6 +1192,7 @@ The present door reasons stay for every admission refusal (the address change am
 > | The instance holds no sign-in for the binding (`401 sign_in_required`, `touched: 0`) | `401` | over | the key's window |
 > | The second dial in a row that finds no instance (HTTP or control socket) | `410` | over | the key's window, and every live window of its subscription |
 > | A start code from another set or address; the panel's cookie missing at start | `403` / `401` | over | the window never started |
+> | *(Fix round 3, as seen on real systems)* Concurrent Opens of the same database as the same user in one browser: each new window replaces the earlier one (B.9), so the earlier start codes name nothing; a code traded a second time | `410` (`DBM_OPEN_AGAIN`) | over | none: the replaced windows already ended |
 > | A key whose window has ended; an activity report for a window that ended while its touch ran | `410` | over | none: already ended |
 >
 > | Refusal that never ends a window | Status |
@@ -1236,6 +1245,95 @@ The present door reasons stay for every admission refusal (the address change am
 > 7. **The "restarted" lines** of D.1, D.4, D.10, G.3, G.4, part I and part L now say what the code
 >    does: a window whose instance holds no sign-in for it ends at its own next request or touch,
 >    with the general "open again" page and its end call.
+
+> **As seen on real systems, 11 December 2026 (slice S2b with part D, the real-system step on
+> Debian 13 and Ubuntu 24.04 with a lab-only build, and fix round 3 after it).** No security
+> failure was found. Each point is what the code does now; where it corrects the notes above, it
+> says so.
+>
+> 1. **The forwarded path was wrong, and is corrected (B.2, B.3).** The door forwarded the
+>    admission's copy of the request, whose path is the fixed admission path, so every `/api/v1/`
+>    request reached the instance as `/dbtool/celikdbmanager/`; the tool answered its index page and
+>    the door refused that answer (`503 DBM_BAD_ANSWER`). No database could be used through the
+>    door. Now the person's own request is forwarded: its method, path, query and body, exactly as
+>    the door's path rules admitted them; the admission still sees the fixed path. No test had
+>    caught it because the test instance recorded only the headers and the host and answered the
+>    same JSON to every path; it now records the request line and the body, and a test fails if the
+>    admission path ever reaches an instance. B.2's sentence ("`/api/v1/` through the reverse proxy
+>    to a Unix socket per subscription") is true now.
+> 2. **The door's path rules against the forwarded path, looked at again.** Each of these is
+>    refused by the door before any instance is asked, and a test holds each with the instance's
+>    count of requests unchanged: an encoded separator (`%2F`, `%5C`, and a raw `\`, which the
+>    request's escaped form carries as `%5C`), an encoded dot (`%2E`), a double slash (also at the
+>    start), dot segments, a path under `/api/` outside `/api/v1/`, and `/api/v1/presence`. An
+>    absolute-form target is admitted only for the panel's own host names and reaches the instance
+>    in origin form (its path and query only). A path below `/api/v1/presence/` reaches the
+>    instance and is the tool's own `404` (its presence route takes the exact path only).
+> 3. **State and Prepare name a failed unit (D2).** In the lab the Agent's State answered OK with no
+>    finding while the three units of an instance had hit their start limit. Both now carry, for
+>    each failed unit of the subscription, the finding below; it does not close Open, and a State
+>    read changes nothing. What resumes it: the next Open's Prepare resets the failed units
+>    (`systemctl reset-failed`) and starts the sockets again (D.4 step 7), as the code did before.
+>
+>    | Code | Kind | When |
+>    |---|---|---|
+>    | `DBM_UNIT_FAILED` | verified | State's and Prepare's finding: a unit of the subscription's instance is failed, with its result and restarts; the server's administrator reads why in its log (`journalctl -u <unit>`); the next Open resets the failed units and starts the sockets again (Prepare says that it does so); State changes nothing |
+>
+> 4. **The administrator's copy names the real unit (D3).** Where the door knows the subscription
+>    (a window, an enter or an Open past the target check, an ended window's own key), the
+>    administrator's words for "did not start", "not reachable", "panel and tool disagree" and
+>    "refused the panel's connection" name `celikpanel-dbmanager@<N>.service` (and the sockets
+>    with their number) in place of "@N, where N is the subscription's number". Where it does not,
+>    the earlier words stay. Nobody else reads a unit name.
+> 5. **No "the panel was restarted" (D4).** A made-up cookie with a made-up key was told "the panel
+>    was restarted". The door cannot tell a cookie of an earlier panel process from a made-up one
+>    (its prefix is random and no earlier process's prefix is kept), so every key or cookie the
+>    door never issued reads the general `DBM_OPEN_AGAIN` page; the code
+>    `DBM_ENDED_PANEL_RESTARTED` and its words are gone (B.3's amendment point 3 and G.4 are
+>    corrected in place).
+> 6. **"Did not answer" says what helps (D9).** With the instance's sockets gone only a new Open
+>    brings them back, so `DBM_NOT_ANSWERING` now reads: EN "The database tool did not answer just
+>    now, so nothing was done. Try again in a moment; if it still does not answer, open the
+>    database again from the panel." / TR "Veritabanı aracı az önce yanıt vermedi; hiçbir şey
+>    yapılmadı. Birazdan yeniden deneyin; yine yanıt vermezse veritabanını panelden yeniden açın."
+> 7. **`DBM_BAD_ANSWER`** is also the door's answer to a web answer of the instance that the door
+>    does not pass on (C.7's row is corrected in place).
+> 8. **The panel's start with the Agent away (C.6).** A person meets the panel's own "starting" gate
+>    first: the pass route answers `503 PANEL_STARTING` ("Panel management is still starting…") and
+>    the page "The panel is starting"; `DBM_STARTING` and `DBM_STOP_FAILED` are not seen, also at
+>    2 min 18 s. What the step saw: with the Agent unable to start, an instance ran with no window
+>    for 2 min 52 s, from the panel's stop until the Agent was back and the new panel stopped it;
+>    it could not be reached meanwhile (the door was not bound, and its sockets are the panel
+>    account's only, 0600). Only the Agent can stop an instance; this is C.6's behaviour.
+> 9. **Concurrent Opens in one browser** answer `410 DBM_OPEN_AGAIN` for the earlier start codes
+>    (the rebuilt table above has the row): each new window of the same database and user replaces
+>    the earlier one (B.9), so their codes name nothing.
+> 10. **An owner's edit of the template (D).** Taking the helper's line out of the rendered template
+>     is the server owner's change: `DBM_TEMPLATE_CHANGED` and `DBM_PROTECTION_REDUCED_BY_OWNER`
+>     name the file, nothing is rendered over it, and Open keeps working; the lab saw exactly that.
+>     Part D's fix round 1 closes Open only for a line that is missing with no file of the owner's
+>     to explain it. No sentence of this design says otherwise.
+> 11. **The door's two bounds against the tool's (fix round 3, from the tool's project's note of
+>     11 December 2026).** The door's transport keeps an idle connection to an instance 20 s, under
+>     the tool's 30 s idle close, so a write is never sent on a connection the tool has just closed.
+>     The door's deadline for one proxied request is 345 s, above the tool's 330 s request for a
+>     structure change or a definition run (300 s for the statement), so the tool's own answer comes
+>     first; the door's listener reads with a deadline of 360 s, since on HTTP/1.1 Go's server ends
+>     a request whose read deadline passes. **Known bounds, not changed:** a console script in the
+>     tool has no total bound, so the door's cut can still end one, and the page then cannot say how
+>     far it got; a registration can take about 25 s in the tool's worst case against the door's
+>     20 s, and the door's end call for that unknown result is remembered by the tool, so nothing
+>     goes live behind it; the tool's HTTP socket takes 32 connections at once and closes one more
+>     as it is accepted, which the door reads as "did not answer" (passing, `503` with
+>     `Retry-After`).
+> 12. **What waits (open acceptance items; no release is promised).** The checks that need the
+>     tool's screens behind the door (the page's half of the contract is the other project's work);
+>     port 1925 opened by the panel's firewall, which comes with the screens slice (S3); the words
+>     that point to a card and a control the screens slice brings (`DBM_OFF` "turn it on in the
+>     panel", `DBM_NOT_AVAILABLE` "the panel says why on the database's card"); and the next
+>     real-system check: point 1 with a real instance on both systems, and the items the step did
+>     not run (MariaDB only, a kept guard and helper copy, the submission exception on and off,
+>     Log in as and Return).
 
 ---
 
@@ -2480,9 +2578,11 @@ pencere 2 dakika kullanılmazsa kapanacak. Açık tutmak için imleci oynatın y
   panel can check." / TR "Panel şu an oturumunuzu denetleyemiyor; bu yüzden bu pencere bekliyor. Bir
   şey yapmanız gerekmez; panel denetleyebildiği anda yeniden çalışır."
 - Licence: the present licence words (`dbToolsReasonLicence`, `cmd/panel/dbtool_gate.go:1076`).
-- Panel restarted: EN "The panel was restarted, so this window was closed. Open the database again
+- ~~Panel restarted: EN "The panel was restarted, so this window was closed. Open the database again
   from the panel." / TR "Panel yeniden başlatıldı, bu yüzden bu pencere kapatıldı. Veritabanını
-  panelden yeniden açın."
+  panelden yeniden açın."~~ *(Removed by fix round 3 of 11 December 2026: the door cannot tell a
+  cookie of an earlier panel process from a made-up one, so such a cookie or key reads the general
+  "open the database again from the panel" page.)*
 - Not reachable: EN "The database tool stopped answering. Open the database again from the panel;
   if it happens again, tell your administrator." / TR "Veritabanı aracı yanıt vermeyi bıraktı.
   Veritabanını panelden yeniden açın; yine olursa yöneticinize söyleyin."
