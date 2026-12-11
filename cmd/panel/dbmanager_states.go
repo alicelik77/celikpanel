@@ -114,6 +114,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeOtherSignin:    rowOpenAgain,
 	dbmCodeNoPanelCookie:  {dbmKindVerified, dbmWhoPerson, "sign_in_again"},
 	dbmCodeTooLarge:       {dbmKindVerified, dbmWhoPerson, "send_smaller"},
+	dbmCodeToolChanging:   rowOpenAgain,
 	dbmCodeNotFound:       rowOpenAgain,
 	dbmCodeMethod:         rowOpenAgain,
 	dbmCodeCrossSite:      {dbmKindVerified, dbmWhoPerson, "open_from_panel"},
@@ -151,6 +152,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 
 	// Passing answers.
 	dbmCodeBusy:             rowWait,
+	dbmCodeBusyOthers:       rowWait,
 	dbmCodeStartUnknown:     rowTryAgain,
 	dbmCodeTooMany:          {dbmKindVerified, dbmWhoNobody, "wait"},
 	dbmCodeCheckUnavailable: rowWait,

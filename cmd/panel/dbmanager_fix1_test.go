@@ -30,8 +30,8 @@ func dbmNothingHeld(t *testing.T, s *dbManagerState, subscription int64) {
 		t.Fatal("the door's lock is still held")
 	}
 	defer s.mu.Unlock()
-	if len(s.flights) != 0 || s.waiting != 0 {
-		t.Fatalf("a Prepare is still counted: flights %d waiting %d", len(s.flights), s.waiting)
+	if len(s.flights) != 0 {
+		t.Fatalf("a Prepare is still counted: flights %d", len(s.flights))
 	}
 	if sub, ok := s.subs[subscription]; ok {
 		if sub.prepares != 0 || sub.working || (sub.stop != nil && sub.stop.calling) {
@@ -552,37 +552,62 @@ func TestDBManagerPassLimitAuditAndOnePrepare(t *testing.T) {
 		t.Fatal("a press over the limit was audited or prepared")
 	}
 
-	// One Prepare per subscription at a time; at most eight Opens wait; the
-	// ninth is told "busy" (passing) without an Agent call.
+	// One Prepare per subscription at a time; at most eight Opens wait for
+	// it; the ninth of that subscription is told "busy" (passing) without an
+	// Agent call. Fix round 2: those eight take no place of another
+	// subscription, whose Open starts its own Prepare.
 	b = newDBMPartB(t)
 	release := make(chan struct{})
 	b.agent.set(func(a *dbmFakeAgent) {
+		a.anySubscription = true
 		a.prepare = func() (transport.DBManagerResponse, error) {
 			<-release
 			return dbmTestPrepared(), nil
 		}
 	})
 	users := []int{doorCustomerID, doorResellerID, doorAdminID}
-	answers := make(chan int, dbmPrepareWaitersMax)
-	for i := 0; i < dbmPrepareWaitersMax; i++ {
+	answers := make(chan int, dbmPrepareJoinersMax+1)
+	for i := 0; i < dbmPrepareJoinersMax; i++ {
 		user := users[i%len(users)]
 		go func() {
 			answers <- b.passRequest(user, "", http.MethodPost, dbmTDomain, dbmTMaria, "").Code
 		}()
 	}
-	waitFor(t, "eight Opens waiting", func() bool {
+	waitFor(t, "eight Opens of one subscription waiting", func() bool {
 		s := &b.panel.dbManager
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return s.waiting == dbmPrepareWaitersMax
+		flight := s.flights[dbmTestSubscription]
+		return len(s.flights) == 1 && flight != nil && flight.waiting == dbmPrepareJoinersMax
 	})
 	busy := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
 	if busy.Code != http.StatusServiceUnavailable || busy.Header().Get("Retry-After") == "" || dbmPassCode(busy) != string(dbmCodeBusy) {
-		t.Fatalf("the ninth: %d %s", busy.Code, dbmPassCode(busy))
+		t.Fatalf("the ninth of one subscription: %d %s", busy.Code, dbmPassCode(busy))
 	}
+	if b.agent.count("DBManager.Prepare") != 1 {
+		t.Fatalf("Prepares %d while one subscription is prepared", b.agent.count("DBManager.Prepare"))
+	}
+	// Another subscription (the reseller's own) starts its own Prepare.
+	other := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		got := b.passRequest(doorResellerID, "", http.MethodPost, dbmTResDomain, dbmTResDB, "")
+		other <- got
+		answers <- got.Code
+	}()
+	select {
+	case got := <-other:
+		t.Fatalf("another subscription's Open did not wait for its own Prepare: %d %s", got.Code, dbmPassCode(got))
+	case <-time.After(300 * time.Millisecond):
+	}
+	waitFor(t, "another subscription's own Prepare", func() bool {
+		s := &b.panel.dbManager
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.flights) == 2 && b.agent.count("DBManager.Prepare") == 2
+	})
 	close(release)
 	opened := 0
-	for i := 0; i < dbmPrepareWaitersMax; i++ {
+	for i := 0; i < dbmPrepareJoinersMax+1; i++ {
 		switch code := <-answers; code {
 		case http.StatusOK:
 			opened++
@@ -592,7 +617,7 @@ func TestDBManagerPassLimitAuditAndOnePrepare(t *testing.T) {
 			t.Fatalf("a waiting Open: %d", code)
 		}
 	}
-	if opened == 0 || b.agent.count("DBManager.Prepare") != 1 {
+	if opened < 2 || b.agent.count("DBManager.Prepare") != 2 {
 		t.Fatalf("opened %d, Prepares %d", opened, b.agent.count("DBManager.Prepare"))
 	}
 	dbmSettle(b.panel)

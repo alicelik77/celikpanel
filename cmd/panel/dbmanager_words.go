@@ -60,6 +60,11 @@ const (
 	dbmCodePass           dbmCode = "DBM_PASS"
 	dbmCodeEnterRefused   dbmCode = "DBM_ENTER_REFUSED"
 
+	// dbmCodeToolChanging: a window ended when a removal of the tool began
+	// (fix round 2: true also when the removal then fails and the tool
+	// stays). OVER.
+	dbmCodeToolChanging dbmCode = "DBM_ENDED_TOOL_CHANGING"
+
 	// Refusals of an Open at enter (slice S2b part B; design C.7, G.3, G.4):
 	// the target function, the limits and the tool's registration answers.
 	// Each is OVER for the page that met it (no window was made live).
@@ -90,8 +95,12 @@ const (
 	// start or stop services on this server's system (fix round 1).
 	dbmCodePlatformRefused dbmCode = "DBM_PLATFORM_REFUSED"
 
-	// Passing.
+	// Passing. DBM_BUSY: the Opens waiting for one subscription's preparation
+	// are at their bound; DBM_BUSY_OTHERS: the tool is being prepared for as
+	// many other subscriptions as it prepares at once (fix round 2: its own
+	// code, so each has its one row and its own true words).
 	dbmCodeBusy             dbmCode = "DBM_BUSY"
+	dbmCodeBusyOthers       dbmCode = "DBM_BUSY_OTHERS"
 	dbmCodeStartUnknown     dbmCode = "DBM_START_UNKNOWN"
 	dbmCodeTooMany          dbmCode = "DBM_TOO_MANY"
 	dbmCodeCheckUnavailable dbmCode = "DBM_CHECK_UNAVAILABLE"
@@ -104,6 +113,7 @@ const (
 // dbmCodePassing are the passing codes and their one status each.
 var dbmCodePassing = map[dbmCode]int{
 	dbmCodeBusy:             http.StatusServiceUnavailable,
+	dbmCodeBusyOthers:       http.StatusServiceUnavailable,
 	dbmCodeStartUnknown:     http.StatusServiceUnavailable,
 	dbmCodeTooMany:          http.StatusTooManyRequests,
 	dbmCodeCheckUnavailable: http.StatusServiceUnavailable,
@@ -184,8 +194,12 @@ var dbmWords = map[dbmCode][2]string{
 		"Panel yeniden başlatıldı, bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeNotReachable: {
-		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server administrator, who sees the tool's state on the panel's Services page.",
-		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin, aracın durumunu panelin Hizmetler sayfasında görür.",
+		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server's administrator.",
+		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin.",
+	},
+	dbmCodeToolChanging: {
+		"The server's administrator is changing the database tool on this server, so this window was closed. Open the database again from the panel.",
+		"Sunucu yöneticisi bu sunucudaki veritabanı aracını değiştiriyor; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeTeamMember: {
 		"Team members cannot open the database tool. The account's owner opens it from the panel.",
@@ -246,6 +260,10 @@ var dbmWords = map[dbmCode][2]string{
 	dbmCodeBusy: {
 		"The panel is already getting the database tool ready for this subscription, and many Opens are waiting. Nothing to do; press Open again in a moment.",
 		"Panel bu abonelik için veritabanı aracını zaten hazırlıyor ve bekleyen çok sayıda açma var. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
+	},
+	dbmCodeBusyOthers: {
+		"The database tool is busy getting ready for other accounts. Nothing to do; press Open again in a minute.",
+		"Veritabanı aracı başka hesaplar için hazırlanmakla meşgul. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeTooMany: {
 		"Too many requests came from this window or address in a short time. Nothing to do; wait a moment and it works again.",
@@ -335,8 +353,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Veritabanı aracı aynı anda alabileceği kadar oturum açmış durumda. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodePanelToolDisagree: {
-		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, the server administrator checks the database tool on the panel's Services page.",
-		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler.",
+		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, tell the server's administrator.",
+		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeInternal: {
 		"The panel could not reach the database tool. Press Open again in a moment; if it happens again, tell the server administrator.",
@@ -359,12 +377,12 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu açma, araç giriş yaparken sonlandırıldı. Panelde Aç'a yeniden basın.",
 	},
 	dbmCodeDidNotStart: {
-		"The database tool did not start. The server administrator checks the database tool on the panel's Services page; then press Open again.",
-		"Veritabanı aracı başlamadı. Sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+		"The database tool did not start, so this database was not opened. Tell the server's administrator; when the tool starts again, open the database again from the panel.",
+		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; araç yeniden başladığında veritabanını panelden yeniden açın.",
 	},
 	dbmCodeControlRefused: {
-		"The database tool refused the panel's connection. The server administrator checks the database tool on the panel's Services page; then press Open again.",
-		"Veritabanı aracı panelin bağlantısını reddetti. Sunucu yöneticisi veritabanı aracını panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+		"The database tool refused the panel's connection, so this database was not opened. Tell the server's administrator; then open the database again from the panel.",
+		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodePlatformRefused: {
 		"The panel does not start or stop services on this server's operating system, so the database tool does not open here. The server administrator checks CelikPanel's list of supported systems; the tool opens on a server whose system the panel supports.",
@@ -422,22 +440,66 @@ var (
 		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	}
 	dbmCannotOpenNow = [2]string{
-		"The database tool cannot open right now. The server administrator sees the reason and the steps on the panel's Services page; tell them if it lasts.",
-		"Veritabanı aracı şu an açılamıyor. Nedeni ve adımları sunucu yöneticisi panelin Hizmetler sayfasında görür; sürerse ona söyleyin.",
+		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
+		"Veritabanı aracı şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
 	}
 )
+
+// dbmAdminWords are the administrator's copies (fix round 2): where the
+// everyone else's words say "tell the server's administrator", the
+// administrator reads where to look on the server, the tool's unit names.
+// They are given only to a page or answer of a window, enter or Open whose
+// person is the administrator (dbmRefuseAs); every other reader, and the
+// /.celikpanel/ended page that is rendered from its address alone, reads
+// dbmWords.
+var dbmAdminWords = map[dbmCode][2]string{
+	dbmCodeNotReachable: {
+		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@N.service and its two sockets, celikpanel-dbmanager-http@N.socket and celikpanel-dbmanager-control@N.socket, where N is the subscription's number.",
+		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@N.service ve iki soketi, celikpanel-dbmanager-http@N.socket ile celikpanel-dbmanager-control@N.socket; N aboneliğin numarasıdır.",
+	},
+	dbmCodePanelToolDisagree: {
+		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number.",
+		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır.",
+	},
+	dbmCodeDidNotStart: {
+		"The database tool did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number; when it starts again, open the database again from the panel.",
+		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır. Araç yeniden başladığında veritabanını panelden yeniden açın.",
+	},
+	dbmCodeControlRefused: {
+		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@N.socket, and its service, celikpanel-dbmanager@N.service, where N is the subscription's number; then open the database again from the panel.",
+		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@N.socket, ve hizmetine, celikpanel-dbmanager@N.service, bakın; N aboneliğin numarasıdır. Sonra veritabanını panelden yeniden açın.",
+	},
+}
+
+// dbmCannotOpenNowAdmin is dbmCannotOpenNow's administrator's copy.
+var dbmCannotOpenNowAdmin = [2]string{
+	"The database tool cannot open on this server right now. Look on the server at the tool's units, celikpanel-dbmanager@.service and its sockets, and at the panel's own log; when the cause is gone, press Open again.",
+	"Veritabanı aracı bu sunucuda şu an açılamıyor. Sunucuda aracın birimlerine, celikpanel-dbmanager@.service ve soketlerine, ve panelin kendi günlüğüne bakın; neden ortadan kalkınca Aç'a yeniden basın.",
+}
 
 func init() {
 	for code, words := range dbmEnterWords {
 		dbmWords[code] = words
+		if words == dbmCannotOpenNow {
+			dbmAdminWords[code] = dbmCannotOpenNowAdmin
+		}
 	}
 }
 
 // dbmWordsFor returns a code's words with {n} filled.
 func dbmWordsFor(code dbmCode, minutes int) [2]string {
+	return dbmWordsAs(code, minutes, false)
+}
+
+// dbmWordsAs returns a code's words with {n} filled: the administrator's
+// copy when admin and the code has one.
+func dbmWordsAs(code dbmCode, minutes int, admin bool) [2]string {
 	words, ok := dbmWords[code]
 	if !ok {
 		words = dbmGeneric
+	}
+	if own, has := dbmAdminWords[code]; admin && has {
+		words = own
 	}
 	if minutes <= 0 {
 		minutes = sessionIdleDefault
@@ -462,7 +524,13 @@ func setDBManagerDoorMark(h http.Header) { h.Set("X-CelikPanel-Door", "1") }
 // acts, the next step, English and Turkish, and the link back (design G.4).
 // No script, no tool content, nothing from the address.
 func writeDBManagerPage(w http.ResponseWriter, status int, code dbmCode, minutes int) {
-	words := dbmWordsFor(code, minutes)
+	writeDBManagerPageAs(w, status, code, minutes, false)
+}
+
+// writeDBManagerPageAs is writeDBManagerPage with the administrator's copy of
+// the words when admin (dbmAdminWords).
+func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool) {
+	words := dbmWordsAs(code, minutes, admin)
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -513,9 +581,9 @@ func writeDBManagerJSON(w http.ResponseWriter, status int, value any) {
 
 // writeDBManagerErrorJSON writes a door error as JSON. Callers go through
 // dbmRefuse, which keeps the one rule.
-func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int) {
+func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool) {
 	var body dbmErrorBody
-	words := dbmWordsFor(code, minutes)
+	words := dbmWordsAs(code, minutes, admin)
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
 	row := dbmStateFor(code)
 	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next

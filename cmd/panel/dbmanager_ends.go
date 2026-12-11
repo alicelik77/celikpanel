@@ -298,22 +298,35 @@ func (p *Panel) dbmAfterRemoval(removed bool) {
 		}
 	}()
 	if removed {
-		func() {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			for _, sub := range s.subs {
-				sub.epoch++
-				if sub.prepares == 0 {
-					sub.covered = sub.epoch
-				}
-				sub.stop, sub.mayRun, sub.timeouts, sub.soon = nil, false, 0, false
-				sub.ends = s.uncoveredLocked(sub, sub.ends)
-			}
-		}()
-		// Every window left (one that was registering when the removal
-		// began) ends with "turned off"; its end is covered.
-		p.dbmCloseDoorOff()
+		p.dbmToolGone()
 	}
+}
+
+// dbmToolGone is the door's part once the tool is not installed any more:
+// after its removal through the panel went through, and when the timer reads
+// "not installed" while the door listens (the tool removed beside the panel;
+// fix round 2: the same cover, so no queued end retries and then logs a
+// safety stop whose cause is wrong). Every instance and socket went with the
+// tool: every stop owed is done, every end owed is covered, and the door
+// closes (dbmCloseDoorOff), whose windows' ends are covered too.
+func (p *Panel) dbmToolGone() {
+	s := &p.dbManager
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, sub := range s.subs {
+			sub.epoch++
+			if sub.prepares == 0 {
+				sub.covered = sub.epoch
+			}
+			sub.stop, sub.mayRun, sub.timeouts, sub.soon = nil, false, 0, false
+			sub.ends = s.uncoveredLocked(sub, sub.ends)
+		}
+	}()
+	// Every window left (one that was registering when the removal began, or
+	// every window when the tool went beside the panel) ends with "turned
+	// off"; its end is covered.
+	p.dbmCloseDoorOff()
 }
 
 // ---- the end worker (design C.5, "every end is confirmed") ----
@@ -839,7 +852,7 @@ func (p *Panel) dbmTick(now time.Time) {
 	switch {
 	case view.State == dbmListenerListening:
 		if installed, err := p.dbmInstalled(); err == nil && !installed {
-			p.dbmCloseDoorOff()
+			p.dbmToolGone()
 			break
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), dbmSweepEvery)

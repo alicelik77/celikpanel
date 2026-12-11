@@ -837,19 +837,32 @@ func TestDBManagerOverRule(t *testing.T) {
 		}},
 		// Fix round 1 (decision 7): the second dial failure in a row ends the
 		// window; the first stays passing (the row "instance does not answer").
+		// Fix round 2: the state is reached by a real failing request first.
 		{"instance not reachable twice in a row", dbmCodeNotReachable, 410, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
 			_ = os.Remove(f.socket)
-			f.panel.dbManager.mu.Lock()
-			f.panel.dbManager.windows[w.id].dialFails = dbmDialFailsMax - 1
-			f.panel.dbManager.mu.Unlock()
+			first := httptest.NewRecorder()
+			f.manager.ServeHTTP(first, page(w, f, http.MethodGet, "/api/v1/connections", nil))
+			if first.Code != http.StatusServiceUnavailable || dbmAnswerCode(first) != string(dbmCodeNotAnswering) || !f.live(w.id) {
+				t.Fatalf("the first failed dial: %d %s", first.Code, dbmAnswerCode(first))
+			}
 			return page(w, f, http.MethodGet, "/api/v1/connections", nil)
 		}},
 		{"touch: control socket not reachable twice in a row", dbmCodeNotReachable, 410, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
 			f.fakes.touchErr = &dbmControlError{dbmControlNotConnected}
-			f.panel.dbManager.mu.Lock()
-			f.panel.dbManager.windows[w.id].dialFails = dbmDialFailsMax - 1
-			f.panel.dbManager.mu.Unlock()
+			first := httptest.NewRecorder()
+			f.manager.ServeHTTP(first, page(w, f, http.MethodPost, dbmActivityPath, nil))
+			if first.Code != http.StatusOK || !f.live(w.id) {
+				t.Fatalf("the first failed touch: %d %s", first.Code, dbmAnswerCode(first))
+			}
 			return page(w, f, http.MethodPost, dbmActivityPath, nil)
+		}},
+		// Fix round 2 (minor 6): an unclean path ends the named window only for
+		// a request of its own page; from another site it ends nothing.
+		{"unclean path, same-origin", dbmCodeNotFound, 404, true, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			return page(w, f, http.MethodGet, "/api/v1//connections", nil)
+		}},
+		{"unclean path, cross-site", dbmCodeCrossSite, 403, false, func(t *testing.T, f *dbmFixture, w dbmWin) *http.Request {
+			return page(w, f, http.MethodGet, "/api/v1//connections", map[string]string{"Sec-Fetch-Site": "cross-site"})
 		}},
 		// Decision 5: a cross-site request for an unknown door path or an API
 		// that is not v1 ends nothing.

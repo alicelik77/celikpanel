@@ -59,6 +59,10 @@ type dbToolsEnded struct {
 	// to (dbToolsClientKey): the cause is told only to a request from there
 	// (fix round 1 after the first review, point 5b). Only the hash is kept.
 	client string
+	// admin: the 1925 door's window was the administrator's, who alone reads
+	// the administrator's copy of its words (dbmanager_words.go); the 1924
+	// door leaves it false.
+	admin bool
 }
 
 // dbToolsInstanceRandom names a panel process; swapped by tests.

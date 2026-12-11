@@ -782,7 +782,7 @@ func TestDBManagerStatesTable(t *testing.T) {
 		}
 	}
 	recorder := httptest.NewRecorder()
-	writeDBManagerErrorJSON(recorder, http.StatusGone, dbmCodeStopped, 0)
+	writeDBManagerErrorJSON(recorder, http.StatusGone, dbmCodeStopped, 0, false)
 	var body dbmErrorBody
 	if json.Unmarshal(recorder.Body.Bytes(), &body) != nil || body.Error.Kind != dbmKindVerified || body.Error.Who != dbmWhoPerson || body.Error.Next != "open_again" {
 		t.Fatalf("JSON %s", recorder.Body.String())
@@ -841,7 +841,9 @@ func TestDBManagerImmediateEnds(t *testing.T) {
 	if !removed {
 		t.Fatal("the removal was not made")
 	}
-	if _, code := f.endedPage(t, keep); code != string(dbmCodeTurnedOff) {
+	// Fix round 2: the words of a window ended when a removal begins say the
+	// tool is being changed, true also when the removal then fails.
+	if _, code := f.endedPage(t, keep); code != string(dbmCodeToolChanging) {
 		t.Fatalf("after turning off: %s", code)
 	}
 
@@ -903,7 +905,7 @@ func TestDBManagerImmediateEndsStayBesideTheirWriters(t *testing.T) {
 		{"database_delete.go", "p.dbManager.endWhere(dbmFilter{DatabaseID: int64(databaseID)}, dbmRecheck)", 1},
 		{"database_v2_handlers.go", recheckAll, 3},
 		{"postgresql_clusters_handlers.go", recheckAll, 3},
-		{"dbtool_removal.go", "p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)", 1},
+		{"dbtool_removal.go", "p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeToolChanging)", 1},
 		// Fix round 1 (decision 10).
 		{"transfer_rotation.go", "p.dbManager.endWhere(dbmFilter{DatabaseUserID: int64(e.Ref.DBUserID)}, dbmRecheck)", 1},
 		{"apps_handlers.go", "p.dbManager.endWhere(dbmFilter{DatabaseID: ledger.DatabaseID}, dbmRecheck)", 1},

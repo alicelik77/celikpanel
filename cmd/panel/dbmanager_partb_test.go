@@ -136,6 +136,9 @@ type dbmFakeAgent struct {
 	calls   []string
 	prepare func() (transport.DBManagerResponse, error)
 	state   transport.DBManagerResponse
+	// anySubscription: every subscription is answered as the test's own
+	// (fix round 2: Prepares of several subscriptions at once).
+	anySubscription bool
 }
 
 func installDBMFakeAgent(t *testing.T) *dbmFakeAgent {
@@ -146,9 +149,9 @@ func installDBMFakeAgent(t *testing.T) *dbmFakeAgent {
 	dbManagerAgentCall = func(_ *Panel, _ context.Context, method string, subscription int64) (transport.DBManagerResponse, error) {
 		a.mu.Lock()
 		a.calls = append(a.calls, method)
-		prepare, state := a.prepare, a.state
+		prepare, state, every := a.prepare, a.state, a.anySubscription
 		a.mu.Unlock()
-		if subscription != dbmTestSubscription {
+		if subscription != dbmTestSubscription && !every {
 			return transport.DBManagerResponse{}, errors.New("another subscription")
 		}
 		switch method {

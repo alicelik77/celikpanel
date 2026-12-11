@@ -519,6 +519,11 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 			return &dbmSeamRefusal{Code: "DBM_INTERNAL"}
 		}
 	}
+	// Nothing is sent once the door is closing, does not listen, or the tool
+	// is being removed (fix round 2): asked immediately before each send.
+	if p.dbManager.registrationClosed() {
+		return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
+	}
 	status, data, err := d.send(ctx, k, reg, databases)
 	if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {
 		// No listener (a start limit hit, the sockets stopped): nothing was
@@ -532,6 +537,9 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 		if p.dbManager.removingNow() {
 			return &dbmSeamRefusal{Code: string(dbmCodeRemoving)}
 		}
+		if p.dbManager.shut.Load() {
+			return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
+		}
 		_, prepErr := p.dbmPrepare(ctx, reg.Target.Subscription)
 		var prepRefused *dbmSeamRefusal
 		if errors.As(prepErr, &prepRefused) {
@@ -540,6 +548,9 @@ func (d dbmControlRegistrar) Register(ctx context.Context, reg dbmRegistration) 
 			return prepRefused
 		}
 		if prepErr == nil {
+			if p.dbManager.registrationClosed() {
+				return &dbmSeamRefusal{Code: string(dbmCodeOpenAgain)}
+			}
 			status, data, err = d.send(ctx, k, reg, databases)
 		}
 		if err != nil && dbmControlFailureOf(err) == dbmControlNotConnected {

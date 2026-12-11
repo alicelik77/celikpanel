@@ -131,7 +131,9 @@ func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, re
 // may still be removing.
 func (p *Panel) dbmRemovalCall(ctx context.Context, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
 	p.dbManager.beginRemoving()
-	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	// "Being changed", true also when the removal then fails and the tool
+	// stays (fix round 2).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeToolChanging)
 	type outcome struct {
 		answer transport.UninstallServiceResponse
 		err    error

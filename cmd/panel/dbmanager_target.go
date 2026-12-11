@@ -259,17 +259,26 @@ var dbManagerAgentCall = func(p *Panel, ctx context.Context, method string, subs
 // retry (a first Prepare after an Agent start renders first, design D.5).
 const dbmPrepareDeadline = 90 * time.Second
 
-// dbmPrepareWaitersMax bounds the Opens that wait for the Agent's Prepare
-// across every subscription (fix round 1); the next one is told the tool is
-// busy (passing) without an Agent call.
-const dbmPrepareWaitersMax = 8
+// dbmPrepareSubscriptionsMax bounds the subscriptions being prepared at once
+// (fix round 2: the places count subscriptions, not waiting Opens); an Open
+// for one more subscription is told the tool is busy getting ready for other
+// accounts (DBM_BUSY_OTHERS, passing) without an Agent call.
+const dbmPrepareSubscriptionsMax = 8
+
+// dbmPrepareJoinersMax bounds the Opens that wait for one subscription's
+// Prepare, the Open that started it included (fix round 2: an Open that joins
+// takes no place of the eight); the next Open of that subscription is told
+// the panel is already getting the tool ready for it (DBM_BUSY, passing).
+const dbmPrepareJoinersMax = 8
 
 // dbmPrepareFlight is one Prepare under way for a subscription; every Open of
-// that subscription meanwhile waits for it and shares its result.
+// that subscription meanwhile waits for it and shares its result. waiting
+// counts the Opens that wait for it (under the door's lock).
 type dbmPrepareFlight struct {
 	done    chan struct{}
 	engines []transport.DBManagerEngine
 	err     error
+	waiting int
 }
 
 // dbmPrepare asks the Agent to prepare a subscription's sockets (design D.4;
@@ -277,36 +286,46 @@ type dbmPrepareFlight struct {
 // its code (a *dbmSeamRefusal); an Agent that cannot be reached, or an answer
 // of unknown kind, is a *dbmUnknownResult. Fix round 1: one Prepare runs per
 // subscription at a time (a second Open waits for it and shares its result);
-// at most dbmPrepareWaitersMax Opens wait at once (the next gets DBM_BUSY,
-// passing, with no Agent call); the panel's own call policy refusing the call
-// on this server's system is its own state (DBM_PLATFORM_REFUSED).
+// the panel's own call policy refusing the call on this server's system is
+// its own state (DBM_PLATFORM_REFUSED). Fix round 2: at most
+// dbmPrepareSubscriptionsMax subscriptions are prepared at once (an Open for
+// another one gets DBM_BUSY_OTHERS), and at most dbmPrepareJoinersMax Opens
+// wait for one subscription's Prepare (the next gets DBM_BUSY); both are
+// passing and make no Agent call. A flight holds its place until its Prepare
+// returned, even when every Open waiting for it has left.
 func (p *Panel) dbmPrepare(ctx context.Context, subscription int64) ([]transport.DBManagerEngine, error) {
 	s := &p.dbManager
 	var flight *dbmPrepareFlight
-	lead, busy := false, false
+	lead := false
+	var busy dbmCode
 	func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if s.waiting >= dbmPrepareWaitersMax {
-			busy = true
+		if flight = s.flights[subscription]; flight != nil {
+			if flight.waiting >= dbmPrepareJoinersMax {
+				busy, flight = dbmCodeBusy, nil
+				return
+			}
+			flight.waiting++
 			return
 		}
-		s.waiting++
-		if flight = s.flights[subscription]; flight == nil {
-			flight, lead = &dbmPrepareFlight{done: make(chan struct{})}, true
-			if s.flights == nil {
-				s.flights = map[int64]*dbmPrepareFlight{}
-			}
-			s.flights[subscription] = flight
+		if len(s.flights) >= dbmPrepareSubscriptionsMax {
+			busy = dbmCodeBusyOthers
+			return
 		}
+		flight, lead = &dbmPrepareFlight{done: make(chan struct{}), waiting: 1}, true
+		if s.flights == nil {
+			s.flights = map[int64]*dbmPrepareFlight{}
+		}
+		s.flights[subscription] = flight
 	}()
-	if busy {
-		return nil, &dbmSeamRefusal{Code: string(dbmCodeBusy), Status: http.StatusServiceUnavailable}
+	if busy != "" {
+		return nil, &dbmSeamRefusal{Code: string(busy), Status: http.StatusServiceUnavailable}
 	}
 	defer func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.waiting--
+		flight.waiting--
 	}()
 	if lead {
 		// The call runs on its own, so an Open that leaves does not end the
@@ -712,7 +731,9 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	if p.dbManager.auditDue(dbmAuditKey{sessionHash: dbToolsHash(currentSessionToken(r)), databaseID: databaseID, code: code}, time.Now()) {
 		p.dbmAuditOpen(r, databaseID, t, code)
 	}
-	words := dbmWordsFor(dbmCode(code), 0)
+	caller := currentCaller(r)
+	admin := caller != nil && caller.hasAccountRole(roleAdmin)
+	words := dbmWordsAs(dbmCode(code), 0, admin)
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)
 	}
