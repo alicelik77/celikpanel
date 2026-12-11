@@ -69,6 +69,11 @@ type SideDoorsResponse struct {
 	// not finished (MariaDB did not answer, a removal failed, a flush is
 	// owed), so the Panel's hourly round runs it again.
 	MariaDBFirstRunDue bool `json:"mariadb_first_run_due,omitempty"`
+	// AddressBlockOn (a read, 11 Dec 2026): whether the address block is
+	// written on this host now (sitesandbox.Caps.AddressBlockEnforced); nil
+	// without a unified hierarchy. When it differs from the kept answer the
+	// Panel's hourly check runs the address block part again.
+	AddressBlockOn *bool `json:"address_block_on,omitempty"`
 }
 
 // SideDoorsReadRequest is Agent.ReadSideDoorsV1's request (S4 R1, second
@@ -108,7 +113,97 @@ type SideDoorsState struct {
 	// DBToolsServer (slice C2, 1 Dec 2026): the database tools' local server
 	// answers only the panel's key. Absent from an older Agent.
 	DBToolsServer *SideDoorsDBToolsServer `json:"dbtools_server,omitempty"`
+	// AddressBlock (10 Dec 2026): the address block (IPAddressDeny=) brought
+	// in place to this release's form in the site units written before it
+	// (added where the block holds, removed where a named resolver lies
+	// inside the refused addresses). Absent from an older Agent and where
+	// the host has no unified cgroup hierarchy.
+	AddressBlock *SideDoorsAddressBlock `json:"address_block,omitempty"`
 }
+
+// SideDoorsScopeAddressBlock (11 Dec 2026): the Panel's hourly check ran only
+// the address block part (SideDoorsReCloseAddressBlockAuto): it replaces
+// AddressBlock and adds the sites whose timers it held.
+const SideDoorsScopeAddressBlock = "address_block"
+
+// SideDoorsReCloseAddressBlockAuto (11 Dec 2026): the Panel's hourly check of
+// the address block part only, when the kept answer still names something or
+// the host's condition changed (SideDoorsResponse.AddressBlockOn).
+const SideDoorsReCloseAddressBlockAuto = "address_block_auto"
+
+// SideDoorsAddressBlock is what the address block step did at this check.
+// Nothing in it is restarted or stopped: a unit started after the line was
+// written (or taken out) carries the new text from that start.
+type SideDoorsAddressBlock struct {
+	// CheckedAt: when this part was decided (the step's or the hourly
+	// check's time).
+	CheckedAt string `json:"checked_at,omitempty"`
+	// Off: a name server of this host lies inside the refused addresses, so
+	// the block is not written here and the step takes the line out of
+	// CelikPanel's units (the note resolver_in_block names the address).
+	Off bool `json:"off,omitempty"`
+	// Added: units given the line now; Removed: units the line was taken out
+	// of now; Already: units in this release's form; Older: units of an
+	// earlier sandbox generation (named by Units).
+	Added   int `json:"added"`
+	Removed int `json:"removed,omitempty"`
+	Already int `json:"already"`
+	Older   int `json:"older"`
+	// OwnerChanged (where the block holds): units the server's owner changed,
+	// or replaced by a link or another kind of file, and scheduled tasks'
+	// unit files the owner changed, that do not carry the line as systemd
+	// loaded them (fix round 2: systemd's view, every drop-in counted); kept
+	// as they are and named (unit file paths).
+	OwnerChanged []string `json:"owner_changed,omitempty"`
+	// Units: units not brought to this release's form now, each with its
+	// reason code (AddressBlock*); each stays as it was. The English detail
+	// is in the Agent's journal only. Unit is the unit's name, except for
+	// AddressBlockStillCarries, where it is the unit file's path (the server
+	// owner edits it).
+	Units []SideDoorsAddressBlockUnit `json:"units,omitempty"`
+	// Run: why the whole step did not run or did not see every unit (a
+	// reason code); "" when it ran.
+	Run string `json:"run,omitempty"`
+	// ReloadFailed: systemd did not read the changed files again (its words
+	// are in the Agent's journal); they take effect at its next reload.
+	ReloadFailed string `json:"reload_failed,omitempty"`
+}
+
+// SideDoorsAddressBlockUnit is one unit the step did not bring to this
+// release's form now, and why.
+type SideDoorsAddressBlockUnit struct {
+	Unit   string `json:"unit"`
+	Reason string `json:"reason"`
+}
+
+// The address block step's reason codes (11 Dec 2026). The Panel words each,
+// in English and Turkish, with its own actor and action.
+const (
+	// It waits by itself; nobody acts.
+	AddressBlockBusy          = "busy"           // an operation on that program or site held its lock
+	AddressBlockInMove        = "in_move"        // a kept record of a move into the site's limits names the unit
+	AddressBlockMoveRunning   = "move_running"   // a move into a site's limits was running (the whole step)
+	AddressBlockUpdateRunning = "update_running" // the panel's update was running (the whole step)
+	AddressBlockUpdateUnknown = "update_unknown" // a record of the panel's update could not be read (the whole step)
+	// Fix round 2: systemd could not be asked now whether a unit the step may
+	// not write carries the line (never "changed by the owner"); both
+	// directions.
+	AddressBlockNotReadNow = "not_read_now"
+	// A verified failure the administrator looks at (the journal says why).
+	AddressBlockWriteFailed       = "write_failed"
+	AddressBlockReadFailed        = "read_failed"
+	AddressBlockUnexpectedForm    = "unexpected_form"    // CelikPanel's sealed unit, but not in a form the step changes
+	AddressBlockFolderUnreadable  = "folder_unreadable"  // the unit folder (the whole step)
+	AddressBlockJournalUnreadable = "journal_unreadable" // the record of an earlier move (the whole step)
+	// Not CelikPanel's present form.
+	AddressBlockOlder    = "older"     // an earlier sandbox generation (both directions since fix round 2)
+	AddressBlockNoHeader = "no_header" // no CelikPanel header: an early release or by hand (where the block holds)
+	// Fix round 2 (where the block is not written): a unit file the step may
+	// not write (changed by the owner, without a header, a task's service the
+	// owner changed) still carries the line as systemd loaded it, so its own
+	// name lookups stop; the server's owner acts.
+	AddressBlockStillCarries = "still_carries"
+)
 
 // The database tools' local server's states (slice C2).
 const (

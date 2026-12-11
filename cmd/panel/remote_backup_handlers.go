@@ -82,7 +82,7 @@ type remoteOperationView struct {
 func remoteFailureWho(code string, serverWide bool) string {
 	switch code {
 	case "REMOTE_CREDENTIALS", "REMOTE_PERMISSION", "REMOTE_NOT_FOUND", "REMOTE_HOST_KEY", "REMOTE_FULL",
-		"REMOTE_SETTINGS", "DECRYPT_FAILED", "DESTINATION_REMOVED":
+		"REMOTE_SETTINGS", "DECRYPT_FAILED", "DESTINATION_REMOVED", "REMOTE_DESTINATION_NOT_ALLOWED":
 		if serverWide {
 			return "administrator"
 		}
@@ -90,7 +90,7 @@ func remoteFailureWho(code string, serverWide bool) string {
 	case "SERVER_CLOCK", "LOCAL_BACKUP_FAILED", "LOCAL_READ_FAILED", "LOCAL_IMPORT_FAILED", "LOCAL_BACKUP_UNREADABLE",
 		"PANEL_RESTARTED", "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", "REMOTE_INTEGRITY",
 		"PG_CLUSTER_REMOVED", "PG_CLUSTER_STOPPED", "PG_CLUSTER_NONE", "PG_MAJOR_MISMATCH", "PG_CLUSTER_UNPLACED",
-		"DATABASE_CLIENT_UNSAFE", "DATABASE_NEEDS_ADMINISTRATOR":
+		"DATABASE_CLIENT_UNSAFE", "DATABASE_NEEDS_ADMINISTRATOR", "REMOTE_ADDRESS_UNCHECKED":
 		return "administrator"
 	case "DISK_QUOTA", "DATABASE_GONE", "LOCAL_BACKUP_MISSING", "DESTINATION_NOT_AVAILABLE", "LEGACY_BACKUP",
 		"SUBSCRIPTION_SUSPENDED", "RESTORE_IN_PROGRESS", "DATABASE_ACCOUNT":
@@ -115,6 +115,12 @@ func remoteNextAction(code string) string {
 		return "Correct this server's clock (time synchronisation), then send again."
 	case "REMOTE_SETTINGS":
 		return "Correct the destination's settings and run its connection test."
+	case "REMOTE_DESTINATION_NOT_ALLOWED":
+		return "Enter the storage's public address in the destination and save again. For storage on this server's private network, " +
+			"the server's administrator can add it as a destination offered to accounts."
+	case "REMOTE_ADDRESS_UNCHECKED":
+		return "Try again later; the next scheduled run also tries again. If it keeps happening, the reason is in the Panel's log " +
+			"(\"this server's network addresses could not be read\")."
 	case "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", "PANEL_RESTARTED", "LOCAL_READ_FAILED", "LOCAL_IMPORT_FAILED", "LOCAL_BACKUP_UNREADABLE":
 		return "Nothing to do now: CelikPanel tries again by itself. If the last attempt also fails, check that the storage is reachable from this server, then send again."
 	case "REMOTE_INTEGRITY":
@@ -186,17 +192,24 @@ func remoteOperationGuidance(op remoteOperation, serverWide bool) remoteGuidance
 		Resumes: "Nothing runs again by itself. Start the operation again after the cause is corrected; the next scheduled run also tries again."}
 }
 
-func (p *Panel) remoteOperationViewFor(ctx context.Context, op remoteOperation) remoteOperationView {
+// remoteOperationViewFor is an operation as the reader may read it: admin is
+// whether the reader is the administrator (remote_backup_words.go).
+func (p *Panel) remoteOperationViewFor(ctx context.Context, op remoteOperation, admin bool) remoteOperationView {
 	serverWide := false
 	if d, err := p.loadRemoteDestination(ctx, op.DestinationID); err == nil {
 		serverWide = d.serverWide()
+	}
+	guidance := remoteOperationGuidance(op, serverWide)
+	detail := op.FailureDetail
+	if !admin && remoteGuidanceWorded(guidance) {
+		detail = ""
 	}
 	return remoteOperationView{
 		ID: op.ID, Kind: op.Kind, Destination: op.DestinationID, BackupName: op.BackupName, BackupType: op.BackupType,
 		ObjectKey: op.ObjectKey, Scheduled: op.PolicyID > 0, State: op.State, Phase: op.Phase,
 		BytesDone: op.BytesDone, BytesTotal: op.BytesTotal, Attempts: op.Attempts, NextAttempt: op.NextAttemptAt,
-		Verified: op.Verified, Detail: op.FailureDetail, CreatedAt: op.CreatedAt, FinishedAt: op.FinishedAt,
-		Guidance: remoteOperationGuidance(op, serverWide),
+		Verified: op.Verified, Detail: detail, CreatedAt: op.CreatedAt, FinishedAt: op.FinishedAt,
+		Guidance: remoteGuidanceFor(admin, guidance),
 	}
 }
 
@@ -337,20 +350,26 @@ func (p *Panel) handleListRemoteDestinations(w http.ResponseWriter, r *http.Requ
 }
 
 // testDestination runs the connection test: connect (SFTP: the key a person
-// confirmed), write a small object, read it back, delete it.
-func (p *Panel) testDestination(ctx context.Context, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret,
+// confirmed), write a small object, read it back, delete it. ownerUserID is
+// the destination's owner (0: the administrator's); an account's own
+// destination may only be reached at a public address of another machine.
+func (p *Panel) testDestination(ctx context.Context, ownerUserID int64, kind string, cfg remoteDestinationConfig, secret remoteDestinationSecret,
 	storedHostKey, confirmedFingerprint string) remoteTestResult {
 	result := remoteTestResult{Steps: []remoteTestStep{}}
 	fail := func(err error) remoteTestResult {
 		f := classifyRemoteError(err)
-		g := remoteGuidance{Result: f.class, Code: f.code, Reason: f.detail, WhoActs: "destination_owner",
+		who := "destination_owner"
+		if f.code == errCodeRemoteAddressUnchecked {
+			who = "administrator" // this server's addresses, not the destination
+		}
+		g := remoteGuidance{Result: f.class, Code: f.code, Reason: f.detail, WhoActs: who,
 			NextAction: remoteNextAction(f.code), Resumes: "Run the test again after the correction; nothing was saved."}
 		result.Guidance = &g
 		return result
 	}
 	hostKey := storedHostKey
 	if kind == remoteDestinationKindSFTP {
-		presented, err := probeRemoteHostKey(ctx, cfg.Host, cfg.Port)
+		presented, err := p.probeRemoteKey(ctx, ownerUserID, cfg)
 		if err != nil {
 			result.Steps = append(result.Steps, remoteTestStep{Step: "connect"})
 			return fail(err)
@@ -380,7 +399,7 @@ func (p *Panel) testDestination(ctx context.Context, kind string, cfg remoteDest
 		}
 	}
 	result.pinned = hostKey
-	store, err := openRemoteBackupStore(ctx, kind, cfg, secret, hostKey)
+	store, err := p.openRemoteStore(ctx, ownerUserID, kind, cfg, secret, hostKey)
 	if err != nil {
 		result.Steps = append(result.Steps, remoteTestStep{Step: "connect"})
 		return fail(err)
@@ -494,12 +513,12 @@ func (p *Panel) handleTestRemoteDestination(w http.ResponseWriter, r *http.Reque
 	}
 	secret, hostKey, err := p.resolveDestinationBody(&body, stored)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "REMOTE_SETTINGS", err.Error(), "")
+		writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_SETTINGS", err.Error())
 		return
 	}
 	testCtx, cancel := context.WithTimeout(ctx, remoteBackupTestTimeout)
 	defer cancel()
-	result := p.testDestination(testCtx, body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
+	result := p.testDestination(testCtx, destinationOwnerFor(c, stored), body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
 	if stored != nil {
 		outcome := "ok"
 		if !result.OK {
@@ -510,7 +529,16 @@ func (p *Panel) handleTestRemoteDestination(w http.ResponseWriter, r *http.Reque
 		}
 		_, _ = p.db.GetDB().ExecContext(ctx, `UPDATE remote_backup_destinations SET last_test_at = datetime('now'), last_test_result = ? WHERE id = ?`, outcome, stored.ID)
 	}
-	_ = json.NewEncoder(w).Encode(result)
+	_ = json.NewEncoder(w).Encode(result.forReader(callerIsAdministrator(r)))
+}
+
+// forReader is the test's answer as the reader may read it.
+func (res remoteTestResult) forReader(admin bool) remoteTestResult {
+	if res.Guidance != nil {
+		g := remoteGuidanceFor(admin, *res.Guidance)
+		res.Guidance = &g
+	}
+	return res
 }
 
 // remoteGrantor names who can open a customer's right, in the form the
@@ -546,8 +574,8 @@ func (p *Panel) writeRemoteRightRefusal(w http.ResponseWriter, r *http.Request, 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)
 	_ = json.NewEncoder(w).Encode(apiErrorBody{
-		Error: "Nothing was changed: own remote backup destinations are not available here because " + why + ". " +
-			"Ask " + who + " to include \"Own remote backup destinations\", or use a destination the administrator offers.",
+		Error: remoteMessageFor(r, errCodeRightNotGranted, "Nothing was changed: own remote backup destinations are not available here because "+why+". "+
+			"Ask "+who+" to include \"Own remote backup destinations\", or use a destination the administrator offers."),
 		Code: errCodeRightNotGranted, Reason: layer, Action: myPlanPagePath,
 		Vars: map[string]string{"right": rightRemoteBackupDestinations, "name": rightPermissionNames[rightRemoteBackupDestinations], "grantor": who},
 	})
@@ -570,8 +598,8 @@ func (p *Panel) handleSaveRemoteDestination(w http.ResponseWriter, r *http.Reque
 		}
 		stored = &d
 		if body.Passphrase != "" {
-			writeCodedError(w, http.StatusBadRequest, "REMOTE_PASSPHRASE_FIXED",
-				"The passphrase of a destination cannot be changed: the backups already there need it. Add a new destination for a new passphrase.", "")
+			writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_PASSPHRASE_FIXED",
+				"The passphrase of a destination cannot be changed: the backups already there need it. Add a new destination for a new passphrase.")
 			return
 		}
 	} else {
@@ -585,7 +613,7 @@ func (p *Panel) handleSaveRemoteDestination(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		if err := remotebackup.ValidPassphrase(body.Passphrase); err != nil {
-			writeCodedError(w, http.StatusBadRequest, "REMOTE_PASSPHRASE", err.Error(), "")
+			writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_PASSPHRASE", err.Error())
 			return
 		}
 	}
@@ -593,12 +621,12 @@ func (p *Panel) handleSaveRemoteDestination(w http.ResponseWriter, r *http.Reque
 		body.Name = stored.Name
 	}
 	if l := len(strings.TrimSpace(body.Name)); l < 1 || l > 100 {
-		writeCodedError(w, http.StatusBadRequest, "REMOTE_SETTINGS", "the name must be 1 to 100 characters", "")
+		writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_SETTINGS", "the name must be 1 to 100 characters")
 		return
 	}
 	secret, hostKey, err := p.resolveDestinationBody(&body, stored)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "REMOTE_SETTINGS", err.Error(), "")
+		writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_SETTINGS", err.Error())
 		return
 	}
 	if p.secrets == nil {
@@ -607,11 +635,11 @@ func (p *Panel) handleSaveRemoteDestination(w http.ResponseWriter, r *http.Reque
 	}
 	testCtx, cancel := context.WithTimeout(ctx, remoteBackupTestTimeout)
 	defer cancel()
-	result := p.testDestination(testCtx, body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
+	result := p.testDestination(testCtx, destinationOwnerFor(c, stored), body.Kind, body.Config, secret, hostKey, body.HostKeyFingerprint)
 	if !result.OK {
 		// Nothing is saved until the destination works (write, read, delete).
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]any{"saved": false, "test": result})
+		_ = json.NewEncoder(w).Encode(map[string]any{"saved": false, "test": result.forReader(callerIsAdministrator(r))})
 		return
 	}
 	secretJSON, _ := json.Marshal(secret)
@@ -684,8 +712,8 @@ func (p *Panel) handleDeleteRemoteDestination(w http.ResponseWriter, r *http.Req
 	var active int
 	_ = p.db.GetDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM remote_backup_operations WHERE destination_id = ? AND state IN ('queued','running')`, id).Scan(&active)
 	if active > 0 {
-		writeCodedError(w, http.StatusConflict, "REMOTE_DESTINATION_BUSY",
-			"Nothing was changed: an upload or restore with this destination is still waiting or running. Remove it after that finishes.", "")
+		writeRemoteCodedError(w, r, http.StatusConflict, "REMOTE_DESTINATION_BUSY",
+			"Nothing was changed: an upload or restore with this destination is still waiting or running. Remove it after that finishes.")
 		return
 	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `DELETE FROM remote_backup_destinations WHERE id = ?`, id); err != nil {
@@ -748,7 +776,7 @@ func (p *Panel) handleSaveRemotePolicy(w http.ResponseWriter, r *http.Request, s
 		return
 	}
 	if msg := validRemotePolicy(body); msg != "" {
-		writeCodedError(w, http.StatusBadRequest, "REMOTE_SCHEDULE", msg, "")
+		writeRemoteCodedError(w, r, http.StatusBadRequest, "REMOTE_SCHEDULE", msg)
 		return
 	}
 	d, err := p.loadRemoteDestination(ctx, body.DestinationID)
@@ -776,7 +804,7 @@ func (p *Panel) handleSaveRemotePolicy(w http.ResponseWriter, r *http.Request, s
 			d.ID, body.Frequency, body.BackupType, body.KeepDaily, body.KeepWeekly, enabled, c.ID)
 	} else {
 		if p.policyHeldByAdministrator(ctx, c, d.ID, site.ID) {
-			writeRemotePolicyHeld(w)
+			writeRemotePolicyHeld(w, r)
 			return
 		}
 		refusal, err := p.destinationChoiceRefusal(ctx, c, d, *site)
@@ -827,9 +855,9 @@ func (p *Panel) policyHeldByAdministrator(ctx context.Context, c *Caller, destin
 	return err == nil && p.userIsAdministrator(ctx, createdBy)
 }
 
-func writeRemotePolicyHeld(w http.ResponseWriter) {
-	writeCodedError(w, http.StatusForbidden, "REMOTE_SCHEDULE_ADMINISTRATOR",
-		"Nothing was changed: the administrator set this schedule; only the administrator can change or turn it off.", "")
+func writeRemotePolicyHeld(w http.ResponseWriter, r *http.Request) {
+	writeRemoteCodedError(w, r, http.StatusForbidden, "REMOTE_SCHEDULE_ADMINISTRATOR",
+		"Nothing was changed: the administrator set this schedule; only the administrator can change or turn it off.")
 }
 
 func (p *Panel) writeRemoteChoiceRefusal(w http.ResponseWriter, r *http.Request, code string) {
@@ -837,8 +865,8 @@ func (p *Panel) writeRemoteChoiceRefusal(w http.ResponseWriter, r *http.Request,
 		p.writeRemoteRightRefusal(w, r, rightsLayerSubscription)
 		return
 	}
-	writeCodedError(w, http.StatusConflict, "DESTINATION_NOT_AVAILABLE",
-		"Nothing was changed: this destination is not available for this site. Choose another one.", "")
+	writeRemoteCodedError(w, r, http.StatusConflict, "DESTINATION_NOT_AVAILABLE",
+		"Nothing was changed: this destination is not available for this site. Choose another one.")
 }
 
 func (p *Panel) handleDeleteRemotePolicy(w http.ResponseWriter, r *http.Request, site *remoteDomain) {
@@ -856,7 +884,7 @@ func (p *Panel) handleDeleteRemotePolicy(w http.ResponseWriter, r *http.Request,
 		// Turning an own schedule off is always allowed (it stops new use
 		// only); one the administrator set stays the administrator's.
 		if p.policyHeldByAdministrator(ctx, c, destID, site.ID) {
-			writeRemotePolicyHeld(w)
+			writeRemotePolicyHeld(w, r)
 			return
 		}
 		_, err = db.ExecContext(ctx, `DELETE FROM remote_backup_policies WHERE destination_id = ? AND domain_id = ?`, destID, site.ID)
@@ -959,7 +987,7 @@ func (p *Panel) handleDomainRemoteBackup(w http.ResponseWriter, r *http.Request,
 			writeClientError(w, http.StatusNotFound, "operation not found")
 			return
 		}
-		_ = json.NewEncoder(w).Encode(p.remoteOperationViewFor(ctx, op))
+		_ = json.NewEncoder(w).Encode(p.remoteOperationViewFor(ctx, op, callerIsAdministrator(r)))
 	default:
 		_ = c
 		writeClientError(w, http.StatusNotFound, "not found")
@@ -1002,7 +1030,7 @@ func (p *Panel) handleSiteRemoteOverview(w http.ResponseWriter, r *http.Request,
 	}
 	rows.Close()
 	for _, op := range raw {
-		ops = append(ops, p.remoteOperationViewFor(ctx, op))
+		ops = append(ops, p.remoteOperationViewFor(ctx, op, callerIsAdministrator(r)))
 	}
 	refusal, err := p.ownDestinationRefusal(ctx, c)
 	if err != nil {
@@ -1045,11 +1073,11 @@ func (p *Panel) siteDestination(w http.ResponseWriter, r *http.Request, site rem
 	return d, true
 }
 
-func writeRemoteStoreFailure(w http.ResponseWriter, err error) {
+func writeRemoteStoreFailure(w http.ResponseWriter, r *http.Request, err error) {
 	f := classifyRemoteError(err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadGateway)
-	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: f.detail + ". " + remoteNextAction(f.code), Code: f.code, Reason: f.class})
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: remoteMessageFor(r, f.code, f.detail+". "+remoteNextAction(f.code)), Code: f.code, Reason: f.class})
 }
 
 func (p *Panel) handleSiteRemoteObjects(w http.ResponseWriter, r *http.Request, site remoteDomain) {
@@ -1068,7 +1096,7 @@ func (p *Panel) handleSiteRemoteObjects(w http.ResponseWriter, r *http.Request, 
 	defer cancel()
 	store, _, err := p.openDestination(listCtx, d)
 	if err != nil {
-		writeRemoteStoreFailure(w, err)
+		writeRemoteStoreFailure(w, r, err)
 		return
 	}
 	defer store.Close()
@@ -1079,7 +1107,7 @@ func (p *Panel) handleSiteRemoteObjects(w http.ResponseWriter, r *http.Request, 
 	}
 	objects, err := store.List(listCtx, folder+"/")
 	if err != nil {
-		writeRemoteStoreFailure(w, err)
+		writeRemoteStoreFailure(w, r, err)
 		return
 	}
 	sidecars := map[string]bool{}
@@ -1139,7 +1167,7 @@ func (p *Panel) handleSiteRemoteSend(w http.ResponseWriter, r *http.Request, sit
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]any{"operation": p.remoteOperationViewFor(ctx, op), "created": created})
+	_ = json.NewEncoder(w).Encode(map[string]any{"operation": p.remoteOperationViewFor(ctx, op, callerIsAdministrator(r)), "created": created})
 }
 
 func (p *Panel) handleSiteRemoteRestore(w http.ResponseWriter, r *http.Request, site remoteDomain) {
@@ -1155,8 +1183,8 @@ func (p *Panel) handleSiteRemoteRestore(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if !body.Confirm {
-		writeCodedError(w, http.StatusBadRequest, "CONFIRM_REQUIRED",
-			"A restore replaces the site's files (and databases of a full backup); confirm it first. A safety backup of the current state is kept.", "")
+		writeRemoteCodedError(w, r, http.StatusBadRequest, "CONFIRM_REQUIRED",
+			"A restore replaces the site's files (and databases of a full backup); confirm it first. A safety backup of the current state is kept.")
 		return
 	}
 	parsed, err := remotebackup.ParseObjectKey(body.ObjectKey)
@@ -1190,5 +1218,5 @@ func (p *Panel) handleSiteRemoteRestore(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(map[string]any{"operation": p.remoteOperationViewFor(ctx, op), "created": created})
+	_ = json.NewEncoder(w).Encode(map[string]any{"operation": p.remoteOperationViewFor(ctx, op, callerIsAdministrator(r)), "created": created})
 }

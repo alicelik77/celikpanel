@@ -236,7 +236,7 @@ directive is left out.
 | ProtectProc, ProcSubset | 247 | yes | yes | yes | yes | yes |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | yes | yes | yes | yes | yes |
 | SocketBindAllow/Deny | 249 + BPF | if BPF | if BPF | if BPF | if BPF | if BPF |
-| IPAddressDeny | 235 + BPF | if BPF | if BPF | if BPF | if BPF | if BPF |
+| IPAddressDeny | 235 + cgroup v2, no named resolver inside the refused addresses (§2.1) | yes (expected) | yes (expected) | yes | yes | yes |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | yes | yes |
 | SMTP egress block | nft `socket cgroupv2` + cgroup v2 | probe accepted the table (nft 1.0.2, alpha.123 lab) | yes (expected) | yes (expected) | yes (expected) | yes (expected) |
 
@@ -258,12 +258,34 @@ cgroup v2, and nft can load the egress table. Otherwise the level is
 
 - `systemd_old` or `systemd_unknown`: systemd is older than 249, or its
   version could not be read.
-- `bpf_missing`: the port-binding rule and the metadata block are not
-  enforced. The listen check still stops a program that opens a public
-  address.
-- `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted.
+- `bpf_missing`: the port-binding rule is not enforced. The listen check
+  still stops a program that opens a public address. The metadata block is
+  not part of this gap (§2.1).
+- `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted (neither the
+  metadata block, the port-binding rule nor the SMTP block can attach).
 - `nft_cgroup_missing`: there is no mail block. On this host, programs can
   send mail through the local mail server.
+
+Two facts are shown beside the gaps as **notes** (11 December 2026,
+`sitesandbox.Note`). A note is not a gap: it does not make the host reduced,
+it is never part of what the administrator accepts, and it closes no
+operation. Deploy, Start, Restart, a backup restore's start and every other
+gate that reads the level or the gaps behave exactly as on the same host
+without the note, and an acceptance recorded before a note appeared stays
+valid (`TestTheTwoNotesCloseNothing`,
+`TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance`). The screens show
+each note as its own line, at either level:
+
+- `resolver_in_block`: a name server `/etc/resolv.conf` names (one of the
+  first three, the ones the resolver library asks) lies inside the refused
+  metadata addresses, so the metadata block is not written (it would stop the
+  programs' name lookups); the screen names the address (§2.1). Nothing has
+  to be done and nothing is closed.
+- `container`: systemd says the server runs inside a container
+  (`/run/systemd/container`; the screen names the manager it reports). There
+  the metadata block and the port-binding rule may be without effect, and
+  CelikPanel cannot confirm them. Nothing is closed by this; the server's
+  owner can find out on the host that runs the container.
 
 A runtime is offered at the reduced level only when the administrator
 accepts the named gap (`sitesandbox.Permit`). The service apps were offered
@@ -272,6 +294,134 @@ administrator's page shows it. Node.js sites existed before levels too and
 run the same way: at the level the host enforces, shown with its named gaps
 under Components → Node.js. Ubuntu 22.04 and 24.04 give them the same unit
 (`TestNodeUbuntu2204IsUbuntu2404`).
+
+### 2.1 The metadata block without the BPF framework (10 December 2026)
+
+`IPAddressDeny=` uses systemd's own cgroup socket program, not the BPF
+framework (`+BPF_FRAMEWORK` in `systemctl --version`), which only
+`SocketBindAllow=`/`SocketBindDeny=` need. systemd's own page names the
+kernel's support only: "Note that these settings might not be supported on
+some systems (for example if eBPF control group support is not enabled in the
+underlying kernel or container manager). These settings will have no effect in
+that case." (`systemd.resource-control(5)`, systemd 257). In the lab of
+9 December 2026, on Ubuntu 24.04 (systemd 255, `-BPF_FRAMEWORK`) and on
+Debian 13 (systemd 257), a unit with `IPAddressDeny=169.254.169.254` could not
+reach that address, and a service that was already running could not reach it
+at its next try once the line was in its file and systemd had reloaded, with
+the same process and no restart. Ubuntu 22.04 and Debian 12 were not measured.
+
+Until this release the line was left out wherever systemd lacked the BPF
+framework (every release since site sandboxes, alpha.119), so no site unit on
+Ubuntu 22.04, Ubuntu 24.04 or Debian 12 had it. Since then it is written
+wherever cgroup v2 is mounted and no name server lies inside the refused
+addresses (`Caps.AddressBlockEnforced`, below), for every kind, and the proof
+expects it there. "Written" means written where systemd can enforce it: a
+kernel without the cgroup socket program is not detected, and inside a
+container the note `container` says the block may be without effect.
+
+**A name server inside the refused addresses (11 December 2026).** The line
+has no port. Where `/etc/resolv.conf` names a name server inside the refused
+addresses (a cloud's link-local resolver, or an IPv6 link-local address), the
+line would stop every name lookup of a site's programs. There it is not
+written, the step below takes it out of the units that carry it, and the note
+`resolver_in_block` names the address; it closes nothing (§2). While the reach
+table (§11) is in force it still refuses the metadata addresses, apart from
+name lookups at the named resolvers (§11.1, rule 3). A server owner who wants
+the block as well points name lookups at a local resolver; the block is then
+written by itself at the next check. The file is read with the reach table's
+reader; a missing file, or one that names no name server, counts as the
+loopback resolvers, as for the reach table. Only the first three name servers
+count for the condition, as the resolver library asks only those
+(`sitesandbox.ResolverLibraryMax`); any one of them inside is enough. The reach
+table's own reading is not cut.
+
+**Units written before (the step after the start).** A unit made fresh for
+each run (a tool step, a Python build, a service app's install) follows the
+condition from its next run. A scheduled task's units are written again once
+by the reconcile after the start, and again once whenever the condition
+changes (the applied record holds it); a task follows it from its next run; no
+timer or task is restarted. That costs at most one `daemon-reload` for each
+site with scheduled tasks, once after this release and once each time the
+condition changes. The long-running units (programs, Python
+apps, service apps, Node.js sites, a site's own PHP service) are written again
+only by an operation on that program or site, so the side doors step, once
+after each panel start, brings the one line in place to what this release
+renders, in both directions (added where the block holds, taken out where a
+named resolver lies inside the refused addresses):
+
+- only in CelikPanel's own unchanged unit of the current generation (its seal
+  verifies), right after its `InaccessiblePaths=` line where this release
+  renders it, sealed again as the move into the limits seals `Slice=` (§8.4);
+  the one line is the only change, and the rest of the unit stays as the
+  earlier release wrote it;
+- each unit under the lock every other change of that program or site takes,
+  while the move into the limits and the panel's update are held off; a unit
+  a kept move record names waits for that record's put-back; the file is read
+  again just before the write and left if it changed meanwhile;
+- then one `systemctl daemon-reload`. Nothing is stopped, started or
+  restarted.
+
+For a few minutes after an update, until this step has run, the units written
+before run as the earlier release wrote them. A unit the server's owner
+changed (or a link in its place), a file without CelikPanel's header and a
+scheduled task's unit the owner changed are never changed. Whether such a unit
+carries the line is decided from what systemd loaded, not from reading files:
+one read-only `systemctl show` of those units (`IPAddressDeny`), judged as a
+set whatever its order and whatever else is in it, so every drop-in folder
+systemd reads and its reset rule count, and an owner's change counts once they
+ran `daemon-reload`. Where the block holds, one that does not carry it is named
+in Problems now with the line to add (the owner acts; a file without a header
+is named for what it is, not as the owner's change). Where it does not hold,
+one that still carries it is named with its file, because its own name lookups
+stop: the server's owner takes the line out of that file or its drop-in and
+reloads, or points the server's name lookups at a local resolver; the entry
+leaves by itself at the next check. A unit systemd could not be asked about
+now is named as such (it waits), never as the owner's. A unit of an earlier
+generation (1 or 2) is named for what it is in both directions: the
+administrator's sandbox refresh (§6) writes it again in full, in this
+release's form. A unit that could not be changed stays as it was, and
+Problems now says whether it waits by itself or the administrator looks at
+why; a reload systemd refused is named too; a reason code this Panel does not
+know (from a newer Agent) is one plain line that the journal holds the detail
+and the next check looks again, never a verified failure. The Panel's hourly check runs this
+part again (only this part, only when the server is quiet) while its answer
+names anything, or when the condition changed, so a line whose cause is gone
+leaves within about an hour. Repeating the step changes nothing.
+
+**What does not carry the line.** The shared PHP pools (only a site's own PHP
+service has a unit), commands the Agent runs as the site account, SSH and SFTP
+sessions, and the crontabs of sites not moved into their limits run outside
+these units; for them the reach table (§11), where it is in force, is the
+block.
+
+**When the line takes effect.** A unit started after the reload carries it
+from that start. For a service that was already running, the lab measurement
+above (Ubuntu 24.04, Debian 13) found it in force at its next try after the
+reload; on Ubuntu 22.04 and Debian 12 this was not measured. Nothing
+asks anyone to restart a program. While the reach table (§11) is in force,
+site accounts' connections to "the cloud providers' metadata addresses — all
+of `169.254.0.0/16`, `100.100.100.200`, `168.63.129.16` and `fd00:ec2::254`"
+are refused by the table as well, unless the owner named the account in
+`owner_metadata`.
+
+**Between the update and the step.** For the few minutes before the step
+runs, the state read of a site's own PHP service proves a unit whose file
+does not carry the line without expecting it, so the owner's drop-ins are
+not named for the missing line (`Caps.UnitWithoutAddressBlock`). The read
+decides from the file: after a reload systemd refused, the file carries the
+line and the unit systemd loaded does not, so the read expects the line and
+can name the drop-ins until systemd reads the file again (Problems now names
+the refused reload). Every operation that proves a unit writes it first, in
+this release's form.
+
+**Going back to the release before.** An earlier release reads a unit that
+carries the line as its own (the seal verifies, the generation is unchanged),
+moves and starts it as before, and its proof does not look for the line where
+it did not render it; it keeps the line until that release writes the unit
+again. It reads this release's task record as a changed task file and renders
+the site's tasks once again, without the line where systemd lacks the BPF
+framework. It does not know the resolver condition: where systemd has the
+framework it writes the line in the units it writes, whatever the resolver.
 
 ## 3. The SMTP egress block
 

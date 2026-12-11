@@ -48,6 +48,26 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.163" aria-labelledby="h-v0.1.0-alpha.163">
+<header><span class="num">2026-12-11</span><h2 id="h-v0.1.0-alpha.163">v0.1.0-alpha.163</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.163</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A device connected through the panel’s optional VPN now reaches only the internet: no longer the server’s private network, the cloud provider’s internal services, other VPN devices, a mail server on port 25 or anything over IPv6. The VPN stays connected while the filter is put in place.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-70">CP-2026-70</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A reseller’s or customer’s destination for the optional remote backups is reached only at a public address of another machine; the administrator’s own destinations work as before.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-71">CP-2026-71</a></td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">On Ubuntu 22.04, Ubuntu 24.04 and Debian 12, site programs, Node.js sites, apps, a site’s own PHP service, scheduled tasks and tool steps are now kept away from the cloud provider’s metadata addresses by their own service files. Existing sites get it by themselves; nothing is restarted.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-72">CP-2026-72</a></td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a server whose own name server lies inside those addresses, the line is not written, and the update takes it out of the units that had it, so a site’s programs look up names again. A note names the resolver; it closes nothing.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-73">CP-2026-73</a></td></tr>
+<tr><th scope="row">New</th><td data-k="Change">The release carries the first, unseen part of the database tool that will take the place of the two PHP database tools. Nothing is offered and nothing changes on any server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">After the update a device of the optional VPN no longer reaches the server’s private network or other devices, and a reseller’s or customer’s backup destination at a private address is refused at its next run. The release notes say who acts for each.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.163.md">Full release notes of v0.1.0-alpha.163</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.162" aria-labelledby="h-v0.1.0-alpha.162">
 <header><span class="num">2026-12-10</span><h2 id="h-v0.1.0-alpha.162">v0.1.0-alpha.162</h2></header>
 <div>

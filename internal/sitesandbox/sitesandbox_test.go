@@ -3,6 +3,7 @@ package sitesandbox
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -86,8 +87,12 @@ func TestDirectivesWithoutBPFLeaveOutUnenforcedLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if has(lines, "SocketBind") || has(lines, "IPAddressDeny") {
+	if has(lines, "SocketBind") {
 		t.Fatalf("BPF directives written where they are not enforced: %v", lines)
+	}
+	// 10 Dec 2026: the address block is not a BPF-framework directive.
+	if !has(lines, AddressBlockLine()) {
+		t.Fatalf("the address block is missing without the BPF framework: %v", lines)
 	}
 	a := Assess(c)
 	if a.Level != LevelReduced || len(a.Gaps) != 1 || a.Gaps[0] != GapBPF {
@@ -375,6 +380,8 @@ type fakeRunner struct {
 	nftOK   bool
 	files   map[string]bool
 	calls   []string
+	// contents: files the probe may read (11 Dec 2026).
+	contents map[string]string
 }
 
 func (f *fakeRunner) Run(_ context.Context, stdin, name string, args ...string) ([]byte, error) {
@@ -395,6 +402,15 @@ func (f *fakeRunner) Run(_ context.Context, stdin, name string, args ...string) 
 }
 
 func (f *fakeRunner) Exists(path string) bool { return f.files[path] }
+
+// ReadFile answers only the files a test gives (contents); any other path
+// does not exist.
+func (f *fakeRunner) ReadFile(path string) ([]byte, error) {
+	if text, ok := f.contents[path]; ok {
+		return []byte(text), nil
+	}
+	return nil, os.ErrNotExist
+}
 
 func TestProbeIsReadOnlyAndAssesses(t *testing.T) {
 	ubuntu2204 := &fakeRunner{version: "systemd 249 (249.11-0ubuntu3.12)\n+PAM -BPF_FRAMEWORK\n", files: map[string]bool{CgroupControllers: true, NFT: true}}

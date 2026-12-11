@@ -91,25 +91,31 @@ test('the runtimes that compile while they run, and setting a database up, are s
 });
 
 test('the BPF warning names what is not enforced, that the rest holds, who acts and the action', () => {
-  // What the code leaves out without BPF (directives marked bpf: true).
+  // What the code leaves out without BPF (directives marked bpf: true): the
+  // port-bind rule only. The address block needs the unified hierarchy alone
+  // (cgroup: true, 10 Dec 2026), so the BPF warning no longer names it and the
+  // cgroup v2 one does.
   const directives = read('../../internal/sitesandbox/directives.go');
   const gated = [...directives.matchAll(/\{line: "([A-Za-z]+)=[^}]*bpf: true\}/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(gated)].sort(), ['IPAddressDeny', 'SocketBindAllow', 'SocketBindDeny']);
+  assert.deepEqual([...new Set(gated)].sort(), ['SocketBindAllow', 'SocketBindDeny']);
+  assert.match(directives, /\{line: AddressBlockLine\(\), cgroup: true\}/);
   // 6 Dec 2026: the first sentence (what an acceptance box says) names the
-  // two rules; the rest stands where the whole warning is shown once.
+  // rule; the rest stands where the whole warning is shown once.
   const first = enAdmin['svcapps.sandbox.gap.bpf_missing'];
   const firstTR = trAdmin['svcapps.sandbox.gap.bpf_missing'];
-  assert.match(first, /listen only on its own inside port, and the block of the cloud provider’s metadata address\.$/);
-  assert.match(firstTR, /yalnız kendi iç portunda dinlemesini sağlayan kural ve bulut sağlayıcısının üst veri adresinin engeli\.$/);
+  assert.match(first, /one rule is not enforced: the rule that lets a program listen only on its own inside port\.$/);
+  assert.match(firstTR, /bir kural uygulanmıyor: bir programın yalnız kendi iç portunda dinlemesini sağlayan kural\.$/);
   const words = first + ' ' + enAdmin['svcapps.sandbox.gapMore.bpf_missing'];
   const wordsTR = firstTR + ' ' + trAdmin['svcapps.sandbox.gapMore.bpf_missing'];
   assert.match(words, /listen only on its own inside port/);
-  assert.match(words, /metadata address/);
+  assert.doesNotMatch(words, /metadata/);
+  assert.match(enAdmin['svcapps.sandbox.gap.cgroup_v2_missing'], /metadata address/);
+  assert.match(trAdmin['svcapps.sandbox.gap.cgroup_v2_missing'], /üst veri adresinin/);
   assert.match(words, /Apart from what is listed here, the sandbox is in force/);
   assert.match(words, /Who acts: the server’s administrator/);
   assert.match(words, /accepts this gap under Store → Catalog management/);
   assert.match(wordsTR, /yalnız kendi iç portunda dinlemesini/);
-  assert.match(wordsTR, /üst veri adresinin/);
+  assert.doesNotMatch(wordsTR, /üst veri/);
   assert.match(wordsTR, /korumalı alan yürürlüktedir/);
   assert.match(wordsTR, /Kim yapar: sunucunun yöneticisi/);
   assert.match(wordsTR, /Mağaza → Katalog yönetimi bölümünde kabul/);

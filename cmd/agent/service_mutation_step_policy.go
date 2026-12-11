@@ -59,6 +59,7 @@ const (
 	serviceMutationStepRemoveNodeVersion        serviceMutationStepMethod = "Agent.RemoveNodeVersion"
 	serviceMutationStepSetupVPN                 serviceMutationStepMethod = "Agent.SetupVPN"
 	serviceMutationStepSyncVPNPeers             serviceMutationStepMethod = "Agent.SyncVPNPeersV2"
+	serviceMutationStepVPNForwardFilter         serviceMutationStepMethod = "Agent.VPNForwardFilterV1"
 	serviceMutationStepInstallRoundcube         serviceMutationStepMethod = "Agent.InstallRoundcube"
 	serviceMutationStepRemoveRoundcube          serviceMutationStepMethod = "Agent.RemoveRoundcube"
 	serviceMutationStepConfigureWebmail         serviceMutationStepMethod = "Agent.ConfigureWebmail"
@@ -649,6 +650,12 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 			return false
 		}
 		return serviceMutationJobMatches(job, "vpn_peer_sync", "wireguard", claim.packageName)
+
+	case serviceMutationStepVPNForwardFilter:
+		// 8 Dec 2026: the VPN's forward filter brought to a server that
+		// already runs the VPN, once after each Panel start, in its own job.
+		return claim.target == "wireguard" && claim.packageName == "" && claim.action == "filter" &&
+			serviceMutationJobMatches(job, "vpn_forward_filter", "wireguard", "")
 
 	case serviceMutationStepApplyFirewall:
 		if claim.target != "nftables" ||

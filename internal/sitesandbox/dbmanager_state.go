@@ -174,13 +174,13 @@ func DBManagerExpected(c Caps, largeAnswers, memoryMiB int, network DBManagerNet
 		// IPAddressAllow= does not name.
 		e["IPAddressDeny"] = Expectation{Sets: [][]string{append(append([]string{}, DeniedAddresses...), dbManagerAny...), dbManagerAny}}
 		e["IPAddressAllow"] = Expectation{Set: dbManagerLocalhost}
-	case c.bpfEnforced():
+	case c.AddressBlockEnforced():
 		// Not proven: the family's metadata deny alone, and nothing allowed
-		// past it.
+		// past it, on the program kind's own condition (the address block's).
 		e["IPAddressDeny"] = Expectation{Set: DeniedAddresses}
 		e["IPAddressAllow"] = Expectation{Value: ""}
 	}
-	if c.bpfEnforced() && c.SystemdVersion >= 249 {
+	if c.socketBindEnforced() && c.SystemdVersion >= 249 {
 		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
 	}
 	return e

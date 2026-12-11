@@ -1,0 +1,81 @@
+{
+  "version": "v0.1.0-alpha.163",
+  "published": "2026-12-11",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:7",
+    "says": "A security release with three corrections."
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "A device connected through the panel’s optional VPN now reaches only the internet: no longer the server’s private network, the cloud provider’s internal services, other VPN devices, a mail server on port 25 or anything over IPv6. The VPN stays connected while the filter is put in place.",
+        "tr": "Panelin isteğe bağlı VPN’i üzerinden bağlanan bir cihaz artık yalnız internete ulaşır: sunucunun özel ağına, bulut sağlayıcısının iç hizmetlerine, başka VPN cihazlarına, 25 numaralı porttaki bir posta sunucusuna ya da IPv6 üzerinden hiçbir yere artık ulaşamaz. Süzgeç yerine konurken VPN bağlı kalır."
+      },
+      "case": "CP-2026-70",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:34",
+        "says": "The VPN reaches the internet, nothing more"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "A reseller’s or customer’s destination for the optional remote backups is reached only at a public address of another machine; the administrator’s own destinations work as before.",
+        "tr": "Bir bayinin ya da müşterinin isteğe bağlı uzak yedek hedefine yalnız başka bir makinenin herkese açık adresinde ulaşılır; yöneticinin kendi hedefleri eskisi gibi çalışır."
+      },
+      "case": "CP-2026-71",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:76",
+        "says": "Remote backup destinations of resellers and customers"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "On Ubuntu 22.04, Ubuntu 24.04 and Debian 12, site programs, Node.js sites, apps, a site’s own PHP service, scheduled tasks and tool steps are now kept away from the cloud provider’s metadata addresses by their own service files. Existing sites get it by themselves; nothing is restarted.",
+        "tr": "Ubuntu 22.04, Ubuntu 24.04 ve Debian 12’de site programları, Node.js siteleri, uygulamalar, bir sitenin kendi PHP hizmeti, zamanlanmış görevler ve araç adımları artık kendi hizmet dosyalarıyla bulut sağlayıcısının meta veri adreslerinden uzak tutulur. Var olan siteler bunu kendiliğinden alır; hiçbir şey yeniden başlatılmaz."
+      },
+      "case": "CP-2026-72",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:108",
+        "says": "Site programs and the cloud metadata addresses"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a server whose own name server lies inside those addresses, the line is not written, and the update takes it out of the units that had it, so a site’s programs look up names again. A note names the resolver; it closes nothing.",
+        "tr": "Kendi ad sunucusu bu adreslerin içinde olan bir sunucuda satır yazılmaz ve güncelleme onu taşıyan birimlerden çıkarır; böylece bir sitenin programları yeniden ad sorgulayabilir. Bir not çözücüyü adlandırır; hiçbir şeyi kapatmaz."
+      },
+      "case": "CP-2026-73",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:122",
+        "says": "A server whose own name server lies inside those addresses"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The release carries the first, unseen part of the database tool that will take the place of the two PHP database tools. Nothing is offered and nothing changes on any server.",
+        "tr": "Sürüm, iki PHP veritabanı aracının yerini alacak veritabanı aracının ilk, görünmeyen bölümünü taşır. Hiçbir şey sunulmaz ve hiçbir sunucuda hiçbir şey değişmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:143",
+        "says": "This release also carries the first, unseen part of the database tool that"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "After the update a device of the optional VPN no longer reaches the server’s private network or other devices, and a reseller’s or customer’s backup destination at a private address is refused at its next run. The release notes say who acts for each.",
+        "tr": "Güncellemeden sonra isteğe bağlı VPN’in bir cihazı sunucunun özel ağına ya da başka cihazlara artık ulaşamaz ve bir bayinin ya da müşterinin özel bir adresteki yedek hedefi bir sonraki çalışmasında reddedilir. Sürüm notları her biri için kimin işlem yapacağını söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:150",
+        "says": "After this update some things a VPN device and a backup destination did"
+      }
+    }
+  ]
+}

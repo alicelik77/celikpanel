@@ -32,10 +32,17 @@ type serviceAppSandboxView struct {
 	Level          string   `json:"level,omitempty"`
 	Gaps           []string `json:"gaps"`
 	SystemdVersion int      `json:"systemd_version,omitempty"`
-	EgressFile     string   `json:"egress_file,omitempty"`
-	EgressLoaded   bool     `json:"egress_loaded"`
-	GuardTimer     string   `json:"guard_timer,omitempty"`
-	SMTPRejects    int64    `json:"smtp_rejects"`
+	// ResolverInBlock (11 Dec 2026): the address the note resolver_in_block
+	// names; Container the container manager the note container names; Notes
+	// (fix round 2) the host's notes, shown beside the gaps, never accepted
+	// and closing nothing (sitesandbox.Note).
+	ResolverInBlock string   `json:"resolver_in_block,omitempty"`
+	Container       string   `json:"container,omitempty"`
+	Notes           []string `json:"notes"`
+	EgressFile      string   `json:"egress_file,omitempty"`
+	EgressLoaded    bool     `json:"egress_loaded"`
+	GuardTimer      string   `json:"guard_timer,omitempty"`
+	SMTPRejects     int64    `json:"smtp_rejects"`
 	// NeedsRefresh counts the installs whose unit is CelikPanel's unchanged
 	// text of an earlier sandbox; Edited those an owner changed (kept, not
 	// refreshable); Running how many of NeedsRefresh run now.
@@ -105,6 +112,10 @@ func (p *Panel) serviceAppSandboxView(ctx context.Context) serviceAppSandboxView
 	}
 	view.Known = true
 	view.Level, view.Gaps, view.SystemdVersion = caps.Level, caps.Gaps, caps.Caps.SystemdVersion
+	view.ResolverInBlock, view.Container, view.Notes = caps.Caps.ResolverInBlock, caps.Caps.Container, caps.Notes
+	if view.Notes == nil {
+		view.Notes = []string{}
+	}
 	view.EgressFile, view.EgressLoaded, view.GuardTimer, view.SMTPRejects = caps.EgressFile, caps.EgressLoaded, caps.GuardTimer, caps.SMTPRejects
 	if view.Gaps == nil {
 		view.Gaps = []string{}

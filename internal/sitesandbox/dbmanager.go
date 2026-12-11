@@ -129,7 +129,8 @@ func DBManagerSliceFigures(memTotalMiB, instanceMiB int) (high, max int) {
 const DBManagerSliceTasks = 512
 
 // dbManagerNetworkDirectives are the kind's network lines, placed where the
-// family's BPF-gated metadata deny stands for the other kinds (§D.2, §D.3).
+// family's metadata deny (the address block) stands for the other kinds
+// (§D.2, §D.3).
 func dbManagerNetworkDirectives(n DBManagerNetwork) []directive {
 	if !n.PostgreSQL {
 		// §D.3: MariaDB without PostgreSQL. No IP and no abstract socket
@@ -141,16 +142,19 @@ func dbManagerNetworkDirectives(n DBManagerNetwork) []directive {
 		// §D.3: not enforced, or never proven. IPAddressDeny=any and
 		// IPAddressAllow=localhost are left out, and the Agent's Prepare and
 		// State answer DBM_REDUCED_PROTECTION or DBM_PROTECTION_UNKNOWN. The
-		// family's metadata deny stays on the program kind's own condition
-		// (the BPF framework), whatever the probe says: the tool never has
-		// less than the program kind on the same host (fix round 1, A2).
-		return []directive{{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " "), bpf: true}}
+		// family's metadata deny stays on the program kind's own condition,
+		// whatever the probe says: the tool never has less than the program
+		// kind on the same host (fix round 1, A2). That condition is the
+		// address block's own (AddressBlockEnforced: the unified hierarchy,
+		// and no name server of the server inside the refused addresses),
+		// the same line every other kind carries.
+		return []directive{{line: AddressBlockLine(), cgroup: true}}
 	}
-	// §D.3: proven enforced by the probe, not by the BPF-framework flag. The
+	// §D.3: proven enforced by the probe, not by a flag of the host. The
 	// family's metadata deny is kept (§D.2 "keeps"); here the probe proved
-	// the rules enforced, so it is written without the flag's condition.
+	// the rules enforced, so it is written without any condition.
 	return []directive{
-		{line: "IPAddressDeny=" + strings.Join(DeniedAddresses, " ")},
+		{line: AddressBlockLine()},
 		{line: "IPAddressDeny=any"},
 		{line: "IPAddressAllow=localhost"},
 	}

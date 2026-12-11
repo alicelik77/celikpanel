@@ -114,6 +114,7 @@ func (p *Panel) writeRuntimeAppsAdmin(w http.ResponseWriter, r *http.Request) {
 	sandbox := serviceAppSandboxLvl{Gaps: []string{}}
 	if capsErr == nil {
 		sandbox = serviceAppSandboxLvl{Known: true, Level: caps.Level, Gaps: caps.Gaps, EgressFile: caps.EgressFile}
+		sandbox.ResolverInBlock, sandbox.Container, sandbox.Notes = caps.Caps.ResolverInBlock, caps.Caps.Container, caps.Notes
 		if sandbox.Gaps == nil {
 			sandbox.Gaps = []string{}
 		}

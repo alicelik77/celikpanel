@@ -28,6 +28,7 @@ import { OnceOnlyNotice, resultNotKept } from './OnceOnlyNotice';
 import { PageHeader } from './PageHeader';
 import { HelpButton } from './HelpDrawer';
 import { confirmAction } from '../lib/confirmAction';
+import { vpnReachShown } from '../lib/vpnReach';
 
 interface VPNSyncSummary {
     in_sync: boolean;
@@ -59,6 +60,9 @@ interface VPNStatus {
     peer_count: number;
     sync?: VPNSyncSummary;
     policy?: VPNPolicy;
+    // The VPN's filter now: "on" only when the running VPN and its
+    // configuration both hold it (absent from an earlier panel).
+    forward_filter?: string;
 }
 
 interface VPNPeer {
@@ -600,6 +604,8 @@ function VPNPageBody() {
                                             ? t('vpn.serverStopped')
                                             : t('vpn.notInstalled')}
                                 </p>
+                                {/* 8 Dec 2026: what a device reaches through the VPN, said only while the filter is in place now. */}
+                                {vpnReachShown(status) && <p className="mt-1 text-sm text-fg-muted">{t('vpn.reach')}</p>}
                             </div>
                             {role === 'admin' && !status.installed && (
                                 <Button

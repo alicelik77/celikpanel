@@ -57,6 +57,53 @@ external tool.
 - **After a subscription transfer, the previous owner's destination stops holding the site's
   backups.** The next run stops with "destination not available", so the new owner's data never
   goes to someone else's storage.
+- **A reseller's or customer's own destination must be a public address of another machine**
+  (9 December 2026). The panel refuses, with the code `REMOTE_DESTINATION_NOT_ALLOWED`:
+  - this server's addresses that the panel can see: the addresses on its network cards, the
+    server address settings in the Panel's environment (`CELIKPANEL_SERVER_IP`,
+    `CELIKPANEL_SERVER_IPV6`) or, without them, the main addresses it detects, and the address
+    server setup recorded;
+  - loopback, private, shared, link-local, cloud metadata and reserved ranges, including one
+    cloud provider's platform address in public space (`168.63.129.16`);
+  - the IPv6 forms that carry such an IPv4 address (IPv4-mapped, IPv4-translated, NAT64
+    `64:ff9b::/96` and 6to4), and all of `::/96`;
+  - a name that points to any of these.
+
+  It judges the address as written before anything is sent, and again the address really
+  connected to, so a name that starts pointing inside later is refused too. The rule is the one
+  a proxy site's upstream follows (`internal/netguard`). The administrator's destinations,
+  server-wide or offered to accounts, may be on the private network; for storage there, the
+  administrator adds it and offers it to accounts.
+- **Who sees a refusal, and where.** On a test or a save, the person adding the destination sees
+  it at once; nothing is saved and nothing is sent. A destination saved earlier is not changed or
+  removed. When one of its runs (a send, a scheduled run or a restore) is refused, the site's
+  Backups tab shows it on that operation, and the destination's owner also sees it on their own
+  destinations screen (My account, "Last check did not pass"), in place of an earlier passed
+  test. A refused scheduled run sends nothing and leaves the site without that schedule's remote
+  copy; the local copy made for that run is removed, and the site's own local backups and their
+  schedule are untouched. A refused restore downloads nothing and leaves the site as it was. The
+  administrator does not see accounts' destinations; the activity log has one entry per refused
+  run.
+- **Technical details are the administrator's.** Everyone reads the refusal in their own
+  language. The server's own English text (the host as written, what was refused) is in the
+  answers to the administrator only; a reseller, a customer, a team member and the administrator
+  in "Log in as" get the code's sentences and no Technical details.
+- **When this server's addresses cannot be read**, an account's destination is not connected to
+  (code `REMOTE_ADDRESS_UNCHECKED`, an unmet prerequisite for the administrator): nothing is
+  sent, trying again later is the way on, and the Panel's log names the cause once. The
+  administrator's destinations do not depend on it.
+- **Such a destination uses no proxy.** An account's S3 destination is connected to directly, so
+  on a server that reaches the internet only through a proxy, it fails as unreachable.
+- **Not covered by the rule.** These cannot be known from this server, and are not refused:
+  - an address that reaches this server but is on none of its network cards, unless the owner
+    names it in the server address setting in the Panel's environment (`CELIKPANEL_SERVER_IP` or
+    `CELIKPANEL_SERVER_IPV6`, one address each);
+  - a provider's private network that uses public address space;
+  - a network's own NAT64 prefix (only the well-known and local-use prefixes are known);
+  - other machines that trust this server by its address.
+
+  The refusal also tells a name that points inside apart from a name that does not resolve; it
+  never tells whether anything listens at the address.
 
 ## Encryption and the passphrase
 
@@ -166,7 +213,9 @@ Paths are relative to the bucket folder (prefix) or the SFTP folder:
     - storage full;
     - server clock wrong;
     - disk quota reached;
-    - destination removed or not available for this site.
+    - destination removed or not available for this site;
+    - an account's own destination at an address that is not a public address of another
+      machine, or this server's own addresses could not be read to check it.
   - **Verified failure.** For example:
     - the integrity check failed;
     - the passphrase does not open the file;

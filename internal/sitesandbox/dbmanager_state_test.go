@@ -284,9 +284,25 @@ func TestDBManagerExpectedFollowsTheEngines(t *testing.T) {
 	if _, ok := maria["IPAddressAllow"]; ok {
 		t.Fatal("no address rule with a private network")
 	}
+	// Without the BPF framework the program kind carries the metadata deny
+	// (the address block's condition, v0.1.0-alpha.163), so the tool's
+	// read-back expects it, and nothing allowed past it: unproven rules are
+	// not expected.
 	pg := DBManagerExpected(Caps{SystemdVersion: 255, CgroupV2: true}, 2, dbmTestMemory, dbmPGUnproven, 7)
-	if _, ok := pg["IPAddressAllow"]; ok {
+	if allow, ok := pg["IPAddressAllow"]; !ok || !allow.matches("") || allow.matches("127.0.0.0/8 ::1/128") {
 		t.Fatal("unproven rules are not expected")
+	}
+	if deny := pg["IPAddressDeny"]; !deny.matches(strings.Join(DeniedAddresses, " ")) || deny.matches("169.254.0.0/16") {
+		t.Fatalf("the metadata deny is expected where the program kind has it: %+v", deny)
+	}
+	// Where the server's name server lies inside the refused addresses the
+	// program kind has no block, and neither does the tool without proven rules.
+	inside := DBManagerExpected(Caps{SystemdVersion: 255, CgroupV2: true, ResolverInBlock: "169.254.169.254"}, 2, dbmTestMemory, dbmPGUnproven, 7)
+	if _, ok := inside["IPAddressAllow"]; ok {
+		t.Fatal("unproven rules are not expected")
+	}
+	if _, ok := inside["IPAddressDeny"]; ok {
+		t.Fatal("no metadata deny is expected where the program kind has none")
 	}
 	if _, ok := pg["SocketBindDeny"]; ok {
 		t.Fatal("SocketBindDeny follows the BPF flag")
@@ -359,8 +375,8 @@ func TestDBManagerAddressRulesAreComparedExactly(t *testing.T) {
 			t.Errorf("IPAddressAllow=%q: %v", got, !want)
 		}
 	}
-	// Not proven, with the BPF framework: the metadata deny alone, and
-	// nothing allowed (fix round 1, A2).
+	// Not proven, where the address block holds: the metadata deny alone,
+	// and nothing allowed (fix round 1, A2).
 	unproven := DBManagerExpected(fullCaps(257), 2, dbmTestMemory, dbmPGUnproven, 7)
 	if !unproven["IPAddressDeny"].matches("100.100.100.200/32 fe80::/10 169.254.0.0/16 fd00:ec2::254/128") ||
 		unproven["IPAddressDeny"].matches("169.254.0.0/16") || !unproven["IPAddressAllow"].matches("") ||

@@ -202,11 +202,13 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 			e["MemoryDenyWriteExecute"] = Expectation{Either: []string{"no", "yes"}}
 		}
 	}
-	if c.bpfEnforced() {
+	// The address block wherever it is rendered (AddressBlockEnforced); the
+	// port-bind rule only where systemd's BPF framework enforces it.
+	if c.AddressBlockEnforced() && !c.UnitWithoutAddressBlock {
 		e["IPAddressDeny"] = Expectation{Value: "169.254.0.0/16", Contains: true}
-		if c.SystemdVersion >= 249 {
-			e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
-		}
+	}
+	if c.socketBindEnforced() && c.SystemdVersion >= 249 {
+		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
 	}
 	// The bind unit binds the folder before every start (its source is the
 	// root-owned mount point); where the host holds it, the unit's helper

@@ -1802,8 +1802,11 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >   `Service=`, `Accept=`, `Symlinks=` and their commands) in an owner's drop-in, own unit file or
 >   changed template is `DBM_PROTECTION_REDUCED_BY_OWNER`.
 > - **The metadata deny** (`IPAddressDeny=` of the link-local and cloud metadata prefixes) stays on
->   the program kind's own condition, systemd's BPF framework, whatever the probe says. Only
->   `IPAddressDeny=any` with `IPAddressAllow=localhost` waits for the probe.
+>   the program kind's own condition, whatever the probe says: the tool never has less than the
+>   program kind on the same host. Since v0.1.0-alpha.163 that condition is the address block's own
+>   (`AddressBlockEnforced`: the unified hierarchy, and no name server of the server inside the
+>   refused addresses), no longer systemd's BPF framework. Only `IPAddressDeny=any` with
+>   `IPAddressAllow=localhost` waits for the probe.
 > - **The probe's runs carry a secret.** Each run is handed a fresh random secret on its standard
 >   input (`systemd-run --pipe`), which the unit copies into its private `/tmp` and sends on each
 >   connection; it is in none of the unit's properties, its command line or its environment, and

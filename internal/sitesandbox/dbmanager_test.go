@@ -101,7 +101,8 @@ func TestDBManagerRenderTables(t *testing.T) {
 			[]string{"RestrictAddressFamilies=AF_UNIX", "UMask=0077", dbmHidden, "PrivateNetwork=yes"},
 			dbmLimits, []string{"SocketBindDeny=any"}, dbmExec, []string{"PrivatePIDs=yes", "ProtectControlGroups=strict"})},
 		// Not proven: the family's metadata deny stays on the program kind's
-		// own condition, the BPF framework (fix round 1, A2).
+		// own condition (fix round 1, A2), the address block's: the unified
+		// hierarchy and no name server inside the refused addresses.
 		{"debian13 postgresql unproven", debian13, dbmPGUnproven, joinLines(dbmHead,
 			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden}, rules[:1],
 			dbmLimits, []string{"SocketBindDeny=any"}, dbmExec, []string{"PrivatePIDs=yes", "ProtectControlGroups=strict"})},
@@ -111,8 +112,10 @@ func TestDBManagerRenderTables(t *testing.T) {
 		{"ubuntu2404 mariadb only", ubuntu2404, dbmMariaDBOnly, joinLines(dbmHead,
 			[]string{"RestrictAddressFamilies=AF_UNIX", "UMask=0077", dbmHidden, "PrivateNetwork=yes"},
 			dbmLimits, dbmExec, []string{"ProtectControlGroups=yes"})},
+		// Without the BPF framework the program kind carries the block too
+		// (the address block's condition), so the tool does.
 		{"ubuntu2404 postgresql unproven", ubuntu2404, dbmPGUnproven, joinLines(dbmHead,
-			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden},
+			[]string{"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX", "UMask=0077", dbmHidden}, rules[:1],
 			dbmLimits, dbmExec, []string{"ProtectControlGroups=yes"})},
 		// The address rules follow the probe, not the BPF-framework flag
 		// (§D.3): Ubuntu 24.04 has no framework, yet a proven verdict
@@ -152,7 +155,7 @@ func TestDBManagerRenderPerSystemd(t *testing.T) {
 			if has(lines, "PrivatePIDs=yes") != (c.SystemdVersion >= 257) || has(lines, "ProtectControlGroups=strict") != (c.SystemdVersion >= 257) {
 				t.Fatalf("%+v: PrivatePIDs/strict control groups wrong: %q", c, lines)
 			}
-			if has(lines, "SocketBindDeny=any") != c.bpfEnforced() {
+			if has(lines, "SocketBindDeny=any") != c.socketBindEnforced() {
 				t.Fatalf("%+v: SocketBindDeny follows the BPF framework: %q", c, lines)
 			}
 			if has(lines, "PrivateNetwork=yes") != !n.PostgreSQL {
@@ -165,7 +168,7 @@ func TestDBManagerRenderPerSystemd(t *testing.T) {
 			// host (fix round 1, A2). With a network it is there wherever the
 			// program kind has it, and with the rules the probe proved.
 			metadata := has(lines, "IPAddressDeny=169.254.0.0/16")
-			if n.PostgreSQL && metadata != (n.AddressRules || c.bpfEnforced()) || !n.PostgreSQL && metadata {
+			if n.PostgreSQL && metadata != (n.AddressRules || c.AddressBlockEnforced()) || !n.PostgreSQL && metadata {
 				t.Fatalf("%+v %+v: the metadata deny: %q", c, n, lines)
 			}
 			for _, line := range lines {
@@ -197,7 +200,7 @@ var dbmNamedDifferences = []struct {
 	{"program", "InaccessiblePaths=", true, "D.2: the family's hidden paths, which the kind extends"},
 	{"dbmanager", dbmHidden, false, "D.2 adds: the family's paths plus /var/backups/celikpanel, the hosting base and /run/dbus"},
 	{"program", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2/D.3: MariaDB without PostgreSQL has a private network, which no address reaches"},
-	{"dbmanager", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2 keeps the metadata deny; with the rules the probe proved, also without the BPF-framework flag (D.3)"},
+	{"dbmanager", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2 keeps the metadata deny; with the rules the probe proved, also where the program kind's address block is not written (D.3)"},
 	{"dbmanager", "IPAddressDeny=any", false, "D.2 adds where PostgreSQL is installed and the probe proves it (D.3)"},
 	{"dbmanager", "IPAddressAllow=localhost", false, "D.2 adds where PostgreSQL is installed and the probe proves it (D.3)"},
 	{"dbmanager", "PrivateNetwork=yes", false, "D.2/D.3: MariaDB without PostgreSQL"},
@@ -222,7 +225,14 @@ func dbmNamed(only, line string) bool {
 // table cannot keep a name that no longer applies.
 func TestDBManagerDiffAgainstProgramIsNamed(t *testing.T) {
 	seen := map[string]bool{}
+	// Each form also with a name server inside the refused addresses, where
+	// the program kind's address block is not written (v0.1.0-alpha.163).
+	matrix := jitCapsMatrix()
 	for _, c := range jitCapsMatrix() {
+		c.ResolverInBlock = "169.254.169.254"
+		matrix = append(matrix, c)
+	}
+	for _, c := range matrix {
 		program := programProfile()
 		program.Limits = Limits{MemoryMB: dbmTestMemory, CPUPercent: DBManagerCPUPercent, Tasks: DBManagerTasks}
 		programLines, err := Directives(program, c)

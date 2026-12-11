@@ -285,6 +285,10 @@ type Panel struct {
 	// The server setup link (alpha.114): the join rate limit and the seams a
 	// test sets on its own panel (server_setup_peer_link.go).
 	setupLink serverSetupLinkState
+	// The VPN filter's step and hourly read (vpn_forward_filter.go): whether
+	// the Panel's start armed them and whether the read is running. Zero
+	// value ready; never armed in handler tests.
+	vpnForwardFilter vpnForwardFilterWatch
 }
 
 type domainSubroute struct {
@@ -1664,6 +1668,9 @@ func main() {
 	// would race the handlers that read it).
 	reachHeldPorts = panel.readReachHeld
 	panel.startReachStep()
+	// 8 Dec 2026: the VPN's forward filter brought to a server that already
+	// runs the VPN, once after the start (vpn_forward_filter.go).
+	panel.startVPNForwardFilter()
 	// alpha.150 (D-048): every site still outside its limits is moved into
 	// them by the panel itself, some minutes after the start, after the side
 	// doors step, never during the panel's update (site_auto_move.go).

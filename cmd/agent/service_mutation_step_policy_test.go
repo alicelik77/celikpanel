@@ -136,6 +136,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		{"setup vpn", mutationPolicyJob("vpn_setup", "wireguard", ""), mutationPolicyClaim(serviceMutationStepSetupVPN, "wireguard", "", "setup")},
 		{"setup vpn after install", mutationPolicyJob("service_install", "wireguard", ""), mutationPolicyClaim(serviceMutationStepSetupVPN, "wireguard", "", "setup")},
 		{"sync vpn peers", mutationPolicyJob("vpn_peer_sync", "wireguard", vpnQualifier), mutationPolicyClaim(serviceMutationStepSyncVPNPeers, "wireguard", vpnQualifier, "sync")},
+		{"vpn forward filter after a start", mutationPolicyJob("vpn_forward_filter", "wireguard", ""), mutationPolicyClaim(serviceMutationStepVPNForwardFilter, "wireguard", "", "filter")},
 		{"firewall live apply", mutationPolicyJob("firewall_apply", "nftables", firewallQualifier), mutationPolicyClaim(serviceMutationStepApplyFirewall, "nftables", firewallQualifier, serviceMutationFirewallEnableLive)},
 		{"firewall persisted apply", mutationPolicyJob("firewall_apply", "nftables", firewallQualifier), mutationPolicyClaim(serviceMutationStepApplyFirewall, "nftables", firewallQualifier, serviceMutationFirewallEnablePersisted)},
 		{"firewall persisted disable", mutationPolicyJob("firewall_apply", "nftables", firewallQualifier), mutationPolicyClaim(serviceMutationStepApplyFirewall, "nftables", firewallQualifier, serviceMutationFirewallDisablePersisted)},
@@ -181,6 +182,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		serviceMutationStepRemoveNodeVersion,
 		serviceMutationStepSetupVPN,
 		serviceMutationStepSyncVPNPeers,
+		serviceMutationStepVPNForwardFilter,
 		serviceMutationStepInstallRoundcube,
 		serviceMutationStepRemoveRoundcube,
 		serviceMutationStepConfigureWebmail,
@@ -369,6 +371,8 @@ func TestServiceMutationStepPolicyRejectsMismatchesAndConfusedDeputies(t *testin
 		{"repo enable cannot disable", mutationPolicyJob("repo_enable", "docker", ""), mutationPolicyClaim(serviceMutationStepDisableRepo, "docker", "", "disable")},
 		{"nginx install cannot install node", mutationPolicyJob("service_install", "nginx", ""), mutationPolicyClaim(serviceMutationStepInstallNodeVersion, "node", "22.14.0", "install")},
 		{"vpn setup cannot sync peers", mutationPolicyJob("vpn_setup", "wireguard", ""), mutationPolicyClaim(serviceMutationStepSyncVPNPeers, "wireguard", vpnQualifier, "sync")},
+		{"vpn setup cannot run the forward filter step", mutationPolicyJob("vpn_setup", "wireguard", ""), mutationPolicyClaim(serviceMutationStepVPNForwardFilter, "wireguard", "", "filter")},
+		{"vpn forward filter job cannot set the vpn up", mutationPolicyJob("vpn_forward_filter", "wireguard", ""), mutationPolicyClaim(serviceMutationStepSetupVPN, "wireguard", "", "setup")},
 		{"legacy direct vpn sync has no commitment", mutationPolicyJob("vpn_peer_sync", "wireguard", ""), mutationPolicyClaim(serviceMutationStepSyncVPNPeers, "wireguard", vpnQualifier, "sync")},
 		{"direct vpn sync digest mismatch", mutationPolicyJob("vpn_peer_sync", "wireguard", vpnQualifier), mutationPolicyClaim(serviceMutationStepSyncVPNPeers, "wireguard", otherVPNQualifier, "sync")},
 		{"direct vpn sync malformed digest", mutationPolicyJob("vpn_peer_sync", "wireguard", vpnQualifier), mutationPolicyClaim(serviceMutationStepSyncVPNPeers, "wireguard", "not-a-qualifier", "sync")},
@@ -452,6 +456,7 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"serviceMutationStepRemoveNodeVersion":        true,
 		"serviceMutationStepSetupVPN":                 true,
 		"serviceMutationStepSyncVPNPeers":             true,
+		"serviceMutationStepVPNForwardFilter":         true,
 		"serviceMutationStepInstallRoundcube":         true,
 		"serviceMutationStepRemoveRoundcube":          true,
 		"serviceMutationStepConfigureWebmail":         true,
@@ -538,8 +543,9 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 	// alpha.158: the copy to another PostgreSQL cluster is closed; its RPC
 	// takes no step (the step name stays known for earlier jobs' records).
 	// R4a adds the reach table's sync step: 51 + 1.
-	if len(seenMethods) != 52 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=52", len(seenMethods))
+	// The VPN's forward filter after a start adds one step: 52 + 1.
+	if len(seenMethods) != 53 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
 	}
 	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
 		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)

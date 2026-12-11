@@ -1395,6 +1395,70 @@
           "says": "AI and automation apps:"
         }
       ]
+    },
+    {
+      "id": "CP-2026-70",
+      "opened": "2026-12-08",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.163",
+      "summary": {
+        "en": "A device connected through the panel’s optional VPN could reach the server’s private network, the cloud provider’s internal services and other accounts’ VPN devices.",
+        "tr": "Panelin isteğe bağlı VPN’i üzerinden bağlanan bir cihaz sunucunun özel ağına, bulut sağlayıcısının iç hizmetlerine ve başka hesapların VPN cihazlarına ulaşabiliyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:36",
+          "says": "Since the VPN's first release, a device connected through the panel's VPN"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-71",
+      "opened": "2026-12-09",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.163",
+      "summary": {
+        "en": "A reseller or a customer could save a destination for the optional remote backups at an address of the server itself or of its private network, and the panel connected there.",
+        "tr": "Bir bayi ya da müşteri, sunucunun kendisine ya da özel ağına ait bir adreste isteğe bağlı uzak yedekler için bir hedef kaydedebiliyordu ve panel oraya bağlanıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:76",
+          "says": "Remote backup destinations of resellers and customers"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-72",
+      "opened": "2026-12-09",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.163",
+      "summary": {
+        "en": "On Ubuntu 22.04, Ubuntu 24.04 and Debian 12, the service files of a site’s programs did not keep them away from the cloud provider’s metadata addresses.",
+        "tr": "Ubuntu 22.04, Ubuntu 24.04 ve Debian 12’de bir sitenin programlarının hizmet dosyaları onları bulut sağlayıcısının meta veri adreslerinden uzak tutmuyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:108",
+          "says": "Site programs and the cloud metadata addresses"
+        }
+      ]
+    },
+    {
+      "id": "CP-2026-73",
+      "opened": "2026-12-09",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.163",
+      "summary": {
+        "en": "On a server whose own name server has a link-local address, as some cloud providers give, a site’s programs could not look up names where systemd has the BPF framework, Debian 13 for example.",
+        "tr": "Kendi ad sunucusu, bazı bulut sağlayıcılarının verdiği gibi bağlantı yerel bir adreste olan bir sunucuda, systemd’nin BPF çerçevesiyle geldiği sistemlerde, örneğin Debian 13’te, bir sitenin programları ad sorgulayamıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.163.md:122",
+          "says": "A server whose own name server lies inside those addresses"
+        }
+      ]
     }
   ]
 }

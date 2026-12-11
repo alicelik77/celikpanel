@@ -85,11 +85,13 @@ test('B5/B6: the kinds do not repeat the whole warning; each says in one line th
       assert.equal(count(text, words['svcapps.sandbox.gapMore.bpf_missing']), 0, `${locale}: a kind repeats the whole warning`);
       assert.equal(count(text, words['runtime.sandbox.reducedAbove']), 2, `${locale}: each kind's short line`);
       assert.equal(count(text, words['runtime.sandbox.reduced']), 0, `${locale}: a kind lists the gaps again`);
-      // The acceptance box still names the two rules (the program needs no
-      // new offer; the Python apps' stale offer shows the box).
+      // The acceptance box still names the rule (the program needs no new
+      // offer; the Python apps' stale offer shows the box). 10 Dec 2026: the
+      // port-bind rule only; the address block holds without BPF.
       const box = words['runtime.admin.acceptGap'].replace('{gap}', words['svcapps.sandbox.gap.bpf_missing']);
-      assert.ok(text.includes(box), `${locale}: the acceptance box does not name the two rules`);
-      assert.match(words['svcapps.sandbox.gap.bpf_missing'], locale === 'en' ? /own inside port.*metadata address/ : /iç portunda.*üst veri adresinin/);
+      assert.ok(text.includes(box), `${locale}: the acceptance box does not name the rule`);
+      assert.match(words['svcapps.sandbox.gap.bpf_missing'], locale === 'en' ? /own inside port\.$/ : /iç portunda dinlemesini sağlayan kural\.$/);
+      assert.doesNotMatch(words['svcapps.sandbox.gap.bpf_missing'], /metadata|üst veri/);
       // Plain words for what was accepted; no code anywhere.
       assert.ok(text.includes(words['runtime.admin.acceptedReduced']), `${locale}: the accepted level is not said`);
       assert.doesNotMatch(text, /bpf_missing|nft_cgroup_missing|venv_module|component_state_/, `${locale}: a raw code is shown`);
@@ -143,5 +145,8 @@ test('B5: where the whole warning stands, its text is the first sentence and the
   assert.equal(mailBlock.sandboxGapText('nft_cgroup_missing', t, true), catalogues.en['svcapps.sandbox.gap.nft_cgroup_missing']);
   // The sandbox panel above the kinds is the one place with the whole text.
   assert.match(read('components/AdminServiceApps.tsx'), /sandbox\.gaps\.map\(\(gap\) => <li key=\{gap\}>\{sandboxGapText\(gap, t, true\)\}<\/li>\)/);
+  // 11 Dec 2026 (fix round 2): the notes stand beside the gaps at either level, with the address
+  // and the container manager they name.
+  assert.match(read('components/AdminServiceApps.tsx'), /sandboxNoteText\(note, t, sandbox\.resolver_in_block, sandbox\.container\)/);
   assert.match(read('components/AdminRuntimeApps.tsx'), /<RuntimeAppRisk risk=\{risk\} limits=\{kind\.limits\} sandbox=\{sandbox\} sandboxAbove \/>/);
 });

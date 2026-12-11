@@ -495,6 +495,7 @@ var auditActionNames = []string{
 	"user.resume",
 	"user.suspend",
 	"versions.customer_offer",
+	"vpn.forward_filter.applied",
 	"vpn.peer.add",
 	"vpn.peer.delivery_ack",
 	"vpn.peer.remove",

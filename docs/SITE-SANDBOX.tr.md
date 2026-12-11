@@ -178,7 +178,7 @@ uygulanmayacak bir ayar hiç yazılmaz.
 | ProtectProc, ProcSubset | 247 | var | var | var | var | var |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | var | var | var | var | var |
 | SocketBind | 249 + BPF | BPF varsa | BPF varsa | BPF varsa | BPF varsa | BPF varsa |
-| IPAddressDeny | 235 + BPF | BPF varsa | BPF varsa | BPF varsa | BPF varsa | BPF varsa |
+| IPAddressDeny | 235 + cgroup v2, engellenen adreslerin içinde adı geçen çözücü yok (§2.1) | var (beklenen) | var (beklenen) | var | var | var |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | var | var |
 | SMTP çıkış engeli | nft `socket cgroupv2` + cgroup v2 | yoklama tabloyu kabul etti (nft 1.0.2, alpha.123 laboratuvarı) | var (beklenen) | var (beklenen) | var (beklenen) | var (beklenen) |
 
@@ -195,11 +195,29 @@ uygulamaz; yoklama sunucuda hiçbir şeyi değiştirmez.
 Bunların hepsi tutarsa düzey **tam**, biri tutmazsa **eksik** olur. Ekran her eksiği adıyla gösterir:
 
 - `systemd_old` ya da `systemd_unknown`: systemd 249 sürümünden eski ya da sürümü okunamadı.
-- `bpf_missing`: port bağlama kuralı ve üst veri engeli uygulanmıyor. Dinleme denetimi,
-  dışarıya açılan programı yine durdurur.
-- `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor.
+- `bpf_missing`: port bağlama kuralı uygulanmıyor. Dinleme denetimi, dışarıya açılan
+  programı yine durdurur. Üst veri engeli bu eksiğin parçası değildir (§2.1).
+- `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor (üst veri engeli, port bağlama kuralı
+  ve posta engeli bağlanamaz).
 - `nft_cgroup_missing`: posta engeli yok. Bu sunucuda programlar yerel posta sunucusu
   üzerinden e-posta gönderebilir.
+
+İki durum eksiklerin yanında **not** olarak gösterilir (11 Aralık 2026, `sitesandbox.Note`). Not bir
+eksik değildir: sunucuyu eksik düzeye düşürmez, yöneticinin kabul ettiklerinin parçası olmaz ve hiçbir
+işlemi kapatmaz. Yayımlama, başlatma, yeniden başlatma, bir yedeğin geri yüklenmesinin sonundaki
+başlatma ve düzeyi ya da eksikleri okuyan her kapı, aynı sunucuda not yokken olduğu gibi davranır; not
+görünmeden önce yapılmış bir kabul geçerli kalır (`TestTheTwoNotesCloseNothing`,
+`TestTheNotesChangeNoGateOfTheProgramsAndNoAcceptance`). Ekranlar her notu iki düzeyde de kendi
+satırında gösterir:
+
+- `resolver_in_block`: `/etc/resolv.conf` dosyasının adını verdiği bir ad sunucusu (çözücü
+  kitaplığının sorduğu ilk üç ad sunucusundan biri) engellenen üst veri adreslerinin içinde; bu yüzden
+  üst veri engeli yazılmaz (programların ad sorgularını durdururdu); ekran adresi gösterir (§2.1). Bir
+  şey yapılması gerekmez ve hiçbir işlem kapanmaz.
+- `container`: systemd sunucunun bir konteyner içinde çalıştığını söylüyor (`/run/systemd/container`;
+  ekran systemd'nin bildirdiği yöneticinin adını gösterir). Orada üst veri engeli ve port bağlama
+  kuralı etkisiz olabilir ve CelikPanel bunları doğrulayamaz. Bu durum hiçbir işlemi kapatmaz; sunucunun
+  sahibi bunu konteyneri çalıştıran makinede öğrenebilir.
 
 Eksik düzeyde bir çalışma ortamı yalnız yönetici o eksiği kabul ederse sunulur. Hizmet
 uygulamaları düzeyler çıkmadan önce sunulmuştu. Sunucu hangi düzeyi uyguluyorsa o düzeyde
@@ -207,6 +225,108 @@ uygulamaları düzeyler çıkmadan önce sunulmuştu. Sunucu hangi düzeyi uygul
 aynı biçimde çalışır: sunucunun uyguladığı düzeyde; düzey ve adı konmuş eksikler Bileşenler →
 Node.js altında gösterilir. Ubuntu 22.04 ve 24.04 onlara aynı birimi verir
 (`TestNodeUbuntu2204IsUbuntu2404`).
+
+### 2.1 BPF çerçevesi olmadan üst veri engeli (10 Aralık 2026)
+
+`IPAddressDeny=` systemd'nin kendi cgroup soket programını kullanır; BPF çerçevesine
+(`systemctl --version` çıktısındaki `+BPF_FRAMEWORK`) yalnız `SocketBindAllow=`/`SocketBindDeny=`
+ihtiyaç duyar. systemd'nin kendi sayfası yalnız çekirdeğin desteğini anar
+(`systemd.resource-control(5)`, systemd 257; İngilizce metin SITE-SANDBOX.md §2.1'de).
+9 Aralık 2026 laboratuvarında Ubuntu 24.04'te (systemd 255, `-BPF_FRAMEWORK`) ve Debian 13'te
+(systemd 257) `IPAddressDeny=169.254.169.254` satırlı bir birim o adrese ulaşamadı; zaten çalışan bir
+hizmet de satır dosyasına yazılıp systemd yeniden okuduktan sonraki ilk denemesinde, aynı süreçle ve
+yeniden başlatılmadan ulaşamadı. Ubuntu 22.04 ve Debian 12 ölçülmedi.
+
+Bu sürüme kadar satır, systemd'de BPF çerçevesi olmayan her yerde yazılmıyordu (site korumalı
+alanının ilk sürümü alpha.119'dan beri); bu yüzden Ubuntu 22.04, Ubuntu 24.04 ve Debian 12'deki hiçbir
+site biriminde yoktu. Artık cgroup v2 olan ve engellenen adreslerin içinde hiçbir ad sunucusunun
+bulunmadığı her yerde (`Caps.AddressBlockEnforced`, aşağıda), her türde yazılır ve kanıt onu orada
+bekler. "Yazılır", systemd'nin uygulayabileceği yerde yazılır demektir: cgroup soket programı olmayan
+bir çekirdek fark edilmez; konteyner içinde `container` notu engelin etkisiz olabileceğini söyler.
+
+**Engellenen adreslerin içinde bir ad sunucusu (11 Aralık 2026).** Satırın portu yoktur.
+`/etc/resolv.conf` engellenen adreslerin içinde bir ad sunucusunun adını veriyorsa (bir bulutun
+bağlantı-yerel çözücüsü ya da bir IPv6 bağlantı-yerel adresi), satır bir sitenin programlarının bütün ad
+sorgularını durdururdu. Orada satır yazılmaz, aşağıdaki adım onu taşıyan birimlerden çıkarır ve
+`resolver_in_block` notu adresi gösterir; not hiçbir işlemi kapatmaz (§2). Ulaşım tablosu (§11)
+yürürlükteyken üst veri adreslerini, adı verilen çözücülerdeki ad sorguları dışında, yine reddeder
+(§11.1, 3. kural). Engeli de isteyen sunucu sahibi ad sorgularını yerel bir çözücüye yönlendirir; engel
+bir sonraki denetimde kendiliğinden yazılır. Dosya ulaşım tablosunun okuyucusuyla okunur; dosya yoksa ya
+da hiçbir ad sunucusu adı vermiyorsa, ulaşım tablosunda olduğu gibi yerel çözücüler sayılır. Koşul için
+yalnız ilk üç ad sunucusu sayılır, çünkü çözücü kitaplığı yalnız onlara sorar
+(`sitesandbox.ResolverLibraryMax`); birinin içeride olması yeter. Ulaşım tablosunun kendi okuması
+kısaltılmaz.
+
+**Önceden yazılmış birimler (başlangıçtan sonraki adım).** Her çalışmada yeniden kurulan birim (araç
+adımı, Python derlemesi, hizmet uygulaması kurulumu) koşula bir sonraki çalışmasında uyar. Zamanlanmış
+görevlerin birimleri başlangıçtan sonraki uzlaştırmada bir kez ve koşul her değiştiğinde yine bir kez
+yeniden yazılır (uygulama kaydı koşulu tutar); görev koşula bir sonraki çalışmasında uyar; hiçbir
+zamanlayıcı ya da görev yeniden başlatılmaz. Bunun bedeli, zamanlanmış görevi olan her site için en çok
+bir `daemon-reload`'dur: bu sürümden sonra bir kez ve koşul her değiştiğinde bir kez. Uzun süre çalışan birimler (programlar, Python uygulamaları, hizmet
+uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti) yalnız o program ya da site üzerindeki bir
+işlemle yeniden yazılır; bu yüzden yan kapılar adımı her panel başlangıcından sonra bir kez tek satırı
+yerinde, iki yönde bu sürümün yazdığı biçime getirir (engelin geçerli olduğu yerde ekler, adı verilen bir
+çözücü engellenen adreslerin içindeyse çıkarır):
+
+- yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki biriminde (mührü doğrulanır), bu sürümün
+  yazdığı yerde, `InaccessiblePaths=` satırının hemen altında; metin, sınırların içine taşımanın
+  `Slice=` değişikliğinde yaptığı gibi yeniden mühürlenir (§8.4); tek değişiklik bu satırdır, birimin
+  geri kalanı önceki sürümün yazdığı gibi kalır;
+- her birim, o program ya da site üzerindeki her değişikliğin aldığı kilitle; bu sırada sınırların
+  içine taşıma ve panelin güncellemesi bekletilir; saklanan bir taşıma kaydının adını verdiği birim, o
+  kaydın geri koyması bitene kadar bekler; dosya yazmadan hemen önce yeniden okunur ve bu arada
+  değiştiyse bırakılır;
+- ardından tek bir `systemctl daemon-reload`. Hiçbir şey durdurulmaz, başlatılmaz ya da yeniden
+  başlatılmaz.
+
+Bir güncellemeden sonraki birkaç dakika, bu adım çalışana kadar, önceden yazılmış birimler önceki
+sürümün yazdığı gibi çalışır. Sunucu sahibinin değiştirdiği (ya da yerine bir bağlantı konmuş) birim,
+CelikPanel başlığı olmayan dosya ve sahibin değiştirdiği zamanlanmış görev birimi asla değiştirilmez.
+Böyle bir birimin satırı taşıyıp taşımadığına dosyalar okunarak değil, systemd'nin yüklediğine bakılarak
+karar verilir: bu birimler için salt-okur tek bir `systemctl show` (`IPAddressDeny`), sırasından ve
+içinde başka ne olduğundan bağımsız olarak bir küme gibi değerlendirilir; böylece systemd'nin okuduğu her
+ek ayar klasörü ve sıfırlama kuralı sayılır, sahibin değişikliği de `daemon-reload` çalıştırdıktan sonra
+sayılır. Engelin geçerli olduğu yerde satırı taşımayan birim, eklenecek satırla Şu anki sorunlar'da
+gösterilir (sahip yapar; başlığı olmayan dosya sahibin değişikliği olarak değil, ne ise o olarak
+gösterilir). Engelin geçerli olmadığı yerde satırı hâlâ taşıyan birim dosyasıyla gösterilir, çünkü kendi
+ad sorguları durur: sunucunun sahibi satırı o dosyadan ya da ek ayar dosyasından çıkarıp systemd'ye
+yeniden okutur ya da sunucunun ad sorgularını yerel bir çözücüye yönlendirir; satır bir sonraki
+denetimde kendiliğinden kalkar. systemd'ye şimdi sorulamayan birim böyle gösterilir (bekler), asla
+sahibin değişikliği olarak değil. Eski kuşaktan (1 ya da 2) bir birim iki yönde de ne ise o olarak
+gösterilir: yöneticinin korumalı alan yenilemesi (§6) onu bu sürümün biçiminde baştan yazar.
+Değiştirilemeyen birim olduğu gibi kalır ve Şu anki sorunlar onun kendiliğinden beklediğini mi, yoksa
+nedenine yöneticinin mi bakacağını söyler; systemd'nin reddettiği yeniden okuma da gösterilir; bu
+panelin tanımadığı bir neden kodu (daha yeni bir ajandan) ayrıntının günlükte olduğunu ve bir sonraki
+denetimin yeniden bakacağını söyleyen düz bir satırdır, asla doğrulanmış bir hata değildir. Panelin saatlik denetimi, yanıtı bir şey
+gösterdikçe ya da koşul değiştiğinde bu bölümü yeniden çalıştırır (yalnız bu bölümü, yalnız sunucu
+sakinken); böylece nedeni ortadan kalkan satır en geç yaklaşık bir saat içinde gider. Adımı tekrarlamak
+hiçbir şeyi değiştirmez.
+
+**Satırı taşımayanlar.** Paylaşılan PHP havuzları (yalnız sitenin kendi PHP hizmetinin birimi vardır),
+ajanın site hesabı olarak çalıştırdığı komutlar, SSH ve SFTP oturumları ve sınırlarının içine
+taşınmamış sitelerin crontab'ları bu birimlerin dışında çalışır; onlar için engel, yürürlükte olduğu
+yerde, ulaşım tablosudur (§11).
+
+**Satır ne zaman etkili olur.** Yeniden okumadan sonra başlayan birim satırı o başlangıçtan itibaren
+taşır. Zaten çalışan bir hizmette yukarıdaki ölçüm (Ubuntu 24.04, Debian 13) satırı yeniden okumadan
+sonraki ilk denemede yürürlükte buldu; Ubuntu 22.04 ve Debian 12'de bu ölçülmedi. Hiçbir şey
+kimseden bir programı yeniden başlatmasını istemez. Ulaşım tablosu (§11) yürürlükteyken site
+hesaplarının bulut sağlayıcılarının üst veri adreslerine bağlantıları da, sahip hesabı
+`owner_metadata`'ya yazmadıkça tablo tarafından reddedilir.
+
+**Güncelleme ile adım arasında.** Adım çalışmadan önceki birkaç dakikada, sitenin kendi PHP hizmetinin
+durum okuması dosyasında satır olmayan birimi o satırı beklemeden kanıtlar; böylece eksik satır için
+sahibin ek dosyaları (drop-in) gösterilmez. Okuma dosyaya göre karar verir: systemd'nin reddettiği bir
+yeniden okumadan sonra dosya satırı taşır ama systemd'nin yüklediği birim taşımaz; okuma o zaman satırı
+bekler ve systemd dosyayı yeniden okuyana kadar ek dosyaları gösterebilir (Şu anki sorunlar reddedilen
+yeniden okumayı gösterir). Bir birimi kanıtlayan her işlem onu önce bu sürümün biçiminde yazar.
+
+**Bir önceki sürüme dönüş.** Önceki sürüm satırı taşıyan birimi kendi birimi sayar (mühür doğrulanır,
+kuşak aynıdır), onu eskisi gibi taşır ve başlatır; kanıtı satırı yazmadığı yerde aramaz; satır, o sürüm
+birimi yeniden yazana kadar kalır. Bu sürümün görev kaydını değişmiş bir görev dosyası gibi okur ve
+sitenin görevlerini, systemd'de BPF çerçevesi olmayan yerde satırsız olarak, bir kez yeniden yazar.
+Çözücü koşulunu bilmez: systemd'de çerçeve olan yerde, çözücü ne olursa olsun, yazdığı birimlere
+satırı yazar.
 
 ## 3. SMTP çıkış engeli
 
