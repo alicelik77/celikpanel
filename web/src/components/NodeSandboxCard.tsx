@@ -32,6 +32,8 @@ interface NodeSandboxView {
     // The mail block file's D-031 state: an owner-kept file decides which
     // mail ports the sites reach (lib/mailBlock.ts).
     egress_file?: string;
+    // The name server the gap resolver_in_block names (11 Dec 2026).
+    resolver_in_block?: string;
     sandboxed: number;
     needs_move: Site[];
     running: number;
@@ -143,7 +145,7 @@ export function NodeSandboxCard() {
             </div>
             <p className="text-fg-muted">
                 {t(reduced ? 'nodesandbox.reduced' : 'nodesandbox.full', { systemd: v.systemd_version ?? '?' })}
-                {reduced && ' ' + v.gaps.map((gap) => sandboxGapText(gap, t, true)).join(' ')}
+                {reduced && ' ' + v.gaps.map((gap) => sandboxGapText(gap, t, true, v.resolver_in_block)).join(' ')}
             </p>
             {v.sandboxed > 0 && (
                 <p className="text-fg-muted">

@@ -350,9 +350,23 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // renders its own timers once again; nothing else reads it.
 const siteTaskRenderVersion = "2"
 
-// siteTaskAppliedDigest is what the applied record holds for a crontab.
-func siteTaskAppliedDigest(crontab string) string {
-	return taskDigest("celikpanel-task-render " + siteTaskRenderVersion + "\n" + crontab)
+// siteTaskAppliedDigest is what the applied record holds for a crontab whose
+// timers were made with the address block written (addressBlock) or not. The
+// condition is part of it (11 Dec 2026), so the tasks are rendered again once
+// when it changes on this host, in either direction (a resolver inside the
+// refused addresses named or no longer named).
+func siteTaskAppliedDigest(crontab string, addressBlock bool) string {
+	block := "address-block=off"
+	if addressBlock {
+		block = "address-block=on"
+	}
+	return taskDigest("celikpanel-task-render " + siteTaskRenderVersion + "\n" + block + "\n" + crontab)
+}
+
+// siteTaskAddressBlockNow is the condition the next render follows.
+func siteTaskAddressBlockNow() bool {
+	_, addressBlock := siteTaskCaps()
+	return addressBlock
 }
 
 // reconcileSiteTimers re-renders the timers of every moved site whose task
@@ -366,9 +380,18 @@ func siteTaskAppliedDigest(crontab string) string {
 // (stopped, and remembered), and is returned with why; held timers start
 // again at the first start that finds the file in place.
 func reconcileSiteTimers(slices map[int]*transport.SiteSlice) (rendered int, held []transport.SideDoorsTasksHeld) {
+	return reconcileSiteTimersFor(slices, false)
+}
+
+// reconcileSiteTimersFor is the reconcile; onlyBlockFlip (the Panel's hourly
+// check of the address block, 11 Dec 2026) renders only the sites whose
+// timers were made under the other address block condition from the same
+// task file, and touches no other site.
+func reconcileSiteTimersFor(slices map[int]*transport.SiteSlice, onlyBlockFlip bool) (rendered int, held []transport.SideDoorsTasksHeld) {
 	ids, _ := movedSiteTaskSites()
 	ledger := readSandboxLedger()
 	wasHeld := readHeldSiteTimers()
+	block := siteTaskAddressBlockNow()
 	for _, id := range ids {
 		path := sitecron.SourcePath(id)
 		raw, err := os.ReadFile(path)
@@ -376,6 +399,9 @@ func reconcileSiteTimers(slices map[int]*transport.SiteSlice) (rendered int, hel
 			continue
 		}
 		crontab, _ := splitSiteTaskSource(raw)
+		if onlyBlockFlip && ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab, !block) {
+			continue
+		}
 		domain, account := parseSiteTaskIntro(raw)
 		if domain == "" || !cronUsernameRe.MatchString(account) || account == "root" {
 			log.Printf("site tasks: %s names no site account; its timers are left as they are", path)
@@ -399,7 +425,7 @@ func reconcileSiteTimers(slices map[int]*transport.SiteSlice) (rendered int, hel
 			}
 			resumeSiteTimers(id)
 		}
-		if ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab) {
+		if ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab, block) {
 			if _, err := applySiteTimers(t, crontab); err != nil {
 				log.Printf("site tasks: the timers of site %d could not all be written: %v", id, err)
 			} else {
@@ -905,7 +931,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 	// The crontab these timers were made from, so the reconcile at each start
 	// re-renders only a site whose task file changed since; recorded only once
 	// every new timer is on (second fix round).
-	if err := setSandboxLedgerEntry(siteTaskAppliedKey(t.SiteID), siteTaskAppliedKind, siteTaskAppliedDigest(crontab)); err != nil {
+	if err := setSandboxLedgerEntry(siteTaskAppliedKey(t.SiteID), siteTaskAppliedKind, siteTaskAppliedDigest(crontab, addressBlock)); err != nil {
 		log.Printf("site tasks: record what site %d's timers were made from: %v", t.SiteID, err)
 	}
 	return result, nil

@@ -89,8 +89,53 @@ func (p *Panel) startSideDoorsClose() {
 			// finished (MariaDB did not answer at the start, a removal
 			// failed, a flush is owed) runs again here.
 			p.retryMariaDBFirstRunIfDue(response.MariaDBFirstRunDue)
+			// 11 Dec 2026: the address block part again, while its kept answer
+			// names something or the host's condition changed, so a line whose
+			// cause is gone leaves at this check.
+			p.retryAddressBlockIfDue(response.AddressBlockOn)
 		}
 	}()
+}
+
+// addressBlockDue: the kept answer of the address block part still names
+// something (a unit not brought to this release's form, a whole run that
+// did not happen, an owner's unit without the line, a refused reload), or
+// whether the block is written on this host (on, from the hourly read) is
+// not what the kept answer was decided under.
+func addressBlockDue(kept *transport.SideDoorsAddressBlock, on *bool) bool {
+	if on != nil && (kept == nil || kept.Off == *on) {
+		return true
+	}
+	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || len(kept.OwnerChanged) > 0 || kept.ReloadFailed != "")
+}
+
+// retryAddressBlockIfDue runs only the address block part (its own scope),
+// in its own job, only when the server is quiet (otherwise the next hour),
+// as a background change like the step after a start; only that part of the
+// kept state is replaced. A page load or a poll never starts it.
+func (p *Panel) retryAddressBlockIfDue(on *bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+2*time.Minute)
+	defer cancel()
+	var kept transport.SideDoorsState
+	if raw := p.setting(ctx, settingSideDoorsState); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &kept)
+	}
+	if !addressBlockDue(kept.AddressBlock, on) {
+		return
+	}
+	release, ok := p.tryBackgroundServiceMutation(ctx)
+	if !ok {
+		return
+	}
+	defer release()
+	response, err := closeSideDoorsThroughAgent(p, ctx, transport.SideDoorsReCloseAddressBlockAuto, "")
+	if err != nil {
+		log.Printf("side doors: the hourly check of the address block did not run: %v", err)
+		return
+	}
+	if response.State != nil && response.State.Scope == transport.SideDoorsScopeAddressBlock {
+		p.recordSideDoorsState(ctx, response.State)
+	}
 }
 
 // retryMariaDBFirstRunIfDue runs the MariaDB first-run step again, in its
@@ -677,6 +722,22 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 			out.CheckedAt = fresh.CheckedAt
 		}
 		return out
+	case transport.SideDoorsScopeAddressBlock:
+		// 11 Dec 2026: the hourly check of the address block part replaces only
+		// that part, and adds the sites whose timers it held.
+		out := previous
+		if fresh.AddressBlock != nil {
+			out.AddressBlock = fresh.AddressBlock
+		}
+		for _, row := range fresh.TasksHeld {
+			if !slices.ContainsFunc(out.TasksHeld, func(kept transport.SideDoorsTasksHeld) bool { return kept.SiteID == row.SiteID }) {
+				out.TasksHeld = append(out.TasksHeld, row)
+			}
+		}
+		if out.CheckedAt == "" {
+			out.CheckedAt = fresh.CheckedAt
+		}
+		return out
 	case transport.SideDoorsScopeRead:
 		// S4 R1, third fix round: a read never replaces a newer answer (one
 		// that began before the step or a move and ended after it).
@@ -847,53 +908,122 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 }
 
 // addressBlockProblems are the Problems now lines of the address block step
-// (10 Dec 2026, the Agent's site_address_block.go): one line kind, by reason.
-// Units the server's owner changed are kept as they are and named (the owner
-// acts); units the step could not change stay as they were (the next start
-// tries again; the administrator reads why); a reload systemd refused (the
-// files take effect at its next reload). Subject names the unit files or
-// units, for the administrator; nothing asks anyone to restart a program.
+// (10 Dec 2026, the Agent's site_address_block.go): one line kind, one line
+// per reason code (11 Dec 2026), each worded by the screen in English and
+// Turkish with its own actor and action; the Agent's English detail stays in
+// its journal. Units the server's owner changed are kept as they are and
+// named (the owner acts); a unit that waits for an operation, a move or the
+// panel's update needs nobody (the next check, within about an hour, tries
+// again); a verified failure is the administrator's to look at; a unit of an
+// earlier generation or without CelikPanel's header is named for what it is.
+// Where the block is not written on this host (Off: a resolver inside the
+// refused addresses; the gap says so), only the units whose line could not
+// be taken out yet are named, in two lines (waits, or a verified failure).
+// Subject names the unit files or units, for the administrator; nothing asks
+// anyone to restart a program.
 func addressBlockProblems(block *transport.SideDoorsAddressBlock, checkedAt string) []monitoringProblem {
 	if block == nil {
 		return nil
 	}
+	if block.CheckedAt != "" {
+		checkedAt = block.CheckedAt
+	}
 	action := monitoringProblemAction{Kind: "open", To: "/monitoring"}
 	var out []monitoringProblem
-	if len(block.OwnerChanged) > 0 {
+	line := func(reason, actor, subject, name string, n int) {
+		if block.Off {
+			// The screen's title for a server where the block is not written.
+			name = "off"
+		}
 		out = append(out, monitoringProblem{
-			Key: "site_address_block:owner_changed", Kind: "site_address_block", Severity: "warning", Actor: "server_owner",
-			Reason: "owner_changed", Subject: strings.Join(block.OwnerChanged, ", "), Name: sitesandbox.AddressBlockLine(),
-			Value: float64(len(block.OwnerChanged)), ObservedAt: checkedAt, Action: action,
+			Key: "site_address_block:" + reason, Kind: "site_address_block", Severity: "warning", Actor: actor,
+			Reason: reason, Subject: subject, Name: name, Value: float64(n), ObservedAt: checkedAt, Action: action,
 		})
 	}
-	if len(block.Failed) > 0 {
-		units := make([]string, 0, len(block.Failed))
-		details := make([]string, 0, len(block.Failed))
-		for _, f := range block.Failed {
-			if f.Unit != "*" {
-				units = append(units, f.Unit)
+	if len(block.OwnerChanged) > 0 && !block.Off {
+		line("owner_changed", "server_owner", strings.Join(block.OwnerChanged, ", "), sitesandbox.AddressBlockLine(), len(block.OwnerChanged))
+	}
+	byReason := map[string][]string{}
+	order := []string{}
+	add := func(reason, unit string) {
+		if block.Off && unit != "" {
+			// Where the block is not written, a unit whose line could not be
+			// taken out yet: it waits, or a verified failure. A whole run's
+			// reason keeps its own words (they hold in both directions).
+			if addressBlockWaitsReason(reason) {
+				reason = "off_waits"
+			} else {
+				reason = "off_failed"
 			}
-			details = append(details, f.Detail)
 		}
-		// A failure of the whole step (the unit folder, a move or the
-		// panel's update that ran) names no unit: its own reason.
-		reason := "failed"
-		if len(units) == 0 {
-			reason = "not_run"
+		if _, seen := byReason[reason]; !seen {
+			order = append(order, reason)
+			byReason[reason] = []string{}
 		}
-		out = append(out, monitoringProblem{
-			Key: "site_address_block:" + reason, Kind: "site_address_block", Severity: "warning", Actor: "administrator",
-			Reason: reason, Subject: strings.Join(units, ", "), Detail: strings.Join(slices.Compact(details), "; "),
-			Value: float64(len(block.Failed)), ObservedAt: checkedAt, Action: action,
-		})
+		if unit != "" {
+			byReason[reason] = append(byReason[reason], unit)
+		}
+	}
+	if block.Run != "" {
+		// The whole step: no unit is named.
+		add(block.Run, "")
+	}
+	for _, u := range block.Units {
+		add(u.Reason, u.Unit)
+	}
+	for _, reason := range order {
+		if !addressBlockReasonKnown(reason) {
+			continue
+		}
+		units := byReason[reason]
+		name := ""
+		if reason == transport.AddressBlockNoHeader {
+			// The server owner adds this line themselves.
+			name = sitesandbox.AddressBlockLine()
+		}
+		line(reason, addressBlockActor(reason), strings.Join(units, ", "), name, max(len(units), 1))
 	}
 	if block.ReloadFailed != "" {
-		out = append(out, monitoringProblem{
-			Key: "site_address_block:reload", Kind: "site_address_block", Severity: "warning", Actor: "administrator",
-			Reason: "reload", Subject: "systemctl daemon-reload", Detail: block.ReloadFailed, Value: float64(block.Added), ObservedAt: checkedAt, Action: action,
-		})
+		reason := "reload"
+		if block.Off {
+			reason = "reload_off"
+		}
+		line(reason, "administrator", "systemctl daemon-reload", "", block.Added+block.Removed)
 	}
 	return out
+}
+
+// addressBlockWaitsReason: the code is one that passes by itself (nobody
+// acts; the next check tries again).
+func addressBlockWaitsReason(reason string) bool {
+	switch reason {
+	case transport.AddressBlockBusy, transport.AddressBlockInMove, transport.AddressBlockMoveRunning,
+		transport.AddressBlockUpdateRunning, transport.AddressBlockUpdateUnknown:
+		return true
+	}
+	return false
+}
+
+// addressBlockReasonKnown: the codes this Panel words (an unknown code from
+// a newer Agent is not shown as something it is not).
+func addressBlockReasonKnown(reason string) bool {
+	switch reason {
+	case transport.AddressBlockWriteFailed, transport.AddressBlockReadFailed, transport.AddressBlockUnexpectedForm,
+		transport.AddressBlockFolderUnreadable, transport.AddressBlockJournalUnreadable,
+		transport.AddressBlockOlder, transport.AddressBlockNoHeader, "off_waits", "off_failed":
+		return true
+	}
+	return addressBlockWaitsReason(reason)
+}
+
+// addressBlockActor: who acts on a line. A line that waits by itself is the
+// administrator's to read (nobody needs to act, the words say so); a unit
+// without CelikPanel's header is the server owner's.
+func addressBlockActor(reason string) string {
+	if reason == transport.AddressBlockNoHeader {
+		return "server_owner"
+	}
+	return "administrator"
 }
 
 // dbToolsServerProblem is the Problems now line of the database tools' local

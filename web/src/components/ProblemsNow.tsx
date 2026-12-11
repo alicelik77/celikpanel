@@ -407,10 +407,13 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // of their own; another customer's user keeps the first words. (Each key function stays
     // self-contained: tests evaluate them alone.)
     if (problem.kind === 'postgresql_role_account' && (problem.reason === 'engine' || problem.reason === 'unrecorded')) return `pnow.postgresql_role_account.body_${problem.reason}` as TranslationKey;
-    // 10 Dec 2026: the address block's line by its reason; a reason this page does not know reads
-    // as "not changed now".
+    // 10 Dec 2026: the address block's line by its reason code (11 Dec 2026: one code per line, each
+    // with its own actor and action); a code this page does not know reads as the general verified
+    // failure whose detail is in the Agent's journal.
     if (problem.kind === 'site_address_block') {
-        const reason = ['owner_changed', 'failed', 'not_run', 'reload'].includes(problem.reason ?? '') ? problem.reason : 'failed';
+        const known = ['owner_changed', 'reload', 'reload_off', 'busy', 'in_move', 'move_running', 'update_running', 'update_unknown',
+            'write_failed', 'read_failed', 'unexpected_form', 'folder_unreadable', 'journal_unreadable', 'older', 'no_header', 'off_waits', 'off_failed'];
+        const reason = known.includes(problem.reason ?? '') ? problem.reason : 'unexpected_form';
         return `pnow.site_address_block.body_${reason}` as TranslationKey;
     }
     return `pnow.${problem.kind}.body` as TranslationKey;
@@ -438,6 +441,9 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
     if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
     if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return 'pnow.reach_not_installed.title_loaded' as TranslationKey;
+    // 11 Dec 2026: where the block is not written on this server, the lines name units whose line
+    // could not be taken out yet.
+    if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;

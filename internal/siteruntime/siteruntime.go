@@ -280,6 +280,8 @@ func NormalizeGaps(gaps []string) ([]string, error) {
 	known := map[string]bool{
 		string(sitesandbox.GapSystemdOld): true, string(sitesandbox.GapSystemdUnknown): true,
 		string(sitesandbox.GapBPF): true, string(sitesandbox.GapCgroupV2): true, string(sitesandbox.GapNFTCgroup): true,
+		// 11 Dec 2026: a resolver inside the refused addresses, and a container.
+		string(sitesandbox.GapResolverInBlock): true, string(sitesandbox.GapContainer): true,
 	}
 	seen := map[string]bool{}
 	out := []string{}

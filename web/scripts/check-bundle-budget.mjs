@@ -564,6 +564,12 @@ const screenPartBudgets = {
   // Node.js site's environment). A new part, since "reachWords" and "reachLines" are full; set
   // with at least 25% headroom from its Turkish file (measured 5.18 / 1.83 KiB).
   reachAnswers: kib(6.5, 2.5),
+  // 11 Dec 2026 (the address block's fix round): the Problems now lines of the step that brings the
+  // block of cloud metadata addresses to this release's form in site units written before it (one
+  // body per reason code, moved out of "siteTasksProblems", which had no room for them) and the
+  // two sandbox gaps of that round ("serviceAppsAdmin" has no room either). A new part, so no
+  // existing part's budget is raised; set with at least 25% headroom from its Turkish file.
+  addressBlock: kib(11, 3),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

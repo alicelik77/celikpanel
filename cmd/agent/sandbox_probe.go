@@ -65,7 +65,8 @@ func resetSandboxCapsCache() {
 }
 
 func transportSandboxCaps(c sitesandbox.Caps) transport.SandboxCaps {
-	return transport.SandboxCaps{SystemdVersion: c.SystemdVersion, BPFFramework: c.BPFFramework, CgroupV2: c.CgroupV2, NFTSocketCgroup: c.NFTSocketCgroup}
+	return transport.SandboxCaps{SystemdVersion: c.SystemdVersion, BPFFramework: c.BPFFramework, CgroupV2: c.CgroupV2, NFTSocketCgroup: c.NFTSocketCgroup,
+		ResolverInBlock: c.ResolverInBlock, Container: c.Container}
 }
 
 // sandboxNativeFile is one CelikPanel-owned native file of the sandbox.

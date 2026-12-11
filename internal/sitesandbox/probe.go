@@ -2,6 +2,7 @@ package sitesandbox
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,6 +16,9 @@ type Runner interface {
 	Run(ctx context.Context, stdin, name string, args ...string) ([]byte, error)
 	// Exists reports whether a path exists.
 	Exists(path string) bool
+	// ReadFile reads a small file (11 Dec 2026: /etc/resolv.conf and
+	// systemd's /run/systemd/container).
+	ReadFile(path string) ([]byte, error)
 }
 
 // HostRunner runs commands on this host.
@@ -33,18 +37,34 @@ func (HostRunner) Exists(path string) bool {
 	return err == nil
 }
 
+// ReadFile reads at most 64 KiB of path.
+func (HostRunner) ReadFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 64<<10))
+}
+
 // CgroupControllers exists only on the unified (v2) hierarchy.
 const CgroupControllers = "/sys/fs/cgroup/cgroup.controllers"
 
 // Probe reads what this host can enforce. It changes nothing: systemd is
-// asked for its version, the cgroup mount is looked at, and nftables checks
-// the egress table with --check, which applies nothing.
+// asked for its version, the cgroup mount is looked at, nftables checks
+// the egress table with --check, which applies nothing, and two files are
+// read: the name servers /etc/resolv.conf names (ResolverInBlock) and
+// systemd's own word that it runs inside a container (Container).
 func Probe(ctx context.Context, r Runner) Caps {
 	var c Caps
 	if out, err := r.Run(ctx, "", "systemctl", "--version"); err == nil {
 		c.SystemdVersion, c.BPFFramework = ParseSystemctlVersion(string(out))
 	}
 	c.CgroupV2 = r.Exists(CgroupControllers)
+	c.ResolverInBlock = ResolverInDenied(HostResolvers(r.ReadFile))
+	if raw, err := r.ReadFile(ContainerFile); err == nil {
+		c.Container = containerName(raw)
+	}
 	if r.Exists(NFT) {
 		// The larger form (with the submission exception) is checked, so
 		// both forms the Agent may write are known to load.

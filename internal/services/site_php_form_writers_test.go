@@ -204,6 +204,9 @@ var perSiteReferences = map[string]string{
 	// own unchanged unit (sealed again; never the configuration, never a
 	// restart; TestTheAddressBlockStepAddsTheLineInPlaceAndRestartsNothing).
 	"cmd/agent/site_address_block.go:addressBlockUnits": "lists the per-site units' files beside the programs' for the address block step (read; the line is added in place, nothing restarted)",
+	// Fix round 1 (11 Dec 2026): the step takes a site's own PHP service's
+	// lock as the PHP writers do (the site's), by the unit's name; read only.
+	"cmd/agent/site_address_block.go:addressBlockUnitLock": "maps a site's own PHP service's unit name to its site's lock, the one the PHP writers take (read; no form is written)",
 	// R3a part 6: the site's PHP page names the site's own service (its unit
 	// to the administrator only) and says when it does not run.
 	"cmd/panel/domain_php_handlers.go:withOwnService": "names the site's own service on its PHP page (read; the unit to the administrator only)",

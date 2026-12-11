@@ -236,7 +236,7 @@ directive is left out.
 | ProtectProc, ProcSubset | 247 | yes | yes | yes | yes | yes |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | yes | yes | yes | yes | yes |
 | SocketBindAllow/Deny | 249 + BPF | if BPF | if BPF | if BPF | if BPF | if BPF |
-| IPAddressDeny | 235 + cgroup v2 | yes | yes | yes | yes | yes |
+| IPAddressDeny | 235 + cgroup v2, no named resolver inside the refused addresses (§2.1) | yes (expected) | yes (expected) | yes | yes | yes |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | yes | yes |
 | SMTP egress block | nft `socket cgroupv2` + cgroup v2 | probe accepted the table (nft 1.0.2, alpha.123 lab) | yes (expected) | yes (expected) | yes (expected) | yes (expected) |
 
@@ -263,6 +263,14 @@ cgroup v2, and nft can load the egress table. Otherwise the level is
   not part of this gap (§2.1).
 - `cgroup_v2_missing`: the cgroup v2 hierarchy is not mounted (neither the
   metadata block, the port-binding rule nor the SMTP block can attach).
+- `resolver_in_block` (11 December 2026): a name server `/etc/resolv.conf`
+  names lies inside the refused metadata addresses, so the metadata block is
+  not written (it would stop the programs' name lookups); the screen names
+  the address (§2.1).
+- `container` (11 December 2026): systemd says the server runs inside a
+  container (`/run/systemd/container`). There the metadata block and the
+  port-binding rule may be without effect, and CelikPanel cannot confirm
+  them.
 - `nft_cgroup_missing`: there is no mail block. On this host, programs can
   send mail through the local mail server.
 
@@ -292,37 +300,69 @@ the same process and no restart. Ubuntu 22.04 and Debian 12 were not measured.
 Until this release the line was left out wherever systemd lacked the BPF
 framework (every release since site sandboxes, alpha.119), so no site unit on
 Ubuntu 22.04, Ubuntu 24.04 or Debian 12 had it. Since then it is written
-wherever cgroup v2 is mounted (`Caps.AddressBlockEnforced`), for every kind,
-and the proof expects it there.
+wherever cgroup v2 is mounted and no name server lies inside the refused
+addresses (`Caps.AddressBlockEnforced`, below), for every kind, and the proof
+expects it there. "Written" means written where systemd can enforce it: a
+kernel without the cgroup socket program is not detected, and inside a
+container the gap `container` says the block may be without effect.
+
+**A name server inside the refused addresses (11 December 2026).** The line
+has no port. Where `/etc/resolv.conf` names a name server inside the refused
+addresses (a cloud's link-local resolver, or an IPv6 link-local address), the
+line would stop every name lookup of a site's programs. There it is not
+written, the step below takes it out of the units that carry it, and the gap
+`resolver_in_block` names the address. While the reach table (§11) is in
+force it still refuses the metadata addresses, apart from name lookups at the
+named resolvers (§11.1, rule 3). The server's owner points name lookups at a
+local resolver; the block is then written by itself at the next check. The
+file is read with the reach table's reader; a missing file, or one that names
+no name server, counts as the loopback resolvers, as for the reach table.
 
 **Units written before (the step after the start).** A unit made fresh for
-each run (a tool step, a Python build, a service app's install) has the line
-from its next run. A scheduled task's units are written again once by the
-reconcile after the start (`siteTaskRenderVersion` in the applied record), and
-a task carries the line from its next run; no timer or task is restarted. The
-long-running units (programs, Python apps, service apps, Node.js sites, a
-site's own PHP service) are written again only by an operation on that program
-or site, so the side doors step, once after each panel start, adds the one
-line in place:
+each run (a tool step, a Python build, a service app's install) follows the
+condition from its next run. A scheduled task's units are written again once
+by the reconcile after the start, and again once whenever the condition
+changes (the applied record holds it); a task follows it from its next run; no
+timer or task is restarted. That costs at most one `daemon-reload` for each
+site with scheduled tasks, once. The long-running units (programs, Python
+apps, service apps, Node.js sites, a site's own PHP service) are written again
+only by an operation on that program or site, so the side doors step, once
+after each panel start, brings the one line in place to what this release
+renders, in both directions (added where the block holds, taken out where a
+named resolver lies inside the refused addresses):
 
-- only to CelikPanel's own unchanged unit of the current generation (its seal
+- only in CelikPanel's own unchanged unit of the current generation (its seal
   verifies), right after its `InaccessiblePaths=` line where this release
   renders it, sealed again as the move into the limits seals `Slice=` (§8.4);
-  the text is then the one this release renders;
+  the one line is the only change, and the rest of the unit stays as the
+  earlier release wrote it;
 - each unit under the lock every other change of that program or site takes,
   while the move into the limits and the panel's update are held off; a unit
-  a kept move record names waits for that record's put-back;
+  a kept move record names waits for that record's put-back; the file is read
+  again just before the write and left if it changed meanwhile;
 - then one `systemctl daemon-reload`. Nothing is stopped, started or
   restarted.
 
-A unit the server's owner changed is never changed: Problems now names its
-file with the line to add (the owner acts). A unit of an earlier generation
-(1 or 2) keeps today's path: the administrator's sandbox refresh (§6) writes it
-again in full, with the line. A unit that could not be changed stays as it
-was, Problems now names it with why (the administrator), and the next start
-tries again; a reload systemd refused is named too, and the next start reloads
-once systemd says a file is newer than what it read. Repeating the step
-changes nothing.
+For a few minutes after an update, until this step has run, the units written
+before run as the earlier release wrote them. Where the block holds, a unit the
+server's owner changed (or a link in its place) that does not carry the line,
+its drop-ins counted, is never changed: Problems now names its file with the
+line to add (the owner acts); the same holds for a scheduled task's unit the
+owner changed. A unit of an earlier generation (1 or 2) and a file without
+CelikPanel's header are named for what they are, not as the owner's change:
+the administrator's sandbox refresh (§6) writes an earlier generation again in
+full, with the line. A unit that could not be changed stays as it was, and
+Problems now says whether it waits by itself or the administrator looks at
+why; a reload systemd refused is named too. The Panel's hourly check runs this
+part again (only this part, only when the server is quiet) while its answer
+names anything, or when the condition changed, so a line whose cause is gone
+leaves within about an hour. Repeating the step changes nothing.
+
+**What does not carry the line.** The shared PHP pools (only a site's own PHP
+service has a unit), commands the Agent runs as the site account, SSH and SFTP
+sessions, and the crontabs of sites not moved into their limits run outside
+these units; for them the reach table (§11), where it is in force, is the
+block.
 
 **When the line takes effect.** A unit started after the reload carries it
 from that start. For a service that was already running, the lab measurement
@@ -337,15 +377,21 @@ are refused by the table as well, unless the owner named the account in
 **Between the update and the step.** For the few minutes before the step
 runs, the state read of a site's own PHP service proves a unit whose file
 does not carry the line without expecting it, so the owner's drop-ins are
-never named for the missing line (`Caps.UnitWithoutAddressBlock`). Every
-operation that proves a unit writes it first, with the line.
+not named for the missing line (`Caps.UnitWithoutAddressBlock`). The read
+decides from the file: after a reload systemd refused, the file carries the
+line and the unit systemd loaded does not, so the read expects the line and
+can name the drop-ins until systemd reads the file again (Problems now names
+the refused reload). Every operation that proves a unit writes it first, in
+this release's form.
 
 **Going back to the release before.** An earlier release reads a unit that
 carries the line as its own (the seal verifies, the generation is unchanged),
 moves and starts it as before, and its proof does not look for the line where
 it did not render it; it keeps the line until that release writes the unit
 again. It reads this release's task record as a changed task file and renders
-the site's tasks once again, without the line.
+the site's tasks once again, without the line where systemd lacks the BPF
+framework. It does not know the resolver condition: where systemd has the
+framework it writes the line in the units it writes, whatever the resolver.
 
 ## 3. The SMTP egress block
 

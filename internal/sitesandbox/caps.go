@@ -26,6 +26,16 @@ type Caps struct {
 	// "socket cgroupv2 level 2"); checked with nft --check, which applies
 	// nothing.
 	NFTSocketCgroup bool `json:"nft_socket_cgroupv2"`
+	// ResolverInBlock (11 Dec 2026): a name server /etc/resolv.conf names
+	// that lies inside DeniedAddresses (resolvers.go); "" when none. Where
+	// it is set the address block is not rendered: IPAddressDeny= has no
+	// port and would stop the programs' name lookups.
+	ResolverInBlock string `json:"resolver_in_block,omitempty"`
+	// Container (11 Dec 2026): what systemd's own /run/systemd/container
+	// says ("" outside a container). Inside a container the container
+	// manager decides whether systemd's cgroup programs attach; CelikPanel
+	// cannot confirm it.
+	Container string `json:"container,omitempty"`
 	// UnitWithoutAddressBlock is never probed and never sent: a reader that
 	// proves ONE running unit whose file does not carry AddressBlockLine yet
 	// (written before this release rendered it on this host, and not yet
@@ -53,6 +63,15 @@ const (
 	GapCgroupV2 Gap = "cgroup_v2_missing"
 	// GapNFTCgroup: the SMTP egress block cannot be loaded.
 	GapNFTCgroup Gap = "nft_cgroup_missing"
+	// GapResolverInBlock (11 Dec 2026): this host asks names at an address
+	// inside DeniedAddresses, so the address block is not written into site
+	// programs here (their name lookups would stop). Only where the unified
+	// hierarchy is mounted: without it GapCgroupV2 already names the block.
+	GapResolverInBlock Gap = "resolver_in_block"
+	// GapContainer (11 Dec 2026): systemd runs inside a container, where the
+	// address block and the port rules may be without effect and CelikPanel
+	// cannot confirm them.
+	GapContainer Gap = "container"
 )
 
 // Extra names a protection only newer systemd adds; its absence does not
@@ -92,6 +111,12 @@ func Assess(c Caps) Assessment {
 	if !c.NFTSocketCgroup || !c.CgroupV2 {
 		a.Gaps = append(a.Gaps, GapNFTCgroup)
 	}
+	if c.CgroupV2 && c.ResolverInBlock != "" {
+		a.Gaps = append(a.Gaps, GapResolverInBlock)
+	}
+	if c.Container != "" {
+		a.Gaps = append(a.Gaps, GapContainer)
+	}
 	if c.SystemdVersion >= 257 {
 		a.Extras = append(a.Extras, ExtraPrivatePIDs, ExtraStrictControlGroups)
 	}
@@ -107,10 +132,13 @@ func (c Caps) socketBindEnforced() bool { return c.BPFFramework && c.CgroupV2 }
 
 // AddressBlockEnforced: IPAddressDeny= (the address block, DeniedAddresses)
 // takes effect wherever the unified cgroup hierarchy is mounted, with or
-// without systemd's BPF framework. It is the one place that decides where
-// the line is rendered (Directives, a scheduled task's unit) and expected
-// (Expected).
-func (c Caps) AddressBlockEnforced() bool { return c.CgroupV2 }
+// without systemd's BPF framework; it is written only where no name server
+// /etc/resolv.conf names lies inside the refused addresses (ResolverInBlock:
+// the line has no port and would stop name lookups). It is the one place
+// that decides where the line is rendered (Directives, a scheduled task's
+// unit), expected (Expected) and brought to that form in units written
+// before (the Agent's address block step, in both directions).
+func (c Caps) AddressBlockEnforced() bool { return c.CgroupV2 && c.ResolverInBlock == "" }
 
 // EgressEnforced: the SMTP block can be loaded on this host.
 func (c Caps) EgressEnforced() bool { return c.NFTSocketCgroup && c.CgroupV2 }

@@ -69,7 +69,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 	}
 	switch req.ReClose {
 	case "", transport.SideDoorsReCloseAt, transport.SideDoorsReCloseCron, transport.SideDoorsReCloseLinger, transport.SideDoorsReCloseDBToolsServer, transport.SideDoorsReClosePGLocalAuth, transport.SideDoorsReClosePGLocalAuthAuto,
-		transport.SideDoorsReCloseMariaDBFirstRunAuto:
+		transport.SideDoorsReCloseMariaDBFirstRunAuto, transport.SideDoorsReCloseAddressBlockAuto:
 	case transport.SideDoorsReCloseStockPool:
 		if !phpVersionText.MatchString(req.Version) {
 			resp.Error = fmt.Sprintf("invalid PHP version %q", req.Version)
@@ -127,6 +127,24 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// on Arch while it has not finished (only that).
 		state.Scope = transport.SideDoorsScopeReClose
 		resp.MariaDBFirstRun = removeArchMariaDBFirstRunDefaults(hostArchMariaDBFirstRunOps())
+	case transport.SideDoorsReCloseAddressBlockAuto:
+		// 11 Dec 2026: the Panel's hourly check of the address block part only
+		// (site_address_block.go), while its kept answer still names something
+		// or the host's condition changed; the scheduled tasks whose timers
+		// were made under the other condition are rendered again with it.
+		state.Scope = transport.SideDoorsScopeAddressBlock
+		caps := sandboxCaps(ctx)
+		state.AddressBlock = addAddressBlockToSiteUnits(caps)
+		if state.AddressBlock == nil {
+			state.AddressBlock = &transport.SideDoorsAddressBlock{CheckedAt: state.CheckedAt}
+		}
+		slices := map[int]*transport.SiteSlice{}
+		for i := range req.Slices {
+			if s := req.Slices[i]; s.SiteID > 0 {
+				slices[s.SiteID] = &s
+			}
+		}
+		_, state.TasksHeld = reconcileSiteTimersFor(slices, true)
 	default:
 		// 10 Dec 2026 (site_address_block.go): first, so the time a unit
 		// written before the address block runs without it after the update
@@ -230,6 +248,13 @@ func (a *Agent) ReadSideDoorsV1(_ *transport.SideDoorsReadRequest, resp *transpo
 	// Third fix round (mariadb_first_run.go): MariaDB's first-run step has
 	// not finished, so the hourly round runs it again.
 	resp.MariaDBFirstRunDue = archMariaDBFirstRunDue(hostArchMariaDBFirstRunOps())
+	// 11 Dec 2026 (site_address_block.go): whether the address block is
+	// written on this host now; the Panel runs that part again when this
+	// differs from its kept answer. A read: nothing is changed.
+	if caps := sandboxCaps(ctx); caps.CgroupV2 {
+		on := caps.AddressBlockEnforced()
+		resp.AddressBlockOn = &on
+	}
 	return nil
 }
 

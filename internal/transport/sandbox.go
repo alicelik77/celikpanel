@@ -13,6 +13,12 @@ type SandboxCaps struct {
 	BPFFramework    bool `json:"bpf_framework"`
 	CgroupV2        bool `json:"cgroup_v2"`
 	NFTSocketCgroup bool `json:"nft_socket_cgroupv2"`
+	// ResolverInBlock (11 Dec 2026): the name server inside the refused
+	// addresses that keeps the address block out (gap resolver_in_block);
+	// Container: systemd's word that it runs inside a container (gap
+	// container). Absent from an older Agent.
+	ResolverInBlock string `json:"resolver_in_block,omitempty"`
+	Container       string `json:"container,omitempty"`
 }
 
 // SandboxUnit is one sandboxed unit file found on the server.

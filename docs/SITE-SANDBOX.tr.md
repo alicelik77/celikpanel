@@ -178,7 +178,7 @@ uygulanmayacak bir ayar hiç yazılmaz.
 | ProtectProc, ProcSubset | 247 | var | var | var | var | var |
 | PrivateIPC, ExecPaths/NoExecPaths | 248 | var | var | var | var | var |
 | SocketBind | 249 + BPF | BPF varsa | BPF varsa | BPF varsa | BPF varsa | BPF varsa |
-| IPAddressDeny | 235 + cgroup v2 | var | var | var | var | var |
+| IPAddressDeny | 235 + cgroup v2, engellenen adreslerin içinde adı geçen çözücü yok (§2.1) | var (beklenen) | var (beklenen) | var | var | var |
 | PrivatePIDs, ProtectControlGroups=strict | 257 | — | — | — | var | var |
 | SMTP çıkış engeli | nft `socket cgroupv2` + cgroup v2 | yoklama tabloyu kabul etti (nft 1.0.2, alpha.123 laboratuvarı) | var (beklenen) | var (beklenen) | var (beklenen) | var (beklenen) |
 
@@ -199,6 +199,12 @@ Bunların hepsi tutarsa düzey **tam**, biri tutmazsa **eksik** olur. Ekran her 
   programı yine durdurur. Üst veri engeli bu eksiğin parçası değildir (§2.1).
 - `cgroup_v2_missing`: sunucu cgroup v2 kullanmıyor (üst veri engeli, port bağlama kuralı
   ve posta engeli bağlanamaz).
+- `resolver_in_block` (11 Aralık 2026): `/etc/resolv.conf` dosyasının adını verdiği bir ad
+  sunucusu engellenen üst veri adreslerinin içinde; bu yüzden üst veri engeli yazılmaz
+  (programların ad sorgularını durdururdu); ekran adresi gösterir (§2.1).
+- `container` (11 Aralık 2026): systemd sunucunun bir konteyner içinde çalıştığını söylüyor
+  (`/run/systemd/container`). Orada üst veri engeli ve port bağlama kuralı etkisiz olabilir ve
+  CelikPanel bunları doğrulayamaz.
 - `nft_cgroup_missing`: posta engeli yok. Bu sunucuda programlar yerel posta sunucusu
   üzerinden e-posta gönderebilir.
 
@@ -222,31 +228,60 @@ yeniden başlatılmadan ulaşamadı. Ubuntu 22.04 ve Debian 12 ölçülmedi.
 
 Bu sürüme kadar satır, systemd'de BPF çerçevesi olmayan her yerde yazılmıyordu (site korumalı
 alanının ilk sürümü alpha.119'dan beri); bu yüzden Ubuntu 22.04, Ubuntu 24.04 ve Debian 12'deki hiçbir
-site biriminde yoktu. Artık cgroup v2 olan her yerde, her türde yazılır ve kanıt onu orada bekler.
+site biriminde yoktu. Artık cgroup v2 olan ve engellenen adreslerin içinde hiçbir ad sunucusunun
+bulunmadığı her yerde (`Caps.AddressBlockEnforced`, aşağıda), her türde yazılır ve kanıt onu orada
+bekler. "Yazılır", systemd'nin uygulayabileceği yerde yazılır demektir: cgroup soket programı olmayan
+bir çekirdek fark edilmez; konteyner içinde `container` eksiği engelin etkisiz olabileceğini söyler.
+
+**Engellenen adreslerin içinde bir ad sunucusu (11 Aralık 2026).** Satırın portu yoktur.
+`/etc/resolv.conf` engellenen adreslerin içinde bir ad sunucusunun adını veriyorsa (bir bulutun
+bağlantı-yerel çözücüsü ya da bir IPv6 bağlantı-yerel adresi), satır bir sitenin programlarının bütün ad
+sorgularını durdururdu. Orada satır yazılmaz, aşağıdaki adım onu taşıyan birimlerden çıkarır ve
+`resolver_in_block` eksiği adresi gösterir. Ulaşım tablosu (§11) yürürlükteyken üst veri adreslerini,
+adı verilen çözücülerdeki ad sorguları dışında, yine reddeder (§11.1, 3. kural). Sunucu sahibi ad
+sorgularını yerel bir çözücüye yönlendirir; engel bir sonraki denetimde kendiliğinden yazılır. Dosya
+ulaşım tablosunun okuyucusuyla okunur; dosya yoksa ya da hiçbir ad sunucusu adı vermiyorsa, ulaşım
+tablosunda olduğu gibi yerel çözücüler sayılır.
 
 **Önceden yazılmış birimler (başlangıçtan sonraki adım).** Her çalışmada yeniden kurulan birim (araç
-adımı, Python derlemesi, hizmet uygulaması kurulumu) satırı bir sonraki çalışmasında alır. Zamanlanmış
-görevlerin birimleri başlangıçtan sonraki uzlaştırmada bir kez yeniden yazılır; görev satırı bir sonraki
-çalışmasında taşır; hiçbir zamanlayıcı ya da görev yeniden başlatılmaz. Uzun süre çalışan birimler
-(programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti)
-yalnız o program ya da site üzerindeki bir işlemle yeniden yazılır; bu yüzden yan kapılar adımı her
-panel başlangıcından sonra bir kez tek satırı yerinde ekler:
+adımı, Python derlemesi, hizmet uygulaması kurulumu) koşula bir sonraki çalışmasında uyar. Zamanlanmış
+görevlerin birimleri başlangıçtan sonraki uzlaştırmada bir kez ve koşul her değiştiğinde yine bir kez
+yeniden yazılır (uygulama kaydı koşulu tutar); görev koşula bir sonraki çalışmasında uyar; hiçbir
+zamanlayıcı ya da görev yeniden başlatılmaz. Bunun bedeli, zamanlanmış görevi olan her site için en çok
+bir `daemon-reload`, bir kezdir. Uzun süre çalışan birimler (programlar, Python uygulamaları, hizmet
+uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti) yalnız o program ya da site üzerindeki bir
+işlemle yeniden yazılır; bu yüzden yan kapılar adımı her panel başlangıcından sonra bir kez tek satırı
+yerinde, iki yönde bu sürümün yazdığı biçime getirir (engelin geçerli olduğu yerde ekler, adı verilen bir
+çözücü engellenen adreslerin içindeyse çıkarır):
 
-- yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki birimine (mührü doğrulanır), bu sürümün
-  yazdığı yere, `InaccessiblePaths=` satırının hemen altına; metin, sınırların içine taşımanın
-  `Slice=` değişikliğinde yaptığı gibi yeniden mühürlenir (§8.4) ve bu sürümün yazdığı metnin aynısı olur;
+- yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki biriminde (mührü doğrulanır), bu sürümün
+  yazdığı yerde, `InaccessiblePaths=` satırının hemen altında; metin, sınırların içine taşımanın
+  `Slice=` değişikliğinde yaptığı gibi yeniden mühürlenir (§8.4); tek değişiklik bu satırdır, birimin
+  geri kalanı önceki sürümün yazdığı gibi kalır;
 - her birim, o program ya da site üzerindeki her değişikliğin aldığı kilitle; bu sırada sınırların
   içine taşıma ve panelin güncellemesi bekletilir; saklanan bir taşıma kaydının adını verdiği birim, o
-  kaydın geri koyması bitene kadar bekler;
+  kaydın geri koyması bitene kadar bekler; dosya yazmadan hemen önce yeniden okunur ve bu arada
+  değiştiyse bırakılır;
 - ardından tek bir `systemctl daemon-reload`. Hiçbir şey durdurulmaz, başlatılmaz ya da yeniden
   başlatılmaz.
 
-Sunucu sahibinin değiştirdiği birim asla değiştirilmez: Şu anki sorunlar dosyasını ve eklenecek satırı
-adıyla gösterir (sahip yapar). Eski kuşaktan (1 ya da 2) bir birim bugünkü yolunu izler: yöneticinin
-korumalı alan yenilemesi (§6) onu satırla birlikte baştan yazar. Değiştirilemeyen birim olduğu gibi
-kalır; Şu anki sorunlar onu nedeniyle gösterir (yönetici) ve bir sonraki başlangıç yeniden dener;
-systemd'nin reddettiği yeniden okuma da gösterilir ve bir sonraki başlangıç, systemd bir dosyanın
-okuduğundan yeni olduğunu söylerse bir kez yeniden okutur. Adımı tekrarlamak hiçbir şeyi değiştirmez.
+Bir güncellemeden sonraki birkaç dakika, bu adım çalışana kadar, önceden yazılmış birimler önceki
+sürümün yazdığı gibi çalışır. Engelin geçerli olduğu yerde, sunucu sahibinin değiştirdiği (ya da yerine
+bir bağlantı konmuş) ve ek dosyaları (drop-in) da sayılınca satırı taşımayan birim asla değiştirilmez:
+Şu anki sorunlar dosyasını ve eklenecek satırı adıyla gösterir (sahip yapar); sahibin değiştirdiği
+zamanlanmış görev birimi için de aynısı geçerlidir. Eski kuşaktan (1 ya da 2) bir birim ve CelikPanel
+başlığı olmayan bir dosya sahibin değişikliği olarak değil, ne iseler o olarak gösterilir: yöneticinin
+korumalı alan yenilemesi (§6) eski kuşağı satırla birlikte baştan yazar. Değiştirilemeyen birim olduğu
+gibi kalır ve Şu anki sorunlar onun kendiliğinden beklediğini mi, yoksa nedenine yöneticinin mi bakacağını
+söyler; systemd'nin reddettiği yeniden okuma da gösterilir. Panelin saatlik denetimi, yanıtı bir şey
+gösterdikçe ya da koşul değiştiğinde bu bölümü yeniden çalıştırır (yalnız bu bölümü, yalnız sunucu
+sakinken); böylece nedeni ortadan kalkan satır en geç yaklaşık bir saat içinde gider. Adımı tekrarlamak
+hiçbir şeyi değiştirmez.
+
+**Satırı taşımayanlar.** Paylaşılan PHP havuzları (yalnız sitenin kendi PHP hizmetinin birimi vardır),
+ajanın site hesabı olarak çalıştırdığı komutlar, SSH ve SFTP oturumları ve sınırlarının içine
+taşınmamış sitelerin crontab'ları bu birimlerin dışında çalışır; onlar için engel, yürürlükte olduğu
+yerde, ulaşım tablosudur (§11).
 
 **Satır ne zaman etkili olur.** Yeniden okumadan sonra başlayan birim satırı o başlangıçtan itibaren
 taşır. Zaten çalışan bir hizmette yukarıdaki ölçüm (Ubuntu 24.04, Debian 13) satırı yeniden okumadan
@@ -257,12 +292,17 @@ hesaplarının bulut sağlayıcılarının üst veri adreslerine bağlantıları
 
 **Güncelleme ile adım arasında.** Adım çalışmadan önceki birkaç dakikada, sitenin kendi PHP hizmetinin
 durum okuması dosyasında satır olmayan birimi o satırı beklemeden kanıtlar; böylece eksik satır için
-sahibin ek dosyaları (drop-in) asla suçlanmaz. Bir birimi kanıtlayan her işlem onu önce satırla yazar.
+sahibin ek dosyaları (drop-in) gösterilmez. Okuma dosyaya göre karar verir: systemd'nin reddettiği bir
+yeniden okumadan sonra dosya satırı taşır ama systemd'nin yüklediği birim taşımaz; okuma o zaman satırı
+bekler ve systemd dosyayı yeniden okuyana kadar ek dosyaları gösterebilir (Şu anki sorunlar reddedilen
+yeniden okumayı gösterir). Bir birimi kanıtlayan her işlem onu önce bu sürümün biçiminde yazar.
 
 **Bir önceki sürüme dönüş.** Önceki sürüm satırı taşıyan birimi kendi birimi sayar (mühür doğrulanır,
 kuşak aynıdır), onu eskisi gibi taşır ve başlatır; kanıtı satırı yazmadığı yerde aramaz; satır, o sürüm
 birimi yeniden yazana kadar kalır. Bu sürümün görev kaydını değişmiş bir görev dosyası gibi okur ve
-sitenin görevlerini satırsız olarak bir kez yeniden yazar.
+sitenin görevlerini, systemd'de BPF çerçevesi olmayan yerde satırsız olarak, bir kez yeniden yazar.
+Çözücü koşulunu bilmez: systemd'de çerçeve olan yerde, çözücü ne olursa olsun, yazdığı birimlere
+satırı yazar.
 
 ## 3. SMTP çıkış engeli
 

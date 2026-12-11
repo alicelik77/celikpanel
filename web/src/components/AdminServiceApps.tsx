@@ -240,7 +240,7 @@ function SandboxPanel({ sandbox, onDone, onFailure }: { sandbox: AdminSandboxVie
             {reduced && (
                 <ul className="list-disc space-y-1 pl-5 text-warning">
                     {/* The one place on Catalog management with the whole warning (6 Dec 2026). */}
-                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true, sandbox.resolver_in_block)}</li>)}
                 </ul>
             )}
             {mail !== 'missing' && (

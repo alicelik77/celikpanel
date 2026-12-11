@@ -412,7 +412,7 @@ Team members (additional users) cannot use this feature.
 - **Reduced level.** On a host that enforces less than the full sandbox, the
   offer is accepted only when the administrator accepts each named gap
   (`systemd_old`, `systemd_unknown`, `bpf_missing`, `cgroup_v2_missing`,
-  `nft_cgroup_missing`). A reduced level never passes silently. If the host
+  `nft_cgroup_missing`, `resolver_in_block`, `container`). A reduced level never passes silently. If the host
   later shows a gap that was not accepted, deploy and start are refused
   (`sandbox_reduced`) until the administrator accepts it or fixes the host.
   The Agent checks this again itself.

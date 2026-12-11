@@ -129,6 +129,8 @@ export interface AdminSandboxView {
     level?: 'full' | 'reduced';
     gaps: string[];
     systemd_version?: number;
+    /** The name server the gap resolver_in_block names (11 Dec 2026). */
+    resolver_in_block?: string;
     egress_file?: string;
     egress_loaded: boolean;
     guard_timer?: string;

@@ -20,6 +20,8 @@ type fakeSandboxRunner struct {
 	calls []string
 	set   string
 	chain string
+	// contents: files the probe may read (11 Dec 2026).
+	contents map[string]string
 }
 
 func (f *fakeSandboxRunner) Run(_ context.Context, stdin, name string, args ...string) ([]byte, error) {
@@ -46,6 +48,17 @@ func (f *fakeSandboxRunner) Run(_ context.Context, stdin, name string, args ...s
 
 func (f *fakeSandboxRunner) Exists(path string) bool {
 	return path == sitesandbox.CgroupControllers || path == sitesandbox.NFT
+}
+
+// ReadFile answers the files a test gives (contents); any other path does
+// not exist (no resolver named: loopback, no container).
+func (f *fakeSandboxRunner) ReadFile(path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if text, ok := f.contents[path]; ok {
+		return []byte(text), nil
+	}
+	return nil, os.ErrNotExist
 }
 
 // useSandboxHost points the sandbox's native files at temporary folders and

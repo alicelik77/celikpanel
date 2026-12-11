@@ -738,13 +738,18 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return fmt.Sprintf("The scheduled tasks of %s sites are held: their limits file is not in place (%s), and they do not run until it is back. Monitoring says what to do.", n, subject),
 			fmt.Sprintf("%s sitenin zamanlanmış görevleri bekletiliyor: sınır dosyaları yerinde değil (%s); dosya geri gelene kadar çalışmazlar. Ne yapılacağı İzleme'de.", n, subject)
 	case "site_address_block":
-		// 10 Dec 2026 (side_doors.go addressBlockProblems).
-		if subject == "" {
-			return "Some site programs do not carry the block of the cloud provider's metadata addresses yet. Monitoring says who acts and what to do.",
-				"Bazı site programlarında bulut sağlayıcısının üst veri adreslerine giden bağlantıların engeli henüz yok. Kimin ne yapacağı İzleme'de."
+		// 10 Dec 2026 (side_doors.go addressBlockProblems). Review B, M-8: the
+		// reload line's files are already changed; systemd has not read them.
+		switch subject {
+		case "systemctl daemon-reload":
+			return "The unit files of some site programs were changed for the block of the cloud provider's metadata addresses, but systemd has not read them yet. Monitoring says what to do.",
+				"Bazı site programlarının birim dosyaları bulut sağlayıcısının üst veri adreslerinin engeli için değiştirildi, ama systemd onları henüz okumadı. Ne yapılacağı İzleme'de."
+		case "":
+			return "CelikPanel could not bring the block of the cloud provider's metadata addresses in site programs up to date at its last check. Monitoring says who acts and what to do.",
+				"CelikPanel son denetiminde site programlarındaki bulut sağlayıcısının üst veri adreslerinin engelini güncel hâle getiremedi. Kimin ne yapacağı İzleme'de."
 		}
-		return fmt.Sprintf("Some site programs do not carry the block of the cloud provider's metadata addresses yet (%s). Monitoring says who acts and what to do.", subject),
-			fmt.Sprintf("Bazı site programlarında bulut sağlayıcısının üst veri adreslerine giden bağlantıların engeli henüz yok (%s). Kimin ne yapacağı İzleme'de.", subject)
+		return fmt.Sprintf("In some site programs the block of the cloud provider's metadata addresses is not yet as this release writes it (%s). Monitoring says who acts and what to do.", subject),
+			fmt.Sprintf("Bazı site programlarında bulut sağlayıcısının üst veri adreslerinin engeli henüz bu sürümün yazdığı gibi değil (%s). Kimin ne yapacağı İzleme'de.", subject)
 	case "site_user_manager_open":
 		return fmt.Sprintf("Site accounts can still start their own service manager by signing in with SFTP, outside their limits (%s). Monitoring gives the command that closes it.", subject),
 			fmt.Sprintf("Site hesapları SFTP ile girince kendi hizmet yöneticilerini hâlâ sınırlarının dışında başlatabiliyor (%s). Bunu kapatan komut İzleme'de.", subject)

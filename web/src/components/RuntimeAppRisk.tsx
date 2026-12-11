@@ -43,7 +43,7 @@ export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: Runtim
             </p>
             {reduced && (
                 <ul className="list-disc space-y-0.5 pl-5 text-warning">
-                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true)}</li>)}
+                    {sandbox.gaps.map((gap) => <li key={gap}>{sandboxGapText(gap, t, true, sandbox.resolver_in_block)}</li>)}
                 </ul>
             )}
         </div>
