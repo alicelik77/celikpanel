@@ -2196,12 +2196,14 @@ require_literal "$MAKEFILE" 'cp bin/panel bin/agent bin/agent-native-contract.js
 require_literal "$MAKEFILE" 'cp -r deploy/. dist/$(DIST)/deploy/'
 require_literal "$MAKEFILE" 'bash deploy/prune-release-harness.sh dist/$(DIST)'
 # Development and test material is pruned from the COMPLETE staged tree: after
-# the last payload copy and before modes, the manifest and the archive.
-dist_recipe=$(awk '/^dist: /{inside=1; next} inside && /^[^\t]/{exit} inside' "$MAKEFILE")
+# the last payload copy and before modes, the manifest and the archive. The
+# staging lives in dist's packaging half, dist-assemble, which dist runs last.
+require_literal "$MAKEFILE" '$(MAKE) dist-assemble DIST_ASSEMBLE_CALLER=dist'
+dist_recipe=$(awk '/^dist-assemble: /{inside=1; next} inside && /^[^\t]/{exit} inside' "$MAKEFILE")
 dist_line() {
     local found
     found=$(grep -nF -- "$1" <<< "$dist_recipe" | head -n 1 | cut -d: -f1)
-    [[ -n "$found" ]] || die "dist recipe lacks: $1"
+    [[ -n "$found" ]] || die "dist-assemble recipe lacks: $1"
     printf '%s\n' "$found"
 }
 prune_line=$(dist_line 'bash deploy/prune-release-harness.sh dist/$(DIST)')
