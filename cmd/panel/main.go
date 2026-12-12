@@ -1363,7 +1363,8 @@ func main() {
 	panel.startupGate = startupGate
 	// JSON reads above 1 KiB are gzip-compressed for a client that accepts
 	// it, never a response that may carry a secret (compression.go).
-	handler := securityHeaders(panel.secureCookies, compressJSONResponses(startupGate))
+	// The page policy names the database tool's door only while it listens.
+	handler := securityHeadersWithDoor(panel.secureCookies, panel.dbmDoorListening, compressJSONResponses(startupGate))
 	addr := listenAddr()
 	server := newPanelHTTPServer(addr, handler)
 	tlsOn, certPath, keyPath, err := tlsSettings()

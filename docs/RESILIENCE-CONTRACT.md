@@ -10857,3 +10857,101 @@ until the backup reports ready.
   Redis-session site and a contact form on 25, an unreadable record, a
   reboot with a broken owner's file, and an update that returns by itself
   before the step. **No P0 item is closed.**
+
+### Branch dbmanager/s2a-delivery (the database tool's slice S2a: a release carries CelikDBManager's program and screens, verified at release build; the recovery publication gains the program's slot; no schema change; constitution 2 and 3; invariants 2, 4 and 5; P0.1 and P0.3 inputs; D-022; D-024; D-025; D-050; 2026-12-12)
+
+- **Why it is here.** It changes the recovery executor's contract (a new
+  fixed slot in the resource publication, P0.3), what an update, a return
+  and the release's checks prove about the installed bin (invariants 2 and
+  5) and what a release build trusts (invariant 4: a release file is placed
+  only after it verified). It offers, starts, opens and binds nothing.
+- **Contract.** `make dist` verifies the pinned release
+  (`deploy/dbmanager/PIN`, the tool's public key
+  `deploy/dbmanager/signing-key.pem`) with `internal/dbmanagerrelease`
+  (Go standard library only; one refusal word per cause), then places
+  `bin/celikdbmanager` (0755), `third-party/celikdbmanager/` (LICENSE,
+  RELEASE, SOURCE, THIRD-PARTY-NOTICES), the release's `screens/` folder
+  embedded unchanged in the panel, and the pin's program checksum, memory
+  figure and bound on large answers in the Agent (a generated file read
+  under the build tag `celikpanel_dbmanager_carried`, never link-time
+  variables). The producer of the Agent's native compatibility
+  declaration (`deploy/agent-native-contract`) admits a management Agent
+  built with exactly that tag; the mail-renewal helper's tag, the
+  acceptance-licence tag and any tag beside the carrying one are still
+  refused as a helper's build. `make build`, the unit tests and a source install carry
+  none: `dbmanagerpin.Current()` is false and the door answers
+  `DBM_NO_SCREENS`. The fresh install places the program from a verified
+  prebuilt release (0755 root) and removes one a source build would leave,
+  saying so in one line; anything at that path that is not a regular file
+  stops the installer with a sentence naming the path.
+  The recovery publication's bin resource has a fourth managed slot,
+  `celikdbmanager`, published 0755: on an update it follows the candidate
+  (the candidate's bytes, or absent when the candidate carries none); on a
+  return the snapshot's bin tree is restored exactly, with or without it.
+  `update.sh` requires the program's bytes equal to the trusted release's
+  in a root-owned 0755 file with one link; `rollback.sh` and the two
+  pending finalizers compare its type and bytes (the return's publication
+  restores the snapshot's tree exactly, metadata included). All four
+  require it absent where the release or snapshot holds none.
+  A carrying panel runs the door's start (`StopInstances` through the
+  Agent, retried until it succeeds) and its 30-second reading of the
+  Agent's `State` on every server, the tool installed or not: the first
+  release in which that code runs on a released server. Both write
+  nothing; with the tool not installed the door stays closed and nothing
+  binds. The panel's pages name the door's origin in their content
+  security policy only while the door listens.
+- **Recovery behaviour.** The update promotes the candidate's recovery kit
+  before any coordinator stops (`update.sh` `prepare_independent_recovery_runtime`),
+  so the carrying release's own kit writes and reads every intent, receipt
+  and material record of that transaction; an earlier kit is the selected
+  one only when promotion did not complete, and then nothing was stopped
+  or published. A return to a release from before the tool removes the
+  program with the rest of the bin exchange (D.8's "the program file if the
+  restored bin keeps extra files" does not arise). An earlier release's own
+  `rollback.sh` is not the code of a return from the carrying release: the
+  return runs the candidate's `rollback.sh` or the selected kit's.
+- **Schema / version transition.** No schema, no record format and no
+  version change. The intent and material schemas are unchanged; what
+  changes is which candidate file the bin target holds. The writer and the
+  reader of a transaction's records are the same selected kit. A kit
+  without the slot that read a carrying transaction's record would refuse
+  it (`ErrUnavailable` from the material check, `ErrOwnerChanged` from the
+  intent check), never publish another tree; every later kit keeps the
+  slot. The native compatibility
+  declaration (`bin/agent-native-contract.json`) keeps its format; the
+  carrying Agent's embedded build settings name the carrying tag, and no
+  reader on a server inspects build tags. A file named `celikdbmanager` that
+  the owner put in the bin before the carrying release now follows the
+  candidate instead of staying.
+- **Evidence.** `internal/dbmanagerrelease/verify_test.go` (each mismatch
+  with its word; the committed pin and key; the real release files when
+  present), `internal/recoverypublication/dbmanager_program_linux_test.go`
+  (SIGKILL at every publication checkpoint of the update and of the
+  return, four snapshot/candidate pairs, on the path a real update runs:
+  recovery material v3 prepared, bin and web published, then returned
+  from the material alone; the same on the older path without material;
+  SIGKILL at each point of the material's preparation for the first
+  carrying release; an interrupted update returned; a program changed
+  after the update stops the return and is kept as evidence; material v3
+  binds the program, its completion proof and a return without the
+  candidate),
+  `internal/dbmanagerpin` tests with and without the carrying tag, the
+  panel's carried-screens test, `deploy/agent-native-contract`'s tag
+  admission test (and its real-artifact test with a carrying Agent and the
+  mail helper; a test that names every file the tag gates),
+  `deploy/test-dbmanager-carried-return.sh` with the real `rollback.sh` of
+  `v0.1.0-alpha.165` (also `update.sh`'s mode and link refusals on real
+  files, the fresh install's placement, and that the four scripts are
+  UTF-8), the panel's page-policy test with the real door, the CI package
+  job's fetch, real-file test and reproducible double build.
+- **Open.** Debian 13 and Ubuntu 24.04 lab run (the pull request's list):
+  the owner's fresh install, an update from the previous release, a failing
+  update's return, a return after a completed update, the recovery drill
+  with management stopped, and a reboot; the update's controlled start
+  beside the panel's door start, and the panel's journal, the door's
+  state, port 1925 and the tool's units over five minutes after an update
+  on a server without the tool; interrupted updates and returns, a source
+  install, an owner's file of that name. Unit files a direct Agent
+  install wrote (no panel route offers it in this slice) are left on a
+  return to a release from before the tool, inert. **No P0 item is
+  closed.**

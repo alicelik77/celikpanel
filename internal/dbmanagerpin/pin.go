@@ -1,11 +1,13 @@
 // Package dbmanagerpin answers one question for the Agent: which database
 // tool program this build of CelikPanel carries (docs/DBMANAGER-JOIN-DESIGN.md
-// §E.3, §E.4). It is the one seam slice S2a fills from the verified pin at
-// release build; until then every build answers "none".
+// §E.3, §E.4). A release build (make dist) verifies the pinned release and
+// writes carried_values.go beside this file from the verified pin, then
+// builds with the tag celikpanel_dbmanager_carried; every other build (make
+// build, go test, a source install) answers "none".
 //
 // Bu paket Ajan'ın tek sorusunu yanıtlar: bu CelikPanel derlemesi hangi
-// veritabanı aracı programını taşır. S2a onu sürüm derlemesinde doğrulanmış
-// sabitlemeden doldurur; o zamana kadar her derleme "yok" der.
+// veritabanı aracı programını taşır. Sürüm derlemesi değerleri doğrulanmış
+// sabitlemeden üretilen bir dosyayla doldurur; öteki her derleme "yok" der.
 package dbmanagerpin
 
 // Carried is the program a build carries: the SHA-256 of the program file
@@ -20,11 +22,11 @@ type Carried struct {
 }
 
 // Current answers what this build carries; ok is false when it carries no
-// program. Slice S1 ships no program and no pin, so it is always false here.
-// S2a replaces this body with a read of the values its release build places
-// beside this file (never link-time variables).
+// program. The values come from the file the release build generates from
+// the verified pin (carried.go, built only with the carrying tag), never
+// from link-time variables.
 func Current() (carried Carried, ok bool) {
-	return Carried{}, false
+	return current()
 }
 
 // Valid says whether carried values are usable: a 64-hex checksum, a memory

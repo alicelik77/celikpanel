@@ -1,0 +1,14 @@
+format=1
+version=v0.1.0-beta.1
+os=linux
+arch=amd64
+commit=4bf64d176e2648e0b9099526fa8fef17fc5de351
+archive=celikdbmanager-v0.1.0-beta.1-linux-amd64.tar.gz
+archive_sha256=cee1904505455a83162851de7d9180b3a6a90c560c34169fa32aea74de8acc72
+manifest_format=celikdbmanager-release-manifest-1
+manifest_sha256=eb0df61a96bbe277ee72482f647e464703f0c35044f8a563a2213a882ca54a2d
+program_sha256=4b82831131983d4a75d931dcdf5a7b35b6c5340f5ada2cb5c5cb330f50ad5e41
+large_answers=2
+memory_max_mib=256
+signing_key_sha256=a1a75e590cfeeafcd497fb6f007f7087860e2062ae0076ab73af2151bf16324b
+source=https://github.com/CelikBros/celikdbmanager/tree/4bf64d176e2648e0b9099526fa8fef17fc5de351

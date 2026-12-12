@@ -2474,6 +2474,81 @@ compares panel and agent (`rollback.sh:2612–2615`), and gains the program. The
 tool's units (D.8). A security fix in the tool ships as a CelikPanel release of its own that changes
 only the pin.
 
+> **Amendment of 12 December 2026: slice S2a as built (nothing here changes a decision).**
+>
+> - **The pin** (E.3) names CelikDBManager `v0.1.0-beta.1`: commit `4bf64d1…`, the archive's,
+>   manifest's and program's SHA-256, `large_answers=2`, `memory_max_mib=256` (the figure the
+>   tool's `release/RELEASE.md` at that tag proves under `MemoryMax=256M` with two large answers:
+>   eight sign-ins at once, peak 163.8 MiB, no OOM) and the SHA-256 of
+>   `deploy/dbmanager/signing-key.pem`, the tool's public key taken from the tag. The pin is read
+>   strictly: exactly its fourteen lines in E.3's order, no comment line.
+> - **Where a build takes the files** (E.4). From CelikPanel's own copy: the assets of the release
+>   tag `carried-celikdbmanager-<version>` of CelikPanel's repository, fetched over HTTPS by
+>   `make dbmanager-fetch` into a cache folder named by the pinned archive checksum
+>   (`DBM_CACHE`), or read from a folder given in `DBM_FILES`. They are kept only when they
+>   verify. No workflow runs on that tag. The CI's package job fetches them before its double
+>   build; they are public, so a pull request from a fork fetches them the same way.
+> - **The verifier** (`internal/dbmanagerrelease`, Go standard library only) checks in this order:
+>   the key's checksum and canonical form, the manifest's size, checksum, Ed25519 signature,
+>   format line, exactly eight lines and values equal to the pin's, the archive's size and
+>   checksum, then every archive entry: within bounds (archive 64 MiB, 1024 entries, 128 MiB an
+>   entry, 256 MiB in all), only files and folders, a clean path inside the one top folder, the
+>   release's exact modes (folders and the program 0755, other files 0644; a set-user-ID,
+>   set-group-ID or sticky bit is refused), no entry twice (also when case is ignored), no entry
+>   before the folder it is in, and a file never standing for a folder (the tool's own archive
+>   check refuses these), and only the release's layout (the
+>   program, `LICENSE`, `RELEASE`, `THIRD-PARTY-NOTICES`, `screens/` by the screens' name rule,
+>   `systemd/`). The screens' name rule refuses, besides other letters, what would change the
+>   package folder the screens are placed in (a Go source file, `go.mod`, `go.work`, `go.sum`)
+>   and what the tool's own check refuses (a name ending in a dot or a space, a Windows device
+>   name). The program must have the pinned checksum and be a 64-bit little-endian x86-64
+>   executable with no interpreter and no dynamic section; `screens/` must hold `index.html`;
+>   `RELEASE` must name the pinned version, commit, os and arch. Each refusal has one stable word.
+>   The release's `systemd/` units are verified, not carried: the Agent writes its own units (D).
+> - **The build.** `make dist` verifies and places, then builds the panel and the Agent with the
+>   tag `celikpanel_dbmanager_carried`, then proves the built Agent holds the pin's program
+>   checksum and the built panel every screen's bytes. The Agent's values come from a file the
+>   carry step generates from the verified pin (`internal/dbmanagerpin`), never link-time
+>   variables. The producer of the Agent's native compatibility declaration
+>   (`deploy/agent-native-contract`), which refuses a tagged build as a helper's, admits a
+>   management Agent built with exactly this one tag; any other tag, alone or beside it, is still
+>   refused. No reader on a server looks at the Agent's build tags. A build without the tag (`make build`, the unit tests, a source install, a
+>   bootstrap source update) embeds no screens (`dbManagerScreens` stays nil, the door answers
+>   `DBM_NO_SCREENS`; E.2's "placeholder" is that state) and answers "none". `make dist` without
+>   the files stops with one sentence naming `make dbmanager-fetch` and `DBM_FILES`. The
+>   packaging (staged tree, manifest, archive) is `make dist`'s last step, the target
+>   `dist-assemble`, which refuses to run unless its caller is named (`dist`, or `inert-test`
+>   for the archive test on inert stand-ins, which it marks as an unverified fixture) and
+>   otherwise stops with the sentence to run `make dist`.
+> - **What a carrying panel does that a build without screens does not.** On HTTPS its door
+>   starts as S2b built it, on every server, the tool installed or not: the start's
+>   `StopInstances` (retried until it succeeds) and, every 30 seconds, the timer that reads the
+>   Agent's `State`. The first carrying release is the first in which this code runs on a
+>   released server. Both write nothing. The tool is not installed by any panel route (the
+>   catalogue hides it), so `State` answers off and the door stays closed (`DBM_OFF`); no port is
+>   bound. The panel's `Content-Security-Policy` names the door's origin (B.8) in `form-action`
+>   and `connect-src` only while the door listens, the condition the Open route requires; with
+>   the door closed no page of the panel names port 1925.
+> - **The release and the server** (E.1, E.5). The archive holds `bin/celikdbmanager` (0755) and
+>   `third-party/celikdbmanager/` (`LICENSE`, `RELEASE`, `SOURCE`, `THIRD-PARTY-NOTICES`).
+>   `NOTICE` and `LICENSE` §3 say that the tool is carried unmodified under its own licence and
+>   that nothing is charged for it by itself. The fresh install places the program from a
+>   verified prebuilt release (0755, root) and removes a program file a source build would leave
+>   beside an Agent that carries none, saying so in one line; anything at that path that is not a
+>   regular file stops the installer with a sentence naming the path and the owner's step. The
+>   update's preparation sets the staged program 0755. The
+>   recovery publication's bin resource has a fourth managed slot, `celikdbmanager`, published
+>   0755: an update publishes the candidate's program, or none when the candidate carries none; a
+>   return restores the snapshot's bin tree exactly. `update.sh` requires the program's bytes equal
+>   to the trusted release's in a root-owned 0755 file with one link; `rollback.sh` and the two
+>   pending finalizers compare its type and bytes only (the return's publication restores the
+>   snapshot's tree exactly, metadata included, so no metadata line is added there). All four
+>   require it absent where the release or snapshot holds none.
+> - **D.8 as built.** A return to a release from before the tool leaves no program file: the
+>   return's whole-bin exchange restores the snapshot exactly. The return runs the candidate's
+>   `rollback.sh` or the selected recovery kit's; the carrying release's kit is selected before
+>   any coordinator stops, and it writes and reads every record of that transaction.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end

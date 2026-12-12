@@ -38,8 +38,11 @@ import (
 //     (dbManagerScreens), the panel is on HTTPS, the Agent's DBManager.State
 //     reads the tool installed, the panel's own port is not 1925 and no
 //     Node.js site is recorded on 1925 (a site there keeps it; the door stays
-//     closed with DBM_PORT_SITE). No released build carries the screens, so
-//     no released build binds it.
+//     closed with DBM_PORT_SITE). A release build (make dist) carries the
+//     screens and the program, so on every released server the door's start
+//     and its 30-second reading of State run; what keeps the door shut there
+//     is that no panel route offers the tool's Install (the catalogue hides
+//     it), so State reads it not installed and nothing binds.
 //   - Enter (POST, the pass in the body) makes the window record, registers it
 //     (part B's seam) and answers 303 to /#s=<start code>; the screens trade
 //     the start code once for the window key (POST /.celikpanel/start). The
@@ -125,10 +128,10 @@ var dbmProxyDeadline = 345 * time.Second
 // connect, write, read); a variable only so tests can shorten it.
 var dbmRegisterDeadline = 20 * time.Second
 
-// dbManagerScreens are the tool's screens (design E.2): nil in a build that
-// carries none, which is every build until the delivery slice embeds the
-// pinned release's screens/ folder; tests give a small stand-in. With no
-// screens the door is never bound.
+// dbManagerScreens are the tool's screens (design E.2): the pinned release's
+// screens/ folder in a release build (dbmanager_screens_carried.go, built
+// with the carrying tag by make dist), nil in every other build; tests give a
+// small stand-in. With no screens the door is never bound.
 var dbManagerScreens fs.FS
 
 // dbmPass is the 1925 door's own pass record (design B.2): the shared mint
@@ -1913,6 +1916,19 @@ type dbmListenerState struct {
 	reason       string
 	failedLogged bool
 	restartBegun time.Time
+	// listening is state == dbmListenerListening, stored under mu wherever
+	// state enters or leaves listening (bindDBManagerDoor,
+	// recordDBManagerEnded, dbmCloseDoorOff), so that the panel's page policy
+	// reads it without mu (dbmDoorListening).
+	listening atomic.Bool
+}
+
+// dbmDoorListening says whether the door listens now: the condition the Open
+// route requires (dbmanager_target.go), read without the listener's lock, so
+// a panel page never waits for the door. The panel's page policy names the
+// door's origin only while it is true (security.go).
+func (p *Panel) dbmDoorListening() bool {
+	return dbManagerScreens != nil && p.dbManager.listener.listening.Load()
 }
 
 // dbmListenerView is the listener's state for the card and Services (S3).
@@ -2099,6 +2115,7 @@ func (p *Panel) bindDBManagerDoor() (view dbmListenerView) {
 		return p.dbManagerListenerView()
 	}
 	l.server, l.state, l.code, l.site, l.restartBegun = server, dbmListenerListening, "", "", time.Time{}
+	l.listening.Store(true)
 	// Registrations may be sent again (fix round 2).
 	p.dbManager.shut.Store(false)
 	l.mu.Unlock()
@@ -2124,6 +2141,7 @@ func (p *Panel) recordDBManagerEnded(server *http.Server, err error) {
 		return
 	}
 	l.server = nil
+	l.listening.Store(false)
 	if errors.Is(err, http.ErrServerClosed) {
 		l.state, l.code = dbmListenerClosed, ""
 		return
@@ -2218,6 +2236,7 @@ func (p *Panel) dbmCloseDoorOff() {
 	server := l.server
 	l.server, l.stopped, l.restartBegun = nil, false, time.Time{}
 	l.state, l.code, l.site = dbmListenerClosed, "DBM_OFF", ""
+	l.listening.Store(false)
 	l.mu.Unlock()
 	if server != nil {
 		log.Printf("[dbmanager] the database tool is not installed, so its door on port %d is closed", panellisten.DBManagerPort)

@@ -15,6 +15,18 @@ import (
 // gönderilir; düz HTTP üzerinde göndermek yerel geliştirmede anlamsız ya
 // da zararlı olurdu.
 func securityHeaders(secure bool, next http.Handler) http.Handler {
+	return securityHeadersWithDoor(secure, nil, next)
+}
+
+// securityHeadersWithDoor is securityHeaders with the database tool's door
+// (slice S2b, design B.8): form-action and connect-src gain exactly the
+// door's origin, this host name on port 1925, only while doorListening says
+// the door listens, the same condition the Open route requires
+// (dbmanager_target.go). With the door closed (the tool not installed, or a
+// Node.js site recorded on 1925, which is then a customer's origin) no page
+// of the panel names 1925. doorListening is read once per response and takes
+// no lock (Panel.dbmDoorListening); nil never names the door.
+func securityHeadersWithDoor(secure bool, doorListening func() bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setPanelSecurityHeaders(w.Header(), secure)
 		// Slice B1: the tools card checks from the person's browser that the
@@ -22,11 +34,8 @@ func securityHeaders(secure bool, next http.Handler) http.Handler {
 		// that one origin: this host name on port 1924, over HTTPS only.
 		if secure {
 			if host := dbToolsHostName(r.Host); host != "" {
-				// Slice S2b (design B.8): in a build that carries the
-				// database tool's screens, form-action and connect-src gain
-				// exactly the tool's door, this host name on port 1925.
 				managerOrigin := ""
-				if dbManagerScreens != nil {
+				if doorListening != nil && doorListening() {
 					managerOrigin = dbmOriginOf(host)
 				}
 				w.Header().Set("Content-Security-Policy", panelContentSecurityPolicyWith(dbToolsOriginOf(host), managerOrigin))
