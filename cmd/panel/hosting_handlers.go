@@ -153,6 +153,10 @@ func nodeSitePortChoiceRefusal(port int) string {
 	if port == panellisten.DBToolsPort {
 		return fmt.Sprintf("port %d belongs to %s", port, panellisten.DBToolsPortName)
 	}
+	// Slice S2b: the database tool's door, by the same rule as 1924.
+	if port == panellisten.DBManagerPort {
+		return fmt.Sprintf("port %d belongs to %s", port, panellisten.DBManagerPortName)
+	}
 	if port < sitesandbox.NodeAssignMin || port > sitesandbox.NodeAssignMax {
 		return fmt.Sprintf("port %d is outside %d-%d", port, sitesandbox.NodeAssignMin, sitesandbox.NodeAssignMax)
 	}

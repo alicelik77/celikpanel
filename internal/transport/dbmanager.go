@@ -46,6 +46,10 @@ type DBManagerEngine struct {
 	Cluster       string `json:"cluster,omitempty"`
 	Port          int    `json:"port,omitempty"`
 	Online        bool   `json:"online,omitempty"`
+	// Closed is the code that closes Open for this engine's databases ("" for
+	// none): DBM_NO_MAIL_BLOCK on a PostgreSQL engine where the server cannot
+	// hold the SMTP block (fix round 1 of part D, 11 December 2026).
+	Closed string `json:"closed,omitempty"`
 }
 
 // DBManagerUnit is one unit's state as systemd shows it. Restarts is

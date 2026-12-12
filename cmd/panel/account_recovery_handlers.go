@@ -409,6 +409,7 @@ func (p *Panel) handleSetPasswordByLink(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	revokePendingLogins(userID)
+	p.dbManager.endWhere(dbmFilter{Account: userID}, dbmRecheck)
 	action := "account.password_reset.completed"
 	if purpose == accountLinkInvitation {
 		action = "account.invitation.accepted"

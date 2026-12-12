@@ -328,7 +328,7 @@ func TestDBToolsDoorStartsOnlyAfterTheStartupGate(t *testing.T) {
 					opened = call.Pos()
 				}
 				switch selector.Sel.Name {
-				case "startDBToolsDoor", "startDBToolsFirewallStep":
+				case "startDBToolsDoor", "startDBToolsFirewallStep", "startDBManagerDoor":
 					if path != "main.go" || fn.Name.Name != "main" {
 						t.Errorf("%s calls %s; only main may", fset.Position(call.Pos()), selector.Sel.Name)
 					} else if !opened.IsValid() || call.Pos() < opened {

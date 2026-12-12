@@ -615,6 +615,7 @@ func (p *Panel) handlePGPortChange(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, recordErr := p.updatePGRecordsPort(r.Context(), ref, response.From, req.Port)
 	details["records"] = updated
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	// alpha.131: remote database access follows the cluster to its new port
 	// (the address filter, pg_hba block and panel firewall), after the
 	// committed record change.
@@ -669,6 +670,7 @@ func (p *Panel) handlePGRecordsSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kickDatabaseRemoteSync() // alpha.131: remote database access follows the records' port
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	p.auditDetailed(r, "postgresql.records.port:"+ref+" "+strconv.Itoa(found.RecordPort)+"->"+strconv.Itoa(found.ClusterPort), "service", 0, map[string]any{
 		"component": "postgresql", "cluster": ref, "from": strconv.Itoa(found.RecordPort), "to": strconv.Itoa(found.ClusterPort), "records": updated,
 	})
@@ -1065,6 +1067,8 @@ func (p *Panel) handlePGMoveAction(w http.ResponseWriter, r *http.Request, id in
 			return
 		}
 		kickDatabaseRemoteSync() // alpha.131: the database's remote access follows it to the other cluster
+		// The database tool's windows of the moved database end (design C.5).
+		p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 		// alpha.149: its users' database limits follow it too.
 		p.dbLimitsFollowSwitch(ctx, *move.DatabaseID, from, to)
 		auditName := "postgresql.database.switch"

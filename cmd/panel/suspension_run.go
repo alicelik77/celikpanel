@@ -875,6 +875,9 @@ func (p *Panel) countRunningSuspensionOperations(ctx context.Context) (int, erro
 
 // kickSuspensionWorker asks the worker to run now (non-blocking).
 func (p *Panel) kickSuspensionWorker() {
+	// Every committed suspension change kicks the worker: the database
+	// tool's windows are checked again at once (design C.5).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	if p.suspensionWorker.kick == nil {
 		return
 	}

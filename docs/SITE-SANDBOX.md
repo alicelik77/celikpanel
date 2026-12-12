@@ -2847,6 +2847,7 @@ table and the panel's lines share:
 | 953 | the DNS server's control channel | no |
 | 1923 | the panel (the default port of new installations) | no |
 | 1924 | the database tools' door | no |
+| 1925 | the database tool's door (CelikDBManager; bound only while the tool is installed) | no |
 | 2083 | the panel of installations made before alpha.114 | no |
 | 2084 | the panel's recovery view | no |
 | 6379 | Redis (no password) | yes, by an exact entry |

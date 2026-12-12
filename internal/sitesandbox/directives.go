@@ -192,6 +192,14 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		{line: "SystemCallArchitectures=native"},
 		{line: "SystemCallFilter=@system-service"},
 		{line: "SystemCallFilter=" + SyscallDeny},
+	}...)
+	if p.Kind == KindDBManager {
+		// The database tool's instance denies the three groups its own
+		// release's unit denies besides the family's (docs/DBMANAGER-JOIN-DESIGN.md
+		// §D.2, fix round 4 of 12 December 2026). systemd joins the deny lines.
+		list = append(list, directive{line: "SystemCallFilter=" + DBManagerSyscallDeny})
+	}
+	list = append(list, []directive{
 		{line: "SystemCallErrorNumber=EPERM"},
 		{line: "RestrictAddressFamilies=" + addressFamiliesOf(p)},
 		{line: "UMask=" + kindUMask(p.Kind)},

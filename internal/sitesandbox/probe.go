@@ -2,6 +2,7 @@ package sitesandbox
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -70,7 +71,20 @@ func Probe(ctx context.Context, r Runner) Caps {
 		// both forms the Agent may write are known to load.
 		if _, err := r.Run(ctx, EgressRulesetWith(true), NFT, "--check", "-f", "-"); err == nil {
 			c.NFTSocketCgroup = true
+		} else if !nftRefused(ctx, err) {
+			// Fix round 1 of the database tool's part D: no answer is not
+			// "cannot" (Caps.EgressAnswer).
+			c.NFTCheckUnanswered = err.Error()
 		}
 	}
 	return c
+}
+
+// nftRefused says whether a failed nft --check is nft's own answer: nft ran
+// to its end and exited with a status of its own while the call's time had
+// not run out. A command that could not be started, was killed by a signal or
+// ran out of time gave no answer.
+func nftRefused(ctx context.Context, err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() > 0 && ctx.Err() == nil
 }

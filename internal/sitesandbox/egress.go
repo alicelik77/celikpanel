@@ -164,8 +164,9 @@ func EgressRulesetWith(submission bool) string {
 	return `# CelikPanel site sandbox: SMTP egress block (docs/SITE-SANDBOX.md).
 # Members of @smtp_blocked are the cgroups of sandboxed programs (celiksvc-*,
 # celiksvcinst-*, celikrt-*, celikrtbuild-*, celikapp-*, celikappinst-*, celikgit-*), of
-# sites' own PHP services (celikphp-*) and the panel's steps for a site (celiktool-*), and
-# of sites' scheduled tasks (celikcron-*).
+# sites' own PHP services (celikphp-*) and the panel's steps for a site (celiktool-*), of
+# sites' scheduled tasks (celikcron-*), and of the database tool's instances where they
+# have a network (celikpanel-dbmanager@*).
 ` + mailSentence + `
 # Nothing outside reaches a port they opened on another address than loopback. Each unit
 # adds its own cgroup before it starts and removes it after it stops (a task's cgroup stays
@@ -231,6 +232,15 @@ table inet ` + EgressTable + ` {
 // journal and fails the run, so it is seen; nothing already in the set is
 // ever taken out by the guard. A return to alpha.149 writes that release's
 // guard back (it differs only in those readings).
+//
+// Part D of the database tool's join (11 December 2026): the guard also lists
+// the tool's running instances, celikpanel-dbmanager@<subscription>.service
+// (one to sixteen digits, nothing else), and re-adds each whose helper loads
+// the block, only from exactly /celikpanel_dbmanager.slice/<unit>; an
+// instance found anywhere else is named and left out, as a site's unit is.
+// The three parts are guardToolList, guardToolName and guardToolPlace; the
+// text without them is the R3a fix round's, byte for byte
+// (TestTheGuardIsTheNextReleasesByteForByte).
 func EgressGuardScriptText() string {
 	return `# CelikPanel site sandbox: SMTP egress guard (docs/SITE-SANDBOX.md).
 # Run by ` + EgressGuardUnit + ` every 30 seconds; works without CelikPanel.
@@ -242,14 +252,14 @@ if ! "$nft" list chain inet ` + EgressTable + ` output 2>/dev/null | grep -q '@`
 fi
 status=0
 # A list that cannot be read is said and fails the run; what is in the set stays.
-if ! listed=$(systemctl list-units --type=service --state=active,activating,reloading --plain --no-legend --no-pager 'celiksvc-*.service' 'celiksvcinst-*.service' 'celikrt-*.service' 'celikrtbuild-*.service' 'celikapp-*.service' 'celikappinst-*.service' 'celikgit-*.service' 'celikphp-*.service' 'celiktool-*.service' 'celikcron-*.service'); then
+if ! listed=$(systemctl list-units --type=service --state=active,activating,reloading --plain --no-legend --no-pager 'celiksvc-*.service' 'celiksvcinst-*.service' 'celikrt-*.service' 'celikrtbuild-*.service' 'celikapp-*.service' 'celikappinst-*.service' 'celikgit-*.service' 'celikphp-*.service' 'celiktool-*.service' 'celikcron-*.service'` + guardToolList + `); then
 	echo "celikpanel-egress: the running sandboxed units could not be listed; those already in the SMTP block stay in it"
 	status=1
 fi
 for unit in $(printf '%s\n' "$listed" | awk '{print $1}'); do
 	case "$unit" in
 		celiksvc-[0-9]*.service|celiksvcinst-[0-9]*.service|celikrt-[0-9]*.service|celikrtbuild-[0-9]*.service|celikapp-[0-9]*.service|celikappinst-[0-9]*.service|celikgit-[0-9]*.service|celikphp-[0-9]*.service|celiktool-[0-9]*.service|celikcron-[0-9]*-[0-9]*.service) ;;
-		*) continue ;;
+` + guardToolName + `		*) continue ;;
 	esac
 	# Whether its helper loads the block: a reading that fails counts as yes.
 	if pre=$(systemctl show -P ExecStartPre "$unit"); then
@@ -263,7 +273,7 @@ for unit in $(printf '%s\n' "$listed" | awk '{print $1}'); do
 	# A finished install step (RemainAfterExit, "active (exited)") has no
 	# cgroup any more: nothing runs there, so there is nothing to block.
 	[ -n "$cgroup" ] || continue
-	# The system slice, or the site's own slice celiksite_<site id>.slice
+` + guardToolPlace + `	# The system slice, or the site's own slice celiksite_<site id>.slice
 	# (docs/SITE-SANDBOX.md section 8): both are depth two, as the set matches.
 	allowed=no
 	case "$cgroup" in
@@ -319,6 +329,44 @@ done
 exit $status
 `
 }
+
+// The guard's three parts for the database tool's instances (part D, 11
+// December 2026). guardToolList adds their pattern to the listed units;
+// guardToolName takes only celikpanel-dbmanager@<N>.service with N one to
+// sixteen digits without a leading zero (DBManagerInstanceName);
+// guardToolPlace re-adds such an instance only from exactly
+// /celikpanel_dbmanager.slice/<unit> (depth two, where the set matches) and
+// names it in the journal anywhere else. The tool's instances never reach the
+// sites' place check below it, and no site unit reaches this one. The element
+// is quoted as every other element: nft reads a quoted string with "@" in it
+// as a cgroup path (the "@" names a set only outside quotes).
+const (
+	guardToolList = ` 'celikpanel-dbmanager@*.service'`
+	guardToolName = `		celikpanel-dbmanager@[1-9]*.service)
+			# The database tool's instance (docs/DBMANAGER-JOIN-DESIGN.md section D):
+			# its subscription's number, one to sixteen digits, and nothing else.
+			sub=${unit#celikpanel-dbmanager@}
+			sub=${sub%.service}
+			case "$sub" in
+				''|*[!0-9]*) continue ;;
+			esac
+			[ "${#sub}" -le 16 ] || continue
+			;;
+`
+	guardToolPlace = `	# The database tool's instance runs only in its own slice, depth two.
+	case "$unit" in
+		celikpanel-dbmanager@*)
+			if [ "$cgroup" != "/` + DBManagerSlice + `/$unit" ]; then
+				echo "celikpanel-egress: $unit runs in $cgroup, not /` + DBManagerSlice + `/$unit; it is not blocked"
+				status=1
+				continue
+			fi
+			"$nft" add element inet ` + EgressTable + ` ` + EgressSet + ` "{ \"${cgroup#/}\" }" || { echo "celikpanel-egress: $unit could not be added"; status=1; }
+			continue
+			;;
+	esac
+`
+)
 
 // EgressGuardServiceText is the guard's oneshot unit.
 func EgressGuardServiceText() string {

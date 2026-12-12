@@ -513,6 +513,9 @@ func (p *Panel) removeAppDatabaseLedger(ledger *appDatabaseLedger) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	// The database tool's windows on this database are checked at once, after
+	// the commit (design C.5; fix round 1).
+	p.dbManager.endWhere(dbmFilter{DatabaseID: ledger.DatabaseID}, dbmRecheck)
 	// alpha.149: the removed user's limits records go.
 	p.pruneDBLimitRecords(context.WithoutCancel(cleanupCtx))
 	return nil
