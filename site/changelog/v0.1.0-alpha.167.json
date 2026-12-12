@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.167",
-  "published": "",
+  "published": "2026-12-12",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:7",
     "says": "A release that carries another unseen part of the database tool."
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Sürüm, veritabanı aracının görünmeyen bir bölümünü daha taşır: aracın açıldığı, 1925 numaralı porttaki kapı. Hiçbir şey sunulmaz, 1925 numaralı portta hiçbir şey dinlemez ve iki PHP veritabanı aracı önceden olduğu gibi çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:28",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:30",
         "says": "The database tool's door, closed"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "1925 numaralı port veritabanı aracına ayrılır: artık panelin ya da bir Node.js sitesinin portu olamaz ve site erişim kurallarının yürürlükte olduğu yerde sitelerin programları kendi sunucularında ona bağlanamaz. Onu zaten kullanan bir site onu korur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:45",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:47",
         "says": "Port 1925 is kept for the tool"
       }
     }
