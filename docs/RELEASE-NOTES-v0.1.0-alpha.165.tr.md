@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.165.md)
 
+> **Yayımlandı**, 12 Aralık 2026 (UTC): sürüm commit'i `c363fddcd`, GitHub ön sürümü 06:26:11Z, indirme portalı yaklaşık 06:29Z (dış denetim 27/27).
+
 **Tek başına çıkan bir güvenlik düzeltmesi.** Panelin isteğe bağlı VPN'i
 kurulu bir sunucuda VPN'in kuralları (cihazlarının neye ulaştığını sınırlayan
 kurallar ve trafiklerini internete taşıyan kural), sunucunun güvenlik duvarı

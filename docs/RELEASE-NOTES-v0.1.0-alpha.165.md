@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.165.tr.md)
 
+> **Published** on 2026-12-12 (UTC): release commit `c363fddcd`, GitHub pre-release at 06:26:11Z, download portal at about 06:29Z (public check 27/27).
+
 **A security correction, released on its own.** On a server with the
 panel's optional VPN, the VPN's rules (the limit on what its devices reach,
 and the rule that takes their traffic to the internet) were cleared when the
