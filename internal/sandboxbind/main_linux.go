@@ -125,10 +125,35 @@ func ProductionHelper(log io.Writer) Helper {
 	}
 }
 
+// unitAccepted is the unit rule of each --unit command: egress-add and
+// egress-remove take a sandboxed unit or the database tool's instance
+// (sitesandbox.EgressUnitName, part D); bind and unbind take a sandboxed unit
+// only (sitesandbox.ValidUnitName, unchanged).
+func unitAccepted(command, unit string) bool {
+	switch command {
+	case "egress-add", "egress-remove":
+		return sitesandbox.EgressUnitName(unit)
+	case "bind", "unbind":
+		return sitesandbox.ValidUnitName(unit)
+	}
+	return false
+}
+
 // egressGuidance is what the journal says after egress-add refused a start:
 // what was being established, who acts, and the command that shows the
 // unit's place.
 func egressGuidance(unit string) []string {
+	if sitesandbox.DBManagerInstanceName(unit) {
+		place := sitesandbox.DBManagerInstanceControlGroup(unit)
+		return []string{
+			"celikpanel-sandbox: the SMTP block could not take " + unit + " where it runs, so the database tool's instance was not started. " +
+				"The server's administrator checks its place with: systemctl show -p ControlGroup,Slice " + unit +
+				" (it must be " + place + "), corrects it, then opens the database tool again from the panel.",
+			"celikpanel-sandbox: posta engeli " + unit + " birimini çalıştığı yerde tutamadı, bu yüzden veritabanı aracı başlatılmadı. " +
+				"Sunucu yöneticisi yerini şu komutla görür: systemctl show -p ControlGroup,Slice " + unit +
+				" (" + place + " olmalı); düzeltir, sonra veritabanı aracını panelden yeniden açar.",
+		}
+	}
 	return []string{
 		"celikpanel-sandbox: the SMTP block could not take " + unit + " where it runs, so it was not started. " +
 			"The server's administrator checks its place with: systemctl show -p ControlGroup,Slice " + unit +
@@ -136,6 +161,42 @@ func egressGuidance(unit string) []string {
 		"celikpanel-sandbox: posta engeli " + unit + " birimini çalıştığı yerde tutamadı, bu yüzden başlatılmadı. " +
 			"Sunucu yöneticisi yerini şu komutla görür: systemctl show -p ControlGroup,Slice " + unit +
 			" (/system.slice/" + unit + " ya da sitesinin /celiksite_<site>.slice/" + unit + " olmalı); düzeltir, sonra programı yeniden başlatır.",
+	}
+}
+
+// egressAddGuidance is what the journal says after egress-add failed (fix
+// round 1 of the database tool's part D, review B SHOULD FIX 2): a place
+// error says the unit's place, as before; for the database tool's instance
+// every other failure says who acts too: a table that cannot be loaded
+// names its file and the check the administrator runs, any other failure
+// the command that shows the block. The instance starts again by itself at
+// the next Open. A site's unit says, as before, only its place.
+func egressAddGuidance(unit string, err error) []string {
+	var place *PlaceError
+	if errors.As(err, &place) {
+		return egressGuidance(unit)
+	}
+	if !sitesandbox.DBManagerInstanceName(unit) {
+		return nil
+	}
+	var load *LoadError
+	if errors.As(err, &load) {
+		return []string{
+			"celikpanel-sandbox: the SMTP block's table could not be loaded, so the database tool's instance " + unit + " was not started. " +
+				"The server's administrator checks the table's file with: nft -c -f " + sitesandbox.EgressFile +
+				"; once it loads, the next Open of the database tool starts the instance by itself.",
+			"celikpanel-sandbox: posta engelinin tablosu yüklenemedi, bu yüzden veritabanı aracının " + unit + " örneği başlatılmadı. " +
+				"Sunucu yöneticisi tablonun dosyasını şu komutla denetler: nft -c -f " + sitesandbox.EgressFile +
+				"; tablo yüklenince veritabanı aracının bir sonraki açılışı örneği kendiliğinden başlatır.",
+		}
+	}
+	return []string{
+		"celikpanel-sandbox: the SMTP block could not take the database tool's instance " + unit + ", so it was not started (the line above says why). " +
+			"The server's administrator looks at the block with: nft list table inet " + sitesandbox.EgressTable +
+			"; the next Open of the database tool starts the instance again by itself.",
+		"celikpanel-sandbox: posta engeli veritabanı aracının " + unit + " örneğini alamadı, bu yüzden örnek başlatılmadı (nedeni yukarıdaki satırda). " +
+			"Sunucu yöneticisi engele şu komutla bakar: nft list table inet " + sitesandbox.EgressTable +
+			"; veritabanı aracının bir sonraki açılışı örneği kendiliğinden yeniden başlatır.",
 	}
 }
 
@@ -211,7 +272,7 @@ func Main(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("sandbox-helper "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	unit := fs.String("unit", "", "the sandboxed unit")
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || !sitesandbox.ValidUnitName(*unit) {
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 || !unitAccepted(args[0], *unit) {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
@@ -250,9 +311,8 @@ func Main(args []string, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stderr, "celikpanel-sandbox: %s %s: %v\n", args[0], *unit, err)
-	var place *PlaceError
-	if args[0] == "egress-add" && errors.As(err, &place) {
-		for _, line := range egressGuidance(*unit) {
+	if args[0] == "egress-add" {
+		for _, line := range egressAddGuidance(*unit, err) {
 			fmt.Fprintln(stderr, line)
 		}
 	}

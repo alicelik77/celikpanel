@@ -52,6 +52,9 @@ var dbmHead = []string{
 	"SystemCallArchitectures=native",
 	"SystemCallFilter=@system-service",
 	"SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev",
+	// Fix round 4 (12 December 2026): the kind's own deny line, the groups
+	// the tool's release denies besides the family's.
+	"SystemCallFilter=~@privileged @resources @clock",
 	"SystemCallErrorNumber=EPERM",
 }
 
@@ -207,6 +210,7 @@ var dbmNamedDifferences = []struct {
 	{"program", "SocketBindAllow=tcp:", true, "D.2: it listens on nothing of its own"},
 	{"program", "ExecPaths=" + appDir + " ", true, "D.2: a static program"},
 	{"dbmanager", "ExecPaths=/opt/celikpanel/bin/celikdbmanager", false, "D.2: ExecPaths= names the program only"},
+	{"dbmanager", "SystemCallFilter=~@privileged @resources @clock", false, "D.2 adds (fix round 4): the groups the tool's release denies in its own unit"},
 }
 
 func dbmNamed(only, line string) bool {
@@ -277,7 +281,7 @@ func TestDBManagerDiffAgainstProgramIsNamed(t *testing.T) {
 		}
 	}
 	// The kept lines §D.2 names explicitly are present in both kinds.
-	for _, kept := range []string{"NoNewPrivileges=yes", "SystemCallErrorNumber=EPERM", "MemoryDenyWriteExecute=yes", "NoExecPaths=/", "ProcSubset=pid", "CPUQuota=100%", "TasksMax=64", "MemorySwapMax=0", "LimitCORE=0", "UMask=0077"} {
+	for _, kept := range []string{"NoNewPrivileges=yes", "SystemCallFilter=@system-service", "SystemCallFilter=" + SyscallDeny, "SystemCallErrorNumber=EPERM", "MemoryDenyWriteExecute=yes", "NoExecPaths=/", "ProcSubset=pid", "CPUQuota=100%", "TasksMax=64", "MemorySwapMax=0", "LimitCORE=0", "UMask=0077"} {
 		if !has(dbmLines(t, fullCaps(257), dbmPGUnproven), kept) {
 			t.Fatalf("the kind lost %s", kept)
 		}
@@ -356,8 +360,21 @@ func unitSections(text string) []string {
 	return out
 }
 
+// dbmEgressLines are the SMTP block's two helper lines (part D) as the
+// template writes them: systemd expands %i to the subscription's number.
+var dbmEgressLines = []string{
+	"ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikpanel-dbmanager@%i.service",
+	"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikpanel-dbmanager@%i.service",
+}
+
+// TestDBManagerServiceTemplateText is the whole template per case. Part D
+// (11 December 2026): where PostgreSQL gives the instances a network and the
+// host holds the SMTP block (Caps.EgressEnforced), the helper's two lines
+// follow Environment=, in the program kind's form; MariaDB alone (a private
+// network) or a host without the block has none.
 func TestDBManagerServiceTemplateText(t *testing.T) {
-	for _, c := range []Caps{fullCaps(257), {SystemdVersion: 255, CgroupV2: true}} {
+	for _, c := range []Caps{fullCaps(257), {SystemdVersion: 255, CgroupV2: true, NFTSocketCgroup: true}, {SystemdVersion: 255, CgroupV2: true},
+		{SystemdVersion: 257, BPFFramework: true, NFTSocketCgroup: true}} {
 		for _, n := range []DBManagerNetwork{dbmMariaDBOnly, dbmPGUnproven, dbmPGRulesEnforce} {
 			text, err := DBManagerServiceText(c, 2, dbmTestMemory, n)
 			if err != nil {
@@ -381,7 +398,14 @@ func TestDBManagerServiceTemplateText(t *testing.T) {
 				"Environment=GOMEMLIMIT=204MiB GOMAXPROCS=1",
 			}
 			sandbox := dbmLines(t, c, n)
-			if !reflect.DeepEqual(lines, append(append([]string{}, head...), sandbox...)) {
+			var egress []string
+			if n.PostgreSQL && c.NFTSocketCgroup && c.CgroupV2 {
+				egress = dbmEgressLines
+			}
+			if got := DBManagerEgressLines(c, n); !reflect.DeepEqual(got, egress) {
+				t.Fatalf("%+v %+v: egress lines %q", c, n, got)
+			}
+			if !reflect.DeepEqual(lines, joinLines(head, egress, sandbox)) {
 				t.Fatalf("%+v %+v: template\n%s", c, n, text)
 			}
 			// "%i" only in the lines the template writer writes.

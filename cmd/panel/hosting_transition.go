@@ -387,7 +387,8 @@ func (p *Panel) transitionHostingWithPolicy(
 			// chosen again, so the owner's save moves the site off it, while
 			// its vhost and limits keep being rendered until then (slice B1,
 			// second fix round, point 1).
-			if sitesandbox.NodePortRefusal(kept, panelPort()) != "" || kept == panellisten.DBToolsPort {
+			// The database tool's door (1925, slice S2b) by the same rule.
+			if sitesandbox.NodePortRefusal(kept, panelPort()) != "" || kept == panellisten.DBToolsPort || kept == panellisten.DBManagerPort {
 				if port == kept {
 					port = 0
 				}

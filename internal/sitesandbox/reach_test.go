@@ -162,6 +162,7 @@ var reachClosedClass = map[int][2]string{
 	953:   {"never", "the DNS server's control channel"},
 	1923:  {"never", "the panel: loopback is always on its administrator address list"},
 	1924:  {"never", "the database tools' door"},
+	1925:  {"never", "the database tool's door (slice S2b)"},
 	2083:  {"never", "the panel (older installations): as 1923"},
 	2084:  {"never", "the panel's recovery view: shares the rate-limit key with the owner's recovery tunnel"},
 	6379:  {"owner", "Redis: a cache; every site let in can read and change what the others keep there"},
@@ -210,8 +211,8 @@ func TestReachOwnerOpenableClasses(t *testing.T) {
 	if !ReachNeverOpenable(40000, 40000) || !ReachNeverOpenable(6379, 6379) || ReachNeverOpenable(9200) || ReachNeverOpenable(9200, 8443) || ReachNeverOpenable(6379, 8443) {
 		t.Error("the panel's ports are never openable; a port that is not closed is not")
 	}
-	never := "21, 25, 953, 1923, 1924, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334"
-	all := "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334"
+	never := "21, 25, 953, 1923, 1924, 1925, 2083, 2084, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11332, 11333, 11334"
+	all := "21, 22, 25, 953, 1923, 1924, 1925, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334"
 	if got := joinInts(ReachNeverOpenablePorts(8443)); got != never {
 		t.Errorf("never openable: %s", got)
 	}
@@ -307,7 +308,7 @@ func TestReachClosedStatelessFollowsLocalRange(t *testing.T) {
 	in := reachFixture()
 	in.PanelPorts = []int{8443, 40000}
 	in.DatabasePorts = append(in.DatabasePorts, 8443, 40000)
-	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334" {
+	if got := joinInts(ReachClosedStateless(in)); got != "21, 22, 25, 953, 1923, 1924, 1925, 2083, 2084, 6379, 8081, 8306, 8443, 8891, 8953, 10024, 10025, 10040, 11211, 11332, 11333, 11334" {
 		t.Fatalf("default range: %s", got)
 	}
 	rules, sets := reachRendered(t, ReachRuleset(in))

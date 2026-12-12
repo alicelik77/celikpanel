@@ -104,6 +104,14 @@ func dbmVerifyForm(t *testing.T, analyze string, host int, c Caps, n DBManagerNe
 	if err := os.WriteFile(filepath.Join(bin, "celikdbmanager"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A stand-in sandbox helper at its path, which the SMTP block's lines
+	// name where the instances have a network (part D).
+	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(HelperPath)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, HelperPath), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	// The alternate root needs systemd's own targets and slices
 	// (sysinit.target, sockets.target, system.slice): a copy of the host's
 	// vendor unit tree, read only from the host.

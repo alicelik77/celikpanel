@@ -34,6 +34,12 @@ const (
 	DBToolsPort = 1924
 	// DBToolsPortName names DBToolsPort's service in a refusal.
 	DBToolsPortName = "the database web tools (browser)"
+	// DBManagerPort is the door of the database tool CelikDBManager
+	// (design docs/DBMANAGER-JOIN-DESIGN.md B.1): bound only while the tool
+	// is installed, but reserved like DBToolsPort whether or not it is.
+	DBManagerPort = 1925
+	// DBManagerPortName names DBManagerPort's service in a refusal.
+	DBManagerPortName = "the database tool (browser)"
 	// EnvKey is the panel.env key holding the listen address.
 	EnvKey = "CELIKPANEL_LISTEN"
 	// EnvFile is the root-only file systemd reads after the unit's own
@@ -185,7 +191,8 @@ var reservedChoices = map[int]string{
 // list also decides whether an EXISTING site may be rendered and moved into
 // its limits (sitesandbox.NodePortRefusal, the Agent's second line).
 //
-// DBToolsPort (slice B1) is deliberately NOT here: it is refused only where
+// DBToolsPort (slice B1) is deliberately NOT here, nor DBManagerPort (the
+// database tool's door, slice S2b, by the same rule): each is refused only where
 // a port is newly chosen - the panel port (ChoiceRefusal) and a Node.js
 // site's new port (cmd/panel nodeSitePortChoiceRefusal and the hosting
 // save) - so a site that held 1924 before keeps its vhost, its certificate
@@ -217,7 +224,7 @@ func ServerPort(port int) (string, bool) {
 // round M-9): a port added here fails that test until it is decided whether
 // websites may reach it.
 func NamedPorts() []int {
-	seen := map[int]bool{DefaultPort: true, LegacyPort: true, DBToolsPort: true}
+	seen := map[int]bool{DefaultPort: true, LegacyPort: true, DBToolsPort: true, DBManagerPort: true}
 	for port := range serverPorts {
 		seen[port] = true
 	}
@@ -243,6 +250,11 @@ func ChoiceRefusal(port int, extraReserved map[int]string) (code, reason string)
 	// not; a new choice only (see serverPorts).
 	if port == DBToolsPort {
 		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, DBToolsPortName)
+	}
+	// Slice S2b: the database tool's door, whether the tool is installed or
+	// not; a new choice only, as DBToolsPort.
+	if port == DBManagerPort {
+		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, DBManagerPortName)
 	}
 	if name, ok := extraReserved[port]; ok {
 		return "PANEL_PORT_RESERVED", fmt.Sprintf("Port %d is used by %s. Choose another port.", port, name)

@@ -189,6 +189,8 @@ func (p *Panel) applyDatabaseUserPassword(w http.ResponseWriter, r *http.Request
 				writeServerError(w, err)
 				return
 			}
+			// Windows opened as this user end with the password page (C.5).
+			p.dbManager.endWhere(dbmFilter{DatabaseUserID: int64(user.ID)}, dbmCodePassword)
 		}
 		if !resp.Applied {
 			if !resp.PasswordChanged {
@@ -230,6 +232,7 @@ func (p *Panel) applyDatabaseUserPassword(w http.ResponseWriter, r *http.Request
 			writeServerError(w, err)
 			return
 		}
+		p.dbManager.endWhere(dbmFilter{DatabaseUserID: int64(user.ID)}, dbmCodePassword)
 		answer["sessions_ended"] = false
 	}
 	details := map[string]any{"made_up": minted, "app_updated": answer["app_updated"] == true}

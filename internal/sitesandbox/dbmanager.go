@@ -3,6 +3,7 @@ package sitesandbox
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -34,6 +35,15 @@ const DBManagerProgram = "/opt/celikpanel/bin/celikdbmanager"
 
 // DBManagerServiceTemplate is the instances' template unit.
 const DBManagerServiceTemplate = "celikpanel-dbmanager@.service"
+
+// DBManagerSyscallDeny is the kind's own system-call deny line, besides the
+// family's (SyscallDeny): the groups the tool's release denies in its own
+// unit (release/systemd/celikdbmanager-panel.service of the other project)
+// and the family does not: @privileged, @resources and @clock. The tool's
+// program ran under that stricter filter in the other project's own proof.
+// ProtectClock=yes already filters the calls that set the clock; the line
+// names the group as the release does (§D.2, fix round 4 of 12 December 2026).
+const DBManagerSyscallDeny = "~@privileged @resources @clock"
 
 // DBManagerBackups is hidden from the instances besides the family's paths.
 const DBManagerBackups = "/var/backups/celikpanel"
@@ -197,6 +207,13 @@ func DBManagerServiceText(caps Caps, largeAnswers, memoryMiB int, network DBMana
 	b.WriteString("DynamicUser=yes\n")
 	b.WriteString("User=" + DBManagerUserPrefix + "%i\n")
 	fmt.Fprintf(&b, "Environment=GOMEMLIMIT=%dMiB GOMAXPROCS=1\n", memoryMiB*8/10)
+	// The SMTP block (part D, 11 December 2026): where PostgreSQL gives the
+	// instances a network and this host holds the block, the helper's two
+	// lines in the program kind's form. They carry "%i", so the template
+	// writer writes them, outside the render.
+	for _, line := range DBManagerEgressLines(caps, network) {
+		b.WriteString(line + "\n")
+	}
 	// The stop (decision of 8 December 2026, §D.2): PrivatePIDs=yes is kept
 	// on systemd 257, where a stop of the one-process unit sends SIGTERM and
 	// SIGKILL at once. No SendSIGKILL= and no KillMode= is written: a hung
@@ -228,6 +245,97 @@ func DBManagerExecStart(largeAnswers int) string {
 // DBManagerInstanceUnit is the instance unit of a subscription.
 func DBManagerInstanceUnit(subscription int64) string {
 	return "celikpanel-dbmanager@" + strconv.FormatInt(subscription, 10) + ".service"
+}
+
+// The SMTP block for the database tool's instances (part D of
+// docs/DBMANAGER-JOIN-DESIGN.md, 11 December 2026). Every other kind of unit
+// that runs a site's code is kept from the mail ports by the SMTP block
+// (egress.go); an instance with a network is kept from them the same way: the
+// same helper, the same two lines, the same table and set. The helper and the
+// guard accept the instance by a rule of its own, never by widening the
+// sites' rules: ValidUnitName and UnitControlGroupAllowed answer exactly as
+// before for every name.
+//
+// Veritabanı aracının örnekleri de, ağları olduğunda, sitelerin programları
+// gibi posta engelinin içindedir; yardımcı ve bekçi onları kendi kurallarıyla,
+// sitelerin kuralları genişletilmeden tanır.
+
+// dbManagerInstancePattern is an instance's name: its subscription's number,
+// one to sixteen digits without a leading zero (ValidDBManagerSubscription),
+// and nothing else.
+var dbManagerInstancePattern = regexp.MustCompile(`^celikpanel-dbmanager@[1-9][0-9]{0,15}\.service$`)
+
+// DBManagerInstanceName reports whether unit is an instance of the tool's
+// service template in DBManagerInstanceUnit's form.
+func DBManagerInstanceName(unit string) bool { return dbManagerInstancePattern.MatchString(unit) }
+
+// DBManagerInstanceControlGroup is the one place an instance runs: its own
+// slice, depth two (/celikpanel_dbmanager.slice/<unit>), where the SMTP set's
+// "socket cgroupv2 level 2" matches it.
+func DBManagerInstanceControlGroup(unit string) string { return "/" + DBManagerSlice + "/" + unit }
+
+// dbManagerTemplateInstance is the instance's own name as the service
+// template writes it in its lines ("%i" is the subscription's number).
+const dbManagerTemplateInstance = "celikpanel-dbmanager@%i.service"
+
+// DBManagerEgressLines are the service template's helper lines for the SMTP
+// block, in the program kind's form (HelperLines): ExecStartPre=+, which
+// refuses the start when the instance's cgroup cannot be put into the set
+// (fail closed), and ExecStopPost=-+, which takes it out after the stop.
+// Only where PostgreSQL gives the instances a network and this host holds
+// the block; with PrivateNetwork=yes (MariaDB only) there is no network to
+// block and nothing is added.
+func DBManagerEgressLines(caps Caps, network DBManagerNetwork) []string {
+	if !network.PostgreSQL || !caps.EgressEnforced() {
+		return nil
+	}
+	return []string{
+		"ExecStartPre=+" + HelperCommand(EgressAddArgs(dbManagerTemplateInstance)),
+		"ExecStopPost=-+" + HelperCommand(EgressRemoveArgs(dbManagerTemplateInstance)),
+	}
+}
+
+// EgressUnitName is the helper's rule for egress-add and egress-remove: a
+// sandboxed unit (ValidUnitName, unchanged) or the database tool's instance
+// (DBManagerInstanceName). Nothing else of the helper (bind, unbind, the site
+// steps) takes the tool's name.
+func EgressUnitName(unit string) bool { return ValidUnitName(unit) || DBManagerInstanceName(unit) }
+
+// EgressControlGroupAllowed reports whether cgroup is where the SMTP block
+// takes unit: for the tool's instance exactly its own slice's place, for
+// every other unit UnitControlGroupAllowed's answer, unchanged.
+func EgressControlGroupAllowed(cgroup, unit string) bool {
+	if DBManagerInstanceName(unit) {
+		return cgroup == DBManagerInstanceControlGroup(unit)
+	}
+	_, ok := UnitControlGroupAllowed(cgroup, unit)
+	return ok
+}
+
+// EgressElementFor is the SMTP set's element for unit running in cgroup:
+// CgroupElementFor's answer for a sandboxed unit; for the tool's instance
+// only its own slice's place, anything else refused (the set matches depth
+// two only).
+func EgressElementFor(cgroup, unit string) (string, error) {
+	if !DBManagerInstanceName(unit) {
+		return CgroupElementFor(cgroup, unit)
+	}
+	if cgroup != DBManagerInstanceControlGroup(unit) {
+		return "", fmt.Errorf("%s runs in %q, not in %s", unit, cgroup, DBManagerInstanceControlGroup(unit))
+	}
+	return `{ "` + strings.TrimPrefix(cgroup, "/") + `" }`, nil
+}
+
+// EgressDefaultElement is the element the helper uses when neither its own
+// cgroup line nor systemd names the unit's place: the system slice's, as
+// before, for a sandboxed unit (CgroupElement); the tool's own slice's for
+// its instance. nft turns the path into the cgroup's inode, so for a unit
+// that does not run there the add fails and the unit does not start.
+func EgressDefaultElement(unit string) (string, error) {
+	if !DBManagerInstanceName(unit) {
+		return CgroupElement(unit)
+	}
+	return EgressElementFor(DBManagerInstanceControlGroup(unit), unit)
 }
 
 // DBManagerInstanceSocket is a socket instance of a subscription.
