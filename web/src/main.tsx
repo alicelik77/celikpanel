@@ -8,6 +8,7 @@ import { RootErrorBoundary } from './components/RootErrorBoundary'
 import { ToastContainer } from './components/Toast'
 import { ConfirmHost } from './components/ConfirmHost'
 import { UPDATE_RELOAD_EVENT, UpdateReloadNotice } from './components/UpdateReloadNotice'
+import { reloadWhenPanelAnswers } from './lib/panelAnswer'
 import { ThemeProvider } from './theme/ThemeProvider'
 import { I18nProvider } from './i18n'
 import './index.css'
@@ -30,8 +31,10 @@ window.addEventListener('vite:preloadError', (event) => {
       event.preventDefault()
       // A mounted interface says why before it reloads (UpdateReloadNotice
       // cancels this event and reloads after its line has been shown). With
-      // nothing drawn yet there is nothing typed to lose: reload at once.
-      if (window.dispatchEvent(new Event(UPDATE_RELOAD_EVENT, { cancelable: true }))) window.location.reload()
+      // nothing drawn yet there is nothing typed to lose: reload as soon as
+      // the panel answers. A part can fail because the panel is restarting for
+      // an update; reloading then would only meet the recovery page (alpha.166).
+      if (window.dispatchEvent(new Event(UPDATE_RELOAD_EVENT, { cancelable: true }))) reloadWhenPanelAnswers()
     }
   } catch {
     // Storage can be unavailable in hardened browser modes. In that case the

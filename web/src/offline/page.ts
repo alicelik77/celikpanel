@@ -1,27 +1,47 @@
 import { savedRecoveryRequestId, UPDATE_MARKER_KEY } from '../lib/recoveryObservation';
+import { panelAnswered } from '../lib/panelAnswer';
 import { copy } from './copy';
+import { checkDelay, offlineState, restartNamed, takeAutomaticReturn } from './state';
 import './style.css';
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 let locale: 'en' | 'tr' = read('celikpanel.lang') === 'tr' || (!read('celikpanel.lang') && navigator.language.startsWith('tr')) ? 'tr' : 'en';
-const id = savedRecoveryRequestId(read(UPDATE_MARKER_KEY));
+const marker = read(UPDATE_MARKER_KEY);
+const id = savedRecoveryRequestId(marker);
 const get = <T extends HTMLElement>(name: string) => document.getElementById(name) as T;
+// The page's three states are counted from the moment it appeared, or was
+// shown again (state.ts).
+let shownAt = Date.now();
 let checking = false;
-let reachable = false;
+// The last check's answer, and whether the automatic return was refused for it.
+let answered = false;
+let returnRefused = false;
+let leaving = false;
 let pending: AbortController | null = null;
+let timer: number | undefined;
+
+const state = () => offlineState(Date.now() - shownAt, answered && returnRefused);
 
 function render() {
-    const labels = copy[locale];
+    const current = state();
+    // With the record of an update this browser started less than 30 minutes
+    // ago, the wait names the restart an update makes; it says what usually
+    // happens, never what did. An older record gives the neutral wait.
+    const restarting = !!id && restartNamed(marker, Date.now());
+    const headings = { waiting: restarting ? 'restartingTitle' : 'waitingTitle', answering: 'answeringTitle', unavailable: 'unavailableTitle' } as const;
+    const words = { ...copy[locale], title: copy[locale][headings[current]], waitingWords: copy[locale][restarting ? 'restartingText' : 'waitingText'] };
     document.documentElement.lang = locale;
-    document.title = `${labels.title} | CelikPanel`;
+    document.title = `${words.title} | CelikPanel`;
     document.querySelectorAll<HTMLElement>('[data-copy]').forEach(el => {
-        el.textContent = labels[el.dataset.copy as keyof typeof labels];
+        el.textContent = words[el.dataset.copy as keyof typeof words];
     });
     for (const lang of ['en', 'tr']) get('lang-' + lang).setAttribute('aria-pressed', String(lang === locale));
+    get('waiting').hidden = current !== 'waiting';
+    get('answering').hidden = current !== 'answering';
+    get('unavailable').hidden = current !== 'unavailable';
     get<HTMLButtonElement>('check').disabled = checking;
-    get('check').textContent = checking ? labels.checking : labels.check;
-    get('connection').textContent = checking ? labels.checking : reachable ? labels.reachable : labels.waiting;
-    get('open').hidden = !reachable;
+    get('check').textContent = checking ? words.checking : words.check;
+    get('connection').textContent = checking ? words.checking : words.noAnswer;
     get('reference').hidden = !id;
     get('no-reference').hidden = !!id;
     get('operation-command').hidden = !id;
@@ -32,10 +52,37 @@ function render() {
         const server = location.hostname.replace(/^\[|\]$/g, '') || 'SERVER';
         get('view-command').textContent = `ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:2084:127.0.0.1:2084 USER@${server} sudo /usr/libexec/celikpanel/recovery view --request-id ${id} --lang ${locale}`;
     }
+    get('page').hidden = false;
+}
+
+// Back to the panel: its start page from the page's own address, otherwise the address that failed.
+function returnToPanel() {
+    leaving = true;
+    window.clearTimeout(timer);
+    if (location.pathname === '/recovery-offline.html') location.replace('/');
+    else location.reload();
+}
+
+// The page asks on its timer whether the tab is shown or not (a browser slows
+// the timers of a tab that is not shown by itself), and an answer takes even
+// such a tab back to the panel.
+function schedule() {
+    window.clearTimeout(timer);
+    if (!leaving) timer = window.setTimeout(() => void check(), checkDelay(state()));
+}
+
+// A tab shown again, or a kept page the browser shows again (Back): the wait
+// starts again from this moment and the page asks at once. A page already on
+// its way back to the panel stays on its way.
+function shownAgain() {
+    if (leaving) return;
+    shownAt = Date.now();
+    render();
+    void check();
 }
 
 async function check() {
-    if (checking) return;
+    if (checking || leaving) return;
     checking = true;
     render();
     const request = new AbortController(); pending = request;
@@ -44,20 +91,21 @@ async function check() {
         // Without the sign-in (security lane A2, S1): the check proves only that the panel answers, as the update's own
         // probe does (401 AUTH_REQUIRED), and never meets a refusal of a sign-in this page knows nothing about.
         const response = await fetch('/api/v1/panel/availability', { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', signal: request.signal });
-        const value = await response.json();
-        // This proves only a response, never an update result or authorization.
-        reachable = response.ok && value?.schema === 'celikpanel-panel-availability/v1' && ['starting', 'ready'].includes(value.state)
-            || response.status === 401 && ['AUTH_REQUIRED', 'SIGNIN_COOKIES_DUPLICATE', 'SIGNIN_FROM_BEFORE_UPDATE', 'LOG_IN_AS_ENDED'].includes(value?.code);
-    } catch { reachable = false; }
-    finally { window.clearTimeout(timeout); pending = null; checking = false; render(); }
+        // This proves only a response, never an update result or authorization (lib/panelAnswer.ts).
+        answered = panelAnswered(response.status, response.ok, await response.json());
+    } catch { answered = false; }
+    finally { window.clearTimeout(timeout); pending = null; checking = false; }
+    // An answer takes the page back by itself, at most twice in two minutes in this tab (state.ts).
+    returnRefused = answered && !takeAutomaticReturn(() => sessionStorage, Date.now());
+    if (answered && !returnRefused) { returnToPanel(); return; }
+    render();
+    schedule();
 }
 for (const lang of ['en', 'tr'] as const) get('lang-' + lang).addEventListener('click', () => { locale = lang; render(); });
 get('check').addEventListener('click', () => void check());
-get('open').addEventListener('click', () => {
-    if (location.pathname === '/recovery-offline.html') location.replace('/');
-    else location.reload();
-});
-const interval = window.setInterval(() => { if (document.visibilityState === 'visible') void check(); }, 15000);
-window.addEventListener('pagehide', () => { clearInterval(interval); pending?.abort(); });
+get('open').addEventListener('click', returnToPanel);
+window.addEventListener('pagehide', () => { window.clearTimeout(timer); pending?.abort(); });
+window.addEventListener('pageshow', event => { if (event.persisted) { leaving = false; shownAgain(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') shownAgain(); });
 render();
 void check();

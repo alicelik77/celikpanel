@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useAccessGuidance } from '../lib/accessGuidance';
+import { reloadWhenPanelAnswers } from '../lib/panelAnswer';
 
 export const UPDATE_RELOAD_EVENT = 'celikpanel:update-reload';
 /** Long enough to read why, and that unsaved input is lost, before the page is replaced. */
@@ -27,15 +28,18 @@ export function UpdateReloadNotice() {
     able.current = !!guidance && screensReady;
     useEffect(() => {
         let timer: number | undefined;
+        let stopWaiting: (() => void) | undefined;
         const announce = (event: Event) => {
             if (!able.current) return;
             event.preventDefault();
             if (timer !== undefined) return;
             setReloading(true);
-            timer = window.setTimeout(() => window.location.reload(), UPDATE_RELOAD_DELAY_MS);
+            // The part may have failed because the panel is restarting for an
+            // update: the reload waits for the panel's answer (alpha.166).
+            timer = window.setTimeout(() => { stopWaiting = reloadWhenPanelAnswers(); }, UPDATE_RELOAD_DELAY_MS);
         };
         window.addEventListener(UPDATE_RELOAD_EVENT, announce);
-        return () => { window.removeEventListener(UPDATE_RELOAD_EVENT, announce); window.clearTimeout(timer); };
+        return () => { window.removeEventListener(UPDATE_RELOAD_EVENT, announce); window.clearTimeout(timer); stopWaiting?.(); };
     }, []);
     return reloading && guidance ? <guidance.UpdateReloadLine /> : null;
 }

@@ -34,8 +34,8 @@ const port = server.address().port, base = `http://127.0.0.1:${port}`;
 const child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let socket;
-async function until(fn, message) {
-    const deadline = Date.now() + 20000;
+async function until(fn, message, limit = 20000) {
+    const deadline = Date.now() + limit;
     while (Date.now() < deadline) { try { const value = await fn(); if (value) return value; } catch {} await pause(100); }
     throw Error(message);
 }
@@ -63,19 +63,35 @@ try {
     await call('Page.navigate', { url: base + '/settings?section=updates' });
     await until(() => evaluate('!!navigator.serviceWorker.controller'), 'Recovery worker did not control page');
     const id = 'a'.repeat(32);
-    await evaluate(`localStorage.setItem('celikpanel.system-update-operation.v1', JSON.stringify({marker_version:1,request_id:'${id}',outcome:'succeeded',message:'FORGED RESULT MUST NOT APPEAR'})); localStorage.setItem('celikpanel.lang','en'); true`);
+    await evaluate(`localStorage.setItem('celikpanel.system-update-operation.v1', JSON.stringify({marker_version:1,request_id:'${id}',created_at:Date.now(),outcome:'succeeded',message:'FORGED RESULT MUST NOT APPEAR'})); localStorage.setItem('celikpanel.lang','en'); true`);
     const baseline = await evaluate(`({storage: JSON.stringify({...localStorage}), caches: await caches.keys()})`);
     // Stop the actual HTTP listener, not just a mocked fetch response.
     await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+    const metrics = width => call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1, mobile: width === 390 });
+    // alpha.166: the page's first two minutes are a wait that moves, with no command and no button.
+    await call('Page.reload');
+    await until(() => evaluate('!!document.getElementById("page") && !document.getElementById("page").hidden'), 'Offline page did not survive navigation');
+    const waits = [];
+    for (const [lang, width, heading] of [['en', 1440, 'The panel is restarting'], ['tr', 390, 'Panel yeniden başlıyor']]) {
+        await metrics(width);
+        await evaluate(`document.getElementById('lang-${lang}').click()`);
+        const wait = await evaluate(`({heading:document.querySelector('#page h1').textContent, moving:getComputedStyle(document.querySelector('#waiting .spinner')).animationName, shownControls:[...document.querySelectorAll('#page button, #page pre, #page code')].filter(e=>e.getClientRects().length>0).length, text:document.getElementById('page').innerText, overflow:document.documentElement.scrollWidth>innerWidth})`);
+        assert.equal(wait.heading, heading); assert.equal(wait.moving, 'offline-wait'); assert.equal(wait.shownControls, 0);
+        assert.doesNotMatch(wait.text, /sudo|ssh|journalctl|FORGED/i); assert.equal(wait.overflow, false);
+        const png = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+        await writeFile(join(output, `${lang}-${width}-waiting.png`), Buffer.from(png.data,'base64'));
+        waits.push(wait);
+    }
+    // Two minutes without an answer: the help, the saved reference and the owner's commands.
+    await until(() => evaluate('!document.getElementById("unavailable").hidden'), 'The help did not follow the two-minute wait', 150000);
     const checks = [];
     for (const [lang, width] of [['en',1440], ['tr',390]]) {
-        await call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1, mobile: width === 390 });
-        await call('Page.reload');
-        await until(() => evaluate('!!document.getElementById("check")'), 'Offline page did not survive navigation');
+        await metrics(width);
         await evaluate(`document.getElementById('lang-${lang}').click()`);
         await until(() => evaluate('!document.getElementById("check").disabled'), 'Offline read did not settle');
-        const result = await evaluate(`({lang:document.documentElement.lang, reference:document.getElementById('operation-id').textContent, overflow:document.documentElement.scrollWidth>innerWidth, forged:document.body.textContent.includes('FORGED RESULT'), openHidden:document.getElementById('open').hidden, storage:JSON.stringify({...localStorage}), view:document.getElementById('view-command').textContent, viewHelp:document.querySelector('[data-copy=viewHelp]').textContent, text:document.querySelector('h1').textContent, scripts:[...document.scripts].map(s=>s.src), cacheEntries:await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))})`);
-        assert.equal(result.lang, lang); assert.equal(result.reference, id); assert.equal(result.overflow, false); assert.equal(result.forged, false); assert.equal(result.openHidden, true);
+        const result = await evaluate(`({lang:document.documentElement.lang, reference:document.getElementById('operation-id').textContent, overflow:document.documentElement.scrollWidth>innerWidth, forged:document.body.textContent.includes('FORGED RESULT'), answeringHidden:document.getElementById('answering').hidden, storage:JSON.stringify({...localStorage}), view:document.getElementById('view-command').textContent, viewHelp:document.querySelector('[data-copy=viewHelp]').textContent, text:document.querySelector('#page h1').textContent, scripts:[...document.scripts].map(s=>s.src), cacheEntries:await Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>r.url)))})`);
+        assert.equal(result.lang, lang); assert.equal(result.reference, id); assert.equal(result.overflow, false); assert.equal(result.forged, false); assert.equal(result.answeringHidden, true);
+        assert.equal(result.text, lang === 'en' ? 'The panel connection is unavailable' : 'Panel bağlantısına ulaşılamıyor');
         assert.equal(result.storage, baseline.storage);
         // Owner SSH view: exact operation, local forward, no live status claimed at this address.
         assert.equal(result.view, `ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:2084:127.0.0.1:2084 USER@127.0.0.1 sudo /usr/libexec/celikpanel/recovery view --request-id ${id} --lang ${lang}`);
@@ -85,15 +101,13 @@ try {
         await writeFile(join(output, `${lang}-${width}.png`), Buffer.from(png.data,'base64'));
         checks.push(result);
     }
+    // The panel answers again (a real 401): the page goes back by itself at its next question, with no click.
     await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
-    await evaluate('document.getElementById("check").click()');
-    await until(() => evaluate('!document.getElementById("open").hidden'), 'Real 401 did not offer authenticated panel return');
-    await evaluate('document.getElementById("open").click()');
-    await until(() => evaluate('!!document.getElementById("root")'), 'Panel did not return');
+    await until(() => evaluate('!!document.getElementById("root")'), 'Panel did not return by itself', 30000);
     assert.equal(await evaluate('location.pathname'), '/settings');
     assert.deepEqual(errors, []);
     assert.ok(methods.every(method => method.startsWith('GET ')), 'a mutation was sent');
-    await writeFile(join(output, 'result.json'), JSON.stringify({scope:'local real Chrome; actual listener interruption; fixture API auth responses; not native update acceptance',checks,networkMethods:methods,errors,profile},null,2));
+    await writeFile(join(output, 'result.json'), JSON.stringify({scope:'local real Chrome; actual listener interruption; fixture API auth responses; not native update acceptance',waits,checks,networkMethods:methods,errors,profile},null,2));
     console.log(JSON.stringify({result:'passed',output,checks:checks.length,mutations:0,pageErrors:errors.length}));
     await call('Browser.close');
 } finally {

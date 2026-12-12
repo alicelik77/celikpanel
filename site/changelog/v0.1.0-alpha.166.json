@@ -1,0 +1,34 @@
+{
+  "version": "v0.1.0-alpha.166",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:5",
+    "says": "A small release with one correction."
+  },
+  "lines": [
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "When the panel does not answer for a moment, for example while it restarts during an update, the page the browser keeps for a lost connection waits with no command and no button, and goes back to the panel by itself as soon as the panel answers. Only after two minutes without an answer does it show the help and the administrator’s commands.",
+        "tr": "Panel bir an yanıt vermediğinde, örneğin bir güncelleme sırasında yeniden başlarken, tarayıcının kopan bağlantı için sakladığı sayfa komut ve düğme olmadan bekler ve panel yanıt verir vermez panele kendiliğinden döner. Yardımı ve yöneticinin komutlarını ancak iki dakika yanıt gelmezse gösterir."
+      },
+      "case": "CP-2026-78",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:30",
+        "says": "The page for a lost connection goes back to the panel by itself"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "The update to this release still meets the earlier page in a browser that holds it; the browser keeps the new page the first time it opens the panel after the update.",
+        "tr": "Bu sürüme güncelleme, önceki sayfayı saklayan bir tarayıcıda hâlâ o sayfayla karşılaşır; tarayıcı yeni sayfayı, güncellemeden sonra paneli ilk açtığında saklar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:119",
+        "says": "The update to this release"
+      }
+    }
+  ]
+}

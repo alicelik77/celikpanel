@@ -1523,6 +1523,22 @@
           "says": "What happened:** the VPN's rules live in their own table"
         }
       ]
+    },
+    {
+      "id": "CP-2026-78",
+      "opened": "2026-12-12",
+      "state": "fixed",
+      "fixed_in": "v0.1.0-alpha.166",
+      "summary": {
+        "en": "When the panel did not answer for a moment, also while it restarted during an update that then finished well, the page the browser keeps for a lost connection said at once that the connection was unavailable and gave SSH commands, and it stayed so until “Open panel” was pressed, even after the panel answered again.",
+        "tr": "Panel bir an yanıt vermediğinde, sonradan sorunsuz biten bir güncelleme sırasında yeniden başlarken de, tarayıcının kopan bağlantı için sakladığı sayfa hemen bağlantıya ulaşılamadığını söylüyor ve SSH komutları veriyordu; panel yeniden yanıt verdikten sonra da “Paneli aç” düğmesine basılana kadar böyle kalıyordu."
+      },
+      "sources": [
+        {
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:32",
+          "says": "What a person saw:** an update ran without an error"
+        }
+      ]
     }
   ]
 }
