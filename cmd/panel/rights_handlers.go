@@ -403,6 +403,8 @@ func (p *Panel) handleSubscriptionRights(w http.ResponseWriter, r *http.Request,
 		writeServerError(w, err)
 		return
 	}
+	// A right the database tool's windows rest on may be gone (design C.5).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	// alpha.128 (G5): the subscription's limits may have changed with its
 	// state or its own ceilings; its database users follow.
 	p.reapplyDBConnectionLimitsFrom([]int{subID}, prevConnections)
@@ -741,6 +743,7 @@ func (p *Panel) handleResellerRights(w http.ResponseWriter, r *http.Request, c *
 		writeServerError(w, err)
 		return
 	}
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	// alpha.128 (G5): the reseller's tree follows its limits.
 	if tree, err := treeSubscriptionIDs(ctx, p.db.GetDB(), target.ID); err == nil {
 		p.reapplyDBConnectionLimitsFrom(tree, prevConnections)

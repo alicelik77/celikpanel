@@ -1,0 +1,33 @@
+{
+  "version": "v0.1.0-alpha.167",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:5",
+    "says": "A release that carries another unseen part of the database tool."
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "The release carries another unseen part of the database tool: the door it is opened through, on port 1925. Nothing is offered, nothing listens on port 1925, and the two PHP database tools work as before.",
+        "tr": "Sürüm, veritabanı aracının görünmeyen bir bölümünü daha taşır: aracın açıldığı, 1925 numaralı porttaki kapı. Hiçbir şey sunulmaz, 1925 numaralı portta hiçbir şey dinlemez ve iki PHP veritabanı aracı önceden olduğu gibi çalışır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:28",
+        "says": "The database tool's door, closed"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Port 1925 is kept for the database tool: it can no longer be chosen for the panel or a new Node.js site, and websites’ programs cannot connect to it on their own server where the site reach rules are in force. A site that already uses it keeps it.",
+        "tr": "1925 numaralı port veritabanı aracına ayrılır: artık panel ya da yeni bir Node.js sitesi için seçilemez ve site erişim kurallarının yürürlükte olduğu yerde sitelerin programları kendi sunucularında ona bağlanamaz. Onu zaten kullanan bir site onu korur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.167.md:45",
+        "says": "Port 1925 is kept for the tool"
+      }
+    }
+  ]
+}

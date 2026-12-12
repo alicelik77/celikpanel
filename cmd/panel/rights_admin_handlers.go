@@ -367,6 +367,7 @@ func (p *Panel) handleResellerPlanByID(w http.ResponseWriter, r *http.Request) {
 			writeServerError(w, err)
 			return
 		}
+		p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 		// alpha.128 (G5): database users follow a changed connection limit.
 		p.reapplyDBConnectionLimitsAfter(ctx, rightsOwnerResellerPlan, id, ceilingsBefore, ceilingsAfter, prevConnections)
 		// alpha.128 (integration): outgoing mail follows the mail keys.

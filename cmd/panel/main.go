@@ -111,6 +111,9 @@ type Panel struct {
 	// dbtool_gate.go): its passes, tools sessions, listener and firewall
 	// step, in memory only.
 	dbTools dbToolsState
+	// dbManager is the database tool's door on port 1925 (slice S2b,
+	// dbmanager_door.go): its passes, windows and listener, in memory only.
+	dbManager dbManagerState
 	// Screens' last-known DNS proofs (alpha.127, display_checks.go).
 	displayChecks displayChecks
 	// Site disk measurements run once per site (alpha.127, domain_usage_handlers.go).
@@ -711,7 +714,7 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainDatabases(w, r)
 	case "database-delete":
 		p.handleDeleteDatabase(w, r)
-	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check":
+	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass":
 		p.handleDatabaseTools(w, r, match.domainID, match.kind)
 	case "database-users", "database-user", "database-user-password":
 		p.handleDatabaseUsersRoute(w, r, match.domainID, match.kind)
@@ -2181,15 +2184,16 @@ func main() {
 	// kept and shown (Problems now, the tools card); it never stops the
 	// panel. Its firewall step waits at least three minutes and a quiet server.
 	panel.startDBToolsDoor(server.TLSConfig, tlsOn)
+	// Slice S2b: the database tool's door on port 1925, opened the same way
+	// and only while the build carries its screens and the tool is installed.
+	panel.startDBManagerDoor(server.TLSConfig, tlsOn)
 	if tlsOn {
 		panel.startDBToolsFirewallStep(time.Now())
 	}
-	go func() {
-		<-discoveryCtx.Done()
-		closeCtx, closeCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		panel.closeDBToolsDoor(closeCtx)
-		closeCancel()
-	}()
+	// At the stop signal both doors close beside the panel's own shutdown;
+	// the 1925 door's close (its StopInstances) is waited for within its own
+	// bound before the process exits (panelStopOrder, dbmanager_door.go).
+
 	// alpha.107 (D-038 §12): vendor repositories enabled before this
 	// release are confined once, in their own jobs.
 	protocol := "HTTP"
@@ -2209,7 +2213,7 @@ func main() {
 	// R4a: site accounts that are another subscription's PostgreSQL user,
 	// read at start and hourly (pg_peer_audit.go); nothing is changed.
 	panel.startPGPeerAudit()
-	if err := waitPanelHTTP(runningServer); err != nil {
+	if err := panel.panelStopOrder(discoveryCtx.Done(), func() error { return waitPanelHTTP(runningServer) }); err != nil {
 		log.Fatal(err)
 	}
 }
