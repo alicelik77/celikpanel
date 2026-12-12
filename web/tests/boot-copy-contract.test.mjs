@@ -67,6 +67,8 @@ const eagerModules = [
   'src/components/RecoveryAccess.tsx',
   'src/components/AccessHold.tsx',
   'src/components/UpdateReloadNotice.tsx',
+  // alpha.166: the reload after a part failed waits for the panel's answer (no copy of its own).
+  'src/lib/panelAnswer.ts',
   'src/components/BuildCommit.tsx',
   'src/lib/accessGuidance.ts',
   'src/lib/accessObservation.ts',

@@ -25,5 +25,11 @@ button[aria-pressed="true"] { background: #e9eff8; }
 code { font-family: Consolas, "Liberation Mono", monospace; font-size: .875rem; overflow-wrap: anywhere; }
 pre { margin: .5rem 0 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ccd6e6; background: #fff; border-radius: 4px; padding: 1rem; }
 #connection { min-height: 3.2em; font-size: .9375rem; }
+/* The wait moves while the page asks for the panel (alpha.166). */
+.waiting { display: flex; align-items: flex-start; gap: 1rem; }
+.waiting p { margin: 0; }
+.spinner { flex: none; width: 1.5rem; height: 1.5rem; margin-top: .05rem; border: 3px solid #ccd6e6; border-top-color: #123a72; border-radius: 50%; animation: offline-wait 1s linear infinite; }
+@keyframes offline-wait { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.5s; } }
 [hidden] { display: none !important; }
 @media (max-width: 480px) { .header-inner, main { padding-inline: 1.25rem; } main { padding-block: 2.25rem; } .languages button { padding-inline: .65rem; } }

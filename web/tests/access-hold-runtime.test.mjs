@@ -57,8 +57,11 @@ const observationURL = dataModule(compile('../src/lib/recoveryObservation.ts'));
 const apiErrorURL = dataModule(compile('../src/lib/apiError.ts'));
 // The sign-in page's reason (security lane A1) is one real module shared by the session reads, the gate and the form.
 const refusalURL = dataModule(compile('../src/auth/signinRefusal.ts'));
+// "The panel answers" (alpha.166): the rule and the reload that waits for it are the real ones.
+const panelAnswerURL = dataModule(compile('../src/lib/panelAnswer.ts'));
 const real = (specifier, otherwise) => specifier.endsWith('/quietRead') ? quietURL : specifier.endsWith('/recoveryObservation') ? observationURL
-  : specifier.endsWith('/apiError') ? apiErrorURL : specifier.endsWith('/signinRefusal') ? refusalURL : otherwise(specifier);
+  : specifier.endsWith('/apiError') ? apiErrorURL : specifier.endsWith('/signinRefusal') ? refusalURL
+  : specifier.endsWith('/panelAnswer') ? panelAnswerURL : otherwise(specifier);
 const guidanceURL = link('../src/components/AccessGuidance.tsx', () => stub);
 const loaderURL = link('../src/lib/accessGuidance.ts', specifier => specifier.endsWith('/AccessGuidance') ? guidanceURL : stub);
 const withGuidance = specifier => real(specifier, item => item.endsWith('/accessGuidance') ? loaderURL : stub);
@@ -70,7 +73,7 @@ const restartURL = link('../src/lib/systemUpdateRestartSignal.ts', specifier => 
 const onboardingURL = link('../src/components/LicenseOnboarding.tsx', specifier => real(specifier, item => item.endsWith('/accessObservation') ? accessURL : item.endsWith('/AccessHold') ? holdURL : item.endsWith('/systemUpdateRestartSignal') ? restartURL : stub));
 const loginURL = link('../src/components/Login.tsx', withGuidance);
 const noticeURL = link('../src/components/UpdateReloadNotice.tsx', withGuidance);
-const bareNoticeURL = link('../src/components/UpdateReloadNotice.tsx', () => stub);
+const bareNoticeURL = link('../src/components/UpdateReloadNotice.tsx', specifier => real(specifier, () => stub));
 // The session reads count the page's access wait with the real quiet reader (2026-10-10).
 const sessionURL = link('../src/auth/usePanelSession.ts', specifier => real(specifier, () => stub));
 // The interception sends every call through the request identity (D-029); the
@@ -105,6 +108,7 @@ const { UpdateReloadNotice: BareUpdateReloadNotice } = await import(bareNoticeUR
 const { loadAccessGuidance } = await import(loaderURL);
 const { AuthGate } = await import(gateURL);
 const refusal = await import(refusalURL);
+const { RELOAD_CHECK_MS } = await import(panelAnswerURL);
 const guidance = await loadAccessGuidance();
 
 const realTimeout = setTimeout;
@@ -116,8 +120,8 @@ globalThis.HTMLElement = class {};
 globalThis.document = Object.assign(new EventTarget(), { visibilityState: 'visible', activeElement: null, body: {} });
 globalThis.window = Object.assign(new EventTarget(), {
   clearTimeout, setInterval, clearInterval,
-  // The quiet time, the half minute and the reload delay are fired by hand.
-  setTimeout: (fn, ms) => { if ([ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS, UPDATE_RELOAD_DELAY_MS].includes(ms)) { const timer = { fn, ms, live: true }; timers.push(timer); return timer; } return realTimeout(fn, ms); },
+  // The quiet time, the half minute, the reload delay and the reload's next question to the panel are fired by hand.
+  setTimeout: (fn, ms) => { if ([ACCESS_HOLD_QUIET_MS, ACCESS_HOLD_PROLONGED_MS, UPDATE_RELOAD_DELAY_MS, RELOAD_CHECK_MS].includes(ms)) { const timer = { fn, ms, live: true }; timers.push(timer); return timer; } return realTimeout(fn, ms); },
   location: { port: '', reload() { reloads++; }, assign() { history.push('assign'); }, replace() { history.push('replace'); } },
   history: { pushState() { history.push('pushState'); }, replaceState() { history.push('replaceState'); } },
 });
@@ -744,13 +748,21 @@ test('the sign-in page says that a "Log in as" session was ended and the operato
   for (const shell of ['en', 'tr']) assert.equal(value(shell, key), undefined, `${key} must not grow the boot payload`);
   assert.match(value('screens/setup/en', key), /signed in as with “Log in as” can no longer be used that way.*Sign in again with your own account; nothing on the server was changed\./s);
   assert.match(value('screens/setup/tr', key), /“Farklı giriş yap” ile girdiğiniz hesap artık bu yolla kullanılamıyor.*Kendi hesabınızla yeniden giriş yapın; sunucuda hiçbir şey değişmedi\./s);
-  // The recovery page's own check counts the answer as "the panel answers".
-  assert.match(source('../src/offline/page.ts'), /'LOG_IN_AS_ENDED'\]\.includes\(value\?\.code\)/);
+  // The recovery page's own check counts the answer as "the panel answers" (the rule lives in lib/panelAnswer.ts since alpha.166).
+  assert.match(source('../src/lib/panelAnswer.ts'), /'LOG_IN_AS_ENDED'\] as unknown\[\]\)\.includes\(value\?\.code\)/);
+  assert.match(source('../src/offline/page.ts'), /answered = panelAnswered\(response\.status, response\.ok, await response\.json\(\)\);/);
 });
 
-test('a part that fails to load after an update says so before the page reloads; with nothing drawn it reloads at once', async () => {
+// Lets the reload's question to the panel settle (a fetch, its body, the decision).
+const settle = () => act(async () => { for (let i = 0; i < 10; i++) await new Promise(done => setImmediate(done)); });
+
+test('a part that fails to load after an update says so before the page reloads, and the reload waits for the panel to answer; with nothing drawn the entry point reloads', async () => {
   fixture();
   try {
+    // alpha.166: the panel may be restarting for an update when the part fails.
+    const asked = [];
+    let answer = async () => { throw new TypeError('the panel is restarting'); };
+    globalThis.fetch = async (url, init) => { asked.push([url, init?.credentials]); return answer(); };
     await act(async () => { tree = Renderer.create(React.createElement(UpdateReloadNotice)); });
     assert.equal(tree.toJSON(), null);
     let claimed;
@@ -765,7 +777,33 @@ test('a part that fails to load after an update says so before the page reloads;
     await act(async () => { window.dispatchEvent(new Event(UPDATE_RELOAD_EVENT, { cancelable: true })); });
     assert.equal(timers.filter(timer => timer.live && timer.ms === UPDATE_RELOAD_DELAY_MS).length, 1, 'one reload, however many parts fail');
     await fire(UPDATE_RELOAD_DELAY_MS);
-    assert.equal(reloads, 1);
+    await settle();
+    assert.equal(reloads, 0, 'no reload while the panel does not answer');
+    assert.deepEqual(asked, [['/api/v1/panel/availability', undefined]], 'one question, with the page\'s own sign-in');
+    // A server error is not the panel's answer either; the page asks again three seconds later.
+    answer = async () => new Response('Bad gateway', { status: 502 });
+    assert.equal(await fire(RELOAD_CHECK_MS), 1);
+    await settle();
+    assert.equal(reloads, 0);
+    answer = async () => available('starting');
+    assert.equal(await fire(RELOAD_CHECK_MS), 1);
+    await settle();
+    assert.equal(reloads, 1, 'reloaded once the panel answered');
+    assert.equal(asked.length, 3);
+    assert.equal(timers.filter(timer => timer.live).length, 0, 'and it asks no more');
+    await clean();
+    // A notice that goes away while it waits stops asking and does not reload.
+    fixture();
+    let questions = 0;
+    globalThis.fetch = async () => { questions++; throw new TypeError('the panel is restarting'); };
+    await act(async () => { tree = Renderer.create(React.createElement(UpdateReloadNotice)); });
+    await act(async () => { window.dispatchEvent(new Event(UPDATE_RELOAD_EVENT, { cancelable: true })); });
+    await fire(UPDATE_RELOAD_DELAY_MS);
+    await settle();
+    await clean();
+    await fire(RELOAD_CHECK_MS);
+    await settle();
+    assert.equal(questions, 1); assert.equal(reloads, 0);
     await clean();
     // Wording not there (nothing has been drawn yet): the event is left alone and the entry point reloads at once.
     for (const [Component, extra] of [[BareUpdateReloadNotice, {}], [UpdateReloadNotice, { screensReady: false }]]) {
@@ -777,7 +815,10 @@ test('a part that fails to load after an update says so before the page reloads;
     }
   } finally { await clean(); }
   const entry = source('../src/main.tsx');
-  assert.match(entry, /event\.preventDefault\(\)[\s\S]{0,400}if \(window\.dispatchEvent\(new Event\(UPDATE_RELOAD_EVENT, \{ cancelable: true \}\)\)\) window\.location\.reload\(\)/);
+  // With nothing drawn the entry point reloads, and that reload waits for the panel's answer too (alpha.166).
+  assert.match(entry, /event\.preventDefault\(\)[\s\S]{0,600}if \(window\.dispatchEvent\(new Event\(UPDATE_RELOAD_EVENT, \{ cancelable: true \}\)\)\) reloadWhenPanelAnswers\(\)/);
+  assert.match(entry, /^import \{ reloadWhenPanelAnswers \} from '\.\/lib\/panelAnswer'$/m);
+  assert.doesNotMatch(entry, /window\.location\.reload\(\)/);
   assert.match(entry, /<ToastContainer \/>\s*<UpdateReloadNotice \/>\s*<App \/>/);
   // Still once per window: a reload that did not help is not repeated.
   assert.match(entry, /now - lastReload > CHUNK_RELOAD_WINDOW_MS/);
