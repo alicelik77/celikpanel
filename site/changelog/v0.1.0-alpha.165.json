@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.165",
-  "published": "",
+  "published": "2026-12-12",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:7",
     "says": "A security correction, released on its own."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-77",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:36",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:38",
         "says": "The VPN's rules come back by themselves"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Panelin isteğe bağlı VPN’i olan bir sunucuda, kuralların silindiği an ile koruyucunun bir sonraki bakışı arasında, VPN’in cihazlarının sınırlanmadığı en çok yaklaşık 30 saniye (artı birkaç saniye) vardır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:169",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:171",
         "says": "A short window remains."
       }
     }

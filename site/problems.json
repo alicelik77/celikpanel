@@ -1519,7 +1519,7 @@
       },
       "sources": [
         {
-          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:38",
+          "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:40",
           "says": "What happened:** the VPN's rules live in their own table"
         }
       ]
