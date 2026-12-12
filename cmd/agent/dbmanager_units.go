@@ -44,10 +44,15 @@ import (
 //     the tool lock taken shared (Prepare never waits for it) and, where they
 //     name one, the subscription's own lock. State only reads.
 //   - The Agent's start writes nothing (dbManagerRendered starts false).
-//   - With no carried program (every build of this slice, dbmanagerpin),
-//     Install and Prepare refuse with DBM_NOT_CARRIED before they write or
-//     start anything and Render writes nothing; Stop, StopInstances and
-//     Remove still work, for a return from a later release.
+//   - With no carried program (a build without the release's carrying step:
+//     make build, the tests, a source install; dbmanagerpin), Install and
+//     Prepare refuse with DBM_NOT_CARRIED before they write or start anything
+//     and Render writes nothing; Stop, StopInstances and Remove still work,
+//     for a return from a later release. A release build carries the
+//     program; there no panel route offers Install (the catalogue hides the
+//     tool and the install routes refuse its id), so the tool stays not
+//     installed and the door, which binds only when State reads it
+//     installed, stays shut.
 //
 // Ajan'ın veritabanı aracı çağrıları: yazanlar sunucu çapındaki kira ve araç
 // kilidi altında, geçici durumu değiştirenler paylaşılan kilit ve abonelik
