@@ -128,6 +128,7 @@ import type { ReachAnswersScreenKey } from './screens/reachAnswers/en';
 import type { VpnFilterScreenKey } from './screens/vpnFilter/en';
 import type { VpnFilterLinesScreenKey } from './screens/vpnFilterLines/en';
 import type { AddressBlockScreenKey } from './screens/addressBlock/en';
+import type { VpnGuardLinesScreenKey } from './screens/vpnGuardLines/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -683,5 +684,6 @@ export type ScreenKey =
     | ReachAnswersScreenKey
     | VpnFilterScreenKey
     | VpnFilterLinesScreenKey
-    | AddressBlockScreenKey;
+    | AddressBlockScreenKey
+    | VpnGuardLinesScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

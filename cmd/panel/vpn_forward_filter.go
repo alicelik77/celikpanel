@@ -44,6 +44,17 @@ import (
 //     finds the filter's running chains changed raises the owner's live
 //     change. Every read writes by compare-and-set, so it never overwrites a
 //     newer answer of the step.
+//   - alpha.165: the Agent's step also puts the VPN rules guard in place
+//     (cmd/agent/vpn_rules_guard.go), which puts the rules back within about
+//     half a minute after the server's firewall rules were cleared. Its state
+//     goes with the step's answer, and a read that finds the rules not
+//     loaded reads it (Agent.VPNRulesGuardV1, only then) and keeps the
+//     latest beside the "not loaded" answer; the line is worded by it
+//     (Name guard_<state>): only "on" says the rules come back by
+//     themselves. From whichever read wrote "not loaded", the next read
+//     comes within two minutes and every two minutes while the line stands
+//     (the hourly wait is slept in two-minute steps), so the line leaves
+//     soon after the rules are back.
 //
 // VPN'in süzgeci: VPN'i zaten çalışan sunucuya başlangıçtan sonra bir kez,
 // kendi işinde getirilir; sahibin değiştirdiği yapılandırmaya dokunulmaz,
@@ -61,6 +72,7 @@ var (
 	vpnForwardFilterRetry     = 5 * time.Minute
 	vpnForwardFilterAttempts  = 12
 	vpnForwardFilterReadEvery = time.Hour
+	vpnForwardFilterReadSoon  = 2 * time.Minute
 	vpnForwardFilterSleep     = time.Sleep
 
 	// vpnForwardFilterBegin takes the background mutation lease or answers
@@ -92,6 +104,18 @@ var (
 		}
 		err := p.callAgentContext(ctx, "Agent.VPNStatus", &transport.Empty{}, &status)
 		return status, err
+	}
+
+	// vpnRulesGuardRead reads the VPN rules guard's state (alpha.165;
+	// Agent.VPNRulesGuardV1, read only), only where it is shown: by a read
+	// that finds the VPN's rules not loaded. An earlier Agent, or no answer,
+	// is "" (no claim about a guard).
+	vpnRulesGuardRead = func(p *Panel, ctx context.Context) string {
+		var answer transport.VPNRulesGuardResponse
+		if p == nil || p.agentClient == nil || p.callAgentContext(ctx, "Agent.VPNRulesGuardV1", &transport.Empty{}, &answer) != nil {
+			return ""
+		}
+		return answer.State
 	}
 )
 
@@ -204,12 +228,12 @@ func (p *Panel) watchVPNForwardFilter() {
 	}()
 }
 
-// readVPNForwardFilterOnce waits an hour, then reads the VPN's state (only):
-// true while the read says CelikPanel's VPN is configured here (or the Agent
-// did not answer), false where there is none (a kept answer from before
-// leaves).
+// readVPNForwardFilterOnce waits an hour, or less (vpnForwardFilterWait),
+// then reads the VPN's state (only): true while the read says CelikPanel's
+// VPN is configured here (or the Agent did not answer), false where there is
+// none (a kept answer from before leaves).
 func (p *Panel) readVPNForwardFilterOnce() bool {
-	vpnForwardFilterSleep(vpnForwardFilterReadEvery)
+	p.vpnForwardFilterWait()
 	ctx, cancel := context.WithTimeout(context.Background(), agentRPCQuickReadTimeout+10*time.Second)
 	defer cancel()
 	status, err := vpnForwardFilterStatus(p, ctx)
@@ -222,6 +246,34 @@ func (p *Panel) readVPNForwardFilterOnce() bool {
 	}
 	p.noteVPNForwardFilterRead(ctx, status)
 	return true
+}
+
+// vpnForwardFilterWait is the wait before the next read: an hour, slept in
+// steps of vpnForwardFilterReadSoon, ended after the step in which the kept
+// answer is "not loaded" (alpha.165: whichever read wrote it, the VPN page's
+// included, the next read comes within two minutes and every two minutes
+// while the line stands, so it leaves soon after the VPN rules guard put
+// the rules back, not an hour later). Nothing but the kept answer is read
+// between the steps; no change is started.
+func (p *Panel) vpnForwardFilterWait() {
+	for waited := time.Duration(0); waited < vpnForwardFilterReadEvery; {
+		step := vpnForwardFilterReadSoon
+		if rest := vpnForwardFilterReadEvery - waited; rest < step {
+			step = rest
+		}
+		vpnForwardFilterSleep(step)
+		waited += step
+		if p.vpnForwardFilterUnloadedKept() {
+			return
+		}
+	}
+}
+
+// vpnForwardFilterUnloadedKept: the kept answer is "not loaded".
+func (p *Panel) vpnForwardFilterUnloadedKept() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return vpnForwardFilterKept(p.setting(ctx, settingVPNForwardFilter)).State == transport.VPNForwardFilterUnloaded
 }
 
 // runVPNForwardFilterAttempts is the step's attempts: each first reads the
@@ -389,19 +441,30 @@ func vpnForwardFilterLineStands(raw string) bool {
 // holding the line while the running table lacks the filter is the "not
 // loaded" line, and the filter's running chains changed are the owner's live
 // change, whatever the kept answer says and also with none (second fix
-// round). Read only on the host; one compare-and-set write here.
+// round). Only a read that finds the rules not loaded reads the VPN rules
+// guard's state (alpha.165) and keeps the latest beside "not loaded" (the
+// time it was first seen stays). Read only on the host; one compare-and-set
+// write here.
 func (p *Panel) noteVPNForwardFilterRead(ctx context.Context, status transport.VPNStatusResponse) {
 	raw := p.setting(ctx, settingVPNForwardFilter)
 	kept := vpnForwardFilterKept(raw)
 	now := time.Now().UTC().Format(time.RFC3339)
 	fileHoldsLine := status.ForwardFilterConfig == transport.VPNForwardFilterSeen
+	unloaded := fileHoldsLine && status.ForwardFilter == transport.VPNForwardFilterNotSeen
+	guard := ""
+	if unloaded && !(vpnForwardFilterLineStands(raw) && vpnForwardFilterInPlace(status)) {
+		guard = vpnRulesGuardRead(p, ctx)
+	}
 	var next transport.VPNForwardFilterResponse
 	switch {
 	case vpnForwardFilterLineStands(raw) && vpnForwardFilterInPlace(status):
 		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterFiltered, Part: "seen", CheckedAt: now}
-	case fileHoldsLine && status.ForwardFilter == transport.VPNForwardFilterNotSeen &&
-		kept.State != transport.VPNForwardFilterUnloaded:
-		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterUnloaded, Part: "read", CheckedAt: now}
+	case unloaded && kept.State != transport.VPNForwardFilterUnloaded:
+		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterUnloaded, Part: "read", CheckedAt: now,
+			Guard: guard}
+	case unloaded && kept.Guard != guard:
+		next = kept
+		next.Guard = guard
 	case fileHoldsLine && status.ForwardFilter == transport.VPNForwardFilterChanged &&
 		!(kept.State == transport.VPNForwardFilterOwnerChanged && kept.Part == "live"):
 		next = transport.VPNForwardFilterResponse{State: transport.VPNForwardFilterOwnerChanged, Part: "live", CheckedAt: now}
@@ -440,6 +503,14 @@ func vpnForwardFilterProblems(raw string) []monitoringProblem {
 		line.Kind, line.Actor, line.Name = "vpn_forward_failed", "administrator", answer.Detail
 	case answer.State == transport.VPNForwardFilterUnloaded:
 		line.Kind, line.Actor, line.Subject = "vpn_forward_unloaded", "administrator", ""
+		// alpha.165: the words follow the VPN rules guard's state of the
+		// latest read (guard_<state>); none, or one this Panel does not
+		// know, makes no claim about a guard.
+		for _, state := range transport.VPNRulesGuardStates() {
+			if answer.Guard == state {
+				line.Name = "guard_" + state
+			}
+		}
 	case answer.State == transport.VPNForwardFilterUnknown:
 		line.Kind, line.Actor = "vpn_forward_unknown", "administrator"
 		if answer.Part == "record" {

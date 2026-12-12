@@ -135,17 +135,24 @@ the next panel start. If a configuration write fails and the record cannot be se
 either (both on a failing disk), the next run may say "removed" for a line never written;
 that errs on the side of writing nothing, and the Agent's log names it.
 
-**Problems now** (administrator only) keeps two facts apart: the running VPN holds the
-chains, and the configuration holds the line. A line leaves only when a read (the VPN page,
-or the hourly read) sees both. The VPN's state is read every hour, read only, for as long as
-a read says CelikPanel's VPN is configured here, whatever the kept answer says (second fix
-round); the read ends where there is no CelikPanel VPN, and takes no lease and writes no line
-there. When the configuration holds the line while the running rules are gone (a firewall
-service restart that cleared every table), a line says that restarting the VPN loads them
-again, also when no answer was kept before. When the filter's running chains were changed on
-the server while the configuration holds the line, that is the owner's live change: its own
-line says that the server's owner decides, that restarting the VPN
-(`sudo systemctl restart wg-quick@wg0`, by the administrator) puts CelikPanel's rules back and
+**Problems now** (administrator only) keeps two facts apart: the running VPN holds the chains,
+and the configuration holds the line. A line leaves only when a read (the VPN page, or the
+hourly read) sees both. The VPN's state is read every hour, read only, for as long as a read
+says CelikPanel's VPN is configured here, whatever the kept answer says (second fix round); the
+read ends where there is no CelikPanel VPN, and takes no lease and writes no line there. When
+the configuration holds the line while the running rules are gone (a restart or reload of the
+server's firewall service that cleared every table), a line says so, also when no answer was
+kept before. Its words follow the state of CelikPanel's guard (alpha.165, below) that the
+latest read found: only while the guard is running (in place and its timer running) do they say
+that it puts the rules back by itself within about half a minute and nothing needs to be done,
+and that the administrator restarts the VPN (`sudo systemctl restart wg-quick@wg0`) if the line
+is still there after a few minutes; every other state of the guard says which it is and what
+the administrator runs; without a known state the words make no claim about a guard. From
+whichever read wrote that line, the next read comes within two minutes and every two minutes
+while it stands, so it leaves soon after the rules are back. When the filter's running chains
+were changed on the server while the configuration holds the line, that is the owner's live
+change: its own line says that the server's owner decides, that restarting the VPN (`sudo
+systemctl restart wg-quick@wg0`, by the administrator) puts CelikPanel's rules back and
 discards the change, and that CelikPanel restarts and rewrites nothing. When every attempt
 after a start found the server busy and a read says the VPN runs without the filter, a line
 says it could not be checked yet, with the line to add now.
@@ -156,6 +163,107 @@ says it could not be checked yet, with the line to add now.
 **Never done:** no interface restart, no rewrite of a configuration that is not CelikPanel's,
 no change to the masquerade line, no removal of a running chain, no line put back that the
 Agent's record says the owner removed, no button.
+
+### The rules come back by themselves (alpha.165) {#rules-guard}
+
+**What happens.** The VPN's table `inet celikpanel_vpn` (the masquerade chain and the
+filter's three chains) is made only by the configuration's lines, which wg-quick runs when the
+interface starts. `nft flush ruleset`, and a start, stop, restart or reload of the
+distribution's `nftables.service` (its rule file `/etc/nftables.conf` begins with
+`flush ruleset`; Debian's package restarts the service when it is upgraded), take the whole
+table away while the interface stays up with its peers and forwarding stays on. Until
+alpha.165 nothing put it back.
+
+**While the rules were gone** (read from the code and the rules; not measured on a server):
+devices connected to the VPN could reach one another. Services of the server that listen on
+its private or VPN address, and anything behind the server whose answers return through it
+(for example containers, or a private network that uses the server as its gateway), could be
+reached. Where the whole rule set was cleared, the panel firewall's own rules were gone too
+until its guard put them back. Connections already open through the VPN kept working; new
+ones to the internet did not. IPv6 stays closed: every device is allowed one IPv4 address
+only.
+
+**The guard.** Three files the Agent writes, sealed with a digest line like the other guards,
+owned by root with their exact modes, work without the panel and its Agent:
+
+- `/usr/local/libexec/celikpanel-vpn-guard` (a small shell script),
+- `/etc/systemd/system/celikpanel-vpn-guard.service` (oneshot, runs the script),
+- `/etc/systemd/system/celikpanel-vpn-guard.timer` (20 s after boot, then every 30 s).
+
+The guard exists for a clearing of everything: a flush, or a restart or reload of the firewall
+service. Each run, while the interface `wg0` is up and its `wg-quick@wg0` unit is not starting
+or stopping, it reads the VPN's table once. The limit (its three chains) is put back only when
+all of them are gone, by running again the `PreUp` filter line of `/etc/wireguard/wg0.conf`;
+one or two of them gone is a change on the server and is left as it is. The masquerade rule,
+which lets the devices out, is put back only right after the guard put the limit back, or at a
+later run while the masquerade line is still owed from such a restore, and in both cases only
+while the limit's three chains are loaded; a masquerade chain that is gone or holds no
+CelikPanel rule while the limit is whole and nothing is owed is left as it is. Where the file
+does not hold the limit's line exactly (an earlier release's file with the masquerade line
+only, or a limit line the owner removed, commented out or changed), nothing is put back,
+whatever else the file holds: the devices are not let out to the internet without the limit,
+the journal says so once, and restarting the VPN runs the file as it is. It runs a line only
+while the configuration's `[Interface]` section holds it byte for byte as CelikPanel renders it
+for this server's masquerade interface (the script carries its own copy and compares the whole
+line); what it runs is that copy, never text read from the file, and the file is never written.
+A gap is looked at again after two seconds before anything runs, so wg-quick between its own
+lines is not taken for a flush. The script reads nft in the C locale and writes a journal line
+each time it puts the rules back, and one line when it starts leaving something as it is, or
+cannot do something (not taken by nft, not readable), and why; a run that finds everything
+loaded or the VPN not up writes none. It ends with an error when nft refused a line or it could
+not read the table or the configuration, so the journal and `systemctl status
+celikpanel-vpn-guard` show the failure; it ends with success when the rules are loaded or put
+back, when the VPN is not up, and when it left them as they are. Its last finding is kept in
+`/run/celikpanel-vpn-guard.state`, which only root can write; the Agent reads only the
+finding's fixed name from it.
+
+**What it leaves alone, and says so in the journal:** a line the owner changed or removed
+(the journal names the masquerade interface the guard's copy was written for), every other
+`PreUp` or `PostUp` line, a configuration of the owner's own, part of the VPN's rules,
+a table nft cannot read. Restarting the VPN (`sudo systemctl restart wg-quick@wg0`) runs the
+whole file as it is.
+
+**The window.** Between the moment the rules go and the guard's next run there are up to
+about 30 seconds (plus a few seconds). In that window the reach above holds. Closing that
+window in the kernel (for example turning off forwarding for the VPN interface alone) was
+looked at and not built: every write of the server's general forwarding switch (by
+`sysctl --system`, a VPN setup or a container runtime) sets every interface's switch back, and
+a restart of wg-quick makes the interface anew, so it could only be held by the same guard at
+the same moment it puts the table back.
+
+**How a server gets it.** The Agent puts it in place in the filter's step (after every panel
+start, usually within about ten minutes of it: the step waits its turn behind the panel's other
+work at its start and tries again every five minutes; and after a VPN setup from the panel),
+only where the configuration holds one of CelikPanel's lines, and at the end of a VPN setup on
+this release, once the VPN is up (a failure there does not fail the setup; the step tries
+again). It first writes a record that it is placing the guard, then the files; systemd reads
+them again, and the timer is enabled and started once; then the record says that it was
+enabled. A placing that did not finish (for example the enable failed) is finished at the next
+step, and the Problems now line says so meanwhile, with `sudo systemctl enable --now
+celikpanel-vpn-guard.timer`. Where the record is missing while some of the guard's files are on
+the server, nothing is written or turned on. Nothing else is restarted: not the VPN, not its
+devices, not the firewall. A server without the VPN gets nothing. The parent folders of the
+guard's files are not checked. The guard's state is read only by a read that finds the VPN's
+rules not loaded, for the administrator's line.
+
+**Turning it off, and the owner's changes.** `sudo systemctl disable --now
+celikpanel-vpn-guard.timer` turns it off; CelikPanel does not turn it on again (the Agent keeps
+a record that it enabled the timer once). A guard file the owner changed is kept and named in
+the Agent's journal (`journalctl -u celikpanel-agent`); a guard file the owner removed after
+CelikPanel put the guard in place is not made again. A byte-equal file with another owner or
+mode is written again as root's with its mode, and the Agent's log says so. The guard counts as
+on only while its timer runs: with its timer disabled, stopped (`systemctl stop`) or masked, or
+a guard file removed or changed, the Problems now line for rules that are not loaded says
+which, and CelikPanel starts and enables nothing because of it.
+
+**Removing it by hand** (a server that no longer has the panel): turn the timer off
+(`sudo systemctl disable --now celikpanel-vpn-guard.timer`), remove the three files above, then
+run `sudo systemctl daemon-reload`.
+
+**Removal.** Removing the WireGuard component from the panel takes the guard along: its timer
+and unit are stopped and disabled, its unchanged files, its state file in `/run` and the
+Agent's record are removed; a file the owner changed is kept and named in the Agent's journal
+(`journalctl -u celikpanel-agent`).
 
 **Going back to an earlier release.** The earlier release recognises the new form as its
 own: its configuration check (header, marker, `PostDown`) and its table check (marker,

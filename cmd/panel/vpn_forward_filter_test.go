@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -198,8 +199,11 @@ func TestVPNForwardFilterHourlyReadRunsWhileTheVPNIsConfigured(t *testing.T) {
 	if strings.Join(kinds, ",") != ",vpn_forward_unloaded,,vpn_forward_unloaded" {
 		t.Fatalf("lines after each read: %q", kinds)
 	}
-	if stub.reads != 5 || len(stub.sleeps) != 5 || stub.sleeps[0] != time.Hour || stub.begins != 0 || stub.calls != 0 {
-		t.Fatalf("reads=%d sleeps=%v begins=%d calls=%d", stub.reads, stub.sleeps, stub.begins, stub.calls)
+	// alpha.165: after a read that wrote "not loaded" the next comes within
+	// two minutes.
+	if want := []time.Duration{time.Hour, time.Hour, vpnForwardFilterReadSoon, time.Hour, vpnForwardFilterReadSoon}; stub.reads != 5 ||
+		!reflect.DeepEqual(stub.waits, want) || stub.begins != 0 || stub.calls != 0 {
+		t.Fatalf("reads=%d waits=%v begins=%d calls=%d", stub.reads, stub.waits, stub.begins, stub.calls)
 	}
 	if kept := vpnForwardFilterKept(p.setting(ctx, settingVPNForwardFilter)); kept.State != transport.VPNForwardFilterNone {
 		t.Fatalf("a VPN removed since kept %+v", kept)
@@ -266,10 +270,10 @@ func TestVPNForwardFilterAfterSetupKeepsTheAnswerAndStartsTheRead(t *testing.T) 
 		time.Sleep(10 * time.Millisecond)
 	}
 	stub.mu.Lock()
-	sleeps := append([]time.Duration(nil), stub.sleeps...)
+	waits := append([]time.Duration(nil), stub.waits...)
 	stub.mu.Unlock()
-	if len(sleeps) != 2 || sleeps[0] != time.Hour {
-		t.Fatalf("the read after the setup waited %v (no first wait of the start; then hourly)", sleeps)
+	if want := []time.Duration{0, time.Hour, time.Hour}; !reflect.DeepEqual(waits, want) {
+		t.Fatalf("the reads after the setup waited %v, want %v (no first wait of the start; then hourly)", waits, want)
 	}
 	if kept := vpnForwardFilterKept(p.setting(ctx, settingVPNForwardFilter)); kept.State != transport.VPNForwardFilterNone {
 		t.Fatalf("kept=%+v", kept)
@@ -331,14 +335,32 @@ type vpnFilterStub struct {
 	answers  []transport.VPNForwardFilterResponse
 	agentErr error
 	sleeps   []time.Duration
+	// waits is the time slept before each read (alpha.165: the hourly wait
+	// is slept in two-minute steps); slept is what was slept since the last.
+	waits []time.Duration
+	slept time.Duration
+	// guard is the VPN rules guard's state the guard read answers (alpha.165);
+	// guardReads counts those reads.
+	guard      string
+	guardReads int
+	// duringSleep, when set, runs after each sleep (a page read meanwhile).
+	duringSleep func()
 }
 
 func stubVPNForwardFilter(t *testing.T, p *Panel, stub *vpnFilterStub) {
 	t.Helper()
 	previousBegin, previousAgent, previousStatus, previousSleep := vpnForwardFilterBegin, vpnForwardFilterThroughAgent, vpnForwardFilterStatus, vpnForwardFilterSleep
+	previousGuard := vpnRulesGuardRead
 	t.Cleanup(func() {
 		vpnForwardFilterBegin, vpnForwardFilterThroughAgent, vpnForwardFilterStatus, vpnForwardFilterSleep = previousBegin, previousAgent, previousStatus, previousSleep
+		vpnRulesGuardRead = previousGuard
 	})
+	vpnRulesGuardRead = func(*Panel, context.Context) string {
+		stub.mu.Lock()
+		defer stub.mu.Unlock()
+		stub.guardReads++
+		return stub.guard
+	}
 	vpnForwardFilterBegin = func(*Panel, context.Context) (func(), bool) {
 		stub.mu.Lock()
 		defer stub.mu.Unlock()
@@ -365,6 +387,8 @@ func stubVPNForwardFilter(t *testing.T, p *Panel, stub *vpnFilterStub) {
 		stub.mu.Lock()
 		defer stub.mu.Unlock()
 		stub.reads++
+		stub.waits = append(stub.waits, stub.slept)
+		stub.slept = 0
 		if len(stub.statuses) > 0 {
 			status := stub.statuses[0]
 			if len(stub.statuses) > 1 {
@@ -376,8 +400,13 @@ func stubVPNForwardFilter(t *testing.T, p *Panel, stub *vpnFilterStub) {
 	}
 	vpnForwardFilterSleep = func(wait time.Duration) {
 		stub.mu.Lock()
-		defer stub.mu.Unlock()
 		stub.sleeps = append(stub.sleeps, wait)
+		stub.slept += wait
+		during := stub.duringSleep
+		stub.mu.Unlock()
+		if during != nil {
+			during()
+		}
 	}
 }
 

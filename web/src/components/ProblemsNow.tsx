@@ -399,6 +399,9 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.body_live';
     if (problem.kind === 'vpn_forward_unknown' && problem.reason === 'record') return 'pnow.vpn_forward_unknown.body_record';
     if (problem.kind === 'vpn_forward_failed' && problem.reason === 'restarting') return 'pnow.vpn_forward_failed.body_restarting';
+    // alpha.165: the VPN's rules not loaded, worded by the VPN rules guard's state of the latest read
+    // (screen part vpnGuardLines); none, or a state this screen does not know, makes no claim about a guard.
+    if (problem.kind === 'vpn_forward_unloaded' && ['on', 'could_not', 'left', 'not_placed', 'placing', 'off', 'removed', 'changed', 'record_lost'].some((state) => problem.name === `guard_${state}`)) return `pnow.vpn_forward_unloaded.body_${problem.name}` as TranslationKey;
     if (['vpn_forward_owner_changed', 'vpn_forward_failed', 'vpn_forward_unknown'].includes(problem.kind) && !problem.subject) return `pnow.${problem.kind}.body_noline` as TranslationKey;
     // CelikPanel's text is named only when it lies beside the owner's file.
     if (problem.kind === 'webmail_address_kept' && !(problem.name ?? '').endsWith('.celikpanel-pending')) return 'pnow.webmail_address_kept.body_no_text' as TranslationKey;

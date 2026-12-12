@@ -768,6 +768,11 @@ func (a *Agent) SetupVPN(request *SetupVPNRequest, response *SetupVPNResponse) e
 		failSetup("the VPN interface did not become ready")
 		return nil
 	}
+	// alpha.165: the VPN is up; the VPN rules guard is put in place at once,
+	// by the filter step's own function (vpn_rules_guard.go). Its outcome does
+	// not fail or take back the setup: a placement that did not finish is a
+	// state of its own, and the filter's step after the setup tries again.
+	setupVPNPlaceGuard(ctx)
 	response.Detail = "VPN server is up on udp/" + strconv.Itoa(wgDefaultPt)
 	return nil
 }
