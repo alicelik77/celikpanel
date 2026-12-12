@@ -35,6 +35,13 @@ Third-party components and dependencies remain subject to their own license
 terms. This license does not alter those terms. See NOTICE for distribution
 and attribution information.
 
+CelikDBManager, a separate CELIKBROS program, is carried unmodified by
+CelikPanel releases: its program as bin/celikdbmanager and its screens inside
+the panel program. It is not part of the Licensed Work and is governed by its
+own license, the CELIKBROS FREE-USE LICENSE, whose text is in
+third-party/celikdbmanager/LICENSE. No fee is charged for CelikDBManager by
+itself.
+
 4. No warranty
 
 TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSED WORK IS PROVIDED "AS IS"

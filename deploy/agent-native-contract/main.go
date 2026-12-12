@@ -29,6 +29,21 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// dbmanagerCarriedTag is the release build's carrying tag (Makefile dist,
+// docs/DBMANAGER-JOIN-DESIGN.md E.4): it only adds the database tool pin's
+// generated values to internal/dbmanagerpin and changes nothing of the RPC
+// hook writer, so it is the one tag a management Agent build may carry.
+// TestCarryingTagGatesOnlyItsFiles names every file the tag gates and fails
+// when another file is gated on it, so that this reason is read again.
+const dbmanagerCarriedTag = "celikpanel_dbmanager_carried"
+
+// managementBuildTags admits a management Agent build with no tag or with
+// exactly the carrying tag; every other tag, or any tag beside it, is a helper.
+func managementBuildTags(value string) bool {
+	return value == "" || value == dbmanagerCarriedTag
+}
+
 func assemble(binary, commit, output string, runtime ...string) error {
 	if len(runtime) > 1 {
 		return errors.New("one mail runtime required")
@@ -58,7 +73,7 @@ func assemble(binary, commit, output string, runtime ...string) error {
 	}
 	// Helpers share Agent sources but do not provide its RPC hook writer.
 	for _, setting := range build.Settings {
-		if setting.Key == "-tags" && setting.Value != "" {
+		if setting.Key == "-tags" && !managementBuildTags(setting.Value) {
 			return errors.New("tagged helper cannot certify management Agent behavior")
 		}
 	}

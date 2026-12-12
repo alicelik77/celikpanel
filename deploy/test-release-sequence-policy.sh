@@ -193,12 +193,12 @@ policy_previous=$POLICY_PREVIOUS
 policy_previous_version=$POLICY_PREVIOUS_VERSION
 policy_previous_commit=$POLICY_PREVIOUS_COMMIT
 
-[[ "$policy_version" == v0.1.0-alpha.167 ]] || die 'tracked version must be v0.1.0-alpha.167'
-[[ "$policy_current" == 167 ]] || die 'tracked current sequence must be 167'
-[[ "$policy_previous" == 166 ]] || die 'tracked previous sequence must be 166'
-[[ "$policy_previous_version" == v0.1.0-alpha.166 ]] || die 'tracked previous version must be v0.1.0-alpha.166'
-[[ "$policy_previous_commit" == 98363c04974040495cf4bfb5ee5417f764939cde ]] \
-  || die 'tracked previous commit must be the immutable Alpha166 release commit'
+[[ "$policy_version" == v0.1.0-alpha.168 ]] || die 'tracked version must be v0.1.0-alpha.168'
+[[ "$policy_current" == 168 ]] || die 'tracked current sequence must be 168'
+[[ "$policy_previous" == 167 ]] || die 'tracked previous sequence must be 167'
+[[ "$policy_previous_version" == v0.1.0-alpha.167 ]] || die 'tracked previous version must be v0.1.0-alpha.167'
+[[ "$policy_previous_commit" == 30e013267f33adfb537000c558bfada7d3c75267 ]] \
+  || die 'tracked previous commit must be the immutable Alpha167 release commit'
 
 fixture_dir=$(mktemp -d "${TMPDIR:-/tmp}/celikpanel-release-policy.XXXXXXXX")
 cleanup() {

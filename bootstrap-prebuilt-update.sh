@@ -919,6 +919,12 @@ chmod 0755 -- "$SOURCE_ROOT/bin/panel" "$SOURCE_ROOT/bin/agent" \
     "$SOURCE_ROOT/deploy/release-recovery-runner.sh" \
     "$SOURCE_ROOT/deploy/finalize-pending-rollback.sh"
 
+# The database tool's program is carried by releases that pin it
+# (docs/DBMANAGER-JOIN-DESIGN.md E.1); historical archives lack it.
+if [[ -f "$SOURCE_ROOT/bin/celikdbmanager" ]]; then
+    chmod 0755 -- "$SOURCE_ROOT/bin/celikdbmanager"
+fi
+
 # The independent firewall artifact is additive; historical archives lack it.
 # Preserve its executable mode inside the already admitted staging tree only.
 if [[ -d "$SOURCE_ROOT/firewall-runtime" ]]; then

@@ -10080,3 +10080,99 @@ bağlantıyı tutar.
   bir kayıt, bozuk bir sahip dosyasıyla yeniden başlatma ve adımdan önce
   kendiliğinden geri dönen bir güncelleme. **Hiçbir P0 maddesi
   kapanmadı.**
+
+### Dal dbmanager/s2a-delivery (veritabanı aracının S2a dilimi: sürüm CelikDBManager'ın programını ve ekranlarını sürüm derlemesinde doğrulanmış olarak taşır; kurtarma yayımı programın yuvasını kazanır; şema değişikliği yok; anayasa 2 ve 3; değişmezler 2, 4 ve 5; P0.1 ve P0.3 girdileri; D-022; D-024; D-025; D-050; 2026-12-12)
+
+- **Neden burada.** Kurtarma yürütücüsünün sözleşmesini (kaynak yayımında
+  yeni sabit bir yuva, P0.3), bir güncellemenin, bir geri dönüşün ve
+  sürümün denetimlerinin kurulu bin için kanıtladığını (değişmezler 2 ve 5)
+  ve bir sürüm derlemesinin neye güvendiğini (değişmez 4: bir sürüm dosyası
+  ancak doğrulandıktan sonra yerleşir) değiştirir. Hiçbir şey sunmaz,
+  başlatmaz, açmaz ya da bağlamaz.
+- **Sözleşme.** `make dist` sabitlenmiş sürümü (`deploy/dbmanager/PIN`,
+  aracın açık anahtarı `deploy/dbmanager/signing-key.pem`)
+  `internal/dbmanagerrelease` ile doğrular (yalnız Go standart kitaplığı;
+  her neden için tek bir ret sözcüğü); sonra `bin/celikdbmanager` (0755),
+  `third-party/celikdbmanager/` (LICENSE, RELEASE, SOURCE,
+  THIRD-PARTY-NOTICES), panelin içine değiştirilmeden gömülen `screens/`
+  klasörü ve Ajan'da sabitlemenin program sağlaması, bellek rakamı ve büyük
+  yanıt sınırı yerleşir (`celikpanel_dbmanager_carried` derleme etiketiyle
+  okunan üretilmiş bir dosya; bağlama zamanı değişkeni yok). Ajan'ın yerel
+  uyumluluk bildirimini üreten araç (`deploy/agent-native-contract`) tam
+  olarak bu etiketle derlenmiş bir yönetim Ajan'ını kabul eder; posta
+  yenileme yardımcısının etiketi, kabul lisansı etiketi ve taşıma
+  etiketinin yanındaki her etiket yine yardımcı derlemesi sayılıp
+  reddedilir. `make build`,
+  birim testleri ve kaynaktan kurulum hiçbir şey taşımaz:
+  `dbmanagerpin.Current()` yanlıştır ve kapı `DBM_NO_SCREENS` der. İlk
+  kurulum programı doğrulanmış hazır sürümden yerleştirir (0755 root) ve
+  kaynaktan derlemenin bırakacağı bir programı kaldırır, bunu tek satırla
+  söyler; o yolda normal dosya olmayan bir şey kurulumu, yolu adlandıran
+  bir cümleyle durdurur. Kurtarma yayımının
+  bin kaynağında dördüncü yönetilen yuva `celikdbmanager`'dır, 0755
+  yayımlanır: güncellemede adayı izler (adayın baytları; aday taşımıyorsa
+  yok); geri dönüşte anlık görüntünün bin ağacı onunla ya da onsuz tam geri
+  gelir. `update.sh` programın baytlarını güvenilen sürümünkiyle aynı,
+  dosyayı root'a ait, 0755 ve tek bağlantılı ister; `rollback.sh` ve iki
+  bekleyen tamamlayıcı türünü ve baytlarını karşılaştırır (geri dönüşün
+  yayımı görüntünün ağacını üst verisiyle birlikte tam geri getirir).
+  Dördü de sürüm ya da görüntü taşımıyorsa dosyanın olmamasını ister.
+  Taşıyan bir panel, araç kurulu olsun ya da olmasın her sunucuda kapının
+  başlangıcını (Ajan üzerinden `StopInstances`, başarılı olana dek
+  yeniden denenir) ve Ajan'ın `State` yanıtını 30 saniyede bir okumasını
+  çalıştırır: bu kod yayımlanmış bir sunucuda ilk kez bu sürümle çalışır.
+  İkisi de hiçbir şey yazmaz; araç kurulu değilken kapı kapalı kalır ve
+  hiçbir şey bağlanmaz. Panelin sayfaları kapının kökenini içerik güvenlik
+  ilkesinde yalnız kapı dinlerken adlandırır.
+- **Kurtarma davranışı.** Güncelleme, hiçbir koordinatör durmadan adayın
+  kurtarma kitini seçer (`update.sh` `prepare_independent_recovery_runtime`);
+  böylece o işlemin her niyetini, makbuzunu ve malzeme kaydını taşıyan
+  sürümün kendi kiti yazar ve okur. Önceki kit yalnız seçim tamamlanmadıysa
+  seçilidir ve o zaman hiçbir şey durmamış, yayımlanmamıştır. Araçtan önceki
+  bir sürüme geri dönüş programı bin değişimiyle birlikte kaldırır (D.8'in
+  "geri gelen bin fazladan dosyaları tutarsa program dosyası" durumu
+  doğmaz). Önceki sürümün kendi `rollback.sh` dosyası taşıyan sürümden geri
+  dönüşün kodu değildir: geri dönüş adayın ya da seçili kitin
+  `rollback.sh` dosyasını çalıştırır.
+- **Şema / sürüm geçişi.** Şema, kayıt biçimi ya da sürüm değişikliği yok.
+  Niyet ve malzeme şemaları aynıdır; değişen, bin hedefinin hangi aday
+  dosyasını tuttuğudur. Bir işlemin kayıtlarını yazan ve okuyan aynı seçili
+  kittir. Yuvası olmayan bir kit taşıyan bir işlemin kaydını okusaydı onu
+  reddederdi (malzeme denetiminden `ErrUnavailable`, niyet denetiminden
+  `ErrOwnerChanged`); başka bir ağaç yayımlamazdı. Sonraki her kit yuvayı korur. Yerel uyumluluk
+  bildirimi (`bin/agent-native-contract.json`) biçimini korur; taşıyan
+  Ajan'ın gömülü derleme ayarları taşıma etiketini adlandırır ve
+  sunucudaki hiçbir okuyucu derleme etiketlerine bakmaz. Sahibin taşıyan sürümden
+  önce bin'e koyduğu `celikdbmanager` adlı bir dosya artık yerinde kalmaz,
+  adayı izler.
+- **Kanıt.** `internal/dbmanagerrelease/verify_test.go` (her uyuşmazlık
+  kendi sözcüğüyle; işlenmiş sabitleme ve anahtar; varsa gerçek sürüm
+  dosyaları), `internal/recoverypublication/dbmanager_program_linux_test.go`
+  (güncellemenin ve geri dönüşün her yayım denetim noktasında SIGKILL, dört
+  görüntü/aday çifti, gerçek bir güncellemenin yolunda: kurtarma malzemesi
+  v3 hazırlanır, bin ve web yayımlanır, sonra yalnız malzemeden geri
+  dönülür; aynısı malzemesiz eski yolda; ilk taşıyan sürüm için malzeme
+  hazırlığının her noktasında SIGKILL; yarım kalan güncellemeden geri
+  dönüş; güncellemeden sonra değişen bir program geri dönüşü durdurur ve
+  kanıt olarak korunur; malzeme v3 programı bağlar, tamamlama kanıtı ve
+  aday olmadan geri dönüş), etiketli ve etiketsiz `internal/dbmanagerpin`
+  testleri, panelin taşınan ekran testi, `deploy/agent-native-contract`
+  etiket kabul testi (ve taşıyan bir Ajan ile posta yardımcısıyla gerçek
+  ürün testi; etiketin kapsadığı her dosyayı adlandıran bir test),
+  `v0.1.0-alpha.165` sürümünün gerçek `rollback.sh` dosyasıyla
+  `deploy/test-dbmanager-carried-return.sh` (ayrıca `update.sh`'ın kip ve
+  bağlantı retleri gerçek dosyalarla, ilk kurulumun yerleştirmesi ve dört
+  betiğin UTF-8 olduğu), panelin sayfa ilkesi testi gerçek kapıyla, CI
+  paket işinin indirme, gerçek dosya testi ve yeniden üretilebilir çift
+  derlemesi.
+- **Açık.** Debian 13 ve Ubuntu 24.04 laboratuvar turu (çekme isteğinin
+  listesi): sahibin komutuyla ilk kurulum, önceki sürümden güncelleme,
+  başarısız bir güncellemenin geri dönüşü, tamamlanmış bir güncellemeden
+  sonra geri dönüş, yönetim durmuşken kurtarma tatbikatı ve yeniden
+  başlatma; güncellemenin denetimli başlangıcı panelin kapı başlangıcının
+  yanında, araç olmayan bir sunucuda güncellemeden sonraki beş dakika
+  boyunca panelin günlüğü, kapının durumu, 1925 portu ve aracın birimleri;
+  yarıda kesilen güncellemeler ve geri dönüşler, kaynaktan kurulum,
+  sahibin aynı adlı dosyası. Doğrudan bir Ajan kurulumunun yazdığı birim dosyaları (bu
+  dilimde hiçbir panel yolu bunu sunmaz) araçtan önceki bir sürüme geri
+  dönüşte etkisiz olarak kalır. **Hiçbir P0 maddesi kapanmadı.**

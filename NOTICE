@@ -12,6 +12,18 @@ attribution obligations. Anyone preparing a public or commercial distribution
 must review the exact dependency set in go.mod, go.sum, web/package.json and
 web/package-lock.json and retain all notices required by those dependencies.
 
+CelikPanel releases carry CelikDBManager, a separate CELIKBROS program,
+unmodified: exactly the signed release that deploy/dbmanager/PIN names,
+verified at release build against that pin and the program's public key in
+deploy/dbmanager/signing-key.pem. Its program is bin/celikdbmanager and its
+screens are inside the panel program. It is governed by its own license, the
+CELIKBROS FREE-USE LICENSE, not by the CELIKBROS Commercial License, and
+CelikPanel charges nothing for it by itself. third-party/celikdbmanager/ in
+the release holds its LICENSE, its RELEASE record, a SOURCE file naming its
+version, commit and where its exact source is published, and its
+THIRD-PARTY-NOTICES file with the license texts of the Go modules linked into
+its program and of the packages bundled into its screens.
+
 The source installer can download pinned Go and Node.js toolchain archives when
 an adequate system toolchain is unavailable. The installer accepts only the
 hard-coded version, architecture and SHA-256 combinations reviewed in

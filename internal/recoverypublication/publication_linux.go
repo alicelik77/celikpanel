@@ -399,11 +399,25 @@ func (v *inputs) revalidate() error {
 	return c.stopped()
 }
 
+// dbManagerProgram is the database tool's program, the slot a release that
+// pins the tool carries (docs/DBMANAGER-JOIN-DESIGN.md E.1, sitesandbox's
+// DBManagerProgram). Like the panel and the Agent it follows the candidate
+// exactly: published with the candidate's bytes when the candidate carries
+// it, and absent after an update to a candidate that does not. A return
+// restores the snapshot's bin tree exactly, with or without it.
+const dbManagerProgram = "celikdbmanager"
+
 // Only these fixed application slots follow the candidate. Other owner tools
 // stay with the snapshot. The declaration and Agent publish in one directory
 // exchange, never as a later write that could leave mismatched evidence.
 func managedAgentFile(path string) bool {
-	return path == "panel" || path == "agent" || path == agentnativecontract.FileName
+	return path == "panel" || path == "agent" || path == agentnativecontract.FileName || path == dbManagerProgram
+}
+
+// executableSlot is a managed slot published 0755: the panel, the Agent and
+// the database tool's program. The declaration is published 0644.
+func executableSlot(path string) bool {
+	return path == "panel" || path == "agent" || path == dbManagerProgram
 }
 func (v *inputs) expectedCandidate() tree {
 	var wanted tree
@@ -426,7 +440,7 @@ func (v *inputs) expectedCandidate() tree {
 		e := &wanted.Entries[i]
 		if v.request.Resource == "web" || e.Path == "." || managedAgentFile(e.Path) {
 			mode := uint32(0644)
-			if e.Identity.Mode&unix.S_IFMT == unix.S_IFDIR || v.request.Resource == "bin" && (e.Path == "panel" || e.Path == "agent") {
+			if e.Identity.Mode&unix.S_IFMT == unix.S_IFDIR || v.request.Resource == "bin" && executableSlot(e.Path) {
 				mode = 0755
 			}
 			e.Identity.Mode = e.Identity.Mode&unix.S_IFMT | mode
