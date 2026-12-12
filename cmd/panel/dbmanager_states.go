@@ -68,6 +68,7 @@ const (
 	dbmCodeStopUnknown     dbmCode = "DBM_STOP_UNKNOWN"
 	dbmCodeInvalidSub      dbmCode = "DBM_INVALID_SUBSCRIPTION"
 	dbmCodeAgentAway       dbmCode = dbmAgentNotAnswering
+	dbmCodeNoMailBlock     dbmCode = "DBM_NO_MAIL_BLOCK"
 )
 
 // dbmListenerCodes are the codes the door's listener can hold.
@@ -92,37 +93,36 @@ var dbmStates = map[dbmCode]dbmStateRow{
 
 	// Ends of a window (verified: the door ended it); the person opens again
 	// unless someone else must act first.
-	dbmCodeIdle:           rowOpenAgain,
-	dbmCodeSignedOut:      {dbmKindVerified, dbmWhoPerson, "sign_in_again"},
-	dbmCodeLogInAs:        rowOpenAgain,
-	dbmCodeReturn:         rowOpenAgain,
-	dbmCodeAddress:        rowOpenAgain,
-	dbmCodeReplaced:       {dbmKindVerified, dbmWhoNobody, "none"},
-	dbmCodeOldest:         rowOpenAgain,
-	dbmCodeDeleted:        {dbmKindVerified, dbmWhoNobody, "none"},
-	dbmCodePassword:       rowOpenAgain,
-	dbmCodeSuspended:      {dbmKindVerified, dbmWhoReseller, "unsuspend"},
-	dbmCodeTurnedOff:      {dbmKindPrerequisite, dbmWhoAdmin, "turn_on"},
-	dbmCodeSubSuspended:   {dbmKindVerified, dbmWhoReseller, "unsuspend"},
-	dbmCodeStopped:        rowOpenAgain,
-	dbmCodeLicence:        {dbmKindPrerequisite, dbmWhoAdmin, "renew_licence"},
-	dbmCodePanelRestarted: rowOpenAgain,
-	dbmCodeNotReachable:   rowOpenAgain,
-	dbmCodeTeamMember:     {dbmKindVerified, dbmWhoOwner, "owner_opens"},
-	dbmCodeAddressList:    {dbmKindVerified, dbmWhoPerson, "connect_from_listed_address"},
-	dbmCodeRefused:        {dbmKindVerified, dbmWhoPerson, "open_panel"},
-	dbmCodeOtherSignin:    rowOpenAgain,
-	dbmCodeNoPanelCookie:  {dbmKindVerified, dbmWhoPerson, "sign_in_again"},
-	dbmCodeTooLarge:       {dbmKindVerified, dbmWhoPerson, "send_smaller"},
-	dbmCodeToolChanging:   rowOpenAgain,
-	dbmCodeNotFound:       rowOpenAgain,
-	dbmCodeMethod:         rowOpenAgain,
-	dbmCodeCrossSite:      {dbmKindVerified, dbmWhoPerson, "open_from_panel"},
-	dbmCodeServiceWorker:  {dbmKindVerified, dbmWhoNobody, "none"},
-	dbmCodeUpgrade:        {dbmKindVerified, dbmWhoNobody, "none"},
-	dbmCodePresence:       rowOpenAgain,
-	dbmCodePass:           {dbmKindVerified, dbmWhoPerson, "press_open_again"},
-	dbmCodeEnterRefused:   {dbmKindVerified, dbmWhoPerson, "read_card"},
+	dbmCodeIdle:          rowOpenAgain,
+	dbmCodeSignedOut:     {dbmKindVerified, dbmWhoPerson, "sign_in_again"},
+	dbmCodeLogInAs:       rowOpenAgain,
+	dbmCodeReturn:        rowOpenAgain,
+	dbmCodeAddress:       rowOpenAgain,
+	dbmCodeReplaced:      {dbmKindVerified, dbmWhoNobody, "none"},
+	dbmCodeOldest:        rowOpenAgain,
+	dbmCodeDeleted:       {dbmKindVerified, dbmWhoNobody, "none"},
+	dbmCodePassword:      rowOpenAgain,
+	dbmCodeSuspended:     {dbmKindVerified, dbmWhoReseller, "unsuspend"},
+	dbmCodeTurnedOff:     {dbmKindPrerequisite, dbmWhoAdmin, "turn_on"},
+	dbmCodeSubSuspended:  {dbmKindVerified, dbmWhoReseller, "unsuspend"},
+	dbmCodeStopped:       rowOpenAgain,
+	dbmCodeLicence:       {dbmKindPrerequisite, dbmWhoAdmin, "renew_licence"},
+	dbmCodeNotReachable:  rowOpenAgain,
+	dbmCodeTeamMember:    {dbmKindVerified, dbmWhoOwner, "owner_opens"},
+	dbmCodeAddressList:   {dbmKindVerified, dbmWhoPerson, "connect_from_listed_address"},
+	dbmCodeRefused:       {dbmKindVerified, dbmWhoPerson, "open_panel"},
+	dbmCodeOtherSignin:   rowOpenAgain,
+	dbmCodeNoPanelCookie: {dbmKindVerified, dbmWhoPerson, "sign_in_again"},
+	dbmCodeTooLarge:      {dbmKindVerified, dbmWhoPerson, "send_smaller"},
+	dbmCodeToolChanging:  rowOpenAgain,
+	dbmCodeNotFound:      rowOpenAgain,
+	dbmCodeMethod:        rowOpenAgain,
+	dbmCodeCrossSite:     {dbmKindVerified, dbmWhoPerson, "open_from_panel"},
+	dbmCodeServiceWorker: {dbmKindVerified, dbmWhoNobody, "none"},
+	dbmCodeUpgrade:       {dbmKindVerified, dbmWhoNobody, "none"},
+	dbmCodePresence:      rowOpenAgain,
+	dbmCodePass:          {dbmKindVerified, dbmWhoPerson, "press_open_again"},
+	dbmCodeEnterRefused:  {dbmKindVerified, dbmWhoPerson, "read_card"},
 
 	// Refusals of an Open (design C.7 and part B's codes).
 	dbmCodeNotYours:           {dbmKindVerified, dbmWhoNobody, "none"},
@@ -196,6 +196,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeLeaseUnknown:    rowTryAgain,
 	dbmCodeStopUnknown:     rowWait,
 	dbmCodeInvalidSub:      rowServices,
+	dbmCodeNoMailBlock:     {dbmKindPrerequisite, dbmWhoAdmin, "give_server_mail_block"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

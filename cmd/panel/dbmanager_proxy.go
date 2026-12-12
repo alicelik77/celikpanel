@@ -43,6 +43,17 @@ const dbmProxyHostSuffix = ".dbmanager.invalid"
 // dbmAnswerHeaderMax bounds an instance's answer headers (design B.5).
 const dbmAnswerHeaderMax = 64 << 10
 
+// dbmToolIdleClose is the tool's own bound: it closes an HTTP connection
+// that has been idle for 30 seconds (its idleTimeout, internal/app/app.go,
+// used by its panel way's HTTP server). dbmProxyKeptIdle, how long the
+// door's transport keeps an idle connection to an instance, must stay
+// clearly under it: a POST, PUT or DELETE sent on a connection the tool has
+// just closed cannot be sent again by the transport and would read as "did
+// not answer". A variable only so a test can shorten both sides.
+const dbmToolIdleClose = 30 * time.Second
+
+var dbmProxyKeptIdle = 20 * time.Second
+
 var errDBManagerBadAnswer = errors.New("the instance's answer is not one the door passes")
 
 type dbmProxyTarget struct {
@@ -253,7 +264,7 @@ func (p *Panel) dbManagerProxy() http.Handler {
 			MaxResponseHeaderBytes: dbmAnswerHeaderMax,
 			DisableCompression:     true,
 			MaxIdleConnsPerHost:    dbmInFlightPerWindow,
-			IdleConnTimeout:        90 * time.Second,
+			IdleConnTimeout:        dbmProxyKeptIdle,
 			ForceAttemptHTTP2:      false,
 		}
 		s.proxy = &httputil.ReverseProxy{
@@ -284,6 +295,12 @@ func (p *Panel) dbManagerProxy() http.Handler {
 					p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, target.window, true)
 					return
 				case dbmDialFailure(err):
+					// The tool removed beside the panel: its own answer, and the
+					// door closes now (fix round 4).
+					if p.dbmToolGoneAtDial() {
+						p.dbmRefuse(w, http.StatusGone, dbmCodeTurnedOff, 0, target.window, true)
+						return
+					}
 					// Two dials in a row that found no instance end the
 					// subscription's windows as not reachable; one stays
 					// passing (fix round 1).
@@ -365,7 +382,13 @@ func (p *Panel) serveDBManagerAPI(w http.ResponseWriter, r *http.Request) {
 		subscription: admitted.window.target.Subscription, binding: admitted.window.binding, host: admitted.window.host,
 		window: admitted.window.id, state: &p.dbManager,
 	})
-	r = admitted.request.WithContext(ctx)
+	// The person's own request goes to the instance: its method, path, query
+	// and body as the door's path rules above admitted them. The admission's
+	// copy carries the fixed admission path (dbmAdmissionPath) for the
+	// panel's gates only and is never forwarded (real-system step of 11
+	// December 2026, D1: forwarding it sent every request to the tool's index
+	// page).
+	r = r.WithContext(ctx)
 	r.Body = http.MaxBytesReader(w, r.Body, dbmBodyMax)
 	p.dbManagerProxy().ServeHTTP(&dbmProxyWriter{ResponseWriter: w}, r)
 }

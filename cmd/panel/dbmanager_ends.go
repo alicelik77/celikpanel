@@ -329,6 +329,67 @@ func (p *Panel) dbmToolGone() {
 	p.dbmCloseDoorOff()
 }
 
+// ---- a dial that finds no instance after the tool was removed (fix round 4) ----
+
+// dbmInstalledAtDial is the one read of the installation that dials finding
+// no instance share: one Agent read at a time; a dial that comes while it
+// runs waits for it and takes its answer. Nothing is kept after it.
+type dbmInstalledAtDial struct {
+	mu        sync.Mutex
+	running   chan struct{}
+	installed bool
+	err       error
+}
+
+// get answers the read under way, or makes one (dbmInstalled: the Agent's
+// State with no subscription, five seconds at most, a panic caught).
+func (a *dbmInstalledAtDial) get(p *Panel) (bool, error) {
+	a.mu.Lock()
+	if running := a.running; running != nil {
+		a.mu.Unlock()
+		<-running
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.installed, a.err
+	}
+	running := make(chan struct{})
+	a.running = running
+	a.mu.Unlock()
+	installed, err := p.dbmInstalled()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.installed, a.err, a.running = installed, err, nil
+	close(running)
+	return installed, err
+}
+
+// dbmToolGoneAtDial is asked when a dial to a window's instance found nothing
+// to connect to: its HTTP socket at a proxied request, its control socket at
+// an activity report (fix round 4, after the real-system step of 12 December
+// 2026). The tool's removal stops every instance and takes the socket files
+// away, so such a dial can be the first sign that the tool was removed beside
+// the panel (the Agent's removal called directly; a removal through the panel
+// has already ended every window and closed the door, dbmRemovalCall). It
+// reads the installation once, shared with the dials of the same moment. When
+// the Agent answers "not installed" (DBM_OFF), the door's part of a removal
+// starts at once, as the timer's would at its next beat (dbmToolGone, in the
+// background so that this request's answer is written while the listener
+// closes: every window ends with "turned off", every end owed is covered, the
+// listener closes), and the answer is true: the caller answers its window
+// "turned off". A read that failed, or any other answer, is false: the dial
+// counts as before (two in a row: not reachable). No request but a live
+// window's own, admitted one reaches this, and only after its dial failed.
+func (p *Panel) dbmToolGoneAtDial() bool {
+	installed, err := p.dbManager.atDial.get(p)
+	if err != nil || installed {
+		return false
+	}
+	if p.dbManagerListenerView().State == dbmListenerListening {
+		p.dbManager.background(p.dbmToolGone)
+	}
+	return true
+}
+
 // ---- the end worker (design C.5, "every end is confirmed") ----
 
 // dbmPanelEnder is part C's end seam: it queues the end for the
