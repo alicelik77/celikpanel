@@ -36,6 +36,15 @@ const DBManagerProgram = "/opt/celikpanel/bin/celikdbmanager"
 // DBManagerServiceTemplate is the instances' template unit.
 const DBManagerServiceTemplate = "celikpanel-dbmanager@.service"
 
+// DBManagerSyscallDeny is the kind's own system-call deny line, besides the
+// family's (SyscallDeny): the groups the tool's release denies in its own
+// unit (release/systemd/celikdbmanager-panel.service of the other project)
+// and the family does not: @privileged, @resources and @clock. The tool's
+// program ran under that stricter filter in the other project's own proof.
+// ProtectClock=yes already filters the calls that set the clock; the line
+// names the group as the release does (§D.2, fix round 4 of 12 December 2026).
+const DBManagerSyscallDeny = "~@privileged @resources @clock"
+
 // DBManagerBackups is hidden from the instances besides the family's paths.
 const DBManagerBackups = "/var/backups/celikpanel"
 

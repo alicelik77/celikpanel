@@ -94,17 +94,14 @@ const (
 	dbmInFlightPerWindow = 8
 	// dbmBodyMax: the tool's 1 MiB bound with 64 KiB headroom (design B.6).
 	dbmBodyMax = 1<<20 + 64<<10
-	// dbmProxyDeadline: one total deadline per proxied request (design B.6).
-	// It stays above the tool's own longest bounded request: a structure
-	// change or a definition run gets 300 s for its statement inside a 330 s
-	// request, so the tool's own answer comes before the door's cut and the
-	// page can say whether the change finished (fix round 3).
-	dbmProxyDeadline = 345 * time.Second
-	// dbmDoorReadTimeout is the door's listener's ReadTimeout. On HTTP/1.1
-	// Go's server cancels a request's context when that read deadline passes
-	// while the handler still runs, so it must stay above dbmProxyDeadline;
-	// the panel's own servers keep their 5 minutes (fix round 3).
-	dbmDoorReadTimeout = dbmProxyDeadline + 15*time.Second
+	// dbmDoorReadMargin: the door's listener's ReadTimeout is
+	// dbmProxyDeadline plus this, so that the listener's read deadline is
+	// never the earlier time; the panel's own servers keep their 5 minutes
+	// (fix round 3). Fix round 4: with Go 1.26.5 a read deadline that passed
+	// while the handler ran did not end an HTTP/1.1 request whose body was
+	// read (checked 12 December 2026), so the read deadline bounds the reading
+	// of a request, not the wait for its answer.
+	dbmDoorReadMargin = 15 * time.Second
 	// dbmTouchDeadline: the control calls' deadline (design C.4).
 	dbmTouchDeadline = 15 * time.Second
 	// dbmFormMax bounds the enter and end forms.
@@ -112,6 +109,17 @@ const (
 	// dbmRebindEvery bounds the binds ensureDBManagerDoor makes.
 	dbmRebindEvery = 10 * time.Second
 )
+
+// dbmProxyDeadline: one total deadline per proxied request (design B.6), and
+// the one time at which the door gives up on an instance's answer: nothing
+// else in the door's way to an instance cuts a request earlier (fix round 4,
+// after the real-system step of 12 December 2026; TestDBManagerGivesUpAtOneTime
+// holds it on HTTP/1.1 and HTTP/2). It stays above the tool's own longest
+// bounded request: a structure change or a definition run gets 300 s for its
+// statement inside a 330 s request, so the tool's own answer comes before the
+// door's cut and the page can say whether the change finished (fix round 3).
+// A variable only so a test can shorten it.
+var dbmProxyDeadline = 345 * time.Second
 
 // dbmRegisterDeadline: the registration's one total deadline (design C.3:
 // connect, write, read); a variable only so tests can shorten it.
@@ -274,6 +282,11 @@ type dbManagerState struct {
 	// While it is set, or a removal is marked, nothing registers with the
 	// tool and no window goes live (registrationClosed).
 	shut atomic.Bool
+
+	// Fix round 4 (after the real-system step of 12 December 2026): the one
+	// read of the installation that dials finding no instance share
+	// (dbmToolGoneAtDial).
+	atDial dbmInstalledAtDial
 }
 
 // registrationClosed: the door is closing or does not listen, or the tool is
@@ -1644,6 +1657,12 @@ func (p *Panel) serveDBManagerActivity(w http.ResponseWriter, r *http.Request) {
 		p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, admitted.window.id, true)
 		return
 	}
+	// The tool removed beside the panel: its own answer, and the door closes
+	// now (fix round 4).
+	if dbmDialFailure(err) && p.dbmToolGoneAtDial() {
+		p.dbmRefuse(w, http.StatusGone, dbmCodeTurnedOff, 0, admitted.window.id, true)
+		return
+	}
 	// Two dials in a row that found no instance end the subscription's
 	// windows as not reachable; one stays passing (fix round 1).
 	if p.dbManager.noteDial(admitted.window.id, dbmDialFailure(err)) {
@@ -2000,10 +2019,10 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 
 // newDBManagerDoorServer is the panel's server for the door, with a read
 // deadline above the door's deadline for one proxied request
-// (dbmDoorReadTimeout).
+// (dbmProxyDeadline plus dbmDoorReadMargin).
 func newDBManagerDoorServer(address string, handler http.Handler) *http.Server {
 	server := newPanelHTTPServer(address, handler)
-	server.ReadTimeout = dbmDoorReadTimeout
+	server.ReadTimeout = dbmProxyDeadline + dbmDoorReadMargin
 	return server
 }
 

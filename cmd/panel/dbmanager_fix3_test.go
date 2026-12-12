@@ -385,7 +385,7 @@ func TestDBManagerProxyDeadlineIsAboveTheTools(t *testing.T) {
 		t.Fatalf("deadline %s", dbmProxyDeadline)
 	}
 	server := newDBManagerDoorServer("127.0.0.1:0", http.NotFoundHandler())
-	if server.ReadTimeout != dbmDoorReadTimeout || server.ReadTimeout <= dbmProxyDeadline || server.WriteTimeout <= dbmProxyDeadline ||
+	if server.ReadTimeout != dbmProxyDeadline+dbmDoorReadMargin || server.ReadTimeout <= dbmProxyDeadline || server.WriteTimeout <= dbmProxyDeadline ||
 		server.ReadHeaderTimeout != panelHTTPReadHeaderTimeout {
 		t.Fatalf("read %s, write %s, header %s", server.ReadTimeout, server.WriteTimeout, server.ReadHeaderTimeout)
 	}

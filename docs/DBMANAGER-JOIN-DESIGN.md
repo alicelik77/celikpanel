@@ -114,6 +114,14 @@ A second door beside the PHP door, built the way of `cmd/panel/dbtool_listener.g
   door does not start (`DBM_NOT_HTTPS`, the present words at `cmd/panel/dbtool_pass.go:39`).
 - A panic in the door is caught and the panel runs on (`cmd/panel/dbtool_listener.go:117–122`).
 - The door answers only after the panel's start has stopped every instance (C.6).
+- **Closed when the tool goes, bound again when it comes back** *(fix round 4 of 12 December
+  2026)*: a removal through the panel ends every window and closes the listener before the removal
+  answers (C.5); a removal beside the panel (the Agent's removal called directly) closes it at the
+  timer's next beat (the timer waits one sweep period, 30 s, after each beat's work, C.5, and the
+  beat's first step is the Agent's read, at most 5 s), or at once when a live window's
+  request finds no instance first (C.7, the amendment of 12 December 2026, point 7). A request in
+  between gets the door's own answer for a tool that is not installed, never a wait. The listener
+  binds again at the beat after the tool is installed again, without a panel restart.
 
 ### B.2 What is shared with the PHP door, and what differs
 
@@ -393,7 +401,9 @@ Request body at most 1 MiB plus 64 KiB headroom, the tool's own bound for signed
 (`celikdbmanager/internal/core/httpapi/server.go:24–30`); header read 10 s; one total deadline per
 proxied request of ~~300 s~~ 345 s (long queries; *fix round 3 of 11 December 2026: above the
 tool's own 330 s request for a structure change or a definition run, so the tool's own answer
-comes first; the door's listener reads with a deadline of 360 s, above it*); at most 8 requests in flight per window; the present
+comes first; the door's listener reads with a deadline of 360 s, above it*; *fix round 4 of 12
+December 2026: 345 s is the one time at which the door gives up on an instance's answer, on
+HTTP/1.1 and HTTP/2; nothing else in its way to an instance cuts a request earlier*); at most 8 requests in flight per window; the present
 limits of passes and of tools sessions per panel session stay (`cmd/panel/dbtool_gate.go:85–93`).
 
 ### B.7 Policy headers
@@ -440,7 +450,11 @@ entry.~~ *(Amended 10 December 2026: at enter the door puts a start code in the 
 `/#s=<start code>`. The screens remove the fragment at once and trade the code, once, for the key
 at `POST /.celikpanel/start`, B.3's amendment. The key is never in an address.)* They send it as
 `X-CDM-Window` on every `/api/v1/` and `/.celikpanel/` request. The door
-checks it against the browser's window set; the tool never sees it.
+checks it against the browser's window set; the tool never sees it. A request that carries a live
+window's key beside a door cookie the door did not make for that window's set is refused
+`403 DBM_ENDED_OTHER_SIGNIN`, and the window ends. Only someone who already holds the key can send
+it, and a key that turns up beside a wrong cookie is treated as taken. *(Written down 12 December
+2026, fix round 4: the code did this since part A, and the real-system step saw it.)*
 
 ~~A browser may record the address with the fragment before the screens remove it, and history may be
 copied to other devices. That is enough protection because the key alone does nothing: the door
@@ -1277,7 +1291,7 @@ The present door reasons stay for every admission refusal (the address change am
 >
 >    | Code | Kind | When |
 >    |---|---|---|
->    | `DBM_UNIT_FAILED` | verified | State's and Prepare's finding: a unit of the subscription's instance is failed, with its result and restarts; the server's administrator reads why in its log (`journalctl -u <unit>`); the next Open resets the failed units and starts the sockets again (Prepare says that it does so); State changes nothing |
+>    | `DBM_UNIT_FAILED` | verified | State's and Prepare's finding: a unit of the subscription's instance is failed, with its result, and for the service the restarts systemd counts *(fix round 4: systemd counts none for a socket, whose words name its result alone)*; the server's administrator reads why in its log (`journalctl -u <unit>`); the next Open resets the failed units and starts the sockets again (Prepare says that it does so); State changes nothing |
 >
 > 4. **The administrator's copy names the real unit (D3).** Where the door knows the subscription
 >    (a window, an enter or an Open past the target check, an ended window's own key), the
@@ -1334,6 +1348,79 @@ The present door reasons stay for every admission refusal (the address change am
 >     real-system check: point 1 with a real instance on both systems, and the items the step did
 >     not run (MariaDB only, a kept guard and helper copy, the submission exception on and off,
 >     Log in as and Return).
+
+> **As seen on real systems, 12 December 2026 (slice S2b, the second real-system step on Debian 13
+> and Ubuntu 24.04 with a lab-only build of fix round 3, and fix round 4 after it).** No security
+> failure was found. Each point is what was seen, or what the code does now.
+>
+> 1. **The release and its check.** The tool's signed release `v0.1.0-beta.1` was checked against
+>    the pinned key before use, and the check said yes. The door served its screens unchanged.
+> 2. **The page's side held behind the real door.** The start code left the address before
+>    anything else; nothing was kept in the browser's storage, and the page could read no cookie;
+>    every file came from the door's own origin with its right type; activity was sent at most once
+>    a minute after input; tab close and Back ended the window at once; marked errors went to the
+>    door's ended page. Sign-out, a panel restart, Log in as, Return and a suspension each ended the
+>    window with its own words.
+> 3. **What reached the instance** (a tap on its socket). Only the allowed header names (`Host`,
+>    `Accept`, `Accept-Encoding`, `Accept-Language`, the three `Sec-Fetch-*`; for writes also
+>    `Content-Length`, `Content-Type`, `Origin`, `X-CDM-Request`) and the binding; never a cookie,
+>    the window key, `Authorization` or the start code. No path the door refuses reached it. The
+>    bodies were equal on both sides, both ways.
+> 4. **Body bounds.** Bodies of up to 1,048,000 B passed. At 1,100,000 B the tool answered its own
+>    `400` ("larger than 1 MiB") and the window stayed. At 1,200,000 B, above the door's bound, the
+>    door answered `413 DBM_ENDED_TOO_LARGE` and ended the window. A 3 MiB answer arrived whole,
+>    streamed.
+> 5. **The tool's console stops a statement at about 58 s** (its own 60 s limit) and answers `200`;
+>    statements meant to sleep 280 s and 400 s ended there. The door's 345 s deadline was reached
+>    only with an instance frozen by hand: `503 DBM_NOT_ANSWERING` with `Retry-After`, the window
+>    kept, and the first request after the instance went on was answered `200`.
+> 6. **One connection per PostgreSQL sign-in.** While a console statement runs, every other request
+>    of the same sign-in waits about 10 s and gets the tool's `409 connection_busy`. On MariaDB the
+>    short requests were answered at once.
+> 7. **The door after a removal beside the panel (B.1).** One second after the Agent's removal was
+>    called directly, 1925 was still bound. The code closed it only at the timer's next beat, and
+>    a live window's request meanwhile was answered "did not answer", then "not reachable" (read
+>    from the code; the step sent no such request). Now a live
+>    window's request whose dial finds no instance reads the installation once (the dials of the
+>    same moment share that read). When the Agent answers "not installed", the request is answered
+>    `410 DBM_ENDED_TURNED_OFF`, every window ends, and the listener closes at once. A read that
+>    fails, a tool partly installed or still installed keep the dial's own count as before. An Open
+>    meanwhile is told `DBM_OFF` by the Agent's Prepare. Otherwise the timer's next beat closes
+>    the listener, and the beat after the next install binds it again, without a panel restart. A
+>    removal through the panel is unchanged: its windows end first ("being changed"), and the
+>    listener closes when the removal answers.
+> 8. **One time at which the door gives up (B.6).** The step's "335.6 s" was the driving page's own
+>    timer. By the clock the answer came 345 s after the request, and the door's own clock of the
+>    window agreed. There is no second bound. A test holds the time on HTTP/1.1 and HTTP/2. The
+>    listener's 360 s read deadline is not a second time either: with Go 1.26.5 a read deadline
+>    that passed while the door waited for the answer did not end an HTTP/1.1 request whose body
+>    was read (point 11 of the 11 December note said it would); it bounds the reading of a request
+>    and stays above 345 s.
+> 9. **`DBM_UNIT_FAILED` for a socket** read "failed with result service-start-limit-hit after -
+>    restarts". systemd counts no restarts for a socket, so a socket's words now name its result
+>    alone, and the count is named only where systemd gives one (the service). These words are the
+>    Agent's finding; no page shows them.
+> 10. **Three more denied groups of system calls (D.2).** The release's own unit denies `@privileged`,
+>     `@resources` and `@clock` besides the family's list; the panel's unit did not (`ProtectClock=yes`
+>     already filtered the calls that set the clock, and both capability sets are empty). The
+>     `dbmanager` kind now renders `SystemCallFilter=~@privileged @resources @clock` after the
+>     family's deny line; no other kind changes. This changes the sealed service template, under
+>     D.6's rule. On a server whose template the earlier build wrote (lab servers only; no release
+>     has carried the tool), the first Render after the update finds the file matching its seal, so
+>     it is CelikPanel's own: it is rewritten and sealed for the new release, systemd reloads, the
+>     running instances are stopped, and the next start runs under the new filter. The record's
+>     format does not change. A return to the earlier build writes its text back the same way and
+>     names no owner change.
+> 11. **Two answers stay as they are.** A live window's key beside a door cookie the door did not
+>     make for that window is `403 DBM_ENDED_OTHER_SIGNIN` and ends the window; B.9 now says why.
+>     The step saw this with a made-up cookie. A second Open of the same database replaces the
+>     first window (`DBM_ENDED_REPLACED`, B.9).
+> 12. **Not run in this step; open for the next real-system step:** "refused the panel's
+>     connection" as the administrator reads it; the exception for the server's own 465 and 587
+>     turned on and off while an instance runs; a kept owner-edited guard file and a helper copy
+>     that is not this build's; a MariaDB-only server; five windows each sending eight requests at
+>     once; the program started and used under the new system-call filter on systemd 255 and 257;
+>     the "turned off" answer at a dial after a removal beside the panel, with a real instance.
 
 ---
 
@@ -1518,7 +1605,10 @@ What it **adds**: `InaccessiblePaths=` of the family (`directives.go:18–30`: `
 `/var/spool/postfix`) plus `/var/backups/celikpanel`, the hosting base and `/run/dbus` (the system
 bus shows every unit's command line, `directives.go:32–41`); where PostgreSQL is installed and the
 probe proves the rule enforced, `IPAddressDeny=any` with `IPAddressAllow=localhost` (D.3);
-`ProcSubset=pid`.
+`ProcSubset=pid`; *(fix round 4 of 12 December 2026)* `SystemCallFilter=~@privileged @resources
+@clock`, a deny line of the kind's own right after the family's (systemd joins deny lines): the
+three groups the tool's own release unit denies besides the family's list. No other kind's lines
+change; a render test holds that.
 
 What it **keeps** from the family (`directives.go:134–280`): `NoNewPrivileges`, `ProtectSystem=strict`,
 `ProtectHome`, `PrivateTmp`, `PrivateDevices`, the `Protect*` set, `ProtectProc=invisible`,

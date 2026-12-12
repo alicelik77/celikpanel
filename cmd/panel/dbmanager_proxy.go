@@ -295,6 +295,12 @@ func (p *Panel) dbManagerProxy() http.Handler {
 					p.dbmRefuse(w, http.StatusUnauthorized, dbmCodeOpenAgain, 0, target.window, true)
 					return
 				case dbmDialFailure(err):
+					// The tool removed beside the panel: its own answer, and the
+					// door closes now (fix round 4).
+					if p.dbmToolGoneAtDial() {
+						p.dbmRefuse(w, http.StatusGone, dbmCodeTurnedOff, 0, target.window, true)
+						return
+					}
 					// Two dials in a row that found no instance end the
 					// subscription's windows as not reachable; one stays
 					// passing (fix round 1).

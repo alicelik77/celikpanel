@@ -932,7 +932,7 @@ func (s *dbManagerSystem) confirm(units []string, before, after map[string]*dbmU
 	}
 	for _, u := range r.Units {
 		if u.ActiveState == "failed" {
-			log.Printf("celikpanel-dbmanager: %s stopped; it was %s/%s with result %s and %s restarts (%s)", u.Unit, u.ActiveState, u.SubState, u.Result, orDash(u.Restarts), u.Note)
+			log.Printf("celikpanel-dbmanager: %s stopped; it was %s/%s with result %s%s (%s)", u.Unit, u.ActiveState, u.SubState, u.Result, dbmRestartsWords(u.Restarts), u.Note)
 			_, _ = s.systemctl("reset-failed", u.Unit)
 		}
 	}
@@ -1522,7 +1522,7 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	var failed []string
 	for _, u := range found {
 		if u.ActiveState == "failed" {
-			log.Printf("celikpanel-dbmanager: %s found %s/%s with result %s and %s restarts before an Open reset it", u.Unit, u.ActiveState, u.SubState, u.Result, orDash(u.Restarts))
+			log.Printf("celikpanel-dbmanager: %s found %s/%s with result %s%s before an Open reset it", u.Unit, u.ActiveState, u.SubState, u.Result, dbmRestartsWords(u.Restarts))
 			failed = append(failed, u.Unit)
 		}
 	}
@@ -1551,6 +1551,27 @@ func (s *dbManagerSystem) Prepare(ctx context.Context, sub int64) transport.DBMa
 	return resp
 }
 
+// dbmRestartsWords names a unit's restart count only where systemd gives one:
+// a service's NRestarts; a socket has none, so its words name its result
+// alone (fix round 4, after the real-system step of 12 December 2026: a
+// socket read "after - restarts").
+func dbmRestartsWords(restarts string) string {
+	if restarts == "" {
+		return ""
+	}
+	return " after " + restarts + " " + plural(dbmRestartCount(restarts), "restart", "restarts")
+}
+
+// dbmRestartCount is the count systemd printed, or 0 when it is not a number
+// (the plural then reads "restarts").
+func dbmRestartCount(restarts string) int {
+	n, err := strconv.Atoi(restarts)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
 // dbmFailedUnitFindings names each failed unit of a subscription's instance
 // (fix round 3 after the real-system step, D2: State answered OK with no
 // finding while all three units had hit their start limit). A verified
@@ -1564,7 +1585,7 @@ func dbmFailedUnitFindings(units []dbmUnitRead, atOpen bool) []transport.DBManag
 		if u.ActiveState != "failed" {
 			continue
 		}
-		got := fmt.Sprintf("failed with result %s after %s restarts", orDash(u.Result), orDash(u.Restarts))
+		got := "failed with result " + orDash(u.Result) + dbmRestartsWords(u.Restarts)
 		want := "the server's administrator reads why in its log (journalctl -u " + u.Unit + "); the next Open of the database tool for this subscription resets the failed units (systemctl reset-failed) and starts its sockets again; this read changed nothing"
 		if atOpen {
 			got = "was " + got + " when this Open came"

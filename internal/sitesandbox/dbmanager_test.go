@@ -52,6 +52,9 @@ var dbmHead = []string{
 	"SystemCallArchitectures=native",
 	"SystemCallFilter=@system-service",
 	"SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev",
+	// Fix round 4 (12 December 2026): the kind's own deny line, the groups
+	// the tool's release denies besides the family's.
+	"SystemCallFilter=~@privileged @resources @clock",
 	"SystemCallErrorNumber=EPERM",
 }
 
@@ -207,6 +210,7 @@ var dbmNamedDifferences = []struct {
 	{"program", "SocketBindAllow=tcp:", true, "D.2: it listens on nothing of its own"},
 	{"program", "ExecPaths=" + appDir + " ", true, "D.2: a static program"},
 	{"dbmanager", "ExecPaths=/opt/celikpanel/bin/celikdbmanager", false, "D.2: ExecPaths= names the program only"},
+	{"dbmanager", "SystemCallFilter=~@privileged @resources @clock", false, "D.2 adds (fix round 4): the groups the tool's release denies in its own unit"},
 }
 
 func dbmNamed(only, line string) bool {
@@ -277,7 +281,7 @@ func TestDBManagerDiffAgainstProgramIsNamed(t *testing.T) {
 		}
 	}
 	// The kept lines §D.2 names explicitly are present in both kinds.
-	for _, kept := range []string{"NoNewPrivileges=yes", "SystemCallErrorNumber=EPERM", "MemoryDenyWriteExecute=yes", "NoExecPaths=/", "ProcSubset=pid", "CPUQuota=100%", "TasksMax=64", "MemorySwapMax=0", "LimitCORE=0", "UMask=0077"} {
+	for _, kept := range []string{"NoNewPrivileges=yes", "SystemCallFilter=@system-service", "SystemCallFilter=" + SyscallDeny, "SystemCallErrorNumber=EPERM", "MemoryDenyWriteExecute=yes", "NoExecPaths=/", "ProcSubset=pid", "CPUQuota=100%", "TasksMax=64", "MemorySwapMax=0", "LimitCORE=0", "UMask=0077"} {
 		if !has(dbmLines(t, fullCaps(257), dbmPGUnproven), kept) {
 			t.Fatalf("the kind lost %s", kept)
 		}
