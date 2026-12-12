@@ -607,7 +607,11 @@ func (p *Panel) recordGrantFormsScan(ctx context.Context, engine grantFormsEngin
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
+	return nil
 }
 
 // grantFormsHostIsOurs: localhost, or a remote copy the Agent's remote

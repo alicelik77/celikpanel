@@ -415,6 +415,8 @@ func (p *Panel) performTransfer(w http.ResponseWriter, r *http.Request, c *Calle
 		writeServerError(w, err)
 		return
 	}
+	// The subscription's owner or reseller changed (design C.5).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	if suspensionChanged || rotationID != "" {
 		p.kickSuspensionWorker()
 	}

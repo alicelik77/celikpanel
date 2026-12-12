@@ -584,16 +584,213 @@ func TestDBManagerUnexplainedDifferenceIsUnitsDiffer(t *testing.T) {
 	}
 }
 
-// TestDBManagerSMTPBlockDoesNotReachTheTool names the gap of fix round 1, A3:
-// the program kind's helper lines and the egress guard cannot place the
-// tool's instances, so the SMTP block does not apply to them. When this test
-// fails, the gap has closed and the design's note must change with it.
-func TestDBManagerSMTPBlockDoesNotReachTheTool(t *testing.T) {
-	unit := DBManagerInstanceUnit(7)
-	if ValidUnitName(unit) {
-		t.Fatal("the helper accepts the tool's instance name now")
+// The SMTP block reaches the tool's instances (part D, 11 December 2026). The
+// gap fix round 1 (A3) named is closed by a rule of the instance's own; the
+// sites' two rules answer as before for every name.
+
+// dbmEgressNames are the names the egress rules are judged on: the sites'
+// units of every kind, the tool's instances, and names that look like them.
+var dbmEgressNames = []struct {
+	unit       string
+	site, tool bool
+}{
+	{"celikrt-5.service", true, false},
+	{"celiksvc-12.service", true, false},
+	{"celikphp-5.service", true, false},
+	{"celiktool-12.service", true, false},
+	{"celikcron-3-1.service", true, false},
+	{"celikpanel-dbmanager@7.service", false, true},
+	{"celikpanel-dbmanager@1.service", false, true},
+	{"celikpanel-dbmanager@1000000000000000.service", false, true},
+	{"celikpanel-dbmanager@9999999999999999.service", false, true},
+	// Look-alikes: none of them is accepted by either rule.
+	{"celikpanel-dbmanager@07.service", false, false},
+	{"celikpanel-dbmanager@0.service", false, false},
+	{"celikpanel-dbmanager@7x.service", false, false},
+	{"celikpanel-dbmanager@-7.service", false, false},
+	{"celikpanel-dbmanager@10000000000000000.service", false, false}, // seventeen digits
+	{"celikpanel-dbmanager@.service", false, false},
+	{"celikpanel-dbmanager@%i.service", false, false},
+	{"celikpanel-dbmanager@7.socket", false, false},
+	{"celikpanel-dbmanager-http@7.service", false, false},
+	{"celikpanel-dbmanager-http@7.socket", false, false},
+	{"celikpanel-dbmanager@7.service.d", false, false},
+	{"xcelikpanel-dbmanager@7.service", false, false},
+	{"celikpanel-dbmanager@7.service ", false, false},
+	{"celikpanel-dbmanager@7.service\n", false, false},
+	{"celikpanel-dbmanager@7/x.service", false, false},
+	{"celikpanel-dbmanager.service", false, false},
+	{"celikpanel-agent.service", false, false},
+	{"celikpanel_dbmanager.slice", false, false},
+	{"", false, false},
+}
+
+// TestDBManagerSitesRulesAnswerAsBefore: for every name and every place, the
+// sites' rules (ValidUnitName, UnitControlGroupAllowed and the callers built
+// on it: UnitInSystemSlice, UnitInSiteSlice, CgroupElementFor, CgroupElement)
+// answer for the tool's names exactly as they did before part D: they refuse
+// them; and the egress rules give every site unit the sites' answer
+// unchanged. Only the egress rules take the tool's instance, and only in its
+// own place.
+func TestDBManagerSitesRulesAnswerAsBefore(t *testing.T) {
+	places := func(unit string) []string {
+		return []string{
+			"/" + SystemSlice + "/" + unit,
+			"/" + SliceName(5) + "/" + unit,
+			"/" + DBManagerSlice + "/" + unit,
+			"/" + DBManagerSlice + "/" + unit + "/sub",
+			"/" + DBManagerSlice + "/x/" + unit,
+			"/" + DBManagerSlice,
+			"/user.slice/" + unit,
+			"/" + unit,
+			"",
+			"/",
+		}
 	}
-	if _, ok := UnitControlGroupAllowed("/"+DBManagerSlice+"/"+unit, unit); ok {
-		t.Fatal("the helper accepts the tool's cgroup now")
+	for _, n := range dbmEgressNames {
+		if ValidUnitName(n.unit) != n.site {
+			t.Errorf("ValidUnitName(%q) = %v", n.unit, !n.site)
+		}
+		if DBManagerInstanceName(n.unit) != n.tool {
+			t.Errorf("DBManagerInstanceName(%q) = %v", n.unit, !n.tool)
+		}
+		if EgressUnitName(n.unit) != (n.site || n.tool) {
+			t.Errorf("EgressUnitName(%q) = %v", n.unit, !(n.site || n.tool))
+		}
+		if _, err := CgroupElement(n.unit); (err == nil) != n.site {
+			t.Errorf("CgroupElement(%q): %v", n.unit, err)
+		}
+		for _, cg := range places(n.unit) {
+			id, siteOK := UnitControlGroupAllowed(cg, n.unit)
+			siteElement, siteErr := CgroupElementFor(cg, n.unit)
+			egressElement, egressErr := EgressElementFor(cg, n.unit)
+			egressOK := EgressControlGroupAllowed(cg, n.unit)
+			switch {
+			case n.site:
+				// The sites' rule decides, and the egress rules repeat it.
+				if egressOK != siteOK || egressElement != siteElement || (egressErr == nil) != (siteErr == nil) {
+					t.Errorf("%q in %q: egress %v %q %v, sites %v %q %v", n.unit, cg, egressOK, egressElement, egressErr, siteOK, siteElement, siteErr)
+				}
+				if UnitInSystemSlice(cg, n.unit) != (siteOK && id == 0) || UnitInSiteSlice(cg, n.unit, 5) != (siteOK && id == 5) {
+					t.Errorf("%q in %q: the slice answers changed", n.unit, cg)
+				}
+			default:
+				// The tool's names and the look-alikes: the sites' rules refuse
+				// them everywhere, as before part D.
+				if siteOK || siteErr == nil || UnitInSystemSlice(cg, n.unit) || UnitInSiteSlice(cg, n.unit, 5) {
+					t.Errorf("a sites' rule takes %q in %q", n.unit, cg)
+				}
+				own := n.tool && cg == "/"+DBManagerSlice+"/"+n.unit
+				if egressOK != own || (egressErr == nil) != own {
+					t.Errorf("the egress rules for %q in %q: %v %v", n.unit, cg, egressOK, egressErr)
+				}
+				if own && egressElement != `{ "`+DBManagerSlice+"/"+n.unit+`" }` {
+					t.Errorf("%q: element %s", n.unit, egressElement)
+				}
+			}
+		}
+		element, err := EgressDefaultElement(n.unit)
+		switch {
+		case n.site:
+			want, _ := CgroupElement(n.unit)
+			if err != nil || element != want {
+				t.Errorf("EgressDefaultElement(%q) = %q %v", n.unit, element, err)
+			}
+		case n.tool:
+			if err != nil || element != `{ "`+DBManagerSlice+"/"+n.unit+`" }` {
+				t.Errorf("EgressDefaultElement(%q) = %q %v", n.unit, element, err)
+			}
+		default:
+			if err == nil {
+				t.Errorf("EgressDefaultElement(%q) = %q", n.unit, element)
+			}
+		}
+	}
+	// The site profile and its proof keep refusing the tool's name.
+	p := programProfile()
+	p.Unit = DBManagerInstanceUnit(7)
+	if err := p.Validate(); err == nil {
+		t.Fatal("a site profile took the tool's instance name")
+	}
+	if got := AllowedControlGroups(5, DBManagerInstanceUnit(7)); len(got) != 2 || strings.Contains(strings.Join(got, " "), DBManagerSlice) {
+		t.Fatalf("the sites' places: %q", got)
+	}
+}
+
+// TestDBManagerExpectedCarriesTheSMTPBlock: the read-back expects the helper's
+// two lines with "%i" expanded where the template writes them, and nothing of
+// them where it does not; an instance that shows them as systemd prints them
+// matches, one without them does not.
+func TestDBManagerExpectedCarriesTheSMTPBlock(t *testing.T) {
+	const shown = "{ path=/usr/lib/celikpanel-sandbox/sandbox-helper ; argv[]=/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikpanel-dbmanager@7.service ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+	const shownPost = "{ path=/usr/lib/celikpanel-sandbox/sandbox-helper ; argv[]=/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikpanel-dbmanager@7.service ; ignore_errors=yes ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+	for _, c := range []Caps{fullCaps(257), {SystemdVersion: 255, CgroupV2: true, NFTSocketCgroup: true}, {SystemdVersion: 255, CgroupV2: true}} {
+		for _, n := range []DBManagerNetwork{dbmMariaDBOnly, dbmPGUnproven, dbmPGRulesEnforce} {
+			e := DBManagerExpected(c, 2, dbmTestMemory, n, 7)
+			pre, hasPre := e["ExecStartPre"]
+			post, hasPost := e["ExecStopPost"]
+			want := n.PostgreSQL && c.EgressEnforced()
+			if hasPre != want || hasPost != want {
+				t.Fatalf("%+v %+v: ExecStartPre %v ExecStopPost %v", c, n, hasPre, hasPost)
+			}
+			if !want {
+				continue
+			}
+			if !pre.matches(shown) || !post.matches(shownPost) || pre.matches("") || post.matches("") ||
+				pre.matches(strings.Replace(shown, "@7.", "@8.", 1)) || pre.matches(strings.Replace(shown, "egress-add", "bind", 2)) {
+				t.Fatalf("%+v %+v: %+v %+v", c, n, pre, post)
+			}
+		}
+	}
+	props := strings.Join(DBManagerShowProperties(), ",")
+	if !strings.Contains(props, "ExecStartPre") || !strings.Contains(props, "ExecStopPost") {
+		t.Fatal("the helper's lines are not read")
+	}
+}
+
+// TestDBManagerOwnerTakingOutTheSMTPBlock: the server owner's file that takes
+// the helper's lines out (a drop-in's reset, or the template changed without
+// them) is "protection reduced by your settings in {file}", named once, and
+// does not close Open (§D.6's rule); systemd showing them missing with no
+// file of the owner's to explain it is CelikPanel's own state.
+func TestDBManagerOwnerTakingOutTheSMTPBlock(t *testing.T) {
+	template := "/etc/systemd/system/" + DBManagerServiceTemplate
+	drop := "/etc/systemd/system/celikpanel-dbmanager@.service.d/mail.conf"
+	render, err := DBManagerServiceText(fullCaps(257), 2, dbmTestMemory, dbmPGRulesEnforce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assess := func(changed bool, text string, dropIns map[string]string) []DBManagerFinding {
+		show, e := dbmShow(t, fullCaps(257), dbmPGRulesEnforce, 7)
+		show["ExecStartPre"] = ""
+		return AssessDBManagerUnit(DBManagerUnitRead{Unit: DBManagerInstanceUnit(7), Show: show, Expected: e, Template: template,
+			TemplateChanged: changed, FragmentText: text, TemplateText: render, DropIns: dropIns})
+	}
+	got := assess(false, "", map[string]string{drop: "[Service]\nExecStartPre=\n"})
+	if dbmCodes(got) != DBMReducedByOwner+":ExecStartPre@"+drop || got[0].Breaking() {
+		t.Fatalf("a drop-in's reset: %s", dbmCodes(got))
+	}
+	var without []string
+	for _, line := range strings.Split(render, "\n") {
+		if !strings.HasPrefix(line, "ExecStartPre=") {
+			without = append(without, line)
+		}
+	}
+	got = assess(true, strings.Join(without, "\n"), nil)
+	if dbmCodes(got) != DBMTemplateChanged+":@"+template+" "+DBMReducedByOwner+":ExecStartPre@"+template {
+		t.Fatalf("the template without the line: %s", dbmCodes(got))
+	}
+	for _, f := range got {
+		if f.Breaking() {
+			t.Fatalf("Open is closed: %s", dbmCodes(got))
+		}
+	}
+	// A drop-in that also widens another unread key still names that key.
+	got = assess(false, "", map[string]string{drop: "[Service]\nExecStartPre=\nExecStop=/bin/true\n"})
+	if dbmCodes(got) != DBMReducedByOwner+":ExecStartPre@"+drop+" "+DBMReducedByOwner+":ExecStop@"+drop {
+		t.Fatalf("a drop-in with two keys: %s", dbmCodes(got))
+	}
+	if got := assess(false, "", nil); dbmCodes(got) != DBMUnitsDiffer+":ExecStartPre@" {
+		t.Fatalf("no file of the owner's: %s", dbmCodes(got))
 	}
 }

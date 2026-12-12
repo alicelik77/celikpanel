@@ -199,6 +199,7 @@ var ReachClosedPorts = []int{
 	953,   // the DNS server's control channel (rndc)
 	1923,  // the panel (the default port of new installations)
 	1924,  // the database tools' door
+	1925,  // the database tool's door (slice S2b)
 	2083,  // the panel (the default port of installations older than alpha.114)
 	2084,  // the panel's recovery view (fifth fix round, M-9)
 	6379,  // Redis (no password)
@@ -309,7 +310,9 @@ func ReachAllClosedPorts(panelPorts ...int) []int {
 // panel's line for a Node.js site on a server's port, and a start of a
 // program on such a port is refused with the port-taken words.
 func ReachOwnPortWritten(port int, panelPorts ...int) bool {
-	if port == panellisten.DBToolsPort {
+	// The database tool's door (1925, slice S2b) keeps a site recorded on it
+	// from before by the same rule as 1924.
+	if port == panellisten.DBToolsPort || port == panellisten.DBManagerPort {
 		for _, p := range panelPorts {
 			if p == port {
 				return false

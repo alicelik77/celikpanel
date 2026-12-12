@@ -439,6 +439,7 @@ func (p *Panel) handleDeleteDatabaseV2Server(w http.ResponseWriter, r *http.Requ
 		writeServerError(w, err)
 		return
 	}
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
@@ -1240,6 +1241,9 @@ func (p *Panel) handleDeleteDatabaseV2User(w http.ResponseWriter, r *http.Reques
 	p.pruneDBLimitRecords(context.WithoutCancel(ctx))
 
 	kickDatabaseRemoteSync() // alpha.129: after the committed change only (remote database access follows)
+	// The database tool's windows that rested on it end with their page
+	// (design C.5).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
 }
@@ -1556,6 +1560,9 @@ func (p *Panel) handleRevokeDatabaseAccess(w http.ResponseWriter, r *http.Reques
 	}
 
 	kickDatabaseRemoteSync() // alpha.129: after the committed change only (remote database access follows)
+	// The database tool's windows that rested on it end with their page
+	// (design C.5).
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "revoked"})
 }

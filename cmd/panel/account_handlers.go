@@ -464,6 +464,9 @@ func (p *Panel) handleUpdateUser(w http.ResponseWriter, r *http.Request, target 
 	if revokeSessions {
 		revokePendingLogins(target.ID)
 	}
+	// The database tool's windows are checked again at once (design C.5):
+	// a revoked sign-in or a suspended account ends them with its page.
+	p.dbManager.endWhere(dbmFilter{All: true}, dbmRecheck)
 	// Suspend/resume and password resets by an operator are on the record
 	// (alpha.114; a reseller acts on its own customers only — canManageUser).
 	// Askıya alma/sürdürme ve operatörün parola sıfırlaması kayda geçer.
@@ -490,6 +493,9 @@ func (p *Panel) handleDeleteUser(w http.ResponseWriter, r *http.Request, target 
 	reportOperationPlan(r.Context(), "delete")
 	reportOperationStep(r.Context(), "delete")
 	dependencies, deleted, err := p.deleteUserWhenEmpty(r.Context(), target.ID)
+	if deleted {
+		p.dbManager.endWhere(dbmFilter{Account: target.ID}, dbmRecheck)
+	}
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -684,6 +690,7 @@ func (p *Panel) handleImpersonate(w http.ResponseWriter, r *http.Request, c *Cal
 		// The operator's open database tools (their sessions and the
 		// tools' sign-ins the door keeps) end here (slice B1).
 		p.endDBToolsForSession(orig, dbToolsReasonEndedLogInAs)
+		p.dbManager.endWhere(dbmFilter{SessionHash: dbToolsHash(orig)}, dbmCodeLogInAs)
 	}
 	// A browser-session cookie (no expiry); the new session's proof only for
 	// a request that carried its own session's proof.
@@ -765,6 +772,7 @@ func (p *Panel) handleUnimpersonate(w http.ResponseWriter, r *http.Request) {
 	// What the database tools' door kept for the "Log in as" session ends
 	// with it (slice B1).
 	p.endDBToolsForSession(curValue, dbToolsReasonEndedReturn)
+	p.dbManager.endWhere(dbmFilter{SessionHash: dbToolsHash(curValue)}, dbmCodeReturn)
 	if revokeErr != nil {
 		// The browser must not keep a token whose server-side revocation is
 		// uncertain. Do not claim that the original session was restored.
@@ -834,6 +842,7 @@ func (p *Panel) handleChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	revokePendingLogins(user.ID)
+	p.dbManager.endWhere(dbmFilter{Account: user.ID}, dbmRecheck)
 	// The transaction revokes this request's session too. Clear the browser
 	// cookies so the client immediately returns to sign-in.
 	p.clearSessionCookie(w)

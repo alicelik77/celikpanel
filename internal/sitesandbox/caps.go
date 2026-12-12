@@ -45,6 +45,37 @@ type Caps struct {
 	// something else, such as the owner's drop-ins. The step's own record
 	// names a unit it could not give the line.
 	UnitWithoutAddressBlock bool `json:"-"`
+	// NFTCheckUnanswered is never sent (fix round 1 of the database tool's
+	// part D, 11 December 2026): the nft --check of the SMTP block's table
+	// gave no answer (it could not be run, was killed or ran out of time),
+	// with what happened. NFTSocketCgroup is then false, as before, but that
+	// is an unknown result, not "nftables cannot" (EgressAnswer).
+	NFTCheckUnanswered string `json:"-"`
+}
+
+// The three answers to "can this host hold the SMTP block" (fix round 1 of
+// the database tool's part D): it holds it; it verifiably cannot (the
+// unified hierarchy is not mounted, nft is not installed, or nft checked the
+// table and refused it); the check gave no answer.
+const (
+	EgressHolds   = "holds"
+	EgressCannot  = "cannot"
+	EgressUnknown = "unknown"
+)
+
+// EgressAnswer is the host's answer with its reason in plain words ("" for
+// EgressHolds). Only the database tool's Agent calls read it; EgressEnforced
+// is unchanged for everything else.
+func (c Caps) EgressAnswer() (answer, reason string) {
+	switch {
+	case c.EgressEnforced():
+		return EgressHolds, ""
+	case !c.CgroupV2:
+		return EgressCannot, "the unified cgroup hierarchy is not mounted"
+	case c.NFTCheckUnanswered != "":
+		return EgressUnknown, "nftables' check of the SMTP block's table gave no answer: " + c.NFTCheckUnanswered
+	}
+	return EgressCannot, "nftables on this server cannot match a program's group (or nft is not installed)"
 }
 
 // Gap names one protection this host does not enforce.

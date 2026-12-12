@@ -37,11 +37,30 @@ import (
 // was sha256 aab4998a6ca5c53a633aa3d0c0c244fc93fc1a1b4b4a2d60f4b6704515bd1f34.
 // The branch sandbox/r4a-reach-table changes one guard line too: whichever
 // joins second computes this hash again.
+//
+// Part D of the database tool's join (11 December 2026) adds the tool's
+// instances in three parts (guardToolList, guardToolName, guardToolPlace) and
+// nothing else; R3a fix round's text was sha256
+// 32f7fadf588c0629c196acd81c0e7ad7bfb0ec5b9ae24109a5d3e33211666777. A return
+// to an earlier release writes that release's guard back: it then re-adds no
+// instance's cgroup after an "nft flush ruleset" (the instance's own
+// ExecStartPre adds it again at its next start).
 func TestTheGuardIsTheNextReleasesByteForByte(t *testing.T) {
-	fixRound := EgressGuardScriptText()
-	sum := sha256.Sum256([]byte(fixRound))
-	if got := hex.EncodeToString(sum[:]); got != "32f7fadf588c0629c196acd81c0e7ad7bfb0ec5b9ae24109a5d3e33211666777" {
-		t.Errorf("the guard's text is not R3a fix round's (sha256 %s)", got)
+	partD := EgressGuardScriptText()
+	sum := sha256.Sum256([]byte(partD))
+	if got := hex.EncodeToString(sum[:]); got != "2ae64fff2448286b5c9dd2b0275e08d78f19c9ea96468ea89b29c0ba5742356f" {
+		t.Errorf("the guard's text is not part D's (sha256 %s)", got)
+	}
+	fixRound := partD
+	for _, part := range []string{guardToolList, guardToolName, guardToolPlace} {
+		if strings.Count(fixRound, part) != 1 {
+			t.Fatalf("the guard does not carry the tool's part once: %q", part)
+		}
+		fixRound = strings.Replace(fixRound, part, "", 1)
+	}
+	fixSum := sha256.Sum256([]byte(fixRound))
+	if got := hex.EncodeToString(fixSum[:]); got != "32f7fadf588c0629c196acd81c0e7ad7bfb0ec5b9ae24109a5d3e33211666777" {
+		t.Errorf("without the tool's parts the guard is not R3a fix round's (sha256 %s)", got)
 	}
 	siteHelper := ` -e 'argv[]=` + SiteHelperPath + ` egress-add '`
 	if strings.Count(fixRound, siteHelper) != 1 {

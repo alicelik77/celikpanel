@@ -540,6 +540,8 @@ func (p *Panel) handleOwnSessionsEndOthers(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ended, _ := result.RowsAffected()
+	// The ended sign-ins' database tool windows end with them (design C.5).
+	p.dbManager.endWhere(dbmFilter{Account: c.ID}, dbmRecheck)
 	p.auditDetailed(r, "auth.session.end_others", "user", c.ID, map[string]any{"ended": ended})
 	writeSessionsJSON(w, map[string]int64{"ended": ended})
 }
@@ -561,6 +563,9 @@ func (p *Panel) endSession(w http.ResponseWriter, r *http.Request, scope session
 		return
 	}
 	ended, _ := result.RowsAffected()
+	if ended > 0 && owner > 0 {
+		p.dbManager.endWhere(dbmFilter{Account: owner}, dbmRecheck)
+	}
 	if ended == 0 {
 		// Already gone (ended elsewhere, expired): the wanted state holds.
 		writeSessionsJSON(w, map[string]int64{"ended": 0})
