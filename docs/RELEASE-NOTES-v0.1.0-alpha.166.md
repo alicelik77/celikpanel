@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.166.tr.md)
 
+> **Published** on 2026-12-12 (UTC): release commit `98363c049`, GitHub pre-release at 13:52:00Z, download portal at about 13:55Z (public check 27/27).
+
 **A small release with one correction.** When the panel does not answer for a
 moment, for example while it restarts during an update, the page the browser
 keeps for a lost connection now waits and goes back to the panel by itself as

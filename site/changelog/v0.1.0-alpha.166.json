@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.166",
-  "published": "",
+  "published": "2026-12-12",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:7",
     "says": "A small release with one correction."
   },
   "lines": [
@@ -15,7 +15,7 @@
       },
       "case": "CP-2026-78",
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:30",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:32",
         "says": "The page for a lost connection goes back to the panel by itself"
       }
     },
@@ -26,7 +26,7 @@
         "tr": "Bu sürüme güncelleme, önceki sayfayı saklayan bir tarayıcıda hâlâ o sayfayla karşılaşır; tarayıcı yeni sayfayı, güncellemeden sonra paneli ilk açtığında saklar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:119",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.166.md:121",
         "says": "The update to this release"
       }
     }
