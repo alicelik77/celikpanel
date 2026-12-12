@@ -377,7 +377,7 @@ func dbmInstalled(t *testing.T, f *dbmFake) {
 // run no stop (fix round 1).
 func TestDBManagerNotCarriedRefusesBeforeAnything(t *testing.T) {
 	if _, ok := dbmanagerpin.Current(); ok {
-		t.Fatal("a build of this slice carries no program")
+		t.Fatal("a build without the release's carrying step carries no program")
 	}
 	f := newDBMFake(t, false, dbmMariaDB)
 	for name, resp := range map[string]transport.DBManagerResponse{

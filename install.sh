@@ -3120,10 +3120,49 @@ if [ -d "$SRC/.git" ] || [ ! -x "$SRC/bin/panel" ] || [ ! -x "$SRC/bin/agent" ] 
     ( cd "$SRC/web" && run_node_clean "$NODE_BIN" "$NODE_BIN/npm" ci --no-audit --no-fund >/dev/null 2>&1 ) || die "npm installation failed" "npm kurulumu başarısız"
     ( cd "$SRC/web" && run_node_clean "$NODE_BIN" "$NODE_BIN/npm" run build >/dev/null ) || die "Frontend build failed" "Frontend derlenemedi"
     ok "built ($CP_VERSION · $CP_COMMIT)" "derlendi ($CP_VERSION · $CP_COMMIT)"
+    # A source build carries no database tool program: its Agent says so
+    # (internal/dbmanagerpin), so a program file left in a checkout's bin/ is
+    # never installed beside it.
+    # Kaynaktan derleme veritabanı aracı programı taşımaz.
+    DBM_PROGRAM_CARRIED=0
 else
     ok "Using the prebuilt release (bin/ + web/dist)" \
         "Önceden derlenmiş sürüm kullanılıyor (bin/ + web/dist)"
+    # A verified release that pins the database tool carries its program
+    # (docs/DBMANAGER-JOIN-DESIGN.md E.1); earlier releases do not.
+    # Aracı sabitleyen doğrulanmış sürüm programını taşır.
+    DBM_PROGRAM_CARRIED=0
+    if [[ -e "$SRC/bin/celikdbmanager" || -L "$SRC/bin/celikdbmanager" ]]; then
+        [[ -f "$SRC/bin/celikdbmanager" && ! -L "$SRC/bin/celikdbmanager" ]] \
+            || die "The release's database tool program is not a regular file" \
+                "Sürümün veritabanı aracı programı normal bir dosya değil"
+        DBM_PROGRAM_CARRIED=1
+    fi
 fi
+
+# The fresh install's database tool program (DBM_PROGRAM_CARRIED above):
+# the release's own bytes, 0755 root, when it carries one; otherwise no file.
+# $PREFIX/bin is CelikPanel's own folder, so a program file no release
+# carries is removed, and the installer says so in one line. Anything at that
+# path that is not a regular file (a folder, a link, a device) stops the
+# installer with a sentence naming the path; nothing is written into it.
+# Taze kurulumda veritabanı aracı programı: sürüm taşıyorsa onun baytları,
+# taşımıyorsa dosya yok; kaldırılan dosya tek satırla söylenir; normal dosya
+# olmayan bir şey kurulumu durdurur.
+place_dbmanager_program() {
+    local target="$PREFIX/bin/celikdbmanager"
+    if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+        die "$target is not a regular file (it is a folder, a link or another kind of file). CelikPanel keeps its database tool program at this path. Move that item out of $PREFIX/bin yourself, then run the installer again." \
+            "$target normal bir dosya değil (bir klasör, bağlantı ya da başka türde bir dosya). CelikPanel veritabanı aracı programını bu yolda tutar. O öğeyi $PREFIX/bin dışına kendiniz taşıyın, sonra kurulumu yeniden çalıştırın."
+    fi
+    if [[ "$DBM_PROGRAM_CARRIED" -eq 1 ]]; then
+        install -T -m 0755 "$SRC/bin/celikdbmanager" "$target"
+    elif [[ -e "$target" ]]; then
+        rm -f -- "$target"
+        ok "Removed $target: this installation carries no database tool program" \
+            "$target kaldırıldı: bu kurulum veritabanı aracı programı taşımıyor"
+    fi
+}
 
 # 4. Install files -----------------------------------------------------------
 step "Installing files under $PREFIX" "Dosyalar $PREFIX altına kuruluyor"
@@ -3137,6 +3176,13 @@ install -d -m 0755 "$PREFIX/bin" "$PREFIX/web"
 install -m 0755 "$SRC/bin/panel" "$PREFIX/bin/panel"
 install -m 0755 "$SRC/bin/agent" "$PREFIX/bin/agent"
 install -m 0644 "$SRC/bin/agent-native-contract.json" "$PREFIX/bin/agent-native-contract.json"
+# The database tool's program follows the release exactly, as the update's
+# recovery publication makes it follow (E.1, E.6): the release's own bytes,
+# 0755 root, when it carries one, and no file when it does not. Installing it
+# starts, enables and offers nothing.
+# Veritabanı aracı programı sürümü tam izler: taşınıyorsa sürümün baytları,
+# taşınmıyorsa dosya yok. Kurmak hiçbir şeyi başlatmaz ya da sunmaz.
+place_dbmanager_program
 # The verified release's offline DNS owner tools. Setup of a pair joined by
 # code copies the packaged inspector from here when it sets up the deletion
 # check on the backup (the owner tool's own secondary-install); the owner can

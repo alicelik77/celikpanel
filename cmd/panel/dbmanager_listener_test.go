@@ -258,20 +258,32 @@ func TestDBManagerPortIsReserved(t *testing.T) {
 }
 
 // B.8: the panel's form-action and connect-src gain exactly the door's
-// origin in a build that carries the screens; otherwise they are unchanged.
+// origin while the door listens; otherwise they are unchanged (S2a fix round
+// 1: the page policy follows the door, not the build; the real door's
+// condition is held by TestDBManagerPanelPolicyNamesTheDoorOnlyWhileItListens).
 func TestDBManagerPanelPolicy(t *testing.T) {
-	policy := func() string {
+	policyWith := func(handler func(http.Handler) http.Handler) string {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "https://"+doorHost+":1923/", nil)
-		securityHeaders(true, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(recorder, request)
+		handler(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(recorder, request)
 		return recorder.Header().Get("Content-Security-Policy")
 	}
-	swapDBManagerScreens(t, nil)
-	without := policy()
-	if without != panelContentSecurityPolicy(dbToolsOriginOf(doorHost)) || strings.Contains(without, ":1925") {
-		t.Fatalf("without screens: %s", without)
+	listening := false
+	policy := func() string {
+		return policyWith(func(next http.Handler) http.Handler {
+			return securityHeadersWithDoor(true, func() bool { return listening }, next)
+		})
 	}
 	swapDBManagerScreens(t, dbmStandInScreens)
+	for name, got := range map[string]string{
+		"the door closed": policy(),
+		"no door given":   policyWith(func(next http.Handler) http.Handler { return securityHeaders(true, next) }),
+	} {
+		if got != panelContentSecurityPolicy(dbToolsOriginOf(doorHost)) || strings.Contains(got, ":1925") {
+			t.Fatalf("%s: %s", name, got)
+		}
+	}
+	listening = true
 	with := policy()
 	origin := "https://" + doorHost + ":1925"
 	if !strings.Contains(with, "form-action 'self' "+origin+";") && !strings.HasSuffix(with, "form-action 'self' "+origin) {

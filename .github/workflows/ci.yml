@@ -154,6 +154,12 @@ jobs:
       - run: sudo bash deploy/test-rollback-reboot-runtime.sh
       - run: bash deploy/test-rollback-journal-commit.sh
       - run: bash deploy/test-rollback-dbmanager-stop.sh
+      # The database tool's program on a return, with the last release from
+      # before the tool (v0.1.0-alpha.165) supplying its own rollback.sh.
+      - run: |
+          git fetch --no-tags --depth=1 origin refs/tags/v0.1.0-alpha.165:refs/tags/v0.1.0-alpha.165
+          git show v0.1.0-alpha.165:rollback.sh > "$RUNNER_TEMP/earlier-rollback.sh"
+          bash deploy/test-dbmanager-carried-return.sh "$RUNNER_TEMP/earlier-rollback.sh"
       - run: sudo bash deploy/test-recovery-resource-shell-contract.sh
       - run: sudo bash deploy/test-rollback-material-admission.sh
       - run: sudo bash deploy/test-release-recovery-observation.sh
@@ -653,6 +659,15 @@ jobs:
           node-version: 24.18.0
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The release carries the pinned database tool (docs/DBMANAGER-JOIN-DESIGN.md
+      # E.4). Its files come from CelikPanel's own public copy (the assets of the
+      # release tag carried-celikdbmanager-<version>), are kept only when they
+      # verify against the committed pin and key, and need no secret, so a pull
+      # request from a fork fetches them the same way.
+      - name: Fetch and verify the pinned database tool release
+        run: |
+          make dbmanager-fetch
+          DBM_REQUIRE_FILES=1 go test -count=1 -v -run '^(TestRealReleaseFiles|TestCommittedPinAndKey)$' ./internal/dbmanagerrelease
       - name: Build the exact commit release archive
         env:
           RELEASE_VERSION: ${{ steps.release_version.outputs.value }}
@@ -660,6 +675,10 @@ jobs:
           source_date_epoch="$(git show -s --format=%ct "${GITHUB_SHA}")"
           umask 022
           make dist VERSION="${RELEASE_VERSION}" COMMIT="${GITHUB_SHA}" SOURCE_DATE_EPOCH="$source_date_epoch"
+      - name: Prove the carrying build's values and screens
+        run: |
+          go test -count=1 -tags celikpanel_dbmanager_carried ./internal/dbmanagerpin
+          go test -count=1 -tags celikpanel_dbmanager_carried -run '^TestDBManagerCarriedScreensAreThePlacedRelease$' ./cmd/panel
       - name: Rebuild and compare the release archive
         env:
           RELEASE_VERSION: ${{ steps.release_version.outputs.value }}

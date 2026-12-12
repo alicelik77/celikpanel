@@ -2289,6 +2289,28 @@ validate_pending_update_snapshot() {
     pending_snapshot_path=$snapshot
 }
 
+# The database tool's program follows the trusted release exactly
+# (docs/DBMANAGER-JOIN-DESIGN.md E.1, E.6): the release's own bytes, a single
+# 0755 root file, when it carries one, and no file at all when it does not.
+# The recovery publication makes it so (its program slot); this proves it.
+# Veritabanı aracı programı güvenilen sürümü tam izler: taşınıyorsa aynı
+# baytlar, taşınmıyorsa dosya yok.
+verify_installed_dbmanager_program() {
+    local carried="$TRUSTED_RELEASE_ROOT/bin/celikdbmanager" installed="$BIN_DIR/celikdbmanager"
+    if [[ -e "$carried" || -L "$carried" ]]; then
+        [[ -f "$carried" && ! -L "$carried" ]] \
+            || die "the trusted release's database tool program is not a regular file"
+        [[ -f "$installed" && ! -L "$installed" &&
+           "$(stat -Lc '%u:%g:%a:%h' -- "$installed")" == 0:0:755:1 ]] \
+            || die "installed database tool program is missing or unsafe"
+        cmp -s -- "$carried" "$installed" \
+            || die "installed database tool program does not match the trusted release"
+    else
+        [[ ! -e "$installed" && ! -L "$installed" ]] \
+            || die "a database tool program is installed although the trusted release carries none"
+    fi
+}
+
 # Installed bytes must still equal the same immutable release before a pending
 # transaction is allowed to start even one service.
 # Bekleyen bir işlemin tek bir servisi bile başlatmasına izin verilmeden önce
@@ -2306,6 +2328,7 @@ verify_installed_release_artifacts() {
             || die "installed panel does not match the trusted release"
         cmp -s "$TRUSTED_RELEASE_ROOT/bin/agent" "$BIN_DIR/agent" \
             || die "installed agent does not match the trusted release"
+        verify_installed_dbmanager_program
         validate_root_trusted_dir_chain "$WEB_DIR"
         if find "$WEB_DIR" -type l -print -quit | grep -q .; then
             die "installed web tree contains a symbolic link"

@@ -103,13 +103,16 @@ if [[ $acceptance -eq 1 ]]; then
     tar -tvzf "$archive" | awk '{ t = substr($1, 1, 1); if (t != "-" && t != "d") bad = 1 } END { exit (bad ? 1 : 0) }' \
         || { echo "ordinary archive holds links or special files" >&2; exit 1; }
     tar --no-same-owner -xzf "$archive" -C "$work"
+    acc_tags=acceptance_license
+    [[ -f $src/deploy/dbmanager/PIN ]] && acc_tags=acceptance_license,celikpanel_dbmanager_carried
+    echo "LAB acceptance rebuild tags: $acc_tags" >> "$out/build.log"
     rm -f -- "$work/$root/bin/panel"
     ( cd "$src" && env -i HOME="$HOME" PATH="$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 \
-        "$GO" build -tags acceptance_license -trimpath -buildvcs=false \
+        "$GO" build -tags "$acc_tags" -trimpath -buildvcs=false \
         -ldflags "-s -w -X main.buildVersion=$version -X main.buildCommit=$full" \
         -o "$work/$root/bin/panel" ./cmd/panel ) >> "$out/build.log" 2>&1
     chmod 0755 "$work/$root/bin/panel"
-    "$GO" version -m "$work/$root/bin/panel" | grep -Fqx $'\tbuild\t-tags=acceptance_license' \
+    "$GO" version -m "$work/$root/bin/panel" | grep -Fqx $'\tbuild\t-tags='"$acc_tags" \
         || { echo "rebuilt panel does not record -tags=acceptance_license" >&2; exit 1; }
     # bin/agent too (2026-10-30): the tag adds only the armed, one-shot DNS
     # journal cut (cmd/agent/dns_engine_acceptance_cut_linux.go), inert
@@ -121,11 +124,11 @@ if [[ $acceptance -eq 1 ]]; then
         old_agent=$(sha256sum "$work/$root/bin/agent" | cut -d' ' -f1)
         rm -f -- "$work/$root/bin/agent"
         ( cd "$src" && env -i HOME="$HOME" PATH="$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 \
-            "$GO" build -tags acceptance_license -trimpath -buildvcs=false \
+            "$GO" build -tags "$acc_tags" -trimpath -buildvcs=false \
             -ldflags "-s -w -X main.buildVersion=$version -X main.buildCommit=$full" \
             -o "$work/$root/bin/agent" ./cmd/agent ) >> "$out/build.log" 2>&1
         chmod 0755 "$work/$root/bin/agent"
-        "$GO" version -m "$work/$root/bin/agent" | grep -Fqx $'\tbuild\t-tags=acceptance_license' \
+        "$GO" version -m "$work/$root/bin/agent" | grep -Fqx $'\tbuild\t-tags='"$acc_tags" \
             || { echo "rebuilt agent does not record -tags=acceptance_license" >&2; exit 1; }
         new_agent=$(sha256sum "$work/$root/bin/agent" | cut -d' ' -f1)
         contract=$work/$root/bin/agent-native-contract.json

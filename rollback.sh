@@ -2664,6 +2664,20 @@ release_recovery_verify_foundation "$TRUSTED_RELEASE_ROOT" "$RELEASE_RECOVERY_RU
     || die "restored binaries are missing or unsafe"
 cmp -s "$snap/bin/panel" "$BIN_DIR/panel" || die "restored panel bytes differ from snapshot"
 cmp -s "$snap/bin/agent" "$BIN_DIR/agent" || die "restored agent bytes differ from snapshot"
+# The database tool's program returns with the snapshot exactly
+# (docs/DBMANAGER-JOIN-DESIGN.md D.8, E.6): the snapshot's bytes when it held
+# one, and no file when it did not (a return to a release from before the tool).
+# Veritabanı aracı programı anlık görüntüyle tam döner; görüntüde yoksa dosya da yok.
+if [[ -e "$snap/bin/celikdbmanager" || -L "$snap/bin/celikdbmanager" ]]; then
+    [[ -f "$snap/bin/celikdbmanager" && ! -L "$snap/bin/celikdbmanager" &&
+       -f "$BIN_DIR/celikdbmanager" && ! -L "$BIN_DIR/celikdbmanager" ]] \
+        || die "restored database tool program is missing or unsafe"
+    cmp -s "$snap/bin/celikdbmanager" "$BIN_DIR/celikdbmanager" \
+        || die "restored database tool program differs from snapshot"
+else
+    [[ ! -e "$BIN_DIR/celikdbmanager" && ! -L "$BIN_DIR/celikdbmanager" ]] \
+        || die "a database tool program remains although the snapshot holds none"
+fi
 case "$release_updater_state" in
     present)
         [[ -f "$RELEASE_UPDATER" && ! -L "$RELEASE_UPDATER" ]] \

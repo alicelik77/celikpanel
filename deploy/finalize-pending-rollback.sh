@@ -768,6 +768,23 @@ validate_pending_rollback_snapshot() {
     load_quiesce_coordinator_identities "$identity_ledger"
 }
 
+# The database tool's program follows the snapshot exactly
+# (docs/DBMANAGER-JOIN-DESIGN.md D.8, E.6): equal bytes when the snapshot holds
+# one, no file when it holds none.
+# Veritabanı aracı programı anlık görüntüyü tam izler; görüntüde yoksa dosya da yok.
+verify_installed_dbmanager_program() {
+    local held="$1/bin/celikdbmanager" installed="$BIN_DIR/celikdbmanager"
+    if [[ -e "$held" || -L "$held" ]]; then
+        [[ -f "$held" && ! -L "$held" && -f "$installed" && ! -L "$installed" ]] \
+            || die "installed database tool program is missing or unsafe"
+        cmp -s -- "$held" "$installed" \
+            || die "installed database tool program differs from the rollback snapshot"
+    else
+        [[ ! -e "$installed" && ! -L "$installed" ]] \
+            || die "a database tool program is installed although the rollback snapshot holds none"
+    fi
+}
+
 verify_installed_rollback_artifacts() {
     local unit
     validate_binary "$BIN_DIR/panel" installed-panel
@@ -779,6 +796,7 @@ verify_installed_rollback_artifacts() {
         || die "installed panel bytes differ from the rollback snapshot"
     cmp -s "$pending_snapshot_path/bin/agent" "$BIN_DIR/agent" \
         || die "installed agent bytes differ from the rollback snapshot"
+    verify_installed_dbmanager_program "$pending_snapshot_path"
     case "$release_updater_state" in
         present)
             [[ -f "$RELEASE_UPDATER" && ! -L "$RELEASE_UPDATER" ]] \

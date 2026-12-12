@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Exercise the real dist recipe with actual DNS tools and inert unrelated payloads.
+# Exercise the real dist recipe's packaging half (make dist-assemble) with
+# actual DNS tools and inert unrelated payloads. The database tool's carry
+# step, which make dist runs first, needs the source tree and the verified
+# release files; the CI's package job runs make dist for real. dist-assemble
+# runs only for a named caller: this test names itself (inert-test) and also
+# proves that without a caller, or with another one, it stops and writes nothing.
 # Never invokes an installer, updater, enrollment or privileged command.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,6 +22,8 @@ for file in bin/panel bin/agent bin/schema17-bridge bin/agent-native-contract.js
     bin/mail-renewal-runtime/renew bin/mail-renewal-runtime/celikpanel-mail-host-cert \
     bin/recovery-runtime/bin/recovery bin/recovery-runtime/bin/agent-checker \
     bin/recovery-runtime/bin/panel-checker bin/recovery-runtime/bin/schema17-bridge \
+    bin/celikdbmanager bin/dbmanager-third-party/LICENSE bin/dbmanager-third-party/RELEASE \
+    bin/dbmanager-third-party/SOURCE bin/dbmanager-third-party/THIRD-PARTY-NOTICES \
     bin/recovery-runtime/update.sh bin/recovery-runtime/rollback.sh \
     bin/recovery-runtime/deploy/recovery/runtime-entry.sh \
     deploy/release-recovery-runner.sh deploy/release-recovery-foundation.sh \
@@ -31,12 +38,28 @@ cp -- "$root/deploy/write-release-manifest.sh" "$root/deploy/release-acceptance-
 cp -r -- "$root/bin/dns-owner-tools" "$tmp/bin/dns-owner-tools"
 version=v0.0.0-owner-tools-test
 archive="$tmp/dist/celikpanel-$version.tar.gz"
+refusal='Run make dist: it verifies the database tool before it packages the release.'
+# Without a named caller, and with a made-up one, the packaging half stops at
+# its first line with one sentence and writes no archive.
+for caller in '' release; do
+    if env -u DIST_ASSEMBLE_CALLER make --no-print-directory -C "$tmp" dist-assemble \
+        ${caller:+DIST_ASSEMBLE_CALLER="$caller"} \
+        VERSION="$version" COMMIT=0123456789abcdef0123456789abcdef01234567 \
+        TREE=89abcdef0123456789abcdef0123456789abcdef SOURCE_DATE_EPOCH=0 > "$tmp/refused.log" 2>&1; then
+        cat "$tmp/refused.log"; echo "dist-assemble ran for caller '${caller}'" >&2; exit 1
+    fi
+    grep -Fxq "$refusal" "$tmp/refused.log" \
+        || { cat "$tmp/refused.log"; echo "dist-assemble refusal for caller '${caller}' does not say to run make dist" >&2; exit 1; }
+    [[ ! -e "$tmp/dist" ]] || { echo "dist-assemble refused caller '${caller}' but wrote dist/" >&2; exit 1; }
+done
 first=''
 for mask in 022 077; do
-    ( umask "$mask"; make --no-print-directory -C "$tmp" -o build dist \
+    ( umask "$mask"; make --no-print-directory -C "$tmp" dist-assemble DIST_ASSEMBLE_CALLER=inert-test \
         VERSION="$version" COMMIT=0123456789abcdef0123456789abcdef01234567 \
         TREE=89abcdef0123456789abcdef0123456789abcdef SOURCE_DATE_EPOCH=0 ) > "$tmp/make.log" 2>&1 \
         || { cat "$tmp/make.log"; exit 1; }
+    grep -Fxq 'Test fixture: this archive was not verified and is not a release.' "$tmp/make.log" \
+        || { cat "$tmp/make.log"; echo 'the inert archive was not said to be an unverified test fixture' >&2; exit 1; }
     current=$(sha256sum "$archive" | cut -d ' ' -f1)
     [[ -z "$first" || "$first" == "$current" ]] || { echo 'umask changed archive' >&2; exit 1; }
     first=$current
@@ -61,4 +84,4 @@ printf '\ntamper\n' >> "$release/dns-owner-tools/bind-peer-inspect"
 if (cd "$release" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
     echo 'modified inspector passed release checksum' >&2; exit 1
 fi
-printf '%s\n' 'DNS owner tools: real dist payload, executable modes, umask reproducibility and tamper detection passed'
+printf '%s\n' 'DNS owner tools: real dist payload, executable modes, umask reproducibility and tamper detection passed; dist-assemble refused an unnamed and a made-up caller'

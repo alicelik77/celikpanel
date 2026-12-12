@@ -681,6 +681,23 @@ validate_pending_update_snapshot() {
     load_quiesce_coordinator_identities "$identity_ledger"
 }
 
+# The database tool's program follows the target release exactly
+# (docs/DBMANAGER-JOIN-DESIGN.md E.1, E.6): equal bytes when the release
+# carries one, no file when it carries none.
+# Veritabanı aracı programı hedef sürümü tam izler; taşımıyorsa dosya da yok.
+verify_installed_dbmanager_program() {
+    local carried="$1/bin/celikdbmanager" installed="$BIN_DIR/celikdbmanager"
+    if [[ -e "$carried" || -L "$carried" ]]; then
+        [[ -f "$carried" && ! -L "$carried" && -f "$installed" && ! -L "$installed" ]] \
+            || die "installed database tool program is missing or unsafe"
+        cmp -s -- "$carried" "$installed" \
+            || die "installed database tool program does not match the pending target release"
+    else
+        [[ ! -e "$installed" && ! -L "$installed" ]] \
+            || die "a database tool program is installed although the pending target release carries none"
+    fi
+}
+
 verify_installed_release_artifacts() {
     validate_binary "$BIN_DIR/panel" installed-panel
     validate_binary "$BIN_DIR/agent" installed-agent
@@ -688,6 +705,7 @@ verify_installed_release_artifacts() {
         || die "installed panel does not match the pending target release"
     cmp -s "$TRUSTED_TARGET_RELEASE/bin/agent" "$BIN_DIR/agent" \
         || die "installed agent does not match the pending target release"
+    verify_installed_dbmanager_program "$TRUSTED_TARGET_RELEASE"
     validate_root_trusted_dir_chain "$WEB_DIR"
     if find "$WEB_DIR" -type l -print -quit | grep -q .; then
         die "installed web tree contains a symbolic link"

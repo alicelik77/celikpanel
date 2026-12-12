@@ -1,0 +1,33 @@
+{
+  "version": "v0.1.0-alpha.168",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:5",
+    "says": "A release that carries the database tool's program and screens."
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "Every release carries the database tool’s program and screens, checked against the tool’s signature when the release is built; nothing is fetched when a server installs or updates. Nothing is offered: the tool is not installed, nothing listens on port 1925, and the two PHP database tools work as before.",
+        "tr": "Her sürüm, veritabanı aracının programını ve ekranlarını taşır; bunlar sürüm derlenirken aracın imzasına göre denetlenir. Bir sunucu kurulurken ya da güncellenirken hiçbir şey indirilmez. Hiçbir şey sunulmaz: araç kurulu değildir, 1925 numaralı portta hiçbir şey dinlemez ve iki PHP veritabanı aracı önceden olduğu gibi çalışır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:27",
+        "says": "The database tool travels inside the release"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Each kept copy of the panel’s programs and each prepared release is about 16.7 MB larger. A server installed from source has no program file of the tool.",
+        "tr": "Panelin programlarının saklanan her kopyası ve hazırlanan her sürüm yaklaşık 16,7 MB büyüktür. Kaynaktan kurulmuş bir sunucuda aracın program dosyası yoktur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:102",
+        "says": "A server installed from source"
+      }
+    }
+  ]
+}
