@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.166.md)
 
+> **Yayımlandı**, 12 Aralık 2026 (UTC): sürüm commit'i `98363c049`, GitHub ön sürümü 13:52:00Z, indirme portalı yaklaşık 13:55Z (dış denetim 27/27).
+
 **Bir düzeltme getiren küçük bir sürüm.** Panel bir an yanıt vermediğinde,
 örneğin bir güncelleme sırasında yeniden başlarken, tarayıcının kopan
 bağlantı için sakladığı sayfa artık bekler ve panel yanıt verir vermez
