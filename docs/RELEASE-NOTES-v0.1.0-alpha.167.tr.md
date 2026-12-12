@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.167.md)
 
+> **Yayımlandı**, 12 Aralık 2026 (UTC): sürüm commit'i `30e013267`, GitHub ön sürümü 20:57:38Z, indirme portalı yaklaşık 21:01Z (dış denetim 27/27).
+
 **Veritabanı aracının görünmeyen bir bölümünü daha taşıyan bir sürüm.** Bu
 bölüm aracın açıldığı yoldur: 1925 numaralı portta, kendi denetimleriyle
 kendi kapısı. Hiçbir şey sunulmaz ve hiçbir ekranda yeni bir şey görünmez;

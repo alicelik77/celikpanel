@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.167.tr.md)
 
+> **Published** on 2026-12-12 (UTC): release commit `30e013267`, GitHub pre-release at 20:57:38Z, download portal at about 21:01Z (public check 27/27).
+
 **A release that carries another unseen part of the database tool.** This
 part is the way the tool is opened: its own door on port 1925, with its own
 checks. Nothing is offered and nothing new appears on any screen; on every
