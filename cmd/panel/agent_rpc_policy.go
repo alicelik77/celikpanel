@@ -144,7 +144,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
 		Agent.PostfixQueue Agent.ReadBackupChunk Agent.ReadFile
 		Agent.ReadSystemSQLiteSnapshotChunk Agent.RepoPackages Agent.ServiceCandidateVersion Agent.ServiceCandidateVersions Agent.PDNSFreshPrimaryCandidateV1
-		Agent.ServiceJournal Agent.ServiceMutationReadiness Agent.ServiceRemovalPreviewV1 Agent.ServiceInstallPreviewV1 Agent.PHPToolBindingsV1 Agent.SiteUsage Agent.Version Agent.VPNStatus
+		Agent.ServiceJournal Agent.ServiceMutationReadiness Agent.ServiceRemovalPreviewV1 Agent.ServiceInstallPreviewV1 Agent.PHPToolBindingsV1 Agent.SiteUsage Agent.Version Agent.VPNStatus Agent.VPNRulesGuardV1
 		Agent.CheckSystemUpdate Agent.SecurityAudit Agent.SystemUpdateStatus
 		Agent.OSUpdatesStatusV1 Agent.RoundcubeUpdateCheckV1 Agent.WebmailProofV1 Agent.WebmailAddressStatusV1 Agent.RestartNeedsV1
 		Agent.NodePatchesV1 Agent.OSReleaseFactsV1 Agent.RepoConfinePreviewV1 Agent.VendorLanePlanV1
@@ -366,6 +366,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.SystemUpdateStatus":            agentRPCQuickReadTimeout,
 	"Agent.SecurityAudit":                 agentRPCStandardReadTimeout,
 	"Agent.VPNStatus":                     agentRPCQuickReadTimeout,
+	"Agent.VPNRulesGuardV1":               agentRPCQuickReadTimeout,
 	"Agent.CheckSystemSQLiteDatabase":     agentRPCQuickReadTimeout,
 	"Agent.InspectInstalledCertificate":   agentRPCQuickReadTimeout,
 	"Agent.SiteCertificateRenewalStateV1": agentRPCQuickReadTimeout,

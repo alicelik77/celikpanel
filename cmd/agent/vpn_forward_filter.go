@@ -1086,8 +1086,23 @@ func (a *Agent) VPNForwardFilterV1(request *transport.VPNForwardFilterRequest, r
 			return nil
 		}
 	}
-	*response = runVPNForwardFilter(ctx, vpnForwardFilterLiveHost())
+	*response = vpnForwardFilterStep(ctx, vpnForwardFilterLiveHost(), vpnGuardLiveHost())
 	return nil
+}
+
+// vpnForwardFilterStep is the step's work: the filter, then (alpha.165) the
+// VPN rules guard (vpn_rules_guard.go), put in place where the configuration
+// holds one of CelikPanel's lines, also where the filter was already in
+// place (a server whose step was done on alpha.164) and where the
+// configuration holds only the masquerade line (set up before alpha.163);
+// it restarts nothing. Its state goes with the answer, for the Problems now
+// line.
+func vpnForwardFilterStep(ctx context.Context, filter vpnForwardFilterHost, guard vpnGuardHost) transport.VPNForwardFilterResponse {
+	answer := runVPNForwardFilter(ctx, filter)
+	if answer.State != transport.VPNForwardFilterNone {
+		answer.Guard, _ = ensureVPNRulesGuard(ctx, guard)
+	}
+	return answer
 }
 
 // observeVPNForwardFilter is the read Agent.VPNStatus makes of the running

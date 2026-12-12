@@ -161,6 +161,10 @@ func removalCleanupFor(serviceID, family string) componentRemovalCleanup {
 			cleanup.dirs = append(cleanup.dirs, aptPostfwdRateDir)
 		}
 		return cleanup
+	case "wireguard":
+		// alpha.165: the VPN's removal takes the VPN rules guard along
+		// (vpn_rules_guard.go): its unchanged files, its state and its record.
+		return componentRemovalCleanup{files: vpnGuardRemovalFiles()}
 	}
 	return componentRemovalCleanup{}
 }

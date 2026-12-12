@@ -1,0 +1,34 @@
+{
+  "version": "v0.1.0-alpha.165",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:5",
+    "says": "A security correction, released on its own."
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "On a server with the optional VPN, the VPN’s rules that limit its devices come back by themselves up to about 30 seconds (plus a few seconds) after the server’s firewall service was restarted or reloaded, from the lines of the VPN’s own configuration file, with or without the panel. Until now, while they were gone, its devices could reach one another, and services of the server listening on its private or VPN address, and anything behind the server whose answers return through it, could be reached; new connections to the internet did not work.",
+        "tr": "Panelin isteğe bağlı VPN’i olan bir sunucuda, VPN’in cihazlarını sınırlayan kuralları, sunucunun güvenlik duvarı hizmeti yeniden başlatıldıktan ya da yeniden yüklendikten en çok yaklaşık 30 saniye (artı birkaç saniye) sonra, VPN’in kendi yapılandırma dosyasının satırlarından, panel olsa da olmasa da kendiliğinden geri gelir. Şimdiye kadar kurallar yokken cihazları birbirine ulaşabiliyordu; sunucunun özel ya da VPN adresinde dinleyen hizmetlerine ve yanıtları sunucunun üzerinden dönen, sunucunun arkasındaki her şeye ulaşılabiliyordu; internete yeni bağlantılar açılamıyordu."
+      },
+      "case": "CP-2026-77",
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:36",
+        "says": "The VPN's rules come back by themselves"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "On a server with the optional VPN, between the moment the rules are cleared and the guard’s next look there are up to about 30 seconds (plus a few seconds) in which the VPN’s devices are not limited.",
+        "tr": "Panelin isteğe bağlı VPN’i olan bir sunucuda, kuralların silindiği an ile koruyucunun bir sonraki bakışı arasında, VPN’in cihazlarının sınırlanmadığı en çok yaklaşık 30 saniye (artı birkaç saniye) vardır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.165.md:169",
+        "says": "A short window remains."
+      }
+    }
+  ]
+}

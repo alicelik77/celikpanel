@@ -583,6 +583,11 @@ const screenPartBudgets = {
   // two sandbox gaps of that round ("serviceAppsAdmin" has no room either). A new part, so no
   // existing part's budget is raised; set with at least 25% headroom from its Turkish file.
   addressBlock: kib(11, 3),
+  // alpha.165, the VPN rules guard's fix round (12 Dec 2026): the "VPN's rules are not loaded"
+  // line worded by the guard's state (pnow.vpn_forward_unloaded.body_guard_*). A new part, since
+  // "vpnFilterLines" is at its budget; no existing part's budget is raised; set with at least 25%
+  // headroom from its Turkish file (measured 8.09 / 1.21 KiB).
+  vpnGuardLines: kib(10.5, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"os"
@@ -24,6 +25,9 @@ type vpnRPCTestHost struct {
 	interfacePath  string
 	enabledPath    string
 	liveConfigPath string
+	// guardPlacements counts SetupVPN's placements of the VPN rules guard
+	// (alpha.165), which a test never lets write the server's own folders.
+	guardPlacements *int
 }
 
 const vpnRPCTestAsyncTimeout = 30 * time.Second
@@ -63,13 +67,18 @@ func newVPNRPCTestHost(t *testing.T) vpnRPCTestHost {
 	previousRecordPath := vpnForwardFilterRecordPath
 	vpnForwardFilterRecordPath = filepath.Join(stateDirectory, "vpn-forward-filter.json")
 	t.Cleanup(func() { vpnForwardFilterRecordPath = previousRecordPath })
+	placements := 0
+	previousPlaceGuard := setupVPNPlaceGuard
+	setupVPNPlaceGuard = func(context.Context) { placements++ }
+	t.Cleanup(func() { setupVPNPlaceGuard = previousPlaceGuard })
 	host := vpnRPCTestHost{
-		configPath:     filepath.Join(configDirectory, "wg0.conf"),
-		sysctlPath:     wgSysctlPath,
-		forwardingPath: filepath.Join(stateDirectory, "forwarding"),
-		interfacePath:  filepath.Join(stateDirectory, "interface-up"),
-		enabledPath:    filepath.Join(stateDirectory, "unit-enabled"),
-		liveConfigPath: filepath.Join(stateDirectory, "live.conf"),
+		configPath:      filepath.Join(configDirectory, "wg0.conf"),
+		sysctlPath:      wgSysctlPath,
+		forwardingPath:  filepath.Join(stateDirectory, "forwarding"),
+		interfacePath:   filepath.Join(stateDirectory, "interface-up"),
+		enabledPath:     filepath.Join(stateDirectory, "unit-enabled"),
+		liveConfigPath:  filepath.Join(stateDirectory, "live.conf"),
+		guardPlacements: &placements,
 	}
 	for path, value := range map[string]string{
 		host.forwardingPath: "0\n",
@@ -1574,6 +1583,9 @@ func TestSetupVPNReadyFailureRestoresConfigSysctlUnitAndForwarding(t *testing.T)
 	}
 	if response.Created || !strings.Contains(response.Error, "did not become ready") {
 		t.Fatalf("setup response=%+v", response)
+	}
+	if *host.guardPlacements != 0 {
+		t.Fatal("a setup that did not bring the VPN up put the VPN rules guard in place")
 	}
 	if _, err := os.Lstat(host.configPath); !os.IsNotExist(err) {
 		t.Fatalf("new VPN config survived rollback: %v", err)

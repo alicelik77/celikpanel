@@ -1053,8 +1053,18 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return "CelikPanel could not finish limiting the VPN's devices on this server; the VPN keeps running. It tries again at its next start; Monitoring shows the line to add now.",
 			"CelikPanel bu sunucuda VPN cihazlarını sınırlamayı bitiremedi; VPN çalışmaya devam ediyor. Bir sonraki başlangıçta yeniden dener; şimdi eklenecek satırı İzleme gösterir."
 	case "vpn_forward_unloaded":
-		return "The VPN's rules on this server are no longer loaded, though its configuration holds them: its devices are not limited now. Restarting the VPN loads them again; Monitoring says how.",
-			"Bu sunucuda VPN'in kuralları, yapılandırmasında yazılı olduğu hâlde artık yüklü değil: cihazları şu anda sınırlanmıyor. VPN yeniden başlatılınca kurallar yeniden yüklenir; nasıl yapılacağını İzleme söyler."
+		// alpha.165: the e-mail goes only after the line outlasted the alert
+		// delay, so it never says the rules come back within a time. One text
+		// per group of the VPN rules guard's state (name guard_<state>): the
+		// guard is on but has not put them back, or nothing on this server
+		// put them back by itself (the guard is not working, not in place, or
+		// not known). Monitoring's line says which state it is.
+		if item.name == "guard_"+transport.VPNRulesGuardOn {
+			return "The VPN's rules on this server have not been loaded again since CelikPanel first saw them missing, though its configuration holds them, so its devices are not limited. CelikPanel's guard is on on this server but has not put them back. The administrator restarts the VPN; Monitoring says how.",
+				"Bu sunucuda VPN'in kuralları, yapılandırmasında yazılı olduğu hâlde, CelikPanel eksik olduklarını ilk gördüğünden beri yeniden yüklenmedi; bu yüzden cihazları sınırlanmıyor. CelikPanel'in koruyucusu bu sunucuda açık, ama onları geri koymadı. Yönetici VPN'i yeniden başlatır; nasıl yapılacağını İzleme söyler."
+		}
+		return "The VPN's rules on this server have not been loaded again since CelikPanel first saw them missing, though its configuration holds them, so its devices are not limited, and nothing on this server has put them back by itself. The administrator restarts the VPN; Monitoring says how, and why they did not come back.",
+			"Bu sunucuda VPN'in kuralları, yapılandırmasında yazılı olduğu hâlde, CelikPanel eksik olduklarını ilk gördüğünden beri yeniden yüklenmedi; bu yüzden cihazları sınırlanmıyor ve bu sunucuda onları kendiliğinden geri koyan bir şey olmadı. Yönetici VPN'i yeniden başlatır; nasıl yapılacağını ve kuralların neden geri gelmediğini İzleme söyler."
 	case "vpn_forward_unknown":
 		if item.name != "" {
 			// Second fix round: the Agent cannot read its own record of the

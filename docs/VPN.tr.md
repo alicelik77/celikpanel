@@ -136,19 +136,26 @@ geri konamazsa (ikisi de bozulan bir diskte), bir sonraki çalışma hiç yazıl
 için "kaldırıldı" diyebilir; bu hiçbir şey yazmamak yönünde bir yanılmadır ve ajanın
 günlüğü bunu söyler.
 
-**Şu anki sorunlar** (yalnız yönetici) iki olguyu ayrı tutar: çalışan VPN zincirleri
-tutuyor, ve yapılandırma satırı tutuyor. Bir satır, ancak bir okuma (VPN sayfası ya da
-saatlik okuma) ikisini birden gördüğünde kalkar. VPN'in durumu, bir okuma burada
-CelikPanel'in VPN'inin kurulu olduğunu söyledikçe, saklanan yanıt ne derse desin, saatte
-bir, yalnız okunarak, okunur (ikinci düzeltme turu); CelikPanel VPN'i olmayan yerde okuma
-biter, orada kira almaz ve satır yazmaz. Yapılandırma satırı tutarken çalışan kurallar
-gitmişse (her tabloyu silen bir güvenlik duvarı hizmeti yeniden başlatması), daha önce
-saklanmış bir yanıt olmasa da bir satır VPN yeniden başlatılınca kuralların yeniden
-yükleneceğini söyler. Yapılandırma satırı tutarken süzgecin çalışan zincirleri sunucuda
-değiştirilmişse, bu sahibin çalışır durumdaki değişikliğidir: kendi satırı, kararı
+**Şu anki sorunlar** (yalnız yönetici) iki olguyu ayrı tutar: çalışan VPN zincirleri tutuyor,
+ve yapılandırma satırı tutuyor. Bir satır, ancak bir okuma (VPN sayfası ya da saatlik okuma)
+ikisini birden gördüğünde kalkar. VPN'in durumu, bir okuma burada CelikPanel'in VPN'inin kurulu
+olduğunu söyledikçe, saklanan yanıt ne derse desin, saatte bir, yalnız okunarak, okunur (ikinci
+düzeltme turu); CelikPanel VPN'i olmayan yerde okuma biter, orada kira almaz ve satır yazmaz.
+Yapılandırma satırı tutarken çalışan kurallar gitmişse (sunucunun güvenlik duvarı hizmetinin
+her tabloyu silen bir yeniden başlatılması ya da yeniden yüklenmesi), daha önce saklanmış bir
+yanıt olmasa da bir satır bunu söyler. Sözleri, son okumanın bulduğu CelikPanel koruyucusunun
+durumuna göredir (alpha.165, aşağıda): yalnız koruyucu çalışırken (yerinde ve zamanlayıcısı
+çalışıyorken), kuralları yaklaşık yarım dakika içinde kendiliğinden geri koyduğunu ve bir şey
+yapmak gerekmediğini, satır birkaç dakika sonra hâlâ duruyorsa yöneticinin VPN'i yeniden
+başlattığını (`sudo systemctl restart wg-quick@wg0`) söyler; koruyucunun öteki her durumu
+hangisi olduğunu ve yöneticinin neyi çalıştıracağını söyler; durumu bilinmiyorsa sözler
+koruyucu hakkında hiçbir şey söylemez. Bu satırı hangi okuma yazmış olursa olsun, bir sonraki
+okuma iki dakika içinde ve satır durduğu sürece iki dakikada bir gelir; böylece kurallar geri
+gelince satır da kısa sürede kalkar. Yapılandırma satırı tutarken süzgecin çalışan zincirleri
+sunucuda değiştirilmişse, bu sahibin çalışır durumdaki değişikliğidir: kendi satırı, kararı
 sunucunun sahibinin verdiğini, VPN'i yeniden başlatmanın (`sudo systemctl restart
-wg-quick@wg0`, yönetici yapar) CelikPanel'in kurallarını geri getirip değişikliği sildiğini
-ve CelikPanel'in hiçbir şeyi yeniden başlatmadığını ve yeniden yazmadığını söyler. Bir
+wg-quick@wg0`, yönetici yapar) CelikPanel'in kurallarını geri getirip değişikliği sildiğini ve
+CelikPanel'in hiçbir şeyi yeniden başlatmadığını ve yeniden yazmadığını söyler. Bir
 başlangıçtan sonraki her deneme sunucuyu meşgul bulduysa ve bir okuma VPN'in süzgeçsiz
 çalıştığını söylüyorsa, bir satır bunun henüz denetlenemediğini, şimdi eklenecek satırla
 söyler.
@@ -159,6 +166,110 @@ söyler.
 **Asla yapılmayan:** arayüzü yeniden başlatmak, CelikPanel'in olmayan bir yapılandırmayı
 yeniden yazmak, maskeleme satırını değiştirmek, çalışan bir zinciri kaldırmak, ajanın
 kaydına göre sahibin kaldırdığı satırı geri koymak, düğme.
+
+### Kurallar kendiliğinden geri gelir (alpha.165) {#rules-guard}
+
+**Ne oluyor.** VPN'in `inet celikpanel_vpn` tablosu (maskeleme zinciri ve süzgecin üç
+zinciri) yalnız yapılandırmanın satırlarıyla kurulur; wg-quick bu satırları arayüz
+başlarken çalıştırır. `nft flush ruleset` ve dağıtımın `nftables.service` hizmetinin
+başlatılması, durdurulması, yeniden başlatılması ya da yeniden yüklenmesi (kural dosyası
+`/etc/nftables.conf` `flush ruleset` ile başlar; Debian'ın paketi güncellenirken hizmeti
+yeniden başlatır) arayüz eşleriyle açık kalırken ve yönlendirme açıkken bütün tabloyu
+siler. alpha.165'e kadar onu hiçbir şey geri koymuyordu.
+
+**Kurallar yokken** (koddan ve kurallardan okunmuştur; bir sunucuda ölçülmemiştir): VPN'e
+bağlı cihazlar birbirine ulaşabiliyordu. Sunucunun özel ya da VPN adresinde dinleyen
+hizmetlerine ve yanıtları sunucunun üzerinden dönen, sunucunun arkasındaki her şeye (örneğin
+kapsayıcılara ya da sunucuyu ağ geçidi olarak kullanan özel bir ağa) ulaşılabiliyordu. Bütün
+kural takımının silindiği yerde panelin güvenlik duvarının kendi kuralları da, onun koruyucusu
+onları geri koyana kadar yoktu. VPN üzerinden önceden açılmış bağlantılar çalışmayı
+sürdürdü; internete yeni bağlantılar açılamadı. IPv6 kapalı kalır: her cihaza yalnız bir IPv4
+adresi izinlidir.
+
+**Koruyucu.** Ajanın yazdığı, öteki koruyucular gibi özet satırıyla mühürlü, sahibi root olan
+ve kesin izinleriyle yazılan üç dosya; panel ve ajanı olmadan da çalışır:
+
+- `/usr/local/libexec/celikpanel-vpn-guard` (küçük bir kabuk betiği),
+- `/etc/systemd/system/celikpanel-vpn-guard.service` (tek seferlik, betiği çalıştırır),
+- `/etc/systemd/system/celikpanel-vpn-guard.timer` (açılıştan 20 saniye sonra, sonra 30
+  saniyede bir).
+
+Koruyucu, her şeyin silinmesi için vardır: bir silme (`flush`) ya da güvenlik duvarı hizmetinin
+yeniden başlatılması veya yeniden yüklenmesi. Her çalışmada, `wg0` arayüzü açıkken ve
+`wg-quick@wg0` birimi başlamıyor ya da durmuyorken VPN'in tablosunu bir kez okur. Sınır (üç
+zinciri) yalnız hepsi gitmişse, `/etc/wireguard/wg0.conf` dosyasının `PreUp` süzgeç satırı
+yeniden çalıştırılarak geri konur; bir ya da ikisinin gitmesi sunucuda yapılmış bir
+değişikliktir ve olduğu gibi bırakılır. Cihazları dışarı çıkaran maskeleme kuralı yalnız
+koruyucu sınırı geri koyup üç zincirini geri okuduktan hemen sonra ya da böyle bir geri
+koymadan maskeleme satırı hâlâ borçluyken ve sınırın üç zinciri yüklüyken sonraki bir çalışmada
+geri konur. Sınır bütünken ve borç yokken gitmiş ya da içinde CelikPanel kuralı olmayan bir
+maskeleme zinciri olduğu gibi bırakılır. Dosya sınırın satırını birebir tutmuyorsa (yalnız
+maskeleme satırı olan önceki bir sürümün dosyası, ya da sahibin kaldırdığı, yoruma aldığı veya
+değiştirdiği bir sınır satırı), dosyada başka ne olursa olsun hiçbir şey geri konmaz: cihazlar
+sınır olmadan internete çıkarılmaz, günlük bunu bir kez söyler ve VPN'i yeniden başlatmak
+dosyayı olduğu gibi çalıştırır. Bir satırı yalnız yapılandırmanın `[Interface]` bölümü onu
+CelikPanel'in bu sunucunun maskeleme arayüzü için yazdığı biçimde bayt bayt tutarken çalıştırır
+(betik kendi kopyasını taşır ve satırı bütün olarak karşılaştırır); çalıştırdığı o kopyadır,
+dosyadan okunan metin asla çalıştırılmaz ve dosya hiç yazılmaz. Bir boşluk, bir şey
+çalıştırılmadan önce iki saniye sonra yeniden okunur; böylece kendi satırlarının arasındaki
+wg-quick bir silme sanılmaz. Betik nft'yi C yerel ayarında okur; kuralları her geri koyduğunda
+günlüğe bir satır yazar, bir şeyi olduğu gibi bırakmaya başladığında ya da bir şeyi
+yapamadığında (nft almadı, okunamadı) da nedeniyle birlikte bir satır yazar; her şeyi yüklü ya
+da VPN'i açık değil bulan bir çalışma hiçbir şey yazmaz. nft bir satırı almadığında ya da
+tabloyu veya yapılandırmayı okuyamadığında hatayla biter; böylece günlük ve `systemctl status
+celikpanel-vpn-guard` hatayı gösterir. Kurallar yüklüyken ya da geri konduğunda, VPN açık
+değilken ve kuralları olduğu gibi bıraktığında başarıyla biter. Son bulgusu yalnız root'un
+yazabildiği `/run/celikpanel-vpn-guard.state` dosyasında durur; ajan ondan yalnız bulgunun
+sabit adını okur.
+
+**Dokunmadıkları, günlükte de söylenir:** sahibin değiştirdiği ya da kaldırdığı satır (günlük,
+koruyucunun kopyasının yazıldığı maskeleme arayüzünü adıyla söyler), öteki her `PreUp` ya da
+`PostUp` satırı, sahibin kendi yapılandırması, VPN kurallarının bir kısmı, nft'nin
+okuyamadığı bir tablo. VPN'i yeniden başlatmak (`sudo systemctl restart wg-quick@wg0`)
+dosyanın tamamını olduğu gibi çalıştırır.
+
+**Aralık.** Kuralların gittiği an ile koruyucunun bir sonraki çalışması arasında en çok
+yaklaşık 30 saniye (artı birkaç saniye) vardır. Bu aralıkta yukarıdaki ulaşım geçerlidir. Bu aralığı çekirdekte kapatmak (örneğin yönlendirmeyi
+yalnız VPN arayüzü için kapatmak) incelendi ve yapılmadı: sunucunun genel yönlendirme
+anahtarının her yazılışı (`sysctl --system`, bir VPN kurulumu ya da bir kapsayıcı çalışma
+ortamı) her arayüzün anahtarını geri açar ve wg-quick'in yeniden başlatılması arayüzü
+yeniden kurar; bu yüzden ancak aynı koruyucu, tabloyu geri koyduğu anda tutabilirdi.
+
+**Bir sunucuya nasıl gelir.** Ajan onu süzgecin adımında (her panel başlangıcından sonra,
+çoğunlukla on dakika içinde: adım başlangıçta panelin öteki işlerinin arkasında sırasını bekler
+ve beş dakikada bir yeniden dener; ve panelden yapılan bir VPN kurulumundan sonra), yalnız
+yapılandırma CelikPanel'in satırlarından birini tutuyorsa yerine koyar; bu sürümde kurulan bir
+VPN'de de kurulumun sonunda, VPN açıldıktan sonra (oradaki bir hata kurulumu başarısız kılmaz;
+adım yeniden dener). Önce koruyucuyu yerine koyduğunun kaydını, sonra dosyaları yazar; systemd
+onları yeniden okur ve zamanlayıcı bir kez etkinleştirilip başlatılır; sonra kayıt
+etkinleştirildiğini söyler. Bitmemiş bir yerine koyma (örneğin etkinleştirme başarısız olduysa)
+bir sonraki adımda bitirilir; bu arada Şu anki sorunlar satırı bunu `sudo systemctl enable
+--now celikpanel-vpn-guard.timer` ile söyler. Kayıt yokken koruyucunun dosyalarından bazıları
+sunucudaysa hiçbir şey yazılmaz ve açılmaz. Başka hiçbir şey yeniden başlatılmaz: ne VPN, ne
+cihazları, ne güvenlik duvarı. VPN'i olmayan sunucuya hiçbir şey gelmez. Koruyucunun
+dosyalarının üst klasörleri denetlenmez. Koruyucunun durumu yalnız VPN'in kurallarını yüklü
+bulmayan bir okumada, yöneticinin satırı için okunur.
+
+**Kapatmak ve sahibin değişiklikleri.** `sudo systemctl disable --now
+celikpanel-vpn-guard.timer` onu kapatır; CelikPanel onu yeniden açmaz (ajan, zamanlayıcıyı bir
+kez etkinleştirdiğinin kaydını tutar). Sahibin değiştirdiği bir koruyucu dosyası olduğu gibi
+kalır ve ajanın günlüğünde (`journalctl -u celikpanel-agent`) adıyla söylenir; CelikPanel
+koruyucuyu yerine koyduktan sonra sahibin kaldırdığı bir dosya yeniden yazılmaz. Başka bir
+sahibi ya da izni olan, bayt bayt aynı bir dosya root'un dosyası olarak kendi izniyle yeniden
+yazılır ve ajanın günlüğü bunu söyler. Koruyucu yalnız zamanlayıcısı çalışırken açık sayılır:
+zamanlayıcısı devre dışıyken, durdurulmuşken (`systemctl stop`) ya da maskelenmişken, ya da bir
+koruyucu dosyası kaldırılmış ya da değiştirilmişken yüklü olmayan kurallar için Şu anki
+sorunlar satırı hangisi olduğunu söyler ve CelikPanel bu yüzden hiçbir şeyi başlatmaz ya da
+etkinleştirmez.
+
+**Elle kaldırmak** (artık paneli olmayan bir sunucuda): zamanlayıcıyı kapatın
+(`sudo systemctl disable --now celikpanel-vpn-guard.timer`), yukarıdaki üç dosyayı silin,
+sonra `sudo systemctl daemon-reload` çalıştırın.
+
+**Kaldırma.** WireGuard bileşenini panelden kaldırmak koruyucuyu da götürür: zamanlayıcısı
+ve birimi durdurulup devre dışı bırakılır, değişmemiş dosyaları, `/run` içindeki durum
+dosyası ve ajanın kaydı silinir; sahibin değiştirdiği bir dosya kalır ve ajanın günlüğünde
+(`journalctl -u celikpanel-agent`) adıyla söylenir.
 
 **Önceki sürüme dönüş.** Önceki sürüm yeni biçimi kendi biçimi olarak tanır: yapılandırma
 denetimi (başlık, işaret, `PostDown`) ve tablo denetimi (işaret, postrouting zinciri, tünel

@@ -495,6 +495,11 @@ func TestSetupVPNWritesTheFilterRecordBeforeTheLine(t *testing.T) {
 	if err != nil || !vpnConfigHoldsFilter(config) {
 		t.Fatalf("the new configuration does not hold the filter: %v\n%s", err, config)
 	}
+	// alpha.165: the VPN rules guard is put in place at the setup's end,
+	// once, after the VPN is up.
+	if *host.guardPlacements != 1 {
+		t.Fatalf("the setup put the VPN rules guard in place %d times", *host.guardPlacements)
+	}
 }
 
 // TestSetupVPNWithoutTheFilterRecordWritesNoConfiguration: a record that

@@ -96,6 +96,57 @@ type VPNStatusResponse struct {
 	ForwardFilterLine   string `json:"forward_filter_line,omitempty"`
 }
 
+// The VPN rules guard's states (alpha.165; cmd/agent/vpn_rules_guard.go),
+// what the Agent reads of the guard where it is shown (the filter's step and
+// Agent.VPNRulesGuardV1). An empty state (an earlier Agent, an answer kept
+// from alpha.164, no CelikPanel VPN) says nothing of a guard and is never
+// read as on.
+const (
+	// VPNRulesGuardOn: its three files are CelikPanel's, its timer runs
+	// now, and its own last finding is not a failure: the rules come back by
+	// themselves.
+	VPNRulesGuardOn = "on"
+	// VPNRulesGuardCouldNot: in place and its timer running, but its last finding is
+	// that nft did not take a line, or the rules or the configuration could
+	// not be read (or the finding itself could not be read).
+	VPNRulesGuardCouldNot = "could_not"
+	// VPNRulesGuardLeft: in place and its timer running; the configuration does not
+	// hold the exact line the guard carries, or only part of the VPN's rules
+	// is loaded, so the guard leaves them as they are.
+	VPNRulesGuardLeft = "left"
+	// VPNRulesGuardNotPlaced: no guard file and no record yet: the filter's
+	// step has not put it in place since the update.
+	VPNRulesGuardNotPlaced = "not_placed"
+	// VPNRulesGuardPlacing: CelikPanel began putting it in place and did not
+	// finish (its timer could not be turned on); the step tries again.
+	VPNRulesGuardPlacing = "placing"
+	// VPNRulesGuardOff: CelikPanel turned its timer on once, and it is now
+	// not running (disabled, stopped, or both) or masked on the server.
+	VPNRulesGuardOff = "off"
+	// VPNRulesGuardRemoved: a guard file was removed on the server after
+	// CelikPanel put the guard in place; it is not written again.
+	VPNRulesGuardRemoved = "removed"
+	// VPNRulesGuardChanged: a guard file was changed on the server; it is
+	// kept as it is, and the Agent's log names it.
+	VPNRulesGuardChanged = "changed"
+	// VPNRulesGuardRecordLost: the Agent's record of the guard is missing or
+	// cannot be read while some of its files are there; nothing is written.
+	VPNRulesGuardRecordLost = "record_lost"
+)
+
+// VPNRulesGuardStates are every state the Agent answers.
+func VPNRulesGuardStates() []string {
+	return []string{VPNRulesGuardOn, VPNRulesGuardCouldNot, VPNRulesGuardLeft, VPNRulesGuardNotPlaced,
+		VPNRulesGuardPlacing, VPNRulesGuardOff, VPNRulesGuardRemoved, VPNRulesGuardChanged, VPNRulesGuardRecordLost}
+}
+
+// VPNRulesGuardResponse is Agent.VPNRulesGuardV1's answer (a read only):
+// the guard's state, empty where the configuration holds no line of
+// CelikPanel's (no guard concerns it) or it could not be read.
+type VPNRulesGuardResponse struct {
+	State string `json:"state,omitempty"`
+}
+
 // The VPN's filter (8 December 2026; cmd/agent/vpn_forward_filter.go,
 // docs/VPN.md): a packet that arrives on the VPN interface is forwarded only
 // to a public address of another machine; nothing on this server but root
@@ -165,4 +216,10 @@ type VPNForwardFilterResponse struct {
 	Detail    string `json:"detail,omitempty"`
 	CheckedAt string `json:"checked_at,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Guard is the VPN rules guard's state (alpha.165; one of
+	// VPNRulesGuardStates): from the step after it put the guard in place,
+	// and kept by the Panel beside an "unloaded" answer from the latest read;
+	// empty when nothing concerned it (no CelikPanel line in the
+	// configuration, nothing could be read, an earlier Agent).
+	Guard string `json:"guard,omitempty"`
 }

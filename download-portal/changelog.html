@@ -48,6 +48,22 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-alpha.165" aria-labelledby="h-v0.1.0-alpha.165">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-alpha.165">v0.1.0-alpha.165</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-alpha.165</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">On a server with the optional VPN, the VPN’s rules that limit its devices come back by themselves up to about 30 seconds (plus a few seconds) after the server’s firewall service was restarted or reloaded, from the lines of the VPN’s own configuration file, with or without the panel. Until now, while they were gone, its devices could reach one another, and services of the server listening on its private or VPN address, and anything behind the server whose answers return through it, could be reached; new connections to the internet did not work.</td><td class="v" data-k="Case"><a href="problems.html#CP-2026-77">CP-2026-77</a></td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">On a server with the optional VPN, between the moment the rules are cleared and the guard’s next look there are up to about 30 seconds (plus a few seconds) in which the VPN’s devices are not limited.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-alpha.165.md">Full release notes of v0.1.0-alpha.165</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.164" aria-labelledby="h-v0.1.0-alpha.164">
 <header><span class="num">2026-12-11</span><h2 id="h-v0.1.0-alpha.164">v0.1.0-alpha.164</h2></header>
 <div>
