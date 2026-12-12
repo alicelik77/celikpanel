@@ -17,8 +17,19 @@ SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 # yerine API üzerinden geri okur.
 LDFLAGS := -s -w -X main.buildVersion=$(VERSION) -X main.buildCommit=$(COMMIT)
 DIST    := celikpanel-$(VERSION)
+# The database tool a release carries (docs/DBMANAGER-JOIN-DESIGN.md E.3,
+# E.4): the pin and the tool's public key are committed; the release files
+# are read from DBM_FILES, or from the cache keyed by the pinned archive
+# checksum that make dbmanager-fetch fills from CelikPanel's own copy.
+# Nothing is trusted because of where it came from: deploy/dbmanager/carry
+# places only what internal/dbmanagerrelease verified.
+DBM_CACHE      ?= $(HOME)/.cache/celikpanel-dbmanager
+DBM_FILES      ?=
+DBM_FETCH_BASE ?= https://github.com/alicelik77/celikpanel/releases/download
+# Set only by make dist, after the carry step placed the verified files.
+DBM_BUILD_TAGS :=
 
-.PHONY: all build check-go test vet dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-sign
+.PHONY: all build check-go test vet dbmanager-fetch dbmanager-carry dbmanager-check-built dbmanager-clean dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-assemble dist-sign
 
 all: build
 
@@ -41,10 +52,10 @@ vet: check-go ## Run Go static analysis with the exact reviewed compiler
 	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" vet ./...
 
 panel: check-go ## Build the panel binary
-	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o bin/panel ./cmd/panel
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" build $(DBM_BUILD_TAGS) -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o bin/panel ./cmd/panel
 
 agent: check-go ## Build the agent binary
-	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o bin/agent ./cmd/agent
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" build $(DBM_BUILD_TAGS) -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o bin/agent ./cmd/agent
 
 agent-native-contract: agent mail-renewal-runtime ## Bind this reviewed Agent to its native mail compatibility declaration
 	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/agent-native-contract --agent bin/agent --commit "$(COMMIT)" --output bin/agent-native-contract.json --mail-runtime bin/mail-renewal-runtime
@@ -94,12 +105,52 @@ web: ## Build the frontend (web/dist)
 	cd web && PATH="$(NODEDIR):$$PATH" $(NPM) ci --no-audit --no-fund
 	cd web && PATH="$(NODEDIR):$$PATH" $(NPM) run build
 
+dbmanager-fetch: check-go ## Download the pinned database tool release into DBM_CACHE and verify it
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry fetch -cache "$(DBM_CACHE)" -base "$(DBM_FETCH_BASE)"
+
+dbmanager-carry: check-go ## Verify the pinned database tool release and place it for a carrying build
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry place -files "$(DBM_FILES)" -cache "$(DBM_CACHE)"
+
+dbmanager-check-built: check-go ## Prove bin/panel and bin/agent carry the placed release
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry check-built
+
+dbmanager-clean: check-go ## Remove what the carry step generated in the source tree
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry clean
+
 release-recovery-contract: ## Exercise persistent release recovery and crash boundaries
 	sudo bash deploy/test-release-transaction-guard.sh
 	sudo bash deploy/test-release-unit-transition.sh
 	sudo bash deploy/test-release-recovery-contract.sh
 
-dist: build ## Assemble an offline initial-install tarball with verified provenance
+dist: ## Assemble an offline initial-install tarball with verified provenance
+	@printf '%s\n' "$(COMMIT)" | grep -Eq '^[0-9a-f]{40,64}$$'
+	@printf '%s\n' "$(TREE)" | grep -Eq '^[0-9a-f]{40,64}$$'
+	# The release carries the pinned database tool: verify and place it first
+	# (this stops with one sentence when its files are not there), then build
+	# with the carrying tag and prove the panel and the Agent took it.
+	# Sürüm sabitlenmiş veritabanı aracını taşır: önce doğrulanır ve yerleşir.
+	$(MAKE) dbmanager-carry
+	$(MAKE) build DBM_BUILD_TAGS=-tags=celikpanel_dbmanager_carried
+	$(MAKE) dbmanager-check-built
+	$(MAKE) dist-assemble DIST_ASSEMBLE_CALLER=dist
+
+# The packaging half of dist: the staged tree, its manifest and the archive,
+# from what bin/ and web/dist hold. It refuses to run unless its caller is
+# named, so it never quietly packages an unverified program: make dist names
+# itself after the carry step verified and placed the database tool and the
+# build proved it took it; deploy/test-dns-owner-tools-package.sh names itself
+# (inert-test) and gets a test fixture that is said not to be verified.
+# dist'in paketleme yarısı: bin/ ve web/dist içeriğinden hazırlanan ağaç,
+# bildirim ve arşiv. Çağıranı adlandırılmadan çalışmaz; doğrulanmamış bir
+# programı sessizce paketlemez: make dist, veritabanı aracı doğrulanıp
+# yerleştikten sonra kendini adlandırır; deploy/test-dns-owner-tools-package.sh
+# kendini (inert-test) adlandırır ve doğrulanmamış bir deneme arşivi alır.
+dist-assemble: ## Package bin/ and web/dist; only make dist (or the inert archive test) calls it
+	@case "$$DIST_ASSEMBLE_CALLER" in \
+		dist) ;; \
+		inert-test) echo 'Test fixture: this archive was not verified and is not a release.' ;; \
+		*) echo 'Run make dist: it verifies the database tool before it packages the release.' >&2; exit 1 ;; \
+	esac
 	@printf '%s\n' "$(COMMIT)" | grep -Eq '^[0-9a-f]{40,64}$$'
 	@printf '%s\n' "$(TREE)" | grep -Eq '^[0-9a-f]{40,64}$$'
 	# Mirror the operational release layout so initial installation has all
@@ -110,6 +161,9 @@ dist: build ## Assemble an offline initial-install tarball with verified provena
 	rm -rf dist/$(DIST)
 	mkdir -p dist/$(DIST)/bin dist/$(DIST)/web/dist dist/$(DIST)/deploy dist/$(DIST)/libexec
 	cp bin/panel bin/agent bin/agent-native-contract.json bin/schema17-bridge dist/$(DIST)/bin/
+	cp bin/celikdbmanager dist/$(DIST)/bin/celikdbmanager
+	mkdir -p dist/$(DIST)/third-party/celikdbmanager
+	cp bin/dbmanager-third-party/LICENSE bin/dbmanager-third-party/RELEASE bin/dbmanager-third-party/SOURCE bin/dbmanager-third-party/THIRD-PARTY-NOTICES dist/$(DIST)/third-party/celikdbmanager/
 	cp -r web/dist/. dist/$(DIST)/web/dist/
 	cp -r deploy/. dist/$(DIST)/deploy/
 	cp -r bin/recovery-runtime dist/$(DIST)/recovery-runtime
@@ -131,6 +185,7 @@ dist: build ## Assemble an offline initial-install tarball with verified provena
 	find dist/$(DIST) -type d -exec chmod 0755 {} +
 	find dist/$(DIST) -type f -exec chmod 0644 {} +
 	chmod 0755 dist/$(DIST)/bin/panel dist/$(DIST)/bin/agent dist/$(DIST)/bin/schema17-bridge
+	chmod 0755 dist/$(DIST)/bin/celikdbmanager
 	chmod 0755 dist/$(DIST)/install.sh dist/$(DIST)/bootstrap-update.sh dist/$(DIST)/bootstrap-prebuilt-update.sh
 	chmod 0755 dist/$(DIST)/update.sh dist/$(DIST)/rollback.sh
 	chmod 0755 dist/$(DIST)/libexec/get.sh
@@ -164,4 +219,4 @@ dist-sign: dist ## Create an optional detached signature with an operator-owned 
 	@echo "→ dist/$(DIST).tar.gz.asc"
 
 clean: ## Remove build outputs
-	rm -rf bin web/dist dist
+	rm -rf bin web/dist dist cmd/panel/dbmanagerscreens internal/dbmanagerpin/carried_values.go

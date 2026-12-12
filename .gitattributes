@@ -58,3 +58,4 @@ download-portal/guide/** text eol=lf
 # (go run ./site); the product screens are images.
 download-portal/site.sha256 text eol=lf
 download-portal/assets/shots/*.webp binary
+deploy/dbmanager/PIN text eol=lf
