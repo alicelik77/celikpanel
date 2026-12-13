@@ -17,11 +17,10 @@ func installWordPressConfigRoot(t *testing.T) string {
 	if err := os.Chmod(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	docRoot := filepath.Join(root, "7", "sites", "9", "public_html")
+	// root stands for the sites root; the site's home is named after its
+	// domain (D-053).
+	docRoot := filepath.Join(root, "shop.example.test", "public_html")
 	if err := os.MkdirAll(docRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(filepath.Join(root, "7", "sites"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	oldRoot, oldOwner, oldUID := wordpressConfigRoot, wordpressConfigRootOwner, wordpressConfigOwnerUID
@@ -35,7 +34,41 @@ func installWordPressConfigRoot(t *testing.T) string {
 }
 
 func wordpressApp(required bool) *transport.DatabaseUserApp {
-	return &transport.DatabaseUserApp{Kind: "wordpress", SubscriptionID: 7, DomainID: 9, SiteUsername: "shop_test", DBName: "shop_wp", Required: required}
+	return &transport.DatabaseUserApp{Kind: "wordpress", SubscriptionID: 7, DomainID: 9, Domain: "shop.example.test", SiteUsername: "shop_test", DBName: "shop_wp", Required: required}
+}
+
+// The configuration file is found below the home named after the canonical
+// domain name only: a name that is not already canonical is refused, never
+// repaired, even when a folder of exactly that name holds a matching file.
+func TestRotateDatabaseUserPasswordRefusesANameThatIsNotCanonical(t *testing.T) {
+	docRoot := installWordPressConfigRoot(t)
+	root := filepath.Dir(filepath.Dir(docRoot))
+	for _, name := range []string{"Shop.example.test", "shop.example.test.", ".wordpress-stage-9", "shop.example.test/public_html/..", ""} {
+		folder := filepath.Join(root, name, "public_html")
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(folder, "wp-config.php")
+		if err := os.WriteFile(path, []byte(installedWPConfig), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		engine := &rotationEngine{present: true}
+		installRotationEngine(t, "mysql", engine)
+		app := wordpressApp(true)
+		app.Domain = name
+		response := rotateDatabaseUser(t, transport.RotateDatabaseUserPasswordRequest{
+			User: transport.SuspensionDatabaseUser{Engine: "mysql", Username: "shop_user"}, NewPassword: "Zq7xN2kLp9Vt4RmW", App: app,
+		})
+		if response.Applied || response.AppUpdated || !response.AppConflict || len(engine.statements) != 0 {
+			t.Fatalf("%q: %+v %q", name, response, engine.statements)
+		}
+		if content, _ := os.ReadFile(path); string(content) != installedWPConfig {
+			t.Fatalf("%q: the file was changed", name)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestRotateDatabaseUserPasswordWritesWordPressConfig(t *testing.T) {

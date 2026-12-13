@@ -206,7 +206,7 @@ type catalogTestSite struct {
 
 func newCatalogTestSite(t *testing.T, php string) catalogTestSite {
 	t.Helper()
-	home := filepath.Join(t.TempDir(), "sites", "13")
+	home := filepath.Join(t.TempDir(), "sites", catalogTestDomain)
 	docRoot := filepath.Join(home, "public_html")
 	if err := os.MkdirAll(docRoot, 0o750); err != nil {
 		t.Fatal(err)
