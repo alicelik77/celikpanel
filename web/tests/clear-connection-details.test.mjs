@@ -154,8 +154,10 @@ test('access closed, no password: the user name, servers, ports, folder and the 
     assert.ok(block(), 'the details block is there while access is closed');
     const text = blockText();
     const say = t('en');
+    // With access closed the password's row names the tick first (13 Dec
+    // 2026: "Set one below" while no field was below).
     for (const part of [say('conndet.title'), say('conndet.closed'), 'galatawave', 'galatawave.com', '22', '21', '/5',
-      say('conndet.passwordNone'), say('conndet.ftp'), say('conndet.folder'), say('conndet.folderHint'), say('conndet.folderRoot', { folder: '/5' }), say('conndet.ipHint', { ip: '192.0.2.10' })]) {
+      say('conndet.passwordNoneClosed'), say('conndet.ftp'), say('conndet.folder'), say('conndet.folderHint'), say('conndet.folderRoot', { folder: '/5' }), say('conndet.ipHint', { ip: '192.0.2.10' })]) {
       assert.ok(text.includes(part), `${part} in the block: ${text}`);
     }
     const rows = byData('data-connection-row').map((node) => node.props['data-connection-row']);

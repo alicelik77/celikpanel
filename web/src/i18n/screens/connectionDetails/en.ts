@@ -20,6 +20,8 @@ export const enConnectionDetailsScreens = {
     'conndet.closed': 'Access is closed. Open it below; you then connect with these details.',
     'conndet.password': 'Password',
     'conndet.passwordNone': 'Not set yet. Set one below.',
+    'conndet.passwordNoneClosed': 'Not set yet. Tick File access below and type a password there.',
+    'conndet.passwordNotYet': 'Not set yet.',
     'conndet.passwordSet': 'Set. CelikPanel does not keep it and cannot show it; set a new one below if you lost it.',
     'conndet.keysOnly': 'For SFTP this server takes only SSH keys.',
     'conndet.server': 'server',

@@ -11,6 +11,8 @@ export const trConnectionDetailsScreens: Record<ConnectionDetailsScreenKey, stri
     'conndet.closed': 'Erişim kapalı. Aşağıdan açın; sonra bu bilgilerle bağlanırsınız.',
     'conndet.password': 'Parola',
     'conndet.passwordNone': 'Henüz belirlenmedi. Aşağıdan belirleyin.',
+    'conndet.passwordNoneClosed': 'Henüz belirlenmedi. Aşağıda Dosya erişimi kutusunu işaretleyin ve parolayı oraya yazın.',
+    'conndet.passwordNotYet': 'Henüz belirlenmedi.',
     'conndet.passwordSet': 'Belirlendi. CelikPanel parolayı saklamaz ve gösteremez; unuttuysanız aşağıdan yenisini belirleyin.',
     'conndet.keysOnly': 'SFTP için bu sunucu yalnız SSH anahtarı kabul eder.',
     'conndet.server': 'sunucu',

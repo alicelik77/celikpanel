@@ -19,6 +19,8 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'fileAccess.keyRemove': 'Kaldır',
     'fileAccess.keyHint': 'Bir genel anahtar yapıştırın (.pub dosyası), örneğin ssh-ed25519 AAAA… siz@dizustu. Özel anahtarı asla yapıştırmayın.',
     'fileAccess.review': 'Değişikliği gözden geçir',
+    'fileAccess.reviewNothing': 'Henüz bir şey değiştirilmedi; gözden geçirmek için yukarıda bir şeyi değiştirin.',
+    'fileAccess.passwordAfterTick': 'Yukarıdaki Dosya erişimi kutusu işaretlenince açılır.',
     'fileAccess.apply': 'Değişikliği uygula',
     'fileAccess.cancel': 'Vazgeç',
     'fileAccess.previewTitle': 'Sunucuda şunlar değişecek:',

@@ -24,6 +24,8 @@ export const enFileAccessScreens = {
     'fileAccess.keyRemove': 'Remove',
     'fileAccess.keyHint': 'Paste one public key (the .pub file), for example ssh-ed25519 AAAA… you@laptop. Never paste the private key.',
     'fileAccess.review': 'Review the change',
+    'fileAccess.reviewNothing': 'Nothing is changed yet; change something above to review it.',
+    'fileAccess.passwordAfterTick': 'Opens when File access above is ticked.',
     'fileAccess.apply': 'Apply the change',
     'fileAccess.cancel': 'Cancel',
     'fileAccess.previewTitle': 'The server will change this:',

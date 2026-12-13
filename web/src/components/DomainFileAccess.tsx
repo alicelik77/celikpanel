@@ -258,7 +258,10 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                 };
                 const dirty = current !== null && (wantEnabled !== current.enabled || wantSSH !== current.ssh
                     || body.password !== '' || body.add_keys.length > 0 || removeKeys.length > 0);
-                const canChange = settled && !busy && current !== null && view.subscriptionStatus === 'active' && view.rights.fileAccess;
+                // Whether this reader may change the access at all (the
+                // controls are still off while a read or a change runs).
+                const mayChange = current !== null && view.subscriptionStatus === 'active' && view.rights.fileAccess;
+                const canChange = settled && !busy && mayChange;
                 // A typed password must meet the rule; the field names what
                 // is still needed and the review stays off until then.
                 const passwordWeak = body.password !== '' && !passwordAcceptable(body.password, 'file_access');
@@ -392,7 +395,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                             </div>
                             <p className="mt-1 text-sm text-fg-muted">{t('fileAccess.desc')}</p>
                         </div>
-                        {showDetails && <div ref={detailsRef}><AccessDetails view={view} /></div>}
+                        {showDetails && <div ref={detailsRef}><AccessDetails view={view} mayChange={mayChange} /></div>}
                         <ResultUnknown answer={answer} />
                         <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} />
                         {lastWarnings.length > 0 && (
@@ -416,6 +419,17 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                         <span className="block text-xs text-fg-subtle">{t('fileAccess.enableHint')}</span>
                                     </span>
                                 </label>
+                                {/* Closed access with no password yet: the password's
+                                    place is shown, off, saying it opens with the tick
+                                    above (13 Dec 2026: the details said "Set one below"
+                                    while no field was below). */}
+                                {!wantEnabled && mayChange && !current.enabled && !hasPassword(current) && (
+                                    <label className="block space-y-1 text-sm font-medium text-fg-subtle" data-password-place="">
+                                        <span>{t('conndet.passwordFor', { username: view.connection.username })}</span>
+                                        <PasswordInput field="file_access" value="" maxLength={128} disabled onChange={() => undefined} />
+                                        <span className="block text-xs font-normal text-fg-muted">{t('fileAccess.passwordAfterTick')}</span>
+                                    </label>
+                                )}
                                 {wantEnabled && (
                                     <>
                                         {!sshBlocked && <label className="flex items-start gap-3">
@@ -536,11 +550,17 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                     </div>
                                     );
                                 })()}
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     {!preview ? (
-                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak} onClick={() => void send('POST')}>
-                                            {t('fileAccess.review')}
-                                        </Button>
+                                        <>
+                                            <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak} onClick={() => void send('POST')}>
+                                                {t('fileAccess.review')}
+                                            </Button>
+                                            {/* Why the button is off, beside it. */}
+                                            {!dirty && settled && mayChange && (
+                                                <span className="text-sm text-fg-muted" data-review-why="">{t('fileAccess.reviewNothing')}</span>
+                                            )}
+                                        </>
                                     ) : (
                                         <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak || preview.refusal !== ''} onClick={() => void send('PUT')}>
                                             {t('fileAccess.apply')}
@@ -679,7 +699,7 @@ function SSHToolsNotice({ server, isAdmin, kept, ftp, busy, disabled, problem, o
 // they are monospace.
 // Tek bağlantı bilgileri kutusu: kullanıcı adı, parolanın durumu (asla değeri
 // değil), SFTP ve FTP sunucusu ve portu, başlangıç klasörü.
-function AccessDetails({ view }: { view: AccessView }) {
+function AccessDetails({ view, mayChange }: { view: AccessView; mayChange: boolean }) {
     const { t } = useI18n();
     const c = view.connection;
     const account = view.account;
@@ -690,10 +710,15 @@ function AccessDetails({ view }: { view: AccessView }) {
         { id: 'username', label: t('fileAccess.recipe.username'), values: [{ text: c.username, copyName: t('fileAccess.recipe.username') }] },
     ];
     if (account) {
+        // No password yet: where it is set, in the words of the controls
+        // below (13 Dec 2026): with access open, the field below; with access
+        // closed, the File access tick first; a reader who may not change it
+        // is not sent below.
+        const none = !mayChange ? 'conndet.passwordNotYet' : account.enabled ? 'conndet.passwordNone' : 'conndet.passwordNoneClosed';
         rows.push({
             id: 'password',
             label: t('conndet.password'),
-            words: <>{t(hasPassword(account) ? 'conndet.passwordSet' : 'conndet.passwordNone')}{view.server?.passwordAuthentication === 'no' && <>{' '}{t('conndet.keysOnly')}</>}</>,
+            words: <>{t(hasPassword(account) ? 'conndet.passwordSet' : none)}{view.server?.passwordAuthentication === 'no' && <>{' '}{t('conndet.keysOnly')}</>}</>,
         });
     }
     rows.push({
