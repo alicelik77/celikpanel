@@ -14,7 +14,7 @@ import { compileSource, dataModule, reactURL, sharedLayer } from './fixtures/sha
 // is said and sent nothing a second time.
 // Bir sitenin ayar ekranlarında tek kaydetme yolu: ayar tıklanınca kaydedilmez.
 
-const files = ['DomainSSLSettings', 'domain/CertificateCoverage', 'WordPressToolsPanel', 'DomainMalwareScan', 'DomainWebSettings', 'NodeSiteTools', 'DomainRuntimeApps', 'HostingTypePanel', 'DomainPHPSettings'];
+const files = ['DomainSSLSettings', 'domain/CertificateCoverage', 'WordPressToolsPanel', 'DomainMalwareScan', 'DomainWebSettings', 'NodeSiteTools', 'DomainRuntimeApps', 'HostingTypePanel', 'DomainPHPSettings', 'SitePHPLimits'];
 const icons = new Set(['AlertTriangle', 'XCircle']);
 for (const name of files) {
   const text = readFileSync(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8');
@@ -68,6 +68,12 @@ const NodeSiteTools = await load('NodeSiteTools');
 const DomainRuntimeApps = await load('DomainRuntimeApps');
 const HostingTypePanel = await load('HostingTypePanel');
 const DomainPHPSettings = await load('DomainPHPSettings');
+// 13 Dec 2026: the site's PHP limits, mounted on their own (on the page they
+// are a lazy part); the fold's body they are drawn into is a stand-in node,
+// and the portal draws in place.
+own['/lib/settingLimits'] = compileSource('lib/settingLimits.ts', () => stub);
+own['react-dom'] = dataModule('export const createPortal = (node) => node;');
+const SitePHPLimits = await load('SitePHPLimits');
 const { askToLeave } = await import(shared.resolve('/leaveAsker'));
 const { saveWords } = await import(shared.resolve('/words'));
 
@@ -502,4 +508,79 @@ test('PHP pool: editing sends nothing; an incomplete pool says why Save is off; 
     await press(discardButton());
     assert.notEqual(field('pm_max_children').props.value, '4', 'Discard did not put the saved value back');
   } finally { await unmount(); }
+});
+
+// --- The PHP part: one heading, the rarely needed parts under "Advanced" (owner, 13 Dec 2026) ---
+test('PHP part: the version is a labelled field, not a second heading; the process manager folds under one closed "Advanced" line that a change inside opens and names', async () => {
+  const pool = { pm: 'ondemand', pm_max_children: 9, pm_start_servers: 3, pm_min_spare_servers: 2, pm_max_spare_servers: 4, user: 'site1', group: 'site1' };
+  serve({
+    'GET /api/v1/domains/1/php': () => ({ php_version: '8.3', pool_name: 'example_com', available_versions: ['8.3'], pool_config: pool }),
+    'GET /api/v1/hosting/capabilities': () => ({ web_server: 'nginx', php_versions: ['8.3'], dns_server: 'bind', mail_server: true, database_servers: [] }),
+  });
+  await mount(React.createElement(DomainPHPSettings, { domainId: 1, domainName: 'example.com', currentVersion: '8.3', onVersionChange() {}, isAdmin: true }));
+  try {
+    const host = (node) => typeof node.type === 'string';
+    const fold = () => tree.root.findAll((node) => host(node) && node.props['data-php-advanced'] !== undefined)[0];
+    const toggle = () => tree.root.findAll((node) => node.type === 'button' && node.props['data-php-advanced-toggle'] !== undefined)[0];
+    const body = () => fold().findAll((node) => host(node) && node.props.id !== undefined && node.props.id === toggle()?.props['aria-controls'])[0];
+    const field = (name) => tree.root.findAll((node) => host(node) && node.props.id === `php-pool-${name}`)[0];
+    // One heading: the version's words are the label of its field.
+    const label = tree.root.findAll((node) => node.type === 'label' && node.props.htmlFor === 'php-version-1')[0];
+    assert.ok(label && nodeText(label) === 'php.version', 'the version has no label of its own');
+    assert.ok(tree.root.findAll((node) => host(node) && node.props.id === 'php-version-1' && node.type === 'select').length === 1);
+    assert.equal(tree.root.findAll((node) => node.type === 'h3' && nodeText(node) === 'php.version').length, 0, 'the version is a second heading again');
+    // Closed by default; what it holds is drawn and only hidden.
+    assert.equal(fold().props['data-php-advanced'], 'closed');
+    assert.equal(toggle().props['aria-expanded'], false);
+    assert.equal(body().props.hidden, true);
+    assert.ok(body().findAll((node) => host(node) && node.props.id === 'php-pool-pm').length === 1, 'the folded part is not drawn');
+    assert.ok(nodeText(toggle()).includes('domain.section.advanced'));
+    await press(toggle());
+    assert.equal(fold().props['data-php-advanced'], 'open');
+    assert.equal(body().props.hidden, false);
+    await press(toggle());
+    assert.equal(fold().props['data-php-advanced'], 'closed');
+    // A change inside: the fold is open, its line says how many, and it cannot be closed.
+    await type(field('pm_max_children'), '12');
+    assert.equal(fold().props['data-php-advanced'], 'open');
+    assert.equal(toggle(), undefined, 'a fold with an unsaved change can still be closed');
+    assert.ok(nodeText(fold()).includes(saveWords.en.partLostOne), 'the fold does not say it holds an unsaved change');
+    await press(discardButton());
+    assert.equal(fold().props['data-php-advanced'], 'closed', 'the fold stays open after the change was discarded');
+    assert.ok(toggle(), 'the fold cannot be opened again');
+  } finally { await unmount(); }
+});
+
+test('PHP limits: the five limits stay with the Save bar that saves every value; the other settings and the values in use are drawn into the fold, which is told what they hold', async () => {
+  const limit = (field, unit, value) => ({ field, setting: field, unit, own: null, server: value, default: value, ceiling: null, presets: [value, value * 2], min: 1, max: value * 8, effective: value, source: 'server' });
+  const answer = {
+    domain: 'example.com', php_version: '8.3', can_change: true, admin: false,
+    limits: [limit('memory', 'mb', 256), limit('time', 's', 30)],
+    free: [{ field: 'display_errors', own: '', server: 'off', values: ['on', 'off'] }],
+  };
+  for (const drawn of [null, {}]) {
+    serve({ 'GET /api/v1/domains/1/php/settings': () => answer });
+    const told = [];
+    await mount(React.createElement(SitePHPLimits, { domainId: 1, domainName: 'example.com', advanced: drawn, onAdvanced: (state) => told.push(state) }));
+    try {
+      const host = (node) => typeof node.type === 'string';
+      const limits = () => tree.root.findAll((node) => host(node) && node.props['data-php-limits'] !== undefined)[0];
+      assert.ok(nodeText(limits()).includes('limits.php.title') && nodeText(limits()).includes('limits.php.field.memory'));
+      assert.ok(!nodeText(limits()).includes('limits.php.free.title'), 'the other settings are beside the limits again');
+      assert.deepEqual(told.at(-1), { shown: true, changes: 0 });
+      // Without the fold's body nothing of it is drawn; with it, both parts are.
+      assert.equal(text().includes('limits.php.free.title'), drawn !== null);
+      assert.equal(text().includes('limits.php.effective.title'), drawn !== null);
+      if (drawn === null) continue;
+      const select = tree.root.findAll((node) => node.type === 'select' && node.props.value === '')[0];
+      await type(select, 'on');
+      assert.deepEqual(told.at(-1), { shown: true, changes: 1 }, 'the fold is not told of the change inside it');
+      // The one Save bar stands under the limits and counts that change too.
+      assert.ok(limits().findAll((node) => node.type === 'button' && node.props['data-save'] !== undefined).length === 1, 'the Save bar is not under the limits');
+      assert.ok(text().includes(pending(1)));
+    } finally {
+      await unmount();
+    }
+    assert.deepEqual(told.at(-1), { shown: false, changes: 0 }, 'the fold still counts a part that is gone');
+  }
 });

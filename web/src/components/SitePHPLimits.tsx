@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RotateCcw } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
@@ -154,7 +155,18 @@ function LimitInput({ f, value, onChange, disabled, t }: { f: LimitField; value:
     );
 }
 
-export function SitePHPLimits({ domainId, domainName, readOnly = false }: { domainId: number; domainName: string; readOnly?: boolean }) {
+// The owner's rule of 13 Dec 2026: the five limits stay in sight with the
+// Save bar that saves every value here; "Other PHP settings" and "Values PHP
+// uses now" are drawn into the PHP part's "Advanced" fold (`advanced`, the
+// fold's body), and the fold is told whether they are there and how many of
+// their changes are not saved.
+// Beş sınır ve Kaydet çubuğu görünür kalır; diğer ayarlar ve şu anki
+// değerler "Gelişmiş" katlamasının içine çizilir.
+export function SitePHPLimits({ domainId, domainName, readOnly = false, advanced, onAdvanced }: {
+    domainId: number; domainName: string; readOnly?: boolean;
+    advanced?: HTMLElement | null;
+    onAdvanced?: (state: { shown: boolean; changes: number }) => void;
+}) {
     const { t } = useI18n();
     const url = `/api/v1/domains/${domainId}/php/settings`;
     const view = useRemote(url, decodeView);
@@ -174,6 +186,13 @@ export function SitePHPLimits({ domainId, domainName, readOnly = false }: { doma
     const draft = useDraft<Record<string, number | string | null>>(known);
     // Discard also resets each field's own "custom value" choice.
     const [resets, setResets] = useState(0);
+    // What the fold holds: these parts whenever the answer is drawn, and the
+    // changes of its fields that are not saved yet.
+    const folded = answer ? answer.free.filter((f) => draft.isChanged(f.field)).length : 0;
+    useEffect(() => {
+        onAdvanced?.({ shown: !!answer, changes: folded });
+    }, [onAdvanced, answer, folded]);
+    useEffect(() => () => onAdvanced?.({ shown: false, changes: 0 }), [onAdvanced]);
 
     useEffect(() => {
         resumeRequestProgress({
@@ -237,7 +256,7 @@ export function SitePHPLimits({ domainId, domainName, readOnly = false }: { doma
                 });
                 const marked = (field: string) => (draft.isChanged(field) ? `-ml-2 rounded-r pl-2 ${changedRowClass}` : '');
 
-                return (
+                const main = (
                     <div data-php-limits="">
                         <FormSection title={t('limits.php.title')} description={t('limits.php.intro')}>
                             {!v.can_change && v.closed_by && (
@@ -262,7 +281,20 @@ export function SitePHPLimits({ domainId, domainName, readOnly = false }: { doma
                                     </div>
                                 ))}
                             </div>
+                            {!readOnly && v.can_change && (
+                                <SaveBar
+                                    count={draft.count}
+                                    saving={draft.saving}
+                                    blockedBy={shown.stale ? say('stale') : invalid ? t('limits.php.fixValues') : undefined}
+                                    onSave={save}
+                                    onDiscard={() => { draft.reset(); setResets((n) => n + 1); }}
+                                />
+                            )}
                         </FormSection>
+                    </div>
+                );
+                const rare = (
+                    <>
                         <FormSection title={t('limits.php.free.title')}>
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 {v.free.map((f) => {
@@ -290,15 +322,6 @@ export function SitePHPLimits({ domainId, domainName, readOnly = false }: { doma
                                     );
                                 })}
                             </div>
-                            {!readOnly && v.can_change && (
-                                <SaveBar
-                                    count={draft.count}
-                                    saving={draft.saving}
-                                    blockedBy={shown.stale ? say('stale') : invalid ? t('limits.php.fixValues') : undefined}
-                                    onSave={save}
-                                    onDiscard={() => { draft.reset(); setResets((n) => n + 1); }}
-                                />
-                            )}
                         </FormSection>
                         <FormSection title={t('limits.php.effective.title')} description={t('limits.php.effective.intro')}>
                             <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -313,7 +336,14 @@ export function SitePHPLimits({ domainId, domainName, readOnly = false }: { doma
                                 ))}
                             </dl>
                         </FormSection>
-                    </div>
+                    </>
+                );
+                // Drawn into the fold's body; without one (no fold) beside the limits.
+                return (
+                    <>
+                        {main}
+                        {advanced === undefined ? rare : advanced ? createPortal(rare, advanced) : null}
+                    </>
                 );
             }}
         </RemoteGate>

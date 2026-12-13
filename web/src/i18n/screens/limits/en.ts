@@ -10,7 +10,7 @@
 // ve aşım kuralı, sunucunun sınırları, parola düzeyi.
 
 export const enLimitsScreens = {
-    'limits.php.title': 'PHP settings',
+    'limits.php.title': 'PHP limits',
     'limits.php.intro': 'Applications on this site cannot raise these limits themselves; change them here.',
     'limits.php.checking': 'Reading the PHP settings…',
     'limits.php.unknown': 'The PHP settings could not be read from the server.',
@@ -48,7 +48,7 @@ export const enLimitsScreens = {
     'limits.php.level.errors': 'Errors only',
     'limits.php.timezonePlaceholder': 'Server value, or for example Europe/Istanbul',
     'limits.php.effective.title': 'Values PHP uses now',
-    'limits.php.effective.intro': 'What a phpinfo page would show for these settings, and where each one comes from.',
+    'limits.php.effective.intro': 'The values PHP really uses for these settings, and where each one comes from.',
     'limits.php.source.site': 'this site',
     'limits.php.source.server': 'server',
     'limits.php.source.plan': 'plan limit',
