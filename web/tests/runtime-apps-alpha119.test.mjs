@@ -211,7 +211,10 @@ async function unmount() {
 test('the states come first with their guidance; the health check is asked only on the first read and on Refresh', async () => {
   await mount(React.createElement(DomainRuntimeApps, { domainId: 1, domainName: 'example.com' }), (url) => (url.includes('/control') ? { state: 'stopped' } : view));
   try {
-    const gets = () => requests.filter((r) => r.method === 'GET').map((r) => r.url);
+    // The access answer is read once for the SFTP folder (13 Dec 2026); the
+    // program's own reads are the ones counted here.
+    const gets = () => requests.filter((r) => r.method === 'GET' && !r.url.endsWith('/access')).map((r) => r.url);
+    assert.equal(requests.filter((r) => r.url.endsWith('/access')).length, 1);
     assert.deepEqual(gets(), ['/api/v1/domains/1/runtime-apps?health=1']);
     const shown = text();
     assert.ok(shown.includes('runtime.state.health_failing') && shown.includes('runtime.state.health_failing.next') && shown.includes('runtime.state.health_failing.resume'), shown);

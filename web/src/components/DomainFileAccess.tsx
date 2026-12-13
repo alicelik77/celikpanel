@@ -60,6 +60,10 @@ interface AccessView {
         homeMatches: boolean;
         keysFile: string;
         keys: AccessKey[];
+        /** 13 Dec 2026: view, view_detached or numbered (empty from an earlier Agent). */
+        layout: string;
+        /** Why a numbered account keeps that layout. */
+        layoutKept: string;
     };
     server: null | {
         sshdPresent: boolean;
@@ -118,6 +122,8 @@ function decodeAccess(raw: unknown): AccessView {
             keys: decodeList<Record<string, unknown>>(account.keys ?? []).map((key) => ({
                 type: str(key.type), fingerprint: str(key.fingerprint), comment: str(key.comment),
             })),
+            layout: str(account.layout),
+            layoutKept: str(account.layout_kept),
         } : null,
         server: server ? {
             sshdPresent: server.sshd_present === true,
@@ -293,6 +299,12 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                 setProblem(t('fileAccess.sshTools.missing', { names: (error.details ?? []).join(', ') }));
                                 setSSH(null);
                                 await access.retry();
+                            } else if (error.code === 'FILE_ACCESS_REFUSED' && error.reason === 'view_failed') {
+                                // The server's words name host paths and a unit:
+                                // only the administrator reads them, with the command.
+                                setProblem(isAdmin
+                                    ? `${apiErrorText(error, t)} ${t('conndet.viewFailedAdmin', { unit: `celikpanel-files-${view.connection.username}` })} ${error.message ?? ''}`.trim()
+                                    : apiErrorText(error, t));
                             } else {
                                 setProblem(error.message && error.code === 'FILE_ACCESS_REFUSED'
                                     ? `${apiErrorText(error, t)} ${error.message}` : apiErrorText(error, t));
@@ -559,6 +571,13 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
     );
 }
 
+// Why an account keeps the earlier layout (transport FileAccessKept*).
+const LAYOUT_KEPT = new Set(['ftp_owner', 'unit_owner', 'group_shared', 'failed']);
+
+// The start folder is the site's number in the earlier layout, where the
+// folder above it is closed; in an account's own root it is the domain name.
+const numberedFolder = (folder: string) => /^\/\d+$/.test(folder);
+
 // What stops access, or limits it, comes first: who acts and what they do.
 function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isAdmin: boolean; detailsShown: boolean }) {
     const { t } = useI18n();
@@ -585,6 +604,18 @@ function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isA
     const account = view.account;
     if (account && !account.exists) notes.push({ tone: 'danger', key: 'fileAccess.block.noAccount' });
     else if (account && !account.homeMatches) notes.push({ tone: 'danger', key: 'fileAccess.block.accountMismatch' });
+    // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the site's folder not attached
+    // in the account's own root, or the account kept in the earlier layout.
+    // Only the administrator reads the unit and the command.
+    const unit = `celikpanel-files-${view.connection.username}`;
+    if (account?.enabled && account.layout === 'view_detached') {
+        notes.push(isAdmin ? { tone: 'danger', key: 'conndet.viewDetachedAdmin', vars: { unit } } : { tone: 'danger', key: 'conndet.viewDetached' });
+    }
+    if (account?.enabled && account.layout === 'numbered' && LAYOUT_KEPT.has(account.layoutKept)) {
+        notes.push(isAdmin
+            ? { tone: 'info', key: `conndet.layoutKept.${account.layoutKept}` as TranslationKey, vars: { file: `/etc/systemd/system/${unit}.service` } }
+            : { tone: 'info', key: 'conndet.layoutKept' });
+    }
     const server = view.server;
     if (server) {
         if (!server.sshdPresent) notes.push({ tone: 'danger', key: isAdmin ? 'adminNext.access.noSSHD' : 'fileAccess.block.noSSHD' });
@@ -716,12 +747,14 @@ function AccessDetails({ view }: { view: AccessView }) {
     } else if (ftp === 'missing') {
         rows.push({ id: 'ftp', label: t('conndet.ftp'), words: t('conndet.ftpMissing') });
     }
-    rows.push({
-        id: 'folder',
-        label: t('conndet.folder'),
-        values: [{ text: c.startDir, copyName: t('conndet.folder') }],
-        hint: <>{t('conndet.folderHint')} {t('conndet.folderRoot', { folder: c.startDir })}</>,
-    });
+    if (c.startDir) {
+        rows.push({
+            id: 'folder',
+            label: t('conndet.folder'),
+            values: [{ text: c.startDir, copyName: t('conndet.folder') }],
+            hint: numberedFolder(c.startDir) ? <>{t('conndet.folderHint')} {t('conndet.folderRoot', { folder: c.startDir })}</> : t('conndet.folderHint'),
+        });
+    }
     return (
         <ConnectionDetails
             title={t('conndet.title')}
@@ -746,7 +779,12 @@ function AccessRecipe({ view }: { view: AccessView }) {
     const { t } = useI18n();
     const c = view.connection;
     const ftp = ftpState(view) === 'usable';
-    const folderStep = <>{t('fileAccess.recipe.step4', { folder: c.startDir })} {t('conndet.folderRoot', { folder: c.startDir })}</>;
+    // In the account's own root the program opens / with the site's folder in
+    // it, so the folder setting is optional; in the earlier layout / is
+    // closed and the setting is needed.
+    const folderStep = !c.startDir ? null : numberedFolder(c.startDir)
+        ? <>{t('fileAccess.recipe.step4', { folder: c.startDir })} {t('conndet.folderRoot', { folder: c.startDir })}</>
+        : t('conndet.stepFolderOptional', { folder: c.startDir });
     return (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm" data-access-recipe={ftp ? 'ftp' : 'sftp'}>
             <h4 className="font-semibold text-fg">{t('fileAccess.recipe.title')}</h4>
@@ -756,14 +794,14 @@ function AccessRecipe({ view }: { view: AccessView }) {
                     <>
                         <li>{t('fileAccess.recipe.step2', { host: c.ftpHost })}</li>
                         <li>{t('fileAccess.recipe.step3', { username: c.username })}</li>
-                        <li>{folderStep}</li>
+                        {folderStep && <li>{folderStep}</li>}
                         <li>{t('fileAccess.recipe.step5', { host: c.sftpHost, port: c.sftpPort })}</li>
                     </>
                 ) : (
                     <>
                         <li>{t('conndet.stepSFTP', { host: c.sftpHost, port: c.sftpPort })}</li>
                         <li>{t('conndet.stepSFTPLogon', { username: c.username })}</li>
-                        <li>{folderStep}</li>
+                        {folderStep && <li>{folderStep}</li>}
                     </>
                 )}
             </ol>

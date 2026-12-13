@@ -29,6 +29,8 @@ export type FileChangeKey =
     | 'filechg.passwordSaved' | 'filechg.passwordLocked' | 'filechg.passwordUnlocked' | 'filechg.passwordEmpty'
     | 'filechg.passwordRemoved' | 'filechg.keysOnly' | 'filechg.account'
     | 'filechg.jailUpdate' | 'filechg.jailMissing' | 'filechg.jail'
+    | 'filechg.jailUpdateOwn' | 'filechg.jailRemoved'
+    | 'filechg.viewMade' | 'filechg.viewChecked' | 'filechg.viewRemoved' | 'filechg.viewKept'
     | 'filechg.ftpKept' | 'filechg.ftpRestart' | 'filechg.sshReload' | 'filechg.fail2banKept' | 'filechg.fail2banReload'
     | 'filechg.service' | 'filechg.other';
 
@@ -47,6 +49,7 @@ const VSFTPD_USER_CONF_DIR = '/etc/vsftpd/celikpanel-users/';
 const FAIL2BAN_JAIL = '/etc/fail2ban/jail.d/celikpanel-file-access.conf';
 const NO_LOGIN_SHELL = '/usr/sbin/nologin';
 const JAIL_MISSING = 'not on this server: ';
+const OWN_JAIL = 'command-line tools for this account';
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -93,7 +96,18 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
         if (detail === 'locked account opened for keys only') return say('filechg.keysOnly', { name });
         return say('filechg.account', { name });
     }
+    // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the account's own folder, where
+    // the site's folder carries the site's name, and the jail inside it.
+    if (kind === 'view') {
+        if (action === 'create') return say('filechg.viewMade', { name: username });
+        if (action === 'update') return say('filechg.viewChecked', { name: username });
+        if (action === 'remove') return say('filechg.viewRemoved', { name: username });
+        if (action === 'keep') return say('filechg.viewKept', { name: username });
+        return say('filechg.other');
+    }
     if (kind === 'jail') {
+        if (action === 'update' && detail === OWN_JAIL) return say('filechg.jailUpdateOwn');
+        if (action === 'remove') return say('filechg.jailRemoved');
         if (action === 'update') return say('filechg.jailUpdate');
         if (action === 'keep' && detail.startsWith(JAIL_MISSING)) {
             const names = detail.slice(JAIL_MISSING.length).trim();
@@ -148,6 +162,8 @@ export const FILE_CHANGE_KEYS: readonly FileChangeKey[] = [
     'filechg.passwordSaved', 'filechg.passwordLocked', 'filechg.passwordUnlocked', 'filechg.passwordEmpty',
     'filechg.passwordRemoved', 'filechg.keysOnly', 'filechg.account',
     'filechg.jailUpdate', 'filechg.jailMissing', 'filechg.jail',
+    'filechg.jailUpdateOwn', 'filechg.jailRemoved',
+    'filechg.viewMade', 'filechg.viewChecked', 'filechg.viewRemoved', 'filechg.viewKept',
     'filechg.ftpKept', 'filechg.ftpRestart', 'filechg.sshReload', 'filechg.fail2banKept', 'filechg.fail2banReload',
     'filechg.service', 'filechg.other',
 ];

@@ -4,13 +4,13 @@ import type { FileAccessScreenKey } from './en';
 
 export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'fileAccess.title': 'FTP, SFTP ve SSH',
-    'fileAccess.desc': 'Bu sitenin dosyalarına FileZilla gibi bir programla bağlanın. Sitenin kendi hesabıyla girersiniz ve yalnız bu aboneliğin klasörünü görürsünüz; sunucunun geri kalanı kapalı kalır.',
+    'fileAccess.desc': 'Bu sitenin dosyalarına FileZilla gibi bir programla bağlanın. Sitenin kendi hesabıyla girersiniz ve yalnız bu sitenin klasörünü görürsünüz; sunucunun geri kalanı kapalı kalır.',
     'fileAccess.checking': 'Bu sitenin erişimi sunucudan okunuyor…',
     'fileAccess.unknown': 'Bu sitenin erişimi şu anda okunamadı. Hiçbir şey değişmedi. Yeniden deneyin.',
     'fileAccess.enable': 'Dosya erişimi (FTP ve SFTP)',
     'fileAccess.enableHint': 'FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adı ve parolayı kullanır, komut satırı açmaz.',
     'fileAccess.ssh': 'Komut satırı (SSH)',
-    'fileAccess.sshHint': 'Bu aboneliğin klasörüne kapalı, yalnız temel dosya araçlarını içeren bir komut satırı. Yalnız gerekiyorsa açın.',
+    'fileAccess.sshHint': 'Bu sitenin klasörüne kapalı, yalnız temel dosya araçlarını içeren bir komut satırı. Yalnız gerekiyorsa açın.',
     'fileAccess.sshNotInPlan': 'Komut satırı bu aboneliğin planında yok. Dosya erişimi etkilenmez; sağlayıcınız ekleyebilir.',
     'fileAccess.passwordIsSet': 'Bir parola belirlenmiş. Korumak için boş bırakın. CelikPanel parolayı saklamaz ve yeniden gösteremez.',
     'fileAccess.passwordNone': 'Henüz parola yok. Bir parola belirleyin ya da aşağıya bir SSH anahtarı ekleyin. CelikPanel saklamaz.',
@@ -88,4 +88,5 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'err.FILE_ACCESS_REFUSED.sshd_rejected': 'SSH sunucusu yeni yapılandırmayı reddetti; öncekisi geri kondu ve hiçbir şey açılmadı.',
     'err.FILE_ACCESS_REFUSED.no_account': 'Sitenin sistem hesabı sunucuda yok; hiçbir şey değişmedi.',
     'err.FILE_ACCESS_REFUSED.account_mismatch': 'Bu sitenin adını taşıyan hesap bu siteye ait değil; CelikPanel ona dokunmadı.',
+    'err.FILE_ACCESS_REFUSED.view_failed': 'Sitenin klasörü hesabın kendi klasörüne bağlanamadı; hiçbir şey açılmadı ve erişim olduğu gibi kaldı. Sunucu yöneticisi bunu denetler; sonra yeniden deneyin.',
 };

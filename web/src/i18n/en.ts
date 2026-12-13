@@ -129,6 +129,7 @@ import type { VpnFilterScreenKey } from './screens/vpnFilter/en';
 import type { VpnFilterLinesScreenKey } from './screens/vpnFilterLines/en';
 import type { AddressBlockScreenKey } from './screens/addressBlock/en';
 import type { VpnGuardLinesScreenKey } from './screens/vpnGuardLines/en';
+import type { FileAccessViewScreenKey } from './screens/fileAccessView/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -685,5 +686,6 @@ export type ScreenKey =
     | VpnFilterScreenKey
     | VpnFilterLinesScreenKey
     | AddressBlockScreenKey
-    | VpnGuardLinesScreenKey;
+    | VpnGuardLinesScreenKey
+    | FileAccessViewScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

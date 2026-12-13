@@ -9,13 +9,13 @@
 
 export const enFileAccessScreens = {
     'fileAccess.title': 'FTP, SFTP and SSH',
-    'fileAccess.desc': 'Connect to this site’s files with a program such as FileZilla. You sign in as the site’s own account and see only this subscription’s folder; the rest of the server stays closed.',
+    'fileAccess.desc': 'Connect to this site’s files with a program such as FileZilla. You sign in as the site’s own account and see only this site’s folder; the rest of the server stays closed.',
     'fileAccess.checking': 'Reading this site’s access from the server…',
     'fileAccess.unknown': 'This site’s access could not be read just now. Nothing was changed. Try again.',
     'fileAccess.enable': 'File access (FTP and SFTP)',
     'fileAccess.enableHint': 'FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password and opens no command line.',
     'fileAccess.ssh': 'Command line (SSH)',
-    'fileAccess.sshHint': 'A command line closed to this subscription’s folder, with basic file tools only. Turn it on only if you need it.',
+    'fileAccess.sshHint': 'A command line closed to this site’s folder, with basic file tools only. Turn it on only if you need it.',
     'fileAccess.sshNotInPlan': 'The command line is not part of this subscription’s plan. File access is not affected; the provider can add it.',
     'fileAccess.passwordIsSet': 'A password is set. Leave this empty to keep it. CelikPanel does not store it and cannot show it again.',
     'fileAccess.passwordNone': 'No password yet. Set one, or add an SSH key below. CelikPanel does not store it.',
@@ -93,6 +93,7 @@ export const enFileAccessScreens = {
     'err.FILE_ACCESS_REFUSED.sshd_rejected': 'The SSH server refused the new configuration, so the previous one is back and nothing was opened.',
     'err.FILE_ACCESS_REFUSED.no_account': 'The site’s system account is missing on the server, so nothing was changed.',
     'err.FILE_ACCESS_REFUSED.account_mismatch': 'The account with this site’s name does not belong to this site, so CelikPanel did not touch it.',
+    'err.FILE_ACCESS_REFUSED.view_failed': 'The site’s folder could not be attached to the account’s own folder, so nothing was opened and the access stays as it was. The server administrator checks it; then try again.',
 };
 
 export type FileAccessScreenKey = keyof typeof enFileAccessScreens;

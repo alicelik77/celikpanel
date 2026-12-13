@@ -5,7 +5,7 @@
 // /var/www/…; the server's owner can stop it with sudo systemctl stop …".
 // Now a customer reads that the program runs as a service of its own and
 // keeps running without CelikPanel; the administrator reads both as before.
-// The SFTP folder (/<domain id>/app/bin) stays for everyone.
+// The SFTP folder (/<domain>/app/bin since 13 Dec 2026) stays for everyone.
 // Programlar sekmesinde sunucu yolları ve hizmet adı yalnız yöneticiye gösterilir.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -57,7 +57,9 @@ const text = () => {
 };
 async function mount(props) {
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
-  globalThis.fetch = async () => new Response(JSON.stringify(view), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  // The access answer names the start folder (13 Dec 2026, docs/FILE-ACCESS-VIEW.md).
+  globalThis.fetch = async (input) => new Response(JSON.stringify(String(input).includes('/access') ? { connection: { start_dir: '/example.com' } } : view),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
   await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', ...props })); });
   await act(async () => { await settle(); });
 }
@@ -76,7 +78,7 @@ test('a customer reads no path on the server and no unit name, and that the prog
       assert.equal(byData('data-runtime-host-folder').length, 0, 'the host folder line was shown');
       assert.ok(!all.includes(HOST) && !all.includes('celikrt-7.service') && !all.includes('runtime.upload.folder'), all);
       assert.ok(all.includes('runtime.independent.customer'), all);
-      assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/41/app/bin', 'the SFTP folder is for everyone');
+      assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/example.com/app/bin', 'the SFTP folder is for everyone');
     } finally { await unmount(); }
   }
 });

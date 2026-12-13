@@ -630,13 +630,36 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload, 
     );
 }
 
-// The folder as the site's SFTP program sees it. An SFTP session is closed
-// into the subscription's sites folder and starts in the site's own folder,
-// "/<domain id>" (fileaccess.StartDir, the start folder the Files section's
-// FTP, SFTP and SSH part shows); app/ lies there next to public_html, which
-// the File manager's top level is.
-// SFTP programının gördüğü klasör: oturum "/<alan adı no>" klasöründe açılır.
-const sftpFolderOf = (domainId: number, dir: string) => `/${domainId}/${dir}`;
+// The folder as the site's SFTP program sees it (13 Dec 2026,
+// docs/FILE-ACCESS-VIEW.md). An SFTP session starts in the site's own folder,
+// the start folder the Files section's FTP, SFTP and SSH part shows, read from
+// the same answer (what the server has: "/<domain>" in the account's own
+// root, the site's number where the account keeps the earlier layout); app/
+// lies there next to public_html, which the File manager's top level is.
+// Until the start folder is known the folder is said relative to it, which is
+// where every SFTP session starts.
+// SFTP programının gördüğü klasör: oturum sitenin klasöründe açılır; adı
+// erişim bölümünün gösterdiği başlangıç klasörüdür.
+const sftpFolderOf = (start: string, dir: string) => (start ? `${start}/${dir}` : dir);
+
+const decodeStartFolder = (raw: unknown): string => {
+    const connection = (raw as { connection?: { start_dir?: unknown } } | null)?.connection;
+    if (!connection || typeof connection.start_dir !== 'string') throw new Error('shape');
+    return connection.start_dir;
+};
+
+// The start folder, read once per domain from the access answer.
+function useStartFolder(domainId: number): string {
+    const [start, setStart] = useState('');
+    useEffect(() => {
+        let live = true;
+        void readRemote(`/api/v1/domains/${domainId}/access`, decodeStartFolder).then((read) => {
+            if (live && read.state === 'known') setStart(read.value);
+        });
+        return () => { live = false; };
+    }, [domainId]);
+    return start;
+}
 
 // How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
 // SFTP or SSH into the app folder next to public_html, never through the File
@@ -651,14 +674,15 @@ function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars
     const { t } = useI18n();
     const prefix = python ? 'runtime.upload.python.' : 'runtime.upload.';
     const dir = String(vars.dir || (python ? 'app/src' : 'app/bin'));
+    const sftpFolder = sftpFolderOf(useStartFolder(upload.domainId), dir);
     return (
         <div className="space-y-2 text-sm text-fg-muted">
             {titled && <div className="font-medium text-fg">{t(python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</div>}
             <ol className="list-decimal space-y-1 pl-5">
                 {[1, 2, 3, 4, 5].map((n) => <li key={n}>{t((prefix + 'step' + n) as TranslationKey, vars)}</li>)}
             </ol>
-            <div data-runtime-sftp-folder={sftpFolderOf(upload.domainId, dir)}>
-                <CopyCommand command={sftpFolderOf(upload.domainId, dir)} label={t('runtime.upload.sftpFolder')} />
+            <div data-runtime-sftp-folder={sftpFolder}>
+                <CopyCommand command={sftpFolder} label={t('runtime.upload.sftpFolder')} />
             </div>
             {upload.goTo && (
                 <button type="button" className="text-sm font-medium text-primary underline underline-offset-4" data-runtime-open-access=""

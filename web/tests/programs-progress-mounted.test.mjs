@@ -95,6 +95,9 @@ async function mount(script, posts = {}, props = {}) {
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   globalThis.fetch = async (input, init) => {
     const method = init?.method ?? 'GET';
+    // The access answer names the SFTP folder (13 Dec 2026); it is not one of
+    // the program's own reads, so it takes none of the scripted answers.
+    if (String(input).endsWith('/access')) return Response.json({ connection: { start_dir: '/example.com' } });
     requests.push({ method, url: String(input), body: init?.body ? JSON.parse(init.body) : undefined });
     if (method !== 'GET') {
       const route = String(input).split('/').at(-1);
