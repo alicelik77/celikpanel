@@ -202,8 +202,8 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeNoMailBlock:     {dbmKindPrerequisite, dbmWhoAdmin, "give_server_mail_block"},
 
 	// The Agent's findings the Components entry names (slice S3).
-	dbmCodeUnitFailed:     rowServices,
-	dbmCodeUnitsDiffer:    rowWait,
+	dbmCodeUnitFailed:  rowServices,
+	dbmCodeUnitsDiffer: rowWait,
 	// Fix round 1 of S3 (decision 8): the server's owner stops it on the
 	// server, as its words say.
 	dbmCodeRunsNoTemplate: rowServerOwner,
