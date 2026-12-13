@@ -601,8 +601,10 @@ test('the database tool: "carried" removes no package; the window turns the tool
       .flatMap((node) => node.findAll((child) => child.type === 'span')).length, 0, 'no package chip for the database tool');
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-removed'] !== undefined).length, 0);
     // The window's title, answer, port line and button say "turn off".
-    assert.ok(text.includes(say('services.carried.turnOffTitle', { name })));
-    assert.ok(text.includes(say('services.carried.verdict', { name })));
+    // Fix round 4: the tool's name reads as a part of the sentence in English.
+    assert.ok(text.includes('Turn off the database tool?'));
+    assert.ok(text.includes('This turns off the database tool.'));
+    assert.ok(!text.includes(say('services.carried.turnOffTitle', { name })));
     assert.ok(text.includes(say('services.carried.ports', { ports: '1925/tcp' })));
     assert.ok(!text.includes(say('services.removal.verdict.allowed', { name })));
     assert.ok(!text.includes(say('services.removal.nothing', { name })));

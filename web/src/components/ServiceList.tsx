@@ -4974,6 +4974,14 @@ function RemovalItemText({ item }: { item: RemovalItem }) {
 // never described as what it "takes".
 // Her kaldırma penceresi aynı sırada: önce yanıt ve nedenleri; sonra
 // yapılabilecekler; etkilenenler; teknik kısım Ayrıntılar altında.
+// A carried component's name as a part of its turn-off sentences ("Turn off the database tool?"; fix round 4 of S3),
+// where the interface language has that form; otherwise its name.
+function carriedName(id: string, name: string, t: (key: TranslationKey) => string): string {
+    const key = `services.carried.name.${id}` as TranslationKey;
+    const said = t(key);
+    return said === key ? name : said;
+}
+
 function RemovalAnswer({ verdict, subject, causes, steps, notes, children, details, sentence }: {
     verdict: 'blocked' | 'move' | 'allowed';
     subject: string;
@@ -5230,7 +5238,7 @@ function RemovalImpactSection({
             <RemovalAnswer
                 verdict={refused ? 'blocked' : 'allowed'}
                 subject={subject}
-                sentence={carried && !refused ? t('services.carried.verdict', { name: subject }) : undefined}
+                sentence={carried && !refused ? t('services.carried.verdict', { name: carriedName(serviceId, subject, t) }) : undefined}
                 causes={causes}
                 steps={steps}
                 notes={findings.notes}
@@ -5422,7 +5430,7 @@ function UninstallServiceDialog({
             busy={busy}
             title={retryCleanup
                 ? t('services.cleanupWebmailTitle')
-                : carried ? t('services.carried.turnOffTitle', { name })
+                : carried ? t('services.carried.turnOffTitle', { name: carriedName(service.id, name, t) })
                 : versions.length > 1 ? t('services.removeSubjectTitle', { name: subject })
                 : versions.length === 1 ? t('services.removeVersionTitle', { name, version: versions[0] })
                 : t('services.uninstallTitle', { name })}

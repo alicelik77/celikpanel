@@ -228,6 +228,8 @@ export const enComponentsScreens = {
     'services.carried.turningOff': 'Turning off…',
     'services.carried.turnOffTitle': 'Turn off {name}?',
     'services.carried.verdict': 'This turns off {name}.',
+    // The tool's name as a part of those two sentences (fix round 4 of S3); a component without one keeps its name.
+    'services.carried.name.dbmanager': 'the database tool',
     'services.carried.ports': 'If the firewall is on, {ports} closes.',
     'services.carried.turnedOff': '{name} is off.',
     'services.carried.turnedOffKept': '{name} is off. Files the server’s owner changed or replaced were kept where they are: {files}.',

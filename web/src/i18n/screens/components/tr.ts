@@ -217,6 +217,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.carried.turningOff': 'Kapatılıyor…',
     'services.carried.turnOffTitle': '{name} kapatılsın mı?',
     'services.carried.verdict': 'Kapatılacak: {name}.',
+    'services.carried.name.dbmanager': 'Veritabanı aracı',
     'services.carried.ports': 'Güvenlik duvarı açıksa {ports} kapanır.',
     'services.carried.turnedOff': '{name} kapatıldı.',
     'services.carried.turnedOffKept': '{name} kapatıldı. Sunucu sahibinin değiştirdiği ya da yerine koyduğu dosyalar yerinde bırakıldı: {files}.',
