@@ -497,17 +497,17 @@ test('a refused earlier site layout says nothing changed and that the version is
     for (const observation of [stop, null]) {
         const guidance = failedUpdateGuidance(observation, input({ message }));
         assert.equal(guidance.state, 'unchanged');
-        assert.deepEqual(guidance.lines.map((value) => value.key), ['panelUpdate.outcome.stopped', 'panelUpdate.outcome.preflightStep.site_layout',
-            'panelUpdate.outcome.preflightNext.site_layout']);
+        assert.deepEqual(guidance.lines.map((value) => value.key), ['panelUpdate.outcome.stopped', 'panelUpdate.outcome.preflightStep.site_layout']);
         const english = primary(enAll, guidance).join('\n');
-        assert.match(english, /keeps websites in a new place/);
-        assert.match(english, /keep working on v0\.1\.0-alpha\.81/);
-        assert.match(english, /starting v0\.1\.0-alpha\.82 again stops the same way/);
-        assert.match(english, /install it on a newly installed server/);
+        assert.match(english, /before the installed version was changed or any service was stopped/);
+        assert.match(english, /running v0\.1\.0-alpha\.81 as before/);
+        assert.match(english, /websites are in the earlier place/);
+        assert.match(english, /installed only on a newly installed server/);
+        assert.match(english, /Starting it again here stops the same way/);
         assert.doesNotMatch(english, /again is safe|CELIKPANEL|class=|step=|\/var\/www|subscriptions|\{/);
         const turkish = primary(trAll, guidance).join('\n');
-        assert.match(turkish, /yeni kurulmuş bir sunucuya kurulur/);
-        assert.match(turkish, /v0\.1\.0-alpha\.81 ile çalışmaya devam ediyor/);
+        assert.match(turkish, /siteler eski yerde/);
+        assert.match(turkish, /yalnız yeni kurulan bir sunucuya kurulur/);
         assert.match(turkish, /aynı yerde durur/);
         assert.doesNotMatch(turkish, /\b(The|Reason|Nothing)\b|güvenlidir|class=|step=|\/var\/www|\{/);
     }

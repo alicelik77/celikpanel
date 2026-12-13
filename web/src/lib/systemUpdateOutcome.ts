@@ -47,7 +47,6 @@ export type OutcomeKey =
     | 'panelUpdate.outcome.stoppedResume'
     | 'panelUpdate.outcome.preflightNext.application_compatibility'
     | 'panelUpdate.outcome.preflightResume.application_compatibility'
-    | 'panelUpdate.outcome.preflightNext.site_layout'
     | 'panelUpdate.outcome.cause.generic'
     | 'panelUpdate.outcome.rolledBackNext'
     | 'panelUpdate.outcome.rolledBackResume'
@@ -307,13 +306,15 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         const refusedState = !translated && preflight?.step === 'application_compatibility';
         // D-053: this version keeps websites in a new place and is installed
         // on a newly installed server; one whose websites are still in the
-        // earlier place is refused, nothing changed, and the same version
-        // stops the same way. Its words are in the Settings catalogue; until
-        // they arrive the line falls back to the boot catalogue's stop line.
+        // earlier place is refused. The stop line already says nothing
+        // changed and the server runs the earlier version; the reason line
+        // says the version goes on a newly installed server and stops here
+        // the same way, so the generic "starting again is safe" lines, which
+        // would suggest it could work here, are not shown.
         // Bu sürüm yeni kurulmuş sunucuya kurulur; aynı sürüm aynı yerde durur.
         const refusedLayout = !translated && preflight?.step === 'site_layout';
         const next: OutcomeText[] = refusedLayout
-            ? [{ key: 'panelUpdate.outcome.preflightNext.site_layout', vars: versions, fallback: 'panelUpdate.outcome.stopped' }]
+            ? []
             : refusedState
             ? [{ key: 'panelUpdate.outcome.preflightNext.application_compatibility', vars: versions },
                 { key: 'panelUpdate.outcome.preflightResume.application_compatibility', vars: versions }]

@@ -19,8 +19,8 @@ export const enNameRuleScreens = {
     // D-053: a site's folder is named after its domain; the folder of an
     // earlier site with the same name is still on the server. Only the
     // administrator reads the folder.
-    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left': '{name} cannot be added just now because of something left on this server. Nothing was changed. Your provider (the server’s administrator) puts it right; then add the name again.',
-    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left_admin': '{name} cannot be added: the folder of an earlier site with this name is still on this server ({folder}). Nothing was changed. Look at what is in it and keep elsewhere whatever is still needed, then remove that folder on the server and add the name again.',
+    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left': '{name} cannot be added just now; nothing was changed. The server’s administrator puts it right, then add the name again.',
+    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left_admin': '{name} cannot be added: the folder of an earlier site with this name is still on the server ({folder}); nothing was changed. Move what is still needed elsewhere, remove the folder and add the name again.',
     'err.APP_PORT_NOT_ALLOWED': 'This port cannot be the site’s application port. A Node.js site gets a free port from {min} to {max} that no other site or service of this server uses. Nothing was changed. Leave the port empty and the panel picks a free one.',
     // R4a fourth fix round: the hosting save when no port of the range is free.
     'err.APP_NO_FREE_PORT': 'Nothing was changed: no free port is left for Node.js sites on this server. The server’s administrator removes unused sites or programs, and sees in Problems now any site whose programs hold ports that are not theirs. Then save again.',

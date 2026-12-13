@@ -527,8 +527,7 @@ export const enSettingsScreens = {
     'panelUpdate.outcome.preflightStep.application_compatibility': "Reason: the recorded mail and DNS state could not be confirmed as compatible with the new version.",
     'panelUpdate.outcome.preflightStep.bootstrap_state': "Reason: the panel database is not at the exact earlier version this update starts from.",
     // D-053: the version keeps websites in a new place; it is installed on a newly installed server.
-    'panelUpdate.outcome.preflightStep.site_layout': "Reason: this version keeps websites in a new place on the server and is installed on a newly installed server. This server still has websites in the earlier place, so the version is not installed here.",
-    'panelUpdate.outcome.preflightNext.site_layout': "Nothing was changed: your websites, mail and DNS keep working on {previous}. Nothing needs to be done on this server, and starting {target} again stops the same way. To use {target}, install it on a newly installed server.",
+    'panelUpdate.outcome.preflightStep.site_layout': "Reason: this server’s websites are in the earlier place, and this version is installed only on a newly installed server. Starting it again here stops the same way.",
     'panelUpdate.outcome.preflightClass.concurrent_write': "Reason: the panel was saving data while the check read its database, and again when it was read 2 seconds later. Nothing is wrong on the server.",
     'panelUpdate.outcome.preflightClass.operation_active': "Reason: another panel operation was still queued or running. Let it finish before you start the update again.",
     'panelUpdate.checkFailed': 'The update could not be checked.',
