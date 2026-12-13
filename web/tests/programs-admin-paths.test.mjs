@@ -57,9 +57,7 @@ const text = () => {
 };
 async function mount(props) {
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
-  // The access answer names the start folder (13 Dec 2026, docs/FILE-ACCESS-VIEW.md).
-  globalThis.fetch = async (input) => new Response(JSON.stringify(String(input).includes('/access') ? { connection: { start_dir: '/example.com' } } : view),
-    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  globalThis.fetch = async () => new Response(JSON.stringify(view), { status: 200, headers: { 'Content-Type': 'application/json' } });
   await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', ...props })); });
   await act(async () => { await settle(); });
 }

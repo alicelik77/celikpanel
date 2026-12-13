@@ -1,10 +1,12 @@
 // The site under its domain's name (13 Dec 2026; owner: FTP, SFTP and SSH must
-// not show the site's number, docs/FILE-ACCESS-VIEW.md). A site's FTP, SFTP
-// and SSH part, mounted with the real words: the start folder is the one the
-// server reports; in the account's own root the FileZilla folder step is
-// optional and the "/ is closed" sentence is gone; the folder not attached
-// and an account kept in the earlier folder each have their own sentence; a
-// customer reads no unit, no host path and no number of the site.
+// not show the site's number, and no exception for earlier servers may remain,
+// docs/FILE-ACCESS-VIEW.md). A site's FTP, SFTP and SSH part, mounted with the
+// real words: the start folder is the one the server reports and the
+// FileZilla folder step is optional; the folder not attached has its own
+// sentence; access that could not be opened in the account's own root tells
+// the administrator the cause and the fix, and a customer or a reseller that
+// the provider puts it right. A customer reads no unit, no host path and no
+// number of the site.
 // Site alan adıyla görünür: başlangıç klasörü sunucunun söylediğidir, klasör
 // adımı isteğe bağlıdır, müşteri birim adı, sunucu yolu ya da site numarası okumaz.
 import assert from 'node:assert/strict';
@@ -41,12 +43,12 @@ const stub = dataModule(`
 const shared = sharedLayer(stub);
 const { DomainFileAccess } = await import(shared.compile('components/DomainFileAccess.tsx'));
 
-const view = ({ startDir = '/galatawave.com', layout = 'view', kept = '', enabled = true } = {}) => ({
+const view = ({ startDir = '/galatawave.com', layout = 'view', enabled = true } = {}) => ({
   domain: 'galatawave.com', available: true, subscription_status: 'active',
   rights: { file_access: true, ssh: false },
   connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: startDir, passive_min: 40000, passive_max: 40049 },
   state: {
-    account: { enabled, ssh: false, password: 'set', exists: true, home_matches: true, keys_file: 'panel', keys: [], start_dir: startDir, layout, layout_kept: kept },
+    account: { enabled, ssh: false, password: 'set', exists: true, home_matches: true, keys_file: 'panel', keys: [], start_dir: startDir, layout },
     server: {
       sshd_present: true, ssh_drop_in: 'panel', password_authentication: 'yes', ftp_installed: true, ftp_config: 'panel', ftp_certificate: '',
       fail2ban_installed: true, site_users_with_shell: 0, jail_missing: [], jail_packages: [], jail_unknown: [],
@@ -57,12 +59,18 @@ const view = ({ startDir = '/galatawave.com', layout = 'view', kept = '', enable
 const originalFetch = globalThis.fetch;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 let tree;
-async function mount(props, body, locale = 'en') {
+// answer: the access read for GET; post and put answer the review and the change.
+async function mount(props, body, locale = 'en', { post, put } = {}) {
   globalThis.__fv.locale = locale;
   globalThis.__fv.t = fill(locale);
   globalThis.window = { location: { hostname: 'panel.example.net' }, setTimeout, clearTimeout };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
-  globalThis.fetch = () => Promise.resolve(Response.json(body));
+  globalThis.fetch = (input, init) => {
+    const method = init?.method ?? 'GET';
+    if (method === 'POST' && post) return Promise.resolve(post());
+    if (method === 'PUT' && put) return Promise.resolve(put());
+    return Promise.resolve(Response.json(body));
+  };
   await act(async () => {
     tree = Renderer.create(React.createElement(DomainFileAccess, props), { createNodeMock: () => ({ marker: 'node' }) });
     await settled();
@@ -79,10 +87,39 @@ async function cleanup() {
 const words = (node) => (typeof node === 'string' ? node : (node?.children ?? []).map(words).join(''));
 const all = () => words({ children: [].concat(tree.toJSON() ?? []) });
 const byData = (name) => tree.root.findAll((node) => typeof node.type === 'string' && node.props[name] !== undefined);
+const textOf = (node) => (typeof node === 'string' ? node : node.children.map(textOf).join(''));
+const button = (label) => {
+  const found = tree.root.findAll((node) => node.type === 'button' && textOf(node).includes(label));
+  assert.ok(found.length > 0, `no button ${label}: ${all()}`);
+  return found[0];
+};
+async function click(node) {
+  await act(async () => { node.props.onClick(); await settled(); await settled(); });
+}
+async function openAccess() {
+  const box = tree.root.findAll((node) => node.type === 'input' && node.props.type === 'checkbox')[0];
+  await act(async () => { box.props.onChange({ target: { checked: true } }); await settled(); });
+}
+
+// The refusals of the account's own root (transport FileAccessRefusedView*)
+// and what the server says with them: host paths an administrator may read.
+const refusals = {
+  view_failed: 'attach the folder of galatawave: celikpanel-files-galatawave.service failed; /var/www/celikpanel/subscriptions/7/sites/9',
+  view_group_shared: 'the group of galatawave has other accounts in it (7 in /var/www/celikpanel/subscriptions/7)',
+  view_unit_owner: '/etc/systemd/system/celikpanel-files-galatawave.service was changed by hand; CelikPanel keeps it',
+  view_name_invalid: 'the site\'s domain name "Galatawave.com" cannot name the folder of its file access',
+};
+const adminSentence = (say, reason) => ({
+  view_failed: say('conndet.viewRefusedAdmin.view_failed', { unit: 'celikpanel-files-galatawave' }),
+  view_group_shared: say('conndet.viewRefusedAdmin.view_group_shared', { name: 'galatawave' }),
+  view_unit_owner: say('conndet.viewRefusedAdmin.view_unit_owner', { file: '/etc/systemd/system/celikpanel-files-galatawave.service' }),
+  view_name_invalid: say('conndet.viewRefusedAdmin.view_name_invalid'),
+})[reason];
+const noHostWords = (page) => !/celikpanel-files|systemctl|\/var\/|\/etc\/|subscriptions|\b7\b|\b9\b/.test(page);
 
 for (const locale of ['en', 'tr']) {
   const say = fill(locale);
-  test(`${locale}: the site under its name: the start folder is the domain, the folder step is optional, and nothing says / is closed`, async () => {
+  test(`${locale}: the start folder is the domain and the folder step is optional`, async () => {
     for (const isAdmin of [false, true]) {
       await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view(), locale);
       try {
@@ -91,8 +128,6 @@ for (const locale of ['en', 'tr']) {
         assert.ok(folder.includes('folder'), folder.join());
         assert.ok(page.includes('/galatawave.com'), page);
         assert.ok(page.includes(say('conndet.stepFolderOptional', { folder: '/galatawave.com' })), page);
-        assert.ok(!page.includes(say('conndet.folderRoot', { folder: '/galatawave.com' })), 'the “/ is closed” sentence was shown');
-        assert.ok(!page.includes(say('fileAccess.recipe.step4', { folder: '/galatawave.com' })), 'the folder step was still required');
         assert.ok(!/\/5\b/.test(page), 'the site’s number was shown');
         assert.ok(!page.includes('celikpanel-files-'), 'a unit was named while nothing is wrong');
       } finally { await cleanup(); }
@@ -114,29 +149,6 @@ for (const locale of ['en', 'tr']) {
     } finally { await cleanup(); }
   });
 
-  test(`${locale}: an account kept in the earlier folder: the customer is told it works as before; the administrator reads why and what to do`, async () => {
-    for (const kept of ['ftp_owner', 'unit_owner', 'group_shared', 'failed']) {
-      await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: false }, view({ startDir: '/5', layout: 'numbered', kept }), locale);
-      try {
-        const page = all();
-        assert.ok(page.includes(say('conndet.layoutKept')), `${kept}: ${page}`);
-        assert.ok(!page.includes('celikpanel-files-') && !page.includes('/etc/'), page);
-        // The earlier folder keeps its own step: there / is closed.
-        assert.ok(page.includes(say('conndet.folderRoot', { folder: '/5' })), page);
-      } finally { await cleanup(); }
-      await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: true }, view({ startDir: '/5', layout: 'numbered', kept }), locale);
-      try {
-        const page = all();
-        assert.ok(page.includes(say(`conndet.layoutKept.${kept}`, { file: '/etc/systemd/system/celikpanel-files-galatawave.service' })), `${kept}: ${page}`);
-      } finally { await cleanup(); }
-    }
-    // A numbered account nothing keeps (an earlier Agent, or the move still to come): no notice.
-    await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: true }, view({ startDir: '/5', layout: 'numbered' }), locale);
-    try {
-      assert.ok(!all().includes(say('conndet.layoutKept')), all());
-    } finally { await cleanup(); }
-  });
-
   test(`${locale}: without the server’s answer there is no start folder and no folder step, never a guessed one`, async () => {
     await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: false }, view({ startDir: '', layout: '' }), locale);
     try {
@@ -145,20 +157,76 @@ for (const locale of ['en', 'tr']) {
       assert.ok(!all().includes(say('conndet.stepFolderOptional', { folder: '' })), all());
     } finally { await cleanup(); }
   });
+
+  test(`${locale}: the review refuses an own root that cannot be made: the administrator reads the cause and the fix, the customer that the provider puts it right`, async () => {
+    for (const [reason, detail] of Object.entries(refusals)) {
+      const post = () => Response.json({ preview: true, refusal: reason, detail, changes: [] });
+      await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: false }, view({ enabled: false }), locale, { post });
+      try {
+        await openAccess();
+        await click(button(say('fileAccess.review')));
+        const page = all();
+        assert.equal(byData('data-access-refusal')[0]?.props['data-access-refusal'], reason, page);
+        assert.ok(page.includes(say('conndet.viewRefused')), `${reason}: ${page}`);
+        assert.ok(noHostWords(page), `${reason}: a customer read the server's words: ${page}`);
+      } finally { await cleanup(); }
+      await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: true }, view({ enabled: false }), locale, { post });
+      try {
+        await openAccess();
+        await click(button(say('fileAccess.review')));
+        const page = all();
+        assert.ok(page.includes(adminSentence(say, reason)), `${reason}: ${page}`);
+        // Only an unexpected failure carries the server's own words.
+        assert.equal(page.includes(detail), reason === 'view_failed', `${reason}: ${page}`);
+      } finally { await cleanup(); }
+    }
+  });
+
+  test(`${locale}: a change refused the same way says the same, and a customer reads no path`, async () => {
+    const post = () => Response.json({ preview: true, refusal: '', detail: '', changes: [] });
+    const put = () => Response.json({ error: refusals.view_unit_owner, code: 'FILE_ACCESS_REFUSED', reason: 'view_unit_owner' }, { status: 409 });
+    for (const isAdmin of [false, true]) {
+      await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view({ enabled: false }), locale, { post, put });
+      try {
+        await openAccess();
+        await click(button(say('fileAccess.review')));
+        await click(button(say('fileAccess.apply')));
+        const page = all();
+        if (isAdmin) {
+          assert.ok(page.includes(adminSentence(say, 'view_unit_owner')), page);
+          assert.ok(!page.includes(refusals.view_unit_owner), page);
+        } else {
+          assert.ok(page.includes(say('conndet.viewRefused')), page);
+          assert.ok(noHostWords(page), page);
+        }
+      } finally { await cleanup(); }
+    }
+  });
 }
 
-test('the new sentences exist in both languages with the same holes, and the subscription’s folder is now the site’s', () => {
+test('the sentences exist in both languages with the same holes; the earlier layout’s sentences are gone', () => {
   const holes = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
-  for (const key of ['conndet.stepFolderOptional', 'conndet.viewDetached', 'conndet.viewDetachedAdmin', 'conndet.viewFailedAdmin', 'conndet.layoutKept',
-    'conndet.layoutKept.ftp_owner', 'conndet.layoutKept.unit_owner', 'conndet.layoutKept.group_shared', 'conndet.layoutKept.failed',
-    'err.FILE_ACCESS_REFUSED.view_failed']) {
+  for (const key of ['conndet.stepFolderOptional', 'conndet.viewDetached', 'conndet.viewDetachedAdmin', 'conndet.viewRefused',
+    'conndet.viewRefusedAdmin.view_failed', 'conndet.viewRefusedAdmin.view_group_shared', 'conndet.viewRefusedAdmin.view_unit_owner',
+    'conndet.viewRefusedAdmin.view_name_invalid']) {
     assert.ok(enScreens[key] && trScreens[key], key);
     assert.equal(holes(trScreens[key]), holes(enScreens[key]), key);
   }
   // A customer's sentences name no unit, no host path and no command.
-  for (const key of ['conndet.viewDetached', 'conndet.layoutKept', 'err.FILE_ACCESS_REFUSED.view_failed']) {
+  for (const key of ['conndet.viewDetached', 'conndet.viewRefused']) {
     for (const text of [enScreens[key], trScreens[key]]) assert.doesNotMatch(text, /systemctl|celikpanel-files|\/var\/|\/etc\//, key);
   }
+  // One layout: no "/ is closed", no required folder step, no kept account.
+  for (const key of ['conndet.folderRoot', 'fileAccess.recipe.step4', 'conndet.layoutKept', 'conndet.viewFailedAdmin', 'filechg.jailUpdateOwn',
+    'err.FILE_ACCESS_REFUSED.view_failed', 'dashboard.audit.action.file_access.view_moved']) {
+    assert.equal(enScreens[key], undefined, key);
+    assert.equal(trScreens[key], undefined, key);
+  }
+  for (const [key, text] of [...Object.entries(enScreens), ...Object.entries(trScreens)]) {
+    if (key.startsWith('conndet.') || key.startsWith('filechg.')) assert.doesNotMatch(text, /numarası|under its number|earlier name|eski adıyla/, key);
+  }
+  assert.match(enScreens['conndet.stepFolderOptional'], /^Optional: /);
+  assert.match(trScreens['conndet.stepFolderOptional'], /^İsteğe bağlı: /);
   assert.match(enScreens['fileAccess.desc'], /only this site’s folder/);
   assert.match(trScreens['fileAccess.desc'], /yalnız bu sitenin klasörünü/);
   assert.doesNotMatch(enScreens['fileAccess.sshHint'], /subscription/);

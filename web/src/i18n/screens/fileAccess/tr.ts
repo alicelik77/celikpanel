@@ -69,7 +69,6 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'fileAccess.recipe.step1': 'Dosya → Site Yöneticisi’ni açın ve Yeni site’yi seçin.',
     'fileAccess.recipe.step2': 'FTP için: protokol FTP, sunucu {host}, şifreleme “Açık TLS üzerinden FTP gerektir”.',
     'fileAccess.recipe.step3': 'Oturum açma türü Normal, kullanıcı {username} ve parolanız.',
-    'fileAccess.recipe.step4': 'Gelişmiş sekmesinde Varsayılan uzak dizini {folder} yapın. Bu gereklidir; program böylece doğrudan klasörünüzü açar. Sitenizin dosyaları oradaki public_html içinde.',
     'fileAccess.recipe.step5': 'SFTP için: protokol SFTP, sunucu {host}, bağlantı noktası {port}, aynı kullanıcı ve parola ya da anahtarınız.',
     'fileAccess.recipe.note': 'FTP {min}–{max} pasif bağlantı noktalarını kullanır.',
 
@@ -88,5 +87,4 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'err.FILE_ACCESS_REFUSED.sshd_rejected': 'SSH sunucusu yeni yapılandırmayı reddetti; öncekisi geri kondu ve hiçbir şey açılmadı.',
     'err.FILE_ACCESS_REFUSED.no_account': 'Sitenin sistem hesabı sunucuda yok; hiçbir şey değişmedi.',
     'err.FILE_ACCESS_REFUSED.account_mismatch': 'Bu sitenin adını taşıyan hesap bu siteye ait değil; CelikPanel ona dokunmadı.',
-    'err.FILE_ACCESS_REFUSED.view_failed': 'Sitenin klasörü hesabın kendi klasörüne bağlanamadı; hiçbir şey açılmadı ve erişim olduğu gibi kaldı. Sunucu yöneticisi bunu denetler; sonra yeniden deneyin.',
 };

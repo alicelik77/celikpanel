@@ -588,12 +588,12 @@ const screenPartBudgets = {
   // "vpnFilterLines" is at its budget; no existing part's budget is raised; set with at least 25%
   // headroom from its Turkish file (measured 8.09 / 1.21 KiB).
   vpnGuardLines: kib(10.5, 2),
-  // 13 Dec 2026, D-052 (a site under its domain name for FTP, SFTP and SSH): the folder step
-  // that became optional, the site's folder not attached, an account kept in the earlier folder
-  // and the change list's sentences for the account's own folder. A new part, since
-  // "connectionDetails" is at its budget; no existing part's budget is raised; set with at
-  // least 25% headroom from its Turkish file (measured 2.95 / 1.14 KiB).
-  fileAccessView: kib(3.75, 1.5),
+  // 13 Dec 2026, D-052 (a site under its domain name for FTP, SFTP and SSH): the optional
+  // folder step, the site's folder not attached, access refused when the account's own root
+  // cannot be made, and the change list's sentences for the account's own folder. A new part,
+  // since "connectionDetails" is at its budget; no existing part's budget is raised; set with
+  // at least 25% headroom from its Turkish file (measured 2.75 / 1.07 KiB).
+  fileAccessView: kib(3.5, 1.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

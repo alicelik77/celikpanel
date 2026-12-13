@@ -283,7 +283,7 @@ function Refusal({ error }: { error: ApiError | null }) {
 // Each comes from the domain's type and records (ProgramsSection.tsx).
 // goTo (5 Dec 2026): opens another part of the domain's page (Files → FTP,
 // SFTP and SSH, where the SFTP login is); without it the words still name it.
-export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = false, notServing = false, goTo, isAdmin = false }: {
+export function DomainRuntimeApps({ domainId, domainName, offerNew = true, deployRefused = false, notServing = false, goTo, isAdmin = false }: {
     domainId: number; domainName: string; offerNew?: boolean; deployRefused?: boolean; notServing?: boolean; goTo?: (place: Place) => void;
     // alpha.159: paths on the server and the service's unit name are the
     // administrator's; a customer reads what they mean, not where they are.
@@ -378,7 +378,7 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
             {lost && <Notice tone="info">{t('runtime.lost')}</Notice>}
             <Refusal error={failure} />
             <RemoteGate remote={remote} checking={t('runtime.checking')} failed={t('runtime.unknown')} onRetry={() => void load(true)} busy={reading}>
-                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} reread={reread}
+                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, domainName, goTo, isAdmin }} reread={reread}
                     following={following} setFollowing={setFollowing} />}
             </RemoteGate>
         </div>
@@ -442,7 +442,7 @@ function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): 
 // Where the program's files are uploaded: the domain (for the folder as the
 // SFTP program sees it), the way to the part with the SFTP login, and whether
 // the reader is the administrator (who alone reads paths on the server).
-interface UploadPlace { domainId: number; goTo?: (place: Place) => void; isAdmin?: boolean }
+interface UploadPlace { domainId: number; domainName: string; goTo?: (place: Place) => void; isAdmin?: boolean }
 
 // While a notice someone else clears is shown (the administrator offers the
 // kind again, lifts a hold, installs Python; a grantor includes it), the tab
@@ -631,35 +631,13 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload, 
 }
 
 // The folder as the site's SFTP program sees it (13 Dec 2026,
-// docs/FILE-ACCESS-VIEW.md). An SFTP session starts in the site's own folder,
-// the start folder the Files section's FTP, SFTP and SSH part shows, read from
-// the same answer (what the server has: "/<domain>" in the account's own
-// root, the site's number where the account keeps the earlier layout); app/
-// lies there next to public_html, which the File manager's top level is.
-// Until the start folder is known the folder is said relative to it, which is
-// where every SFTP session starts.
-// SFTP programının gördüğü klasör: oturum sitenin klasöründe açılır; adı
-// erişim bölümünün gösterdiği başlangıç klasörüdür.
-const sftpFolderOf = (start: string, dir: string) => (start ? `${start}/${dir}` : dir);
-
-const decodeStartFolder = (raw: unknown): string => {
-    const connection = (raw as { connection?: { start_dir?: unknown } } | null)?.connection;
-    if (!connection || typeof connection.start_dir !== 'string') throw new Error('shape');
-    return connection.start_dir;
-};
-
-// The start folder, read once per domain from the access answer.
-function useStartFolder(domainId: number): string {
-    const [start, setStart] = useState('');
-    useEffect(() => {
-        let live = true;
-        void readRemote(`/api/v1/domains/${domainId}/access`, decodeStartFolder).then((read) => {
-            if (live && read.state === 'known') setStart(read.value);
-        });
-        return () => { live = false; };
-    }, [domainId]);
-    return start;
-}
+// docs/FILE-ACCESS-VIEW.md). An SFTP session starts in the account's own
+// root, in the site's folder named after its domain ("/<domain>", the start
+// folder the Files section's FTP, SFTP and SSH part shows); app/ lies there
+// next to public_html, which the File manager's top level is.
+// SFTP programının gördüğü klasör: oturum sitenin alan adını taşıyan
+// klasöründe açılır.
+const sftpFolderOf = (domain: string, dir: string) => (domain ? `/${domain}/${dir}` : dir);
 
 // How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
 // SFTP or SSH into the app folder next to public_html, never through the File
@@ -674,7 +652,7 @@ function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars
     const { t } = useI18n();
     const prefix = python ? 'runtime.upload.python.' : 'runtime.upload.';
     const dir = String(vars.dir || (python ? 'app/src' : 'app/bin'));
-    const sftpFolder = sftpFolderOf(useStartFolder(upload.domainId), dir);
+    const sftpFolder = sftpFolderOf(upload.domainName, dir);
     return (
         <div className="space-y-2 text-sm text-fg-muted">
             {titled && <div className="font-medium text-fg">{t(python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</div>}

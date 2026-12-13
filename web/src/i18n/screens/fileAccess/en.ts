@@ -74,7 +74,6 @@ export const enFileAccessScreens = {
     'fileAccess.recipe.step1': 'Open File → Site Manager and choose New site.',
     'fileAccess.recipe.step2': 'For FTP: protocol FTP, host {host}, encryption “Require explicit FTP over TLS”.',
     'fileAccess.recipe.step3': 'Logon type Normal, user {username}, and your password.',
-    'fileAccess.recipe.step4': 'On the Advanced tab set Default remote directory to {folder}. This is needed, so the program opens your folder directly; your site’s files are in public_html there.',
     'fileAccess.recipe.step5': 'For SFTP instead: protocol SFTP, host {host}, port {port}, the same user and password or your key.',
     'fileAccess.recipe.note': 'FTP uses passive ports {min}–{max}.',
 
@@ -93,7 +92,6 @@ export const enFileAccessScreens = {
     'err.FILE_ACCESS_REFUSED.sshd_rejected': 'The SSH server refused the new configuration, so the previous one is back and nothing was opened.',
     'err.FILE_ACCESS_REFUSED.no_account': 'The site’s system account is missing on the server, so nothing was changed.',
     'err.FILE_ACCESS_REFUSED.account_mismatch': 'The account with this site’s name does not belong to this site, so CelikPanel did not touch it.',
-    'err.FILE_ACCESS_REFUSED.view_failed': 'The site’s folder could not be attached to the account’s own folder, so nothing was opened and the access stays as it was. The server administrator checks it; then try again.',
 };
 
 export type FileAccessScreenKey = keyof typeof enFileAccessScreens;

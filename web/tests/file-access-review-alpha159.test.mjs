@@ -49,7 +49,7 @@ const PASSWORD = 'Lab-Only.Password_0159';
 const view = ({ enabled = false, password = 'none' } = {}) => ({
   domain: 'galatawave.com', available: true, subscription_status: 'active',
   rights: { file_access: true, ssh: false },
-  connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: '/5', passive_min: 40000, passive_max: 40049 },
+  connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: '/galatawave.com', passive_min: 40000, passive_max: 40049 },
   state: {
     account: { enabled, ssh: false, password, exists: true, home_matches: true, keys_file: 'panel', keys: [] },
     server: {

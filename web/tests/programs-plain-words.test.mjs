@@ -16,8 +16,7 @@ import { trServiceAppsAdminScreens as trAdmin } from '../src/i18n/screens/servic
 // top level is the site's public_html for every site type; a program's app/
 // folder lies next to it and is reached only over SFTP or SSH, at
 // /<domain>/app/bin in the SFTP program (the domain's name since 13 Dec 2026,
-// docs/FILE-ACCESS-VIEW.md; an account kept in the numbered folder reads its
-// number there). The Programs tab and the document
+// docs/FILE-ACCESS-VIEW.md). The Programs tab and the document
 // used to send the customer to the Files section, where following the advice
 // would put the program under public_html.
 //
@@ -65,11 +64,13 @@ test('the document says the same: SFTP into /<domain>/app/bin, never the File ma
   assert.match(docTR, /--jitless/);
   assert.match(doc, /Advanced → Scheduled\s+tasks/);
   assert.match(docTR, /Gelişmiş → Zamanlanmış\s+görevler/);
-  // The SFTP start folder is the server's own answer (the Agent's state, 13 Dec
-  // 2026): the screen reads it from the access answer and never builds it.
+  // The SFTP folder is the site's folder under its domain's name, the start
+  // folder of every account (fileaccess.StartDirFor, 13 Dec 2026); a site's
+  // number never names it.
+  assert.match(read('../../internal/fileaccess/view.go'), /func StartDirFor\(e Entry\) string \{\n\treturn "\/" \+ e\.Domain\n\}/);
   const screen = read('../src/components/DomainRuntimeApps.tsx');
-  assert.match(screen, /readRemote\(`\/api\/v1\/domains\/\$\{domainId\}\/access`, decodeStartFolder\)/);
-  assert.doesNotMatch(screen, /`\/\$\{(upload\.)?domainId\}\/\$\{dir\}`/);
+  assert.match(screen, /const sftpFolderOf = \(domain: string, dir: string\) => \(domain \? `\/\$\{domain\}\/\$\{dir\}` : dir\);/);
+  assert.doesNotMatch(screen, /domainId\}\/\$\{dir\}/);
 });
 
 test('the runtimes that compile while they run, and setting a database up, are said in both languages', () => {
@@ -198,26 +199,9 @@ async function unmount() {
   globalThis.fetch = originalFetch;
   delete globalThis.document;
 }
-// The access answer names the start folder (13 Dec 2026: the site under its
-// domain's name, docs/FILE-ACCESS-VIEW.md); every other address answers as before.
-const withStart = (start, answer) => (url) => (url.includes('/access') ? { connection: { start_dir: start } } : answer(url));
-
-test('mounted: the SFTP folder follows the start folder the access answer names, and is relative until it is known', async () => {
-  // A site still in the numbered folder (an account the move kept).
-  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), withStart('/41', () => view()));
-  try {
-    assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/41/app/bin');
-  } finally { await unmount(); }
-  // No answer: the folder is named relative to the site's folder, never guessed.
-  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), () => view());
-  try {
-    assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], 'app/bin');
-  } finally { await unmount(); }
-});
-
 test('mounted: the create form shows the SFTP folder with Copy, opens the SFTP login part, warns about public_html and says JIT and database', async () => {
   const went = [];
-  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', goTo: (place) => went.push(place) }), withStart('/example.com', () => view()));
+  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', goTo: (place) => went.push(place) }), () => view());
   try {
     const folder = byData('data-runtime-sftp-folder');
     assert.equal(folder.length, 1);
@@ -234,7 +218,7 @@ test('mounted: the create form shows the SFTP folder with Copy, opens the SFTP l
 test('mounted: a Python app shows its own folder and no JIT sentence; without goTo the words stay and no link is drawn', async () => {
   const python = { ...programKind, kind: 'python', offering_id: 'runtime:python', python: { ready: true, minor: '3.12', max_workers: 4 } };
   const app = program({ kind: 'python', upload_dir: 'app/src', python: { server: 'asgi', callable: 'main:app', workers: 2 } });
-  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), withStart('/example.com', () => view({ kinds: [python], app })));
+  await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), () => view({ kinds: [python], app }));
   try {
     assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/example.com/app/src');
     assert.equal(byData('data-runtime-jit').length, 0, 'a Python app was told about the program protection');

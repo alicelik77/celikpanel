@@ -60,10 +60,8 @@ interface AccessView {
         homeMatches: boolean;
         keysFile: string;
         keys: AccessKey[];
-        /** 13 Dec 2026: view, view_detached or numbered (empty from an earlier Agent). */
+        /** 13 Dec 2026: view, or view_detached when the site's folder is not attached. */
         layout: string;
-        /** Why a numbered account keeps that layout. */
-        layoutKept: string;
     };
     server: null | {
         sshdPresent: boolean;
@@ -123,7 +121,6 @@ function decodeAccess(raw: unknown): AccessView {
                 type: str(key.type), fingerprint: str(key.fingerprint), comment: str(key.comment),
             })),
             layout: str(account.layout),
-            layoutKept: str(account.layout_kept),
         } : null,
         server: server ? {
             sshdPresent: server.sshd_present === true,
@@ -299,12 +296,14 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                 setProblem(t('fileAccess.sshTools.missing', { names: (error.details ?? []).join(', ') }));
                                 setSSH(null);
                                 await access.retry();
-                            } else if (error.code === 'FILE_ACCESS_REFUSED' && error.reason === 'view_failed') {
-                                // The server's words name host paths and a unit:
-                                // only the administrator reads them, with the command.
-                                setProblem(isAdmin
-                                    ? `${apiErrorText(error, t)} ${t('conndet.viewFailedAdmin', { unit: `celikpanel-files-${view.connection.username}` })} ${error.message ?? ''}`.trim()
-                                    : apiErrorText(error, t));
+                            } else if (error.code === 'FILE_ACCESS_REFUSED' && VIEW_REFUSALS.has(error.reason ?? '')) {
+                                // The account's own root could not be made, so
+                                // nothing was opened. The administrator reads the
+                                // cause and the fix; a customer or a reseller
+                                // reads that the provider puts it right, without
+                                // a path, a unit or a number (the same in the
+                                // review below).
+                                setProblem(isAdmin ? viewRefusalForAdmin(error.reason ?? '', error.message ?? '', view.connection.username, t) : t('conndet.viewRefused'));
                             } else {
                                 setProblem(error.message && error.code === 'FILE_ACCESS_REFUSED'
                                     ? `${apiErrorText(error, t)} ${error.message}` : apiErrorText(error, t));
@@ -527,7 +526,11 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                     <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
                                         <p className="font-medium text-fg">{t('fileAccess.previewTitle')}</p>
                                         {preview.refusal ? (
-                                            <p className="mt-1 text-danger">{preview.detail}</p>
+                                            <p className="mt-1 text-danger" data-access-refusal={preview.refusal}>
+                                                {VIEW_REFUSALS.has(preview.refusal)
+                                                    ? (isAdmin ? viewRefusalForAdmin(preview.refusal, preview.detail, view.connection.username, t) : t('conndet.viewRefused'))
+                                                    : preview.detail}
+                                            </p>
                                         ) : changes.length === 0 ? (
                                             <p className="mt-1 text-fg-muted">{t('fileAccess.previewNothing')}</p>
                                         ) : (
@@ -571,12 +574,19 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
     );
 }
 
-// Why an account keeps the earlier layout (transport FileAccessKept*).
-const LAYOUT_KEPT = new Set(['ftp_owner', 'unit_owner', 'group_shared', 'failed']);
+// Why the account's own root could not be made (transport
+// FileAccessRefusedView*); nothing was opened and nothing was left behind.
+const VIEW_REFUSALS = new Set(['view_failed', 'view_group_shared', 'view_unit_owner', 'view_name_invalid']);
 
-// The start folder is the site's number in the earlier layout, where the
-// folder above it is closed; in an account's own root it is the domain name.
-const numberedFolder = (folder: string) => /^\/\d+$/.test(folder);
+// The administrator's sentence: the cause and the fix. Only an unexpected
+// failure carries the server's own words, which name host paths.
+function viewRefusalForAdmin(reason: string, message: string, username: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    const unit = `celikpanel-files-${username}`;
+    if (reason === 'view_group_shared') return t('conndet.viewRefusedAdmin.view_group_shared', { name: username });
+    if (reason === 'view_unit_owner') return t('conndet.viewRefusedAdmin.view_unit_owner', { file: `/etc/systemd/system/${unit}.service` });
+    if (reason === 'view_name_invalid') return t('conndet.viewRefusedAdmin.view_name_invalid');
+    return `${t('conndet.viewRefusedAdmin.view_failed', { unit })} ${message}`.trim();
+}
 
 // What stops access, or limits it, comes first: who acts and what they do.
 function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isAdmin: boolean; detailsShown: boolean }) {
@@ -605,16 +615,11 @@ function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isA
     if (account && !account.exists) notes.push({ tone: 'danger', key: 'fileAccess.block.noAccount' });
     else if (account && !account.homeMatches) notes.push({ tone: 'danger', key: 'fileAccess.block.accountMismatch' });
     // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the site's folder not attached
-    // in the account's own root, or the account kept in the earlier layout.
-    // Only the administrator reads the unit and the command.
-    const unit = `celikpanel-files-${view.connection.username}`;
+    // in the account's own root. Only the administrator reads the unit and
+    // the command.
     if (account?.enabled && account.layout === 'view_detached') {
+        const unit = `celikpanel-files-${view.connection.username}`;
         notes.push(isAdmin ? { tone: 'danger', key: 'conndet.viewDetachedAdmin', vars: { unit } } : { tone: 'danger', key: 'conndet.viewDetached' });
-    }
-    if (account?.enabled && account.layout === 'numbered' && LAYOUT_KEPT.has(account.layoutKept)) {
-        notes.push(isAdmin
-            ? { tone: 'info', key: `conndet.layoutKept.${account.layoutKept}` as TranslationKey, vars: { file: `/etc/systemd/system/${unit}.service` } }
-            : { tone: 'info', key: 'conndet.layoutKept' });
     }
     const server = view.server;
     if (server) {
@@ -752,7 +757,7 @@ function AccessDetails({ view }: { view: AccessView }) {
             id: 'folder',
             label: t('conndet.folder'),
             values: [{ text: c.startDir, copyName: t('conndet.folder') }],
-            hint: numberedFolder(c.startDir) ? <>{t('conndet.folderHint')} {t('conndet.folderRoot', { folder: c.startDir })}</> : t('conndet.folderHint'),
+            hint: t('conndet.folderHint'),
         });
     }
     return (
@@ -779,12 +784,9 @@ function AccessRecipe({ view }: { view: AccessView }) {
     const { t } = useI18n();
     const c = view.connection;
     const ftp = ftpState(view) === 'usable';
-    // In the account's own root the program opens / with the site's folder in
-    // it, so the folder setting is optional; in the earlier layout / is
-    // closed and the setting is needed.
-    const folderStep = !c.startDir ? null : numberedFolder(c.startDir)
-        ? <>{t('fileAccess.recipe.step4', { folder: c.startDir })} {t('conndet.folderRoot', { folder: c.startDir })}</>
-        : t('conndet.stepFolderOptional', { folder: c.startDir });
+    // The program opens the account's own root, with the site's folder in it
+    // under the domain's name, so the folder setting is optional.
+    const folderStep = c.startDir ? t('conndet.stepFolderOptional', { folder: c.startDir }) : null;
     return (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm" data-access-recipe={ftp ? 'ftp' : 'sftp'}>
             <h4 className="font-semibold text-fg">{t('fileAccess.recipe.title')}</h4>
