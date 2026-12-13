@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
+	"os/user"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -15,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
 
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -30,7 +33,7 @@ type passwordCheckSeams struct {
 }
 
 // withPasswordCheckSeams replaces the sign-ins and the reading for one test.
-func withPasswordCheckSeams(t *testing.T, signIn string, inspect func(transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error)) *passwordCheckSeams {
+func withPasswordCheckSeams(t *testing.T, signIn string, inspect func(transport.SuspensionDatabaseUser) (checkedAccount, error)) *passwordCheckSeams {
 	t.Helper()
 	seen := &passwordCheckSeams{}
 	savedPG, savedMaria, savedInspect := checkPGPassword, checkMariaDBPassword, inspectCheckedAccount
@@ -38,11 +41,11 @@ func withPasswordCheckSeams(t *testing.T, signIn string, inspect func(transport.
 		seen.pg++
 		return signIn
 	}
-	checkMariaDBPassword = func(context.Context, string, string, string) string {
+	checkMariaDBPassword = func(context.Context, string, string) string {
 		seen.maria++
 		return signIn
 	}
-	inspectCheckedAccount = func(user transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error) {
+	inspectCheckedAccount = func(user transport.SuspensionDatabaseUser) (checkedAccount, error) {
 		seen.inspect++
 		return inspect(user)
 	}
@@ -52,14 +55,15 @@ func withPasswordCheckSeams(t *testing.T, signIn string, inspect func(transport.
 	return seen
 }
 
-func present(transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error) {
-	return transport.DatabaseUserState{Present: true}, nil
+// present: an ordinary account that signs in only with its password.
+func present(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+	return checkedAccount{Present: true, PasswordOnly: true}, nil
 }
 
 func checkRequest(engine, user, password string) transport.CheckDatabaseUserPasswordRequest {
 	return transport.CheckDatabaseUserPasswordRequest{
 		User:     transport.SuspensionDatabaseUser{Engine: engine, Username: user},
-		Database: "shop_db", SubscriptionID: 7, DomainID: 9, Domain: "example.test", Password: password,
+		Database: "shop_db", Password: password,
 	}
 }
 
@@ -99,8 +103,8 @@ func TestPasswordCheckNeverSignsInAsAnAdministratorAccount(t *testing.T) {
 		}
 	}
 	for _, refusal := range []error{errSuspensionDatabaseUserPrivileged, &errDatabaseAccountRefused{code: transport.DatabaseAccountRefusedPrivileged, username: "shop_admin"}} {
-		seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error) {
-			return transport.DatabaseUserState{}, refusal
+		seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+			return checkedAccount{}, refusal
 		})
 		for _, engine := range []string{"mysql", "postgresql"} {
 			if got := checkDatabaseUserPassword(checkRequest(engine, "shop_admin", checkTestPassword)); got != transport.PasswordCheckPrivileged {
@@ -115,8 +119,8 @@ func TestPasswordCheckNeverSignsInAsAnAdministratorAccount(t *testing.T) {
 
 // An account the engine does not have answers as a wrong password does.
 func TestPasswordCheckMissingAccountIsAWrongPassword(t *testing.T) {
-	seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error) {
-		return transport.DatabaseUserState{Present: false}, nil
+	seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+		return checkedAccount{Present: false}, nil
 	})
 	missing := checkDatabaseUserPassword(checkRequest("mysql", "gone_user", checkTestPassword))
 	withPasswordCheckSeams(t, transport.PasswordCheckRefused, present)
@@ -127,58 +131,101 @@ func TestPasswordCheckMissingAccountIsAWrongPassword(t *testing.T) {
 }
 
 // The sign-in's answer is the outcome; an answer the check does not know is
-// no answer; an account not read before a sign-in that worked is read after
-// it, and kept only when it is not an administrator account.
+// no answer. When the reading before the sign-in fails for any reason but
+// "privileged", nothing signs in: the engine not answering is "engine down",
+// anything else "no answer" (an account whose rights could not be read may
+// be an administrator account). The account is read exactly once.
 func TestPasswordCheckOutcomes(t *testing.T) {
 	for _, engine := range []string{"mysql", "postgresql"} {
 		for _, signIn := range []string{transport.PasswordCheckAccepted, transport.PasswordCheckRefused, transport.PasswordCheckEngineDown,
 			transport.PasswordCheckNotCheckable, transport.PasswordCheckNoAnswer, transport.PasswordCheckPrivileged} {
 			seen := withPasswordCheckSeams(t, signIn, present)
-			if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != signIn || seen.inspect != 1 {
-				t.Fatalf("%s %s: %q (read %d)", engine, signIn, got, seen.inspect)
+			if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != signIn || seen.inspect != 1 || seen.pg+seen.maria != 1 {
+				t.Fatalf("%s %s: %q (read %d, signed in %d)", engine, signIn, got, seen.inspect, seen.pg+seen.maria)
 			}
 		}
 		withPasswordCheckSeams(t, "something-new", present)
 		if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != transport.PasswordCheckNoAnswer {
 			t.Fatalf("%s unknown: %q", engine, got)
 		}
-		// Not read before (the engine stopped for the administrator's reading):
-		// a refused sign-in is refused; an accepted one is read again.
+		// The reading fails: the sign-in seam is never called.
 		for _, c := range []struct {
-			after error
-			want  string
+			err  error
+			want string
 		}{
-			{nil, transport.PasswordCheckAccepted},
-			{errSuspensionDatabaseUserPrivileged, transport.PasswordCheckPrivileged},
-			{errors.New("engine not readable"), transport.PasswordCheckNoAnswer},
+			{errCheckedAccountEngineDown, transport.PasswordCheckEngineDown},
+			{errors.New("the administrator's client failed"), transport.PasswordCheckNoAnswer},
+			{&errDatabaseAccountRefused{code: transport.DatabaseAccountRefusedUnsupportedEngine, username: "shop_user"}, transport.PasswordCheckNoAnswer},
 		} {
-			reads := 0
-			seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (transport.DatabaseUserState, error) {
-				reads++
-				if reads == 1 {
-					return transport.DatabaseUserState{}, errors.New("engine not readable")
-				}
-				return transport.DatabaseUserState{Present: c.after == nil}, c.after
+			seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+				return checkedAccount{Present: true, PasswordOnly: true}, c.err
 			})
-			if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != c.want || seen.inspect != 2 {
-				t.Fatalf("%s after %v: %q (read %d)", engine, c.after, got, seen.inspect)
+			if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != c.want || seen.inspect != 1 || seen.pg+seen.maria != 0 {
+				t.Fatalf("%s reading failed with %v: %q (read %d, signed in %d)", engine, c.err, got, seen.inspect, seen.pg+seen.maria)
 			}
 		}
 	}
-	// The MariaDB check runs as the site's account, as a load does.
-	var siteUser string
-	saved := checkMariaDBPassword
-	checkMariaDBPassword = func(_ context.Context, account, _, _ string) string {
-		siteUser = account
+}
+
+// An account the engine lets in without a password or through a system
+// account (MariaDB's account data says so) is "not checkable" without a
+// sign-in.
+func TestPasswordCheckNeverSignsInWhereAPasswordIsNotTheOnlyWay(t *testing.T) {
+	for _, engine := range []string{"mysql", "postgresql"} {
+		seen := withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+			return checkedAccount{Present: true, PasswordOnly: false}, nil
+		})
+		if got := checkDatabaseUserPassword(checkRequest(engine, "shop_user", checkTestPassword)); got != transport.PasswordCheckNotCheckable || seen.pg+seen.maria != 0 {
+			t.Fatalf("%s: %q, signed in %d", engine, got, seen.pg+seen.maria)
+		}
+	}
+}
+
+// The whole check ends within one deadline: a reading that does not finish is
+// not waited for and nothing signs in after it; the sign-in's own bound is
+// inside the whole one.
+func TestPasswordCheckEndsWithinOneDeadline(t *testing.T) {
+	saved := passwordCheckDeadline
+	passwordCheckDeadline = 200 * time.Millisecond
+	t.Cleanup(func() { passwordCheckDeadline = saved })
+	release, returned := make(chan struct{}), make(chan struct{})
+	var signedIn atomic.Int32
+	withPasswordCheckSeams(t, transport.PasswordCheckAccepted, func(transport.SuspensionDatabaseUser) (checkedAccount, error) {
+		<-release
+		defer close(returned)
+		return checkedAccount{Present: true, PasswordOnly: true}, nil
+	})
+	checkMariaDBPassword = func(context.Context, string, string) string {
+		signedIn.Add(1)
+		return transport.PasswordCheckAccepted
+	}
+	started := time.Now()
+	if got := checkDatabaseUserPassword(checkRequest("mysql", "shop_user", checkTestPassword)); got != transport.PasswordCheckNoAnswer {
+		t.Fatalf("a reading past the deadline: %q", got)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("the answer took %v", elapsed)
+	}
+	// The reading finishes late: still nothing signs in.
+	close(release)
+	<-returned
+	time.Sleep(50 * time.Millisecond)
+	if signedIn.Load() != 0 {
+		t.Fatal("a sign-in followed a reading past the deadline")
+	}
+	// The sign-in receives the whole check's deadline (or an earlier one).
+	passwordCheckDeadline = saved
+	var signInDeadline time.Time
+	checkMariaDBPassword = func(ctx context.Context, _, _ string) string {
+		signInDeadline, _ = ctx.Deadline()
 		return transport.PasswordCheckRefused
 	}
-	defer func() { checkMariaDBPassword = saved }()
-	withInspect := inspectCheckedAccount
 	inspectCheckedAccount = present
-	defer func() { inspectCheckedAccount = withInspect }()
+	begun := time.Now()
 	checkDatabaseUserPassword(checkRequest("mysql", "shop_user", checkTestPassword))
-	if siteUser != databaseLoadSiteUser(7, 9, "example.test") {
-		t.Fatalf("ran as %q", siteUser)
+	if signInDeadline.IsZero() || signInDeadline.After(begun.Add(transport.CurrentPasswordCheckDeadline)) ||
+		databasePasswordCheckSignIn >= transport.CurrentPasswordCheckDeadline {
+		t.Fatalf("the sign-in's deadline %v is not inside the whole check's", signInDeadline.Sub(begun))
 	}
 }
 
@@ -431,7 +478,9 @@ func TestMariaDBPasswordCheckReadsOnlyWhoAnswered(t *testing.T) {
 		want   string
 	}{
 		{live, "ERROR 1045 (28000): Access denied for user 'shop_user'@'localhost' (using password: YES)\n", transport.PasswordCheckRefused},
-		{live, "ERROR 1698 (28000): Access denied for user 'shop_user'@'localhost'\n", transport.PasswordCheckRefused},
+		// 1698: the engine takes this account another way (the system
+		// account): not checkable, and never counted as a wrong password.
+		{live, "ERROR 1698 (28000): Access denied for user 'shop_user'@'localhost'\n", transport.PasswordCheckNotCheckable},
 		{live, "ERROR 4151 (HY000): Access denied, this account is locked\n", transport.PasswordCheckNotCheckable},
 		{live, "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)\n", transport.PasswordCheckEngineDown},
 		{live, "ERROR 1040 (HY000): Too many connections\n", transport.PasswordCheckNoAnswer},
@@ -440,6 +489,164 @@ func TestMariaDBPasswordCheckReadsOnlyWhoAnswered(t *testing.T) {
 	for i, c := range failures {
 		if got := mariadbPasswordCheckFailure(c.ctx, c.output); got != c.want {
 			t.Fatalf("case %d: %q", i, got)
+		}
+	}
+}
+
+// The reading before the sign-in asks MariaDB's own account data how the
+// account signs in: only one way, a password plugin, a password that is not
+// empty. The engine not answering is "engine down"; an answer that cannot be
+// read is an error (so nothing signs in).
+func TestMariaDBSignInWayIsReadFromTheAccountData(t *testing.T) {
+	statement := mariadbSignInWayStatement("'shop_user'")
+	for _, part := range []string{"FROM mysql.global_priv WHERE User = 'shop_user' AND Host = 'localhost'", "JSON_EXISTS(Priv, '$.auth_or') = 0",
+		"JSON_VALUE(Priv, '$.plugin') IN ('mysql_native_password', 'ed25519', 'parsec')", "IFNULL(JSON_VALUE(Priv, '$.authentication_string'), '') <> ''",
+		"THEN 'password' ELSE 'other' END"} {
+		if !strings.Contains(statement, part) {
+			t.Fatalf("the statement lacks %q: %s", part, statement)
+		}
+	}
+	for _, word := range []string{"UPDATE", "INSERT", "ALTER", "DELETE", "DROP", "GRANT", "SET "} {
+		if strings.Contains(strings.ToUpper(statement), word) {
+			t.Fatalf("the reading writes: %s", statement)
+		}
+	}
+	for output, want := range map[string]bool{"signin=password\n": true, "signin=other\n": false} {
+		if got, err := parseMariaDBSignInWay([]byte(output)); err != nil || got != want {
+			t.Fatalf("%q: %v %v", output, got, err)
+		}
+	}
+	for _, output := range []string{"", "signin=\n", "signin=maybe\n", "signin=password\nsignin=password\n"} {
+		if _, err := parseMariaDBSignInWay([]byte(output)); err == nil {
+			t.Fatalf("%q was read", output)
+		}
+	}
+
+	previous := mysqlExecStatement
+	t.Cleanup(func() { mysqlExecStatement = previous })
+	cases := []struct {
+		name          string
+		state, signIn string
+		signInErr     bool
+		want          checkedAccount
+		wantErr       error
+		privileged    bool
+	}{
+		{name: "a password only", state: "state=open", signIn: "signin=password", want: checkedAccount{Present: true, PasswordOnly: true}},
+		{name: "also the system account", state: "state=open", signIn: "signin=other", want: checkedAccount{Present: true}},
+		{name: "absent", state: "state=absent", want: checkedAccount{}},
+		{name: "privileged", state: "state=privileged", privileged: true},
+		{name: "engine stopped", state: "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)", wantErr: errCheckedAccountEngineDown},
+		{name: "stopped before the second read", state: "state=open", signIn: "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)", signInErr: true, wantErr: errCheckedAccountEngineDown},
+		{name: "unreadable", state: "state=open", signIn: "nonsense", wantErr: errors.New("any")},
+	}
+	for _, c := range cases {
+		mysqlExecStatement = func(statement string) ([]byte, error) {
+			switch {
+			case strings.Contains(statement, "'signin='"):
+				if c.signInErr {
+					return []byte(c.signIn), errors.New("exit status 1")
+				}
+				return []byte(c.signIn + "\n"), nil
+			case strings.Contains(statement, "'state='"):
+				if !strings.HasPrefix(c.state, "state=") {
+					return []byte(c.state), errors.New("exit status 1")
+				}
+				return []byte(c.state + "\n"), nil
+			}
+			return []byte(c.state), errors.New("exit status 1")
+		}
+		got, err := inspectPasswordCheckAccount(transport.SuspensionDatabaseUser{Engine: "mysql", Username: "shop_user"})
+		switch {
+		case c.privileged:
+			if !checkedAccountPrivileged(err) {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+		case c.wantErr == errCheckedAccountEngineDown:
+			if !errors.Is(err, errCheckedAccountEngineDown) {
+				t.Fatalf("%s: %v", c.name, err)
+			}
+		case c.wantErr != nil:
+			if err == nil || errors.Is(err, errCheckedAccountEngineDown) {
+				t.Fatalf("%s: %v %+v", c.name, err, got)
+			}
+		default:
+			if err != nil || got != c.want {
+				t.Fatalf("%s: %+v %v", c.name, got, err)
+			}
+		}
+	}
+}
+
+// The MariaDB client of a check runs as the panel's own service account,
+// whatever the database's site: never a hosting account, never "nobody",
+// never root. Where that account cannot be found or is not a system account,
+// nothing runs. The password is in no argument.
+func TestMariaDBPasswordCheckRunsAsThePanelsOwnAccount(t *testing.T) {
+	accounts := map[string]*user.User{
+		sitesandbox.DBManagerPanelAccount: {Username: sitesandbox.DBManagerPanelAccount, Uid: "998", Gid: "988", HomeDir: "/var/lib/celikpanel"},
+		"site_shop":                       {Username: "site_shop", Uid: "5001", Gid: "5001", HomeDir: "/var/www/celikpanel/sites/shop.test"},
+		"nobody":                          {Username: "nobody", Uid: "65534", Gid: "65534", HomeDir: "/nonexistent"},
+	}
+	savedLookup, savedRun, savedClient, savedSite := lookupPasswordCheckAccount, runPasswordCheckClient, mariadbClient, databaseLoadSiteUser
+	t.Cleanup(func() {
+		lookupPasswordCheckAccount, runPasswordCheckClient, mariadbClient, databaseLoadSiteUser = savedLookup, savedRun, savedClient, savedSite
+	})
+	lookupPasswordCheckAccount = func(name string) (*user.User, error) {
+		if account, ok := accounts[name]; ok {
+			return account, nil
+		}
+		return nil, user.UnknownUserError(name)
+	}
+	mariadbClient = func() (string, bool) { return "/usr/bin/mariadb", true }
+	var ran []passwordCheckAccount
+	var argvs [][]string
+	var envs [][]string
+	runPasswordCheckClient = func(_ context.Context, account passwordCheckAccount, argv []string, env []string, _ io.Reader) (string, error) {
+		ran, argvs, envs = append(ran, account), append(argvs, argv), append(envs, env)
+		return "shop_user@localhost", nil
+	}
+	inspect := inspectCheckedAccount
+	inspectCheckedAccount = present
+	t.Cleanup(func() { inspectCheckedAccount = inspect })
+	// A domain with hosting (the site's account exists) and one without
+	// (the load's fallback, "nobody").
+	for _, site := range []string{"site_shop", "nobody"} {
+		databaseLoadSiteUser = func(int, int, string) string { return site }
+		if got := checkDatabaseUserPassword(checkRequest("mysql", "shop_user", checkTestPassword)); got != transport.PasswordCheckAccepted {
+			t.Fatalf("%s: %q", site, got)
+		}
+	}
+	if len(ran) != 2 {
+		t.Fatalf("ran %d times", len(ran))
+	}
+	for i, account := range ran {
+		if account.Name != sitesandbox.DBManagerPanelAccount || account.UID != 998 || account.GID != 988 {
+			t.Fatalf("run %d as %+v", i, account)
+		}
+		if strings.Contains(strings.Join(argvs[i], " "), checkTestPassword) {
+			t.Fatal("the password is in an argument")
+		}
+		if len(envs[i]) != 1 || envs[i][0] != "MYSQL_PWD="+checkTestPassword {
+			t.Fatalf("the environment given: %d entries", len(envs[i]))
+		}
+	}
+	// Not found, root, a hosting account's uid, "nobody", root's group: no
+	// answer, and nothing runs.
+	for _, bad := range []*user.User{
+		nil,
+		{Username: "celikpanel", Uid: "0", Gid: "988"},
+		{Username: "celikpanel", Uid: "1000", Gid: "1000"},
+		{Username: "celikpanel", Uid: "65534", Gid: "65534"},
+		{Username: "celikpanel", Uid: "998", Gid: "0"},
+	} {
+		accounts[sitesandbox.DBManagerPanelAccount] = bad
+		if bad == nil {
+			delete(accounts, sitesandbox.DBManagerPanelAccount)
+		}
+		before := len(ran)
+		if got := mariadbPasswordCheck(context.Background(), "shop_user", checkTestPassword); got != transport.PasswordCheckNoAnswer || len(ran) != before {
+			t.Fatalf("%+v: %q, ran %d", bad, got, len(ran)-before)
 		}
 	}
 }

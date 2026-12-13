@@ -227,6 +227,9 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodePasswordEngineDown:   {dbmKindPrerequisite, dbmWhoAdmin, "start_engine"},
 	dbmCodePasswordNotCheckable: {dbmKindVerified, dbmWhoOwner, "none"},
 	dbmCodePasswordAlreadyKept:  {dbmKindVerified, dbmWhoPerson, "set_new_password"},
+	// The Agent does not use this user's name in a statement (fix round of
+	// 14 December 2026, A-M3): the person sets a new password instead.
+	dbmCodePasswordNameUnusable: {dbmKindVerified, dbmWhoPerson, "set_new_password"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

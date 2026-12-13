@@ -758,8 +758,10 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// door's callers bound each call more tightly themselves.
 	"DBManager.Stop":          agentRPCMutationTimeout,
 	"DBManager.StopInstances": agentRPCMutationTimeout,
-	// "Enter current password": one sign-in as a database user and out again
-	// (the Agent bounds the sign-in at 10 s); nothing on the server changes.
+	// "Enter current password": one sign-in as a database user and out again;
+	// nothing on the server changes. The Agent ends its whole check within
+	// transport.CurrentPasswordCheckDeadline, which is shorter than this wait
+	// (TestCurrentPasswordCheckEndsBeforeThePanelStopsWaiting).
 	"Agent.CheckDatabaseUserPasswordV1": agentRPCQuickReadTimeout,
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/rpc"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -206,14 +207,17 @@ func TestCurrentPasswordIsKeptOnlyWhenTheDatabaseAcceptsIt(t *testing.T) {
 	if f.stored(t, 9941) != currentPasswordRight {
 		t.Fatal("the kept password is not the one the database accepted")
 	}
-	// What the Agent was asked: this user on this server's own engine, its
-	// database and its site's account; the panel's other users untouched.
+	// What the Agent was asked: this user on this server's own engine and
+	// its database; nothing that names a system account (the Agent's client
+	// runs as the panel's own account); the panel's other users untouched.
 	f.agent.mu.Lock()
 	last := f.agent.calls[len(f.agent.calls)-1]
 	f.agent.mu.Unlock()
-	if last.User.Engine != "mysql" || last.User.Username != "cust_user" || last.Database != "customer_matrix_test_shop" ||
-		last.SubscriptionID != 9802 || last.DomainID != 9902 || last.Domain != "customer.matrix.test" {
+	if last.User.Engine != "mysql" || last.User.Username != "cust_user" || last.Database != "customer_matrix_test_shop" {
 		t.Fatalf("the check asked for %+v", last.User)
+	}
+	if encoded, _ := json.Marshal(last); strings.Contains(string(encoded), "customer.matrix.test") || strings.Contains(string(encoded), "9902") {
+		t.Fatal("the request names the site")
 	}
 	if f.stored(t, 9942) != "" {
 		t.Fatal("another user's record changed")
@@ -281,8 +285,11 @@ func TestCurrentPasswordLimitsGuessingPerDatabaseUser(t *testing.T) {
 		t.Fatalf("another user: %d", other.Code)
 	}
 	rows := f.audit(t, "database_user_password_limited:cust_user")
-	if len(rows) != 1 {
+	if len(rows) != 1 || !strings.Contains(rows[0], `"limit":"user"`) {
 		t.Fatalf("limited rows %q", rows)
+	}
+	if strings.Contains(body.State.Words.EN, "You tried") {
+		t.Fatalf("the user's limit gave the person's words: %q", body.State.Words.EN)
 	}
 	noPassword(t, f, logs, append(answers, other)...)
 }
@@ -301,6 +308,17 @@ func TestCurrentPasswordLimitsEachPerson(t *testing.T) {
 	got := f.send(t, authzMatrixCustomerID, "/api/v1/domains/9902/databases/9961/users/9942/current-password", currentPasswordRight)
 	if got.Code != http.StatusTooManyRequests || refusalOf(t, got).Code != string(dbmCodePasswordTries) || f.agent.count() != dbmCurrentPasswordPersonLimit {
 		t.Fatalf("person's limit: %d, asked %d", got.Code, f.agent.count())
+	}
+	// The person's own limit says so: not the database user's (wp_user has
+	// no refused password at all), with when to try again; the audit row
+	// names the person's limit.
+	words := refusalOf(t, got).State.Words
+	if words.EN != "You tried many passwords in the last ten minutes, for this or other database users, so the panel did not ask the database this time. Nothing was kept. Wait 10 minutes, then try again." ||
+		words.TR != "Son on dakikada bu ya da başka veritabanı kullanıcıları için çok sayıda parola denediniz; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. 10 dakika bekleyin, sonra yeniden deneyin." {
+		t.Fatalf("the person's limit's words: %q / %q", words.EN, words.TR)
+	}
+	if rows := f.audit(t, "database_user_password_limited:wp_user"); len(rows) != 1 || !strings.Contains(rows[0], `"limit":"person"`) {
+		t.Fatalf("limited rows %q", rows)
 	}
 	// Another person is not limited by it.
 	f.agent.set(byValue)
@@ -330,6 +348,7 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 		{"engine stopped", outcome(transport.PasswordCheckEngineDown), http.StatusConflict, dbmCodePasswordEngineDown, dbmKindPrerequisite, "start_engine"},
 		{"not checkable", outcome(transport.PasswordCheckNotCheckable), http.StatusConflict, dbmCodePasswordNotCheckable, dbmKindVerified, "none"},
 		{"privileged", outcome(transport.PasswordCheckPrivileged), http.StatusConflict, dbmCodePrivilegedUser, dbmKindVerified, "give_own_user"},
+		{"a name the Agent does not use", outcome(transport.PasswordCheckInvalid), http.StatusConflict, dbmCodePasswordNameUnusable, dbmKindVerified, "set_new_password"},
 		{"older Agent", func(transport.CheckDatabaseUserPasswordRequest) (transport.CheckDatabaseUserPasswordResponse, error) {
 			return transport.CheckDatabaseUserPasswordResponse{}, rpc.ServerError("rpc: can't find method " + dbmCurrentPasswordAgentMethod)
 		}, http.StatusConflict, dbmCodePasswordUnfinished, dbmKindPrerequisite, "finish_update"},
@@ -367,12 +386,30 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 	if words := refusalOf(t, f.send(t, authzMatrixAdminID, currentPasswordPath, currentPasswordRight)).State.Words; !strings.Contains(words.EN, "update is not finished") || !strings.Contains(words.TR, "güncellemesi bitmedi") {
 		t.Fatalf("older Agent: %q", words.EN)
 	}
+	// This window's own words, for every reader: an administrator account
+	// says nothing was kept and nothing of opening the tool; a name the
+	// Agent does not use says so and offers a new password, not the access
+	// rules' words.
+	for _, reader := range []int{authzMatrixCustomerID, authzMatrixAdminID} {
+		f.agent.set(outcome(transport.PasswordCheckPrivileged))
+		words := refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State.Words
+		if words.EN != "This user has rights over the whole database server, and the panel does not keep the password of such a user. Nothing was kept." ||
+			words.TR != "Bu kullanıcı bütün veritabanı sunucusu üzerinde yetkili ve panel böyle bir kullanıcının parolasını saklamaz. Hiçbir şey saklanmadı." {
+			t.Fatalf("privileged (%d): %q / %q", reader, words.EN, words.TR)
+		}
+		f.agent.set(outcome(transport.PasswordCheckInvalid))
+		words = refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State.Words
+		if words.EN != "The panel cannot check the password of a user with this name. Nothing was kept. Set a new password for this user instead." ||
+			words.TR != "Panel bu adı taşıyan bir kullanıcının parolasını deneyemiyor. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin." {
+			t.Fatalf("invalid (%d): %q / %q", reader, words.EN, words.TR)
+		}
+	}
 	// None of them counted toward the user's limit: the database is still asked.
 	f.agent.set(byValue)
 	if got := f.send(t, authzMatrixAdminID, currentPasswordPath, currentPasswordRight); got.Code != http.StatusOK {
 		t.Fatalf("after unknown results: %d %s", got.Code, got.Body.String())
 	}
-	if rows := f.audit(t, "database_user_password_unchecked:cust_user"); len(rows) != 2*len(cases)+1 {
+	if rows := f.audit(t, "database_user_password_unchecked:cust_user"); len(rows) != 2*len(cases)+1+4 {
 		t.Fatalf("unchecked rows: %d", len(rows))
 	}
 	noPassword(t, f, logs, answers...)
@@ -560,6 +597,63 @@ func TestCurrentPasswordOneCheckAtATimePerUser(t *testing.T) {
 	wg.Wait()
 	if f.agent.count() != 2 {
 		t.Fatalf("asked %d times", f.agent.count())
+	}
+}
+
+// A refusal that comes before the check is answered every time, but a loop
+// of it writes one audit row per person, user and kind in ten minutes; the
+// memory of it is bounded.
+func TestCurrentPasswordRefusalLoopWritesOneAuditRow(t *testing.T) {
+	f := newCurrentPasswordFixture(t)
+	if got := f.send(t, authzMatrixCustomerID, currentPasswordPath, currentPasswordRight); got.Code != http.StatusOK {
+		t.Fatalf("keep: %d", got.Code)
+	}
+	for i := 0; i < 25; i++ {
+		got := f.send(t, authzMatrixCustomerID, currentPasswordPath, currentPasswordWrong)
+		if got.Code != http.StatusConflict || refusalOf(t, got).Code != string(dbmCodePasswordAlreadyKept) {
+			t.Fatalf("attempt %d: %d", i+1, got.Code)
+		}
+	}
+	if rows := f.audit(t, "database_user_password_unchecked:cust_user"); len(rows) != 1 {
+		t.Fatalf("already kept, looped: %d rows", len(rows))
+	}
+	// Another person's refusal of the same kind is its own row.
+	if got := f.send(t, authzMatrixAdminID, currentPasswordPath, currentPasswordWrong); got.Code != http.StatusConflict {
+		t.Fatalf("administrator: %d", got.Code)
+	}
+	if rows := f.audit(t, "database_user_password_unchecked:cust_user"); len(rows) != 2 {
+		t.Fatalf("another person: %d rows", len(rows))
+	}
+	// A looped limit: one row.
+	g := &dbmCurrentPasswordGuard{}
+	now := time.Now()
+	if !g.firstRefusal("a", now) || g.firstRefusal("a", now.Add(time.Minute)) || !g.firstRefusal("a", now.Add(dbmCurrentPasswordWindow)) {
+		t.Fatal("the window")
+	}
+	// Bounded: a full memory of fresh keys writes the row and remembers
+	// nothing more; old keys leave first.
+	for i := 0; len(g.audited) < dbmCurrentPasswordAuditedCap; i++ {
+		g.firstRefusal("k"+strconv.Itoa(i), now.Add(dbmCurrentPasswordWindow))
+	}
+	if !g.firstRefusal("new", now.Add(dbmCurrentPasswordWindow)) || len(g.audited) > dbmCurrentPasswordAuditedCap {
+		t.Fatalf("full memory: %d", len(g.audited))
+	}
+	if !g.firstRefusal("later", now.Add(3*dbmCurrentPasswordWindow)) || len(g.audited) != 1 {
+		t.Fatalf("expired keys stayed: %d", len(g.audited))
+	}
+}
+
+// The Agent's whole check ends before the panel stops waiting for its
+// answer, so a database user's turn is never given to a second check while
+// the first still signs in. The margin covers the end of the sign-in's
+// process and the answer's way back.
+func TestCurrentPasswordCheckEndsBeforeThePanelStopsWaiting(t *testing.T) {
+	wait, err := agentRPCTimeout(dbmCurrentPasswordAgentMethod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if transport.CurrentPasswordCheckDeadline <= 0 || transport.CurrentPasswordCheckDeadline+3*time.Second > wait {
+		t.Fatalf("the Agent's check ends at %v, the panel waits %v", transport.CurrentPasswordCheckDeadline, wait)
 	}
 }
 

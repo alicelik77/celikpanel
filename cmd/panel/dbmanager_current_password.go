@@ -64,8 +64,20 @@ const (
 	dbmCodePasswordEngineDown   dbmCode = "DBM_PASSWORD_ENGINE_DOWN"
 	dbmCodePasswordNotCheckable dbmCode = "DBM_PASSWORD_NOT_CHECKABLE"
 	dbmCodePasswordAlreadyKept  dbmCode = "DBM_PASSWORD_ALREADY_KEPT"
+	// dbmCodePasswordNameUnusable: the Agent does not use this user's name in
+	// a statement (an imported name, for one), so it checked nothing.
+	dbmCodePasswordNameUnusable dbmCode = "DBM_PASSWORD_NAME_UNUSABLE"
 
 	dbmNextEnterCurrentPassword = "enter_current_password"
+
+	// The fixed words an audit row of a limit's refusal names (B-S2 of the
+	// reviews of 13 December 2026): which limit fired.
+	dbmPasswordLimitPerson = "person"
+	dbmPasswordLimitUser   = "user"
+
+	// dbmCurrentPasswordAuditedCap bounds the memory of refusals already
+	// audited in the window (dbmCurrentPasswordGuard.firstRefusal).
+	dbmCurrentPasswordAuditedCap = 4096
 )
 
 // requestIdentityRouteDomainDBUserCurrentPassword: guarded when the screen
@@ -90,6 +102,13 @@ type dbmCurrentPasswordGuard struct {
 	person  *rateLimiter
 	stripes []chan struct{}
 	check   dbmCurrentPasswordCheck
+
+	// audited remembers, beside the limits and bounded in size, when a
+	// refusal that comes before the check (already kept, not on this server,
+	// a limit, no turn) was last written to the audit for one person, user
+	// and kind, so a loop of such refusals writes one row per window.
+	auditedMu sync.Mutex
+	audited   map[string]time.Time
 }
 
 func (g *dbmCurrentPasswordGuard) init() {
@@ -100,7 +119,34 @@ func (g *dbmCurrentPasswordGuard) init() {
 		for i := range g.stripes {
 			g.stripes[i] = make(chan struct{}, 1)
 		}
+		g.audited = make(map[string]time.Time)
 	})
+}
+
+// firstRefusal reports whether a refusal before the check under key (person,
+// user and kind) is the first in the window, and remembers it. The memory
+// holds at most dbmCurrentPasswordAuditedCap keys: rows older than the window
+// leave first; when it is still full, the refusal is written and not
+// remembered (an audit row is never dropped for want of memory).
+func (g *dbmCurrentPasswordGuard) firstRefusal(key string, now time.Time) bool {
+	g.init()
+	g.auditedMu.Lock()
+	defer g.auditedMu.Unlock()
+	if last, ok := g.audited[key]; ok && now.Sub(last) < dbmCurrentPasswordWindow {
+		return false
+	}
+	if _, ok := g.audited[key]; !ok && len(g.audited) >= dbmCurrentPasswordAuditedCap {
+		for k, last := range g.audited {
+			if now.Sub(last) >= dbmCurrentPasswordWindow {
+				delete(g.audited, k)
+			}
+		}
+		if len(g.audited) >= dbmCurrentPasswordAuditedCap {
+			return true
+		}
+	}
+	g.audited[key] = now
+	return true
 }
 
 // turn waits for the one check of this database user at a time; false when
@@ -147,6 +193,18 @@ var dbmCurrentPasswordWords = map[dbmCode][2]string{
 		"This user's password is already kept in the panel, so nothing was changed. If the tool still does not open, set a new password for the user.",
 		"Bu kullanıcının parolası panelde zaten kayıtlı; bu yüzden hiçbir şey değiştirilmedi. Araç yine açılmazsa kullanıcıya yeni bir parola verin.",
 	},
+	dbmCodePasswordNameUnusable: {
+		"The panel cannot check the password of a user with this name. Nothing was kept. Set a new password for this user instead.",
+		"Panel bu adı taşıyan bir kullanıcının parolasını deneyemiyor. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin.",
+	},
+}
+
+// dbmPasswordPrivilegedWords: this window's own refusal for an account with
+// rights over the whole database server (the door's DBM_PRIVILEGED_USER
+// words speak of opening the tool).
+var dbmPasswordPrivilegedWords = [2]string{
+	"This user has rights over the whole database server, and the panel does not keep the password of such a user. Nothing was kept.",
+	"Bu kullanıcı bütün veritabanı sunucusu üzerinde yetkili ve panel böyle bir kullanıcının parolasını saklamaz. Hiçbir şey saklanmadı.",
 }
 
 // dbmCurrentPasswordAdminWords: what the administrator reads where it differs.
@@ -169,18 +227,34 @@ var dbmCurrentPasswordAdminWords = map[dbmCode][2]string{
 	},
 }
 
-// dbmPasswordTriesWords: the limit's sentence with the minutes to wait (0:
-// "a few minutes", the table's copy).
-func dbmPasswordTriesWords(minutes int) [2]string {
+// dbmPasswordWait is the minutes to wait in words (0: "a few minutes").
+func dbmPasswordWait(minutes int) (string, string) {
 	en, tr := "a few minutes", "Birkaç dakika"
 	if minutes == 1 {
 		en, tr = "1 minute", "1 dakika"
 	} else if minutes > 1 {
 		en, tr = strconv.Itoa(minutes)+" minutes", strconv.Itoa(minutes)+" dakika"
 	}
+	return en, tr
+}
+
+// dbmPasswordTriesWords: the database user's limit's sentence with the
+// minutes to wait (0: "a few minutes", the table's copy).
+func dbmPasswordTriesWords(minutes int) [2]string {
+	en, tr := dbmPasswordWait(minutes)
 	return [2]string{
 		"Too many passwords were tried for this database user in the last ten minutes, so the panel did not ask the database this time. Nothing was kept. Wait " + en + ", then try again.",
 		"Son on dakikada bu veritabanı kullanıcısı için çok fazla parola denendi; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. " + tr + " bekleyin, sonra yeniden deneyin.",
+	}
+}
+
+// dbmPasswordPersonTriesWords: the person's own limit's sentence (twenty
+// passwords in ten minutes, whichever database users they were for).
+func dbmPasswordPersonTriesWords(minutes int) [2]string {
+	en, tr := dbmPasswordWait(minutes)
+	return [2]string{
+		"You tried many passwords in the last ten minutes, for this or other database users, so the panel did not ask the database this time. Nothing was kept. Wait " + en + ", then try again.",
+		"Son on dakikada bu ya da başka veritabanı kullanıcıları için çok sayıda parola denediniz; bu yüzden panel bu kez veritabanına sormadı. Hiçbir şey saklanmadı. " + tr + " bekleyin, sonra yeniden deneyin.",
 	}
 }
 
@@ -223,16 +297,32 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 	}
 	caller := currentCaller(r)
 	reader := dbmReaderOf(caller)
-	refuse := func(status int, code dbmCode, audit string, words [2]string) {
+	guard := &p.dbManager.currentPassword
+	userKey := strconv.Itoa(user.ServerID) + ":" + user.Username
+	personKey := strconv.Itoa(dbmCurrentPasswordPerson(caller))
+	answerRefusal := func(status int, code dbmCode, words [2]string) {
 		state := dbmStateOf(code, reader, 0, 0)
 		if words[0] != "" {
 			state.Words = dbmWordsOut{EN: words[0], TR: words[1]}
 		}
-		p.auditCurrentPassword(r, audit, user, string(code))
 		writeDBToolsJSON(w, status, dbmRefusalBody{Error: state.Words.EN, Code: state.Code, State: &state})
 	}
+	// refuse answers a check's own outcome: one audit row each.
+	refuse := func(status int, code dbmCode, audit string, words [2]string) {
+		p.auditCurrentPassword(r, audit, user, string(code), "")
+		answerRefusal(status, code, words)
+	}
+	// refuseBefore answers a refusal that comes before the check (already
+	// kept, not on this server, a limit, no turn) every time, and writes at
+	// most one audit row per person, user and kind in the window (B-M8).
+	refuseBefore := func(status int, code dbmCode, audit, limit string, words [2]string) {
+		if guard.firstRefusal(personKey+"|"+strconv.Itoa(user.ID)+"|"+string(code)+"|"+limit, time.Now()) {
+			p.auditCurrentPassword(r, audit, user, string(code), limit)
+		}
+		answerRefusal(status, code, words)
+	}
 	if user.Password != "" {
-		refuse(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", [2]string{})
+		refuseBefore(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", "", [2]string{})
 		return
 	}
 	server, err := repositories.NewPostgresDatabaseServerRepository(p.db.GetDB()).GetByID(ctx, user.ServerID)
@@ -241,7 +331,7 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		return
 	}
 	if !databaseRecordIsOurLocalEngine(server) {
-		refuse(http.StatusConflict, dbmCodeNotLocal, "unchecked", [2]string{})
+		refuseBefore(http.StatusConflict, dbmCodeNotLocal, "unchecked", "", [2]string{})
 		return
 	}
 	if p.secrets == nil {
@@ -249,19 +339,24 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		return
 	}
 
-	guard := &p.dbManager.currentPassword
-	userKey := strconv.Itoa(user.ServerID) + ":" + user.Username
 	release, ok := guard.turn(ctx, userKey)
 	if !ok {
-		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", [2]string{})
+		refuseBefore(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", "", [2]string{})
 		return
 	}
 	defer release()
-	personKey := strconv.Itoa(dbmCurrentPasswordPerson(caller))
-	if wait := max(guard.user.retryAfter(userKey), guard.person.retryAfter(personKey)); wait > 0 {
+	// Two limits: the database user's (refused passwords) and the person's
+	// own (passwords sent, whatever the user). The one with the longer wait
+	// names the sentence and the audit row's limit; both are true then.
+	userWait, personWait := guard.user.retryAfter(userKey), guard.person.retryAfter(personKey)
+	if wait := max(userWait, personWait); wait > 0 {
 		minutes := int((wait + time.Minute - 1) / time.Minute)
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		refuse(http.StatusTooManyRequests, dbmCodePasswordTries, "limited", dbmPasswordTriesWords(minutes))
+		if userWait >= personWait {
+			refuseBefore(http.StatusTooManyRequests, dbmCodePasswordTries, "limited", dbmPasswordLimitUser, dbmPasswordTriesWords(minutes))
+		} else {
+			refuseBefore(http.StatusTooManyRequests, dbmCodePasswordTries, "limited", dbmPasswordLimitPerson, dbmPasswordPersonTriesWords(minutes))
+		}
 		return
 	}
 	guard.person.allow(personKey)
@@ -274,13 +369,12 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 	if check == nil {
 		check = p.dbmAgentCheckPassword
 	}
+	// Nothing in the request chooses a system account: the Agent's MariaDB
+	// client always runs as the panel's own service account.
 	answer, err := check(ctx, transport.CheckDatabaseUserPasswordRequest{
-		User:           transport.SuspensionDatabaseUser{Engine: engine, Port: port, Username: user.Username},
-		Database:       target.identity.Name,
-		SubscriptionID: target.domain.SubscriptionID,
-		DomainID:       target.domain.ID,
-		Domain:         target.domain.Name,
-		Password:       password,
+		User:     transport.SuspensionDatabaseUser{Engine: engine, Port: port, Username: user.Username},
+		Database: target.identity.Name,
+		Password: password,
 	})
 	switch {
 	case err != nil && agentRPCMethodUnavailable(err, dbmCurrentPasswordAgentMethod):
@@ -297,13 +391,16 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		refuse(http.StatusConflict, dbmCodePasswordNotAccepted, "refused", [2]string{})
 		return
 	case transport.PasswordCheckPrivileged:
-		refuse(http.StatusConflict, dbmCodePrivilegedUser, "unchecked", [2]string{})
+		refuse(http.StatusConflict, dbmCodePrivilegedUser, "unchecked", dbmPasswordPrivilegedWords)
 		return
 	case transport.PasswordCheckEngineDown:
 		refuse(http.StatusConflict, dbmCodePasswordEngineDown, "unchecked", [2]string{})
 		return
-	case transport.PasswordCheckNotCheckable, transport.PasswordCheckInvalid:
+	case transport.PasswordCheckNotCheckable:
 		refuse(http.StatusConflict, dbmCodePasswordNotCheckable, "unchecked", [2]string{})
+		return
+	case transport.PasswordCheckInvalid:
+		refuse(http.StatusConflict, dbmCodePasswordNameUnusable, "unchecked", [2]string{})
 		return
 	default:
 		refuse(http.StatusServiceUnavailable, dbmCodePasswordNoAnswer, "unchecked", [2]string{})
@@ -327,7 +424,7 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 		refuse(http.StatusConflict, dbmCodePasswordAlreadyKept, "unchecked", [2]string{})
 		return
 	}
-	p.auditCurrentPassword(r, "stored", user, "")
+	p.auditCurrentPassword(r, "stored", user, "", "")
 	writeDBToolsJSON(w, http.StatusOK, dbmCurrentPasswordKept{Kept: true})
 }
 
@@ -351,12 +448,16 @@ func (p *Panel) dbmAgentCheckPassword(ctx context.Context, req transport.CheckDa
 }
 
 // auditCurrentPassword writes the attempt's one row: stored, refused,
-// limited, or unchecked (every other outcome, named by its code). The
-// details never hold the password.
-func (p *Panel) auditCurrentPassword(r *http.Request, outcome string, user *core.DatabaseUser, code string) {
+// limited (with the limit that fired, "person" or "user"), or unchecked
+// (every other outcome, named by its code). The details never hold the
+// password.
+func (p *Panel) auditCurrentPassword(r *http.Request, outcome string, user *core.DatabaseUser, code, limit string) {
 	details := map[string]any{}
 	if code != "" {
 		details["outcome"] = code
+	}
+	if limit != "" {
+		details["limit"] = limit
 	}
 	if owner, ok := p.databaseSubscriptionOwner(r.Context(), user.SubscriptionID); ok {
 		details["owner"], details["owner_id"] = owner.Username, owner.ID

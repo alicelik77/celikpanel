@@ -1,5 +1,7 @@
 package transport
 
+import "time"
+
 // The check of a database user's current password (database tool join,
 // "Enter current password", design docs/DBMANAGER-JOIN-DESIGN.md G.3). The
 // Agent signs in to the local engine as the user with the password and signs
@@ -17,17 +19,27 @@ package transport
 // to it; the bound only keeps the request small.
 const MaxCurrentPasswordBytes = 1024
 
+// CurrentPasswordCheckDeadline bounds the Agent's whole check: the reading
+// made as the engine's administrator, the sign-in and everything around them.
+// The Agent answers within it and ends every sign-in at it. It is shorter
+// than the panel's wait for the answer (the timeout of
+// Agent.CheckDatabaseUserPasswordV1 in cmd/panel/agent_rpc_policy.go), so the
+// panel never gives a database user's turn to a second check while the first
+// still signs in (TestCurrentPasswordCheckEndsBeforeThePanelStopsWaiting).
+//
+// Ajanın bütün denetimi bu süre içinde biter; panelin yanıtı beklediği süreden
+// kısadır, böylece ilk denetim sürerken ikincisi başlamaz.
+const CurrentPasswordCheckDeadline = 15 * time.Second
+
 // CheckDatabaseUserPasswordRequest names the local account and the password
 // to try. Database is the database the PostgreSQL sign-in names (a sign-in
-// there needs one); MariaDB names none. SubscriptionID, DomainID and Domain
-// choose the system account the MariaDB client runs under, as a load does.
+// there needs one); MariaDB names none. Nothing in it chooses a system
+// account: the MariaDB client of a check always runs as the panel's own
+// service account (cmd/agent/database_password_check.go).
 type CheckDatabaseUserPasswordRequest struct {
-	User           SuspensionDatabaseUser `json:"user"`
-	Database       string                 `json:"database,omitempty"`
-	SubscriptionID int                    `json:"subscription_id"`
-	DomainID       int                    `json:"domain_id"`
-	Domain         string                 `json:"domain"`
-	Password       string                 `json:"password"`
+	User     SuspensionDatabaseUser `json:"user"`
+	Database string                 `json:"database,omitempty"`
+	Password string                 `json:"password"`
 }
 
 // CheckDatabaseUserPasswordResponse is one of the outcomes below.
@@ -47,16 +59,19 @@ const (
 	// over the whole engine; the panel keeps no password for it.
 	PasswordCheckPrivileged = "privileged"
 	// PasswordCheckNotCheckable: the engine does not take a password sign-in
-	// for this user from this server (it did not ask for the password, its
-	// access rules refuse the user, the account is locked, or another account
-	// answered), so the password was not proven.
+	// for this user from this server (the account also signs in without a
+	// password or through a system account, its password is empty, the
+	// engine did not ask for the password, its access rules refuse the user,
+	// the account is locked, or another account answered), so the password
+	// was not proven.
 	PasswordCheckNotCheckable = "not_checkable"
 	// PasswordCheckEngineDown: nothing listens where the engine should.
 	PasswordCheckEngineDown = "engine_down"
 	// PasswordCheckNoAnswer: the engine did not answer in time, or the
 	// answer could not be read; the result is not known.
 	PasswordCheckNoAnswer = "no_answer"
-	// PasswordCheckInvalid: the request itself was not valid.
+	// PasswordCheckInvalid: the request itself was not valid, or the user's
+	// name is one the Agent does not use in a statement.
 	PasswordCheckInvalid = "invalid"
 )
 
