@@ -12,6 +12,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // The database card's states, the opening page and the Components entry's
@@ -529,6 +530,12 @@ func (p *Panel) dbmToolStateFor(ctx context.Context, reader dbmReader, turning s
 	if reader == dbmReaderAdmin && (code == dbmCodeOff || code == dbmCodePartlyInstalled) {
 		if refusal := p.dbmInstallRefusal(ctx); refusal != "" {
 			code = refusal
+		} else if owner, ok := p.dbmOwnerFileStanding(); ok {
+			// Fix round 2 of S3 (decision 3): a file of the server owner's in
+			// the tool's place is what stands in the way; the server's owner
+			// acts, and turning the tool on is not offered while it is there.
+			state := dbmStateOf(dbmCodeOwnerFile, reader, 0, 0, "file", owner.File)
+			return &state
 		}
 	}
 	site := ""
@@ -537,6 +544,25 @@ func (p *Panel) dbmToolStateFor(ctx context.Context, reader dbmReader, turning s
 	}
 	state := dbmStateOf(code, reader, 0, 0, "site", site)
 	return &state
+}
+
+// dbmOwnerFileStanding is the first file of the server owner's in the tool's
+// place that the Agent's last reading names (DBM_OWNER_FILE, read where
+// the tool is off or partly installed; fix round 2 of S3, decision 3). It
+// reads the timer's last reading only; when the latest read failed, the
+// reading before it is kept (D-024: a known state stays while it is read
+// again); a reading of an installed tool names none.
+func (p *Panel) dbmOwnerFileStanding() (transport.DBManagerFinding, bool) {
+	answer, read, _ := p.dbManager.agentState.view()
+	if !read || answer.OK {
+		return transport.DBManagerFinding{}, false
+	}
+	for _, finding := range answer.Findings {
+		if finding.Code == string(dbmCodeOwnerFile) {
+			return finding, true
+		}
+	}
+	return transport.DBManagerFinding{}, false
 }
 
 // ---- the card-state routes ----
@@ -670,14 +696,20 @@ func (p *Panel) dbmCardToolFor(ctx context.Context, reader dbmReader, now time.T
 // dbmCanTurnOn is the one rule of the administrator's one-action offer, for
 // the card's tool and the Components entry alike: the door does not listen,
 // nothing is turning, the tool reads off (or partly installed), and nothing
-// refuses its install here (screens, carried program, a database engine).
+// refuses its install here (screens, carried program, a database engine), and
+// no file of the server owner's stands in the tool's place (fix round 2 of S3,
+// decision 3: the Agent would refuse the turn-on while it is there).
 func (p *Panel) dbmCanTurnOn(ctx context.Context, listening bool, turning string) bool {
 	if listening || turning != "" {
 		return false
 	}
 	view := p.dbManagerListenerView()
 	off := view.Code == string(dbmCodeOff) || view.Code == string(dbmCodePartlyInstalled)
-	return off && p.dbmInstallRefusal(ctx) == ""
+	if !off || p.dbmInstallRefusal(ctx) != "" {
+		return false
+	}
+	_, owner := p.dbmOwnerFileStanding()
+	return !owner
 }
 
 // dbmReadInstalled: the tool is turned on as far as the door knows (its door
@@ -953,6 +985,11 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 				default:
 					block.Findings = append(block.Findings, state)
 				}
+				continue
+			}
+			if block.State != nil && state == *block.State {
+				// The entry's state already says it (decision 3 of fix round 2:
+				// an owner's file in the tool's place); not said twice.
 				continue
 			}
 			block.Findings = append(block.Findings, state)

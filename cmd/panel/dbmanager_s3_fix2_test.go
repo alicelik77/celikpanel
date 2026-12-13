@@ -391,3 +391,57 @@ func TestDBManagerLetPortInIsTheAdministratorsAlone(t *testing.T) {
 		t.Fatalf("a failed sync: %d", code)
 	}
 }
+
+// ---- decision 3: partly installed, with a file of the owner's in the tool's place ----
+
+// TestDBManagerOwnersFileStandsInTheToolsPlace: a tool partly installed whose
+// reading names a file of the server owner's in its place reads that
+// sentence (the server's owner acts) on the entry and on the card; Turn on is
+// not offered while the file stands, Turn off is; the finding is not said a
+// second time. Once the file is gone, Turn on is offered again. A customer
+// reads the general sentence, never the file.
+func TestDBManagerOwnersFileStandsInTheToolsPlace(t *testing.T) {
+	const ownerFile = "/etc/systemd/system/celikpanel-dbmanager@.service"
+	p := dbmRunningDoor(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	dbmSetListener(p, dbmListenerClosed, string(dbmCodePartlyInstalled), "")
+	partly := transport.DBManagerResponse{Code: string(dbmCodePartlyInstalled), Kind: transport.DBManagerKindPrerequisite}
+	withFile := partly
+	withFile.Findings = []transport.DBManagerFinding{{Code: string(dbmCodeOwnerFile), File: ownerFile}}
+	p.dbManager.agentState.note(withFile, nil, time.Now())
+	ctx := context.Background()
+
+	block := p.dbmComponentBlockFor(ctx, false)
+	if block.CanTurnOn || !block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodeOwnerFile) || block.State.Who != dbmWhoOwner ||
+		!strings.Contains(block.State.Words.EN, ownerFile) || !strings.Contains(block.State.Words.TR, ownerFile) {
+		t.Fatalf("Components with the owner's file: %+v", block)
+	}
+	for _, finding := range block.Findings {
+		if finding.Code == string(dbmCodeOwnerFile) {
+			t.Fatalf("said twice: %+v", block.Findings)
+		}
+	}
+	admin := p.dbmCardToolFor(ctx, dbmReaderAdmin, time.Now())
+	if admin.CanTurnOn || admin.State == nil || admin.State.Code != string(dbmCodeOwnerFile) || admin.State.Who != dbmWhoOwner || *admin.State != *block.State {
+		t.Fatalf("the card with the owner's file: %+v", admin)
+	}
+	customer := p.dbmCardToolFor(ctx, dbmReaderCustomer, time.Now())
+	if customer.CanTurnOn || customer.State == nil || customer.State.Code != string(dbmCodeNotAvailable) ||
+		strings.Contains(customer.State.Words.EN, ownerFile) {
+		t.Fatalf("the customer: %+v", customer)
+	}
+	// A failed read keeps the known file (D-024).
+	p.dbManager.agentState.note(transport.DBManagerResponse{}, errors.New("no answer"), time.Now())
+	if block = p.dbmComponentBlockFor(ctx, false); block.CanTurnOn || block.State == nil || block.State.Code != string(dbmCodeOwnerFile) {
+		t.Fatalf("after a failed read: %+v", block)
+	}
+	// The owner moved it away: partly installed again, Turn on and Turn off offered.
+	p.dbManager.agentState.note(partly, nil, time.Now())
+	block = p.dbmComponentBlockFor(ctx, false)
+	if !block.CanTurnOn || !block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodePartlyInstalled) {
+		t.Fatalf("Components without the owner's file: %+v", block)
+	}
+	if admin = p.dbmCardToolFor(ctx, dbmReaderAdmin, time.Now()); !admin.CanTurnOn || admin.State == nil || admin.State.Code != string(dbmCodePartlyInstalled) {
+		t.Fatalf("the card without the owner's file: %+v", admin)
+	}
+}
