@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.168.tr.md)
 
+> **Published** on 2026-12-13 (UTC): release commit `b6d7293b6`, GitHub pre-release at 00:00:25Z, download portal at about 00:04Z (public check 27/27).
+
 **A release that carries the database tool's program and screens.** Every
 release is now built with CelikDBManager `v0.1.0-beta.1`: its program and its
 screens, checked against its signature when the release is built. Nothing is

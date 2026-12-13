@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.168",
-  "published": "",
+  "published": "2026-12-13",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:7",
     "says": "A release that carries the database tool's program and screens."
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Her sürüm, veritabanı aracının programını ve ekranlarını taşır; bunlar sürüm derlenirken aracın imzasına göre denetlenir. Bir sunucu kurulurken ya da güncellenirken hiçbir şey indirilmez. Hiçbir şey sunulmaz: araç kurulu değildir, 1925 numaralı portta hiçbir şey dinlemez ve iki PHP veritabanı aracı önceden olduğu gibi çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:27",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:29",
         "says": "The database tool travels inside the release"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Panelin programlarının saklanan her kopyası ve hazırlanan her sürüm yaklaşık 16,7 MB büyüktür. Kaynaktan kurulmuş bir sunucuda aracın program dosyası yoktur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:102",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.168.md:104",
         "says": "A server installed from source"
       }
     }
