@@ -11,6 +11,8 @@
 export const enSiteToolsScreens = {
     'wpt.title': 'WordPress tools',
     'wpt.checking': 'Reading the WordPress site…',
+    // 13 Dec 2026: the waiting line before it is known whether the site runs WordPress.
+    'wpt.lookingFor': 'Checking whether this site runs WordPress…',
     'wpt.unknown': 'The WordPress site could not be read now. Nothing was changed; read it again.',
     'wpt.notPHP': 'WordPress tools work on PHP sites only.',
     'wpt.phpMissing': 'The PHP command line for this site’s PHP version is not installed, so WordPress cannot be read.',

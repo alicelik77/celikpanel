@@ -319,16 +319,23 @@ test('WordPress tools: drawn only on a WordPress site', async () => {
       assert.ok(!text().includes('wpt.notDetected'), name);
     } finally { await unmount(); }
   }
-  // Before the first answer nothing is drawn.
-  let release;
-  serve({ 'GET /api/v1/wordpress/1': () => new Promise((resolve) => { release = () => resolve(wordpress(false)); }) });
-  await mount(React.createElement(WordPressToolsPanel, { domainId: 1 }));
-  try {
-    assert.equal(tree.toJSON(), null, 'drawn before the answer');
-    await act(async () => { release(); });
-    await settle();
-    assert.ok(text().includes('wpt.title'));
-  } finally { await unmount(); }
+  // Before the first answer only a moving waiting line says that it is being
+  // looked at (review M9, 13 Dec 2026: nothing was drawn for seconds); no
+  // tools, and the line goes when the answer says there is no WordPress.
+  for (const [body, drawn] of [[wordpress(false), true], [notFound, false]]) {
+    let release;
+    serve({ 'GET /api/v1/wordpress/1': () => new Promise((resolve) => { release = () => resolve(body); }), 'GET /api/v1/wordpress/1/clone-targets': () => ({ targets: [] }) });
+    await mount(React.createElement(WordPressToolsPanel, { domainId: 1 }));
+    try {
+      assert.ok(text().includes('wpt.lookingFor'), 'no waiting line before the answer: ' + text());
+      assert.ok(!text().includes('wpt.title'), 'the tools are drawn before the answer');
+      assert.ok(tree.root.findAll((node) => node.props.role === 'status' || node.props['aria-label'] === 'wpt.lookingFor').length > 0, 'the line is not a moving status');
+      await act(async () => { release(); });
+      await settle();
+      assert.equal(text().includes('wpt.title'), drawn);
+      assert.ok(!text().includes('wpt.lookingFor'), 'the waiting line stays after the answer');
+    } finally { await unmount(); }
+  }
   const en = readFileSync(new URL('../src/i18n/screens/siteTools/en.ts', import.meta.url), 'utf8');
   assert.ok(!en.includes("'wpt.notDetected"), 'the sentence pointing at a catalogue above is gone');
 });

@@ -3,7 +3,7 @@ import { Copy, RefreshCw, Download } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
-import { Button, ErrorBanner, RemoteGate } from './ui';
+import { Button, Checking, ErrorBanner, RemoteGate } from './ui';
 import { readApiError, refusalText, type ApiError } from '../lib/apiError';
 import { useRemote, useRefreshEvery } from '../lib/remote';
 import { Guidance } from './kit/rows/Guidance';
@@ -328,7 +328,10 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
     // Araçlar yalnız WordPress sitesinde çizilir; WordPress yoksa burada hiçbir şey yok.
     const seen = state.remote.state === 'known' ? state.remote.value
         : state.remote.state === 'unknown' ? state.remote.previous?.value : undefined;
-    if (state.remote.state === 'loading') return null;
+    // While the first answer is on its way the place says so with a moving
+    // line (13 Dec 2026, review M9: it drew nothing for seconds).
+    // İlk yanıt gelene kadar hareketli bir bekleme satırı.
+    if (state.remote.state === 'loading') return <Checking className="mt-6" label={t('wpt.lookingFor')} />;
     if (seen && !wordpressSite(seen)) return null;
 
     return (

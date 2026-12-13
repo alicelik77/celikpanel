@@ -5,6 +5,7 @@ import type { SiteToolsScreenKey } from './en';
 export const trSiteToolsScreens: Record<SiteToolsScreenKey, string> = {
     'wpt.title': 'WordPress araçları',
     'wpt.checking': 'WordPress sitesi okunuyor…',
+    'wpt.lookingFor': 'Bu sitede WordPress olup olmadığına bakılıyor…',
     'wpt.unknown': 'WordPress sitesi şu an okunamadı. Hiçbir şey değişmedi; yeniden okuyun.',
     'wpt.notPHP': 'WordPress araçları yalnız PHP sitelerinde çalışır.',
     'wpt.phpMissing': 'Bu sitenin PHP sürümünün komut satırı kurulu değil; bu yüzden WordPress okunamıyor.',
