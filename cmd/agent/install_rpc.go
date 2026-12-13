@@ -1643,8 +1643,8 @@ func (a *Agent) serviceInstalledWithProfile(svc *core.ManagedService, profile ho
 	// Slice S3: a program the panel carries is installed when the Agent's
 	// own record says so. This best-effort reading feeds requirement and
 	// conflict decisions only (nothing requires the database tool); an
-	// unreadable record reads "not installed" here, while the strict scans
-	// stop on it.
+	// unreadable record reads "not installed" here, as in the strict scans
+	// (fix round 1 of S3, decision 3).
 	if svc.Carried() {
 		installed, err := carriedInstalled(svc.ID)
 		return err == nil && installed

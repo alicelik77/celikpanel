@@ -590,16 +590,28 @@ func (s *dbManagerSystem) installation(record sitesandbox.DBManagerRecord) dbmIn
 // installedForDiscovery is the catalogue's installed question for the tool
 // (core.EvidenceCarried, slice S3): true only when all four files are present
 // and sealed; a partly installed tool is not installed (its door does not
-// bind and its port is not let in). A record that cannot be read is no
-// answer: the error goes to the scan, which fails closed (the firewall keeps
-// its current rules; Components says the state is unknown).
+// bind and its port is not let in). Fix round 1 of S3 (decision 3): a record
+// that cannot be read reads "not installed" here, logged once per change, so
+// the strict scans answer every other service and do not name the tool (its
+// port leaves CelikPanel's firewall; every other rule stays), and the tool's
+// own reading (State) carries DBM_RECORD_UNREADABLE.
 func (s *dbManagerSystem) installedForDiscovery() (bool, error) {
 	record, err := loadDBManagerRecord(s.recordPath)
 	if err != nil {
-		return false, err
+		if !dbmDiscoveryUnreadable.Swap(true) {
+			log.Printf("[dbmanager] the database tool's record could not be read, so the component scans read the tool as not installed until it can be read: %v", err)
+		}
+		return false, nil
+	}
+	if dbmDiscoveryUnreadable.Swap(false) {
+		log.Printf("[dbmanager] the database tool's record can be read again")
 	}
 	return s.installation(record).State == dbmStateInstalled, nil
 }
+
+// dbmDiscoveryUnreadable: the scans' last reading of the record failed (the
+// log line is written once per change).
+var dbmDiscoveryUnreadable atomic.Bool
 
 // carriedInstalled answers the strict scans' carried question for one
 // catalogue id; swapped by tests. It is set in init: the production system

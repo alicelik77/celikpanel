@@ -373,6 +373,33 @@ func TestDBManagerUnreadableRecordFailsClosed(t *testing.T) {
 	}
 }
 
+// Decision 3: with an unreadable record the Agent's scan answers every other
+// service and does not name the tool: CelikPanel's firewall set has no 1925
+// and keeps every other rule; the Components entry shows the unreadable
+// state and no Turn on.
+func TestDBManagerUnreadableRecordInTheScan(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	swapDBManagerScreens(t, &fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>screens</title>")}})
+	swapS3(t, true, map[string]bool{"mariadb": true, "nginx": true}, dbToolsFirewallApplied)
+	agent := &firewallSyncTestAgent{status: FirewallStatusResp{Enabled: true, EngineAvailable: true}, installed: []string{"nginx", "mariadb"}}
+	panel := &Panel{}
+	attachFirewallSyncTestAgent(t, panel, agent)
+	dbmSetListener(panel, dbmListenerClosed, string(dbmCodeRecordUnread), "")
+	tcp, _, err := panel.desiredFirewallPorts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(tcp, panellisten.DBManagerPort) || !slices.Contains(tcp, 443) || !slices.Contains(tcp, 80) || !slices.Contains(tcp, 1923) {
+		t.Fatalf("the firewall's set with an unreadable record: %v", tcp)
+	}
+	off := false
+	services := panel.dbmDecorateServices(context.Background(), []ManagedServiceResponse{{ID: core.DBManagerServiceID, IsInstalled: &off}})
+	block := services[0].DBManager
+	if services[0].NotOffered || block == nil || block.CanTurnOn || block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodeRecordUnread) {
+		t.Fatalf("Components with an unreadable record: %+v %+v", services[0], block)
+	}
+}
+
 // The door's bind keeps the Agent's code.
 func TestDBManagerBindKeepsTheAgentsCode(t *testing.T) {
 	for _, code := range []dbmCode{dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried} {

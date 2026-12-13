@@ -55,13 +55,16 @@ func TestDBManagerCarriedEvidenceIsTheRecord(t *testing.T) {
 	if host, inv, best, err := ask(); host || inv || best || err != nil {
 		t.Fatalf("partly installed: %v %v %v %v", host, inv, best, err)
 	}
-	// An unreadable record: no answer for the strict probes, "not
-	// installed" for the best-effort reading.
+	// Fix round 1 (decision 3): an unreadable record reads "not installed"
+	// for every probe; the tool's own reading names it.
 	if err := os.WriteFile(f.sys.recordPath, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, best, err := ask(); err == nil || !errors.Is(err, errDBManagerRecordUnreadable) || best {
-		t.Fatalf("unreadable record: %v %v", best, err)
+	if host, inv, best, err := ask(); host || inv || best || err != nil {
+		t.Fatalf("unreadable record: %v %v %v %v", host, inv, best, err)
+	}
+	if state := f.sys.State(context.Background(), 0); state.OK || state.Code != dbmRecordUnreadable {
+		t.Fatalf("the tool's own reading of an unreadable record: %s %s", state.Code, state.Detail)
 	}
 	// Another id is never a carried program.
 	if _, err := carriedInstalled("phpmyadmin"); err == nil {
@@ -98,6 +101,44 @@ func TestStrictServiceDiscoveryAsksTheCarriedRecord(t *testing.T) {
 				t.Fatalf("%v", ids)
 			}
 		})
+	}
+}
+
+// dbmRecordProbe is the strict probe of the units and packages given, whose
+// carried question is the real one (the tool's record).
+type dbmRecordProbe struct{ *fakeStrictServiceStateProbe }
+
+func (p dbmRecordProbe) CarriedInstalled(id string) (bool, error) { return carriedInstalled(id) }
+
+// Fix round 1 (decision 3): with an unreadable record the strict scan answers
+// every other service and does not name the tool.
+func TestStrictServiceDiscoveryReadsAnUnreadableRecordAsNotInstalled(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	saved := dbManagerSys
+	dbManagerSys = f.sys
+	defer func() { dbManagerSys = saved }()
+	dbmInstalled(t, f)
+	nginx := core.GetManagedServiceByID("nginx")
+	if nginx == nil || len(nginx.Packages["apt"]) == 0 {
+		t.Fatal("no nginx package in the catalogue")
+	}
+	probe := dbmRecordProbe{&fakeStrictServiceStateProbe{units: map[string]struct{}{}, packages: map[string]struct{}{}}}
+	for _, name := range nginx.Packages["apt"] {
+		probe.packages[name] = struct{}{}
+	}
+	for _, name := range nginx.SystemNames {
+		probe.units[name] = struct{}{}
+	}
+	ids, err := discoverInstalledServiceIDsStrict(probe, "apt")
+	if err != nil || !slices.Contains(ids, core.DBManagerServiceID) || !slices.Contains(ids, "nginx") {
+		t.Fatalf("installed: %v %v", ids, err)
+	}
+	if err := os.WriteFile(f.sys.recordPath, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ids, err = discoverInstalledServiceIDsStrict(probe, "apt")
+	if err != nil || slices.Contains(ids, core.DBManagerServiceID) || !slices.Contains(ids, "nginx") {
+		t.Fatalf("unreadable record: %v %v", ids, err)
 	}
 }
 
