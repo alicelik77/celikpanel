@@ -36,7 +36,7 @@ export function SiteSection({ domain, parts, part, role, isTeamMember, go, onPhp
                         />
                     );
                 case 'redirects':
-                    return <DomainSiteRedirects domainId={id} domainName={name} readOnly={readOnly} />;
+                    return <DomainSiteRedirects domainId={id} domainName={name} readOnly={readOnly} isAdmin={role === 'admin'} />;
                 default:
                     return null;
             }

@@ -40,8 +40,12 @@ function validTarget(value: string): boolean {
 
 // The sentence for a refusal. A refusal of the input carries the server's own
 // reason after the localized sentence; every other code is fully localized.
+// The kept password file is named with its folder for the administrator only;
+// everyone else reads who fixes it (owner, 13 Dec 2026: the web server's
+// program and its folders are the administrator's words).
 // Girdi reddi, yerelleştirilmiş cümlenin ardından sunucunun nedenini taşır.
-function refusalText(error: ApiError, t: ReturnType<typeof useI18n>['t']): string {
+function refusalText(error: ApiError, t: ReturnType<typeof useI18n>['t'], isAdmin: boolean): string {
+    if (error.code === 'SITE_AUTH_FILE_KEPT' && !isAdmin) return t('siteFeatures.authFileKept');
     const text = apiErrorText(error, t);
     return error.code === 'SITE_FEATURE_INVALID' && error.message ? `${text} (${error.message})` : text;
 }
@@ -123,12 +127,35 @@ interface PanelProps {
     domainId: number;
     domainName: string;
     readOnly?: boolean;
+    /** The server's administrator reads the web server's program by name. */
+    isAdmin?: boolean;
+}
+
+// Under each form, once: when the change takes effect. The administrator
+// reads it with the web server's name; everyone else in plain words.
+// Formun altında bir kez: değişikliğin ne zaman uygulandığı.
+function ApplyNote({ isAdmin }: { isAdmin: boolean }) {
+    const { t } = useI18n();
+    return <p className="mt-3 text-xs text-fg-muted">{t(isAdmin ? 'siteFeatures.protect.nginxNote' : 'siteFeatures.applyNote')}</p>;
+}
+
+// The list comes first; its form opens when its button is pressed and has
+// Cancel (owner, 13 Dec 2026). A reader who may only look sees no button.
+// Liste önce gelir; form düğmesine basılınca açılır ve Vazgeç'i vardır.
+function AddButton({ label, onPress }: { label: string; onPress: () => void }) {
+    return (
+        <div>
+            <Button variant="secondary" icon={Plus} onClick={onPress} data-feature-add="">
+                {label}
+            </Button>
+        </div>
+    );
 }
 
 // Reads one list and sends its changes. A change whose answer did not arrive
 // is not repeated (D-024): the list is read again and the controls stay off
 // until it has answered.
-function useSiteFeatureList(domainId: number, path: string) {
+function useSiteFeatureList(domainId: number, path: string, isAdmin: boolean) {
     const list = useRemote(`/api/v1/domains/${domainId}/${path}`, decodeSiteFeatures);
     const answer = useLostAnswer(() => list.retry());
     const [busy, setBusy] = useState(false);
@@ -148,8 +175,8 @@ function useSiteFeatureList(domainId: number, path: string) {
             if (!res) return false;
             if (!res.ok) {
                 const error = await readApiError(res);
-                if (refused) refused(refusalText(error, t));
-                else showToast('error', refusalText(error, t));
+                if (refused) refused(refusalText(error, t, isAdmin));
+                else showToast('error', refusalText(error, t, isAdmin));
                 // The entry was gone already, or the list changed meanwhile.
                 if (res.status === 404 || res.status === 409) await list.retry();
                 return false;
@@ -165,14 +192,25 @@ function useSiteFeatureList(domainId: number, path: string) {
     return { list, answer, busy, settled, change };
 }
 
-export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
+export function DomainSiteProtect({ domainId, readOnly = false, isAdmin = false }: PanelProps) {
     const { t } = useI18n();
-    const { list, answer, busy, settled, change } = useSiteFeatureList(domainId, 'protected-dirs');
+    const { list, answer, busy, settled, change } = useSiteFeatureList(domainId, 'protected-dirs', isAdmin);
+    const [adding, setAdding] = useState(false);
     const [path, setPath] = useState('');
     const [realm, setRealm] = useState('');
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [problem, setProblem] = useState('');
+
+    // Cancel and a folder that was protected both close the form empty.
+    const close = () => {
+        setAdding(false);
+        setPath('');
+        setRealm('');
+        setUsername('');
+        setPassword('');
+        setProblem('');
+    };
 
     const addDir = async () => {
         const wanted = path.trim().replace(/(.)\/$/, '$1');
@@ -182,12 +220,7 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
         setProblem('');
         const made = await change('POST', `/api/v1/domains/${domainId}/protected-dirs`,
             { path: wanted, realm: realm.trim(), username, password }, t('siteFeatures.protect.added', { path: wanted }), setProblem);
-        if (made) {
-            setPath('');
-            setRealm('');
-            setUsername('');
-            setPassword('');
-        }
+        if (made) close();
     };
 
     return (
@@ -208,7 +241,7 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
                                 <Lock className="h-5 w-5 text-fg-subtle" aria-hidden="true" />
                                 <h3 className="text-base font-semibold text-fg">{t('siteFeatures.protect.title')}</h3>
                             </div>
-                            <p className="mt-1 text-sm text-fg-muted">{t('siteFeatures.protect.desc')}</p>
+                            <p className="mt-1 text-sm text-fg-muted">{t(isAdmin ? 'siteFeatures.protect.desc' : 'siteFeatures.protect.descPlain')}</p>
                         </div>
                         <ResultUnknown answer={answer} />
                         {!state.protectAvailable ? (
@@ -238,8 +271,9 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
                                         ))}
                                     </ul>
                                 )}
-                                {!readOnly && (
-                                    <div className="rounded-xl border border-border bg-surface p-4">
+                                {!readOnly && !adding && <AddButton label={t('siteFeatures.protect.addTitle')} onPress={() => setAdding(true)} />}
+                                {!readOnly && adding && (
+                                    <div className="rounded-xl border border-border bg-surface p-4" data-feature-form="">
                                         <h4 className="text-sm font-semibold text-fg">{t('siteFeatures.protect.addTitle')}</h4>
                                         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                                             <label className="space-y-1 text-sm font-medium text-fg">
@@ -260,7 +294,7 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
                                                     value={realm}
                                                     onChange={(e) => setRealm(e.target.value)}
                                                     maxLength={64}
-                                                    placeholder="Restricted area"
+                                                    placeholder={t('siteFeatures.protect.realmExample')}
                                                     className={`${inputClass} field-md`}
                                                 />
                                                 <span className="block text-xs font-normal text-fg-muted">{t('siteFeatures.protect.realmHint')}</span>
@@ -286,8 +320,8 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
                                             </label>
                                         </div>
                                         {problem && <p role="alert" className="mt-3 text-sm text-danger">{problem}</p>}
-                                        <p className="mt-3 text-xs text-fg-muted">{t('siteFeatures.protect.nginxNote')}</p>
-                                        <div className="mt-3">
+                                        <ApplyNote isAdmin={isAdmin} />
+                                        <div className="mt-3 flex flex-wrap gap-2">
                                             <Button
                                                 variant="primary"
                                                 icon={Plus}
@@ -297,6 +331,7 @@ export function DomainSiteProtect({ domainId, readOnly = false }: PanelProps) {
                                             >
                                                 {busy ? t('siteFeatures.protect.adding') : t('siteFeatures.protect.add')}
                                             </Button>
+                                            <Button disabled={busy} onClick={close} data-feature-cancel="">{t('common.cancel')}</Button>
                                         </div>
                                     </div>
                                 )}
@@ -424,15 +459,35 @@ function ProtectedDirCard({
 
 const REDIRECT_CODES = [301, 302, 307, 308] as const;
 
-export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) {
+// A redirect's kind in words with its number ("Moved for good (301)"); a
+// number the screen has no words for is shown as it is.
+const redirectKind = (t: ReturnType<typeof useI18n>['t'], code: number) =>
+    (REDIRECT_CODES as readonly number[]).includes(code) ? t(`siteFeatures.redirect.code.${code}` as TranslationKey) : String(code);
+
+// The Redirects part of Site: its card's heading and sentence say what it is,
+// so the list starts at once (owner, 13 Dec 2026: said once).
+// Site'nin Yönlendirmeler parçası: başlık ve cümle kartındadır; liste hemen başlar.
+export function DomainSiteRedirects({ domainId, readOnly = false, isAdmin = false }: PanelProps) {
     const { t } = useI18n();
-    const { list, answer, busy, settled, change } = useSiteFeatureList(domainId, 'redirects');
+    const { list, answer, busy, settled, change } = useSiteFeatureList(domainId, 'redirects', isAdmin);
+    const [adding, setAdding] = useState(false);
     const [match, setMatch] = useState<'exact' | 'prefix'>('exact');
     const [source, setSource] = useState('');
     const [target, setTarget] = useState('');
     const [code, setCode] = useState<number>(301);
     const [keepQuery, setKeepQuery] = useState(false);
     const [problem, setProblem] = useState('');
+
+    // Cancel and an added redirect both close the form empty.
+    const close = () => {
+        setAdding(false);
+        setMatch('exact');
+        setSource('');
+        setTarget('');
+        setCode(301);
+        setKeepQuery(false);
+        setProblem('');
+    };
 
     const addRedirect = async () => {
         const from = source.trim().replace(/(.)\/$/, '$1');
@@ -441,12 +496,8 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
         if (!validTarget(to)) return setProblem(t('siteFeatures.check.target'));
         setProblem('');
         const made = await change('POST', `/api/v1/domains/${domainId}/redirects`,
-            { match, source: from, target: to, code, keep_query: keepQuery }, t('siteFeatures.redirect.added', { path: from }));
-        if (made) {
-            setSource('');
-            setTarget('');
-            setKeepQuery(false);
-        }
+            { match, source: from, target: to, code, keep_query: keepQuery }, t('siteFeatures.redirect.added', { path: from }), setProblem);
+        if (made) close();
     };
 
     return (
@@ -462,13 +513,6 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                 const canChange = settled && !shown.stale && !readOnly && !busy;
                 return (
                     <div className="space-y-5">
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <ArrowRight className="h-5 w-5 text-fg-subtle" aria-hidden="true" />
-                                <h3 className="text-base font-semibold text-fg">{t('siteFeatures.redirect.title')}</h3>
-                            </div>
-                            <p className="mt-1 text-sm text-fg-muted">{t('siteFeatures.redirect.desc')}</p>
-                        </div>
                         <ResultUnknown answer={answer} />
                         {!state.redirectsAvailable ? (
                             <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">
@@ -489,7 +533,7 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                                                         <span>{item.target}</span>
                                                     </p>
                                                     <p className="mt-0.5 text-xs text-fg-muted">
-                                                        {item.code} · {t(`siteFeatures.redirect.badge.${item.match}` as TranslationKey)}
+                                                        {redirectKind(t, item.code)} · {t(`siteFeatures.redirect.badge.${item.match}` as TranslationKey)}
                                                         {item.keepQuery ? ` · ${t('siteFeatures.redirect.badge.query')}` : ''}
                                                     </p>
                                                 </div>
@@ -514,8 +558,9 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                                         ))}
                                     </ul>
                                 )}
-                                {!readOnly && (
-                                    <div className="rounded-xl border border-border bg-surface p-4">
+                                {!readOnly && !adding && <AddButton label={t('siteFeatures.redirect.addTitle')} onPress={() => setAdding(true)} />}
+                                {!readOnly && adding && (
+                                    <div className="rounded-xl border border-border bg-surface p-4" data-feature-form="">
                                         <h4 className="text-sm font-semibold text-fg">{t('siteFeatures.redirect.addTitle')}</h4>
                                         <fieldset className="mt-3">
                                             <legend className="text-sm font-medium text-fg">{t('siteFeatures.redirect.match')}</legend>
@@ -563,7 +608,7 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                                                 <select value={code} onChange={(e) => setCode(Number(e.target.value))} className={`${inputClass} field-lg`}>
                                                     {REDIRECT_CODES.map((value) => (
                                                         <option key={value} value={value}>
-                                                            {t(`siteFeatures.redirect.code.${value}` as TranslationKey)}
+                                                            {redirectKind(t, value)}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -574,8 +619,8 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                                             </label>
                                         </div>
                                         {problem && <p role="alert" className="mt-3 text-sm text-danger">{problem}</p>}
-                                        <p className="mt-3 text-xs text-fg-muted">{t('siteFeatures.protect.nginxNote')}</p>
-                                        <div className="mt-3">
+                                        <ApplyNote isAdmin={isAdmin} />
+                                        <div className="mt-3 flex flex-wrap gap-2">
                                             <Button
                                                 variant="primary"
                                                 icon={Plus}
@@ -585,6 +630,7 @@ export function DomainSiteRedirects({ domainId, readOnly = false }: PanelProps) 
                                             >
                                                 {busy ? t('siteFeatures.redirect.adding') : t('siteFeatures.redirect.add')}
                                             </Button>
+                                            <Button disabled={busy} onClick={close} data-feature-cancel="">{t('common.cancel')}</Button>
                                         </div>
                                     </div>
                                 )}
