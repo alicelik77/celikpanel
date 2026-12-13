@@ -106,6 +106,9 @@ export function DomainDatabaseManager({
     // nothing of it and sees no Open.
     // Veritabanı aracı: alan adı başına tek okuma; ekip üyesi hiçbir şey okumaz ve Aç görmez.
     const dbm = useDbmToolState(domainId, !isAdditionalUser);
+    // The tool is on when this build offers it and it has no state (a state says why it is not on); not known before a
+    // read or without the tool's screens.
+    const dbTool = dbm.value?.tool.offered ? (dbm.value.tool.state ? 'off' : 'on') : undefined;
     const webToolOf = (type: string): 'installed' | 'missing' | undefined => {
         if (capabilities.remote.state !== 'known') return undefined;
         return capabilities.remote.value.db_tools.includes(type === 'mysql' ? 'phpmyadmin' : 'phppgadmin') ? 'installed' : 'missing';
@@ -468,7 +471,7 @@ export function DomainDatabaseManager({
                                         alpha.129: its users, each with a new
                                         password, right under its numbers. */}
                                     <DatabaseTools domainId={domainId} db={db} readOnly={readOnly || shown.stale} isAdmin={isAdmin}
-                                        webTool={webToolOf(db.type)} userCount={(db.users ?? []).length}
+                                        webTool={webToolOf(db.type)} dbTool={dbTool} userCount={(db.users ?? []).length}
                                         onRefusal={(problem, sentence) => refuse(problem, sentence)} onClear={clearRefusal}
                                         afterStats={<DatabaseUsers domainId={domainId} databaseId={db.id} databaseName={db.name} users={db.users ?? []} readOnly={readOnly || shown.stale} />} />
                                     {!isAdditionalUser && <DatabaseRemoteAccess db={db} readOnly={readOnly || shown.stale} />}

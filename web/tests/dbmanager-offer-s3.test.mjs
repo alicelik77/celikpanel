@@ -404,8 +404,10 @@ test('slice S4: the Databases page says, beside the tool, which PHP tool is stil
     await render(React.createElement(DBManagerServerOffer));
     assert.equal(note().length, 1);
     assert.ok(text().includes(PHP_NOTE_BOTH.en) && !text().includes(PHP_NOTE_BOTH.tr));
-    assert.deepEqual(way().map((n) => n.props.href), ['/components?component=phpmyadmin']);
-    assert.ok(textOf(way()[0]).includes(enDbManager['dbm.fix.components']));
+    // Fix round of 14 December 2026 (A-M10): the note names both, and each has its own way, named.
+    assert.deepEqual(way().map((n) => n.props.href), ['/components?component=phpmyadmin', '/components?component=phppgadmin']);
+    assert.equal(textOf(way()[0]), `${enDbManager['dbm.fix.components']}: phpMyAdmin`);
+    assert.equal(textOf(way()[1]), `${enDbManager['dbm.fix.components']}: phpPgAdmin`);
     assert.equal(tree.root.findAll((n) => n.type === 'button').length, 0, 'no button: the removal is the existing one in Components');
   } finally { await cleanup(); }
   try {

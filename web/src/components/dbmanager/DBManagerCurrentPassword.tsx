@@ -123,7 +123,8 @@ export function DBManagerCurrentPassword({ domainId, databaseId, userId, user, i
                 {!over && (
                     <label className="block" htmlFor={field}>
                         <span className="mb-1 block text-xs text-fg-muted">{say('dbmpw.field')}</span>
-                        <PasswordInput id={field} value={password} onChange={setPassword} autoComplete="current-password" autoFocus
+                        {/* Not the panel sign-in's password: the browser is asked not to fill or save it (A-M2). */}
+                        <PasswordInput id={field} value={password} onChange={setPassword} autoComplete="off" autoFocus
                             maxLength={1024} disabled={checking} data-dbmpw-input="" />
                     </label>
                 )}

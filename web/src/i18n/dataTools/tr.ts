@@ -157,6 +157,8 @@ export const trDataTools: Record<DataToolsKey, string> = {
     'dbt.tunnelToolsPg': 'pgAdmin: sunucunun SSH Tunnel sekmesi. DBeaver: bağlantının SSH sekmesi. Veritabanı kullanıcısı ve parolası yukarıdakilerdir.',
     'dbt.noRemoteUseTool': 'Kendi bilgisayarınızdan bağlanmak henüz yok: veritabanı yalnız bu sunucudan bağlantı kabul eder. Paneldeki {tool} aracını açın (aşağıda Veritabanı araçları) ve yukarıdaki kullanıcı ile parolayla girin.',
     'dbt.noRemoteAskTool': 'Kendi bilgisayarınızdan bağlanmak henüz yok: veritabanı yalnız bu sunucudan bağlantı kabul eder. Tarayıcıda, sağlayıcınız çalıştırdığında veritabanı aracıyla yönetilir.',
+    'dbt.noRemoteOpenTool': 'Kendi bilgisayarınızdan bağlanmak henüz yok: veritabanı yalnız bu sunucudan bağlantı kabul eder. Tarayıcıda veritabanı aracıyla yönetilir: bu veritabanındaki Aç düğmesine basın.',
+    'dbt.noRemote': 'Kendi bilgisayarınızdan bağlanmak henüz yok: veritabanı yalnız bu sunucudan bağlantı kabul eder.',
     'dbt.importChooseFirst': 'Önce bir dosya seçin.',
     'dbu.fullName': 'Tam ad:',
 };

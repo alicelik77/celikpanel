@@ -62,7 +62,7 @@ function decodeInfo(raw: unknown): ToolsInfo {
 const UPLOAD_CHUNK = 4 * 1024 * 1024;
 const UPLOAD_MAX = 4 * 1024 * 1024 * 1024;
 
-export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAdmin = false, webTool, afterStats, userCount = 1 }: {
+export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAdmin = false, webTool, dbTool, afterStats, userCount = 1 }: {
     domainId: number;
     db: DatabaseToolsTarget;
     readOnly: boolean;
@@ -72,6 +72,8 @@ export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAd
     isAdmin?: boolean;
     /** Whether this engine's web tool is installed, when known. */
     webTool?: 'installed' | 'missing';
+    /** Whether the database tool is on, as the page last read it; undefined when not known. */
+    dbTool?: 'on' | 'off';
     /** Drawn under the numbers (alpha.129: the database's users). */
     afterStats?: ReactNode;
     onRefusal: (problem: ApiError, sentence: TranslationKey) => void;
@@ -320,10 +322,14 @@ export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAd
                         </>
                     ) : (
                         <p className="mt-1">
-                            {/* Slice S4: a missing PHP tool is not asked for; the database tool replaces it. */}
-                            {webTool === 'installed'
-                                ? t('dbt.noRemoteUseTool', { tool: isMaria ? 'phpMyAdmin' : 'phpPgAdmin' })
-                                : t('dbt.noRemoteAskTool')}
+                            {/* Slice S4: a missing PHP tool is not asked for; the database tool replaces it. The sentence
+                                follows the database tool's state as the page read it: on, its Open; off, the provider
+                                turns it on; not known, neither (fix round of 14 December 2026, A-M8). */}
+                            {dbTool === 'on'
+                                ? t('dbt.noRemoteOpenTool')
+                                : webTool === 'installed'
+                                    ? t('dbt.noRemoteUseTool', { tool: isMaria ? 'phpMyAdmin' : 'phpPgAdmin' })
+                                    : t(dbTool === 'off' ? 'dbt.noRemoteAskTool' : 'dbt.noRemote')}
                         </p>
                     )}
                 </details>

@@ -15,6 +15,8 @@ import { DbmToolStatus, useDbmWords } from './DBManagerStatus';
 //
 // Sunucunun Veritabanları sayfasında yöneticinin tek eylemli önerisi: Bileşenler kaydını okur ve görünürken izler;
 // öneri yoksa hiçbir şey çizmez. Yalnız yöneticiye, kendi paketiyle yüklenir.
+const PHP_TOOLS: [string, string][] = [['phpmyadmin', 'phpMyAdmin'], ['phppgadmin', 'phpPgAdmin']];
+
 export function DBManagerServerOffer() {
     const { say, words } = useDbmWords();
     const services = useManagedServices();
@@ -28,7 +30,10 @@ export function DBManagerServerOffer() {
     // Slice S4 (design G.5): while a PHP tool is installed, the panel's note names it and the way is its own entry on
     // Components, where its existing removal runs. Nothing is removed from here.
     const note = decodeDbmWords((record?.dbmanager as { php_tools_note?: unknown } | undefined)?.php_tools_note);
-    const phpTool = known.value.services.find((service) => (service.id === 'phpmyadmin' || service.id === 'phppgadmin') && service.is_installed === true)?.id;
+    // Each installed PHP tool the note names has its own way, named when there are two (fix round of 14 December 2026,
+    // A-M10).
+    const installed = PHP_TOOLS.filter(([id]) => known.value.services.some((service) => service.id === id && service.is_installed === true));
+    const ways = installed.length > 0 ? installed : PHP_TOOLS.slice(0, 1);
     return (
         <div className="mb-4" data-dbm-server-offer="">
             <DbmToolStatus title={say('dbm.title')} isAdmin offerOnly reread={() => void services.retry()}
@@ -36,9 +41,13 @@ export function DBManagerServerOffer() {
             {note && (
                 <div className="mt-2 text-sm text-fg-muted" data-dbm-php-tools-note="">
                     <p>{words(note)}</p>
-                    <Link to={`/components?component=${phpTool === 'phppgadmin' ? 'phppgadmin' : 'phpmyadmin'}`} className="mt-1 inline-block font-semibold text-primary underline underline-offset-2 hover:no-underline">
-                        {say('dbm.fix.components')}
-                    </Link>
+                    <p className="mt-1 flex flex-wrap gap-x-4">
+                        {ways.map(([id, name]) => (
+                            <Link key={id} to={`/components?component=${id}`} className="inline-block font-semibold text-primary underline underline-offset-2 hover:no-underline">
+                                {ways.length > 1 ? `${say('dbm.fix.components')}: ${name}` : say('dbm.fix.components')}
+                            </Link>
+                        ))}
+                    </p>
                 </div>
             )}
         </div>
