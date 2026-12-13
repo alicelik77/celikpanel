@@ -592,7 +592,7 @@ func dbmPanelCallersOf(t *testing.T, match func(call *ast.CallExpr) bool) []stri
 // profile and the server setup's steps. Since slice S4 the tool is in the two
 // database bundles (the administrator's own install of a bundle) and in the
 // setup's "database_tool" step, only on a new server whose reviewed setup
-// installs a database engine (TestS4SetupTurnsTheToolOnOnlyOnANewServer...);
+// installs a database engine (TestS4SetupTurnsTheToolOnDecisionTable);
 // it is in no mail profile and no install takes it along. No panel start and
 // no step after an update installs an entry that is not installed. The
 // Agent's side is cmd/agent TestDBManagerOnlyItsInstallCallTurnsItOn.

@@ -2734,6 +2734,35 @@ decision (§J.4); until then nothing a running server needs is cut.
 > - Two small corrections in the setup made with it: an installed tool's 1925 enters a setup
 >   review's port list only while its door can use the port, and the setup's final firewall check
 >   does not wait on 1925.
+>
+> **Amendment of 14 December 2026 (the fix round after the lane's two reviews).**
+> - **"Turned on or off in Components" is a person's action only.** The setup leaves the tool as
+>   it is when a person turned it on (an install of `dbmanager` that no setup started: Components,
+>   the card's offer, a bundle) or off (the removal's audit row `service.uninstall:dbmanager`, its
+>   `.partial` or `.failed` row, or a removal that took the tool along). The tool step of an earlier
+>   plan of this same first setup (abandoned, failed or refused at admission) is the setup's own
+>   attempt and is not counted: it is told by its request identity, which every saved setup
+>   execution keeps on its step (`serverSetupDatabaseToolDecided`).
+> - **An unknown result is not called "off" (D-024).** When the step ends with an error that is
+>   not a verified failure of the turn-on, the setup reads the step's own operation and the
+>   installed set: the tool there, or its operation succeeded: on (listening or not); its turn-on
+>   failed: off with its reason; the licence kept it from starting: off with the licence's own
+>   sentence; anything else: a third outcome, `unknown` (`server_setup_database_tool_unknown`),
+>   which the ready screen says as EN "The database engine is installed. Whether the database tool
+>   was turned on is not known; Components shows its state and turns it on." / TR "Veritabanı
+>   motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın
+>   durumunu gösterir ve onu çalıştırır." Setup still finishes.
+> - **1925 in a setup child's firewall list** comes only while the door listens now: the turn-on
+>   step itself (and a child after it turned the tool on) keeps it; a child before it with 1925
+>   desired is refused as a changed requirement; a 1925 that a review saw while the door listened
+>   is not let in again by a later child after the tool was turned off, and its absence is not a
+>   changed requirement. Tests go through `setupChildFirewallPorts`.
+> - **An installed PHP tool** can be opened, and removed in Components, as before; it is not
+>   reinstalled or repaired through the panel (its install is refused, as for a new install).
+>   Accepted.
+> - **The panel's public responses show whether the tool's door listens** (the opening page's and
+>   the screens' policy names port 1925 only then); that is the same fact a connection to port 1925
+>   shows. Accepted.
 
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
@@ -2931,6 +2960,41 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   `database_user_password_unchecked` (its code in the details), never the password.
 > - **The window** is the panel's own dialog (`web/src/components/dbmanager/DBManagerCurrentPassword.tsx`),
 >   loaded only when opened, with its words beside the card's (`web/src/i18n/dbManagerPassword/`).
+>
+> **Amendment of 14 December 2026 (the fix round after the lane's two reviews; this changes the
+> check's account and its order in the amendment above).**
+> - **No sign-in without the reading.** The reading made as the engine's administrator answers
+>   whether the account exists, whether it has rights over the whole engine, and how the engine
+>   lets it in. If the reading fails for any reason other than those rights, nothing signs in: the
+>   answer is `engine_down` when nothing answers at the engine, otherwise `no_answer`. The second
+>   reading after a sign-in is gone.
+> - **How MariaDB lets the account in** is read from `mysql.global_priv` (MariaDB 10.4 and later,
+>   so 10.11 and 11.8): the account is checked only when its `Priv` JSON has no `auth_or` (one way
+>   in), its `plugin` is `mysql_native_password`, `ed25519` or `parsec`, and its
+>   `authentication_string` is not empty. Any other way (the system account's socket way, an empty
+>   password, several ways, another plugin) is `not_checkable` without a sign-in. PostgreSQL keeps
+>   its rule: the sign-in must have asked for the password.
+> - **The MariaDB client runs as the panel's own service account** (`celikpanel`, the account
+>   `celikpanel-panel.service` runs as, by the name the Agent already uses), never as a site's
+>   account or `nobody`: that process handed the password over, and no hosted program runs as
+>   it. It must be a system account (uid 1 to 999, its group not root's); otherwise the answer is
+>   `no_answer`, with no other account to fall back to. The password is only in `MYSQL_PWD`; the
+>   client has no supplementary groups, a minimal environment, `/` as its folder, its own process
+>   group, and is killed with its parent. The request no longer names the site.
+> - **Error 1698** (the engine refuses a sign-in it takes another way) is `not_checkable`, not a
+>   wrong password; 1045 stays the wrong password's answer.
+> - **One deadline.** The Agent's whole check (the reading included) ends within 15 seconds
+>   (`transport.CurrentPasswordCheckDeadline`), inside the panel's 20 seconds; the sign-in's own
+>   10 seconds are inside it. Pinned by `TestCurrentPasswordCheckEndsBeforeThePanelStopsWaiting`.
+> - **Words.** The person's own limit has its own sentence (EN "You tried many passwords in the
+>   last ten minutes, for this or other database users, so the panel did not ask the database this
+>   time. Nothing was kept. Wait {n}, then try again."); a name the Agent does not use is the new
+>   `DBM_PASSWORD_NAME_UNUSABLE` (verified, person, `set_new_password`); an administrator account
+>   is said in this window's own words (the panel does not keep such a user's password; nothing was
+>   kept). The field asks the browser not to fill or save it (`autocomplete="off"`).
+> - **Audit.** A limit's row names the limit that fired (`limit`: `user` or `person`). Refusals
+>   before the check (already kept, not on this server, a limit, no turn) write at most one row per
+>   person, user and kind in ten minutes, remembered in memory beside the limits (bounded).
 
 ### G.4 The door's pages (in the tool window)
 
