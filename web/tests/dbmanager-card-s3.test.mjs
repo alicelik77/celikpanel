@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, reactURL, remoteURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import {
+  compileSource, dataModule, dbManagerPasswordEnURL, dbManagerPasswordTrURL, reactURL, remoteURL, sharedLayer,
+} from './fixtures/shared-layer.mjs';
 
 // Database tool join, slice S3: a database's Open and its states on a domain's Databases section
 // (src/components/dbmanager/DBManagerCard.tsx, DBManagerStatus.tsx; the panel side is the card read
@@ -49,6 +51,8 @@ const { DBManagerOpen, DBManagerToolBlock, useDbmToolState } = await import(card
 const { invalidate } = await import(remoteURL);
 const { enDbManager } = await import(enURL);
 const { trDbManager } = await import(trURL);
+const { enDbManagerPassword } = await import(dbManagerPasswordEnURL);
+const { trDbManagerPassword } = await import(dbManagerPasswordTrURL);
 
 const HOST = 'panel.example.test';
 const ACTION = `https://${HOST}:1925/.celikpanel/enter`;
@@ -59,7 +63,7 @@ const PASS = 'test-pass-value';
 // Only the sentences stand in for the panel's own. A row's own state (a refusal the panel keeps for the card, an
 // unusable target) differs from row to row only while the tool itself has none.
 const META = {
-  DBM_NO_PASSWORD: ['prerequisite', 'person', 'set_new_password'],
+  DBM_NO_PASSWORD: ['prerequisite', 'person', 'enter_current_password'],
   DBM_ENGINE_SOCKET: ['verified', 'administrator', 'services_steps'],
   DBM_ENGINE_DOWN: ['verified', 'administrator', 'start_engine'],
   DBM_NO_ENGINE: ['prerequisite', 'administrator', 'install_engine'],
@@ -90,7 +94,7 @@ const stateURLOf = (domainId) => `/api/v1/domains/${domainId}/databases/tool-sta
 
 function serve({ locale = 'en', toolState, pass } = {}) {
   globalThis.page = {
-    locale, calls: [], passwordWindows: [], toolState, pass,
+    locale, calls: [], passwordWindows: [], currentPasswordWindows: [], toolState, pass,
     operation: { locked: false, checking: false, failure: null, startInstall: async () => true },
     opened: [],
   };
@@ -257,7 +261,7 @@ test('each action the page has a button for draws it; any other action draws non
     await mount({ domainId: 509, isAdmin: true, ids: FIX_ROWS.map((r) => r.database_id) }, { toolState: answer({}, FIX_ROWS) });
     const seen = Object.fromEntries(FIX_ROWS.map((r) => [r.database_id, fixesIn(rowOf(r.database_id))]));
     assert.deepEqual(seen, {
-      51: ['set_new_password'],
+      51: ['enter_current_password', 'set_new_password'],
       52: ['link /components?component=dbmanager'],
       53: ['link /components/postgresql'],
       54: ['link /components'],
@@ -272,7 +276,42 @@ test('each action the page has a button for draws it; any other action draws non
     // A customer reads the same rows as the panel gives them to a customer: only the password fix is theirs.
     await mount({ domainId: 510, isAdmin: false, ids: FIX_ROWS.map((r) => r.database_id) }, { toolState: answer({}, fixRows(false)) });
     const fixes = FIX_ROWS.flatMap((r) => fixesIn(rowOf(r.database_id)));
-    assert.deepEqual(fixes, ['set_new_password']);
+    assert.deepEqual(fixes, ['enter_current_password', 'set_new_password']);
+  } finally { await cleanup(); }
+});
+
+// Design G.3 (13 December 2026): a user whose password the panel does not keep is offered "Enter current password"
+// first, and under it, smaller, "set a new password" with its warning; the first opens the panel's own window for the
+// row's own user, and a kept password reads the card's state again (Open works without a reload).
+test('Enter current password opens its window for the row’s own user; a kept password reads the state again', async () => {
+  for (const locale of ['en', 'tr']) {
+    try {
+      await mount({ domainId: 515, isAdmin: false, ids: [51] }, { locale, toolState: answer({}, [FIX_ROWS[0]]) });
+      const words = locale === 'tr' ? trDbManagerPassword : enDbManagerPassword;
+      const offer = tree.root.find((n) => n.type === 'button' && n.props['data-dbm-fix'] === 'enter_current_password');
+      assert.equal(textOf(offer.children), words['dbmpw.offer']);
+      assert.equal(count(words['dbmpw.second']), 1, 'the second offer once, with its warning');
+      assert.equal(textOf(tree.root.find((n) => n.type === 'button' && n.props['data-dbm-fix'] === 'set_new_password').children),
+        (locale === 'tr' ? trDbManager : enDbManager)['dbm.fix.setNewPassword']);
+      await press(offer);
+      assert.equal(globalThis.page.currentPasswordWindows.length >= 1, true, 'the window is opened');
+      const window = globalThis.page.currentPasswordWindows.at(-1);
+      assert.deepEqual([window.domainId, window.databaseId, window.userId, window.user, window.isAdmin], [515, 51, 151, 'user_51', false]);
+      assert.equal(globalThis.page.passwordWindows.length, 0, 'the set-new-password form is not opened with it');
+      // No request is sent by opening the window.
+      assert.equal(globalThis.page.calls.filter((call) => call.method === 'POST').length, 0);
+      globalThis.page.toolState = answer({}, [row(51)]);
+      const before = reads(515);
+      await act(async () => { window.onKept(); await settled(); });
+      assert.equal(reads(515), before + 1, 'the state is read again after a kept password');
+      assert.deepEqual(opens().map((b) => b.props.disabled), [false]);
+      assert.equal(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-offer'] !== undefined).length, 0, 'the offer goes with the state');
+    } finally { await cleanup(); }
+  }
+  try {
+    // A read-only view offers neither.
+    await mount({ domainId: 516, isAdmin: false, ids: [51], readOnly: true }, { toolState: answer({}, [FIX_ROWS[0]]) });
+    assert.equal(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-offer'] !== undefined).length, 0);
   } finally { await cleanup(); }
 });
 

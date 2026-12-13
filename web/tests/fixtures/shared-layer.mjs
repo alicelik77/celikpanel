@@ -55,12 +55,21 @@ const alpha128LazyParts = {
   './dbmanager/DBManagerEntryLines': ['DBManagerEntryLines'],
 };
 
+// 13 December 2026: the database card's "Enter current password" window is its own chunk with its own mounted test
+// (dbmanager-current-password.test.mjs); in the card's tests it draws nothing and records what it was opened with.
+const lazyPartBodies = {
+  './DBManagerCurrentPassword': 'export const DBManagerCurrentPassword = (props) => { globalThis.page?.currentPasswordWindows?.push(props); return null; };',
+};
+
 export function compileSource(path, resolve) {
   let compiled = ts.transpileModule(read(path), { compilerOptions }).outputText
     .replace(/from ['"]([^'"]+)['"]/g, (_, specifier) => `from '${specifier === 'react' ? reactURL : resolve(specifier)}'`);
   for (const [specifier, names] of Object.entries(alpha128LazyParts)) {
     const empty = dataModule(names.map((name) => `export const ${name} = () => null;`).join(' '));
     compiled = compiled.split(`import('${specifier}')`).join(`import('${empty}')`);
+  }
+  for (const [specifier, body] of Object.entries(lazyPartBodies)) {
+    compiled = compiled.split(`import('${specifier}')`).join(`import('${dataModule(body)}')`);
   }
   return dataModule(`import React from '${reactURL}';\n${compiled}`);
 }
@@ -278,6 +287,14 @@ export const siteLimitsLaneURL = compileSource('i18n/siteLimitsLane.ts', (specif
   if (specifier.endsWith('/settingLimits.ts')) return settingLimitsURL;
   return unexpected('i18n/siteLimitsLane.ts')(specifier);
 });
+// 13 December 2026: the words of "Enter current password" (the database card's own copy) are the shipped ones.
+export const dbManagerPasswordEnURL = compileSource('i18n/dbManagerPassword/en.ts', unexpected('i18n/dbManagerPassword/en.ts'));
+export const dbManagerPasswordTrURL = compileSource('i18n/dbManagerPassword/tr.ts', unexpected('i18n/dbManagerPassword/tr.ts'));
+export const dbManagerPasswordURL = compileSource('i18n/dbManagerPassword.ts', (specifier) => (
+  specifier === './dbManagerPassword/en' ? dbManagerPasswordEnURL
+    : specifier === './dbManagerPassword/tr' ? dbManagerPasswordTrURL
+      : unexpected('i18n/dbManagerPassword.ts')(specifier)
+));
 const dbLimitsWordsStubURL = dataModule('export const useDbLimitsWords = () => ({ ready: false, say: (key) => key }); export const loadDbLimitsWords = () => new Promise(() => {});');
 
 export function sharedLayer(stubURL, extra = {}) {
@@ -342,6 +359,7 @@ export function sharedLayer(stubURL, extra = {}) {
     // show them; a mounted screen gets them as not fetched (its own test,
     // db-limits-a149.test.mjs, checks the loader).
     '/i18n/dbLimits': dbLimitsWordsStubURL,
+    '/i18n/dbManagerPassword': dbManagerPasswordURL,
     // alpha.132: the shared kit (row actions, guidance block, words) is the shipped code.
     ...kitTable(stubURL, uiURL),
     ...extra,

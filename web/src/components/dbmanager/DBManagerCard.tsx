@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { invalidate, lastKnown, useInvalidation, useRemote, type RemoteHandle } from '../../lib/remote';
 import { startFollowing } from '../../lib/visibleReads';
@@ -8,9 +8,13 @@ import {
 } from '../../lib/dbManagerState';
 import { openDbManager, submitDbmFallback, watchDbmWindow, type DbmDocument, type DbmHeldPass, type DbmWindow } from '../../lib/dbManagerOpen';
 import type { DbManagerKey } from '../../i18n/dbManager';
+import { dbManagerPasswordTranslation } from '../../i18n/dbManagerPassword';
 import { DatabaseUserPassword } from '../DatabaseUserPassword';
 import { Button, Checking, CouldNotCheck } from '../ui';
 import { DbmStateLine, DbmToolStatus, useDbmWords } from './DBManagerStatus';
+
+// "Enter current password" (design G.3, 13 December 2026): its window is its own part, loaded when it is opened.
+const DBManagerCurrentPassword = lazy(() => import('./DBManagerCurrentPassword').then((module) => ({ default: module.DBManagerCurrentPassword })));
 
 // The database tool on a domain's Databases section (slice S3): the tool's own line once, above the databases (the
 // 4-hour sentence when it applies, the tool's state with its fix, the administrator's one-action offer), and an Open
@@ -134,6 +138,7 @@ export function DBManagerOpen({ domainId, databaseId, name, read, isAdmin, readO
     const [busy, setBusy] = useState<'' | 'opening' | 'signing_in'>('');
     const [note, setNote] = useState<RowNote | null>(null);
     const [password, setPassword] = useState(false);
+    const [current, setCurrent] = useState(false);
     const mounted = useRef(true);
     useEffect(() => () => { mounted.current = false; }, []);
     const held = note?.kind === 'fallback' ? note.held : null;
@@ -217,6 +222,10 @@ export function DBManagerOpen({ domainId, databaseId, name, read, isAdmin, readO
     };
 
     const shownState = note?.kind === 'state' ? note.state : ownState;
+    // Design G.3: a user whose password the panel does not keep is offered "Enter current password" first, and
+    // under it, smaller, the existing "set a new password" with its warning.
+    const offerCurrent = !readOnly && !busy && shownState?.next === 'enter_current_password';
+    const pw = (key: Parameters<typeof dbManagerPasswordTranslation>[1]) => dbManagerPasswordTranslation(locale, key);
     const describedBy = busy || note ? lineID : row.state ? (ownState ? lineID : dbmToolLineID(domainId)) : undefined;
     const hintID = `${lineID}-hint`;
     return (
@@ -244,7 +253,29 @@ export function DBManagerOpen({ domainId, databaseId, name, read, isAdmin, readO
                         waitOver={read.waitOver} onCheckAgain={read.checkAgain}
                         onSetPassword={readOnly ? undefined : () => setPassword(true)} />
                 ) : null}
+                {offerCurrent && (
+                    <div className="mt-2 space-y-2" data-dbm-offer="enter_current_password">
+                        <Button variant="primary" onClick={() => { setPassword(false); setCurrent(true); }} data-dbm-fix="enter_current_password">
+                            {pw('dbmpw.offer')}
+                        </Button>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                            <p data-dbm-second="">{pw('dbmpw.second')}</p>
+                            <Button onClick={() => { setCurrent(false); setPassword(true); }} data-dbm-fix="set_new_password">{say('dbm.fix.setNewPassword')}</Button>
+                        </div>
+                    </div>
+                )}
             </div>
+            {current && !readOnly && (
+                <Suspense fallback={null}>
+                    <DBManagerCurrentPassword domainId={domainId} databaseId={databaseId} userId={row.databaseUserId} user={row.user}
+                        isAdmin={isAdmin} engine={row.engine}
+                        onClose={() => setCurrent(false)}
+                        onKept={() => {
+                            setNote(null);
+                            invalidate('databases');
+                        }} />
+                </Suspense>
+            )}
             {password && !readOnly && (
                 <DatabaseUserPassword url={dbmUserPasswordURL(domainId, databaseId, row.databaseUserId)} user={row.user}
                     onClose={() => setPassword(false)}
