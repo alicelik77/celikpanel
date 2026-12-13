@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -389,6 +390,102 @@ func TestDBManagerLetPortInIsTheAdministratorsAlone(t *testing.T) {
 	swapDBMVar(t, &dbToolsFirewallSync, func(*Panel, context.Context) error { return errors.New("refused") })
 	if code := send(authzMatrixAdminID); code != http.StatusBadGateway {
 		t.Fatalf("a failed sync: %d", code)
+	}
+}
+
+// ---- decision 4: a customer cannot tell the causes behind the general code apart ----
+
+// TestDBManagerGeneralAnswerIsTheSameForEveryCause: for a reader who is not
+// the administrator, every cause the general code stands for is answered with
+// one status, the general code in the refusal header and no Retry-After, by
+// the door (its pages and JSON, at enter and later) and by the pass route.
+// The administrator keeps each cause's own answer; the reader's own limits
+// (busy, too many) keep theirs.
+func TestDBManagerGeneralAnswerIsTheSameForEveryCause(t *testing.T) {
+	p := &Panel{}
+	type seen struct {
+		status     int
+		header, ra string
+		passing    bool
+	}
+	look := func(recorder *httptest.ResponseRecorder) seen {
+		return seen{status: recorder.Code, header: recorder.Header().Get("X-CelikPanel-Door-Refusal"), ra: recorder.Header().Get("Retry-After"),
+			passing: dbmStatusPassing(recorder.Code, recorder.Header().Get("Retry-After"))}
+	}
+	want := seen{status: dbmGeneralStatus, header: string(dbmCodeNotAvailable)}
+	// The door at enter: a refusal, an unknown result, a build without the tool.
+	causes := []error{
+		&dbmSeamRefusal{Code: string(dbmCodePortInUse), Status: http.StatusForbidden},
+		&dbmSeamRefusal{Code: string(dbmCodeUnitsDiffer)},
+		&dbmUnknownResult{Code: string(dbmCodeStopUnknown)},
+		&dbmUnknownResult{Code: string(dbmCodeLeaseUnknown)},
+		errDBManagerNotBuilt,
+	}
+	for _, cause := range causes {
+		recorder := httptest.NewRecorder()
+		p.dbmRefuseSeam(recorder, cause, false, 7)
+		if got := look(recorder); got != want || !strings.Contains(recorder.Body.String(), string(dbmCodeNotAvailable)) {
+			t.Fatalf("enter, %v: %+v", cause, got)
+		}
+	}
+	// The door's pages and answers later, whatever status the cause had.
+	for _, asJSON := range []bool{true, false} {
+		for _, c := range []struct {
+			code   dbmCode
+			status int
+		}{{dbmCodeStopUnknown, http.StatusServiceUnavailable}, {dbmCodePortSite, http.StatusForbidden}, {dbmCodeWorkOwed, http.StatusConflict}, {dbmCodeNotAvailable, 0}} {
+			recorder := httptest.NewRecorder()
+			recorder.Header().Set("Retry-After", "60")
+			p.dbmRefuseAs(recorder, c.status, c.code, 0, "", asJSON, false, 7)
+			if got := look(recorder); got != want {
+				t.Fatalf("door %s json=%v: %+v", c.code, asJSON, got)
+			}
+		}
+	}
+	// The administrator keeps each cause's own answer.
+	recorder := httptest.NewRecorder()
+	p.dbmRefuseSeam(recorder, &dbmUnknownResult{Code: string(dbmCodeStopUnknown)}, true, 7)
+	if got := look(recorder); got.header != string(dbmCodeStopUnknown) {
+		t.Fatalf("the administrator at enter: %+v", got)
+	}
+	recorder = httptest.NewRecorder()
+	p.dbmRefuseAs(recorder, 0, dbmCodeNotAvailable, 0, "", true, true, 7)
+	if got := look(recorder); got.status != http.StatusServiceUnavailable || got.ra == "" {
+		t.Fatalf("the administrator's not-built answer: %+v", got)
+	}
+	recorder = httptest.NewRecorder()
+	p.dbmRefuseSeam(recorder, errDBManagerNotBuilt, true, 7)
+	if got := look(recorder); got.status != http.StatusServiceUnavailable || got.ra == "" {
+		t.Fatalf("the administrator's not-built answer at enter: %+v", got)
+	}
+	// The reader's own limit keeps its answer.
+	recorder = httptest.NewRecorder()
+	p.dbmRefuseAs(recorder, 0, dbmCodeTooMany, 0, "", true, false, 7)
+	if got := look(recorder); got.status != http.StatusTooManyRequests || got.ra == "" || got.header != "" {
+		t.Fatalf("too many: %+v", got)
+	}
+
+	// The pass route (the Open button's POST).
+	customer := &Caller{ID: 6111, Role: roleCustomer, AccountType: core.AccountTypeAccount}
+	admin := &Caller{ID: 6101, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+	press := func(caller *Caller, cause error) (seen, string) {
+		recorder := httptest.NewRecorder()
+		p.dbmWritePassRefusal(recorder, requestAs(http.MethodPost, "/api/v1/domains/1/databases/2/tool-pass", caller, ""), 2, dbmTarget{Subscription: 7}, cause)
+		var body dbmRefusalBody
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		return look(recorder), body.Code
+	}
+	for _, cause := range causes[:4] {
+		got, code := press(customer, cause)
+		if got.status != dbmGeneralStatus || got.ra != "" || code != string(dbmCodeNotAvailable) {
+			t.Fatalf("pass, customer, %v: %+v %s", cause, got, code)
+		}
+	}
+	if got, code := press(admin, &dbmUnknownResult{Code: string(dbmCodeStopUnknown)}); got.status != http.StatusServiceUnavailable || got.ra == "" || code != string(dbmCodeStopUnknown) {
+		t.Fatalf("pass, administrator: %+v %s", got, code)
+	}
+	if got, code := press(customer, &dbmUnknownResult{Code: string(dbmCodeBusy)}); got.status != http.StatusServiceUnavailable || got.ra == "" || code != string(dbmCodeBusy) {
+		t.Fatalf("pass, customer, busy: %+v %s", got, code)
 	}
 }
 

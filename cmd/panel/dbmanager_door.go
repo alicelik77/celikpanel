@@ -597,6 +597,24 @@ func (p *Panel) dbmRefuse(w http.ResponseWriter, status int, code dbmCode, minut
 // subscription, when the door knows it (0 otherwise), lets that copy name the
 // real units (fix round 3, D3).
 func (p *Panel) dbmRefuseAs(w http.ResponseWriter, status int, code dbmCode, minutes int, windowID string, asJSON, admin bool, subscription int64) {
+	if !admin && dbmShownCode(code, false) == dbmCodeNotAvailable {
+		// Fix round 2 of S3 (decision 4): a reader who is not the
+		// administrator cannot tell one cause behind the general code from
+		// another by the answer's status, its refusal header or Retry-After
+		// either: one status, the general code, no Retry-After.
+		status = dbmGeneralStatus
+		w.Header().Del("Retry-After")
+		w.Header().Set("X-CelikPanel-Door-Refusal", string(dbmCodeNotAvailable))
+		if windowID != "" {
+			p.dbManager.endWindow(windowID, code, minutes)
+		}
+		if asJSON {
+			writeDBManagerErrorJSON(w, status, code, minutes, admin, subscription)
+			return
+		}
+		writeDBManagerPageAs(w, status, code, minutes, admin, subscription)
+		return
+	}
 	if passing, ok := dbmCodePassing[code]; ok {
 		status = passing
 		if status == http.StatusServiceUnavailable {
@@ -989,7 +1007,7 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error, admin bool, subs
 	var unknown *dbmUnknownResult
 	switch {
 	case errors.Is(err, errDBManagerNotBuilt):
-		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", false)
+		p.dbmRefuseAs(w, 0, dbmCodeNotAvailable, 0, "", false, admin, subscription)
 	case errors.As(err, &refusal):
 		status := refusal.Status
 		if status == 0 {
@@ -999,12 +1017,19 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error, admin bool, subs
 		if _, known := dbmWords[code]; !known {
 			code = dbmCodeEnterRefused
 		}
+		if !admin && dbmAdminOnly[dbmCode(refusal.Code)] {
+			// Fix round 2 of S3 (decision 4): the general answer (dbmRefuseAs).
+			code = dbmCodeNotAvailable
+		}
 		w.Header().Set("X-CelikPanel-Door-Refusal", refusal.Code)
 		p.dbmRefuseAs(w, status, code, 0, "", false, admin, subscription)
 	case errors.As(err, &unknown):
 		code := dbmCode(unknown.Code)
 		if _, known := dbmWords[code]; !known {
 			code = dbmCodeNotAnswering
+		}
+		if !admin && dbmAdminOnly[dbmCode(unknown.Code)] {
+			code = dbmCodeNotAvailable
 		}
 		w.Header().Set("X-CelikPanel-Door-Refusal", string(code))
 		p.dbmRefuseAs(w, http.StatusConflict, code, 0, "", false, admin, subscription)
@@ -1678,7 +1703,7 @@ func (p *Panel) serveDBManagerActivity(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	switch {
 	case errors.Is(err, errDBManagerNotBuilt):
-		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", true)
+		p.dbmRefuseAs(w, 0, dbmCodeNotAvailable, 0, "", true, admitted.window.admin, admitted.window.target.Subscription)
 		return
 	case errors.Is(err, errDBMSignInGone):
 		// The tool holds no sign-in for this window any more (its own end,

@@ -786,9 +786,6 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 		writeServerError(w, err)
 		return
 	}
-	if status == http.StatusServiceUnavailable {
-		w.Header().Set("Retry-After", "5")
-	}
 	// One audit record per (panel session, database, code) within the time a
 	// refusal is kept (fix round 1): pressing Open again and again for the
 	// same refusal does not fill the audit.
@@ -798,8 +795,16 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	caller := currentCaller(r)
 	admin := caller != nil && caller.hasAccountRole(roleAdmin)
 	// Fix round 1 of S3 (decision 4): a cause only the administrator reads is
-	// DBM_NOT_AVAILABLE for everyone else (the audit keeps the cause).
+	// DBM_NOT_AVAILABLE for everyone else (the audit keeps the cause). Fix
+	// round 2 (decision 4): with one status and no Retry-After, whatever the
+	// cause, so the answer's status does not tell one cause from another.
 	code = string(dbmShownCode(dbmCode(code), admin))
+	if !admin && dbmCode(code) == dbmCodeNotAvailable {
+		status = dbmGeneralStatus
+	}
+	if status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", "5")
+	}
 	words := dbmWithoutHoles(dbmCode(code), dbmWordsOf(dbmCode(code), 0, admin, t.Subscription))
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)

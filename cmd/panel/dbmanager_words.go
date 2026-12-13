@@ -122,6 +122,12 @@ var dbmCodePassing = map[dbmCode]int{
 	dbmCodeDoorFault:        http.StatusServiceUnavailable,
 }
 
+// dbmGeneralStatus is the one status of the general code for a reader who is
+// not the administrator, whatever the cause behind it (fix round 2 of S3,
+// decision 4): a refusal, sent without Retry-After, so neither the status nor
+// the headers tell one cause from another.
+const dbmGeneralStatus = http.StatusConflict
+
 // dbmStatusPassing: the status lets the window live (the one rule).
 func dbmStatusPassing(status int, retryAfter string) bool {
 	return status == http.StatusTooManyRequests || (status == http.StatusServiceUnavailable && retryAfter != "")
