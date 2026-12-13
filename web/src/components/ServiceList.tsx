@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { startVisibleReads } from '../lib/visibleReads';
+import { startFollowing, startVisibleReads } from '../lib/visibleReads';
 // Fetched when the in-place mail setup opens, as on the DNS page (alpha.118:
 // the route's budget had 0.33 KiB left). / Posta kurulumu açılınca getirilir.
 const MailSetupDialog = lazy(() => import('./MailSetupDialog').then((module) => ({ default: module.MailSetupDialog })));
@@ -743,6 +743,10 @@ export function ServiceList({ onManageService }: ServiceListProps) {
         // Gizli sekmede hazırlık yeniden okunmaz.
         return startVisibleReads(loadHostMutationReadiness, 5000, { setInterval: (callback, ms) => setInterval(callback, ms) as unknown as number, clearInterval: (id) => clearInterval(id) }, { immediate: true });
     }, []);
+    // The stored records are read again while the tab is visible (fix round 4 of S3: the database tool's entry follows
+    // its door by itself; quietReread).
+    const quiet = useRef<() => unknown>(() => undefined);
+    useEffect(() => startFollowing(() => quiet.current()), []);
 
     // The operation controller keeps the panel locked through its mandatory
     // post-install scan. Consume that exact fresh snapshot before the overlay
@@ -960,9 +964,17 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // Kayıtlı bileşen kayıtlarını yükleyici, tarama ya da uyarı olmadan yeniden
     // okur; okunamayan yanıt listeyi olduğu gibi bırakır.
     const quietReread = async (): Promise<void> => {
+        const epoch = changeEpochRef.current;
         const stored = await readQuietly('/api/v1/managed-services');
-        if (stored !== null) applySnapshot(stored, 'load');
+        if (stored === null) return;
+        applySnapshot(stored, 'load');
+        // The database tool's block (its door, its firewall note) is read live with the stored records, so it is
+        // taken from the same stored scan too (fix round 4 of S3); a change of this page's own wins.
+        const tool = parseManagedServicesSnapshot(stored)?.services.find((s) => s.id === 'dbmanager');
+        if (tool && epoch === changeEpochRef.current) setServices((previous) => previous.map((s) => (s.id === 'dbmanager' ? { ...s, dbmanager: tool.dbmanager } : s)));
     };
+    // Not while a change holds the page: its own refresh brings the new state.
+    quiet.current = componentOperation.locked ? () => undefined : quietReread;
 
     const scan = async (): Promise<boolean> => {
         setScanning(true);

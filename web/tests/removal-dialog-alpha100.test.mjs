@@ -172,10 +172,10 @@ function serve(managed, impacts = IMPACTS) {
   };
 }
 async function settle() { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); }); }
-async function mount({ managed = payload(), impacts, catalogue = words, stored } = {}) {
+async function mount({ managed = payload(), impacts, catalogue = words, stored, doc } = {}) {
   globalThis.bundleWords = catalogue;
   globalThis.bundleToasts = [];
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null, body: { style: {} } };
+  globalThis.document = doc ?? { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null, body: { style: {} } };
   if (stored !== undefined) {
     globalThis.localStorage = { getItem: (key) => stored[key] ?? null, setItem(key, value) { stored[key] = value; }, removeItem() {} };
   }
@@ -663,5 +663,33 @@ test('the database tool off: "Off", and Turn on starts the tool at once exactly 
   try {
     assert.equal(rowOf('dbmanager').findAll((node) => node.type === 'button' && node.props['data-row-turn-on'] !== undefined).length, 0);
     assert.equal(rowOf('dbmanager').findAll((node) => node.type === 'button' && label(node).trim() === say('services.install')).length, 0);
+  } finally { await unmount(); }
+});
+
+// --- Fix round 4 of S3 (13 December 2026) ---------------------------------------------------------------------------
+
+test('fix round 4: the database tool’s entry follows by itself when the tab comes back, even from the same stored scan', async () => {
+  const doc = new EventTarget();
+  Object.assign(doc, { visibilityState: 'visible', getElementById: () => null, activeElement: null, body: { style: {} } });
+  const stored = payload([...SERVER, dbmTool(false, { can_turn_on: false, turning: 'off' })]);
+  await mount({ managed: stored, doc });
+  try {
+    const turnOns = () => rowOf('dbmanager').findAll((node) => node.type === 'button' && node.props['data-row-turn-on'] !== undefined).length;
+    assert.equal(turnOns(), 0);
+    // The door's state changes on the server; the stored scan is the same one.
+    stored.services = [...SERVER, dbmTool(false)];
+    const reads = () => requests.filter((request) => request.path === '/api/v1/managed-services' && request.method === 'GET').length;
+    const before = reads();
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    assert.equal(reads(), before, 'nothing is read while the tab is hidden');
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    await settle();
+    assert.equal(reads(), before + 1, 'one read when the tab comes back');
+    assert.equal(turnOns(), 1, 'the entry follows without a reload');
+    assert.equal(requests.filter((request) => request.method !== 'GET').length, 0, 'following starts nothing');
   } finally { await unmount(); }
 });

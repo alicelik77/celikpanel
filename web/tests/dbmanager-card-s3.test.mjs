@@ -317,7 +317,8 @@ test('the list refreshes by itself after a database or component change; other c
 });
 
 test('a "wait" state is read again on a bounded clock, then the person reads it once more with a button', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  // Date too (fix round 4): the half-minute follow keeps at most one read per five seconds by the clock.
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: Date.now() });
   try {
     const waiting = state('DBM_STARTING');
     serve({ toolState: answer({ state: waiting, listening: false }, [closed(71, waiting)]) });
@@ -333,15 +334,17 @@ test('a "wait" state is read again on a bounded clock, then the person reads it 
     await tick(120_000);
     const atEnd = reads(514);
     assert.ok(atEnd <= 31, `at most one read per four seconds (${atEnd})`);
-    await tick(60_000);
-    assert.equal(reads(514), atEnd, 'no read after the bound');
+    // After the bound only the half-minute follow of a visible tab reads (fix round 4): at 150 s and 180 s.
+    await tick(30_000);
+    await tick(30_000);
+    assert.equal(reads(514), atEnd + 2, 'only the half-minute reads after the bound');
     assert.ok(text().includes(enDbManager['dbm.waitOver']));
     const again = tree.root.find((n) => n.type === 'button' && n.props['data-dbm-check-again'] !== undefined);
     assert.ok(textOf(again).includes(enDbManager['dbm.checkAgain']));
     globalThis.page.toolState = answer({}, [row(71)]);
     await press(again);
     for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setImmediate(r)); });
-    assert.equal(reads(514), atEnd + 1, 'Check again reads once');
+    assert.equal(reads(514), atEnd + 3, 'Check again reads once');
     assert.deepEqual(opens().map((b) => b.props.disabled), [false]);
   } finally {
     await cleanup();
@@ -418,5 +421,43 @@ test('a refusal says the panel’s state beside the row and reads the state agai
       // Open stays pressable: the next press is the person's.
       assert.equal(opens()[0].props.disabled, false, sentence);
     } finally { await cleanup(); }
+  }
+});
+
+// --- Fix round 4 of S3 (13 December 2026) ------------------------------------------------------------------------------
+
+test('fix round 4: the card follows the tool by itself while the tab is visible; a read that fails keeps the last state; Open appears only while the tool is on', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: Date.now() });
+  try {
+    const off = state('DBM_OFF', { admin: false });
+    serve({ toolState: answer({ listening: false, state: off }, [closed(81, off)]) });
+    await act(async () => { tree = Renderer.create(React.createElement(Card, { domainId: 518, isAdmin: false, ids: [81] })); await settled(); });
+    const tick = async (ms) => { await act(async () => { t.mock.timers.tick(ms); await settled(); }); };
+    assert.equal(reads(518), 1);
+    assert.deepEqual(opens(), [], 'no Open while the tool is off');
+    assert.ok(!text().includes(enDbManager['dbm.hint']), 'no hint while the tool is off');
+    assert.equal(count('EN words of DBM_OFF'), 1, 'the tool’s line says it once');
+    // The administrator turns the tool on elsewhere: within half a minute the card shows Open, without a reload.
+    globalThis.page.toolState = answer({}, [row(81)]);
+    await tick(29_000);
+    assert.equal(reads(518), 1);
+    await tick(1_000);
+    assert.equal(reads(518), 2, 'read again after half a minute');
+    assert.deepEqual(opens().map((b) => b.props.disabled), [false]);
+    assert.equal(count('EN words of DBM_OFF'), 0);
+    // A read that fails keeps what is known; nothing flashes.
+    globalThis.page.toolState = () => Response.json({ error: 'down' }, { status: 502 });
+    await tick(30_000);
+    assert.equal(reads(518), 3);
+    assert.deepEqual(opens().map((b) => b.props.disabled), [false]);
+    assert.ok(!text().includes(enDbManager['dbm.unread']));
+    // Turned off again: the Open and the hint go.
+    globalThis.page.toolState = answer({ listening: false, state: off }, [closed(81, off)]);
+    await tick(30_000);
+    assert.deepEqual(opens(), []);
+    assert.equal(globalThis.page.calls.filter((call) => call.method !== 'GET').length, 0, 'following starts nothing');
+  } finally {
+    await cleanup();
+    t.mock.timers.reset();
   }
 });

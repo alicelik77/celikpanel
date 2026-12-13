@@ -34,7 +34,7 @@ test('a start or stop reads the state at once, without a fixed wait', () => {
 test('timed reads pause while the tab is hidden', () => {
   for (const file of ['Dashboard', 'ServiceList', 'MonitoringPage', 'SecurityPage', 'DomainLogsViewer']) {
     const source = read(`../src/components/${file}.tsx`);
-    assert.match(source, /import \{ startVisibleReads \} from '\.\.\/lib\/visibleReads';/, file);
+    assert.match(source, /import \{ (startFollowing, )?startVisibleReads \} from '\.\.\/lib\/visibleReads';/, file);
     assert.doesNotMatch(source, /window\.setInterval\(\(\) => void (refresh|reread)\(\), (5000|READINESS_POLL_MS|REFRESH_MS)\)/, file);
   }
   const dashboard = read('../src/components/Dashboard.tsx');

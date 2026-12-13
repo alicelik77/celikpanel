@@ -9,7 +9,8 @@ import { EngineMark } from '../EngineMark';
 import { RowActions, type RowAction } from '../kit/rows/RowActions';
 import { Guidance } from '../kit/rows/Guidance';
 import { sizeWord, whoWord } from '../kit/words';
-import { decodeList, invalidate, lastKnown, useRefreshEvery, useRemote } from '../../lib/remote';
+import { decodeList, invalidate, lastKnown, useRemote } from '../../lib/remote';
+import { startFollowing } from '../../lib/visibleReads';
 import { readApiError } from '../../lib/apiError';
 import { useRefusal } from '../../lib/useRefusal';
 import { confirmAction } from '../../lib/confirmAction';
@@ -42,15 +43,14 @@ const DBManagerServerOffer = lazy(() => import('../dbmanager/DBManagerServerOffe
 // The list is one of three things (D-024): being read, could not be read
 // (nothing was changed; read again), or the server's answer. "No databases"
 // and "no database service" are said only for an answer. It reads itself
-// again after every change and every half minute while the tab is visible.
+// again after every change, every half minute while the tab is visible, and
+// when the tab comes back or the window gets focus.
 //
 // Sol menüdeki Veritabanları sayfası. Yönetici sunucudaki bütün
 // veritabanlarını, bayi müşterilerininkini, müşteri ve ekip üyesi kendisininkini
 // görür. Parola ve veritabanının içi gösterilmez; sunucunun kendi işleri bu
 // sayfada değildir. Liste her değişiklikten sonra ve sekme görünürken yarım
 // dakikada bir kendiliğinden yeniden okunur.
-
-const REFRESH_MS = 30_000;
 
 type SortKey = 'name' | 'owner' | 'domain' | 'kind' | 'size';
 type Sort = { key: SortKey; dir: 1 | -1 };
@@ -62,19 +62,6 @@ const databaseCreatePath = (domainName: string) => `${databaseSectionPath(domain
 
 const ENGINE_NAMES: Record<string, string> = { mariadb: 'MariaDB', postgresql: 'PostgreSQL' };
 
-// Whether the tab is on screen: the half-minute read waits while it is not.
-function useTabVisible(): boolean {
-    const read = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
-    const [visible, setVisible] = useState(read);
-    useEffect(() => {
-        if (typeof document === 'undefined' || !document.addEventListener) return;
-        const update = () => setVisible(read());
-        document.addEventListener('visibilitychange', update);
-        return () => document.removeEventListener('visibilitychange', update);
-    }, []);
-    return visible;
-}
-
 export function DatabasesPage() {
     const { t, locale } = useI18n();
     const { role } = useAuth();
@@ -83,7 +70,10 @@ export function DatabasesPage() {
     // An administrator and a reseller see other people's databases: one list with an Owner column.
     const wide = role === 'admin' || role === 'reseller';
     const list = useRemote(VISIBLE_DATABASES_URL, decodeVisibleDatabases);
-    useRefreshEvery(list, REFRESH_MS, useTabVisible());
+    // Every half minute while the tab is visible, and when it comes back or the window gets focus (fix round 4 of S3).
+    const latestList = useRef(list);
+    latestList.current = list;
+    useEffect(() => startFollowing(() => (latestList.current.reading ? undefined : latestList.current.retry())), []);
     const known = lastKnown(list.remote)?.value;
     const current = list.remote.state === 'known';
     const { refusal, setRefusal } = useRefusal();

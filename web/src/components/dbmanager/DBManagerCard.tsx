@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { invalidate, lastKnown, useInvalidation, useRemote, type RemoteHandle } from '../../lib/remote';
+import { startFollowing } from '../../lib/visibleReads';
 import {
     DBM_WAIT_FOR_MS, DBM_WAIT_READ_MS, dbmToolStateURL, dbmUserPasswordURL, dbmWaits, decodeDbmToolState,
     type DbmState, type DbmToolState,
@@ -15,8 +16,9 @@ import { DbmStateLine, DbmToolStatus, useDbmWords } from './DBManagerStatus';
 // 4-hour sentence when it applies, the tool's state with its fix, the administrator's one-action offer), and an Open
 // on each database's row as the database's main user, with the tool's hint under it. Everything is drawn from ONE read per domain
 // (GET …/databases/tool-state), read again after an Open's refusal, after a password was set, after the tool was
-// turned on or off, and while a "wait" state is shown (bounded and visible). A team member reads nothing and sees
-// nothing of the tool.
+// turned on or off, while a "wait" state is shown (bounded and visible), and while the tab is visible (every 30 s and
+// when it comes back: startFollowing). The Open and its hint are drawn only while the tool is on. A team member reads
+// nothing and sees nothing of the tool.
 //
 // Bir alan adının Veritabanları bölümünde veritabanı aracı: aracın satırı bir kez, her veritabanında Aç. Hepsi alan
 // adı başına tek okumadan çizilir; işlemlerden sonra ve bekleme durumunda sınırlı biçimde yeniden okunur. Ekip
@@ -67,6 +69,11 @@ export function useDbmToolState(domainId: number, enabled: boolean): DbmCardRead
     const value = known?.value ?? null;
     const waiting = !!value && (dbmWaits(value.tool.state) || value.databases.some((row) => dbmWaits(row.state)));
     const wait = useBoundedRereads(waiting, reread, DBM_WAIT_READ_MS, DBM_WAIT_FOR_MS);
+    // The tool turned on or off by someone else: the card follows by itself (fix round 4 of S3; a read that fails keeps
+    // the last known state). The bounded wait's own reads stand in for it while they run.
+    const latest = useRef({ handle, busy: false });
+    latest.current = { handle, busy: handle.reading || (waiting && !wait.over) };
+    useEffect(() => (enabled ? startFollowing(() => (latest.current.busy ? undefined : latest.current.handle.retry())) : undefined), [enabled]);
     return {
         handle, value, observedAt: known?.observedAt ?? 0, waitOver: wait.over, reread,
         checkAgain: () => {
