@@ -455,7 +455,8 @@ func addressBlockResolverCaps() sitesandbox.Caps {
 // TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses (fix round 1,
 // decision 1): CelikPanel's own unchanged units of every kind lose exactly the
 // one line, and the body is then what this release renders (the body before
-// the line was added); the seal verifies, the PHP ledger follows, the file
+// the line was added, with the logins' hidden path the same write gives it);
+// the seal verifies, the PHP ledger follows, the file
 // mode is kept, one daemon-reload and nothing else; a unit the owner changed,
 // one of an earlier generation and one without a header are left byte for
 // byte and not named; a repeat changes nothing.
@@ -506,10 +507,19 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 	if len(got.Units) != 1 || got.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: "celikrt-8.service", Reason: transport.AddressBlockOlder}) || len(got.OwnerChanged) != 0 {
 		t.Fatalf("where the block is not written: %+v", got)
 	}
+	// This release renders the logins' hidden path as the line's last word,
+	// and the same write gives it (site_login_jails_hidden_test.go).
+	rendered := func(plain string) string {
+		body, err := unitBodyHidingLoginJails(plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
 	for _, u := range units {
 		path := paths[u.name]
 		text := readAddressBlockUnit(t, path)
-		if text != siteUnitSeal(u.name, u.plain) {
+		if text != siteUnitSeal(u.name, rendered(u.plain)) {
 			t.Fatalf("%s is not what this release renders without the line:\n%s", u.name, text)
 		}
 		if _, ours := siteUnitSealedBody(u.name, text); !ours {
@@ -519,7 +529,7 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 			t.Fatalf("%s: the file mode was not kept: %v %v", u.name, info.Mode(), err)
 		}
 	}
-	if entry := readSandboxLedger()[paths[phpUnit]]; entry.RenderSHA256 != sha256Text(oldUnitBody("celikphp-12", 3)) {
+	if entry := readSandboxLedger()[paths[phpUnit]]; entry.RenderSHA256 != sha256Text(rendered(oldUnitBody("celikphp-12", 3))) {
 		t.Fatalf("the PHP unit's ledger entry did not follow: %+v", entry)
 	}
 	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText || readAddressBlockUnit(t, headless) != "[Service]\nUser=x\n" {
