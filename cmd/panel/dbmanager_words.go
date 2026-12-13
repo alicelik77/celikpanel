@@ -584,7 +584,7 @@ func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minut
 	// Fix round 1 of S3 (decision 4): a cause only the administrator reads
 	// is DBM_NOT_AVAILABLE for everyone else, with no action of his.
 	code = dbmShownCode(code, admin)
-	words := dbmWordsOf(code, minutes, admin, subscription)
+	words := dbmWithoutHoles(code, dbmWordsOf(code, minutes, admin, subscription))
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -638,7 +638,7 @@ func writeDBManagerJSON(w http.ResponseWriter, status int, value any) {
 func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
 	var body dbmErrorBody
 	code = dbmShownCode(code, admin)
-	words := dbmWordsOf(code, minutes, admin, subscription)
+	words := dbmWithoutHoles(code, dbmWordsOf(code, minutes, admin, subscription))
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
 	row := dbmRowFor(code, admin)
 	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next

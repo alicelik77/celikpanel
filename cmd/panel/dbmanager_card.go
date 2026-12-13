@@ -134,19 +134,18 @@ func dbmStateOf(code dbmCode, reader dbmReader, minutes int, sub int64, vars ...
 	}
 	words := dbmCardWordsOf(code, reader, minutes, sub)
 	for i := 0; i+1 < len(vars); i += 2 {
+		if vars[i+1] == "" {
+			continue
+		}
 		for j := range words {
-			value := vars[i+1]
-			if value == "" {
-				value = dbmNotNamed[j]
-			}
-			words[j] = strings.ReplaceAll(words[j], "{"+vars[i]+"}", value)
+			words[j] = strings.ReplaceAll(words[j], "{"+vars[i]+"}", vars[i+1])
 		}
 	}
+	// Fix round 1 of S3 (decision 6): a name the reading did not give is
+	// never a placeholder or "not named": the sentence without the name.
+	words = dbmWithoutHoles(code, words)
 	return dbmStateOut{Code: string(code), Kind: row.Kind, Who: row.Who, Next: next, Words: dbmWordsOut{EN: words[0], TR: words[1]}}
 }
-
-// dbmNotNamed fills a placeholder whose value the reading did not give.
-var dbmNotNamed = [2]string{"not named", "adı verilmedi"}
 
 // dbmCardWordsOf is the card's sentence: its own copy where the card says
 // more than the door's page (an action on this screen), otherwise the door's
@@ -370,6 +369,63 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 		"An instance of the database tool ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
 		"Veritabanı aracının bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sunucuda durdurur: sudo systemctl stop {unit}.",
 	},
+}
+
+// dbmUnnamedWords are the administrator's sentences of the codes above for a
+// reading that did not give the file, setting, unit or site its sentence
+// names (fix round 1 of S3, decision 6): the same facts and the same next
+// step, without the name, never a placeholder.
+var dbmUnnamedWords = map[dbmCode][2]string{
+	dbmCodePortSite: {
+		"Port 1925, which the tool uses, is the port of a site on this server. Move the site to another port; the panel tries again by itself every 30 seconds.",
+		"Aracın kullandığı 1925 portu bu sunucudaki bir sitenin portu. Siteyi başka bir porta taşıyın; panel 30 saniyede bir kendiliğinden yeniden dener.",
+	},
+	dbmCodeTemplateChanged: {
+		"One of the database tool's files was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
+		"Veritabanı aracının dosyalarından biri bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
+	},
+	dbmCodeReducedByOwner: {
+		"A setting made on this server lowers the database tool's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
+		"Bu sunucuda yapılmış bir ayar veritabanı aracının korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
+	},
+	dbmCodeOwnerSetting: {
+		"A setting made on this server changes the database tool's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
+		"Bu sunucuda yapılmış bir ayar veritabanı aracının birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
+	},
+	dbmCodeOwnerFile: {
+		"A file of the server owner's is where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
+		"Veritabanı aracının kendi dosyalarından birini tuttuğu yerde sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
+	},
+	dbmCodeUnitFailed: {
+		"A unit of the database tool failed on this server. The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u 'celikpanel-dbmanager*'.",
+		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu. Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u 'celikpanel-dbmanager*'.",
+	},
+	dbmCodeUnitsDiffer: {
+		"A setting of the database tool's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do; the panel reads it again by itself.",
+		"Veritabanı aracının birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Bir şey yapmanız gerekmez; panel kendiliğinden yeniden okur.",
+	},
+	dbmCodeRunsNoTemplate: {
+		"An instance of the database tool runs on this server although its unit file is gone. The server's owner finds it with sudo systemctl list-units 'celikpanel-dbmanager*' and stops it with sudo systemctl stop followed by its name.",
+		"Veritabanı aracının bir örneği birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sudo systemctl list-units 'celikpanel-dbmanager*' ile bulur ve sudo systemctl stop ile adını yazarak durdurur.",
+	},
+}
+
+// dbmNamedHoles are the names a sentence may hold for a finding.
+var dbmNamedHoles = []string{"{site}", "{file}", "{setting}", "{unit}"}
+
+// dbmWithoutHoles: words that still hold a name the reading did not give are
+// the code's sentence without the name (decision 6); any other words as they
+// are.
+func dbmWithoutHoles(code dbmCode, words [2]string) [2]string {
+	for _, hole := range dbmNamedHoles {
+		if strings.Contains(words[0], hole) || strings.Contains(words[1], hole) {
+			if unnamed, ok := dbmUnnamedWords[code]; ok {
+				return unnamed
+			}
+			break
+		}
+	}
+	return words
 }
 
 // dbmNotListedState is DBM_DATABASE_NOT_LISTED with its words chosen by the

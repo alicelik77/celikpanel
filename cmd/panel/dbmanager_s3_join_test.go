@@ -152,7 +152,7 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 			if strings.Contains(sentence, "journalctl") {
 				saw[code] = true
 				if !strings.Contains(sentence, "sudo journalctl -u celikpanel-agent") && !strings.Contains(sentence, "sudo journalctl -u {unit}") &&
-					!strings.Contains(sentence, "sudo journalctl -u celikpanel-dbmanager") {
+					!strings.Contains(sentence, "sudo journalctl -u celikpanel-dbmanager") && !strings.Contains(sentence, "sudo journalctl -u 'celikpanel-dbmanager*'") {
 					t.Fatalf("%s (%d): the log is named without its command: %q", code, i, sentence)
 				}
 			}

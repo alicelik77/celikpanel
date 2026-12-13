@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -310,6 +312,69 @@ func TestDBManagerReadsComputeOnce(t *testing.T) {
 	}
 	if len(b.agent.calls) != calls {
 		t.Fatal("a read called the Agent")
+	}
+}
+
+// ---- decision 6: no literal placeholder ----
+
+// Every code, both readers, both languages, no values given: no "{" and no
+// "not named" in the sentence, on the card's state and on the door's own
+// answer; values given are named.
+func TestDBManagerNoPlaceholderLeft(t *testing.T) {
+	codes := map[dbmCode]bool{}
+	for code := range dbmStates {
+		codes[code] = true
+	}
+	for code := range dbmWords {
+		codes[code] = true
+	}
+	for code := range dbmAgentAdminWords {
+		codes[code] = true
+	}
+	for code := range dbmCardAdminWords {
+		codes[code] = true
+	}
+	check := func(what string, code dbmCode, words ...string) {
+		t.Helper()
+		for _, w := range words {
+			if strings.Contains(w, "{") || strings.Contains(w, "}") || strings.Contains(w, "not named") || strings.Contains(w, "adı verilmedi") || w == "" {
+				t.Fatalf("%s %s: %q", what, code, w)
+			}
+		}
+	}
+	for code := range codes {
+		for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
+			state := dbmStateOf(code, reader, 0, 0)
+			check("state", code, state.Words.EN, state.Words.TR)
+			for _, admin := range []bool{false, true} {
+				recorder := httptest.NewRecorder()
+				writeDBManagerErrorJSON(recorder, http.StatusConflict, code, 0, admin, 0)
+				var body dbmErrorBody
+				if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+					t.Fatal(err)
+				}
+				check("door answer", code, body.Error.Message, body.Error.MessageTR)
+			}
+		}
+	}
+	// Values given are named, in both languages.
+	state := dbmStateOf(dbmCodeTemplateChanged, dbmReaderAdmin, 0, 0, "file", "/etc/systemd/system/celikpanel-dbmanager@.service")
+	if !strings.Contains(state.Words.EN, "/etc/systemd/system/celikpanel-dbmanager@.service") || !strings.Contains(state.Words.TR, "/etc/systemd/system/celikpanel-dbmanager@.service") {
+		t.Fatalf("the file is not named: %q", state.Words.EN)
+	}
+	state = dbmStateOf(dbmCodePortSite, dbmReaderAdmin, 0, 0, "site", "node.example.test")
+	if !strings.Contains(state.Words.EN, "node.example.test") || !strings.Contains(state.Words.TR, "node.example.test") {
+		t.Fatalf("the site is not named: %q", state.Words.EN)
+	}
+	state = dbmStateOf(dbmCodeReducedByOwner, dbmReaderAdmin, 0, 0, "setting", "PrivateNetwork=no", "file", "/etc/systemd/system/celikpanel-dbmanager@.service.d/x.conf")
+	if !strings.Contains(state.Words.EN, "PrivateNetwork=no") || !strings.Contains(state.Words.TR, "x.conf") {
+		t.Fatalf("the setting is not named: %q", state.Words.EN)
+	}
+	if len(dbmUnnamedWords) == 0 {
+		t.Fatal("no unnamed sentences")
+	}
+	for code, words := range dbmUnnamedWords {
+		check("unnamed", code, words[0], words[1])
 	}
 }
 

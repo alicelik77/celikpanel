@@ -800,7 +800,7 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	// Fix round 1 of S3 (decision 4): a cause only the administrator reads is
 	// DBM_NOT_AVAILABLE for everyone else (the audit keeps the cause).
 	code = string(dbmShownCode(dbmCode(code), admin))
-	words := dbmWordsOf(dbmCode(code), 0, admin, t.Subscription)
+	words := dbmWithoutHoles(dbmCode(code), dbmWordsOf(dbmCode(code), 0, admin, t.Subscription))
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)
 	}
