@@ -69,6 +69,12 @@ export const enAppCatalogScreens = {
     'apps.closed.next.customer': 'Ask your provider to add the application installer to this subscription.',
     'apps.closed.next.reseller': 'Ask the server’s administrator to give this subscription access to “One-click WordPress install” in the Store. The subscription’s plan must include the application installer too; for a customer’s subscription you add it on the Users page.',
     'apps.closed.then': 'Then the applications are listed here.',
+    // The Store's card of the application installer (13 Dec 2026).
+    'apps.store.description': 'Lets a subscription’s owner install ready-made applications such as WordPress on their PHP sites.',
+    'apps.store.given': 'Given to “{subscription}”. Its owner installs applications in a domain’s Applications section, if the subscription’s plan includes the application installer too.',
+    'apps.store.notGiven': 'Not given to “{subscription}”, so its owner cannot install ready-made applications. The server’s administrator gives it here.',
+    'apps.store.notActive': 'Not active for “{subscription}”, so its owner cannot install ready-made applications. The server’s administrator gives it again here.',
+    'apps.store.administrator': 'The server’s administrator installs applications on any site without this access.',
     'apps.details': 'Details',
     'apps.licence': 'Licence',
     'apps.extensions': 'PHP extensions',

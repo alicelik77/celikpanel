@@ -329,7 +329,7 @@ export const trSettingsScreens: Record<SettingsScreenKey, string> = {
     'addons.confirmRemove': '“{name}” erişimi bu abonelikten kaldırılsın mı? Bu işlem yalnızca ürün hakkını değiştirir; sunucu yazılımını kaldırmaz.',
     'addons.action.openComponents': 'Bileşenlerde aç',
     'addons.action.manageComponents': 'Bileşenlerde yönet',
-    'addons.action.openDomainApps': 'Alan Adı Uygulamalarını aç',
+    'addons.action.openDomainApps': 'Alan adlarını aç',
     'addons.action.comingSoon': 'Yakında',
     'addons.action.unsupported': 'Bu sunucuda desteklenmiyor',
     'addons.action.included': 'Aboneliğe dahil',

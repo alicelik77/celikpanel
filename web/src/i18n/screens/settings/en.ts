@@ -346,7 +346,7 @@ export const enSettingsScreens = {
     'addons.confirmRemove': 'Remove access to “{name}” from this subscription? This changes the product right only; it does not uninstall server software.',
     'addons.action.openComponents': 'Open in Components',
     'addons.action.manageComponents': 'Manage in Components',
-    'addons.action.openDomainApps': 'Open Domain Apps',
+    'addons.action.openDomainApps': 'Open domains',
     'addons.action.comingSoon': 'Coming soon',
     'addons.action.unsupported': 'Not supported on this server',
     'addons.action.included': 'Included with subscription',
