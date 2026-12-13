@@ -376,3 +376,59 @@ test('every word the web adds exists in English and Turkish, with the same place
     assert.doesNotMatch(source, /dbManager|dbmanager\//, boot);
   }
 });
+
+// --- Slice S4 (design G.5): the note while a PHP tool is still installed ----------------------------------------
+
+// The panel's own words (cmd/panel/dbmanager_card.go dbmPHPToolsNote); the panel sends them only while one is installed.
+const PHP_NOTE_BOTH = {
+  en: 'phpMyAdmin and phpPgAdmin are still installed on this server. The database tool replaces them; remove them in Components when you no longer use them.',
+  tr: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+};
+const PHP_NOTE_PG = {
+  en: 'phpPgAdmin is still installed on this server. The database tool replaces it; remove it in Components when you no longer use it.',
+  tr: "phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+};
+const withPHPTools = (block, installed) => {
+  const handle = services(block);
+  handle.remote.value.services.push(...['phpmyadmin', 'phppgadmin'].map((id) => ({ id, is_installed: installed.includes(id) })));
+  return handle;
+};
+
+test('slice S4: the Databases page says, beside the tool, which PHP tool is still installed and leads to its own entry in Components; nothing is removed from here', async () => {
+  const note = () => tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-php-tools-note'] !== undefined);
+  const way = () => tree.root.findAll((n) => n.type === 'a' && typeof n.props.href === 'string' && n.props.href.startsWith('/components?component='));
+  try {
+    // The tool is on (no offer), both PHP tools installed: the note in the interface language, with the way.
+    serve();
+    globalThis.page.services = withPHPTools(entry({ listening: true, can_turn_on: false, state: null, php_tools_note: PHP_NOTE_BOTH }), ['phpmyadmin', 'phppgadmin']);
+    await render(React.createElement(DBManagerServerOffer));
+    assert.equal(note().length, 1);
+    assert.ok(text().includes(PHP_NOTE_BOTH.en) && !text().includes(PHP_NOTE_BOTH.tr));
+    assert.deepEqual(way().map((n) => n.props.href), ['/components?component=phpmyadmin']);
+    assert.ok(textOf(way()[0]).includes(enDbManager['dbm.fix.components']));
+    assert.equal(tree.root.findAll((n) => n.type === 'button').length, 0, 'no button: the removal is the existing one in Components');
+  } finally { await cleanup(); }
+  try {
+    // Only phpPgAdmin, the tool off: the offer and the note, in Turkish, leading to phpPgAdmin's entry.
+    serve({ locale: 'tr' });
+    globalThis.page.services = withPHPTools(entry({ php_tools_note: PHP_NOTE_PG }), ['phppgadmin']);
+    await render(React.createElement(DBManagerServerOffer));
+    assert.equal(turnOnButtons().length, 1);
+    assert.ok(text().includes(PHP_NOTE_PG.tr) && !text().includes(PHP_NOTE_PG.en));
+    assert.deepEqual(way().map((n) => n.props.href), ['/components?component=phppgadmin']);
+    assert.ok(textOf(way()[0]).includes(trDbManager['dbm.fix.components']));
+  } finally { await cleanup(); }
+  for (const [why, block] of [
+    ['no PHP tool installed (the panel sends null)', entry({ listening: true, can_turn_on: false, state: null, php_tools_note: null })],
+    ['an earlier answer without the field', entry({ listening: true, can_turn_on: false, state: null })],
+    ['not words', entry({ listening: true, can_turn_on: false, state: null, php_tools_note: 'phpMyAdmin' })],
+  ]) {
+    try {
+      serve();
+      globalThis.page.services = withPHPTools(block, []);
+      await render(React.createElement(DBManagerServerOffer));
+      assert.equal(note().length, 0, why);
+      assert.equal(way().length, 0, why);
+    } finally { await cleanup(); }
+  }
+});

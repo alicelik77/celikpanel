@@ -949,6 +949,35 @@ type dbmComponentBlock struct {
 	FirewallAction string      `json:"firewall_action"`
 	RemovalNote    dbmWordsOut `json:"removal_note"`
 	ServicesLine   dbmWordsOut `json:"services_line"`
+	// PHPToolsNote (slice S4, design G.5): while phpMyAdmin or phpPgAdmin is
+	// installed, the administrator's Databases card says that the database
+	// tool replaces it and that it is removed in Components (the existing
+	// removal). It names only the installed tool(s); null otherwise, and in
+	// a build without the tool. The entry is the administrator's alone.
+	PHPToolsNote *dbmWordsOut `json:"php_tools_note"`
+}
+
+// dbmPHPToolsNote is the note of design G.5 for the PHP tools installed now,
+// naming only those (nil when none is). The words for both are the design's.
+// Kurulu PHP araçları için G.5 notu; yalnız kurulu olanı adlandırır.
+func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) *dbmWordsOut {
+	switch {
+	case phpMyAdmin && phpPgAdmin:
+		return &dbmWordsOut{
+			EN: "phpMyAdmin and phpPgAdmin are still installed on this server. The database tool replaces them; remove them in Components when you no longer use them.",
+			TR: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+		}
+	case phpMyAdmin, phpPgAdmin:
+		name := "phpMyAdmin"
+		if phpPgAdmin {
+			name = "phpPgAdmin"
+		}
+		return &dbmWordsOut{
+			EN: name + " is still installed on this server. The database tool replaces it; remove it in Components when you no longer use it.",
+			TR: name + " bu sunucuda hâlâ kurulu. Veritabanı aracı onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+		}
+	}
+	return nil
 }
 
 var (
@@ -1073,12 +1102,23 @@ func dbmOwedState(work string) dbmStateOut {
 // Install in a build without the tool's screens or program (with the
 // administrator's words as the reason).
 func (p *Panel) dbmDecorateServices(ctx context.Context, services []ManagedServiceResponse) []ManagedServiceResponse {
+	phpTools := map[string]bool{}
+	for _, service := range services {
+		if (service.ID == "phpmyadmin" || service.ID == "phppgadmin") && service.Installed() {
+			phpTools[service.ID] = true
+		}
+	}
 	for i := range services {
 		if services[i].ID != core.DBManagerServiceID {
 			continue
 		}
 		installed := services[i].IsInstalled != nil && *services[i].IsInstalled
 		services[i].DBManager = p.dbmComponentBlockFor(ctx, installed)
+		if block := services[i].DBManager; block.Carried && block.Screens {
+			// Slice S4 (G.5): said only where the database tool is there to
+			// replace them.
+			block.PHPToolsNote = dbmPHPToolsNote(phpTools["phpmyadmin"], phpTools["phppgadmin"])
+		}
 		if refusal := p.dbmInstallRefusal(ctx); (refusal == dbmCodeNoScreens || refusal == dbmCodeNotCarried) && !installed {
 			words := dbmCardAdminWords[refusal]
 			services[i].NotOffered = true
