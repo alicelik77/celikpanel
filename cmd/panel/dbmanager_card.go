@@ -183,8 +183,8 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 		"Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
-		"The database tool is only partly turned on: some of its files are missing. Turn it on here again; then Open works.",
-		"Veritabanı aracı yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik. Buradan yeniden çalıştırın; sonra Aç'a basabilirsiniz.",
+		"The database tool is only partly turned on: some of its files are missing, so its door is closed. Turn it on again to complete it; then Open works. Or turn it off in Components.",
+		"Veritabanı aracı yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik; bu yüzden kapısı kapalı. Tamamlamak için yeniden çalıştırın; sonra Aç'a basabilirsiniz. Ya da Bileşenler'den kapatın.",
 	},
 	dbmCodeNoScreens: {
 		"This panel was built without the database tool's screens, so the tool cannot be turned on or opened. Install a published CelikPanel release; then Open works.",
@@ -769,7 +769,11 @@ type dbmComponentBlock struct {
 	Turning        string `json:"turning"`
 	// CanTurnOn is the card's tool.can_turn_on rule (dbmCanTurnOn); the
 	// Components page is the administrator's.
-	CanTurnOn    bool          `json:"can_turn_on"`
+	CanTurnOn bool `json:"can_turn_on"`
+	// CanTurnOff (fix round 1 of S3, decision 2): the tool is verified partly
+	// installed and nothing is turning, so its entry offers Turn off beside
+	// Turn on (the entry of an installed tool always offers it).
+	CanTurnOff   bool          `json:"can_turn_off"`
 	State        *dbmStateOut  `json:"state"`
 	Protection   *dbmStateOut  `json:"protection"`
 	Findings     []dbmStateOut `json:"findings"`
@@ -806,6 +810,9 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 	block.CanTurnOn = block.Screens && p.dbmCanTurnOn(ctx, block.Listening, block.Turning)
 	block.State = p.dbmToolStateFor(ctx, dbmReaderAdmin, now)
 	answer, read, failed := p.dbManager.agentState.view()
+	block.CanTurnOff = !installed && !block.Listening && block.Turning == "" &&
+		(p.dbManagerListenerView().Code == string(dbmCodePartlyInstalled) ||
+			(read && !failed && answer.Code == string(dbmCodePartlyInstalled)))
 	if failed && installed {
 		state := dbmStateOf(dbmCodeAgentAway, dbmReaderAdmin, 0, 0)
 		if block.State == nil {

@@ -105,7 +105,7 @@ interface ManagedService {
     /** Sunucunun hangi soruyu yanıtladığı: systemd unit'i, paket ya da uygulama dosyaları. */
     installed_evidence?: 'systemd_unit' | 'package' | 'application_files' | 'carried';
     /** Slice S3: the database tool's own block (its lines are DBManagerEntryLines'). */
-    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null; can_turn_on?: unknown };
+    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null; can_turn_on?: unknown; can_turn_off?: unknown };
     conflict_with?: string;
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
@@ -2255,11 +2255,24 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                lines say why and what to do.
                                                                Veritabanı aracı tek eylemle çalıştırılır; yalnız panel
                                                                izin verdiğinde. */
-                                                            s.dbmanager?.can_turn_on === true ? (
-                                                                <button type="button" onClick={() => void startInstall({ serviceId: s.id, name: componentName(s, t) })} disabled={busy === s.id} className={rowButtonClass} data-row-turn-on="">
-                                                                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                                                                    {t('services.carried.turnOn')}
-                                                                </button>
+                                                            s.dbmanager?.can_turn_on === true || s.dbmanager?.can_turn_off === true ? (
+                                                                <span className="inline-flex flex-wrap items-center gap-2">
+                                                                    {s.dbmanager?.can_turn_on === true && (
+                                                                        <button type="button" onClick={() => void startInstall({ serviceId: s.id, name: componentName(s, t) })} disabled={busy === s.id} className={rowButtonClass} data-row-turn-on="">
+                                                                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                            {t('services.carried.turnOn')}
+                                                                        </button>
+                                                                    )}
+                                                                    {/* Fix round 1 (decision 2): a tool that is only partly
+                                                                       turned on can also be turned off from here.
+                                                                       Kısmen çalıştırılmış araç buradan kapatılabilir de. */}
+                                                                    {s.dbmanager?.can_turn_off === true && (
+                                                                        <button type="button" onClick={() => openRemovalFlow(s)} disabled={busy === s.id} className={rowButtonClass} data-row-turn-off="">
+                                                                            <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                            {t('services.carried.turnOff')}
+                                                                        </button>
+                                                                    )}
+                                                                </span>
                                                             ) : null
                                                         ) : s.category === 'email' && mailSetupParts.has(s.id) ? (
                                                             /* alpha.122: a mail engine comes with a mail setup

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net/http"
 	"slices"
@@ -270,6 +271,120 @@ func TestDBManagerFirewallNoteReadsTheTimersReading(t *testing.T) {
 	}
 	if reads.Load() != 2 {
 		t.Fatal("the note read the firewall")
+	}
+}
+
+// ---- decision 2: partly installed and an unreadable record ----
+
+// dbmRunningDoor is a door that started (its configuration held) and listens.
+func dbmRunningDoor(t *testing.T) *Panel {
+	t.Helper()
+	p := &Panel{}
+	swapDBManagerScreens(t, &fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>screens</title>")}})
+	l := &p.dbManager.listener
+	l.mu.Lock()
+	l.started, l.stopped, l.config = true, true, &tls.Config{}
+	l.mu.Unlock()
+	dbmSetListener(p, dbmListenerListening, "", "")
+	return p
+}
+
+// A listening door and a reading of a tool partly installed: the timer closes
+// the door with that code, 1925 leaves the firewall's set, Components offers
+// both Turn on and Turn off, and the administrator reads the partly installed
+// words; the door stays closed with the code while the reading stays.
+func TestDBManagerPartlyInstalledClosesTheDoor(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	p := dbmRunningDoor(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	installedRead := dbManagerInstalledRead
+	t.Cleanup(func() { dbManagerInstalledRead = installedRead })
+	dbManagerInstalledRead = func(*Panel, context.Context) (bool, error) {
+		return false, &dbmInstallStateError{code: string(dbmCodePartlyInstalled)}
+	}
+	if p.dbmDoorCannotUsePort(nil) {
+		t.Fatal("a listening door cannot use 1925")
+	}
+	dbmBeat(p, time.Now())
+	view := p.dbManagerListenerView()
+	if view.State == dbmListenerListening || p.dbmDoorListening() || view.Code != string(dbmCodePartlyInstalled) {
+		t.Fatalf("the door after a partly installed reading: %+v", view)
+	}
+	if !p.dbmDoorCannotUsePort(nil) {
+		t.Fatal("1925 stays in the set for a partly installed tool")
+	}
+	// The next beat reads it again (rebind) and keeps the code.
+	dbmBeat(p, time.Now().Add(time.Minute))
+	if view = p.dbManagerListenerView(); view.Code != string(dbmCodePartlyInstalled) || view.State == dbmListenerListening {
+		t.Fatalf("the rebind changed the code: %+v", view)
+	}
+	block := p.dbmComponentBlockFor(context.Background(), false)
+	if !block.CanTurnOn || !block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodePartlyInstalled) ||
+		block.State.Words.EN != dbmCardAdminWords[dbmCodePartlyInstalled][0] || block.State.Words.TR != dbmCardAdminWords[dbmCodePartlyInstalled][1] {
+		t.Fatalf("Components for a partly installed tool: %+v", block)
+	}
+	// Nothing to turn off on a tool that is off.
+	dbmSetListener(p, dbmListenerClosed, string(dbmCodeOff), "")
+	if block = p.dbmComponentBlockFor(context.Background(), false); block.CanTurnOff || !block.CanTurnOn {
+		t.Fatalf("Components for a tool that is off: %+v", block)
+	}
+	// While it is being turned on, the reading from before is "turning on".
+	dbmSetListener(p, dbmListenerClosed, string(dbmCodePartlyInstalled), "")
+	p.dbManager.turned.mark(time.Now().Add(time.Minute))
+	if got := p.dbmTurning(context.Background(), time.Now()); got != dbmTurningOn {
+		t.Fatalf("turning %q on the reading from before", got)
+	}
+	if p.dbmDoorSettled() {
+		t.Fatal("the reading from before settled the install's wait")
+	}
+}
+
+// An unreadable record fails closed: the door closes with the code, no Turn
+// on is offered, and the administrator reads the record's words.
+func TestDBManagerUnreadableRecordFailsClosed(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	p := dbmRunningDoor(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	installedRead := dbManagerInstalledRead
+	t.Cleanup(func() { dbManagerInstalledRead = installedRead })
+	dbManagerInstalledRead = func(*Panel, context.Context) (bool, error) {
+		return false, &dbmInstallStateError{code: string(dbmCodeRecordUnread)}
+	}
+	dbmBeat(p, time.Now())
+	view := p.dbManagerListenerView()
+	if view.State == dbmListenerListening || view.Code != string(dbmCodeRecordUnread) || !p.dbmDoorCannotUsePort(nil) {
+		t.Fatalf("the door after an unreadable record: %+v", view)
+	}
+	block := p.dbmComponentBlockFor(context.Background(), false)
+	if block.CanTurnOn || block.CanTurnOff || block.State == nil || block.State.Code != string(dbmCodeRecordUnread) ||
+		block.State.Words.EN != dbmAgentAdminWords[dbmCodeRecordUnread][0] {
+		t.Fatalf("Components for an unreadable record: %+v", block)
+	}
+	admin := p.dbmToolStateFor(context.Background(), dbmReaderAdmin, time.Now())
+	if admin == nil || admin.Code != string(dbmCodeRecordUnread) {
+		t.Fatalf("the card's state: %+v", admin)
+	}
+	// A read that failed keeps the door listening (it is not a reading).
+	dbmSetListener(p, dbmListenerListening, "", "")
+	dbManagerInstalledRead = func(*Panel, context.Context) (bool, error) { return false, errors.New("the Agent did not answer") }
+	dbmBeat(p, time.Now())
+	if !p.dbmDoorListening() {
+		t.Fatal("a failed read closed the door")
+	}
+}
+
+// The door's bind keeps the Agent's code.
+func TestDBManagerBindKeepsTheAgentsCode(t *testing.T) {
+	for _, code := range []dbmCode{dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried} {
+		if got := dbmNotInstalledCode(&dbmInstallStateError{code: string(code)}); got != string(code) {
+			t.Fatalf("%s: %s", code, got)
+		}
+		if !dbmRebindCodes[string(code)] {
+			t.Fatalf("%s is not read again by the timer", code)
+		}
+	}
+	if dbmNotInstalledCode(nil) != string(dbmCodeOff) || dbmNotInstalledCode(&dbmInstallStateError{code: "DBM_SOMETHING"}) != string(dbmCodeOff) {
+		t.Fatal("not installed is not DBM_OFF")
 	}
 }
 

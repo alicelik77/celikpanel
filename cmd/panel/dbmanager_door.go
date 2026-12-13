@@ -2013,8 +2013,10 @@ func (p *Panel) dbManagerListenerView() dbmListenerView {
 // are present and sealed, design F and D.5); swapped by tests. It answers
 // (true, nil) when installed and (false, nil) only for the Agent's exact
 // "not installed" (DBM_OFF); any other answer is an error: a
-// *dbmInstallStateError for another stable state (partly installed, not
-// carried; the door does not bind, and closes nothing while it listens), any
+// *dbmInstallStateError for another stable state (partly installed, a record
+// that cannot be read, not carried; the door does not bind and keeps that
+// code, and while it listens a partly installed tool or an unreadable record
+// closes it: fix round 1 of S3, decision 2), any
 // other error for a read that failed (fix round 1).
 var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	if p == nil || p.agentClient == nil {
@@ -2046,6 +2048,31 @@ var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 type dbmInstallStateError struct{ code string }
 
 func (e *dbmInstallStateError) Error() string { return "the database tool is not ready: " + e.code }
+
+// dbmNotInstalledCode is the door's closed code for a reading that is not
+// "installed" (fix round 1 of S3, decision 2): the Agent's own code for a
+// tool partly installed, a record that cannot be read and no program carried;
+// DBM_OFF for "not installed" and any other stable state.
+func dbmNotInstalledCode(notReady *dbmInstallStateError) string {
+	if notReady != nil {
+		switch dbmCode(notReady.code) {
+		case dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried:
+			return notReady.code
+		}
+	}
+	return string(dbmCodeOff)
+}
+
+// dbmDoorClosesOn: the readings that close a door that listens (decision 2):
+// a tool verified partly installed, and a record that cannot be read (the
+// door fails closed). "Not installed" closes it through dbmToolGone.
+func dbmDoorClosesOn(notReady *dbmInstallStateError) bool {
+	if notReady == nil {
+		return false
+	}
+	code := dbmCode(notReady.code)
+	return code == dbmCodePartlyInstalled || code == dbmCodeRecordUnread
+}
 
 // dbmInstalled reads dbManagerInstalledRead with a panic in it caught as a
 // failed read (fix round 1).
@@ -2144,12 +2171,14 @@ func (p *Panel) bindDBManagerDoor() (view dbmListenerView) {
 	var notReady *dbmInstallStateError
 	switch {
 	case errors.As(err, &notReady), err == nil && !installed:
-		// Not installed: the door binds again only after the tool is turned
-		// on and every instance was stopped once more (the timer, dbmRebind).
+		// Not installed (or partly installed, its record unreadable, no
+		// program): the door binds again only after the tool is turned on and
+		// every instance was stopped once more (the timer, dbmRebind). Fix
+		// round 1 of S3 (decision 2): the door keeps the Agent's code.
 		l.mu.Lock()
 		l.stopped = false
 		l.mu.Unlock()
-		return closed("DBM_OFF", "")
+		return closed(dbmNotInstalledCode(notReady), "")
 	case err != nil:
 		return closed("DBM_STATE_UNKNOWN", "")
 	}
@@ -2270,7 +2299,7 @@ func (p *Panel) dbmRebind(now time.Time) dbmListenerView {
 	}
 	switch {
 	case errors.As(err, &notReady), err == nil && !installed:
-		return closed("DBM_OFF")
+		return closed(dbmNotInstalledCode(notReady))
 	case err != nil:
 		return closed("DBM_STATE_UNKNOWN")
 	}
@@ -2295,8 +2324,16 @@ func (p *Panel) dbmRebind(now time.Time) dbmListenerView {
 // round 2: nothing registers from its first step (an enter in flight ends in
 // the door's "open again" answer, never in a live window).
 func (p *Panel) dbmCloseDoorOff() {
+	p.dbmCloseDoorFor(dbmCodeOff, dbmCodeTurnedOff)
+}
+
+// dbmCloseDoorFor is dbmCloseDoorOff with the door's code and the windows'
+// cause (fix round 1 of S3, decision 2: a tool verified partly installed, or
+// a record that cannot be read, closes the door the same way with its own
+// code; its windows end with "open it again", whose press then reads why).
+func (p *Panel) dbmCloseDoorFor(code, cause dbmCode) {
 	p.dbManager.shut.Store(true)
-	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	p.dbManager.endWhere(dbmFilter{All: true}, cause)
 	l := &p.dbManager.listener
 	l.mu.Lock()
 	if l.config == nil || l.stopping {
@@ -2307,11 +2344,11 @@ func (p *Panel) dbmCloseDoorOff() {
 	}
 	server := l.server
 	l.server, l.stopped, l.restartBegun = nil, false, time.Time{}
-	l.state, l.code, l.site = dbmListenerClosed, "DBM_OFF", ""
+	l.state, l.code, l.site = dbmListenerClosed, string(code), ""
 	l.listening.Store(false)
 	l.mu.Unlock()
 	if server != nil {
-		log.Printf("[dbmanager] the database tool is not installed, so its door on port %d is closed", panellisten.DBManagerPort)
+		log.Printf("[dbmanager] the database tool reads %s, so its door on port %d is closed", code, panellisten.DBManagerPort)
 		ctx, cancel := context.WithTimeout(context.Background(), dbmDoorCloseBound)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {

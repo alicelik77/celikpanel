@@ -126,7 +126,10 @@ func (p *Panel) dbmTurning(ctx context.Context, now time.Time) string {
 			return ""
 		}
 		view := p.dbManagerListenerView()
-		if view.Code == "" || view.Code == string(dbmCodeOff) || view.Code == string(dbmCodeStarting) {
+		switch dbmCode(view.Code) {
+		case "", dbmCodeOff, dbmCodeStarting, dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried:
+			// The reading from before the turning on (fix round 1 of S3,
+			// decision 2: the door keeps the Agent's code).
 			return dbmTurningOn
 		}
 		// The door settled on a reason it cannot bind: that reason is the
