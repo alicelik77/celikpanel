@@ -242,8 +242,9 @@ type RestoreRequest struct {
 	Database        DatabaseIdentity   `json:"database,omitempty"`
 	Databases       []DatabaseIdentity `json:"databases,omitempty"`
 
-	// TargetDir is a rollback compatibility field. A v2 agent derives the
-	// document root from SubscriptionID and DomainID and ignores this value.
+	// TargetDir is a rollback compatibility field. The Agent derives the
+	// document root from DomainName (<sites>/<domain>/public_html, D-053) and
+	// ignores this value.
 	TargetDir string `json:"target_dir,omitempty"`
 
 	// Credentials (20 Nov 2026, additive): for each database of the restore,

@@ -76,7 +76,9 @@ type serviceAppAccount struct {
 // derived from the domain, and its home must be exactly the site's home
 // (SiteUsername is not injective, so the name alone proves nothing).
 var serviceAppLookupAccount = func(target transport.ServiceAppTarget) (serviceAppAccount, error) {
-	home, err := hostingpath.SiteHome(target.SubscriptionID, target.DomainID)
+	// The home is named after the canonical domain name; a name that is not
+	// already canonical is refused, never repaired.
+	home, err := hostingpath.SiteHome(target.Domain)
 	if err != nil {
 		return serviceAppAccount{}, err
 	}
@@ -278,7 +280,7 @@ func resolveServiceApp(target transport.ServiceAppTarget, resp *transport.Servic
 		serviceAppStep(resp, transport.ServiceAppVerifiedFailure, "invalid_request", "an install, site, subscription, domain and catalog app are required")
 		return serviceAppContext{}, false
 	}
-	layout, err := serviceapps.LayoutFor(target.SubscriptionID, target.DomainID, app.ID)
+	layout, err := serviceapps.LayoutFor(target.Domain, app.ID)
 	if err != nil {
 		serviceAppStep(resp, transport.ServiceAppVerifiedFailure, "invalid_request", err.Error())
 		return serviceAppContext{}, false
@@ -852,7 +854,7 @@ func (a *Agent) ServiceAppStatusV1(req *transport.ServiceAppStatusRequest, resp 
 		return nil
 	}
 	app, ok := serviceapps.Lookup(req.Target.AppID)
-	layout, err := serviceapps.LayoutFor(req.Target.SubscriptionID, req.Target.DomainID, req.Target.AppID)
+	layout, err := serviceapps.LayoutFor(req.Target.Domain, req.Target.AppID)
 	if !ok || err != nil || req.Target.InstallID <= 0 {
 		resp.Error = "an install and a catalog app are required"
 		return nil
@@ -1354,124 +1356,6 @@ func (a *Agent) SetServiceAppSuspensionV1(req *transport.SetServiceAppSuspension
 	defer unlock()
 	applyUnitSuspension(serviceapps.UnitName(req.InstallID), req.Suspend, req.Before, resp)
 	return nil
-}
-
-// migrateServiceAppEnvFiles runs once at the agent's start: units written by
-// an alpha.118 build before the security fix name an environment file in the
-// site's folder, which systemd reads as root. Each such unit that is still
-// CelikPanel's unchanged text gets its values moved to root's file (read as
-// the site's user, never through a link) and only its EnvironmentFile= line
-// rewritten. An app that ran is restarted so it reads root's file; one that
-// was stopped stays stopped. A unit the owner changed is kept and named in
-// the log. No value is logged.
-func migrateServiceAppEnvFiles() {
-	dir, err := unitDir()
-	if err != nil {
-		log.Printf("service apps: environment move skipped: %v", err)
-		return
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("service apps: environment move skipped: %v", err)
-		}
-		return
-	}
-	for _, entry := range entries {
-		name, isService := strings.CutSuffix(entry.Name(), ".service")
-		if !isService || !entry.Type().IsRegular() || !serviceapps.ValidUnitName(name) {
-			continue
-		}
-		installID, err := strconv.Atoi(strings.TrimPrefix(name, "celiksvc-"))
-		if err != nil {
-			continue
-		}
-		if outcome, err := migrateServiceAppEnvFile(installID); err != nil {
-			log.Printf("service apps: %s: %s: %v", name, outcome, err)
-		} else if outcome != "" {
-			log.Printf("service apps: %s: %s", name, outcome)
-		}
-	}
-}
-
-// migrateServiceAppEnvFile moves one install; outcome "" means nothing to do.
-func migrateServiceAppEnvFile(installID int) (string, error) {
-	unlock := lockServiceApp(installID)
-	defer unlock()
-	path, err := serviceAppUnitPath(installID)
-	if err != nil {
-		return "unit folder", err
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "unit not read", err
-	}
-	text := string(raw)
-	newText, legacy, ok := serviceapps.MigrateUnitEnvLine(text, installID)
-	if !ok {
-		if serviceapps.UnitTextState(text) != "ours" && strings.Contains(text, "/config/app.env") {
-			return "the unit was changed on the server and still names an environment file in the site's folder, which systemd reads as root; " +
-				"CelikPanel kept it: change its EnvironmentFile= to " + serviceapps.EnvFile(installID) + " (the server administrator)", nil
-		}
-		return "", nil
-	}
-	name := serviceapps.UnitName(installID)
-	before, stateErr := inspectUnitSuspensionState(name)
-	// Security first: the unit is rewritten even when the values cannot be
-	// moved, so systemd never reads the site-folder file again; the app then
-	// stays stopped until its keys are set again.
-	moveErr := moveLegacyServiceAppEnvFrom(installID, legacy, serviceapps.UnitUser(text))
-	if err := os.WriteFile(path+".partial", []byte(newText), 0o644); err != nil {
-		return "unit not rewritten", err
-	}
-	if err := os.Rename(path+".partial", path); err != nil {
-		return "unit not rewritten", err
-	}
-	if out, err := appUnitSystemctl(systemctlArgs("daemon-reload")...); err != nil {
-		return "unit rewritten, daemon-reload failed", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-	}
-	_, envErr := secureReadConfig(serviceAppEnvPath(installID))
-	if moveErr == nil && envErr == nil {
-		outcome := "environment file moved to " + serviceAppEnvPath(installID)
-		switch {
-		case stateErr != nil:
-			return outcome + "; its running state could not be read, so it was not restarted", nil
-		case before.Active:
-			if out, err := appUnitSystemctl(systemctlArgs("restart", name)...); err != nil {
-				return outcome + "; restart failed", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-			}
-			return outcome + "; restarted", nil
-		}
-		return outcome + "; it stays stopped as it was", nil
-	}
-	if stateErr != nil || before.Active {
-		_, _ = appUnitSystemctl(systemctlArgs("stop", name)...)
-	}
-	reason := "there was no environment file in the site's folder"
-	if moveErr != nil {
-		reason = moveErr.Error()
-	}
-	return "the unit now names " + serviceAppEnvPath(installID) + ", but no values could be taken over (" + reason +
-		"); the app is stopped. Set its keys again in the panel, then start it", nil
-}
-
-// moveLegacyServiceAppEnvFrom moves the values of the site-folder file a
-// unit named (legacy) to root's file, as the unit's own site account.
-func moveLegacyServiceAppEnvFrom(installID int, legacy, user string) error {
-	subscriptionID, domainID, appID, ok := serviceapps.LegacyEnvTarget(legacy)
-	if !ok {
-		return errors.New("the unit names an environment file outside a service-app folder")
-	}
-	app, _ := serviceapps.Lookup(appID)
-	layout, err := serviceapps.LayoutFor(subscriptionID, domainID, appID)
-	if err != nil {
-		return err
-	}
-	account, err := serviceAppLookupAccountByName(user, filepath.Dir(filepath.Dir(layout.Root)))
-	if err != nil {
-		return err
-	}
-	return moveLegacyServiceAppEnv(serviceAppContext{installID: installID, app: app, account: account, layout: layout})
 }
 
 // serviceAppSandboxReady puts the sandbox's native files in place (the

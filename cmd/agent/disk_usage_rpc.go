@@ -17,15 +17,15 @@ import (
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
-// Subscription disk usage (alpha.118, D-044): the subscription's hosting
-// folder, the mail folders of its domains and its databases. Folders are
+// Subscription disk usage (alpha.118, D-044): the homes of the subscription's
+// sites, the mail folders of its domains and its databases. Folders are
 // walked by du at the lowest CPU and I/O priority (nice 19, ionice idle),
 // counting allocated blocks on one file system. CelikPanel never edits fstab,
 // the kernel command line or file system flags; when the owner mounted the
 // hosting file system with project quotas this is reported, not used (there
 // is no project id CelikPanel set to read).
 //
-// Abonelik disk kullanımı: barındırma klasörü, posta klasörleri ve
+// Abonelik disk kullanımı: sitelerin ev dizinleri, posta klasörleri ve
 // veritabanları. Klasörler en düşük öncelikle du ile taranır. CelikPanel
 // fstab'a, çekirdek satırına ya da dosya sistemi bayraklarına hiç dokunmaz.
 
@@ -38,7 +38,10 @@ var (
 	diskUsageWalk = walkDiskUsage
 	// diskUsageDatabases measures databases in bytes (a seam for tests).
 	diskUsageDatabases = measureDatabaseBytes
-	diskUsageNameRE    = regexp.MustCompile(`^[A-Za-z0-9_$-]{1,64}$`)
+	// diskUsageLstat proves a site's home is there before it is counted (a
+	// seam for tests).
+	diskUsageLstat  = os.Lstat
+	diskUsageNameRE = regexp.MustCompile(`^[A-Za-z0-9_$-]{1,64}$`)
 )
 
 // walkDiskUsage: du -s -x -B1 at idle priority. A missing folder is 0.
@@ -152,11 +155,26 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 	ctx, cancel := context.WithTimeout(context.Background(), diskUsageTimeout)
 	defer cancel()
 
-	root := filepath.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(req.SubscriptionID))
-	if web, err := diskUsageWalk(ctx, root); err != nil {
-		resp.Unknown = append(resp.Unknown, "site files")
-	} else {
-		resp.WebBytes = web
+	// The site files are the sum over the homes of the sites the Panel named
+	// from its own database. A home that is not there is a known site whose
+	// files could not be counted: it is named in Unknown, never read as 0
+	// (walkDiskUsage alone answers 0 for a missing folder).
+	for _, site := range req.Sites {
+		home, err := hostingpath.SiteHome(site)
+		if err != nil {
+			resp.Unknown = append(resp.Unknown, "site files of a site whose name cannot name a folder")
+			continue
+		}
+		if _, err := diskUsageLstat(home); err != nil {
+			resp.Unknown = append(resp.Unknown, "site files of "+site)
+			continue
+		}
+		web, err := diskUsageWalk(ctx, home)
+		if err != nil {
+			resp.Unknown = append(resp.Unknown, "site files of "+site)
+			continue
+		}
+		resp.WebBytes += web
 	}
 	for _, domain := range req.MailDomains {
 		domain = strings.ToLower(strings.TrimSpace(domain))
@@ -176,6 +194,6 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 		resp.DBBytes = dbBytes
 		resp.Unknown = append(resp.Unknown, unknown...)
 	}
-	resp.FreePercent, resp.ProjectQuota = hostingFileSystemFacts(hostingpath.SubscriptionsRoot())
+	resp.FreePercent, resp.ProjectQuota = hostingFileSystemFacts(hostingpath.SitesRoot())
 	return nil
 }

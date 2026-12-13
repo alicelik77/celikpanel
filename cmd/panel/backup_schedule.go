@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"path"
 	"sort"
 	"time"
 
@@ -108,9 +107,6 @@ func (p *Panel) runDueBackupsWithLimits(parent context.Context, limits backupSch
 			&j.activeJobKey); err != nil {
 			scanErr = err
 			break
-		}
-		if j.domain.DocumentRoot == "" {
-			j.domain.DocumentRoot = path.Join("/var/www", j.domain.Name)
 		}
 		jobs = append(jobs, j)
 	}

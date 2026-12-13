@@ -1225,8 +1225,8 @@ func (a *Agent) MoveSiteSliceV1(req *transport.MoveSiteSliceRequest, resp *trans
 		return nil
 	}
 	s := siteSliceFor(&req.Site, req.Site.SiteID)
-	home, homeErr := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
-	if s == nil || homeErr != nil || len(req.Units) == 0 || len(req.Units) > siteSliceMaxUnits {
+	home, homeErr := hostingpath.SiteHome(req.Domain)
+	if s == nil || homeErr != nil || req.SubscriptionID <= 0 || req.DomainID <= 0 || len(req.Units) == 0 || len(req.Units) > siteSliceMaxUnits {
 		refuse("bad_request", "the site, its home and up to 64 of its units are required")
 		return nil
 	}

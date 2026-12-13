@@ -121,7 +121,7 @@ func closeSiteUserManagers() *transport.SideDoorsUserManagers {
 		if admins[e.Name] {
 			adminUIDs[e.UID] = true
 		}
-		if hostingpath.IsSiteHome(e.Home) && e.UID >= 1000 {
+		if hostingpath.InSitesTree(e.Home) && e.UID >= 1000 {
 			if _, seen := siteUIDs[e.UID]; !seen {
 				siteUIDs[e.UID] = e.Name
 			}

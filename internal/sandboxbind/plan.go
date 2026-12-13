@@ -101,32 +101,50 @@ type Plan struct {
 	AppDir string
 }
 
-var (
-	idPart  = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
-	appPart = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-)
+var appPart = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// homeWalk is the start and the root-owned steps down to a site's home
+// <base>/sites/<domain>: the walk starts at the hosting base (root's, opened
+// by its name), opens "sites" beneath it (root's, writable by nobody else)
+// and then the home, which the site's account owns. Every folder above the
+// home is root's and not writable by its group or others, so no other
+// account can rename or replace the home or the folder it lives in; that is
+// the same guarantee the earlier, deeper tree gave, with one root-owned level
+// fewer that held nothing of its own.
+func homeWalk(domain string, siteUID uint32) (Plan, error) {
+	home, err := hostingpath.SiteHome(domain)
+	if err != nil {
+		return Plan{}, err
+	}
+	return Plan{
+		Start: hostingpath.HostingBase(), StartUID: 0, Home: home,
+		Steps: []Step{
+			{Name: path.Base(hostingpath.SitesRoot()), UID: 0, Private: true},
+			{Name: domain, UID: siteUID},
+		},
+	}, nil
+}
 
 // PlanFor is the walk to appDir, which must be a site's runtime folder
-// (<subscriptions>/<s>/sites/<d>/app), a service app's folder
-// (<subscriptions>/<s>/sites/<d>/apps/<app>) or a Node.js site's document
-// root (<subscriptions>/<s>/sites/<d>/public_html, alpha.127), or the site
-// home itself (<subscriptions>/<s>/sites/<d>, R3a: the folder of a site's own
-// PHP service only, see HomeFolder): root owns the subscription and
-// its "sites" folder (the SFTP chroot), the site's account owns its home and
-// everything below it.
+// (<sites>/<domain>/app), a service app's folder (<sites>/<domain>/apps/<app>)
+// or a Node.js site's document root (<sites>/<domain>/public_html,
+// alpha.127), or the site home itself (<sites>/<domain>, R3a: the folder of a
+// site's own PHP service only, see HomeFolder): root owns the hosting base
+// and its "sites" folder, the site's account owns its home and everything
+// below it. The domain must already be canonical (hostingpath.ValidSiteName).
 func PlanFor(appDir string, siteUID uint32) (Plan, error) {
-	root := hostingpath.SubscriptionsRoot()
+	root := hostingpath.SitesRoot()
 	clean := path.Clean(appDir)
 	if clean != appDir || !strings.HasPrefix(clean, root+"/") {
 		return Plan{}, fmt.Errorf("%s is not an app folder in the hosting tree", appDir)
 	}
 	parts := strings.Split(strings.TrimPrefix(clean, root+"/"), "/")
-	ok := len(parts) >= 3 && idPart.MatchString(parts[0]) && parts[1] == "sites" && idPart.MatchString(parts[2])
+	ok := hostingpath.ValidSiteName(parts[0]) == nil
 	switch {
 	case !ok:
-	case len(parts) == 3:
-	case len(parts) == 4 && (parts[3] == "app" || parts[3] == "public_html"):
-	case len(parts) == 5 && parts[3] == "apps" && appPart.MatchString(parts[4]):
+	case len(parts) == 1:
+	case len(parts) == 2 && (parts[1] == "app" || parts[1] == "public_html"):
+	case len(parts) == 3 && parts[1] == "apps" && appPart.MatchString(parts[2]):
 	default:
 		ok = false
 	}
@@ -136,16 +154,12 @@ func PlanFor(appDir string, siteUID uint32) (Plan, error) {
 	if siteUID < 1000 {
 		return Plan{}, errors.New("the site's account is a system account")
 	}
-	plan := Plan{
-		Start: root, StartUID: 0, AppDir: clean,
-		Home: path.Join(root, parts[0], "sites", parts[2]),
-		Steps: []Step{
-			{Name: parts[0], UID: 0, Private: true},
-			{Name: "sites", UID: 0, Private: true},
-			{Name: parts[2], UID: siteUID},
-		},
+	plan, err := homeWalk(parts[0], siteUID)
+	if err != nil {
+		return Plan{}, err
 	}
-	for _, name := range parts[3:] {
+	plan.AppDir = clean
+	for _, name := range parts[1:] {
 		plan.Steps = append(plan.Steps, Step{Name: name, UID: siteUID, SameMount: true})
 	}
 	return plan, nil

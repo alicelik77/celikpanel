@@ -33,8 +33,6 @@ const (
 	viewUnitPrefix = "celikpanel-files-"
 	// AccessReadmeName is the owner's note in the access folder.
 	AccessReadmeName = "README"
-	// maxDomainNameLength bounds a domain name used in a path.
-	maxDomainNameLength = 253
 )
 
 // AccessRoot is the folder that holds every account's own root.
@@ -67,26 +65,15 @@ func AccessReadmePath() string {
 	return path.Join(AccessRoot(), AccessReadmeName)
 }
 
-// ValidDomainName accepts only what the panel stores for a domain: lower-case
-// letters, digits, "." and "-"; at least one dot; no leading or trailing dot
-// or hyphen in a label; no empty label (so no ".."); labels of at most 63
-// characters and at most 253 in all. Such a name never meets a jail folder
-// (bin, etc, ...) or the README, which have no dot.
+// ValidDomainName accepts only what the panel stores for a domain, already in
+// its canonical form (hostingpath.ValidSiteName): lower-case letters, digits,
+// "." and "-"; at least one dot; no leading or trailing dot or hyphen in a
+// label; no empty label (so no ".."); labels of at most 63 characters and at
+// most 253 in all; not an IP address. Such a name never meets a jail folder
+// (bin, etc, ...) or the README, which have no dot. It is the same rule that
+// names the site's home.
 func ValidDomainName(name string) bool {
-	if len(name) < 3 || len(name) > maxDomainNameLength || !strings.Contains(name, ".") {
-		return false
-	}
-	for _, label := range strings.Split(name, ".") {
-		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		for _, r := range label {
-			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
-				return false
-			}
-		}
-	}
-	return true
+	return hostingpath.ValidSiteName(name) == nil
 }
 
 // ChrootFor is the root an account is closed into: its own root.
@@ -100,10 +87,11 @@ func StartDirFor(e Entry) string {
 }
 
 // SiteFolder is the host folder bound onto the account's mount point: the
-// site's real folder. It is the only place that path is taken for file
-// access (the unit's bind and the Agent's proof both use it).
-func SiteFolder(e Entry) string {
-	return SiteHome(e.SubscriptionID, e.DomainID)
+// site's real folder, named after its canonical domain name. It is the only
+// place that path is taken for file access (the unit's bind, the Agent's
+// proof and the passwd-home check all use it).
+func SiteFolder(e Entry) (string, error) {
+	return hostingpath.SiteHome(e.Domain)
 }
 
 // RenderViewUnit is the unit that binds the site's home onto the account's
@@ -122,7 +110,10 @@ func RenderViewUnit(e Entry, mountPath, umountPath string) (string, error) {
 			return "", fmt.Errorf("invalid program path %q", program)
 		}
 	}
-	home := SiteFolder(e)
+	home, err := SiteFolder(e)
+	if err != nil {
+		return "", err
+	}
 	point := ViewDir(e.Username, e.Domain)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Shows the site folder %s to the account %s as /%s\n", home, e.Username, e.Domain)

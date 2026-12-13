@@ -197,7 +197,7 @@ func validWordPressSite(site transport.WordPressSite) (string, error) {
 	if site.PHPVersion != "" && !phpVersionText.MatchString(site.PHPVersion) {
 		return "", errors.New("invalid PHP version")
 	}
-	return hostingpath.DocumentRoot(site.SubscriptionID, site.DomainID)
+	return hostingpath.DocumentRoot(site.Domain)
 }
 
 // ensureWordPressToolScript writes one panel-shipped script, root-owned and

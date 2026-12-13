@@ -174,7 +174,7 @@ func (p *Panel) applyDatabaseUserPassword(w http.ResponseWriter, r *http.Request
 			user.ServerID, user.Username).Scan(&appDomainID, &appDomain, &appDB, &appKind)
 		if appDomainID > 0 {
 			req.App = &transport.DatabaseUserApp{Kind: appKind, SubscriptionID: user.SubscriptionID, DomainID: appDomainID,
-				SiteUsername: services.SiteUsername(appDomain), DBName: appDB}
+				Domain: appDomain, SiteUsername: services.SiteUsername(appDomain), DBName: appDB}
 		}
 		reportOperationStep(ctx, "password")
 		resp, err := p.rotationNativeOps().rotateDatabaseUser(ctx, req)

@@ -86,8 +86,8 @@ func cpmovePayloadRelative(member string, directory bool) (string, bool, error) 
 	return cleaned, true, nil
 }
 
-func openCpmoveSiteHome(subscriptionID, domainID int) (int, error) {
-	siteHome, err := cpmoveSiteHome(subscriptionID, domainID)
+func openCpmoveSiteHome(domain string) (int, error) {
+	siteHome, err := cpmoveSiteHome(domain)
 	if err != nil {
 		return -1, os.ErrPermission
 	}
@@ -304,7 +304,7 @@ func extractCpmoveFilesSecure(
 	}
 	defer done()
 
-	homeFD, err := openCpmoveSiteHome(req.SubscriptionID, req.DomainID)
+	homeFD, err := openCpmoveSiteHome(req.Domain)
 	if err != nil {
 		return err
 	}

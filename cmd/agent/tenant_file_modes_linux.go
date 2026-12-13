@@ -21,9 +21,9 @@ import (
 //
 //   - CelikPanel's per-site nginx and PHP-FPM files still at the 0644 earlier
 //     releases wrote become 0640;
-//   - the hosting base and the subscriptions root, at the 0755 earlier
-//     releases set, become 0711: site accounts still pass through them, but
-//     cannot list the subscriptions.
+//   - the hosting base, at the 0755 earlier releases set, becomes 0711: site
+//     accounts still pass through it, but cannot list it. (The sites root,
+//     <base>/sites, is made at 0711 by hosting_layout.go and never was 0755.)
 //
 // It runs at the Agent's start, before the RPC service, once: a receipt in the
 // Agent's private state directory records that it ran, so a mode the owner
@@ -44,7 +44,7 @@ const legacyHostingBaseMode os.FileMode = 0o755
 func tightenTenantVisibleModesOnce() {
 	receipt := filepath.Join(serviceMutationStateDirectory(), tenantFileModesReceiptName)
 	lines, ran := tightenTenantVisibleModes(receipt, services.TightenManagedSiteFileModes,
-		[]string{hostingpath.HostingBase(), hostingpath.SubscriptionsRoot()}, time.Now)
+		[]string{hostingpath.HostingBase()}, time.Now)
 	if ran || len(lines) > 0 {
 		for _, line := range lines {
 			log.Print("tenant file modes: " + line)

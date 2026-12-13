@@ -717,6 +717,13 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: req.Domain, Other: services.SiteUsername(req.Domain)})
 			return
 		}
+		// D-053: the folder of an earlier site with this name is still on
+		// the server (only the administrator reads the folder).
+		var folderLeft *services.SiteFolderLeftError
+		if errors.As(err, &folderLeft) {
+			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimSiteFolderLeft, Name: req.Domain, Other: folderLeft.Folder})
+			return
+		}
 		// R4a: the Agent found the account's name a PostgreSQL user's, or
 		// could not read them (pg_peer_names.go).
 		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
@@ -994,11 +1001,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if hasSite && projectType != "dnsonly" {
-		if err := hostingpath.ValidateDocumentRoot(
-			docroot,
-			siteSubscriptionID,
-			domainID,
-		); err != nil {
+		if err := hostingpath.ValidateDocumentRoot(docroot, domain.Name); err != nil {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
@@ -1150,7 +1153,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// haklı olarak reddederdi.
 	step("site_cleanup")
 	if hasSite && projectType != "dnsonly" {
-		siteHome, err := hostingpath.SiteHome(siteSubscriptionID, domainID)
+		siteHome, err := hostingpath.SiteHome(domain.Name)
 		if err != nil {
 			writeServerError(w, fmt.Errorf("derive stored site home: %w", err))
 			return

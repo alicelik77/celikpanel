@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/passwordpolicy"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -20,7 +21,6 @@ type SiteOrchestrator struct {
 	db                  *sql.DB
 	domainRepo          repositories.DomainRepository
 	agentClient         siteAgentRPCClient
-	basePath            string
 	expectedBuildCommit string
 	release             string
 	// siteServerNames derives the managed host names of a domain with the
@@ -111,7 +111,6 @@ func NewSiteOrchestrator(
 		db:                  db,
 		domainRepo:          repositories.NewPostgresDomainRepository(db),
 		agentClient:         agentClient,
-		basePath:            "/var/www/celikpanel",
 		expectedBuildCommit: commit,
 	}
 }
@@ -229,8 +228,14 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 	username := so.generateUsername(req.Domain)
 	password := so.generatePassword()
 
-	siteDir := filepath.Join(so.basePath, "subscriptions", fmt.Sprintf("%d", req.SubscriptionID), "sites", fmt.Sprintf("%d", domain.ID))
-	documentRoot := filepath.Join(siteDir, "public_html")
+	// The site's folder is named after the domain's canonical name as the
+	// repository stored it (domain.Name), never the request's text (D-053).
+	// Sitenin klasörü, alan adının deponun sakladığı kanonik adıyla adlandırılır.
+	documentRoot, err := hostingpath.DocumentRoot(domain.Name)
+	if err != nil {
+		cause := fmt.Errorf("derive the site's folder: %w", err)
+		return nil, errors.Join(cause, so.rollbackCreatedSiteMetadata(domain.ID, 0))
+	}
 
 	tempDomain := ""
 	if req.UseTemporary {
@@ -313,6 +318,13 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			// exists, possibly another site's. Only this site's records go;
 			// a deletion keyed by that account's name is never asked for.
 			return nil, errors.Join(ErrSiteAccountTaken, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
+		}
+		if agentReply.ErrorCode == transport.SiteFolderExists {
+			// D-053: the folder of an earlier site with this name is still
+			// on the server; refused before anything was made, as above.
+			// The earlier site's files never pass to the new site.
+			return nil, errors.Join(&SiteFolderLeftError{Folder: agentReply.ErrorDetail},
+				so.rollbackCreatedSiteMetadata(domain.ID, siteID))
 		}
 		if agentReply.ErrorCode == transport.SiteAccountDatabaseRole || agentReply.ErrorCode == transport.SiteAccountDatabaseRolesUnread ||
 			agentReply.ErrorCode == transport.SiteAccountNameKept {
@@ -510,8 +522,21 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 }
 
 // ErrSiteAccountTaken: the Agent refused a new site because its system
-// account or its home already exists (transport.SiteIdentityExists).
+// account already exists (transport.SiteIdentityExists).
 var ErrSiteAccountTaken = errors.New("the site's system account already exists")
+
+// SiteFolderLeftError (D-053): the Agent refused a new site because the
+// folder its name gives (<sites>/<domain>) is still on the server, left by an
+// earlier site with the same name (transport.SiteFolderExists). Folder is
+// that path, for the administrator only.
+// SiteFolderLeftError: aynı adlı önceki bir sitenin klasörü hâlâ sunucuda.
+type SiteFolderLeftError struct {
+	Folder string
+}
+
+func (e *SiteFolderLeftError) Error() string {
+	return "the folder of an earlier site with this name is still on the server"
+}
 
 // SiteAccountRoleError (R4a, PostgreSQL peer names): the Agent refused a new
 // site because a PostgreSQL role of this server has the name its system

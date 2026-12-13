@@ -53,7 +53,7 @@ var cronSiteAccounts = func() ([]string, error) {
 		if err != nil || uid < 1000 || fields[0] == "root" || !cronUsernameRe.MatchString(fields[0]) {
 			continue
 		}
-		if hostingpath.IsSiteHome(path.Clean(fields[5])) {
+		if hostingpath.InSitesTree(path.Clean(fields[5])) {
 			names = append(names, fields[0])
 		}
 	}

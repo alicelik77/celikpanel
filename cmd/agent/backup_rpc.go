@@ -91,11 +91,11 @@ func (a *Agent) BackupContentsV1(req *backupspec.ListRequest, resp *backupspec.C
 	if err := validateV2Scope(scope); err != nil {
 		return err
 	}
-	docroot, err := backupDocumentRoot(scope.SubscriptionID, scope.DomainID)
+	docroot, err := backupDocumentRoot(scope.DomainName)
 	if err != nil {
 		return err
 	}
-	home, err := backupSiteHome(scope.SubscriptionID, scope.DomainID)
+	home, err := backupSiteHome(scope.DomainName)
 	if err != nil {
 		return err
 	}

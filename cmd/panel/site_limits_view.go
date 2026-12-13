@@ -946,7 +946,7 @@ func (p *Panel) pressSiteMove(ctx context.Context, site siteLimitSite, requestID
 		resp.Reason, resp.Error = &transport.SiteMoveReason{Code: tasks.Refusal}, tasks.Error
 	case len(site.Units) > 0:
 		move := &transport.MoveSiteSliceRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit), RequestID: requestID,
-			Site: *slice, SubscriptionID: site.SubscriptionID, DomainID: site.DomainID,
+			Site: *slice, SubscriptionID: site.SubscriptionID, DomainID: site.DomainID, Domain: site.Domain,
 			BudgetSeconds: siteMovePressBudgetLeft(pressStarted)}
 		for _, u := range site.Units {
 			move.Units = append(move.Units, u.Unit)

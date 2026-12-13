@@ -660,7 +660,9 @@ func newRotationSecret() (string, error) { return randomDBPassword() }
 func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op rotationOperationRow, e rotationEffectRow) (string, string, string, error) {
 	switch e.Kind {
 	case rotationEffectSiteAccount:
-		site := transport.FileAccessSite{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Username: e.Ref.Username}
+		// Ref.Domain is the name this Panel's own row held when the step was
+		// planned (a domain is never renamed); the site's home is named after it.
+		site := transport.FileAccessSite{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Username: e.Ref.Username, Domain: e.Ref.Domain}
 		state, err := native.fileAccessState(ctx, site)
 		if errors.Is(err, errFileAccessAgentUpgrade) {
 			return "", "", "", &suspensionStepError{kind: "prerequisite", err: errors.New("the server's Agent does not offer file access yet; finish the panel update, then retry")}
@@ -816,7 +818,7 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 			kind = "wordpress"
 		}
 		req.App = &transport.DatabaseUserApp{Kind: kind, SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.AppDomainID,
-			SiteUsername: services.SiteUsername(e.Ref.AppDomain), DBName: e.Ref.AppDBName, Required: true}
+			Domain: e.Ref.AppDomain, SiteUsername: services.SiteUsername(e.Ref.AppDomain), DBName: e.Ref.AppDBName, Required: true}
 	}
 	resp, err := native.rotateDatabaseUser(ctx, req)
 	if err != nil {

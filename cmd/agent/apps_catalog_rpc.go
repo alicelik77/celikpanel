@@ -76,13 +76,13 @@ var (
 	catalogSetupTimeout    = 15 * time.Minute
 	catalogDownloadTimeout = 20 * time.Minute
 	// catalogSitePaths derives the document root and the site home from the
-	// immutable identity (a test points it at a temporary tree).
-	catalogSitePaths = func(subscriptionID, domainID int) (string, string, error) {
-		docRoot, err := hostingpath.DocumentRoot(subscriptionID, domainID)
+	// site's canonical domain name (a test points it at a temporary tree).
+	catalogSitePaths = func(domain string) (string, string, error) {
+		docRoot, err := hostingpath.DocumentRoot(domain)
 		if err != nil {
 			return "", "", err
 		}
-		home, err := hostingpath.SiteHome(subscriptionID, domainID)
+		home, err := hostingpath.SiteHome(domain)
 		return docRoot, home, err
 	}
 )
@@ -140,7 +140,7 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 	if username == "" || username != services.SiteUsername(domain) {
 		return catalogSite{}, errors.New("the site user does not belong to this domain")
 	}
-	docRoot, home, err := catalogSitePaths(site.SubscriptionID, site.DomainID)
+	docRoot, home, err := catalogSitePaths(domain)
 	if err != nil {
 		return catalogSite{}, errors.New("invalid hosting identity")
 	}

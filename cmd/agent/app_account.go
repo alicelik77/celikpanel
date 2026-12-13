@@ -211,7 +211,7 @@ var startAppAfterOwnerChange = func(siteID int) {
 
 func validAppWorkDir(workDir string) error {
 	clean := filepath.Clean(workDir)
-	if clean != workDir || !filepath.IsAbs(clean) || !hostingpath.IsSiteHome(clean) {
+	if _, inHome := hostingpath.WithinSiteHome(clean); clean != workDir || !filepath.IsAbs(clean) || !inHome {
 		return fmt.Errorf("the application directory is not inside the hosting root")
 	}
 	info, err := os.Lstat(clean)

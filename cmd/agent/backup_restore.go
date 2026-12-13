@@ -65,7 +65,7 @@ func (a *Agent) restoreBackup(req *backupspec.RestoreRequest, resp *backupspec.R
 	if err != nil {
 		return backupFindRefusal(err)
 	}
-	docroot, err := backupDocumentRoot(scope.SubscriptionID, scope.DomainID)
+	docroot, err := backupDocumentRoot(scope.DomainName)
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,7 @@ func (a *Agent) restoreAreaPlan(scope backupScope, targetDir string, manifest ba
 	if manifest.Home == nil {
 		return plan, nil
 	}
-	home, err := backupSiteHome(scope.SubscriptionID, scope.DomainID)
+	home, err := backupSiteHome(scope.DomainName)
 	if err != nil {
 		return plan, err
 	}

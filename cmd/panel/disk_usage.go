@@ -75,10 +75,31 @@ func (p *Panel) requestDiskMeasurement(ctx context.Context, subscriptionID int) 
 	p.kickUsageWorker()
 }
 
-// diskMeasurementRequest builds the Agent request: the subscription's mail
-// domains and its databases.
+// diskMeasurementRequest builds the Agent request: the names of the
+// subscription's sites that have a home (their files are counted in their
+// homes, <sites>/<domain>), its mail domains and its databases. Every name is
+// the stored, canonical one from this database.
 func diskMeasurementRequest(ctx context.Context, q sqlQueryer, subscriptionID int) (transport.SubscriptionDiskUsageRequest, error) {
-	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
+	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, Sites: []string{}, MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
+	siteRows, err := q.QueryContext(ctx, `
+		SELECT d.name FROM domains d JOIN sites s ON s.domain_id = d.id
+		WHERE d.subscription_id = ? AND COALESCE(s.document_root, '') <> ''
+		ORDER BY d.name`, subscriptionID)
+	if err != nil {
+		return req, err
+	}
+	for siteRows.Next() {
+		var name string
+		if err := siteRows.Scan(&name); err != nil {
+			siteRows.Close()
+			return req, err
+		}
+		req.Sites = append(req.Sites, name)
+	}
+	siteRows.Close()
+	if err := siteRows.Err(); err != nil {
+		return req, err
+	}
 	rows, err := q.QueryContext(ctx, `
 		SELECT DISTINCT d.name FROM domains d
 		WHERE d.subscription_id = ? AND EXISTS (SELECT 1 FROM email_accounts e WHERE e.domain_id = d.id)
@@ -319,6 +340,17 @@ func (p *Panel) evaluateDiskRow(ctx context.Context, row diskRow, now time.Time)
 		return err
 	}
 	over := !row.Admin && limit > 0 && row.UsedBytes >= limit
+	if !over && row.State == "partial" && !row.Admin && limit > 0 {
+		// A measurement with a part that could not be counted (a site's home
+		// that was not there, a database that did not answer) is a lower
+		// bound: it can prove a subscription is over its limit, never that it
+		// is under. Nothing is lifted, started or announced on it; the next
+		// whole measurement decides. (Without a limit nothing is measured
+		// against, so a raised limit still lifts at once.)
+		// Eksik bir ölçüm yalnız alt sınırdır: sınırın altında olduğunu
+		// kanıtlayamaz; hiçbir kısıt kaldırılmaz.
+		return nil
+	}
 	if !over {
 		// Under the limit (or unlimited): the episode ends.
 		if row.OverSince.Valid {

@@ -46,7 +46,7 @@ func SecureChrootDirFor(family string) string {
 
 // RenderVsftpdConf renders vsftpd.conf. Plain FTP is never accepted: the
 // login and every data connection must use TLS. Only accounts in the user
-// list may sign in, each chrooted to its subscription's sites folder.
+// list may sign in, each chrooted to its own root (view.go).
 func RenderVsftpdConf(p VsftpdParams) (string, error) {
 	for _, value := range []string{p.CertFile, p.KeyFile, p.SecureChrootDir} {
 		if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \t\n\r") {

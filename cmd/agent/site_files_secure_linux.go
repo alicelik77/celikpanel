@@ -54,8 +54,8 @@ func normalizeSiteFileRelative(raw string, allowRoot bool) (string, error) {
 	return cleaned, nil
 }
 
-func openSiteFileRoot(subscriptionID, domainID int) (int, error) {
-	documentRoot, err := siteFileDocumentRoot(subscriptionID, domainID)
+func openSiteFileRoot(domain string) (int, error) {
+	documentRoot, err := siteFileDocumentRoot(domain)
 	if err != nil {
 		return -1, os.ErrPermission
 	}
@@ -108,11 +108,15 @@ func openSiteFileParent(rootFD int, relative string) (int, string, error) {
 	return parentFD, base, nil
 }
 
-func siteFileIdentity(reqSubscriptionID, reqDomainID int) (int, error) {
+// siteFileIdentity opens the site's document root by descriptor, beneath
+// "/" and through no link. The home is named after the canonical domain name
+// the Panel read from its own row; a name that is not already canonical is
+// refused (hostingpath.DocumentRoot), never repaired.
+func siteFileIdentity(reqSubscriptionID, reqDomainID int, reqDomain string) (int, error) {
 	if reqSubscriptionID <= 0 || reqDomainID <= 0 {
 		return -1, os.ErrPermission
 	}
-	return openSiteFileRoot(reqSubscriptionID, reqDomainID)
+	return openSiteFileRoot(reqDomain)
 }
 
 func siteFileMode(statMode uint32) os.FileMode {
@@ -142,7 +146,7 @@ func secureListSiteFiles(req *ListFilesRequest, resp *ListFilesResponse) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -203,7 +207,7 @@ func secureReadSiteFile(req *ReadFileRequest, resp *ReadFileResponse) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -338,7 +342,7 @@ func secureWriteSiteFile(req *WriteFileRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -358,7 +362,7 @@ func secureCreateSiteFile(req *CreateRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -483,7 +487,7 @@ func secureDeleteSiteFile(req *DeleteRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -515,7 +519,7 @@ func secureChmodSiteFile(req *ChmodRequest, resp *bool) error {
 	if err != nil || mode > 0o777 {
 		return os.ErrInvalid
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -555,7 +559,7 @@ func secureRenameSiteFile(req *RenameRequest, resp *bool) error {
 	if err != nil {
 		return err
 	}
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}
@@ -604,7 +608,7 @@ func secureUploadSiteFile(req *UploadFileRequest, resp *bool) error {
 		return os.ErrInvalid
 	}
 	relative := path.Join(directory, req.Name)
-	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID)
+	rootFD, err := siteFileIdentity(req.SubscriptionID, req.DomainID, req.Domain)
 	if err != nil {
 		return err
 	}

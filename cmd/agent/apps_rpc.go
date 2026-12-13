@@ -83,7 +83,7 @@ func (a *Agent) InstallWordPress(req *InstallWordPressRequest, resp *InstallWord
 	// resources proven to belong to this operation.
 	resp.CompensationSafe = true
 
-	docRoot, err := hostingpath.DocumentRoot(req.SubscriptionID, req.DomainID)
+	docRoot, err := hostingpath.DocumentRoot(req.Domain)
 	if err != nil {
 		resp.Error = "invalid hosting identity"
 		return nil

@@ -24,8 +24,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/alicelik/celikpanel/internal/hostingpath"
 )
 
 // Host paths and names. They are fixed: nothing here comes from tenant text.
@@ -171,11 +169,6 @@ func (e Entry) Validate() error {
 		return fmt.Errorf("the domain name %q cannot name a folder", e.Domain)
 	}
 	return nil
-}
-
-// SiteHome is the account's home on the host: the site's real folder.
-func SiteHome(subscriptionID, domainID int) string {
-	return path.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(subscriptionID), "sites", strconv.Itoa(domainID))
 }
 
 // ShellFor is the login shell an account must have.

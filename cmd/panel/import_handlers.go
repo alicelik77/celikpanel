@@ -414,6 +414,13 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))
 			return
 		}
+		// D-053: the folder of an earlier site with this name is still on
+		// the server (only the administrator reads the folder).
+		var folderLeft *services.SiteFolderLeftError
+		if errors.As(err, &folderLeft) {
+			writeHostnameClaimRefusal(w, currentCaller(r), &hostnameClaimRefusal{Reason: hostnameClaimSiteFolderLeft, Name: req.Domain, Other: folderLeft.Folder})
+			return
+		}
 		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
 			writeHostnameClaimRefusal(w, currentCaller(r), refusal)
 			return
@@ -467,6 +474,8 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			Path:                req.Path,
 			SubscriptionID:      req.SubscriptionID,
 			DomainID:            domainID,
+			// The name the repository stored for domainID (canonical).
+			Domain: created.Domain,
 		}, &ext)
 		switch {
 		case err != nil:

@@ -593,17 +593,19 @@ func validatedVhostData(req *ApplyVhostRequest) (services.VhostData, error) {
 	if req.SiteID <= 0 {
 		return services.VhostData{}, fmt.Errorf("a valid site identity is required")
 	}
-	if err := hostingpath.ValidateDocumentRoot(
-		req.DocumentRoot, req.SubscriptionID, req.DomainID,
-	); err != nil {
-		return services.VhostData{}, fmt.Errorf(
-			"refusing a document root outside the site's immutable home",
-		)
+	if req.SubscriptionID <= 0 || req.DomainID <= 0 {
+		return services.VhostData{}, fmt.Errorf("a valid site identity is required")
 	}
-
+	// The domain names the site's home (D-053): it must already be canonical
+	// and is never repaired here.
 	domain, err := hostname.CanonicalFQDN(req.Domain)
-	if err != nil {
+	if err != nil || domain != req.Domain {
 		return services.VhostData{}, fmt.Errorf("a valid canonical domain is required")
+	}
+	if err := hostingpath.ValidateDocumentRoot(req.DocumentRoot, domain); err != nil {
+		return services.VhostData{}, fmt.Errorf(
+			"refusing a document root outside the site's home",
+		)
 	}
 	tempDomain := ""
 	if strings.TrimSpace(req.TempDomain) != "" {

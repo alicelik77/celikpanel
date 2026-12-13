@@ -91,7 +91,7 @@ func resolveRuntimeApp(target transport.RuntimeAppTarget, resp *transport.Runtim
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "an app of an implemented kind, its site, subscription and domain are required")
 		return runtimeAppContext{}, false
 	}
-	layout, err := siteruntime.LayoutFor(target.SubscriptionID, target.DomainID)
+	layout, err := siteruntime.LayoutFor(target.Domain)
 	if err != nil {
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", err.Error())
 		return runtimeAppContext{}, false

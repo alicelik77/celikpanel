@@ -158,7 +158,7 @@ func nssDirectoryAccounts(content string) bool {
 
 // atWebsiteAccount: an account CelikPanel runs website code as.
 func atWebsiteAccount(entry passwdEntry) bool {
-	if hostingpath.IsSiteHome(entry.Home) {
+	if hostingpath.InSitesTree(entry.Home) {
 		return true
 	}
 	for _, tool := range []string{"webmail", "phpmyadmin", "phppgadmin"} {
@@ -169,20 +169,10 @@ func atWebsiteAccount(entry passwdEntry) bool {
 	return false
 }
 
-// siteAccountTenant: a site account's subscription and domain from its home.
-var siteHomeIDs = regexp.MustCompile(`^/([0-9]{1,9})/sites/([0-9]{1,9})$`)
-
-func siteAccountTenant(home string) (int, int, bool) {
-	if !hostingpath.IsSiteHome(home) {
-		return 0, 0, false
-	}
-	match := siteHomeIDs.FindStringSubmatch(strings.TrimPrefix(home, hostingpath.SubscriptionsRoot()))
-	if match == nil {
-		return 0, 0, false
-	}
-	sub, _ := strconv.Atoi(match[1])
-	dom, _ := strconv.Atoi(match[2])
-	return sub, dom, sub > 0 && dom > 0
+// siteAccountDomain: a site account's domain name from its home, which is
+// exactly <sites>/<canonical domain>.
+func siteAccountDomain(home string) (string, bool) {
+	return hostingpath.SiteHomeName(home)
 }
 
 func nameLines(content string) []string {
@@ -321,7 +311,7 @@ func closeSiteAtFor(ctx context.Context, ops siteAtOps, pass atPass) *transport.
 	websiteUIDs := atWebsiteUIDs(entries)
 	siteUIDs := map[int]bool{}
 	for _, entry := range entries {
-		if hostingpath.IsSiteHome(entry.Home) && entry.UID != 0 {
+		if hostingpath.InSitesTree(entry.Home) && entry.UID != 0 {
 			siteUIDs[entry.UID] = true
 		}
 	}
@@ -331,7 +321,7 @@ func closeSiteAtFor(ctx context.Context, ops siteAtOps, pass atPass) *transport.
 		if atWebsiteAccount(entry) || websiteUIDs[entry.UID] {
 			website[entry.Name] = true
 		}
-		if hostingpath.IsSiteHome(entry.Home) || siteUIDs[entry.UID] {
+		if hostingpath.InSitesTree(entry.Home) || siteUIDs[entry.UID] {
 			sites[entry.Name] = true
 		}
 	}
@@ -548,7 +538,7 @@ var siteCrontabAccounts = func() ([]passwdEntry, error) {
 	}
 	var sites []passwdEntry
 	for _, entry := range entries {
-		if _, _, ok := siteAccountTenant(entry.Home); ok && entry.UID >= 1000 && entry.Name != "root" && cronUsernameRe.MatchString(entry.Name) {
+		if _, ok := siteAccountDomain(entry.Home); ok && entry.UID >= 1000 && entry.Name != "root" && cronUsernameRe.MatchString(entry.Name) {
 			sites = append(sites, entry)
 		}
 	}
@@ -590,10 +580,10 @@ func checkSiteCrontabsFor(readOnly bool) []transport.SideDoorsSiteCrontab {
 		if moved[account.Name] {
 			continue
 		}
-		sub, dom, _ := siteAccountTenant(account.Home)
+		domain, _ := siteAccountDomain(account.Home)
 		content, err := readCrontab(account.Name)
 		if err != nil {
-			rows = append(rows, transport.SideDoorsSiteCrontab{Account: account.Name, SubscriptionID: sub, DomainID: dom, Unreadable: boundedNativeDetail(err.Error())})
+			rows = append(rows, transport.SideDoorsSiteCrontab{Account: account.Name, Domain: domain, Unreadable: boundedNativeDetail(err.Error())})
 			continue
 		}
 		if baseline {
@@ -606,7 +596,7 @@ func checkSiteCrontabsFor(readOnly bool) []transport.SideDoorsSiteCrontab {
 			}
 		}
 		if outside := cronOutsideLines(account.Name, content); len(outside) > 0 {
-			rows = append(rows, transport.SideDoorsSiteCrontab{Account: account.Name, SubscriptionID: sub, DomainID: dom, Outside: len(outside)})
+			rows = append(rows, transport.SideDoorsSiteCrontab{Account: account.Name, Domain: domain, Outside: len(outside)})
 		}
 	}
 	if baseline && recorded {

@@ -139,7 +139,10 @@ func proveFileAccessView(e fileaccess.Entry) error {
 	if err := fileaccess.CheckViewMountFlags(table, point); err != nil {
 		return err
 	}
-	folder := fileaccess.SiteFolder(e)
+	folder, err := fileaccess.SiteFolder(e)
+	if err != nil {
+		return err
+	}
 	same, err := fileAccessSameDir(point, folder)
 	if err != nil {
 		return err

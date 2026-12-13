@@ -338,7 +338,7 @@ func (p *Panel) resolveAppInstallTarget(ctx context.Context, domainID int) (appI
 		return appInstallTarget{}, fmt.Errorf("site has an invalid immutable identity")
 	}
 	if err := hostingpath.ValidateDocumentRoot(
-		strings.TrimSpace(target.DocumentRoot), target.SubscriptionID, domainID,
+		strings.TrimSpace(target.DocumentRoot), target.Domain,
 	); err != nil {
 		return appInstallTarget{}, fmt.Errorf("stored document root failed validation: %w", err)
 	}

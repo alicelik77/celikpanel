@@ -310,7 +310,7 @@ func classifySiteAccount(ops siteLifecycleOps, username, siteHome string) (siteA
 	if home == siteHome {
 		return siteAccountThisSite, nil
 	}
-	if hostingpath.IsSiteHome(home) {
+	if hostingpath.InSitesTree(home) {
 		return siteAccountOtherSite, nil
 	}
 	return siteAccountForeign, nil
@@ -328,21 +328,21 @@ func (a *Agent) validatedCreateSiteRequest(
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("a positive site identity is required")
 	}
-	if err := hostingpath.ValidateDocumentRoot(
-		req.DocumentRoot,
-		req.SubscriptionID,
-		req.DomainID,
-	); err != nil {
+	if req.SubscriptionID <= 0 || req.DomainID <= 0 {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
-			fmt.Errorf("refusing a document root outside the site's immutable home")
+			fmt.Errorf("the immutable site identity is invalid")
 	}
-
+	// The name must already be canonical: it names the site's home and is
+	// never repaired here (hostingpath.ErrSiteName).
 	domain, err := hostname.CanonicalFQDN(req.Domain)
-	if err != nil {
+	if err != nil || domain != req.Domain {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("a valid canonical domain is required")
 	}
-	req.Domain = domain
+	if err := hostingpath.ValidateDocumentRoot(req.DocumentRoot, req.Domain); err != nil {
+		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
+			fmt.Errorf("refusing a document root outside the site's home")
+	}
 	if req.Username != services.SiteUsername(domain) {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("the system user does not match the immutable site identity")
@@ -501,9 +501,9 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	defer identityMu.Unlock()
 
 	ops := a.resolvedSiteLifecycleOps()
-	siteHome, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	siteHome, err := hostingpath.SiteHome(req.Domain)
 	if err != nil {
-		reply.ErrorMessage = "the immutable site identity is invalid"
+		reply.ErrorMessage = "the site's domain name cannot name its folder"
 		return nil
 	}
 	// R3a: which form the new PHP site's PHP gets, decided before anything
@@ -524,8 +524,13 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		failCreateSite(reply, req.Domain, "site identity preflight", statErr, nil)
 		return nil
 	} else if exists {
-		reply.ErrorMessage = "site provisioning refused because its immutable home already exists"
-		reply.ErrorCode = transport.SiteIdentityExists
+		// A site's folder is named after its domain, so a domain deleted and
+		// added again meets the same folder: while anything of the earlier
+		// site's folder is still there, nothing is made (its files never pass
+		// to the new site, whoever adds the name).
+		reply.ErrorMessage = "site provisioning refused because the folder of an earlier site with this name is still on the server"
+		reply.ErrorCode = transport.SiteFolderExists
+		reply.ErrorDetail = siteHome
 		return nil
 	}
 	if account, lookupErr := ops.lookupUser(req.Username); lookupErr == nil {
@@ -879,18 +884,24 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		resp.Error = "refusing to delete a site without a positive site identity"
 		return nil
 	}
-	cleanHome, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
-	if err != nil {
+	if req.SubscriptionID <= 0 || req.DomainID <= 0 {
 		resp.Error = "refusing to delete a site without a valid immutable hosting identity"
-		return nil
-	}
-	if req.SiteHome != "" && filepath.Clean(req.SiteHome) != cleanHome {
-		resp.Error = "refusing a site home that does not match the immutable hosting identity"
 		return nil
 	}
 	canonicalDomain, err := hostname.CanonicalFQDN(req.Domain)
 	if err != nil || canonicalDomain != req.Domain {
 		resp.Error = "refusing to delete a site without a canonical domain"
+		return nil
+	}
+	// The home is named after the canonical domain (D-053); a name that is
+	// not canonical was refused just above and is never repaired.
+	cleanHome, err := hostingpath.SiteHome(req.Domain)
+	if err != nil {
+		resp.Error = "refusing to delete a site without a canonical domain"
+		return nil
+	}
+	if req.SiteHome != "" && filepath.Clean(req.SiteHome) != cleanHome {
+		resp.Error = "refusing a site home that does not match the site's domain"
 		return nil
 	}
 	expectedUsername := services.SiteUsername(canonicalDomain)
@@ -906,8 +917,7 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	}
 	if err := hostingpath.ValidateDocumentRoot(
 		filepath.Join(cleanHome, "public_html"),
-		req.SubscriptionID,
-		req.DomainID,
+		req.Domain,
 	); err != nil {
 		resp.Error = "refusing an inconsistent immutable hosting identity"
 		return nil

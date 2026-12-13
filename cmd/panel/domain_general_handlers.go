@@ -313,8 +313,7 @@ func (p *Panel) updateDomainGeneralSettings(
 	}
 	if err := hostingpath.ValidateDocumentRoot(
 		req.DocumentRoot,
-		previous.SubscriptionID,
-		domainID,
+		previous.DomainName,
 	); err != nil {
 		return fmt.Errorf("%w: %v", errGeneralImmutableDocumentRoot, err)
 	}

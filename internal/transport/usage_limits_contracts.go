@@ -99,9 +99,15 @@ type SubscriptionDiskDatabase struct {
 // SubscriptionDiskUsageRequest asks for one subscription's real disk use:
 // its hosting folder, the mail folders of its domains and its databases.
 type SubscriptionDiskUsageRequest struct {
-	SubscriptionID int                        `json:"subscription_id"`
-	MailDomains    []string                   `json:"mail_domains"`
-	Databases      []SubscriptionDiskDatabase `json:"databases"`
+	SubscriptionID int `json:"subscription_id"`
+	// Sites are the canonical domain names of the subscription's sites that
+	// have a home, read by the Panel from its own database; the site files
+	// are the sum over their homes (<sites>/<domain>). A home that is not
+	// there, or a name that is not canonical, is named in Unknown, never
+	// counted as 0.
+	Sites       []string                   `json:"sites"`
+	MailDomains []string                   `json:"mail_domains"`
+	Databases   []SubscriptionDiskDatabase `json:"databases"`
 }
 
 // SubscriptionDiskUsageResponse: bytes per part. A part that could not be

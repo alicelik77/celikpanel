@@ -350,7 +350,7 @@ func (r *ftpLoginRun) add() *ftpLoginRefusal {
 		return refusal
 	}
 	login := fileaccess.Login{Login: req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID,
-		DomainID: r.site.DomainID, Folder: folder, ReadOnly: req.ReadOnly}
+		DomainID: r.site.DomainID, Domain: r.site.Domain, Folder: folder, ReadOnly: req.ReadOnly}
 	// One answer whatever holds the name (another subscription's login, a
 	// site's account, a system account or group): the person learns that
 	// the name cannot be used, never what on the server has it (20 Nov
@@ -382,7 +382,10 @@ func (r *ftpLoginRun) add() *ftpLoginRefusal {
 	if refusal != nil {
 		return refusal
 	}
-	folderPath := fileaccess.LoginFolderPath(login.SubscriptionID, login.DomainID, login.Folder)
+	folderPath, err := fileaccess.LoginFolderPath(login.Domain, login.Folder)
+	if err != nil {
+		return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+	}
 	if err := ftpLoginCheckSiteFolder(login.Site, folderPath); err != nil {
 		return ftpLoginFolderRefusal(login.Folder, err)
 	}
@@ -510,7 +513,11 @@ func deleteFTPLoginAccount(ctx context.Context, login string, uid int) error {
 
 func (r *ftpLoginRun) startJail(login fileaccess.Login, unit *fileAccessFileWrite) *ftpLoginRefusal {
 	ctx := r.ctx
-	folderPath := fileaccess.LoginFolderPath(login.SubscriptionID, login.DomainID, login.Folder)
+	folderPath, err := fileaccess.LoginFolderPath(login.Domain, login.Folder)
+	if err != nil {
+		r.step("jail", "failed", err.Error())
+		return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+	}
 	if err := ftpLoginCheckFolder(sandboxbind.FTPRequest{Login: login.Login, Site: login.Site, Folder: folderPath}); err != nil {
 		r.step("jail", "failed", err.Error())
 		return ftpLoginFolderRefusal(login.Folder, err)
@@ -708,7 +715,7 @@ func (r *ftpLoginRun) update() *ftpLoginRefusal {
 		return refusal
 	}
 	current, has := fileaccess.FindLogin(logins, req.Login)
-	if !has || current.Site != r.site.Username || current.DomainID != r.site.DomainID {
+	if !has || current.Site != r.site.Username || current.DomainID != r.site.DomainID || current.Domain != r.site.Domain {
 		return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", req.Login)
 	}
 	account, err := fileAccessLookupAccount(current.Login)
@@ -734,7 +741,10 @@ func (r *ftpLoginRun) update() *ftpLoginRefusal {
 		return refusal
 	}
 	if next.Folder != current.Folder {
-		folderPath := fileaccess.LoginFolderPath(next.SubscriptionID, next.DomainID, next.Folder)
+		folderPath, err := fileaccess.LoginFolderPath(next.Domain, next.Folder)
+		if err != nil {
+			return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+		}
 		if err := ftpLoginCheckFolder(sandboxbind.FTPRequest{Login: next.Login, Site: next.Site, Folder: folderPath}); err != nil {
 			return ftpLoginFolderRefusal(next.Folder, err)
 		}
@@ -783,7 +793,7 @@ func (r *ftpLoginRun) remove() *ftpLoginRefusal {
 		return refusal
 	}
 	current, recorded := fileaccess.FindLogin(logins, r.req.Login)
-	if recorded && (current.Site != r.site.Username || current.DomainID != r.site.DomainID) {
+	if recorded && (current.Site != r.site.Username || current.DomainID != r.site.DomainID || current.Domain != r.site.Domain) {
 		return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", r.req.Login)
 	}
 	if !recorded {
@@ -797,7 +807,8 @@ func (r *ftpLoginRun) remove() *ftpLoginRefusal {
 		if err != nil || account.UID != r.account.UID || account.Home != fileaccess.LoginHome(r.req.Login) {
 			return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", r.req.Login)
 		}
-		current = fileaccess.Login{Login: r.req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID, DomainID: r.site.DomainID, Folder: "/"}
+		current = fileaccess.Login{Login: r.req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID, DomainID: r.site.DomainID,
+			Domain: r.site.Domain, Folder: "/"}
 	}
 	if _, refusal := ftpLoginUnitWrite(current); refusal != nil && refusal.code == transport.FTPLoginRefusedUnitOwner {
 		return refusal
@@ -907,7 +918,7 @@ func readFTPLoginsState(ctx context.Context, site transport.FTPLoginSite) transp
 	siteAccount, siteErr := fileAccessLookupAccount(site.Username)
 	seen := map[string]bool{}
 	for _, l := range logins {
-		if l.Site != site.Username || l.DomainID != site.DomainID || l.SubscriptionID != site.SubscriptionID {
+		if l.Site != site.Username || l.DomainID != site.DomainID || l.SubscriptionID != site.SubscriptionID || l.Domain != site.Domain {
 			continue
 		}
 		seen[l.Login] = true
@@ -934,7 +945,7 @@ func readFTPLoginsState(ctx context.Context, site transport.FTPLoginSite) transp
 // exists ("" when there is none).
 func ftpLoginOfSite(logins []fileaccess.Login, site transport.FTPLoginSite) string {
 	for _, l := range logins {
-		if l.Site == strings.TrimSpace(site.Username) && l.DomainID == site.DomainID && l.SubscriptionID == site.SubscriptionID {
+		if l.Site == strings.TrimSpace(site.Username) && l.DomainID == site.DomainID && l.SubscriptionID == site.SubscriptionID && l.Domain == site.Domain {
 			if _, err := fileAccessLookupAccount(l.Login); err == nil {
 				return l.Login
 			}

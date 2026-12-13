@@ -411,9 +411,15 @@ type FileInfo struct {
 	ModTime     time.Time `json:"mod_time"`
 }
 
+// The File manager's requests carry the site's canonical domain name
+// (Domain), which the Panel reads from its own row of DomainID after the
+// request's ownership check: the site's home is named after it. The Agent
+// refuses a name that is not already canonical.
+
 type ListFilesRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
@@ -425,6 +431,7 @@ type ListFilesResponse struct {
 type ReadFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
@@ -438,6 +445,7 @@ type ReadFileResponse struct {
 type WriteFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Content        string `json:"content"`
 }
@@ -445,6 +453,7 @@ type WriteFileRequest struct {
 type CreateFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	IsDir          bool   `json:"is_dir"`
 }
@@ -452,12 +461,14 @@ type CreateFileRequest struct {
 type DeleteFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
 type ChmodFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Permissions    string `json:"permissions"`
 }
@@ -465,6 +476,7 @@ type ChmodFileRequest struct {
 type RenameFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	OldPath        string `json:"old_path"`
 	NewPath        string `json:"new_path"`
 }
@@ -472,6 +484,7 @@ type RenameFileRequest struct {
 type UploadFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Name           string `json:"name"`
 	Content        string `json:"content"`

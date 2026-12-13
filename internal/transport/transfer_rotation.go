@@ -21,6 +21,9 @@ type DatabaseUserApp struct {
 	Kind           string `json:"kind"`
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	// Domain is the site's canonical domain name from the Panel's own row of
+	// DomainID; the site's home is named after it.
+	Domain string `json:"domain"`
 	// SiteUsername owns the configuration file.
 	SiteUsername string `json:"site_username"`
 	DBName       string `json:"db_name"`

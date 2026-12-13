@@ -14,11 +14,11 @@ import (
 // The unit is one subscription with everything in it.
 //
 // Host impact of the owner change: none. Everything on the server is keyed
-// by ids that do not change in a transfer: site homes are .../subscriptions/<subscription
-// id>/sites/<domain id> (internal/hostingpath, services.SiteOrchestrator),
-// each site runs as its own system user named from its domain
-// (services.SiteUsername), database and database-user names carry the
-// subscription id (services.SubscriptionDatabaseName/SubscriptionUserName),
+// by what does not change in a transfer: site homes are
+// /var/www/celikpanel/sites/<domain>, named after the domain, which is never
+// renamed (internal/hostingpath, services.SiteOrchestrator), each site
+// runs as its own system user named from its domain (services.SiteUsername),
+// database and database-user names carry the subscription id (services.SubscriptionDatabaseName/SubscriptionUserName),
 // backups live under the subscription id (cmd/agent/backup_store.go), file
 // access is the site's own system user (file_access_handlers.go), mail and
 // DNS follow the domain, and VPN peers and add-on grants hold

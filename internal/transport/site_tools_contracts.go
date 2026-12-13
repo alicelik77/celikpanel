@@ -150,9 +150,13 @@ type MalwareScannerStatusResponse struct {
 	Error              string `json:"error,omitempty"`
 }
 
+// The malware requests carry the site's canonical domain name (Domain),
+// which the Panel reads from its own row of DomainID; the site's home is
+// named after it. The Agent refuses a name that is not already canonical.
 type MalwareScanSiteRequest struct {
-	SubscriptionID int `json:"subscription_id"`
-	DomainID       int `json:"domain_id"`
+	SubscriptionID int    `json:"subscription_id"`
+	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 }
 
 type MalwareFinding struct {
@@ -176,6 +180,7 @@ type MalwareQuarantineRequest struct {
 	ExpectedBuildCommit string `json:"expected_build_commit"`
 	SubscriptionID      int    `json:"subscription_id"`
 	DomainID            int    `json:"domain_id"`
+	Domain              string `json:"domain"`
 	Path                string `json:"path"`
 	Signature           string `json:"signature"`
 }
@@ -192,6 +197,7 @@ type MalwareQuarantineItemRequest struct {
 	ExpectedBuildCommit string `json:"expected_build_commit"`
 	SubscriptionID      int    `json:"subscription_id"`
 	DomainID            int    `json:"domain_id"`
+	Domain              string `json:"domain"`
 	QuarantineID        string `json:"quarantine_id"`
 }
 

@@ -721,6 +721,10 @@ type SitePoolRequest struct {
 	// by the name alone. The shared form does not read them.
 	SubscriptionID int `json:",omitempty"`
 	DomainID       int `json:",omitempty"`
+	// Domain is the site's canonical domain name from the Panel's own row of
+	// DomainID: the site's home is named after it (<sites>/<domain>). The
+	// Agent refuses a name that is not already canonical.
+	Domain string `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

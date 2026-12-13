@@ -30,7 +30,7 @@ const wordpressConfigMaxBytes = 256 << 10
 
 // Seams for unprivileged tests.
 var (
-	wordpressConfigRoot      = hostingpath.SubscriptionsRoot
+	wordpressConfigRoot      = hostingpath.SitesRoot
 	wordpressConfigRootOwner = uint32(0)
 	wordpressConfigOwnerUID  = func(username string) (int, error) {
 		account, err := user.Lookup(username)
@@ -79,7 +79,12 @@ func openWordPressConfigForRotation(app transport.DatabaseUserApp, dbUser string
 	if err != nil {
 		return nil, "the site user " + app.SiteUsername + " was not found"
 	}
-	sites := filepath.Join(wordpressConfigRoot(), strconv.Itoa(app.SubscriptionID), "sites")
+	// The home is named after the canonical domain name: a name that is not
+	// already canonical is refused, never repaired.
+	if hostingpath.ValidSiteName(app.Domain) != nil {
+		return nil, "the site's domain name cannot name its folder"
+	}
+	sites := wordpressConfigRoot()
 	sitesFD, err := unix.Open(sites, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, "the site folder could not be opened"
@@ -87,9 +92,9 @@ func openWordPressConfigForRotation(app transport.DatabaseUserApp, dbUser string
 	defer unix.Close(sitesFD)
 	var sitesStat unix.Stat_t
 	if err := unix.Fstat(sitesFD, &sitesStat); err != nil || sitesStat.Uid != wordpressConfigRootOwner || sitesStat.Mode&0o022 != 0 {
-		return nil, "the subscription's sites folder is not root-owned and protected"
+		return nil, "the sites folder is not root-owned and protected"
 	}
-	dirFD, err := unix.Openat2(sitesFD, filepath.Join(strconv.Itoa(app.DomainID), "public_html", filepath.Dir(filepath.FromSlash(fileRel))), &unix.OpenHow{
+	dirFD, err := unix.Openat2(sitesFD, filepath.Join(app.Domain, "public_html", filepath.Dir(filepath.FromSlash(fileRel))), &unix.OpenHow{
 		Flags:   uint64(unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC),
 		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
 	})

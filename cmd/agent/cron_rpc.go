@@ -731,13 +731,14 @@ var cronUsernameRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 //     site_rpc.go:198.
 //
 //  2. The account's home directory must equal the home derived from the
-//     subscription and domain identities. This is the proof that actually binds
+//     domain's canonical name (<sites>/<domain>). This is the proof that actually binds
 //     the operation to a tenant, because SiteUsername is NOT injective: it maps
 //     "." and "-" to "_" and truncates at 32, so "my-shop.com" and "my.shop.com"
 //     collapse to one account name. Without the home check, owning either domain
 //     would reach the other's jobs — the panel's ownership guard would pass, and
-//     the crontab opened would belong to someone else. Homes come from integer
-//     identities and cannot collide.
+//     the crontab opened would belong to someone else. Homes come from the
+//     unique canonical domain name, so the two collapsing names have two
+//     different homes.
 //
 // The account must also be a real tenant account: a uid below 1000 is a system
 // account, and root is the one this whole check exists to keep out.
@@ -751,23 +752,25 @@ var cronUsernameRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 //     Panel bir kuryedir; agent eylediği her olguyu yeniden türetir. Site
 //     oluşturmanın site_rpc.go:198'de zaten uyguladığı kuralın aynısı.
 //
-//  2. Hesabın ev dizini, abonelik ve alan adı kimliklerinden türetilen ev
-//     dizinine eşit olmalıdır. İşlemi bir kiracıya gerçekten bağlayan kanıt
+//  2. Hesabın ev dizini, alan adının kanonik adından türetilen ev dizinine
+//     (<sites>/<alan adı>) eşit olmalıdır. İşlemi bir kiracıya gerçekten bağlayan kanıt
 //     budur, çünkü SiteUsername TEK YÖNLÜ DEĞİLDİR: "." ve "-" karakterlerini
 //     "_" yapar ve 32'de keser; "my-shop.com" ile "my.shop.com" tek bir hesap
 //     adına iner. Ev dizini denetimi olmadan, ikisinden birine sahip olmak
 //     diğerinin görevlerine ulaşırdı — panelin sahiplik koruması geçerdi ve
-//     açılan crontab başkasına ait olurdu. Ev dizinleri tam sayı kimliklerden
-//     gelir ve çakışamaz.
+//     açılan crontab başkasına ait olurdu. Ev dizinleri tekil kanonik alan
+//     adından gelir; aynı hesap adına inen iki adın ev dizinleri ayrıdır.
 func cronTenantUser(tenant transport.CronTenant) (string, error) {
-	expectedHome, err := hostingpath.SiteHome(tenant.SubscriptionID, tenant.DomainID)
+	if tenant.SubscriptionID <= 0 || tenant.DomainID <= 0 {
+		return "", errors.New("refusing cron request without a tenant identity")
+	}
+	// The home is named after the canonical domain name; a name that is not
+	// already canonical is refused, never repaired (hostingpath.ErrSiteName).
+	expectedHome, err := hostingpath.SiteHome(tenant.Domain)
 	if err != nil {
-		return "", fmt.Errorf("refusing cron request without a tenant identity: %w", err)
+		return "", fmt.Errorf("refusing cron request without a valid domain: %w", err)
 	}
-	domain := strings.TrimSpace(tenant.Domain)
-	if domain == "" {
-		return "", errors.New("refusing cron request without a domain")
-	}
+	domain := tenant.Domain
 	username := services.SiteUsername(domain)
 	if !cronUsernameRe.MatchString(username) {
 		return "", fmt.Errorf("refusing cron user %q: not a site account name", username)

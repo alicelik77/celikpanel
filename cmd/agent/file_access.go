@@ -358,13 +358,18 @@ func fileWriteAction(write *fileAccessFileWrite) string {
 // verifiedFileAccessAccount proves an account is the hosting account of the
 // named site: it exists, is not a system account and its home is the site's.
 func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount, *fileAccessRefusal) {
-	// The identity only: the domain's name is checked where access is opened
-	// (fileAccessOwnRootRefusal); closing access does not need it.
+	// The site's home is named after its canonical domain name, so every
+	// action (closing access too) needs the name; one that is not already
+	// canonical is refused, never repaired.
 	if !fileaccess.ValidUsername(site.Username) {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "invalid account name %q", site.Username)
 	}
 	if site.SubscriptionID <= 0 || site.DomainID <= 0 {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "subscription and domain identities must be positive")
+	}
+	home, homeErr := hostingpath.SiteHome(site.Domain)
+	if homeErr != nil {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedViewName, "the domain name %q cannot name the site's folder", site.Domain)
 	}
 	account, err := fileAccessLookupAccount(site.Username)
 	if errors.Is(err, errFileAccessNoAccount) {
@@ -374,7 +379,7 @@ func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount
 	if err != nil {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedNoAccount, "read the account %s: %v", site.Username, err)
 	}
-	if account.UID < 1000 || filepath.Clean(account.Home) != fileaccess.SiteHome(site.SubscriptionID, site.DomainID) {
+	if account.UID < 1000 || filepath.Clean(account.Home) != home {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
 			"the account %s is not this site's hosting account (its home is %s)", site.Username, account.Home)
 	}
@@ -468,7 +473,8 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	var kept []fileaccess.Entry
 	for _, e := range entries {
 		other, lookupErr := fileAccessLookupAccount(e.Username)
-		if e.Username != site.Username && (lookupErr != nil || filepath.Clean(other.Home) != fileaccess.SiteHome(e.SubscriptionID, e.DomainID)) {
+		otherHome, homeErr := hostingpath.SiteHome(e.Domain)
+		if e.Username != site.Username && (lookupErr != nil || homeErr != nil || filepath.Clean(other.Home) != otherHome) {
 			plan.note("account", e.Username, "remove", "the account no longer exists; its access is removed")
 			continue
 		}
@@ -1163,7 +1169,8 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 	host, hostErr := fileAccessLookupAccount(site.Username)
 	if err := hostErr; err == nil {
 		account.Exists = true
-		account.HomeMatches = filepath.Clean(host.Home) == fileaccess.SiteHome(site.SubscriptionID, site.DomainID)
+		siteHome, homeErr := hostingpath.SiteHome(site.Domain)
+		account.HomeMatches = homeErr == nil && filepath.Clean(host.Home) == siteHome
 		account.ShellUsable = fileaccess.UsableShell(host.Shell)
 		account.Password = string(host.Password)
 		account.InSiteGroup = host.InSiteGroup
@@ -1267,10 +1274,10 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 	return resp
 }
 
-// isFileAccessSiteHome: an account belongs to hosting when its home is under
-// the subscriptions root.
+// isFileAccessSiteHome: an account belongs to hosting when its home lies in
+// the sites tree (a site's home is <sites>/<domain>).
 func isFileAccessSiteHome(home string) bool {
-	return hostingpath.IsSiteHome(filepath.Clean(home))
+	return hostingpath.InSitesTree(filepath.Clean(home))
 }
 
 // ---------------------------------------------------------------------------
