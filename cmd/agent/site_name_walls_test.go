@@ -159,3 +159,17 @@ func TestSiteFileRootRefusesANameThatIsNotCanonical(t *testing.T) {
 		}
 	}
 }
+
+// Wall 11: the import opens the home its name derives and nothing else; a
+// name that is not canonical names no folder at all.
+func TestImportHomeIsDerivedOnlyFromACanonicalName(t *testing.T) {
+	for _, name := range notCanonicalNames {
+		if home, err := cpmoveSiteHome(name); err == nil {
+			t.Fatalf("%q named %q", name, home)
+		}
+	}
+	home, err := cpmoveSiteHome("import.example.com")
+	if err != nil || home != hostingpath.SitesRoot()+"/import.example.com" {
+		t.Fatalf("home %q, err %v", home, err)
+	}
+}
