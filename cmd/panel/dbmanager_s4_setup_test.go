@@ -273,8 +273,11 @@ func TestS4AFailedTurnOnLeavesTheEngineAndSaysTheFix(t *testing.T) {
 			t.Fatal("installed")
 		}
 	})
-	// The whole run: the step's verified failure is its outcome; the engine's
-	// step stays done and setup goes on to its check.
+	// The whole run: an error of the step is its outcome; the engine's step
+	// stays done and setup goes on to its check. Nothing shows what the
+	// turn-on came to (no operation of the step, the tool not installed), so
+	// the outcome is "not known", never "off" (fix round of 14 December 2026,
+	// B-S1).
 	t.Run("the run goes on", func(t *testing.T) {
 		f, state := setupOperationFixture(t)
 		plan := saveSetupPlanForTest(t, f, s4FreshState(t, state))
@@ -303,7 +306,7 @@ func TestS4AFailedTurnOnLeavesTheEngineAndSaysTheFix(t *testing.T) {
 		for _, step := range execution.Steps {
 			switch {
 			case step.Kind == "database_tool":
-				if step.Status != "succeeded" || step.DatabaseTool == nil || step.DatabaseTool.State != serverSetupDatabaseToolOff || step.DatabaseTool.Code != serverSetupDatabaseToolFailedCode {
+				if step.Status != "succeeded" || step.DatabaseTool == nil || step.DatabaseTool.State != serverSetupDatabaseToolUnknown || step.DatabaseTool.Code != serverSetupDatabaseToolUnknownCode {
 					t.Fatalf("tool step: %+v %+v", step, step.DatabaseTool)
 				}
 			case step.Kind == "service" && step.Target == "mariadb":

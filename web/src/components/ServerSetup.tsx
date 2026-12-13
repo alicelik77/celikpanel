@@ -1015,6 +1015,8 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     }
     // Slice S4: a new server's database tool. Off is a task with its reason and the way to turn it on; on is one line.
     const readyTool = completed ? setupDatabaseToolOutcome(execution) : null;
+    // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
+    if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));

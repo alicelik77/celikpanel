@@ -1758,9 +1758,10 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 				execution.Error = &serviceOperationError{Code: "server_setup_reconciling", Message: "The previous operation is being reconciled. Its saved identity will be checked before continuing."}
 				return false, p.persistServerSetupExecution(ctx, *execution)
 			}
-			if serverSetupSoftStep(step, err) {
-				// Slice S4: the database tool's step records "off" with its
-				// reason and action; setup goes on (D-024).
+			if p.serverSetupSoftStep(ctx, step, err) {
+				// Slice S4: the database tool's step records what is known
+				// (on, off with its reason and action, or not known: fix
+				// round of 14 December 2026, B-S1); setup goes on (D-024).
 				err, done = nil, true
 			}
 		}

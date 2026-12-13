@@ -57,3 +57,20 @@ test('the ready screen says the tool is on in one line, or off with its reason a
   // No button on the ready screen turns it on or off: Components holds the existing actions.
   assert.doesNotMatch(wizard, /database-tool[^\n]*<Button/);
 });
+
+// Fix round of 14 December 2026 (B-S1): a step that ended with an error, when nothing shows what the turn-on came to,
+// is "not known" — read, and said to the administrator in the interface language as not known, never as off.
+test('a turn-on whose result is not known is said as not known, with the way to Components', () => {
+  const words = { en: 'The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.', tr: 'Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.' };
+  assert.deepEqual(operations.setupDatabaseToolOutcome(operations.decodeSetupExecution(run({ state: 'unknown', code: 'server_setup_database_tool_unknown', words }))),
+    { state: 'unknown', listening: false, code: 'server_setup_database_tool_unknown', words });
+  // The administrator's sentence is the panel's own, word for word, in each language.
+  assert.equal(enScreens['setup.v7.dbtool.unknown'], words.en);
+  assert.equal(trScreens['setup.v7.dbtool.unknown'], words.tr);
+  for (const said of [enScreens['setup.v7.dbtool.unknown'], trScreens['setup.v7.dbtool.unknown']]) {
+    assert.doesNotMatch(said, /is off|did not finish|kapalı|tamamlanmadı/);
+  }
+  assert.match(wizard, /readyTool\?\.state === 'unknown'\) readyTasks\.push\(\{ id: 'database-tool', text: t\('setup\.v7\.dbtool\.unknown'\), to: '\/components\?component=dbmanager', label: 'setup\.v7\.action\.components' \}\)/);
+  // The off task is drawn only for "off".
+  assert.match(wizard, /readyTool\?\.state === 'off'\) readyTasks\.push/);
+});

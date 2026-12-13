@@ -55,14 +55,15 @@ export function setupMainSiteOutcome(execution: ServerSetupExecution | null | un
     return step ? decodeSetupMainSiteOutcome(step.main_site) : null;
 }
 // What the database tool's turn-on step came to (slice S4, a new server only); never fails setup. Off carries the
-// panel's sentence (why, and the action) in both languages.
-export interface SetupDatabaseToolOutcome { state: 'on' | 'off'; listening: boolean; code?: string; words?: { en: string; tr: string } }
+// panel's sentence (why, and the action) in both languages. Unknown: the step ended with an error and nothing shows
+// whether the tool was turned on (never said as off; 14 December 2026).
+export interface SetupDatabaseToolOutcome { state: 'on' | 'off' | 'unknown'; listening: boolean; code?: string; words?: { en: string; tr: string } }
 export function setupDatabaseToolOutcome(execution: ServerSetupExecution | null | undefined): SetupDatabaseToolOutcome | null {
     const value = execution?.steps.find(item => item.kind === 'database_tool' && item.status === 'succeeded')?.database_tool;
-    if (!isRecord(value) || !['on', 'off'].includes(String(value.state))) return null;
+    if (!isRecord(value) || !['on', 'off', 'unknown'].includes(String(value.state))) return null;
     const words = value.words;
     const said = isRecord(words) && typeof words.en === 'string' && typeof words.tr === 'string' && words.en !== '' && words.tr !== '' && words.en.length <= 600 && words.tr.length <= 600 ? { en: words.en, tr: words.tr } : undefined;
-    return { state: value.state as 'on' | 'off', listening: value.listening === true, ...(typeof value.code === 'string' ? { code: value.code.slice(0, 64) } : {}), ...(said ? { words: said } : {}) };
+    return { state: value.state as SetupDatabaseToolOutcome['state'], listening: value.listening === true, ...(typeof value.code === 'string' ? { code: value.code.slice(0, 64) } : {}), ...(said ? { words: said } : {}) };
 }
 // component/step/detail are optional install-failure guidance; detail is one
 // bounded, redacted host line. reason is the typed cause of HOST_MUTATION_BUSY.

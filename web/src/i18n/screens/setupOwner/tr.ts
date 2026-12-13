@@ -36,6 +36,7 @@ export const trSetupOwnerScreens: Record<SetupOwnerScreenKey, string> = {
     'setup.v7.dbtool.onNotReady': 'Veritabanı aracı çalıştırıldı, ama araca henüz ulaşılamıyor. Nedenini ve ne yapılacağını Bileşenler gösterir; aracı orada kapatabilirsiniz de.',
     'setup.v7.dbtool.off': 'Veritabanı aracı kapalı; veritabanı motoru kuruldu. {reason}',
     'setup.v7.dbtool.turnOn': 'Bileşenler’de çalıştırın.',
+    'setup.v7.dbtool.unknown': 'Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.',
 
     // ---- sihirbaz bir amaçla açıldığında ----
     'setup.v7.purpose.mail': 'Buraya bu sunucuya posta eklemek için geldiniz; yalnız posta adımları değişir.',

@@ -791,20 +791,35 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 				}
 				return false
 			}
-			// Slice S4: port 1925 is never in the plan's list; the database
-			// tool's turn-on step (and a child after it turned the tool on)
-			// keeps it only while the tool's door listens, as the
-			// administrator's "Turn on" does.
-			reviewedTCP := append([]int(nil), plan.TCPPorts...)
-			if serverSetupDatabaseToolPortAllowed(execution, step, desiredTCP) {
+			// Slice S4: port 1925 is never in a new server's plan list; the
+			// database tool's turn-on step (and a child after it turned the
+			// tool on) keeps it only while the tool's door listens, as the
+			// administrator's "Turn on" does. Fix round of 14 December 2026
+			// (B-M9): a child returns 1925 only while the door listens NOW
+			// (the desired set holds it), whatever the reviewed list says, so
+			// a 1925 reviewed while the door listened never comes back by
+			// itself after the tool was turned off; such a reviewed 1925 that
+			// is absent now is not a changed requirement.
+			doorListens := contains(desiredTCP, panellisten.DBManagerPort)
+			reviewedTCP := make([]int, 0, len(plan.TCPPorts)+1)
+			for _, port := range plan.TCPPorts {
+				if port != panellisten.DBManagerPort {
+					reviewedTCP = append(reviewedTCP, port)
+				}
+			}
+			if doorListens && (contains(plan.TCPPorts, panellisten.DBManagerPort) || serverSetupDatabaseToolPortAllowed(execution, step, desiredTCP)) {
 				reviewedTCP = append(reviewedTCP, panellisten.DBManagerPort)
 			}
 			for _, port := range append(append([]int(nil), desiredTCP...), status.TCPPorts...) {
 				// SSH preservation is an explicit reviewed promise, including a
 				// newly discovered management listener. Other additions need review.
-				if !contains(reviewedTCP, port) && !contains(status.SSHPorts, port) {
-					return nil, nil, errors.New("firewall requirements changed after setup review")
+				if contains(reviewedTCP, port) || contains(status.SSHPorts, port) {
+					continue
 				}
+				if port == panellisten.DBManagerPort && !doorListens && contains(plan.TCPPorts, port) {
+					continue
+				}
+				return nil, nil, errors.New("firewall requirements changed after setup review")
 			}
 			for _, port := range append(append([]int(nil), desiredUDP...), status.UDPPorts...) {
 				if !contains(plan.UDPPorts, port) {

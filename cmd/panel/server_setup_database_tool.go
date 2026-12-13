@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"slices"
@@ -54,13 +55,20 @@ import (
 const (
 	serverSetupDatabaseToolOn  = "on"
 	serverSetupDatabaseToolOff = "off"
+	// serverSetupDatabaseToolUnknown (fix round of 14 December 2026, B-S1):
+	// the step ended with an error that is not a verified failure of the
+	// turn-on, and neither its own operation nor the installed set shows the
+	// tool on or its turn-on failed (D-024: an unknown result is not called a
+	// failure).
+	serverSetupDatabaseToolUnknown = "unknown"
 )
 
 // serverSetupDatabaseToolOutcome is what the step came to, additive on the
-// execution step (an older page ignores it). State is "on" or "off".
-// Listening says whether the tool's door listened when the step ended (on
-// only). Code names why it is off; Words say it to the administrator with the
-// action that turns it on (EN and TR; no path, no secret).
+// execution step (an older page ignores it). State is "on", "off" or
+// "unknown". Listening says whether the tool's door listened when the step
+// ended (on only). Code names why it is off or not known; Words say it to the
+// administrator with the action that turns it on (EN and TR; no path, no
+// secret).
 type serverSetupDatabaseToolOutcome struct {
 	State     string       `json:"state"`
 	Listening bool         `json:"listening,omitempty"`
@@ -70,9 +78,20 @@ type serverSetupDatabaseToolOutcome struct {
 
 // The step's own off codes (the tool's codes keep their dbm names).
 const (
-	serverSetupDatabaseToolLeftCode   = "server_setup_database_tool_left"
-	serverSetupDatabaseToolFailedCode = "server_setup_database_tool_failed"
+	serverSetupDatabaseToolLeftCode    = "server_setup_database_tool_left"
+	serverSetupDatabaseToolFailedCode  = "server_setup_database_tool_failed"
+	serverSetupDatabaseToolUnknownCode = "server_setup_database_tool_unknown"
+	// serverSetupLicenceRequiredCode is the licence refusal's code (the
+	// setup's and the door's, "license_required").
+	serverSetupLicenceRequiredCode = "license_required"
 )
+
+// serverSetupDatabaseToolUnknownWords: whether the turn-on happened is not
+// known; Components shows the tool's state and turns it on.
+var serverSetupDatabaseToolUnknownWords = dbmWordsOut{
+	EN: "The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.",
+	TR: "Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.",
+}
 
 // serverSetupDatabaseToolLeftWords: the tool was turned on or off in
 // Components on this server before the step ran, and is not on now.
@@ -107,8 +126,10 @@ func serverSetupTurnsOnDatabaseTool(state serverSetupState, steps []serverSetupP
 
 // serverSetupDatabaseToolOffFor is the off outcome for code: for the turn-on
 // refusals of the tool (no screens, no program, no engine) the tool's own
-// sentence for the administrator, which ends with the turn-on; for any other
-// cause the step's general one (the code is kept; "" becomes the step's own).
+// sentence for the administrator, which ends with the turn-on; for a reason
+// whose code is at hand and has a sentence already (the licence, fix round of
+// 14 December 2026, A-M7) that sentence; for any other cause the step's
+// general one (the code is kept; "" becomes the step's own).
 func serverSetupDatabaseToolOffFor(code string) *serverSetupDatabaseToolOutcome {
 	outcome := &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolOff, Code: code}
 	var words dbmWordsOut
@@ -117,6 +138,8 @@ func serverSetupDatabaseToolOffFor(code string) *serverSetupDatabaseToolOutcome 
 		words = serverSetupDatabaseToolLeftWords
 	case dbmCodeNoScreens, dbmCodeNotCarried, dbmCodeNoEngine:
 		words = dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0).Words
+	case serverSetupLicenceRequiredCode, dbmCodeLicence:
+		words = dbmStateOf(dbmCodeLicence, dbmReaderAdmin, 0, 0).Words
 	default:
 		if code == "" {
 			outcome.Code = serverSetupDatabaseToolFailedCode
@@ -127,19 +150,84 @@ func serverSetupDatabaseToolOffFor(code string) *serverSetupDatabaseToolOutcome 
 	return outcome
 }
 
-// serverSetupDatabaseToolDecided: an install operation of the tool exists
-// other than this step's own, so the administrator has turned it on or off
-// in Components on this server; installed says whether it is installed now
-// (the last scan).
+// serverSetupDatabaseToolDecided: a PERSON has turned the tool on or off on
+// this server (fix round of 14 December 2026, A-M6 and B-M2): an install of
+// the tool that no setup started (Components, the Databases card's offer, a
+// bundle), a removal of it from Components (its audit row, the only record a
+// removal leaves), or a removal that took it along with another component.
+// The tool step of an earlier plan of this same first setup (abandoned,
+// failed, refused at admission) is the setup's own attempt, not a person's
+// decision: it is told by its request identity, which every setup execution
+// keeps on its step. installed says whether the tool is installed now (the
+// last scan).
 var serverSetupDatabaseToolDecided = func(p *Panel, ctx context.Context, requestID string) (bool, bool, error) {
-	var count int
-	if err := p.db.GetDB().QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM service_operations WHERE service_id = ? AND kind = ? AND request_id <> ?`,
-		core.DBManagerServiceID, serviceOperationKindInstall, requestID).Scan(&count); err != nil {
+	setupChildren, err := p.serverSetupDatabaseToolChildRequests(ctx)
+	if err != nil {
 		return false, false, err
 	}
+	rows, err := p.db.GetDB().QueryContext(ctx,
+		`SELECT COALESCE(request_id, '') FROM service_operations WHERE service_id = ? AND kind = ?`,
+		core.DBManagerServiceID, serviceOperationKindInstall)
+	if err != nil {
+		return false, false, err
+	}
+	decided := false
+	for rows.Next() {
+		var request string
+		if err := rows.Scan(&request); err != nil {
+			rows.Close()
+			return false, false, err
+		}
+		if request != requestID && !setupChildren[request] {
+			decided = true
+		}
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return false, false, err
+	}
+	if !decided {
+		var removals int
+		if err := p.db.GetDB().QueryRowContext(ctx,
+			`SELECT (SELECT COUNT(*) FROM audit_logs WHERE action = ? OR action LIKE ? OR action LIKE ?)
+			      + (SELECT COUNT(*) FROM service_operations WHERE kind = ? AND (service_id = ? OR ',' || COALESCE(package_name, '') || ',' LIKE ?))`,
+			"service.uninstall:"+core.DBManagerServiceID, "service.uninstall.partial:"+core.DBManagerServiceID+" %",
+			"service.uninstall.failed:"+core.DBManagerServiceID+" %",
+			serviceOperationKindRemoveTogether, core.DBManagerServiceID, "%,"+core.DBManagerServiceID+",%").Scan(&removals); err != nil {
+			return false, false, err
+		}
+		decided = removals > 0
+	}
 	installed := dbmCachedInstalled(p, ctx)
-	return count > 0, installed != nil && installed[core.DBManagerServiceID], nil
+	return decided, installed != nil && installed[core.DBManagerServiceID], nil
+}
+
+// serverSetupDatabaseToolChildRequests: the request identities of every
+// setup execution's database tool step on this server.
+func (p *Panel) serverSetupDatabaseToolChildRequests(ctx context.Context) (map[string]bool, error) {
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT execution_json FROM server_setup_executions`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	children := map[string]bool{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var execution serverSetupExecution
+		if err := json.Unmarshal([]byte(raw), &execution); err != nil {
+			return nil, err
+		}
+		for _, step := range execution.Steps {
+			if step.Kind == "database_tool" && step.RequestID != "" {
+				children[step.RequestID] = true
+			}
+		}
+	}
+	return children, rows.Err()
 }
 
 // runServerSetupDatabaseTool runs the step. It returns done with the outcome
@@ -196,15 +284,47 @@ func (p *Panel) runServerSetupDatabaseTool(ctx context.Context, plan serverSetup
 	}
 }
 
-// serverSetupSoftStep: a verified failure of the step is its outcome, never
-// the setup's failure. It records the off outcome and reports true.
-func serverSetupSoftStep(step *serverSetupExecutionStep, cause error) bool {
+// serverSetupSoftStep: an error of the step is its outcome, never the
+// setup's failure. It records what is known and reports true.
+func (p *Panel) serverSetupSoftStep(ctx context.Context, step *serverSetupExecutionStep, cause error) bool {
 	if step.Kind != "database_tool" {
 		return false
 	}
-	step.DatabaseTool = serverSetupDatabaseToolOffFor("")
-	log.Printf("server setup step %s: the database tool was not turned on: %v; the database engine stays installed and setup continues", step.ID, cause)
+	step.DatabaseTool = p.serverSetupDatabaseToolAfterError(ctx, *step, cause)
+	log.Printf("server setup step %s: the database tool step ended with an error: %v; recorded %s (%s); the database engine stays installed and setup continues",
+		step.ID, cause, step.DatabaseTool.State, step.DatabaseTool.Code)
 	return true
+}
+
+// serverSetupDatabaseToolAfterError reads what the step came to after an
+// error that is not itself a verified failure of the turn-on (fix round of
+// 14 December 2026, B-S1): the step's own operation by its request identity
+// and the installed set. The tool is there (or its operation succeeded): on,
+// with whether the door listens. Its turn-on failed, or a licence refusal
+// kept it from starting: off with that reason. Anything else: not known.
+func (p *Panel) serverSetupDatabaseToolAfterError(ctx context.Context, step serverSetupExecutionStep, cause error) *serverSetupDatabaseToolOutcome {
+	var op *serviceOperation
+	if step.RequestID != "" {
+		if found, err := p.serviceOperationByRequestID(ctx, step.RequestID); err == nil {
+			op = &found
+		}
+	}
+	installed := dbmCachedInstalled(p, ctx)
+	if (installed != nil && installed[core.DBManagerServiceID]) || (op != nil && op.Status == serviceOperationSucceeded) {
+		return &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolOn, Listening: p.dbmDoorListening()}
+	}
+	if op != nil && op.Status == serviceOperationFailed {
+		code := ""
+		if op.Error != nil {
+			code = op.Error.Code
+		}
+		return serverSetupDatabaseToolOffFor(code)
+	}
+	if errors.Is(cause, errServerSetupLicenseRequired) {
+		return serverSetupDatabaseToolOffFor(serverSetupLicenceRequiredCode)
+	}
+	words := serverSetupDatabaseToolUnknownWords
+	return &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolUnknown, Code: serverSetupDatabaseToolUnknownCode, Words: &words}
 }
 
 // serverSetupDatabaseToolPortAllowed: a setup child's firewall sync may keep

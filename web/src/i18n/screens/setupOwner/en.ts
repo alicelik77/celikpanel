@@ -46,6 +46,7 @@ export const enSetupOwnerScreens = {
     'setup.v7.dbtool.onNotReady': 'The database tool was turned on, but it cannot be reached yet. Components shows why and what to do; you can also turn it off there.',
     'setup.v7.dbtool.off': 'The database tool is off; the database engine is installed. {reason}',
     'setup.v7.dbtool.turnOn': 'Turn it on in Components.',
+    'setup.v7.dbtool.unknown': 'The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.',
 
     // ---- the wizard opened for a purpose ----
     'setup.v7.purpose.mail': 'You are here to add mail to this server; only the mail steps change.',
