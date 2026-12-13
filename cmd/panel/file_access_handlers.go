@@ -73,6 +73,9 @@ func (s fileAccessSite) transportSite() transport.FileAccessSite {
 		SubscriptionID: s.SubscriptionID,
 		DomainID:       s.DomainID,
 		Username:       services.SiteUsername(s.Domain),
+		// The name of the site's folder in the account's own root
+		// (docs/FILE-ACCESS-VIEW.md); an earlier Agent ignores it.
+		Domain: s.Domain,
 	}
 }
 
@@ -96,7 +99,7 @@ func (p *Panel) fileAccessReconcileSites(ctx context.Context, site fileAccessSit
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		out = append(out, transport.FileAccessSite{SubscriptionID: site.SubscriptionID, DomainID: id, Username: services.SiteUsername(name)})
+		out = append(out, transport.FileAccessSite{SubscriptionID: site.SubscriptionID, DomainID: id, Username: services.SiteUsername(name), Domain: name})
 	}
 	return out, rows.Err()
 }
@@ -169,9 +172,14 @@ func fileAccessConnectionFor(site fileAccessSite, state *transport.FileAccessSta
 	connection := fileAccessConnection{
 		FTPHost: site.Domain, SFTPHost: site.Domain, ServerIP: serverPrimaryIP(),
 		FTPPort: 21, SFTPPort: 22, Username: services.SiteUsername(site.Domain),
-		StartDir: fileaccess.StartDir(site.DomainID), PassiveMin: fileaccess.PassiveMin, PassiveMax: fileaccess.PassiveMax,
+		PassiveMin: fileaccess.PassiveMin, PassiveMax: fileaccess.PassiveMax,
 	}
 	if state != nil {
+		// The start folder is what the host has (13 December 2026): the
+		// site's folder under its domain name in the account's own root, or
+		// its number where the account keeps the layout of earlier releases.
+		// Without the Agent's answer it is not known and not shown.
+		connection.StartDir = state.Account.StartDir
 		if len(state.Server.SSHPorts) > 0 {
 			connection.SFTPPort = state.Server.SSHPorts[0]
 		}

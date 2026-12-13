@@ -25,9 +25,12 @@ type fileAccessPanelAgent struct {
 	// alpha.118: the jail tools the host lacks; sshOn: the account has SSH.
 	jailMissing []string
 	sshOn       bool
-	answer      transport.ApplyFileAccessResponse
-	applies     []transport.ApplyFileAccessRequest
-	previews    []transport.FileAccessPreviewRequest
+	// startDir is the start folder the Agent reports (13 December 2026: the
+	// screen's only source of it).
+	startDir string
+	answer   transport.ApplyFileAccessResponse
+	applies  []transport.ApplyFileAccessRequest
+	previews []transport.FileAccessPreviewRequest
 }
 
 func (a *fileAccessPanelAgent) Version(_ *transport.Empty, response *transport.AgentVersionResponse) error {
@@ -38,7 +41,8 @@ func (a *fileAccessPanelAgent) Version(_ *transport.Empty, response *transport.A
 func (a *fileAccessPanelAgent) FileAccessStateV1(request *transport.FileAccessStateRequest, response *transport.FileAccessStateResponse) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	response.Account = transport.FileAccessAccount{Username: request.Site.Username, Exists: true, HomeMatches: true, Enabled: a.enabled, SSH: a.sshOn}
+	response.Account = transport.FileAccessAccount{Username: request.Site.Username, Exists: true, HomeMatches: true, Enabled: a.enabled, SSH: a.sshOn,
+		StartDir: a.startDir}
 	response.Server = transport.FileAccessServer{SSHDPresent: true, SSHPorts: []int{2222}, FTPCertificate: transport.FileAccessCertMailHost, FTPCertificateName: "mail.example.com",
 		JailChecked: true, JailMissing: a.jailMissing}
 	return nil
@@ -171,7 +175,7 @@ func TestFileAccessEnableSendsTheSiteAccountAndReconcilesTheSubscription(t *test
 }
 
 func TestFileAccessGetShowsConnectionByTheCertificateName(t *testing.T) {
-	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}}
+	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}, startDir: "/example.com"}
 	panel := newFileAccessPanel(t, agent)
 	response := fileAccessRequest(panel, http.MethodGet, 7103, false, "")
 	var view fileAccessView
@@ -179,9 +183,51 @@ func TestFileAccessGetShowsConnectionByTheCertificateName(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !view.Available || view.State == nil || view.Connection.FTPHost != "mail.example.com" || view.Connection.SFTPHost != "example.com" ||
-		view.Connection.SFTPPort != 2222 || view.Connection.StartDir != "/7103" || view.Connection.Username != "example_com" ||
+		view.Connection.SFTPPort != 2222 || view.Connection.StartDir != "/example.com" || view.Connection.Username != "example_com" ||
 		!view.Rights.FileAccess {
 		t.Fatalf("view %+v (%s)", view, response.Body.String())
+	}
+}
+
+// The start folder is the Agent's own answer (13 December 2026,
+// docs/FILE-ACCESS-VIEW.md): the Panel never builds it from the site's
+// number, and it sends the domain's name so the Agent can name the folder.
+func TestFileAccessStartFolderComesFromTheAgent(t *testing.T) {
+	// An earlier Agent reports the numbered folder; the Panel shows it.
+	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}, startDir: "/7103"}
+	panel := newFileAccessPanel(t, agent)
+	var view fileAccessView
+	if err := json.Unmarshal(fileAccessRequest(panel, http.MethodGet, 7103, false, "").Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Connection.StartDir != "/7103" {
+		t.Fatalf("start folder %q", view.Connection.StartDir)
+	}
+	// An Agent that reports none: the Panel shows none rather than guessing.
+	agent.startDir = ""
+	view = fileAccessView{}
+	if err := json.Unmarshal(fileAccessRequest(panel, http.MethodGet, 7103, false, "").Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Connection.StartDir != "" {
+		t.Fatalf("start folder %q without the Agent's answer", view.Connection.StartDir)
+	}
+	// What the Panel sends names the domain.
+	agent.answer = transport.ApplyFileAccessResponse{Applied: true, State: transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Enabled: true}}}
+	previous := buildCommit
+	buildCommit = "file-access-test"
+	t.Cleanup(func() { buildCommit = previous })
+	if response := fileAccessRequest(panel, http.MethodPut, 7103, false, `{"enabled":true,"password":"Correct horse battery"}`); response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	applies := agent.applied()
+	if len(applies) != 1 || applies[0].Site.Domain != "example.com" {
+		t.Fatalf("apply %+v", applies)
+	}
+	for _, other := range applies[0].Reconcile {
+		if other.Domain == "" {
+			t.Fatalf("reconcile without the domain: %+v", other)
+		}
 	}
 }
 
