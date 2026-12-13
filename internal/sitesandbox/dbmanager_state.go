@@ -389,6 +389,30 @@ func ownerFileKey(text, render string, whole, socket bool, already func(string) 
 	return "", false
 }
 
+// AssessDBManagerTemplateFile judges one file of the server owner's on one of
+// the tool's template units without an instance (S3 fix round 1, decision 7:
+// the tool-wide reading Components shows): a drop-in of the template (whole
+// false), or CelikPanel's template the owner changed (whole true), against
+// CelikPanel's render of that template. A key of the fixed lists the file
+// changes is "protection reduced by your settings" (or a breaking setting,
+// which closes Open); any other drop-in is an owner setting; a changed
+// template that changes no key of the lists gives no finding here (its
+// DBM_TEMPLATE_CHANGED says it). The same rule as AssessDBManagerUnit's for
+// an owner's file; nothing is read from the host here.
+func AssessDBManagerTemplateFile(path, text, render string, whole, socket bool) (DBManagerFinding, bool) {
+	if key, breaks := ownerFileKey(text, render, whole, socket, func(string) bool { return false }); key != "" {
+		code := DBMReducedByOwner
+		if breaks {
+			code = DBMBreakingSetting
+		}
+		return DBManagerFinding{Code: code, File: path, Setting: key, Blocking: breaks}, true
+	}
+	if whole {
+		return DBManagerFinding{}, false
+	}
+	return DBManagerFinding{Code: DBMOwnerSetting, File: path}, true
+}
+
 // dbManagerInstanceOf is the instance name of a unit ("7" of
 // celikpanel-dbmanager@7.service), "" for none.
 func dbManagerInstanceOf(unit string) string {

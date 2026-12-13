@@ -263,6 +263,12 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 		"The database tool is being turned off. Its open windows were closed; nothing to do.",
 		"Veritabanı aracı kapatılıyor. Açık pencereleri kapatıldı; bir şey yapmanız gerekmez.",
 	},
+	// Fix round 1 of S3 (decision 7): the tool-wide reading names a setting
+	// of the owner's on the template units that breaks the tool.
+	dbmCodeBreaking: {
+		"A setting made on this server ({setting} in {file}) breaks the database tool's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it, then Open works.",
+		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) veritabanı aracının korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu kaldırır, sonra Aç'a basabilirsiniz.",
+	},
 }
 
 // dbmTryAgainSoon is the customer's words for an unknown result inside the
@@ -403,6 +409,10 @@ var dbmUnnamedWords = map[dbmCode][2]string{
 	dbmCodeUnitsDiffer: {
 		"A setting of the database tool's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do; the panel reads it again by itself.",
 		"Veritabanı aracının birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Bir şey yapmanız gerekmez; panel kendiliğinden yeniden okur.",
+	},
+	dbmCodeBreaking: {
+		"A setting made on this server breaks the database tool's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it from the tool's unit files in /etc/systemd/system, then Open works.",
+		"Bu sunucuda yapılmış bir ayar veritabanı aracının korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu /etc/systemd/system içindeki aracın birim dosyalarından kaldırır, sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeRunsNoTemplate: {
 		"An instance of the database tool runs on this server although its unit file is gone. The server's owner finds it with sudo systemctl list-units 'celikpanel-dbmanager*' and stops it with sudo systemctl stop followed by its name.",

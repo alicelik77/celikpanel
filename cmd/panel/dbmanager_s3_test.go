@@ -809,9 +809,21 @@ func TestDBManagerComponentsEntry(t *testing.T) {
 	dbmSetListener(f.panel, dbmListenerListening, "", "")
 	installed := true
 	services := []ManagedServiceResponse{{ID: "nginx"}, {ID: core.DBManagerServiceID, IsInstalled: &installed}}
+	// Fix round 1 of S3 (decision 7): the findings as the Agent's tool-wide
+	// reading gives them (cmd/agent templateFindings, protectionFinding and
+	// runningWithoutTemplate), field for field.
+	const template = "/etc/systemd/system/celikpanel-dbmanager@.service"
+	const accept = "/run/systemd/system/celikpanel-dbmanager-http@.socket.d/accept.conf"
+	const nice = template + ".d/nice.conf"
 	f.panel.dbManager.agentState.note(transport.DBManagerResponse{OK: true, Findings: []transport.DBManagerFinding{
-		{Code: string(dbmCodeTemplateChanged), File: "/etc/systemd/system/celikpanel-dbmanager@.service"},
-		{Code: string(dbmCodeReducedProt)},
+		{Code: "DBM_UNIT_FAILED", Unit: "celikpanel-dbmanager@4.service", Setting: "ActiveState", Got: "failed",
+			Want: "the server's administrator reads why in its log (journalctl -u celikpanel-dbmanager@4.service); the next Open of the database tool for its subscription resets the failed units (systemctl reset-failed) and starts its sockets again; this read changed nothing"},
+		{Code: string(dbmCodeReducedProt), Setting: "IPAddressDeny=any IPAddressAllow=localhost", Want: "enforced on this server",
+			Got: "not enforced on this server: the instances can open network connections beyond it"},
+		{Code: string(dbmCodeTemplateChanged), File: template,
+			Got: "changed on this server: CelikPanel keeps it and does not overwrite it", Want: "the server's owner moves it away, then the tool is turned on again and CelikPanel writes its own text"},
+		{Code: string(dbmCodeOwnerSetting), File: nice},
+		{Code: string(dbmCodeBreaking), File: accept, Setting: "Accept", Blocking: true},
 	}, Owed: []string{"reload"}}, nil, time.Now())
 	services = f.panel.dbmDecorateServices(context.Background(), services)
 	block := services[1].DBManager
@@ -819,9 +831,18 @@ func TestDBManagerComponentsEntry(t *testing.T) {
 		block.FirewallNote == nil || block.RemovalNote.EN == "" || block.ServicesLine != dbmListeningLine || block.CanTurnOn {
 		t.Fatalf("block %+v", block)
 	}
-	if len(block.Findings) != 1 || block.Findings[0].Code != string(dbmCodeTemplateChanged) || !strings.Contains(block.Findings[0].Words.EN, "celikpanel-dbmanager@.service") ||
-		block.Protection == nil || block.Protection.Code != string(dbmCodeReducedProt) || len(block.Owed) != 1 {
+	if len(block.Findings) != 4 || block.Protection == nil || block.Protection.Code != string(dbmCodeReducedProt) || len(block.Owed) != 1 {
 		t.Fatalf("findings %+v protection %+v owed %+v", block.Findings, block.Protection, block.Owed)
+	}
+	for i, want := range []struct {
+		code dbmCode
+		name string
+	}{{dbmCodeUnitFailed, "celikpanel-dbmanager@4.service"}, {dbmCodeTemplateChanged, template}, {dbmCodeOwnerSetting, ""}, {dbmCodeBreaking, "Accept in " + accept}} {
+		got := block.Findings[i]
+		if got.Code != string(want.code) || !strings.Contains(got.Words.EN, want.name) || strings.Contains(got.Words.EN+got.Words.TR, "{") ||
+			got.Words.TR == "" || got.Words.EN == dbmCannotOpenNowAdmin[0] {
+			t.Fatalf("finding %d: %+v", i, got)
+		}
 	}
 	// Without a carried program: Install is not offered, with the reason.
 	swapS3(t, false, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
