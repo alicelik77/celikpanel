@@ -163,10 +163,16 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                     const next = APP_STATUS_STEP[row.status];
                     if (!next || !RUNNING_STATES.includes(row.status)) {
                         report.steps(appInstallSteps(t, name, withSetup, at, since, row.status === 'needs_review' ? 'unknown' : 'failed'));
-                        const why = row.last_error ? ` ${row.last_error}` : '';
+                        // The screen's own words for what is known, in the
+                        // interface language; only the administrator also
+                        // reads the server's stored text, which can name a
+                        // path (13 Dec 2026, review M6).
+                        // Ekranın kendi sözü; sunucunun metnini yalnız yönetici okur.
+                        const said = storedFailureWords(row, name, t);
+                        const why = read.value.administrator && row.last_error ? ` ${row.last_error}` : '';
                         return row.status === 'needs_review'
-                            ? { state: 'unknown', reason: `${t('apps.installFailed')}${why}` }
-                            : { state: 'failed', reason: `${t('apps.installFailed')}${why}` };
+                            ? { state: 'unknown', reason: `${said}${why}` }
+                            : { state: 'failed', reason: `${said}${why}` };
                     }
                     if (next !== at) {
                         at = next;
@@ -306,7 +312,7 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                             <h3 className="mb-2 text-sm font-semibold text-fg">{t('apps.installedTitle')}</h3>
                             <ul className="grid gap-2">
                                 {known.value.installed.map((app) => (
-                                    <InstalledRow key={app.operation_id} app={app} busy={busy !== null || known.stale || answer.holding}
+                                    <InstalledRow key={app.operation_id} app={app} administrator={known.value.administrator} busy={busy !== null || known.stale || answer.holding}
                                         onRetry={() => void retry(app)} onReveal={() => void reveal(app)} onRemove={() => setRemoving(app)} />
                                 ))}
                             </ul>
@@ -388,7 +394,29 @@ function statusWords(app: InstalledApp, t: (key: TranslationKey, vars?: Record<s
     return { text: app.status, tone: 'text-fg-muted' };
 }
 
-function InstalledRow({ app, busy, onRetry, onReveal, onRemove }: { app: InstalledApp; busy: boolean; onRetry: () => void; onReveal: () => void; onRemove: () => void }) {
+// The screen's own sentence for an install that failed, by the kind the server
+// stored (cmd/panel writeCatalogAgentFailure); kinds whose sentence needs more
+// than the application's name keep the row's own words (13 Dec 2026, M6).
+const FAILED_KIND_WORDS: Record<string, TranslationKey> = {
+    content: 'err.APP_DOCROOT_NOT_EMPTY', unavailable: 'err.APP_DOCROOT_UNAVAILABLE', download: 'err.APP_DOWNLOAD_FAILED',
+    verification: 'err.APP_VERIFICATION_FAILED', unpack: 'err.APP_UNPACK_FAILED',
+};
+
+/**
+ * What a followed install that ended says, in the interface language: the
+ * kind's sentence for a failure that left nothing (status `failed`), else the
+ * row's own words. Never the server's stored text, which can name a path.
+ */
+export function storedFailureWords(app: InstalledApp, name: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    if (app.status === 'failed') {
+        const key = app.error_kind && Object.prototype.hasOwnProperty.call(FAILED_KIND_WORDS, app.error_kind) ? FAILED_KIND_WORDS[app.error_kind] : undefined;
+        return key ? t(key, { app: name }) : t('apps.status.failed');
+    }
+    if (app.status === 'needs_review' || app.status === 'setup_failed') return statusWords({ ...app, name }, t).text;
+    return t('apps.installFailed');
+}
+
+function InstalledRow({ app, administrator, busy, onRetry, onReveal, onRemove }: { app: InstalledApp; administrator: boolean; busy: boolean; onRetry: () => void; onReveal: () => void; onRemove: () => void }) {
     const { t } = useI18n();
     const status = statusWords(app, t);
     return (
@@ -411,7 +439,9 @@ function InstalledRow({ app, busy, onRetry, onReveal, onRemove }: { app: Install
                     {app.can_remove && !app.legacy && <Button icon={Trash2} disabled={busy} onClick={onRemove}>{t('apps.remove')}</Button>}
                 </div>
             </div>
-            {app.last_error && app.status !== 'applied' && (
+            {/* The server's stored text can name a path: the administrator's
+                only; everyone else reads the status line above (review M6). */}
+            {administrator && app.last_error && app.status !== 'applied' && (
                 <p className="mt-2 whitespace-pre-wrap break-words text-xs text-fg-muted">{app.last_error}</p>
             )}
         </li>
