@@ -552,7 +552,7 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 		t.Fatalf("back = %+v", back)
 	}
 	carrying, _ := unitBodyWithAddressBlock(oldUnitBody("celikrt-5", 3))
-	if readAddressBlockUnit(t, paths["celikrt-5.service"]) != siteUnitSeal("celikrt-5.service", carrying) {
+	if readAddressBlockUnit(t, paths["celikrt-5.service"]) != siteUnitSeal("celikrt-5.service", rendered(carrying)) {
 		t.Fatal("the line did not come back where this release renders it")
 	}
 }
