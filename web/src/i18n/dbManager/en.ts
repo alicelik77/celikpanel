@@ -35,6 +35,7 @@ export const enDbManager = {
     'dbm.offer.button': 'Turn on the database tool',
     'dbm.offer.waiting': 'The panel is opening the database tool’s port. You do not need to do anything; Open works as soon as it is ready.',
     'dbm.offer.ready': 'The database tool is on. You can press Open now.',
+    'dbm.offer.readyElsewhere': 'The database tool is on. Open is on each database, in its subscription’s Databases section.',
     'dbm.entry.version': 'Version {version}',
     // The operation's window while the tool is being turned on, from the card or from Components (decision f): it
     // never speaks of installing, packages or downloading.
@@ -44,7 +45,7 @@ export const enDbManager = {
     'dbm.op.recovering': 'Checking whether the request to turn on the database tool reached the server…',
     'dbm.op.failedChecking': 'The database tool was not turned on. Checking its state on the server.',
     'dbm.op.failed': 'The database tool could not be turned on on the server.',
-    'dbm.op.hint': 'Turning on goes on on the server even if you close or reload this page. When you come back, this page finds it and shows how it is going; it never starts it a second time. Other changes in the panel wait until the result is known.',
+    'dbm.op.hint': 'Turning on continues on the server even if you close or reload this page. When you come back, this page finds it and shows how it is going; it never starts it a second time. Other changes in the panel wait until the result is known.',
     'dbm.op.failedHint': 'The error is recorded. The panel checks what changed before it allows another change. It does not try to turn the tool on again by itself.',
     'dbm.op.failedConnectionHint': 'The database tool was not turned on, and its state cannot be checked now. Check the connection to the panel; the panel tries the check again, not the turning on.',
     'dbm.op.uncertainHint': 'The latest state is not confirmed yet. The panel is checking the same request; do not press Turn on again.',

@@ -180,7 +180,7 @@ export function DbmToolStatus({ view, reread, isAdmin, id, waitOver = false, onC
     } else if (phase.kind === 'listening') {
         line = <Checking label={fresh && view.state && dbmWaits(view.state) ? words(view.state.words) : say('dbm.offer.waiting')} />;
     } else if (phase.kind === 'ready' && !view.state) {
-        line = <p className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-fg" data-dbm-ready="">{say('dbm.offer.ready')}</p>;
+        line = <p className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-fg" data-dbm-ready="">{say(offerOnly ? 'dbm.offer.readyElsewhere' : 'dbm.offer.ready')}</p>;
     } else if (phase.kind === 'over') {
         line = (
             <div className="space-y-2">

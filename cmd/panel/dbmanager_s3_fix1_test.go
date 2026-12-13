@@ -650,3 +650,76 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 		t.Fatal("the turn-off did not ask the door for a beat")
 	}
 }
+
+// ---- decision 10: small things ----
+
+// TestDBManagerComponentsKeepsEveryFindingAndSaysAFailedReading: a second
+// protection finding is read among the findings (MINOR 2); when the last
+// reading failed, the entry says so and the findings known before it stay
+// (MINOR 3); the stop-failed words open the tool's door (the planner's nit).
+func TestDBManagerComponentsKeepsEveryFindingAndSaysAFailedReading(t *testing.T) {
+	f := newDBMFixture(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallOff)
+	dbmSetListener(f.panel, dbmListenerListening, "", "")
+	const drop = "/etc/systemd/system/celikpanel-dbmanager@.service.d/home.conf"
+	f.panel.dbManager.agentState.note(transport.DBManagerResponse{OK: true, Findings: []transport.DBManagerFinding{
+		{Code: string(dbmCodeProtUnknown), Setting: "IPAddressDeny=any IPAddressAllow=localhost"},
+		{Code: string(dbmCodeReducedProt), Setting: "IPAddressDeny=any IPAddressAllow=localhost"},
+		{Code: string(dbmCodeReducedByOwner), Setting: "BindPaths", File: drop},
+	}}, nil, time.Now())
+	codes := func(states []dbmStateOut) []string {
+		out := []string{}
+		for _, state := range states {
+			out = append(out, state.Code)
+		}
+		return out
+	}
+	block := f.panel.dbmComponentBlockFor(context.Background(), true)
+	if block.State != nil || block.Protection == nil || block.Protection.Code != string(dbmCodeReducedProt) ||
+		!slices.Equal(codes(block.Findings), []string{string(dbmCodeProtUnknown), string(dbmCodeReducedByOwner)}) ||
+		!strings.Contains(block.Findings[1].Words.EN, "BindPaths in "+drop) {
+		t.Fatalf("protection %+v findings %+v", block.Protection, block.Findings)
+	}
+
+	// The next reading fails: the entry says so, and what was known stays.
+	f.panel.dbManager.agentState.note(transport.DBManagerResponse{}, errors.New("no answer"), time.Now())
+	block = f.panel.dbmComponentBlockFor(context.Background(), true)
+	if block.State == nil || block.State.Code != string(dbmCodeAgentAway) || len(block.Findings) != 2 || block.Protection == nil {
+		t.Fatalf("failed reading, installed: state %+v findings %+v", block.State, codes(block.Findings))
+	}
+	// Where the entry already has a state of its own, the failed reading is
+	// said among the findings.
+	dbmSetListener(f.panel, dbmListenerClosed, string(dbmCodePortInUse), "")
+	block = f.panel.dbmComponentBlockFor(context.Background(), true)
+	if block.State == nil || block.State.Code != string(dbmCodePortInUse) || !slices.Contains(codes(block.Findings), string(dbmCodeAgentAway)) {
+		t.Fatalf("failed reading, a state of its own: state %+v findings %+v", block.State, codes(block.Findings))
+	}
+	// Not installed: the known findings are said to be from before too.
+	dbmSetListener(f.panel, dbmListenerClosed, string(dbmCodeOff), "")
+	block = f.panel.dbmComponentBlockFor(context.Background(), false)
+	if !slices.Contains(codes(block.Findings), string(dbmCodeAgentAway)) {
+		t.Fatalf("failed reading, not installed: state %+v findings %+v", block.State, codes(block.Findings))
+	}
+
+	words := dbmCardAdminWords[dbmCodeStopFailed]
+	if !strings.Contains(words[0], "opens the tool's door when that succeeds") || !strings.Contains(words[1], "başarınca aracın kapısını açar") {
+		t.Fatalf("stop failed: %q", words)
+	}
+}
+
+// TestDBManagerNotOfferedEntryShowsItsOwnState (MINOR 1): in a build
+// without the program or the screens, the entry is still marked not offered
+// (Install is closed) and its own state is the reason, in both languages;
+// the web draws that state, not the shared label (web test).
+func TestDBManagerNotOfferedEntryShowsItsOwnState(t *testing.T) {
+	f := newDBMFixture(t)
+	swapS3(t, false, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	dbmSetListener(f.panel, dbmListenerClosed, string(dbmCodeOff), "")
+	off := false
+	services := f.panel.dbmDecorateServices(context.Background(), []ManagedServiceResponse{{ID: core.DBManagerServiceID, IsInstalled: &off}})
+	block := services[0].DBManager
+	if !services[0].NotOffered || block == nil || block.State == nil || block.State.Code != string(dbmCodeNotCarried) ||
+		block.State.Words.TR == "" || strings.Contains(block.State.Words.EN+block.State.Words.TR, "package") {
+		t.Fatalf("%+v %+v", services[0], block)
+	}
+}

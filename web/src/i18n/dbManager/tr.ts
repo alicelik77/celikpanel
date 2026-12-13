@@ -30,6 +30,7 @@ export const trDbManager: Record<DbManagerKey, string> = {
     'dbm.offer.button': 'Veritabanı aracını çalıştır',
     'dbm.offer.waiting': 'Panel veritabanı aracının portunu açıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç’a basabilirsiniz.',
     'dbm.offer.ready': 'Veritabanı aracı çalışıyor. Artık Aç’a basabilirsiniz.',
+    'dbm.offer.readyElsewhere': 'Veritabanı aracı çalışıyor. Aç düğmesi her veritabanının yanında, aboneliğinin Veritabanları bölümünde.',
     'dbm.entry.version': 'Sürüm {version}',
     'dbm.op.title': 'Veritabanı aracı çalıştırılıyor',
     'dbm.op.failedTitle': 'Veritabanı aracı çalıştırılamadı',

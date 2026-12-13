@@ -248,8 +248,8 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 	dbmCodeStopFailed: {
-		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel, veritabanı aracının önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracı açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool's door when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel, veritabanı aracının önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracın kapısını açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeStateUnknown: {
 		"The panel could not read whether the database tool is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
@@ -914,10 +914,16 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 	block.CanTurnOff = !installed && !block.Listening && block.Turning == "" &&
 		(p.dbManagerListenerView().Code == string(dbmCodePartlyInstalled) ||
 			(read && !failed && answer.Code == string(dbmCodePartlyInstalled)))
-	if failed && installed {
+	// Fix round 1 of S3 (MINOR 3): when the last reading failed, the entry says
+	// so; the findings of the reading before it stay below it (D-024: a known
+	// failure is kept while the state is read again).
+	away := failed && (installed || read)
+	if away {
 		state := dbmStateOf(dbmCodeAgentAway, dbmReaderAdmin, 0, 0)
 		if block.State == nil {
 			block.State = &state
+		} else {
+			block.Findings = append(block.Findings, state)
 		}
 	}
 	if read {
@@ -926,9 +932,19 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 				"file", finding.File, "setting", finding.Setting, "unit", finding.Unit)
 			switch dbmCode(finding.Code) {
 			case dbmCodeReducedProt, dbmCodeProtUnknown, dbmCodeReducedByOwner:
-				if block.Protection == nil || block.Protection.Code == string(dbmCodeProtUnknown) {
+				// One protection line; a second protection finding is not
+				// dropped but read among the findings (fix round 1, MINOR 2).
+				// A verified finding takes the line from an unknown one.
+				switch {
+				case block.Protection == nil:
 					protection := state
 					block.Protection = &protection
+				case block.Protection.Code == string(dbmCodeProtUnknown) && state.Code != string(dbmCodeProtUnknown):
+					block.Findings = append(block.Findings, *block.Protection)
+					protection := state
+					block.Protection = &protection
+				default:
+					block.Findings = append(block.Findings, state)
 				}
 				continue
 			}

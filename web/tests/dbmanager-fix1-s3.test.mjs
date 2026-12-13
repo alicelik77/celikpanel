@@ -5,6 +5,8 @@ import ts from 'typescript';
 import { readApiError } from '../src/lib/apiError.ts';
 import { enComponentsScreens } from '../src/i18n/screens/components/en.ts';
 import { trComponentsScreens } from '../src/i18n/screens/components/tr.ts';
+import { enDbManager } from '../src/i18n/dbManager/en.ts';
+import { trDbManager } from '../src/i18n/dbManager/tr.ts';
 
 // Database tool join, slice S3, fix round 1 (13 December 2026), the web side's parts. Test values only.
 //
@@ -56,4 +58,28 @@ test('decision 9: a refused turn-off shows its state in the interface language, 
     assert.match(words, /\{files\}/);
   }
   assert.doesNotMatch(trComponentsScreens['services.carried.turnedOffKept'], /kaldırıldı/);
+});
+
+test('decision 10: the carried entry is never drawn as the shared not-offered label; the server page says where Open is', () => {
+  // MINOR 1: a build without the program or the screens marks the entry not offered; its own lines (the state
+  // the panel sends) say why, not the shared label and its package hint.
+  const notInstalled = serviceList.slice(serviceList.indexOf('{notChecked(s) ? null : s.conflict_with ? ('), serviceList.indexOf(") : s.installed_evidence === 'carried' ? ("));
+  assert.ok(notInstalled.length > 0);
+  assert.match(notInstalled, /\) : s\.not_offered && s\.installed_evidence !== 'carried' \? \(/);
+  assert.doesNotMatch(notInstalled, /\) : s\.not_offered \? \(/);
+  assert.match(serviceList, /\{s\.dbmanager && <Suspense fallback=\{null\}><DBManagerEntryLines entry=\{s\.dbmanager\} \/><\/Suspense>\}/);
+
+  // MINOR 4: the server's Databases page has no Open of its own; its ready line says where Open is.
+  const status = read('../src/components/dbmanager/DBManagerStatus.tsx');
+  assert.match(status, /say\(offerOnly \? 'dbm\.offer\.readyElsewhere' : 'dbm\.offer\.ready'\)/);
+  for (const words of [enDbManager['dbm.offer.readyElsewhere'], trDbManager['dbm.offer.readyElsewhere']]) {
+    assert.ok(words && words.length > 0);
+  }
+  assert.doesNotMatch(enDbManager['dbm.offer.readyElsewhere'], /press Open now/);
+  assert.doesNotMatch(trDbManager['dbm.offer.readyElsewhere'], /Artık Aç/);
+  assert.match(trDbManager['dbm.offer.readyElsewhere'], /Veritabanları/);
+
+  // The window's hint says "continues", not "goes on on".
+  assert.match(enDbManager['dbm.op.hint'], /^Turning on continues on the server/);
+  assert.doesNotMatch(enDbManager['dbm.op.hint'], /goes on on/);
 });

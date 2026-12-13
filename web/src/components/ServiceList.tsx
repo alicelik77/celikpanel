@@ -2231,7 +2231,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 </button>
                                                                 <span id={`builtin-sftp-${s.id}`} className="text-pretty text-xs text-fg-muted">{t('services.useBuiltInSFTPHint')}</span>
                                                             </span>
-                                                        ) : s.not_offered ? (
+                                                        ) : s.not_offered && s.installed_evidence !== 'carried' ? (
                                                             /* Honest instead of a dead Install button that
                                                                fails late in the agent (spamassassin on Arch,
                                                                netdata on Debian). The full per-distro list
@@ -2254,7 +2254,9 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                             /* Slice S3 (decision f): the database tool comes with the
                                                                panel; one action turns it on, as on the card, and only
                                                                when the panel says it can (can_turn_on). Otherwise its
-                                                               lines say why and what to do.
+                                                               lines say why and what to do; in a build without its
+                                                               program or screens too (fix round 1, MINOR 1: not the
+                                                               shared "not offered" label and its package hint).
                                                                Veritabanı aracı tek eylemle çalıştırılır; yalnız panel
                                                                izin verdiğinde. */
                                                             s.dbmanager?.can_turn_on === true || s.dbmanager?.can_turn_off === true ? (
