@@ -449,6 +449,11 @@ func serviceRemovalImpact(ctx context.Context, db *sql.DB, svc *core.ManagedServ
 	case svc.ID == "roundcube":
 		response.Removal = "webmail_tree"
 		response.Packages = []string{}
+	case svc.Carried():
+		// Slice S3: the database tool is removed by the Agent's own call (no
+		// package): its program, units and settings go; databases stay.
+		response.Removal = "carried"
+		response.Packages = []string{}
 	case family != "" && len(response.Packages) == 0:
 		// Agent.UninstallService: "<name> cannot be removed automatically on
 		// this system yet".

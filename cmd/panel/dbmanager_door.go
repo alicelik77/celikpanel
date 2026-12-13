@@ -149,6 +149,19 @@ type dbmPass struct {
 	// keeps its instance from the unused stop (part C, design D.5).
 	subscription int64
 	expires      time.Time
+	// language is the panel page's interface language when it asked for the
+	// pass ("en" or "tr"; slice S3, the planner's decision 3): the tool's
+	// pages are registered in it. "" when the page did not send one: enter
+	// then falls back to the browser's Accept-Language.
+	language string
+}
+
+// dbmPassLanguage is the language the tool is registered in for this pass.
+func dbmPassLanguage(pass dbmPass, r *http.Request) string {
+	if pass.language == "en" || pass.language == "tr" {
+		return pass.language
+	}
+	return accountMailLang(r.Header.Get("Accept-Language"))
 }
 
 // dbmSet is a browser's set of windows, named by the door's cookie.
@@ -290,6 +303,16 @@ type dbManagerState struct {
 	// read of the installation that dials finding no instance share
 	// (dbmToolGoneAtDial).
 	atDial dbmInstalledAtDial
+
+	// Slice S3 (13 December 2026): kick asks the door's goroutine for a beat
+	// now (dbmKick, after the tool was turned on or off); turned is the
+	// tool's turning on or off as the card and Components read it
+	// (dbmanager_turning.go); agentState is the Agent's last full answer
+	// about the tool, read by the timer's beat (never by a page load).
+	kickOnce   sync.Once
+	kick       chan struct{}
+	turned     dbmTurned
+	agentState dbmAgentReading
 }
 
 // registrationClosed: the door is closing or does not listen, or the tool is
@@ -876,7 +899,7 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		Target: target, Binding: binding, Origin: dbmOriginOf(host),
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
-		Language: accountMailLang(r.Header.Get("Accept-Language")), Idle: idleSeconds, Life: lifeSeconds,
+		Language: dbmPassLanguage(pass, r), Idle: idleSeconds, Life: lifeSeconds,
 		Databases: databases,
 		Connected: func() { p.dbManager.noteConnected(id, target.Subscription, binding) },
 	})
@@ -1787,9 +1810,39 @@ func (p *Panel) serveDBManagerEnded(w http.ResponseWriter, r *http.Request) {
 	}
 	minutes := 0
 	if code == dbmCodeIdle {
-		minutes = int(dbmWindowIdle(p.panelAccess(r.Context()).idle) / time.Minute)
+		// Slice S3: the idle the window had (fixed at its enter) where this
+		// browser's set at this address has an idle end on record; the
+		// panel's current setting otherwise.
+		if kept := p.dbManager.idleEndedMinutes(dbmCookieValue(r), dbToolsClientKey(r.RemoteAddr), time.Now()); kept > 0 {
+			minutes = kept
+		} else {
+			minutes = int(dbmWindowIdle(p.panelAccess(r.Context()).idle) / time.Minute)
+		}
 	}
 	writeDBManagerPage(w, http.StatusOK, code, minutes)
+}
+
+// idleEndedMinutes is the minutes of the latest idle end recorded for this
+// browser's set at this address (whyEndedLocked's rule: told only to the
+// set at its address), or 0.
+func (s *dbManagerState) idleEndedMinutes(cookieValue, client string, now time.Time) int {
+	if cookieValue == "" {
+		return 0
+	}
+	want := dbmEndedClient(client, dbToolsHash(cookieValue))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	minutes, latest := 0, time.Time{}
+	for _, ended := range s.ended {
+		if dbmCode(ended.cause) != dbmCodeIdle || now.Sub(ended.at) >= dbToolsEndedLife || ended.minutes <= 0 {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(ended.client), []byte(want)) != 1 || !ended.at.After(latest) {
+			continue
+		}
+		minutes, latest = ended.minutes, ended.at
+	}
+	return minutes
 }
 
 // serveDBManagerScreen serves a screen file of the pinned release, or the
@@ -1915,6 +1968,8 @@ type dbmListenerState struct {
 	stopped      bool
 	reason       string
 	failedLogged bool
+	// stopLogged: the first successful stop was logged (slice S3).
+	stopLogged   bool
 	restartBegun time.Time
 	// listening is state == dbmListenerListening, stored under mu wherever
 	// state enters or leaves listening (bindDBManagerDoor,
@@ -1963,7 +2018,11 @@ var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var answer transport.DBManagerResponse
-	if err := p.callAgentContext(readCtx, "DBManager.State", &transport.DBManagerRequest{}, &answer); err != nil {
+	err := p.callAgentContext(readCtx, "DBManager.State", &transport.DBManagerRequest{}, &answer)
+	// Slice S3: the full reading is kept for Components (protection,
+	// findings, owed work); logged only when it changes.
+	p.dbManager.agentState.note(answer, err, time.Now())
+	if err != nil {
 		return false, err
 	}
 	switch {

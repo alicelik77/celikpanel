@@ -141,6 +141,13 @@ func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err
 		if !installedSet[m.ID] {
 			continue
 		}
+		// Slice S3: the database tool's TCP 1925 by the same rule as 1924:
+		// in the set while the tool is installed, unless its door is known to
+		// be unable to use the port (a site or another program holds it, the
+		// site check cannot be read, no HTTPS, no screens).
+		if m.ID == core.DBManagerServiceID && p.dbmDoorCannotUsePort() {
+			continue
+		}
 		for _, fp := range m.FirewallPorts {
 			if fp.Port == core.DBToolsBrowserPort && fp.Proto != "udp" {
 				if doorOut < 0 {

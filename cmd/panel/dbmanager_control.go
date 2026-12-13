@@ -314,8 +314,9 @@ func dbmOpaque(k []byte, label, value string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// dbmConnections is the MariaDB registration's bound of connections
-// (decision of 10 December 2026; the tool's member "connections",
+// dbmConnections is every registration's bound of connections (MariaDB:
+// decision of 10 December 2026; PostgreSQL too since slice S3, 13 December
+// 2026; the tool's member "connections",
 // celikdbmanager/internal/core/control/control.go:237-240, :590-599 at
 // 47879fe: 1 or 2).
 const dbmConnections = 2
@@ -439,10 +440,11 @@ func dbmRegistrationBody(k []byte, reg dbmRegistration, password string, databas
 		body = dbmAppendJSONString(body, name)
 	}
 	body = append(body, ']')
-	if t.Engine == "mariadb" {
-		member("connections")
-		body = strconv.AppendInt(body, dbmConnections, 10)
-	}
+	// Slice S3 (the planner's decision 4): PostgreSQL registrations carry
+	// the same bound (the tool's member is engine-neutral:
+	// celikdbmanager/internal/core/control/control.go:555-556 at a32c4f5).
+	member("connections")
+	body = strconv.AppendInt(body, dbmConnections, 10)
 	return append(body, '}')
 }
 

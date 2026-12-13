@@ -449,6 +449,11 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 		match.kind, match.methods = "logs", []string{http.MethodGet, http.MethodDelete}
 	case "databases":
 		match.kind, match.methods = "databases", getPost
+	case "databases/tool-state":
+		// Slice S3: the database tool's states for the domain's databases
+		// (dbmanager_card.go). Not mapped for team members, and refused to
+		// them by its own check.
+		match.kind, match.methods = "database-tool-states", []string{http.MethodGet}
 	case "files":
 		match.kind, match.methods = "files", []string{http.MethodGet, http.MethodPost, http.MethodOptions}
 	case "files/download":
@@ -714,7 +719,8 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainDatabases(w, r)
 	case "database-delete":
 		p.handleDeleteDatabase(w, r)
-	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass":
+	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass",
+		"database-tool-state", "database-tool-states":
 		p.handleDatabaseTools(w, r, match.domainID, match.kind)
 	case "database-users", "database-user", "database-user-password":
 		p.handleDatabaseUsersRoute(w, r, match.domainID, match.kind)
@@ -1965,6 +1971,8 @@ func main() {
 	// Slice B1: the database tools' one-time pass and the tools card's status
 	// (dbtool_pass.go); the tools themselves are on their own door.
 	http.HandleFunc(dbToolsAPIRoot+"/", panel.handleDBTools)
+	// Slice S3: the database tool's opening window's first page.
+	http.HandleFunc(dbmOpeningPath, panel.handleDBManagerOpening)
 	// The administrator's Try again and Open the port of the door's Problems
 	// now lines (administrator only through /api/v1/metrics/).
 	http.HandleFunc(dbToolsPortActionPath, panel.handleDBToolsPortAction)

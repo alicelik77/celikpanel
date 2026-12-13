@@ -127,12 +127,12 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	// Refusals of an Open (design C.7 and part B's codes).
 	dbmCodeNotYours:           {dbmKindVerified, dbmWhoNobody, "none"},
 	dbmCodeSuspendedSub:       {dbmKindPrerequisite, dbmWhoReseller, "unsuspend"},
-	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, "enter_password"},
+	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, "set_new_password"},
 	dbmCodeNotLocal:           {dbmKindPrerequisite, dbmWhoNobody, "none"},
 	dbmCodeEngineDown:         {dbmKindVerified, dbmWhoAdmin, "start_engine"},
 	dbmCodeEngineSocket:       rowServices,
 	dbmCodeLifeTooShort:       {dbmKindPrerequisite, dbmWhoPerson, "sign_in_again"},
-	dbmCodePasswordRefused:    {dbmKindVerified, dbmWhoPerson, "enter_password"},
+	dbmCodePasswordRefused:    {dbmKindVerified, dbmWhoPerson, "set_new_password"},
 	dbmCodePrivilegedUser:     {dbmKindVerified, dbmWhoPerson, "give_own_user"},
 	dbmCodeNoPasswordCheck:    rowServices,
 	dbmCodeDatabaseNotListed:  {dbmKindVerified, dbmWhoPerson, "give_own_user"},
@@ -185,7 +185,10 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeProgramMissing:  rowServices,
 	dbmCodeStaticAccount:   rowServerOwner,
 	dbmCodeBreaking:        rowServerOwner,
-	dbmCodeTemplateChanged: {dbmKindVerified, dbmWhoAdmin, "take_celikpanels"},
+	// Slice S3: the Agent has no "take CelikPanel's file" call, so the fix
+	// is the owner moving the file away and the tool turned on again in
+	// Components (Install writes an absent file).
+	dbmCodeTemplateChanged: {dbmKindVerified, dbmWhoAdmin, "components"},
 	dbmCodeReducedProt:     {dbmKindVerified, dbmWhoAdmin, "read_only"},
 	dbmCodeProtUnknown:     {dbmKindUnknown, dbmWhoNobody, "wait"},
 	dbmCodeHostUnreadable:  rowTryAgain,
@@ -197,6 +200,15 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeStopUnknown:     rowWait,
 	dbmCodeInvalidSub:      rowServices,
 	dbmCodeNoMailBlock:     {dbmKindPrerequisite, dbmWhoAdmin, "give_server_mail_block"},
+
+	// The Agent's findings the Components entry names (slice S3).
+	dbmCodeUnitFailed:     rowServices,
+	dbmCodeUnitsDiffer:    rowWait,
+	dbmCodeRunsNoTemplate: rowServices,
+	dbmCodeReducedByOwner: {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeOwnerSetting:   {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeOwnerFile:      {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeWorkOwed:       rowWait,
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

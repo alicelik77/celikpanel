@@ -557,8 +557,14 @@ func TestDBManagerTargetEngineCheck(t *testing.T) {
 func TestDBManagerPassRoute(t *testing.T) {
 	t.Run("the pass record alone decides the target", func(t *testing.T) {
 		b := newDBMPartB(t)
-		recorder := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria,
-			`{"database":9863,"database_id":9863,"user":"res_maria","host":"other.example.test","subscription":9821}`)
+		// Slice S3: a body naming anything but the language is refused
+		// before anything is minted or prepared (decision 3).
+		if crafted := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria,
+			`{"database":9863,"database_id":9863,"user":"res_maria","host":"other.example.test","subscription":9821}`); crafted.Code != http.StatusBadRequest ||
+			dbmPassCode(crafted) != errCodeDBMBadLanguage || b.agent.count("DBManager.Prepare") != 0 {
+			t.Fatalf("a body naming a target: %d %s", crafted.Code, dbmPassCode(crafted))
+		}
+		recorder := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, `{"language":"en"}`)
 		var answer dbmPassAnswer
 		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &answer) != nil {
 			t.Fatalf("pass: %d %s", recorder.Code, dbmPassCode(recorder))
@@ -773,11 +779,11 @@ func TestDBManagerEnterRegistersWithTheTool(t *testing.T) {
 			if engine == "postgresql" {
 				want = map[string]string{"via": "network", "host": "127.0.0.1", "port": "5432", "tls": "off", "user": user, "database": "cust_pg_db"}
 				databases = []string{"cust_pg_db"}
-				if registration.Connections != nil {
-					t.Fatal("connections sent for PostgreSQL")
-				}
-			} else if registration.Connections == nil || *registration.Connections != 2 {
-				t.Fatal("MariaDB registered without connections: 2")
+			}
+			// Slice S3 (the planner's decision 4): both engines register
+			// with connections: 2.
+			if registration.Connections == nil || *registration.Connections != 2 {
+				t.Fatalf("%s registered without connections: 2", engine)
 			}
 			if fmt.Sprint(registration.Values) != fmt.Sprint(want) || strings.Join(registration.Databases, ",") != strings.Join(databases, ",") {
 				t.Fatalf("values %v databases %v", registration.Values, registration.Databases)
@@ -1088,7 +1094,7 @@ func TestDBManagerRegistrationBody(t *testing.T) {
 	pg := reg
 	pg.Target.Engine, pg.Target.Port, pg.Target.Socket = "postgresql", 5432, ""
 	postgres := head + `"driver":"postgresql","name":"shop","values":{"via":"network","host":"127.0.0.1","port":"5432","tls":"off","user":"shop_user","database":"shop"},` +
-		secret + `,"databases":["shop"]}`
+		secret + `,"databases":["shop"],"connections":2}`
 	if got := dbmRegistrationBody(k, pg, password, []string{"shop"}); string(got) != postgres {
 		t.Fatal("the PostgreSQL registration body differs from the design's")
 	}

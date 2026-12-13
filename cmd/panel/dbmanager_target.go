@@ -585,13 +585,24 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 			"The panel was opened at an address the database tool cannot use. Open the panel at its host name or IP address and press Open again.", "")
 		return
 	}
+	// Slice S3 (the planner's decision 3): the page's interface language,
+	// kept with the pass; the tool's pages are registered in it.
+	language, ok := dbmPassBodyLanguage(r)
+	if !ok {
+		writeCodedError(w, http.StatusBadRequest, errCodeDBMBadLanguage,
+			`The request names a language the database tool does not take: send {"language": "en"} or {"language": "tr"}, or no body.`, "")
+		return
+	}
 	// Wherever the door is not bound (every build without the tool's screens)
-	// the route refuses with the tool's "not available" code; Reason says why.
+	// the route refuses with the tool's "not available" code; Reason says why,
+	// and the state is the listener's for this reader (slice S3).
 	// No page load or poll reaches this route: it is the Open button's POST,
 	// and the only other Prepare is enter's one retry (dbmControlRegistrar).
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
-		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Code: string(dbmCodeNotAvailable), Reason: view.Code,
-			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."})
+		state := p.dbmToolStateFor(r.Context(), dbmReaderOf(caller), time.Now())
+		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), Reason: view.Code, State: state,
+			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."}
+		writeDBToolsJSON(w, http.StatusConflict, body)
 		return
 	}
 	segments, ok := strictRouteSegments(r, "/api/v1/domains/")
@@ -648,6 +659,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	value, err := p.dbManager.mintPass(dbmPass{
 		sessionHash: sessionHash, userID: caller.ID, host: host,
 		domainID: t.DomainID, databaseID: t.DatabaseID, databaseUserID: t.DatabaseUserID, subscription: t.Subscription,
+		language: language,
 	}, now)
 	if err != nil {
 		if errors.Is(err, errDBToolsTooManyPasses) {
@@ -742,7 +754,18 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)
 	}
-	writeDBToolsJSON(w, status, apiErrorBody{Error: words[0], Code: code, Details: rights})
+	// Slice S3: the state of the planner's decision 1, for this reader, so
+	// the card shows it in the interface language with its fix.
+	stateCode := dbmCode(code)
+	if _, known := dbmWords[stateCode]; !known {
+		stateCode = dbmCodeEnterRefused
+	}
+	state := dbmStateOf(stateCode, dbmReaderOf(caller), 0, t.Subscription)
+	state.Code = code
+	if stateCode == dbmCodeDatabaseNotListed {
+		state = dbmNotListedState(dbmReaderOf(caller), rights)
+	}
+	writeDBToolsJSON(w, status, dbmRefusalBody{Error: words[0], Code: code, Details: rights, State: &state})
 }
 
 // dbmAuditOpen is the one audit record of an Open (design H): action

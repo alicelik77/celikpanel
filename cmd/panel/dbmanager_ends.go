@@ -385,6 +385,8 @@ func (p *Panel) dbmToolGoneAtDial() bool {
 		return false
 	}
 	if p.dbManagerListenerView().State == dbmListenerListening {
+		// Slice S3: the second closing path says its own cause.
+		log.Printf("[dbmanager] a window's request or activity report found no instance and the Agent reads the database tool not installed, so the door closes")
 		p.dbManager.background(p.dbmToolGone)
 	}
 	return true
@@ -913,6 +915,8 @@ func (p *Panel) dbmTick(now time.Time) {
 	switch {
 	case view.State == dbmListenerListening:
 		if installed, err := p.dbmInstalled(); err == nil && !installed {
+			// Slice S3: the first of the two closing paths says its own cause.
+			log.Printf("[dbmanager] the timer's reading found the database tool not installed while its door listened, so the door closes")
 			p.dbmToolGone()
 			break
 		}
