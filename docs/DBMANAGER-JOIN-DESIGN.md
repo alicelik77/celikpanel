@@ -704,6 +704,14 @@ server's page as today.
   > The running statement then goes on to its own time limit; the window is ended all the same.
   > PostgreSQL registrations are unchanged. Built with the registration in part B of slice S2b.
 
+  > **Amendment of 13 December 2026 (slice S3, the planner's decisions 3 and 4).** PostgreSQL
+  > registrations carry `"connections": 2` as well (the tool's member is engine-neutral,
+  > `celikdbmanager/internal/core/control/control.go:555–556` at `a32c4f5`), for the same reason
+  > and with the same accepted case. The registration's `language` is the panel page's interface
+  > language, sent in the pass request's body (`{"language": "en" | "tr"}`, anything else refused
+  > with `DBM_BAD_LANGUAGE` before a pass is made), kept with the pass and used at enter; without
+  > it, the browser's `Accept-Language` as before (`cmd/panel/dbmanager_door.go`, `dbmPassLanguage`).
+
 - **The databases the window may reach.** `databases` lists the databases of the same
   subscription and database server on which the panel records a grant for this user. In the panel
   way the tool connects only to the databases listed (S0, a requirement). Today the list is for
@@ -2605,9 +2613,34 @@ Open until those are removed.
 manageable" reason, `:300–305`). When their door and code leave the repository is the owner's
 decision (§J.4); until then nothing a running server needs is cut.
 
----
+> **Amendment of 13 December 2026 (slice S3 as built; the planner's decisions of that day).**
+> - **The entry joins the list.** `core.DBManagerComponent` is in `ManagedServices`, `AdminOnly`
+>   (no plan, reseller set, store product, bundle or setup step names it; only the administrator
+>   installs or removes it), with no `Requires` (the "MariaDB or PostgreSQL" refusal stays the
+>   panel's and the agent's own, `DBM_NO_ENGINE`). Whether it is installed is the agent's own
+>   record: `core.EvidenceCarried`, true only when the four files are present and sealed. The
+>   strict scans (the firewall's) stop on a record that cannot be read, so the firewall keeps its
+>   current rules; the best-effort scan reads "not installed" then. Its removal plan says
+>   `removal: "carried"` with no packages; the package preview answers `unsupported`.
+> - **`FirewallPorts` (1925)** take effect with the list, by the rule slice B1 gave 1924: in the
+>   desired set while the tool is installed, unless the door is known to be unable to use the port
+>   (the panel's own port is 1925, a site or another program holds it, the site check cannot be
+>   read, no HTTPS, no screens, the platform refuses the tool's calls). Nothing is synced in the
+>   background: the install's and removal's own firewall syncs apply it, and the install waits
+>   (bounded, 20 seconds) for the door to settle after a kick so that its sync reads a known door.
+>   The saved ruleset's format does not change.
+> - **New installs** are not turned on by setup or bundles in this slice (S4 takes the defaults and
+>   bundles); an update never turns it on. The administrator turns it on from Components or from
+>   the Databases card's one-action offer (the same Components install).
+> - **"Being turned on or off"** is read from what is durable and bounded: the install operation's
+>   row while it is queued or running, the removal's own mark, and, after an install that
+>   succeeded, at most 60 seconds in memory while the door has not bound. No new record.
+> - **Services** reads the entry's `dbmanager.services_line`; the Components entry carries the
+>   agent's last reading (protection, findings, owed work) from the door's 30-second beat; a page
+>   load never calls the agent for it. When CelikPanel's firewall is off and the tool is
+>   installed, the administrator reads a note (not a state) that the server owner's own firewall
+>   must let TCP 1925 in.
 
-## G. Screens and words
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
 time, lists refresh by themselves, no browser dialog, explicit Save, EN and TR say the same.
@@ -2696,6 +2729,27 @@ verene kadar bağlanamaz." [Yeni parola ver]
 
 Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/dataTools/en.ts:41`) for
 "no user", the present card's ping keys.
+
+> **Amendment of 13 December 2026 (slice S3, the planner's decisions 1, 2 and 8).**
+> - **No "Enter current password" in the beta.** A user without a stored password, and a password
+>   the database refused, show the first sentence of the block above and the existing "Set a new
+>   password" window, with its honest warning ("Sites and programs that use the old password stop
+>   connecting until you give them the new one."). There is no agent password check, no store
+>   route and no new record. The two codes' `next` is `set_new_password`.
+> - **No "Take CelikPanel's".** The agent has no call that takes CelikPanel's template back. A
+>   changed template's words say what is true and that the server's owner moves the file away and
+>   the administrator turns the tool on again in Components (the install writes an absent file);
+>   `next` is `components`. "A breaking setting in a changed template" says the same.
+> - **Every state leaves the panel in one shape**: code, kind, who, the fix as a named action for
+>   this reader, and the sentence for this reader in both languages (`cmd/panel/dbmanager_card.go`).
+>   A customer never receives an administrator's action (`next` `none`) and no customer sentence
+>   holds a path, a unit name or a code; the agent's findings (`DBM_UNIT_FAILED`,
+>   `DBM_UNITS_DIFFER`, `DBM_RUNS_WITHOUT_TEMPLATE`, `DBM_OWNER_SETTING`, `DBM_OWNER_FILE`,
+>   `DBM_PROTECTION_REDUCED_BY_OWNER`) and owed work (`DBM_WORK_OWED`) have the administrator's
+>   words on Components. A database the tool did not list has its words by the right the tool
+>   named (a right on another database, a database shown to the user, a right across the server, a
+>   role, a proxy, rights not read).
+> - The licence texts, a failed update's cause and the panel-port refusal's words are not in S3.
 
 ### G.4 The door's pages (in the tool window)
 
@@ -2939,6 +2993,17 @@ and update from the published archive). It must show:
 17. a server with the PHP tools keeps them working and shows the removal note; a fresh install
     offers only the tool; an updated server shows the one-action offer and opens 1925 only after it;
 18. `Remove` started while a customer presses Open: no socket remains afterwards.
+
+> **Amendment of 13 December 2026 (slice S3 as built).** Item 1: a user without a stored password
+> is opened after "Set a new password" (no "Enter current password", G.3). Item 8: there is no
+> restart page (G.4, fix round 3 of 11 December): after a panel restart the old window shows the
+> general "open the database again from the panel" page. Item 14: there is no "Take CelikPanel's";
+> the changed file is shown and kept, and the way back is the owner moving it away and the
+> tool turned on again in Components. Item 17: "a fresh install offers only the tool" is S4's;
+> in S3 a fresh install offers the tool in Components and on the Databases card like an updated
+> server. S3's row of the table above: the card's states (one shape, both readers), the opening
+> page, the pass's language, the administrator's one-action offer and the Components entry; the
+> screens' own part is the web builder's.
 
 **Not in the beta:**
 
