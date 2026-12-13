@@ -6,7 +6,9 @@
 // prefixes: domains.delete., domains.deleted., domains.deletion.,
 // domains.step.done.databases*, err.DOMAIN_DELETION_ (except the mail step's
 // reason, which stays in "errors"), and since alpha.135 holding.left.more
-// ("deletionHolding" is full). The database lines of the question and
+// ("deletionHolding" is full); since 13 Dec 2026 the finishing a server does
+// by itself, domains.step.note.finishing and domains.step.stillFinishing
+// ("sites" is nearly full). The database lines of the question and
 // of the result are the Databases page's own (databases., part
 // "mailDatabases"). One part of the screen copy; ../../index.tsx fetches
 // every part in parallel and no screen renders before all of them have
@@ -35,6 +37,9 @@ export const enDomainDeleteScreens = {
     'domains.step.done.databasesKept': 'Databases kept: {n}',
     'domains.step.done.databasesDeleted': 'Databases deleted: {n}',
     'domains.step.done.noDatabases': 'No databases to handle',
+    'domains.step.done.databases': 'Databases handled as you chose',
+    'domains.step.note.finishing': 'The removal from DNS is confirmed. This server is removing the certificates and finishing the deletion by itself; nobody needs to act.',
+    'domains.step.stillFinishing': 'Still finishing by itself; nobody needs to act',
     'domains.deleted.databasesDeleted': 'Deleted databases: {names}.',
     'domains.deleted.keptTitle': 'Kept',
     'domains.deleted.row.databases': 'Databases: {names}, on the Databases page, bound to no domain',

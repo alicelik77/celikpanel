@@ -254,6 +254,32 @@ export function domainDeletionBlocksRetry(reason: string): boolean {
     return automaticDeletionReasons.has(reason) && reason !== 'remote_dns_removed_finishing';
 }
 
+// A deletion whose removal from DNS is confirmed and whose last steps
+// (certificates, then the domain's own record) this server finishes by itself
+// (owner, 13 Dec 2026: on a joined server the deletion window ended red,
+// "Not completed", while the server was still finishing it). Waiting is not
+// failing (D-024): the window keeps the step running and says so.
+// - remote_dns_removed_finishing: a joined server; the main DNS server
+//   confirmed the removal (cmd/panel remote_dns_deletion_resume.go).
+// - dns_removal_confirmed: this server's own DNS removal is verified and the
+//   finishing has not failed three times (cmd/panel
+//   domain_deletion_finish_backoff.go); three failures are
+//   deletion_finish_failed, a verified failure that stays one.
+// DNS'ten kaldırma doğrulandı; kalan adımları bu sunucu kendiliğinden bitirir.
+const finishingDeletionReasons = new Set(['remote_dns_removed_finishing', dnsRemovedReason]);
+
+export function domainDeletionFinishesByItself(reason: string): boolean {
+    return finishingDeletionReasons.has(reason);
+}
+
+// How long the deletion window follows the finishing before it ends calmly
+// with "still finishing by itself". The server looks for unfinished
+// joined-server deletions every 10 s and tries again after 15 s, 30 s and
+// 60 s (105 s in all); this server's own finishing runs at its next scan. Two
+// minutes covers those tries; past them the next try may be minutes away, and
+// the list keeps showing the deletion.
+export const DELETION_FINISHING_BOUND_MS = 120_000;
+
 // Reasons whose whole sentence is "nobody needs to do anything": the page
 // says it in one line ("<name> is being deleted. Nothing to do; this page
 // updates by itself."). When the automatic checks end without confirmation the

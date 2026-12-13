@@ -176,11 +176,16 @@ export function domainDeletionDatabaseFailureText(t: Translate, kept: DomainDele
     return kept?.databaseFailure ? refusalText(kept.databaseFailure, t, 'ddb.deleteFailed') : '';
 }
 
-/** The finished databases step, said as what happened ("2 databases stayed" / "2 databases deleted"). */
-export function domainDeletionDatabasesDone(t: Translate, kept: DomainDeletionKept | null): string {
+/**
+ * The finished databases step, said as what happened ("2 databases stayed" /
+ * "2 databases deleted"). `answered` is false while the deletion's own answer
+ * has not been read (a deletion followed after a reload, or while its request
+ * runs): then nothing says there were none (13 Dec 2026).
+ */
+export function domainDeletionDatabasesDone(t: Translate, kept: DomainDeletionKept | null, answered = true): string {
     if (kept?.deleted.length) return t('domains.step.done.databasesDeleted', { n: kept.deleted.length });
     if (kept?.databases.length) return t('domains.step.done.databasesKept', { n: kept.databases.length });
-    return t('domains.step.done.noDatabases');
+    return t(answered ? 'domains.step.done.noDatabases' : 'domains.step.done.databases');
 }
 
 /**
