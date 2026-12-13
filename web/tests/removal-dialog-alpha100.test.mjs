@@ -158,7 +158,7 @@ function serve(managed, impacts = IMPACTS) {
     const path = url.split('?')[0];
     requests.push({ path, url, method: init.method ?? 'GET' });
     if (path === '/api/v1/managed-services' || path === '/api/v1/managed-services/scan') return answer(managed);
-    if (path === '/api/v1/host-mutation-readiness') return answer({ ready: true });
+    if (path === '/api/v1/host-mutation-readiness') return answer(globalThis.readinessAnswer ?? { ready: true });
     if (path === '/api/v1/firewall') return answer({ enabled: true, engine_available: true, tcp_ports: [22, 80, 443], udp_ports: [], ssh_ports: [22], persistence_state: 'ready' });
     if (path === '/api/v1/service/removal-impact') {
       const id = new URLSearchParams(url.split('?')[1]).get('service_id');
@@ -667,6 +667,52 @@ test('the database tool off: "Off", and Turn on starts the tool at once exactly 
 });
 
 // --- Fix round 4 of S3 (13 December 2026) ---------------------------------------------------------------------------
+
+const readinessBanner = () => tree.root.findAll((node) => node.type === 'section' && node.props.role === 'status'
+  && label(node).includes(say('services.mutationReadiness.title')));
+const BUSY = { ready: false, code: 'HOST_MUTATION_BUSY', reason: 'panel_operation_active' };
+const readinessReads = () => requests.filter((request) => request.path === '/api/v1/host-mutation-readiness').length;
+
+test('fix round 4: the person’s own operation is shown by its window only; the readiness banner waits for a read after it, and a real second operation is still said', async () => {
+  // While the person's own operation is on screen the server says "busy": no banner calls it another operation.
+  globalThis.readinessAnswer = BUSY;
+  globalThis.bundleTracker.set({ locked: true, checking: false });
+  await mount({ managed: payload([...SERVER, dbmTool(false)]) });
+  try {
+    assert.ok(readinessReads() >= 1);
+    assert.equal(readinessBanner().length, 0, 'no banner during the person’s own operation');
+    // It ends; the server is ready by the next read: no banner at any moment.
+    globalThis.readinessAnswer = { ready: true };
+    const before = readinessReads();
+    await act(async () => { globalThis.bundleTracker.set({ locked: false }); });
+    assert.equal(readinessBanner().length, 0, 'no banner before the read after the operation');
+    await settle();
+    assert.equal(readinessReads(), before + 1, 'one readiness read after the operation');
+    assert.equal(readinessBanner().length, 0);
+    // Another operation really holds the server after the person's own one: the read after it says so.
+    globalThis.readinessAnswer = BUSY;
+    await act(async () => { globalThis.bundleTracker.set({ locked: true }); });
+    await act(async () => { globalThis.bundleTracker.set({ locked: false }); });
+    await settle();
+    assert.equal(readinessBanner().length, 1, 'a real second operation is still said');
+    assert.ok(label(readinessBanner()[0]).includes(say('services.mutationReadiness.panel_operation_active')));
+  } finally {
+    delete globalThis.readinessAnswer;
+    globalThis.bundleTracker.set({ locked: false, checking: false });
+    await unmount();
+  }
+  // A background check (not an operation on screen) keeps the banner as before.
+  globalThis.readinessAnswer = BUSY;
+  globalThis.bundleTracker.set({ locked: true, checking: true });
+  await mount({ managed: payload([...SERVER, dbmTool(false)]) });
+  try {
+    assert.equal(readinessBanner().length, 1);
+  } finally {
+    delete globalThis.readinessAnswer;
+    globalThis.bundleTracker.set({ locked: false, checking: false });
+    await unmount();
+  }
+});
 
 test('fix round 4: the database tool’s entry follows by itself when the tab comes back, even from the same stored scan', async () => {
   const doc = new EventTarget();

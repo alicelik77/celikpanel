@@ -747,6 +747,15 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // its door by itself; quietReread).
     const quiet = useRef<() => unknown>(() => undefined);
     useEffect(() => startFollowing(() => quiet.current()), []);
+    // The person's own operation is shown by its own window only (fix round 4 of S3): the readiness banner below,
+    // which would call it "another" operation, waits until a readiness read after that window. The controls stay held
+    // as before, and a real second operation is still refused.
+    const ownOperation = componentOperation.locked && !componentOperation.checking;
+    const [afterOwn, setAfterOwn] = useState(false);
+    useEffect(() => {
+        if (ownOperation) setAfterOwn(true);
+        else if (afterOwn) void loadHostMutationReadiness().finally(() => setAfterOwn(false));
+    }, [ownOperation]);
 
     // The operation controller keeps the panel locked through its mandatory
     // post-install scan. Consume that exact fresh snapshot before the overlay
@@ -1742,7 +1751,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                 refreshKey={scanRound}
             />
 
-            {hostMutationReadiness?.ready === false && (
+            {hostMutationReadiness?.ready === false && !ownOperation && !afterOwn && (
                 <section role='status' className='mb-4 rounded-xl border border-warning-mark/60 bg-warning-mark/20 px-4 py-3 text-sm text-fg'>
                     <span className='font-semibold'>{t('services.mutationReadiness.title')}</span>{' '}
                     {readinessMessage}{' '}
