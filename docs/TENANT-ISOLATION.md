@@ -118,21 +118,28 @@ allowed. Nothing else of the site changes.
   `0644`. nginx's and PHP-FPM's master processes read their configuration as
   root. systemd units stay `0644`: systemd tells every local user a unit's
   settings over D-Bus anyway.
-- **The hosting base.** `/var/www/celikpanel` and its `subscriptions` folder
-  are `0711`: every account passes through them, only root lists them.
+- **The hosting base.** `/var/www/celikpanel` and its `sites` folder are
+  `0711`: every account passes through them, only root lists them. A site's
+  home is `sites/<domain>` (D-053), so an account outside a sandbox can tell
+  whether a folder for a given domain name exists by trying to enter it. That
+  reveals nothing the name service does not already publish (every hosted
+  domain answers in DNS) and nothing `/etc/passwd` does not already list (the
+  site account's name is made from the domain); the home itself stays
+  `<site account>:<web group> 0750`.
 - **Additional logins (FTP/SFTP).** A name that is in use gets one answer,
   "the name … cannot be used on this server", whatever holds it (another
   subscription's login, a system account or group).
 
 **Existing servers.** The Agent corrects modes once, at its first start after
 the update, before it serves anything: CelikPanel's own unchanged files still
-at `0644` become `0640`; the hosting base and the subscriptions folder at `0755`
-become `0711`. Any other mode is the owner's choice and is kept, and the
+at `0644` become `0640`; the hosting base at `0755` becomes `0711`. The `sites`
+folder is made `root:root 0711` whenever a site is laid out and never was
+`0755`. Any other mode is the owner's choice and is kept, and the
 Agent's journal says so (`tenant file modes: kept …`). A receipt
 (`/var/lib/celikpanel-agent-private/tenant-file-modes-v1.done`) records that
 it ran, so a mode the owner sets later is never changed back. Undo for an
 owner who wants the old modes: `chmod 0644` on the files, `chmod 0755` on the
-two folders; CelikPanel keeps a file's mode on every later rewrite.
+hosting base; CelikPanel keeps a file's mode on every later rewrite.
 
 **Still visible, and why.** `/etc/passwd` lists every site account, and the
 account name is made from the domain; directory names in `/etc/nginx` and
@@ -215,6 +222,50 @@ What else holds for those steps (corrected after two independent reviews, 3 Dece
   --local-infile=0`, so a `LOAD DATA LOCAL INFILE` line cannot read a file the account can
   read.
 
+## 3b. A site's folder is named after its domain (13 December 2026)
+
+*In source with component tests; the check on Debian 13 and Ubuntu 24.04 is open
+([DECISIONS.md](DECISIONS.md) D-053).* A site's home is `/var/www/celikpanel/sites/<domain>`,
+no longer `subscriptions/<subscription number>/sites/<domain number>`.
+
+- **Where the name comes from.** The Panel reads the name from its own database row for the
+  domain that passed the request's ownership check; the text of a request never names a folder.
+  The Agent accepts a name only when it already equals its own canonical form and refuses
+  anything else with a typed answer; it never repairs a name. A request that acts on a site's
+  folder and carries no name is refused.
+- **Why the name is safe as a folder name.** Canonical: lower case, no trailing dot, only
+  letters, digits, hyphens and dots, so it has no `/`, no `..` and no leading dot, and it cannot
+  meet the WordPress staging folders (`.wordpress-stage-*`, root's, `0700`). Unique: the Panel's
+  database holds one row per name, case ignored. Never renamed: nothing in CelikPanel renames a
+  domain, so a site moved to another account keeps its folder.
+- **The walls.** Every check that compared a path with the two numbers now compares it with the
+  home derived from the name, and each has a test that fails when the check is removed or
+  loosened: a stored or sent document root must equal `sites/<name>/public_html`; an account's
+  home must be exactly `sites/<name>` (site account names are not one-to-one: `my-shop.com` and
+  `my.shop.com` give the same account name, so the home is the proof); "is this a site's
+  account" accepts exactly `sites/<valid canonical name>`, nothing below or beside it; the
+  sandbox helper's walk is the hosting base (root's) → `sites` (root's) → the home (the site's
+  account), without links; file access, the additional logins' folders, the File manager's and
+  the import's roots, the WordPress folders, the site's usage count and creation's refusal of an
+  existing home all start at that same home.
+- **One root-owned level fewer.** The earlier path had two root-owned folders between the base
+  and the home (`subscriptions` and `subscriptions/<n>/sites`); now `sites` is the only one. It
+  is `root:root 0711`, and the walk refuses it otherwise, so no account can create, rename or
+  replace a folder in it. The second level separated nothing by itself: the walk proves every
+  step, and the sites of one subscription shared it anyway.
+- **What still uses numbers.** The certificate check folder, the backup store and its records,
+  unit names, sockets, the traffic log, database names and the `subscription=` key of the file
+  access record. None of them is a site's home.
+- **A folder left by an earlier site.** A domain deleted and added again meets the same folder.
+  Adding the name is refused while that folder or the site's account is still there: the
+  administrator reads the folder and what to do; a customer or a reseller reads that the provider
+  puts it right, without a path.
+- **The disk count.** A subscription's use is the sum over the homes of the sites the Panel names.
+  A home that is missing is reported, the measurement is then partial, and a partial measurement
+  under the limit lifts nothing.
+- **Servers with the earlier layout.** None is converted: an update stops, unchanged, while
+  `/var/www/celikpanel/subscriptions` has any entry.
+
 ## 4. Open (proposals, not built)
 
 - One group per site for nginx instead of the web server's group on every
@@ -235,7 +286,7 @@ What else holds for those steps (corrected after two independent reviews, 3 Dece
    `ln -s <B's home>/public_html/<a file> <A's document root>/x.txt`;
    `curl https://a.test/x.txt` serves B's file. Note `stat -c '%a %n'` of
    `/etc/nginx/sites-available/*.conf`, `/etc/php/*/fpm/pool.d/*.conf`,
-   `/var/www/celikpanel` and `/var/www/celikpanel/subscriptions`.
+   `/var/www/celikpanel` and `/var/www/celikpanel/sites`.
 2. The owner updates the panel from its own update screen.
 3. `curl https://a.test/x.txt` is refused (404); A's error log shows the
    line and the Logs screen the sentence. A link to A's own file is served.

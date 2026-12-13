@@ -239,6 +239,15 @@ hiçbir hesabın erişimini değiştirmez ve ekranı bunu söyler. `/var/www/cel
 bırakın: klasörleri sitelerin görünümleridir, kopyaları değildir; içlerinde silmek sitelerin
 dosyalarını siler.
 
+## Bir sitenin klasörü alan adıyla adlandırılır (13 Aralık 2026, D-053)
+
+Her sitenin dosyaları `/var/www/celikpanel/sites/<alan adı>` içindedir (`public_html` ve sitenin
+öteki klasörleri onun içinde), root'a ait ve `0711` olan bir `sites` klasöründe. nginx'in `root`
+satırı, PHP havuzu, birimler ve hesabın passwd ev dizini bu klasörü düz metinle anar; sunucuda
+bulduğunuz klasör ad hizmetinin yayımladığı addır. Onu okumak, yedeklemek ya da sunmak için
+CelikPanel'den hiçbir şey gerekmez. `/var/www/celikpanel/sites` yedeği her sitenin dosyalarını
+içerir; veritabanlarını, postayı ve sertifika denetim klasörlerini içermez, onlar yerlerinde kalır.
+
 ## Kanıt
 
 [Yerel doğrulama](validation/native-dns-independence-20260912/README.tr.md),

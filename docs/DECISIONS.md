@@ -19,6 +19,77 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-053 · A site's folder is named after its domain: `/var/www/celikpanel/sites/<domain>`
+
+*2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*
+
+**Context.** A site's real folder was `/var/www/celikpanel/subscriptions/<subscription
+number>/sites/<domain number>`. The numbers reached what people read: the host path on the
+General settings page, unit files, logs, and the folder that file access binds. The rule written
+at the top of `internal/hostingpath` was "Paths are derived from database identities, never from
+tenant-controlled text."
+
+**The owner's words** (13 December 2026):
+
+- "betaya sıkıştır. /7 görünmesi saçma sapan birşey." ("Squeeze it into the beta. Showing /7 is
+  nonsense.")
+- "/var/www/celikpanel/sites/peptamino.net daha doğru gibi" ("/var/www/celikpanel/sites/peptamino.net
+  seems more correct.")
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın" ("We are
+  going to wipe all the servers and install them again anyway. No exception for the old may
+  remain.")
+- "her site her zaman birbirinden izole olmalıydı zaten. bir site bir hesaptan başka bir hesaba
+  devredilebilir de olmalı." ("Every site should always have been isolated from the others anyway.
+  A site must also be transferable from one account to another.")
+
+**Decision.**
+
+- A site's home is `/var/www/celikpanel/sites/<domain>`. The `sites` folder is `root:root 0711`;
+  the home keeps its owner, group and mode (`<site account>:<web group> 0750`); the WordPress
+  staging folders in `sites` are root's, `0700`. No subscription folder is made any more.
+- The name is the canonical domain name the Panel reads from its own database row for the domain
+  that passed the request's ownership check. Every request that acts on a site's folder carries
+  it, and the Agent refuses a request without it. The Agent accepts a name only when
+  `CanonicalFQDN(name) == name` and answers anything else with a typed refusal; it never repairs
+  a name.
+- Every wall that was keyed by the two numbers is keyed by the name, each with a test that fails
+  when its check is removed or loosened ([TENANT-ISOLATION.md](TENANT-ISOLATION.md) §3b).
+- Still keyed by numbers: the certificate check folder, the backup store and its records, unit
+  names, sockets, the traffic log, database names and the `subscription=` key of the file access
+  record.
+- A subscription's disk use is the sum over the homes of the sites the Panel names. A missing home
+  is reported and makes the measurement partial; a partial measurement under the limit lifts
+  nothing (D-044).
+- A domain deleted and added again meets the same folder. Adding it is refused while the folder
+  or the site's account is still there; the administrator reads the folder and what to do, a
+  customer or reseller reads that the provider puts it right, without a path.
+- No screen shows `subscriptions/…` or a site's number as a folder. The host path of the document
+  root is shown to the administrator only; a customer or reseller reads the folder as the logins
+  see it.
+- Nothing is converted. An update stops in its first check, with nothing changed, while
+  `/var/www/celikpanel/subscriptions` has any entry; the update screen and the recovery tool say
+  that nothing changed, the websites keep running on the current version and the version is
+  installed on a newly installed server.
+- No database change: the column that holds a site's document root holds the new shape.
+
+**What it reverses.** The rule "paths are derived from database identities, never from
+tenant-controlled text" is replaced by: a site's paths are derived from its canonical, unique,
+never-renamed domain name, read from the Panel's own row. D-052's sentence "This decision does not
+change the site's real home or the account's passwd home" is superseded: both are now
+`sites/<domain>`, file access binds that folder, and nothing else of D-052's layout changes.
+
+**Why the name is safe.** Canonical: lower case, no trailing dot, only letters, digits, hyphens
+and dots, so it has no `/`, no `..` and no leading dot and cannot climb out of `sites` or meet a
+staging folder. Unique: the Panel's database holds one row per name, case ignored. Never renamed:
+nothing in CelikPanel renames a domain, so a site moved to another account keeps its folder, which
+is what the owner asked for. It is read from the Panel's own row, never from a request. What an
+account outside a sandbox learns, whether a folder for a domain exists, is what the name service
+already publishes.
+
+**Why an update is refused rather than converted.** The owner wipes and installs every server
+again; code that converts would serve one moment and stay as an exception for the old. A refusal
+before anything is stopped keeps the server exactly as it was.
+
 ## D-052 · File access shows the site under its domain name, in a root of its own
 
 *2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*
@@ -59,7 +130,8 @@ made, opening or saving access is refused and nothing is left behind.
   sshd and vsftpd; nothing of CelikPanel runs at boot for file access (D-022). The mount is
   proved before anything names the root.
 - This decision does not change the site's real home or the account's passwd home; the domain
-  name is validated before it is used as a folder name.
+  name is validated before it is used as a folder name. (Later the same day D-053 moved both to
+  `/var/www/celikpanel/sites/<domain>`.)
 - The sshd drop-in's record line names the domain (`name=<domain>`, required); a line without a
   valid name is not read, like any other line that cannot be read. No database change.
 - Opening or saving access is refused, with the reason, who acts and the next action, when the

@@ -44,7 +44,7 @@ A domain can have at most one runtime app.
   config/  the program's own configuration files
 ```
 
-`<site home>` is `/var/www/celikpanel/subscriptions/<subscription>/sites/<domain id>`.
+`<site home>` is `/var/www/celikpanel/sites/<domain>` (D-053).
 The `app` folder sits beside `public_html`, not inside it. Its files belong to
 the site's account, count toward the subscription's disk, and nginx never
 serves them.

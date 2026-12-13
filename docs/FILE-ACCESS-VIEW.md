@@ -8,8 +8,10 @@ open.*
 Every account with file access (SFTP, FTP and the command line) is closed into
 a root of its own that holds one folder, the site's, named after the domain:
 the person sees `/peptamino.net`. This is the only layout of file access. The
-site's real home, the account's passwd home and every path on the host are
-not changed by it (`internal/hostingpath` is unchanged).
+site's real home and the account's passwd home are `/var/www/celikpanel/sites/<domain>`
+(D-053, the same day); file access binds that folder and changes nothing in it.
+The `subscription=` and `domain=` numbers of the record below are keys of the
+record only and never name a folder.
 
 ## 1. Layout
 

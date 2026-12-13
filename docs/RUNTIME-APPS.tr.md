@@ -41,7 +41,7 @@ Bir alan adında en çok bir program olabilir.
   config/  programın kendi ayar dosyaları
 ```
 
-`<site klasörü>` şudur: `/var/www/celikpanel/subscriptions/<abonelik>/sites/<alan adı no>`.
+`<site klasörü>` şudur: `/var/www/celikpanel/sites/<alan adı>` (D-053).
 `app` klasörü `public_html`'in içinde değil, yanındadır. Dosyaları sitenin hesabınındır,
 aboneliğin diskine sayılır ve nginx onları hiçbir zaman dışarıya sunmaz.
 

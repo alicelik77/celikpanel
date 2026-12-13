@@ -45,7 +45,7 @@ The **Site** section holds what the site is and how visitors reach it:
 
 A program you upload and the AI and automation apps are in the **Programs** section (see [Programs](#programs)).
 
-The **Names** part of **Domain & DNS** holds the **Document root**, **Redirect to www** and **Domain aliases**, extra names that show the same site. **Protected folders** are under **Security**.
+The **Names** part of **Domain & DNS** holds the **Document root**, **Redirect to www** and **Domain aliases**, extra names that show the same site. The document root is shown as your FTP, SFTP and SSH logins see it, for example `/example.com/public_html`; the administrator also sees the folder on the server, `/var/www/celikpanel/sites/example.com/public_html`. It belongs to the site and does not change. **Protected folders** are under **Security**.
 
 ### PHP version {#php}
 

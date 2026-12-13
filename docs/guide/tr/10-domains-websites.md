@@ -45,7 +45,7 @@ Kayıt firmasındaki bir değişikliğin yayılması birkaç dakikadan birkaç s
 
 Yüklediğiniz program ve yapay zekâ ve otomasyon uygulamaları **Programlar** bölümündedir (bkz. [Programlar](#programs)).
 
-**Alan adı ve DNS** bölümünün **Adlar** parçası **Belge kök dizini**, **www'ye yönlendir** ve aynı siteyi gösteren ek adlar için **Alan adı takma adları** ayarlarını tutar. **Korumalı klasörler** **Güvenlik** bölümündedir.
+**Alan adı ve DNS** bölümünün **Adlar** parçası **Belge kök dizini**, **www'ye yönlendir** ve aynı siteyi gösteren ek adlar için **Alan adı takma adları** ayarlarını tutar. Belge kök dizini FTP, SFTP ve SSH girişlerinizin gördüğü biçimde gösterilir, örneğin `/example.com/public_html`; yönetici sunucudaki klasörü de görür: `/var/www/celikpanel/sites/example.com/public_html`. Bu klasör siteye aittir ve değişmez. **Korumalı klasörler** **Güvenlik** bölümündedir.
 
 ### PHP sürümü {#php}
 

@@ -98,11 +98,12 @@ komutu için, `ExecStartPre=+` dahil, kurar). Korumalı birim başlamadan önce 
 
 1. Korumalı birimin kendi `User=`, `BindPaths=` ve `EnvironmentFile=` ayarlarını systemd'den
    okur (`systemctl show`). Hangi klasörü bağlayacağını başka hiçbir şey söylemez.
-2. App klasörünü `/var/www/celikpanel/subscriptions` içinden, her seferinde bir klasör olmak
-   üzere `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)` ile açar.
+2. App klasörünü `/var/www/celikpanel` içinden, her seferinde bir klasör olmak üzere (`sites`,
+   sonra sitenin `sites/<alan adı>` klasörü, D-053, sonra onun altındaki klasörler)
+   `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)` ile açar.
    Yoldaki her bağlantı reddedilir. Site klasörünün altında bağlama noktası da reddedilir
    (`RESOLVE_NO_XDEV`).
-3. Sahipleri denetler: abonelik klasörü ve onun `sites` klasörü root'undur, başkası yazamaz.
+3. Sahipleri denetler: barındırma kökü ve onun `sites` klasörü root'undur, başkası yazamaz.
    Site klasörü ve altındaki her klasör sitenin hesabınındır. Hesabın ev klasörü o site
    klasörü olmalı ve hesap olağan bir hesap olmalı (uid 1000 ya da üstü).
 4. Açtığı klasörü adıyla değil tanımlayıcısıyla `/run/celikpanel-sandbox/<birim>/app` noktasına

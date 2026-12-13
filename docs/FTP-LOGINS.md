@@ -20,7 +20,7 @@ CelikPanel's, FTP over TLS. A login can never open a command line.
 | Unit | `/etc/systemd/system/celikpanel-ftp-<login>.service` (oneshot, `RemainAfterExit`, `WantedBy=multi-user.target`): `sandbox-helper ftp-bind` at start, `ftp-unbind` at stop. |
 | SFTP | One `Match User <login>` block in `/etc/ssh/sshd_config.d/60-celikpanel-file-access.conf`: `ChrootDirectory /run/celikpanel-ftp/<login>`, `ForceCommand internal-sftp -d /files -u 0027` (`-R` while the subscription's disk is full), `PubkeyAuthentication no`, `PermitTTY no`, `DisableForwarding yes`, `PermitTunnel no`, `PermitUserRC no`. The login is also excluded from the "every other hosting account" deny block. |
 | FTP | The login's name in `/etc/vsftpd/celikpanel-users.list`, its file in `/etc/vsftpd/celikpanel-users/<login>` (`write_enable=NO` while the disk is full), and `passwd_chroot_enable=YES` in `vsftpd.conf` once any login exists: vsftpd chroots at the home's `/./` (the root-owned jail) and starts in `/files`. TLS is required for login and data, as for site accounts. |
-| Record | The drop-in's login lines (`# celikpanel-login login=… site=… subscription=… domain=… folder=… readonly=…`) are the server's record of who has a login. The Panel keeps a row per login (`ftp_logins`, migration 071) for the plan's count; never a password. |
+| Record | The drop-in's login lines (`# celikpanel-login login=… site=… subscription=… domain=… name=<domain> folder=… readonly=…`) are the server's record of who has a login. `name` is the site's domain name, required and validated; the folder on the host is `/var/www/celikpanel/sites/<name>` plus `folder` (D-053), and a line without a valid `name` is not read. The Panel keeps a row per login (`ftp_logins`, migration 071) for the plan's count; never a password. |
 
 ### Why the site's uid, not an account of its own
 
@@ -53,7 +53,8 @@ also replace it with a link at any time. So the folder is never the chroot:
    path, that the login has the site's uid and primary group, its jail home
    and no shell, and that the site's group is private (no other account has
    it as primary group, no other member).
-2. It opens the folder from the hosting root **one folder at a time** with
+2. It opens the folder from the hosting root (`/var/www/celikpanel`, then
+   `sites`, then the site's home named after its domain) **one folder at a time** with
    `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)`,
    `RESOLVE_NO_XDEV` below the site home, checking every owner: root and not
    group/other-writable above the home, the site account from the home down.

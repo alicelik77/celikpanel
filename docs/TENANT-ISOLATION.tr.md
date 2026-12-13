@@ -105,18 +105,24 @@ sunucusu ekranı hangi satırın artık izinli olmadığını söyler. Sitenin b
   artık `0644` değil `0640` yazılır (root ve Agent'ın grubu `celikpanel`). nginx'in ve PHP-FPM'in
   ana süreçleri yapılandırmayı root olarak okur. systemd birimleri `0644` kalır: systemd bir
   birimin ayarlarını D-Bus üzerinden her yerel kullanıcıya zaten söyler.
-- **Barındırma kökü.** `/var/www/celikpanel` ve içindeki `subscriptions` klasörü `0711`'dir:
-  her hesap içinden geçer, yalnız root listeler.
+- **Barındırma kökü.** `/var/www/celikpanel` ve içindeki `sites` klasörü `0711`'dir: her hesap
+  içinden geçer, yalnız root listeler. Bir sitenin ev dizini `sites/<alan adı>`'dır (D-053);
+  bu yüzden korumalı alanın dışındaki bir hesap, bir alan adının klasörü var mı diye içine
+  girmeyi deneyerek anlayabilir. Bu, ad hizmetinin zaten yayımladığından (barındırılan her alan
+  adı DNS'te yanıt verir) ve `/etc/passwd`'in zaten listelediğinden (site hesabının adı alan
+  adından yapılır) fazlasını söylemez; ev dizininin kendisi `<site hesabı>:<web grubu> 0750`
+  kalır.
 - **Ek girişler (FTP/SFTP).** Kullanımdaki bir ada, kimde olursa olsun (başka aboneliğin girişi,
   bir sistem hesabı ya da grubu) tek cevap verilir: "the name … cannot be used on this server".
 
 **Var olan sunucular.** Agent güncellemeden sonraki ilk açılışında, hiçbir iş almadan önce kipleri
 bir kez düzeltir: hâlâ `0644` olan CelikPanel'in kendi değişmemiş dosyaları `0640`, `0755` olan
-barındırma kökü ve abonelikler klasörü `0711` olur. Başka her kip sahibin seçimidir ve korunur;
+barındırma kökü `0711` olur. `sites` klasörü her site kurulurken `root:root 0711` yapılır ve hiç
+`0755` olmadı. Başka her kip sahibin seçimidir ve korunur;
 Agent'ın günlüğü bunu yazar (`tenant file modes: kept …`). Bir makbuz
 (`/var/lib/celikpanel-agent-private/tenant-file-modes-v1.done`) düzeltmenin yapıldığını kaydeder;
 sahibin sonradan koyduğu kip asla geri çevrilmez. Eski kipleri isteyen sahip için geri alma:
-dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmada dosyanın kipini korur.
+dosyalara `chmod 0644`, barındırma köküne `chmod 0755`; CelikPanel sonraki her yazmada dosyanın kipini korur.
 
 **Hâlâ görünenler ve nedeni.** `/etc/passwd` her site hesabını listeler ve hesap adı alan adından
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
@@ -202,6 +208,50 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   --local-infile=0` ile çalışır; böylece bir `LOAD DATA LOCAL INFILE` satırı hesabın okuyabildiği
   bir dosyayı okuyamaz.
 
+## 3b. Bir sitenin klasörü alan adıyla adlandırılır (13 Aralık 2026)
+
+*Kaynakta, bileşen testleriyle; Debian 13 ve Ubuntu 24.04 üzerindeki deneme açık
+([DECISIONS.tr.md](DECISIONS.tr.md) D-053).* Bir sitenin ev dizini artık
+`subscriptions/<abonelik numarası>/sites/<alan adı numarası>` değil,
+`/var/www/celikpanel/sites/<alan adı>`'dır.
+
+- **Ad nereden gelir.** Panel adı, isteğin sahiplik denetiminden geçen alan adı için kendi
+  veritabanı satırından okur; bir isteğin metni hiçbir zaman bir klasörü adlandırmaz. Agent bir
+  adı yalnız kendi kanonik biçimine zaten eşitse kabul eder, ötekini türlü bir cevapla reddeder;
+  bir adı asla düzeltmez. Bir sitenin klasöründe iş yapan ve ad taşımayan istek reddedilir.
+- **Ad neden klasör adı olarak güvenlidir.** Kanonik: küçük harf, sonda nokta yok, yalnız harf,
+  rakam, tire ve nokta; bu yüzden içinde `/`, `..` ya da baştaki nokta olamaz ve WordPress hazırlık
+  klasörleriyle (`.wordpress-stage-*`, root'un, `0700`) karşılaşamaz. Tekil: Panel'in
+  veritabanında her ad için, büyük küçük harf ayrılmadan, tek satır vardır. Hiç yeniden
+  adlandırılmaz: CelikPanel'de bir alan adını yeniden adlandıran hiçbir yol yoktur; başka bir
+  hesaba geçen site klasörünü korur.
+- **Duvarlar.** Bir yolu iki numarayla karşılaştıran her denetim artık onu addan türetilen ev
+  dizinine karşılaştırır ve her birinin, denetim kaldırılınca ya da gevşetilince başarısız olan bir
+  testi vardır: saklanan ya da gönderilen belge kökü `sites/<ad>/public_html`'e eşit olmalıdır; bir
+  hesabın ev dizini tam olarak `sites/<ad>` olmalıdır (site hesap adları bire bir değildir:
+  `my-shop.com` ile `my.shop.com` aynı hesap adını verir, kanıt ev dizinidir); "bu bir sitenin
+  hesabı mı" sorusu tam olarak `sites/<geçerli kanonik ad>`'ı kabul eder, altını ya da yanını
+  değil; korumalı alan yardımcısının yürüyüşü barındırma kökü (root'un) → `sites` (root'un) → ev
+  dizini (sitenin hesabı) biçimindedir ve bağlantı izlemez; dosya erişimi, ek girişlerin
+  klasörleri, Dosya yöneticisinin ve içe aktarmanın kökleri, WordPress klasörleri, sitenin
+  kullanım sayımı ve oluşturmanın var olan ev dizinini reddetmesi aynı ev dizininden başlar.
+- **Root'a ait bir kat eksik.** Eski yolda taban ile ev dizini arasında root'a ait iki klasör vardı
+  (`subscriptions` ve `subscriptions/<n>/sites`); şimdi tek klasör `sites`'tır. `root:root
+  0711`'dir, yürüyüş başka türlüsünü reddeder; hiçbir hesap orada klasör oluşturamaz, adını
+  değiştiremez ya da yerine başkasını koyamaz. İkinci kat kendi başına hiçbir şeyi ayırmıyordu:
+  yürüyüş her adımı kanıtlar ve bir aboneliğin siteleri onu zaten paylaşıyordu.
+- **Numara kullanmaya devam edenler.** Sertifika denetim klasörü, yedek deposu ve kayıtları, birim
+  adları, soketler, trafik günlüğü, veritabanı adları ve dosya erişimi kaydının `subscription=`
+  anahtarı. Hiçbiri bir sitenin ev dizini değildir.
+- **Önceki bir siteden kalan klasör.** Silinip yeniden eklenen bir alan adı aynı klasörle
+  karşılaşır. O klasör ya da sitenin hesabı hâlâ dururken ad eklenemez: yönetici klasörü ve ne
+  yapacağını okur; müşteri ya da bayi, yolu görmeden, bunu hizmet sağlayıcının düzelteceğini okur.
+- **Disk sayımı.** Bir aboneliğin kullanımı, Panel'in adını verdiği sitelerin ev dizinlerinin
+  toplamıdır. Eksik bir ev dizini bildirilir, ölçüm o zaman kısmidir ve sınırın altındaki kısmi bir
+  ölçüm hiçbir şeyi kaldırmaz.
+- **Eski düzendeki sunucular.** Hiçbiri dönüştürülmez: `/var/www/celikpanel/subscriptions` içinde
+  herhangi bir girdi varken güncelleme hiçbir şeyi değiştirmeden durur.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
@@ -220,7 +270,7 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 1. Güncellemeden önce: A bir zamanlanmış görev ekler:
    `ln -s <B'nin ev dizini>/public_html/<bir dosya> <A'nın belge kökü>/x.txt`;
    `curl https://a.test/x.txt` B'nin dosyasını sunar. `/etc/nginx/sites-available/*.conf`,
-   `/etc/php/*/fpm/pool.d/*.conf`, `/var/www/celikpanel` ve `/var/www/celikpanel/subscriptions`
+   `/etc/php/*/fpm/pool.d/*.conf`, `/var/www/celikpanel` ve `/var/www/celikpanel/sites`
    için `stat -c '%a %n'` çıktısını not edin.
 2. Sahip paneli kendi güncelleme ekranından günceller.
 3. `curl https://a.test/x.txt` reddedilir (404); A'nın hata günlüğünde satır, Günlükler ekranında

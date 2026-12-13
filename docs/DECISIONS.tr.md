@@ -19,6 +19,74 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-053 · Bir sitenin klasörü alan adıyla adlandırılır: `/var/www/celikpanel/sites/<alan adı>`
+
+*2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
+
+**Bağlam.** Bir sitenin gerçek klasörü `/var/www/celikpanel/subscriptions/<abonelik
+numarası>/sites/<alan adı numarası>` idi. Numaralar insanların okuduğu yerlere ulaşıyordu: Genel
+ayarlar sayfasındaki sunucu yolu, birim dosyaları, günlükler ve dosya erişiminin bağladığı klasör.
+`internal/hostingpath`'in başındaki kural şuydu: "Yollar veritabanı kimliklerinden türetilir,
+asla müşterinin denetlediği metinden türetilmez."
+
+**Sahibin sözleri** (13 Aralık 2026):
+
+- "betaya sıkıştır. /7 görünmesi saçma sapan birşey."
+- "/var/www/celikpanel/sites/peptamino.net daha doğru gibi"
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın"
+- "her site her zaman birbirinden izole olmalıydı zaten. bir site bir hesaptan başka bir hesaba
+  devredilebilir de olmalı."
+
+**Karar.**
+
+- Bir sitenin ev dizini `/var/www/celikpanel/sites/<alan adı>`'dır. `sites` klasörü `root:root
+  0711`'dir; ev dizini sahibini, grubunu ve kipini korur (`<site hesabı>:<web grubu> 0750`);
+  `sites` içindeki WordPress hazırlık klasörleri root'undur, `0700`. Artık abonelik klasörü
+  yapılmaz.
+- Ad, Panel'in isteğin sahiplik denetiminden geçen alan adı için kendi veritabanı satırından
+  okuduğu kanonik alan adıdır. Bir sitenin klasöründe iş yapan her istek onu taşır; Agent onu
+  taşımayan isteği reddeder. Agent bir adı yalnız `CanonicalFQDN(ad) == ad` olduğunda kabul eder,
+  ötekini türlü bir retle yanıtlar; bir adı asla düzeltmez.
+- İki numarayla anahtarlanan her duvar artık adla anahtarlanır; her birinin, denetimi kaldırılınca
+  ya da gevşetilince başarısız olan bir testi vardır
+  ([TENANT-ISOLATION.tr.md](TENANT-ISOLATION.tr.md) §3b).
+- Numarayla anahtarlı kalanlar: sertifika denetim klasörü, yedek deposu ve kayıtları, birim
+  adları, soketler, trafik günlüğü, veritabanı adları ve dosya erişimi kaydının `subscription=`
+  anahtarı.
+- Bir aboneliğin disk kullanımı, Panel'in adını verdiği sitelerin ev dizinlerinin toplamıdır. Eksik
+  bir ev dizini bildirilir ve ölçümü kısmi yapar; sınırın altındaki kısmi bir ölçüm hiçbir şeyi
+  kaldırmaz (D-044).
+- Silinip yeniden eklenen bir alan adı aynı klasörle karşılaşır. Klasör ya da sitenin hesabı hâlâ
+  dururken eklenmesi reddedilir; yönetici klasörü ve ne yapacağını okur, müşteri ya da bayi, yolu
+  görmeden, bunu hizmet sağlayıcının düzelteceğini okur.
+- Hiçbir ekran `subscriptions/…` ya da bir sitenin numarasını klasör olarak göstermez. Belge
+  kökünün sunucu yolunu yalnız yönetici görür; müşteri ya da bayi klasörü girişlerin gördüğü
+  biçimde okur.
+- Hiçbir şey dönüştürülmez. `/var/www/celikpanel/subscriptions` içinde herhangi bir girdi varken
+  güncelleme ilk denetiminde, hiçbir şeyi değiştirmeden durur; güncelleme ekranı ve kurtarma aracı
+  hiçbir şeyin değişmediğini, sitelerin mevcut sürümle çalışmaya devam ettiğini ve sürümün yeni
+  kurulmuş bir sunucuya kurulduğunu söyler.
+- Veritabanı değişikliği yoktur: bir sitenin belge kökünü tutan sütun yeni biçimi tutar.
+
+**Neyi tersine çevirir.** "Yollar veritabanı kimliklerinden türetilir, asla müşterinin denetlediği
+metinden türetilmez" kuralının yerine şu gelir: bir sitenin yolları, Panel'in kendi satırından
+okunan kanonik, tekil ve hiç yeniden adlandırılmayan alan adından türetilir. D-052'nin "Bu karar
+sitenin gerçek klasörünü ve hesabın passwd ev klasörünü değiştirmez" cümlesinin yerini bu karar
+alır: ikisi de artık `sites/<alan adı>`'dır, dosya erişimi o klasörü bağlar ve D-052 düzeninin
+başka hiçbir yanı değişmez.
+
+**Ad neden güvenlidir.** Kanonik: küçük harf, sonda nokta yok, yalnız harf, rakam, tire ve nokta;
+bu yüzden içinde `/`, `..` ya da baştaki nokta olamaz, `sites` dışına çıkamaz ve bir hazırlık
+klasörüyle karşılaşamaz. Tekil: Panel'in veritabanında her ad için, büyük küçük harf ayrılmadan,
+tek satır vardır. Hiç yeniden adlandırılmaz: CelikPanel'de bir alan adını yeniden adlandıran hiçbir
+yol yoktur; başka bir hesaba geçen site klasörünü korur, sahibin istediği de budur. Ad bir istekten
+değil, Panel'in kendi satırından okunur. Korumalı alanın dışındaki bir hesabın öğrenebildiği, bir
+alan adının klasörünün var olup olmadığıdır; bunu ad hizmeti zaten yayımlar.
+
+**Güncelleme neden dönüştürülmeyip reddedilir.** Sahip her sunucuyu silip yeniden kurar;
+dönüştüren kod tek bir an için çalışır ve eskiye dair bir istisna olarak kalırdı. Hiçbir şey
+durdurulmadan önce gelen bir ret sunucuyu olduğu gibi bırakır.
+
 ## D-052 · Dosya erişimi siteyi alan adıyla, kendine ait bir kökte gösterir
 
 *2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
@@ -55,7 +123,8 @@ kökü kurulamadığında erişimi açmak ya da kaydetmek reddedilir ve geride h
   bir systemd birimidir; açılışta dosya erişimi için CelikPanel'den hiçbir şey çalışmaz
   (D-022). Kökü bir şey anmadan önce bağlama kanıtlanır.
 - Bu karar sitenin gerçek klasörünü ve hesabın passwd ev klasörünü değiştirmez; alan adı,
-  klasör adı olarak kullanılmadan önce doğrulanır.
+  klasör adı olarak kullanılmadan önce doğrulanır. (Aynı gün D-053 ikisini de
+  `/var/www/celikpanel/sites/<alan adı>` altına taşıdı.)
 - sshd ekinin kayıt satırı alan adını taşır (`name=<alan adı>`, zorunlu); geçerli bir ad
   taşımayan satır, okunamayan her satır gibi okunmaz. Veritabanı değişmez.
 - Hesabın grubunda başka hesaplar varsa, alan adı klasör adı olamıyorsa, klasör bağlanamıyorsa

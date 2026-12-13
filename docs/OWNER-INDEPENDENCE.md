@@ -239,6 +239,16 @@ file or put CelikPanel's version back. Leave
 folders are views of the sites, not copies, and deleting inside them deletes
 the sites' files.
 
+## A site's folder is named after its domain (13 December 2026, D-053)
+
+Each site's files are in `/var/www/celikpanel/sites/<domain>` (`public_html` and
+the site's other folders inside it), in a `sites` folder that is root's, `0711`.
+nginx's `root`, PHP's pool, units and the account's passwd home name that folder
+in plain text, so the folder you find on the server is the one the name service
+publishes. Nothing of CelikPanel is needed to read, back up or serve it. A
+backup of `/var/www/celikpanel/sites` holds every site's files; it does not hold
+the databases, mail or the certificate check folders, which stay where they were.
+
 ## Evidence
 
 [Local validation](validation/native-dns-independence-20260912/README.md) covers

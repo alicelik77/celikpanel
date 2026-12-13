@@ -146,14 +146,15 @@ included). Before the sandboxed unit starts, the helper:
 1. Reads the sandboxed unit's own `User=`, `BindPaths=` and
    `EnvironmentFile=` from systemd (`systemctl show`). Nothing else tells it
    which folder to bind.
-2. Opens the app folder from `/var/www/celikpanel/subscriptions`, one folder
-   at a time, with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS |
+2. Opens the app folder from `/var/www/celikpanel`, one folder at a time
+   (`sites`, then the site's home `sites/<domain>`, D-053, then the folders
+   below it), with `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS |
    RESOLVE_NO_MAGICLINKS)`. A link anywhere on the way is refused. Below the
    site home, a mount point is refused too (`RESOLVE_NO_XDEV`).
-3. Checks the owners: root owns the subscription folder and its `sites`
-   folder, and nobody else may write to them. The site's account owns the
-   site home and every folder below it. The account's home must be that site
-   home, and it must be a regular account (uid 1000 or above).
+3. Checks the owners: root owns the hosting base and its `sites` folder, and
+   nobody else may write to them. The site's account owns the site home and
+   every folder below it. The account's home must be that site home, and it
+   must be a regular account (uid 1000 or above).
 4. Binds the opened folder, by its descriptor and never by its name, onto
    `/run/celikpanel-sandbox/<unit>/app`, `nosuid` and `nodev`, not
    recursively (`open_tree`, `mount_setattr`, `move_mount`; on a kernel
