@@ -81,6 +81,9 @@ const stubbedComponents = [
   // alpha.128 (G4): the sessions and panel access cards read their own
   // addresses; My account and Security load them lazily.
   'OwnSessionsCard', 'CustomerSessionsCard', 'PanelAccessCard', 'AllSessionsCard',
+  // Slice S3: the database tool's block and each database's Open read their own address
+  // (tests/dbmanager-card-s3.test.mjs).
+  'DBManagerToolBlock', 'DBManagerOpen',
 ];
 for (const name of screenFiles) {
   for (const match of source(`components/${name}.tsx`).matchAll(/import\s*\{([^}]+)\}\s*from 'lucide-react'/g)) {
@@ -126,6 +129,7 @@ const stub = dataModule(`
   export const AlertsSection = () => null, ServicesSection = () => null, SitesSection = () => null, SpikeNote = () => null;
   export const useMonitoringWords = () => i18n;
   export const decodeSnapshots = () => [], spikeMarks = () => [], formatBytes = (n) => String(n);
+  export const useDbmToolState = () => ({ loading: false, value: null, waitOver: false, checkAgain: () => {}, reread: () => {} });
   ${stubbedComponents.filter((name) => !icons.has(name)).map((name) => `export const ${name} = (props) => props.children ?? null;`).join('\n')}
 `);
 const shared = sharedLayer(stub);

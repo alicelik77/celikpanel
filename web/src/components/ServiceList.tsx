@@ -3,6 +3,8 @@ import { startVisibleReads } from '../lib/visibleReads';
 // Fetched when the in-place mail setup opens, as on the DNS page (alpha.118:
 // the route's budget had 0.33 KiB left). / Posta kurulumu açılınca getirilir.
 const MailSetupDialog = lazy(() => import('./MailSetupDialog').then((module) => ({ default: module.MailSetupDialog })));
+// Slice S3: the database tool's own lines on its entry, a chunk of their own.
+const DBManagerEntryLines = lazy(() => import('./dbmanager/DBManagerEntryLines').then((module) => ({ default: module.DBManagerEntryLines })));
 import { Settings, Play, StopCircle, RotateCw, RefreshCw, ScanSearch, DownloadCloud, ChevronDown, ChevronRight, Trash2, ShieldOff, Layers, Globe, Database, Mail, Network, Shield, Zap, FolderUp, Activity, Boxes, Clock, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { showToast } from './Toast';
@@ -101,7 +103,9 @@ interface ManagedService {
     is_installed: boolean | null;
     /** Which question the server answered: systemd unit, package, or app files. */
     /** Sunucunun hangi soruyu yanıtladığı: systemd unit'i, paket ya da uygulama dosyaları. */
-    installed_evidence?: 'systemd_unit' | 'package' | 'application_files';
+    installed_evidence?: 'systemd_unit' | 'package' | 'application_files' | 'carried';
+    /** Slice S3: the database tool's own block (its lines are DBManagerEntryLines'). */
+    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null };
     conflict_with?: string;
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
@@ -2033,6 +2037,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 <KeepWords text={componentName(s, t)} />
                                                             </Link>
                                                             <div className="text-pretty text-xs text-fg-subtle">{componentDescription(s, t)}</div>
+                                                            {s.dbmanager && <Suspense fallback={null}><DBManagerEntryLines entry={s.dbmanager} description={componentDescription(s, t)} /></Suspense>}
                                                             {/* alpha.120: only while an emergency is open; relative: above the row link. */}
                                                             {emergencyRows.has(s.id) && (
                                                                 <Link to={emergencyPath(s.id)} className="relative mt-1 inline-block rounded bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger underline-offset-2 hover:underline" data-row-emergency={s.id}>
@@ -4506,7 +4511,8 @@ const WEBMAIL_CLEANUP_PATHS: { paths: string[]; key: Parameters<ReturnType<typeo
 export type RemovalHostedKind = 'sites' | 'php_sites' | 'node_sites' | 'databases' | 'mail_addresses' | 'mail_domains' | 'mailboxes'
     | 'certificates' | 'firewall' | 'unrecorded' | 'vpn_peers' | 'ftp_accounts';
 export interface RemovalImpact {
-    removal: 'packages' | 'webmail_tree' | 'unsupported' | 'runtime_tree';
+    /** 'carried' (slice S3): the database tool comes with the panel; no package is removed. */
+    removal: 'packages' | 'webmail_tree' | 'unsupported' | 'runtime_tree' | 'carried';
     has_units: boolean;
     setup_required: boolean;
     package_family: string;
@@ -4601,7 +4607,7 @@ const isStrings = (value: unknown): value is string[] => Array.isArray(value) &&
 export function decodeRemovalImpact(value: unknown): RemovalImpact | null {
     if (!value || typeof value !== 'object') return null;
     const v = value as Record<string, unknown>;
-    if (v.removal !== 'packages' && v.removal !== 'webmail_tree' && v.removal !== 'unsupported' && v.removal !== 'runtime_tree') return null;
+    if (v.removal !== 'packages' && v.removal !== 'webmail_tree' && v.removal !== 'unsupported' && v.removal !== 'runtime_tree' && v.removal !== 'carried') return null;
     if (typeof v.has_units !== 'boolean' || typeof v.setup_required !== 'boolean') return null;
     if (typeof v.package_family !== 'string' || !isStrings(v.packages) || !isStrings(v.firewall_ports) || !isStrings(v.required_by)) return null;
     if (typeof v.all_versions !== 'boolean' || typeof v.mail_filter_rewired !== 'boolean' || typeof v.database_tools_reconfigured !== 'boolean') return null;
@@ -4709,6 +4715,8 @@ export function removalSentences(impact: RemovalImpact): { removed: TranslationK
     if (impact.removal === 'unsupported') {
         return { removed: ['services.removal.removed.unsupported'], kept: [], warnings: [], command: null };
     }
+    // The database tool (slice S3): no package; its entry's own removal note is said instead.
+    if (impact.removal === 'carried') return { removed: [], kept: [], warnings: [], command: null };
     // Units are stopped first only when the catalogue names some; a tool
     // without units has nothing to stop. Since alpha.104 apt purges exactly
     // the list its own simulation showed: the packages, the packages of the
@@ -4983,8 +4991,11 @@ function RemovalImpactSection({
     keepTogether = false,
     onKeepTogether = () => {},
     busy = false,
+    removalNote = '',
 }: {
     name: string;
+    /** Slice S3: the database tool's own sentence of what turning it off does (its entry's removal_note). */
+    removalNote?: string;
     /** What this removal removes, as the title names it. / Başlığın adlandırdığı. */
     subject: string;
     serviceId: string;
@@ -5026,7 +5037,7 @@ function RemovalImpactSection({
             <div className="space-y-3" data-removal-impact="unknown">
                 <CouldNotCheck text={t('services.removal.unknown', { name })} onRetry={onRetry} />
                 {/* Roundcube is not a package: its removal deletes the webmail tree. */}
-                <p className="text-sm text-fg-muted">{t(serviceId === 'roundcube' ? 'services.removal.removed.webmailTree' : 'services.uninstallWarn', { name })}</p>
+                <p className="text-sm text-fg-muted">{removalNote || t(serviceId === 'roundcube' ? 'services.removal.removed.webmailTree' : 'services.uninstallWarn', { name })}</p>
                 {chips}
             </div>
         );
@@ -5120,7 +5131,7 @@ function RemovalImpactSection({
     // Without a package list nothing is removed: the cause says so and
     // Details has nothing to add.
     // Paket listesi yoksa hiçbir şey kaldırılmaz; neden bunu söyler.
-    const removedPart = impact.removal === 'unsupported' ? null : (
+    const removedPart = impact.removal === 'unsupported' || impact.removal === 'carried' ? null : (
         <div data-removal-removed="">
             <p className="font-semibold text-fg">{t(refused ? 'services.removal.wouldTitle' : 'services.removal.removedTitle')}</p>
             {sentences.removed.map((key) => <p key={key} className="mt-1 text-fg-muted" data-removal-sentence={key}>{t(key, { name, clusters: simulation?.removes_clusters?.join(', ') ?? '' })}</p>)}
@@ -5167,6 +5178,7 @@ function RemovalImpactSection({
                 {plan && <RemovalPlanGroups plan={plan} name={name} nameOf={nameOf} keepTogether={keepTogether} onKeepTogether={onKeepTogether} busy={busy} onRemoveComponent={onRemoveComponent} />}
                 {!refused && (affected.length > 0 || nothing) && affectedList('services.removal.affectedTitle')}
                 {!refused && warnings}
+                {removalNote && <p className="rounded-lg border border-warning-mark/50 bg-warning-mark/20 px-3 py-2 text-fg" data-removal-note="">{removalNote}</p>}
                 {/* alpha.108 (D-038 §13): what the server's own traces show. */}
                 <RemovalTracesNote traces={simulation?.traces} name={name} />
             </RemovalAnswer>
@@ -5287,10 +5299,13 @@ function UninstallServiceDialog({
     /** alpha.123: the server-side removal's current step. */
     progress?: string;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     // The leftovers cleanup has its own fixed list; only a removal reads
     // what it affects.
     const impact = useRemovalImpact(service.id, !retryCleanup);
+    // Slice S3: what turning the database tool off does, in the entry's own words.
+    const note = service.dbmanager?.removal_note?.[locale];
+    const removalNote = typeof note === 'string' ? note : '';
     // alpha.118: the engine's own web admin tools, offered ticked; the owner may keep them.
     // Motorun kendi web yönetim araçları işaretli sunulur; sahip tutabilir.
     const plan = impact.read.state === 'known' ? impact.read.impact.plan : null;
@@ -5352,7 +5367,8 @@ function UninstallServiceDialog({
                             onRetry={impact.retry}
                             nameOf={nameOf}
                             bundleNameOf={bundleNameOf}
-                            packages={service.id === 'roundcube' ? [] : service.packages && service.packages.length > 0 ? service.packages : [service.id]}
+                            packages={service.id === 'roundcube' || service.installed_evidence === 'carried' ? [] : service.packages && service.packages.length > 0 ? service.packages : [service.id]}
+                            removalNote={removalNote}
                             onRemoveComponent={onRemoveComponent}
                             keepTogether={keepTools}
                             onKeepTogether={setKeepTools}

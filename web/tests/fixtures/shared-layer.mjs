@@ -49,6 +49,10 @@ const alpha128LazyParts = {
   // 20 Nov 2026 (S1b): the PostgreSQL databases every account can enter, on
   // the PostgreSQL page (its own chunk and its own tests).
   './PostgreSQLPublicAccessBlock': ['PostgreSQLPublicAccessBlock'],
+  // Slice S3: the administrator's offer to turn the database tool on (Databases page) and the database tool's
+  // lines on its Components entry are their own chunks with their own mounted tests (dbmanager-*-s3.test.mjs).
+  '../dbmanager/DBManagerServerOffer': ['DBManagerServerOffer'],
+  './dbmanager/DBManagerEntryLines': ['DBManagerEntryLines'],
 };
 
 export function compileSource(path, resolve) {

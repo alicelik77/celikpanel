@@ -556,3 +556,40 @@ test('a PostgreSQL removal names the clusters it removes with it', async () => {
     assert.ok(dialog().findAll((node) => node.props && node.props['data-removal-sentence'] === 'services.removal.removed.apt').length === 1, 'the purge sentence stays');
   } finally { await unmount(); }
 });
+
+// Slice S3: the database tool comes with the panel; its removal turns it off and removes no package. The answer's
+// "carried" is a removal of its own; the window shows the entry's own sentence and no package list.
+test('the database tool: "carried" removes no package; the window says the entry’s own sentence and shows no purge', async () => {
+  const note = { en: 'Turning the database tool off closes its port; the panel keeps carrying it.', tr: 'Veritabanı aracını kapatmak portunu kapatır; panel onu taşımaya devam eder.' };
+  const tool = component('dbmanager', 'database', true, {
+    kind: 'tool', packages: [], installed_evidence: 'carried',
+    dbmanager: { carried: true, screens: true, listening: true, turning: '', state: null, removal_note: note },
+  });
+  const carried = decodeRemovalImpact(impact({ removal: 'carried', packages: [] }));
+  assert.equal(carried.removal, 'carried');
+  assert.deepEqual(removalSentences(carried), { removed: [], kept: [], warnings: [], command: null });
+  assert.equal(decodeRemovalImpact(impact({ removal: 'carried_later' })), null);
+  await mount({ managed: payload([...SERVER, tool]), impacts: { ...IMPACTS, dbmanager: impact({ removal: 'carried', packages: [], has_units: false }) } });
+  try {
+    await openRemoval('dbmanager');
+    assert.equal(dialog().props['data-removal-impact'], 'known');
+    const shown = tree.root.findAll((node) => node.props && node.props['data-removal-note'] !== undefined && typeof node.type === 'string');
+    assert.deepEqual(shown.map(label), [note.en]);
+    assert.deepEqual(sentenceKeys(), []);
+    assert.ok(!label(tree.root).includes(say('services.removal.command')));
+    assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
+      .flatMap((node) => node.findAll((child) => child.type === 'span')).length, 0, 'no package chip for the database tool');
+    assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-removed'] !== undefined).length, 0);
+  } finally { await unmount(); }
+  // A read that fails says the entry's sentence instead of "the packages are removed".
+  await mount({ managed: payload([...SERVER, tool]), impacts: {} });
+  try {
+    await openRemoval('dbmanager');
+    assert.equal(dialog().props['data-removal-impact'], 'unknown');
+    const text = label(tree.root);
+    assert.ok(text.includes(note.en));
+    assert.ok(!text.includes(say('services.uninstallWarn', { name: nameOf('dbmanager') })));
+    assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
+      .flatMap((node) => node.findAll((child) => child.type === 'span')).length, 0, 'no package chip for the database tool');
+  } finally { await unmount(); }
+});

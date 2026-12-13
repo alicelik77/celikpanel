@@ -24,6 +24,9 @@ import {
 // The new-password form is the one the domain's Databases section uses; it is
 // fetched when it is opened.
 const DatabaseUserPassword = lazy(() => import('../DatabaseUserPassword').then((module) => ({ default: module.DatabaseUserPassword })));
+// Slice S3: the administrator's one-action offer to turn the database tool on; its own chunk, fetched for the
+// administrator only.
+const DBManagerServerOffer = lazy(() => import('../dbmanager/DBManagerServerOffer').then((module) => ({ default: module.DBManagerServerOffer })));
 
 // The left menu's Databases page (alpha.133, drawings V15–V17). One rule
 // decides what is listed (lib/visibleDatabases.ts): an administrator sees
@@ -199,6 +202,7 @@ export function DatabasesPage() {
                 <Guidance tone="neutral" live="off" title={t('databases.resellerNoAccount')} className="mb-4" data-database-reseller-note="" />
             )}
             <ErrorBanner className="mb-4" error={refusal?.problem ?? null} sentence={refusal?.sentence} />
+            {isAdmin && <Suspense fallback={null}><DBManagerServerOffer /></Suspense>}
             {passwordFor && <NewPassword db={passwordFor} onClose={() => setPasswordFor(null)} onSettled={reread} />}
 
             <RemoteGate
