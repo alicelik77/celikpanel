@@ -181,6 +181,11 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 	for _, words := range []dbmWordsOut{dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords} {
 		check("firewall note", [2]string{words.EN, words.TR})
 	}
+	// Fix round 2 (decision 2): the refused turn-off's sentences.
+	for code, words := range dbmTurnOffWords {
+		check("turn off "+string(code), [2]string{words.EN, words.TR})
+	}
+	check("turn off", [2]string{dbmTurnOffGeneralWords.EN, dbmTurnOffGeneralWords.TR})
 	if !saw["firewall note"] {
 		t.Fatalf("the firewall note after the tries no longer names the panel's log")
 	}

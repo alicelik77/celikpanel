@@ -254,15 +254,69 @@ func (p *Panel) refuseDBManagerInstall(w http.ResponseWriter, r *http.Request, s
 // dbmWriteRemovalRefusal answers a refused turn-off of the tool (fix round 1
 // of S3, decision 9) like the install's refusal: 409 with the Agent's code
 // and that code's state for the administrator, whose words the turn-off
-// window shows in the interface language. False for any other component, or
-// an answer that carries none of the tool's codes.
-func dbmWriteRemovalRefusal(w http.ResponseWriter, serviceID, pkg, code string) bool {
+// window shows in the interface language. Fix round 2 (decision 2): the
+// words are the turn-off's own (dbmTurnOffWords), never those of an Open,
+// and the Agent's message, which names what failed, goes to the panel's
+// log, where those words send the administrator. False for any other
+// component, or an answer that carries none of the tool's codes.
+func dbmWriteRemovalRefusal(w http.ResponseWriter, serviceID, pkg, code, detail string) bool {
 	if serviceID != core.DBManagerServiceID || pkg != "" || !strings.HasPrefix(code, "DBM_") {
 		return false
 	}
+	if runes := []rune(strings.Join(strings.Fields(detail), " ")); len(runes) > 2048 {
+		detail = string(runes[:2048]) + "…"
+	} else {
+		detail = string(runes)
+	}
+	log.Printf("database tool: turning it off was refused (%s): %s", code, detail)
 	state := dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0)
+	state.Words = dbmTurnOffWordsOf(dbmCode(code))
 	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words.EN, Code: code, State: &state})
 	return true
+}
+
+// dbmTurnOffWordsOf is the administrator's sentence for a turn-off the Agent
+// refused with code: dbmTurnOffWords' own, or the general one.
+func dbmTurnOffWordsOf(code dbmCode) dbmWordsOut {
+	if words, ok := dbmTurnOffWords[code]; ok {
+		return words
+	}
+	return dbmTurnOffGeneralWords
+}
+
+// dbmTurnOffWords are the administrator's sentences for each code the
+// Agent's Remove answers (cmd/agent dbmanager_units.go Remove: its first
+// stop, the removal of the files, the owed work after it): what is true now,
+// what was or was not changed, and the way on. Where the cause is only in the
+// Agent's message, the panel's log holds it (dbmWriteRemovalRefusal).
+var dbmTurnOffWords = map[dbmCode]dbmWordsOut{
+	dbmCodeStopFailed: {
+		EN: "The database tool was not turned off: some of its programs on this server did not stop, so it may still be running. The panel's log names them: sudo journalctl -u celikpanel-panel. When their cause is gone, turn the tool off again.",
+		TR: "Veritabanı aracı kapatılmadı: bu sunucudaki programlarından bazıları durmadı; bu yüzden araç hâlâ çalışıyor olabilir. Panelin günlüğü onları adlandırır: sudo journalctl -u celikpanel-panel. Nedenleri ortadan kalkınca aracı yeniden kapatın.",
+	},
+	dbmCodeStopUnknown: {
+		EN: "The database tool was not turned off: whether all of its programs on this server stopped could not be read, so the panel stopped there. Turn the tool off again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+		TR: "Veritabanı aracı kapatılmadı: bu sunucudaki programlarının hepsinin durup durmadığı okunamadı; bu yüzden panel orada durdu. Aracı yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
+	},
+	dbmCodeRecordUnread: {
+		EN: "The database tool's programs were stopped, but it was not turned off completely: the agent cannot read the tool's own record on this server. The panel's log names the file: sudo journalctl -u celikpanel-panel. The server's owner checks it; then turn the tool off again.",
+		TR: "Veritabanı aracının programları durduruldu, ama araç tamamen kapatılmadı: ajan bu sunucuda aracın kendi kaydını okuyamıyor. Dosyanın adı panelin günlüğünde: sudo journalctl -u celikpanel-panel. Sunucunun sahibi onu denetler; sonra aracı yeniden kapatın.",
+	},
+	dbmCodeWriteFailed: {
+		EN: "The database tool's programs were stopped, but it was not turned off completely: not all of its files could be removed, or recorded as removed. The panel's log says which: sudo journalctl -u celikpanel-panel. Turn the tool off again; that completes it.",
+		TR: "Veritabanı aracının programları durduruldu, ama araç tamamen kapatılmadı: dosyalarının hepsi kaldırılamadı ya da kaldırıldığı kaydedilemedi. Hangisi olduğunu panelin günlüğü söyler: sudo journalctl -u celikpanel-panel. Aracı yeniden kapatın; bu işi tamamlar.",
+	},
+	dbmCodeReloadFailed: {
+		EN: "The database tool's programs were stopped and its files removed, but the service manager did not take the change yet, so the tool is not completely off. Turn the tool off again; that asks the service manager again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+		TR: "Veritabanı aracının programları durduruldu ve dosyaları kaldırıldı, ama hizmet yöneticisi değişikliği henüz almadı; bu yüzden araç tamamen kapalı değil. Aracı yeniden kapatın; bu, hizmet yöneticisine yeniden sorar. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
+	},
+}
+
+// dbmTurnOffGeneralWords: a code of the tool's that the Agent's Remove does
+// not answer today (an Agent of another release, for example).
+var dbmTurnOffGeneralWords = dbmWordsOut{
+	EN: "The database tool was not turned off. Turn it off again in a moment. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+	TR: "Veritabanı aracı kapatılmadı. Birazdan yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
 }
 
 // dbmRefusalBody is apiErrorBody with the state of design decision 1.

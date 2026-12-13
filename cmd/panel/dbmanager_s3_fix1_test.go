@@ -424,13 +424,60 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict {
 		t.Fatalf("refused: %d %v", recorder.Code, err)
 	}
+	// Fix round 2 (decision 2): a code Remove does not answer today reads the general turn-off sentence.
 	want := dbmStateOf(dbmCodeLeaseUnknown, dbmReaderAdmin, 0, 0)
+	want.Words = dbmTurnOffGeneralWords
 	if body.Code != string(dbmCodeLeaseUnknown) || body.State == nil || *body.State != want || body.Error != want.Words.EN || want.Words.TR == "" {
 		t.Fatalf("refused: %+v", body)
 	}
+	// Each code the Agent's Remove answers speaks of turning off, in both languages (fix round 2, decision 2).
+	turnOff := map[dbmCode][2][]string{
+		dbmCodeStopFailed: {{"was not turned off", "did not stop", "may still be running", "sudo journalctl -u celikpanel-panel", "turn the tool off again"},
+			{"kapatılmadı", "durmadı", "hâlâ çalışıyor olabilir", "sudo journalctl -u celikpanel-panel", "yeniden kapatın"}},
+		dbmCodeStopUnknown: {{"was not turned off", "could not be read", "Turn the tool off again", "sudo journalctl -u celikpanel-panel"},
+			{"kapatılmadı", "okunamadı", "Aracı yeniden kapatın", "sudo journalctl -u celikpanel-panel"}},
+		dbmCodeRecordUnread: {{"programs were stopped", "not turned off completely", "cannot read the tool's own record", "sudo journalctl -u celikpanel-panel", "turn the tool off again"},
+			{"programları durduruldu", "tamamen kapatılmadı", "kendi kaydını okuyamıyor", "sudo journalctl -u celikpanel-panel", "yeniden kapatın"}},
+		dbmCodeWriteFailed: {{"programs were stopped", "not turned off completely", "could be removed", "sudo journalctl -u celikpanel-panel", "Turn the tool off again; that completes it."},
+			{"programları durduruldu", "tamamen kapatılmadı", "kaldırılamadı", "sudo journalctl -u celikpanel-panel", "Aracı yeniden kapatın; bu işi tamamlar."}},
+		dbmCodeReloadFailed: {{"programs were stopped and its files removed", "not completely off", "Turn the tool off again", "sudo journalctl -u celikpanel-panel"},
+			{"programları durduruldu ve dosyaları kaldırıldı", "tamamen kapalı değil", "Aracı yeniden kapatın", "sudo journalctl -u celikpanel-panel"}},
+	}
+	for code, phrases := range turnOff {
+		f.agent.uninstallAnswer = func(id string, resp *transport.UninstallServiceResponse) {
+			if id == core.DBManagerServiceID {
+				resp.Error, resp.ErrorCode = "the Agent's message", string(code)
+			}
+		}
+		recorder := postServiceUninstall(t, f, `{"service_id":"`+core.DBManagerServiceID+`"}`)
+		body.State = nil
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict || body.State == nil || body.Code != string(code) {
+			t.Fatalf("%s: %d %v %+v", code, recorder.Code, err, body)
+		}
+		for i, sentence := range []string{body.State.Words.EN, body.State.Words.TR} {
+			for _, phrase := range phrases[i] {
+				if !strings.Contains(sentence, phrase) {
+					t.Fatalf("%s (%d): %q lacks %q", code, i, sentence, phrase)
+				}
+			}
+			for _, open := range []string{"Open", "Aç'a", "Aç’a", "açıldığında"} {
+				if strings.Contains(sentence, open) {
+					t.Fatalf("%s (%d): a turn-off sentence speaks of opening: %q", code, i, sentence)
+				}
+			}
+		}
+		if body.Error != body.State.Words.EN {
+			t.Fatalf("%s: error %q", code, body.Error)
+		}
+	}
+	for _, words := range []dbmWordsOut{dbmTurnOffGeneralWords} {
+		if !strings.Contains(words.EN, "was not turned off") || !strings.Contains(words.TR, "kapatılmadı") || strings.Contains(words.EN, "Open") {
+			t.Fatalf("general: %+v", words)
+		}
+	}
 	// Another component's refusal keeps its own answer.
-	if dbmWriteRemovalRefusal(httptest.NewRecorder(), "mariadb", "", string(dbmCodeLeaseUnknown)) ||
-		dbmWriteRemovalRefusal(httptest.NewRecorder(), core.DBManagerServiceID, "", "INSTALL_REFUSED") {
+	if dbmWriteRemovalRefusal(httptest.NewRecorder(), "mariadb", "", string(dbmCodeLeaseUnknown), "") ||
+		dbmWriteRemovalRefusal(httptest.NewRecorder(), core.DBManagerServiceID, "", "INSTALL_REFUSED", "") {
 		t.Fatal("a refusal that is not the tool's was answered as the tool's")
 	}
 
