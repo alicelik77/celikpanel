@@ -192,7 +192,9 @@ func TestWordPressPlainRefusalsCarryTheirCodes(t *testing.T) {
 	}
 	recorder = installCatalogApp(t, f, "wordpress")
 	body := decodeAPIError(t, recorder)
-	if body.Code != errCodeAppNoDatabaseServer {
+	// An unmet prerequisite, as on the catalogue path: 409, never a 5xx that
+	// the install window draws as a failed step.
+	if body.Code != errCodeAppNoDatabaseServer || recorder.Code != http.StatusConflict {
 		t.Fatalf("no MariaDB: %d %+v", recorder.Code, body)
 	}
 	if body.Action != "/components?component=mariadb&install=" {
