@@ -107,6 +107,9 @@ var auditActionNames = []string{
 	// Slice S2b: one record per Open of the database tool (design H); the
 	// details name the database, its user and the outcome.
 	"database_tool_open",
+	// Slice S3: the administrator's "Let port 1925 in" for the database tool.
+	"dbmanager.firewall.let_in",
+	"dbmanager.firewall.let_in.failed",
 	// Slice C2: the database tools' local server keyed by the side doors step.
 	"dbtools.server.failed",
 	"dbtools.server.keyed",
