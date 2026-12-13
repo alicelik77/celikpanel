@@ -35,6 +35,16 @@ kapalı bir klasöre girer; kişi `/peptamino.net` görür; numara hiçbir yerde
 programlarında eski `/7` ile kaydedilmiş adresler çalışmaya devam eder; "her site her zaman
 birbirinden izole olmalıydı zaten"; ve bir site bir hesaptan ötekine aktarılabilir kalmalıdır.
 
+**Sahibin aynı gün, 13 Aralık 2026'da, ilk yapımdan sonraki sözleri:**
+
+- Kaydedilmiş bir klasörü çalışır tutan, eski numaranın altındaki kısayol için: "bu olmasın."
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın"
+
+Bundan dosya erişimi için çıkan: tek bir düzen vardır, sitenin alan adıyla durduğu, hesabın
+kendi kökü. Numaranın altında kısayol yoktur; önceki bir düzeni koruyan, taşıyan ya da
+dönüştüren hiçbir şey yoktur; numarayla kaydedilmiş bir adres çalışır tutulmaz. Hesabın kendi
+kökü kurulamadığında erişimi açmak ya da kaydetmek reddedilir ve geride hiçbir şey kalmaz.
+
 **Karar.**
 
 - Dosya erişimi olan her hesap `/var/www/celikpanel/access/<hesap>` köküne kapatılır (root ve
@@ -44,16 +54,16 @@ birbirinden izole olmalıydı zaten"; ve bir site bir hesaptan ötekine aktarıl
 - Bağlama, hesap başına util-linux `mount` çalıştıran, sshd ve vsftpd'den önce sıralanan düz
   bir systemd birimidir; açılışta dosya erişimi için CelikPanel'den hiçbir şey çalışmaz
   (D-022). Kökü bir şey anmadan önce bağlama kanıtlanır.
-- Sitenin gerçek klasörü, hesabın passwd ev klasörü ve sunucudaki her yol olduğu gibi kalır;
-  yollar yine veritabanı kimliklerinden türetilir; alan adı, klasör adı olarak kullanılmadan
-  önce doğrulanır.
-- Düzeni sshd ekinin kayıt satırı taşır (`name=<alan adı> view=1 [old=1]`); bu anahtarları
-  olmayan bir satır önceki anlamını korur. Veritabanı değişmez.
-- Erişimi olan hesaplar, sahibin kendi güncellemesinden sonra kendiliğinden taşınır, bir
-  güncelleme sırasında asla; kaydedilmiş adresler çalışsın diye numaradan bir bağlantı alırlar.
-  FTP yapılandırmasını ya da birimini sahibin değiştirdiği ya da grubu paylaşılan bir hesap önceki
-  klasörde kalır ve sayfası nedenini söyler.
-- Müşteri sunucu yolu, birim adı ya da numara okumaz; programlardaki klasör ayarı isteğe bağlıdır.
+- Bu karar sitenin gerçek klasörünü ve hesabın passwd ev klasörünü değiştirmez; alan adı,
+  klasör adı olarak kullanılmadan önce doğrulanır.
+- sshd ekinin kayıt satırı alan adını taşır (`name=<alan adı>`, zorunlu); geçerli bir ad
+  taşımayan satır, okunamayan her satır gibi okunmaz. Veritabanı değişmez.
+- Hesabın grubunda başka hesaplar varsa, alan adı klasör adı olamıyorsa, klasör bağlanamıyorsa
+  ya da hesabın birimi elle değiştirilmişse erişimi açma ya da kaydetme isteği reddedilir; ret,
+  nedeni, kimin işlem yapacağını ve sonraki adımı söyler. Hiçbir şey açılmaz, geride hiçbir şey
+  kalmaz.
+- Müşteri ya da bayi sunucu yolu, birim adı ya da numara okumaz; programlardaki klasör ayarı
+  isteğe bağlıdır.
 
 **Neyin yerini alır.** D-042'nin FTP, SFTP ve SSH için "her kullanıcı kendi abonelik klasörüne
 kapatılır" cümlesi: her hesap artık yalnız kendi sitesini tutan, kendine ait bir köke

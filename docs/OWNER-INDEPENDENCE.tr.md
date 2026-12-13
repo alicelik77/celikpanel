@@ -218,25 +218,22 @@ kaldırın; 1925'i kayıtlı kümeden güvenlik duvarının kendi araçlarıyla 
 ## Alan adıyla dosya erişimi (13 Aralık 2026, D-052)
 
 Bileşen testleriyle kaynak aşaması; gerçek sistem denetimleri açık
-([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §10). Temel SFTP, FTP ve komut satırı,
+([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §9). Temel SFTP, FTP ve komut satırı,
 Panel ve Ajan durdurulsa ya da kaldırılsa da çalışmayı sürdürür: açılışta onlar için
 CelikPanel'den hiçbir şey çalışmaz.
 
 | Ne | Ne yapar | CelikPanel olmadan |
 |---|---|---|
 | `/etc/systemd/system/celikpanel-files-<hesap>.service`, dosya erişimi olan her hesap için bir tane | Açılışta, sshd ve vsftpd'den önce, sitenin klasörünü util-linux `mount --bind -o nosuid,nodev` ile `/var/www/celikpanel/access/<hesap>/<alan adı>` üzerine bağlar; `multi-user.target` için etkindir | Her açılışta klasörü bağlamayı sürdürür. Değiştirdiğiniz bir birim korunur ve yöneticinin ekranında adı geçer |
-| `/var/www/celikpanel/access/` (root 0711), `access/<hesap>/` (root:<hesabın grubu> 0750), bağlama noktası, önceden erişimi olan hesaplar için `<alan adı no> -> <alan adı>` bağlantısı, komut satırı hapsinin klasörleri, bir `README` | Her hesabın kapatıldığı kök | Olduğu gibi kalır |
-| sshd ekinin `ChrootDirectory`, `ForceCommand internal-sftp -d /<alan adı>` satırları ve `name=<alan adı> view=1 [old=1]` kayıt anahtarları; vsftpd'nin hesap başına `local_root` satırı | SFTP'yi, komut satırını ve FTP'yi hesabın köküne yöneltir | Son yazıldığı gibi kalır |
+| `/var/www/celikpanel/access/` (root 0711), `access/<hesap>/` (root:<hesabın grubu> 0750), bağlama noktası, komut satırı hapsinin klasörleri, bir `README` | Her hesabın kapatıldığı kök | Olduğu gibi kalır |
+| sshd ekinin `ChrootDirectory`, `ForceCommand internal-sftp -d /<alan adı>` satırları ve `name=<alan adı>` kayıt anahtarı; vsftpd'nin hesap başına `local_root` satırı | SFTP'yi, komut satırını ve FTP'yi hesabın köküne yöneltir | Son yazıldığı gibi kalır |
 
-Bir hesabı elle önceki düzene döndürmek için: ekte `ChrootDirectory` satırını
-`/var/www/celikpanel/subscriptions/<no>/sites`, `-d` değerini `/<alan adı no>` yapın ve
-kayıt satırından `name=… view=1 old=1` kısmını çıkarın; vsftpd `local_root` satırını aynı
-`sites` klasörü yapın; `sshd -t`, ssh'yi yeniden yükleyin; sonra
+Bir hesabın dosya erişimini elle kapatmak için: ekten onun `Match User` bölümünü ve kayıt
+satırını çıkarın, `sshd -t`, ssh'yi yeniden yükleyin; hesabı vsftpd'nin kullanıcı
+listesinden ve hesaba ait dosyasından çıkarın; sonra
 `systemctl disable --now celikpanel-files-<hesap>`, birim dosyasını kaldırın,
 `systemctl daemon-reload`, `findmnt` ile `access/<hesap>` altında bağlı bir şey
-kalmadığını denetleyin ve ancak o zaman o klasörü kaldırın. Komut satırı olan bir hesap
-için hapsin klasörleri (`bin`, `lib`, `usr`, …) `sites` klasöründe de olmalıdır; onları
-kökünden oraya taşıyın ya da o hesabı komut satırı olmadan bırakın. Elle düzenlediğiniz ek sizindir: siz
+kalmadığını denetleyin ve ancak o zaman o klasörü kaldırın. Elle düzenlediğiniz ek sizindir: siz
 dosyayı kaldırana ya da CelikPanel'in sürümünü geri koyana kadar CelikPanel bu sunucuda
 hiçbir hesabın erişimini değiştirmez ve ekranı bunu söyler. `/var/www/celikpanel/access` klasörünü kendi `/var/www` yedeklerinizin dışında
 bırakın: klasörleri sitelerin görünümleridir, kopyaları değildir; içlerinde silmek sitelerin

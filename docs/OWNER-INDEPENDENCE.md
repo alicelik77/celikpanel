@@ -217,26 +217,22 @@ own tools.
 ## File access under the domain name (13 December 2026, D-052)
 
 Source state with component tests; the real-system checks are open
-([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §10). Basic SFTP, FTP and the
+([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §9). Basic SFTP, FTP and the
 command line keep working with the Panel and the Agent stopped or removed:
 nothing of CelikPanel runs at boot for them.
 
 | What | What it does | Without CelikPanel |
 |---|---|---|
 | `/etc/systemd/system/celikpanel-files-<account>.service`, one per account with file access | At boot, before sshd and vsftpd, binds the site's folder onto `/var/www/celikpanel/access/<account>/<domain>` with util-linux `mount --bind -o nosuid,nodev`; enabled for `multi-user.target` | Keeps attaching the folder at every boot. A unit you change is kept and named on the administrator's screen |
-| `/var/www/celikpanel/access/` (root 0711), `access/<account>/` (root:<the account's group> 0750), the mount point, the link `<domain id> -> <domain>` for accounts that had access before, the command-line jail's folders, a `README` | Each account's closed-in root | Stays as it is |
-| The sshd drop-in's `ChrootDirectory`, `ForceCommand internal-sftp -d /<domain>` and record keys `name=<domain> view=1 [old=1]`; vsftpd's per-account `local_root` | Point SFTP, the command line and FTP at the account's root | Stays as last written |
+| `/var/www/celikpanel/access/` (root 0711), `access/<account>/` (root:<the account's group> 0750), the mount point, the command-line jail's folders, a `README` | Each account's closed-in root | Stays as it is |
+| The sshd drop-in's `ChrootDirectory`, `ForceCommand internal-sftp -d /<domain>` and record key `name=<domain>`; vsftpd's per-account `local_root` | Point SFTP, the command line and FTP at the account's root | Stays as last written |
 
-To put an account back on the earlier layout by hand: in the drop-in, set its
-`ChrootDirectory` to `/var/www/celikpanel/subscriptions/<id>/sites`, its
-`-d` to `/<domain id>` and drop `name=… view=1 old=1` from its record line;
-set its vsftpd `local_root` to the same `sites` folder; `sshd -t`, reload
-ssh; then `systemctl disable --now celikpanel-files-<account>`, remove the
-unit file, `systemctl daemon-reload`, check with `findmnt` that nothing is
-attached under `access/<account>`, and only then remove that folder. An
-account with the command line also needs the jail's folders (`bin`, `lib`,
-`usr`, …) in its `sites` folder; move them there from its root, or keep that
-account without the command line. A drop-in you edited is yours: CelikPanel then changes no
+To close one account's file access by hand: remove its `Match User` block and
+its record line from the drop-in, `sshd -t`, reload ssh; remove it from
+vsftpd's user list and its per-account file; then
+`systemctl disable --now celikpanel-files-<account>`, remove the unit file,
+`systemctl daemon-reload`, check with `findmnt` that nothing is attached under
+`access/<account>`, and only then remove that folder. A drop-in you edited is yours: CelikPanel then changes no
 account's access on this server, and its screen says so, until you remove the
 file or put CelikPanel's version back. Leave
 `/var/www/celikpanel/access` out of your own backups of `/var/www`: its

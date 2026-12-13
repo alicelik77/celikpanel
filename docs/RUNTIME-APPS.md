@@ -54,9 +54,8 @@ plan grants it). The panel's file manager cannot do it: its top level is the
 site's `public_html`, and `app/` lies beside that folder, outside its reach.
 An SFTP session is closed into the account's own root and starts in the site
 home, which it sees under the domain's name, `/<domain>` (docs/FILE-ACCESS-VIEW.md),
-so the target in the SFTP program is `/<domain>/app/bin`; an account kept in
-the earlier layout sees `/<domain id>/app/bin`. The Programs tab shows the
-folder the Access tab names, with a Copy button, and opens
+so the target in the SFTP program is `/<domain>/app/bin`. The Programs tab
+shows it with a Copy button and opens
 Files → FTP, SFTP and SSH, where the login is. A program's files never go
 under `public_html`: what is there can be downloaded by visitors. New files
 from SFTP get at most mode 0750 (`-u 0027`), so the entry is made executable

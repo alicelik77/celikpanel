@@ -49,10 +49,8 @@ Müşteri programı SFTP ile (plan izin veriyorsa SSH ile de) `app/bin` içine y
 dosya yöneticisi bunu yapamaz: en üst düzeyi sitenin `public_html` klasörüdür, `app/` ise o
 klasörün yanında, onun ulaşamadığı yerdedir. SFTP oturumu hesabın kendi köküne kapatılır
 ve site klasöründe açılır; site klasörünü alan adıyla, `/<alan adı>` olarak görür
-(docs/FILE-ACCESS-VIEW.md). SFTP programındaki hedef `/<alan adı>/app/bin` olur; önceki
-düzende bırakılan bir hesap `/<alan adı no>/app/bin` görür. Programlar sekmesi Erişim
-sekmesinin gösterdiği klasörü Kopyala düğmesiyle gösterir ve giriş
-bilgilerinin olduğu Dosyalar → FTP, SFTP ve SSH bölümünü açar. Bir programın dosyaları
+(docs/FILE-ACCESS-VIEW.md). SFTP programındaki hedef `/<alan adı>/app/bin` olur.
+Programlar sekmesi onu Kopyala düğmesiyle gösterir ve giriş bilgilerinin olduğu Dosyalar → FTP, SFTP ve SSH bölümünü açar. Bir programın dosyaları
 asla `public_html` altına konmaz: oradakileri ziyaretçiler indirebilir. SFTP ile gelen yeni
 dosyalar en çok 0750 izni alır (`-u 0027`); başlangıç dosyası `chmod 755` ya da `chmod 750`
 ile çalıştırılabilir yapılır (§3). `data/` ve `config/` klasörlerini CelikPanel yayımlama
