@@ -172,7 +172,7 @@ var dbmCurrentPasswordAdminWords = map[dbmCode][2]string{
 // dbmPasswordTriesWords: the limit's sentence with the minutes to wait (0:
 // "a few minutes", the table's copy).
 func dbmPasswordTriesWords(minutes int) [2]string {
-	en, tr := "a few minutes", "birkaç dakika"
+	en, tr := "a few minutes", "Birkaç dakika"
 	if minutes == 1 {
 		en, tr = "1 minute", "1 dakika"
 	} else if minutes > 1 {
