@@ -641,12 +641,56 @@ func TestDBManagerFirewallPort(t *testing.T) {
 	if !desired() {
 		t.Fatal("installed and listening, yet 1925 is not let in")
 	}
-	for _, code := range []dbmCode{dbmCodePortSite, dbmCodePortInUse, dbmCodePortUnchecked, dbmCodeNotHTTPS, dbmCodeNoScreens} {
+	// Fix round 1 (decision 1): every closed reason but "starting" leaves
+	// it out, the empty code included.
+	for _, code := range []dbmCode{dbmCodePortSite, dbmCodePortInUse, dbmCodePortUnchecked, dbmCodeNotHTTPS, dbmCodeNoScreens,
+		dbmCodeOff, dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried, dbmCodeStateUnknown, dbmCodeStopFailed,
+		dbmCodePlatformRefused, ""} {
 		l.state, l.code = dbmListenerClosed, string(code)
 		if desired() {
-			t.Fatalf("%s: 1925 is let in", code)
+			t.Fatalf("%q: 1925 is let in", code)
 		}
 	}
+	// Starting: the rule it had, read from the firewall.
+	l.state, l.code = dbmListenerClosed, string(dbmCodeStarting)
+	if desired() {
+		t.Fatal("starting: 1925 is let in although the firewall does not hold it")
+	}
+	agent.mu.Lock()
+	agent.status.TCPPorts = []int{22, 1923, panellisten.DBManagerPort}
+	agent.mu.Unlock()
+	if !desired() {
+		t.Fatal("starting: the rule the firewall held is taken away")
+	}
+	site := dbmSiteOnPort
+	t.Cleanup(func() { dbmSiteOnPort = site })
+	dbmSiteOnPort = func(*Panel) (string, error) { return "node.example.test", nil }
+	if desired() {
+		t.Fatal("starting with a site on 1925: 1925 is let in")
+	}
+	dbmSiteOnPort = func(*Panel) (string, error) { return "", fmt.Errorf("the sites could not be read") }
+	if desired() {
+		t.Fatal("starting with a site check that cannot be read: 1925 is let in")
+	}
+	dbmSiteOnPort = site
+	// The sync itself reads the rule from its own read of the firewall.
+	if err := panel.syncFirewall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	agent.mu.Lock()
+	applied := agent.applyRequests[len(agent.applyRequests)-1].TCPPorts
+	agent.mu.Unlock()
+	if !slices.Contains(applied, panellisten.DBManagerPort) {
+		t.Fatalf("starting: the sync took 1925 away: %v", applied)
+	}
+	// The panel's own port is 1925: the tool's entry leaves it out, even
+	// while the door listens (the panel's own rule lets its port in).
+	l.state, l.code = dbmListenerListening, ""
+	t.Setenv("CELIKPANEL_LISTEN", ":1925")
+	if !panel.dbmDoorCannotUsePort(nil) {
+		t.Fatal("the panel's own port is 1925, yet the tool's entry lets it in")
+	}
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
 	// Not installed (turned off): out.
 	l.state, l.code = dbmListenerListening, ""
 	agent.mu.Lock()

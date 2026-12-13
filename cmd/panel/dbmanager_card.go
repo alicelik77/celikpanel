@@ -26,8 +26,8 @@ import (
 //     GET .../databases/{id}/tool-state (one row) read the card's states:
 //     the target function's query and the door's memory only. Reading never
 //     prepares, starts or stops anything and never calls the Agent (the
-//     administrator's firewall note reads CelikPanel's firewall at most once
-//     a minute, read only).
+//     administrator's firewall note reads only what the door's timer last
+//     read of CelikPanel's firewall; fix round 1 of S3, decision 5).
 //   - GET /api/v1/dbmanager/opening is the new window's first document: a
 //     page of the panel's own origin with nothing of the person in it, so
 //     the panel page writes its sentences and the form into a document the
@@ -561,7 +561,7 @@ func (p *Panel) dbmCardToolFor(ctx context.Context, reader dbmReader, now time.T
 	tool.State = p.dbmToolStateFor(ctx, reader, now)
 	tool.IdleHint = p.panelAccess(ctx).idle > dbmWindowIdleMax
 	tool.CanTurnOn = reader == dbmReaderAdmin && p.dbmCanTurnOn(ctx, tool.Listening, tool.Turning)
-	tool.FirewallNote = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening))
+	tool.FirewallNote = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening), tool.Listening)
 	return tool
 }
 
@@ -831,7 +831,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 			block.Owed = append(block.Owed, dbmOwedState(work))
 		}
 	}
-	block.FirewallNote = p.dbmFirewallNote(ctx, true, installed)
+	block.FirewallNote = p.dbmFirewallNote(ctx, true, installed || block.Listening, block.Listening)
 	if block.State != nil {
 		block.ServicesLine = block.State.Words
 	}

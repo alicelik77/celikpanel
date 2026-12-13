@@ -927,6 +927,10 @@ func (p *Panel) dbmTick(now time.Time) {
 		p.dbmRebind(now)
 	}
 	p.dbmStopsDue(now)
+	// Fix round 1 of S3: CelikPanel's firewall as the administrator's note
+	// reads it (decision 5), and port 1925 follows the door (decision 1).
+	p.dbmFirewallRefresh(now)
+	p.dbmFirewallFollowUp(now)
 }
 
 // dbmRebindCodes: the door's closed states it leaves by itself (design C.7:

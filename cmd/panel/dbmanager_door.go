@@ -313,6 +313,11 @@ type dbManagerState struct {
 	kick       chan struct{}
 	turned     dbmTurned
 	agentState dbmAgentReading
+	// Fix round 1 of S3 (decisions 1 and 5): fwFollow is the door's firewall
+	// sync (port 1925 follows the door); fwSeen is CelikPanel's firewall as
+	// the door's timer last read it (the administrator's note reads only it).
+	fwFollow dbmFirewallFollow
+	fwSeen   dbmFirewallSeen
 }
 
 // registrationClosed: the door is closing or does not listen, or the tool is
@@ -2087,6 +2092,11 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 	// instance (design C.6): until then it is closed, starting.
 	l.state, l.code = dbmListenerClosed, "DBM_STARTING"
 	l.mu.Unlock()
+	// Fix round 1 of S3 (decision 1): the door's firewall sync counts the
+	// start's quiet from here.
+	p.dbManager.fwFollow.mu.Lock()
+	p.dbManager.fwFollow.started = time.Now()
+	p.dbManager.fwFollow.mu.Unlock()
 	p.dbmFillPartB()
 	p.dbmFillPartC()
 	go p.dbmRunDoor()
@@ -2210,6 +2220,9 @@ func (p *Panel) recordDBManagerEnded(server *http.Server, err error) {
 	// round 2), every one ends, with its end call; the timer binds again.
 	p.dbManager.shut.Store(true)
 	p.dbManager.background(func() { p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeOpenAgain) })
+	// Fix round 1 of S3 (decision 1): the door's timer beats now, so that
+	// CelikPanel's firewall stops letting 1925 in for a door that lost it.
+	p.dbmKick()
 }
 
 // ensureDBManagerDoor binds again when the door does not listen, at most every

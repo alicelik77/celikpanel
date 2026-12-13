@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,12 +39,17 @@ import (
 //   - the door's kick after the install (dbmKick), and the install's bounded
 //     wait for the door to settle so that the operation's own firewall sync
 //     reads a known door;
-//   - port 1925 in CelikPanel's firewall: in the set while the tool is
-//     installed, unless the door is KNOWN to be unable to use the port (the
-//     1924 rule of slice B1: a site or another program holds it, the site
-//     check cannot be read, no HTTPS, no screens); nothing is synced in the
-//     background, and the saved ruleset's format does not change (the
-//     Agent's snapshot carries the port like any other);
+//   - port 1925 in CelikPanel's firewall follows the door (fix round 1 of
+//     S3, decision 1): in the set only while the tool is installed AND the
+//     door listens; a door that is starting keeps the rule it had (so a
+//     panel restart does not flap it); every other closed reason leaves it
+//     out. When the door moves between "listens" and "does not listen", its
+//     own timer asks for ONE coalesced sync through the existing locked sync,
+//     on a quiet server and never in the first minutes after the panel's
+//     start, and tries a sync that failed or could not run again at its next
+//     beats until the firewall's set agrees with the door; never from a read.
+//     The saved ruleset's format does not change (the Agent's snapshot
+//     carries the port like any other);
 //   - the Agent's last full reading of the tool (protection, findings, owed
 //     work), kept from the timer's beat for Components: a page load never
 //     calls the Agent for it, and the reading is logged only when it changes.
@@ -163,15 +169,22 @@ func (p *Panel) dbmAfterTurnOn(ctx context.Context) {
 	}
 }
 
-// dbmDoorSettled: the door listens, or it is closed for a reason other than
-// "not installed yet" or "starting" (a reason the card names).
+// dbmDoorSettled: the door listens, or it is closed for a reason the card
+// names and that does not pass by itself within the install's wait. "Not
+// installed yet" (and the reading from before the turning on: partly
+// installed, a record that could not be read, no program), "starting", a
+// state read that failed and a stop of the earlier instances that has not
+// succeeded yet are not settled (fix round 1 of S3, decision 1): the
+// install's own sync then leaves 1925 out, and the door's sync lets it in
+// once the door listens.
 func (p *Panel) dbmDoorSettled() bool {
 	view := p.dbManagerListenerView()
 	if view.State == dbmListenerListening {
 		return true
 	}
 	switch view.Code {
-	case "", string(dbmCodeOff), string(dbmCodeStarting):
+	case "", string(dbmCodeOff), string(dbmCodeStarting), string(dbmCodeStateUnknown), string(dbmCodeStopFailed),
+		string(dbmCodePartlyInstalled), string(dbmCodeRecordUnread), string(dbmCodeNotCarried):
 		return false
 	}
 	return true
@@ -243,33 +256,228 @@ type dbmRefusalBody struct {
 
 // ---- port 1925 in CelikPanel's firewall ----
 
-// dbmDoorCannotUsePort: the door is KNOWN to be unable to use port 1925, so
-// CelikPanel's firewall leaves it out (whatever holds the port is never
-// opened to the internet through the tool's entry): the panel's own port is
-// 1925, a site or another program holds it, the site check cannot be read,
-// no HTTPS, no screens, or the panel's own call policy refuses the tool's
-// service calls. While the door listens it can. In the other states (just
-// turned on, starting, a state read that failed) a Node.js site recorded on
-// 1925, or a site check that cannot be read, keeps it out; otherwise the
-// port is let in, as for 1924.
-func (p *Panel) dbmDoorCannotUsePort() bool {
-	if p == nil {
-		return false
-	}
-	if panelPort() == panellisten.DBManagerPort {
+// dbmDoorCannotUsePort: CelikPanel's firewall leaves 1925 out (fix round 1 of
+// S3, decision 1: the port follows the door, so whatever else holds it, or
+// may take it, is never opened to the internet through the tool's entry).
+// Only a door that LISTENS lets it in. One bounded exception: a door that is
+// starting (the panel just started, or the tool was just turned on; it
+// becomes DBM_STOP_FAILED after two minutes) keeps the rule it had, so a
+// panel restart does not take the rule away and put it back; a Node.js site
+// recorded on 1925, or a site check that cannot be read, leaves it out
+// there too. Every other closed reason leaves it out, and so does the
+// panel's own port being 1925. applied is the firewall's state the sync
+// read, when it has one (nil: read here, only for a starting door).
+func (p *Panel) dbmDoorCannotUsePort(applied *FirewallStatusResp) bool {
+	if p == nil || panelPort() == panellisten.DBManagerPort {
 		return true
 	}
 	view := p.dbManagerListenerView()
 	if view.State == dbmListenerListening {
 		return false
 	}
-	switch view.Code {
-	case string(dbmCodePortInUse), string(dbmCodePortSite), string(dbmCodePortUnchecked),
-		string(dbmCodeNotHTTPS), string(dbmCodeNoScreens), string(dbmCodePlatformRefused):
+	if view.Code != string(dbmCodeStarting) {
 		return true
 	}
-	name, err := p.nodeSiteOnPort(panellisten.DBManagerPort)
-	return err != nil || name != ""
+	if name, err := dbmSiteOnPort(p); err != nil || name != "" {
+		return true
+	}
+	in, err := dbmPortApplied(p, applied)
+	return err != nil || !in
+}
+
+// dbmSiteOnPort names the Node.js site recorded on 1925 ("" for none);
+// swapped by tests.
+var dbmSiteOnPort = func(p *Panel) (string, error) { return p.nodeSiteOnPort(panellisten.DBManagerPort) }
+
+// dbmPortApplied says whether CelikPanel's firewall lets 1925 in now: from
+// the state the sync read, or read here (Agent.FirewallStatus, read only,
+// bounded); swapped by tests.
+var dbmPortApplied = func(p *Panel, applied *FirewallStatusResp) (bool, error) {
+	if applied == nil {
+		status, err := dbmFirewallRead(p, context.Background())
+		if err != nil {
+			return false, err
+		}
+		applied = &status
+	}
+	return applied.Enabled && slices.Contains(applied.TCPPorts, panellisten.DBManagerPort), nil
+}
+
+// dbmFirewallRead reads CelikPanel's firewall (read only, five seconds at
+// most); swapped by tests.
+var dbmFirewallRead = func(p *Panel, ctx context.Context) (FirewallStatusResp, error) {
+	var status FirewallStatusResp
+	if p == nil || p.agentClient == nil {
+		return status, errors.New("the Agent is not connected")
+	}
+	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := p.callAgentContext(readCtx, "Agent.FirewallStatus", &transport.Empty{}, &status); err != nil {
+		return status, err
+	}
+	if status.Error != "" {
+		return status, errors.New(status.Error)
+	}
+	return status, nil
+}
+
+// ---- the door's firewall sync (fix round 1 of S3, decision 1) ----
+
+var (
+	// dbmFirewallStartQuiet: the door asks for no sync this soon after the
+	// panel's start (the release update's health and rollback window, as
+	// databaseRemoteStartupQuiet: a rollback asks whether service mutations
+	// are idle).
+	dbmFirewallStartQuiet = 3 * time.Minute
+	// dbmFirewallQuiet: no update just admitted, the Agent connected, and
+	// the server's mutation readiness ready (no panel operation, no Agent
+	// mutation, no host lock, no package manager).
+	dbmFirewallQuiet = func(p *Panel, ctx context.Context) bool { return databaseRemoteHostQuiet(p, ctx) }
+	// dbmFirewallBegin takes the background mutation lease (no setup run, no
+	// operation, no Agent job) or answers false; never waits for it.
+	dbmFirewallBegin = func(p *Panel, ctx context.Context) (func(), bool) { return p.tryBackgroundServiceMutation(ctx) }
+	// dbmFirewallSyncLocked is the existing sync under the lease held.
+	dbmFirewallSyncLocked = func(p *Panel, ctx context.Context) error { return p.syncFirewallLocked(ctx) }
+)
+
+const (
+	dbmSideIn  = "in"
+	dbmSideOut = "out"
+)
+
+// dbmFirewallFollow is what the door knows of its firewall sync (process
+// memory only: a restart starts it again, and the door's first beat that
+// reads a side asks for one sync).
+type dbmFirewallFollow struct {
+	mu sync.Mutex
+	// started: when the door started (the start's quiet counts from it);
+	// zero for a door that never runs (no HTTPS, no screens).
+	started time.Time
+	// side: the door's side at its last beat ("in": it listens; "out": it is
+	// closed for a reason that is not "starting"; "": not read yet).
+	side string
+	// gen goes up whenever the side changes; covered is the gen the last
+	// successful sync read (of the door's or of any other cause). The
+	// door owes a sync while gen > covered.
+	gen, covered uint64
+	// failed: the door's last try did not succeed (the sync failed, or it
+	// could not run: a busy server, the lease taken); running: a try is
+	// under way (one at a time).
+	failed, running bool
+	// logged: a failed try was logged (once, until one succeeds).
+	logged bool
+}
+
+// generation is the gen a sync reads before it computes the set.
+func (f *dbmFirewallFollow) generation() uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gen
+}
+
+// cover records a successful sync that read gen g.
+func (f *dbmFirewallFollow) cover(g uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if g > f.covered {
+		f.covered = g
+	}
+	if f.covered >= f.gen {
+		f.failed = false
+	}
+}
+
+// observe reads the door's side at a beat. A door that is starting keeps the
+// rule it had (no change). The first side read after the panel's start owes
+// one sync, except "out" for a tool that is not installed (DBM_OFF): a
+// server without the tool has nothing to follow.
+func (f *dbmFirewallFollow) observe(view dbmListenerView) {
+	side := dbmSideOut
+	switch {
+	case view.State == dbmListenerListening:
+		side = dbmSideIn
+	case view.Code == string(dbmCodeStarting):
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if side == f.side {
+		return
+	}
+	first := f.side == ""
+	f.side = side
+	if first && side == dbmSideOut && view.Code == string(dbmCodeOff) {
+		return
+	}
+	f.gen++
+}
+
+// notYet: the door owes a sync and its last try did not succeed.
+func (f *dbmFirewallFollow) notYet() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gen > f.covered && f.failed
+}
+
+// dbmFirewallFollowUp is the door's part at each beat of its timer (and
+// only there: never from a read route or a person's polling): it reads the
+// door's side, and when a sync is owed and none is under way, it tries one
+// in the background. Nothing is tried in the first dbmFirewallStartQuiet
+// after the door started; the next beat (30 seconds) tries again.
+func (p *Panel) dbmFirewallFollowUp(now time.Time) {
+	f := &p.dbManager.fwFollow
+	f.observe(p.dbManagerListenerView())
+	f.mu.Lock()
+	due := f.gen > f.covered && !f.running && !f.started.IsZero() && now.Sub(f.started) >= dbmFirewallStartQuiet
+	gen := f.gen
+	if due {
+		f.running = true
+	}
+	f.mu.Unlock()
+	if due {
+		p.dbManager.background(func() { p.dbmFirewallTry(gen) })
+	}
+}
+
+// dbmFirewallTry is one try of the door's sync: on a quiet server, under the
+// background lease taken without waiting, the existing locked sync (which
+// changes nothing while CelikPanel's firewall is off). A server that is busy
+// is a try that could not run: the next beat tries again.
+func (p *Panel) dbmFirewallTry(gen uint64) {
+	f := &p.dbManager.fwFollow
+	ok := false
+	var cause error
+	defer func() {
+		f.mu.Lock()
+		f.running = false
+		if ok && gen > f.covered {
+			f.covered = gen
+		}
+		f.failed = !ok
+		first, back := !ok && !f.logged, ok && f.logged
+		f.logged = !ok
+		f.mu.Unlock()
+		switch {
+		case first && cause != nil:
+			log.Printf("[dbmanager] CelikPanel's firewall could not follow the database tool's door on port %d yet: %v; the panel tries again by itself", panellisten.DBManagerPort, cause)
+		case first:
+			log.Printf("[dbmanager] CelikPanel's firewall could not follow the database tool's door on port %d yet: the server was busy; the panel tries again by itself", panellisten.DBManagerPort)
+		case back:
+			log.Printf("[dbmanager] CelikPanel's firewall follows the database tool's door on port %d again", panellisten.DBManagerPort)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+2*time.Minute)
+	defer cancel()
+	if !dbmFirewallQuiet(p, ctx) {
+		return
+	}
+	release, began := dbmFirewallBegin(p, ctx)
+	if !began {
+		return
+	}
+	cause = dbmFirewallSyncLocked(p, ctx)
+	release()
+	ok = cause == nil
 }
 
 // dbmFirewallOffWords is the administrator's note while the tool is installed
@@ -281,27 +489,90 @@ var dbmFirewallOffWords = dbmWordsOut{
 	TR: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel veritabanı aracı için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
 }
 
-// dbmFirewallNote is the note for the administrator: nil unless the tool is
-// installed (the door listens or is turning on) and CelikPanel's firewall
-// reads off. The firewall is read at most once a minute (read only), never
-// for anyone but the administrator.
-func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed bool) *dbmWordsOut {
+// dbmFirewallNotYetWords is the administrator's note while the door listens
+// and the panel's last sync for the door did not succeed (fix round 1 of
+// S3, decision 1): shown together with "ready", never instead of it.
+var dbmFirewallNotYetWords = dbmWordsOut{
+	EN: "The panel has not yet been able to let port 1925 in through CelikPanel's firewall, so browsers may not reach the database tool yet. It tries again by itself. If this stays, the reason is in the panel's log: sudo journalctl -u celikpanel-panel.",
+	TR: "Panel, CelikPanel'in güvenlik duvarında 1925 portuna henüz izin veremedi; bu yüzden tarayıcılar veritabanı aracına henüz ulaşamayabilir. Panel kendiliğinden yeniden dener. Bu sürerse nedeni panelin günlüğünde: sudo journalctl -u celikpanel-panel.",
+}
+
+// dbmFirewallNote is the note for the administrator (nil for anyone else):
+// while the tool is installed and CelikPanel's firewall reads off, the
+// "firewall is off" note; while the door listens and the door's last sync
+// did not succeed, the "not yet let in" note. It reads only what the door's
+// timer last read; it never calls the Agent.
+func (p *Panel) dbmFirewallNote(ctx context.Context, admin, installed, listening bool) *dbmWordsOut {
 	if !admin || !installed {
 		return nil
 	}
-	if dbmFirewallObserved(p, ctx) != dbToolsFirewallOff {
-		return nil
+	if dbmFirewallObserved(p, ctx) == dbToolsFirewallOff {
+		note := dbmFirewallOffWords
+		return &note
 	}
-	note := dbmFirewallOffWords
-	return &note
+	if listening && p.dbManager.fwFollow.notYet() {
+		note := dbmFirewallNotYetWords
+		return &note
+	}
+	return nil
 }
 
-// dbmFirewallObserved is CelikPanel's firewall's state (the 1924 card's
-// one-minute read); swapped by tests.
-var dbmFirewallObserved = func(p *Panel, ctx context.Context) string {
-	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	return p.dbToolsFirewallObserved(readCtx)
+// dbmFirewallSeen is CelikPanel's firewall as the door's timer last read it
+// (fix round 1 of S3, decision 5): off, applied, not applied, or unknown (a
+// read that failed is kept for its minute like a good one).
+type dbmFirewallSeen struct {
+	mu    sync.Mutex
+	state string
+	at    time.Time
+}
+
+// dbmFirewallSeenFresh: the timer reads the firewall at most this often.
+const dbmFirewallSeenFresh = time.Minute
+
+// dbmFirewallObserved is the last read (no Agent call; "" when the timer has
+// not read it in the last two minutes); swapped by tests.
+var dbmFirewallObserved = func(p *Panel, _ context.Context) string {
+	seen := &p.dbManager.fwSeen
+	seen.mu.Lock()
+	defer seen.mu.Unlock()
+	if seen.at.IsZero() || time.Since(seen.at) > 2*dbmFirewallSeenFresh {
+		return ""
+	}
+	return seen.state
+}
+
+// dbmFirewallRefresh is the door's timer's read of CelikPanel's firewall, at
+// most once a minute and only while the tool is installed as far as the door
+// knows (it listens, or the Agent's last reading answered installed), by a
+// door that started (startDBManagerDoor).
+func (p *Panel) dbmFirewallRefresh(now time.Time) {
+	p.dbManager.fwFollow.mu.Lock()
+	started := !p.dbManager.fwFollow.started.IsZero()
+	p.dbManager.fwFollow.mu.Unlock()
+	if !started || !p.dbmReadInstalled(p.dbmDoorListening()) {
+		return
+	}
+	seen := &p.dbManager.fwSeen
+	seen.mu.Lock()
+	due := seen.at.IsZero() || now.Sub(seen.at) >= dbmFirewallSeenFresh
+	seen.mu.Unlock()
+	if !due {
+		return
+	}
+	state := dbToolsFirewallUnknown
+	if status, err := dbmFirewallRead(p, context.Background()); err == nil {
+		switch {
+		case !status.Enabled:
+			state = dbToolsFirewallOff
+		case slices.Contains(status.TCPPorts, panellisten.DBManagerPort):
+			state = dbToolsFirewallApplied
+		default:
+			state = dbToolsFirewallNotApplied
+		}
+	}
+	seen.mu.Lock()
+	seen.state, seen.at = state, now
+	seen.mu.Unlock()
 }
 
 // ---- the Agent's last full reading of the tool ----

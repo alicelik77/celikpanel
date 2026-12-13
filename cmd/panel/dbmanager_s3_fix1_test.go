@@ -1,0 +1,296 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/panellisten"
+)
+
+// Slice S3, fix round 1 (13 December 2026). Test values only; no test prints
+// a body that could carry a secret.
+
+// ---- decision 1: port 1925 follows the door ----
+
+// dbmSyncSeams swaps the door's sync seams: the server is quiet when quiet
+// says so, the lease is taken when begin says so, and the sync is counted
+// (the real locked sync runs when real is true).
+type dbmSyncSeams struct {
+	quiet, begin atomic.Bool
+	tries        atomic.Int32
+	fail         atomic.Bool
+}
+
+func swapDBMSync(t *testing.T, real bool) *dbmSyncSeams {
+	t.Helper()
+	s := &dbmSyncSeams{}
+	s.quiet.Store(true)
+	s.begin.Store(true)
+	quiet, begin, syncLocked, startQuiet := dbmFirewallQuiet, dbmFirewallBegin, dbmFirewallSyncLocked, dbmFirewallStartQuiet
+	t.Cleanup(func() {
+		dbmFirewallQuiet, dbmFirewallBegin, dbmFirewallSyncLocked, dbmFirewallStartQuiet = quiet, begin, syncLocked, startQuiet
+	})
+	dbmFirewallQuiet = func(*Panel, context.Context) bool { return s.quiet.Load() }
+	dbmFirewallBegin = func(*Panel, context.Context) (func(), bool) { return func() {}, s.begin.Load() }
+	dbmFirewallSyncLocked = func(p *Panel, ctx context.Context) error {
+		s.tries.Add(1)
+		if s.fail.Load() {
+			return errors.New("the firewall could not be applied")
+		}
+		if real {
+			return p.syncFirewallLocked(ctx)
+		}
+		gen := p.dbManager.fwFollow.generation()
+		p.dbManager.fwFollow.cover(gen)
+		return nil
+	}
+	return s
+}
+
+// dbmBeat is one beat of the door's timer, waiting for the background work
+// it started.
+func dbmBeat(p *Panel, now time.Time) {
+	p.dbmTick(now)
+	p.dbManager.run.work.Wait()
+}
+
+// A door that binds later causes exactly one sync, from the door's timer, and
+// the sync lets 1925 in; nothing is tried in the start's quiet; a starting
+// door owes nothing; a door that closes causes one more sync, which takes
+// 1925 out.
+func TestDBManagerDoorSyncFollowsTheDoor(t *testing.T) {
+	t.Setenv("CELIKPANEL_LISTEN", ":1923")
+	agent := &firewallSyncTestAgent{status: FirewallStatusResp{Enabled: true, EngineAvailable: true, TCPPorts: []int{22, 1923}}, installed: []string{"nginx", core.DBManagerServiceID}}
+	panel := &Panel{}
+	attachFirewallSyncTestAgent(t, panel, agent)
+	seams := swapDBMSync(t, true)
+	installedRead := dbManagerInstalledRead
+	t.Cleanup(func() { dbManagerInstalledRead = installedRead })
+	dbManagerInstalledRead = func(*Panel, context.Context) (bool, error) { return true, nil }
+	applied := func() int {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		return len(agent.applyRequests)
+	}
+	lastHas1925 := func() bool {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		return slices.Contains(agent.applyRequests[len(agent.applyRequests)-1].TCPPorts, panellisten.DBManagerPort)
+	}
+	start := time.Now()
+	panel.dbManager.fwFollow.started = start
+	// Starting, then not installed: nothing owed.
+	dbmSetListener(panel, dbmListenerClosed, string(dbmCodeStarting), "")
+	dbmBeat(panel, start.Add(10*time.Minute))
+	dbmSetListener(panel, dbmListenerClosed, string(dbmCodeOff), "")
+	dbmBeat(panel, start.Add(10*time.Minute))
+	if seams.tries.Load() != 0 {
+		t.Fatalf("a door that is starting or off for a tool never installed synced %d times", seams.tries.Load())
+	}
+	// The door binds later: within the start's quiet, nothing is tried.
+	dbmSetListener(panel, dbmListenerListening, "", "")
+	dbmBeat(panel, start.Add(time.Minute))
+	if seams.tries.Load() != 0 {
+		t.Fatal("a sync was tried in the start's quiet")
+	}
+	// After it: exactly one sync, however many beats follow.
+	for i := 0; i < 4; i++ {
+		dbmBeat(panel, start.Add(time.Duration(4+i)*time.Minute))
+	}
+	if seams.tries.Load() != 1 || applied() != 1 || !lastHas1925() {
+		t.Fatalf("a door that bound later: %d tries, %d applied", seams.tries.Load(), applied())
+	}
+	// Starting again (a restart's rebind): the rule it had; nothing owed.
+	dbmSetListener(panel, dbmListenerClosed, string(dbmCodeStarting), "")
+	dbmBeat(panel, start.Add(9*time.Minute))
+	dbmSetListener(panel, dbmListenerListening, "", "")
+	dbmBeat(panel, start.Add(10*time.Minute))
+	if seams.tries.Load() != 1 {
+		t.Fatalf("a starting door caused a sync: %d", seams.tries.Load())
+	}
+	// The door closes for a reason (no HTTPS): one sync, 1925 out.
+	dbmSetListener(panel, dbmListenerClosed, string(dbmCodeNotHTTPS), "")
+	dbmBeat(panel, start.Add(11*time.Minute))
+	dbmBeat(panel, start.Add(12*time.Minute))
+	if seams.tries.Load() != 2 || applied() != 2 || lastHas1925() {
+		t.Fatalf("a door that closed: %d tries, %d applied", seams.tries.Load(), applied())
+	}
+	// A sync of another cause that read the door's side covers it: the door
+	// asks for none of its own.
+	dbmSetListener(panel, dbmListenerListening, "", "")
+	panel.dbManager.fwFollow.observe(panel.dbManagerListenerView())
+	if err := panel.syncFirewall(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	dbmBeat(panel, start.Add(13*time.Minute))
+	if seams.tries.Load() != 2 || applied() != 3 || !lastHas1925() {
+		t.Fatalf("a covered change synced again: %d tries, %d applied", seams.tries.Load(), applied())
+	}
+}
+
+// A sync that failed, or could not run on a busy server, is tried again at
+// the timer's next beat; meanwhile the administrator's note says so beside
+// "ready"; a read never tries it.
+func TestDBManagerDoorSyncRetriedFromTheTimerNotFromAReads(t *testing.T) {
+	b := newDBMPartB(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	seams := swapDBMSync(t, false)
+	installedRead, firewallRead := dbManagerInstalledRead, dbmFirewallRead
+	t.Cleanup(func() { dbManagerInstalledRead, dbmFirewallRead = installedRead, firewallRead })
+	dbManagerInstalledRead = func(*Panel, context.Context) (bool, error) { return true, nil }
+	var firewallReads atomic.Int32
+	dbmFirewallRead = func(*Panel, context.Context) (FirewallStatusResp, error) {
+		firewallReads.Add(1)
+		return FirewallStatusResp{Enabled: true, TCPPorts: []int{22, 1923}}, nil
+	}
+	p := b.panel
+	start := time.Now().Add(-10 * time.Minute)
+	p.dbManager.fwFollow.started = start
+	b.setListener(dbmListenerListening, "", "")
+	seams.fail.Store(true)
+	now := time.Now()
+	dbmBeat(p, now)
+	if seams.tries.Load() != 1 || !p.dbManager.fwFollow.notYet() {
+		t.Fatalf("a failed sync: %d tries, not yet %v", seams.tries.Load(), p.dbManager.fwFollow.notYet())
+	}
+	callsBefore := len(b.agent.calls)
+	readsBefore := firewallReads.Load()
+	// Reads: the card for each reader, Components, the pass. None tries.
+	_, admin := b.cardList(t, doorAdminID)
+	_, customer := b.cardList(t, doorCustomerID)
+	installed := true
+	services := p.dbmDecorateServices(context.Background(), []ManagedServiceResponse{{ID: core.DBManagerServiceID, IsInstalled: &installed}})
+	p.dbManager.run.work.Wait()
+	if seams.tries.Load() != 1 || len(b.agent.calls) != callsBefore || firewallReads.Load() != readsBefore {
+		t.Fatalf("a read tried the sync or called the Agent: %d tries, %d calls, %d firewall reads",
+			seams.tries.Load(), len(b.agent.calls)-callsBefore, firewallReads.Load()-readsBefore)
+	}
+	// A press of Open (granted or refused) does not try it either.
+	b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
+	b.setListener(dbmListenerClosed, string(dbmCodePortInUse), "")
+	b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
+	b.setListener(dbmListenerListening, "", "")
+	p.dbManager.run.work.Wait()
+	if seams.tries.Load() != 1 {
+		t.Fatalf("a press of Open tried the sync: %d tries", seams.tries.Load())
+	}
+	if admin.Tool.FirewallNote == nil || admin.Tool.FirewallNote.EN != dbmFirewallNotYetWords.EN || admin.Tool.FirewallNote.TR != dbmFirewallNotYetWords.TR ||
+		!admin.Tool.Listening || admin.Tool.State != nil {
+		t.Fatalf("the administrator's note beside ready: %+v", admin.Tool)
+	}
+	if customer.Tool.FirewallNote != nil {
+		t.Fatal("the customer reads the firewall note")
+	}
+	if block := services[0].DBManager; block == nil || block.FirewallNote == nil || block.FirewallNote.EN != dbmFirewallNotYetWords.EN {
+		t.Fatalf("Components without the note: %+v", services[0].DBManager)
+	}
+	if !strings.Contains(dbmFirewallNotYetWords.EN, "journalctl -u celikpanel-panel") || !strings.Contains(dbmFirewallNotYetWords.TR, "journalctl -u celikpanel-panel") {
+		t.Fatal("the note does not name the log")
+	}
+	// A busy server: a try that could not run; the note stays.
+	seams.fail.Store(false)
+	seams.quiet.Store(false)
+	dbmBeat(p, now.Add(30*time.Second))
+	if seams.tries.Load() != 1 || !p.dbManager.fwFollow.notYet() {
+		t.Fatalf("a busy server: %d tries, not yet %v", seams.tries.Load(), p.dbManager.fwFollow.notYet())
+	}
+	seams.quiet.Store(true)
+	seams.begin.Store(false)
+	dbmBeat(p, now.Add(time.Minute))
+	if seams.tries.Load() != 1 || !p.dbManager.fwFollow.notYet() {
+		t.Fatal("a lease not taken counted as a sync")
+	}
+	// The next beat on a quiet server: tried again, succeeds, the note goes.
+	seams.begin.Store(true)
+	dbmBeat(p, now.Add(90*time.Second))
+	if seams.tries.Load() != 2 || p.dbManager.fwFollow.notYet() {
+		t.Fatalf("the retry: %d tries, not yet %v", seams.tries.Load(), p.dbManager.fwFollow.notYet())
+	}
+	if _, admin = b.cardList(t, doorAdminID); admin.Tool.FirewallNote != nil {
+		t.Fatalf("the note stayed after the sync: %+v", admin.Tool.FirewallNote)
+	}
+	dbmBeat(p, now.Add(2*time.Minute))
+	if seams.tries.Load() != 2 {
+		t.Fatal("a covered door synced again")
+	}
+}
+
+// The firewall note reads only what the door's timer last read: a read that
+// failed is kept for its minute; nothing is read while the door has not
+// started.
+func TestDBManagerFirewallNoteReadsTheTimersReading(t *testing.T) {
+	p := &Panel{}
+	swapDBManagerScreens(t, &fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>screens</title>")}})
+	firewallRead := dbmFirewallRead
+	t.Cleanup(func() { dbmFirewallRead = firewallRead })
+	var reads atomic.Int32
+	status := FirewallStatusResp{Enabled: false}
+	var readErr error
+	dbmFirewallRead = func(*Panel, context.Context) (FirewallStatusResp, error) {
+		reads.Add(1)
+		return status, readErr
+	}
+	dbmSetListener(p, dbmListenerListening, "", "")
+	now := time.Now()
+	p.dbmFirewallRefresh(now)
+	if reads.Load() != 0 {
+		t.Fatal("a door that never started read the firewall")
+	}
+	p.dbManager.fwFollow.started = now.Add(-time.Hour)
+	p.dbmFirewallRefresh(now)
+	if reads.Load() != 1 || dbmFirewallObserved(p, context.Background()) != dbToolsFirewallOff {
+		t.Fatalf("the first read: %d reads, %q", reads.Load(), dbmFirewallObserved(p, context.Background()))
+	}
+	if note := p.dbmFirewallNote(context.Background(), true, true, true); note == nil || note.EN != dbmFirewallOffWords.EN {
+		t.Fatal("the firewall is off, yet no note")
+	}
+	p.dbmFirewallRefresh(now.Add(30 * time.Second))
+	if reads.Load() != 1 {
+		t.Fatal("read twice within the minute")
+	}
+	readErr = errors.New("the Agent did not answer")
+	p.dbmFirewallRefresh(now.Add(time.Minute))
+	if reads.Load() != 2 || dbmFirewallObserved(p, context.Background()) != dbToolsFirewallUnknown {
+		t.Fatal("a failed read was not kept")
+	}
+	p.dbmFirewallRefresh(now.Add(90 * time.Second))
+	if reads.Load() != 2 {
+		t.Fatal("a failed read was not kept for its minute")
+	}
+	for i := 0; i < 5; i++ {
+		_ = p.dbmFirewallNote(context.Background(), true, true, true)
+	}
+	if reads.Load() != 2 {
+		t.Fatal("the note read the firewall")
+	}
+}
+
+// The install's wait settles only on a door that listens or a reason that
+// does not pass by itself within it.
+func TestDBManagerDoorSettledLeavesPassingStatesOut(t *testing.T) {
+	p := &Panel{}
+	for _, code := range []dbmCode{dbmCodeOff, dbmCodeStarting, dbmCodeStateUnknown, dbmCodeStopFailed, dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried, ""} {
+		dbmSetListener(p, dbmListenerClosed, string(code), "")
+		if p.dbmDoorSettled() {
+			t.Fatalf("%q counts as settled", code)
+		}
+	}
+	for _, code := range []dbmCode{dbmCodePortSite, dbmCodePortInUse, dbmCodeNotHTTPS, dbmCodePlatformRefused} {
+		dbmSetListener(p, dbmListenerClosed, string(code), "")
+		if !p.dbmDoorSettled() {
+			t.Fatalf("%q does not count as settled", code)
+		}
+	}
+	dbmSetListener(p, dbmListenerListening, "", "")
+	if !p.dbmDoorSettled() {
+		t.Fatal("a door that listens is not settled")
+	}
+}

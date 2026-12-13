@@ -105,6 +105,13 @@ func panelFirewallPorts() []int {
 // desiredFirewallPorts, açık olması gereken portları hesaplar: panel portu +
 // kurulu her servisin bildirdiği portlar. Yalnız-yerel servisler katkı vermez.
 func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err error) {
+	return p.desiredFirewallPortsWith(nil, extraTCP...)
+}
+
+// desiredFirewallPortsWith is desiredFirewallPorts with the firewall's state
+// the caller read (nil: none). Slice S3, fix round 1: a starting database
+// tool's door keeps the rule it had, which the sync reads from it.
+func (p *Panel) desiredFirewallPortsWith(applied *FirewallStatusResp, extraTCP ...int) (tcp []int, udp []int, err error) {
 	tcp = append(tcp, panelFirewallPorts()...)
 	tcp = append(tcp, extraTCP...)
 	// alpha.129: the database ports with remote access rules; the Agent's
@@ -141,11 +148,11 @@ func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err
 		if !installedSet[m.ID] {
 			continue
 		}
-		// Slice S3: the database tool's TCP 1925 by the same rule as 1924:
-		// in the set while the tool is installed, unless its door is known to
-		// be unable to use the port (a site or another program holds it, the
-		// site check cannot be read, no HTTPS, no screens).
-		if m.ID == core.DBManagerServiceID && p.dbmDoorCannotUsePort() {
+		// Slice S3, fix round 1 (decision 1): the database tool's TCP 1925
+		// follows its door: in the set while the tool is installed and the
+		// door listens; a starting door keeps the rule it had; every other
+		// closed reason leaves it out (dbmDoorCannotUsePort).
+		if m.ID == core.DBManagerServiceID && p.dbmDoorCannotUsePort(applied) {
 			continue
 		}
 		for _, fp := range m.FirewallPorts {
@@ -206,6 +213,10 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 	}
 	panelFirewallMu.Lock()
 	defer panelFirewallMu.Unlock()
+	// Slice S3, fix round 1 (decision 1): the database tool's door's side as
+	// this sync reads it; a sync that succeeds covers every change of the
+	// door's side seen before it (the door's own sync is coalesced with it).
+	doorGen := p.dbManager.fwFollow.generation()
 
 	// Freeze the complete caller-controlled policy before BeginServiceMutation.
 	// The qualifier stored in the durable job therefore commits to exactly the
@@ -218,9 +229,10 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 		return fmt.Errorf("read firewall status: %s", st.Error)
 	}
 	if !st.Enabled {
+		p.dbManager.fwFollow.cover(doorGen)
 		return nil
 	}
-	tcp, udp, err := p.desiredFirewallPorts(extraTCP...)
+	tcp, udp, err := p.desiredFirewallPortsWith(&st, extraTCP...)
 	if err != nil {
 		return err
 	}
@@ -235,6 +247,7 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 	if out.Error != "" {
 		return fmt.Errorf("apply firewall policy: %s", out.Error)
 	}
+	p.dbManager.fwFollow.cover(doorGen)
 	return nil
 }
 
