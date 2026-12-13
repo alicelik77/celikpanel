@@ -547,8 +547,9 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 	// takes no step (the step name stays known for earlier jobs' records).
 	// R4a adds the reach table's sync step: 51 + 1.
 	// The VPN's forward filter after a start adds one step: 52 + 1.
-	if len(seenMethods) != 53 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
+	// The move of file access into each account's own root adds one: 53 + 1.
+	if len(seenMethods) != 54 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=54", len(seenMethods))
 	}
 	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
 		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)
