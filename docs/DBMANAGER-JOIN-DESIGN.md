@@ -2618,28 +2618,47 @@ decision (§J.4); until then nothing a running server needs is cut.
 >   (no plan, reseller set, store product, bundle or setup step names it; only the administrator
 >   installs or removes it), with no `Requires` (the "MariaDB or PostgreSQL" refusal stays the
 >   panel's and the agent's own, `DBM_NO_ENGINE`). Whether it is installed is the agent's own
->   record: `core.EvidenceCarried`, true only when the four files are present and sealed. The
->   strict scans (the firewall's) stop on a record that cannot be read, so the firewall keeps its
->   current rules; the best-effort scan reads "not installed" then. Its removal plan says
->   `removal: "carried"` with no packages; the package preview answers `unsupported`.
-> - **`FirewallPorts` (1925)** take effect with the list, by the rule slice B1 gave 1924: in the
->   desired set while the tool is installed, unless the door is known to be unable to use the port
->   (the panel's own port is 1925, a site or another program holds it, the site check cannot be
->   read, no HTTPS, no screens, the platform refuses the tool's calls). Nothing is synced in the
->   background: the install's and removal's own firewall syncs apply it, and the install waits
->   (bounded, 20 seconds) for the door to settle after a kick so that its sync reads a known door.
+>   record: `core.EvidenceCarried`, true only when the four files are present and sealed. A record
+>   that cannot be read reads "not installed" for the catalogue's set in the strict scans and the
+>   inventory probe (logged once per change), so one damaged file of this optional tool never
+>   stops the firewall's or another screen's scan; every other probe's failure still stops a strict
+>   scan. The tool's own reading carries `DBM_RECORD_UNREADABLE` to its entry and the card, and the
+>   door is closed on it: the tool fails closed, port 1925 leaves the set, and every other rule
+>   stays. A verified partly installed reading also closes the door (`DBM_PARTLY_INSTALLED`, with
+>   Turn on and Turn off on its Components entry). Its removal plan says `removal: "carried"` with
+>   no packages; the package preview answers `unsupported`.
+> - **`FirewallPorts` (1925)** take effect with the list and follow the door (fix round 1): in the
+>   desired set while the tool is installed and the panel's door listens on the port. A door that
+>   is getting ready (the panel just started, or the tool was just turned on) keeps the rule the
+>   firewall holds, so a panel restart does not flap it; every other closed reason (off, partly
+>   installed, record unreadable, state unknown, stop failed, port in use, the panel's own port is
+>   1925, a site on 1925, the site check cannot be read, no HTTPS, no screens, the platform refuses
+>   the tool's calls) leaves it out, and a site on 1925 or an unreadable site check leaves it out in
+>   every state. When the door moves between listening and not listening, the door's own timer asks
+>   for one coalesced sync through the existing locked sync, on a quiet server and not in the
+>   panel's first three minutes; any successful sync that read the door's side covers it, and one
+>   that failed or could not run is tried again at the next beat. No read route and no polling
+>   syncs. While the door listens and its last sync did not succeed, the administrator's
+>   firewall note says so beside the ready line. The install waits (bounded, 20 seconds) for the
+>   door to settle after a kick; a failed state read or a failed stop does not count as settled.
 >   The saved ruleset's format does not change.
-> - **New installs** are not turned on by setup or bundles in this slice (S4 takes the defaults and
->   bundles); an update never turns it on. The administrator turns it on from Components or from
->   the Databases card's one-action offer (the same Components install).
+> - **New installs** are not turned on by setup or bundles; an update never turns it on, and no
+>   panel start or update step installs it (`TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent`,
+>   `TestDBManagerOnlyItsInstallCallTurnsItOn`). Turning it on by default on a new install is not
+>   part of this change. The administrator turns it on from Components or from the Databases
+>   card's one-action offer (the same Components install).
 > - **"Being turned on or off"** is read from what is durable and bounded: the install operation's
 >   row while it is queued or running, the removal's own mark, and, after an install that
 >   succeeded, at most 60 seconds in memory while the door has not bound. No new record.
 > - **Services** reads the entry's `dbmanager.services_line`; the Components entry carries the
 >   agent's last reading (protection, findings, owed work) from the door's 30-second beat; a page
->   load never calls the agent for it. When CelikPanel's firewall is off and the tool is
+>   load never calls the agent for it, and a reading that failed is said on the entry while the
+>   findings known before it stay. When CelikPanel's firewall is off and the tool is
 >   installed, the administrator reads a note (not a state) that the server owner's own firewall
 >   must let TCP 1925 in.
+> - **Turning it off** (fix round 1): a refusal answers with the tool's own state in both
+>   languages, shown in the turn-off window; the end message names the files of the server's owner
+>   that were left where they are.
 
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
@@ -2731,11 +2750,11 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 "no user", the present card's ping keys.
 
 > **Amendment of 13 December 2026 (slice S3, the planner's decisions 1, 2 and 8).**
-> - **No "Enter current password" in the beta.** A user without a stored password, and a password
->   the database refused, show the first sentence of the block above and the existing "Set a new
->   password" window, with its honest warning ("Sites and programs that use the old password stop
->   connecting until you give them the new one."). There is no agent password check, no store
->   route and no new record. The two codes' `next` is `set_new_password`.
+> - **No "Enter current password".** It is not part of this change. A user without a stored
+>   password, and a password the database refused, show the first sentence of the block above and
+>   the existing "Set a new password" window, with its honest warning ("Sites and programs that
+>   use the old password stop connecting until you give them the new one."). There is no agent
+>   password check, no store route and no new record. The two codes' `next` is `set_new_password`.
 > - **No "Take CelikPanel's".** The agent has no call that takes CelikPanel's template back. A
 >   changed template's words say what is true and that the server's owner moves the file away and
 >   the administrator turns the tool on again in Components (the install writes an absent file);
@@ -2743,13 +2762,35 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 > - **Every state leaves the panel in one shape**: code, kind, who, the fix as a named action for
 >   this reader, and the sentence for this reader in both languages (`cmd/panel/dbmanager_card.go`).
 >   A customer never receives an administrator's action (`next` `none`) and no customer sentence
->   holds a path, a unit name or a code; the agent's findings (`DBM_UNIT_FAILED`,
->   `DBM_UNITS_DIFFER`, `DBM_RUNS_WITHOUT_TEMPLATE`, `DBM_OWNER_SETTING`, `DBM_OWNER_FILE`,
->   `DBM_PROTECTION_REDUCED_BY_OWNER`) and owed work (`DBM_WORK_OWED`) have the administrator's
->   words on Components. A database the tool did not list has its words by the right the tool
->   named (a right on another database, a database shown to the user, a right across the server, a
->   role, a proxy, rights not read).
-> - The licence texts, a failed update's cause and the panel-port refusal's words are not in S3.
+>   holds a path, a unit name or a code, and a customer receives one general code
+>   (`DBM_NOT_AVAILABLE`) for every cause only the administrator acts on. No sentence holds a
+>   literal `{file}`, `{setting}`, `{unit}` or `{site}`: where the reading names it, it is filled;
+>   otherwise the same sentence is said without the name.
+> - **Components** (fix round 1) shows what the agent's tool-wide reading (the door's timer's, no
+>   subscription; read only, at most 16 drop-ins of 64 KiB a directory, links not followed)
+>   finds, each with the administrator's words: a changed template (`DBM_TEMPLATE_CHANGED`, with
+>   `DBM_PROTECTION_REDUCED_BY_OWNER` or `DBM_BREAKING_SETTING` when it leaves out or changes a
+>   protection key), the server owner's drop-ins on the template units in /etc/systemd/system and
+>   /run/systemd/system (`DBM_OWNER_SETTING`, `DBM_PROTECTION_REDUCED_BY_OWNER`,
+>   `DBM_BREAKING_SETTING`), failed instances (`DBM_UNIT_FAILED`), instances running without
+>   their template (`DBM_RUNS_WITHOUT_TEMPLATE`, who acts: the server's owner), an owner's file
+>   in the tool's place while it is partly installed (`DBM_OWNER_FILE`), and owed work
+>   (`DBM_WORK_OWED`). One protection line; a second protection finding is among the findings.
+>   `DBM_UNITS_DIFFER` (an effective value no file explains) is read for one subscription's
+>   instance at its Open and said there.
+> - A database the tool did not list has its words by the right the tool named (a right on
+>   another database, a database shown to the user, a right across the server, a role, a proxy,
+>   rights not read).
+> - **"By itself" only where it is true** (fix round 1). Owed work and a reload the service
+>   manager has not taken are done "the next time the tool is opened or turned on" (TR "araç bir
+>   sonraki kez açıldığında ya da çalıştırıldığında"), and the words say so. The row "Getting
+>   ready at the panel's start" reads, for both readers: "The database tool is getting ready.
+>   Nothing to do; Open works in a moment." · "Veritabanı aracı hazırlanıyor. Bir şey yapmanız
+>   gerekmez; birazdan Aç'a basabilirsiniz." (the cause may be a turn-on as well as a start). Its
+>   administrator's sentence after two minutes says the panel "opens the tool's door when that
+>   succeeds" · "başarınca aracın kapısını açar".
+> - The licence texts, a failed update's cause and the panel-port refusal's words are not part of
+>   this change.
 > - *13 December 2026 (the join):* where the table above says "Services", the built words name a
 >   place that exists, by meaning: the tool's state, a finding or owed work names Components (the
 >   `dbmanager` entry); a stopped engine names the engine's page under Components
@@ -3006,10 +3047,10 @@ and update from the published archive). It must show:
 > restart page (G.4, fix round 3 of 11 December): after a panel restart the old window shows the
 > general "open the database again from the panel" page. Item 14: there is no "Take CelikPanel's";
 > the changed file is shown and kept, and the way back is the owner moving it away and the
-> tool turned on again in Components. Item 17: "a fresh install offers only the tool" is S4's;
-> in S3 a fresh install offers the tool in Components and on the Databases card like an updated
-> server. S3's row of the table above: the card's states (one shape, both readers), the opening
-> page, the pass's language, the administrator's one-action offer and the Components entry; the
+> tool turned on again in Components. Item 17: "a fresh install offers only the tool" is not part
+> of this change; a fresh install offers the tool in Components and on the Databases card like an
+> updated server. S3's row of the table above: the card's states (one shape, both readers), the
+> opening page, the pass's language, the administrator's one-action offer and the Components entry; the
 > screens' own part is the web builder's.
 
 **Not in the beta:**
