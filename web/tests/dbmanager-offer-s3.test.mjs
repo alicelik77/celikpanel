@@ -40,13 +40,34 @@ const { enDbManager } = await import(enURL);
 const { trDbManager } = await import(trURL);
 const { dbmEntryCanTurnOn, decodeDbmEntry, decodeDbmToolState } = await import(stateURL);
 
+// Every answer here is one the panel gives (integration of slice S3): the states' code, kind, who and next are the
+// panel's table (cmd/panel/dbmanager_states.go), and a customer reads "none" where someone else acts (dbmStateOf).
+// Only the sentences stand in for the panel's own.
+const META = {
+  DBM_OFF: ['prerequisite', 'administrator', 'turn_on'],
+  DBM_INSTALLING: ['prerequisite', 'nobody', 'wait'],
+  DBM_NO_ENGINE: ['prerequisite', 'administrator', 'install_engine'],
+  DBM_NO_SCREENS: ['prerequisite', 'administrator', 'install_release'],
+  DBM_PORT_IN_USE: ['verified', 'administrator', 'free_port'],
+  DBM_PROTECTION_UNKNOWN: ['unknown', 'nobody', 'wait'],
+  DBM_UNIT_FAILED: ['verified', 'administrator', 'services_steps'],
+  DBM_WORK_OWED: ['unknown', 'nobody', 'wait'],
+};
+const ACTS_ELSEWHERE = new Set(['administrator', 'server_owner', 'reseller_or_administrator']);
 const words = (code) => ({ en: `EN words of ${code}`, tr: `TR sözleri ${code}` });
-const state = (code, next, more = {}) => ({ code, kind: 'prerequisite', who: 'administrator', next, words: words(code), ...more });
+const state = (code, { admin = true } = {}) => {
+  const [kind, who, next] = META[code];
+  return { code, kind, who, next: !admin && ACTS_ELSEWHERE.has(who) ? 'none' : next, words: words(code) };
+};
 const tool = (more = {}) => ({ offered: true, listening: false, turning: '', can_turn_on: false, state: null, idle_hint: false, firewall_note: null, ...more });
 const row = (id, more = {}) => ({ database_id: id, engine: 'mariadb', user: `user_${id}`, database_user_id: 100 + id, open: true, state: null, ...more });
 const answer = (toolMore, rows = []) => ({ tool: tool(toolMore), databases: rows });
-const FIREWALL = { en: 'Your server’s own firewall may still close port 1925; open it there if Open does not reach the tool.', tr: 'Sunucunuzun kendi güvenlik duvarı 1925 portunu kapalı tutuyor olabilir; Aç araca ulaşmazsa orada açın.' };
-const OFF = state('DBM_OFF', 'turn_on');
+// The panel's own note (cmd/panel/dbmanager_turning.go dbmFirewallOffWords).
+const FIREWALL = {
+  en: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for the database tool. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
+  tr: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel veritabanı aracı için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
+};
+const OFF = state('DBM_OFF');
 
 // --- Mounting --------------------------------------------------------------------------------
 let tree;
@@ -118,14 +139,14 @@ test('the administrator turns the tool on with one action: the Components instal
     assert.equal(phase(), 'installing');
     assert.equal(turnOnButtons()[0].props.disabled, true, 'a second press cannot start a second install');
     // The install ends well; the door is not listening yet.
-    globalThis.page.toolState = answer({ turning: 'on', state: state('DBM_TURNING_ON', 'wait', { kind: 'unknown', who: 'nobody' }) }, [row(11, { open: false, state: state('DBM_TURNING_ON', 'wait', { kind: 'unknown', who: 'nobody' }) })]);
+    globalThis.page.toolState = answer({ turning: 'on', state: state('DBM_INSTALLING') }, [row(11, { open: false, state: state('DBM_INSTALLING') })]);
     const before = reads(601);
     op.locked = false;
     await rerender(element);
     assert.equal(phase(), 'listening');
     assert.ok(reads(601) > before, 'read again at once after the install');
     // The panel's own "turning on" sentence is shown while it waits.
-    assert.ok(text().includes('EN words of DBM_TURNING_ON'));
+    assert.ok(text().includes('EN words of DBM_INSTALLING'));
     // Then the door listens: ready, Open works, and the firewall note stands beside it as information.
     globalThis.page.toolState = answer({ listening: true, firewall_note: FIREWALL }, [row(11)]);
     await act(async () => { await new Promise((r) => setTimeout(r, 2_200)); await settled(); });
@@ -150,7 +171,8 @@ test('an install that fails or is refused before it starts goes back to the stat
     const before = reads(602);
     op.locked = false;
     op.failure = { message: 'the operation’s own failure window says why' };
-    globalThis.page.toolState = answer({ can_turn_on: true, state: state('DBM_NO_ENGINE', 'install_engine') });
+    // No engine: the panel names the refusal and offers no switch (can_turn_on is false whenever an install is refused).
+    globalThis.page.toolState = answer({ can_turn_on: false, state: state('DBM_NO_ENGINE') });
     await rerender(element);
     assert.equal(phase(), 'idle');
     assert.equal(reads(602), before + 1);
@@ -172,17 +194,12 @@ test('an install that fails or is refused before it starts goes back to the stat
 
 test('a customer is never offered the tool’s switch nor shown the firewall note', async () => {
   try {
-    serve({ toolState: answer({ can_turn_on: true, state: OFF, firewall_note: FIREWALL }) });
+    // What the panel gives a customer while the tool is off: the state with nothing to do, no switch, no note.
+    serve({ toolState: answer({ can_turn_on: false, state: state('DBM_OFF', { admin: false }), firewall_note: null }) });
     await render(React.createElement(Card, { domainId: 604, isAdmin: false }));
     assert.equal(turnOnButtons().length, 0);
     assert.equal(has('data-dbm-firewall-note'), 0);
     assert.ok(text().includes('EN words of DBM_OFF'));
-  } finally { await cleanup(); }
-  try {
-    // Not even when the answer names no state (it never says can_turn_on to a customer).
-    serve({ toolState: answer({ can_turn_on: true }) });
-    await render(React.createElement(Card, { domainId: 606, isAdmin: false }));
-    assert.equal(turnOnButtons().length, 0);
   } finally { await cleanup(); }
   try {
     // The administrator reads the note at the tool's line while the tool is on, in the interface language.
@@ -194,11 +211,19 @@ test('a customer is never offered the tool’s switch nor shown the firewall not
   } finally { await cleanup(); }
 });
 
-const entry = (more = {}) => ({
-  comes_with_panel: { en: 'Comes with the panel; nothing is downloaded.', tr: 'Panelle gelir; hiçbir şey indirilmez.' },
-  carried_version: '0.1.0-beta.1', carried: true, screens: true, listening: false, turning: '', state: OFF, protection: null,
-  findings: [], owed: [], firewall_note: null, removal_note: null, services_line: null, ...more,
-});
+// The entry's block as the panel gives it (cmd/panel/dbmanager_card.go dbmComponentBlockFor): the tool off and able
+// to be turned on. The listening line and the removal note are always words; the line is the state's words while
+// there is a state.
+const REMOVAL_NOTE = { en: 'Turning the tool off closes every open database tool window at once.', tr: 'Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen kapatır.' };
+const LISTENING = { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' };
+const entry = (more = {}) => {
+  const block = {
+    carried_version: '0.1.0-beta.1', carried: true, screens: true, listening: false, turning: '', can_turn_on: true, state: OFF, protection: null,
+    findings: [], owed: [], firewall_note: null, removal_note: REMOVAL_NOTE, services_line: LISTENING, ...more,
+  };
+  if (block.state && !('services_line' in more)) block.services_line = block.state.words;
+  return block;
+};
 const services = (block, observedAt = Date.now()) => {
   const handle = { calls: 0, reading: false };
   handle.retry = async () => { handle.calls++; };
@@ -219,18 +244,19 @@ test('the server’s Databases page: the administrator’s offer from the tool�
     globalThis.page.operation.locked = false;
     const handle = globalThis.page.services;
     // The read after the install is the Components read (it never probes the server).
-    globalThis.page.services = { ...services(entry({ listening: true, state: null, firewall_note: FIREWALL }), Date.now() + 1), retry: handle.retry };
+    globalThis.page.services = { ...services(entry({ listening: true, can_turn_on: false, state: null, firewall_note: FIREWALL }), Date.now() + 1), retry: handle.retry };
     await rerender(React.createElement(DBManagerServerOffer));
     assert.ok(handle.calls >= 1);
     assert.ok(text().includes(enDbManager['dbm.offer.ready']));
     assert.ok(text().includes(FIREWALL.en));
   } finally { await cleanup(); }
   for (const [why, block] of [
-    ['the tool is on', entry({ listening: true, state: null })],
+    ['the tool is on', entry({ listening: true, can_turn_on: false, state: null })],
     ['no entry', undefined],
+    // Not an answer the panel gives: the decoder's own guard.
     ['a block that is not the contract', { carried: 'yes' }],
-    ['a build without the screens', entry({ screens: false, state: state('DBM_NO_SCREENS', 'install_release') })],
-    ['the tool is turning', entry({ turning: 'on', state: state('DBM_TURNING_ON', 'wait', { kind: 'unknown', who: 'nobody' }) })],
+    ['a build without the screens', entry({ screens: false, can_turn_on: false, state: state('DBM_NO_SCREENS') })],
+    ['the tool is turning', entry({ turning: 'on', can_turn_on: false, state: state('DBM_INSTALLING') })],
   ]) {
     try {
       serve();
@@ -246,15 +272,25 @@ test('the server’s Databases page: the administrator’s offer from the tool�
   assert.match(page, /\{isAdmin && <Suspense fallback=\{null\}><DBManagerServerOffer \/><\/Suspense>\}/);
 });
 
-test('the offer applies to an entry by its own can_turn_on when the panel sends one, else by its "turn it on" state', () => {
+// Decision c of the integration: the panel's can_turn_on on the entry is the one rule; the web reads it and nothing
+// else (no fallback on the state's next step).
+test('the offer applies to an entry exactly when the panel’s can_turn_on is true', () => {
   assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry())), true);
+  // The panel's answers that offer nothing: the port is held, no engine, no program, turning, on.
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false, state: state('DBM_PORT_IN_USE') }))), false);
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false, state: state('DBM_NO_ENGINE') }))), false);
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false, carried: false, carried_version: '' }))), false);
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false, turning: 'on', state: state('DBM_INSTALLING') }))), false);
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false, listening: true, state: null }))), false);
+  // The state alone never offers it: "turn it on" with can_turn_on false, or absent, offers nothing.
   assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ can_turn_on: false }))), false);
-  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ state: state('DBM_PORT_IN_USE', 'free_port') }))), false);
-  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ carried: false }))), false);
-  // Never while the tool is being turned on or off, nor in a build without its screens, whatever else is said.
-  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ turning: 'on', can_turn_on: true }))), false);
-  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(entry({ screens: false }))), false);
+  const absent = entry();
+  delete absent.can_turn_on;
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry(absent)), false);
+  assert.equal(dbmEntryCanTurnOn(decodeDbmEntry({ ...entry(), can_turn_on: 'true' })), false);
   assert.equal(dbmEntryCanTurnOn(null), false);
+  // Decision e: the block says nothing of "comes with the panel"; the decoder keeps no such field.
+  assert.equal('comesWithPanel' in decodeDbmEntry(entry()), false);
   // The card read's firewall note: absent (an earlier answer) or null is no note; anything else must be words.
   assert.equal(decodeDbmToolState(answer({})).tool.firewallNote, null);
   const earlier = answer({});
@@ -265,39 +301,36 @@ test('the offer applies to an entry by its own can_turn_on when the panel sends 
 
 // --- Item 4: the tool's lines on its Components entry ----------------------------------------------
 
-test('the Components entry says it comes with the panel, the version it carries, its line, protection, findings, owed work and the firewall note, in the interface language', async () => {
+test('the Components entry says the version it carries, its line, protection, findings, owed work and the firewall note, in the interface language; "comes with the panel" is the description’s alone', async () => {
   const full = entry({
-    state: null, listening: true, services_line: { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' },
-    protection: state('DBM_PROTECTION_FULL', 'none', { kind: 'unknown', who: 'nobody' }),
-    findings: [state('DBM_UNIT_CHANGED', 'components', { kind: 'verified' })],
-    owed: [state('DBM_WORK_OWED', 'wait', { kind: 'unknown', who: 'nobody' }), { code: 'not a state' }],
+    state: null, listening: true, can_turn_on: false, services_line: LISTENING,
+    protection: state('DBM_PROTECTION_UNKNOWN'),
+    findings: [state('DBM_UNIT_FAILED')],
+    owed: [state('DBM_WORK_OWED')],
     firewall_note: FIREWALL,
   });
   try {
     serve({ locale: 'tr' });
     await render(React.createElement(DBManagerEntryLines, { entry: full }));
     const said = text();
-    for (const needle of ['Panelle gelir; hiçbir şey indirilmez.', 'Sürüm 0.1.0-beta.1', '1925 portunda dinliyor.', 'TR sözleri DBM_PROTECTION_FULL', 'TR sözleri DBM_UNIT_CHANGED', 'TR sözleri DBM_WORK_OWED', FIREWALL.tr]) {
+    for (const needle of ['Sürüm 0.1.0-beta.1', '1925 portunda dinliyor.', 'TR sözleri DBM_PROTECTION_UNKNOWN', 'TR sözleri DBM_UNIT_FAILED', 'TR sözleri DBM_WORK_OWED', FIREWALL.tr]) {
       assert.ok(said.includes(needle), needle);
     }
-    assert.ok(!said.includes('EN words'), 'no English on a Turkish page');
+    assert.ok(!said.includes('EN words') && !said.includes(FIREWALL.en), 'no English on a Turkish page');
+    // Decision e: the lines never say "comes with the panel" (the entry's description does, once).
+    assert.equal(has('data-dbm-comes-with-panel'), 0);
+    assert.doesNotMatch(said, /Panelle gelir|indirilmez/);
     assert.deepEqual(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-entry-state'] !== undefined).map((n) => n.props['data-dbm-entry-state']), ['protection', 'finding', 'owed']);
   } finally { await cleanup(); }
   try {
-    // A state replaces the listening line; a block that is not the contract draws nothing.
+    // A state replaces the listening line (the panel sends the state's words as the line).
     serve();
     await render(React.createElement(DBManagerEntryLines, { entry: entry() }));
     assert.equal(tree.root.find((n) => typeof n.type === 'string' && n.props['data-dbm-services-line'] !== undefined).props['data-dbm-services-line'], 'DBM_OFF');
     assert.ok(text().includes('EN words of DBM_OFF'));
   } finally { await cleanup(); }
   try {
-    // Said once: the entry's description above already says it comes with the panel.
-    serve({ locale: 'tr' });
-    await render(React.createElement(DBManagerEntryLines, { entry: full, description: 'MariaDB ve PostgreSQL veritabanlarını tarayıcıda görün ve değiştirin. Panelle gelir; hiçbir şey indirilmez.' }));
-    assert.equal(has('data-dbm-comes-with-panel'), 0);
-    assert.ok(text().includes('Sürüm 0.1.0-beta.1'));
-  } finally { await cleanup(); }
-  try {
+    // Not an answer the panel gives: a block that is not the contract draws nothing.
     serve();
     await render(React.createElement(DBManagerEntryLines, { entry: { carried: 1 } }));
     assert.equal(tree.toJSON(), null);
@@ -305,7 +338,8 @@ test('the Components entry says it comes with the panel, the version it carries,
   // The Components page loads the lines for this entry alone, as their own chunk, and names the entry in both languages.
   const list = readFileSync(new URL('../src/components/ServiceList.tsx', import.meta.url), 'utf8');
   assert.match(list, /lazy\(\(\) => import\('\.\/dbmanager\/DBManagerEntryLines'\)/);
-  assert.match(list, /\{s\.dbmanager && <Suspense fallback=\{null\}><DBManagerEntryLines entry=\{s\.dbmanager\} description=\{componentDescription\(s, t\)\} \/><\/Suspense>\}/);
+  assert.match(list, /\{s\.dbmanager && <Suspense fallback=\{null\}><DBManagerEntryLines entry=\{s\.dbmanager\} \/><\/Suspense>\}/);
+  assert.doesNotMatch(readFileSync(new URL('../src/lib/dbManagerState.ts', import.meta.url), 'utf8'), /comes_with_panel|comesWithPanel/);
   const enComponents = readFileSync(new URL('../src/i18n/screens/components/en.ts', import.meta.url), 'utf8');
   const trComponents = readFileSync(new URL('../src/i18n/screens/components/tr.ts', import.meta.url), 'utf8');
   assert.match(enComponents, /'services\.component\.name\.dbmanager': 'Database tool'/);

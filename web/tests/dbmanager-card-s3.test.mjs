@@ -54,8 +54,30 @@ const HOST = 'panel.example.test';
 const ACTION = `https://${HOST}:1925/.celikpanel/enter`;
 const PASS = 'test-pass-value';
 
+// Every answer here is one the panel gives (integration of slice S3): the states' code, kind, who and next are the
+// panel's table (cmd/panel/dbmanager_states.go), and a customer reads "none" where someone else acts (dbmStateOf).
+// Only the sentences stand in for the panel's own. A row's own state (a refusal the panel keeps for the card, an
+// unusable target) differs from row to row only while the tool itself has none.
+const META = {
+  DBM_NO_PASSWORD: ['prerequisite', 'person', 'set_new_password'],
+  DBM_ENGINE_SOCKET: ['verified', 'administrator', 'services_steps'],
+  DBM_ENGINE_DOWN: ['verified', 'administrator', 'start_engine'],
+  DBM_NO_ENGINE: ['prerequisite', 'administrator', 'install_engine'],
+  DBM_TEMPLATE_CHANGED: ['verified', 'administrator', 'components'],
+  DBM_NOT_LOCAL: ['prerequisite', 'nobody', 'none'],
+  DBM_PRIVILEGED_USER: ['verified', 'person', 'give_own_user'],
+  DBM_SUSPENDED: ['prerequisite', 'reseller_or_administrator', 'unsuspend'],
+  DBM_LIFE_TOO_SHORT: ['prerequisite', 'person', 'sign_in_again'],
+  DBM_OFF: ['prerequisite', 'administrator', 'turn_on'],
+  DBM_NO_SCREENS: ['prerequisite', 'administrator', 'install_release'],
+  DBM_STARTING: ['prerequisite', 'nobody', 'wait'],
+};
+const ACTS_ELSEWHERE = new Set(['administrator', 'server_owner', 'reseller_or_administrator']);
 const words = (code) => ({ en: `EN words of ${code}`, tr: `TR sözleri ${code}` });
-const state = (code, next, more = {}) => ({ code, kind: 'prerequisite', who: 'administrator', next, words: words(code), ...more });
+const state = (code, { admin = true } = {}) => {
+  const [kind, who, next] = META[code];
+  return { code, kind, who, next: !admin && ACTS_ELSEWHERE.has(who) ? 'none' : next, words: words(code) };
+};
 const tool = (more = {}) => ({ offered: true, listening: true, turning: '', can_turn_on: false, state: null, idle_hint: true, firewall_note: null, ...more });
 const row = (id, more = {}) => ({ database_id: id, engine: 'mariadb', user: `user_${id}`, database_user_id: 100 + id, open: true, state: null, ...more });
 const closed = (id, st, more = {}) => row(id, { open: false, state: st, ...more });
@@ -124,7 +146,7 @@ const reads = (domainId) => globalThis.page.calls.filter((call) => call.method =
 test('Open is drawn only for a database the read names, pressable exactly when the panel says so', async () => {
   try {
     await mount({ domainId: 501, isAdmin: false, ids: [11, 12, 13] }, {
-      toolState: answer({}, [row(11), closed(12, state('DBM_USER_NO_PASSWORD', 'set_new_password', { who: 'you' }))]),
+      toolState: answer({}, [row(11), closed(12, state('DBM_NO_PASSWORD', { admin: false }))]),
     });
     assert.equal(reads(501), 1, 'one read for the whole section');
     assert.deepEqual(opens().map((b) => [b.props['data-dbm-open'], b.props.disabled]), [['open', false], ['closed', true]]);
@@ -135,27 +157,34 @@ test('Open is drawn only for a database the read names, pressable exactly when t
     assert.equal(count(enDbManager['dbm.hint']), 2);
     assert.equal(rowOf(11).findAll((n) => typeof n.type === 'string' && n.props['data-dbm-hint'] !== undefined).length, 1);
     // The closed row says why, beside its Open, and its button points at that sentence.
-    assert.equal(count('EN words of DBM_USER_NO_PASSWORD'), 1);
+    assert.equal(count('EN words of DBM_NO_PASSWORD'), 1);
     assert.equal(opens()[1].props['aria-describedby'], 'dbm-row-12 dbm-row-12-hint');
     assert.equal(opens()[0].props['aria-describedby'], 'dbm-row-11-hint');
   } finally { await cleanup(); }
 });
 
 test('a build without the tool draws nothing of it; an answer that is not the contract is "could not be read", never a closed Open', async () => {
+  // A build without the screens, as the panel answers it: not offered, the "no screens" state on the tool and on
+  // every row (the integration's fix: a row's state is null exactly when its Open is pressable), for the
+  // administrator and for a customer.
+  for (const admin of [true, false]) {
+    try {
+      const none = state('DBM_NO_SCREENS', { admin });
+      await mount({ domainId: 502, isAdmin: admin, ids: [21] }, { toolState: answer({ offered: false, listening: false, idle_hint: false, state: none }, [closed(21, none)]) });
+      assert.equal(opens().length, 0);
+      assert.equal(text(), '');
+    } finally { await cleanup(); }
+  }
   try {
-    await mount({ domainId: 502, isAdmin: true, ids: [21] }, { toolState: answer({ offered: false }, [row(21)]) });
-    assert.equal(opens().length, 0);
-    assert.equal(text(), '');
-  } finally { await cleanup(); }
-  try {
-    // open:false with no state breaks the contract (state is null exactly when Open is pressable).
+    // Not an answer the panel gives: open:false with no state breaks the contract (state is null exactly when Open
+    // is pressable), and the decoder says "could not be read".
     await mount({ domainId: 503, isAdmin: true, ids: [21] }, { toolState: answer({}, [row(21, { open: false })]) });
     assert.equal(opens().length, 0);
     assert.ok(text().includes(enDbManager['dbm.unread']));
   } finally { await cleanup(); }
   try {
-    // A state whose words are missing is not drawn as an empty sentence.
-    await mount({ domainId: 504, isAdmin: true, ids: [21] }, { toolState: answer({}, [closed(21, { ...state('DBM_X', 'none'), words: { en: 'only English' } })]) });
+    // Not an answer the panel gives: a state whose words are missing is not drawn as an empty sentence.
+    await mount({ domainId: 504, isAdmin: true, ids: [21] }, { toolState: answer({}, [closed(21, { ...state('DBM_NOT_LOCAL'), words: { en: 'only English' } })]) });
     assert.equal(opens().length, 0);
     assert.ok(text().includes(enDbManager['dbm.unread']));
   } finally { await cleanup(); }
@@ -185,7 +214,7 @@ test('a team member reads nothing of the tool and sees nothing of it', async () 
 });
 
 test('the panel’s sentence is shown in the interface language, the tool’s state once; the administrator gets the offer, a customer only the sentence', async () => {
-  const off = state('DBM_OFF', 'turn_on');
+  const off = state('DBM_OFF');
   try {
     await mount({ domainId: 506, isAdmin: true, ids: [41, 42] }, {
       locale: 'tr', toolState: answer({ listening: false, can_turn_on: true, state: off }, [closed(41, off), closed(42, off)]),
@@ -199,32 +228,30 @@ test('the panel’s sentence is shown in the interface language, the tool’s st
     assert.ok(textOf(turnOn[0]).includes(trDbManager['dbm.offer.button']));
   } finally { await cleanup(); }
   try {
-    const customerOff = state('DBM_OFF', 'none', { who: 'administrator' });
+    // What the panel gives a customer while the tool is off: nothing to do, no switch.
+    const customerOff = state('DBM_OFF', { admin: false });
+    assert.equal(customerOff.next, 'none');
     await mount({ domainId: 507, isAdmin: false, ids: [41] }, { toolState: answer({ listening: false, state: customerOff }, [closed(41, customerOff)]) });
     assert.equal(count('EN words of DBM_OFF'), 1);
     assert.equal(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-fix'] !== undefined).length, 0);
   } finally { await cleanup(); }
-  try {
-    // A customer whose answer still names turn_on (it never should) gets no button either.
-    const off2 = state('DBM_OFF', 'turn_on');
-    await mount({ domainId: 508, isAdmin: false, ids: [41] }, { toolState: answer({ listening: false, can_turn_on: true, state: off2 }, [closed(41, off2)]) });
-    assert.equal(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-fix'] !== undefined).length, 0);
-  } finally { await cleanup(); }
 });
 
-const FIX_ROWS = [
-  closed(51, state('DBM_USER_NO_PASSWORD', 'set_new_password', { who: 'you' })),
-  closed(52, state('DBM_UNITS_MISSING', 'services_steps')),
-  closed(53, state('DBM_ENGINE_STOPPED', 'start_engine'), { engine: 'postgresql' }),
-  closed(54, state('DBM_ENGINE_MISSING', 'install_engine')),
-  closed(55, state('DBM_TEMPLATE_CHANGED', 'components')),
-  closed(56, state('DBM_PORT_IN_USE', 'free_port')),
-  closed(57, state('DBM_SOMETHING_NEW', 'an_action_from_a_later_panel')),
-  closed(58, state('DBM_SUSPENDED', 'unsuspend')),
-  closed(59, state('DBM_USER_SIGN_IN', 'sign_in_again', { kind: 'unknown' })),
+// The rows' own states, as the panel gives them to the administrator (admin) or a customer.
+const fixRows = (admin) => [
+  closed(51, state('DBM_NO_PASSWORD', { admin })),
+  closed(52, state('DBM_ENGINE_SOCKET', { admin })),
+  closed(53, state('DBM_ENGINE_DOWN', { admin }), { engine: 'postgresql' }),
+  closed(54, state('DBM_NO_ENGINE', { admin })),
+  closed(55, state('DBM_TEMPLATE_CHANGED', { admin })),
+  closed(56, state('DBM_NOT_LOCAL', { admin })),
+  closed(57, state('DBM_PRIVILEGED_USER', { admin })),
+  closed(58, state('DBM_SUSPENDED', { admin })),
+  closed(59, state('DBM_LIFE_TOO_SHORT', { admin })),
 ];
+const FIX_ROWS = fixRows(true);
 
-test('each action the page knows draws its button; an action it does not know draws none and the sentence stays', async () => {
+test('each action the page has a button for draws it; any other action draws none and the sentence stays', async () => {
   try {
     await mount({ domainId: 509, isAdmin: true, ids: FIX_ROWS.map((r) => r.database_id) }, { toolState: answer({}, FIX_ROWS) });
     const seen = Object.fromEntries(FIX_ROWS.map((r) => [r.database_id, fixesIn(rowOf(r.database_id))]));
@@ -241,8 +268,8 @@ test('each action the page knows draws its button; an action it does not know dr
     assert.ok(textOf(rowOf(52)).includes(enDbManager['dbm.fix.components']));
   } finally { await cleanup(); }
   try {
-    // A customer reads the same rows: only the password fix is theirs.
-    await mount({ domainId: 510, isAdmin: false, ids: FIX_ROWS.map((r) => r.database_id) }, { toolState: answer({}, FIX_ROWS) });
+    // A customer reads the same rows as the panel gives them to a customer: only the password fix is theirs.
+    await mount({ domainId: 510, isAdmin: false, ids: FIX_ROWS.map((r) => r.database_id) }, { toolState: answer({}, fixRows(false)) });
     const fixes = FIX_ROWS.flatMap((r) => fixesIn(rowOf(r.database_id)));
     assert.deepEqual(fixes, ['set_new_password']);
   } finally { await cleanup(); }
@@ -261,13 +288,13 @@ test('Set a new password opens the existing window for the row’s own user; the
     await act(async () => { window.onSettled(); await settled(); });
     assert.equal(reads(511), before + 1);
     assert.deepEqual(opens().map((b) => b.props.disabled), [false]);
-    assert.equal(count('EN words of DBM_USER_NO_PASSWORD'), 0);
+    assert.equal(count('EN words of DBM_NO_PASSWORD'), 0);
   } finally { await cleanup(); }
   try {
     // A read-only view (a stale list, a closed right) shows the sentence without the button.
     await mount({ domainId: 512, isAdmin: false, ids: [51], readOnly: true }, { toolState: answer({}, [FIX_ROWS[0]]) });
     assert.deepEqual(fixesIn(rowOf(51)), []);
-    assert.equal(count('EN words of DBM_USER_NO_PASSWORD'), 1);
+    assert.equal(count('EN words of DBM_NO_PASSWORD'), 1);
   } finally { await cleanup(); }
 });
 
@@ -291,7 +318,7 @@ test('the list refreshes by itself after a database or component change; other c
 test('a "wait" state is read again on a bounded clock, then the person reads it once more with a button', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
   try {
-    const waiting = state('DBM_STARTING', 'wait', { kind: 'unknown', who: 'nobody' });
+    const waiting = state('DBM_STARTING');
     serve({ toolState: answer({ state: waiting, listening: false }, [closed(71, waiting)]) });
     await act(async () => { tree = Renderer.create(React.createElement(Card, { domainId: 514, isAdmin: true, ids: [71] })); for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); });
     const tick = async (ms) => { await act(async () => { t.mock.timers.tick(ms); for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); }); };
@@ -363,14 +390,14 @@ test('a blocked window: the pass is asked in the panel’s language and the row 
 
 test('a refusal says the panel’s state beside the row and reads the state again; known codes and silence have their sentences', async () => {
   try {
-    const refusal = state('DBM_ENGINE_STOPPED', 'start_engine', { kind: 'verified' });
+    const refusal = state('DBM_ENGINE_DOWN');
     await mount({ domainId: 516, isAdmin: true, ids: [91] }, {
       toolState: answer({}, [row(91)]),
-      pass: () => Response.json({ error: 'refused', code: 'DBM_ENGINE_STOPPED', state: refusal }, { status: 409 }),
+      pass: () => Response.json({ error: refusal.words.en, code: 'DBM_ENGINE_DOWN', state: refusal }, { status: 409 }),
     });
     const before = reads(516);
     await press(opens()[0]);
-    assert.equal(count('EN words of DBM_ENGINE_STOPPED'), 1);
+    assert.equal(count('EN words of DBM_ENGINE_DOWN'), 1);
     assert.deepEqual(fixesIn(rowOf(91)), ['link /components/mariadb']);
     assert.equal(reads(516), before + 1);
     assert.equal(opens()[0].props['aria-describedby'], 'dbm-row-91 dbm-row-91-hint');

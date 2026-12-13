@@ -202,8 +202,8 @@ const lines = () => Object.fromEntries(tree.root.findAll((node) => node.props &&
   .map((node) => [node.props['data-removal-line'], label(node)]));
 const sentenceKeys = () => tree.root.findAll((node) => node.props && node.props['data-removal-sentence'] !== undefined).map((node) => node.props['data-removal-sentence']);
 const removeButton = () => tree.root.findAll((node) => node.type === 'button' && label(node).includes(say('services.uninstall')) && node.props.title === undefined)[0];
-async function openRemoval(id) {
-  const trash = rowOf(id).findAll((node) => node.type === 'button' && node.props.title === globalThis.bundleWords['services.uninstall'])[0];
+async function openRemoval(id, title = globalThis.bundleWords['services.uninstall']) {
+  const trash = rowOf(id).findAll((node) => node.type === 'button' && node.props.title === title)[0];
   assert.ok(trash, `${id} has no remove button`);
   await act(async () => { trash.props.onClick(); });
   await settle();
@@ -559,37 +559,109 @@ test('a PostgreSQL removal names the clusters it removes with it', async () => {
 
 // Slice S3: the database tool comes with the panel; its removal turns it off and removes no package. The answer's
 // "carried" is a removal of its own; the window shows the entry's own sentence and no package list.
-test('the database tool: "carried" removes no package; the window says the entry’s own sentence and shows no purge', async () => {
-  const note = { en: 'Turning the database tool off closes its port; the panel keeps carrying it.', tr: 'Veritabanı aracını kapatmak portunu kapatır; panel onu taşımaya devam eder.' };
-  const tool = component('dbmanager', 'database', true, {
-    kind: 'tool', packages: [], installed_evidence: 'carried',
-    dbmanager: { carried: true, screens: true, listening: true, turning: '', state: null, removal_note: note },
-  });
-  const carried = decodeRemovalImpact(impact({ removal: 'carried', packages: [] }));
+// The entry's block as the panel gives it (cmd/panel/dbmanager_card.go dbmComponentBlockFor), on and off.
+const DBM_NOTE = { en: 'Turning the tool off closes every open database tool window at once.', tr: 'Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen kapatır.' };
+const DBM_OFF_STATE = { code: 'DBM_OFF', kind: 'prerequisite', who: 'administrator', next: 'turn_on', words: { en: 'The database tool is off. Turn it on here; then Open works.', tr: 'Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç’a basabilirsiniz.' } };
+const dbmBlock = (on, more = {}) => ({
+  carried_version: '0.1.0-beta.1', carried: true, screens: true, listening: on, turning: '', can_turn_on: !on,
+  state: on ? null : DBM_OFF_STATE, protection: null, findings: [], owed: [], firewall_note: null, removal_note: DBM_NOTE,
+  services_line: on ? { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' } : DBM_OFF_STATE.words, ...more,
+});
+const dbmTool = (on, more = {}) => component('dbmanager', 'database', on, {
+  kind: 'tool', packages: [], installed_evidence: 'carried', status: on ? 'installed' : 'not_installed', dbmanager: dbmBlock(on, more),
+});
+const DBM_IMPACT = impact({ removal: 'carried', packages: [], has_units: false, firewall_ports: ['1925/tcp'] });
+// Decision f: the tool's row and windows say Turn on and Turn off, never install, remove, packages or downloading.
+const NOT_FOR_THE_TOOL = /install|package|download|remove|\bkur|kaldır|paket|indir/i;
+const dbmStateWord = () => label(rowOf('dbmanager').findAll((node) => typeof node.type === 'string' && node.props['data-row-state'] !== undefined)[0]).trim();
+
+test('the database tool: "carried" removes no package; the window turns the tool off in its own words and shows no purge', async () => {
+  const tool = dbmTool(true);
+  const carried = decodeRemovalImpact(DBM_IMPACT);
   assert.equal(carried.removal, 'carried');
   assert.deepEqual(removalSentences(carried), { removed: [], kept: [], warnings: [], command: null });
   assert.equal(decodeRemovalImpact(impact({ removal: 'carried_later' })), null);
-  await mount({ managed: payload([...SERVER, tool]), impacts: { ...IMPACTS, dbmanager: impact({ removal: 'carried', packages: [], has_units: false }) } });
+  await mount({ managed: payload([...SERVER, tool]), impacts: { ...IMPACTS, dbmanager: DBM_IMPACT } });
   try {
-    await openRemoval('dbmanager');
+    // The row: "On" and a Turn off control; no Uninstall.
+    assert.equal(dbmStateWord(), say('services.carried.on'));
+    assert.equal(rowOf('dbmanager').findAll((node) => node.type === 'button' && node.props.title === say('services.uninstall')).length, 0);
+    for (const node of rowOf('dbmanager').findAll((child) => child.type === 'button')) {
+      assert.doesNotMatch(`${label(node)} ${node.props.title ?? ''}`, NOT_FOR_THE_TOOL);
+    }
+    await openRemoval('dbmanager', say('services.carried.turnOff'));
     assert.equal(dialog().props['data-removal-impact'], 'known');
     const shown = tree.root.findAll((node) => node.props && node.props['data-removal-note'] !== undefined && typeof node.type === 'string');
-    assert.deepEqual(shown.map(label), [note.en]);
+    assert.deepEqual(shown.map(label), [DBM_NOTE.en]);
     assert.deepEqual(sentenceKeys(), []);
-    assert.ok(!label(tree.root).includes(say('services.removal.command')));
+    const text = label(tree.root);
+    const name = nameOf('dbmanager');
+    assert.ok(!text.includes(say('services.removal.command')));
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
       .flatMap((node) => node.findAll((child) => child.type === 'span')).length, 0, 'no package chip for the database tool');
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-removed'] !== undefined).length, 0);
+    // The window's title, answer, port line and button say "turn off".
+    assert.ok(text.includes(say('services.carried.turnOffTitle', { name })));
+    assert.ok(text.includes(say('services.carried.verdict', { name })));
+    assert.ok(text.includes(say('services.carried.ports', { ports: '1925/tcp' })));
+    assert.ok(!text.includes(say('services.removal.verdict.allowed', { name })));
+    assert.ok(!text.includes(say('services.removal.nothing', { name })));
+    assert.ok(!text.includes(say('services.removal.ports', { ports: '1925/tcp' })));
+    assert.ok(!text.includes(say('services.uninstallTitle', { name })));
+    const turnOff = tree.root.findAll((node) => node.type === 'button' && label(node) === say('services.carried.turnOff') && node.props.title === undefined);
+    assert.equal(turnOff.length, 1);
+    assert.equal(removeButton(), undefined, 'no Uninstall button');
+    // Turned off: the panel's answer to the removal (removed, detail, success), and the end says "is off".
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (input, init = {}) => (String(input).split('?')[0] === '/api/v1/service/uninstall'
+      ? answer({ removed: [], detail: '', success: true }) : inner(input, init));
+    await act(async () => { turnOff[0].props.onClick(); });
+    await settle();
+    assert.deepEqual(globalThis.bundleToasts.filter(([kind]) => kind === 'success'), [['success', say('services.carried.turnedOff', { name })]]);
   } finally { await unmount(); }
   // A read that fails says the entry's sentence instead of "the packages are removed".
   await mount({ managed: payload([...SERVER, tool]), impacts: {} });
   try {
-    await openRemoval('dbmanager');
+    await openRemoval('dbmanager', say('services.carried.turnOff'));
     assert.equal(dialog().props['data-removal-impact'], 'unknown');
     const text = label(tree.root);
-    assert.ok(text.includes(note.en));
+    assert.ok(text.includes(DBM_NOTE.en));
     assert.ok(!text.includes(say('services.uninstallWarn', { name: nameOf('dbmanager') })));
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
       .flatMap((node) => node.findAll((child) => child.type === 'span')).length, 0, 'no package chip for the database tool');
+  } finally { await unmount(); }
+});
+
+test('the database tool off: "Off", and Turn on starts the tool at once exactly when the panel says it can; Turkish too', async () => {
+  for (const locale of ['en', 'tr']) {
+    const catalogue = locale === 'tr' ? trWords : words;
+    const sayIn = (key, vars) => fill(catalogue[key] ?? key, vars);
+    const calls = [];
+    globalThis.bundleTracker.set({ startInstall: async (request) => { calls.push(request); return true; } });
+    await mount({ managed: payload([...SERVER, dbmTool(false)]), catalogue });
+    try {
+      const row = rowOf('dbmanager');
+      assert.equal(dbmStateWord(), sayIn('services.carried.off'), locale);
+      const turnOn = row.findAll((node) => node.type === 'button' && node.props['data-row-turn-on'] !== undefined);
+      assert.equal(turnOn.length, 1, locale);
+      assert.equal(label(turnOn[0]).trim(), sayIn('services.carried.turnOn'));
+      assert.equal(row.findAll((node) => node.type === 'button' && label(node).trim() === sayIn('services.install')).length, 0, 'no Install');
+      // The row's own words say nothing of installing, removing, packages or downloading.
+      for (const node of row.findAll((child) => child.type === 'button')) assert.doesNotMatch(`${label(node)} ${node.props.title ?? ''}`, NOT_FOR_THE_TOOL, locale);
+      // One action, as on the card: the operation starts with no install window and no package check.
+      await act(async () => { turnOn[0].props.onClick(); });
+      assert.deepEqual(calls.splice(0), [{ serviceId: 'dbmanager', name: sayIn('services.component.name.dbmanager') }]);
+      assert.equal(tree.root.findAll((node) => node.props && node.props.id === 'service-install').length, 0);
+    } finally {
+      globalThis.bundleTracker.set({ startInstall: async () => true });
+      await unmount();
+    }
+  }
+  // Decision c: no switch when the panel says it cannot be turned on here (no engine), even though the tool is off.
+  const noEngine = { code: 'DBM_NO_ENGINE', kind: 'prerequisite', who: 'administrator', next: 'install_engine', words: { en: 'No engine.', tr: 'Motor yok.' } };
+  await mount({ managed: payload([...SERVER, dbmTool(false, { can_turn_on: false, state: noEngine, services_line: noEngine.words })]) });
+  try {
+    assert.equal(rowOf('dbmanager').findAll((node) => node.type === 'button' && node.props['data-row-turn-on'] !== undefined).length, 0);
+    assert.equal(rowOf('dbmanager').findAll((node) => node.type === 'button' && label(node).trim() === say('services.install')).length, 0);
   } finally { await unmount(); }
 });

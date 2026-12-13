@@ -145,15 +145,15 @@ const (
 var dbmCardWords = map[dbmCode][2]string{
 	dbmCodeNoPassword: {
 		"This user's password is not stored in the panel, so the tool cannot open as it. Set a new password for the user; then Open works. " + dbmSetNewPasswordWarningEN,
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcıya yeni bir parola verin; sonra Aç çalışır. " + dbmSetNewPasswordWarningTR,
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcıya yeni bir parola verin; sonra Aç'a basabilirsiniz. " + dbmSetNewPasswordWarningTR,
 	},
 	dbmCodePasswordRefused: {
 		"The database did not accept this user's stored password. Set a new password for the user, so the panel stores the one the database takes; then Open works. " + dbmSetNewPasswordWarningEN,
-		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi. Kullanıcıya yeni bir parola verin, böylece panel veritabanının kabul ettiği parolayı saklar; sonra Aç çalışır. " + dbmSetNewPasswordWarningTR,
+		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi. Kullanıcıya yeni bir parola verin, böylece panel veritabanının kabul ettiği parolayı saklar; sonra Aç'a basabilirsiniz. " + dbmSetNewPasswordWarningTR,
 	},
 	dbmCodeInstalling: {
 		"The database tool is being turned on on this server right now. Nothing to do; Open works as soon as it is ready.",
-		"Veritabanı aracı şu anda bu sunucuda açılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç çalışır.",
+		"Veritabanı aracı şu anda bu sunucuda çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
 	},
 	dbmCodeRemoving: {
 		"The database tool is being turned off on this server right now. Nothing to do here.",
@@ -161,40 +161,42 @@ var dbmCardWords = map[dbmCode][2]string{
 	},
 	dbmCodeOff: {
 		"The database tool is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Veritabanı aracı bu sunucuda kapalı. Açılıp açılmayacağına yöneticiniz karar verir; açıldığında Aç çalışır.",
+		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
 		"The database tool is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Veritabanı aracı bu sunucuda kapalı. Açılıp açılmayacağına yöneticiniz karar verir; açıldığında Aç çalışır.",
+		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
 		"The database tool is getting ready after the panel started. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; Aç birazdan çalışır.",
+		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 }
 
 // dbmCardAdminWords are the administrator's card sentences (design G.3's
-// administrator column; the actions named are on this screen or Services).
+// administrator column; the actions named are on this screen or on
+// Components, and what no screen shows is the server's own log, named with
+// its command).
 var dbmCardAdminWords = map[dbmCode][2]string{
 	dbmCodeOff: {
 		"The database tool is turned off. Turn it on here; then Open works.",
-		"Veritabanı aracı kapalı. Buradan açın; sonra Aç çalışır.",
+		"Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
 		"The database tool is only partly turned on: some of its files are missing. Turn it on here again; then Open works.",
-		"Veritabanı aracı yalnız kısmen açık: dosyalarından bazıları eksik. Buradan yeniden açın; sonra Aç çalışır.",
+		"Veritabanı aracı yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik. Buradan yeniden çalıştırın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeNoScreens: {
 		"This panel was built without the database tool's screens, so the tool cannot be turned on or opened. Install a published CelikPanel release; then Open works.",
-		"Bu panel veritabanı aracının ekranları olmadan derlenmiş; bu yüzden araç açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra Aç çalışır.",
+		"Bu panel veritabanı aracının ekranları olmadan derlenmiş; bu yüzden araç çalıştırılamıyor ve açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeNotCarried: {
 		"This panel was built without the database tool's program, so the tool cannot be turned on. Install a published CelikPanel release; then turn the tool on.",
-		"Bu panel veritabanı aracının programı olmadan derlenmiş; bu yüzden araç açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra aracı açın.",
+		"Bu panel veritabanı aracının programı olmadan derlenmiş; bu yüzden araç çalıştırılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra aracı çalıştırın.",
 	},
 	dbmCodeNoEngine: {
 		"The database tool needs MariaDB or PostgreSQL on this server. Install one of them first; then turn the tool on.",
-		"Veritabanı aracı bu sunucuda MariaDB ya da PostgreSQL ister. Önce birini kurun; sonra aracı açın.",
+		"Veritabanı aracı bu sunucuda MariaDB ya da PostgreSQL ister. Önce birini kurun; sonra aracı çalıştırın.",
 	},
 	dbmCodePortInUse: {
 		"Port 1925, which the tool uses, is taken by another program on this server (or is the panel's own port). Stop that program or move it to another port; the panel tries again by itself every 30 seconds.",
@@ -210,23 +212,23 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 	},
 	dbmCodeNotHTTPS: {
 		"The tool opens only at the panel's secure address, and this panel runs without HTTPS. Give the panel its certificate (CELIKPANEL_TLS=1) and restart the panel; then Open works.",
-		"Araç yalnız panelin güvenli adresinde açılır ve bu panel HTTPS olmadan çalışıyor. Panele sertifikasını verin (CELIKPANEL_TLS=1) ve paneli yeniden başlatın; sonra Aç çalışır.",
+		"Araç yalnız panelin güvenli adresinde açılır ve bu panel HTTPS olmadan çalışıyor. Panele sertifikasını verin (CELIKPANEL_TLS=1) ve paneli yeniden başlatın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
 		"The database tool is getting ready after the panel started. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; Aç birazdan çalışır.",
+		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 	dbmCodeStopFailed: {
-		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool when that succeeds; Services shows the agent's state and its last message.",
-		"Panel, veritabanı aracının önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracı açar; ajanın durumu ve son iletisi Hizmetler'de.",
+		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel, veritabanı aracının önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracı açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeStateUnknown: {
-		"The panel could not read whether the database tool is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, Services shows the agent's state.",
-		"Panel veritabanı aracının açık olup olmadığını okuyamadı; bu yüzden kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur. Sürerse ajanın durumu Hizmetler'de.",
+		"The panel could not read whether the database tool is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel veritabanı aracının çalışıp çalışmadığını okuyamadı; bu yüzden kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeInstalling: {
 		"The database tool is being turned on. Nothing to do; Open works as soon as it is ready.",
-		"Veritabanı aracı açılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç çalışır.",
+		"Veritabanı aracı çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
 	},
 	dbmCodeRemoving: {
 		"The database tool is being turned off. Its open windows were closed; nothing to do.",
@@ -268,7 +270,7 @@ func init() {
 var dbmAgentAdminWords = map[dbmCode][2]string{
 	dbmCodeTemplateChanged: {
 		"The database tool's file {file} was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
-		"Veritabanı aracının {file} dosyası bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden açarsınız; panel o zaman kendi dosyasını yazar.",
+		"Veritabanı aracının {file} dosyası bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
 	},
 	dbmCodeReducedProt: {
 		"On this server the database tool's address rules are not enforced, so its instances can open network connections beyond this server; the rest of their sandbox is in force. The panel cannot change this; it checks again after every start of its agent.",
@@ -288,31 +290,31 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 	},
 	dbmCodeOwnerFile: {
 		"A file of the server owner's is at {file}, where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
-		"Veritabanı aracının kendi dosyalarından birini tuttuğu {file} yolunda sunucu sahibinin bir dosyası var; bu yüzden aracı açmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı açarsınız ya da sahibi onu tutar ve araç kapalı kalır.",
+		"Veritabanı aracının kendi dosyalarından birini tuttuğu {file} yolunda sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
 	},
 	dbmCodeAgentAway: {
-		"The panel's agent did not answer about the database tool just now, so its state is not known. Nothing to do; the panel asks again by itself every 30 seconds. If it lasts, Services shows the agent's state.",
-		"Panelin ajanı veritabanı aracı hakkında az önce yanıt vermedi; bu yüzden durumu bilinmiyor. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden sorar. Sürerse ajanın durumu Hizmetler'de.",
+		"The panel's agent did not answer about the database tool just now, so its state is not known. Nothing to do; the panel asks again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panelin ajanı veritabanı aracı hakkında az önce yanıt vermedi; bu yüzden durumu bilinmiyor. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden sorar. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeHostUnreadable: {
-		"The agent could not read this server's state for the database tool just now. Nothing to do; press Open again in a moment. If it happens again, Services shows the agent's last message.",
-		"Ajan bu sunucunun veritabanı aracı için durumunu az önce okuyamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa ajanın son iletisi Hizmetler'de.",
+		"The agent could not read this server's state for the database tool just now. Nothing to do; press Open again in a moment. If it happens again, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Ajan bu sunucunun veritabanı aracı için durumunu az önce okuyamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeRecordUnread: {
-		"The agent cannot read the database tool's own record on this server, so it changes nothing of the tool. The agent's message on Services names the file; the server's owner checks or removes it, then you turn the tool on again in Components.",
-		"Ajan bu sunucuda veritabanı aracının kendi kaydını okuyamıyor; bu yüzden araçta hiçbir şeyi değiştirmez. Dosyanın adı Hizmetler'deki ajan iletisinde; sunucunun sahibi onu denetler ya da kaldırır, sonra siz aracı Bileşenler'den yeniden açarsınız.",
+		"The agent cannot read the database tool's own record on this server, so it changes nothing of the tool. The agent's message in the server's log names the file (sudo journalctl -u celikpanel-agent); the server's owner checks or removes it, then you turn the tool on again in Components.",
+		"Ajan bu sunucuda veritabanı aracının kendi kaydını okuyamıyor; bu yüzden araçta hiçbir şeyi değiştirmez. Dosyanın adı sunucunun günlüğündeki ajan iletisinde (sudo journalctl -u celikpanel-agent); sunucunun sahibi onu denetler ya da kaldırır, sonra siz aracı Bileşenler'den yeniden çalıştırırsınız.",
 	},
 	dbmCodeWriteFailed: {
-		"The agent could not write the database tool's files on this server. Services shows the agent's message; when its cause is gone, press Open again.",
-		"Ajan bu sunucuda veritabanı aracının dosyalarını yazamadı. Ajanın iletisi Hizmetler'de; nedeni ortadan kalkınca Aç'a yeniden basın.",
+		"The agent could not write the database tool's files on this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
+		"Ajan bu sunucuda veritabanı aracının dosyalarını yazamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
 	},
 	dbmCodeReloadFailed: {
-		"The agent wrote the database tool's files, but the service manager did not take them yet. The agent tries again by itself; Services shows its message.",
-		"Ajan veritabanı aracının dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan kendiliğinden yeniden dener; iletisi Hizmetler'de.",
+		"The agent wrote the database tool's files, but the service manager did not take them yet. The agent tries again by itself; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Ajan veritabanı aracının dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan kendiliğinden yeniden dener; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeRenderFailed: {
-		"The agent could not prepare the database tool's settings for this server. Services shows the agent's message; when its cause is gone, press Open again.",
-		"Ajan veritabanı aracının ayarlarını bu sunucu için hazırlayamadı. Ajanın iletisi Hizmetler'de; nedeni ortadan kalkınca Aç'a yeniden basın.",
+		"The agent could not prepare the database tool's settings for this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
+		"Ajan veritabanı aracının ayarlarını bu sunucu için hazırlayamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
 	},
 	dbmCodeLeaseUnknown: {
 		"The agent could not confirm that it may change the database tool right now. Nothing to do; press Open again in a moment.",
@@ -323,20 +325,20 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 		"Ajan veritabanı aracının örneğinin durduğunu henüz doğrulamadı. Bir şey yapmanız gerekmez; panel kendiliğinden yeniden sorar.",
 	},
 	dbmCodeInvalidSub: {
-		"The panel asked the agent about the database tool with a subscription number the agent does not take. Press Open again; if it happens again, Services shows the agent's message.",
-		"Panel ajana veritabanı aracını, ajanın kabul etmediği bir abonelik numarasıyla sordu. Aç'a yeniden basın; yine olursa ajanın iletisi Hizmetler'de.",
+		"The panel asked the agent about the database tool with a subscription number the agent does not take. Press Open again; if it happens again, the agent's message is in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel ajana veritabanı aracını, ajanın kabul etmediği bir abonelik numarasıyla sordu. Aç'a yeniden basın; yine olursa ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeUnitFailed: {
-		"A unit of the database tool failed on this server ({unit}). The next Open starts it afresh; Services shows its last message.",
-		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletisi Hizmetler'de.",
+		"A unit of the database tool failed on this server ({unit}). The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u {unit}.",
+		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u {unit}.",
 	},
 	dbmCodeUnitsDiffer: {
 		"A setting of the database tool's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do; the panel reads it again by itself.",
 		"Veritabanı aracının birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Bir şey yapmanız gerekmez; panel kendiliğinden yeniden okur.",
 	},
 	dbmCodeRunsNoTemplate: {
-		"An instance of the database tool ({unit}) runs on this server although its unit file is gone. Services shows how to stop it: systemctl stop {unit}.",
-		"Veritabanı aracının bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Nasıl durdurulacağı Hizmetler'de: systemctl stop {unit}.",
+		"An instance of the database tool ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
+		"Veritabanı aracının bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sunucuda durdurur: sudo systemctl stop {unit}.",
 	},
 }
 
@@ -422,6 +424,15 @@ func (p *Panel) dbmToolStateFor(ctx context.Context, reader dbmReader, now time.
 	}
 	if dbManagerScreens == nil {
 		code = dbmCodeNoScreens
+	}
+	// Integration of slice S3 (13 December 2026): while the tool is off and
+	// cannot be turned on here (no program carried, no database engine), the
+	// administrator reads why and its fix instead of "turn it on here" with
+	// no button beside it. Everyone else still reads that the tool is off.
+	if reader == dbmReaderAdmin && (code == dbmCodeOff || code == dbmCodePartlyInstalled) {
+		if refusal := p.dbmInstallRefusal(ctx); refusal != "" {
+			code = refusal
+		}
 	}
 	site := ""
 	if reader == dbmReaderAdmin {
@@ -539,19 +550,32 @@ func (p *Panel) handleDBManagerToolStates(w http.ResponseWriter, r *http.Request
 func (p *Panel) dbmCardToolFor(ctx context.Context, reader dbmReader, now time.Time) dbmCardTool {
 	tool := dbmCardTool{Offered: dbManagerScreens != nil}
 	if !tool.Offered {
+		// A build without the screens: the state is "no screens" for every
+		// row, so a row's state is null exactly when its Open is pressable
+		// (the API file's rule; the web draws nothing when not offered).
+		tool.State = p.dbmToolStateFor(ctx, reader, now)
 		return tool
 	}
 	tool.Turning = p.dbmTurning(ctx, now)
 	tool.Listening = p.dbmDoorListening()
 	tool.State = p.dbmToolStateFor(ctx, reader, now)
 	tool.IdleHint = p.panelAccess(ctx).idle > dbmWindowIdleMax
-	view := p.dbManagerListenerView()
-	off := view.Code == string(dbmCodeOff) || view.Code == string(dbmCodePartlyInstalled)
-	if reader == dbmReaderAdmin && !tool.Listening && tool.Turning == "" && off && p.dbmInstallRefusal(ctx) == "" {
-		tool.CanTurnOn = true
-	}
+	tool.CanTurnOn = reader == dbmReaderAdmin && p.dbmCanTurnOn(ctx, tool.Listening, tool.Turning)
 	tool.FirewallNote = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening))
 	return tool
+}
+
+// dbmCanTurnOn is the one rule of the administrator's one-action offer, for
+// the card's tool and the Components entry alike: the door does not listen,
+// nothing is turning, the tool reads off (or partly installed), and nothing
+// refuses its install here (screens, carried program, a database engine).
+func (p *Panel) dbmCanTurnOn(ctx context.Context, listening bool, turning string) bool {
+	if listening || turning != "" {
+		return false
+	}
+	view := p.dbManagerListenerView()
+	off := view.Code == string(dbmCodeOff) || view.Code == string(dbmCodePartlyInstalled)
+	return off && p.dbmInstallRefusal(ctx) == ""
 }
 
 // dbmReadInstalled: the tool is turned on as far as the door knows (its door
@@ -734,26 +758,29 @@ func (p *Panel) handleDBManagerOpening(w http.ResponseWriter, r *http.Request) {
 
 // ---- the Components entry's block and the Services line ----
 
-// dbmComponentBlock is the extra block of the "dbmanager" entry.
+// dbmComponentBlock is the extra block of the "dbmanager" entry. "It comes
+// with the panel" is said once, by the entry's description (integration of
+// slice S3); the block does not say it again.
 type dbmComponentBlock struct {
-	ComesWithPanel dbmWordsOut   `json:"comes_with_panel"`
-	CarriedVersion string        `json:"carried_version"`
-	Carried        bool          `json:"carried"`
-	Screens        bool          `json:"screens"`
-	Listening      bool          `json:"listening"`
-	Turning        string        `json:"turning"`
-	State          *dbmStateOut  `json:"state"`
-	Protection     *dbmStateOut  `json:"protection"`
-	Findings       []dbmStateOut `json:"findings"`
-	Owed           []dbmStateOut `json:"owed"`
-	FirewallNote   *dbmWordsOut  `json:"firewall_note"`
-	RemovalNote    dbmWordsOut   `json:"removal_note"`
-	ServicesLine   dbmWordsOut   `json:"services_line"`
+	CarriedVersion string `json:"carried_version"`
+	Carried        bool   `json:"carried"`
+	Screens        bool   `json:"screens"`
+	Listening      bool   `json:"listening"`
+	Turning        string `json:"turning"`
+	// CanTurnOn is the card's tool.can_turn_on rule (dbmCanTurnOn); the
+	// Components page is the administrator's.
+	CanTurnOn    bool          `json:"can_turn_on"`
+	State        *dbmStateOut  `json:"state"`
+	Protection   *dbmStateOut  `json:"protection"`
+	Findings     []dbmStateOut `json:"findings"`
+	Owed         []dbmStateOut `json:"owed"`
+	FirewallNote *dbmWordsOut  `json:"firewall_note"`
+	RemovalNote  dbmWordsOut   `json:"removal_note"`
+	ServicesLine dbmWordsOut   `json:"services_line"`
 }
 
 var (
-	dbmComesWithPanel = dbmWordsOut{EN: "It comes with the panel; nothing is downloaded.", TR: "Panelle birlikte gelir; hiçbir şey indirilmez."}
-	dbmRemovalNote    = dbmWordsOut{
+	dbmRemovalNote = dbmWordsOut{
 		EN: "Turning the tool off closes every open database tool window at once.",
 		TR: "Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen kapatır.",
 	}
@@ -768,7 +795,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 	carried, carries := dbmCarriedPin()
 	carries = carries && carried.Valid()
 	block := &dbmComponentBlock{
-		ComesWithPanel: dbmComesWithPanel, Carried: carries, Screens: dbManagerScreens != nil,
+		Carried: carries, Screens: dbManagerScreens != nil,
 		Findings: []dbmStateOut{}, Owed: []dbmStateOut{}, RemovalNote: dbmRemovalNote, ServicesLine: dbmListeningLine,
 	}
 	if carries {
@@ -776,6 +803,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 	}
 	block.Turning = p.dbmTurning(ctx, now)
 	block.Listening = p.dbmDoorListening()
+	block.CanTurnOn = block.Screens && p.dbmCanTurnOn(ctx, block.Listening, block.Turning)
 	block.State = p.dbmToolStateFor(ctx, dbmReaderAdmin, now)
 	answer, read, failed := p.dbManager.agentState.view()
 	if failed && installed {

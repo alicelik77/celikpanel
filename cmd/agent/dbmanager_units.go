@@ -1401,7 +1401,7 @@ func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool)
 	case needReload:
 		return what + "; systemd says the unit files changed since it last read them (NeedDaemonReload=yes) and CelikPanel owes no reload, so someone changed them: systemctl daemon-reload makes systemd read them. Nothing was started"
 	}
-	return what + "; systemd shows no pending reload, so the cause is not known. Services shows the difference. Nothing was started"
+	return what + "; systemd shows no pending reload, so the cause is not known. Components shows this finding on the database tool's entry. Nothing was started"
 }
 
 // dbmEgressKey: the setting is one of the SMTP block's helper lines.

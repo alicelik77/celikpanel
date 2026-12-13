@@ -141,7 +141,7 @@ sürümü SHA-256 doğrulamasıyla indirir ve her Linux'ta aynı yoldan kurar
 ## Panelle gelenler (her dağıtımda aynı)
 
 Bu bileşenlerin programı panelin kendi sürüm arşivinin içinde gelir; hiçbir
-şey indirilmez. Yönetici onu Bileşenler'den açar ve kapatır.
+şey indirilmez. Yönetici onu Bileşenler'den çalıştırır ve kapatır.
 
 | Bileşen | Tür |
 |---|---|

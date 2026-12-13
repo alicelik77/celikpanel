@@ -64,6 +64,11 @@ export interface ApiError {
     service?: string;
     serviceReason?: string;
     serviceActive?: string;
+    // state: the database tool's refusal carries its state (code, who acts, next
+    // step, its words in both languages); kept as sent, decoded by the screen
+    // that shows it (lib/dbManagerState). Additive.
+    // state: veritabanı aracının reddi kendi durumunu taşır; gösteren ekran çözer.
+    state?: unknown;
 }
 
 function stringVars(value: unknown): Record<string, string> | undefined {
@@ -104,6 +109,7 @@ export async function readApiError(res: Response): Promise<ApiError> {
                     service: typeof d.service === 'string' && d.service ? d.service : undefined,
                     serviceReason: typeof d.service_reason === 'string' && d.service_reason ? d.service_reason : undefined,
                     serviceActive: typeof d.service_active === 'string' && d.service_active ? d.service_active : undefined,
+                    ...(d.state && typeof d.state === 'object' ? { state: d.state } : {}),
                 };
             }
         } catch {

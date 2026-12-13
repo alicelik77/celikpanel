@@ -448,7 +448,9 @@ func TestDBManagerRegistrationConnectionsBothEngines(t *testing.T) {
 // ---- item 6: words for every code, both languages, both readers ----
 
 func TestDBManagerEveryStateHasWordsForEveryReader(t *testing.T) {
-	forbidden := []string{"DBM_", "celikpanel-dbmanager", ".service", ".socket", "/etc/", "/run/", "/opt/", "{"}
+	// Integration of S3, decision (b): a command (the server's log, a stop)
+	// is in the administrator's words only, never a customer's.
+	forbidden := []string{"DBM_", "celikpanel-dbmanager", ".service", ".socket", "/etc/", "/run/", "/opt/", "{", "journalctl", "systemctl", "sudo "}
 	codes := []dbmCode{}
 	for code := range dbmStates {
 		codes = append(codes, code)
@@ -483,7 +485,7 @@ func TestDBManagerEveryStateHasWordsForEveryReader(t *testing.T) {
 		}
 	}
 	// The firewall note and the Components words in both languages.
-	for _, words := range []dbmWordsOut{dbmFirewallOffWords, dbmComesWithPanel, dbmRemovalNote, dbmListeningLine} {
+	for _, words := range []dbmWordsOut{dbmFirewallOffWords, dbmRemovalNote, dbmListeningLine} {
 		if words.EN == "" || words.TR == "" {
 			t.Fatalf("%+v", words)
 		}
@@ -716,7 +718,7 @@ func TestDBManagerComponentsEntry(t *testing.T) {
 	services = f.panel.dbmDecorateServices(context.Background(), services)
 	block := services[1].DBManager
 	if services[0].DBManager != nil || block == nil || !block.Carried || !block.Screens || !block.Listening || block.State != nil ||
-		block.FirewallNote == nil || block.RemovalNote.EN == "" || block.ServicesLine != dbmListeningLine || block.ComesWithPanel.TR == "" {
+		block.FirewallNote == nil || block.RemovalNote.EN == "" || block.ServicesLine != dbmListeningLine || block.CanTurnOn {
 		t.Fatalf("block %+v", block)
 	}
 	if len(block.Findings) != 1 || block.Findings[0].Code != string(dbmCodeTemplateChanged) || !strings.Contains(block.Findings[0].Words.EN, "celikpanel-dbmanager@.service") ||

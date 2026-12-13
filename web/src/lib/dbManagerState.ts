@@ -172,9 +172,9 @@ export function dbmFixFor(state: DbmState | null | undefined, reader: { isAdmin:
 
 export const DBM_ENGINE_NAMES: Record<string, string> = { mariadb: 'MariaDB', postgresql: 'PostgreSQL' };
 
-// The Components entry's own block (API file 5): what the entry adds to the ordinary component record.
+// The Components entry's own block (API file 5): what the entry adds to the ordinary component record. "It comes
+// with the panel" is the entry's description's alone (said once).
 export interface DbmEntry {
-    comesWithPanel: DbmWords | null;
     carriedVersion: string;
     carried: boolean;
     screens: boolean;
@@ -187,8 +187,8 @@ export interface DbmEntry {
     firewallNote: DbmWords | null;
     removalNote: DbmWords | null;
     servicesLine: DbmWords | null;
-    /** Not in the API file's block (only `tool` of the card read has it); read when the panel sends it. */
-    canTurnOn: boolean | null;
+    /** The panel's own rule, the same as the card read's `tool.can_turn_on`; only `true` offers the switch. */
+    canTurnOn: boolean;
 }
 
 const states = (raw: unknown): DbmState[] => (Array.isArray(raw) ? raw.map(decodeDbmState).filter((s): s is DbmState => s !== null) : []);
@@ -199,7 +199,6 @@ export function decodeDbmEntry(raw: unknown): DbmEntry | null {
     if (!isObject(raw) || typeof raw.carried !== 'boolean' || typeof raw.screens !== 'boolean' || typeof raw.listening !== 'boolean'
         || (raw.turning !== 'on' && raw.turning !== 'off' && raw.turning !== '')) return null;
     return {
-        comesWithPanel: decodeDbmWords(raw.comes_with_panel),
         carriedVersion: typeof raw.carried_version === 'string' ? raw.carried_version : '',
         carried: raw.carried,
         screens: raw.screens,
@@ -212,15 +211,12 @@ export function decodeDbmEntry(raw: unknown): DbmEntry | null {
         firewallNote: decodeDbmWords(raw.firewall_note),
         removalNote: decodeDbmWords(raw.removal_note),
         servicesLine: decodeDbmWords(raw.services_line),
-        canTurnOn: typeof raw.can_turn_on === 'boolean' ? raw.can_turn_on : null,
+        canTurnOn: raw.can_turn_on === true,
     };
 }
 
-// Whether the administrator's one-action offer applies to the entry. The card read says it with `can_turn_on`;
-// the entry's block does not have that field in the API file, so the nearest stated shape is read: the panel's own
-// `can_turn_on` when it sends one, otherwise the state whose fix is "turn it on" in a build that carries the tool.
+// Whether the administrator's one-action offer applies to the entry: the panel says it with the block's
+// `can_turn_on`, by the same rule as the card read's; absent or anything but `true` offers nothing.
 export function dbmEntryCanTurnOn(entry: DbmEntry | null): boolean {
-    if (!entry || !entry.carried || !entry.screens || entry.turning !== '') return false;
-    if (entry.canTurnOn !== null) return entry.canTurnOn;
-    return entry.state?.next === 'turn_on';
+    return entry?.canTurnOn === true;
 }

@@ -5,7 +5,7 @@ import { startVisibleReads } from '../lib/visibleReads';
 const MailSetupDialog = lazy(() => import('./MailSetupDialog').then((module) => ({ default: module.MailSetupDialog })));
 // Slice S3: the database tool's own lines on its entry, a chunk of their own.
 const DBManagerEntryLines = lazy(() => import('./dbmanager/DBManagerEntryLines').then((module) => ({ default: module.DBManagerEntryLines })));
-import { Settings, Play, StopCircle, RotateCw, RefreshCw, ScanSearch, DownloadCloud, ChevronDown, ChevronRight, Trash2, ShieldOff, Layers, Globe, Database, Mail, Network, Shield, Zap, FolderUp, Activity, Boxes, Clock, Wrench } from 'lucide-react';
+import { Settings, Play, Power, StopCircle, RotateCw, RefreshCw, ScanSearch, DownloadCloud, ChevronDown, ChevronRight, Trash2, ShieldOff, Layers, Globe, Database, Mail, Network, Shield, Zap, FolderUp, Activity, Boxes, Clock, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -105,7 +105,7 @@ interface ManagedService {
     /** Sunucunun hangi soruyu yanıtladığı: systemd unit'i, paket ya da uygulama dosyaları. */
     installed_evidence?: 'systemd_unit' | 'package' | 'application_files' | 'carried';
     /** Slice S3: the database tool's own block (its lines are DBManagerEntryLines'). */
-    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null };
+    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null; can_turn_on?: unknown };
     conflict_with?: string;
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
@@ -1256,6 +1256,8 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                         ? t('services.uninstalledOwnerCopied', { name: componentName(service, t), n: ownerCopied.length, dir: copyDir, files: ownerKept.join(', ') || '—' })
                     : ownerKept.length > 0
                         ? t('services.uninstalledOwnerKept', { name: componentName(service, t), files: ownerKept.join(', ') })
+                    : service.installed_evidence === 'carried'
+                        ? t('services.carried.turnedOff', { name: componentName(service, t) })
                         : t('services.uninstalled', { name: componentName(service, t) }),
             );
             if (!(await loadServices())) markStateUnverified();
@@ -2037,7 +2039,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 <KeepWords text={componentName(s, t)} />
                                                             </Link>
                                                             <div className="text-pretty text-xs text-fg-subtle">{componentDescription(s, t)}</div>
-                                                            {s.dbmanager && <Suspense fallback={null}><DBManagerEntryLines entry={s.dbmanager} description={componentDescription(s, t)} /></Suspense>}
+                                                            {s.dbmanager && <Suspense fallback={null}><DBManagerEntryLines entry={s.dbmanager} /></Suspense>}
                                                             {/* alpha.120: only while an emergency is open; relative: above the row link. */}
                                                             {emergencyRows.has(s.id) && (
                                                                 <Link to={emergencyPath(s.id)} className="relative mt-1 inline-block rounded bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger underline-offset-2 hover:underline" data-row-emergency={s.id}>
@@ -2147,6 +2149,8 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                             <StatusDot tone={notChecked(s) ? 'unknown' : !s.is_installed ? 'idle' : componentStateWord(s) === 'notReady' ? 'danger' : componentStateWord(s) === 'waiting' ? 'unknown' : (running || s.kind === 'tool' || s.status === 'installed') ? 'success' : 'danger'} />
                                                             {notChecked(s)
                                                                 ? t('services.notChecked')
+                                                                : s.installed_evidence === 'carried'
+                                                                ? t(s.is_installed ? 'services.carried.on' : 'services.carried.off')
                                                                 : !s.is_installed
                                                                 ? t('services.notInstalled')
                                                                 : componentStateWord(s) === 'notReady'
@@ -2244,6 +2248,19 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                     ? t('services.integrationPending')
                                                                     : t('services.notOffered')}
                                                             </span>
+                                                        ) : s.installed_evidence === 'carried' ? (
+                                                            /* Slice S3 (decision f): the database tool comes with the
+                                                               panel; one action turns it on, as on the card, and only
+                                                               when the panel says it can (can_turn_on). Otherwise its
+                                                               lines say why and what to do.
+                                                               Veritabanı aracı tek eylemle çalıştırılır; yalnız panel
+                                                               izin verdiğinde. */
+                                                            s.dbmanager?.can_turn_on === true ? (
+                                                                <button type="button" onClick={() => void startInstall({ serviceId: s.id, name: componentName(s, t) })} disabled={busy === s.id} className={rowButtonClass} data-row-turn-on="">
+                                                                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                    {t('services.carried.turnOn')}
+                                                                </button>
+                                                            ) : null
                                                         ) : s.category === 'email' && mailSetupParts.has(s.id) ? (
                                                             /* alpha.122: a mail engine comes with a mail setup
                                                                (Core Mail, Webmail, Spam-Protected Mail), whose
@@ -2440,13 +2457,19 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                         yok; kaldırma sürüm başınadır ve kullanım defteriyle
                                                         gelir (B3d) — "3 site kullanıyor" diye reddedemeyen
                                                         silme sunulmaz. */}
-                                                    {!isTarballRuntime(s) && (
+                                                    {!isTarballRuntime(s) && s.installed_evidence !== 'carried' && (
                                                     <ActionIcon
                                                         title={t('services.uninstall')}
                                                         onClick={() => openRemovalFlow(s)}
                                                         tone="danger"
                                                     >
                                                         <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                    </ActionIcon>
+                                                    )}
+                                                    {/* The tool the release carries is turned off, not removed (integration of slice S3, decision f). */}
+                                                    {s.installed_evidence === 'carried' && (
+                                                    <ActionIcon title={t('services.carried.turnOff')} onClick={() => openRemovalFlow(s)} tone="danger">
+                                                        <Power className="h-4 w-4" aria-hidden="true" />
                                                     </ActionIcon>
                                                     )}
                                                     </>
@@ -4913,9 +4936,11 @@ function RemovalItemText({ item }: { item: RemovalItem }) {
 // never described as what it "takes".
 // Her kaldırma penceresi aynı sırada: önce yanıt ve nedenleri; sonra
 // yapılabilecekler; etkilenenler; teknik kısım Ayrıntılar altında.
-function RemovalAnswer({ verdict, subject, causes, steps, notes, children, details }: {
+function RemovalAnswer({ verdict, subject, causes, steps, notes, children, details, sentence }: {
     verdict: 'blocked' | 'move' | 'allowed';
     subject: string;
+    /** The answer's own sentence in place of the verdict's (the database tool: "This turns off …"). */
+    sentence?: string;
     causes: RemovalItem[];
     steps: RemovalItem[];
     notes: RemovalItem[];
@@ -4928,7 +4953,7 @@ function RemovalAnswer({ verdict, subject, causes, steps, notes, children, detai
         <div className="space-y-3 text-sm" data-removal-verdict={verdict}>
             <div className={verdict === 'allowed' ? undefined : 'rounded-lg border border-warning-mark/50 bg-warning-mark/20 px-3 py-2'} data-removal-answer="">
                 <p className="text-base font-semibold text-fg">
-                    <KeepWords text={t(`services.removal.verdict.${verdict}` as TranslationKey, { name: subject })} />
+                    <KeepWords text={sentence ?? t(`services.removal.verdict.${verdict}` as TranslationKey, { name: subject })} />
                 </p>
                 {causes.length > 0 && (
                     <ul className="mt-1 list-disc space-y-1 pl-5 text-fg" data-removal-reasons="">
@@ -5110,9 +5135,12 @@ function RemovalImpactSection({
     for (const bundle of impact.bundles) {
         affected.push({ key: `bundle-${bundle.id}`, line: `bundle-${bundle.id}`, text: t('services.removal.bundle', { bundle: bundleNameOf(bundle.id, bundle.name_code) }) });
     }
-    const nothing = !plan && affected.length === 0 && causes.length === 0;
+    // The database tool (slice S3, decision f): turned off, nothing depends on it, and its one port closes.
+    // Veritabanı aracı kapatılır; ona bağlı bir şey yoktur, tek portu kapanır.
+    const carried = impact.removal === 'carried';
+    const nothing = !carried && !plan && affected.length === 0 && causes.length === 0;
     if (impact.firewall_ports.length > 0) {
-        affected.push({ key: 'ports', line: 'ports', text: t('services.removal.ports', { ports: impact.firewall_ports.join(', ') }) });
+        affected.push({ key: 'ports', line: 'ports', text: t(carried ? 'services.carried.ports' : 'services.removal.ports', { ports: impact.firewall_ports.join(', ') }) });
     }
     const affectedList = (title: TranslationKey) => (
         <div data-removal-affected="">
@@ -5164,6 +5192,7 @@ function RemovalImpactSection({
             <RemovalAnswer
                 verdict={refused ? 'blocked' : 'allowed'}
                 subject={subject}
+                sentence={carried && !refused ? t('services.carried.verdict', { name: subject }) : undefined}
                 causes={causes}
                 steps={steps}
                 notes={findings.notes}
@@ -5326,6 +5355,9 @@ function UninstallServiceDialog({
     const versions = removableVersions(service);
     const subject = versions.length > 1 ? t('services.removal.subjectAll', { name, versions: versions.join(', ') })
         : versions.length === 1 ? `${name} ${versions[0]}` : name;
+    // Slice S3 (decision f): the database tool is turned off, not uninstalled.
+    // Veritabanı aracı kaldırılmaz, kapatılır.
+    const carried = service.installed_evidence === 'carried';
     // Destructive: no silent exit — see the note on the version-removal dialog.
     // dismissible={false} takes the backdrop and Escape away together.
     // Yıkıcı: sessiz çıkış yok — sürüm kaldırma diyalogundaki nota bakın.
@@ -5333,11 +5365,12 @@ function UninstallServiceDialog({
         <Dialog
             id="service-uninstall"
             tone="danger"
-            icon={Trash2}
+            icon={carried ? Power : Trash2}
             dismissible={false}
             busy={busy}
             title={retryCleanup
                 ? t('services.cleanupWebmailTitle')
+                : carried ? t('services.carried.turnOffTitle', { name })
                 : versions.length > 1 ? t('services.removeSubjectTitle', { name: subject })
                 : versions.length === 1 ? t('services.removeVersionTitle', { name, version: versions[0] })
                 : t('services.uninstallTitle', { name })}
@@ -5345,14 +5378,14 @@ function UninstallServiceDialog({
             actions={refused ? <RefusedActions onClose={onCancel} busy={busy} /> : (
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy} icon={Trash2}>
+                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy} icon={carried ? Power : Trash2}>
                         {busy
                             ? t(retryCleanup
                                 ? (cleanupAttempt === 'retry' ? 'services.retryingWebmailCleanup' : 'services.cleaningWebmail')
-                                : 'services.uninstalling')
+                                : carried ? 'services.carried.turningOff' : 'services.uninstalling')
                             : t(retryCleanup
                                 ? (error ? 'services.retryWebmailCleanup' : 'services.cleanupWebmail')
-                                : 'services.uninstall')}
+                                : carried ? 'services.carried.turnOff' : 'services.uninstall')}
                     </Button>
                 </>
             )}

@@ -361,7 +361,7 @@ func RenderDistroMatrix(lang string) string {
 			w("## Panelle gelenler (her dağıtımda aynı)")
 			w("")
 			w("Bu bileşenlerin programı panelin kendi sürüm arşivinin içinde gelir; hiçbir")
-			w("şey indirilmez. Yönetici onu Bileşenler'den açar ve kapatır.")
+			w("şey indirilmez. Yönetici onu Bileşenler'den çalıştırır ve kapatır.")
 		} else {
 			w("## Comes with the panel (identical on every distro)")
 			w("")

@@ -174,7 +174,7 @@ var dbmWords = map[dbmCode][2]string{
 	},
 	dbmCodeTurnedOff: {
 		"The database tool was turned off on this server. Your administrator decides whether to turn it on again.",
-		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden açılıp açılmayacağına yöneticiniz karar verir.",
+		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir.",
 	},
 	dbmCodeSubSuspended: {
 		"This subscription is suspended, so this window was closed. The reseller or the server administrator lifts the suspension in the panel; then open the database again from the panel.",
@@ -308,12 +308,12 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu veritabanı bu sunucunun kendi veritabanı sunucusunda değil; bu yüzden araç onu açmaz. Burada yapılacak bir şey yok; bu veritabanı onu tutan sunucuda yönetilir.",
 	},
 	dbmCodeEngineDown: {
-		"The database server is not running, so the tool does not open. The server administrator starts it on the panel's Services page; then press Open again.",
-		"Veritabanı sunucusu çalışmıyor; araç açılmaz. Sunucu yöneticisi onu panelin Hizmetler sayfasında başlatır; sonra Aç'a yeniden basın.",
+		"The database server is not running, so the tool does not open. The server administrator starts it on its page under the panel's Components; then press Open again.",
+		"Veritabanı sunucusu çalışmıyor; araç açılmaz. Sunucu yöneticisi onu panelin Bileşenler bölümündeki kendi sayfasında başlatır; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeEngineSocket: {
-		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Services page; then press Open again.",
-		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Components page; then press Open again.",
+		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Bileşenler sayfasında denetler; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeLifeTooShort: {
 		"Your panel sign-in ends in under two minutes, so the tool did not open. Sign in to the panel again; then press Open.",
@@ -400,7 +400,7 @@ var dbmEnterWords = map[dbmCode][2]string{
 	},
 	dbmCodeOff: {
 		"The database tool is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",
-		"Veritabanı aracı bu sunucuda kapalı. Açılıp açılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
+		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeInstalling: dbmBeingTurned,
 	dbmCodeRemoving:   dbmBeingTurned,
@@ -439,7 +439,7 @@ var dbmEnterWords = map[dbmCode][2]string{
 var (
 	dbmBeingTurned = [2]string{
 		"The database tool is being turned on or off on this server right now. Nothing to do; press Open again in a few minutes.",
-		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
+		"Veritabanı aracı şu anda bu sunucuda çalıştırılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	}
 	dbmCannotOpenNow = [2]string{
 		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",

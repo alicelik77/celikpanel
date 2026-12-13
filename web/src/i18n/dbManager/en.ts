@@ -36,6 +36,22 @@ export const enDbManager = {
     'dbm.offer.waiting': 'The panel is opening the database tool’s port. You do not need to do anything; Open works as soon as it is ready.',
     'dbm.offer.ready': 'The database tool is on. You can press Open now.',
     'dbm.entry.version': 'Version {version}',
+    // The operation's window while the tool is being turned on, from the card or from Components (decision f): it
+    // never speaks of installing, packages or downloading.
+    'dbm.op.title': 'Turning on the database tool',
+    'dbm.op.failedTitle': 'The database tool could not be turned on',
+    'dbm.op.status': 'The panel is turning on the database tool on this server…',
+    'dbm.op.recovering': 'Checking whether the request to turn on the database tool reached the server…',
+    'dbm.op.failedChecking': 'The database tool was not turned on. Checking its state on the server.',
+    'dbm.op.failed': 'The database tool could not be turned on on the server.',
+    'dbm.op.hint': 'Turning on goes on on the server even if you close or reload this page. When you come back, this page finds it and shows how it is going; it never starts it a second time. Other changes in the panel wait until the result is known.',
+    'dbm.op.failedHint': 'The error is recorded. The panel checks what changed before it allows another change. It does not try to turn the tool on again by itself.',
+    'dbm.op.failedConnectionHint': 'The database tool was not turned on, and its state cannot be checked now. Check the connection to the panel; the panel tries the check again, not the turning on.',
+    'dbm.op.uncertainHint': 'The latest state is not confirmed yet. The panel is checking the same request; do not press Turn on again.',
+    'dbm.op.verifyingHint': 'The server’s work ended. The panel is reading the tool’s state before it allows another change.',
+    'dbm.op.reloadHelp': 'Reloading finds the same operation again; it does not turn the tool on a second time.',
+    'dbm.op.done': 'The database tool is on.',
+    'dbm.op.dismiss': 'Close this message',
 } as const;
 
 export type DbManagerKey = keyof typeof enDbManager;

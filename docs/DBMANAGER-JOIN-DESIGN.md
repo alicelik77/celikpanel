@@ -2750,6 +2750,13 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   named (a right on another database, a database shown to the user, a right across the server, a
 >   role, a proxy, rights not read).
 > - The licence texts, a failed update's cause and the panel-port refusal's words are not in S3.
+> - *13 December 2026 (the join):* where the table above says "Services", the built words name a
+>   place that exists, by meaning: the tool's state, a finding or owed work names Components (the
+>   `dbmanager` entry); a stopped engine names the engine's page under Components
+>   (`/components/<engine>`); the agent's message names the server's log with the exact command
+>   (`sudo journalctl -u celikpanel-agent`, or `sudo journalctl -u {unit}` for a unit), in the
+>   administrator's words only. No customer sentence holds a command
+>   (`cmd/panel/dbmanager_s3_join_test.go`).
 
 ### G.4 The door's pages (in the tool window)
 

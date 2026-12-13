@@ -17,7 +17,7 @@ package core
 // the tool to go first.
 //
 // Veritabanı aracının katalog girdisi; S3 ile ManagedServices'e katılır:
-// Bileşenler'de listelenir, yönetici onu orada açar ve kapatır. Yalnız
+// Bileşenler'de listelenir, yönetici onu orada çalıştırır ve kapatır. Yalnız
 // yöneticiye aittir; hiçbir paket grubu, kurulum adımı ya da güncelleme onu
 // kurmaz.
 

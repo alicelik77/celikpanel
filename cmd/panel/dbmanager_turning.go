@@ -48,8 +48,8 @@ import (
 //     work), kept from the timer's beat for Components: a page load never
 //     calls the Agent for it, and the reading is logged only when it changes.
 //
-// Veritabanı aracını açma ve kapatma: kurulumun retleri, "açılıyor ya da
-// kapatılıyor" bilgisi (kalıcı işlem kaydından ve süreli bellekten), kapının
+// Veritabanı aracını çalıştırma ve kapatma: kurulumun retleri, "çalıştırılıyor
+// ya da kapatılıyor" bilgisi (kalıcı işlem kaydından ve süreli bellekten), kapının
 // dürtülmesi, güvenlik duvarında 1925 ve ajanın son okuması.
 
 // dbmTurnOnWait bounds "being turned on" after the install succeeded while the
