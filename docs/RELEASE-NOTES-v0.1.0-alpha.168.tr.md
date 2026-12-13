@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.168.md)
 
+> **Yayımlandı**, 13 Aralık 2026 (UTC): sürüm commit'i `b6d7293b6`, GitHub ön sürümü 00:00:25Z, indirme portalı yaklaşık 00:04Z (dış denetim 27/27).
+
 **Veritabanı aracının programını ve ekranlarını taşıyan bir sürüm.** Her
 sürüm artık CelikDBManager `v0.1.0-beta.1` ile derlenir: programı ve
 ekranları, sürüm derlenirken imzasına göre denetlenir. Bir sunucu kurulurken
