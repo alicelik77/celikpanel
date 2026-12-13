@@ -112,9 +112,10 @@ for (const { name, role, owned, description, access, button } of cases) {
       const installer = card(tree, 'One-click WordPress install');
       assert.ok(installer, 'no card');
       const text = walk(installer.children);
-      // For which subscription, the administrator's own way, and where.
+      // For which subscription, the administrator's own way (to the
+      // administrator only, review M5), and where.
       assert.ok(text.includes(`${access}{"subscription":"shop.example"}`), text);
-      assert.ok(text.includes('apps.store.administrator'), text);
+      assert.equal(text.includes('apps.store.administrator'), role === 'admin', text);
       const links = installer.findAll((node) => node.type === 'a');
       assert.deepEqual(links.map((link) => link.props.href), ['/domains']);
       assert.ok(walk(links[0].children).includes('addons.action.openDomainApps'));
@@ -202,12 +203,47 @@ test('a card granted earlier but no longer active says the same to a customer; a
     const vpn = card(tree, 'VPN access');
     assert.equal(vpn.findAll((node) => node.type === 'button').length, 0);
     assert.equal(vpn.findAll((node) => node.props['data-store-reason'] === 'admin_required').length, 1);
-    const other = walk(card(tree, 'One-click WordPress install').children);
-    assert.ok(other.includes('Server sentence.') && !other.includes('apps.store.askProvider'), other);
+    // The installer's card coming later: nobody can give it now, so a
+    // customer reads nothing beyond its badge (review M5): not the server's
+    // sentence, not "ask your provider", no button.
+    const installer = card(tree, 'One-click WordPress install');
+    const other = walk(installer.children);
+    assert.ok(!other.includes('Server sentence.') && !other.includes('apps.store.askProvider'), other);
+    assert.equal(installer.findAll((node) => node.type === 'button').length, 0, other);
+    assert.equal(installer.findAll((node) => node.props['data-store-app-installer'] !== undefined).length, 0, other);
   } finally {
     await act(async () => tree.unmount());
   }
 });
+
+// 13 Dec 2026 (review M5): on the installer's card a customer or a reseller
+// never reads the administrator's sentence, whatever the blocker: not given,
+// they read whom to ask; retired or coming, nothing; never a button.
+for (const role of ['customer', 'reseller']) {
+  test(`the installer's card says no administrator sentence to a ${role} for any blocker`, async () => {
+    const blockers = ['platform_unsupported', 'component_install_blocked', 'unknown_component', 'component_state_unknown', 'subscription_required', 'retired', 'coming_soon'];
+    for (const blocker of blockers) {
+      for (const entitlement of ['not_owned', 'suspended', 'expired']) {
+        const item = {
+          ...offering('app_installer', { role, owned: false, description: SEED_EN }), entitlement_state: entitlement,
+          state: blocker === 'coming_soon' ? 'coming_soon' : 'unsupported', blocker_reason: blocker, state_reason: 'Server sentence for the administrator.',
+        };
+        const tree = await mount(role, [item]);
+        try {
+          const found = card(tree, 'One-click WordPress install');
+          const text = walk(found.children);
+          const where = `${blocker}/${entitlement}: ${text}`;
+          assert.ok(!text.includes('Server sentence for the administrator.'), where);
+          assert.ok(!/apps\.store\.(notGiven|notActive|administrator)/.test(text), where);
+          assert.equal(found.findAll((node) => node.type === 'button').length, 0, where);
+          assert.equal(text.includes('apps.store.askProvider'), blocker !== 'retired' && blocker !== 'coming_soon', where);
+        } finally {
+          await act(async () => tree.unmount());
+        }
+      }
+    }
+  });
+}
 
 test('the words in both languages; no catalogue names "Domain Apps" any more', () => {
   const en = read('../src/i18n/screens/appCatalog/en.ts');

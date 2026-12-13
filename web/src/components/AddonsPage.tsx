@@ -522,6 +522,7 @@ export function AddonsPage() {
                             busyItemIDs={busyItemIDs}
                             onAction={(item) => void runStoreAction(item)}
                             componentCheck={storeCheck}
+                            administrator={isAdmin}
                         />
                     )}
                 </div>
