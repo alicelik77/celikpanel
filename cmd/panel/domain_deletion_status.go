@@ -221,6 +221,15 @@ type domainDeletionStatusResponse struct {
 	// Databases (alpha.134): the accepted plan's choice for the domain's
 	// databases, "keep" or "delete"; absent when no plan is saved.
 	Databases string `json:"databases,omitempty"`
+	// FinishFailed (13 Dec 2026): the removal from DNS is confirmed and the
+	// last attempt to finish the rest of the deletion did not succeed; the
+	// server tries again by itself at NextCheckAt. A known failure that is
+	// being retried, never "finishes within a minute" (D-024). Read from what
+	// the server already keeps: this server's finishing record, or a joined
+	// server's scheduler. FinishFailures is how many attempts failed in a row,
+	// where the server counts them (this server's own finishing).
+	FinishFailed   bool `json:"finish_failed,omitempty"`
+	FinishFailures int  `json:"finish_failures,omitempty"`
 }
 
 // handleDomainDeletionStatus only observes the saved domain marker, V3 lease,
@@ -533,10 +542,21 @@ func (p *Panel) remoteDomainDeletionStatus(domainID int, state remoteDomainDelet
 		return domainDeletionIncompleteStatus()
 	}
 	if state.Done {
-		return domainDeletionStatusResponse{
+		answer := domainDeletionStatusResponse{
 			Status: domainDeletionPendingStatus, Stage: domainDeletionDNSStageDone,
 			Reason: remoteDNSDeletionFinishingReason, Message: remoteDNSDeletionFinishingEnglish,
 		}
+		// This process's last attempt to finish did not succeed: said as a
+		// known failure with its next attempt, from the scheduler's memory
+		// (13 Dec 2026, review M2). How many in a row is not counted there.
+		if reason, nextAt, ok := p.remoteDNSDeletions().lastAttempt(domainID); ok && reason == remoteDNSDeletionFinishingReason {
+			answer.FinishFailed = true
+			answer.Message = remoteDNSDeletionFinishRetryEnglish
+			if !nextAt.IsZero() {
+				answer.NextCheckAt = nextAt.UTC().Format(time.RFC3339)
+			}
+		}
+		return answer
 	}
 	reason := p.remoteDNSDeletions().lastReason(domainID)
 	switch reason {

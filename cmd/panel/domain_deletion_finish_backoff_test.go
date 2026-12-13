@@ -111,7 +111,11 @@ func TestDomainDeletionFinishBacksOffNamesTheFailureNotifiesOnceAndRetryResets(t
 	if r, ok := record(); !ok || r.Failures != 1 || r.Stage != "certificate_cleanup" {
 		t.Fatalf("after the request: %+v %v", r, ok)
 	}
-	if _, body := readDeletionStatusForTest(t, f.panel, f.domainID); body.Reason != domainDeletionDNSRemovalConfirmedReason || !strings.Contains(body.Message, "Next attempt: 2026-11-07 12:05 UTC") {
+	if _, body := readDeletionStatusForTest(t, f.panel, f.domainID); body.Reason != domainDeletionDNSRemovalConfirmedReason || !strings.Contains(body.Message, "Next attempt: 2026-11-07 12:05 UTC") ||
+		// 13 Dec 2026 (review S1): the known failure is typed, with its
+		// count and its next attempt, so the screen never says "within a
+		// minute" for it.
+		!body.FinishFailed || body.FinishFailures != 1 || body.NextCheckAt != "2026-11-07T12:05:00Z" {
 		t.Fatalf("status after one failure = %+v", body)
 	}
 	// Not due yet: no attempt.
