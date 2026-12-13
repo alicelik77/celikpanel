@@ -137,14 +137,22 @@ type Entry struct {
 	// uploads are closed: SFTP is read-only (internal-sftp -R) and FTP has
 	// write_enable=NO. A command-line (SSH) account cannot be made read-only.
 	ReadOnly bool
+	// View (13 December 2026, docs/FILE-ACCESS-VIEW.md): the account is
+	// closed into a root of its own (ViewRoot) where the site's folder is
+	// named Domain. Old: the account had access before the view layout, so
+	// a link from the site's number to Domain keeps its saved address.
+	// Without View the account is in the layout of earlier releases.
+	View   bool
+	Domain string
+	Old    bool
 }
 
 // sftpCommand is the ForceCommand of an SFTP-only account.
 func sftpCommand(e Entry) string {
 	if e.ReadOnly {
-		return "internal-sftp -R -d " + StartDir(e.DomainID) + " -u 0027"
+		return "internal-sftp -R -d " + StartDirFor(e) + " -u 0027"
 	}
-	return "internal-sftp -d " + StartDir(e.DomainID) + " -u 0027"
+	return "internal-sftp -d " + StartDirFor(e) + " -u 0027"
 }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_][a-z0-9_.-]{0,31}$`)
@@ -163,7 +171,7 @@ func (e Entry) Validate() error {
 	if e.SubscriptionID <= 0 || e.DomainID <= 0 {
 		return errors.New("subscription and domain identities must be positive")
 	}
-	return nil
+	return e.validateView()
 }
 
 // ChrootDir is the root an account sees: its subscription's sites folder.
@@ -278,9 +286,20 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 			return "", fmt.Errorf("login %s has the name of a site account", l.Login)
 		}
 	}
+	anyView := false
+	for _, e := range sorted {
+		anyView = anyView || e.View
+	}
 	var b strings.Builder
 	b.WriteString("# File access for hosting accounts (SFTP, and SSH with the ssh right).\n")
-	b.WriteString("# Every account below is confined to its subscription's folder; any other\n")
+	if anyView {
+		// docs/FILE-ACCESS-VIEW.md. Without a view entry the header stays
+		// the alpha.117 text below, byte for byte.
+		b.WriteString("# Every account below is confined to its own root under " + AccessRoot() + "\n")
+		b.WriteString("# (name=<domain> view=1) or to its subscription's folder; any other\n")
+	} else {
+		b.WriteString("# Every account below is confined to its subscription's folder; any other\n")
+	}
 	b.WriteString("# hosting account in group " + SiteGroup + " cannot sign in over SSH.\n")
 	b.WriteString("# CelikPanel rewrites this file only while it is exactly as CelikPanel wrote\n")
 	b.WriteString("# it. Edit it by hand and CelikPanel keeps your version and says so.\n")
@@ -295,9 +314,18 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 		if e.ReadOnly {
 			readOnly = " readonly=1"
 		}
-		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly)
+		// The view keys come last, so a line without them is the line of
+		// earlier releases, byte for byte; an earlier reader ignores them.
+		view := ""
+		if e.View {
+			view = " name=" + e.Domain + " view=1"
+			if e.Old {
+				view += " old=1"
+			}
+		}
+		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly, view)
 		fmt.Fprintf(&b, "Match User %s\n", e.Username)
-		fmt.Fprintf(&b, "\tChrootDirectory %s\n", ChrootDir(e.SubscriptionID))
+		fmt.Fprintf(&b, "\tChrootDirectory %s\n", ChrootFor(e))
 		fmt.Fprintf(&b, "\tAuthorizedKeysFile %s/%%u\n", KeysDir)
 		if !e.SSH {
 			// internal-sftp runs inside sshd: no shell and no program from
@@ -377,10 +405,13 @@ func parseSSHDropInEntries(body string) ([]Entry, error) {
 		subscription, err1 := strconv.Atoi(fields["subscription"])
 		domain, err2 := strconv.Atoi(fields["domain"])
 		if err1 != nil || err2 != nil || (fields["ssh"] != "0" && fields["ssh"] != "1") ||
-			(fields["readonly"] != "" && fields["readonly"] != "1") {
+			(fields["readonly"] != "" && fields["readonly"] != "1") ||
+			(fields["view"] != "" && fields["view"] != "1") ||
+			(fields["old"] != "" && fields["old"] != "1") {
 			return nil, fmt.Errorf("malformed entry %q", line)
 		}
-		entry := Entry{Username: fields["user"], SubscriptionID: subscription, DomainID: domain, SSH: fields["ssh"] == "1", ReadOnly: fields["readonly"] == "1"}
+		entry := Entry{Username: fields["user"], SubscriptionID: subscription, DomainID: domain, SSH: fields["ssh"] == "1", ReadOnly: fields["readonly"] == "1",
+			View: fields["view"] == "1", Domain: fields["name"], Old: fields["old"] == "1"}
 		if err := entry.Validate(); err != nil {
 			return nil, err
 		}
@@ -436,7 +467,7 @@ func ExpectedSSHDEffective(e Entry, enabled bool) map[string]string {
 		return map[string]string{"denygroups": SiteGroup}
 	}
 	want := map[string]string{
-		"chrootdirectory":    ChrootDir(e.SubscriptionID),
+		"chrootdirectory":    ChrootFor(e),
 		"authorizedkeysfile": KeysDir + "/%u",
 		"disableforwarding":  "yes",
 		"permittunnel":       "no",

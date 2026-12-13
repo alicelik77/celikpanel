@@ -12,11 +12,93 @@ package transport
 
 const AgentCapabilityFileAccessV1 = "file_access_v1"
 
+// AgentCapabilityFileAccessViewV1 (13 December 2026, docs/FILE-ACCESS-VIEW.md):
+// the Agent closes an account with file access into a root of its own where
+// the site's folder carries the domain's name, and moves the accounts that
+// had access before (Agent.MoveFileAccessViewsV1).
+const AgentCapabilityFileAccessViewV1 = "file_access_view_v1"
+
 // FileAccessSite names one hosting account by its immutable identity.
+// Domain is the site's domain name: the name of the site's folder in the
+// account's own root. An earlier Panel sends none; the account then stays in
+// the layout of earlier releases.
 type FileAccessSite struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
 	Username       string `json:"username"`
+	Domain         string `json:"domain_name,omitempty"`
+}
+
+// The account's layout as the Agent reads it from the host
+// (FileAccessAccount.Layout).
+const (
+	// FileAccessLayoutView: its own root, the site's folder under the
+	// domain's name, attached (the mount table proves it).
+	FileAccessLayoutView = "view"
+	// FileAccessLayoutViewDetached: the record says its own root, but the
+	// site's folder is not attached there now (the mount is missing, lacks a
+	// flag or is another folder).
+	FileAccessLayoutViewDetached = "view_detached"
+	// FileAccessLayoutNumbered: the layout of earlier releases, the
+	// subscription's folder with the site's number.
+	FileAccessLayoutNumbered = "numbered"
+)
+
+// Why an account keeps the numbered layout (FileAccessAccount.LayoutKept).
+const (
+	// FileAccessKeptFTPOwner: the FTP configuration (vsftpd.conf or the
+	// account's own FTP file) was changed by hand; CelikPanel leaves it.
+	FileAccessKeptFTPOwner = "ftp_owner"
+	// FileAccessKeptUnitOwner: the unit that attaches the site's folder was
+	// changed by hand; CelikPanel leaves it.
+	FileAccessKeptUnitOwner = "unit_owner"
+	// FileAccessKeptGroupShared: the account's group has other members, so a
+	// root readable by that group would not be the account's alone.
+	FileAccessKeptGroupShared = "group_shared"
+	// FileAccessKeptFailed: the move was tried and put back; the next Panel
+	// start tries again.
+	FileAccessKeptFailed = "failed"
+)
+
+// MoveFileAccessViewsRequest moves every account with access in the numbered
+// layout to a root of its own (Agent.MoveFileAccessViewsV1), run by the Panel
+// once after its start in its own job (file_access_view). Sites names the
+// hosting sites with their domain names; an account with access whose site is
+// not listed stays as it is.
+type MoveFileAccessViewsRequest struct {
+	ServiceMutationBinding
+	Sites []FileAccessSite `json:"sites"`
+}
+
+// FileAccessViewMove is one account's outcome: moved, already (its own root
+// before this call), kept (LayoutKept says why) or failed (put back; Detail
+// for the log).
+type FileAccessViewMove struct {
+	Username string `json:"username"`
+	Outcome  string `json:"outcome"`
+	Kept     string `json:"kept,omitempty"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// Outcomes of FileAccessViewMove.
+const (
+	FileAccessViewMoved   = "moved"
+	FileAccessViewAlready = "already"
+	FileAccessViewKept    = "kept"
+	FileAccessViewFailed  = "failed"
+)
+
+// MoveFileAccessViewsResponse: Pending is true while something is left for a
+// later pass (an account that failed, or an old command-line jail that a
+// running session still uses); Error is set when nothing was tried (an
+// update is being installed, the record could not be read).
+type MoveFileAccessViewsResponse struct {
+	Moves       []FileAccessViewMove `json:"moves,omitempty"`
+	JailsKept   []int                `json:"jails_kept,omitempty"`
+	JailsGone   []int                `json:"jails_gone,omitempty"`
+	Pending     bool                 `json:"pending,omitempty"`
+	UpdateState string               `json:"update_state,omitempty"`
+	Error       string               `json:"error,omitempty"`
 }
 
 // FileAccessStateRequest reads one account (read only).
@@ -151,7 +233,15 @@ type FileAccessAccount struct {
 	// KeysFile: absent, managed, owner or unreadable.
 	KeysFile  string `json:"keys_file"`
 	ChrootDir string `json:"chroot_dir"`
-	StartDir  string `json:"start_dir"`
+	// StartDir is the folder the account starts in, as it sees it: "/<domain>"
+	// in its own root, "/<domain id>" in the numbered layout. For an account
+	// without access it is where access would start.
+	StartDir string `json:"start_dir"`
+	// Layout (13 December 2026): view, view_detached or numbered, for an
+	// account with access; empty from an earlier Agent or without access.
+	Layout string `json:"layout,omitempty"`
+	// LayoutKept says why an account with access keeps the numbered layout.
+	LayoutKept string `json:"layout_kept,omitempty"`
 }
 
 // FileAccessStateResponse is the State answer and part of every apply answer.
@@ -187,6 +277,10 @@ const (
 	// alpha.118: the command line would be turned on while the server lacks
 	// some of its tools; the server administrator installs them first.
 	FileAccessRefusedJailTools = "jail_tools_missing"
+	// 13 December 2026: the account's own root or the attachment of the
+	// site's folder there could not be made or proved; nothing was opened
+	// (docs/FILE-ACCESS-VIEW.md).
+	FileAccessRefusedView = "view_failed"
 )
 
 // Warnings: the access works, one part did not (FTP, Fail2ban, ...).
