@@ -47,10 +47,12 @@ aboneliğin diskine sayılır ve nginx onları hiçbir zaman dışarıya sunmaz.
 
 Müşteri programı SFTP ile (plan izin veriyorsa SSH ile de) `app/bin` içine yükler. Panelin
 dosya yöneticisi bunu yapamaz: en üst düzeyi sitenin `public_html` klasörüdür, `app/` ise o
-klasörün yanında, onun ulaşamadığı yerdedir. SFTP oturumu aboneliğin siteler klasörüne
-kapatılır ve site klasöründe, `/<alan adı no>` konumunda açılır; SFTP programındaki hedef
-`/<alan adı no>/app/bin` olur (Programlar sekmesi onu Kopyala düğmesiyle gösterir ve giriş
-bilgilerinin olduğu Dosyalar → FTP, SFTP ve SSH bölümünü açar). Bir programın dosyaları
+klasörün yanında, onun ulaşamadığı yerdedir. SFTP oturumu hesabın kendi köküne kapatılır
+ve site klasöründe açılır; site klasörünü alan adıyla, `/<alan adı>` olarak görür
+(docs/FILE-ACCESS-VIEW.md). SFTP programındaki hedef `/<alan adı>/app/bin` olur; önceki
+düzende bırakılan bir hesap `/<alan adı no>/app/bin` görür. Programlar sekmesi Erişim
+sekmesinin gösterdiği klasörü Kopyala düğmesiyle gösterir ve giriş
+bilgilerinin olduğu Dosyalar → FTP, SFTP ve SSH bölümünü açar. Bir programın dosyaları
 asla `public_html` altına konmaz: oradakileri ziyaretçiler indirebilir. SFTP ile gelen yeni
 dosyalar en çok 0750 izni alır (`-u 0027`); başlangıç dosyası `chmod 755` ya da `chmod 750`
 ile çalıştırılabilir yapılır (§3). `data/` ve `config/` klasörlerini CelikPanel yayımlama
@@ -434,7 +436,7 @@ gösterilmez.
 | `sandbox_reduced` | önkoşul | Bu sunucu tam korumayı uygulamıyor ve adı konan eksikler kabul edilmedi. | Yönetici | Sunucuyu düzeltin (systemd, BPF, cgroup v2, nft) ya da eksikleri Eklentiler sayfasında kabul edin. | Yayımlama ve başlatma yeniden çalışır. |
 | `no_certificate` | önkoşul | Alan adının sertifikası yok; program yalnız HTTPS ile sunulur. | Müşteri | SSL sayfasından ücretsiz sertifika alın. | Yayımlayın. |
 | `disk_full` | önkoşul | Aboneliğin diski dolu. | Müşteri; daha büyük sınır için sağlayıcı | Yer açın ya da sınırı büyütün. | Oluşturma ve yayımlama yeniden kabul edilir. |
-| `entry_missing` | önkoşul | `app/bin/<dosya>` sunucuda yok. | Müşteri | SFTP (ya da SSH) ile `/<alan adı no>/app/bin` konumuna yükleyin. | Yayımlayın. |
+| `entry_missing` | önkoşul | `app/bin/<dosya>` sunucuda yok. | Müşteri | SFTP (ya da SSH) ile `/<alan adı>/app/bin` konumuna (Programlar sekmesinin gösterdiği klasöre) yükleyin. | Yayımlayın. |
 | `entry_not_executable` | önkoşul | Başlangıç dosyası çalıştırılamıyor. | Müşteri | `chmod u+x`. | Yayımlayın. |
 | `entry_link` | önkoşul | Dosya ya da yolundaki bir klasör bağlantı. | Müşteri | Programın kendisini yükleyin. | Yayımlayın. |
 | `entry_not_regular` | önkoşul | Dosya bir klasör ya da özel dosya. | Müşteri | Program dosyasını yükleyin. | Yayımlayın. |

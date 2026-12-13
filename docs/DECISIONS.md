@@ -19,6 +19,53 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-052 · File access shows the site under its domain name, in a root of its own
+
+*2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*
+
+**Context.** A person who connected to a site's files with SFTP, FTP or the command line landed
+in `/7`, the site's number, inside the subscription's `sites` folder. FTP programs opened `/`
+first, which answered "Permission denied", so the panel asked for a default remote folder
+"/7" as a required step. Two sites of one subscription shared that root.
+
+**The owner's words** (13 December 2026): "/7 görünmesi saçma sapan bir şey." ("Showing /7 is
+nonsense.") He approved the design in plain words: every site account enters a closed folder
+of its own that holds only its own site under the domain name; the person sees
+`/peptamino.net`; the number is nowhere; addresses saved in people's programs with the old
+`/7` keep working; "her site her zaman birbirinden izole olmalıydı zaten" ("every site should
+always have been isolated from the others anyway"); and a site must remain transferable from
+one account to another.
+
+**Decision.**
+
+- Every account with file access is closed into `/var/www/celikpanel/access/<account>` (root and
+  the account's own group, 0750), where the site's home is bound, `nosuid,nodev`, onto a folder
+  named after the domain. SFTP and the command line start there; FTP starts in the root, where
+  it is the only folder of the site.
+- The binding is one plain systemd unit per account running util-linux `mount`, ordered before
+  sshd and vsftpd; nothing of CelikPanel runs at boot for file access (D-022). The mount is
+  proved before anything names the root.
+- The site's real home, the account's passwd home and every host path stay as they are; paths
+  are still derived from database identities, and the domain name is validated before it is
+  used as a folder name.
+- The sshd drop-in's record line carries the layout (`name=<domain> view=1 [old=1]`); a line
+  without these keys means what it meant before. No database change.
+- Accounts that had access move by themselves after the owner's own update, never during an
+  update; they get a link from the number so saved addresses keep working. An account whose
+  FTP configuration or unit the owner changed, or whose group is shared, keeps the earlier
+  folder and its page says why.
+- A customer never reads a host path, a unit or a number; the folder in programs is optional.
+
+**What it supersedes.** D-042's sentence "every user is jailed to their own subscription folder"
+for FTP, SFTP and SSH: each account is now jailed to a root of its own that holds only its own
+site. The required "default remote directory /<domain id>" step and the start folder
+`/<domain id>` of earlier releases. Additional logins (docs/FTP-LOGINS.md) are unchanged. The design and its checks are in [FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md).
+
+**Why.** A number means nothing to a person and made every program need a manual step; a root of
+one's own isolates the sites of one subscription from each other as well. Placing the roots
+under the hosting base keeps them hidden from every sandboxed program (they hide the whole
+hosting tree) and keeps file access working at boot without CelikPanel.
+
 ## D-051 · Arch Linux is experimental in the first beta; release candidates are tried on Debian and Ubuntu
 
 *2026-12-06 · Owner's decision of 6 December 2026 · words only (the site's systems table, the installer's line on Arch Linux, the panel's system description); no code path changes; no installed panel changed*

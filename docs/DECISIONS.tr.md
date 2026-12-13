@@ -19,6 +19,53 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-052 · Dosya erişimi siteyi alan adıyla, kendine ait bir kökte gösterir
+
+*2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
+
+**Bağlam.** Bir sitenin dosyalarına SFTP, FTP ya da komut satırıyla bağlanan kişi, aboneliğin
+`sites` klasöründe sitenin numarası olan `/7` konumuna düşüyordu. FTP programları önce `/`
+klasörünü açıyor, o da "Permission denied" diyordu; bu yüzden panel varsayılan uzak klasörü
+"/7" yapmayı gerekli bir adım olarak istiyordu. Bir aboneliğin iki sitesi aynı kökü
+paylaşıyordu.
+
+**Sahibin sözleri** (13 Aralık 2026): "/7 görünmesi saçma sapan bir şey." Tasarımı kendi
+sözleriyle onayladı: her site hesabı yalnız kendi sitesini alan adıyla tutan, kendine ait
+kapalı bir klasöre girer; kişi `/peptamino.net` görür; numara hiçbir yerde görünmez; insanların
+programlarında eski `/7` ile kaydedilmiş adresler çalışmaya devam eder; "her site her zaman
+birbirinden izole olmalıydı zaten"; ve bir site bir hesaptan ötekine aktarılabilir kalmalıdır.
+
+**Karar.**
+
+- Dosya erişimi olan her hesap `/var/www/celikpanel/access/<hesap>` köküne kapatılır (root ve
+  hesabın kendi grubu, 0750); sitenin klasörü orada, alan adıyla adlandırılan bir klasörün
+  üzerine `nosuid,nodev` ile bağlanır. SFTP ve komut satırı orada açılır; FTP, sitenin tek
+  klasörü olduğu kökte açılır.
+- Bağlama, hesap başına util-linux `mount` çalıştıran, sshd ve vsftpd'den önce sıralanan düz
+  bir systemd birimidir; açılışta dosya erişimi için CelikPanel'den hiçbir şey çalışmaz
+  (D-022). Kökü bir şey anmadan önce bağlama kanıtlanır.
+- Sitenin gerçek klasörü, hesabın passwd ev klasörü ve sunucudaki her yol olduğu gibi kalır;
+  yollar yine veritabanı kimliklerinden türetilir; alan adı, klasör adı olarak kullanılmadan
+  önce doğrulanır.
+- Düzeni sshd ekinin kayıt satırı taşır (`name=<alan adı> view=1 [old=1]`); bu anahtarları
+  olmayan bir satır önceki anlamını korur. Veritabanı değişmez.
+- Erişimi olan hesaplar, sahibin kendi güncellemesinden sonra kendiliğinden taşınır, bir
+  güncelleme sırasında asla; kaydedilmiş adresler çalışsın diye numaradan bir bağlantı alırlar.
+  FTP yapılandırmasını ya da birimini sahibin değiştirdiği ya da grubu paylaşılan bir hesap önceki
+  klasörde kalır ve sayfası nedenini söyler.
+- Müşteri sunucu yolu, birim adı ya da numara okumaz; programlardaki klasör ayarı isteğe bağlıdır.
+
+**Neyin yerini alır.** D-042'nin FTP, SFTP ve SSH için "her kullanıcı kendi abonelik klasörüne
+kapatılır" cümlesi: her hesap artık yalnız kendi sitesini tutan, kendine ait bir köke
+kapatılır. Önceki sürümlerin gerekli "varsayılan uzak dizin /<alan adı no>" adımı ve
+`/<alan adı no>` başlangıç klasörü. Ek girişler (docs/FTP-LOGINS.md) değişmez. Tasarım ve
+denetimleri [FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) dosyasındadır.
+
+**Neden.** Numara kişiye bir şey anlatmaz ve her programda elle bir adım gerektiriyordu; kendine
+ait bir kök, bir aboneliğin sitelerini de birbirinden ayırır. Köklerin barındırma tabanında
+durması onları her korumalı programdan gizli tutar (bu programlar bütün barındırma ağacını
+gizler) ve dosya erişimini açılışta CelikPanel olmadan çalışır tutar.
+
 ## D-051 · İlk betada Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir
 
 *2026-12-06 · Sahibin 6 Aralık 2026 tarihli kararı · yalnız sözler (sitenin sistemler tablosu, kurulum aracının Arch Linux'taki satırı, panelin sistem açıklaması); hiçbir kod yolu değişmez; kurulu hiçbir panel değiştirilmedi*

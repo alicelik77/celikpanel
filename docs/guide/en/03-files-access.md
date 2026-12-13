@@ -6,7 +6,7 @@ topics: [domain.files#file-manager, domain.files.access#ftp-sftp]
 keywords: [ftp, sftp, ssh, filezilla, upload, download, public_html, key, command line, terminal]
 ---
 
-There are three ways to reach your site's files: the file manager in the panel, a program such as FileZilla over FTP or SFTP, and a command line over SSH. Each one sees only your own subscription's folder; the rest of the server stays closed.
+There are three ways to reach your site's files: the file manager in the panel, a program such as FileZilla over FTP or SFTP, and a command line over SSH. Each one sees only your own site's folder; the rest of the server stays closed.
 
 ## Where to find them {#where}
 
@@ -44,7 +44,7 @@ To open access, in the form below the block:
 3. Press **Review the change**. The panel lists in plain sentences what will change on the server.
 4. Press **Apply the change**. Then connect with the details at the top of the part.
 
-The start folder is your site's own folder: the files the web server shows are in `public_html` inside it, and a program's files are in `app/bin`. The folder above it (`/`) is closed, so "Permission denied" for `/` is expected. The box **Connect with FileZilla** below shows the same values step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
+The start folder is your site's own folder, named after your domain, for example `/magaza.celikpanel.net`: the files the web server shows are in `public_html` inside it, and a program's files are in `app/bin`. Your program opens it by itself; saving it as the default remote folder in the program is optional. The box **Connect with FileZilla** below shows the same values step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
 
 CelikPanel does not store your password and cannot show it again. If you forget it, set a new one in the same place.
 
@@ -64,7 +64,7 @@ Never paste the private key, the file without `.pub`. Some servers accept only k
 
 ## The command line (SSH) {#ssh}
 
-**Command line (SSH)** opens a terminal closed into your subscription's folder, with basic file tools only. Turn it on only if you need it, in the same way as file access: tick it, then **Review the change** and **Apply the change**. Connect with the same user name and your password or key:
+**Command line (SSH)** opens a terminal closed into your site's folder, with basic file tools only. Turn it on only if you need it, in the same way as file access: tick it, then **Review the change** and **Apply the change**. Connect with the same user name and your password or key:
 
 ```
 ssh -p 22 user@magaza.celikpanel.net
