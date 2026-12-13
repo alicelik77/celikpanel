@@ -130,4 +130,6 @@ func (s *stagedFilesRestore) Rollback() error {
 	return errBackupPlatformUnsupported
 }
 
+func (s *stagedFilesRestore) PreviousRoot() string { return "" }
+
 func (s *stagedFilesRestore) Cleanup() {}
