@@ -52,7 +52,8 @@ export const enAppCatalogScreens = {
     'apps.installExtensionsHint': 'Components installs PHP {php} with its standard extensions from the official packages; when it has finished, come back here and install.',
     'apps.enableExtensions': 'PHP has these extensions switched off; the administrator switches them on in the PHP configuration: {extensions}',
     'apps.docRootNotEmpty': 'The site’s public folder already holds files. Move or delete them with the file manager, or use a new subdomain.',
-    'apps.siteOccupied': 'This site already holds an application. Remove it first to install another one here, or use another (sub)domain.',
+    'apps.siteOccupied': 'A site holds one application. To install another one here, remove this one first, or use another domain or subdomain.',
+    'apps.siteOccupiedKeep': 'A site holds one application. To install another one, use another domain or subdomain.',
     // The Applications section (13 Dec 2026): a site that is not a PHP site,
     // and a subscription without the application installer.
     'apps.needsPHP.title': 'Ready-made applications such as WordPress are installed on a PHP site, and this site is of another type.',

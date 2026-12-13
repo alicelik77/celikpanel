@@ -28,6 +28,7 @@
 <p>A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. Under each application the page says whether this site is ready, or what is missing:</p>
 <ul><li><strong>Needs PHP …</strong>: change the site's PHP version in <strong>PHP settings</strong>, in the <strong>Site</strong> section.</li><li>Missing PHP extensions: the administrator installs the packages named.</li><li>The site's public folder already holds files: move or delete them, or use a new subdomain such as <code>blog.magaza.celikpanel.net</code>.</li><li>Not available to this site: ask your provider to offer it.</li></ul>
 <p>Press <strong>Install</strong> and confirm. The panel creates the database and runs the application's own setup.</p>
+<p>Once the site holds an application, the catalogue is no longer shown: the section shows the installed application with its actions. To install another one, remove it first where the section offers <strong>Remove</strong>, or use another domain or subdomain.</p>
 <h2 id="password-once">The administrator password, shown once</h2>
 <p>When setup ends, the page shows <strong>Administrator</strong> and <strong>Password</strong> for the application. Save the password now, then press <strong>I have saved it</strong>: CelikPanel does not keep it afterwards. <strong>Open administration</strong> opens the application's sign-in page. If the page was closed before you saw the password, <strong>Show the password (once)</strong> shows it one more time.</p>
 <p>WordPress is different: it opens its own setup page, where you choose the site's name and your administrator.</p>
@@ -36,7 +37,7 @@
 <h2 id="removing">Removing an application</h2>
 <p><strong>Remove</strong> asks you to type the domain. The application's files go, and the site shows its placeholder page. Its database stays unless you tick <strong>Also delete its database</strong>; Nextcloud's data folder likewise.</p>
 <h2 id="wordpress">WordPress tools</h2>
-<p><strong>WordPress tools</strong> shows the WordPress version, the plugins and the themes, with updates from wordpress.org.</p>
+<p><strong>WordPress tools</strong> appear when WordPress is on the site. They show the WordPress version, the plugins and the themes, with updates from wordpress.org.</p>
 <ul><li><strong>Update to …</strong> updates WordPress; <strong>Update selected plugins</strong> updates the ticked plugins.</li><li>Before every update a backup is made. If the update fails, the site is put back as it was.</li><li>If the result is not known, open the site. If it does not work, restore the backup the message names in the <strong>Backups</strong> section.</li><li>Themes: update them from WordPress's own Dashboard, after a backup. CelikPanel does not install them, because wordpress.org publishes no checksum for themes.</li><li><strong>Install security and maintenance releases of WordPress automatically</strong> checks once a day. Major releases stay your choice.</li></ul>
 <p><strong>Copy to another site (staging)</strong> copies files and database to an empty PHP site of the same subscription and changes the address inside them. Choose the <strong>Target site</strong> and press <strong>Copy</strong>. The copy counts against your limits; copying back to the live site is not offered.</p>
 <h2 id="malware">Malware scan</h2>

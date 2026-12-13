@@ -21,6 +21,8 @@ Bir sitede tek uygulama olur ve yalnız boş siteye kurulur; böylece hiçbir do
 
 **Kur** düğmesine basıp onaylayın. Panel veritabanını oluşturur ve uygulamanın kendi kurulumunu çalıştırır.
 
+Sitede bir uygulama olunca katalog artık gösterilmez: bölüm kurulu uygulamayı işlemleriyle gösterir. Başka birini kurmak için, bölüm **Kaldır** sunuyorsa önce onu kaldırın ya da başka bir alan adı veya alt alan adı kullanın.
+
 ## Bir kez gösterilen yönetici parolası {#password-once}
 
 Kurulum bitince sayfa uygulamanın **Yönetici** ve **Parola** bilgisini gösterir. Parolayı hemen bir yere kaydedin, sonra **Kaydettim** düğmesine basın: CelikPanel ondan sonra parolayı saklamaz. **Yönetimi aç** uygulamanın giriş sayfasını açar. Parolayı görmeden sayfa kapandıysa **Parolayı göster (bir kez)** onu bir kez daha gösterir.
@@ -39,7 +41,7 @@ WordPress farklıdır: kendi kurulum sayfasını açar; sitenin adını ve yöne
 
 ## WordPress araçları {#wordpress}
 
-**WordPress araçları** WordPress sürümünü, eklentileri ve temaları, wordpress.org'daki güncellemeleriyle gösterir.
+**WordPress araçları** sitede WordPress varken görünür. WordPress sürümünü, eklentileri ve temaları, wordpress.org'daki güncellemeleriyle gösterir.
 
 - **… sürümüne güncelle** WordPress'i, **Seçili eklentileri güncelle** işaretli eklentileri günceller.
 - Her güncellemeden önce yedek alınır. Güncelleme başarısız olursa site eski hâline getirilir.

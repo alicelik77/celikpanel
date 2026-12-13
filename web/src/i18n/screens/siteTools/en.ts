@@ -12,8 +12,6 @@ export const enSiteToolsScreens = {
     'wpt.title': 'WordPress tools',
     'wpt.checking': 'Reading the WordPress site…',
     'wpt.unknown': 'The WordPress site could not be read now. Nothing was changed; read it again.',
-    'wpt.notDetected': 'WordPress was not found in this site’s web folder.',
-    'wpt.notDetectedNext': 'Install WordPress from the catalogue above, or upload it; these tools appear when it is found.',
     'wpt.notPHP': 'WordPress tools work on PHP sites only.',
     'wpt.phpMissing': 'The PHP command line for this site’s PHP version is not installed, so WordPress cannot be read.',
     'wpt.phpMissingNext': 'The administrator installs the PHP version again from Components (it brings its command line).',

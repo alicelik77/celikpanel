@@ -293,7 +293,11 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                 <KnownEmpty of={known} icon={LayoutGrid} title={t('apps.empty')} />
             ) : (
                 <div data-app-catalog="">
-                    <p className="mb-4 max-w-[75ch] text-sm text-fg-muted">{t('apps.catalogHint')}</p>
+                    {/* A site that holds an application (the server's
+                        `occupied`) shows no catalogue: no intro and no cards,
+                        only what is installed and one line under it.
+                        Uygulama tutan sitede katalog yok; kurulu olan ve bir satır. */}
+                    {!known.value.occupied && <p className="mb-4 max-w-[75ch] text-sm text-fg-muted">{t('apps.catalogHint')}</p>}
                     <ResultUnknown answer={answer} where={t('apps.resultUnknownWhere')} className="mb-4" />
                     <ErrorBanner className="mb-4" error={failure} sentence="apps.installFailed" />
                     {shown && <Credentials shown={shown} onDone={() => void saved()} />}
@@ -308,6 +312,11 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                             </ul>
                         </section>
                     )}
+                    {known.value.occupied && (
+                        <p className="mb-4 max-w-[75ch] text-sm text-fg-muted" data-site-occupied="">
+                            {t(occupiedLineKey(known.value.installed))}
+                        </p>
+                    )}
                     {removing && (
                         <RemoveForm domainId={domainId} domainName={domainName} app={removing} send={post}
                             onClose={() => { setRemoving(null); void apps.retry(); }} />
@@ -315,13 +324,15 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                     {busy && !removing && (
                         <Checking className="mb-4" label={t('apps.working')} />
                     )}
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {known.value.apps.map((app) => (
-                            <AppCard key={app.id} app={app} occupied={known.value.occupied} administrator={known.value.administrator}
-                                installing={busy === app.id} disabled={busy !== null || known.stale || answer.holding}
-                                onInstall={() => void install(app)} />
-                        ))}
-                    </div>
+                    {!known.value.occupied && (
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {known.value.apps.map((app) => (
+                                <AppCard key={app.id} app={app} administrator={known.value.administrator}
+                                    installing={busy === app.id} disabled={busy !== null || known.stale || answer.holding}
+                                    onInstall={() => void install(app)} />
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
         </RemoteGate>
@@ -329,6 +340,15 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+// The one line under a site's installed application. An application this
+// panel can remove offers "remove it first"; WordPress installed the earlier
+// way has no Remove here, so its line says only "use another domain".
+// Kaldırılabilen uygulamada "önce kaldırın"; eski yolla kurulan WordPress'te yalnız başka alan adı.
+function occupiedLineKey(installed: InstalledApp[]): TranslationKey {
+    const removable = installed.some((app) => !app.legacy && app.status !== 'failed' && app.status !== 'removed');
+    return removable ? 'apps.siteOccupied' : 'apps.siteOccupiedKeep';
+}
 
 function Credentials({ shown, onDone }: { shown: Shown; onDone: () => void }) {
     const { t } = useI18n();
@@ -440,10 +460,10 @@ function Requirements({ app, administrator }: { app: DomainApp; administrator: b
     );
 }
 
-function AppCard({ app, occupied, administrator, installing, disabled, onInstall }: { app: DomainApp; occupied: boolean; administrator: boolean; installing: boolean; disabled: boolean; onInstall: () => void }) {
+function AppCard({ app, administrator, installing, disabled, onInstall }: { app: DomainApp; administrator: boolean; installing: boolean; disabled: boolean; onInstall: () => void }) {
     const { t, locale } = useI18n();
     const [open, setOpen] = useState(false);
-    const ready = app.available && !occupied && app.requirements?.state !== 'unmet';
+    const ready = app.available && app.requirements?.state !== 'unmet';
     return (
         <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4" data-catalog-app={app.id}>
             <div className="flex items-start gap-3">
@@ -453,7 +473,7 @@ function AppCard({ app, occupied, administrator, installing, disabled, onInstall
                     <p className="text-xs text-fg-muted">{appText(app, 'description', locale)}</p>
                 </div>
             </div>
-            {occupied ? <p className="text-sm text-fg-muted">{t('apps.siteOccupied')}</p> : <Requirements app={app} administrator={administrator} />}
+            <Requirements app={app} administrator={administrator} />
             <button type="button" onClick={() => setOpen(!open)} className="inline-flex items-center gap-1 self-start text-xs font-medium text-primary">
                 {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}{t('apps.details')}
             </button>

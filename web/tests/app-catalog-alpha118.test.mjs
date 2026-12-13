@@ -87,9 +87,12 @@ test('unmet requirements are named, with the package, and Install stays off', as
   } finally { await unmount(); }
 });
 
-test('a site that holds an application shows it with Retry and offers no second install', async () => {
+// 13 Dec 2026: a site that holds an application shows no catalogue at all (no
+// intro, no cards); the installed application stays with its actions and one
+// line under it says a site holds one application.
+test('a site that holds an application shows it with Retry, one line, and no catalogue', async () => {
   await mount({
-    apps: [app('joomla', { requirements: ok })],
+    apps: [app('joomla', { requirements: ok }), app('drupal', { requirements: ok })],
     installed: [{ operation_id: 'a'.repeat(32), app_id: 'nextcloud', name: 'Nextcloud', version: '35.0.2', status: 'setup_failed', site_url: 'https://example.com/', can_retry: true, can_remove: true, last_error: 'occ ended with exit code 1' }],
     site: { php_version: '8.3', occupied: true },
   });
@@ -97,9 +100,54 @@ test('a site that holds an application shows it with Retry and offers no second 
     const shown = text();
     assert.ok(shown.includes('apps.status.setupFailed') && shown.includes('occ ended with exit code 1'), shown);
     assert.ok(shown.includes('apps.retrySetup') && shown.includes('apps.remove'), shown);
-    assert.ok(shown.includes('apps.siteOccupied'), shown);
-    assert.equal(installButton('joomla').props.disabled, true);
+    assert.equal(tree.root.findAll((node) => node.props['data-catalog-app'] !== undefined && typeof node.type === 'string').length, 0, 'no catalogue card');
+    assert.ok(!shown.includes('apps.catalogHint'), 'no catalogue intro');
+    assert.ok(tree.root.findAll((node) => node.type === 'button').every((b) => label(b).trim() !== 'apps.install'), 'no Install button');
+    const lines = tree.root.findAll((node) => node.props['data-site-occupied'] === '' && typeof node.type === 'string');
+    assert.equal(lines.length, 1, 'the line is said once');
+    assert.equal(shown.split('apps.siteOccupied').length - 1, 1, shown);
+    assert.ok(!shown.includes('apps.siteOccupiedKeep'), shown);
   } finally { await unmount(); }
+});
+
+test('WordPress installed the earlier way has no Remove here, so its line names only another domain', async () => {
+  await mount({
+    apps: [app('wordpress', { requirements: ok })],
+    installed: [{ operation_id: 'b'.repeat(32), app_id: 'wordpress', name: 'WordPress', version: '', status: 'applied', site_url: 'https://example.com/', admin_url: 'https://example.com/wp-admin/', legacy: true }],
+    site: { php_version: '8.3', occupied: true },
+  });
+  try {
+    const shown = text();
+    assert.ok(shown.includes('apps.siteOccupiedKeep'), shown);
+    assert.ok(!shown.includes('apps.remove'), shown);
+    assert.equal(tree.root.findAll((node) => node.props['data-catalog-app'] !== undefined && typeof node.type === 'string').length, 0);
+  } finally { await unmount(); }
+});
+
+test('a free site keeps its intro and cards and has no occupied line', async () => {
+  await mount({ apps: [app('joomla', { requirements: ok })], installed: [], site: { php_version: '8.3', occupied: false } });
+  try {
+    const shown = text();
+    assert.ok(shown.includes('apps.catalogHint'), shown);
+    assert.equal(installButton('joomla').props.disabled, false);
+    assert.ok(!shown.includes('apps.siteOccupied'), shown);
+  } finally { await unmount(); }
+});
+
+test('the occupied words in both languages: one application per site, no "catalogue above" anywhere', async () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const en = read('../src/i18n/screens/appCatalog/en.ts');
+  const tr = read('../src/i18n/screens/appCatalog/tr.ts');
+  assert.match(en, /'apps\.siteOccupied': 'A site holds one application\. To install another one here, remove this one first, or use another domain or subdomain\.'/);
+  assert.match(en, /'apps\.siteOccupiedKeep': 'A site holds one application\. To install another one, use another domain or subdomain\.'/);
+  assert.match(tr, /'apps\.siteOccupied': 'Bir sitede tek uygulama olur\. Buraya başka birini kurmak için önce bunu kaldırın ya da başka bir alan adı veya alt alan adı kullanın\.'/);
+  assert.match(tr, /'apps\.siteOccupiedKeep': 'Bir sitede tek uygulama olur\. Başka birini kurmak için başka bir alan adı veya alt alan adı kullanın\.'/);
+  for (const part of ['appCatalog', 'siteTools', 'sites', 'domainSections']) {
+    for (const lang of ['en', 'tr']) {
+      const words = read(`../src/i18n/screens/${part}/${lang}.ts`);
+      assert.ok(!/catalogue above|catalog above|yukarıdaki katalog/i.test(words), `${part}/${lang}`);
+    }
+  }
 });
 
 test('the administrator is told to offer an application first', async () => {

@@ -87,6 +87,16 @@ const decodeTargets = (raw: unknown): { domain_id: number; domain: string }[] =>
 // Sitenin koruması içinde başlamayan ya da sitenin sınırına takılan adım.
 const WP_STEP_CODES = ['WORDPRESS_TOOL_NOT_STARTED', 'WORDPRESS_SITE_MEMORY_LIMIT', 'WORDPRESS_SITE_TASK_LIMIT'];
 
+// WordPress is on the site: found, an operation of it still open, or a status
+// the Agent answers only after it found WordPress's own files (the PHP command
+// line missing, or a step the site's protection or limits ended).
+// WordPress sitede: bulundu, işlemi açık ya da yalnız dosyaları bulununca verilen bir kod.
+function wordpressSite(value: WPState): boolean {
+    const code = value.status.code ?? '';
+    return value.status.detected || value.operations.some((op) => op.open) ||
+        code === 'WORDPRESS_PHP_CLI_MISSING' || WP_STEP_CODES.includes(code);
+}
+
 function ToolUnitLine({ code, unit }: { code?: string; unit?: string }) {
     const { t } = useI18n();
     if (code !== 'WORDPRESS_TOOL_NOT_STARTED' || !unit) return null;
@@ -310,6 +320,17 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [known]);
 
+    // The tools are drawn only on a WordPress site (13 Dec 2026): WordPress
+    // found, one of its operations open, or a code that is only answered when
+    // WordPress's own files are there. A site without WordPress shows nothing
+    // here, and nothing is drawn before the first answer. A read that failed
+    // with nothing known before still says so, with Try again.
+    // Araçlar yalnız WordPress sitesinde çizilir; WordPress yoksa burada hiçbir şey yok.
+    const seen = state.remote.state === 'known' ? state.remote.value
+        : state.remote.state === 'unknown' ? state.remote.previous?.value : undefined;
+    if (state.remote.state === 'loading') return null;
+    if (seen && !wordpressSite(seen)) return null;
+
     return (
         <section className="mt-6 border-t border-border pt-6" aria-labelledby={`wpt-${domainId}`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -337,8 +358,9 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
                             </Guidance>
                         );
                     }
-                    if (!s.detected) return <Guidance tone="blocked" title={t('wpt.notDetected')} who={whoWord(t, 'you')} next={t('wpt.notDetectedNext')} />;
                     const latest = value.operations[0];
+                    // Not found while one of its operations is still open: only that operation's progress.
+                    if (!s.detected) return latest ? <OperationGuidance op={latest} toolUnit={value.tool_unit} /> : null;
                     const locked = busy || stale || running;
                     const coreTarget = s.core_minor || s.core_update;
                     const updatable = s.plugins.filter((p) => p.update_version && p.verifiable);

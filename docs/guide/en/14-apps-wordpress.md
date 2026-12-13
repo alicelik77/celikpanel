@@ -21,6 +21,8 @@ A site holds one application, and only an empty site gets one, so nothing of you
 
 Press **Install** and confirm. The panel creates the database and runs the application's own setup.
 
+Once the site holds an application, the catalogue is no longer shown: the section shows the installed application with its actions. To install another one, remove it first where the section offers **Remove**, or use another domain or subdomain.
+
 ## The administrator password, shown once {#password-once}
 
 When setup ends, the page shows **Administrator** and **Password** for the application. Save the password now, then press **I have saved it**: CelikPanel does not keep it afterwards. **Open administration** opens the application's sign-in page. If the page was closed before you saw the password, **Show the password (once)** shows it one more time.
@@ -39,7 +41,7 @@ WordPress is different: it opens its own setup page, where you choose the site's
 
 ## WordPress tools {#wordpress}
 
-**WordPress tools** shows the WordPress version, the plugins and the themes, with updates from wordpress.org.
+**WordPress tools** appear when WordPress is on the site. They show the WordPress version, the plugins and the themes, with updates from wordpress.org.
 
 - **Update to …** updates WordPress; **Update selected plugins** updates the ticked plugins.
 - Before every update a backup is made. If the update fails, the site is put back as it was.

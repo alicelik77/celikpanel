@@ -289,6 +289,44 @@ test('WordPress automatic updates: ticking sends nothing; Save sends it; a refus
   } finally { await unmount(); }
 });
 
+// 13 Dec 2026: the WordPress tools are drawn only when WordPress is on the site
+// (found, an operation still open, or a code answered only after its files were
+// found). A site without WordPress shows nothing, not "install it from the
+// catalogue above"; nothing is drawn before the first answer.
+test('WordPress tools: drawn only on a WordPress site', async () => {
+  const notFound = { project_type: 'php', auto_minor_core: false, operations: [], status: { detected: false, plugins: [], themes: [], updates_checked: false, code: 'WORDPRESS_NOT_DETECTED' } };
+  const open = { operation_id: 'c'.repeat(32), kind: 'clone', origin: 'manual', status: 'cloning', updated_at: '2026-12-13 10:00:00', open: true };
+  const cases = [
+    ['not found', notFound, false],
+    ['not found, an old operation closed', { ...notFound, operations: [{ ...open, open: false, status: 'applied' }] }, false],
+    ['not found, an operation still open', { ...notFound, operations: [open] }, true],
+    ['found', wordpress(false), true],
+    ['its PHP command line missing', { ...notFound, status: { ...notFound.status, code: 'WORDPRESS_PHP_CLI_MISSING' } }, true],
+    ['a step the site’s limits ended', { ...notFound, status: { ...notFound.status, code: 'WORDPRESS_SITE_MEMORY_LIMIT' } }, true],
+  ];
+  for (const [name, body, drawn] of cases) {
+    serve({ 'GET /api/v1/wordpress/1': () => body, 'GET /api/v1/wordpress/1/clone-targets': () => ({ targets: [] }) });
+    await mount(React.createElement(WordPressToolsPanel, { domainId: 1 }));
+    try {
+      assert.equal(tree.toJSON() !== null, drawn, name);
+      if (drawn) assert.ok(text().includes('wpt.title'), name);
+      assert.ok(!text().includes('wpt.notDetected'), name);
+    } finally { await unmount(); }
+  }
+  // Before the first answer nothing is drawn.
+  let release;
+  serve({ 'GET /api/v1/wordpress/1': () => new Promise((resolve) => { release = () => resolve(wordpress(false)); }) });
+  await mount(React.createElement(WordPressToolsPanel, { domainId: 1 }));
+  try {
+    assert.equal(tree.toJSON(), null, 'drawn before the answer');
+    await act(async () => { release(); });
+    await settle();
+    assert.ok(text().includes('wpt.title'));
+  } finally { await unmount(); }
+  const en = readFileSync(new URL('../src/i18n/screens/siteTools/en.ts', import.meta.url), 'utf8');
+  assert.ok(!en.includes("'wpt.notDetected"), 'the sentence pointing at a catalogue above is gone');
+});
+
 // --- The weekly malware scan ---------------------------------------------------------
 test('weekly scan: ticking sends nothing; a lost answer holds Save until the schedule is read again', async () => {
   let enabled = false;
