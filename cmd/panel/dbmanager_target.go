@@ -134,7 +134,7 @@ func (p *Panel) dbmTargetRead(ctx context.Context, caller *Caller, domainID, dat
 	}
 	t.DomainID, t.Cluster = domainID, cluster.String
 	if admin == 0 {
-		e, err := p.effectiveSubscriptionRights(ctx, int(t.Subscription))
+		e, err := p.dbmRightsOf(ctx, t.Subscription)
 		if errors.Is(err, errRightsSubscriptionMissing) {
 			return dbmTarget{}, notYours
 		}
@@ -149,6 +149,47 @@ func (p *Panel) dbmTargetRead(ctx context.Context, caller *Caller, domainID, dat
 		return dbmTarget{}, &dbmSeamRefusal{Code: dbmRefuseNoPassword}
 	}
 	return t, nil
+}
+
+// dbmRightsMemo holds a subscription's rights for the length of one request
+// (fix round 1 of S3, decision 5: the card's read computes them once per
+// subscription, however many rows it lists).
+type dbmRightsMemo struct {
+	rights map[int64]dbmRightsRead
+}
+
+type dbmRightsRead struct {
+	e   *effectiveRights
+	err error
+}
+
+type dbmRightsMemoKey struct{}
+
+// withDBMRightsMemo gives the request's context a memo of the rights.
+func withDBMRightsMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, dbmRightsMemoKey{}, &dbmRightsMemo{rights: map[int64]dbmRightsRead{}})
+}
+
+// dbmRightsOf is effectiveSubscriptionRights, read once per subscription in
+// a request that carries a memo (one goroutine per request: no lock).
+func (p *Panel) dbmRightsOf(ctx context.Context, subscription int64) (*effectiveRights, error) {
+	memo, _ := ctx.Value(dbmRightsMemoKey{}).(*dbmRightsMemo)
+	if memo != nil {
+		if read, ok := memo.rights[subscription]; ok {
+			return read.e, read.err
+		}
+	}
+	e, err := dbmEffectiveRights(p, ctx, subscription)
+	if memo != nil {
+		memo.rights[subscription] = dbmRightsRead{e: e, err: err}
+	}
+	return e, err
+}
+
+// dbmEffectiveRights is effectiveSubscriptionRights; swapped by tests that
+// count it.
+var dbmEffectiveRights = func(p *Panel, ctx context.Context, subscription int64) (*effectiveRights, error) {
+	return p.effectiveSubscriptionRights(ctx, int(subscription))
 }
 
 // dbmTargetWhy names the refusal of a query that found nothing: suspended or
@@ -600,7 +641,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	// and the only other Prepare is enter's one retry (dbmControlRegistrar).
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
 		reader := dbmReaderOf(caller)
-		state := p.dbmToolStateFor(r.Context(), reader, time.Now())
+		state := p.dbmToolStateFor(r.Context(), reader, p.dbmTurning(r.Context(), time.Now()))
 		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), State: state,
 			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."}
 		// Fix round 1 of S3 (decision 4): the reason is the administrator's

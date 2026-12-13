@@ -434,9 +434,10 @@ var dbmNotListedWords = map[string][2]string{
 
 // dbmToolStateFor is why the tool cannot open now for anyone, for this
 // reader, or nil when it listens and nothing is turning: being turned on or
-// off first, then the listener's reason.
-func (p *Panel) dbmToolStateFor(ctx context.Context, reader dbmReader, now time.Time) *dbmStateOut {
-	switch p.dbmTurning(ctx, now) {
+// off first, then the listener's reason. turning is the read's one reading
+// of dbmTurning (fix round 1 of S3, decision 5: read once per read).
+func (p *Panel) dbmToolStateFor(ctx context.Context, reader dbmReader, turning string) *dbmStateOut {
+	switch turning {
 	case dbmTurningOn:
 		state := dbmStateOf(dbmCodeInstalling, reader, 0, 0)
 		return &state
@@ -579,16 +580,17 @@ func (p *Panel) handleDBManagerToolStates(w http.ResponseWriter, r *http.Request
 // dbmCardToolFor is the answer's "tool" for a reader.
 func (p *Panel) dbmCardToolFor(ctx context.Context, reader dbmReader, now time.Time) dbmCardTool {
 	tool := dbmCardTool{Offered: dbManagerScreens != nil}
+	turning := p.dbmTurning(ctx, now)
 	if !tool.Offered {
 		// A build without the screens: the state is "no screens" for every
 		// row, so a row's state is null exactly when its Open is pressable
 		// (the API file's rule; the web draws nothing when not offered).
-		tool.State = p.dbmToolStateFor(ctx, reader, now)
+		tool.State = p.dbmToolStateFor(ctx, reader, turning)
 		return tool
 	}
-	tool.Turning = p.dbmTurning(ctx, now)
+	tool.Turning = turning
 	tool.Listening = p.dbmDoorListening()
-	tool.State = p.dbmToolStateFor(ctx, reader, now)
+	tool.State = p.dbmToolStateFor(ctx, reader, turning)
 	tool.IdleHint = p.panelAccess(ctx).idle > dbmWindowIdleMax
 	tool.CanTurnOn = reader == dbmReaderAdmin && p.dbmCanTurnOn(ctx, tool.Listening, tool.Turning)
 	tool.FirewallNote = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening), tool.Listening)
@@ -625,6 +627,9 @@ func (p *Panel) dbmCardRows(ctx context.Context, caller *Caller, domainID, datab
 	if p.db == nil {
 		return nil, errors.New("the panel's database is not open")
 	}
+	// Fix round 1 of S3 (decision 5): a subscription's rights are computed
+	// once in this read, however many of its rows it lists.
+	ctx = withDBMRightsMemo(ctx)
 	query := dbmCardListQuery
 	args := []any{domainID}
 	if databaseID > 0 {
@@ -838,7 +843,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 	block.Turning = p.dbmTurning(ctx, now)
 	block.Listening = p.dbmDoorListening()
 	block.CanTurnOn = block.Screens && p.dbmCanTurnOn(ctx, block.Listening, block.Turning)
-	block.State = p.dbmToolStateFor(ctx, dbmReaderAdmin, now)
+	block.State = p.dbmToolStateFor(ctx, dbmReaderAdmin, block.Turning)
 	answer, read, failed := p.dbManager.agentState.view()
 	block.CanTurnOff = !installed && !block.Listening && block.Turning == "" &&
 		(p.dbManagerListenerView().Code == string(dbmCodePartlyInstalled) ||

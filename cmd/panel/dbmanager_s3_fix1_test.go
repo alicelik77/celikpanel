@@ -274,6 +274,45 @@ func TestDBManagerFirewallNoteReadsTheTimersReading(t *testing.T) {
 	}
 }
 
+// ---- decision 5: reads stay reads ----
+
+// A read of the card computes a subscription's rights once and reads
+// "being turned on or off" once; Components reads it once; neither calls the
+// Agent.
+func TestDBManagerReadsComputeOnce(t *testing.T) {
+	b := newDBMPartB(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	b.setListener(dbmListenerListening, "", "")
+	var turning, rights atomic.Int32
+	active, effective := dbmActiveToolOperation, dbmEffectiveRights
+	t.Cleanup(func() { dbmActiveToolOperation, dbmEffectiveRights = active, effective })
+	dbmActiveToolOperation = func(p *Panel, ctx context.Context) (bool, error) {
+		turning.Add(1)
+		return active(p, ctx)
+	}
+	dbmEffectiveRights = func(p *Panel, ctx context.Context, subscription int64) (*effectiveRights, error) {
+		rights.Add(1)
+		return effective(p, ctx, subscription)
+	}
+	calls := len(b.agent.calls)
+	_, list := b.cardList(t, doorCustomerID)
+	if len(list.Databases) < 2 {
+		t.Fatalf("the fixture lists %d rows", len(list.Databases))
+	}
+	if turning.Load() != 1 || rights.Load() != 1 {
+		t.Fatalf("one read of %d rows: %d turning reads, %d rights reads", len(list.Databases), turning.Load(), rights.Load())
+	}
+	turning.Store(0)
+	installed := true
+	b.panel.dbmDecorateServices(context.Background(), []ManagedServiceResponse{{ID: core.DBManagerServiceID, IsInstalled: &installed}})
+	if turning.Load() != 1 {
+		t.Fatalf("Components read turning %d times", turning.Load())
+	}
+	if len(b.agent.calls) != calls {
+		t.Fatal("a read called the Agent")
+	}
+}
+
 // ---- decision 2: partly installed and an unreadable record ----
 
 // dbmRunningDoor is a door that started (its configuration held) and listens.
@@ -360,7 +399,7 @@ func TestDBManagerUnreadableRecordFailsClosed(t *testing.T) {
 		block.State.Words.EN != dbmAgentAdminWords[dbmCodeRecordUnread][0] {
 		t.Fatalf("Components for an unreadable record: %+v", block)
 	}
-	admin := p.dbmToolStateFor(context.Background(), dbmReaderAdmin, time.Now())
+	admin := p.dbmToolStateFor(context.Background(), dbmReaderAdmin, p.dbmTurning(context.Background(), time.Now()))
 	if admin == nil || admin.Code != string(dbmCodeRecordUnread) {
 		t.Fatalf("the card's state: %+v", admin)
 	}
