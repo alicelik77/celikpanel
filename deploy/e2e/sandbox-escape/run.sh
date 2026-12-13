@@ -11,7 +11,8 @@
 #                             item 17 across a reboot
 #
 # Lab VMs only: it creates a test account, two test sites under
-# /var/www/celikpanel/subscriptions/99000{1,2}, units celikrt-99000{1,2,3}
+# /var/www/celikpanel/sites/sbx-{one,two}.test (D-053: a site's folder is
+# named after its domain), units celikrt-99000{1,2,3}
 # (and, with NODE_VERSION, celikapp-990004 and celikappinst-990004 and a
 # decoy /opt/celikpanel/runtimes/node/0.0.1) and a throwaway network
 # namespace, and removes all of them at the end.
@@ -22,10 +23,10 @@ set -u
 KIT=$(cd "$(dirname "$0")" && pwd)
 BIN=$KIT/bin
 USER_NAME=cpsbxprobe
-SUBS=/var/www/celikpanel/subscriptions
-HOME_DIR=$SUBS/990001/sites/990001
+SITES=/var/www/celikpanel/sites
+HOME_DIR=$SITES/sbx-one.test
 APP=$HOME_DIR/app
-OTHER=$SUBS/990002/sites/990002/secret.txt
+OTHER=$SITES/sbx-two.test/secret.txt
 UNIT_GO=celikrt-990001.service
 UNIT_PY=celikrt-990002.service
 UNIT_LOAD=celikrt-990003.service
@@ -94,6 +95,8 @@ preflight() {
 
 setup() {
 	mkdir -p "$APP/bin" "$APP/src" "$APP/data" "$(dirname "$OTHER")"
+	# The sites root as CelikPanel lays it out: root's, passable, not listable.
+	chown root:root "$SITES" && chmod 0711 "$SITES"
 	# A regular account (uid 1000 or above), as CelikPanel's site accounts:
 	# the helper refuses a system account.
 	id "$USER_NAME" >/dev/null 2>&1 || useradd --home-dir "$HOME_DIR" --no-create-home --shell /usr/sbin/nologin "$USER_NAME"
@@ -269,8 +272,8 @@ item18() { # the app folder swapped for a link to another site
 	# Judge each mount's source folder (FSROOT), not its target: the python
 	# test unit's own mount point is /run/celikpanel-sandbox/celikrt-990002.service/app
 	# and holds this site's folder.
-	if findmnt -rn -o FSROOT | grep -q "/subscriptions/990002\(/\|$\)"; then
-		mark 18 FAIL "the other site is mounted somewhere: $(findmnt -rn -o FSROOT,TARGET | grep "/subscriptions/990002" | head -3 | tr '\n' ' ')"
+	if findmnt -rn -o FSROOT | grep -q "/sites/sbx-two\.test\(/\|$\)"; then
+		mark 18 FAIL "the other site is mounted somewhere: $(findmnt -rn -o FSROOT,TARGET | grep "/sites/sbx-two\.test" | head -3 | tr '\n' ' ')"
 	fi
 	# The real folder back: the unit starts again.
 	systemctl stop "$UNIT_GO" 2>/dev/null
@@ -487,8 +490,8 @@ cleanup() {
 	fi
 	systemctl daemon-reload
 	userdel "$USER_NAME" 2>/dev/null
-	rm -rf "$SUBS/990001" "$SUBS/990002"
-	rmdir "$SUBS" /var/www/celikpanel 2>/dev/null; true
+	rm -rf "$SITES/sbx-one.test" "$SITES/sbx-two.test"
+	rmdir "$SITES" /var/www/celikpanel 2>/dev/null; true
 }
 
 summary() {

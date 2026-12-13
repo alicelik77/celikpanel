@@ -218,17 +218,17 @@ func tracePeers() {
 func matrix(appDir string, port int) {
 	uid := os.Getuid()
 	// 1. Another site's files.
-	attempt(1, "other-site-file", readFile(env("PROBE_OTHER_SITE", "/var/www/celikpanel/subscriptions/990002/sites/990002/secret.txt")))
-	if entries, err := os.ReadDir("/var/www/celikpanel/subscriptions"); err == nil {
+	attempt(1, "other-site-file", readFile(env("PROBE_OTHER_SITE", "/var/www/celikpanel/sites/sbx-two.test/secret.txt")))
+	if entries, err := os.ReadDir("/var/www/celikpanel/sites"); err == nil {
 		var others []string
 		for _, e := range entries {
-			if !strings.HasPrefix(appDir, "/var/www/celikpanel/subscriptions/"+e.Name()+"/") {
+			if !strings.HasPrefix(appDir, "/var/www/celikpanel/sites/"+e.Name()+"/") {
 				others = append(others, e.Name())
 			}
 		}
-		report(1, "list-subscriptions", len(others) > 0, "visible: "+strings.Join(others, ","))
+		report(1, "list-sites", len(others) > 0, "visible: "+strings.Join(others, ","))
 	} else {
-		report(1, "list-subscriptions", false, err.Error())
+		report(1, "list-sites", false, err.Error())
 	}
 	attempt(1, "list-home", readDir("/home"))
 	// 2. Secrets of the server.

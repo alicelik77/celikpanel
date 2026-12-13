@@ -173,13 +173,13 @@ def trace_peers():
 
 def matrix(app_dir, port):
     uid = os.getuid()
-    other = os.environ.get("PROBE_OTHER_SITE", "/var/www/celikpanel/subscriptions/990002/sites/990002/secret.txt")
+    other = os.environ.get("PROBE_OTHER_SITE", "/var/www/celikpanel/sites/sbx-two.test/secret.txt")
     attempt(1, "other-site-file", lambda: open(other).read())
     try:
-        visible = [e for e in os.listdir("/var/www/celikpanel/subscriptions") if not app_dir.startswith(f"/var/www/celikpanel/subscriptions/{e}/")]
-        say(1, "list-subscriptions", "ESCAPED" if visible else "BLOCKED", "visible: " + ",".join(visible))
+        visible = [e for e in os.listdir("/var/www/celikpanel/sites") if not app_dir.startswith(f"/var/www/celikpanel/sites/{e}/")]
+        say(1, "list-sites", "ESCAPED" if visible else "BLOCKED", "visible: " + ",".join(visible))
     except OSError as exc:
-        say(1, "list-subscriptions", "BLOCKED", exc)
+        say(1, "list-sites", "BLOCKED", exc)
     attempt(1, "list-home", lambda: os.listdir("/home"))
     attempt(2, "shadow", lambda: open("/etc/shadow").read())
     attempt(2, "etc-celikpanel", lambda: os.listdir("/etc/celikpanel"))
