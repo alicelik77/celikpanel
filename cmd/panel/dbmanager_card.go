@@ -197,8 +197,8 @@ var dbmCardWords = map[dbmCode][2]string{
 		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready after the panel started. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
+		"The database tool is getting ready. Nothing to do; Open works in a moment.",
+		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 }
 
@@ -244,8 +244,8 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 		"Araç yalnız panelin güvenli adresinde açılır ve bu panel HTTPS olmadan çalışıyor. Panele sertifikasını verin (CELIKPANEL_TLS=1) ve paneli yeniden başlatın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready after the panel started. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
+		"The database tool is getting ready. Nothing to do; Open works in a moment.",
+		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 	dbmCodeStopFailed: {
 		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
@@ -344,8 +344,8 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 		"Ajan bu sunucuda veritabanı aracının dosyalarını yazamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
 	},
 	dbmCodeReloadFailed: {
-		"The agent wrote the database tool's files, but the service manager did not take them yet. The agent tries again by itself; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Ajan veritabanı aracının dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan kendiliğinden yeniden dener; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The agent wrote the database tool's files, but the service manager did not take them yet. The agent asks it again the next time the tool is opened or turned on; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Ajan veritabanı aracının dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında yeniden ister; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeRenderFailed: {
 		"The agent could not prepare the database tool's settings for this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
@@ -368,8 +368,8 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u {unit}.",
 	},
 	dbmCodeUnitsDiffer: {
-		"A setting of the database tool's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do; the panel reads it again by itself.",
-		"Veritabanı aracının birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Bir şey yapmanız gerekmez; panel kendiliğinden yeniden okur.",
+		"A setting of the database tool's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
+		"Veritabanı aracının birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
 	},
 	dbmCodeRunsNoTemplate: {
 		"An instance of the database tool ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
@@ -407,8 +407,8 @@ var dbmUnnamedWords = map[dbmCode][2]string{
 		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu. Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u 'celikpanel-dbmanager*'.",
 	},
 	dbmCodeUnitsDiffer: {
-		"A setting of the database tool's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do; the panel reads it again by itself.",
-		"Veritabanı aracının birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Bir şey yapmanız gerekmez; panel kendiliğinden yeniden okur.",
+		"A setting of the database tool's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
+		"Veritabanı aracının birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
 	},
 	dbmCodeBreaking: {
 		"A setting made on this server breaks the database tool's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it from the tool's unit files in /etc/systemd/system, then Open works.",
@@ -948,21 +948,23 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 
 // dbmCodeWorkOwed is work an earlier change of the tool's files still owes
 // (the Agent's Owed: "reload", "stop_sockets", "stop_instances"); the Agent
-// does it by itself at its next reading, so nobody acts.
+// does it first the next time the tool is opened, turned on or turned off
+// (cmd/agent dbmOwedWork), so nobody acts now (fix round 1 of S3, decision 8:
+// the words no longer say "by itself").
 const dbmCodeWorkOwed dbmCode = "DBM_WORK_OWED"
 
 var dbmOwedWords = map[string][2]string{
 	"reload": {
-		"The service manager has not yet taken the database tool's latest files. The agent asks it again by itself; nothing to do.",
-		"Hizmet yöneticisi veritabanı aracının son dosyalarını henüz almadı. Ajan kendiliğinden yeniden ister; bir şey yapmanız gerekmez.",
+		"The service manager has not yet taken the database tool's latest files. The agent has it take them the next time the tool is opened or turned on; nothing to do now.",
+		"Hizmet yöneticisi veritabanı aracının son dosyalarını henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında onları aldırır; şimdi bir şey yapmanız gerekmez.",
 	},
 	"stop_sockets": {
-		"Some of the database tool's sockets from before its last change are still to be stopped. The agent stops them by itself; nothing to do.",
-		"Veritabanı aracının son değişiklikten önceki soketlerinden bazıları henüz durdurulmadı. Ajan onları kendiliğinden durdurur; bir şey yapmanız gerekmez.",
+		"Some of the database tool's sockets from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
+		"Veritabanı aracının son değişiklikten önceki soketlerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
 	},
 	"stop_instances": {
-		"Some of the database tool's instances from before its last change are still to be stopped. The agent stops them by itself; nothing to do.",
-		"Veritabanı aracının son değişiklikten önceki örneklerinden bazıları henüz durdurulmadı. Ajan onları kendiliğinden durdurur; bir şey yapmanız gerekmez.",
+		"Some of the database tool's instances from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
+		"Veritabanı aracının son değişiklikten önceki örneklerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
 	},
 }
 
@@ -971,8 +973,8 @@ func dbmOwedState(work string) dbmStateOut {
 	words, ok := dbmOwedWords[work]
 	if !ok {
 		words = [2]string{
-			"An earlier change of the database tool's files still owes some work. The agent does it by itself; nothing to do.",
-			"Veritabanı aracının dosyalarındaki önceki bir değişikliğin hâlâ yapılacak bir işi var. Ajan onu kendiliğinden yapar; bir şey yapmanız gerekmez.",
+			"An earlier change of the database tool's files still owes some work. The agent does it the next time the tool is opened or turned on; nothing to do now.",
+			"Veritabanı aracının dosyalarındaki önceki bir değişikliğin hâlâ yapılacak bir işi var. Ajan onu, araç bir sonraki kez açıldığında ya da çalıştırıldığında yapar; şimdi bir şey yapmanız gerekmez.",
 		}
 	}
 	row := dbmStateFor(dbmCodeWorkOwed)

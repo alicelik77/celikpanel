@@ -398,8 +398,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Panel bu aboneliğin veritabanı aracını güvenlik için durduruyor; bu yüzden açılmadı. Bir şey yapmanız gerekmez; bir dakika sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready after the panel started. Nothing to do; press Open again in a minute.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
+		"The database tool is getting ready. Nothing to do; press Open again in a minute.",
+		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeOff: {
 		"The database tool is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",

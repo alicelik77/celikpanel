@@ -540,3 +540,49 @@ func TestDBManagerDoorSettledLeavesPassingStatesOut(t *testing.T) {
 		t.Fatal("a door that listens is not settled")
 	}
 }
+
+// ---- decision 8: "by itself" is said only where it is true ----
+
+// TestDBManagerByItselfWordsAreTrue: owed work and a reload the service
+// manager did not take are done the next time the tool is opened or turned
+// on (cmd/agent dbmOwedWork), not by themselves; DBM_STARTING does not say
+// the panel started (a turn-on has it too); a difference of the units is read
+// again at the next Open; an instance that runs without its template is the
+// server owner's to stop.
+func TestDBManagerByItselfWordsAreTrue(t *testing.T) {
+	const whenEN, whenTR = "the next time the tool is opened or turned on", "bir sonraki kez açıldığında ya da çalıştırıldığında"
+	owed := [][2]string{dbmAgentAdminWords[dbmCodeReloadFailed]}
+	for _, work := range []string{"reload", "stop_sockets", "stop_instances", "something else"} {
+		state := dbmOwedState(work)
+		owed = append(owed, [2]string{state.Words.EN, state.Words.TR})
+		if state.Who != dbmWhoNobody {
+			t.Fatalf("%s: who %q", work, state.Who)
+		}
+	}
+	for _, words := range owed {
+		if !strings.Contains(words[0], whenEN) || !strings.Contains(words[1], whenTR) ||
+			strings.Contains(words[0], "by itself") || strings.Contains(words[1], "kendiliğinden") {
+			t.Fatalf("owed words: %q / %q", words[0], words[1])
+		}
+	}
+	for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
+		for _, words := range [][2]string{dbmCardWordsOf(dbmCodeStarting, reader, 0, 0), dbmWordsOf(dbmCodeStarting, 0, reader == dbmReaderAdmin, 0)} {
+			if !strings.Contains(words[0], "is getting ready") || strings.Contains(words[0], "panel started") ||
+				!strings.Contains(words[1], "hazırlanıyor") || strings.Contains(words[1], "başladıktan") {
+				t.Fatalf("starting (%d): %q / %q", reader, words[0], words[1])
+			}
+		}
+	}
+	for _, words := range [][2]string{dbmAgentAdminWords[dbmCodeUnitsDiffer], dbmUnnamedWords[dbmCodeUnitsDiffer]} {
+		if !strings.Contains(words[0], "the next Open reads it again") || !strings.Contains(words[1], "bir sonraki Aç onu yeniden okur") {
+			t.Fatalf("units differ: %q / %q", words[0], words[1])
+		}
+	}
+	if row := dbmStateFor(dbmCodeRunsNoTemplate); row.Who != dbmWhoOwner {
+		t.Fatalf("runs without its template: who %q", row.Who)
+	}
+	if state := dbmStateOf(dbmCodeRunsNoTemplate, dbmReaderAdmin, 0, 0, "unit", "celikpanel-dbmanager@4.service"); state.Who != dbmWhoOwner ||
+		!strings.Contains(state.Words.EN, "The server's owner stops it") {
+		t.Fatalf("%+v", state)
+	}
+}

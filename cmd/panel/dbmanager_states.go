@@ -204,7 +204,9 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	// The Agent's findings the Components entry names (slice S3).
 	dbmCodeUnitFailed:     rowServices,
 	dbmCodeUnitsDiffer:    rowWait,
-	dbmCodeRunsNoTemplate: rowServices,
+	// Fix round 1 of S3 (decision 8): the server's owner stops it on the
+	// server, as its words say.
+	dbmCodeRunsNoTemplate: rowServerOwner,
 	dbmCodeReducedByOwner: {dbmKindVerified, dbmWhoOwner, "none"},
 	dbmCodeOwnerSetting:   {dbmKindVerified, dbmWhoOwner, "none"},
 	dbmCodeOwnerFile:      {dbmKindVerified, dbmWhoOwner, "none"},
