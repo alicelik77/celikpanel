@@ -230,6 +230,7 @@ export const enComponentsScreens = {
     'services.carried.verdict': 'This turns off {name}.',
     'services.carried.ports': 'If the firewall is on, {ports} closes.',
     'services.carried.turnedOff': '{name} is off.',
+    'services.carried.turnedOffKept': '{name} is off. Files the server’s owner changed or replaced were kept where they are: {files}.',
     'services.webmailCleanupCompleted': 'Roundcube webmail cleanup completed.',
     'services.mutationReadiness.title': 'Server changes are temporarily unavailable.',
     'services.mutationReadiness.checking': 'Checking whether the server is ready for changes…',

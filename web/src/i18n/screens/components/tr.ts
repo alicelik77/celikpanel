@@ -219,6 +219,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.carried.verdict': 'Kapatılacak: {name}.',
     'services.carried.ports': 'Güvenlik duvarı açıksa {ports} kapanır.',
     'services.carried.turnedOff': '{name} kapatıldı.',
+    'services.carried.turnedOffKept': '{name} kapatıldı. Sunucu sahibinin değiştirdiği ya da yerine koyduğu dosyalar yerinde bırakıldı: {files}.',
     'services.webmailCleanupCompleted': 'Roundcube web posta temizliği tamamlandı.',
     'services.mutationReadiness.title': 'Sunucu değişiklikleri geçici olarak kullanılamıyor.',
     'services.mutationReadiness.checking': 'Sunucunun değişiklik için hazır olup olmadığı denetleniyor…',

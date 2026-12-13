@@ -1051,6 +1051,14 @@ func carriedRemoveAnswer(r transport.DBManagerResponse, resp *UninstallServiceRe
 	if !r.OK {
 		resp.Error, resp.ErrorCode = resp.Detail, r.Code
 	}
+	// S3 fix round 1 (decision 9): the files the removal left with the
+	// server's owner (he changed or replaced them) are named the way every
+	// removal names the owner's files it kept.
+	for _, f := range r.Files {
+		if f.Outcome == "kept" {
+			resp.OwnerFilesKept = append(resp.OwnerFilesKept, f.Path)
+		}
+	}
 }
 
 // UninstallService stops and disables a managed service, then purges its

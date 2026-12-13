@@ -911,6 +911,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if resp.Error != "" && !resp.MutationApplied {
 		p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason(resp.Error), "service", 0)
+		// Slice S3 fix round 1 (decision 9): the tool's refusal carries its state.
+		if dbmWriteRemovalRefusal(w, req.ServiceID, req.Package, resp.ErrorCode) {
+			return
+		}
 		code, details, ok := uninstallRefusalCode(resp)
 		if len(movedTools) > 0 {
 			if !ok {

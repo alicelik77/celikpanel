@@ -180,6 +180,32 @@ func TestDBManagerToolWideReadingNamesFailedInstances(t *testing.T) {
 	}
 }
 
+// TestDBManagerRemovalNamesTheOwnersFilesItKept (decision 9): the removal's
+// answer names the files it left with the server's owner the way every
+// removal does (OwnerFilesKept), and names none when it kept none.
+func TestDBManagerRemovalNamesTheOwnersFilesItKept(t *testing.T) {
+	f := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, f)
+	template := filepath.Join(f.sys.unitDir, sitesandbox.DBManagerServiceTemplate)
+	raw, err := os.ReadFile(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeDBMTestFile(t, template, string(raw)+"Nice=5\n")
+	var resp UninstallServiceResponse
+	carriedRemoveAnswer(f.sys.Remove(context.Background()), &resp)
+	if !resp.Removed || resp.Error != "" || len(resp.OwnerFilesKept) != 1 || resp.OwnerFilesKept[0] != template {
+		t.Fatalf("%+v", resp)
+	}
+	g := newDBMFake(t, true, dbmMariaDB)
+	dbmInstalled(t, g)
+	var clean UninstallServiceResponse
+	carriedRemoveAnswer(g.sys.Remove(context.Background()), &clean)
+	if !clean.Removed || len(clean.OwnerFilesKept) != 0 {
+		t.Fatalf("%+v", clean)
+	}
+}
+
 func TestDBManagerPartlyReadingNamesTheOwnersFile(t *testing.T) {
 	swapDBMRuntimeDir(t)
 	f := newDBMFake(t, true, dbmMariaDB)

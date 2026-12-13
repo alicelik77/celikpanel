@@ -1254,10 +1254,12 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                     ? t('services.webmailCleanupCompleted')
                     : ownerCopied.length > 0 && copyDir
                         ? t('services.uninstalledOwnerCopied', { name: componentName(service, t), n: ownerCopied.length, dir: copyDir, files: ownerKept.join(', ') || '—' })
+                    : service.installed_evidence === 'carried'
+                        ? (ownerKept.length > 0
+                            ? t('services.carried.turnedOffKept', { name: componentName(service, t), files: ownerKept.join(', ') })
+                            : t('services.carried.turnedOff', { name: componentName(service, t) }))
                     : ownerKept.length > 0
                         ? t('services.uninstalledOwnerKept', { name: componentName(service, t), files: ownerKept.join(', ') })
-                    : service.installed_evidence === 'carried'
-                        ? t('services.carried.turnedOff', { name: componentName(service, t) })
                         : t('services.uninstalled', { name: componentName(service, t) }),
             );
             if (!(await loadServices())) markStateUnverified();
@@ -5242,6 +5244,20 @@ function RefusedActions({ onClose, busy }: { onClose: () => void; busy: boolean 
     );
 }
 
+// Slice S3 fix round 1 (decision 9): the state a refused turn-off of the
+// database tool carries (the panel's 409 with code and words), as its code
+// and its words in the interface language; null for any other answer, or a
+// state without words in that language (never a malformed sentence).
+// Veritabanı aracının reddedilen kapatılması durumunu taşır; arayüz dilindeki cümlesi.
+function carriedRefusal(error: ApiError | null, locale: string): { code: string; text: string } | null {
+    const state = error?.state;
+    if (!state || typeof state !== 'object') return null;
+    const { code, words } = state as { code?: unknown; words?: unknown };
+    if (typeof code !== 'string' || !code || !words || typeof words !== 'object') return null;
+    const text = (words as Record<string, unknown>)[locale];
+    return typeof text === 'string' && text !== '' ? { code, text } : null;
+}
+
 // The versions a runtime row's remove button can remove one at a time: the
 // managed copies with their own unit (php8.4-fpm). Node's trees are removed
 // from the versions list only.
@@ -5461,8 +5477,15 @@ function UninstallServiceDialog({
                 {/* A refusal shows its evidence HERE, where the decision is
                     made — who blocks, line by line (B3d).
                     Ret, kanıtını kararın verildiği yerde gösterir — kimin
-                    engellediği, satır satır (B3d). */}
-                <ErrorBanner error={error} />
+                    engellediği, satır satır (B3d).
+                    Slice S3 fix round 1 (decision 9): a refused turn-off of the
+                    database tool says its own state's words in the interface
+                    language, in place of the shared removal words. */}
+                {carried && carriedRefusal(error, locale) ? (
+                    <p role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger" data-dbm-refusal={carriedRefusal(error, locale)?.code}>
+                        {carriedRefusal(error, locale)?.text}
+                    </p>
+                ) : <ErrorBanner error={error} />}
         </Dialog>
     );
 }

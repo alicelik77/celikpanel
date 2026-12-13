@@ -16,6 +16,7 @@ import (
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/panellisten"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Slice S3, fix round 1 (13 December 2026). Test values only; no test prints
@@ -584,5 +585,68 @@ func TestDBManagerByItselfWordsAreTrue(t *testing.T) {
 	if state := dbmStateOf(dbmCodeRunsNoTemplate, dbmReaderAdmin, 0, 0, "unit", "celikpanel-dbmanager@4.service"); state.Who != dbmWhoOwner ||
 		!strings.Contains(state.Words.EN, "The server's owner stops it") {
 		t.Fatalf("%+v", state)
+	}
+}
+
+// ---- decision 9: a refused turn-off speaks the interface language ----
+
+// TestDBManagerTurnOffRefusalCarriesTheState: the removal route answers the
+// Agent's refusal of the tool's turn-off like the install's refusal, with
+// the code's state for the administrator in both languages; a turn-off that
+// went through names the owner's files it kept, and (decision 11) ends with
+// the door's kick: the turning mark goes and the door's beat is asked for.
+func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
+	f := newServiceOperationTestFixture(t)
+	f.agent.installed["mariadb"] = true
+	f.agent.installed[core.DBManagerServiceID] = true
+	f.agent.uninstallAnswer = func(id string, resp *transport.UninstallServiceResponse) {
+		if id == core.DBManagerServiceID {
+			resp.Error, resp.ErrorCode = "the lease could not be confirmed", string(dbmCodeLeaseUnknown)
+		}
+	}
+	recorder := postServiceUninstall(t, f, `{"service_id":"`+core.DBManagerServiceID+`"}`)
+	var body struct {
+		Error string       `json:"error"`
+		Code  string       `json:"code"`
+		State *dbmStateOut `json:"state"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusConflict {
+		t.Fatalf("refused: %d %v", recorder.Code, err)
+	}
+	want := dbmStateOf(dbmCodeLeaseUnknown, dbmReaderAdmin, 0, 0)
+	if body.Code != string(dbmCodeLeaseUnknown) || body.State == nil || *body.State != want || body.Error != want.Words.EN || want.Words.TR == "" {
+		t.Fatalf("refused: %+v", body)
+	}
+	// Another component's refusal keeps its own answer.
+	if dbmWriteRemovalRefusal(httptest.NewRecorder(), "mariadb", "", string(dbmCodeLeaseUnknown)) ||
+		dbmWriteRemovalRefusal(httptest.NewRecorder(), core.DBManagerServiceID, "", "INSTALL_REFUSED") {
+		t.Fatal("a refusal that is not the tool's was answered as the tool's")
+	}
+
+	// Went through, with a file of the owner's kept.
+	const kept = "/etc/systemd/system/celikpanel-dbmanager@.service"
+	f.agent.uninstallAnswer = func(id string, resp *transport.UninstallServiceResponse) {
+		resp.OwnerFilesKept = []string{kept}
+	}
+	f.panel.dbManager.turned.mark(time.Now().Add(time.Minute))
+	select {
+	case <-f.panel.dbManager.kickChan():
+	default:
+	}
+	recorder = postServiceUninstall(t, f, `{"service_id":"`+core.DBManagerServiceID+`"}`)
+	var done struct {
+		Removed bool     `json:"removed"`
+		Kept    []string `json:"owner_files_kept"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &done); err != nil || recorder.Code != http.StatusOK || !done.Removed || !slices.Equal(done.Kept, []string{kept}) {
+		t.Fatalf("turned off: %d %+v %v", recorder.Code, done, err)
+	}
+	if f.panel.dbManager.turned.active(time.Now()) {
+		t.Fatal("the turning mark outlived the turn-off")
+	}
+	select {
+	case <-f.panel.dbManager.kickChan():
+	default:
+		t.Fatal("the turn-off did not ask the door for a beat")
 	}
 }

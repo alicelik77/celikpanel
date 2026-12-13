@@ -248,6 +248,20 @@ func (p *Panel) refuseDBManagerInstall(w http.ResponseWriter, r *http.Request, s
 	return true
 }
 
+// dbmWriteRemovalRefusal answers a refused turn-off of the tool (fix round 1
+// of S3, decision 9) like the install's refusal: 409 with the Agent's code
+// and that code's state for the administrator, whose words the turn-off
+// window shows in the interface language. False for any other component, or
+// an answer that carries none of the tool's codes.
+func dbmWriteRemovalRefusal(w http.ResponseWriter, serviceID, pkg, code string) bool {
+	if serviceID != core.DBManagerServiceID || pkg != "" || !strings.HasPrefix(code, "DBM_") {
+		return false
+	}
+	state := dbmStateOf(dbmCode(code), dbmReaderAdmin, 0, 0)
+	writeDBToolsJSON(w, http.StatusConflict, dbmRefusalBody{Error: state.Words.EN, Code: code, State: &state})
+	return true
+}
+
 // dbmRefusalBody is apiErrorBody with the state of design decision 1.
 type dbmRefusalBody struct {
 	Error   string       `json:"error"`
