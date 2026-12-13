@@ -120,6 +120,10 @@ var fileAccessCommands = map[string][]string{
 	"systemctl":       {"/usr/bin/systemctl", "/bin/systemctl"},
 	"fail2ban-client": {"/usr/bin/fail2ban-client"},
 	"vsftpd":          {"/usr/sbin/vsftpd", "/usr/bin/vsftpd"},
+	// util-linux, for the file access view (file_access_view.go): the unit
+	// names mount and umount, the Agent runs umount when a view goes.
+	"mount":  {"/usr/bin/mount", "/bin/mount"},
+	"umount": {"/usr/bin/umount", "/bin/umount"},
 }
 
 func fileAccessCommandPath(name string) (string, error) {
@@ -268,18 +272,28 @@ type fileAccessPlan struct {
 	entries []fileaccess.Entry
 	// logins are the additional FTP/SFTP logins (alpha.128); every drop-in
 	// and FTP list this plan writes carries them.
-	logins     []fileaccess.Login
-	dropIn     *fileAccessFileWrite
-	keys       *fileAccessFileWrite
-	accounts   []fileAccessAccountChange
-	jail       *fileAccessJailPlan
-	ftp        []*fileAccessFileWrite
-	ftpRestart bool
-	ftpManaged bool
-	ftpFailed  bool
-	fail2ban   *fileAccessFileWrite
-	changes    []transport.FileAccessChange
-	warnings   []string
+	logins   []fileaccess.Login
+	dropIn   *fileAccessFileWrite
+	keys     *fileAccessFileWrite
+	accounts []fileAccessAccountChange
+	jail     *fileAccessJailPlan
+	// The file access view (file_access_view.go): the account's own root is
+	// made and proved before the drop-in names it (viewNew: this change makes
+	// it, so a put-back takes it away); viewJail is its command line's jail;
+	// viewRemove takes the root away after the drop-in no longer names it
+	// (access off); viewDropJail takes the jail out of it (command line off).
+	viewAccount  fileAccessAccount
+	viewNew      bool
+	viewJail     *fileAccessJailPlan
+	viewRemove   bool
+	viewDropJail bool
+	ftp          []*fileAccessFileWrite
+	ftpRestart   bool
+	ftpManaged   bool
+	ftpFailed    bool
+	fail2ban     *fileAccessFileWrite
+	changes      []transport.FileAccessChange
+	warnings     []string
 }
 
 type fileAccessJailPlan struct {
@@ -421,6 +435,16 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		return plan, refuseFileAccess(transport.FileAccessRefusedSSHDOwner,
 			"%s was changed by hand; CelikPanel keeps it and changes nothing. Remove it or put CelikPanel's version back to manage access here", fileaccess.SSHDropInPath)
 	}
+	// The layout (docs/FILE-ACCESS-VIEW.md): an account keeps the one it has;
+	// a new account gets a root of its own.
+	prior, hadPrior := fileaccess.FindEntry(entries, site.Username)
+	if req.Enabled {
+		plan.entry, _ = fileAccessViewFor(plan.entry, prior, hadPrior, site, account)
+	}
+	plan.viewAccount = account
+	plan.viewNew = plan.entry.View && !(hadPrior && prior.View)
+	plan.viewRemove = !req.Enabled && hadPrior && prior.View
+	plan.viewDropJail = req.Enabled && plan.entry.View && !ssh && hadPrior && prior.View && prior.SSH
 	// alpha.118 (owner: what SSH needs is installed before SSH is turned
 	// on): the command line is not turned on while the server lacks some of
 	// its tools. An account that already has it keeps it; FTP and SFTP are
@@ -457,6 +481,11 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	}
 	if req.Enabled {
 		chroot := fileaccess.ChrootDir(site.SubscriptionID)
+		if plan.entry.View {
+			// The folders below it are made by the Agent, root's and not
+			// writable by group or others.
+			chroot = hostingpath.HostingBase()
+		}
 		chain, statErr := fileAccessStatChain(fileaccess.ChrootChain(chroot))
 		if statErr != nil {
 			return plan, refuseFileAccess(transport.FileAccessRefusedChrootUnsafe, "inspect %s: %v", chroot, statErr)
@@ -562,7 +591,7 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	// The jail, when an account of this subscription has the command line.
 	var jailUsers []fileaccess.JailUser
 	for _, e := range plan.entries {
-		if !e.SSH || e.SubscriptionID != site.SubscriptionID {
+		if !e.SSH || e.SubscriptionID != site.SubscriptionID || e.View {
 			continue
 		}
 		jailAccount, lookupErr := fileAccessLookupAccount(e.Username)
@@ -574,6 +603,26 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	if len(jailUsers) > 0 {
 		plan.jail = &fileAccessJailPlan{chroot: fileaccess.ChrootDir(site.SubscriptionID), users: jailUsers}
 		plan.note("jail", plan.jail.chroot, "update", "command-line tools for the SSH accounts of this subscription")
+	}
+	if req.Enabled && plan.entry.View {
+		root := fileaccess.ViewRoot(site.Username)
+		action := "update"
+		if plan.viewNew {
+			action = "create"
+		}
+		plan.note("view", root, action, "the account's own root; the site's folder attached as "+fileaccess.StartDirFor(plan.entry)+
+			" by "+fileaccess.ViewUnitName(site.Username))
+		if ssh {
+			plan.viewJail = &fileAccessJailPlan{chroot: root, users: []fileaccess.JailUser{{Name: site.Username, UID: account.UID, GID: account.GID,
+				Group: account.Group, DomainID: site.DomainID, Home: fileaccess.StartDirFor(plan.entry)}}}
+			plan.note("jail", root, "update", "command-line tools for this account")
+		}
+	}
+	if plan.viewRemove {
+		plan.note("view", fileaccess.ViewRoot(site.Username), "remove", "the account's own root and "+fileaccess.ViewUnitName(site.Username))
+	}
+	if plan.viewDropJail {
+		plan.note("jail", fileaccess.ViewRoot(site.Username), "remove", "command-line tools of this account")
 	}
 
 	planFileAccessFTP(ctx, plan)
@@ -776,14 +825,36 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	if refusal := applyFileAccessAccounts(ctx, plan, false); refusal != nil {
 		return refusal
 	}
-	if plan.jail != nil {
-		missing, noDevices, err := fileAccessEnsureJail(plan.jail.chroot, plan.jail.users)
+	// The account's own root, made and proved before anything names it
+	// (file_access_view.go). A failure takes a root this change made away
+	// again; the account's access is not opened.
+	putBackView := func(refusal *fileAccessRefusal) *fileAccessRefusal {
+		if plan.viewNew {
+			if err := detachFileAccessView(ctx, plan.entry.Username); err != nil {
+				refusal.detail += "; taking the new root away failed: " + err.Error()
+			}
+		}
+		return refusal
+	}
+	if plan.req.Enabled && plan.entry.View {
+		if err := fileAccessViewPrepare(plan.entry, plan.viewAccount.GID); err != nil {
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedView, "prepare %s: %v", fileaccess.ViewRoot(plan.entry.Username), err))
+		}
+		if _, err := attachFileAccessView(ctx, plan.entry); err != nil {
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedView, "attach the site's folder: %v", err))
+		}
+	}
+	for _, jail := range []*fileAccessJailPlan{plan.jail, plan.viewJail} {
+		if jail == nil {
+			continue
+		}
+		missing, noDevices, err := fileAccessEnsureJail(jail.chroot, jail.users)
 		if err != nil {
-			return refuseFileAccess(transport.FileAccessRefusedJail, "prepare the command-line jail in %s: %v", plan.jail.chroot, err)
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedJail, "prepare the command-line jail in %s: %v", jail.chroot, err))
 		}
 		if len(missing) > 0 {
 			plan.warn(transport.FileAccessWarnJailMissing)
-			plan.note("jail", plan.jail.chroot, "keep", "not on this server: "+strings.Join(missing, ", "))
+			plan.note("jail", jail.chroot, "keep", "not on this server: "+strings.Join(missing, ", "))
 		}
 		if noDevices {
 			plan.warn(transport.FileAccessWarnJailNoDevices)
@@ -791,7 +862,7 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	}
 	if plan.keys != nil {
 		if err := writeFileAccessFile(plan.keys); err != nil {
-			return refuseFileAccess(transport.FileAccessRefusedKeysOwner, "write %s: %v", plan.keys.path, err)
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedKeysOwner, "write %s: %v", plan.keys.path, err))
 		}
 	}
 	if plan.dropIn != nil {
@@ -799,7 +870,19 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 			if restoreErr := restoreFileAccessFile(plan.keys); restoreErr != nil {
 				log.Printf("file access: put the keys file back: %v", restoreErr)
 			}
-			return refusal
+			return putBackView(refusal)
+		}
+	}
+	// The drop-in no longer names what goes now.
+	if plan.viewRemove {
+		if err := detachFileAccessView(ctx, plan.entry.Username); err != nil {
+			log.Printf("file access: take the root of %s away: %v", plan.entry.Username, err)
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", err.Error())
+		}
+	}
+	if plan.viewDropJail {
+		if err := removeFileAccessJailTop(fileaccess.ViewRoot(plan.entry.Username)); err != nil {
+			log.Printf("file access: take the command-line tools out of the root of %s: %v", plan.entry.Username, err)
 		}
 	}
 	if refusal := applyFileAccessAccounts(ctx, plan, true); refusal != nil {
@@ -1083,8 +1166,13 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 		ChrootDir: fileaccess.ChrootDir(site.SubscriptionID),
 		StartDir:  fileaccess.StartDir(site.DomainID),
 	}
+	if fileaccess.ValidDomainName(site.Domain) {
+		// Access opened now starts in the account's own root.
+		account.ChrootDir, account.StartDir = fileaccess.ViewRoot(site.Username), "/"+site.Domain
+	}
 	entries, _, dropInState, _, _, entriesErr := readFileAccessEntries()
-	if host, err := fileAccessLookupAccount(site.Username); err == nil {
+	host, hostErr := fileAccessLookupAccount(site.Username)
+	if err := hostErr; err == nil {
 		account.Exists = true
 		account.HomeMatches = filepath.Clean(host.Home) == fileaccess.SiteHome(site.SubscriptionID, site.DomainID)
 		account.ShellUsable = fileaccess.UsableShell(host.Shell)
@@ -1096,6 +1184,13 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 	if entry, ok := fileaccess.FindEntry(entries, site.Username); ok && entry.SubscriptionID == site.SubscriptionID && entry.DomainID == site.DomainID {
 		account.Enabled = true
 		account.SSH = entry.SSH
+		// What the host has, not what the Panel thinks (docs/FILE-ACCESS-VIEW.md).
+		account.ChrootDir = fileaccess.ChrootFor(entry)
+		account.StartDir = fileaccess.StartDirFor(entry)
+		account.Layout, account.LayoutKept = fileAccessLayoutOf(entry, host, hostErr == nil)
+	} else if hostErr == nil && fileaccess.ValidDomainName(site.Domain) && fileAccessGroupPrivate(host.GID, host.UID) != nil {
+		// Access opened now would keep the numbered layout.
+		account.ChrootDir, account.StartDir = fileaccess.ChrootDir(site.SubscriptionID), fileaccess.StartDir(site.DomainID)
 	}
 	keysBefore, keysExist, err := fileAccessReadFile(filepath.Join(fileaccess.KeysDir, site.Username))
 	if err != nil {

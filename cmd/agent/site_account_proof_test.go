@@ -19,6 +19,11 @@ func accountProofOps(fake *fakeSiteLifecycle, keyed *[]string) *siteLifecycleOps
 	ops := fake.operations()
 	ops.removeCrontab = func(name string) error { *keyed = append(*keyed, "crontab:"+name); return nil }
 	ops.forgetLogins = func(name string) error { *keyed = append(*keyed, "ftp-logins:"+name); return nil }
+	ops.forgetView = func(name string) error {
+		*keyed = append(*keyed, "file-view:"+name)
+		fake.calls = append(fake.calls, "forget-view")
+		return nil
+	}
 	ops.forgetAccess = func(name string) { *keyed = append(*keyed, "file-access:"+name) }
 	return ops
 }

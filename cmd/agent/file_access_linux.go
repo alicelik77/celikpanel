@@ -58,7 +58,11 @@ type fileAccessJail struct {
 
 func ensureFileAccessJail(chroot string, users []fileaccess.JailUser) ([]string, bool, error) {
 	root := filepath.Clean(chroot)
-	if !strings.HasPrefix(root, hostingpath.SubscriptionsRoot()+"/") || filepath.Base(root) != "sites" {
+	// A subscription's sites folder (the numbered layout) or an account's own
+	// root (the view layout, docs/FILE-ACCESS-VIEW.md); nothing else.
+	numbered := strings.HasPrefix(root, hostingpath.SubscriptionsRoot()+"/") && filepath.Base(root) == "sites"
+	ownRoot := filepath.Dir(root) == fileaccess.AccessRoot() && fileaccess.ValidUsername(filepath.Base(root))
+	if !numbered && !ownRoot {
 		return nil, false, fmt.Errorf("refusing a jail outside the hosting root: %s", chroot)
 	}
 	jail := &fileAccessJail{root: root, visited: map[string]bool{}, libDirs: fileAccessLibraryDirs()}

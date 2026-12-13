@@ -76,6 +76,11 @@ type siteLifecycleOps struct {
 	// forgetLogins removes the site's additional FTP logins (alpha.128)
 	// before its account: they share its uid and group. Nil skips it.
 	forgetLogins func(string) error
+	// forgetView takes the account's own file access root away (unit, the
+	// attached site folder, the root; docs/FILE-ACCESS-VIEW.md) before the
+	// account goes, so no root keeps the group id of an account that is
+	// gone. Nil skips it.
+	forgetView func(string) error
 	// alpha.134 (site_delete_cleanup.go): the account's crontab, the site's
 	// web server and traffic logs, its HTTP-01 challenge folder, and the
 	// measure of the backups a deletion keeps. Nil skips each (component
@@ -209,6 +214,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		removeAll:           os.RemoveAll,
 		forgetAccess:        forgetFileAccessAccount,
 		forgetLogins:        forgetFTPLoginsOfSite,
+		forgetView:          forgetFileAccessView,
 		removeCrontab:       removeSiteCrontab,
 		removeSiteLogs:      removeSiteLogs,
 		removeChallengeRoot: removeSiteChallengeRoot,
@@ -1039,6 +1045,19 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
 				resp.Error = "site cleanup incomplete: FTP logins (the site's account is kept until they are removed)"
+				return nil
+			}
+		}
+		// 4a'. The account's own file access root (13 December 2026): taken
+		// away before the account, like the logins; if it cannot be, the
+		// account stays and the deletion is reported incomplete.
+		if ops.forgetView != nil {
+			if err := ops.forgetView(username); err != nil {
+				keepFailure("file access folder", err)
+				keepFailure("site files", ops.removeAll(cleanHome))
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: file access folder (the site's account is kept until it is removed)"
 				return nil
 			}
 		}

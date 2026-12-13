@@ -24,12 +24,40 @@ func TestDeleteSiteStillRemovesItsOwnAccountCrontabAndLogins(t *testing.T) {
 	if err := agent.DeleteSite(&req, resp); err != nil {
 		t.Fatal(err)
 	}
-	want := "crontab:example_test,ftp-logins:example_test,file-access:example_test"
+	want := "crontab:example_test,ftp-logins:example_test,file-view:example_test,file-access:example_test"
 	if strings.Join(keyed, ",") != want || !resp.Success {
 		t.Fatalf("keyed=%v resp=%#v", keyed, resp)
 	}
-	if !strings.Contains(strings.Join(fake.calls, ","), "delete-user") {
+	calls := strings.Join(fake.calls, ",")
+	if !strings.Contains(calls, "delete-user") {
 		t.Fatalf("the site's own account was kept: %v", fake.calls)
+	}
+	// 13 Dec 2026: the account's own file access root goes before the account.
+	if view, account := strings.Index(calls, "forget-view"), strings.Index(calls, "delete-user"); view < 0 || view > account {
+		t.Fatalf("the root was not taken away before the account: %v", fake.calls)
+	}
+}
+
+// A root that cannot be taken away keeps the account, so no root is left
+// with the group id of an account that is gone; the deletion says so.
+func TestDeleteSiteKeepsTheAccountWhenItsFileAccessRootStays(t *testing.T) {
+	withLifecycleTestBuild(t)
+	req := validLifecycleDeleteRequest(t)
+	fake := &fakeSiteLifecycle{home: req.SiteHome, userExists: true, failures: map[string]error{}}
+	var keyed []string
+	agent := lifecycleTestAgent(t, fake)
+	ops := accountProofOps(fake, &keyed)
+	ops.forgetView = func(string) error { return errors.New("something is still attached") }
+	agent.siteOps = ops
+	resp := &DeleteSiteResponse{}
+	if err := agent.DeleteSite(&req, resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Success || !strings.Contains(resp.Error, "file access folder") {
+		t.Fatalf("resp=%#v", resp)
+	}
+	if strings.Contains(strings.Join(fake.calls, ","), "delete-user") {
+		t.Fatalf("the account was removed while its root stayed: %v", fake.calls)
 	}
 }
 

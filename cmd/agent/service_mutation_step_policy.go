@@ -66,6 +66,7 @@ const (
 	serviceMutationStepBindPHPTool              serviceMutationStepMethod = "Agent.BindPHPToolV1"
 	serviceMutationStepProvePHPTool             serviceMutationStepMethod = "Agent.ProvePHPToolV1"
 	serviceMutationStepInstallJailTools         serviceMutationStepMethod = "Agent.InstallJailToolsV1"
+	serviceMutationStepMoveFileAccessViews      serviceMutationStepMethod = "Agent.MoveFileAccessViewsV1"
 	serviceMutationStepActivatePanelCertificate serviceMutationStepMethod = "agent.panel-certificate-activation"
 	// alpha.129: remote access to databases, one job for the whole rule set.
 	serviceMutationStepApplyDatabaseRemote serviceMutationStepMethod = "Agent.ApplyDatabaseRemoteV1"
@@ -406,6 +407,12 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 		// tools, in their own job; the qualifier is the sorted package list.
 		return claim.target == fileAccessToolsTarget && claim.packageName != "" && claim.action == "install" &&
 			serviceMutationJobMatches(job, fileAccessToolsKind, fileAccessToolsTarget, claim.packageName)
+
+	case serviceMutationStepMoveFileAccessViews:
+		// 13 December 2026: the accounts with file access moved to a root of
+		// their own, once after each Panel start, in their own job.
+		return claim.target == fileAccessViewMutationTarget && claim.packageName == "" && claim.action == "move" &&
+			serviceMutationJobMatches(job, fileAccessViewMutationKind, fileAccessViewMutationTarget, "")
 
 	case serviceMutationStepSetOSUpdatesMode:
 		// alpha.114: the owner's automatic/manual choice for the OS updates.
