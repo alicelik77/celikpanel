@@ -2964,6 +2964,13 @@ derived value. Changes made inside the tool are the tool's (ROADMAP's "every cha
 
 Each slice ships alone; S1, S2a and S2b change nothing a customer sees.
 
+> **Amendment of 13 December 2026.** The owner changed how the slices that remain are checked and
+> released: each still gets its two independent reviews and a short check in a real browser on one
+> system when it is built, but they are no longer released one at a time after their own long
+> check on real systems; all work up to the first beta is checked together, once, on Debian and
+> Ubuntu, and none of it is published before that check passes. See D-050's amendment of
+> 13 December 2026 in `docs/DECISIONS.md`.
+
 | Slice | Content | Needs from the tool | Tests |
 |---|---|---|---|
 | S0 (theirs) | see the list below | — | theirs |

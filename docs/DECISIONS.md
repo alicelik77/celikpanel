@@ -125,6 +125,15 @@ action; no build or release before its slices are reviewed and tested.
   database tools are no longer offered once the tool is; on a server that has them nothing is
   removed silently, the removal is offered on the screen and is the server owner's action.
 
+**Amendment of 13 December 2026.** Changed by the owner on 13 December 2026 ("az bir düzeltme
+tamamlayıp uzun denemeler çok vakit kaybettiriyor. bence betaya kadarki her işi tamamlayıp
+deneme yapalım"): the slices that remain are no longer released one at a time, each after its
+own long check on real systems. Each still gets its two independent reviews, and a short check
+in a real browser on one system when it is built; all work up to the first beta is then checked
+together, once, on Debian and Ubuntu, and none of it is published before that check passes.
+This changes the "check on real systems for every slice" of the amendment of 8 December 2026
+above for the slices that remain; the security conditions and the two reviews stay as written.
+
 ## D-049 · A program that compiles code while it runs can be allowed per program
 
 *2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*

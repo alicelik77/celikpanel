@@ -127,6 +127,15 @@ kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
   sunulmaz; onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz, kaldırma
   ekranda önerilir ve sunucu sahibinin işlemidir.
 
+**13 Aralık 2026 eki.** Sahip 13 Aralık 2026'da değiştirdi ("az bir düzeltme tamamlayıp uzun
+denemeler çok vakit kaybettiriyor. bence betaya kadarki her işi tamamlayıp deneme yapalım"):
+kalan dilimler artık birer birer, her biri kendi uzun gerçek sistem denemesinden sonra
+yayımlanmaz. Her biri yine iki bağımsız inceleme alır ve yapıldığında tek sistemde, gerçek
+tarayıcıda kısa bir denemeden geçer; ilk betaya kadarki bütün işler sonra birlikte, bir kez,
+Debian ve Ubuntu'da denenir ve bu deneme geçmeden hiçbiri yayımlanmaz. Bu, kalan dilimler için
+yukarıdaki 8 Aralık 2026 ekindeki "her dilim için gerçek sistem denemesi"ni değiştirir; güvenlik
+koşulları ve iki inceleme yazıldığı gibi kalır.
+
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
 
 *2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*
