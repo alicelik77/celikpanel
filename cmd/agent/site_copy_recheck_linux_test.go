@@ -102,12 +102,27 @@ func TestSiteCopyKeepsAFolderThatChangedAfterItWasJudged(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		// The same bytes, but another file for certain: the replacement is
+		// written while the judged page still exists (two files that exist at
+		// the same time never share an inode) and then renamed over it. A
+		// remove followed by a new write may get the removed file's inode back,
+		// which is the very same file by identity on some file systems.
 		{"the welcome page replaced by the same bytes", true, func(t *testing.T, target string) {
 			path := filepath.Join(target, "index.html")
-			if err := os.Remove(path); err != nil {
+			judged, err := os.Lstat(path)
+			if err != nil {
 				t.Fatal(err)
 			}
-			writeStaticWelcome(t, target, page)
+			replacement := filepath.Join(target, ".replacement")
+			if err := os.WriteFile(replacement, page, 0o640); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(replacement, path); err != nil {
+				t.Fatal(err)
+			}
+			if now, err := os.Lstat(path); err != nil || os.SameFile(judged, now) {
+				t.Fatalf("the replacement is not another file: %v", err)
+			}
 		}},
 	}
 	for _, tc := range cases {
