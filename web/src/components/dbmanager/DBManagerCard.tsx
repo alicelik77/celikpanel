@@ -142,6 +142,9 @@ export function DBManagerOpen({ domainId, databaseId, name, read, isAdmin, readO
     const row = value.databases.find((item) => item.databaseId === databaseId);
     if (!row) return null;
     const tool = value.tool;
+    // While the tool is not on (its state says why, once, in the tool's line above), a row has no Open and no hint
+    // (fix round 4 of S3); an Open already under way keeps its sentence until it ends.
+    if (tool.state && !busy) return null;
     const ownState = row.state && row.state.code !== tool.state?.code ? row.state : null;
     const lineID = `dbm-row-${databaseId}`;
 

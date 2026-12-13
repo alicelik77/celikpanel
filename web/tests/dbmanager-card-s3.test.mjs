@@ -221,8 +221,9 @@ test('the panel’s sentence is shown in the interface language, the tool’s st
     });
     assert.equal(count('TR sözleri DBM_OFF'), 1, 'said once, in the tool’s line');
     assert.equal(count('EN words of DBM_OFF'), 0);
-    assert.deepEqual(opens().map((b) => [b.props.disabled, b.props['aria-describedby']]), [[true, 'dbm-tool-506 dbm-row-41-hint'], [true, 'dbm-tool-506 dbm-row-42-hint']]);
-    assert.ok(text().includes(trDbManager['dbm.title']) && text().includes(trDbManager['dbm.hint']));
+    // Fix round 4: while the tool is not on, the rows have no Open and no hint; the tool's line says it once.
+    assert.deepEqual(opens(), []);
+    assert.ok(text().includes(trDbManager['dbm.title']) && !text().includes(trDbManager['dbm.hint']));
     const turnOn = tree.root.findAll((n) => n.type === 'button' && n.props['data-dbm-fix'] === 'turn_on');
     assert.equal(turnOn.length, 1);
     assert.ok(textOf(turnOn[0]).includes(trDbManager['dbm.offer.button']));
