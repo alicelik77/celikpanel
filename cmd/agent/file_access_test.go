@@ -346,7 +346,8 @@ func TestFileAccessFTPThatDoesNotAnswerIsPutBack(t *testing.T) {
 func TestFileAccessForeignAccountIsRefused(t *testing.T) {
 	host := installFileAccessFakeHost(t)
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{
-		Site: transport.FileAccessSite{SubscriptionID: 4, DomainID: 5, Username: "example_com"}, Enabled: true,
+		// Another site's name: the account's home is not the one it derives.
+		Site: transport.FileAccessSite{SubscriptionID: 4, DomainID: 5, Domain: "other.example.com", Username: "example_com"}, Enabled: true,
 	})
 	if response.Refusal != transport.FileAccessRefusedAccountMismatch || host.index("write") >= 0 {
 		t.Fatalf("response %+v commands %v", response, host.commands)

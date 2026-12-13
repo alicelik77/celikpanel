@@ -379,16 +379,20 @@ func TestFileAccessOffTakesTheRootAwayAfterTheDropIn(t *testing.T) {
 	}
 }
 
-// A subscription transfer closes access with RevokeCredentials and sends no
-// domain name: the same end, the root goes.
+// A subscription transfer closes access with RevokeCredentials and, since
+// D-053, the domain name (the home is named after it): the same end, the root
+// goes. Without the name nothing is closed half-way: the request is refused.
 func TestFileAccessTransferTakesTheRootAway(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied {
 		t.Fatalf("enable %+v", response)
 	}
-	site := exampleSite
-	site.Domain = ""
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: site, Enabled: false, RevokeCredentials: true})
+	nameless := exampleSite
+	nameless.Domain = ""
+	if refused := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: nameless, Enabled: false, RevokeCredentials: true}); refused.Applied || refused.Refusal == "" {
+		t.Fatalf("a close without the name %+v", refused)
+	}
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false, RevokeCredentials: true})
 	if !response.Applied || fake.leftBehind() != "" {
 		t.Fatalf("response %+v left %s", response, fake.leftBehind())
 	}

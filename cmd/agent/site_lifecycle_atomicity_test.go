@@ -453,7 +453,7 @@ func TestDeleteSiteRejectsMismatchedImmutableHomeBeforeMutation(t *testing.T) {
 	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Success || !strings.Contains(resp.Error, "immutable hosting identity") {
+	if resp.Success || !strings.Contains(resp.Error, "does not match the site's domain") {
 		t.Fatalf("DeleteSite response = %#v", resp)
 	}
 	if len(fake.calls) != 0 {

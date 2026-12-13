@@ -43,8 +43,9 @@ func perSitePHPChangeRequest(operation string) transport.SitePoolRequest {
 	return transport.SitePoolRequest{
 		SiteID: fixture.SiteID, Username: fixture.Username, PHPVersion: fixture.Version,
 		Operation: operation, PHPForm: transport.SitePHPFormPerSite, Slice: fixture.Slice,
-		// R3a fix round (A-S2): the fixture's home is subscription 3's site 7.
-		SubscriptionID: 3, DomainID: 7,
+		// R3a fix round (A-S2), D-053: the fixture's home is the one named
+		// after shop.example.com.
+		SubscriptionID: 3, DomainID: 7, Domain: "shop.example.com",
 	}
 }
 

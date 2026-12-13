@@ -181,7 +181,7 @@ func TestFTPLoginRemoveClosesStepByStep(t *testing.T) {
 	}
 	// Another site cannot remove it.
 	host.files[fileaccess.SSHDropInPath] = text
-	other := transport.FileAccessSite{SubscriptionID: 3, DomainID: 6, Username: "shop_test"}
+	other := transport.FileAccessSite{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}
 	if response := ftpLoginApply(t, transport.ApplyFTPLoginRequest{Site: other, Action: transport.FTPLoginRemove, Login: "anna-up"}); response.Refusal != transport.FTPLoginRefusedNoLogin {
 		t.Fatalf("another site removed it: %+v", response)
 	}
