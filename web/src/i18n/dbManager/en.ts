@@ -35,7 +35,7 @@ export const enDbManager = {
     'dbm.offer.button': 'Turn on the database tool',
     'dbm.offer.waiting': 'The panel is opening the database tool’s port. You do not need to do anything; Open works as soon as it is ready.',
     'dbm.offer.ready': 'The database tool is on. You can press Open now.',
-    'dbm.offer.readyElsewhere': 'The database tool is on. Open is on each database, in its subscription’s Databases section.',
+    'dbm.offer.readyElsewhere': 'The database tool is on. You can press Open in the subscription’s Databases section, beside each database.',
     'dbm.entry.version': 'Version {version}',
     // The operation's window while the tool is being turned on, from the card or from Components (decision f): it
     // never speaks of installing, packages or downloading.

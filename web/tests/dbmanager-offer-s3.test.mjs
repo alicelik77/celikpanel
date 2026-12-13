@@ -247,7 +247,9 @@ test('the server’s Databases page: the administrator’s offer from the tool�
     globalThis.page.services = { ...services(entry({ listening: true, can_turn_on: false, state: null, firewall_note: FIREWALL }), Date.now() + 1), retry: handle.retry };
     await rerender(React.createElement(DBManagerServerOffer));
     assert.ok(handle.calls >= 1);
-    assert.ok(text().includes(enDbManager['dbm.offer.ready']));
+    // This page has no Open of its own: its ready line says where Open is (S3 fix round 1, MINOR 4).
+    assert.ok(text().includes(enDbManager['dbm.offer.readyElsewhere']));
+    assert.equal(text().includes(enDbManager['dbm.offer.ready']), false);
     assert.ok(text().includes(FIREWALL.en));
   } finally { await cleanup(); }
   for (const [why, block] of [
