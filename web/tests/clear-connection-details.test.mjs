@@ -375,7 +375,7 @@ test('the start folder says what it is, in both languages, and the site’s fold
   // account's own root (13 Dec 2026, docs/FILE-ACCESS-VIEW.md); the document
   // root is always its public_html and a program site's program its app/bin.
   assert.match(read('../../internal/fileaccess/view.go'), /func StartDirFor\(e Entry\) string \{\n\treturn "\/" \+ e\.Domain\n\}/);
-  assert.match(read('../../internal/hostingpath/path.go'), /return path\.Join\(home, "public_html"\), nil/);
+  assert.match(read('../../internal/hostingpath/path.go'), /return home \+ "\/public_html", nil/);
   assert.match(read('../../internal/siteruntime/siteruntime.go'), /Layout\{Root: path\.Join\(home, "app"\)\}/);
 });
 

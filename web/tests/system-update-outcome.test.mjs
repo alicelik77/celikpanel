@@ -502,7 +502,7 @@ test('a refused earlier site layout says nothing changed and that the version is
         const english = primary(enAll, guidance).join('\n');
         assert.match(english, /keeps websites in a new place/);
         assert.match(english, /keep working on v0\.1\.0-alpha\.81/);
-        assert.match(english, /Starting v0\.1\.0-alpha\.82 again stops the same way/);
+        assert.match(english, /starting v0\.1\.0-alpha\.82 again stops the same way/);
         assert.match(english, /install it on a newly installed server/);
         assert.doesNotMatch(english, /again is safe|CELIKPANEL|class=|step=|\/var\/www|subscriptions|\{/);
         const turkish = primary(trAll, guidance).join('\n');
