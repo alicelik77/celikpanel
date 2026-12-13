@@ -77,6 +77,22 @@ func (s pgconnLoadSession) QueryValues(ctx context.Context, sql string) ([][]str
 // pg_hba.conf accepts a password there; peer authentication on the socket
 // would need the role's operating-system account).
 func connectPGAsDatabaseUser(ctx context.Context, port int, database, user, password string) (pgLoadConn, error) {
+	cfg, err := pgDatabaseUserConfig(port, database, user, password, "celikpanel-load")
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnectTimeout = 15 * time.Second
+	conn, err := pgconn.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return pgconnLoadSession{pgconnLoadExecutor{conn: conn}}, nil
+}
+
+// pgDatabaseUserConfig is the one sign-in as a database's own role over
+// loopback TCP: the load's (above) and the check of a current password
+// (database_password_check.go). The password is set on the config only.
+func pgDatabaseUserConfig(port int, database, user, password, application string) (*pgconn.Config, error) {
 	if port <= 0 {
 		port = 5432
 	}
@@ -85,14 +101,9 @@ func connectPGAsDatabaseUser(ctx context.Context, port int, database, user, pass
 		return nil, err
 	}
 	cfg.User, cfg.Password, cfg.Database = user, password, database
-	cfg.ConnectTimeout = 15 * time.Second
 	cfg.Fallbacks = nil
-	cfg.RuntimeParams = map[string]string{"application_name": "celikpanel-load"}
-	conn, err := pgconn.ConnectConfig(ctx, cfg)
-	if err != nil {
-		return nil, err
-	}
-	return pgconnLoadSession{pgconnLoadExecutor{conn: conn}}, nil
+	cfg.RuntimeParams = map[string]string{"application_name": application}
+	return cfg, nil
 }
 
 // pgAuthRefusal tells a refused sign-in apart from other failures.
