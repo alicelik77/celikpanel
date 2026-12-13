@@ -67,6 +67,7 @@ export const trAppCatalogScreens: Record<AppCatalogScreenKey, string> = {
     'apps.store.notGiven': '“{subscription}” aboneliğine verilmedi; bu yüzden sahibi hazır uygulama kuramaz. Bunu sunucunun yöneticisi burada verir.',
     'apps.store.notActive': '“{subscription}” aboneliği için etkin değil; bu yüzden sahibi hazır uygulama kuramaz. Sunucunun yöneticisi bunu burada yeniden verir.',
     'apps.store.administrator': 'Sunucunun yöneticisi bu erişim olmadan da her siteye uygulama kurar.',
+    'apps.store.askProvider': 'Bu abonelikte yok. Bunu sunucunun yöneticisi verir; almak için sağlayıcınıza başvurun.',
     'apps.details': 'Ayrıntılar',
     'apps.licence': 'Lisans',
     'apps.extensions': 'PHP uzantıları',

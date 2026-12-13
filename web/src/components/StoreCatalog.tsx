@@ -303,6 +303,13 @@ function AppInstallerLines({ item, subscription }: { item: StoreItemView; subscr
     );
 }
 
+// The screen's sentence for a blocker that only the server's administrator
+// lifts, by the server's code (cmd/panel store_backend.go buildStoreItem: a
+// reader who is not the administrator gets admin_required).
+const READER_BLOCKER_WORDS: Partial<Record<string, TranslationKey>> = {
+    admin_required: 'apps.store.askProvider',
+};
+
 function StoreItemCard({ item, subscription, busy, onAction }: { item: StoreItemView; subscription: string; busy: boolean; onAction: () => void }) {
     const { t } = useI18n();
     const notKnown = componentStateNotKnown(item);
@@ -313,8 +320,15 @@ function StoreItemCard({ item, subscription, busy, onAction }: { item: StoreItem
     // the administrator changes entitlements (13 Dec 2026).
     // Okuyanın aboneliğine verilmiş kartta kapalı düğme ve yönetici cümlesi yok.
     const grantedToReader = item.entitlementState === 'owned' && item.blockerReason === 'admin_required';
+    // A card not granted to the reader's subscription: no disabled button and
+    // not the server's sentence, but the screen's own, chosen by the
+    // blocker's code: who gives it and whom the reader asks (13 Dec 2026).
+    // Okuyana verilmemiş kartta kapalı düğme yok; kimin verdiği ve kime
+    // başvurulacağı ekranın kendi cümlesiyle söylenir.
+    const readerWords = item.entitlementState !== 'owned' && item.entitlementState !== 'included'
+        ? READER_BLOCKER_WORDS[item.blockerReason ?? ''] : undefined;
     // The record-level sentence stands once above the cards (6 Dec 2026).
-    const reason = componentRecordNotKnown(item) || grantedToReader ? undefined : item.stateReason;
+    const reason = readerWords ? t(readerWords) : componentRecordNotKnown(item) || grantedToReader ? undefined : item.stateReason;
     const description = appInstaller && APP_INSTALLER_SEED.has(item.description) ? t('apps.store.description') : item.description;
     const StateIcon = visual.icon;
     const ProductIcon = storeProductIcon(item.icon);
@@ -350,17 +364,20 @@ function StoreItemCard({ item, subscription, busy, onAction }: { item: StoreItem
                     </span>
                 )}
                 <p className="mt-1.5 line-clamp-3 text-sm leading-5 text-fg-muted">{description}</p>
-                {appInstaller && <AppInstallerLines item={item} subscription={subscription} />}
+                {/* Its lines are the administrator's ("gives it here"); a
+                    reader it is not granted to reads the one sentence below. */}
+                {appInstaller && !readerWords && <AppInstallerLines item={item} subscription={subscription} />}
                 {reason && (
-                    <p className="mt-3 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs leading-5 text-fg-muted">
+                    <p className="mt-3 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs leading-5 text-fg-muted" data-store-reason={readerWords ? item.blockerReason : undefined}>
                         {reason}
                     </p>
                 )}
             </div>
             {/* A state not known yet has no button: the badge says it, and
                 "Not supported on this server" would be a claim (6 Dec 2026).
-                A card granted to the reader has nothing to press either. */}
-            {grantedToReader || (notKnown && !(linkAction && item.actionPath) && item.action !== 'acquire' && item.action !== 'remove') ? null : <div className="mt-4 border-t border-border pt-3">
+                A card granted to the reader has nothing to press either, nor
+                one that is not granted to the reader (13 Dec 2026). */}
+            {grantedToReader || readerWords || (notKnown && !(linkAction && item.actionPath) && item.action !== 'acquire' && item.action !== 'remove') ? null : <div className="mt-4 border-t border-border pt-3">
                 {linkAction && item.actionPath ? (
                     <Link
                         to={item.actionPath}

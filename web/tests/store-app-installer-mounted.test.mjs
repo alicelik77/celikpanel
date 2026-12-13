@@ -149,18 +149,61 @@ test('a description the administrator edited is shown as it is', async () => {
   }
 });
 
-test('another offering granted to a customer has no disabled button and no administrator-only sentence; not granted keeps them', async () => {
+test('another offering granted to a customer has no disabled button and no administrator-only sentence', async () => {
   const tree = await mount('customer', [
     offering('vpn', { role: 'customer', owned: true, description: 'Private peers.' }),
-    offering('app_installer', { role: 'customer', owned: false, description: SEED_EN }),
   ]);
   try {
     const vpn = card(tree, 'VPN access');
     assert.equal(vpn.findAll((node) => node.type === 'button').length, 0);
     assert.ok(!walk(vpn.children).includes(ADMIN_ONLY));
     assert.equal(vpn.findAll((node) => node.props['data-store-app-installer'] !== undefined).length, 0, 'the installer lines are on another card');
-    const installer = walk(card(tree, 'One-click WordPress install').children);
-    assert.ok(installer.includes('apps.store.notGiven{"subscription":"shop.example"}'), installer);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+// 13 Dec 2026 (piece X's hand-back, decided): a card NOT granted showed a
+// customer or a reseller the server's English sentence and a disabled
+// "Currently unavailable". Now no disabled button, and one sentence of the
+// screen chosen by the blocker's code: who gives it and whom to ask. The
+// installer's own lines are the administrator's ("gives it here").
+for (const role of ['customer', 'reseller']) {
+  test(`a card not granted to a ${role}: no disabled button, the screen's sentence by the blocker's code, never the server's`, async () => {
+    const tree = await mount(role, [
+      offering('vpn', { role, owned: false, description: 'Private peers.' }),
+      offering('app_installer', { role, owned: false, description: SEED_EN }),
+    ]);
+    try {
+      for (const name of ['VPN access', 'One-click WordPress install']) {
+        const found = card(tree, name);
+        const text = walk(found.children);
+        assert.equal(found.findAll((node) => node.type === 'button').length, 0, `${name}: ${text}`);
+        assert.ok(!text.includes('addons.action.unavailable'), text);
+        assert.ok(!text.includes(ADMIN_ONLY), text);
+        const said = found.findAll((node) => node.props['data-store-reason'] === 'admin_required');
+        assert.equal(said.length, 1, text);
+        assert.equal(walk(said[0].children), 'apps.store.askProvider');
+      }
+      const installer = card(tree, 'One-click WordPress install');
+      assert.equal(installer.findAll((node) => node.props['data-store-app-installer'] !== undefined).length, 0);
+      assert.ok(!walk(installer.children).includes('apps.store.notGiven'));
+    } finally {
+      await act(async () => tree.unmount());
+    }
+  });
+}
+
+test('a card granted earlier but no longer active says the same to a customer; another blocker keeps the server\'s sentence', async () => {
+  const expired = { ...offering('vpn', { role: 'customer', owned: true, description: 'Private peers.' }), entitlement_state: 'expired' };
+  const coming = { ...offering('app_installer', { role: 'customer', owned: false, description: SEED_EN }), state: 'coming_soon', blocker_reason: 'coming_soon', state_reason: 'Server sentence.' };
+  const tree = await mount('customer', [expired, coming]);
+  try {
+    const vpn = card(tree, 'VPN access');
+    assert.equal(vpn.findAll((node) => node.type === 'button').length, 0);
+    assert.equal(vpn.findAll((node) => node.props['data-store-reason'] === 'admin_required').length, 1);
+    const other = walk(card(tree, 'One-click WordPress install').children);
+    assert.ok(other.includes('Server sentence.') && !other.includes('apps.store.askProvider'), other);
   } finally {
     await act(async () => tree.unmount());
   }
@@ -169,7 +212,7 @@ test('another offering granted to a customer has no disabled button and no admin
 test('the words in both languages; no catalogue names "Domain Apps" any more', () => {
   const en = read('../src/i18n/screens/appCatalog/en.ts');
   const tr = read('../src/i18n/screens/appCatalog/tr.ts');
-  for (const key of ['description', 'given', 'notGiven', 'notActive', 'administrator']) {
+  for (const key of ['description', 'given', 'notGiven', 'notActive', 'administrator', 'askProvider']) {
     assert.match(en, new RegExp(`'apps\\.store\\.${key}': '[^']+'`), key);
     assert.match(tr, new RegExp(`'apps\\.store\\.${key}': '[^']+'`), key);
   }

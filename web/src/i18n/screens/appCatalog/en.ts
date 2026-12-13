@@ -76,6 +76,7 @@ export const enAppCatalogScreens = {
     'apps.store.notGiven': 'Not given to “{subscription}”, so its owner cannot install ready-made applications. The server’s administrator gives it here.',
     'apps.store.notActive': 'Not active for “{subscription}”, so its owner cannot install ready-made applications. The server’s administrator gives it again here.',
     'apps.store.administrator': 'The server’s administrator installs applications on any site without this access.',
+    'apps.store.askProvider': 'This subscription does not have it. The server’s administrator gives it; to have it, ask your provider.',
     'apps.details': 'Details',
     'apps.licence': 'Licence',
     'apps.extensions': 'PHP extensions',
