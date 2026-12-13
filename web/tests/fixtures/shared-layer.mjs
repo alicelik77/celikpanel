@@ -274,6 +274,17 @@ export const siteLimitsLaneURL = compileSource('i18n/siteLimitsLane.ts', (specif
   if (specifier.endsWith('/settingLimits.ts')) return settingLimitsURL;
   return unexpected('i18n/siteLimitsLane.ts')(specifier);
 });
+// 14 Dec 2026: the Applications section's own words (i18n/appsWords.ts) are
+// the shipped module in every mounted test, as DomainAppsPanel imports them.
+const appsWordsEnURL = compileSource('i18n/appsWords/en.ts', unexpected('i18n/appsWords/en.ts'));
+const appsWordsTrURL = compileSource('i18n/appsWords/tr.ts', (specifier) => (
+  specifier.endsWith('/en.ts') ? appsWordsEnURL : unexpected('i18n/appsWords/tr.ts')(specifier)
+));
+export const appsWordsURL = compileSource('i18n/appsWords.ts', (specifier) => {
+  if (specifier.endsWith('/appsWords/en.ts')) return appsWordsEnURL;
+  if (specifier.endsWith('/appsWords/tr.ts')) return appsWordsTrURL;
+  return unexpected('i18n/appsWords.ts')(specifier);
+});
 const dbLimitsWordsStubURL = dataModule('export const useDbLimitsWords = () => ({ ready: false, say: (key) => key }); export const loadDbLimitsWords = () => new Promise(() => {});');
 
 export function sharedLayer(stubURL, extra = {}) {
@@ -334,6 +345,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/ConnectionDetails': connectionDetailsURL,
     '/lib/fileAccessChanges': fileAccessChangesURL,
     '/i18n/siteLimitsLane': siteLimitsLaneURL,
+    '/i18n/appsWords': appsWordsURL,
     // alpha.149: the database limits' words are fetched with the screens that
     // show them; a mounted screen gets them as not fetched (its own test,
     // db-limits-a149.test.mjs, checks the loader).

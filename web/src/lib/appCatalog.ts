@@ -58,8 +58,24 @@ export interface AppRequirements {
     missing: MissingExtension[];
     doc_root?: string;
     database_ok: boolean;
+    /**
+     * Why the database is not met, in a fixed word the screen says in the
+     * reader's language (14 Dec 2026): not_offered (with who can include it:
+     * administrator, reseller with its name, or you) or limit. Absent for any
+     * other cause.
+     */
+    database_reason_code?: 'not_offered' | 'limit';
+    database_grantor?: 'administrator' | 'reseller' | 'you';
+    database_grantor_name?: string;
+    /** The server's English sentence: the administrator's answer only. */
     database_reason?: string;
     disk_ok: boolean;
+    /** subscription (its disk limit) or server (no room where sites live). */
+    disk_reason_code?: 'subscription' | 'server';
+    /** The server's free and needed megabytes: the administrator's answer only. */
+    free_mb?: number;
+    needed_mb?: number;
+    /** The server's English sentence: the administrator's answer only. */
     disk_reason?: string;
     /** The site's PHP version line ("8.4"). */
     php_line?: string;
@@ -108,6 +124,7 @@ export interface DomainApps {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const megabytes = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined);
 
 function decodeTexts(raw: unknown): CatalogAppTexts | undefined {
     if (!isRecord(raw)) return undefined;
@@ -146,6 +163,11 @@ function decodeRequirements(raw: unknown): AppRequirements | undefined {
         state, php_ok: raw.php_ok === true, php_reason: str(raw.php_reason) || undefined, missing,
         doc_root: str(raw.doc_root) || undefined, database_ok: raw.database_ok !== false,
         database_reason: str(raw.database_reason) || undefined, disk_ok: raw.disk_ok !== false,
+        database_reason_code: raw.database_reason_code === 'not_offered' || raw.database_reason_code === 'limit' ? raw.database_reason_code : undefined,
+        database_grantor: raw.database_grantor === 'administrator' || raw.database_grantor === 'reseller' || raw.database_grantor === 'you' ? raw.database_grantor : undefined,
+        database_grantor_name: str(raw.database_grantor_name) || undefined,
+        disk_reason_code: raw.disk_reason_code === 'subscription' || raw.disk_reason_code === 'server' ? raw.disk_reason_code : undefined,
+        free_mb: megabytes(raw.free_mb), needed_mb: megabytes(raw.needed_mb),
         disk_reason: str(raw.disk_reason) || undefined, detail: str(raw.detail) || undefined,
         php_line: str(raw.php_line) || undefined,
         install_package: /^php[0-9]+\.[0-9]+-fpm$/.test(str(raw.install_package)) ? str(raw.install_package) : undefined,

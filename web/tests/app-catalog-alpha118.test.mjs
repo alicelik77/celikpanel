@@ -79,7 +79,10 @@ test('unmet requirements are named, with the package, and Install stays off', as
   try {
     const shown = text();
     assert.ok(shown.includes('apps.missingPackages{"packages":"php8.3-intl"}'), shown);
-    assert.ok(shown.includes('Drupal 11 needs PHP 8.3 or newer'), shown);
+    // 14 Dec 2026: the screen's own words with the range, never the
+    // server's English php_reason.
+    assert.ok(shown.includes('apps.phpUnsupported{"range":"8.3+"}'), shown);
+    assert.ok(!shown.includes('Drupal 11 needs PHP 8.3 or newer'), shown);
     assert.equal(installButton('prestashop').props.disabled, true);
     assert.equal(installButton('drupal').props.disabled, true);
     assert.equal(installButton('joomla').props.disabled, false);

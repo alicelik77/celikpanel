@@ -169,17 +169,37 @@ func (p *Panel) handleAppCatalog(w http.ResponseWriter, r *http.Request) {
 
 type appRequirementView struct {
 	// State: ok, unmet (a named prerequisite), unknown (could not be read).
-	State          string                          `json:"state"`
-	PHPOK          bool                            `json:"php_ok"`
-	PHPReason      string                          `json:"php_reason,omitempty"`
-	Missing        []transport.AppMissingExtension `json:"missing,omitempty"`
-	DocRoot        string                          `json:"doc_root,omitempty"`
-	DatabaseOK     bool                            `json:"database_ok"`
-	DatabaseReason string                          `json:"database_reason,omitempty"`
-	DiskOK         bool                            `json:"disk_ok"`
-	DiskReason     string                          `json:"disk_reason,omitempty"`
-	Family         string                          `json:"family,omitempty"`
-	PHPLine        string                          `json:"php_line,omitempty"`
+	State      string                          `json:"state"`
+	PHPOK      bool                            `json:"php_ok"`
+	PHPReason  string                          `json:"php_reason,omitempty"`
+	Missing    []transport.AppMissingExtension `json:"missing,omitempty"`
+	DocRoot    string                          `json:"doc_root,omitempty"`
+	DatabaseOK bool                            `json:"database_ok"`
+	// DatabaseReasonCode says why the database is not met in a fixed word
+	// the web says in the reader's language (14 Dec 2026): not_offered
+	// (DatabaseGrantor says who can include it: administrator, reseller with
+	// DatabaseGrantorName, or you, the reseller who reads it) or limit (the
+	// subscription's database count is used up); "" for any other cause.
+	// DatabaseReason, the server's English sentence (which can carry an
+	// error's own text), is sent to the administrator only.
+	// Veritabanının neden karşılanmadığı sabit bir sözcükle; İngilizce cümle
+	// yalnız yöneticiye gider.
+	DatabaseReasonCode  string `json:"database_reason_code,omitempty"`
+	DatabaseGrantor     string `json:"database_grantor,omitempty"`
+	DatabaseGrantorName string `json:"database_grantor_name,omitempty"`
+	DatabaseReason      string `json:"database_reason,omitempty"`
+	DiskOK              bool   `json:"disk_ok"`
+	// DiskReasonCode: subscription (the subscription's disk limit) or server
+	// (not enough room where sites live; FreeMB and NeededMB, the
+	// administrator's only); "" for any other cause. DiskReason as
+	// DatabaseReason: the administrator's only.
+	// Disk nedeni sabit sözcükle; sayılar ve İngilizce cümle yalnız yöneticiye.
+	DiskReasonCode string `json:"disk_reason_code,omitempty"`
+	FreeMB         int64  `json:"free_mb,omitempty"`
+	NeededMB       int64  `json:"needed_mb,omitempty"`
+	DiskReason     string `json:"disk_reason,omitempty"`
+	Family         string `json:"family,omitempty"`
+	PHPLine        string `json:"php_line,omitempty"`
 	// InstallPackage is the Components install (PHP-FPM of the site's PHP
 	// version) whose standard extension packages bring every missing
 	// extension ("" when no single Components install does).
@@ -415,19 +435,39 @@ func appSiteIdentity(target appInstallTarget, domainID int, site appSiteFacts) t
 // appRequirements reads one application's prerequisites (nothing changes).
 func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effectiveRights, app appcatalog.App, target appInstallTarget, site appSiteFacts) *appRequirementView {
 	view := &appRequirementView{State: "ok", DatabaseOK: true, DiskOK: true}
-	if !callerIsAdministrator(r) {
+	administrator := callerIsAdministrator(r)
+	// The English sentences below stay on the server for everyone but the
+	// administrator (14 Dec 2026): the web says each code in the reader's
+	// language. Ingilizce cumleler yalniz yoneticiye gider.
+	defer func() {
+		if !administrator {
+			view.DatabaseReason, view.DiskReason, view.FreeMB, view.NeededMB = "", "", 0, 0
+		}
+	}()
+	if !administrator {
 		if layer := e.anyVersionRefusal("component:mariadb"); layer != "" {
 			view.DatabaseOK = false
 			view.DatabaseReason = "MariaDB is not offered to this subscription; ask " + e.grantor(layer) + " to include it"
+			view.DatabaseReasonCode = "not_offered"
+			view.DatabaseGrantor, view.DatabaseGrantorName = appDatabaseGrantor(e, layer, callerID(currentCaller(r)))
 		}
 	}
 	if err := p.checkSubscriptionQuota(ctx, target.SubscriptionID, quotaDBs); err != nil {
 		view.DatabaseOK = false
 		view.DatabaseReason = err.Error()
+		view.DatabaseReasonCode, view.DatabaseGrantor, view.DatabaseGrantorName = "", "", ""
+		var exceeded *quotaExceededError
+		if errors.As(err, &exceeded) && exceeded.Kind == quotaDBs {
+			view.DatabaseReasonCode = "limit"
+		}
 	}
 	if err := p.appDiskRoom(ctx, target.SubscriptionID, app.MinDiskMB); err != nil {
 		view.DiskOK = false
 		view.DiskReason = err.Error()
+		var exceeded *quotaExceededError
+		if errors.As(err, &exceeded) && exceeded.Kind == quotaDisk {
+			view.DiskReasonCode = "subscription"
+		}
 	}
 	// The Agent's answer is used for 30 s and read again after any change
 	// (display_checks.go, keep < 0: never shown once older). Only an answer
@@ -469,6 +509,7 @@ func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effecti
 	if resp.FreeDiskMB > 0 && resp.FreeDiskMB < app.MinDiskMB*2 {
 		view.DiskOK = false
 		view.DiskReason = fmt.Sprintf("the server has %d MB free where sites live; %s needs about %d MB", resp.FreeDiskMB, app.Name, app.MinDiskMB*2)
+		view.DiskReasonCode, view.FreeMB, view.NeededMB = "server", resp.FreeDiskMB, app.MinDiskMB*2
 	}
 	switch {
 	case !resp.PHPOK || len(resp.Missing) > 0 || !view.DatabaseOK || !view.DiskOK ||
@@ -479,6 +520,22 @@ func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effecti
 		view.Detail = "the site's PHP could not be asked which extensions it has"
 	}
 	return view
+}
+
+// appDatabaseGrantor names who can include databases in a subscription that
+// lacks them, as a fixed word the web says in the reader's language: what
+// e.grantor(layer) names in English (the same condition) - "reseller" with
+// the reseller's name when the subscription's own set leaves them out under a
+// reseller, else "administrator" - and "you" when the reader is that reseller.
+// Veritabanını kimin ekleyebileceği sabit bir sözcükle.
+func appDatabaseGrantor(e *effectiveRights, layer string, readerID int) (who, name string) {
+	if layer != rightsLayerSubscription || e.ResellerID == 0 || e.OwnerID == e.ResellerID || e.ResellerName == "" {
+		return "administrator", ""
+	}
+	if readerID != 0 && readerID == e.ResellerID {
+		return "you", ""
+	}
+	return "reseller", e.ResellerName
 }
 
 // appPrereqAnswerError carries an Agent answer with an error out of the
@@ -1476,9 +1533,19 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 	p.auditDetailed(r, "app.remove:"+app.ID, "domain", domainID, map[string]any{
 		"operation_id": op.OperationID, "database_removed": databaseRemoved, "data_removed": resp.DataRemoved, "rules_kept": resp.RulesKept,
 		"kept_entries": len(kept)})
+	// The database that could not be removed is said by a flag the web words
+	// in the reader's language (14 Dec 2026); the server's note carries the
+	// error's own text and goes to the administrator only. The stored status
+	// note and the audit stay as they are.
+	// Silinemeyen veritabanı bir bayrakla söylenir; not yalnız yöneticiye.
+	answerNote := ""
+	if callerIsAdministrator(r) {
+		answerNote = databaseNote
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"success": true, "database_removed": databaseRemoved, "database_kept": !databaseRemoved, "database": op.DatabaseName,
-		"database_note": databaseNote, "data_removed": resp.DataRemoved, "data_kept": resp.DataKept, "rules_kept": resp.RulesKept,
+		"database_remove_failed": databaseNote != "", "database_note": answerNote,
+		"data_removed": resp.DataRemoved, "data_kept": resp.DataKept, "rules_kept": resp.RulesKept,
 		"detail": resp.Detail, "kept_entries": kept,
 	})
 }
