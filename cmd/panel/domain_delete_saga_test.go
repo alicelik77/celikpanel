@@ -283,7 +283,7 @@ func seedDomainDeletionLedger(
 	domainID := int(domainID64)
 	subscriptionID := int(subscriptionID64)
 	if projectType != "dnsonly" {
-		documentRoot, err := hostingpath.DocumentRoot(subscriptionID, domainID)
+		documentRoot, err := hostingpath.DocumentRoot(domain)
 		if err != nil {
 			t.Fatalf("derive deletion document root: %v", err)
 		}

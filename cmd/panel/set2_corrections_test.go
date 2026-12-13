@@ -222,7 +222,7 @@ func TestImportApplyTakesHashesFromTheServerSideArchiveOnly(t *testing.T) {
 // not "pending": nothing is still running and nothing completes it.
 func TestImportAnswerNamesWhatWasImportedAndWhatWasNot(t *testing.T) {
 	steps := []importStep{
-		{Step: "domain", OK: true, Detail: "imported.example (id 7, site 3) → /var/www/celikpanel/subscriptions/1/sites/7/public_html"},
+		{Step: "domain", OK: true, Detail: "imported.example (id 7, site 3) → /var/www/celikpanel/sites/imported.example/public_html"},
 		{Step: "files", OK: false, Detail: "unsafe cpmove member path"},
 		{Step: "mail", OK: true, Detail: "1 accounts imported with original passwords (mailbox CONTENTS are not migrated in v1)"},
 		{Step: "mail:suspended@imported.example", OK: false, Detail: importMailboxWithoutPassword},

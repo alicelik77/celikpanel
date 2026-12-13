@@ -168,11 +168,17 @@ func TestFileMutationPassesImmutableSiteIdentityAndRelativePath(t *testing.T) {
 	panel.handleFileAction(recorder, request, "assets/index.html", domainFileScope{
 		SubscriptionID: 7,
 		DomainID:       19,
-		Root:           "/var/www/celikpanel/subscriptions/7/sites/19/public_html",
+		Domain:         "files.example.com",
+		Root:           "/var/www/celikpanel/sites/files.example.com/public_html",
 	})
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body=%q", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	// D-053: the request carries the name from the Panel's own row, so the
+	// Agent derives the same folder.
+	if agent.lastWrite.Domain != "files.example.com" {
+		t.Fatalf("the write did not carry the site's name: %+v", agent.lastWrite)
 	}
 	if agent.lastWrite.SubscriptionID != 7 || agent.lastWrite.DomainID != 19 || agent.lastWrite.Path != "assets/index.html" {
 		t.Fatalf("unexpected write identity: %+v", agent.lastWrite)

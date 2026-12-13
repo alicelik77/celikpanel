@@ -41,7 +41,7 @@ type fakeToolStep struct {
 
 func toolStepHome(t *testing.T) string {
 	t.Helper()
-	home, err := hostingpath.SiteHome(3, 7)
+	home, err := hostingpath.SiteHome("shop.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}

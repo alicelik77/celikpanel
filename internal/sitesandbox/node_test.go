@@ -8,7 +8,7 @@ import (
 
 // Node.js sites in the site sandbox (alpha.127).
 
-const nodeDocRoot = "/var/www/celikpanel/subscriptions/3/sites/7/public_html"
+const nodeDocRoot = "/var/www/celikpanel/sites/shop.example.com/public_html"
 
 func nodeProfile() Profile {
 	return Profile{

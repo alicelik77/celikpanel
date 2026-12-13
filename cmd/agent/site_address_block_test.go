@@ -845,7 +845,7 @@ func TestTheUnitBodyIsLeftWhenItIsNotTheFormCelikPanelWrites(t *testing.T) {
 func TestThePHPStateReadDoesNotBlameDropInsForAMissingAddressBlock(t *testing.T) {
 	h := newAddressBlockHost(t)
 	unit := services.PerSitePHPUnit(12)
-	home := "/var/www/celikpanel/subscriptions/3/sites/7"
+	home := "/var/www/celikpanel/sites/shop.example.com"
 	body := oldUnitBody("celikphp-12", 3) + "BindPaths=" + sitesandbox.BindSource(unit) + ":" + home + "\n"
 	path := writeAddressBlockUnit(t, h.php, unit, siteUnitSeal(unit, body))
 	oldCaps, oldProve := perSitePHPCaps, perSitePHPProve

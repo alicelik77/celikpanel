@@ -377,7 +377,7 @@ func TestSiteAccountsServiceManagerIsMasked(t *testing.T) {
 	sideDoorsGroup = filepath.Join(t.TempDir(), "group")
 	writeTaskFile(t, sideDoorsGroup, "root:x:0:\nsudo:x:27:anna,adm2\n")
 	site := func(name string, uid string) string {
-		return name + ":x:" + uid + ":" + uid + "::" + hostingpath.SubscriptionsRoot() + "/3/sites/" + uid + ":/usr/sbin/nologin\n"
+		return name + ":x:" + uid + ":" + uid + "::" + hostingpath.SitesRoot() + "/s" + uid + ".example:/usr/sbin/nologin\n"
 	}
 	writeTaskFile(t, sideDoorsPasswd, "root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000::/home/anna:/bin/bash\n"+
 		site("shop_a", "1501")+site("shop_b", "1502")+site("shop_c", "1503")+

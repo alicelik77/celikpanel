@@ -269,7 +269,7 @@ func TestApplyEnablesThenStarts(t *testing.T) {
 func TestACreationRefusesAUnitFileOfAnotherAccount(t *testing.T) {
 	h := fakePerSitePHPHost(t)
 	other := perSitePHPFixtureRequest()
-	other.Username, other.Home = "other_example_com", "/var/www/celikpanel/subscriptions/4/sites/8"
+	other.Username, other.Home = "other_example_com", "/var/www/celikpanel/sites/other.example.com"
 	if err := writePerSitePHPService(context.Background(), other); err != nil {
 		t.Fatal(err)
 	}

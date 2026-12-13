@@ -42,7 +42,7 @@ func TestSiteMutationMutexSerializesTheSameSite(t *testing.T) {
 
 func validCreateSiteGuardRequest(t *testing.T) transport.CreateSiteRequest {
 	t.Helper()
-	documentRoot, err := hostingpath.DocumentRoot(7, 11)
+	documentRoot, err := hostingpath.DocumentRoot("example.com")
 	if err != nil {
 		t.Fatal(err)
 	}

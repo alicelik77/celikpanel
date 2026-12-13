@@ -212,7 +212,12 @@ func newCatalogTestSite(t *testing.T, php string) catalogTestSite {
 		t.Fatal(err)
 	}
 	previous, previousRemovals := catalogSitePaths, catalogRemovalStateDir
-	catalogSitePaths = func(int, int) (string, string, error) { return docRoot, home, nil }
+	catalogSitePaths = func(domain string) (string, string, error) {
+		if domain != catalogTestDomain {
+			return "", "", os.ErrPermission
+		}
+		return docRoot, home, nil
+	}
 	catalogRemovalStateDir = filepath.Join(t.TempDir(), "app-removals")
 	t.Cleanup(func() { catalogSitePaths, catalogRemovalStateDir = previous, previousRemovals })
 	return catalogTestSite{docRoot: docRoot, home: home, site: transport.AppSiteIdentity{

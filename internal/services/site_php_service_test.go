@@ -13,7 +13,7 @@ import (
 // R3a part 1: the texts of a site's own PHP service, pinned for one fixture
 // site, and the pool settings shared with the shared form's pool file.
 
-const perSiteFixtureHome = "/var/www/celikpanel/subscriptions/3/sites/7"
+const perSiteFixtureHome = "/var/www/celikpanel/sites/shop.example.com"
 
 func perSiteFixtureHost(t *testing.T) {
 	t.Helper()
@@ -101,7 +101,7 @@ SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 UMask=0022
 TemporaryFileSystem=/var/www/celikpanel:ro
-BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7
+BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/sites/shop.example.com
 InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/dbus
 IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
 LogRateLimitIntervalSec=30s
@@ -300,8 +300,9 @@ func TestThePerSitePHPUnitRefusesAnythingButTheSiteHome(t *testing.T) {
 	perSiteFixtureHost(t)
 	for _, home := range []string{
 		perSiteFixtureHome + "/public_html",
-		"/var/www/celikpanel/subscriptions/3/sites",
-		"/var/www/celikpanel/subscriptions/3/sites/07",
+		"/var/www/celikpanel/sites",
+		"/var/www/celikpanel/sites/Shop.example.com",
+		"/var/www/celikpanel/sites/.wordpress-stage-1-x",
 		"/home/shop",
 	} {
 		service := perSiteFixtureService()
@@ -338,7 +339,7 @@ pm.max_requests = 500
 chdir = /
 catch_workers_output = yes
 ping.path = /celikpanel-fpm-ping
-php_admin_value[session.save_path] = /var/www/celikpanel/subscriptions/3/sites/7/.php/sessions
+php_admin_value[session.save_path] = /var/www/celikpanel/sites/shop.example.com/.php/sessions
 php_admin_value[session.gc_probability] = 1
 `
 
@@ -392,8 +393,8 @@ func TestThePerSitePoolSettingsAreTheSharedPoolsButForTheListedDifferences(t *te
 	added := map[string]bool{
 		"listen = /run/celikphp/12/fpm/php.sock": true, "listen.acl_users = www-data": true,
 		"catch_workers_output = yes": true, "ping.path = /celikpanel-fpm-ping": true,
-		"php_admin_value[session.save_path] = /var/www/celikpanel/subscriptions/3/sites/7/.php/sessions": true,
-		"php_admin_value[session.gc_probability] = 1":                                                    true,
+		"php_admin_value[session.save_path] = /var/www/celikpanel/sites/shop.example.com/.php/sessions": true,
+		"php_admin_value[session.gc_probability] = 1":                                                   true,
 	}
 	var keptShared, keptPerSite []string
 	for _, line := range sharedLines {

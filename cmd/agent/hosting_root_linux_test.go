@@ -184,7 +184,7 @@ func TestHostingRootRefusesExistingBlockingParentWithoutChange(t *testing.T) {
 func TestCreateSiteRefusesBlockedHostingRootBeforeAnyChange(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 	agent := lifecycleTestAgent(t, fake)
 	agent.siteOps.prepareHostingRoot = func() (*hostingpath.TraversalBlock, error) {
@@ -219,7 +219,7 @@ func TestCreateSiteRefusesBlockedHostingRootBeforeAnyChange(t *testing.T) {
 func TestCreateSiteReportsHostingRootInspectionFailure(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 	agent := lifecycleTestAgent(t, fake)
 	agent.siteOps.prepareHostingRoot = func() (*hostingpath.TraversalBlock, error) {

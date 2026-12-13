@@ -88,10 +88,10 @@ func newFileAccessPanel(t *testing.T, agent *fileAccessPanelAgent) *Panel {
 			(7105, 7102, 'dns-only.test', 'active'),
 			(7111, 7110, 'paused.test', 'active');
 		INSERT INTO sites (id, domain_id, document_root, project_type) VALUES
-			(7201, 7103, '/var/www/celikpanel/subscriptions/7102/sites/7103/public_html', 'php'),
-			(7202, 7104, '/var/www/celikpanel/subscriptions/7102/sites/7104/public_html', 'static'),
+			(7201, 7103, '/var/www/celikpanel/sites/example.com/public_html', 'php'),
+			(7202, 7104, '/var/www/celikpanel/sites/shop.example.com/public_html', 'static'),
 			(7203, 7105, '', 'dnsonly'),
-			(7211, 7111, '/var/www/celikpanel/subscriptions/7110/sites/7111/public_html', 'php');
+			(7211, 7111, '/var/www/celikpanel/sites/paused.test/public_html', 'php');
 	`); err != nil {
 		t.Fatalf("seed fixture: %v", err)
 	}

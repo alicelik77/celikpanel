@@ -14,14 +14,17 @@ import (
 const (
 	testSiteFileSubscriptionID = 7
 	testSiteFileDomainID       = 19
+	testSiteFileDomain         = "files.example.com"
 )
 
 func useTemporarySiteFileRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	previous := siteFileDocumentRoot
-	siteFileDocumentRoot = func(subscriptionID, domainID int) (string, error) {
-		if subscriptionID != testSiteFileSubscriptionID || domainID != testSiteFileDomainID {
+	// The folder is named after the request's domain (D-053): only the test
+	// site's name reaches it.
+	siteFileDocumentRoot = func(domain string) (string, error) {
+		if domain != testSiteFileDomain {
 			return "", os.ErrPermission
 		}
 		return root, nil
@@ -38,6 +41,7 @@ func TestSiteFilesRejectAbsoluteTraversalAndMissingIdentity(t *testing.T) {
 		err := agent.ReadFile(&ReadFileRequest{
 			SubscriptionID: testSiteFileSubscriptionID,
 			DomainID:       testSiteFileDomainID,
+			Domain:         testSiteFileDomain,
 			Path:           requestPath,
 		}, &response)
 		if !errors.Is(err, os.ErrPermission) {
@@ -65,6 +69,7 @@ func TestSiteFilesOpenat2RejectsSymlinkEscape(t *testing.T) {
 	if err := agent.ReadFile(&ReadFileRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "escape/secret.txt",
 	}, &readResponse); err == nil {
 		t.Fatal("symlink escape was readable")
@@ -73,6 +78,7 @@ func TestSiteFilesOpenat2RejectsSymlinkEscape(t *testing.T) {
 	if err := agent.WriteFile(&WriteFileRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "escape/secret.txt",
 		Content:        "changed",
 	}, &writeResponse); err == nil || writeResponse {
@@ -91,7 +97,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	root := useTemporarySiteFileRoot(t)
 	agent := new(Agent)
 	identity := func(path string) CreateRequest {
-		return CreateRequest{SubscriptionID: testSiteFileSubscriptionID, DomainID: testSiteFileDomainID, Path: path}
+		return CreateRequest{SubscriptionID: testSiteFileSubscriptionID, DomainID: testSiteFileDomainID, Domain: testSiteFileDomain, Path: path}
 	}
 	var success bool
 	directoryRequest := identity("assets")
@@ -108,6 +114,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.WriteFile(&WriteFileRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets/index.txt",
 		Content:        "hello",
 	}, &success); err != nil || !success {
@@ -117,6 +124,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.ReadFile(&ReadFileRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets/index.txt",
 	}, &readResponse); err != nil {
 		t.Fatal(err)
@@ -128,6 +136,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.ListFiles(&ListFilesRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets",
 	}, &listResponse); err != nil {
 		t.Fatal(err)
@@ -139,6 +148,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.RenameFile(&RenameRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		OldPath:        "assets/index.txt",
 		NewPath:        "assets/renamed.txt",
 	}, &success); err != nil || !success {
@@ -148,6 +158,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.ChmodFile(&ChmodRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets/renamed.txt",
 		Permissions:    "600",
 	}, &success); err != nil || !success {
@@ -161,6 +172,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.UploadFile(&UploadFileRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets",
 		Name:           "binary.dat",
 		Content:        base64.StdEncoding.EncodeToString([]byte{0, 1, 2}),
@@ -171,6 +183,7 @@ func TestSiteFilesLifecycleStaysRelativeAndAtomic(t *testing.T) {
 	if err := agent.DeleteFileOrDir(&DeleteRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "assets",
 	}, &success); err != nil || !success {
 		t.Fatalf("delete = (%v, %v)", success, err)
@@ -203,6 +216,7 @@ func TestSiteFileDeleteUnlinksSymlinkWithoutFollowingIt(t *testing.T) {
 	if err := new(Agent).DeleteFileOrDir(&DeleteRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "link",
 	}, &success); err != nil || !success {
 		t.Fatalf("delete symlink = (%v, %v)", success, err)
@@ -222,6 +236,7 @@ func TestSiteFilesRefuseRootDeletionAndSpecialPermissionBits(t *testing.T) {
 	if err := agent.DeleteFileOrDir(&DeleteRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "",
 	}, &success); !errors.Is(err, os.ErrPermission) || success {
 		t.Fatalf("root delete = (%v, %v), want refusal", success, err)
@@ -229,6 +244,7 @@ func TestSiteFilesRefuseRootDeletionAndSpecialPermissionBits(t *testing.T) {
 	if err := agent.ChmodFile(&ChmodRequest{
 		SubscriptionID: testSiteFileSubscriptionID,
 		DomainID:       testSiteFileDomainID,
+		Domain:         testSiteFileDomain,
 		Path:           "index.txt",
 		Permissions:    "4755",
 	}, &success); !errors.Is(err, os.ErrInvalid) || success {

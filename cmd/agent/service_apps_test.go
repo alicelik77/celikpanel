@@ -52,7 +52,7 @@ func useServiceAppHost(t *testing.T) *serviceAppHost {
 	host.envDir = filepath.Join(t.TempDir(), "celikpanel-svcapps")
 	serviceAppEnvDir = host.envDir
 	serviceAppEnvOwner = func() (uint32, uint32) { return uint32(os.Geteuid()), uint32(os.Getegid()) }
-	account := serviceAppAccount{Name: "flows_example_com", Group: "flows_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/subscriptions/3/sites/7"}
+	account := serviceAppAccount{Name: "flows_example_com", Group: "flows_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/sites/flows.example.com"}
 	useSandboxHost(t, true)
 	serviceAppLookupAccount = func(target transport.ServiceAppTarget) (serviceAppAccount, error) {
 		return account, nil
@@ -163,7 +163,7 @@ func TestServiceAppPrepareStartsTheInstallOnceAsTheSiteUser(t *testing.T) {
 	args := strings.Join(host.systemdRuns[0], "\n")
 	for _, want := range []string{"--uid=flows_example_com", "--unit=celiksvcinst-5", "--property=ProtectSystem=strict",
 		"--property=NoNewPrivileges=yes", "--property=MemoryMax=3072M",
-		"--property=BindPaths=/run/celikpanel-sandbox/celiksvcinst-5.service/app:/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n",
+		"--property=BindPaths=/run/celikpanel-sandbox/celiksvcinst-5.service/app:/var/www/celikpanel/sites/flows.example.com/apps/n8n",
 		"--property=Requires=celikpanel-sandbox@celiksvcinst-5.service", "--property=After=celikpanel-sandbox@celiksvcinst-5.service"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("install unit lacks %s", want)

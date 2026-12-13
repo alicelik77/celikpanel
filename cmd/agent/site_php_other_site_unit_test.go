@@ -26,7 +26,7 @@ import (
 
 const (
 	otherSiteAccount = "other_example_com"
-	otherSiteHome    = "/var/www/celikpanel/subscriptions/3/sites/9"
+	otherSiteHome    = "/var/www/celikpanel/sites/other.example.com"
 )
 
 // anotherSitesServiceAt writes, at siteID, the genuine service of another

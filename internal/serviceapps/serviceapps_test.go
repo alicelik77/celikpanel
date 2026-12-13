@@ -10,7 +10,7 @@ import (
 func n8nParams(t *testing.T) UnitParams {
 	t.Helper()
 	app, _ := Lookup("n8n")
-	layout, err := LayoutFor(3, 7, "n8n")
+	layout, err := LayoutFor("flows.example.com", "n8n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,11 +34,11 @@ func TestUnitCarriesTheSandbox(t *testing.T) {
 		"User=flows_example_com\n", "NoNewPrivileges=yes\n", "ProtectSystem=strict\n", "ProtectHome=yes\n",
 		"PrivateTmp=yes\n", "CapabilityBoundingSet=\n", "ProtectProc=invisible\n",
 		"TemporaryFileSystem=/var/www/celikpanel:ro\n",
-		"BindPaths=/run/celikpanel-sandbox/celiksvc-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n\n",
-		"WorkingDirectory=/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n\n",
+		"BindPaths=/run/celikpanel-sandbox/celiksvc-12.service/app:/var/www/celikpanel/sites/flows.example.com/apps/n8n\n",
+		"WorkingDirectory=/var/www/celikpanel/sites/flows.example.com/apps/n8n\n",
 		"MemoryMax=1536M\n", "CPUQuota=100%\n", "TasksMax=512\n",
 		"EnvironmentFile=/etc/celikpanel-svcapps/celiksvc-12.env\n",
-		"ExecStart=/opt/celikpanel/runtimes/node/24.11.1/bin/node /var/www/celikpanel/subscriptions/3/sites/7/apps/n8n/app-2.46.4/node_modules/n8n/bin/n8n start\n",
+		"ExecStart=/opt/celikpanel/runtimes/node/24.11.1/bin/node /var/www/celikpanel/sites/flows.example.com/apps/n8n/app-2.46.4/node_modules/n8n/bin/n8n start\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("unit lacks %q", want)
@@ -80,7 +80,7 @@ func TestUnitRefusesUnsafeInputs(t *testing.T) {
 
 func TestEnvBindsLoopbackAndKeepsFixedValues(t *testing.T) {
 	app, _ := Lookup("n8n")
-	layout, _ := LayoutFor(3, 7, "n8n")
+	layout, _ := LayoutFor("flows.example.com", "n8n")
 	text, err := RenderEnv(EnvParams{
 		App: app, Domain: "flows.example.com", Layout: layout, Port: 21010, AuxPort: 21011,
 		OwnerEmail: "me@example.com", OwnerSecret: "$2a$10$abcdefghijklmnopqrstuuJ0123456789abcdefghijklmnopqrstu",
@@ -101,7 +101,7 @@ func TestEnvBindsLoopbackAndKeepsFixedValues(t *testing.T) {
 	}
 
 	ow, _ := Lookup("open-webui")
-	owLayout, _ := LayoutFor(3, 8, "open-webui")
+	owLayout, _ := LayoutFor("chat.example.com", "open-webui")
 	// A customer value can neither reopen a feature nor be a key it does not own.
 	if _, err := RenderEnv(EnvParams{App: ow, Domain: "chat.example.com", Layout: owLayout, Port: 21020,
 		Generated: map[string]string{"WEBUI_SECRET_KEY": strings.Repeat("cd", 32)},
@@ -354,7 +354,7 @@ func systemdExpand(arg string, env map[string]string) string {
 func TestInstallCommandSurvivesSystemdExpansion(t *testing.T) {
 	for _, id := range []string{"n8n", "open-webui"} {
 		app, _ := Lookup(id)
-		layout, err := LayoutFor(3, 7, id)
+		layout, err := LayoutFor("flows.example.com", id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -506,7 +506,7 @@ func TestNoSitePathOnTheHost(t *testing.T) {
 
 func TestInstallUnitPropertiesBlockSMTPAndBindNothing(t *testing.T) {
 	app, _ := Lookup("n8n")
-	layout, _ := LayoutFor(3, 7, "n8n")
+	layout, _ := LayoutFor("flows.example.com", "n8n")
 	caps := sitesandbox.Caps{SystemdVersion: 255, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}
 	props, err := InstallUnitProperties(12, layout, "flows_example_com", "flows_example_com", app.Defaults, app.Defaults.InstallMemoryMB, caps)
 	if err != nil {
@@ -517,7 +517,7 @@ func TestInstallUnitPropertiesBlockSMTPAndBindNothing(t *testing.T) {
 		"ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celiksvcinst-12.service",
 		"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celiksvcinst-12.service",
 		"Requires=celikpanel-sandbox@celiksvcinst-12.service", "After=celikpanel-sandbox@celiksvcinst-12.service",
-		"BindPaths=/run/celikpanel-sandbox/celiksvcinst-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n"} {
+		"BindPaths=/run/celikpanel-sandbox/celiksvcinst-12.service/app:/var/www/celikpanel/sites/flows.example.com/apps/n8n"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("install properties lack %q", want)
 		}
@@ -539,7 +539,7 @@ func TestInstallPropertiesParseInSystemdRunOnEverySystemd(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s missing", id)
 		}
-		layout, _ := LayoutFor(3, 7, id)
+		layout, _ := LayoutFor("flows.example.com", id)
 		for _, version := range []int{249, 252, 255, 256, 257, 258, 262} {
 			for _, caps := range []sitesandbox.Caps{{SystemdVersion: version, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}, {SystemdVersion: version, CgroupV2: true}} {
 				props, err := InstallUnitProperties(12, layout, "flows_example_com", "flows_example_com", app.Defaults, app.Defaults.InstallMemoryMB, caps)

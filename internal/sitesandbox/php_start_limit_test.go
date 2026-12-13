@@ -34,7 +34,7 @@ func TestASitesOwnPHPServiceHasItsOwnStartLimitAndTheOtherKindsKeepTheirs(t *tes
 		t.Fatal("the proof does not ask systemd for the start limit")
 	}
 	php := Profile{Kind: KindPHP, Unit: "celikphp-12.service", User: "shop_example_com", Group: "shop_example_com",
-		AppDir: "/var/www/celikpanel/subscriptions/3/sites/7", SiteID: 12, InSlice: true, Level: Assess(caps).Level}
+		AppDir: "/var/www/celikpanel/sites/shop.example.com", SiteID: 12, InSlice: true, Level: Assess(caps).Level}
 	e := Expected(php, caps, php.Unit)
 	if !reflect.DeepEqual(e["StartLimitIntervalUSec"], Expectation{Value: "10min"}) || !reflect.DeepEqual(e["StartLimitBurst"], Expectation{Value: "10"}) {
 		t.Fatalf("the proof's start limit: %+v %+v", e["StartLimitIntervalUSec"], e["StartLimitBurst"])

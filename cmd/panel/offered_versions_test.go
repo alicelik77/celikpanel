@@ -27,7 +27,7 @@ func seedPHPSite(t *testing.T, panel *Panel, userID int, version string) {
 		{`INSERT INTO subscriptions (id, owner_id, name, max_databases, status) VALUES (9201, ?, 'Sites', 1, 'active')`, []any{userID}},
 		{`INSERT INTO domains (id, subscription_id, name, status) VALUES (9202, 9201, 'php.example', 'active')`, nil},
 		{`INSERT INTO sites (id, domain_id, document_root, project_type, php_version, status)
-		VALUES (9203, 9202, '/var/www/celikpanel/subscriptions/9201/sites/9202/public_html', 'php', ?, 'active')`, []any{version}},
+		VALUES (9203, 9202, '/var/www/celikpanel/sites/php.example/public_html', 'php', ?, 'active')`, []any{version}},
 	} {
 		if _, err := panel.db.GetDB().Exec(statement.sql, statement.args...); err != nil {
 			t.Fatal(err)

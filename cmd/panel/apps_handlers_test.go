@@ -129,7 +129,7 @@ func newWordPressInstallFixture(t *testing.T) wordpressInstallFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docRoot, err := hostingpath.DocumentRoot(wordpressSubscription, wordpressDomain)
+	docRoot, err := hostingpath.DocumentRoot("wordpress.example")
 	if err != nil {
 		t.Fatal(err)
 	}

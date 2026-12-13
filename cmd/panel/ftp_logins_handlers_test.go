@@ -65,9 +65,9 @@ func newFTPLoginsPanel(t *testing.T, agent *ftpLoginsPanelAgent) *Panel {
 			(7304, 7302, 'shop.example.com', 'active'),
 			(7311, 7310, 'paused.test', 'active');
 		INSERT INTO sites (id, domain_id, document_root, project_type) VALUES
-			(7401, 7303, '/var/www/celikpanel/subscriptions/7302/sites/7303/public_html', 'php'),
-			(7402, 7304, '/var/www/celikpanel/subscriptions/7302/sites/7304/public_html', 'php'),
-			(7411, 7311, '/var/www/celikpanel/subscriptions/7310/sites/7311/public_html', 'php');
+			(7401, 7303, '/var/www/celikpanel/sites/example.com/public_html', 'php'),
+			(7402, 7304, '/var/www/celikpanel/sites/shop.example.com/public_html', 'php'),
+			(7411, 7311, '/var/www/celikpanel/sites/paused.test/public_html', 'php');
 	`); err != nil {
 		t.Fatalf("seed fixture: %v", err)
 	}

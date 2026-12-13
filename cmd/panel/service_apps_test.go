@@ -209,9 +209,9 @@ func newServiceAppFixture(t *testing.T) serviceAppFixture {
 	base.handler = provingAuth(base.panel, mux)
 	f := serviceAppFixture{accountsFixture: base, native: native}
 	f.exec(t, `INSERT INTO sites (id, domain_id, document_root, project_type, ssl_enabled, ssl_cert_path, ssl_key_path)
-		VALUES (9940, 9902, '/var/www/celikpanel/subscriptions/9802/sites/9902/public_html', 'php', 1, '/etc/ssl/c.pem', '/etc/ssl/c.key')`)
+		VALUES (9940, 9902, '/var/www/celikpanel/sites/customer.matrix.test/public_html', 'php', 1, '/etc/ssl/c.pem', '/etc/ssl/c.key')`)
 	f.exec(t, `INSERT INTO sites (id, domain_id, document_root, project_type, ssl_enabled, ssl_cert_path, ssl_key_path)
-		VALUES (9941, 9903, '/var/www/celikpanel/subscriptions/9803/sites/9903/public_html', 'php', 1, '/etc/ssl/o.pem', '/etc/ssl/o.key')`)
+		VALUES (9941, 9903, '/var/www/celikpanel/sites/outsider.matrix.test/public_html', 'php', 1, '/etc/ssl/o.pem', '/etc/ssl/o.key')`)
 	return f
 }
 
@@ -342,6 +342,23 @@ func TestServiceAppInstallIsOneOperationAndKeepsNoSecret(t *testing.T) {
 	}
 	if projectType != "service_app" || port != prepared.Port || forceHTTPS != 1 {
 		t.Fatalf("site: %s %d %d", projectType, port, forceHTTPS)
+	}
+	// The folder on the server is named after the domain (D-053) and is the
+	// administrator's to read; the customer is not sent it.
+	for _, caller := range []int{9704, 9701} {
+		rec := f.as(t, caller, http.MethodGet, "/api/v1/domains/9903/service-apps", "")
+		wantStatus(t, rec, http.StatusOK, "")
+		var view serviceAppsDomainView
+		if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if caller == 9701 {
+			want = "/var/www/celikpanel/sites/outsider.matrix.test/apps/n8n"
+		}
+		if view.Install == nil || view.Install.Folder != want || (want == "" && strings.Contains(rec.Body.String(), "/var/www")) {
+			t.Fatalf("caller %d: install %+v\n%s", caller, view.Install, rec.Body.String())
+		}
 	}
 	if n := f.count(t, `SELECT COUNT(*) FROM service_app_installs WHERE domain_id = 9903 AND state = 'running' AND version = '2.46.4'`); n != 1 {
 		t.Fatalf("install row: %d", n)

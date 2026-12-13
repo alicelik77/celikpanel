@@ -32,7 +32,7 @@ func TestTheProofOfASitesOwnPHPServiceExpectsThePublishingLines(t *testing.T) {
 	for _, egress := range []bool{true, false} {
 		caps := Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: egress}
 		p := Profile{Kind: KindPHP, Unit: "celikphp-12.service", User: "shop_example_com", Group: "shop_example_com",
-			AppDir: "/var/www/celikpanel/subscriptions/3/sites/7", SiteID: 12, InSlice: true, Level: Assess(caps).Level}
+			AppDir: "/var/www/celikpanel/sites/shop.example.com", SiteID: 12, InSlice: true, Level: Assess(caps).Level}
 		e := Expected(p, caps, p.Unit)
 		if _, ok := e["RuntimeDirectory"]; ok {
 			t.Fatalf("egress %v: RuntimeDirectory is still expected", egress)

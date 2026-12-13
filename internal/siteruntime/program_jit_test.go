@@ -64,7 +64,8 @@ func TestTheJITUnitIsTheOtherUnitMinusOneLinePlusTheComment(t *testing.T) {
 
 // With the switch off the unit is byte for byte what alpha.158 rendered
 // (testdata: RenderUnit of origin/main 6136ab5ec with these parameters, one
-// systemd version per protection level), so the Agent's ledger hash and the
+// systemd version per protection level; its site folder since D-053 is
+// <sites>/shop.example.com, the only change), so the Agent's ledger hash and the
 // owner-change detection of every existing unit stay as they were. With it
 // on, the same text minus the one line plus the comment and the marker.
 func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {

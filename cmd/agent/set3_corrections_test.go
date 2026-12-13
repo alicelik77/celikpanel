@@ -297,7 +297,7 @@ func archRefusal() error {
 func TestCreateSiteSaysWhenTheWebServerRefusedTheConfiguration(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	socket := services.PHPFPMSocketPath(req.PHPVersion, fmt.Sprintf("site%d", req.SiteID))
 	create := func(failure error) (*transport.CreateSiteResponse, *fakeSiteLifecycle) {
 		fake := &fakeSiteLifecycle{home: home, failures: map[string]error{"apply-vhost": failure}, expectedSocket: socket}

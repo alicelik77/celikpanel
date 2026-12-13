@@ -96,7 +96,7 @@ func TestDeleteSiteStopsAccountStepsWhenTheAccountCannotBeRead(t *testing.T) {
 func TestCreateSiteSaysTheIdentityExistsSoNothingIsCompensated(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	otherHome, _ := hostingpath.SiteHome(3, 30)
+	otherHome, _ := hostingpath.SiteHome("other.example")
 	fake := &fakeSiteLifecycle{userExists: true, userHome: otherHome, failures: map[string]error{}}
 	reply := &transport.CreateSiteResponse{}
 	if err := lifecycleTestAgent(t, fake).CreateSite(req, reply); err != nil {
@@ -108,8 +108,8 @@ func TestCreateSiteSaysTheIdentityExistsSoNothingIsCompensated(t *testing.T) {
 }
 
 func TestClassifySiteAccount(t *testing.T) {
-	home, _ := hostingpath.SiteHome(7, 11)
-	other, _ := hostingpath.SiteHome(3, 30)
+	home, _ := hostingpath.SiteHome("example.test")
+	other, _ := hostingpath.SiteHome("other.example")
 	for _, tc := range []struct {
 		name string
 		u    *user.User
@@ -119,6 +119,11 @@ func TestClassifySiteAccount(t *testing.T) {
 		{"absent", nil, user.UnknownUserError("x"), siteAccountAbsent},
 		{"this site", &user.User{Uid: "2001", HomeDir: home + "/"}, nil, siteAccountThisSite},
 		{"another site", &user.User{Uid: "2002", HomeDir: other}, nil, siteAccountOtherSite},
+		// D-053: anything below the sites root counts as a site's, as
+		// anything below the numbered tree did before; the test fails if
+		// the check is narrowed to exact homes.
+		{"below another site", &user.User{Uid: "2004", HomeDir: other + "/public_html"}, nil, siteAccountOtherSite},
+		{"staging folder", &user.User{Uid: "2005", HomeDir: hostingpath.SitesRoot() + "/.wordpress-stage-1"}, nil, siteAccountOtherSite},
 		{"system", &user.User{Uid: "33", HomeDir: home}, nil, siteAccountForeign},
 		{"outside", &user.User{Uid: "2003", HomeDir: "/srv/x"}, nil, siteAccountForeign},
 	} {

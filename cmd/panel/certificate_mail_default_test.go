@@ -80,7 +80,7 @@ func newCoverMailFixture(t *testing.T, mailNameState string) (*Panel, int, *cove
 	}
 	domainID64, _ := result.LastInsertId()
 	domainID := int(domainID64)
-	root, err := hostingpath.DocumentRoot(int(subscriptionID), domainID)
+	root, err := hostingpath.DocumentRoot("example.test")
 	if err != nil {
 		t.Fatal(err)
 	}

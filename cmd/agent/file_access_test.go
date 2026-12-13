@@ -45,9 +45,9 @@ func installFileAccessBareHost(t *testing.T) *fileAccessFakeHost {
 	host := &fileAccessFakeHost{
 		files: map[string]string{},
 		accounts: map[string]fileAccessAccount{
-			"example_com": {Name: "example_com", UID: 1001, GID: 1001, Group: "example_com", Home: fileaccess.SiteHome(3, 5),
+			"example_com": {Name: "example_com", UID: 1001, GID: 1001, Group: "example_com", Home: "/var/www/celikpanel/sites/example.com",
 				Shell: "/bin/bash", Password: fileaccess.PasswordSet},
-			"shop_test": {Name: "shop_test", UID: 1002, GID: 1002, Group: "shop_test", Home: fileaccess.SiteHome(3, 6),
+			"shop_test": {Name: "shop_test", UID: 1002, GID: 1002, Group: "shop_test", Home: "/var/www/celikpanel/sites/shop.test",
 				Shell: "/bin/bash", Password: fileaccess.PasswordDisabled},
 		},
 		present: map[string]bool{"sshd": true, "vsftpd": true, "fail2ban-client": true, "usermod": true},

@@ -63,7 +63,12 @@ func TestAnApplicationsFilesMoveAndComeBackExactly(t *testing.T) {
 }
 
 func TestAnApplicationDirectoryOutsideTheHostingRootIsRefused(t *testing.T) {
-	for _, dir := range []string{"/etc", "/var/www/celikpanel/subscriptions", "relative/dir", "/var/www/celikpanel/subscriptions/1/../../../../etc"} {
+	for _, dir := range []string{"/etc", "relative/dir",
+		// D-053: the sites root itself, a staging folder, a name that is not
+		// canonical, a climb out, and the earlier numbered tree are refused.
+		"/var/www/celikpanel/sites", "/var/www/celikpanel/sites/.wordpress-stage-1/app",
+		"/var/www/celikpanel/sites/Shop.Example.com/app", "/var/www/celikpanel/sites/shop.example.com/../../../../etc",
+		"/var/www/celikpanel/subscriptions", "/var/www/celikpanel/subscriptions/1/sites/2/app"} {
 		if err := validAppWorkDir(dir); err == nil {
 			t.Fatalf("%s was accepted", dir)
 		}

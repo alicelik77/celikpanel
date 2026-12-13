@@ -20,6 +20,8 @@ type fakeSiteLifecycle struct {
 	failures                 map[string]error
 	expectedSocket           string
 	userCreatedOnCreateError bool
+	// folderLeft: the site's folder (<sites>/<domain>) is already there.
+	folderLeft bool
 	// reach: the operations carry the reach table's account step
 	// ("reach-add", "reach-remove").
 	reach bool
@@ -52,7 +54,7 @@ func (fake *fakeSiteLifecycle) baseOperations() *siteLifecycleOps {
 			if err := fake.call("path-exists"); err != nil {
 				return false, err
 			}
-			return false, nil
+			return fake.folderLeft, nil
 		},
 		mkdirAll: func(string, os.FileMode) error {
 			return fake.call("mkdir-all")
@@ -142,7 +144,7 @@ func withLifecycleTestBuild(t *testing.T) {
 
 func validLifecycleCreateRequest(t *testing.T) transport.CreateSiteRequest {
 	t.Helper()
-	documentRoot, err := hostingpath.DocumentRoot(7, 11)
+	documentRoot, err := hostingpath.DocumentRoot("example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +165,7 @@ func validLifecycleCreateRequest(t *testing.T) transport.CreateSiteRequest {
 
 func validLifecycleDeleteRequest(t *testing.T) DeleteSiteRequest {
 	t.Helper()
-	home, err := hostingpath.SiteHome(7, 11)
+	home, err := hostingpath.SiteHome("example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +184,7 @@ func validLifecycleDeleteRequest(t *testing.T) DeleteSiteRequest {
 func TestCreateSiteRefusesAnExistingSystemUserBeforeMutation(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home:       home,
 		userExists: true,
@@ -203,7 +205,7 @@ func TestCreateSiteRefusesAnExistingSystemUserBeforeMutation(t *testing.T) {
 func TestCreateSiteRollsBackEveryPossibleResourceOnVhostFailure(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home:           home,
 		failures:       map[string]error{"apply-vhost": errors.New("sensitive /etc/nginx detail")},
@@ -236,7 +238,7 @@ func TestCreateSiteRollsBackEveryPossibleResourceOnVhostFailure(t *testing.T) {
 func TestCreateSiteReachEntryRightAfterTheAccount(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	index := func(calls []string, name string) int {
 		for i, c := range calls {
 			if c == name {
@@ -300,7 +302,7 @@ func TestCreateSiteReachEntryRightAfterTheAccount(t *testing.T) {
 func TestCreateSiteDoesNotDeleteAnUncreatedUserAfterAtomicUseraddFailure(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home:     home,
 		failures: map[string]error{"create-user": errors.New("useradd collision detail")},
@@ -324,7 +326,7 @@ func TestCreateSiteDoesNotDeleteAnUncreatedUserAfterAtomicUseraddFailure(t *test
 func TestCreateSiteRollsBackAUserCreatedBeforePasswordFailure(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home:                     home,
 		userCreatedOnCreateError: true,
@@ -348,7 +350,7 @@ func TestCreateSiteRollsBackAUserCreatedBeforePasswordFailure(t *testing.T) {
 func TestCreateSiteReportsIncompleteRollbackWithoutLeakingDetail(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home: home,
 		failures: map[string]error{
@@ -443,7 +445,9 @@ func TestDeleteSiteRefusesMismatchedUserHome(t *testing.T) {
 func TestDeleteSiteRejectsMismatchedImmutableHomeBeforeMutation(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleDeleteRequest(t)
-	req.SiteHome = "/var/www/celikpanel/subscriptions/7/sites/12"
+	// Another site's folder (D-053): the home must be the one the request's
+	// own domain names.
+	req.SiteHome = "/var/www/celikpanel/sites/other.test"
 	fake := &fakeSiteLifecycle{home: req.SiteHome, failures: map[string]error{}}
 	resp := &DeleteSiteResponse{}
 	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {

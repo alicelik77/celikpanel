@@ -45,7 +45,7 @@ func TestDeleteDomainRejectsMismatchedAgentBuildBeforeSiteCleanup(t *testing.T) 
 		t.Fatalf("domain id: %v", err)
 	}
 	domainID := int(domainID64)
-	documentRoot, err := hostingpath.DocumentRoot(int(subscriptionID), domainID)
+	documentRoot, err := hostingpath.DocumentRoot("delete-pair.example")
 	if err != nil {
 		t.Fatalf("derive document root: %v", err)
 	}

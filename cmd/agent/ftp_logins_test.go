@@ -53,7 +53,7 @@ func ftpLoginApply(t *testing.T, request transport.ApplyFTPLoginRequest) transpo
 }
 
 func annaLogin() fileaccess.Login {
-	return fileaccess.Login{Login: "anna-up", Site: "example_com", SubscriptionID: 3, DomainID: 5, Folder: "/public_html/uploads"}
+	return fileaccess.Login{Login: "anna-up", Site: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com", Folder: "/public_html/uploads"}
 }
 
 func TestFTPLoginAddClosesTheLoginBeforeItGetsAPassword(t *testing.T) {
@@ -76,7 +76,7 @@ func TestFTPLoginAddClosesTheLoginBeforeItGetsAPassword(t *testing.T) {
 		t.Fatalf("record %+v %v", logins, err)
 	}
 	unitText := host.files[fileaccess.LoginUnitPath("anna-up")]
-	if !strings.Contains(unitText, "ftp-bind --login=anna-up --site=example_com --folder=/var/www/celikpanel/subscriptions/3/sites/5/public_html/uploads") {
+	if !strings.Contains(unitText, "ftp-bind --login=anna-up --site=example_com --folder=/var/www/celikpanel/sites/example.com/public_html/uploads") {
 		t.Fatalf("unit:\n%s", unitText)
 	}
 	if !strings.Contains(host.files[fileaccess.VsftpdUserList], "\nanna-up\n") || !strings.Contains(host.files[fileaccess.VsftpdConfPath], "passwd_chroot_enable=YES") {

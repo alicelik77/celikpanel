@@ -352,7 +352,7 @@ func matrixRedirects() []transport.SiteRedirectRequest {
 // services generator, exactly as ApplyVhost would publish it (sealed vhost in
 // sites-available + sites-enabled link + the managed ACME challenge snippet).
 func addMatrixVhost(t *testing.T, h *matrixHost, c *configmatrix.Case, gen *services.NginxGenerator, siteID, subID, domainID int, domain string, mutate func(*ApplyVhostRequest)) error {
-	documentRoot, err := hostingpath.DocumentRoot(subID, domainID)
+	documentRoot, err := hostingpath.DocumentRoot(domain)
 	if err != nil {
 		return err
 	}
@@ -1492,7 +1492,7 @@ func renderMatrixSystemd(t *testing.T, h *matrixHost) {
 		id, variant string
 		req         AppApplyRequest
 	}{
-		{"app-unit-node", "Node.js app unit with run-as user", AppApplyRequest{SiteID: 42, Description: "CelikPanel app example.test", WorkDir: "/var/www/celikpanel/subscriptions/7/sites/19/app", Command: "node server.js", Port: 3001, NodeVersion: "22.11.0", RunAsUser: "www-data"}},
+		{"app-unit-node", "Node.js app unit with run-as user", AppApplyRequest{SiteID: 42, Description: "CelikPanel app example.test", WorkDir: "/var/www/celikpanel/sites/example.test/app", Command: "node server.js", Port: 3001, NodeVersion: "22.11.0", RunAsUser: "www-data"}},
 		{"app-unit-plain", "app unit without Node version or user", AppApplyRequest{SiteID: 43, Description: "CelikPanel app second.test", WorkDir: "/srv/app", Command: "/usr/bin/env python3 -m http.server 3002", Port: 3002}},
 	} {
 		f := appUnitFile(&v.req, dir)
@@ -1525,7 +1525,7 @@ func renderMatrixSiteSlice(t *testing.T, h *matrixHost, dir string) {
 
 	caps := sitesandbox.Caps{SystemdVersion: 255, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}
 	unit, err := nodesite.RenderUnit(nodesite.Params{SiteID: 42, Domain: "example.test", User: "example_test", Group: "example_test",
-		AppDir: "/var/www/celikpanel/subscriptions/7/sites/19/public_html", Port: 3001, NodeVersion: "22.11.0", Command: "node server.js",
+		AppDir: "/var/www/celikpanel/sites/example.test/public_html", Port: 3001, NodeVersion: "22.11.0", Command: "node server.js",
 		Caps: caps, DropInDir: filepath.Join(dir, "celikapp-42.service.d"), InSlice: true})
 	if err != nil {
 		h.renderFailure(t, "systemd.site-unit-in-slice", "systemd", "a Node.js application in its site's slice", "internal/nodesite/nodesite.go RenderUnit", err)
@@ -1554,7 +1554,7 @@ func renderMatrixSiteTasks(t *testing.T, h *matrixHost, dir, sliceTarget string,
 		return
 	}
 	u := sitecron.Unit{SiteID: 42, N: 1, TaskID: "0123456789abcdef", Domain: "example.test", Account: "example_test", Group: "example_test",
-		Home: "/var/www/celikpanel/subscriptions/7/sites/19", Shell: "/bin/sh", HasEnv: true, HasInput: true, Spec: spec, Line: 3, Egress: true, AddressBlock: true,
+		Home: "/var/www/celikpanel/sites/example.test", Shell: "/bin/sh", HasEnv: true, HasInput: true, Spec: spec, Line: 3, Egress: true, AddressBlock: true,
 		SliceFile: sliceTarget}
 	service, err := sitecron.ServiceText(u)
 	if err == nil {

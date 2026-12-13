@@ -15,7 +15,7 @@ func viewEntry() Entry {
 
 func TestValidDomainNameRefusesEveryUnsafeName(t *testing.T) {
 	for _, name := range []string{
-		"peptamino.net", "a.b", "shop.example.com", "xn--bcher-kva.example", "a-b.c-d.net", "1.2.3.4",
+		"peptamino.net", "a.b", "shop.example.com", "xn--bcher-kva.example", "a-b.c-d.net",
 		strings.Repeat("a", 63) + ".net",
 	} {
 		if !ValidDomainName(name) {
@@ -33,6 +33,8 @@ func TestValidDomainNameRefusesEveryUnsafeName(t *testing.T) {
 		strings.Repeat("a", 64) + ".net", strings.Repeat("a.", 127) + "aa",
 		// Names of the jail and the README in the root, and a number.
 		"7", "bin", "etc", "README",
+		// An address is never a site's name (hostingpath.ValidSiteName).
+		"1.2.3.4",
 	} {
 		if ValidDomainName(name) {
 			t.Errorf("%q accepted", name)
@@ -51,12 +53,20 @@ func TestViewPaths(t *testing.T) {
 		{ChrootFor(e), "/var/www/celikpanel/access/peptamino_net"},
 		{StartDirFor(e), "/peptamino.net"},
 		{AccessReadmePath(), "/var/www/celikpanel/access/README"},
-		// The one place the bound folder's host path is taken.
-		{SiteFolder(e), SiteHome(3, 7)},
 	} {
 		if pair[0] != pair[1] {
 			t.Errorf("got %q, want %q", pair[0], pair[1])
 		}
+	}
+	// The one place the bound folder's host path is taken: the site's home,
+	// named after its domain (D-053).
+	if folder, err := SiteFolder(e); err != nil || folder != "/var/www/celikpanel/sites/peptamino.net" {
+		t.Fatalf("site folder %q %v", folder, err)
+	}
+	bad := e
+	bad.Domain = "Peptamino.net"
+	if folder, err := SiteFolder(bad); err == nil {
+		t.Fatalf("a name that is not canonical gave the folder %q", folder)
 	}
 }
 
@@ -203,7 +213,10 @@ func TestViewUnitIsNativeAndSealed(t *testing.T) {
 	if state != FileManaged {
 		t.Fatalf("unit not sealed: %s", state)
 	}
-	folder := SiteFolder(viewEntry())
+	folder, err := SiteFolder(viewEntry())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
 		"[Unit]\nDescription=Site folder of peptamino_net for file access\n",
 		"RequiresMountsFor=" + folder + " /var/www/celikpanel/access/peptamino_net\n",
