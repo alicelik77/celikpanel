@@ -74,7 +74,7 @@ func (s fileAccessSite) transportSite() transport.FileAccessSite {
 		DomainID:       s.DomainID,
 		Username:       services.SiteUsername(s.Domain),
 		// The name of the site's folder in the account's own root
-		// (docs/FILE-ACCESS-VIEW.md); an earlier Agent ignores it.
+		// (docs/FILE-ACCESS-VIEW.md).
 		Domain: s.Domain,
 	}
 }
@@ -176,8 +176,7 @@ func fileAccessConnectionFor(site fileAccessSite, state *transport.FileAccessSta
 	}
 	if state != nil {
 		// The start folder is what the host has (13 December 2026): the
-		// site's folder under its domain name in the account's own root, or
-		// its number where the account keeps the layout of earlier releases.
+		// site's folder under its domain name in the account's own root.
 		// Without the Agent's answer it is not known and not shown.
 		connection.StartDir = state.Account.StartDir
 		if len(state.Server.SSHPorts) > 0 {

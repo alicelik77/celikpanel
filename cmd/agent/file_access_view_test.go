@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
 	"strings"
 	"testing"
 
@@ -11,13 +10,13 @@ import (
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
-// The file access view (13 December 2026, docs/FILE-ACCESS-VIEW.md): order,
-// proof, put-backs, ends and the move after an update, on the fake host of
-// file_access_test.go.
+// File access under the domain name (13 December 2026,
+// docs/FILE-ACCESS-VIEW.md): order, proof, refusals, put-backs and ends of
+// the account's own root, on the fake host of file_access_test.go.
 
-// fileAccessViewFake adds the view's seams to the fake host: a mount table
-// the fake systemd fills when it starts a view unit, roots that exist, and
-// what a test makes fail.
+// fileAccessViewFake adds the own root's seams to the fake host: a mount
+// table the fake systemd fills when it starts an account's unit, roots that
+// exist, and what a test makes fail.
 type fileAccessViewFake struct {
 	host *fileAccessFakeHost
 	// mounts is the mount table: point -> options.
@@ -27,16 +26,12 @@ type fileAccessViewFake struct {
 	mountOptions string
 	// noMount: the unit starts but attaches nothing.
 	noMount bool
-	// otherFolder: what is attached is not the site's home.
+	// otherFolder: what is attached is not the site's folder.
 	otherFolder bool
 	// prepareErr fails making the root.
 	prepareErr error
 	// shared are the accounts whose group is not their own.
-	shared map[string]bool
-	// busy are the folders a running process has its root in.
-	busy map[string]bool
-	// oldJails are the sites folders that still hold a jail.
-	oldJails map[string]bool
+	shared   map[string]bool
 	prepared []fileaccess.Entry
 	jailDirs []string
 	jails    []fileAccessJailPlan
@@ -44,20 +39,16 @@ type fileAccessViewFake struct {
 
 func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 	t.Helper()
-	host := installFileAccessFakeHost(t)
-	fake := &fileAccessViewFake{host: host, mounts: map[string]string{}, roots: map[string]bool{}, shared: map[string]bool{},
-		busy: map[string]bool{}, oldJails: map[string]bool{}}
+	host := installFileAccessBareHost(t)
+	fake := &fileAccessViewFake{host: host, mounts: map[string]string{}, roots: map[string]bool{}, shared: map[string]bool{}}
 	savedPrepare, savedRemoveRoot, savedRemoveJail := fileAccessViewPrepare, fileAccessViewRemoveRoot, fileAccessRemoveJailDir
 	savedTable, savedSame, savedGroup, savedPrograms := fileAccessMountTable, fileAccessSameDir, fileAccessGroupPrivate, fileAccessViewPrograms
-	savedBusy, savedOldJail, savedRun, savedEnsureJail := fileAccessRootInUse, fileAccessOldJailPresent, fileAccessRun, fileAccessEnsureJail
-	savedUpdate := siteMoveUpdateState
+	savedRun, savedEnsureJail := fileAccessRun, fileAccessEnsureJail
 	t.Cleanup(func() {
 		fileAccessViewPrepare, fileAccessViewRemoveRoot, fileAccessRemoveJailDir = savedPrepare, savedRemoveRoot, savedRemoveJail
 		fileAccessMountTable, fileAccessSameDir, fileAccessGroupPrivate, fileAccessViewPrograms = savedTable, savedSame, savedGroup, savedPrograms
-		fileAccessRootInUse, fileAccessOldJailPresent, fileAccessRun, fileAccessEnsureJail = savedBusy, savedOldJail, savedRun, savedEnsureJail
-		siteMoveUpdateState = savedUpdate
+		fileAccessRun, fileAccessEnsureJail = savedRun, savedEnsureJail
 	})
-	siteMoveUpdateState = func() string { return "" }
 	fileAccessViewPrepare = func(e fileaccess.Entry, gid int) error {
 		host.mu.Lock()
 		defer host.mu.Unlock()
@@ -107,8 +98,6 @@ func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 		return nil
 	}
 	fileAccessViewPrograms = func() (string, string, error) { return "/usr/bin/mount", "/usr/bin/umount", nil }
-	fileAccessRootInUse = func(dir string) bool { return fake.busy[dir] }
-	fileAccessOldJailPresent = func(chroot string) bool { return fake.oldJails[chroot] }
 	fileAccessEnsureJail = func(chroot string, users []fileaccess.JailUser) ([]string, bool, error) {
 		host.mu.Lock()
 		defer host.mu.Unlock()
@@ -155,22 +144,35 @@ func fakeViewUnitPoint(files map[string]string, unit string) string {
 	return ""
 }
 
-var viewSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 5, Username: "example_com", Domain: "example.com"}
-
 const exampleRoot = "/var/www/celikpanel/access/example_com"
 const examplePoint = exampleRoot + "/example.com"
 const exampleUnit = "/etc/systemd/system/celikpanel-files-example_com.service"
 
+// leftBehind names what of the account's root is still on the fake host.
+func (f *fileAccessViewFake) leftBehind() string {
+	var out []string
+	if _, ok := f.host.files[exampleUnit]; ok {
+		out = append(out, "unit")
+	}
+	if f.roots[exampleRoot] {
+		out = append(out, "root")
+	}
+	if len(f.mounts) != 0 {
+		out = append(out, "mount")
+	}
+	return strings.Join(out, ",")
+}
+
 func TestFileAccessNewAccountGetsItsOwnRootProvedBeforeTheDropInNamesIt(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	host := fake.host
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true, Password: "a long secret"})
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, Password: "a long secret"})
 	if !response.Applied || response.Refusal != "" {
 		t.Fatalf("response %+v", response)
 	}
 	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
 	for _, want := range []string{
-		"# celikpanel-entry user=example_com subscription=3 domain=5 ssh=0 name=example.com view=1\n",
+		"# celikpanel-entry user=example_com subscription=3 domain=5 ssh=0 name=example.com\n",
 		"\tChrootDirectory " + exampleRoot + "\n",
 		"\tForceCommand internal-sftp -d /example.com -u 0027\n",
 	} {
@@ -178,8 +180,7 @@ func TestFileAccessNewAccountGetsItsOwnRootProvedBeforeTheDropInNamesIt(t *testi
 			t.Fatalf("drop-in lacks %q:\n%s", want, body)
 		}
 	}
-	// A new account's root has no link from the site's number.
-	if len(fake.prepared) != 1 || fake.prepared[0].Old || fake.prepared[0].Domain != "example.com" {
+	if len(fake.prepared) != 1 || fake.prepared[0].Domain != "example.com" {
 		t.Fatalf("prepared %+v", fake.prepared)
 	}
 	if fake.mounts[examplePoint] == "" {
@@ -226,7 +227,7 @@ func TestFileAccessViewProofRefusesAWrongAttachment(t *testing.T) {
 			fake := installFileAccessViewFake(t)
 			host := fake.host
 			spoil(fake)
-			response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true, Password: "a long secret"})
+			response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, Password: "a long secret"})
 			if response.Applied || response.Refusal != transport.FileAccessRefusedView {
 				t.Fatalf("response %+v", response)
 			}
@@ -235,8 +236,8 @@ func TestFileAccessViewProofRefusesAWrongAttachment(t *testing.T) {
 				t.Fatalf("something was opened: %v", host.commands)
 			}
 			// The new root and its unit were taken away again.
-			if _, ok := host.files[exampleUnit]; ok || fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-				t.Fatalf("left behind: unit=%v roots=%v mounts=%v", ok, fake.roots, fake.mounts)
+			if left := fake.leftBehind(); left != "" {
+				t.Fatalf("left behind: %s", left)
 			}
 		})
 	}
@@ -246,15 +247,15 @@ func TestFileAccessDropInFailurePutsTheNewRootBack(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	host := fake.host
 	host.sshdEffective = "port 22\nchrootdirectory none\n"
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true, Password: "a long secret"})
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, Password: "a long secret"})
 	if response.Applied || response.Refusal != transport.FileAccessRefusedSSHDInclude {
 		t.Fatalf("response %+v", response)
 	}
 	if _, ok := host.files[fileaccess.SSHDropInPath]; ok {
 		t.Fatal("the drop-in was not put back")
 	}
-	if _, ok := host.files[exampleUnit]; ok || fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-		t.Fatalf("the new root stayed: unit=%v roots=%v mounts=%v", ok, fake.roots, fake.mounts)
+	if left := fake.leftBehind(); left != "" {
+		t.Fatalf("the new root stayed: %s", left)
 	}
 	if host.index("chpasswd") >= 0 {
 		t.Fatal("the password was set")
@@ -264,72 +265,103 @@ func TestFileAccessDropInFailurePutsTheNewRootBack(t *testing.T) {
 func TestFileAccessPrepareFailureOpensNothing(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	fake.prepareErr = errors.New("the hosting base is a link")
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true})
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
 	if response.Refusal != transport.FileAccessRefusedView || fake.host.index("write "+fileaccess.SSHDropInPath) >= 0 {
 		t.Fatalf("response %+v commands %v", response, fake.host.commands)
 	}
-}
-
-func TestFileAccessOwnerUnitIsKeptAndRefused(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	host := fake.host
-	host.files[exampleUnit] = "[Service]\nExecStart=/bin/true\n"
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true})
-	if response.Refusal != transport.FileAccessRefusedView {
-		t.Fatalf("response %+v", response)
-	}
-	if host.files[exampleUnit] != "[Service]\nExecStart=/bin/true\n" {
-		t.Fatal("the owner's unit was changed")
-	}
-	if host.index("write "+fileaccess.SSHDropInPath) >= 0 {
-		t.Fatal("the drop-in was written")
+	// What was made of the root is taken away again.
+	if fake.host.index("remove-root "+exampleRoot) < 0 || fake.leftBehind() != "" {
+		t.Fatalf("left behind: %s %v", fake.leftBehind(), fake.host.commands)
 	}
 }
 
-func TestFileAccessKeepsTheNumberedLayoutWhereItMust(t *testing.T) {
-	// An earlier Panel names no domain; an account whose group is shared;
-	// an account that already has access in the numbered layout.
-	for name, setup := range map[string]func(*fileAccessViewFake) transport.FileAccessSite{
-		"earlier panel": func(*fileAccessViewFake) transport.FileAccessSite { return exampleSite },
-		"shared group": func(f *fileAccessViewFake) transport.FileAccessSite {
+// What would stop the account's own root is refused before anything
+// changes: no folder, no unit, no drop-in, no password; there is no other
+// layout to fall back to.
+func TestFileAccessRefusesWhatWouldStopTheOwnRoot(t *testing.T) {
+	for name, c := range map[string]struct {
+		setup func(*fileAccessViewFake) transport.FileAccessSite
+		code  string
+	}{
+		"no domain name": {func(*fileAccessViewFake) transport.FileAccessSite {
+			site := exampleSite
+			site.Domain = ""
+			return site
+		}, transport.FileAccessRefusedViewName},
+		"a name that cannot name a folder": {func(*fileAccessViewFake) transport.FileAccessSite {
+			site := exampleSite
+			site.Domain = "Example.com/.."
+			return site
+		}, transport.FileAccessRefusedViewName},
+		"shared group": {func(f *fileAccessViewFake) transport.FileAccessSite {
 			f.shared["example_com"] = true
-			return viewSite
-		},
-		"numbered access": func(f *fileAccessViewFake) transport.FileAccessSite {
-			text, _ := fileaccess.RenderSSHDropIn([]fileaccess.Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5}}, nil)
+			return exampleSite
+		}, transport.FileAccessRefusedViewGroupShared},
+		"owner's unit": {func(f *fileAccessViewFake) transport.FileAccessSite {
+			f.host.files[exampleUnit] = "[Service]\nExecStart=/bin/true\n"
+			return exampleSite
+		}, transport.FileAccessRefusedViewUnitOwner},
+		"a record of another site": {func(f *fileAccessViewFake) transport.FileAccessSite {
+			text, err := fileaccess.RenderSSHDropIn([]fileaccess.Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "other.test"}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
 			f.host.files[fileaccess.SSHDropInPath] = text
-			return viewSite
-		},
+			return exampleSite
+		}, transport.FileAccessRefusedView},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := installFileAccessViewFake(t)
-			site := setup(fake)
-			response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: site, Enabled: true})
-			if !response.Applied {
+			host := fake.host
+			site := c.setup(fake)
+			// What the host has before the request, after the case set it up.
+			dropIn := host.files[fileaccess.SSHDropInPath]
+			unit, hadUnit := host.files[exampleUnit]
+			response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: site, Enabled: true, Password: "a long secret"})
+			if response.Applied || response.Refusal != c.code {
 				t.Fatalf("response %+v", response)
 			}
-			if len(fake.prepared) != 0 || len(fake.mounts) != 0 {
-				t.Fatalf("a root was made: %+v", fake.prepared)
+			if len(fake.prepared) != 0 || len(fake.mounts) != 0 || len(fake.roots) != 0 {
+				t.Fatalf("a root was made: %+v %v %v", fake.prepared, fake.mounts, fake.roots)
 			}
-			_, body := fileaccess.Classify([]byte(fake.host.files[fileaccess.SSHDropInPath]), true)
-			if !strings.Contains(body, "\tChrootDirectory "+fileaccess.ChrootDir(3)+"\n") || strings.Contains(body, "view=1") {
-				t.Fatalf("drop-in:\n%s", body)
+			if host.files[fileaccess.SSHDropInPath] != dropIn || host.index("chpasswd") >= 0 || host.index("usermod") >= 0 || host.index("write") >= 0 {
+				t.Fatalf("something changed: %v", host.commands)
 			}
-			if response.State.Account.StartDir != "/5" || response.State.Account.Layout != transport.FileAccessLayoutNumbered {
-				t.Fatalf("state %+v", response.State.Account)
+			if got, ok := host.files[exampleUnit]; ok != hadUnit || got != unit {
+				t.Fatal("the unit was changed")
 			}
 		})
+	}
+}
+
+// A record line without a valid name= is not a line of this version: the
+// record is unreadable, nothing is rewritten and the state says so.
+func TestFileAccessRecordWithoutANameIsNotRead(t *testing.T) {
+	fake := installFileAccessViewFake(t)
+	host := fake.host
+	old := fileaccess.Seal("file access for hosting accounts", "# celikpanel-entry user=example_com subscription=3 domain=5 ssh=0\n"+
+		"Match User example_com\n\tChrootDirectory /var/www/celikpanel/subscriptions/3/sites\n")
+	host.files[fileaccess.SSHDropInPath] = old
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
+	if response.Applied || response.Refusal != transport.FileAccessRefusedSSHDOwner {
+		t.Fatalf("response %+v", response)
+	}
+	if host.files[fileaccess.SSHDropInPath] != old || host.index("write") >= 0 || len(fake.prepared) != 0 {
+		t.Fatalf("something changed: %v", host.commands)
+	}
+	if state := readFileAccessState(context.Background(), exampleSite); state.Server.SSHDropIn != transport.FileAccessFileUnreadable || state.Account.Enabled {
+		t.Fatalf("state %+v %+v", state.Server, state.Account)
 	}
 }
 
 func TestFileAccessOffTakesTheRootAwayAfterTheDropIn(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	host := fake.host
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied {
 		t.Fatalf("enable %+v", response)
 	}
 	host.commands = nil
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: false})
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false})
 	if !response.Applied {
 		t.Fatalf("disable %+v", response)
 	}
@@ -337,33 +369,35 @@ func TestFileAccessOffTakesTheRootAwayAfterTheDropIn(t *testing.T) {
 	if dropIn < 0 || disable < dropIn || root < disable {
 		t.Fatalf("order drop-in=%d disable=%d root=%d: %v", dropIn, disable, root, host.commands)
 	}
-	if _, ok := host.files[exampleUnit]; ok || len(fake.mounts) != 0 || fake.roots[exampleRoot] {
-		t.Fatalf("left behind: unit=%v mounts=%v roots=%v", ok, fake.mounts, fake.roots)
+	if left := fake.leftBehind(); left != "" {
+		t.Fatalf("left behind: %s", left)
 	}
-	// Opening it again makes a new root without the old link.
+	// Opening it again makes a new root.
 	fake.prepared = nil
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied || len(fake.prepared) != 1 || fake.prepared[0].Old {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied || len(fake.prepared) != 1 {
 		t.Fatalf("again %+v %+v", response, fake.prepared)
 	}
 }
 
-// A subscription transfer closes access with RevokeCredentials: the same
-// end, the root goes.
+// A subscription transfer closes access with RevokeCredentials and sends no
+// domain name: the same end, the root goes.
 func TestFileAccessTransferTakesTheRootAway(t *testing.T) {
 	fake := installFileAccessViewFake(t)
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied {
 		t.Fatalf("enable %+v", response)
 	}
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: false, RevokeCredentials: true})
-	if !response.Applied || fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-		t.Fatalf("response %+v roots %v mounts %v", response, fake.roots, fake.mounts)
+	site := exampleSite
+	site.Domain = ""
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: site, Enabled: false, RevokeCredentials: true})
+	if !response.Applied || fake.leftBehind() != "" {
+		t.Fatalf("response %+v left %s", response, fake.leftBehind())
 	}
 }
 
 func TestFileAccessCommandLineJailIsInTheOwnRoot(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	host := fake.host
-	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true, SSH: true})
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, SSH: true})
 	if !response.Applied {
 		t.Fatalf("response %+v", response)
 	}
@@ -376,7 +410,7 @@ func TestFileAccessCommandLineJailIsInTheOwnRoot(t *testing.T) {
 	}
 	// The command line off: the tools leave the root after the drop-in.
 	fake.jailDirs = nil
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true, SSH: false}); !response.Applied {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, SSH: false}); !response.Applied {
 		t.Fatalf("ssh off %+v", response)
 	}
 	if len(fake.jailDirs) == 0 {
@@ -391,11 +425,11 @@ func TestFileAccessCommandLineJailIsInTheOwnRoot(t *testing.T) {
 
 func TestFileAccessStateReportsADetachedView(t *testing.T) {
 	fake := installFileAccessViewFake(t)
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied {
 		t.Fatalf("enable %+v", response)
 	}
 	delete(fake.mounts, examplePoint)
-	state := readFileAccessState(context.Background(), viewSite)
+	state := readFileAccessState(context.Background(), exampleSite)
 	if state.Account.Layout != transport.FileAccessLayoutViewDetached || state.Account.StartDir != "/example.com" {
 		t.Fatalf("state %+v", state.Account)
 	}
@@ -404,268 +438,37 @@ func TestFileAccessStateReportsADetachedView(t *testing.T) {
 		t.Fatal("a read attached the folder")
 	}
 	// The next save attaches it again.
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied || response.State.Account.Layout != transport.FileAccessLayoutView {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied || response.State.Account.Layout != transport.FileAccessLayoutView {
 		t.Fatalf("save %+v", response)
 	}
 }
 
 func TestFileAccessStateOfAnAccountWithoutAccessSaysWhereItWouldStart(t *testing.T) {
 	installFileAccessViewFake(t)
-	state := readFileAccessState(context.Background(), viewSite)
-	if state.Account.StartDir != "/example.com" || state.Account.Enabled {
+	state := readFileAccessState(context.Background(), exampleSite)
+	if state.Account.StartDir != "/example.com" || state.Account.ChrootDir != exampleRoot || state.Account.Enabled {
 		t.Fatalf("state %+v", state.Account)
 	}
-	if old := readFileAccessState(context.Background(), exampleSite); old.Account.StartDir != "/5" {
-		t.Fatalf("earlier panel %+v", old.Account)
+	// Without the domain's name nothing is guessed, least of all a number.
+	site := exampleSite
+	site.Domain = ""
+	if unnamed := readFileAccessState(context.Background(), site); unnamed.Account.StartDir != "" || unnamed.Account.ChrootDir != "" {
+		t.Fatalf("without a name %+v", unnamed.Account)
 	}
 }
 
-// ---------------------------------------------------------------------------
-// The move after an update
-
-func numberedDropIn(t *testing.T, entries ...fileaccess.Entry) string {
-	t.Helper()
-	text, err := fileaccess.RenderSSHDropIn(entries, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return text
-}
-
-func moveViews(t *testing.T, sites ...transport.FileAccessSite) transport.MoveFileAccessViewsResponse {
-	t.Helper()
-	return moveFileAccessViews(context.Background(), sites)
-}
-
-var shopSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}
-
-func TestMoveFileAccessViewsMovesEveryNumberedAccountOnce(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	host := fake.host
-	host.files[fileaccess.SSHDropInPath] = numberedDropIn(t,
-		fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5, ReadOnly: true},
-		fileaccess.Entry{Username: "shop_test", SubscriptionID: 3, DomainID: 6, SSH: true})
-	host.files[fileaccess.VsftpdConfPath] = fileaccess.Seal("vsftpd", "listen=YES\n")
-	fake.oldJails[fileaccess.ChrootDir(3)] = true
-	answer := moveViews(t, viewSite, shopSite)
-	if answer.Error != "" || answer.Pending || len(answer.Moves) != 2 {
-		t.Fatalf("answer %+v", answer)
-	}
-	for _, move := range answer.Moves {
-		if move.Outcome != transport.FileAccessViewMoved {
-			t.Fatalf("move %+v", move)
-		}
-	}
-	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
-	for _, want := range []string{
-		"user=example_com subscription=3 domain=5 ssh=0 readonly=1 name=example.com view=1 old=1\n",
-		"user=shop_test subscription=3 domain=6 ssh=1 name=shop.test view=1 old=1\n",
-		"\tForceCommand internal-sftp -R -d /example.com -u 0027\n",
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("drop-in lacks %q:\n%s", want, body)
-		}
-	}
-	// Each moved account keeps a link from the site's number.
-	for _, e := range fake.prepared {
-		if !e.Old {
-			t.Fatalf("prepared without the old link: %+v", e)
-		}
-	}
-	_, ftp := fileaccess.Classify([]byte(host.files[fileaccess.VsftpdUserConfDir+"/example_com"]), true)
-	if ftp != "local_root="+exampleRoot+"\nwrite_enable=NO\n" {
-		t.Fatalf("FTP folder file %q", ftp)
-	}
-	// The command-line account's jail is in its own root, and the old jail
-	// of the subscription goes: nobody of it is in the numbered layout now.
-	if len(fake.jails) != 1 || fake.jails[0].chroot != "/var/www/celikpanel/access/shop_test" {
-		t.Fatalf("jails %+v", fake.jails)
-	}
-	if len(answer.JailsGone) != 1 || answer.JailsGone[0] != 3 {
-		t.Fatalf("old jails %+v", answer)
-	}
-	for _, dir := range fake.jailDirs {
-		if !strings.HasPrefix(dir, fileaccess.ChrootDir(3)+"/") || strings.Trim(dir[len(fileaccess.ChrootDir(3))+1:], "0123456789") == "" {
-			t.Fatalf("removed %s", dir)
-		}
-	}
-	// Again: nothing is moved twice and nothing is written.
-	host.commands, fake.prepared, fake.oldJails = nil, nil, map[string]bool{}
-	again := moveViews(t, viewSite, shopSite)
-	if again.Pending || len(again.Moves) != 2 || again.Moves[0].Outcome != transport.FileAccessViewAlready || again.Moves[1].Outcome != transport.FileAccessViewAlready {
-		t.Fatalf("again %+v", again)
-	}
-	if host.index("write") >= 0 || len(fake.prepared) != 0 {
-		t.Fatalf("the second pass changed something: %v", host.commands)
-	}
-}
-
-func TestMoveFileAccessViewsLeavesOwnerFilesAlone(t *testing.T) {
-	for name, setup := range map[string]func(*fileAccessViewFake){
-		"vsftpd.conf": func(f *fileAccessViewFake) { f.host.files[fileaccess.VsftpdConfPath] = "listen=YES\n" },
-		"FTP folder file": func(f *fileAccessViewFake) {
-			f.host.files[fileaccess.VsftpdConfPath] = fileaccess.Seal("vsftpd", "listen=YES\n")
-			f.host.files[fileaccess.VsftpdUserConfDir+"/example_com"] = "local_root=/srv\n"
-		},
-		"unit": func(f *fileAccessViewFake) { f.host.files[exampleUnit] = "[Service]\n" },
-		"shared group": func(f *fileAccessViewFake) {
-			f.shared["example_com"] = true
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			fake := installFileAccessViewFake(t)
-			host := fake.host
-			before := numberedDropIn(t, fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5})
-			host.files[fileaccess.SSHDropInPath] = before
-			setup(fake)
-			files := map[string]string{}
-			for path, content := range host.files {
-				files[path] = content
-			}
-			answer := moveViews(t, viewSite)
-			if len(answer.Moves) != 1 || answer.Moves[0].Outcome != transport.FileAccessViewKept || answer.Moves[0].Kept == "" {
-				t.Fatalf("answer %+v", answer)
-			}
-			for path, content := range files {
-				if host.files[path] != content {
-					t.Fatalf("%s changed", path)
-				}
-			}
-			if len(fake.prepared) != 0 {
-				t.Fatal("a root was made")
-			}
-			state := readFileAccessState(context.Background(), viewSite)
-			if state.Account.Layout != transport.FileAccessLayoutNumbered || state.Account.LayoutKept != answer.Moves[0].Kept || state.Account.StartDir != "/5" {
-				t.Fatalf("state %+v", state.Account)
-			}
-		})
-	}
-}
-
-func TestMoveFileAccessViewsPutsAFailedAccountBack(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	host := fake.host
-	before := numberedDropIn(t, fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5})
-	host.files[fileaccess.SSHDropInPath] = before
-	// sshd keeps applying the numbered root: the proof of the drop-in fails.
-	host.sshdEffective = "port 22\nchrootdirectory " + fileaccess.ChrootDir(3) + "\n"
-	answer := moveViews(t, viewSite)
-	if !answer.Pending || len(answer.Moves) != 1 || answer.Moves[0].Outcome != transport.FileAccessViewFailed {
-		t.Fatalf("answer %+v", answer)
-	}
-	if host.files[fileaccess.SSHDropInPath] != before {
-		t.Fatal("the drop-in was not put back")
-	}
-	if _, ok := host.files[exampleUnit]; ok || fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-		t.Fatalf("the new root stayed: unit=%v roots=%v mounts=%v", ok, fake.roots, fake.mounts)
-	}
-}
-
-func TestMoveFileAccessViewsPutsBackWhenTheFTPFileCannotBeWritten(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	host := fake.host
-	before := numberedDropIn(t, fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5})
-	host.files[fileaccess.SSHDropInPath] = before
-	host.files[fileaccess.VsftpdConfPath] = fileaccess.Seal("vsftpd", "listen=YES\n")
-	savedWrite := fileAccessWriteFile
-	t.Cleanup(func() { fileAccessWriteFile = savedWrite })
-	fileAccessWriteFile = func(path string, content []byte, mode os.FileMode) error {
-		if strings.HasPrefix(path, fileaccess.VsftpdUserConfDir+"/") {
-			return errors.New("disk full")
-		}
-		return savedWrite(path, content, mode)
-	}
-	answer := moveViews(t, viewSite)
-	if len(answer.Moves) != 1 || answer.Moves[0].Outcome != transport.FileAccessViewFailed || !answer.Pending {
-		t.Fatalf("answer %+v", answer)
-	}
-	if host.files[fileaccess.SSHDropInPath] != before {
-		t.Fatal("the drop-in was not put back")
-	}
-	// The SSH server reads the previous drop-in again: one reload for the
-	// move, one for the put-back.
-	reloads := 0
-	for _, command := range host.commands {
-		if strings.HasPrefix(command, "systemctl reload ") {
-			reloads++
-		}
-	}
-	if reloads < 2 {
-		t.Fatalf("no reload after the put-back: %v", host.commands)
-	}
-	if fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-		t.Fatalf("the new root stayed: %v %v", fake.roots, fake.mounts)
-	}
-}
-
-func TestMoveFileAccessViewsKeepsAnOldJailASessionUses(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	fake.host.files[fileaccess.SSHDropInPath] = numberedDropIn(t, fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5, SSH: true})
-	fake.oldJails[fileaccess.ChrootDir(3)] = true
-	fake.busy[fileaccess.ChrootDir(3)] = true
-	answer := moveViews(t, viewSite)
-	if !answer.Pending || len(answer.JailsKept) != 1 || len(answer.JailsGone) != 0 || len(fake.jailDirs) != 0 {
-		t.Fatalf("answer %+v removed %v", answer, fake.jailDirs)
-	}
-}
-
-// A subscription with an account still in the numbered layout keeps its jail.
-func TestMoveFileAccessViewsKeepsTheJailOfANumberedAccount(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	fake.host.files[fileaccess.SSHDropInPath] = numberedDropIn(t,
-		fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5, SSH: true})
-	fake.shared["example_com"] = true
-	fake.oldJails[fileaccess.ChrootDir(3)] = true
-	if answer := moveViews(t, viewSite); len(answer.JailsGone) != 0 || len(answer.JailsKept) != 0 || len(fake.jailDirs) != 0 {
-		t.Fatalf("answer %+v removed %v", answer, fake.jailDirs)
-	}
-}
-
-func TestMoveFileAccessViewsWaitsForAnUpdate(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	fake.host.files[fileaccess.SSHDropInPath] = numberedDropIn(t, fileaccess.Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5})
-	siteMoveUpdateState = func() string { return "update_running" }
-	var answer transport.MoveFileAccessViewsResponse
-	if err := (&Agent{}).MoveFileAccessViewsV1(&transport.MoveFileAccessViewsRequest{Sites: []transport.FileAccessSite{viewSite}}, &answer); err != nil {
-		t.Fatal(err)
-	}
-	if answer.Error == "" || !answer.Pending || answer.UpdateState != "update_running" || len(fake.prepared) != 0 {
-		t.Fatalf("answer %+v", answer)
-	}
-}
-
-func TestMoveFileAccessViewsNeedsItsOwnJob(t *testing.T) {
-	installFileAccessViewFake(t)
-	var answer transport.MoveFileAccessViewsResponse
-	if err := (&Agent{}).MoveFileAccessViewsV1(&transport.MoveFileAccessViewsRequest{}, &answer); err != nil {
-		t.Fatal(err)
-	}
-	if answer.Error == "" {
-		t.Fatal("the move ran without a bound job")
-	}
-}
-
-func TestMoveFileAccessViewsLeavesTheOwnersDropInAlone(t *testing.T) {
-	fake := installFileAccessViewFake(t)
-	fake.host.files[fileaccess.SSHDropInPath] = "Match User example_com\n\tChrootDirectory /srv\n"
-	answer := moveViews(t, viewSite)
-	if len(answer.Moves) != 0 || fake.host.index("write") >= 0 {
-		t.Fatalf("answer %+v commands %v", answer, fake.host.commands)
-	}
-}
-
-// Deleting a site takes its view away; an owner's unit is kept and logged,
+// Deleting a site takes its root away; an owner's unit is kept and logged,
 // and the deletion goes on.
 func TestForgetFileAccessViewTakesTheRootAway(t *testing.T) {
 	fake := installFileAccessViewFake(t)
-	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: viewSite, Enabled: true}); !response.Applied {
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied {
 		t.Fatalf("enable %+v", response)
 	}
 	if err := forgetFileAccessView("example_com"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := fake.host.files[exampleUnit]; ok || fake.roots[exampleRoot] || len(fake.mounts) != 0 {
-		t.Fatalf("left behind: %v %v %v", ok, fake.roots, fake.mounts)
+	if left := fake.leftBehind(); left != "" {
+		t.Fatalf("left behind: %s", left)
 	}
 	// Again: nothing is left, nothing fails.
 	if err := forgetFileAccessView("example_com"); err != nil {

@@ -30,7 +30,6 @@ func TestAgentVersionPublishesClosedMutationCapabilities(t *testing.T) {
 		transport.AgentCapabilityFileAccessV1,
 		transport.AgentCapabilityFTPLoginsV1,
 		transport.AgentCapabilityDBManagerV1,
-		transport.AgentCapabilityFileAccessViewV1,
 	}
 	if !reflect.DeepEqual(response.Capabilities, want) {
 		t.Fatalf("agent capabilities = %#v, want %#v", response.Capabilities, want)

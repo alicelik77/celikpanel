@@ -25,17 +25,19 @@ import (
 //
 // The account is the site's own system user: files uploaded over FTP or SFTP
 // get the owner the site's PHP-FPM pool and Node unit run as, so nothing has
-// to be re-owned. The account sees its subscription's sites folder as "/"
-// (root-owned 0751, so it can enter only its own numbered folder):
+// to be re-owned. The account is closed into a root of its own where the
+// site's folder carries the domain's name (13 December 2026,
+// file_access_view.go, docs/FILE-ACCESS-VIEW.md):
 //
 //   - SFTP: an sshd drop-in Match block per account with ChrootDirectory and
 //     ForceCommand internal-sftp. Keys come only from a root-owned file per
 //     account. Every other hosting account (group celikpanel-site) is denied
 //     SSH sign-in, tunnels included.
-//   - SSH (with the ssh right): the same chroot without ForceCommand, and a
-//     small jail (bash and basic file tools copied in, no setuid, no /proc).
-//   - FTP: vsftpd with TLS required for login and data, the same chroot,
-//     only listed accounts, its own PAM service.
+//   - SSH (with the ssh right): the same root without ForceCommand, and a
+//     small jail in it (bash and basic file tools copied in, no setuid, no
+//     /proc).
+//   - FTP: vsftpd with TLS required for login and data, the same root, only
+//     listed accounts, its own PAM service.
 //
 // The drop-in's own entry lines are the record of who has access; there is
 // no other copy. Every file carries a sealed header; a file edited by the
@@ -43,8 +45,8 @@ import (
 // account, an FTP TLS handshake) and the previous file is put back when the
 // check fails.
 //
-// Site başına dosya erişimi. Hesap sitenin kendi kullanıcısıdır; kök,
-// aboneliğin sites klasörüdür. Kayıt, sshd ekinin kendi satırlarıdır.
+// Site başına dosya erişimi. Hesap sitenin kendi kullanıcısıdır; kök, hesabın
+// kendi köküdür. Kayıt, sshd ekinin kendi satırlarıdır.
 
 var fileAccessMu sync.Mutex
 
@@ -276,12 +278,11 @@ type fileAccessPlan struct {
 	dropIn   *fileAccessFileWrite
 	keys     *fileAccessFileWrite
 	accounts []fileAccessAccountChange
-	jail     *fileAccessJailPlan
-	// The file access view (file_access_view.go): the account's own root is
-	// made and proved before the drop-in names it (viewNew: this change makes
-	// it, so a put-back takes it away); viewJail is its command line's jail;
-	// viewRemove takes the root away after the drop-in no longer names it
-	// (access off); viewDropJail takes the jail out of it (command line off).
+	// The account's own root (file_access_view.go) is made and proved before
+	// the drop-in names it (viewNew: this change makes it, so a put-back
+	// takes it away); viewJail is its command line's jail; viewRemove takes
+	// the root away after the drop-in no longer names it (access off);
+	// viewDropJail takes the jail out of it (command line off).
 	viewAccount  fileAccessAccount
 	viewNew      bool
 	viewJail     *fileAccessJailPlan
@@ -357,9 +358,13 @@ func fileWriteAction(write *fileAccessFileWrite) string {
 // verifiedFileAccessAccount proves an account is the hosting account of the
 // named site: it exists, is not a system account and its home is the site's.
 func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount, *fileAccessRefusal) {
-	entry := fileaccess.Entry{Username: site.Username, SubscriptionID: site.SubscriptionID, DomainID: site.DomainID}
-	if err := entry.Validate(); err != nil {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "%v", err)
+	// The identity only: the domain's name is checked where access is opened
+	// (fileAccessOwnRootRefusal); closing access does not need it.
+	if !fileaccess.ValidUsername(site.Username) {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "invalid account name %q", site.Username)
+	}
+	if site.SubscriptionID <= 0 || site.DomainID <= 0 {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "subscription and domain identities must be positive")
 	}
 	account, err := fileAccessLookupAccount(site.Username)
 	if errors.Is(err, errFileAccessNoAccount) {
@@ -435,16 +440,19 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		return plan, refuseFileAccess(transport.FileAccessRefusedSSHDOwner,
 			"%s was changed by hand; CelikPanel keeps it and changes nothing. Remove it or put CelikPanel's version back to manage access here", fileaccess.SSHDropInPath)
 	}
-	// The layout (docs/FILE-ACCESS-VIEW.md): an account keeps the one it has;
-	// a new account gets a root of its own.
+	// The account's own root (docs/FILE-ACCESS-VIEW.md), the only layout:
+	// what would stop it is refused here, before anything changes.
 	prior, hadPrior := fileaccess.FindEntry(entries, site.Username)
 	if req.Enabled {
-		plan.entry, _ = fileAccessViewFor(plan.entry, prior, hadPrior, site, account)
+		if refusal := fileAccessOwnRootRefusal(site, account, prior, hadPrior); refusal != nil {
+			return plan, refusal
+		}
+		plan.entry.Domain = site.Domain
 	}
 	plan.viewAccount = account
-	plan.viewNew = plan.entry.View && !(hadPrior && prior.View)
-	plan.viewRemove = !req.Enabled && hadPrior && prior.View
-	plan.viewDropJail = req.Enabled && plan.entry.View && !ssh && hadPrior && prior.View && prior.SSH
+	plan.viewNew = req.Enabled && !hadPrior
+	plan.viewRemove = !req.Enabled && hadPrior
+	plan.viewDropJail = req.Enabled && !ssh && hadPrior && prior.SSH
 	// alpha.118 (owner: what SSH needs is installed before SSH is turned
 	// on): the command line is not turned on while the server lacks some of
 	// its tools. An account that already has it keeps it; FTP and SFTP are
@@ -480,12 +488,9 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		}
 	}
 	if req.Enabled {
-		chroot := fileaccess.ChrootDir(site.SubscriptionID)
-		if plan.entry.View {
-			// The folders below it are made by the Agent, root's and not
-			// writable by group or others.
-			chroot = hostingpath.HostingBase()
-		}
+		// The folders below it (access/, the account's root) are made by the
+		// Agent, root's and not writable by group or others.
+		chroot := hostingpath.HostingBase()
 		chain, statErr := fileAccessStatChain(fileaccess.ChrootChain(chroot))
 		if statErr != nil {
 			return plan, refuseFileAccess(transport.FileAccessRefusedChrootUnsafe, "inspect %s: %v", chroot, statErr)
@@ -588,23 +593,8 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		plan.addAccountChange(reconcile)
 	}
 
-	// The jail, when an account of this subscription has the command line.
-	var jailUsers []fileaccess.JailUser
-	for _, e := range plan.entries {
-		if !e.SSH || e.SubscriptionID != site.SubscriptionID || e.View {
-			continue
-		}
-		jailAccount, lookupErr := fileAccessLookupAccount(e.Username)
-		if lookupErr != nil {
-			continue
-		}
-		jailUsers = append(jailUsers, fileaccess.JailUser{Name: e.Username, UID: jailAccount.UID, GID: jailAccount.GID, Group: jailAccount.Group, DomainID: e.DomainID})
-	}
-	if len(jailUsers) > 0 {
-		plan.jail = &fileAccessJailPlan{chroot: fileaccess.ChrootDir(site.SubscriptionID), users: jailUsers}
-		plan.note("jail", plan.jail.chroot, "update", "command-line tools for the SSH accounts of this subscription")
-	}
-	if req.Enabled && plan.entry.View {
+	// The account's own root and, with the command line, its jail in it.
+	if req.Enabled {
 		root := fileaccess.ViewRoot(site.Username)
 		action := "update"
 		if plan.viewNew {
@@ -614,7 +604,7 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 			" by "+fileaccess.ViewUnitName(site.Username))
 		if ssh {
 			plan.viewJail = &fileAccessJailPlan{chroot: root, users: []fileaccess.JailUser{{Name: site.Username, UID: account.UID, GID: account.GID,
-				Group: account.Group, DomainID: site.DomainID, Home: fileaccess.StartDirFor(plan.entry)}}}
+				Group: account.Group, Home: fileaccess.StartDirFor(plan.entry)}}}
 			plan.note("jail", root, "update", "command-line tools for this account")
 		}
 	}
@@ -836,18 +826,19 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 		}
 		return refusal
 	}
-	if plan.req.Enabled && plan.entry.View {
+	if plan.req.Enabled {
 		if err := fileAccessViewPrepare(plan.entry, plan.viewAccount.GID); err != nil {
 			return putBackView(refuseFileAccess(transport.FileAccessRefusedView, "prepare %s: %v", fileaccess.ViewRoot(plan.entry.Username), err))
 		}
 		if _, err := attachFileAccessView(ctx, plan.entry); err != nil {
-			return putBackView(refuseFileAccess(transport.FileAccessRefusedView, "attach the site's folder: %v", err))
+			code := transport.FileAccessRefusedView
+			if errors.Is(err, errFileAccessViewUnitOwner) {
+				code = transport.FileAccessRefusedViewUnitOwner
+			}
+			return putBackView(refuseFileAccess(code, "attach the site's folder: %v", err))
 		}
 	}
-	for _, jail := range []*fileAccessJailPlan{plan.jail, plan.viewJail} {
-		if jail == nil {
-			continue
-		}
+	if jail := plan.viewJail; jail != nil {
 		missing, noDevices, err := fileAccessEnsureJail(jail.chroot, jail.users)
 		if err != nil {
 			return putBackView(refuseFileAccess(transport.FileAccessRefusedJail, "prepare the command-line jail in %s: %v", jail.chroot, err))
@@ -1159,12 +1150,10 @@ func readFTPReply(reader *bufio.Reader) (string, error) {
 func readFileAccessState(ctx context.Context, site transport.FileAccessSite) transport.FileAccessStateResponse {
 	var resp transport.FileAccessStateResponse
 	account := transport.FileAccessAccount{
-		Username:  site.Username,
-		Password:  string(fileaccess.PasswordNone),
-		KeysFile:  transport.FileAccessFileAbsent,
-		Keys:      []transport.FileAccessKey{},
-		ChrootDir: fileaccess.ChrootDir(site.SubscriptionID),
-		StartDir:  fileaccess.StartDir(site.DomainID),
+		Username: site.Username,
+		Password: string(fileaccess.PasswordNone),
+		KeysFile: transport.FileAccessFileAbsent,
+		Keys:     []transport.FileAccessKey{},
 	}
 	if fileaccess.ValidDomainName(site.Domain) {
 		// Access opened now starts in the account's own root.
@@ -1187,10 +1176,7 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 		// What the host has, not what the Panel thinks (docs/FILE-ACCESS-VIEW.md).
 		account.ChrootDir = fileaccess.ChrootFor(entry)
 		account.StartDir = fileaccess.StartDirFor(entry)
-		account.Layout, account.LayoutKept = fileAccessLayoutOf(entry, host, hostErr == nil)
-	} else if hostErr == nil && fileaccess.ValidDomainName(site.Domain) && fileAccessGroupPrivate(host.GID, host.UID) != nil {
-		// Access opened now would keep the numbered layout.
-		account.ChrootDir, account.StartDir = fileaccess.ChrootDir(site.SubscriptionID), fileaccess.StartDir(site.DomainID)
+		account.Layout = fileAccessLayoutOf(entry)
 	}
 	keysBefore, keysExist, err := fileAccessReadFile(filepath.Join(fileaccess.KeysDir, site.Username))
 	if err != nil {

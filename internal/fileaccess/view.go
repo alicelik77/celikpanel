@@ -1,35 +1,30 @@
 package fileaccess
 
 import (
-	"errors"
 	"fmt"
 	"path"
-	"strconv"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 )
 
-// The file access view (13 December 2026, docs/FILE-ACCESS-VIEW.md): a
-// person who connects with SFTP, FTP or the command line sees the site's
-// folder under its domain name, "/peptamino.net", never the site's number.
+// File access under the domain name (13 December 2026,
+// docs/FILE-ACCESS-VIEW.md): a person who connects with SFTP, FTP or the
+// command line sees the site's folder under its domain name,
+// "/peptamino.net". It is the only layout of file access.
 //
-// Each account with access gets a root of its own outside the hosting tree's
-// numbered folders:
+// Each account with access gets a root of its own:
 //
 //	/var/www/celikpanel/access                    root:root 0711
 //	/var/www/celikpanel/access/<account>          root:<account's group> 0750 (the chroot)
-//	/var/www/celikpanel/access/<account>/<domain> root:root 0000, the site's home bound on it
-//	/var/www/celikpanel/access/<account>/<id>     a link to <domain>, only for an account that had access before
+//	/var/www/celikpanel/access/<account>/<domain> root:root 0000, the site's folder bound on it
 //
 // A command-line account's jail is copied into its own root. The site's real
-// home, its account's home in /etc/passwd and every other host path keep
-// their numbers (internal/hostingpath is unchanged). The bind mount is a
-// plain systemd unit running util-linux mount, so it works at boot with
-// CelikPanel stopped or removed (D-022).
+// folder (SiteFolder) and its account's home in /etc/passwd are not changed
+// here. The bind mount is a plain systemd unit running util-linux mount, so
+// it works at boot with CelikPanel stopped or removed (D-022).
 //
-// Dosya erişimi görünümü: her hesap kendi köküne kapanır ve siteyi alan
-// adıyla görür; numara görünmez. Sitenin gerçek klasörü değişmez.
+// Dosya erişimi: her hesap kendi köküne kapanır ve siteyi alan adıyla görür.
 
 const (
 	// ViewUnitDir holds the units CelikPanel writes for the views.
@@ -75,8 +70,8 @@ func AccessReadmePath() string {
 // ValidDomainName accepts only what the panel stores for a domain: lower-case
 // letters, digits, "." and "-"; at least one dot; no leading or trailing dot
 // or hyphen in a label; no empty label (so no ".."); labels of at most 63
-// characters and at most 253 in all. Such a name never meets a number (the
-// old link), a jail folder (bin, etc, ...) or the README, which have no dot.
+// characters and at most 253 in all. Such a name never meets a jail folder
+// (bin, etc, ...) or the README, which have no dot.
 func ValidDomainName(name string) bool {
 	if len(name) < 3 || len(name) > maxDomainNameLength || !strings.Contains(name, ".") {
 		return false
@@ -94,47 +89,21 @@ func ValidDomainName(name string) bool {
 	return true
 }
 
-// ChrootFor is the root an account is closed into: its own root in the view
-// layout, its subscription's sites folder in the layout of earlier releases.
+// ChrootFor is the root an account is closed into: its own root.
 func ChrootFor(e Entry) string {
-	if e.View {
-		return ViewRoot(e.Username)
-	}
-	return ChrootDir(e.SubscriptionID)
+	return ViewRoot(e.Username)
 }
 
 // StartDirFor is the folder an account starts in, as it sees it.
 func StartDirFor(e Entry) string {
-	if e.View {
-		return "/" + e.Domain
-	}
-	return StartDir(e.DomainID)
+	return "/" + e.Domain
 }
 
-// OldLinkName is the name of the link that keeps a saved "/<id>" working.
-func OldLinkName(e Entry) string {
-	return strconv.Itoa(e.DomainID)
-}
-
-// AsView is the entry in the view layout under domain. old: the account had
-// access before, so the link that keeps its saved address is made.
-func AsView(e Entry, domain string, old bool) (Entry, error) {
-	if !ValidDomainName(domain) {
-		return e, fmt.Errorf("the domain name %q cannot name a folder", domain)
-	}
-	e.View, e.Domain, e.Old = true, domain, old
-	return e, e.Validate()
-}
-
-// validateView checks the view fields of an entry.
-func (e Entry) validateView() error {
-	switch {
-	case !e.View && (e.Domain != "" || e.Old):
-		return errors.New("a domain name or an old link without the view layout")
-	case e.View && !ValidDomainName(e.Domain):
-		return fmt.Errorf("the domain name %q cannot name a folder", e.Domain)
-	}
-	return nil
+// SiteFolder is the host folder bound onto the account's mount point: the
+// site's real folder. It is the only place that path is taken for file
+// access (the unit's bind and the Agent's proof both use it).
+func SiteFolder(e Entry) string {
+	return SiteHome(e.SubscriptionID, e.DomainID)
 }
 
 // RenderViewUnit is the unit that binds the site's home onto the account's
@@ -148,15 +117,12 @@ func RenderViewUnit(e Entry, mountPath, umountPath string) (string, error) {
 	if err := e.Validate(); err != nil {
 		return "", err
 	}
-	if !e.View {
-		return "", errors.New("the entry is not in the view layout")
-	}
 	for _, program := range []string{mountPath, umountPath} {
 		if !strings.HasPrefix(program, "/") || strings.ContainsAny(program, " \t\n\r%\\\"'") {
 			return "", fmt.Errorf("invalid program path %q", program)
 		}
 	}
-	home := SiteHome(e.SubscriptionID, e.DomainID)
+	home := SiteFolder(e)
 	point := ViewDir(e.Username, e.Domain)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Shows the site folder %s to the account %s as /%s\n", home, e.Username, e.Domain)
@@ -185,9 +151,9 @@ is closed in; the site's folder is bound onto the folder named after its
 domain by the unit celikpanel-files-<account>.service.
 
 Deleting inside these folders deletes the site's files. Leave this folder out
-of your own backups of /var/www: the site folders themselves are under
-/var/www/celikpanel/subscriptions, and a copy through these views would hold
-every site twice.
+of your own backups of /var/www: the site folders themselves are elsewhere
+under /var/www/celikpanel, and a copy through these views would hold every
+site twice.
 
 Bu klasörler sitelerin kendi klasörlerinin görünümleridir, kopyaları değildir.
 Dosya erişimi (SFTP, FTP, komut satırı) olan her hesap burada kendi klasörüne
@@ -196,8 +162,8 @@ celikpanel-files-<hesap>.service birimiyle bağlanır.
 
 Bu klasörlerin içinde silmek sitenin dosyalarını siler. Kendi /var/www
 yedeklerinizde bu klasörü dışarıda bırakın: site klasörlerinin kendileri
-/var/www/celikpanel/subscriptions altındadır; bu görünümler
-üzerinden alınan bir kopya her siteyi iki kez tutar.
+/var/www/celikpanel altında başka bir yerdedir; bu görünümler üzerinden
+alınan bir kopya her siteyi iki kez tutar.
 `)
 }
 

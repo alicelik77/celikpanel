@@ -83,7 +83,6 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		{"change a PostgreSQL cluster's port", mutationPolicyJob("pg_cluster_port", "pg-17-main", "5440"), mutationPolicyClaim(serviceMutationStepSetPGClusterPort, "pg-17-main", "5440", "port")},
 		{"clean leftover PostgreSQL clusters", mutationPolicyJob("pg_leftover_cleanup", "pg-leftovers", ""), mutationPolicyClaim(serviceMutationStepCleanPGLeftovers, "pg-leftovers", "", "clean")},
 		{"close the side doors after a start", mutationPolicyJob("side_doors_close", "side-doors", ""), mutationPolicyClaim(serviceMutationStepCloseSideDoors, "side-doors", "", "close")},
-		{"move file access to its own roots after a start", mutationPolicyJob("file_access_view", "file-access", ""), mutationPolicyClaim(serviceMutationStepMoveFileAccessViews, "file-access", "", "move")},
 		{"write and load the reach table", mutationPolicyJob("reach_sync", "reach", ""), mutationPolicyClaim(serviceMutationStepSyncReach, "reach", "", "sync")},
 		{"archive and remove a leftover PostgreSQL cluster", mutationPolicyJob("pg_leftover_remove", "pg-16-main", ""), mutationPolicyClaim(serviceMutationStepRemovePGLeftover, "pg-16-main", "", "remove")},
 		{"apply remote database access", mutationPolicyJob("database_remote", "database-remote", ""), mutationPolicyClaim(serviceMutationStepApplyDatabaseRemote, "database-remote", "", "apply")},
@@ -200,7 +199,6 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		serviceMutationStepSetPGClusterPort,
 		serviceMutationStepCleanPGLeftovers,
 		serviceMutationStepCloseSideDoors,
-		serviceMutationStepMoveFileAccessViews,
 		serviceMutationStepSyncReach,
 		serviceMutationStepRemovePGLeftover,
 		serviceMutationStepCopyPGDatabase,
@@ -469,7 +467,6 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"serviceMutationStepSetOSUpdatesMode":         true,
 		"serviceMutationStepSSHPasswordLogin":         true,
 		"serviceMutationStepInstallJailTools":         true,
-		"serviceMutationStepMoveFileAccessViews":      true,
 		"serviceMutationStepSetPanelListen":           true,
 		"serviceMutationStepVendorLane":               true,
 		"serviceMutationStepUpdateRoundcube":          true,
@@ -547,9 +544,8 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 	// takes no step (the step name stays known for earlier jobs' records).
 	// R4a adds the reach table's sync step: 51 + 1.
 	// The VPN's forward filter after a start adds one step: 52 + 1.
-	// The move of file access into each account's own root adds one: 53 + 1.
-	if len(seenMethods) != 54 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=54", len(seenMethods))
+	if len(seenMethods) != 53 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
 	}
 	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
 		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)

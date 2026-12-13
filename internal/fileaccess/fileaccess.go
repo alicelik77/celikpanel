@@ -137,14 +137,10 @@ type Entry struct {
 	// uploads are closed: SFTP is read-only (internal-sftp -R) and FTP has
 	// write_enable=NO. A command-line (SSH) account cannot be made read-only.
 	ReadOnly bool
-	// View (13 December 2026, docs/FILE-ACCESS-VIEW.md): the account is
-	// closed into a root of its own (ViewRoot) where the site's folder is
-	// named Domain. Old: the account had access before the view layout, so
-	// a link from the site's number to Domain keeps its saved address.
-	// Without View the account is in the layout of earlier releases.
-	View   bool
+	// Domain (13 December 2026, docs/FILE-ACCESS-VIEW.md) is the site's
+	// domain name: the account is closed into a root of its own (ViewRoot)
+	// where the site's folder carries this name. It is required.
 	Domain string
-	Old    bool
 }
 
 // sftpCommand is the ForceCommand of an SFTP-only account.
@@ -171,24 +167,15 @@ func (e Entry) Validate() error {
 	if e.SubscriptionID <= 0 || e.DomainID <= 0 {
 		return errors.New("subscription and domain identities must be positive")
 	}
-	return e.validateView()
+	if !ValidDomainName(e.Domain) {
+		return fmt.Errorf("the domain name %q cannot name a folder", e.Domain)
+	}
+	return nil
 }
 
-// ChrootDir is the root an account sees: its subscription's sites folder.
-// It is root-owned (0751), so sshd and vsftpd accept it, and an account
-// can enter only its own site folder below it.
-func ChrootDir(subscriptionID int) string {
-	return path.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(subscriptionID), "sites")
-}
-
-// SiteHome is the account's home on the host.
+// SiteHome is the account's home on the host: the site's real folder.
 func SiteHome(subscriptionID, domainID int) string {
-	return path.Join(ChrootDir(subscriptionID), strconv.Itoa(domainID))
-}
-
-// StartDir is the account's own folder as seen inside the chroot.
-func StartDir(domainID int) string {
-	return "/" + strconv.Itoa(domainID)
+	return path.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(subscriptionID), "sites", strconv.Itoa(domainID))
 }
 
 // ShellFor is the login shell an account must have.
@@ -270,8 +257,7 @@ const entryMarker = "# celikpanel-entry "
 // own record of who has access; the Agent reads them back only from a file
 // whose header verifies. Every caller passes the logins it read: a drop-in
 // rendered without them would drop their blocks (they would then fall into
-// the deny block below: closed, not open). Without logins the text is the
-// alpha.117 text, byte for byte.
+// the deny block below: closed, not open).
 func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 	sorted, err := sortedEntries(entries)
 	if err != nil {
@@ -286,20 +272,10 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 			return "", fmt.Errorf("login %s has the name of a site account", l.Login)
 		}
 	}
-	anyView := false
-	for _, e := range sorted {
-		anyView = anyView || e.View
-	}
 	var b strings.Builder
 	b.WriteString("# File access for hosting accounts (SFTP, and SSH with the ssh right).\n")
-	if anyView {
-		// docs/FILE-ACCESS-VIEW.md. Without a view entry the header stays
-		// the alpha.117 text below, byte for byte.
-		b.WriteString("# Every account below is confined to its own root under " + AccessRoot() + "\n")
-		b.WriteString("# (name=<domain> view=1) or to its subscription's folder; any other\n")
-	} else {
-		b.WriteString("# Every account below is confined to its subscription's folder; any other\n")
-	}
+	b.WriteString("# Every account below is confined to its own root under " + AccessRoot() + ",\n")
+	b.WriteString("# where its site's folder carries the domain's name; any other\n")
 	b.WriteString("# hosting account in group " + SiteGroup + " cannot sign in over SSH.\n")
 	b.WriteString("# CelikPanel rewrites this file only while it is exactly as CelikPanel wrote\n")
 	b.WriteString("# it. Edit it by hand and CelikPanel keeps your version and says so.\n")
@@ -314,16 +290,7 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 		if e.ReadOnly {
 			readOnly = " readonly=1"
 		}
-		// The view keys come last, so a line without them is the line of
-		// earlier releases, byte for byte; an earlier reader ignores them.
-		view := ""
-		if e.View {
-			view = " name=" + e.Domain + " view=1"
-			if e.Old {
-				view += " old=1"
-			}
-		}
-		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly, view)
+		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s name=%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly, e.Domain)
 		fmt.Fprintf(&b, "Match User %s\n", e.Username)
 		fmt.Fprintf(&b, "\tChrootDirectory %s\n", ChrootFor(e))
 		fmt.Fprintf(&b, "\tAuthorizedKeysFile %s/%%u\n", KeysDir)
@@ -405,13 +372,13 @@ func parseSSHDropInEntries(body string) ([]Entry, error) {
 		subscription, err1 := strconv.Atoi(fields["subscription"])
 		domain, err2 := strconv.Atoi(fields["domain"])
 		if err1 != nil || err2 != nil || (fields["ssh"] != "0" && fields["ssh"] != "1") ||
-			(fields["readonly"] != "" && fields["readonly"] != "1") ||
-			(fields["view"] != "" && fields["view"] != "1") ||
-			(fields["old"] != "" && fields["old"] != "1") {
+			(fields["readonly"] != "" && fields["readonly"] != "1") {
 			return nil, fmt.Errorf("malformed entry %q", line)
 		}
+		// A line without a valid name= is not this version's record: the
+		// whole record is unreadable and nothing is rewritten.
 		entry := Entry{Username: fields["user"], SubscriptionID: subscription, DomainID: domain, SSH: fields["ssh"] == "1", ReadOnly: fields["readonly"] == "1",
-			View: fields["view"] == "1", Domain: fields["name"], Old: fields["old"] == "1"}
+			Domain: fields["name"]}
 		if err := entry.Validate(); err != nil {
 			return nil, err
 		}

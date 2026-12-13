@@ -69,7 +69,7 @@ func TestLoginFolderPathRoundTrips(t *testing.T) {
 }
 
 func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
-	entries := []Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5}}
+	entries := []Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"}}
 	text, err := RenderSSHDropIn(entries, []Login{testLogin()})
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
 	if err != nil || len(gotEntries) != 1 || len(gotLogins) != 1 || gotLogins[0] != testLogin() {
 		t.Fatalf("read back %+v %+v %v", gotEntries, gotLogins, err)
 	}
-	// Without logins the text is exactly alpha.117's.
+	// Without logins there is no logins section.
 	plain, _ := RenderSSHDropIn(entries, nil)
 	if strings.Contains(plain, "celikpanel-login") || strings.Contains(plain, "Additional FTP") {
 		t.Fatalf("logins section without logins:\n%s", plain)
@@ -100,7 +100,7 @@ func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
 	// A login cannot carry a site account's name.
 	clash := testLogin()
 	clash.Login = "example-com"
-	if _, err := RenderSSHDropIn([]Entry{{Username: "example-com", SubscriptionID: 1, DomainID: 1}}, []Login{clash}); err == nil {
+	if _, err := RenderSSHDropIn([]Entry{{Username: "example-com", SubscriptionID: 1, DomainID: 1, Domain: "example.com"}}, []Login{clash}); err == nil {
 		t.Fatal("clashing name accepted")
 	}
 	if _, err := RenderSSHDropIn(nil, []Login{testLogin(), testLogin()}); err == nil {
@@ -171,7 +171,7 @@ func TestLoginUnitRunsTheHelperWithTheRecordedFolder(t *testing.T) {
 }
 
 func TestVsftpdListsLoginsAndChrootsThemThroughTheirHome(t *testing.T) {
-	list, err := RenderVsftpdUserList([]Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5}}, []Login{testLogin()})
+	list, err := RenderVsftpdUserList([]Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"}}, []Login{testLogin()})
 	if err != nil || !strings.Contains(list, "\nanna-uploads\nexample_com\n") {
 		t.Fatalf("list %q %v", list, err)
 	}

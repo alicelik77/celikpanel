@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/alicelik/celikpanel/internal/fileaccess"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -15,20 +14,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The file access view's folders (docs/FILE-ACCESS-VIEW.md). Every folder
-// here is root's: the account's root is readable by the account's own group
-// and writable by nobody but root, the folder named after the domain is
-// closed (0000) while nothing is attached, and the link from the site's
-// number is root's too. The account can change nothing on its way to the
-// site's folder.
+// The folders of an account's own root (docs/FILE-ACCESS-VIEW.md). Every
+// folder here is root's: the account's root is readable by the account's own
+// group and writable by nobody but root, and the folder named after the
+// domain is closed (0000) while nothing is attached. The account can change
+// nothing on its way to the site's folder.
 
 // prepareFileAccessViewRoot makes access/ (0711), its README, the account's
-// root (root:<its group> 0750), the folder named after the domain (root
-// 0000, untouched while something is attached on it) and, for an account
-// that had access before, the link <domain id> -> <domain>.
+// root (root:<its group> 0750) and the folder named after the domain (root
+// 0000, untouched while something is attached on it).
 func prepareFileAccessViewRoot(e fileaccess.Entry, gid int) error {
-	if !e.View || gid <= 0 {
-		return errors.New("the entry is not in the view layout")
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	if gid <= 0 {
+		return errors.New("the account has no group of its own")
 	}
 	base := hostingpath.HostingBase()
 	if info, err := os.Lstat(base); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
@@ -58,28 +58,6 @@ func prepareFileAccessViewRoot(e fileaccess.Entry, gid int) error {
 	}
 	if !attached {
 		if err := ensureFileAccessRootDir(point, 0, 0); err != nil {
-			return err
-		}
-	}
-	link := filepath.Join(root, fileaccess.OldLinkName(e))
-	current, readErr := os.Readlink(link)
-	switch {
-	case e.Old && readErr == nil && current == e.Domain:
-	case readErr == nil:
-		// A link CelikPanel made for another name, or one not wanted now.
-		if err := os.Remove(link); err != nil {
-			return fmt.Errorf("remove %s: %w", link, err)
-		}
-	default:
-		if info, err := os.Lstat(link); err == nil {
-			return fmt.Errorf("%s exists and is not a link (%s)", link, info.Mode().Type())
-		}
-	}
-	if e.Old && !(readErr == nil && current == e.Domain) {
-		if err := os.Symlink(e.Domain, link); err != nil {
-			return fmt.Errorf("make the link %s: %w", link, err)
-		}
-		if err := os.Lchown(link, 0, 0); err != nil {
 			return err
 		}
 	}
@@ -248,31 +226,6 @@ func sameFileAccessDir(a, b string) (bool, error) {
 		return false, fmt.Errorf("inspect %s: %w", b, err)
 	}
 	return first.Dev == second.Dev && first.Ino == second.Ino, nil
-}
-
-// fileAccessProcessRootIn says whether a running process has its root at or
-// below dir (sshd's chroot of an open session shows there).
-func fileAccessProcessRootIn(dir string) bool {
-	dir = filepath.Clean(dir)
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		// Unknown: the jail is kept for a later pass.
-		return true
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if name == "" || name[0] < '0' || name[0] > '9' {
-			continue
-		}
-		root, err := os.Readlink(filepath.Join("/proc", name, "root"))
-		if err != nil {
-			continue
-		}
-		if root == dir || strings.HasPrefix(root, dir+"/") {
-			return true
-		}
-	}
-	return false
 }
 
 func localFileAccessGroupPrivate(gid, uid uint32) error {

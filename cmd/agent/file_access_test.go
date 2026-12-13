@@ -33,7 +33,14 @@ type fileAccessFakeHost struct {
 	missing []string
 }
 
+// installFileAccessFakeHost is the fake host with the seams of the account's
+// own root (file_access_view_test.go): every access opened here gets one.
 func installFileAccessFakeHost(t *testing.T) *fileAccessFakeHost {
+	t.Helper()
+	return installFileAccessViewFake(t).host
+}
+
+func installFileAccessBareHost(t *testing.T) *fileAccessFakeHost {
 	t.Helper()
 	host := &fileAccessFakeHost{
 		files: map[string]string{},
@@ -212,19 +219,19 @@ func fileAccessApply(t *testing.T, request transport.ApplyFileAccessRequest) tra
 	return response
 }
 
-var exampleSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 5, Username: "example_com"}
+var exampleSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 5, Username: "example_com", Domain: "example.com"}
 
 func TestFileAccessEnableConfinesBeforeTheAccountCanSignIn(t *testing.T) {
 	host := installFileAccessFakeHost(t)
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{
 		Site: exampleSite, Enabled: true, Password: "a long secret",
-		Reconcile: []transport.FileAccessSite{{SubscriptionID: 3, DomainID: 6, Username: "shop_test"}},
+		Reconcile: []transport.FileAccessSite{{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}},
 	})
 	if !response.Applied || response.Refusal != "" {
 		t.Fatalf("response %+v", response)
 	}
 	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
-	if !strings.Contains(body, "Match User example_com\n\tChrootDirectory /var/www/celikpanel/subscriptions/3/sites") {
+	if !strings.Contains(body, "Match User example_com\n\tChrootDirectory /var/www/celikpanel/access/example_com\n") {
 		t.Fatalf("drop-in:\n%s", host.files[fileaccess.SSHDropInPath])
 	}
 	// The confinement is in place and verified before the password is set.

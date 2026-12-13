@@ -42,8 +42,8 @@ func statFileAccessChain(paths []string) ([]fileaccess.DirInfo, error) {
 // ---------------------------------------------------------------------------
 // The command-line jail
 //
-// The jail lives in the subscription's sites folder, beside the numbered site
-// folders: bin, lib, usr ... are copies of the host's programs and their
+// The jail lives in the account's own root, beside the folder named after its
+// site: bin, lib, usr ... are copies of the host's programs and their
 // libraries at the same paths, with the host's symbolic links reproduced.
 // Copies lose every setuid and setgid bit. /proc is not there, so no process
 // of another account can be seen. The copies are refreshed on every save of
@@ -58,11 +58,8 @@ type fileAccessJail struct {
 
 func ensureFileAccessJail(chroot string, users []fileaccess.JailUser) ([]string, bool, error) {
 	root := filepath.Clean(chroot)
-	// A subscription's sites folder (the numbered layout) or an account's own
-	// root (the view layout, docs/FILE-ACCESS-VIEW.md); nothing else.
-	numbered := strings.HasPrefix(root, hostingpath.SubscriptionsRoot()+"/") && filepath.Base(root) == "sites"
-	ownRoot := filepath.Dir(root) == fileaccess.AccessRoot() && fileaccess.ValidUsername(filepath.Base(root))
-	if !numbered && !ownRoot {
+	// Only an account's own root (docs/FILE-ACCESS-VIEW.md).
+	if filepath.Dir(root) != fileaccess.AccessRoot() || !fileaccess.ValidUsername(filepath.Base(root)) {
 		return nil, false, fmt.Errorf("refusing a jail outside the hosting root: %s", chroot)
 	}
 	jail := &fileAccessJail{root: root, visited: map[string]bool{}, libDirs: fileAccessLibraryDirs()}

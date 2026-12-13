@@ -1672,10 +1672,6 @@ func main() {
 	// 8 Dec 2026: the VPN's forward filter brought to a server that already
 	// runs the VPN, once after the start (vpn_forward_filter.go).
 	panel.startVPNForwardFilter()
-	// 13 Dec 2026: accounts that had file access before see their site under
-	// its domain name in a root of their own, moved once after the start,
-	// never during the panel's update (file_access_view_move.go).
-	panel.startFileAccessViewMove()
 	// alpha.150 (D-048): every site still outside its limits is moved into
 	// them by the panel itself, some minutes after the start, after the side
 	// doors step, never during the panel's update (site_auto_move.go).

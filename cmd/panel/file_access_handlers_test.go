@@ -193,19 +193,10 @@ func TestFileAccessGetShowsConnectionByTheCertificateName(t *testing.T) {
 // docs/FILE-ACCESS-VIEW.md): the Panel never builds it from the site's
 // number, and it sends the domain's name so the Agent can name the folder.
 func TestFileAccessStartFolderComesFromTheAgent(t *testing.T) {
-	// An earlier Agent reports the numbered folder; the Panel shows it.
-	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}, startDir: "/7103"}
+	// An Agent that reports none: the Panel shows none rather than guessing.
+	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}}
 	panel := newFileAccessPanel(t, agent)
 	var view fileAccessView
-	if err := json.Unmarshal(fileAccessRequest(panel, http.MethodGet, 7103, false, "").Body.Bytes(), &view); err != nil {
-		t.Fatal(err)
-	}
-	if view.Connection.StartDir != "/7103" {
-		t.Fatalf("start folder %q", view.Connection.StartDir)
-	}
-	// An Agent that reports none: the Panel shows none rather than guessing.
-	agent.startDir = ""
-	view = fileAccessView{}
 	if err := json.Unmarshal(fileAccessRequest(panel, http.MethodGet, 7103, false, "").Body.Bytes(), &view); err != nil {
 		t.Fatal(err)
 	}
