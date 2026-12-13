@@ -111,7 +111,12 @@ const component = (id, category, installed, extra = {}) => ({
 const profile = (id) => ({ id, name: id, description: `${id} profile`, status: 'available', available: true, verified: false, latest_attempt_status: 'none', services: ['postfix'] });
 // The name codes the Panel sends; the database bundles carry their tool in
 // theirs since alpha.101.
-const nameCodes = { 'db.postgresql': 'db_postgresql_phppgadmin', 'db.mariadb': 'db_mariadb_phpmyadmin' };
+// Slice S4: the codes name the database tool. The fixtures below keep the
+// alpha.101 component lists (a PHP tool with the web server and PHP-FPM it
+// ran on) because they exercise the strip's mechanics: role-aware
+// prerequisites, version choices, a stopped sequence. The Panel's registry
+// itself is checked in ready-bundles-ui-contract.test.mjs and bundles_test.go.
+const nameCodes = { 'db.postgresql': 'db_postgresql_dbtool', 'db.mariadb': 'db_mariadb_dbtool' };
 const bundle = (id, category, components, extra = {}) => ({
   id, category, name_code: nameCodes[id] ?? id.replace(/\./g, '_'), components, status: 'available', action: 'install',
   action_route: 'components', addons: [], missing_components: components, ...extra,
@@ -242,16 +247,16 @@ test('an installed and verified component bundle is a check-mark chip; its dialo
   try {
     const chip = bundleNode('db.mariadb');
     assert.equal(chip.props['data-bundle-state'], 'verified');
-    assert.equal(label(chip), 'MariaDB + phpMyAdmin');
-    assert.equal(chip.props['aria-label'], 'MariaDB + phpMyAdmin, installed and verified');
+    assert.equal(label(chip), 'MariaDB + database tool');
+    assert.equal(chip.props['aria-label'], 'MariaDB + database tool, installed and verified');
     // No Repair link on the strip.
     assert.ok(!stripText('database').includes(say('services.bundles.repairEllipsis')) && !stripText('database').includes('Repair'), stripText('database'));
     await press(chip);
     assert.equal(installedState(), 'verified');
-    assert.ok(dialogText().includes(say('services.bundles.installed.verified', { name: 'MariaDB + phpMyAdmin' })), dialogText());
+    assert.ok(dialogText().includes(say('services.bundles.installed.verified', { name: 'MariaDB + database tool' })), dialogText());
     // Described, not told to install (alpha.95 review).
-    assert.ok(dialogText().includes(say('services.bundles.about.db_mariadb_phpmyadmin')), dialogText());
-    assert.ok(!dialogText().includes(say('services.bundles.description.db_mariadb_phpmyadmin')), dialogText());
+    assert.ok(dialogText().includes(say('services.bundles.about.db_mariadb_dbtool')), dialogText());
+    assert.ok(!dialogText().includes(say('services.bundles.description.db_mariadb_dbtool')), dialogText());
     const parts = partsOf();
     const said = Object.fromEntries(Object.entries(parts).map(([name, node]) => [name, label(node).slice(name.length)]));
     assert.deepEqual(said, {
@@ -359,7 +364,7 @@ test('under Apache the MariaDB bundle says what it installs, what is installed a
   await mount(apache);
   try {
     // alpha.122: MariaDB and PHP-FPM are here, Nginx is not needed: the chip names what it adds.
-    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + phpMyAdmin·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
+    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
     await press(bundleNode('db.mariadb'));
     const parts = Object.fromEntries(tree.root.findAll((node) => node.props && node.props['data-bundle-part'] !== undefined)
       .map((node) => [partName(node), node.props['data-bundle-part']]));
@@ -466,12 +471,12 @@ test('Boston and Frankfurt draw the same chips in the same order; PostgreSQL + p
   assert.deepEqual(seen.boston.database, [
     // alpha.122 (owner's Boston screens): PostgreSQL and Nginx are here, so
     // each database chip names what it adds instead of "Install".
-    ['db.postgresql', 'available', `PostgreSQL + phpPgAdmin·${say('services.bundles.chip.addNamed', { names: `${nameOf('php-fpm')}, ${nameOf('phppgadmin')}` })}`],
-    ['db.mariadb', 'available', `MariaDB + phpMyAdmin·${say('services.bundles.chip.addNamed', { names: `${nameOf('mariadb')}, ${nameOf('php-fpm')}, ${nameOf('phpmyadmin')}` })}`],
+    ['db.postgresql', 'available', `PostgreSQL + database tool·${say('services.bundles.chip.addNamed', { names: `${nameOf('php-fpm')}, ${nameOf('phppgadmin')}` })}`],
+    ['db.mariadb', 'available', `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: `${nameOf('mariadb')}, ${nameOf('php-fpm')}, ${nameOf('phpmyadmin')}` })}`],
   ]);
   assert.deepEqual(seen.frankfurt.database, [
-    ['db.postgresql', 'verified', 'PostgreSQL + phpPgAdmin'],
-    ['db.mariadb', 'verified', 'MariaDB + phpMyAdmin'],
+    ['db.postgresql', 'verified', 'PostgreSQL + database tool'],
+    ['db.mariadb', 'verified', 'MariaDB + database tool'],
   ]);
   assert.deepEqual(seen.frankfurt.email, [
     ['mail.core', 'included', `Core Mail·${say('services.bundles.chip.included')}`],
@@ -503,7 +508,7 @@ test('on Boston, PostgreSQL + phpPgAdmin keeps PostgreSQL and Nginx and installs
   await mount(server('boston'));
   try {
     await press(bundleNode('db.postgresql'));
-    assert.ok(dialogText().includes(say('services.bundles.dialog.title', { name: 'PostgreSQL + phpPgAdmin' })), dialogText());
+    assert.ok(dialogText().includes(say('services.bundles.dialog.title', { name: 'PostgreSQL + database tool' })), dialogText());
     const parts = Object.fromEntries(tree.root.findAll((node) => node.props && node.props['data-bundle-part'] !== undefined)
       .map((node) => [partName(node), node.props['data-bundle-part']]));
     assert.deepEqual(parts, { [nameOf('postgresql')]: 'installed', [nameOf('nginx')]: 'installed', [nameOf('php-fpm')]: 'install', [nameOf('phppgadmin')]: 'install' });
@@ -524,7 +529,7 @@ test('on Arch, PostgreSQL + phpPgAdmin is blocked whole and says phpPgAdmin is n
   try {
     const blocked = bundleNode('db.postgresql');
     assert.equal(blocked.props['data-bundle-state'], 'blocked');
-    assert.equal(label(blocked), `PostgreSQL + phpPgAdmin·${say('services.bundles.short.component_not_installable_named', { component: 'phpPgAdmin' })}`);
+    assert.equal(label(blocked), `PostgreSQL + database tool·${say('services.bundles.short.component_not_installable_named', { component: 'phpPgAdmin' })}`);
     assert.equal(blocked.type, 'button');
     assert.equal(blocked.props['aria-expanded'], false);
     await press(blocked);
@@ -1001,8 +1006,8 @@ test('alpha.122: with PostgreSQL and MariaDB installed, phpPgAdmin and phpMyAdmi
 test('alpha.122: a bundle some of whose parts are here names what it adds; one with nothing here says Install', async () => {
   await mount(bothDatabases());
   try {
-    assert.equal(label(bundleNode('db.postgresql')), `PostgreSQL + phpPgAdmin·${say('services.bundles.chip.addNamed', { names: nameOf('phppgadmin') })}`);
-    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + phpMyAdmin·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
+    assert.equal(label(bundleNode('db.postgresql')), `PostgreSQL + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phppgadmin') })}`);
+    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
     assert.equal(bundleNode('db.postgresql').findAll((node) => node.props && node.props['data-bundle-adds'] === 'phppgadmin').length, 1);
   } finally { await unmount(); }
   await mount(payload({ bundles: [webBundle()] }));

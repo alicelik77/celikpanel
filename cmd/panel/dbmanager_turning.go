@@ -211,14 +211,24 @@ func (p *Panel) dbmAfterTurnOff() {
 // MariaDB nor PostgreSQL installed. A scan that cannot be read refuses
 // nothing here: the Agent refuses with DBM_NO_ENGINE itself.
 func (p *Panel) dbmInstallRefusal(ctx context.Context) dbmCode {
+	if code := dbmBuildRefusal(); code != "" {
+		return code
+	}
+	if installed := dbmCachedInstalled(p, ctx); installed != nil && !installed["mariadb"] && !installed["postgresql"] {
+		return dbmCodeNoEngine
+	}
+	return ""
+}
+
+// dbmBuildRefusal is the part of dbmInstallRefusal this build alone decides:
+// no screens, or no carried program (slice S4: the database bundles and the
+// setup's turn-on step read it too).
+func dbmBuildRefusal() dbmCode {
 	if dbManagerScreens == nil {
 		return dbmCodeNoScreens
 	}
 	if carried, ok := dbmCarriedPin(); !ok || !carried.Valid() {
 		return dbmCodeNotCarried
-	}
-	if installed := dbmCachedInstalled(p, ctx); installed != nil && !installed["mariadb"] && !installed["postgresql"] {
-		return dbmCodeNoEngine
 	}
 	return ""
 }

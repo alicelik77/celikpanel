@@ -762,9 +762,22 @@ func TestDBManagerFirewallPort(t *testing.T) {
 // ---- item 1: listed in Components, out of every bundle and setup step ----
 
 func TestDBManagerEntryIsOutOfBundlesSetupAndOfferings(t *testing.T) {
+	// Slice S4 (decision 3): the two database bundles hold the tool after
+	// their engine; no other bundle holds it, and none needs it first.
 	for _, definition := range bundleDefinitions {
-		if slices.Contains(definition.Components, core.DBManagerServiceID) || slices.Contains(definition.Prerequisites, core.DBManagerServiceID) {
-			t.Fatalf("bundle %s holds the tool", definition.ID)
+		if slices.Contains(definition.Prerequisites, core.DBManagerServiceID) {
+			t.Fatalf("bundle %s needs the tool first", definition.ID)
+		}
+		holds := slices.Contains(definition.Components, core.DBManagerServiceID)
+		switch definition.ID {
+		case "db.mariadb", "db.postgresql":
+			if !holds || definition.Components[len(definition.Components)-1] != core.DBManagerServiceID {
+				t.Fatalf("bundle %s does not end with the tool: %v", definition.ID, definition.Components)
+			}
+		default:
+			if holds {
+				t.Fatalf("bundle %s holds the tool", definition.ID)
+			}
 		}
 	}
 	if slices.Contains(serverSetupSelectableComponents, core.DBManagerServiceID) || slices.Contains(serverSetupRequiredComponents, core.DBManagerServiceID) {
