@@ -1,6 +1,6 @@
 import { setupPurposes, type ServerSetupCheck, type SetupPurpose } from './serverSetup';
 
-export interface SetupPlanStep { id: string; kind: 'infrastructure_dns' | 'access_dns' | 'dns' | 'dns_publisher' | 'dns_readiness' | 'service' | 'runtime' | 'mail_profile' | 'mail_enrollment' | 'mail_dns' | 'peer_join' | 'peer_names' | 'firewall' | 'panel_certificate' | 'mail_certificate' | 'main_site' | 'verify'; target: string; qualifier?: string }
+export interface SetupPlanStep { id: string; kind: 'infrastructure_dns' | 'access_dns' | 'dns' | 'dns_publisher' | 'dns_readiness' | 'service' | 'runtime' | 'mail_profile' | 'mail_enrollment' | 'mail_dns' | 'peer_join' | 'peer_names' | 'firewall' | 'panel_certificate' | 'mail_certificate' | 'main_site' | 'database_tool' | 'verify'; target: string; qualifier?: string }
 export interface SetupInfrastructureDNSPlan {
     zone: string; existing_zone_id?: number; expected_digest: string;
     records: { name: string; type: string; content: string; ttl: number; action: 'add' | 'keep' }[];
@@ -26,7 +26,7 @@ export interface ServerSetupPlan {
 export interface ServerSetupExecution {
     id: string; request_id: string; plan_id: string;
     status: 'running' | 'waiting' | 'failed' | 'succeeded'; phase: string;
-    steps: (SetupPlanStep & { status: 'pending' | 'running' | 'failed' | 'succeeded'; main_site?: SetupMainSiteOutcome })[];
+    steps: (SetupPlanStep & { status: 'pending' | 'running' | 'failed' | 'succeeded'; main_site?: SetupMainSiteOutcome; database_tool?: unknown })[];
     error?: SetupExecutionError; panel_url?: string; checks?: ServerSetupCheck[];
     context?: SetupExecutionContext;
     // The run succeeded and belongs to a completed setup that is now being
@@ -53,6 +53,16 @@ export function decodeSetupMainSiteOutcome(value: unknown): SetupMainSiteOutcome
 export function setupMainSiteOutcome(execution: ServerSetupExecution | null | undefined): SetupMainSiteOutcome | null {
     const step = execution?.steps.find(item => item.kind === 'main_site' && item.status === 'succeeded');
     return step ? decodeSetupMainSiteOutcome(step.main_site) : null;
+}
+// What the database tool's turn-on step came to (slice S4, a new server only); never fails setup. Off carries the
+// panel's sentence (why, and the action) in both languages.
+export interface SetupDatabaseToolOutcome { state: 'on' | 'off'; listening: boolean; code?: string; words?: { en: string; tr: string } }
+export function setupDatabaseToolOutcome(execution: ServerSetupExecution | null | undefined): SetupDatabaseToolOutcome | null {
+    const value = execution?.steps.find(item => item.kind === 'database_tool' && item.status === 'succeeded')?.database_tool;
+    if (!isRecord(value) || !['on', 'off'].includes(String(value.state))) return null;
+    const words = value.words;
+    const said = isRecord(words) && typeof words.en === 'string' && typeof words.tr === 'string' && words.en !== '' && words.tr !== '' && words.en.length <= 600 && words.tr.length <= 600 ? { en: words.en, tr: words.tr } : undefined;
+    return { state: value.state as 'on' | 'off', listening: value.listening === true, ...(typeof value.code === 'string' ? { code: value.code.slice(0, 64) } : {}), ...(said ? { words: said } : {}) };
 }
 // component/step/detail are optional install-failure guidance; detail is one
 // bounded, redacted host line. reason is the typed cause of HOST_MUTATION_BUSY.
@@ -87,8 +97,9 @@ function decodePeerHostRecord(value: unknown): SetupPeerHostRecord | undefined {
     } };
 }
 // mail_dns since alpha.112; peer_join and peer_names since alpha.114.
-// main_site since alpha.114 (the main domain's website at setup).
-const kinds = ['infrastructure_dns', 'access_dns', 'dns', 'dns_publisher', 'dns_readiness', 'service', 'runtime', 'mail_profile', 'mail_enrollment', 'mail_dns', 'peer_join', 'peer_names', 'firewall', 'panel_certificate', 'mail_certificate', 'main_site', 'verify'];
+// main_site since alpha.114 (the main domain's website at setup); database_tool since slice S4 (a new server's
+// database tool, turned on after its engine).
+const kinds = ['infrastructure_dns', 'access_dns', 'dns', 'dns_publisher', 'dns_readiness', 'service', 'runtime', 'mail_profile', 'mail_enrollment', 'mail_dns', 'peer_join', 'peer_names', 'firewall', 'panel_certificate', 'mail_certificate', 'main_site', 'database_tool', 'verify'];
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const identity = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 function isStep(value: unknown): value is SetupPlanStep {

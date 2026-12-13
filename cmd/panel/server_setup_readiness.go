@@ -376,7 +376,10 @@ func setupFirewallReady(status transport.FirewallStatusResponse, installed []str
 	}
 	for _, id := range installed {
 		managed := core.GetManagedServiceByID(id)
-		if managed == nil {
+		if managed == nil || id == core.DBManagerServiceID {
+			// Slice S4: the database tool's port 1925 follows its door
+			// (dbmDoorCannotUsePort), so a door that cannot listen yet
+			// never holds the setup's check.
 			continue
 		}
 		for _, port := range managed.FirewallPorts {

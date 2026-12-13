@@ -767,7 +767,7 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 			}
 			kind, qualifier := serviceOperationKindInstall, step.Qualifier
 			switch step.Kind {
-			case "service":
+			case "service", "database_tool":
 			case "mail_profile":
 				kind = serviceOperationKindMailProfileInstall
 			case "panel_certificate":
@@ -791,10 +791,18 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 				}
 				return false
 			}
+			// Slice S4: port 1925 is never in the plan's list; the database
+			// tool's turn-on step (and a child after it turned the tool on)
+			// keeps it only while the tool's door listens, as the
+			// administrator's "Turn on" does.
+			reviewedTCP := append([]int(nil), plan.TCPPorts...)
+			if serverSetupDatabaseToolPortAllowed(execution, step, desiredTCP) {
+				reviewedTCP = append(reviewedTCP, panellisten.DBManagerPort)
+			}
 			for _, port := range append(append([]int(nil), desiredTCP...), status.TCPPorts...) {
 				// SSH preservation is an explicit reviewed promise, including a
 				// newly discovered management listener. Other additions need review.
-				if !contains(plan.TCPPorts, port) && !contains(status.SSHPorts, port) {
+				if !contains(reviewedTCP, port) && !contains(status.SSHPorts, port) {
 					return nil, nil, errors.New("firewall requirements changed after setup review")
 				}
 			}
@@ -803,7 +811,7 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 					return nil, nil, errors.New("firewall requirements changed after setup review")
 				}
 			}
-			tcp := append(append([]int(nil), plan.TCPPorts...), status.SSHPorts...)
+			tcp := append(append([]int(nil), reviewedTCP...), status.SSHPorts...)
 			udp := append([]int(nil), plan.UDPPorts...)
 			return tcp, udp, nil
 		}

@@ -589,10 +589,13 @@ func dbmPanelCallersOf(t *testing.T, match func(call *ast.CallExpr) bool) []stri
 // Components install (handleServiceInstall, administrator only for the
 // tool), its resume after a panel restart (a recorded operation, never a
 // new one), an install with what it needs (runInstallTogether), a mail
-// profile and the server setup's steps (the tool is in neither:
-// TestDBManagerEntryIsOutOfBundlesSetupAndOfferings). No panel start and no
-// step after an update installs an entry that is not installed. The Agent's
-// side is cmd/agent TestDBManagerOnlyItsInstallCallTurnsItOn.
+// profile and the server setup's steps. Since slice S4 the tool is in the two
+// database bundles (the administrator's own install of a bundle) and in the
+// setup's "database_tool" step, only on a new server whose reviewed setup
+// installs a database engine (TestS4SetupTurnsTheToolOnOnlyOnANewServer...);
+// it is in no mail profile and no install takes it along. No panel start and
+// no step after an update installs an entry that is not installed. The
+// Agent's side is cmd/agent TestDBManagerOnlyItsInstallCallTurnsItOn.
 func TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent(t *testing.T) {
 	asks := dbmPanelCallersOf(t, func(call *ast.CallExpr) bool {
 		for _, arg := range call.Args {
