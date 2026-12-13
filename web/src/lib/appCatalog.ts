@@ -1,9 +1,9 @@
 // The application catalog (alpha.118, docs/APP-CATALOG.md): the decoders and
-// addresses the domain's Applications tab and the administrator's offered
+// addresses the domain's Applications section and the administrator's offered
 // applications share. The server enforces every gate; these screens show and
 // ask.
 //
-// Uygulama kataloğu: alan adının Uygulamalar sekmesi ve yöneticinin sunulan
+// Uygulama kataloğu: alan adının Uygulamalar bölümü ve yöneticinin sunulan
 // uygulamaları ekranı için çözücüler ve adresler.
 
 export const APP_CATALOG_URL = '/api/v1/apps';

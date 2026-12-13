@@ -1,5 +1,6 @@
 // The sections of a domain's page (nine in alpha.132, ten since Programs got
-// its own in alpha.138) and what each holds.
+// its own in alpha.138, eleven since Applications got its own after Site:
+// owner, 13 Dec 2026) and what each holds.
 //
 // This file decides, from the viewer and the domain alone, which sections and
 // which parts of them are drawn; it has no React and no copy, so the decision
@@ -23,11 +24,12 @@ import type { TranslationKey } from '../../i18n/en';
 import type { DomainAccessMode, DomainCapability } from '../../auth/domainAccess';
 
 export type SectionId =
-    | 'overview' | 'site' | 'programs' | 'files' | 'mail' | 'databases' | 'dns' | 'security' | 'backups' | 'advanced';
+    | 'overview' | 'site' | 'apps' | 'programs' | 'files' | 'mail' | 'databases' | 'dns' | 'security' | 'backups' | 'advanced';
 
 export type PartId =
     | 'overview'
-    | 'type' | 'apps' | 'php' | 'redirects'
+    | 'type' | 'php' | 'redirects'
+    | 'apps'
     | 'programs' | 'ai'
     | 'manager' | 'access'
     | 'mail'
@@ -38,12 +40,15 @@ export type PartId =
     | 'cron' | 'logs' | 'git' | 'copy' | 'web' | 'config';
 
 export const SECTION_ORDER: readonly SectionId[] = [
-    'overview', 'site', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced',
+    'overview', 'site', 'apps', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced',
 ];
 
 export const SECTION_LABELS: Record<SectionId, TranslationKey> = {
     overview: 'domain.section.overview',
     site: 'domain.section.site',
+    // The part's words, "Applications" / "Uygulamalar": the welcome page a
+    // new PHP site shows names the section with exactly these words.
+    apps: 'domain.part.apps',
     programs: 'domain.section.programs',
     files: 'domain.section.files',
     mail: 'domain.section.mail',
@@ -89,6 +94,8 @@ export const PART_LABELS: Record<PartId, TranslationKey> = {
 export const SECTION_TOPICS: Record<SectionId, string> = {
     overview: 'domain.overview',
     site: 'domain.site',
+    // Not "domain.apps": that was the old tab's topic and stays retired.
+    apps: 'domain.applications',
     programs: 'domain.programs',
     files: 'domain.files',
     mail: 'domain.mail',
@@ -99,7 +106,6 @@ export const SECTION_TOPICS: Record<SectionId, string> = {
     advanced: 'domain.advanced',
 };
 export const PART_TOPICS: Partial<Record<PartId, string>> = {
-    apps: 'domain.site.apps',
     ai: 'domain.programs.ai',
     access: 'domain.files.access',
     malware: 'domain.security.malware',
@@ -230,19 +236,25 @@ const RULES: Record<SectionId, PartRule[]> = {
     ],
     site: [
         { id: 'type', capabilities: ['files'], shown: (v) => site(v) && !v.teamMember && v.view('files'), startsOpen: () => true },
-        {
-            id: 'apps', capabilities: ['files', 'php'],
-            shown: (v) => !v.teamMember && php(v) && v.view('files') && v.view('php')
-                && (v.open('app_installer') || v.admin || v.open('wordpress_tools')),
-            // Ready apps and WordPress tools are for PHP sites, the only kind this part is shown for.
-            startsOpen: php,
-        },
         { id: 'php', capabilities: ['php'], shown: (v) => site(v) && php(v) && v.view('php'), startsOpen: () => true },
         {
             id: 'redirects', capabilities: ['files'],
             shown: (v) => site(v) && v.view('files') && v.open('site_protect_redirects') && v.type !== 'forwarding',
             startsOpen: () => true,
         },
+    ],
+    // Ready-made applications and the WordPress tools (owner, 13 Dec 2026:
+    // "Applications" is its own section, right after Site, always there). It
+    // is drawn for every website, whatever its type and plan, so that the
+    // welcome page's "Applications section" is always found; what it says
+    // follows the site's type and the reader's rights (AppsSection.tsx): the
+    // catalogue on a PHP site, the way to a PHP site on any other, and who
+    // opens it when the subscription does not include it. Team members never
+    // had it; a DNS-only domain has no website.
+    // Hazır uygulamalar ve WordPress araçları: her web sitesinde, türü ve
+    // planı ne olursa olsun çizilir; ne söylediği türe ve haklara göre değişir.
+    apps: [
+        { id: 'apps', capabilities: ['files', 'php'], shown: (v) => !v.teamMember && site(v) },
     ],
     // What runs on the domain (owner, 19 Nov 2026: "programs under Site did
     // not feel right; put them in the menu"). A card is drawn when the domain
@@ -413,7 +425,7 @@ const LEGACY: Record<string, Place> = {
     overview: { section: 'overview' },
     hosting: { section: 'site' },
     type: { section: 'site', part: 'type' },
-    apps: { section: 'site', part: 'apps' },
+    apps: { section: 'apps' },
     ai: { section: 'programs', part: 'ai' },
     programs: { section: 'programs', part: 'programs' },
     php: { section: 'site', part: 'php' },

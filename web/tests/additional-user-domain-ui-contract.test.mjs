@@ -27,7 +27,8 @@ test('additional-user domain surfaces stay fail-closed without disabling the acc
   assert.match(detailSource, /<Suspense fallback=\{<Spinner \/>\}>\{render\(item\)\}<\/Suspense>/);
 
   assert.match(detailSource, /site\(v\) && !v\.teamMember && v\.view\('files'\)/);
-  assert.match(detailSource, /id: 'apps'[\s\S]*?shown: \(v\) => !v\.teamMember && php\(v\)/);
+  // 13 Dec 2026: Applications is its own section, never a team member's.
+  assert.match(detailSource, /id: 'apps'[\s\S]*?shown: \(v\) => !v\.teamMember && site\(v\)/);
   assert.match(detailSource, /DomainFileManager[^>]+readOnly=\{readOnly\}/s);
 
   assert.match(filesSource, /if \(readOnly\) \{[\s\S]*files\/download/);

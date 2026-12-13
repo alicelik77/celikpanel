@@ -29,9 +29,11 @@ const HOSTED = ['php', 'static', 'node', 'proxy', 'forwarding', 'runtime_app', '
 
 // --- Where and when the section is drawn --------------------------------------------
 
-test('Programs stands right after Site in the one order, with its words and icon', () => {
-  assert.equal(sections.SECTION_ORDER.indexOf('programs'), sections.SECTION_ORDER.indexOf('site') + 1);
-  assert.equal(sections.SECTION_ORDER.length, 10);
+test('Programs stands right after Site and Applications in the one order, with its words and icon', () => {
+  // 13 Dec 2026: Applications has its own section right after Site.
+  assert.equal(sections.SECTION_ORDER.indexOf('apps'), sections.SECTION_ORDER.indexOf('site') + 1);
+  assert.equal(sections.SECTION_ORDER.indexOf('programs'), sections.SECTION_ORDER.indexOf('apps') + 1);
+  assert.equal(sections.SECTION_ORDER.length, 11);
   assert.equal(enScreens['domain.section.programs'], 'Programs');
   assert.equal(trScreens['domain.section.programs'], 'Programlar');
   assert.match(read('../src/lib/domainSectionIcons.ts'), /^ {4}programs: Cpu,$/m);
@@ -255,8 +257,6 @@ let siteURL = shared.compile('components/domain/sections/SiteSection.tsx', {
   '/HostingTypePanel': card('HostingTypePanel', 'type'),
   '/DomainPHPSettings': card('DomainPHPSettings', 'php'),
 });
-siteURL = replaceLazyImport(siteURL, '../../DomainAppsPanel', card('DomainAppsPanel', 'apps'));
-siteURL = replaceLazyImport(siteURL, '../../WordPressToolsPanel', card('WordPressToolsPanel', 'wordpress'));
 siteURL = replaceLazyImport(siteURL, '../../DomainSiteFeatures', card('DomainSiteRedirects', 'redirects'));
 const { SiteSection } = await import(siteURL);
 
@@ -422,11 +422,11 @@ test('the domain\'s delete refusal sends the reader to where the program or app 
   assert.match(read('../src/components/DomainDetail.tsx'), /holds: \{ program: domain\.holds_program === true, app: domain\.holds_app === true \}/);
 });
 
-test('mounted: Site no longer draws the programs or the AI card, for any site kind; its index lists what stays', async () => {
+test('mounted: Site no longer draws the programs, the AI card or the applications, for any site kind; its index lists what stays', async () => {
   const php = await mount(SiteSection, { id: 'site' });
   try {
-    assert.deepEqual(php.cards(), ['type', 'apps', 'wordpress', 'php', 'redirects']);
-    assert.deepEqual(php.index(), ['#domain-part-type', '#domain-part-apps', '#domain-part-php', '#domain-part-redirects']);
+    assert.deepEqual(php.cards(), ['type', 'php', 'redirects']);
+    assert.deepEqual(php.index(), ['#domain-part-type', '#domain-part-php', '#domain-part-redirects']);
   } finally { await php.done(); }
   for (const projectType of ['runtime_app', 'service_app']) {
     // Two cards stay; the index stays, as in Files with its two.
@@ -437,7 +437,7 @@ test('mounted: Site no longer draws the programs or the AI card, for any site ki
     } finally { await view.done(); }
   }
   const source = read('../src/components/domain/sections/SiteSection.tsx');
-  assert.doesNotMatch(source, /DomainRuntimeApps|DomainServiceApps/);
+  assert.doesNotMatch(source, /DomainRuntimeApps|DomainServiceApps|DomainAppsPanel|WordPressToolsPanel/);
 });
 
 test('mounted: Programs draws both cards at once on a site that can take either; a site that runs one shows its own card only', async () => {
@@ -485,18 +485,99 @@ test('mounted: the Overview has a Programs tile; on a program or app site it say
     const view = await mount(OverviewSection, { id: 'overview', projectType });
     try {
       const tiles = view.page.root.findAll((node) => node.type === 'button' && node.props['data-overview-tile']);
-      assert.deepEqual(tiles.map((tile) => tile.props['data-overview-tile']).slice(0, 2), ['site', 'programs'], projectType);
+      // 13 Dec 2026: the Applications tile sits between them.
+      assert.deepEqual(tiles.map((tile) => tile.props['data-overview-tile']).slice(0, 3), ['site', 'apps', 'programs'], projectType);
       const said = view.page.root.findAll((node) => node.props['data-overview-runs'] === '');
       assert.equal(said.length, runs ? 1 : 0, projectType);
       if (runs) {
-        assert.ok(tiles[1].findAll((node) => node.props['data-overview-runs'] === '').length === 1, `${projectType}: the line is not on the Programs tile`);
+        assert.ok(tiles[2].findAll((node) => node.props['data-overview-runs'] === '').length === 1, `${projectType}: the line is not on the Programs tile`);
         assert.equal(said[0].props.children, `domain.overview.siteRuns:kind(${projectType})`);
       }
-      await act(async () => { tiles[1].props.onClick(); await settled(); });
+      await act(async () => { tiles[2].props.onClick(); await settled(); });
       assert.deepEqual(view.went.at(-1).place, { section: 'programs' }, projectType);
+      await act(async () => { tiles[1].props.onClick(); await settled(); });
+      assert.deepEqual(view.went.at(-1).place, { section: 'apps' }, `${projectType}: the Applications tile leads to Applications`);
       await act(async () => { tiles[0].props.onClick(); await settled(); });
       assert.deepEqual(view.went.at(-1).place, { section: 'site' }, `${projectType}: the Site tile leads to Site`);
     } finally { await view.done(); }
   }
   assert.doesNotMatch(read('../src/components/domain/sections/OverviewSection.tsx'), /useRemote|fetch\(/, 'the Overview reads nothing new');
+});
+
+// --- Applications (13 Dec 2026): its own section, always there for a website ----------
+
+// The shipped guidance block, words and button; the two panels stand in as cards.
+let appsURL = shared.compile('components/domain/sections/AppsSection.tsx', {
+  '/SectionParts': sectionPartsURL,
+  'lucide-react': dataModule('export const ArrowRight = () => null;'),
+});
+appsURL = replaceLazyImport(appsURL, '../../DomainAppsPanel', card('DomainAppsPanel', 'catalogue'));
+appsURL = replaceLazyImport(appsURL, '../../WordPressToolsPanel', card('WordPressToolsPanel', 'wordpress'));
+const { AppsSection } = await import(appsURL);
+
+test('mounted: Applications says one thing for each reader and site: the catalogue, the way to a PHP site, or who opens it', async () => {
+  const guidance = (view) => view.page.root.findAll((node) => typeof node.type === 'string' && node.props['data-guidance'])
+    .map((node) => node.props['data-apps-closed'] ? `closed:${node.props['data-apps-closed']}` : `needs-php:${node.props['data-apps-needs-php']}`);
+  const line = (view) => view.page.root.findAll((node) => node.type === 'p' && node.props['data-apps-closed-line'] === '').length;
+  const cases = [
+    // A PHP site: the catalogue, and the WordPress tools where the right is open.
+    { role: 'admin', closedRights: ['app_installer', 'wordpress_tools'], cards: ['catalogue', 'wordpress'], said: [] },
+    { role: 'customer', cards: ['catalogue', 'wordpress'], said: [] },
+    { role: 'reseller', closedRights: ['wordpress_tools'], cards: ['catalogue'], said: [] },
+    // The installer closed, the tools open: the tools and one line.
+    { role: 'customer', closedRights: ['app_installer'], cards: ['wordpress'], said: [], line: 1 },
+    // Neither: one block of its own, by role.
+    { role: 'customer', closedRights: ['app_installer', 'wordpress_tools'], cards: [], said: ['closed:customer'] },
+    { role: 'reseller', closedRights: ['app_installer', 'wordpress_tools'], cards: [], said: ['closed:reseller'] },
+    // Not a PHP site: the way to one; a forwarding or proxy site reads as a static one.
+    ...['static', 'node', 'proxy', 'forwarding'].map((projectType) => ({ role: 'customer', projectType, cards: [], said: ['needs-php:type'], go: { section: 'site', part: 'type' } })),
+    { role: 'admin', projectType: 'static', closedRights: ['app_installer'], cards: [], said: ['needs-php:type'], go: { section: 'site', part: 'type' } },
+    // A program or an AI app keeps the type: Programs first.
+    ...['runtime_app', 'service_app'].map((projectType) => ({ role: 'customer', projectType, cards: [], said: ['needs-php:program'], go: { section: 'programs' } })),
+    { role: 'admin', projectType: 'static', holds: { program: true, app: false }, cards: [], said: ['needs-php:program'], go: { section: 'programs' } },
+    // Installing is closed: the site type is not the next step, whatever it is.
+    { role: 'customer', projectType: 'static', closedRights: ['app_installer'], cards: [], said: ['closed:customer'] },
+  ];
+  for (const item of cases) {
+    const where = `${item.role} ${item.projectType ?? 'php'} ${(item.closedRights ?? []).join(',')}`;
+    const view = await mount(AppsSection, { id: 'apps', ...item });
+    try {
+      assert.deepEqual(view.cards(), item.cards, where);
+      assert.deepEqual(guidance(view), item.said, where);
+      assert.equal(line(view), item.line ?? 0, where);
+      assert.deepEqual(asked, [], `${where}: the section read on its own`);
+      const buttons = view.page.root.findAll((node) => node.type === 'button');
+      assert.equal(buttons.length, item.go ? 1 : 0, `${where}: buttons`);
+      if (item.go) {
+        await act(async () => { buttons[0].props.onClick(); await settled(); });
+        assert.deepEqual(view.went.at(-1).place, item.go, where);
+      }
+    } finally { await view.done(); }
+  }
+});
+
+test('Applications says each state in both languages, with whom it names and the reason of the type refusal', () => {
+  for (const key of ['apps.needsPHP.title', 'apps.needsPHP.next', 'apps.needsPHP.titleProgram', 'apps.needsPHP.nextProgram', 'apps.needsPHP.then',
+    'apps.needsPHP.openType', 'apps.needsPHP.openPrograms', 'apps.closed.title.customer', 'apps.closed.title.reseller', 'apps.closed.who.customer',
+    'apps.closed.next.customer', 'apps.closed.next.reseller', 'apps.closed.then']) {
+    assert.ok(enScreens[key] && trScreens[key], key);
+  }
+  // The reseller's sentence names the two layers that open the installer: the
+  // Store's access (only the administrator grants it) and the plan's right.
+  assert.match(read('../../cmd/panel/rights_model.go'), /legacyGrantPermissions = map\[string\]string\{[^}]*rightAppInstaller: "app_installer"/);
+  assert.match(enScreens['apps.closed.next.reseller'], /administrator[\s\S]*Store[\s\S]*plan/);
+  assert.match(trScreens['apps.closed.next.reseller'], /yönetici[\s\S]*Mağaza[\s\S]*plan/);
+  // The administrator needs neither (cmd/panel/entitlements.go requireEntitlement).
+  assert.match(read('../../cmd/panel/entitlements.go'), /func \(p \*Panel\) requireEntitlement[\s\S]{0,200}caller\.Role == roleAdmin/);
+  // The server keeps a site's type while a program or an AI app is on it.
+  const transition = read('../../cmd/panel/hosting_transition.go');
+  assert.match(transition, /refuseHostingChangeWithServiceApp\(w, r, domainID\)/);
+  assert.match(transition, /refuseHostingChangeWithRuntimeApp\(w, r, domainID\)/);
+  // No sentence sends anyone to an Applications tab any more.
+  for (const [name, catalogue] of [['en', enScreens], ['tr', trScreens]]) {
+    for (const [key, text] of Object.entries(catalogue)) {
+      assert.doesNotMatch(text, /Applications tab|Uygulamalar sekme/, `${name} ${key}`);
+    }
+  }
+  assert.doesNotMatch(read('../../cmd/panel/domain_handlers.go'), /Applications tab/);
 });

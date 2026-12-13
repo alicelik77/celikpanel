@@ -24,7 +24,7 @@ Sertifika istediyseniz pencere bir dakikaya kadar onu bekler. Pencereyi açık b
 
 ## Genel bakış {#overview}
 
-Alan adının sayfasında tek satırda bölümler vardır: **Genel Bakış**, **Site**, **Programlar**, **Dosyalar**, **E-posta**, **Veritabanları**, **Alan adı ve DNS**, **Güvenlik**, **Yedekler** ve **Gelişmiş**. Yalnız alan adına ve size uyan bölümleri görürsünüz. Birkaç parçası olan bölüm onları **Bu sayfada** satırında listeler. Planınızda olmayan bölüm kendi yerinde soluk ve kilitli görünür; onu kimin ekleyebileceğini söyler.
+Alan adının sayfasında tek satırda bölümler vardır: **Genel Bakış**, **Site**, **Uygulamalar**, **Programlar**, **Dosyalar**, **E-posta**, **Veritabanları**, **Alan adı ve DNS**, **Güvenlik**, **Yedekler** ve **Gelişmiş**. Yalnız alan adına ve size uyan bölümleri görürsünüz. Birkaç parçası olan bölüm onları **Bu sayfada** satırında listeler. Planınızda olmayan bölüm kendi yerinde soluk ve kilitli görünür; onu kimin ekleyebileceğini söyler.
 
 Alan adının altındaki satır **Tür**, **PHP sürümü**, **SSL**, **Disk kullanımı** ve bu ayki **Trafik** bilgisini gösterir.
 
@@ -40,10 +40,9 @@ Kayıt firmasındaki bir değişikliğin yayılması birkaç dakikadan birkaç s
 **Site** bölümü sitenin ne olduğunu ve ziyaretçilerin ona nasıl ulaştığını toplar:
 
 - **Site türü**: **Proje tipi** olarak **PHP**, **Statik**, **Node.js**, **Vekil** ya da **Yönlendirme** seçip **Uygula** düğmesine basın.
-- Planınızda varsa **Uygulamalar**.
 - Aşağıda anlatılan **PHP ayarları** ve planınızda varsa **Yönlendirmeler**.
 
-Yüklediğiniz program ve yapay zekâ ve otomasyon uygulamaları **Programlar** bölümündedir (bkz. [Programlar](#programs)).
+WordPress gibi hazır uygulamalar **Site**'nin hemen ardındaki **Uygulamalar** bölümündedir (bkz. [Uygulamalar](guide:apps-wordpress#catalogue)). Yüklediğiniz program ve yapay zekâ ve otomasyon uygulamaları **Programlar** bölümündedir (bkz. [Programlar](#programs)).
 
 **Alan adı ve DNS** bölümünün **Adlar** parçası **Belge kök dizini**, **www'ye yönlendir** ve aynı siteyi gösteren ek adlar için **Alan adı takma adları** ayarlarını tutar. **Korumalı klasörler** **Güvenlik** bölümündedir.
 

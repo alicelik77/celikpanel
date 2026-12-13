@@ -712,7 +712,6 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'kit.guidance.who.nobody': 'Kimse — bir şey yapmanız gerekmiyor',
     // --- alpha.132 ortak parçalar bloğunun sonu ---
     'domain.about.type': 'Bu alan adında ne çalıştığı: PHP sitesi, hazır dosyalar, Node.js uygulaması, başka sunucudan gösterilen site ya da yönlendirme.',
-    'domain.about.apps': 'WordPress gibi tek tıkla kurulan hazır uygulamalar ve WordPress araçları.',
     'domain.about.php': 'Bu sitenin PHP sürümü ve PHP sınırları.',
     'domain.about.redirects': 'Bu sitedeki bir adresin ziyaretçilerini başka bir adrese gönderin.',
     'domain.about.cron': 'Belirlediğiniz zamanlarda kendiliğinden çalışan komutlar.',

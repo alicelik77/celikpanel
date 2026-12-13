@@ -7,11 +7,11 @@ const chapter = {
   id: "apps-wordpress",
   title: "Uygulamalar, WordPress araçları ve zararlı yazılım taraması",
   blocks: [
-    ["p",["Bir PHP sitesinin ",["b","Site"]," bölümündeki ",["b","Uygulamalar"]," parçası hazır bir uygulama kurar ve WordPress için araçlar sunar. Zararlı yazılım taraması ",["b","Güvenlik"]," bölümündedir."]],
+    ["p",["Alan adı sayfasında ",["b","Site"],"'nin hemen ardındaki ",["b","Uygulamalar"]," bölümü bir PHP sitesine hazır bir uygulama kurar ve WordPress için araçlar sunar. Başka türdeki bir sitede onu nasıl PHP sitesi yapacağınızı söyler; aboneliğiniz uygulama kurucuyu içermiyorsa onu kimin ekleyebileceğini söyler. Zararlı yazılım taraması ",["b","Güvenlik"]," bölümündedir."]],
     ["h",2,"catalogue","Uygulama kurmak"],
     ["p","Katalogda WordPress, PrestaShop, Nextcloud, Drupal, Joomla ve MediaWiki bulunabilir; hangilerinin sunulacağına yönetici karar verir. Her biri resmî sürümdür ve açılmadan önce doğrulanır."],
     ["p","Bir sitede tek uygulama olur ve yalnız boş siteye kurulur; böylece hiçbir dosyanızın üzerine yazılmaz. Sayfa her uygulamanın altında sitenin hazır olup olmadığını ya da neyin eksik olduğunu yazar:"],
-    ["ul",[[["b","PHP … gerekir"],": sitenin PHP sürümünü aynı ",["b","Site"]," bölümündeki ",["b","PHP ayarları"]," parçasından değiştirin."],"PHP uzantıları eksik: adı yazılan paketleri yönetici kurar.",["Sitenin genel klasöründe zaten dosyalar var: onları taşıyın ya da silin veya ",["c","blog.magaza.celikpanel.net"]," gibi yeni bir alt alan adı kullanın."],"Bu sitede kullanılamaz: sağlayıcınızdan uygulamayı sunmasını isteyin."]],
+    ["ul",[[["b","PHP … gerekir"],": sitenin PHP sürümünü ",["b","Site"]," bölümündeki ",["b","PHP ayarları"]," parçasından değiştirin."],"PHP uzantıları eksik: adı yazılan paketleri yönetici kurar.",["Sitenin genel klasöründe zaten dosyalar var: onları taşıyın ya da silin veya ",["c","blog.magaza.celikpanel.net"]," gibi yeni bir alt alan adı kullanın."],"Bu sitede kullanılamaz: sağlayıcınızdan uygulamayı sunmasını isteyin."]],
     ["p",[["b","Kur"]," düğmesine basıp onaylayın. Panel veritabanını oluşturur ve uygulamanın kendi kurulumunu çalıştırır."]],
     ["h",2,"password-once","Bir kez gösterilen yönetici parolası"],
     ["p",["Kurulum bitince sayfa uygulamanın ",["b","Yönetici"]," ve ",["b","Parola"]," bilgisini gösterir. Parolayı hemen bir yere kaydedin, sonra ",["b","Kaydettim"]," düğmesine basın: CelikPanel ondan sonra parolayı saklamaz. ",["b","Yönetimi aç"]," uygulamanın giriş sayfasını açar. Parolayı görmeden sayfa kapandıysa ",["b","Parolayı göster (bir kez)"]," onu bir kez daha gösterir."]],

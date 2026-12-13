@@ -54,7 +54,8 @@ const producers = [
   ['domain_health.go backups', 'advanced', 'backups', { section: 'backups' }],
   // Every tab and sub-tab the page had, for links written by hand or stored.
   ['tab overview', 'overview', null, { section: 'overview' }],
-  ['tab apps', 'apps', null, { section: 'site', part: 'apps' }],
+  // 13 Dec 2026: Applications has its own section after Site.
+  ['tab apps', 'apps', null, { section: 'apps' }],
   // alpha.138: programs and AI apps have their own section (tests/programs-section-alpha138).
   ['tab ai', 'ai', null, { section: 'programs', part: 'ai' }],
   ['tab programs', 'programs', null, { section: 'programs', part: 'programs' }],
@@ -126,12 +127,13 @@ const server = { mail: true, databases: true };
 const build = (overrides) => sections.buildSections({ role: 'customer', projectType: 'php', closedRights: [], server, ...overrides });
 const ids = (list) => list.map((section) => (section.notInPlan ? `${section.id}*` : section.id));
 const partsOf = (list, id) => list.find((section) => section.id === id)?.parts.map((part) => (part.readOnly ? `${part.id}:view` : part.id));
-const ALL = ['overview', 'site', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced'];
+const ALL = ['overview', 'site', 'apps', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced'];
 
-test('administrator, reseller and customer of a PHP site see the ten sections and every part the tabs had', () => {
+test('administrator, reseller and customer of a PHP site see the eleven sections and every part the tabs had', () => {
   const admin = build({ role: 'admin' });
   assert.deepEqual(ids(admin), ALL);
-  assert.deepEqual(partsOf(admin, 'site'), ['type', 'apps', 'php', 'redirects']);
+  assert.deepEqual(partsOf(admin, 'site'), ['type', 'php', 'redirects']);
+  assert.deepEqual(partsOf(admin, 'apps'), ['apps']);
   assert.deepEqual(partsOf(admin, 'programs'), ['programs', 'ai']);
   assert.deepEqual(partsOf(admin, 'files'), ['manager', 'access']);
   assert.deepEqual(partsOf(admin, 'dns'), ['connection', 'names', 'records']);
@@ -146,26 +148,55 @@ test('administrator, reseller and customer of a PHP site see the ten sections an
 
 test('a section the plan closes is faded in its own place, with the right that opens it', () => {
   const list = build({ closedRights: ['backups', 'databases'] });
-  assert.deepEqual(ids(list), ['overview', 'site', 'programs', 'files', 'mail', 'databases*', 'dns', 'security', 'backups*', 'advanced']);
+  assert.deepEqual(ids(list), ['overview', 'site', 'apps', 'programs', 'files', 'mail', 'databases*', 'dns', 'security', 'backups*', 'advanced']);
   assert.deepEqual(list.find((section) => section.id === 'backups').notInPlan, ['backups']);
   assert.deepEqual(list.find((section) => section.id === 'databases').parts, []);
   // Mail, and Files when the manager and every outside access are closed.
   const more = build({ role: 'reseller', closedRights: ['mail', 'file_manager', 'file_access', 'ssh'] });
-  assert.deepEqual(ids(more), ['overview', 'site', 'programs', 'files*', 'mail*', 'databases', 'dns', 'security', 'backups', 'advanced']);
+  assert.deepEqual(ids(more), ['overview', 'site', 'apps', 'programs', 'files*', 'mail*', 'databases', 'dns', 'security', 'backups', 'advanced']);
   // Files with outside access still open is open, with that part only.
   const access = build({ closedRights: ['file_manager'] });
   assert.deepEqual(partsOf(access, 'files'), ['access']);
   // A closed part of an open section is left out, as its sub-tab was.
   const cron = build({ closedRights: ['cron', 'app_installer', 'wordpress_tools', 'service_apps'] });
   assert.ok(!partsOf(cron, 'advanced').includes('cron'));
-  assert.ok(!partsOf(cron, 'site').includes('apps') && !partsOf(cron, 'programs').includes('ai'));
-  // The administrator's WordPress tools keep Applications open (as the tab did).
-  assert.ok(partsOf(sections.buildSections({ role: 'admin', projectType: 'php', closedRights: ['app_installer', 'wordpress_tools'], server }), 'site').includes('apps'));
+  assert.ok(!partsOf(cron, 'programs').includes('ai'));
+  // Applications is never faded or left out for a website (13 Dec 2026): with
+  // its rights closed it is still there, and says who opens them.
+  assert.deepEqual(partsOf(cron, 'apps'), ['apps']);
+  assert.ok(!ids(cron).includes('apps*'));
+  assert.deepEqual(partsOf(sections.buildSections({ role: 'admin', projectType: 'php', closedRights: ['app_installer', 'wordpress_tools'], server }), 'apps'), ['apps']);
+});
+
+test('Applications stands right after Site for everyone but a team member, on every website, whatever its type or plan', () => {
+  assert.equal(sections.SECTION_ORDER.indexOf('apps'), sections.SECTION_ORDER.indexOf('site') + 1);
+  assert.equal(sections.SECTION_ORDER.length, 11);
+  assert.equal(englishScreens[sections.SECTION_LABELS.apps], 'Applications');
+  // The welcome page of a new PHP site names the section with these words (cmd/agent/site_placeholder.go).
+  assert.equal(turkishScreens[sections.SECTION_LABELS.apps], 'Uygulamalar');
+  const placeholder = read('../../cmd/agent/site_placeholder.go');
+  assert.match(placeholder, /<b>Applications<\/b> section/);
+  assert.match(placeholder, /<b>Uygulamalar<\/b> bölümünden/);
+  const rights = ['app_installer', 'wordpress_tools'];
+  for (const role of ['admin', 'reseller', 'customer']) {
+    for (const projectType of ['php', 'static', 'node', 'proxy', 'forwarding', 'runtime_app', 'service_app']) {
+      for (const closedRights of [[], ['app_installer'], ['wordpress_tools'], rights]) {
+        const list = build({ role, projectType, closedRights });
+        assert.deepEqual(partsOf(list, 'apps'), ['apps'], `${role} ${projectType} ${closedRights.join(',')}`);
+        assert.equal(ids(list)[ids(list).indexOf('site') + 1], 'apps', `${role} ${projectType}: not right after Site`);
+      }
+    }
+    assert.ok(!ids(build({ role, projectType: 'dnsonly' })).includes('apps'), `${role}: a DNS-only domain has no website`);
+  }
+  for (const access of [{ files: 'manage', php: 'manage' }, { files: 'view', php: 'view' }]) {
+    const member = sections.buildSections({ role: 'additional_user', projectType: 'php', closedRights: [], access, server: null });
+    assert.ok(!ids(member).some((id) => id.startsWith('apps')), 'a team member got Applications');
+  }
 });
 
 test('a section the server cannot offer is absent, not faded, and stays while the server is not known', () => {
   const none = { mail: false, databases: false };
-  assert.deepEqual(ids(build({ role: 'admin', server: none })), ['overview', 'site', 'programs', 'files', 'dns', 'security', 'backups', 'advanced']);
+  assert.deepEqual(ids(build({ role: 'admin', server: none })), ['overview', 'site', 'apps', 'programs', 'files', 'dns', 'security', 'backups', 'advanced']);
   // Closed by the plan AND not on the server: absent (nothing to ask for).
   assert.ok(!ids(build({ server: none, closedRights: ['mail', 'databases'] })).some((id) => id.startsWith('mail') || id.startsWith('databases')));
   // Not known yet: nothing hidden on a guess.
@@ -226,9 +257,10 @@ test('the guide topic of every section and part is claimed by an English and a T
     for (const topic of [...Object.values(sections.SECTION_TOPICS), ...Object.values(sections.PART_TOPICS)]) {
       assert.ok(claimed.has(topic), `${locale}: ${topic} is claimed by no chapter`);
     }
-    for (const old of ['domain.hosting', 'domain.apps', 'domain.ai', 'domain.access', 'domain.site.ai']) assert.ok(!claimed.has(old), `${locale}: ${old} is still a topic`);
+    for (const old of ['domain.hosting', 'domain.apps', 'domain.ai', 'domain.access', 'domain.site.ai', 'domain.site.apps']) assert.ok(!claimed.has(old), `${locale}: ${old} is still a topic`);
   }
-  assert.equal(sections.guideTopic('site', 'apps'), 'domain.site.apps');
+  assert.equal(sections.guideTopic('apps', null), 'domain.applications');
+  assert.equal(sections.guideTopic('apps', 'apps'), 'domain.applications');
   assert.equal(sections.guideTopic('site', 'php'), 'domain.site');
   assert.equal(sections.guideTopic('backups', null), 'domain.backups');
   assert.equal(sections.guideTopic('programs', null), 'domain.programs');
@@ -329,7 +361,7 @@ const sectionStub = (name, id) => dataModule(`
   export const ${name} = (props) => { globalThis.a132Go = props.go; return React.createElement('main', { 'data-stub-section': '${id}', 'data-parts': props.parts.map((p) => p.id + (p.readOnly ? ':view' : '')).join(','), 'data-part': props.part ?? '' }); };
 `);
 let detailURL = shared.compile('components/DomainDetail.tsx', own);
-for (const [name, id] of [['OverviewSection', 'overview'], ['SiteSection', 'site'], ['ProgramsSection', 'programs'], ['FilesSection', 'files'], ['MailSection', 'mail'], ['DatabasesSection', 'databases'], ['DnsSection', 'dns'], ['SecuritySection', 'security'], ['BackupsSection', 'backups'], ['AdvancedSection', 'advanced']]) {
+for (const [name, id] of [['OverviewSection', 'overview'], ['SiteSection', 'site'], ['AppsSection', 'apps'], ['ProgramsSection', 'programs'], ['FilesSection', 'files'], ['MailSection', 'mail'], ['DatabasesSection', 'databases'], ['DnsSection', 'dns'], ['SecuritySection', 'security'], ['BackupsSection', 'backups'], ['AdvancedSection', 'advanced']]) {
   detailURL = replaceLazyImport(detailURL, `./domain/sections/${name}`, sectionStub(name, id));
 }
 detailURL = replaceLazyImport(detailURL, './domain/sections/NotInPlanSection', dataModule(`
@@ -390,18 +422,18 @@ const press = async (section) => {
 test('mounted: each viewer gets its row, the first section open, and the tablist wired to the panel', async () => {
   const cases = [
     { name: 'administrator', role: 'admin', expect: ALL },
-    { name: 'reseller, mail closed', role: 'reseller', row: { rights_closed: ['mail'] }, expect: ['overview', 'site', 'programs', 'files', 'mail*', 'databases', 'dns', 'security', 'backups', 'advanced'] },
-    { name: 'customer, backups and databases closed', role: 'customer', row: { rights_closed: ['backups', 'databases'] }, expect: ['overview', 'site', 'programs', 'files', 'mail', 'databases*', 'dns', 'security', 'backups*', 'advanced'] },
+    { name: 'reseller, mail closed', role: 'reseller', row: { rights_closed: ['mail'] }, expect: ['overview', 'site', 'apps', 'programs', 'files', 'mail*', 'databases', 'dns', 'security', 'backups', 'advanced'] },
+    { name: 'customer, backups and databases closed', role: 'customer', row: { rights_closed: ['backups', 'databases'] }, expect: ['overview', 'site', 'apps', 'programs', 'files', 'mail', 'databases*', 'dns', 'security', 'backups*', 'advanced'] },
     { name: 'team member, mail to view and DNS to manage', role: 'additional_user', row: { access: grants({ mail: 'view', dns: 'manage' }) }, expect: ['mail', 'dns'] },
     { name: 'DNS-only domain', role: 'customer', row: { project_type: 'dnsonly' }, expect: ['overview', 'mail', 'databases', 'dns'] },
-    { name: 'server without mail or databases', role: 'admin', caps: capabilities({ mail_server: false, database_servers: [] }), expect: ['overview', 'site', 'programs', 'files', 'dns', 'security', 'backups', 'advanced'] },
+    { name: 'server without mail or databases', role: 'admin', caps: capabilities({ mail_server: false, database_servers: [] }), expect: ['overview', 'site', 'apps', 'programs', 'files', 'dns', 'security', 'backups', 'advanced'] },
     // alpha.138: Programs is there while something in it can be acted on.
     { name: 'customer, PHP site, no program or app right', role: 'customer', row: { rights_closed: ['program_apps', 'python_apps', 'service_apps'] }, expect: ALL.filter((id) => id !== 'programs') },
     // alpha.138: what the list says the domain holds is shown, whatever the plan says.
     { name: 'customer, PHP site holding a created program, the right closed', role: 'customer', row: { rights_closed: ['program_apps', 'python_apps', 'service_apps'], holds_program: true }, expect: ALL },
     { name: 'team member, a domain that holds a program', role: 'additional_user', row: { holds_program: true, access: grants({ mail: 'view', dns: 'manage' }) }, expect: ['mail', 'dns'] },
     { name: 'customer, Node.js site: neither can be added there', role: 'customer', row: { project_type: 'node' }, expect: ALL.filter((id) => id !== 'programs') },
-    { name: 'customer, program site, its rights closed since', role: 'customer', row: { project_type: 'runtime_app', rights_closed: ['program_apps', 'python_apps', 'service_apps'] }, expect: ['overview', 'site', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced'] },
+    { name: 'customer, program site, its rights closed since', role: 'customer', row: { project_type: 'runtime_app', rights_closed: ['program_apps', 'python_apps', 'service_apps'] }, expect: ['overview', 'site', 'apps', 'programs', 'files', 'mail', 'databases', 'dns', 'security', 'backups', 'advanced'] },
   ];
   for (const item of cases) {
     await open(item);
@@ -448,6 +480,9 @@ test('mounted: an older ?tab= link opens its section and part, and the address i
     ['tab=ai', 'programs', 'ai', 'section=programs&part=ai'],
     ['section=site&part=programs', 'programs', 'programs', 'section=programs&part=programs'],
     ['section=site&part=ai', 'programs', 'ai', 'section=programs&part=ai'],
+    // 13 Dec 2026: Applications' older address, and its address under Site (alpha.132–168).
+    ['tab=apps', 'apps', '', 'section=apps'],
+    ['section=site&part=apps', 'apps', 'apps', 'section=apps&part=apps'],
   ]) {
     await open({ role: 'admin', search });
     try {
@@ -559,7 +594,7 @@ test('mounted: another part of the open section asks nothing, even with unsaved 
 const openings = (list, id) => list.find((section) => section.id === id)?.parts.map((part) => `${part.id}:${part.startsOpen}`);
 
 test('Site and Advanced start their parts open or closed by the site kind; the other sections keep every part open', () => {
-  assert.deepEqual(openings(build({ role: 'admin' }), 'site'), ['type:true', 'apps:true', 'php:true', 'redirects:true']);
+  assert.deepEqual(openings(build({ role: 'admin' }), 'site'), ['type:true', 'php:true', 'redirects:true']);
   // alpha.138: a program or a service app is in Programs, not in Site.
   assert.deepEqual(openings(build({ role: 'admin', projectType: 'service_app' }), 'site'), ['type:true', 'redirects:true']);
   assert.deepEqual(openings(build({ role: 'admin', projectType: 'runtime_app' }), 'site'), ['type:true', 'redirects:true']);
@@ -627,10 +662,11 @@ test('mounted: a part the address names is open, also when an older link names i
       assert.ok(view.probes().includes(place.part), `${tab}: the named part stayed closed`);
     } finally { await view.done(); }
   }
-  // Site starts every part it has open on a PHP site (Programs is its own section since alpha.138).
+  // Site starts every part it has open on a PHP site (Programs is its own
+  // section since alpha.138, Applications since 13 Dec 2026).
   const site = await partsPage({ section: 'site' });
   try {
-    assert.deepEqual(site.probes(), ['type', 'apps', 'php', 'redirects']);
+    assert.deepEqual(site.probes(), ['type', 'php', 'redirects']);
   } finally { await site.done(); }
 });
 

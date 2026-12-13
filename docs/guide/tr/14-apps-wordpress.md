@@ -2,11 +2,11 @@
 id: apps-wordpress
 title: Uygulamalar, WordPress araçları ve zararlı yazılım taraması
 roles: [admin, reseller, customer]
-topics: [domain.site.apps#catalogue, domain.security.malware#malware]
+topics: [domain.applications#catalogue, domain.security.malware#malware]
 keywords: [wordpress, prestashop, nextcloud, drupal, joomla, mediawiki, kurulum, eklenti, güncelleme, deneme sitesi, zararlı yazılım, virüs, clamav, karantina]
 ---
 
-Bir PHP sitesinin **Site** bölümündeki **Uygulamalar** parçası hazır bir uygulama kurar ve WordPress için araçlar sunar. Zararlı yazılım taraması **Güvenlik** bölümündedir.
+Alan adı sayfasında **Site**'nin hemen ardındaki **Uygulamalar** bölümü bir PHP sitesine hazır bir uygulama kurar ve WordPress için araçlar sunar. Başka türdeki bir sitede onu nasıl PHP sitesi yapacağınızı söyler; aboneliğiniz uygulama kurucuyu içermiyorsa onu kimin ekleyebileceğini söyler. Zararlı yazılım taraması **Güvenlik** bölümündedir.
 
 ## Uygulama kurmak {#catalogue}
 
@@ -14,7 +14,7 @@ Katalogda WordPress, PrestaShop, Nextcloud, Drupal, Joomla ve MediaWiki bulunabi
 
 Bir sitede tek uygulama olur ve yalnız boş siteye kurulur; böylece hiçbir dosyanızın üzerine yazılmaz. Sayfa her uygulamanın altında sitenin hazır olup olmadığını ya da neyin eksik olduğunu yazar:
 
-- **PHP … gerekir**: sitenin PHP sürümünü aynı **Site** bölümündeki **PHP ayarları** parçasından değiştirin.
+- **PHP … gerekir**: sitenin PHP sürümünü **Site** bölümündeki **PHP ayarları** parçasından değiştirin.
 - PHP uzantıları eksik: adı yazılan paketleri yönetici kurar.
 - Sitenin genel klasöründe zaten dosyalar var: onları taşıyın ya da silin veya `blog.magaza.celikpanel.net` gibi yeni bir alt alan adı kullanın.
 - Bu sitede kullanılamaz: sağlayıcınızdan uygulamayı sunmasını isteyin.

@@ -7,11 +7,11 @@ const chapter = {
   id: "apps-wordpress",
   title: "Applications, WordPress tools and malware scan",
   blocks: [
-    ["p",[["b","Applications"],", in the ",["b","Site"]," section of a PHP site, installs a ready-made application and has tools for WordPress. The malware scan is in the ",["b","Security"]," section."]],
+    ["p",[["b","Applications"],", the section right after ",["b","Site"]," on a domain's page, installs a ready-made application on a PHP site and has tools for WordPress. On a site of another type it says how to make it a PHP site; when your subscription does not include the application installer, it says who can add it. The malware scan is in the ",["b","Security"]," section."]],
     ["h",2,"catalogue","Installing an application"],
     ["p","The catalogue can hold WordPress, PrestaShop, Nextcloud, Drupal, Joomla and MediaWiki; the administrator decides which are offered. Each is the official release, checked before it is unpacked."],
     ["p","A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. Under each application the page says whether this site is ready, or what is missing:"],
-    ["ul",[[["b","Needs PHP …"],": change the site's PHP version in ",["b","PHP settings"],", in the same ",["b","Site"]," section."],"Missing PHP extensions: the administrator installs the packages named.",["The site's public folder already holds files: move or delete them, or use a new subdomain such as ",["c","blog.magaza.celikpanel.net"],"."],"Not available to this site: ask your provider to offer it."]],
+    ["ul",[[["b","Needs PHP …"],": change the site's PHP version in ",["b","PHP settings"],", in the ",["b","Site"]," section."],"Missing PHP extensions: the administrator installs the packages named.",["The site's public folder already holds files: move or delete them, or use a new subdomain such as ",["c","blog.magaza.celikpanel.net"],"."],"Not available to this site: ask your provider to offer it."]],
     ["p",["Press ",["b","Install"]," and confirm. The panel creates the database and runs the application's own setup."]],
     ["h",2,"password-once","The administrator password, shown once"],
     ["p",["When setup ends, the page shows ",["b","Administrator"]," and ",["b","Password"]," for the application. Save the password now, then press ",["b","I have saved it"],": CelikPanel does not keep it afterwards. ",["b","Open administration"]," opens the application's sign-in page. If the page was closed before you saw the password, ",["b","Show the password (once)"]," shows it one more time."]],

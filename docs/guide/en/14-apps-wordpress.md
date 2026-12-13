@@ -2,11 +2,11 @@
 id: apps-wordpress
 title: Applications, WordPress tools and malware scan
 roles: [admin, reseller, customer]
-topics: [domain.site.apps#catalogue, domain.security.malware#malware]
+topics: [domain.applications#catalogue, domain.security.malware#malware]
 keywords: [wordpress, prestashop, nextcloud, drupal, joomla, mediawiki, install, plugin, update, staging, malware, virus, clamav, quarantine]
 ---
 
-**Applications**, in the **Site** section of a PHP site, installs a ready-made application and has tools for WordPress. The malware scan is in the **Security** section.
+**Applications**, the section right after **Site** on a domain's page, installs a ready-made application on a PHP site and has tools for WordPress. On a site of another type it says how to make it a PHP site; when your subscription does not include the application installer, it says who can add it. The malware scan is in the **Security** section.
 
 ## Installing an application {#catalogue}
 
@@ -14,7 +14,7 @@ The catalogue can hold WordPress, PrestaShop, Nextcloud, Drupal, Joomla and Medi
 
 A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. Under each application the page says whether this site is ready, or what is missing:
 
-- **Needs PHP …**: change the site's PHP version in **PHP settings**, in the same **Site** section.
+- **Needs PHP …**: change the site's PHP version in **PHP settings**, in the **Site** section.
 - Missing PHP extensions: the administrator installs the packages named.
 - The site's public folder already holds files: move or delete them, or use a new subdomain such as `blog.magaza.celikpanel.net`.
 - Not available to this site: ask your provider to offer it.

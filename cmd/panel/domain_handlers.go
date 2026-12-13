@@ -923,7 +923,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	installMu := appInstallMutex(domainID)
 	if !installMu.TryLock() {
 		writeCodedErrorVars(w, http.StatusConflict, errCodeDomainDeleteStepRunning,
-			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the site's Applications tab shows it), then delete the domain again.",
+			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the domain's Applications section shows it), then delete the domain again.",
 			"", nil, map[string]string{"domain": domain.Name})
 		return
 	}

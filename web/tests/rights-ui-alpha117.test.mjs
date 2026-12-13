@@ -354,10 +354,12 @@ test('menus and tabs follow what the server says is closed', async () => {
   assert.match(source('lib/api.ts'), /databases: rawFeatures\.databases !== false,/);
   // alpha.132: the rights decide in the registry of a domain's sections and
   // in the section files that hand them to their screens.
-  const detail = ['domain/sections.ts', 'domain/sections/DnsSection.tsx', 'domain/sections/SecuritySection.tsx'].map((file) => source(`components/${file}`)).join('\n');
+  // 13 Dec 2026: Applications (AppsSection.tsx) decides between the catalogue and who opens it.
+  const detail = ['domain/sections.ts', 'domain/sections/DnsSection.tsx', 'domain/sections/SecuritySection.tsx', 'domain/sections/AppsSection.tsx']
+    .map((file) => source(`components/${file}`)).join('\n');
   for (const [permission, where] of [['mail', "v.view('mail') && v.open('mail')"], ['databases', "v.view('databases') && v.open('databases')"],
     ['cron', "v.view('cron') && v.open('cron')"], ['backups', "v.view('backups') && v.open('backups')"], ['file_manager', "v.open('file_manager')"],
-    ['app_installer', "v.open('app_installer')"], ['site_protect_redirects', "v.open('site_protect_redirects')"], ['dns_edit', "readOnly={readOnly || !open('dns_edit')}"],
+    ['app_installer', "admin || open('app_installer')"], ['site_protect_redirects', "v.open('site_protect_redirects')"], ['dns_edit', "readOnly={readOnly || !open('dns_edit')}"],
     ['dnssec', "dnssecHidden={!open('dnssec')}"], ['ssl_custom', "customOpen={open('ssl_custom')}"], ['ssl_acme', "acmeOpen={open('ssl_acme')}"],
     ['file_access', "(v.open('file_access') || v.open('ssh'))"]]) {
     assert.ok(detail.includes(where), `${permission}: ${where}`);
