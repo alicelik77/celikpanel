@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,5 +234,122 @@ func TestDBManagerPartlyReadingNamesTheOwnersFile(t *testing.T) {
 	_ = os.Remove(slice)
 	if s := f.sys.State(context.Background(), 0); s.Code != dbmPartlyInstalled || len(s.Findings) != 0 {
 		t.Fatalf("absent: %+v", s)
+	}
+}
+
+// ---- decision 11: nothing but its own install call turns the tool on ----
+
+// dbmCallersOf names the functions of this package's own files (no test file)
+// that hold a call matching match ("Recv.Name" for a method; match is given
+// that name too).
+func dbmCallersOf(t *testing.T, match func(owner string, call *ast.CallExpr) bool) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var out []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			owner := fn.Name.Name
+			if fn.Recv != nil && len(fn.Recv.List) == 1 {
+				recv := fn.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if id, ok := recv.(*ast.Ident); ok {
+					owner = id.Name + "." + owner
+				}
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && match(owner, call) {
+					out = append(out, owner)
+				}
+				return true
+			})
+		}
+	}
+	return out
+}
+
+// dbmSystemCall: a call of the tool's system's method, on the Agent's one
+// system (dbManagerSys anywhere) or on its receiver inside its own methods.
+func dbmSystemCall(owner string, call *ast.CallExpr, method string) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != method {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && (id.Name == "dbManagerSys" || (id.Name == "s" && strings.HasPrefix(owner, "dbManagerSystem.")))
+}
+
+// TestDBManagerOnlyItsInstallCallTurnsItOn (reviewer B's B7): no Agent start,
+// engine operation, Open, reading or update step installs the tool where it
+// is not installed. The one place that writes the tool's files where there
+// were none is write(create true); only Install calls it, and only the
+// catalogue's InstallService calls Install, which the Agent never calls
+// itself (the panel calls it for an install the administrator started:
+// cmd/panel TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent). Every
+// other way in writes with create false, which writes nothing where the
+// tool is off.
+func TestDBManagerOnlyItsInstallCallTurnsItOn(t *testing.T) {
+	creates := dbmCallersOf(t, func(owner string, call *ast.CallExpr) bool {
+		if !dbmSystemCall(owner, call, "write") || len(call.Args) != 2 {
+			return false
+		}
+		id, ok := call.Args[1].(*ast.Ident)
+		return !ok || id.Name != "false"
+	})
+	if strings.Join(creates, ",") != "dbManagerSystem.Install" {
+		t.Fatalf("the tool's files are written with create from %v", creates)
+	}
+	installs := dbmCallersOf(t, func(owner string, call *ast.CallExpr) bool { return dbmSystemCall(owner, call, "Install") })
+	if strings.Join(installs, ",") != "Agent.InstallService" {
+		t.Fatalf("the tool's Install is called from %v", installs)
+	}
+	ownCalls := dbmCallersOf(t, func(_ string, call *ast.CallExpr) bool {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "InstallService"
+	})
+	if len(ownCalls) != 0 {
+		t.Fatalf("the Agent calls its own InstallService from %v", ownCalls)
+	}
+
+	// Where the tool is off, every other way in writes nothing and starts
+	// nothing.
+	f := newDBMFake(t, true, dbmBoth)
+	ctx := context.Background()
+	_ = f.sys.Render(ctx, true)
+	_ = f.sys.Render(ctx, false)
+	_ = f.sys.renderAfterEngine(ctx, "mariadb")
+	_ = f.sys.renderAfterEngine(ctx, "postgresql")
+	_ = f.sys.Prepare(ctx, 7)
+	_ = f.sys.State(ctx, 0)
+	_ = f.sys.State(ctx, 7)
+	_ = f.sys.StopInstances(ctx)
+	if entries, err := os.ReadDir(f.sys.unitDir); err != nil || len(entries) != 0 {
+		t.Fatalf("a unit file was written where the tool is off: %v %v", entries, err)
+	}
+	for _, verb := range []string{"daemon-reload", "start", "enable", "restart"} {
+		if got := f.called(verb); len(got) != 0 {
+			t.Fatalf("%s where the tool is off: %v", verb, got)
+		}
+	}
+	record, err := loadDBManagerRecord(f.sys.recordPath)
+	if err != nil || f.sys.installation(record).State != dbmStateOff {
+		t.Fatalf("the tool reads %v after the other ways in (%v)", f.sys.installation(record).State, err)
 	}
 }

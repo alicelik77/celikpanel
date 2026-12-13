@@ -5,8 +5,12 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -648,6 +652,122 @@ func TestDBManagerTurnOffRefusalCarriesTheState(t *testing.T) {
 	case <-f.panel.dbManager.kickChan():
 	default:
 		t.Fatal("the turn-off did not ask the door for a beat")
+	}
+}
+
+// ---- decision 11: the enter path's language; installs come only from an administrator ----
+
+// TestDBManagerEnterRegistersInThePassLanguage (reviewer B's B7): the enter
+// path itself registers the tool in the language the panel page sent with
+// the pass, over the browser's own header; with none sent, the header's.
+func TestDBManagerEnterRegistersInThePassLanguage(t *testing.T) {
+	for _, c := range []struct{ body, header, want string }{
+		{`{"language":"tr"}`, "en-US,en;q=0.9", "tr"},
+		{`{"language":"en"}`, "tr-TR,tr;q=0.9", "en"},
+		{`{}`, "tr-TR,tr;q=0.9", "tr"},
+	} {
+		b := newDBMPartB(t)
+		recorder := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, c.body)
+		var answer dbmPassAnswer
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &answer) != nil {
+			t.Fatalf("pass: %d %s", recorder.Code, dbmPassCode(recorder))
+		}
+		dbmStartCodeOf(t, b.enter(answer.Pass, doorCustomerID, nil, map[string]string{"Accept-Language": c.header}))
+		got := b.control.received()
+		if len(got) != 1 {
+			t.Fatalf("%s: the tool received %d requests", c.body, len(got))
+		}
+		if registration := dbmDecodeRegistration(t, got[0].body); registration.Language != c.want {
+			t.Fatalf("%s with %s: registered in %q", c.body, c.header, registration.Language)
+		}
+	}
+}
+
+// dbmPanelCallersOf names the functions of this package's own files (no
+// test file) that hold a call matching match ("Recv.Name" for a method).
+func dbmPanelCallersOf(t *testing.T, match func(call *ast.CallExpr) bool) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	var out []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			owner := fn.Name.Name
+			if fn.Recv != nil && len(fn.Recv.List) == 1 {
+				recv := fn.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if id, ok := recv.(*ast.Ident); ok {
+					owner = id.Name + "." + owner
+				}
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && match(call) {
+					out = append(out, owner)
+				}
+				return true
+			})
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent (reviewer B's B7):
+// the panel asks the Agent to install a catalogue entry in one place,
+// runServiceInstall, and only from an operation someone started: the
+// Components install (handleServiceInstall, administrator only for the
+// tool), its resume after a panel restart (a recorded operation, never a
+// new one), an install with what it needs (runInstallTogether), a mail
+// profile and the server setup's steps (the tool is in neither:
+// TestDBManagerEntryIsOutOfBundlesSetupAndOfferings). No panel start and no
+// step after an update installs an entry that is not installed. The Agent's
+// side is cmd/agent TestDBManagerOnlyItsInstallCallTurnsItOn.
+func TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent(t *testing.T) {
+	asks := dbmPanelCallersOf(t, func(call *ast.CallExpr) bool {
+		for _, arg := range call.Args {
+			if lit, ok := arg.(*ast.BasicLit); ok && lit.Kind == token.STRING && lit.Value == `"Agent.InstallService"` {
+				return true
+			}
+		}
+		return false
+	})
+	if !slices.Equal(asks, []string{"Panel.runServiceInstall"}) {
+		t.Fatalf("the Agent is asked to install from %v", asks)
+	}
+	callers := dbmPanelCallersOf(t, func(call *ast.CallExpr) bool {
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == "runServiceInstall"
+	})
+	want := []string{"Panel.ensureServerSetupChild", "Panel.handleServiceInstall", "Panel.resumeInterruptedServiceOperationWith", "Panel.runInstallTogether", "Panel.runMailProfileInstall"}
+	if !slices.Equal(callers, want) {
+		t.Fatalf("runServiceInstall is called from %v", callers)
+	}
+	// Of these, only the Components install names the tool: no mail profile
+	// holds it, and no install takes it along as what another entry needs.
+	for _, profile := range mailProfileDefinitions {
+		if slices.Contains(profile.Services, core.DBManagerServiceID) {
+			t.Fatalf("the mail profile %s installs the tool", profile.ID)
+		}
+	}
+	if core.InstallableTogether(core.DBManagerServiceID) {
+		t.Fatal("an install can take the tool along")
 	}
 }
 
