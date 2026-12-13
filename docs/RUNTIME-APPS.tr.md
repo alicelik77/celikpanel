@@ -230,8 +230,10 @@ karşılaştırdığı §17'dedir.
 
 Her program ortak site korumasında çalışır. Ayrıntısı [SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
 belgesindedir: sitenin kendi hesabı, hiçbir ayrıcalık yok; içine yalnız `app` klasörü bağlanmış
-boş ve salt okunur bir barındırma ağacı; gizlenmiş ajan, PHP-FPM ve CelikPanel yolları; sistem
-çağrısı süzgeci; ham soket yok; yalnız kendi döngü (loopback) portuna bağlanma; üst veri
+boş ve salt okunur bir barındırma ağacı; gizlenmiş ajan, PHP-FPM ve CelikPanel yolları ve
+sitelerin ek FTP/SFTP girişlerinin kapalı klasörleri (bir program 13 Aralık 2026'dan önce kendi
+sitesinin klasörlerine onların üzerinden ulaşıyordu; [SITE-SANDBOX.tr.md §2.2](SITE-SANDBOX.tr.md));
+sistem çağrısı süzgeci; ham soket yok; yalnız kendi döngü (loopback) portuna bağlanma; üst veri
 engeli; SMTP çıkış engeli; sunumun bellek, işlemci, süreç ve dosya sınırları.
 
 Program türü bunlara üç ayar ekler:

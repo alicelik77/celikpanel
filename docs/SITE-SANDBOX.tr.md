@@ -27,7 +27,7 @@ ortamı işi de Python uygulamaları ve yüklenen programlar için bunu kullanı
 |---|---|
 | Hesap | Sitenin kendi hesabı, asla root değil; `NoNewPrivileges`, boş yetki kümesi. `RestrictSUIDSGID` hizmet uygulamalarında, Python uygulamalarında, yüklenen programlarda ve Node.js sitelerinde vardır; sitenin kendi PHP hizmetinde ve araç adımlarında (§10) yoktur. Sitenin belge klasörleri web sunucusunun grubuyla set-group-ID'dir ve PHP uygulamaları yeni klasörleri üst klasörün kipiyle açar (örneğin WordPress'in yüklemeleri); `RestrictSUIDSGID` bunu reddeder. Bu satır olmadan sitenin PHP'si sitenin kendi dosyalarına set-user-ID ve set-group-ID bitlerini koyabilir; ortak PHP hizmetindeki her sitenin PHP'si de kendi dosyalarına bunu her zaman yapabiliyordu, sunucunun sahibi siteye dosya erişimi verdiyse sitenin hesabı da SFTP ya da SSH (komut satırı) ile yapabilir (FTP yapamaz: yalnız izin bitlerini korur). Geçerli olmaya devam edenler: sitenin her biriminde `NoNewPrivileges` sayesinde set-ID bir program hiçbir yetki kazanmaz; hesabın hiçbir yeteneği yoktur; hesap bir dosyayı başka bir hesaba ya da üyesi olmadığı bir gruba veremez. |
 | Dosyalar | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp ve /var/tmp birime özeldir, durunca silinir), `PrivateDevices`, `UMask=0077`. Barındırma ağacı boş ve salt okunurdur; içine yalnız programın kendi klasörü bağlanır. Yazılabilen tek yer o klasördür. |
-| Gizlenen yollar | `/run/celikpanel` (ajan soketi), `/run/php` ve `/run/php-fpm` (bütün sitelerin PHP-FPM soketleri), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (`sendmail` yolu dahil). |
+| Gizlenen yollar | `/run/celikpanel` (ajan soketi), `/run/php` ve `/run/php-fpm` (bütün sitelerin PHP-FPM soketleri), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (`sendmail` yolu dahil) ve en sonda `/run/celikpanel-ftp` (sitelerin ek FTP/SFTP girişlerinin kapalı klasörleri, §2.2). |
 | Çekirdek | Çekirdek ayarları, modüller, günlükler, saat, makine adı, cgroup ağacı ve ad alanları korunur. `PrivateIPC` açıktır. |
 | Sistem çağrıları | `@system-service` grubu kullanılır. Hata ayıklama, bağlama (mount), ham giriş/çıkış, yeniden başlatma, takas, modül, eski çağrılar ve çekirdek anahtarlığı bu gruptan çıkarılır. `process_vm_readv`/`writev` çağrıları da kapalıdır. |
 | Süreçler | Başka kullanıcıların süreçleri görünmez. |
@@ -327,6 +327,84 @@ birimi yeniden yazana kadar kalır. Bu sürümün görev kaydını değişmiş b
 sitenin görevlerini, systemd'de BPF çerçevesi olmayan yerde satırsız olarak, bir kez yeniden yazar.
 Çözücü koşulunu bilmez: systemd'de çerçeve olan yerde, çözücü ne olursa olsun, yazdığı birimlere
 satırı yazar.
+
+### 2.2 Ek girişlerin kapalı klasörleri (13 Aralık 2026)
+
+**Ne açıktı.** Bir sitenin ek FTP/SFTP girişi ([FTP-LOGINS.md](FTP-LOGINS.md))
+`/run/celikpanel-ftp/<giriş>` klasörüne kapatılır (root:<site grubu> `0750`; `/run/celikpanel-ftp`
+içinde, root:root `0711`); sitenin girişe verdiği klasör `files` üzerine bağlanır; klasörü `/` olan
+girişte bu, site klasörünün tamamıdır. Bu korumalı alanın her birimi sitenin hesabı ve grubuyla çalışır
+ve görünümündeki `/run` ana sistemin `/run`'ıydı (`ProtectSystem=strict` ile salt-okur; orada §1'deki
+yollardan başka gizli bir şey yoktu). Bu yüzden aynı sitenin bir programı, bir girişe verilen klasörü
+`/run/celikpanel-ftp/<giriş>/files` altında okuyabiliyordu (girişin adı `/etc/passwd`'dadır); ona
+yalnız kendi klasörünü gösteren boş barındırma ağacının ötesine geçiyordu. Birim başladığında var olan
+bağlamalar onun görünümünde salt-okurdu; program çalışırken yapılan bir giriş, bağlamaların yayılmasıyla
+görünümüne geliyordu, okumamıza göre yazılabilir olarak (ölçülmedi). Başka bir sitenin ya da müşterinin
+klasörüne ulaşılamıyordu: başka bir sitenin giriş klasörü kendi grubu olmayana kapalıdır. Zaten site
+klasörünün tamamını bağlayan türler (sitenin kendi PHP hizmeti ve araç adımları) bundan bir şey
+kazanmıyordu; yüklenen programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri ve
+bunların derleme ve kurulumları kazanıyordu. Zamanlanmış görevin dosya sistemi korumalı alanı yoktur
+(§9.2) ve tasarımı gereği site klasörüne ulaşır; onun birimi değişmez.
+
+**Artık ne geçerli.**
+
+- Sitenin kodunu ya da sitenin hesabıyla bir adımı çalıştıran her tür, `/run/celikpanel-ftp`
+  yolunu tek `InaccessiblePaths=` satırının son sözcüğü olarak gizler
+  (`sitesandbox.LoginJailsHidden`); birim dosyasında da geçici biçimde de (derleme, kurulum, araç
+  adımı). Veritabanı aracının türü gizlemez: örneği kendine ait, hiçbir sitenin grubunda olmayan
+  dinamik bir hesapla çalışır ve listesi kendisinindir (DBMANAGER-JOIN-DESIGN.md §D.2).
+- systemd bir birimin görünümünü kurarken eksik olan gizli yolu atlar (`-`); sonradan yapılan bir giriş
+  o birimde görünürdü. Bu yüzden bu birimlerin her başlangıcından önce çalışan bağlama adımı (§1a)
+  önce `/run/celikpanel-ftp` klasörünü yapar (root'un, `0711`; FTP yardımcısının yaptığının aynısı;
+  hangisi önce gelirse gelsin). Yerinde başka bir şey (bağlantı, dosya) varsa başlangıç durur: birim
+  klasörleri gizleyemezdi.
+- Bir sitenin programının ihtiyaç duyduğu hiçbir şey orada değildir. Tek yazan, ana sistemin ad
+  alanında root olarak çalışan korumalı alan yardımcısıdır (`ftp-bind`, `ftp-unbind`, yukarıdaki
+  bağlama adımı); tek okuyanlar korumalı alan birimi olmayan sshd ve vsftpd ile ajanın bir girişe
+  ilişkin kendi denetimleridir. Girişler çalışmayı sürdürür; bir sitenin programları çalışırken de
+  yapılır, değiştirilir, kaldırılır. Okumamıza göre (henüz ölçülmedi): systemd bir birimin
+  bağlamalarının ana sistemdekileri almasını sağlar; ana sistemde yapılan ya da kaldırılan bir giriş
+  bağlaması her birimin görünümüne yine ulaşır, ama orada systemd'nin gizlediği klasörün altında
+  kalır; birimin hiçbir programı ona ulaşamaz ya da onu meşgul tutamaz. Yardımcının bağlama kaldırması
+  zaten tembel ayırmadır; çekirdek, bağlama noktası yalnız başka bir görünümde olan bir klasörün
+  silinmesine de izin verir.
+- Kanıt (§5), veritabanı aracınınki dışında her türde `InaccessiblePaths` içinde yolu, `-` ile ya da
+  onsuz, bekler.
+
+**Önceden yazılmış birimler.** Her çalışmada yeniden kurulan birimler (araç adımı, derleme, kurulum)
+yolu bir sonraki çalışmalarından itibaren taşır. Uzun süre çalışan birimler onu başlangıçtan sonraki
+adres engeli adımından alır (§2.1): aynı geçişte, aynı bekletme ve kilitlerle, aynı yazmada ve aynı tek
+`daemon-reload` ile; yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki biriminde; tek
+`InaccessiblePaths=` satırının sonuna bir sözcük eklenir ve metin yeniden mühürlenir; adımı tekrarlamak
+hiçbir şeyi değiştirmez. Şu anki sorunlar'ın o adım için söylediği her şey adres engelinindir: engeli
+bu sürümün biçiminde olup yolu şimdi yazılamayan birim (eski kuşak, sahibin ya da başlığı olmayan
+birim, adımın değiştirmediği bir biçim, başarısız bir yazma) yalnız ajanın günlüğünde gösterilir ve bir
+sonraki çalışmada yeniden denenir. Sahibin birimine asla yazılmaz; günlük satırı, sunucu sahibinin
+`-/run/celikpanel-ftp` sözcüğünü `InaccessiblePaths=` satırına ya da bir ek ayar dosyasına ekleyip
+systemd'ye yeniden okuttuğunu söyler. Eski kuşaktan birim onu yöneticinin korumalı alan yenilemesiyle
+(§6) alır.
+
+**Ne zaman etkili olur.** Gizli yol, systemd'nin birim başlarken kurduğu görünümün parçasıdır: dosyası
+sözcüğü aldığında zaten çalışan bir program, bir sonraki başlangıcına kadar (o program ya da site
+üzerindeki bir işlemle yeniden başlatma, durdurup başlatma, sunucunun yeniden açılması; sitenin kendi
+PHP hizmeti için PHP sürümünün paylaşılan hizmetinin yeniden başlatılması da) eski görünümünü korur.
+Adres engeli adımı hiçbir şeyi yeniden başlatmadığı gibi bunun için de hiçbir şey yeniden başlatılmaz.
+Güncellemeden sonra başlamış bir birim çalışana kadar, programı kendi sitesinin bir giriş klasörüne
+eskisi gibi ulaşabilir.
+
+**Güncelleme ile adım arasında.** Adres engelinde olduğu gibi, sitenin kendi PHP hizmetinin durum okuması
+dosyası yolu anmayan birimi yolu beklemeden kanıtlar (`Caps.UnitWithoutLoginJailsHidden`); başka her
+kanıt onu bekler.
+
+**Bir önceki sürüme dönüş.** Önceki sürüm sözcüğü taşıyan birimi kendi birimi sayar (mühür doğrulanır,
+kuşak aynıdır) ve birimi yeniden yazana kadar sözcüğü korur; onun bağlama adımı klasörü yapmaz; bu
+yüzden bir açılışın ilk girişinden önce başlattığı birimin orada gizleyecek bir şeyi olmaz ve yolu
+atlar; bu sürümden önceki gibi.
+
+**Gerçek sistemlerde ölçülecekler.** Debian ve Ubuntu'da her türün biriminin içinden, klasörü `/`
+olan bir giriş varken `/run/celikpanel-ftp` yoluna ulaşılamaz; birim başladıktan sonra yapılan bir
+giriş için de; bir program çalışırken yapılan ve kaldırılan giriş; giriş SFTP ve FTP ile hâlâ oturum
+açar; güncellemeden sonra önceden yazılmış birimler, kimse bir şeye basmadan sözcüğü taşır.
 
 ## 3. SMTP çıkış engeli
 

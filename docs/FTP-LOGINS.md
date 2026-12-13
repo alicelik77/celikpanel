@@ -15,7 +15,7 @@ CelikPanel's, FTP over TLS. A login can never open a command line.
 | | |
 |---|---|
 | Account | A local account with the **site account's uid and primary group** (`useradd -o`), the name the owner chose (it must contain a hyphen, so it can never be a site account's name), shell `/usr/sbin/nologin`, home `/run/celikpanel-ftp/<login>/./files`, member of `celikpanel-site`. Locked until the very last step of its creation. |
-| Root | `/run/celikpanel-ftp/<login>` (root:<site group> 0750), inside `/run/celikpanel-ftp` (root:root 0711). |
+| Root | `/run/celikpanel-ftp/<login>` (root:<site group> 0750), inside `/run/celikpanel-ftp` (root:root 0711). Who reaches it: root, and sshd and vsftpd for the login. The site's group opens it, but every sandboxed program of a site (its programs, apps, Node.js site, its own PHP service and their steps) has `/run/celikpanel-ftp` hidden from its view since 13 December 2026, so it cannot reach a login's folder there (docs/SITE-SANDBOX.md §2.2). Before that, a program of the same site could read the folder given to a login there. |
 | Folder | The chosen folder of the site, bound onto `/run/celikpanel-ftp/<login>/files` by the sandbox helper. |
 | Unit | `/etc/systemd/system/celikpanel-ftp-<login>.service` (oneshot, `RemainAfterExit`, `WantedBy=multi-user.target`): `sandbox-helper ftp-bind` at start, `ftp-unbind` at stop. |
 | SFTP | One `Match User <login>` block in `/etc/ssh/sshd_config.d/60-celikpanel-file-access.conf`: `ChrootDirectory /run/celikpanel-ftp/<login>`, `ForceCommand internal-sftp -d /files -u 0027` (`-R` while the subscription's disk is full), `PubkeyAuthentication no`, `PermitTTY no`, `DisableForwarding yes`, `PermitTunnel no`, `PermitUserRC no`. The login is also excluded from the "every other hosting account" deny block. |
@@ -151,7 +151,9 @@ legacy `scp`, plain FTP; the folder swapped for a link after the mount (the
 login keeps the original folder), before a restart and before a reboot (no
 jail, sign-in refused), a link in a parent folder, a mount inside the folder
 (not visible), another site's account and the web server reaching the jail
-(refused); uploads owned by the site and editable by PHP; read-only,
+(refused); since 13 December 2026 (not run yet), a sandboxed program of the
+same site reaching the jail, also for a login made while it runs (refused:
+the path is hidden from its view); uploads owned by the site and editable by PHP; read-only,
 suspension, transfer, folder change, owner-edited files, removal (no account,
 unit, jail, entry or ownerless file left) and site deletion.
 

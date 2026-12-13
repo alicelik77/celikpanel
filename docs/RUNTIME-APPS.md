@@ -252,7 +252,10 @@ to publish when one of the compared properties differs from the profile. See
 Every program runs in the shared site sandbox. It is described in full in
 [SITE-SANDBOX.md](SITE-SANDBOX.md): the site's own account and no
 privileges; an empty read-only hosting tree with only the app folder bound
-in; hidden Agent, PHP-FPM and CelikPanel paths; a system-call filter; no raw
+in; hidden Agent, PHP-FPM and CelikPanel paths, and the closed-in folders of
+the sites' additional FTP/SFTP logins, through which a program reached its
+own site's folders before 13 December 2026 ([SITE-SANDBOX.md
+§2.2](SITE-SANDBOX.md)); a system-call filter; no raw
 sockets; binding only its own loopback port; the metadata block; the SMTP
 egress block; and the memory, CPU, process and file limits of the offering.
 

@@ -41,7 +41,7 @@ Python apps and uploaded programs. Node.js sites render theirs through
 |---|---|
 | Account | `User=`/`Group=` is the site's own account, never root. `NoNewPrivileges`, an empty `CapabilityBoundingSet` and `AmbientCapabilities`. `RestrictSUIDSGID` for the service apps, Python apps, uploaded programs and Node.js sites; a site's own PHP service and its tool steps (§10) do not carry it. A site's document folders are set-group-ID with the web server's group, and PHP applications make new folders with their parent's mode (WordPress's uploads, for example), which `RestrictSUIDSGID` refuses. Without it the site's PHP can set the set-user-ID and set-group-ID bits on the site's own files, as the PHP of every site in the shared PHP service always could on its own files, and as the site's account can through SFTP or the SSH command line where the server's owner has given the site file access (FTP cannot: it keeps only the permission bits). What still holds: inside every unit of the site `NoNewPrivileges` makes a set-ID program gain nothing; the account holds no capability; it cannot give a file to another account, nor to a group it is not a member of. |
 | Files | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp and /var/tmp are the unit's own and gone after a stop), `PrivateDevices`, `UMask=0077`. The hosting tree is an empty read-only `TemporaryFileSystem` with only the program's folder bound back in, from the helper's root-owned mount point (§1a). That folder is the only writable path. |
-| Hidden paths | `/run/celikpanel` (the Agent socket), `/run/php` and `/run/php-fpm` (every site's PHP-FPM socket), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (with it the `sendmail` drop). |
+| Hidden paths | `/run/celikpanel` (the Agent socket), `/run/php` and `/run/php-fpm` (every site's PHP-FPM socket), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (with it the `sendmail` drop), and last `/run/celikpanel-ftp` (the closed-in folders of the sites' additional FTP/SFTP logins, §2.2). |
 | Kernel | `ProtectKernelTunables/Modules/Logs`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups`, `RestrictNamespaces`, `RestrictRealtime`, `LockPersonality`, `RemoveIPC`, `PrivateIPC`. |
 | System calls | `@system-service`, minus `@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring` and `process_vm_readv`/`process_vm_writev`. Native architecture only. |
 | Processes | `ProtectProc=invisible`, so other users' processes are not visible. |
@@ -422,6 +422,100 @@ again. It reads this release's task record as a changed task file and renders
 the site's tasks once again, without the line where systemd lacks the BPF
 framework. It does not know the resolver condition: where systemd has the
 framework it writes the line in the units it writes, whatever the resolver.
+
+### 2.2 The additional logins' closed-in folders (13 December 2026)
+
+**What was open.** A site's additional FTP/SFTP login
+([FTP-LOGINS.md](FTP-LOGINS.md)) is closed into
+`/run/celikpanel-ftp/<login>` (root:<site group> `0750`, inside
+`/run/celikpanel-ftp`, root:root `0711`), with the folder the site gave it
+bound onto `files`; for a login whose folder is `/` that is the whole site
+home. Every unit of this sandbox runs with the site's account and group, and
+`/run` in its view was the host's (read-only through `ProtectSystem=strict`,
+nothing hidden there but the paths of §1). A program of the same site could
+therefore read the folder given to a login at
+`/run/celikpanel-ftp/<login>/files` (the login's name is in `/etc/passwd`),
+past the empty hosting tree that shows it only its own folder. The mounts
+that existed when the unit started were read-only in its view; a login made
+while the program ran showed in its view through mount propagation, by our
+reading writable (not measured). No other site's or customer's folder was
+reachable: another site's login folder is closed to a group that is not its
+own. The kinds that bind the whole site home anyway (a site's own PHP service
+and its tool steps) gained nothing from it; uploaded programs, Python apps,
+service apps, Node.js sites and their builds and installs did. A scheduled
+task has no file system sandbox (§9.2) and reaches its site home by design;
+its unit is not changed.
+
+**What holds now.**
+
+- Every kind that runs a site's code or a step with the site's account hides
+  `/run/celikpanel-ftp` as the last word of its one `InaccessiblePaths=` line
+  (`sitesandbox.LoginJailsHidden`), in the unit file and in the transient form
+  (a build, an install, a tool step). The database tool's kind does not: its
+  instance runs as a dynamic account of its own that is in no site's group,
+  and its list is its own (DBMANAGER-JOIN-DESIGN.md §D.2).
+- systemd skips a hidden path that is missing when it builds a unit's view
+  (the `-`), and a login made later would then show in that unit. So the bind
+  step that runs before every start of these units (§1a) makes
+  `/run/celikpanel-ftp` first (root's, `0711`, exactly as the FTP helper makes
+  it; either may come first). Anything else in its place (a link, a file)
+  stops the start: the unit could not hide the folders.
+- Nothing a site's program needs lies there. The only writer is the sandbox
+  helper as root in the host's namespace (`ftp-bind`, `ftp-unbind`, the bind
+  step above); the only readers are sshd and vsftpd, which are not sandbox
+  units, and the Agent's own checks of a login. A login keeps working, and is
+  made, changed and removed while a site's programs run. By our reading (not
+  measured yet): systemd makes a unit's mounts receive the host's, so a
+  login's mount made or removed on the host still reaches every unit's view,
+  but there it lies under the folder systemd hid, so no program of the unit
+  can reach it or hold it busy; the helper's unmount is a lazy detach anyway,
+  and removing a folder that is a mount point only in another view is
+  allowed.
+- The proof (§5) expects the path in `InaccessiblePaths` for every kind but
+  the database tool's, with or without its `-`.
+
+**Units written before.** Units made fresh for each run (a tool step, a
+build, an install) carry it from their next run. The long-running units get
+it from the address block's step after the start (§2.1), in the same pass,
+under the same claim and locks, in the same write and the same one
+`daemon-reload`: only in CelikPanel's own unchanged unit of the current
+generation, one word added at the end of its one `InaccessiblePaths=` line,
+sealed again; repeating the step changes nothing. Everything Problems now says
+about that step stays the address block's: a unit whose block is in this
+release's form but whose path could not be written now (an earlier
+generation, the owner's unit or one without a header, a form the step does
+not change, a failed write) is named in the Agent's journal only and tried
+again at the next run. The owner's unit is never written; the journal line
+says the server owner adds `-/run/celikpanel-ftp` to its `InaccessiblePaths=`
+line or a drop-in and reloads. An earlier generation gets it with the
+administrator's sandbox refresh (§6).
+
+**When it takes effect.** A hidden path is part of a unit's view, which
+systemd builds when the unit starts: a program that was already running when
+its file got the word keeps its earlier view until its next start (a restart
+by an operation on that program or site, a stop and start, a reboot; a site's
+own PHP service also with a restart of the PHP version's shared service).
+Nothing is restarted for it, as the address block's step restarts nothing.
+Until a unit started after the update has run, its program can still reach a
+login's folder of its own site as before.
+
+**Between the update and the step.** As for the address block, the state read
+of a site's own PHP service proves a unit whose file does not name the path
+without expecting it (`Caps.UnitWithoutLoginJailsHidden`); every other proof
+expects it.
+
+**Going back to the release before.** An earlier release reads a unit that
+carries the word as its own (the seal verifies, the generation is unchanged)
+and keeps it until it writes the unit again; its bind step does not make the
+folder, so a unit it starts before the first login of a boot has nothing to
+hide there and skips the path, as before this release.
+
+**Still to measure on real systems.** From inside each kind's unit on Debian
+and Ubuntu, `/run/celikpanel-ftp` is not reachable while a login with folder
+`/` exists, also for a login made after the unit started; a login made and
+removed while a program runs; the login still signs in by SFTP and FTP; after
+an update the units written before carry the word without anyone pressing
+anything.
 
 ## 3. The SMTP egress block
 
