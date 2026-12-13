@@ -98,7 +98,7 @@ export function DBManagerToolBlock({ domainId, read, isAdmin }: { domainId: numb
             <h4 id={`${dbmToolLineID(domainId)}-title`} className="text-md font-semibold text-fg">{say('dbm.title')}</h4>
             {tool.idleHint && <p className="text-sm text-fg-muted" data-dbm-idle="">{say('dbm.idle')}</p>}
             <DbmToolStatus id={dbmToolLineID(domainId)} isAdmin={isAdmin} reread={read.reread} waitOver={read.waitOver} onCheckAgain={read.checkAgain}
-                view={{ canTurnOn: tool.canTurnOn, listening: tool.listening, turning: tool.turning, state: tool.state, firewallNote: tool.firewallNote, observedAt: read.observedAt }} />
+                view={{ canTurnOn: tool.canTurnOn, listening: tool.listening, turning: tool.turning, state: tool.state, firewallNote: tool.firewallNote, firewallAction: tool.firewallAction, observedAt: read.observedAt }} />
         </section>
     );
 }

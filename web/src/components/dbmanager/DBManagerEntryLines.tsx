@@ -1,5 +1,5 @@
 import { decodeDbmEntry } from '../../lib/dbManagerState';
-import { useDbmWords } from './DBManagerStatus';
+import { DbmFirewallNote, useDbmWords } from './DBManagerStatus';
 
 // The database tool's own lines on its Components entry (slice S3; API file 5): the version this build carries, its
 // line (the panel's state sentence, or "listening on port 1925"), the protection line and the findings and owed work
@@ -28,7 +28,7 @@ export function DBManagerEntryLines({ entry: raw }: { entry: unknown }) {
                     {words(item.state.words)}
                 </p>
             ))}
-            {entry.firewallNote && <p className="text-fg-muted" data-dbm-firewall-note="">{words(entry.firewallNote)}</p>}
+            {entry.firewallNote && <DbmFirewallNote note={entry.firewallNote} action={entry.firewallAction} isAdmin className="text-fg-muted" />}
         </div>
     );
 }

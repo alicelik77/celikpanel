@@ -2111,6 +2111,13 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 		l.state, l.code = dbmListenerOff, "DBM_NOT_HTTPS"
 		l.mu.Unlock()
 		log.Printf("[dbmanager] the panel runs without HTTPS, so the database tool's door on port %d is not opened", panellisten.DBManagerPort)
+		// Fix round 2 of S3 (decision 1): no door holds 1925, so a rule an
+		// earlier process left is taken out by the door's narrowed step, at a
+		// beat of its own (the door has no timer here).
+		p.dbManager.fwFollow.mu.Lock()
+		p.dbManager.fwFollow.started = time.Now()
+		p.dbManager.fwFollow.mu.Unlock()
+		go p.dbmRunWithoutDoor()
 		return
 	}
 	l.config = config.Clone()

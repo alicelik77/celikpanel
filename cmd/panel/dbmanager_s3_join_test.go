@@ -152,6 +152,7 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 			if strings.Contains(sentence, "journalctl") {
 				saw[code] = true
 				if !strings.Contains(sentence, "sudo journalctl -u celikpanel-agent") && !strings.Contains(sentence, "sudo journalctl -u {unit}") &&
+					!strings.Contains(sentence, "sudo journalctl -u celikpanel-panel") &&
 					!strings.Contains(sentence, "sudo journalctl -u celikpanel-dbmanager") && !strings.Contains(sentence, "sudo journalctl -u 'celikpanel-dbmanager*'") {
 					t.Fatalf("%s (%d): the log is named without its command: %q", code, i, sentence)
 				}
@@ -176,6 +177,13 @@ func TestDBManagerJoinWordsNamePlacesThatExist(t *testing.T) {
 	}
 	check("removal note", [2]string{dbmRemovalNote.EN, dbmRemovalNote.TR})
 	check("firewall note", [2]string{dbmFirewallOffWords.EN, dbmFirewallOffWords.TR})
+	// S3 fix round 2 (decision 1): the door's firewall notes beside "ready" and beside a closed door.
+	for _, words := range []dbmWordsOut{dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords} {
+		check("firewall note", [2]string{words.EN, words.TR})
+	}
+	if !saw["firewall note"] {
+		t.Fatalf("the firewall note after the tries no longer names the panel's log")
+	}
 	for _, code := range []dbmCode{dbmCodeStopFailed, dbmCodeAgentAway, dbmCodeRecordUnread, dbmCodeUnitFailed} {
 		if !saw[string(code)] {
 			t.Fatalf("%s no longer names the server's log", code)

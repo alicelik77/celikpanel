@@ -37,6 +37,12 @@ export const enDbManager = {
     'dbm.offer.ready': 'The database tool is on. You can press Open now.',
     'dbm.offer.readyElsewhere': 'The database tool is on. You can press Open in the subscription’s Databases section, beside each database.',
     'dbm.entry.version': 'Version {version}',
+    // The action beside the administrator's firewall note (fix round 2): the panel lets port 1925 in only when the
+    // administrator presses it (or turns the tool on).
+    'dbm.fw.letIn': 'Let port 1925 in',
+    'dbm.fw.letInFailed': 'CelikPanel’s firewall did not let port 1925 in. Nothing else was changed. The Firewall page says why.',
+    'dbm.fw.noAnswer': 'The panel did not answer, so it is not known whether port 1925 was let in. The state is read again now.',
+    'dbm.fw.firewallPage': 'Go to the Firewall page',
     // The operation's window while the tool is being turned on, from the card or from Components (decision f): it
     // never speaks of installing, packages or downloading.
     'dbm.op.title': 'Turning on the database tool',

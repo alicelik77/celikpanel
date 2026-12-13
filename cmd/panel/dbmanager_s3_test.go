@@ -539,7 +539,7 @@ func TestDBManagerEveryStateHasWordsForEveryReader(t *testing.T) {
 		}
 	}
 	// The firewall note and the Components words in both languages.
-	for _, words := range []dbmWordsOut{dbmFirewallOffWords, dbmRemovalNote, dbmListeningLine} {
+	for _, words := range []dbmWordsOut{dbmFirewallOffWords, dbmFirewallLetInWords, dbmFirewallLeftInWords, dbmFirewallLeftInTriedWords, dbmRemovalNote, dbmListeningLine} {
 		if words.EN == "" || words.TR == "" {
 			t.Fatalf("%+v", words)
 		}

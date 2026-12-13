@@ -6,10 +6,63 @@ import { dbManagerTranslation, type DbManagerKey } from '../../i18n/dbManager';
 import { componentName } from '../../lib/componentName';
 import {
     DBM_ENGINE_NAMES, DBM_LISTEN_FOR_MS, DBM_LISTEN_READ_MS, dbmFixFor, dbmWaits, dbmWordsIn,
-    type DbmState, type DbmWords,
+    type DbmFirewallAction, type DbmState, type DbmWords,
 } from '../../lib/dbManagerState';
+import { invalidate } from '../../lib/remote';
 import { useComponentOperation } from '../ComponentOperation';
 import { Button, Checking } from '../ui';
+
+// The administrator's firewall note and the action beside it (fix round 2): "Let port 1925 in" runs CelikPanel's
+// firewall sync once (the panel never lets 1925 in by itself), busy until the answer, then the state is read again;
+// "firewall_page" links to the Firewall page. No reload, no browser dialog.
+// Yöneticinin güvenlik duvarı notu ve yanındaki eylem: "1925 portuna izin ver" bir kez eşitler, sonra durum yeniden
+// okunur; "firewall_page" Güvenlik duvarı sayfasına götürür.
+const DBM_PORT_ACTION_URL = '/api/v1/metrics/dbtools-port';
+const DBM_FIREWALL_PATH = '/security#firewall';
+
+export function DbmFirewallNote({ note, action, isAdmin, reread, className }: {
+    note: DbmWords;
+    action: DbmFirewallAction;
+    isAdmin: boolean;
+    /** Reads the state again after the action (besides Components). */
+    reread?: () => void;
+    className: string;
+}) {
+    const { say, words } = useDbmWords();
+    const [busy, setBusy] = useState(false);
+    const [said, setSaid] = useState<DbManagerKey | null>(null);
+    const letIn = async () => {
+        if (busy) return;
+        setBusy(true);
+        setSaid(null);
+        try {
+            const response = await fetch(DBM_PORT_ACTION_URL, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'dbmanager_firewall' }),
+            });
+            if (!response.ok) setSaid('dbm.fw.letInFailed');
+        } catch {
+            setSaid('dbm.fw.noAnswer');
+        } finally {
+            setBusy(false);
+            invalidate('components');
+            reread?.();
+        }
+    };
+    return (
+        <div className={className} data-dbm-firewall-note={action}>
+            <p>{words(note)}</p>
+            {isAdmin && action === 'let_port_in' && (
+                <Button className="mt-2" loading={busy} disabled={busy} onClick={() => void letIn()} data-dbm-fw-action="let_port_in">{say('dbm.fw.letIn')}</Button>
+            )}
+            {isAdmin && action === 'firewall_page' && (
+                <Link to={DBM_FIREWALL_PATH} className="mt-1 inline-block font-semibold text-primary underline underline-offset-2 hover:no-underline" data-dbm-fw-action="firewall_page">
+                    {say('dbm.fw.firewallPage')}
+                </Link>
+            )}
+            {said && <p className="mt-1 text-fg-muted" data-dbm-fw-said={said}>{say(said)}</p>}
+        </div>
+    );
+}
 
 // The database tool's state lines (slice S3): one sentence at a time, the panel's own words for this reader in the
 // interface language, and beside them the fix as a button this page knows (turn the tool on, set a new password,
@@ -85,6 +138,7 @@ export interface DbmToolView {
     turning: 'on' | 'off' | '';
     state: DbmState | null;
     firewallNote: DbmWords | null;
+    firewallAction: DbmFirewallAction;
     /** When this answer was read (a read from before the install is not its result). */
     observedAt: number;
 }
@@ -166,7 +220,8 @@ export function DbmToolStatus({ view, reread, isAdmin, id, waitOver = false, onC
     if (!view) return null;
     if (offerOnly && phase.kind === 'idle' && !canOffer) return null;
     const note = isAdmin && view.firewallNote && (!offerOnly || phase.kind === 'ready')
-        ? <p className="rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm text-fg" data-dbm-firewall-note="">{words(view.firewallNote)}</p>
+        ? <DbmFirewallNote note={view.firewallNote} action={view.firewallAction} isAdmin={isAdmin} reread={() => latest.current()}
+            className="rounded-lg border border-info/30 bg-info/10 px-3 py-2 text-sm text-fg" />
         : null;
     const fresh = phase.kind === 'listening' && view.observedAt >= phase.since;
 

@@ -21,7 +21,7 @@ export function DBManagerServerOffer() {
     return (
         <div className="mb-4" data-dbm-server-offer="">
             <DbmToolStatus title={say('dbm.title')} isAdmin offerOnly reread={() => void services.retry()}
-                view={{ canTurnOn: dbmEntryCanTurnOn(entry), listening: entry.listening, turning: entry.turning, state: entry.state, firewallNote: entry.firewallNote, observedAt: known.observedAt }} />
+                view={{ canTurnOn: dbmEntryCanTurnOn(entry), listening: entry.listening, turning: entry.turning, state: entry.state, firewallNote: entry.firewallNote, firewallAction: entry.firewallAction, observedAt: known.observedAt }} />
         </div>
     );
 }

@@ -550,6 +550,10 @@ type dbmCardTool struct {
 	State        *dbmStateOut `json:"state"`
 	IdleHint     bool         `json:"idle_hint"`
 	FirewallNote *dbmWordsOut `json:"firewall_note"`
+	// FirewallAction: the action the note offers ("let_port_in",
+	// "firewall_page", or "" for none; administrator only; fix round 2 of
+	// S3, decision 1).
+	FirewallAction string `json:"firewall_action"`
 }
 
 // dbmCardRow is one database's row.
@@ -659,7 +663,7 @@ func (p *Panel) dbmCardToolFor(ctx context.Context, reader dbmReader, now time.T
 	tool.State = p.dbmToolStateFor(ctx, reader, turning)
 	tool.IdleHint = p.panelAccess(ctx).idle > dbmWindowIdleMax
 	tool.CanTurnOn = reader == dbmReaderAdmin && p.dbmCanTurnOn(ctx, tool.Listening, tool.Turning)
-	tool.FirewallNote = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening), tool.Listening)
+	tool.FirewallNote, tool.FirewallAction = p.dbmFirewallNote(ctx, reader == dbmReaderAdmin, p.dbmReadInstalled(tool.Listening))
 	return tool
 }
 
@@ -880,8 +884,11 @@ type dbmComponentBlock struct {
 	Findings     []dbmStateOut `json:"findings"`
 	Owed         []dbmStateOut `json:"owed"`
 	FirewallNote *dbmWordsOut  `json:"firewall_note"`
-	RemovalNote  dbmWordsOut   `json:"removal_note"`
-	ServicesLine dbmWordsOut   `json:"services_line"`
+	// FirewallAction: the action the note offers ("let_port_in",
+	// "firewall_page", or "" for none; fix round 2 of S3, decision 1).
+	FirewallAction string      `json:"firewall_action"`
+	RemovalNote    dbmWordsOut `json:"removal_note"`
+	ServicesLine   dbmWordsOut `json:"services_line"`
 }
 
 var (
@@ -955,7 +962,7 @@ func (p *Panel) dbmComponentBlockFor(ctx context.Context, installed bool) *dbmCo
 			block.Owed = append(block.Owed, dbmOwedState(work))
 		}
 	}
-	block.FirewallNote = p.dbmFirewallNote(ctx, true, installed || block.Listening, block.Listening)
+	block.FirewallNote, block.FirewallAction = p.dbmFirewallNote(ctx, true, installed || block.Listening)
 	if block.State != nil {
 		block.ServicesLine = block.State.Words
 	}

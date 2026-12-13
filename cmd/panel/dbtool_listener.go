@@ -431,9 +431,13 @@ const dbToolsPortActionPath = "/api/v1/metrics/dbtools-port"
 // Problems now lines (administrator only through /api/v1/metrics/):
 //   - {"action":"listen"}: Try again - bind port 1924 again in this process;
 //   - {"action":"firewall"}: Open the port - CelikPanel's firewall sync, the
-//     same call an install makes (only when the firewall is on).
+//     same call an install makes (only when the firewall is on);
+//   - {"action":"dbmanager_firewall"}: the database tool's "Let port 1925
+//     in" (slice S3, fix round 2, decision 1) - the same sync, the one way
+//     besides the turn-on operation that lets 1925 in, always a person's
+//     action; audited.
 //
-// Both answer the door's state after the action.
+// They answer the tools' door's state after the action.
 func (p *Panel) handleDBToolsPortAction(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
@@ -460,6 +464,16 @@ func (p *Panel) handleDBToolsPortAction(w http.ResponseWriter, r *http.Request) 
 			writeCodedError(w, http.StatusBadGateway, errCodeDBToolsFirewallFailed, dbToolsFirewallFailedMessage, "")
 			return
 		}
+	case "dbmanager_firewall":
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		err := dbToolsFirewallSync(p, ctx)
+		cancel()
+		if err != nil {
+			p.audit(r, "dbmanager.firewall.let_in.failed — "+auditReason(err.Error()), "", 0)
+			writeCodedError(w, http.StatusBadGateway, errCodeDBManagerFirewallFailed, dbManagerFirewallFailedMessage, "")
+			return
+		}
+		p.audit(r, "dbmanager.firewall.let_in", "", 0)
 	default:
 		writeClientError(w, http.StatusBadRequest, "unknown action")
 		return
@@ -470,6 +484,9 @@ func (p *Panel) handleDBToolsPortAction(w http.ResponseWriter, r *http.Request) 
 const (
 	errCodeDBToolsFirewallFailed = "DBTOOLS_FIREWALL_FAILED"
 	dbToolsFirewallFailedMessage = "The firewall did not let port 1924 in. Nothing else was changed. Check the Firewall page, then press Open the port again."
+	// The database tool's "Let port 1925 in" (slice S3, fix round 2).
+	errCodeDBManagerFirewallFailed = "DBMANAGER_FIREWALL_FAILED"
+	dbManagerFirewallFailedMessage = "The firewall did not let port 1925 in. Nothing else was changed. Check the Firewall page, then press Let port 1925 in again."
 )
 
 // dbToolsStatusAnswer is the tools card's reading (GET /api/v1/dbtools/status).

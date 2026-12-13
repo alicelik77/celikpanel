@@ -38,7 +38,14 @@ export interface DbmTool {
     idleHint: boolean;
     /** The administrator's note about the server's own firewall; information, never a state. */
     firewallNote: DbmWords | null;
+    /** The action the note offers (administrator only): "Let port 1925 in", or the Firewall page. */
+    firewallAction: DbmFirewallAction;
 }
+
+/** The firewall note's action (fix round 2): '' offers none; an unknown value is read as none. */
+export type DbmFirewallAction = 'let_port_in' | 'firewall_page' | '';
+
+export const decodeDbmFirewallAction = (raw: unknown): DbmFirewallAction => (raw === 'let_port_in' || raw === 'firewall_page' ? raw : '');
 
 export interface DbmRow {
     databaseId: number;
@@ -93,6 +100,7 @@ function decodeTool(raw: unknown): DbmTool {
         idleHint: raw.idle_hint,
         // Absent (an earlier answer) or null: no note.
         firewallNote: raw.firewall_note === undefined || raw.firewall_note === null ? null : decodeDbmWords(raw.firewall_note),
+        firewallAction: decodeDbmFirewallAction(raw.firewall_action),
     };
 }
 
@@ -185,6 +193,7 @@ export interface DbmEntry {
     findings: DbmState[];
     owed: DbmState[];
     firewallNote: DbmWords | null;
+    firewallAction: DbmFirewallAction;
     removalNote: DbmWords | null;
     servicesLine: DbmWords | null;
     /** The panel's own rule, the same as the card read's `tool.can_turn_on`; only `true` offers the switch. */
@@ -209,6 +218,7 @@ export function decodeDbmEntry(raw: unknown): DbmEntry | null {
         findings: states(raw.findings),
         owed: states(raw.owed),
         firewallNote: decodeDbmWords(raw.firewall_note),
+        firewallAction: decodeDbmFirewallAction(raw.firewall_action),
         removalNote: decodeDbmWords(raw.removal_note),
         servicesLine: decodeDbmWords(raw.services_line),
         canTurnOn: raw.can_turn_on === true,

@@ -230,6 +230,7 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 	}
 	if !st.Enabled {
 		p.dbManager.fwFollow.cover(doorGen)
+		p.dbmFirewallApplied(false, nil)
 		return nil
 	}
 	tcp, udp, err := p.desiredFirewallPortsWith(&st, extraTCP...)
@@ -248,6 +249,9 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 		return fmt.Errorf("apply firewall policy: %s", out.Error)
 	}
 	p.dbManager.fwFollow.cover(doorGen)
+	// Fix round 2 of S3 (decision 1): the administrator's note reads what
+	// this sync applied, not a reading from before it.
+	p.dbmFirewallApplied(true, commitment.TCPPorts)
 	return nil
 }
 
@@ -277,6 +281,8 @@ func (p *Panel) readFirewallStatus() (FirewallStatusResp, error) {
 		// applied ends the tools' "not let in" line (slice B1, second fix
 		// round, point 4a).
 		p.dbTools.firewall.observe(dbToolsFirewallStateOf(st), time.Now())
+		// And of 1925 (slice S3, fix round 2): the database tool's note.
+		p.dbmFirewallSaw(dbmFirewallStateOf(st), time.Now())
 	}
 	return st, nil
 }
@@ -365,6 +371,11 @@ func (p *Panel) applyFirewallSettingContextLocked(
 	var responseErr *firewallAgentResponseError
 	if errors.As(err, &responseErr) {
 		return st, nil
+	}
+	if err == nil {
+		// Slice S3, fix round 2: the database tool's note reads what the
+		// Firewall page applied.
+		p.dbmFirewallApplied(enabled, tcp)
 	}
 	return st, err
 }
@@ -507,8 +518,18 @@ func (p *Panel) syncFirewallChildForServiceOperation(
 	if status.Error != "" {
 		return "", fmt.Errorf("read firewall status: %s", status.Error)
 	}
+	// Slice S3, fix round 2 (decision 1): a successful sync of an operation
+	// covers the database tool's door's side it read, and the
+	// administrator's note reads what it applied (a turn-on never shows a
+	// stale "not let in").
+	doorGen := p.dbManager.fwFollow.generation()
 	if !status.Enabled {
-		return "", p.updateServiceOperationPhase(ctx, op.ID, serviceOperationFirewallPhase(op))
+		if err := p.updateServiceOperationPhase(ctx, op.ID, serviceOperationFirewallPhase(op)); err != nil {
+			return "", err
+		}
+		p.dbManager.fwFollow.cover(doorGen)
+		p.dbmFirewallApplied(false, nil)
+		return "", nil
 	}
 	tcp, udp, err := p.desiredFirewallPorts()
 	if err != nil {
@@ -550,6 +571,8 @@ func (p *Panel) syncFirewallChildForServiceOperation(
 	if response.Error != "" {
 		return requestID, &firewallAgentResponseError{message: response.Error}
 	}
+	p.dbManager.fwFollow.cover(doorGen)
+	p.dbmFirewallApplied(true, commitment.TCPPorts)
 	return requestID, nil
 }
 

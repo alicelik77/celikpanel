@@ -68,6 +68,9 @@ func (p *Panel) dbmRunDoor() {
 		return
 	}
 	p.bindDBManagerDoor()
+	// Fix round 2 of S3 (decision 1): the administrator's note reads
+	// CelikPanel's firewall as soon as the door bound, not a beat later.
+	p.dbmFirewallBeat(time.Now())
 	kick := p.dbManager.kickChan()
 	for dbmWaitBeat(quit, kick, dbmSweepEvery) {
 		p.dbmTick(time.Now())
@@ -126,15 +129,43 @@ func (p *Panel) dbmKick() {
 }
 
 // dbmStartLoop tries the start's stop until it succeeds (true) or the panel
-// stops (false).
+// stops (false). After each try that did not succeed, the door's firewall
+// step runs too (fix round 2 of S3, decision 1): while the stop keeps
+// failing (DBM_STOP_FAILED after two minutes, DBM_PLATFORM_REFUSED at once)
+// no door holds 1925, and a rule the earlier process left is taken out by
+// the same narrowed step as the timer's.
 func (p *Panel) dbmStartLoop(quit <-chan struct{}, begun time.Time) bool {
 	for attempt := 0; ; attempt++ {
 		if p.dbmStartStop(begun, time.Now()) {
 			return true
 		}
+		p.dbmFirewallBeat(time.Now())
 		if !dbmWait(quit, dbmStartDelay(attempt)) {
 			return false
 		}
+	}
+}
+
+// dbmFirewallBeat is the door's firewall part of a beat: the reading of
+// CelikPanel's firewall (at most once a minute) and the door's step.
+func (p *Panel) dbmFirewallBeat(now time.Time) {
+	p.dbmFirewallRefresh(now)
+	p.dbmFirewallFollowUp(now)
+}
+
+// dbmRunWithoutDoor is the beat of a door that never runs (a panel without
+// HTTPS: no timer of the door's own): only the door's firewall step, so that
+// a rule an earlier process left on 1925 is taken out by the same narrowed
+// step (fix round 2 of S3, decision 1). It ends when the panel stops.
+func (p *Panel) dbmRunWithoutDoor() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[dbmanager] the database tool's firewall step stopped its work after an error; the panel runs on without it")
+		}
+	}()
+	quit := p.dbManager.quitChan()
+	for dbmWait(quit, dbmSweepEvery) {
+		p.dbmFirewallBeat(time.Now())
 	}
 }
 
