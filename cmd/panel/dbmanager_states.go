@@ -211,6 +211,10 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeOwnerSetting:   {dbmKindVerified, dbmWhoOwner, "none"},
 	dbmCodeOwnerFile:      {dbmKindVerified, dbmWhoOwner, "none"},
 	dbmCodeWorkOwed:       rowWait,
+	// Fix round 2 of S3 (decision 5): drop-ins the tool-wide reading did not
+	// read; the server's owner checks them.
+	dbmCodeSettingUnread: {dbmKindUnknown, dbmWhoOwner, "none"},
+	dbmCodeSettingsMore:  {dbmKindUnknown, dbmWhoOwner, "none"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

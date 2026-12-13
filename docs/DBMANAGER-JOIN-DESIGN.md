@@ -2778,6 +2778,22 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   (`DBM_WORK_OWED`). One protection line; a second protection finding is among the findings.
 >   `DBM_UNITS_DIFFER` (an effective value no file explains) is read for one subscription's
 >   instance at its Open and said there.
+> - *Fix round 2 (13 December 2026):* the tool-wide reading reads the drop-ins of the template
+>   units in the four places systemd reads them: /etc/systemd/system, /run/systemd/system,
+>   /etc/systemd/system.control and /run/systemd/system.control (where `systemctl set-property`
+>   writes). A `.d` path must be a real directory; it is opened without following a link and
+>   listed with a bound (at most 64 names, never the whole directory first), and at most 16 of its
+>   `.conf` files are read, in systemd's order, each opened without following a link and without
+>   waiting, and read only when the opened file is a regular file of at most 64 KiB. What the
+>   reading does not read is said with its path, never skipped silently:
+>
+>   | Code | Kind | When |
+>   |---|---|---|
+>   | `DBM_SETTING_UNREAD` | unknown | finding: a `.d` path that is not a real directory, or a drop-in that is not a regular file (a link, a pipe), is larger than 64 KiB or cannot be read; it is not read, so whether it changes the tool's units is not known |
+>   | `DBM_SETTINGS_MORE` | unknown | finding: a drop-in directory holds more settings than the panel reads here |
+>
+>   Both are the administrator's (the server's owner acts); no value of any setting is returned,
+>   only codes, paths and key names.
 > - A database the tool did not list has its words by the right the tool named (a right on
 >   another database, a database shown to the user, a right across the server, a role, a proxy,
 >   rights not read).

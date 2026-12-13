@@ -54,6 +54,10 @@ const (
 	dbmCodeReducedByOwner dbmCode = "DBM_PROTECTION_REDUCED_BY_OWNER"
 	dbmCodeOwnerSetting   dbmCode = "DBM_OWNER_SETTING"
 	dbmCodeOwnerFile      dbmCode = "DBM_OWNER_FILE"
+	// Fix round 2 of S3 (decision 5): what the tool-wide reading of the
+	// owner's drop-ins did not read, with its path.
+	dbmCodeSettingUnread  dbmCode = "DBM_SETTING_UNREAD"
+	dbmCodeSettingsMore   dbmCode = "DBM_SETTINGS_MORE"
 	dbmNextSetNewPassword         = "set_new_password"
 	dbmNextNone                   = "none"
 )
@@ -111,7 +115,7 @@ var dbmAdminOnly = map[dbmCode]bool{
 	dbmCodeWriteFailed: true, dbmCodeReloadFailed: true, dbmCodeRenderFailed: true, dbmCodeInvalidSub: true,
 	dbmCodeUnitFailed: true, dbmCodeRunsNoTemplate: true, dbmCodeOwnerSetting: true, dbmCodeOwnerFile: true,
 	dbmCodeHostUnreadable: true, dbmCodeLeaseUnknown: true, dbmCodeStopUnknown: true, dbmCodeAgentAway: true,
-	dbmCodeUnitsDiffer: true, dbmCodeWorkOwed: true,
+	dbmCodeUnitsDiffer: true, dbmCodeWorkOwed: true, dbmCodeSettingUnread: true, dbmCodeSettingsMore: true,
 }
 
 // dbmShownCode is the code this reader receives (decision 4).
@@ -286,7 +290,7 @@ func init() {
 	for _, code := range []dbmCode{
 		dbmCodeTemplateChanged, dbmCodeReducedProt, dbmCodeReducedByOwner, dbmCodeRecordUnread, dbmCodeWriteFailed,
 		dbmCodeReloadFailed, dbmCodeRenderFailed, dbmCodeInvalidSub, dbmCodeUnitFailed, dbmCodeRunsNoTemplate,
-		dbmCodeOwnerSetting, dbmCodeOwnerFile,
+		dbmCodeOwnerSetting, dbmCodeOwnerFile, dbmCodeSettingUnread, dbmCodeSettingsMore,
 	} {
 		dbmWords[code] = dbmCannotOpenNow
 	}
@@ -323,6 +327,14 @@ var dbmAgentAdminWords = map[dbmCode][2]string{
 	dbmCodeOwnerSetting: {
 		"A setting made on this server ({setting} in {file}) changes the database tool's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
 		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) veritabanı aracının birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
+	},
+	dbmCodeSettingUnread: {
+		"The panel did not read {file}, where settings of the database tool's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
+		"Panel, veritabanı aracının birimlerinin ayarlarının bulunabileceği {file} yolunu okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
+	},
+	dbmCodeSettingsMore: {
+		"The folder {file} holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the database tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
+		"{file} klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda veritabanı aracının birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
 	},
 	dbmCodeOwnerFile: {
 		"A file of the server owner's is at {file}, where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
@@ -398,6 +410,14 @@ var dbmUnnamedWords = map[dbmCode][2]string{
 	dbmCodeOwnerSetting: {
 		"A setting made on this server changes the database tool's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
 		"Bu sunucuda yapılmış bir ayar veritabanı aracının birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
+	},
+	dbmCodeSettingUnread: {
+		"The panel did not read one of the places where settings of the database tool's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
+		"Panel, veritabanı aracının birimlerinin ayarlarının bulunabileceği yerlerden birini okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
+	},
+	dbmCodeSettingsMore: {
+		"A folder of the database tool's unit settings holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
+		"Veritabanı aracının birim ayarlarının bir klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda aracın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
 	},
 	dbmCodeOwnerFile: {
 		"A file of the server owner's is where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",

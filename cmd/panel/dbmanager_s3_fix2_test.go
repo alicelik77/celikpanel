@@ -489,6 +489,42 @@ func TestDBManagerGeneralAnswerIsTheSameForEveryCause(t *testing.T) {
 	}
 }
 
+// ---- decision 5: what the drop-in reading did not read is said ----
+
+// TestDBManagerComponentsSaysWhatTheDropInReadingSkipped: the Agent's two
+// findings reach the Components entry with their path in the administrator's
+// words, both languages, the server's owner acting; a customer would read
+// the general code.
+func TestDBManagerComponentsSaysWhatTheDropInReadingSkipped(t *testing.T) {
+	const unread, crowded = "/run/systemd/system/celikpanel-dbmanager@.service.d/pipe.conf", "/etc/systemd/system.control/celikpanel-dbmanager@.service.d"
+	p := dbmRunningDoor(t)
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	p.dbManager.agentState.note(transport.DBManagerResponse{OK: true, Findings: []transport.DBManagerFinding{
+		{Code: string(dbmCodeSettingUnread), File: unread}, {Code: string(dbmCodeSettingsMore), File: crowded},
+	}}, nil, time.Now())
+	block := p.dbmComponentBlockFor(context.Background(), true)
+	if len(block.Findings) != 2 {
+		t.Fatalf("findings: %+v", block.Findings)
+	}
+	for i, path := range []string{unread, crowded} {
+		finding := block.Findings[i]
+		if finding.Who != dbmWhoOwner || finding.Kind != dbmKindUnknown || !strings.Contains(finding.Words.EN, path) || !strings.Contains(finding.Words.TR, path) {
+			t.Fatalf("%d: %+v", i, finding)
+		}
+	}
+	if !strings.Contains(block.Findings[1].Words.EN, "more settings than the panel reads here") || !strings.Contains(block.Findings[1].Words.TR, "panelin burada okuduğundan daha çok ayar") {
+		t.Fatalf("more: %+v", block.Findings[1].Words)
+	}
+	for _, code := range []dbmCode{dbmCodeSettingUnread, dbmCodeSettingsMore} {
+		if dbmShownCode(code, false) != dbmCodeNotAvailable {
+			t.Fatalf("%s reaches a customer", code)
+		}
+		if unnamed := dbmStateOf(code, dbmReaderAdmin, 0, 0); strings.Contains(unnamed.Words.EN, "{") || strings.Contains(unnamed.Words.TR, "{") {
+			t.Fatalf("%s without its path: %+v", code, unnamed.Words)
+		}
+	}
+}
+
 // ---- decision 3: partly installed, with a file of the owner's in the tool's place ----
 
 // TestDBManagerOwnersFileStandsInTheToolsPlace: a tool partly installed whose

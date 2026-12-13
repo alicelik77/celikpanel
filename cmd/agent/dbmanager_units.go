@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
@@ -133,6 +136,8 @@ var dbmCodeKind = map[string]string{
 	sitesandbox.DBMTemplateChanged: transport.DBManagerKindVerified,
 	sitesandbox.DBMReducedByOwner:  transport.DBManagerKindVerified,
 	sitesandbox.DBMOwnerSetting:    transport.DBManagerKindVerified,
+	dbmSettingUnread:               transport.DBManagerKindUnknown,
+	dbmSettingsMore:                transport.DBManagerKindUnknown,
 }
 
 // dbManagerSystem is everything the calls read or run on the host; tests
@@ -1795,15 +1800,32 @@ func (s *dbManagerSystem) runningWithoutTemplate(failed bool) []transport.DBMana
 
 // dbmDropInsMax and dbmDropInMaxBytes bound the tool-wide reading of the
 // owner's drop-ins on the template units (decision 7): at most this many
-// files per directory, each read up to this size.
+// files per directory, each read up to this size. dbmDropInNamesMax bounds
+// the listing of one directory itself (fix round 2, decision 5: the names
+// are read up to it, never the whole directory first).
 const (
 	dbmDropInsMax     = 16
 	dbmDropInMaxBytes = 64 << 10
+	dbmDropInNamesMax = 64
 )
 
 // dbmRuntimeUnitDir is systemd's runtime unit directory, where drop-ins of
 // the template units may also be (a variable so tests can point it away).
 var dbmRuntimeUnitDir = "/run/systemd/system"
+
+// dbmControlUnitDirs are where "systemctl set-property" writes its drop-ins
+// (fix round 2 of S3, decision 5): read like the other two places.
+var dbmControlUnitDirs = []string{"/etc/systemd/system.control", "/run/systemd/system.control"}
+
+// The tool-wide reading's findings about drop-ins it did not read (fix round
+// 2 of S3, decision 5): a path where a drop-in may be that is not a real
+// directory or a regular file (a link, a pipe), or one it could not read; a
+// directory that holds more than the reading reads. Both name the path, never
+// any content.
+const (
+	dbmSettingUnread = "DBM_SETTING_UNREAD"
+	dbmSettingsMore  = "DBM_SETTINGS_MORE"
+)
 
 // templateFindings is the tool-wide reading of the template units (S3 fix
 // round 1, decision 7), for the reading with no subscription while the tool
@@ -1842,20 +1864,29 @@ func (s *dbManagerSystem) templateFindings(record sitesandbox.DBManagerRecord, f
 		if !template(name) {
 			continue
 		}
-		for _, dir := range []string{f.Path + ".d", filepath.Join(dbmRuntimeUnitDir, name+".d")} {
-			entries, err := os.ReadDir(dir)
-			if err != nil {
+		dirs := []string{f.Path + ".d", filepath.Join(dbmRuntimeUnitDir, name+".d")}
+		for _, control := range dbmControlUnitDirs {
+			dirs = append(dirs, filepath.Join(control, name+".d"))
+		}
+		for _, dir := range dirs {
+			names, more, err := dbmListDropIns(dir)
+			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
-			read := 0
-			for _, entry := range entries {
-				if !strings.HasSuffix(entry.Name(), ".conf") || read >= dbmDropInsMax {
+			if err != nil {
+				// Not a real directory (a link, a file), or not listed: not
+				// read, and said (fix round 2, decision 5).
+				out = append(out, transport.DBManagerFinding{Code: dbmSettingUnread, File: dir})
+				continue
+			}
+			for _, entry := range names {
+				path := filepath.Join(dir, entry)
+				text, err := dbmReadUnitFile(path)
+				if err != nil {
+					out = append(out, transport.DBManagerFinding{Code: dbmSettingUnread, File: path})
 					continue
 				}
-				read++
-				path := filepath.Join(dir, entry.Name())
-				text, err := dbmReadUnitFile(path)
-				if err != nil || f.Body == "" {
+				if f.Body == "" {
 					out = append(out, transport.DBManagerFinding{Code: sitesandbox.DBMOwnerSetting, File: path})
 					continue
 				}
@@ -1863,23 +1894,81 @@ func (s *dbManagerSystem) templateFindings(record sitesandbox.DBManagerRecord, f
 					out = append(out, transport.DBManagerFinding(finding))
 				}
 			}
+			if more {
+				out = append(out, transport.DBManagerFinding{Code: dbmSettingsMore, File: dir})
+			}
 		}
 	}
 	return out
 }
 
-// dbmReadUnitFile reads a regular file of at most dbmDropInMaxBytes (a link
-// is not followed; a larger file is not judged on a part of it).
+// dbmListDropIns lists a drop-in directory with a bound (fix round 2 of S3,
+// decision 5): the directory itself is opened without following a link and
+// must be a directory; at most dbmDropInNamesMax names are read from it, of
+// which the ".conf" ones are taken in systemd's order, at most dbmDropInsMax.
+// more: the directory holds more names, or more ".conf" files, than were
+// taken. An absent directory answers an error that is fs.ErrNotExist.
+func dbmListDropIns(dir string) (names []string, more bool, err error) {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.IsDir() {
+		return nil, false, fmt.Errorf("%s is not a directory", dir)
+	}
+	// A link put in its place after Lstat is not followed (ELOOP); a
+	// directory gone meanwhile reads as absent.
+	d, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	defer d.Close()
+	listed, err := d.Readdirnames(dbmDropInNamesMax)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, false, err
+	}
+	if len(listed) == dbmDropInNamesMax {
+		if extra, _ := d.Readdirnames(1); len(extra) > 0 {
+			more = true
+		}
+	}
+	for _, name := range listed {
+		if strings.HasSuffix(name, ".conf") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if len(names) > dbmDropInsMax {
+		names, more = names[:dbmDropInsMax], true
+	}
+	return names, more, nil
+}
+
+// dbmReadUnitFile reads a regular file of at most dbmDropInMaxBytes: it is
+// opened without following a link and without waiting (a pipe never blocks
+// the reading), and read only when the opened file is a regular one (fix
+// round 2 of S3, decision 5); a larger file is not judged on a part of it.
 func dbmReadUnitFile(path string) (string, error) {
-	info, err := os.Lstat(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
 	if err != nil {
 		return "", err
 	}
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%s is not a regular file", path)
 	}
-	raw, err := readBounded(path, dbmDropInMaxBytes)
-	return string(raw), err
+	raw, err := io.ReadAll(io.LimitReader(file, dbmDropInMaxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(raw) > dbmDropInMaxBytes {
+		return "", fmt.Errorf("%s is larger than the panel reads", path)
+	}
+	return string(raw), nil
 }
 
 // State only reads: the files and the seal rule (the same rule as the write

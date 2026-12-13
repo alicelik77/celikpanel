@@ -22,9 +22,12 @@ import (
 func swapDBMRuntimeDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	old := dbmRuntimeUnitDir
+	old, control := dbmRuntimeUnitDir, dbmControlUnitDirs
 	dbmRuntimeUnitDir = dir
-	t.Cleanup(func() { dbmRuntimeUnitDir = old })
+	// Fix round 2 (decision 5): the two system.control places, away from the
+	// host's too.
+	dbmControlUnitDirs = []string{filepath.Join(t.TempDir(), "etc-system.control"), filepath.Join(t.TempDir(), "run-system.control")}
+	t.Cleanup(func() { dbmRuntimeUnitDir, dbmControlUnitDirs = old, control })
 	return dir
 }
 
@@ -120,13 +123,15 @@ func TestDBManagerToolWideReadingNamesTheTemplateFindings(t *testing.T) {
 	_ = os.RemoveAll(dropDir)
 	_ = os.RemoveAll(filepath.Dir(accept))
 
-	// Bounded: at most dbmDropInsMax files of one directory; one that is not
-	// a regular file is named as an owner's setting, not read.
+	// Bounded: at most dbmDropInsMax files of one directory, and the rest is
+	// said (fix round 2, decision 5: never skipped silently); one that is not
+	// a regular file is named as not read.
 	for i := 0; i < dbmDropInsMax+4; i++ {
 		writeDBMTestFile(t, filepath.Join(dropDir, fmt.Sprintf("%02d.conf", i)), "[Service]\nNice=5\n")
 	}
-	if got := len(state().Findings); got != dbmDropInsMax {
-		t.Fatalf("bounded: %d findings", got)
+	if findings := state().Findings; len(findings) != dbmDropInsMax+1 ||
+		findings[dbmDropInsMax].Code != dbmSettingsMore || findings[dbmDropInsMax].File != dropDir {
+		t.Fatalf("bounded: %s", dbmFindingCodes(findings))
 	}
 	_ = os.RemoveAll(dropDir)
 	link := filepath.Join(dropDir, "link.conf")
@@ -138,7 +143,7 @@ func TestDBManagerToolWideReadingNamesTheTemplateFindings(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if got := dbmFindingCodes(state().Findings); got != sitesandbox.DBMOwnerSetting+":@"+link+"#" {
+	if got := dbmFindingCodes(state().Findings); got != dbmSettingUnread+":@"+link+"#" {
 		t.Fatalf("a link: %s", got)
 	}
 
