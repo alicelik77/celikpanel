@@ -772,6 +772,8 @@ var ManagedServices = []ManagedService{
 		// Slice B1: as phpMyAdmin (one door for both tools).
 		FirewallPorts: []FirewallPort{{DBToolsBrowserPort, "tcp"}},
 	},
+	// Slice S3: the database tool the panel carries (dbmanager_component.go).
+	DBManagerComponent,
 	{
 		ID:          "postfix",
 		Name:        "Postfix",

@@ -589,6 +589,10 @@ func (p *inventoryStrictServiceStateProbe) RoundcubeInstalled() (bool, error) {
 	return roundcubeInstallState()
 }
 
+func (p *inventoryStrictServiceStateProbe) CarriedInstalled(id string) (bool, error) {
+	return carriedInstalled(id)
+}
+
 // ---------------------------------------------------------------------------
 // Runtime instances
 

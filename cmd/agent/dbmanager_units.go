@@ -587,6 +587,35 @@ func (s *dbManagerSystem) installation(record sitesandbox.DBManagerRecord) dbmIn
 	return out
 }
 
+// installedForDiscovery is the catalogue's installed question for the tool
+// (core.EvidenceCarried, slice S3): true only when all four files are present
+// and sealed; a partly installed tool is not installed (its door does not
+// bind and its port is not let in). A record that cannot be read is no
+// answer: the error goes to the scan, which fails closed (the firewall keeps
+// its current rules; Components says the state is unknown).
+func (s *dbManagerSystem) installedForDiscovery() (bool, error) {
+	record, err := loadDBManagerRecord(s.recordPath)
+	if err != nil {
+		return false, err
+	}
+	return s.installation(record).State == dbmStateInstalled, nil
+}
+
+// carriedInstalled answers the strict scans' carried question for one
+// catalogue id; swapped by tests. It is set in init: the production system
+// itself reads installed services (readDBManagerEngines), so a package-level
+// initializer would be an initialization cycle.
+var carriedInstalled func(id string) (bool, error)
+
+func init() {
+	carriedInstalled = func(id string) (bool, error) {
+		if id != core.DBManagerServiceID {
+			return false, fmt.Errorf("%s is not a program the panel carries", id)
+		}
+		return dbManagerSys.installedForDiscovery()
+	}
+}
+
 // refusal answers a state that is not "installed": nil when installed. The
 // text says, for each kind of gap, what is true and who acts.
 func (i dbmInstallation) refusal() *transport.DBManagerResponse {

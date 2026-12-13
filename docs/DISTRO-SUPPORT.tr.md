@@ -138,3 +138,12 @@ sürümü SHA-256 doğrulamasıyla indirir ve her Linux'ta aynı yoldan kurar
 | 🟩 Node.js | Çalışma ortamı | — | web sunucusu |
 | ✉️ Roundcube | Araç | — | SMTP sunucusu, IMAP sunucusu, web sunucusu, PHP-FPM |
 
+## Panelle gelenler (her dağıtımda aynı)
+
+Bu bileşenlerin programı panelin kendi sürüm arşivinin içinde gelir; hiçbir
+şey indirilmez. Yönetici onu Bileşenler'den açar ve kapatır.
+
+| Bileşen | Tür |
+|---|---|
+| 🗄️ Database tool | Araç |
+

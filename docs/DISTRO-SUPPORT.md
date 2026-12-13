@@ -142,3 +142,12 @@ every column: yes.
 | 🟩 Node.js | Runtime | — | web server |
 | ✉️ Roundcube | Tool | — | SMTP server, IMAP server, web server, PHP-FPM |
 
+## Comes with the panel (identical on every distro)
+
+These components' program comes inside the panel's own release archive;
+nothing is downloaded. The administrator turns it on and off in Components.
+
+| Component | Kind |
+|---|---|
+| 🗄️ Database tool | Tool |
+

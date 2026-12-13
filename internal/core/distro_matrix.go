@@ -328,7 +328,7 @@ func RenderDistroMatrix(lang string) string {
 	w("|---|---|---|---|")
 	for i := range ManagedServices {
 		svc := &ManagedServices[i]
-		if len(svc.Packages) > 0 || svc.InstallDisabledReason != "" {
+		if len(svc.Packages) > 0 || svc.InstallDisabledReason != "" || svc.Carried() {
 			continue
 		}
 		seat := "—"
@@ -346,6 +346,36 @@ func RenderDistroMatrix(lang string) string {
 		w("| %s %s | %s | %s | %s |", svc.Icon, svc.Name, kindLabel[svc.Kind], seat, needs)
 	}
 	w("")
+
+	// Slice S3: a program the panel carries is neither a distro package nor
+	// a download: it comes inside the panel's own release archive.
+	// S3: panelin taşıdığı program ne dağıtım paketi ne indirmedir.
+	carried := []*ManagedService{}
+	for i := range ManagedServices {
+		if ManagedServices[i].Carried() {
+			carried = append(carried, &ManagedServices[i])
+		}
+	}
+	if len(carried) > 0 {
+		if tr {
+			w("## Panelle gelenler (her dağıtımda aynı)")
+			w("")
+			w("Bu bileşenlerin programı panelin kendi sürüm arşivinin içinde gelir; hiçbir")
+			w("şey indirilmez. Yönetici onu Bileşenler'den açar ve kapatır.")
+		} else {
+			w("## Comes with the panel (identical on every distro)")
+			w("")
+			w("These components' program comes inside the panel's own release archive;")
+			w("nothing is downloaded. The administrator turns it on and off in Components.")
+		}
+		w("")
+		w("| %s | %s |", or(tr, "Bileşen", "Component"), or(tr, "Tür", "Kind"))
+		w("|---|---|")
+		for _, svc := range carried {
+			w("| %s %s | %s |", svc.Icon, svc.Name, kindLabel[svc.Kind])
+		}
+		w("")
+	}
 
 	return b.String()
 }

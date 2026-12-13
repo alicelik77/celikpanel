@@ -593,9 +593,10 @@ func serviceInstallPreviewOnce(ctx context.Context, req *transport.ServiceInstal
 		if ops.existingData != nil {
 			resp.ExistingData = append(resp.ExistingData, ops.existingData(svc, step.Package)...)
 		}
-		if svc.ID == "roundcube" {
+		if svc.ID == "roundcube" || svc.Carried() {
 			// Webmail is a verified tarball, not a package; its PHP
-			// extensions are prepared for the version it is bound to.
+			// extensions are prepared for the version it is bound to. The
+			// database tool is carried by the panel (slice S3): no package.
 			continue
 		}
 		pkgs := svc.Packages[ops.family]
