@@ -276,9 +276,12 @@ var dbmWords = map[dbmCode][2]string{
 		"The database tool's answer was not one the panel passes on, so it was not shown. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
 		"Veritabanı aracının yanıtı panelin ilettiği türden değildi; gösterilmedi. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
 	},
+	// Fix round 1 of S3 (decision 4): the one code every reader but the
+	// administrator receives for a cause only the administrator reads, with
+	// the general sentence (the administrator's copy: dbmAdminWords).
 	dbmCodeNotAvailable: {
-		"This part of the database tool is not available in this panel's build, so nothing was done. Your administrator installs a published CelikPanel release; then it works.",
-		"Veritabanı aracının bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yöneticiniz yayımlanmış bir CelikPanel sürümü kurar; sonra çalışır.",
+		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
+		"Veritabanı aracı şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeDoorFault: {
 		"The panel's door to the database tool met an error, so this request was not done. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
@@ -455,6 +458,10 @@ var (
 // /.celikpanel/ended page that is rendered from its address alone, reads
 // dbmWords.
 var dbmAdminWords = map[dbmCode][2]string{
+	dbmCodeNotAvailable: {
+		"This part of the database tool is not available in this panel's build, so nothing was done. Install a published CelikPanel release; then it works.",
+		"Veritabanı aracının bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yayımlanmış bir CelikPanel sürümü kurun; sonra çalışır.",
+	},
 	dbmCodeNotReachable: {
 		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@N.service and its two sockets, celikpanel-dbmanager-http@N.socket and celikpanel-dbmanager-control@N.socket, where N is the subscription's number.",
 		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@N.service ve iki soketi, celikpanel-dbmanager-http@N.socket ile celikpanel-dbmanager-control@N.socket; N aboneliğin numarasıdır.",
@@ -574,13 +581,16 @@ func writeDBManagerPage(w http.ResponseWriter, status int, code dbmCode, minutes
 // the words when admin (dbmAdminWords), naming the real units when the
 // subscription is known (dbmWordsOf).
 func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
+	// Fix round 1 of S3 (decision 4): a cause only the administrator reads
+	// is DBM_NOT_AVAILABLE for everyone else, with no action of his.
+	code = dbmShownCode(code, admin)
 	words := dbmWordsOf(code, minutes, admin, subscription)
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	var page strings.Builder
-	row := dbmStateFor(code)
+	row := dbmRowFor(code, admin)
 	page.WriteString(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database tool</title>
@@ -627,9 +637,21 @@ func writeDBManagerJSON(w http.ResponseWriter, status int, value any) {
 // dbmRefuse, which keeps the one rule.
 func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
 	var body dbmErrorBody
+	code = dbmShownCode(code, admin)
 	words := dbmWordsOf(code, minutes, admin, subscription)
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
-	row := dbmStateFor(code)
+	row := dbmRowFor(code, admin)
 	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next
 	writeDBManagerJSON(w, status, body)
+}
+
+// dbmRowFor is a code's row for the door's page or answer: a reader who is
+// not the administrator never receives an action only the administrator, the
+// server's owner or a reseller takes (fix round 1 of S3, decision 4).
+func dbmRowFor(code dbmCode, admin bool) dbmStateRow {
+	row := dbmStateFor(code)
+	if !admin && dbmAdminActs[row.Who] {
+		row.Next = dbmNextNone
+	}
+	return row
 }

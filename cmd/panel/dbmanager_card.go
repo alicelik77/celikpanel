@@ -92,11 +92,41 @@ type dbmStateOut struct {
 // server's owner, or a reseller) takes; any other reader gets "none".
 var dbmAdminActs = map[string]bool{dbmWhoAdmin: true, dbmWhoOwner: true, dbmWhoReseller: true}
 
+// dbmAdminOnly are the causes only the administrator reads (fix round 1 of
+// S3, decision 4): the door's own reasons (a site or another program on 1925,
+// HTTPS, the screens, the program, the engines, the installation, the
+// record, the state read, the stop, the platform) and the Agent's findings
+// about the tool's files, units and protection. Every other reader receives
+// DBM_NOT_AVAILABLE with the general sentence instead, never the code, a
+// reason or a field that tells one cause from another. "Off", "being turned
+// on or off", "getting ready" and the reader's own row's states keep their
+// codes.
+var dbmAdminOnly = map[dbmCode]bool{
+	dbmCodePortSite: true, dbmCodePortInUse: true, dbmCodePortUnchecked: true, dbmCodeNotHTTPS: true, dbmCodeNoScreens: true,
+	dbmCodeNotCarried: true, dbmCodeNoEngine: true, dbmCodePartlyInstalled: true, dbmCodeRecordUnread: true,
+	dbmCodeStateUnknown: true, dbmCodeStopFailed: true, dbmCodePlatformRefused: true,
+	dbmCodeProgramChanged: true, dbmCodeProgramMissing: true, dbmCodeStaticAccount: true, dbmCodeBreaking: true,
+	dbmCodeTemplateChanged: true, dbmCodeReducedProt: true, dbmCodeReducedByOwner: true, dbmCodeProtUnknown: true,
+	dbmCodeWriteFailed: true, dbmCodeReloadFailed: true, dbmCodeRenderFailed: true, dbmCodeInvalidSub: true,
+	dbmCodeUnitFailed: true, dbmCodeRunsNoTemplate: true, dbmCodeOwnerSetting: true, dbmCodeOwnerFile: true,
+	dbmCodeHostUnreadable: true, dbmCodeLeaseUnknown: true, dbmCodeStopUnknown: true, dbmCodeAgentAway: true,
+	dbmCodeUnitsDiffer: true, dbmCodeWorkOwed: true,
+}
+
+// dbmShownCode is the code this reader receives (decision 4).
+func dbmShownCode(code dbmCode, admin bool) dbmCode {
+	if !admin && dbmAdminOnly[code] {
+		return dbmCodeNotAvailable
+	}
+	return code
+}
+
 // dbmStateOf is a code's state for a reader ({n}: minutes; sub: the
 // subscription the administrator's unit names carry). vars fill the
 // administrator's {site}, {file}, {setting}, {unit} and {reason}; a
 // customer's words have none of them.
 func dbmStateOf(code dbmCode, reader dbmReader, minutes int, sub int64, vars ...string) dbmStateOut {
+	code = dbmShownCode(code, reader == dbmReaderAdmin)
 	row := dbmStateFor(code)
 	next := row.Next
 	if reader != dbmReaderAdmin && dbmAdminActs[row.Who] {

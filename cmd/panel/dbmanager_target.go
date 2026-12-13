@@ -599,9 +599,15 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	// No page load or poll reaches this route: it is the Open button's POST,
 	// and the only other Prepare is enter's one retry (dbmControlRegistrar).
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
-		state := p.dbmToolStateFor(r.Context(), dbmReaderOf(caller), time.Now())
-		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), Reason: view.Code, State: state,
+		reader := dbmReaderOf(caller)
+		state := p.dbmToolStateFor(r.Context(), reader, time.Now())
+		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), State: state,
 			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."}
+		// Fix round 1 of S3 (decision 4): the reason is the administrator's
+		// alone; every other reader reads the state for that reader.
+		if reader == dbmReaderAdmin {
+			body.Reason = view.Code
+		}
 		writeDBToolsJSON(w, http.StatusConflict, body)
 		return
 	}
@@ -750,6 +756,9 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	}
 	caller := currentCaller(r)
 	admin := caller != nil && caller.hasAccountRole(roleAdmin)
+	// Fix round 1 of S3 (decision 4): a cause only the administrator reads is
+	// DBM_NOT_AVAILABLE for everyone else (the audit keeps the cause).
+	code = string(dbmShownCode(dbmCode(code), admin))
 	words := dbmWordsOf(dbmCode(code), 0, admin, t.Subscription)
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)

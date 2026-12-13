@@ -374,8 +374,52 @@ func TestDBManagerPassRefusalCarriesTheState(t *testing.T) {
 	got = b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
 	body = dbmRefusalBody{}
 	if got.Code != http.StatusConflict || json.Unmarshal(got.Body.Bytes(), &body) != nil || body.Code != string(dbmCodeNotAvailable) ||
-		body.Reason != string(dbmCodeOff) || body.State == nil || body.State.Code != string(dbmCodeOff) || body.State.Next != "none" {
+		body.Reason != "" || body.State == nil || body.State.Code != string(dbmCodeOff) || body.State.Next != "none" {
 		t.Fatalf("not listening: %d %+v", got.Code, body)
+	}
+	// Fix round 1 (decision 4): the reason is the administrator's alone; a
+	// customer never reads a cause only the administrator reads.
+	swapS3(t, true, map[string]bool{"mariadb": true}, dbToolsFirewallApplied)
+	for _, code := range []dbmCode{dbmCodePortSite, dbmCodePortInUse, dbmCodePortUnchecked, dbmCodeStopFailed, dbmCodeRecordUnread, dbmCodePartlyInstalled} {
+		b.setListener(dbmListenerClosed, string(code), "node.example.test")
+		got = b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
+		raw := got.Body.String()
+		body = dbmRefusalBody{}
+		if json.Unmarshal(got.Body.Bytes(), &body) != nil || body.Code != string(dbmCodeNotAvailable) || body.Reason != "" || body.State == nil ||
+			body.State.Code != string(dbmCodeNotAvailable) || body.State.Next != "none" || strings.Contains(raw, string(code)) || strings.Contains(raw, "node.example.test") {
+			t.Fatalf("%s for a customer: %d %+v", code, got.Code, body)
+		}
+		_, customer := b.cardList(t, doorCustomerID)
+		if customer.Tool.State == nil || customer.Tool.State.Code != string(dbmCodeNotAvailable) {
+			t.Fatalf("%s on a customer's card: %+v", code, customer.Tool.State)
+		}
+		for _, row := range customer.Databases {
+			if row.State != nil && row.State.Code != string(dbmCodeNotAvailable) {
+				t.Fatalf("%s on a customer's row: %+v", code, row.State)
+			}
+		}
+		got = b.passRequest(doorAdminID, "", http.MethodPost, dbmTDomain, dbmTMaria, "")
+		body = dbmRefusalBody{}
+		if json.Unmarshal(got.Body.Bytes(), &body) != nil || body.Reason != string(code) || body.State == nil || body.State.Code != string(code) {
+			t.Fatalf("%s for the administrator: %+v", code, body)
+		}
+	}
+	// The door's own pages and answers for a reader who is not the
+	// administrator.
+	recorder := httptest.NewRecorder()
+	writeDBManagerErrorJSON(recorder, http.StatusConflict, dbmCodeTemplateChanged, 0, false, 0)
+	if raw := recorder.Body.String(); strings.Contains(raw, string(dbmCodeTemplateChanged)) || !strings.Contains(raw, string(dbmCodeNotAvailable)) || strings.Contains(raw, "install_release") {
+		t.Fatalf("the door's answer for a customer: %s", raw)
+	}
+	recorder = httptest.NewRecorder()
+	writeDBManagerPageAs(recorder, http.StatusConflict, dbmCodePortSite, 0, false, 0)
+	if raw := recorder.Body.String(); strings.Contains(raw, string(dbmCodePortSite)) || !strings.Contains(raw, string(dbmCodeNotAvailable)) || strings.Contains(raw, "move_site") {
+		t.Fatalf("the door's page for a customer: %s", raw)
+	}
+	recorder = httptest.NewRecorder()
+	writeDBManagerErrorJSON(recorder, http.StatusConflict, dbmCodeTemplateChanged, 0, true, 0)
+	if raw := recorder.Body.String(); !strings.Contains(raw, string(dbmCodeTemplateChanged)) {
+		t.Fatalf("the door's answer for the administrator: %s", raw)
 	}
 }
 
@@ -456,11 +500,21 @@ func TestDBManagerEveryStateHasWordsForEveryReader(t *testing.T) {
 		codes = append(codes, code)
 	}
 	for _, code := range codes {
-		row := dbmStateFor(code)
 		for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
+			// Fix round 1 (decision 4): the code a customer receives is the
+			// state's own, or DBM_NOT_AVAILABLE for a cause only the
+			// administrator reads (with the general sentence).
+			want := code
+			if reader == dbmReaderCustomer && dbmAdminOnly[code] {
+				want = dbmCodeNotAvailable
+			}
+			row := dbmStateFor(want)
 			state := dbmStateOf(code, reader, 0, 0, "site", "", "file", "", "setting", "", "unit", "")
-			if state.Words.EN == "" || state.Words.TR == "" || state.Kind != row.Kind || state.Who != row.Who || state.Code != string(code) {
+			if state.Words.EN == "" || state.Words.TR == "" || state.Kind != row.Kind || state.Who != row.Who || state.Code != string(want) {
 				t.Fatalf("%s for %d: %+v", code, reader, state)
+			}
+			if want == dbmCodeNotAvailable && reader == dbmReaderCustomer && (state.Words.EN != dbmCannotOpenNow[0] || state.Words.TR != dbmCannotOpenNow[1]) {
+				t.Fatalf("%s: a customer's not-available words %q", code, state.Words.EN)
 			}
 			if reader == dbmReaderCustomer {
 				if dbmAdminActs[row.Who] && state.Next != "none" {

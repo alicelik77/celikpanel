@@ -119,7 +119,12 @@ func TestDBManagerJoinRowStateNullExactlyWhenOpen(t *testing.T) {
 	b.setListener(dbmListenerClosed, string(dbmCodeNoScreens), "")
 	for _, user := range []int{doorCustomerID, doorAdminID} {
 		_, list = b.cardList(t, user)
-		if list.Tool.Offered || list.Tool.CanTurnOn || list.Tool.State == nil || list.Tool.State.Code != string(dbmCodeNoScreens) {
+		// S3 fix round 1 (decision 4): a customer reads the one general code.
+		want := string(dbmCodeNoScreens)
+		if user == doorCustomerID {
+			want = string(dbmCodeNotAvailable)
+		}
+		if list.Tool.Offered || list.Tool.CanTurnOn || list.Tool.State == nil || list.Tool.State.Code != want {
 			t.Fatalf("no screens, tool %+v", list.Tool)
 		}
 		check("no screens", list)
