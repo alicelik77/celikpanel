@@ -185,7 +185,12 @@ export function domainDeletionDatabaseFailureText(t: Translate, kept: DomainDele
 export function domainDeletionDatabasesDone(t: Translate, kept: DomainDeletionKept | null, answered = true): string {
     if (kept?.deleted.length) return t('domains.step.done.databasesDeleted', { n: kept.deleted.length });
     if (kept?.databases.length) return t('domains.step.done.databasesKept', { n: kept.databases.length });
-    return t(answered ? 'domains.step.done.noDatabases' : 'domains.step.done.databases');
+    // 13 Dec 2026 (review M4): "as you chose" only to the person whose own
+    // deletion answered here with a choice; the server's answer without one
+    // means there were none; a deletion followed without that answer (after
+    // a reload, or started elsewhere) claims nothing about a choice.
+    if (answered) return t(kept?.choice ? 'domains.step.done.databases' : 'domains.step.done.noDatabases');
+    return t('domains.step.done.databasesStep');
 }
 
 /**

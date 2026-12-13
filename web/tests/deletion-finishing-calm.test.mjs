@@ -54,7 +54,9 @@ test('the window follows the finishing by reading only, keeps the step running a
   // The finishing step is the certificates (what is left), running.
   assert.match(domains, /dns_removed: 'certificates'/);
   assert.match(domains, /const step = stage === 'deleted' \? 'finish' : finishing \? 'certificates' : STAGE_STEP\[stage\];/);
-  assert.match(domains, /const current: OperationStep\['state'\] = failed \? 'failed' : waiting && !finishing \? 'waiting' : 'running';/);
+  // (13 Dec 2026, review S1: a finishing attempt that did not succeed waits
+  // for the next attempt; tests/deletion-window-mounted.test.mjs.)
+  assert.match(domains, /const current: OperationStep\['state'\] = failed \? 'failed' : waiting && \(!finishing \|\| retried\) \? 'waiting' : 'running';/);
   // A wait CelikPanel carries on by itself past the window's ten minutes is calm too.
   assert.match(follow, /if \(continuesByItself\(reason, next\.followUp\)\) return pendingEnd\(name, report, saved\.stage, reason, detail, stepSince, next\);/);
   assert.match(domains, /return \{ state: 'blocked', subtitle: t\('domains\.step\.rechecksAlone'\), calm: true,/);
@@ -63,12 +65,17 @@ test('the window follows the finishing by reading only, keeps the step running a
   assert.match(domains, /if \(res\.ok\) answeredDeletions\.current\.add\(name\);/);
 });
 
-test('the databases step does not say "none" before the deletion answered', async () => {
+test('the databases step does not say "none" before the deletion answered, nor "as you chose" to someone who did not choose', async () => {
   const question = await import(domainDeletionQuestionURL);
   const t = (key, vars) => (vars ? `${key}(n=${vars.n})` : key);
   assert.equal(question.domainDeletionDatabasesDone(t, null), 'domains.step.done.noDatabases');
   assert.equal(question.domainDeletionDatabasesDone(t, null, true), 'domains.step.done.noDatabases');
-  assert.equal(question.domainDeletionDatabasesDone(t, null, false), 'domains.step.done.databases');
+  // Review M4 (13 Dec 2026): not known (followed without this deletion's
+  // answer) claims nothing about a choice.
+  assert.equal(question.domainDeletionDatabasesDone(t, null, false), 'domains.step.done.databasesStep');
+  const chose = { choice: 'keep', databases: [], deleted: [], databaseFailure: null, mail: null, backups: null };
+  assert.equal(question.domainDeletionDatabasesDone(t, chose, true), 'domains.step.done.databases');
+  assert.equal(question.domainDeletionDatabasesDone(t, chose, false), 'domains.step.done.databasesStep');
   const kept = { choice: 'keep', databases: ['shop'], deleted: [], databaseFailure: null, mail: null, backups: null };
   assert.equal(question.domainDeletionDatabasesDone(t, kept, false), 'domains.step.done.databasesKept(n=1)');
 });
@@ -77,9 +84,11 @@ test('the new sentences say who acts in both languages', () => {
   assert.match(enScreens['domains.step.note.finishing'], /confirmed.*by itself; nobody needs to act\.$/);
   assert.match(trScreens['domains.step.note.finishing'], /doğrulandı.*kendiliğinden.*kimsenin bir şey yapması gerekmiyor\.$/);
   assert.match(enScreens['domains.step.stillFinishing'], /^Still finishing by itself; nobody needs to act$/);
-  assert.match(trScreens['domains.step.stillFinishing'], /Kendiliğinden bitiriliyor; kimsenin bir şey yapması gerekmiyor/);
+  assert.equal(trScreens['domains.step.stillFinishing'], 'Hâlâ kendiliğinden bitiriliyor; kimsenin bir şey yapması gerekmiyor');
   assert.equal(enScreens['domains.step.done.databases'], 'Databases handled as you chose');
   assert.equal(trScreens['domains.step.done.databases'], 'Veritabanları seçiminize göre işlendi');
+  assert.equal(enScreens['domains.step.done.databasesStep'], 'Databases step done');
+  assert.equal(trScreens['domains.step.done.databasesStep'], 'Veritabanı adımı bitti');
   // What to do after ten minutes is in the reason's own sentence.
   assert.match(enScreens['domains.deletionReason.remote_dns_removed_finishing'], /nobody needs to do anything\. If this message stays for more than ten minutes, delete the domain again/);
   assert.match(enScreens['domains.deletionDNSRemoved'], /nobody needs to do anything\. If this message stays for more than ten minutes, use “Retry this deletion”/);

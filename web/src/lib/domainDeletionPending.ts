@@ -405,10 +405,13 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     if (pending.status === 'failed') return { reason: reviewedStageFailure(pending), detail: '' };
     if (pending.status !== 'deletion_pending') return null;
     if (pending.stage === dnsRemovedStage && pending.reason === dnsRemovedReason) {
-        return { reason: dnsRemovedReason, detail: '' };
+        return { reason: dnsRemovedReason, detail: '', ...finishRetry(pending) };
     }
     if (pending.stage === runningStage && pending.reason === runningReason) {
         return { reason: runningReason, detail: '' };
+    }
+    if (ownReason(pending) === 'remote_dns_removed_finishing') {
+        return { reason: 'remote_dns_removed_finishing', detail: '', ...finishRetry(pending) };
     }
     if (ownReason(pending)) return { reason: ownReason(pending), detail: '' };
     if (pending.stage !== 'dns_cleanup') return { reason: '', detail: '' };
@@ -418,12 +421,33 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     return { reason, detail: reviewedDetail(pending, reason), ...(reason ? reviewedFollowUp(pending) : {}) };
 }
 
+// The removal from DNS is confirmed and the last attempt to finish the rest
+// of the deletion did not succeed (13 Dec 2026, review S1): a known failure
+// the server retries by itself, with how many in a row where the server counts
+// them and when it tries next. Never "finishes within a minute" (D-024).
+// Son bitirme denemesi başarısız oldu; sunucu kendiliğinden yeniden dener.
+function finishRetry(pending: Record<string, unknown>): { finishFailed?: true; finishFailures?: number; nextCheckAt?: string } {
+    if (pending.finish_failed !== true) return {};
+    const out: { finishFailed?: true; finishFailures?: number; nextCheckAt?: string } = { finishFailed: true };
+    if (typeof pending.finish_failures === 'number' && Number.isInteger(pending.finish_failures) && pending.finish_failures > 0) {
+        out.finishFailures = pending.finish_failures;
+    }
+    if (typeof pending.next_check_at === 'string' && !Number.isNaN(Date.parse(pending.next_check_at))) {
+        out.nextCheckAt = pending.next_check_at;
+    }
+    return out;
+}
+
 /** A saved deletion marker's reviewed reason, its detail and what happens next. */
 export interface SavedDomainDeletion {
     reason: string;
     detail: string;
     followUp?: DomainDeletionFollowUp;
     nextCheckAt?: string;
+    /** The last attempt to finish the deletion after its DNS removal did not succeed; retried by itself. */
+    finishFailed?: boolean;
+    /** How many finishing attempts failed in a row, where the server counts them. */
+    finishFailures?: number;
     /** alpha.134: the databases choice the deletion was accepted with (its retry repeats it). */
     databases?: 'keep' | 'delete';
 }

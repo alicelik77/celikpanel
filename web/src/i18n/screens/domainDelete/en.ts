@@ -38,6 +38,7 @@ export const enDomainDeleteScreens = {
     'domains.step.done.databasesDeleted': 'Databases deleted: {n}',
     'domains.step.done.noDatabases': 'No databases to handle',
     'domains.step.done.databases': 'Databases handled as you chose',
+    'domains.step.done.databasesStep': 'Databases step done',
     'domains.step.note.finishing': 'The removal from DNS is confirmed. This server is removing the certificates and finishing the deletion by itself; nobody needs to act.',
     'domains.step.stillFinishing': 'Still finishing by itself; nobody needs to act',
     'domains.deleted.databasesDeleted': 'Deleted databases: {names}.',

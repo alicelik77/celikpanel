@@ -31,4 +31,13 @@ export const trDeletionGuideScreens: Record<DeletionGuideScreenKey, string> = {
     'domains.deletionGuide.journalUnresolved.details': 'Bu sunucu, yedek DNS sunucusunu doğrulamak için bir denetim kaydı tutar (/var/lib/celikpanel-agent-private içinde adında dns-peer geçen dosyalar). CelikPanel, önceki bir denetimin yarım bıraktığı kayıt değişikliğini kendisi tamamlar; burada bulduğu böyle bir değişiklik değil, bu yüzden dosyaları incelenmek üzere olduğu gibi bırakır. Sunucu yöneticisi bu sunucuda şu iki komutu çalıştırır ve çıktılarını gönderir:',
     'domains.deletionGuide.proofTimeout.details': 'Denetim yaklaşık çeyrek saat takılı kalırsa sunucu yöneticisine bir bildirim gider. CelikPanel Agent’ın bununla ilgili satırları şu komutla okunur:',
     'domains.deletionGuide.catchingUp.details': 'Bu durum yaklaşık çeyrek saat sürerse sunucu yöneticisine bir bildirim gider. Yedek DNS sunucusu açık olmalı ve bu sunucuya TCP 53 numaralı bağlantı noktasından ulaşabilmelidir. CelikPanel Agent’ın bununla ilgili satırları şu komutla okunur:',
+    // 13 Ara 2026: DNS’ten kaldırma doğrulandı, kalanı bitirmenin son denemesi
+    // başarılı olmadı; sunucu kendiliğinden yeniden dener.
+    'domains.deletionGuide.finishRetry.title': 'Henüz bitmedi: son deneme başarılı olmadı',
+    'domains.deletionGuide.finishRetry.why': 'Bu alan adı DNS’ten kaldırıldı, ancak silmenin kalanını (sertifikalarını ve paneldeki kaydını) bitirmenin son denemesi başarılı olmadı; bu yüzden hâlâ listede. Bu sunucu kendiliğinden yeniden dener.',
+    'domains.deletionGuide.finishRetry.step': 'DNS’ten kaldırma doğrulandı; sertifikaları kaldırıp silmeyi bitirmenin son denemesi başarılı olmadı. Bu sunucu kendiliğinden yeniden dener.',
+    'domains.deletionGuide.finishRetry.failures': 'Üst üste başarısız olan deneme sayısı: {n}.',
+    'domains.deletionGuide.finishRetry.next': 'Sonraki deneme: {time}.',
+    'domains.deletionGuide.finishRetry.admin': 'Sonraki denemeye kadar kimsenin bir şey yapması gerekmiyor. Başarısız olmayı sürdürürse nedeni panel günlüğünde okursunuz (sudo journalctl -u celikpanel-panel | grep "finishing the deletion"), nedeni giderirsiniz, sonra “Bu silme işlemini tekrar dene”yi kullanırsınız; bu, hemen de dener.',
+    'domains.deletionGuide.finishRetry.other': 'Sonraki denemeye kadar kimsenin bir şey yapması gerekmiyor. Başarısız olmayı sürdürürse sağlayıcınıza (bu sunucunun yöneticisine) başvurun: nedeni sunucuda o bulur.',
 } as const;
