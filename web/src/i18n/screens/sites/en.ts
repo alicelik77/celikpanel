@@ -218,6 +218,7 @@ export const enSitesScreens = {
 
     'general.docRoot': 'Document root',
     'general.docRootHint': 'The panel-managed directory fixed to this site\'s identity',
+    'general.docRootSiteHint': 'The folder whose files the web server shows, as your FTP, SFTP and SSH logins see it. It belongs to this site and does not change.',
     'general.webServer': 'Web server',
     'general.webServerHintMulti': 'Choose the web server for this domain',
     'general.webServerHintSingle': 'Nginx is the supported hosting adapter',

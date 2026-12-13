@@ -175,7 +175,7 @@ const view = (extra = {}) => ({
 });
 const program = (extra = {}) => ({
   id: 7, kind: 'program', entry: 'server', args: [], health_path: '/', port: 30001, state: 'failed', deployed: false,
-  url: 'https://example.com/', folder: '/var/www/celikpanel/subscriptions/3/sites/41/app', upload_dir: 'app/bin', unit: 'celikrt-7.service',
+  url: 'https://example.com/', folder: '/var/www/celikpanel/sites/example.com/app', upload_dir: 'app/bin', unit: 'celikrt-7.service',
   env: [], status: null, states: [], created_at: '2026-12-05 10:00:00', ...extra,
 });
 

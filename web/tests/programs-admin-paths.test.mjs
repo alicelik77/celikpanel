@@ -37,7 +37,7 @@ const stub = dataModule(`
 const shared = sharedLayer(stub);
 const { DomainRuntimeApps } = await import(shared.compile('components/DomainRuntimeApps.tsx', { '/lib/runtimeApps': shared.compile('lib/runtimeApps.ts') }));
 
-const HOST = '/var/www/celikpanel/subscriptions/3/sites/41/app';
+const HOST = '/var/www/celikpanel/sites/example.com/app';
 const risk = { can_do: ['any_code'], blocked: ['mail_ports'], network: ['https_only'], remains: ['mail_apis'] };
 const programKind = { kind: 'program', implemented: true, offering_id: 'runtime:program', offered: true, permission_granted: true, held: false, risk, limits: { memory_mb: 512, cpu_percent: 100, tasks_max: 256 }, accepted_level: 'full', accepted_gaps: [] };
 const app = {

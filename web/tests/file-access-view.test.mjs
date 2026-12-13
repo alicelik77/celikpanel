@@ -104,8 +104,8 @@ async function openAccess() {
 // The refusals of the account's own root (transport FileAccessRefusedView*)
 // and what the server says with them: host paths an administrator may read.
 const refusals = {
-  view_failed: 'attach the folder of galatawave: celikpanel-files-galatawave.service failed; /var/www/celikpanel/subscriptions/7/sites/9',
-  view_group_shared: 'the group of galatawave has other accounts in it (7 in /var/www/celikpanel/subscriptions/7)',
+  view_failed: 'attach the folder of galatawave: celikpanel-files-galatawave.service failed; /var/www/celikpanel/sites/galatawave.com',
+  view_group_shared: 'the group of galatawave has other accounts in it (7 in /var/www/celikpanel/sites/galatawave.com)',
   view_unit_owner: '/etc/systemd/system/celikpanel-files-galatawave.service was changed by hand; CelikPanel keeps it',
   view_name_invalid: 'the site\'s domain name "Galatawave.com" cannot name the folder of its file access',
 };

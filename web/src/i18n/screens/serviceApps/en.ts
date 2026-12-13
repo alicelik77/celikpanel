@@ -183,6 +183,7 @@ export const enServiceAppsScreens = {
     'svcapps.removeData': 'Also delete the app’s data. This cannot be undone.',
     'svcapps.confirmDomain': 'Type {domain} to delete the data too',
     'svcapps.independent': 'This app runs without CelikPanel too: it is the systemd service {unit}, and its files are in {folder}. The server’s owner can stop it with “sudo systemctl stop {unit}”.',
+    'svcapps.independent.customer': 'This app runs as a service of its own on the server, so it keeps running even while CelikPanel itself is not running.',
     'svcapps.actionDone': 'Done.',
     // The administrator's offering.
     // The audit log's name for the administrator's offering actions.

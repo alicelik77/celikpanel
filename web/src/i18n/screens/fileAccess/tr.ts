@@ -82,7 +82,7 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'err.FILE_ACCESS_REFUSED.sshd_include_missing': 'Sunucunun SSH yapılandırması CelikPanel’in erişim dosyasını okumuyor; hiçbir şey açılmadı. Sunucu yöneticisi /etc/ssh/sshd_config dosyasının başına “Include /etc/ssh/sshd_config.d/*.conf” satırını ekler.',
     'err.FILE_ACCESS_REFUSED.jail_tools_missing': 'Sunucuda komut satırının bazı araçları yok, bu yüzden açılmadı. Önce sunucu yöneticisi bunları bu sayfada kurar.',
     'err.FILE_ACCESS_REFUSED.sshd_owner_config': 'CelikPanel’in SSH erişim dosyası elle değiştirilmiş; CelikPanel hiçbir şeyi değiştirmedi. Sunucu yöneticisi dosyayı kaldırır ya da CelikPanel’in sürümünü geri koyar.',
-    'err.FILE_ACCESS_REFUSED.chroot_unsafe': 'Bu aboneliğin üstündeki bir klasör root’a ait değil ya da başkalarınca yazılabilir; hesap kendi klasörüne kapatılamıyor. Hiçbir şey açılmadı. Sunucu yöneticisi aşağıda adı geçen klasörü düzeltir.',
+    'err.FILE_ACCESS_REFUSED.chroot_unsafe': 'Bu sunucunun barındırma klasörlerini içeren bir klasör root’a ait değil ya da başkalarınca yazılabilir; hesap kendi klasörüne kapatılamıyor. Hiçbir şey açılmadı. Sunucu yöneticisi aşağıda adı geçen klasörü düzeltir.',
     'err.FILE_ACCESS_REFUSED.sshd_missing': 'Bu sunucuda OpenSSH sunucusu yok; hiçbir şey açılmadı. Sunucu yöneticisi kurar.',
     'err.FILE_ACCESS_REFUSED.sshd_rejected': 'SSH sunucusu yeni yapılandırmayı reddetti; öncekisi geri kondu ve hiçbir şey açılmadı.',
     'err.FILE_ACCESS_REFUSED.no_account': 'Sitenin sistem hesabı sunucuda yok; hiçbir şey değişmedi.',

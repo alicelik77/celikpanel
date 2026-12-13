@@ -212,6 +212,7 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
 
     'general.docRoot': 'Belge kök dizini',
     'general.docRootHint': 'Panelin yönettiği ve bu sitenin kimliğine sabitlenmiş dizin',
+    'general.docRootSiteHint': 'Web sunucusunun dosyalarını gösterdiği klasör; FTP, SFTP ve SSH girişlerinizin gördüğü biçimde. Bu siteye aittir ve değişmez.',
     'general.webServer': 'Web sunucusu',
     'general.webServerHintMulti': 'Bu alan adı için web sunucusunu seçin',
     'general.webServerHintSingle': 'Desteklenen barındırma adaptörü Nginx\'tir',
