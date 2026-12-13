@@ -45,3 +45,5 @@ Each step shows **Waiting**, **In progress**, **Completed**, **Failed** or **Wai
 ## When it is done {#done}
 
 **Your server is ready** lists what is left for you, each with a button. Then add your first website. **Extend setup** adds roles later; it never removes anything. More on DNS: [DNS and peer servers](guide:dns-servers).
+
+When a new server's first setup installs MariaDB or PostgreSQL, its last step turns on the database tool, to manage the databases in a browser: it listens on port 1925 and can be turned off in **Components**. If it cannot be turned on, the database engine is installed all the same, and the ready screen says that the tool is off, why, and how to turn it on in **Components**. An update or a later extension never turns the tool on by itself.

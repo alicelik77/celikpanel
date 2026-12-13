@@ -136,6 +136,35 @@ Debian ve Ubuntu'da denenir ve bu deneme geçmeden hiçbiri yayımlanmaz. Bu, ka
 yukarıdaki 8 Aralık 2026 ekindeki "her dilim için gerçek sistem denemesi"ni değiştirir; güvenlik
 koşulları ve iki inceleme yazıldığı gibi kalır.
 
+**13 Aralık 2026 eki: yeni sunucularda varsayılan olarak açık.** Sahip, tasarımın açık seçimi
+J.2'yi 13 Aralık 2026'da karara bağladı: "yeni kurulan sunucularda veritabanı aracı kendiliğinden
+açık gelsin." S4 diliminde yapıldığı biçimiyle (tasarım §F, aynı tarihli ek):
+
+- Yeni sunucu, zaten var olan kayıtlarla anlaşılır: kurulum panelin veritabanını ilk açtığında
+  veritabanı boştu (`server_setup_state.origin` değeri `fresh`) ve ilk kurulumu bitmedi
+  (`completed_at` boş). Böyle bir sunucunun incelenmiş kurulumu MariaDB ya da PostgreSQL kuruyorsa
+  kurulum, motordan sonra aracı Bileşenler'deki "Çalıştır" ile aynı işlemle çalıştırır; inceleme
+  bu adımı ve 1925 portunu adlandırır. Araç çalıştırılamazsa motor kurulu kalır, kurulum biter ve
+  aracın kapalı olduğunu, nedenini ve Bileşenler'de çalıştırıldığını söyler.
+- Bir güncelleme, yeniden başlatma, kurtarma, içe aktarma, bitmiş bir kurulumun genişletilmesi ya
+  da sonradan kurulan bir motor aracı asla çalıştırmaz; bu kararın "bir güncelleme aracı asla
+  kendiliğinden açmaz" hükmü geçerlidir. 1925 portuna yalnız çalıştırma işleminin kendi güvenlik
+  duvarı eşitlemesi, aracın kapısı dinlerken, ya da yöneticinin kendi işlemi izin verir.
+- `db.mariadb` ve `db.postgresql` paketleri, yukarıdaki "Neyin yerini alır" bölümünün dediği gibi
+  veritabanı aracıyla MariaDB ya da PostgreSQL'dir; birini kurmak her sunucuda yöneticinin
+  işlemidir.
+- phpMyAdmin ve phpPgAdmin artık yeni kurulmaz (Bileşenler'de yerini başkasının aldığı yazar);
+  kurulu olduğu yerde yönetilebilir ve kaldırılabilir kalır, 1924'teki kapısı çalışmaya devam
+  eder, güncelleme hiçbir şeyi değiştirmez ve yöneticinin Veritabanları kartı onu, Bileşenler'deki
+  kaldırma yoluyla birlikte adlandırır.
+
+**Durum, 13 Aralık 2026.** v0.1.0-alpha.168'e kadar yayımlananlar, hiçbir şey sunulmadan ya da
+çalıştırılmadan: aracın ajan tarafı, araç için ayrılan 1925 portu ve her sürümde taşınan, sürüm
+derlenirken denetlenen araç programı. Yapılmış ama yayımlanmamış olanlar (tek bir taslak çekme
+isteği; yukarıdaki eke göre betaya kadarki bütün işlerle birlikte denenecek): ekranlar ve aracın
+çalıştırılması (S3 dilimi), "Şu anki parolayı gir" ve S4 dilimi (bu ek). Kurulu hiçbir panelde araç
+çalıştırılmış değildir.
+
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
 
 *2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*

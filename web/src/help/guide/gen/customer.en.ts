@@ -71,7 +71,7 @@ const guide: GuideIndex = {
     [6,"","Databases","database mysql mariadb postgresql user password phpmyadmin phppgadmin privileges"],
     [6,"domain-databases","In the domain's Databases section",""],
     [6,"databases-page","The Databases page",""],
-    [6,"web-tools","phpMyAdmin and phpPgAdmin",""],
+    [6,"web-tools","phpMyAdmin and phpPgAdmin, where still installed",""],
     [6,"passwords","Passwords",""],
     [6,"user-owns-objects","A user that owns tables",""],
     [7,"","Applications, WordPress tools and malware scan","wordpress prestashop nextcloud drupal joomla mediawiki install plugin update staging malware virus clamav quarantine"],

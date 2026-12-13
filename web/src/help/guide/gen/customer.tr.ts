@@ -71,7 +71,7 @@ const guide: GuideIndex = {
     [6,"","Veritabanları","veritabani mysql mariadb postgresql kullanici parola phpmyadmin phppgadmin izin"],
     [6,"domain-databases","Alan adının Veritabanları bölümünde",""],
     [6,"databases-page","Veritabanları sayfası",""],
-    [6,"web-tools","phpMyAdmin ve phpPgAdmin",""],
+    [6,"web-tools","phpMyAdmin ve phpPgAdmin, hâlâ kurulu olduğu yerde",""],
     [6,"passwords","Parolalar",""],
     [6,"user-owns-objects","Tabloları olan kullanıcı",""],
     [7,"","Uygulamalar, WordPress araçları ve zararlı yazılım taraması","wordpress prestashop nextcloud drupal joomla mediawiki kurulum eklenti guncelleme deneme sitesi zararli yazilim virus clamav karantina"],

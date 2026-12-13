@@ -134,6 +134,36 @@ together, once, on Debian and Ubuntu, and none of it is published before that ch
 This changes the "check on real systems for every slice" of the amendment of 8 December 2026
 above for the slices that remain; the security conditions and the two reviews stay as written.
 
+**Amendment of 13 December 2026: on by default on new servers.** The owner decided the design's
+open choice J.2 on 13 December 2026: "yeni kurulan sunucularda veritabanı aracı kendiliğinden
+açık gelsin." ("On newly installed servers the database tool comes on by itself.") As built in
+slice S4 (design §F, amendment of the same date):
+
+- A new server is told by records that already exist: the panel's database was empty when the
+  installation first opened it (`server_setup_state.origin` is `fresh`) and its first setup has
+  not finished (`completed_at` is empty). When such a server's reviewed setup installs MariaDB or
+  PostgreSQL, the setup turns the tool on after the engine, through the same operation as "Turn
+  on" in Components; the review names that step and port 1925. When the tool cannot be turned on,
+  the engine stays installed and the setup finishes, saying that the tool is off, why, and that
+  it is turned on in Components.
+- An update, a restart, a recovery, an import, an extension of a finished setup, or an engine
+  installed later never turns the tool on; this decision's "an update never turns the tool on by
+  itself" stands. Port 1925 is let in only by the turn-on's own firewall sync while the tool's
+  door listens, or by the administrator's own action.
+- The bundles `db.mariadb` and `db.postgresql` are MariaDB or PostgreSQL with the database tool,
+  as "What it replaces" above says; installing one is the administrator's action on any server.
+- phpMyAdmin and phpPgAdmin are no longer installed new (listed as replaced in Components); where
+  one is installed it stays manageable and removable, its door on 1924 keeps working, an update
+  changes nothing, and the administrator's Databases card names it with the way to its removal in
+  Components.
+
+**Status, 13 December 2026.** Released through v0.1.0-alpha.168, with nothing offered or turned on:
+the agent's side of the tool, port 1925 kept for it, and the tool's program carried in every
+release and checked when the release is built. Built but not released (one draft pull request,
+to be checked together with all work up to the first beta, per the amendment above): the screens
+and turning the tool on (slice S3), "Enter current password", and slice S4 (this amendment). No
+installed panel has the tool turned on.
+
 ## D-049 · A program that compiles code while it runs can be allowed per program
 
 *2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*

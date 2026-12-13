@@ -2696,6 +2696,45 @@ decision (§J.4); until then nothing a running server needs is cut.
 >   the door's refusal header and no `Retry-After`, whatever the cause behind it; the reader's
 >   own limits keep theirs.
 
+> **Amendment of 13 December 2026 (slice S4 as built; the owner's decision of that day, J.2).**
+> This amendment replaces, for new servers and the bundles, the S3 bullet above that says new
+> installs are not turned on by setup or bundles; the rest of the S3 amendment stands.
+> - **The PHP tools are no longer installed new.** Their catalogue entries carry an install-disabled
+>   reason (`core.PHPDBToolReplacedReason`): Components lists them as replaced by the database
+>   tool, no install route, bundle, setup step or store installs one, and the agent's install
+>   refuses too. A saved setup draft that names one loads and installs nothing for it. Where one is
+>   installed it stays listed, manageable and removable as before; 1924 and its door keep working,
+>   and an update changes nothing. Their code and door stay (J.4).
+> - **The note of G.5** is on the administrator's Databases card while a PHP tool is installed and
+>   the tool can run in this build, naming only the installed one(s), with a link to its own entry
+>   in Components, where its existing removal runs (no second removal path). It travels only on
+>   the administrator's catalogue route; a customer reads nothing of it.
+> - **Bundles.** `db.mariadb` = MariaDB + the database tool, `db.postgresql` = PostgreSQL + the
+>   database tool; Nginx and PHP-FPM left them. Installing such a bundle is the administrator's own
+>   action, so the tool is turned on there on any server. In a build that cannot run the tool the
+>   bundle says so (`database_tool_unavailable`, with the fix) and installs the engine only.
+> - **On by default on a NEW server.** A new server is told by existing records only, no new
+>   record: `server_setup_state.origin` is `fresh` (the panel's database was empty at its first
+>   start) and `completed_at` is empty (its first setup has not finished), the reviewed plan
+>   installs MariaDB or PostgreSQL, the tool is not installed at review, and the build carries it.
+>   Then the plan holds one `database_tool` step after every other step but the final check: the
+>   catalogue install of `dbmanager`, the same operation as "Turn on" in Components (its progress
+>   steps, the door's kick and bounded wait, its own firewall sync), audited as the setup's child.
+>   The review names the step and port 1925; the administrator's start of the plan is the person's
+>   action. Port 1925 is never in the plan's own port list: the setup's firewall step never opens
+>   it, and only the turn-on's own sync lets it in, while the door listens (the rule of S3's fix
+>   round 2 is unchanged). The step never fails setup: when the tool cannot be turned on, the
+>   engine stays installed, setup finishes, and the ready screen says the tool is off, why, and
+>   that it is turned on in Components (D-024). A tool turned on or off in Components while setup
+>   ran is left as it is. An update, a restart, a recovery, an import, an extension of a finished
+>   setup, a legacy installation, or an engine installed later never adds the step; a plan
+>   reviewed before an update is bound to its build. An owner who turns the tool off later is never
+>   turned on again by setup. The table of cases and a test for each are in
+>   `cmd/panel/dbmanager_s4_setup_test.go`.
+> - Two small corrections in the setup made with it: an installed tool's 1925 enters a setup
+>   review's port list only while its door can use the port, and the setup's final firewall check
+>   does not wait on 1925.
+
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
 time, lists refresh by themselves, no browser dialog, explicit Save, EN and TR say the same.
@@ -3187,6 +3226,14 @@ and update from the published archive). It must show:
 2. **On by default on new installs.** Recommendation: on wherever MariaDB or PostgreSQL is
    installed, removable. If off, every new server's cards show "turned off" until an administrator
    acts. (Existing servers are never turned on by an update.)
+
+   > **Amendment of 13 December 2026: decided.** The owner's words: "yeni kurulan sunucularda
+   > veritabanı aracı kendiliğinden açık gelsin." (On newly installed servers the database tool
+   > comes on by itself.) Built in slice S4 as F's amendment of that date says: a new server is
+   > one whose panel database was empty at its first start and whose first setup has not finished;
+   > its setup turns the tool on after installing MariaDB or PostgreSQL, through the same
+   > operation as "Turn on" in Components, and the bundles do it as the administrator's own
+   > action. Existing servers are never turned on by an update.
 3. **The licence of the carried copy (program and screens).** The answer for the program is needed
    before S2a starts, and the answer for the screens before S2b starts, because S2b is the slice
    that embeds them in the panel's own program. The tool is GPLv3
