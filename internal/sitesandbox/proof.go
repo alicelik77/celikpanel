@@ -214,12 +214,11 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
 	}
 	// 13 December 2026: the additional logins' closed-in folders are hidden
-	// from every kind but the database tool's (LoginJailsHidden), as the
-	// address block is expected: a reader that proves one running unit whose
-	// file does not name it yet says so (UnitWithoutLoginJailsHidden), every
-	// other proof refuses its absence. systemctl show prints the path with or
-	// without its "-"; both contain it.
-	if p.Kind != KindDBManager && !c.UnitWithoutLoginJailsHidden {
+	// from every kind but the database tool's (LoginJailsHidden): every unit
+	// this release renders names it on every host, so every proof refuses its
+	// absence. systemctl show prints the path with or without its "-"; both
+	// contain it.
+	if p.Kind != KindDBManager {
 		e["InaccessiblePaths"] = Expectation{Value: LoginJailsHidden, Contains: true}
 	}
 	// The bind unit binds the folder before every start (its source is the

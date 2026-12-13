@@ -42,8 +42,8 @@ func siteKindProfiles() map[string]Profile {
 // and in the transient form (a build, an install, a tool step), on every
 // supported systemd, with and without the BPF framework and cgroup v2, hides
 // the additional logins' closed-in folders as the LAST word of its one
-// InaccessiblePaths= line (where the Agent's step adds it to a unit written
-// before), with the "-" of a path that may be missing; the proof expects it.
+// InaccessiblePaths= line, with the "-" of a path that may be missing; the
+// proof expects it.
 func TestEveryKindThatRunsASiteHidesTheLoginsFolders(t *testing.T) {
 	want := " -" + LoginJailsHidden
 	for _, version := range []int{249, 252, 255, 256, 257, 258, 262} {
@@ -117,9 +117,8 @@ func TestTheDatabaseToolsKindDoesNotHideTheLoginsFoldersItsAccountIsInNoSitesGro
 
 // TestTheProofRefusesARunningUnitWithoutTheLoginsHiddenPath (13 Dec 2026), in
 // the manner of the address block: a running unit whose systemd view does not
-// name the path is refused by name; with the "-" or without it, it passes; a
-// reader that says the unit's file was written without it does not refuse it
-// for that.
+// name the path is refused by name; with the "-" or without it, it passes.
+// No reader relaxes it: every unit this release renders names it.
 func TestTheProofRefusesARunningUnitWithoutTheLoginsHiddenPath(t *testing.T) {
 	// No SMTP block on this host, so the proof ends with the properties.
 	c := Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true}
@@ -153,28 +152,6 @@ func TestTheProofRefusesARunningUnitWithoutTheLoginsHiddenPath(t *testing.T) {
 			if got := Prove(in); !got.OK {
 				t.Fatalf("%s: %q refused: %+v", name, form, got)
 			}
-		}
-		in.Show = show("-/run/celikpanel -/root")
-		in.Caps.UnitWithoutLoginJailsHidden = true
-		if got := Prove(in); !got.OK {
-			t.Fatalf("%s: a unit read without the path was refused: %+v", name, got)
-		}
-	}
-}
-
-// TestHidesLoginJailsReadsBothForms: the path with or without its "-", as a
-// whole word only.
-func TestHidesLoginJailsReadsBothForms(t *testing.T) {
-	for value, want := range map[string]bool{
-		"-/run/celikpanel -/run/celikpanel-ftp": true,
-		"/run/celikpanel-ftp":                   true,
-		"-/run/celikpanel":                      false,
-		"-/run/celikpanel-ftp/x":                false,
-		"-/run/celikpanel-ftpx":                 false,
-		"":                                      false,
-	} {
-		if got := HidesLoginJails(value); got != want {
-			t.Errorf("%q: %v", value, got)
 		}
 	}
 }

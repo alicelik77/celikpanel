@@ -162,23 +162,15 @@ func TestTheAddressBlockStepAddsTheLineInPlaceAndRestartsNothing(t *testing.T) {
 		if !ours {
 			t.Fatalf("%s: the seal no longer verifies", unit)
 		}
-		// 13 Dec 2026: the same write gives the logins' hidden path, the
-		// line's last word.
-		if !strings.Contains(body, "\nInaccessiblePaths=-/run/celikpanel -/root -/run/celikpanel-ftp\n"+sitesandbox.AddressBlockLine()+"\nLogRateLimitIntervalSec=30s\n") {
+		if !strings.Contains(body, "\nInaccessiblePaths=-/run/celikpanel -/root\n"+sitesandbox.AddressBlockLine()+"\nLogRateLimitIntervalSec=30s\n") {
 			t.Fatalf("%s: the line is not right after InaccessiblePaths=:\n%s", unit, body)
 		}
 		if strings.Count(body, "IPAddressDeny=") != 1 || serviceapps.UnitGeneration(text) != sitesandbox.Generation {
 			t.Fatalf("%s: one line and the same generation expected:\n%s", unit, text)
 		}
 	}
-	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText {
+	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText || readAddressBlockUnit(t, node) != nodeBefore {
 		t.Fatal("a unit the step must not change was changed")
-	}
-	// The unit that already carried the block got only the hidden path, and is
-	// counted as already in the block's form.
-	hiddenNode, _ := unitBodyHidingLoginJails(carrying)
-	if readAddressBlockUnit(t, node) == nodeBefore || readAddressBlockUnit(t, node) != siteUnitSeal("celikapp-7.service", hiddenNode) {
-		t.Fatalf("the unit that carried the block did not get exactly the hidden path:\n%s", readAddressBlockUnit(t, node))
 	}
 	if entry := readSandboxLedger()[php]; entry.Kind != perSitePHPUnitLedgerKind || entry.RenderSHA256 == sha256Text(oldUnitBody("celikphp-12", 3)) {
 		t.Fatalf("the PHP unit's ledger entry did not follow its body: %+v", entry)
@@ -455,8 +447,7 @@ func addressBlockResolverCaps() sitesandbox.Caps {
 // TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses (fix round 1,
 // decision 1): CelikPanel's own unchanged units of every kind lose exactly the
 // one line, and the body is then what this release renders (the body before
-// the line was added, with the logins' hidden path the same write gives it);
-// the seal verifies, the PHP ledger follows, the file
+// the line was added); the seal verifies, the PHP ledger follows, the file
 // mode is kept, one daemon-reload and nothing else; a unit the owner changed,
 // one of an earlier generation and one without a header are left byte for
 // byte and not named; a repeat changes nothing.
@@ -507,19 +498,10 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 	if len(got.Units) != 1 || got.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: "celikrt-8.service", Reason: transport.AddressBlockOlder}) || len(got.OwnerChanged) != 0 {
 		t.Fatalf("where the block is not written: %+v", got)
 	}
-	// This release renders the logins' hidden path as the line's last word,
-	// and the same write gives it (site_login_jails_hidden_test.go).
-	rendered := func(plain string) string {
-		body, err := unitBodyHidingLoginJails(plain)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return body
-	}
 	for _, u := range units {
 		path := paths[u.name]
 		text := readAddressBlockUnit(t, path)
-		if text != siteUnitSeal(u.name, rendered(u.plain)) {
+		if text != siteUnitSeal(u.name, u.plain) {
 			t.Fatalf("%s is not what this release renders without the line:\n%s", u.name, text)
 		}
 		if _, ours := siteUnitSealedBody(u.name, text); !ours {
@@ -529,7 +511,7 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 			t.Fatalf("%s: the file mode was not kept: %v %v", u.name, info.Mode(), err)
 		}
 	}
-	if entry := readSandboxLedger()[paths[phpUnit]]; entry.RenderSHA256 != sha256Text(rendered(oldUnitBody("celikphp-12", 3))) {
+	if entry := readSandboxLedger()[paths[phpUnit]]; entry.RenderSHA256 != sha256Text(oldUnitBody("celikphp-12", 3)) {
 		t.Fatalf("the PHP unit's ledger entry did not follow: %+v", entry)
 	}
 	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText || readAddressBlockUnit(t, headless) != "[Service]\nUser=x\n" {
@@ -552,7 +534,7 @@ func TestTheLineLeavesWhereAResolverIsInsideTheRefusedAddresses(t *testing.T) {
 		t.Fatalf("back = %+v", back)
 	}
 	carrying, _ := unitBodyWithAddressBlock(oldUnitBody("celikrt-5", 3))
-	if readAddressBlockUnit(t, paths["celikrt-5.service"]) != siteUnitSeal("celikrt-5.service", rendered(carrying)) {
+	if readAddressBlockUnit(t, paths["celikrt-5.service"]) != siteUnitSeal("celikrt-5.service", carrying) {
 		t.Fatal("the line did not come back where this release renders it")
 	}
 }

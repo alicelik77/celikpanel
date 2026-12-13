@@ -90,9 +90,9 @@ func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
 			golden = []byte(string(raw[:end+1]) + sitesandbox.AddressBlockLine() + "\n" + string(raw[end+1:]))
 		}
 		// 13 Dec 2026: this release hides the additional logins' closed-in
-		// folders too; an alpha.158 unit with "-/run/celikpanel-ftp" added at
-		// the end of its InaccessiblePaths= line (what the same step adds in
-		// place) is exactly this release's unit.
+		// folders too, as the last word of its InaccessiblePaths= line: an
+		// alpha.158 unit with "-/run/celikpanel-ftp" there is exactly this
+		// release's unit.
 		at := strings.Index(string(golden), "\nInaccessiblePaths=")
 		if at < 0 || strings.Contains(string(raw), sitesandbox.LoginJailsHidden) {
 			t.Fatalf("%s: the golden unit is not alpha.158's form", name)
