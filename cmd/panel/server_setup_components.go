@@ -116,6 +116,20 @@ type serverSetupPlanComponent struct {
 
 var serverSetupRequiredComponents = []string{"nftables", "certbot"}
 
+// serverSetupReplacedComponents (slice S4, 13 December 2026, D-050): the PHP
+// database tools are no longer a choice of the wizard; the database tool the
+// panel carries takes their place. A draft saved with one keeps loading (the
+// wizard then asks to take the saved choice out of the plan), setup never
+// installs one and never waits for one, and an installed copy is left
+// exactly as it is.
+// PHP veritabanı araçları artık sihirbazın seçimi değildir; kaydedilmiş
+// taslak yüklenmeye devam eder, kurulum onları kurmaz ve beklemez.
+var serverSetupReplacedComponents = []string{"phpmyadmin", "phppgadmin"}
+
+func serverSetupReplacedComponent(id string) bool {
+	return slices.Contains(serverSetupReplacedComponents, id)
+}
+
 // serverSetupComponentWizardRole decides, from the catalogue alone, what the
 // wizard does with a component (owner decision 2026-10-26: the wizard's list
 // comes from the same catalogue as the Components page). A component added to
@@ -139,6 +153,8 @@ func serverSetupComponentWizardRole(service *core.ManagedService) string {
 	case service.AdminOnly:
 		// Developer toolchains: the administrator installs them from Components.
 		return "components"
+	case serverSetupReplacedComponent(service.ID):
+		return "replaced"
 	case service.InstallDisabledReason != "":
 		return "unavailable"
 	case service.Repo != nil && service.Repo.Required:
@@ -200,13 +216,14 @@ func canonicalServerSetupCustomization(value *serverSetupCustomization) (*server
 	if value == nil {
 		return nil, nil
 	}
-	if len(value.Components) > len(serverSetupSelectableComponents) {
+	if len(value.Components) > len(serverSetupSelectableComponents)+len(serverSetupReplacedComponents) {
 		return nil, errors.New("too many setup components")
 	}
 	ids := append([]string{}, value.Components...)
 	for i, id := range ids {
 		id = strings.TrimSpace(id)
-		if !slices.Contains(serverSetupSelectableComponents, id) {
+		// A replaced tool is kept in a saved draft (S4), never added by setup.
+		if !slices.Contains(serverSetupSelectableComponents, id) && !serverSetupReplacedComponent(id) {
 			return nil, errors.New("unsupported setup component")
 		}
 		ids[i] = id
@@ -350,7 +367,7 @@ func serverSetupResolvedComponents(draft serverSetupDraft) ([]string, error) {
 		if seen[id] {
 			return nil
 		}
-		if !slices.Contains(serverSetupSelectableComponents, id) && !slices.Contains(serverSetupRequiredComponents, id) {
+		if !slices.Contains(serverSetupSelectableComponents, id) && !slices.Contains(serverSetupRequiredComponents, id) && !serverSetupReplacedComponent(id) {
 			return errors.New("unsupported setup dependency")
 		}
 		seen[id] = true
@@ -603,6 +620,9 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 		managed := &core.ManagedServices[index]
 		if managed.AdminOnly {
 			continue // developer toolchains are not a server purpose: Components, administrator only
+		}
+		if serverSetupReplacedComponent(managed.ID) {
+			continue // S4: replaced by the database tool; the wizard does not list them
 		}
 		id := managed.ID
 		role := serverSetupComponentWizardRole(managed)

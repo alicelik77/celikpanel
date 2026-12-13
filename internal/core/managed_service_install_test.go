@@ -26,6 +26,14 @@ func TestManagedServiceInstallDisabledReason(t *testing.T) {
 		{"spamassassin", "pacman", ManagedServiceInstallBlockDistribution},
 		{"roundcube", "pacman", ManagedServiceInstallBlockNone},
 		{"node", "apt", ManagedServiceInstallBlockNone},
+		// Slice S4: the PHP database tools are not installed new anywhere;
+		// the database tool the panel carries is offered instead.
+		{"phpmyadmin", "apt", ManagedServiceInstallBlockIntegration},
+		{"phpmyadmin", "pacman", ManagedServiceInstallBlockIntegration},
+		{"phppgadmin", "apt", ManagedServiceInstallBlockIntegration},
+		{"phppgadmin", "pacman", ManagedServiceInstallBlockIntegration},
+		{"dbmanager", "apt", ManagedServiceInstallBlockNone},
+		{"dbmanager", "pacman", ManagedServiceInstallBlockNone},
 	}
 	for _, tt := range tests {
 		t.Run(tt.id+"/"+tt.family, func(t *testing.T) {
@@ -37,6 +45,33 @@ func TestManagedServiceInstallDisabledReason(t *testing.T) {
 				t.Fatalf("block kind = %q with inconsistent reason %q", kind, reason)
 			}
 		})
+	}
+}
+
+// Slice S4: closing the PHP database tools' new install keeps everything an
+// installed copy uses: its packages (so the scan still finds it and its
+// removal still names them) and its door's firewall port 1924.
+// Kurulu kopyanın kullandığı her şey kalır: paketler ve 1924.
+func TestPHPDatabaseToolsAreReplacedButAnInstalledCopyKeepsItsWay(t *testing.T) {
+	for _, id := range []string{"phpmyadmin", "phppgadmin"} {
+		service := GetManagedServiceByID(id)
+		if service == nil {
+			t.Fatalf("%s left the catalogue: an installed copy would no longer be listed", id)
+		}
+		if service.InstallDisabledReason != PHPDBToolReplacedReason {
+			t.Fatalf("%s install reason = %q, want the replaced reason", id, service.InstallDisabledReason)
+		}
+		if len(service.Packages["apt"]) == 0 {
+			t.Fatalf("%s lost its apt package: the scan and the removal need it", id)
+		}
+		if len(service.FirewallPorts) != 1 || service.FirewallPorts[0] != (FirewallPort{DBToolsBrowserPort, "tcp"}) {
+			t.Fatalf("%s firewall ports = %v, want only %d/tcp", id, service.FirewallPorts, DBToolsBrowserPort)
+		}
+	}
+	for _, phrase := range []string{"database tool", "no longer installed new", "stays listed", "Components"} {
+		if !strings.Contains(PHPDBToolReplacedReason, phrase) {
+			t.Fatalf("the replaced reason does not say %q: %q", phrase, PHPDBToolReplacedReason)
+		}
 	}
 }
 

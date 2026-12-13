@@ -82,7 +82,8 @@ test('a customer is told plainly that connecting from their computer is not avai
     await mount({ isAdmin: false, webTool: 'missing', db: { id: 9, name: 'shop_pg', type: 'postgresql' } });
     try {
         const shown = text();
-        assert.ok(shown.includes('dbt.noRemoteAskTool') && shown.includes('phpPgAdmin'), shown);
+        // Slice S4: a missing PHP tool is never named as what the provider installs.
+        assert.ok(shown.includes('dbt.noRemoteAskTool') && !shown.includes('phpPgAdmin'), shown);
     } finally {
         await cleanup();
     }

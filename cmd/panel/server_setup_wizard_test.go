@@ -34,9 +34,10 @@ func TestServerSetupCatalogListsEveryCatalogueComponent(t *testing.T) {
 	catalog := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: host, InventoryReady: true, DNSState: &dnsEngineDBState{}})
 	// The administrator-only developer toolchains (alpha.119) are not a server
 	// purpose and are not in the wizard: they install from Components.
+	// Slice S4: neither are the PHP database tools the database tool replaced.
 	listed := []core.ManagedService{}
 	for _, service := range core.ManagedServices {
-		if !service.AdminOnly {
+		if !service.AdminOnly && !serverSetupReplacedComponent(service.ID) {
 			listed = append(listed, service)
 		}
 	}
@@ -185,11 +186,12 @@ func TestServerSetupCatalogDNSEnginesFollowReviewRules(t *testing.T) {
 	}
 }
 
-// adminOnlyComponentCount: the developer toolchains (alpha.119) are not in the wizard.
+// adminOnlyComponentCount: the developer toolchains (alpha.119) are not in the
+// wizard, and (slice S4) neither are the replaced PHP database tools.
 func adminOnlyComponentCount() int {
 	count := 0
 	for _, service := range core.ManagedServices {
-		if service.AdminOnly {
+		if service.AdminOnly || serverSetupReplacedComponent(service.ID) {
 			count++
 		}
 	}

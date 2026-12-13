@@ -41,8 +41,8 @@ Rules:
 |---|---|---|---|---|---|
 | 🐘 PostgreSQL | Service | `postgresql` · version choice: PostgreSQL Global Development Group (PGDG) | `postgresql` | — | — |
 | 🦭 MariaDB | Service | `mariadb-server` | `mariadb` | — | — |
-| 🐬 phpMyAdmin | Tool | `phpmyadmin` | `phpmyadmin` | — | MariaDB, web server, PHP-FPM |
-| 🐘 phpPgAdmin | Tool | `phppgadmin` | — | — | PostgreSQL, web server, PHP-FPM |
+| 🐬 phpMyAdmin | Tool | — | — | — | MariaDB, web server, PHP-FPM |
+| 🐘 phpPgAdmin | Tool | — | — | — | PostgreSQL, web server, PHP-FPM |
 
 ### E-mail
 
@@ -124,7 +124,10 @@ The Components page and the Agent give the same reason.
 |---|---|---|
 | 🪶 Apache | apt | Apache virtual-host integration is not available in CelikPanel yet; use Nginx. |
 | 🪶 Apache | pacman | Apache virtual-host integration is not available in CelikPanel yet; use Nginx. |
-| 🐘 phpPgAdmin | pacman | phpPgAdmin is not offered on Arch Linux: it is not in the official repositories (only in the AUR, which CelikPanel does not use). The server administrator manages PostgreSQL with psql on the server, or with a desktop client through an SSH tunnel. |
+| 🐬 phpMyAdmin | apt | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐬 phpMyAdmin | pacman | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐘 phpPgAdmin | apt | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐘 phpPgAdmin | pacman | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
 | 📮 Exim | apt | Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix. |
 | 📮 Exim | pacman | Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix. |
 | 🛡️ SpamAssassin | pacman | SpamAssassin is not offered on Arch Linux: its Postfix bridge, spamass-milter, is not in the official repositories (only in the AUR, which CelikPanel does not use), so SpamAssassin would filter no mail. The server administrator installs Rspamd, the spam filter in the same seat, from the Components page. |

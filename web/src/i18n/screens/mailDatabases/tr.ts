@@ -13,7 +13,6 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'dbtools.title': 'Veritabanı web araçları',
     'dbtools.hint': 'Veritabanlarını tarayıcıda yönetin. Araç, oturum açmış her hesap için panel üzerinden açılır ve ağa doğrudan hiç açılmaz; araca veritabanının kendi kullanıcı adı ve parolasıyla girersiniz.',
     'dbtools.open': '{name} aç',
-    'dbtools.install': '{name} bu sunucuda kurulu değil; onu sağlayıcınız kurar',
     'db.teamEngineUnavailable': 'Bu alan adı için şu anda desteklenen bir veritabanı motoru kullanılamıyor.',
 
     'databases.noServersHint': 'Veritabanları MariaDB veya PostgreSQL tarafından sunulur. Bileşenler\'den birini kurun; sonra burada kendiliğinden görünür.',

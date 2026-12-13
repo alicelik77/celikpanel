@@ -320,7 +320,10 @@ export function DatabaseTools({ domainId, db, readOnly, onRefusal, onClear, isAd
                         </>
                     ) : (
                         <p className="mt-1">
-                            {t(webTool === 'installed' ? 'dbt.noRemoteUseTool' : 'dbt.noRemoteAskTool', { tool: isMaria ? 'phpMyAdmin' : 'phpPgAdmin' })}
+                            {/* Slice S4: a missing PHP tool is not asked for; the database tool replaces it. */}
+                            {webTool === 'installed'
+                                ? t('dbt.noRemoteUseTool', { tool: isMaria ? 'phpMyAdmin' : 'phpPgAdmin' })
+                                : t('dbt.noRemoteAskTool')}
                         </p>
                     )}
                 </details>

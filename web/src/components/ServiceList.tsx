@@ -155,6 +155,8 @@ interface ManagedServicesSnapshot {
 }
 type WebmailCleanupRecord = 'install_failed' | 'removal_incomplete';
 const decodeWebmailCleanup = (value: unknown): WebmailCleanupRecord | null => (value === 'install_failed' || value === 'removal_incomplete' ? value : null);
+// Slice S4: the PHP database tools are not installed new; the database tool replaces them.
+const replacedByDatabaseTool = (id: string) => id === 'phpmyadmin' || id === 'phppgadmin';
 // Where the mail record is created when this server is the secondary DNS
 // server (cmd/panel mailProfileDNSGuidance, additive 2026-10-16). Every value
 // is re-checked; anything unexpected drops only the guidance, never the page.
@@ -2261,13 +2263,20 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                dürüstlük (Arch'ta spamassassin, Debian'da
                                                                netdata). Dağıtım başına tam liste
                                                                docs/DISTRO-SUPPORT içinde. */
+                                                            /* Slice S4: the PHP database tools are replaced by
+                                                               the database tool, not waiting for an integration. */
                                                             <span
-                                                                title={s.not_offered_kind === 'integration'
+                                                                title={replacedByDatabaseTool(s.id)
+                                                                    ? t('services.replacedByDatabaseToolHint')
+                                                                    : s.not_offered_kind === 'integration'
                                                                     ? t('services.integrationPendingHint')
                                                                     : (s.not_offered_reason || t('services.notOfferedHint'))}
                                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg-subtle"
+                                                                data-replaced={replacedByDatabaseTool(s.id) ? s.id : undefined}
                                                             >
-                                                                {s.not_offered_kind === 'integration'
+                                                                {replacedByDatabaseTool(s.id)
+                                                                    ? t('services.replacedByDatabaseTool')
+                                                                    : s.not_offered_kind === 'integration'
                                                                     ? t('services.integrationPending')
                                                                     : t('services.notOffered')}
                                                             </span>

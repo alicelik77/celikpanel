@@ -706,6 +706,14 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 		}
 	}
 	addService := func(id string) {
+		if serverSetupReplacedComponent(id) {
+			// S4: a PHP database tool named by a draft saved before is never
+			// installed by setup; an installed copy is kept as it is.
+			if installed[id] {
+				planned[id] = true
+			}
+			return
+		}
 		// A version the owner chose (alpha.111) is the step's exact package;
 		// a draft without one keeps its empty qualifier and its identity.
 		qualifier := ""
@@ -768,6 +776,10 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 			addBlocker("server_setup_components_required")
 		}
 		for _, id := range resolved {
+			if serverSetupReplacedComponent(id) && !installed[id] {
+				// S4: never listed as something this setup prepares.
+				continue
+			}
 			plan.Components = append(plan.Components, serverSetupPlanComponent{ID: id, Selected: slices.Contains(draft.Customization.Components, id), Required: !slices.Contains(draft.Customization.Components, id), Installed: installed[id]})
 			switch id {
 			case "postfix", "dovecot", "rspamd", "roundcube":

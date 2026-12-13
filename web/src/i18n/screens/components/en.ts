@@ -133,6 +133,8 @@ export const enComponentsScreens = {
     'services.notOfferedHint': 'The panel cannot promise "installed means working" for this component on this Linux distribution, so the row is honestly closed instead of failing after install.',
     'services.integrationPending': 'Panel integration pending',
     'services.integrationPendingHint': 'This operating system provides the package, but CelikPanel cannot yet safely manage its complete installation, configuration and removal lifecycle.',
+    'services.replacedByDatabaseTool': 'Replaced by the database tool',
+    'services.replacedByDatabaseToolHint': 'New installs use the database tool that comes with CelikPanel, listed in this category.',
     'services.manageDNSEngine': 'Manage DNS engine',
     'services.manageDNSEngineHint': 'Review installation, activation, standby state, or a safe switch between BIND and PowerDNS.',
     'services.useBuiltInSFTP': 'Use built-in SFTP',

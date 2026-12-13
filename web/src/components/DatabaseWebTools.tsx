@@ -4,7 +4,6 @@ import { Link } from '../router';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { Button } from './ui';
-import { AdminInstallLink } from './AdminInstallLink';
 import { CopyCommand } from './CopyCommand';
 import { readApiError } from '../lib/apiError';
 import { useRemote } from '../lib/remote';
@@ -101,10 +100,11 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
     ];
     const installed = new Set(caps.db_tools);
     const engines = new Set(caps.database_servers);
-    // Only tools whose parent engine is installed are relevant here.
-    const relevant = tools.filter((tl) => engines.has(tl.engine));
+    // Only tools whose parent engine is installed are relevant here. Slice S4: and only an installed tool; the
+    // database tool replaces them, so a missing one is never offered or asked for.
+    const relevant = tools.filter((tl) => engines.has(tl.engine) && installed.has(tl.id));
     if (relevant.length === 0) return null;
-    const anyInstalled = relevant.some((tl) => installed.has(tl.id));
+    const anyInstalled = relevant.length > 0;
     // Slice C1: one tools cookie per browser, so opening one tool closes the other's window; said before Open is pressed.
     const bothInstalled = relevant.length === 2 && relevant.every((tl) => installed.has(tl.id));
     const held = door?.state === 'conflict';
@@ -260,8 +260,7 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
             {heldLine}
             {portSaid && <p className="mb-3 text-sm text-danger" role="alert">{portSaid}</p>}
             <div className="flex flex-wrap gap-2">
-                {relevant.map((tl) =>
-                    installed.has(tl.id) ? (
+                {relevant.map((tl) => (
                         <div key={tl.id} className="flex flex-col gap-1">
                             <Button
                                 variant="primary"
@@ -288,20 +287,7 @@ export function DBToolsCard({ capabilities }: { capabilities: CapabilitiesRemote
                                 </p>
                             )}
                         </div>
-                    ) : (
-                        // alpha.127: the administrator installs the tool from here
-                        // (its own install window); anyone else is told who does.
-                        <AdminInstallLink
-                            key={tl.id}
-                            component={tl.id}
-                            fallback={
-                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-subtle">
-                                    {t('dbtools.install', { name: tl.label })}
-                                </span>
-                            }
-                        />
-                    ),
-                )}
+                    ))}
             </div>
             {bothInstalled && <p className="mt-2 text-xs text-fg-muted" data-dbtools-one-at-a-time="">{say('dbtd.oneAtATime')}</p>}
             {anyInstalled && listening && checkLine}

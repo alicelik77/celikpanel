@@ -190,19 +190,27 @@ func TestServerSetupCustomizationCatalogueUsesHostAndConflicts(t *testing.T) {
 func TestServerSetupCustomizationDependenciesAndNoDeselectionRemoval(t *testing.T) {
 	f, state := setupOperationFixture(t)
 	seedInstalledServices(f.agent, "nginx", "postfix", "dovecot", "mariadb")
-	plan := customSetupPlanForTest(t, f, state, "phppgadmin")
+	// Slice S4: the PHP database tools are no longer a choice, so the
+	// dependency is Python's web server (still installed here).
+	plan := customSetupPlanForTest(t, f, state, "python")
 	if !plan.CanStart {
 		t.Fatalf("valid custom plan blocked: %v", plan.Blockers)
 	}
-	positions := map[string]int{}
-	for index, step := range plan.Steps {
-		positions[step.Target] = index
+	for _, step := range plan.Steps {
 		if strings.Contains(step.Kind, "remove") || slices.Contains([]string{"postfix", "dovecot", "mariadb", "nginx"}, step.Target) {
 			t.Fatalf("deselection altered existing service: %+v", step)
 		}
 	}
-	if positions["postgresql"] >= positions["phppgadmin"] || positions["php-fpm"] >= positions["phppgadmin"] {
-		t.Fatalf("dependency order wrong: %+v", plan.Steps)
+	{
+		g, fresh := setupOperationFixture(t)
+		ordered := customSetupPlanForTest(t, g, fresh, "python")
+		positions := map[string]int{}
+		for index, step := range ordered.Steps {
+			positions[step.Target] = index
+		}
+		if _, ok := positions["nginx"]; !ok || positions["nginx"] >= positions["python"] {
+			t.Fatalf("dependency order wrong: %+v", ordered.Steps)
+		}
 	}
 	for _, port := range []int{25, 587, 993, 80, 443, panelPort()} {
 		if !slices.Contains(plan.TCPPorts, port) {
@@ -218,8 +226,8 @@ func TestServerSetupCustomizationDependenciesAndNoDeselectionRemoval(t *testing.
 		t.Fatal("review installed dependency")
 	}
 
-	first := customSetupPlanForTest(t, f, state, "phpmyadmin", "nginx")
-	second := customSetupPlanForTest(t, f, state, "nginx", "phpmyadmin", "phpmyadmin")
+	first := customSetupPlanForTest(t, f, state, "python", "nginx")
+	second := customSetupPlanForTest(t, f, state, "nginx", "python", "python")
 	if first.ID != second.ID {
 		t.Fatal("order/dedup changed review identity")
 	}

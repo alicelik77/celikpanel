@@ -219,6 +219,11 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		installedSet[id] = true
 	}
 	for _, id := range required {
+		if serverSetupReplacedComponent(id) {
+			// S4: setup never waits for a PHP database tool a saved draft
+			// still names; whether it is installed is the owner's matter.
+			continue
+		}
 		present := false
 		for _, installedID := range installed {
 			if id == installedID {
