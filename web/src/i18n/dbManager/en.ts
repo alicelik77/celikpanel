@@ -19,7 +19,7 @@ export const enDbManager = {
     'dbm.policy': 'Your browser stopped the window from opening the database tool. Press the button to open it.',
     'dbm.blockedButton': 'Open the database tool',
     'dbm.reload': 'Your browser did not let this page open the database tool. Reload the page, then press Open again.',
-    'dbm.pageFailed': 'The new window did not show the panel’s page, so the database tool did not open. Press Open again; if it happens again, sign in to the panel again.',
+    'dbm.pageFailed': 'The new window did not show the panel’s page, so the database tool did not open. Press Open again.',
     'dbm.noAnswer': 'The panel did not answer, so the database tool did not open. Check the connection, then press Open again.',
     'dbm.badAnswer': 'The panel’s answer did not name the database tool’s own address, so nothing was opened. Press Open again; if it happens again, tell your administrator.',
     'dbm.tooMany': 'Open was pressed too often in a short time. Wait a minute, then press Open again.',

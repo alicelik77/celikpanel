@@ -775,6 +775,17 @@ server's page as today.
    with that binding at the moment it would become live (S0 item 6); so no registration can
    outlive its record, even one still signing in. On success the door answers 303 with ~~the window key~~ *(amended 10 December 2026: a start code, traded once for the window key, B.3's amendment)* (B.9).
 
+> **Amendment of 13 December 2026 (slice S3, fix round 4).** As built in S3, the window opened in
+> step 1 loads the panel's opening page (`GET /api/v1/dbmanager/opening`, same origin as the
+> panel), a fixed empty document the page writes into, instead of staying `about:blank`. S3 first
+> answered that page only to a browser signed in to the panel; on real systems Open then never
+> worked, because the window's first document is a navigation and a navigation cannot carry the
+> panel's sign-in proof (`401 SIGNIN_PROOF_MISSING`). The page is therefore a public path for
+> exactly `GET` and `HEAD` of that path: it reads no session and answers the same bytes to
+> everybody, since it holds nothing of the person. Nothing else became public: the pass request
+> of step 2 is sent by the panel page and still carries the sign-in proof, and a request carrying
+> an API token is still refused by the token layer before the page.
+
 **A refusal at enter reaches the card.** States that arise only at enter (a refused password, a
 privileged user, too many connections, a cap, a failed start, an unknown result) are shown in the
 tool's window, which has left the panel's browsing-context group. The panel's reference reads

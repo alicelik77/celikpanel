@@ -462,16 +462,11 @@ func TestDBManagerOpeningPage(t *testing.T) {
 	if post := open(doorCustomerID, http.MethodPost); post.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST: %d", post.Code)
 	}
-	if anonymous := open(0, http.MethodGet); anonymous.Code == http.StatusOK {
-		t.Fatal("the page without a sign-in")
-	}
-	request := httptest.NewRequest(http.MethodGet, dbmOpeningPath, nil)
-	request = request.WithContext(context.WithValue(request.Context(), callerKey,
-		&Caller{ID: doorCustomerID, Role: roleCustomer, AccountType: core.AccountTypeAccount, APIToken: &apiTokenUse{ID: 1}}))
-	recorder := httptest.NewRecorder()
-	b.panel.handleDBManagerOpening(recorder, request)
-	if recorder.Code != http.StatusForbidden || dbmPassCode(recorder) != errCodeDBToolsBrowserOnly {
-		t.Fatalf("API token: %d", recorder.Code)
+	// Fix round 4 of S3 (13 December 2026): the page is the same for a
+	// browser without a sign-in (dbmanager_s3_fix4_test.go drives the
+	// session cases through the real chain without the proof).
+	if anonymous := open(0, http.MethodGet); anonymous.Code != http.StatusOK || anonymous.Body.String() != page {
+		t.Fatalf("the page without a sign-in: %d", anonymous.Code)
 	}
 }
 

@@ -14,7 +14,7 @@ export const trDbManager: Record<DbManagerKey, string> = {
     'dbm.policy': 'Tarayıcınız pencerenin veritabanı aracını açmasını durdurdu. Açmak için düğmeye basın.',
     'dbm.blockedButton': 'Veritabanı aracını aç',
     'dbm.reload': 'Tarayıcınız bu sayfanın veritabanı aracını açmasına izin vermedi. Sayfayı yeniden yükleyin, sonra Aç’a yeniden basın.',
-    'dbm.pageFailed': 'Yeni pencere panelin sayfasını göstermedi; bu yüzden veritabanı aracı açılmadı. Aç’a yeniden basın; yine olursa panele yeniden giriş yapın.',
+    'dbm.pageFailed': 'Yeni pencere panelin sayfasını göstermedi; bu yüzden veritabanı aracı açılmadı. Aç’a yeniden basın.',
     'dbm.noAnswer': 'Panel yanıt vermedi; bu yüzden veritabanı aracı açılmadı. Bağlantıyı denetleyin, sonra Aç’a yeniden basın.',
     'dbm.badAnswer': 'Panelin yanıtı veritabanı aracının kendi adresini göstermedi; bu yüzden hiçbir şey açılmadı. Aç’a yeniden basın; yine olursa yöneticinize söyleyin.',
     'dbm.tooMany': 'Aç’a kısa sürede çok sık basıldı. Bir dakika bekleyin, sonra Aç’a yeniden basın.',

@@ -491,6 +491,14 @@ func isPublicPath(r *http.Request) bool {
 	if r.URL.Path == panelAccessAddressPath && r.Method == http.MethodGet {
 		return true
 	}
+	// The database tool's opening page (fix round 4 of S3, 13 December
+	// 2026): the new window's first document is a navigation, which cannot
+	// carry the sign-in proof, and the page is a fixed document with nothing
+	// of anyone in it (handleDBManagerOpening). Exactly this path, GET and
+	// HEAD only; the pass that opens the tool is not public.
+	if r.URL.Path == dbmOpeningPath && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		return true
+	}
 	if r.URL.Path == "/api/v1/auth/login" || r.URL.Path == "/api/v1/auth/demo" || r.URL.Path == "/api/v1/auth/login/totp" {
 		return true
 	}

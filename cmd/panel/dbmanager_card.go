@@ -32,7 +32,11 @@ import (
 //   - GET /api/v1/dbmanager/opening is the new window's first document: a
 //     page of the panel's own origin with nothing of the person in it, so
 //     the panel page writes its sentences and the form into a document the
-//     panel's page policy governs (the planner's decision 5).
+//     panel's page policy governs (the planner's decision 5). Since fix
+//     round 4 of S3 (13 December 2026) it is a public path served without
+//     reading any session (isPublicPath): a navigation cannot carry the
+//     sign-in proof, and the page holds nothing of anyone. The pass that
+//     opens the tool is still asked by the panel page with the proof.
 //
 // Veritabanı kartının durumları, açılış sayfası ve Bileşenler bloğu: her durum
 // tek biçimde (kod, tür, kim, bu okuyucu için düzeltme, iki dilde cümle);
@@ -888,21 +892,21 @@ main{display:flex;align-items:center;justify-content:center;min-height:100%;padd
 </html>
 `
 
-// handleDBManagerOpening serves the opening page to a browser signed in to
-// the panel. The panel's ordinary security headers apply (securityHeaders):
-// while the door listens the page policy's form-action names exactly the
-// door's origin, otherwise only 'self'.
+// handleDBManagerOpening serves the opening page, the same bytes to every
+// browser. It reads no caller and no session (fix round 4 of S3, 13 December
+// 2026): the new window's first document is a navigation, which cannot carry
+// the sign-in proof the panel's door requires with the session cookie, so
+// GET and HEAD of exactly dbmOpeningPath are a public path (isPublicPath).
+// The page holds no script, no secret and nothing of the person; the pass
+// that opens the tool is asked by the panel page itself (POST .../tool-pass,
+// with the proof). The panel's ordinary security headers apply
+// (securityHeaders): while the door listens the page policy's form-action
+// names exactly the door's origin, otherwise only 'self'.
 func (p *Panel) handleDBManagerOpening(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		writeClientError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	caller := currentCaller(r)
-	if caller == nil || currentSessionToken(r) == "" || caller.APIToken != nil {
-		writeCodedError(w, http.StatusForbidden, errCodeDBToolsBrowserOnly,
-			"The database tool opens in a browser signed in to the panel. Open the panel in a browser and press Open there.", "")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
