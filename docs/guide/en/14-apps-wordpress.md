@@ -12,11 +12,12 @@ keywords: [wordpress, prestashop, nextcloud, drupal, joomla, mediawiki, install,
 
 The catalogue can hold WordPress, PrestaShop, Nextcloud, Drupal, Joomla and MediaWiki; the administrator decides which are offered. Each is the official release, checked before it is unpacked.
 
-A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. Under each application the page says whether this site is ready, or what is missing:
+A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. A site that holds only CelikPanel's own welcome page counts as empty, also when it was created for static files and changed to PHP later. Under each application the page says whether this site is ready, or what is missing:
 
 - **Needs PHP …**: change the site's PHP version in **PHP settings**, in the **Site** section.
 - Missing PHP extensions: the administrator installs the packages named.
 - The site's public folder already holds files: move or delete them, or use a new subdomain such as `blog.magaza.celikpanel.net`.
+- The site's public folder could not be read: the server's administrator checks the site's folder.
 - Not available to this site: ask your provider to offer it.
 
 Press **Install** and confirm. The panel creates the database and runs the application's own setup.

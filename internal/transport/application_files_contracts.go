@@ -189,6 +189,11 @@ type InstallWordPressResponse struct {
 	CompensationSafe bool   `json:"compensation_safe"`
 	Detail           string `json:"detail,omitempty"`
 	Error            string `json:"error,omitempty"`
+	// ErrorKind (additive, 13 Dec 2026) is one of the AppFail* kinds when
+	// the Agent knows why nothing was installed: AppFailContent (the public
+	// folder holds the site's own files), AppFailUnavailable (it could not be
+	// read) or AppFailDownload. Empty for every other failure.
+	ErrorKind string `json:"error_kind,omitempty"`
 }
 
 // CronNotInstalled is the exact error text every cron RPC returns when the

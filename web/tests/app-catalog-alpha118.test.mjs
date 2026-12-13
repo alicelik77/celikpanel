@@ -150,6 +150,34 @@ test('the occupied words in both languages: one application per site, no "catalo
   }
 });
 
+// 13 Dec 2026: a public folder that holds files and one that could not be
+// read are two reasons with two different people acting.
+test('a folder that holds files and a folder that could not be read say different things', async () => {
+  await mount({
+    apps: [
+      app('joomla', { requirements: { ...ok, state: 'unmet', doc_root: 'content' } }),
+      app('drupal', { requirements: { ...ok, state: 'unmet', doc_root: 'unavailable' } }),
+    ],
+    installed: [], site: { php_version: '8.3', occupied: false },
+  });
+  try {
+    const card = (id) => {
+      const node = tree.root.find((n) => n.props['data-catalog-app'] === id);
+      const walk = (n) => (typeof n === 'string' ? n : (n.children || []).map(walk).join(' '));
+      return walk(node);
+    };
+    assert.ok(card('joomla').includes('apps.docRootNotEmpty') && !card('joomla').includes('apps.docRootUnavailable'));
+    assert.ok(card('drupal').includes('apps.docRootUnavailable') && !card('drupal').includes('apps.docRootNotEmpty'));
+    assert.equal(installButton('drupal').props.disabled, true);
+  } finally { await unmount(); }
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  for (const lang of ['en', 'tr']) {
+    const words = read(`../src/i18n/screens/appCatalog/${lang}.ts`);
+    assert.match(words, /'err\.APP_DOCROOT_UNAVAILABLE': '[^']*\{app\}[^']*'/, lang);
+    assert.match(words, /'apps\.docRootUnavailable': '[^']+'/, lang);
+  }
+});
+
 test('the administrator is told to offer an application first', async () => {
   await mount({
     apps: [app('nextcloud', { available: false, refused_by: 'administrator', grantor: 'the administrator' })],

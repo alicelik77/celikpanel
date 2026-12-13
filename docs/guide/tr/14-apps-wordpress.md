@@ -12,11 +12,12 @@ Alan adı sayfasında **Site**'nin hemen ardındaki **Uygulamalar** bölümü bi
 
 Katalogda WordPress, PrestaShop, Nextcloud, Drupal, Joomla ve MediaWiki bulunabilir; hangilerinin sunulacağına yönetici karar verir. Her biri resmî sürümdür ve açılmadan önce doğrulanır.
 
-Bir sitede tek uygulama olur ve yalnız boş siteye kurulur; böylece hiçbir dosyanızın üzerine yazılmaz. Sayfa her uygulamanın altında sitenin hazır olup olmadığını ya da neyin eksik olduğunu yazar:
+Bir sitede tek uygulama olur ve yalnız boş siteye kurulur; böylece hiçbir dosyanızın üzerine yazılmaz. Yalnız CelikPanel'in kendi karşılama sayfasını tutan site boş sayılır; statik dosyalar için açılıp sonra PHP yapılmış olsa da. Sayfa her uygulamanın altında sitenin hazır olup olmadığını ya da neyin eksik olduğunu yazar:
 
 - **PHP … gerekir**: sitenin PHP sürümünü **Site** bölümündeki **PHP ayarları** parçasından değiştirin.
 - PHP uzantıları eksik: adı yazılan paketleri yönetici kurar.
 - Sitenin genel klasöründe zaten dosyalar var: onları taşıyın ya da silin veya `blog.magaza.celikpanel.net` gibi yeni bir alt alan adı kullanın.
+- Sitenin genel klasörü okunamadı: sunucunun yöneticisi sitenin klasörünü denetler.
 - Bu sitede kullanılamaz: sağlayıcınızdan uygulamayı sunmasını isteyin.
 
 **Kur** düğmesine basıp onaylayın. Panel veritabanını oluşturur ve uygulamanın kendi kurulumunu çalıştırır.

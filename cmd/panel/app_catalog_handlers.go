@@ -459,12 +459,10 @@ func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effecti
 		view.PHPOK, view.PHPReason = app.PHPSupported(site.phpVersion)
 		return view
 	}
-	if app.Legacy() {
-		// WordPress's own installer keeps its document-root rules (it keeps
-		// the placeholder page); its PHP and extensions are checked like
-		// every other application's (alpha.118 lab: no mysqli, HTTP 500).
-		resp.DocRoot = ""
-	}
+	// WordPress's public folder is read like every other application's
+	// (13 Dec 2026): its installer refuses the same folders (the same Agent
+	// function), so the card says "ready" only where Install can succeed.
+	// WordPress'in genel klasörü de okunur; kart yalnız kurulabilecek yerde "hazır" der.
 	view.Family, view.PHPOK, view.PHPReason, view.Missing, view.DocRoot = resp.Family, resp.PHPOK, resp.PHPReason, resp.Missing, resp.DocRoot
 	view.PHPLine = resp.PHPLine
 	view.InstallPackage = catalogExtensionsInstallPackage(resp.Family, resp.PHPLine, resp.Missing)
@@ -783,7 +781,15 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 		_ = p.setCatalogAppStatus(operationID, status, filesResponse.ErrorKind, filesResponse.Error)
-		writeCatalogAgentFailure(w, app, operationID, filesResponse.ErrorKind, filesResponse.Error)
+		// Only a refusal that left nothing behind says "Nothing was
+		// changed"; one whose database could not be removed again answers
+		// as an install that failed, with what is left in the list.
+		// Geride bir şey kaldıysa "hiçbir şey değişmedi" denmez.
+		kind := filesResponse.ErrorKind
+		if status == appOpNeedsReview {
+			kind = ""
+		}
+		writeCatalogAgentFailure(w, app, operationID, kind, filesResponse.Error)
 		return
 	}
 	if err := p.setCatalogAppStatus(operationID, appOpFilesReady, "", ""); err != nil {
@@ -920,16 +926,17 @@ func (p *Panel) requireAppPrerequisites(w http.ResponseWriter, r *http.Request, 
 			"the site's PHP could not be asked which extensions it has; nothing was changed. Check that PHP "+resp.PHPLine+" is installed and running, then try again.", "")
 		return false
 	}
-	if app.Legacy() {
-		// WordPress's own installer checks its document root and disk room
-		// itself (it keeps the placeholder page); here only PHP and its
-		// extensions, before anything is created.
-		return true
-	}
+	// WordPress too (13 Dec 2026): its public folder and the disk room are
+	// checked here, before its database is created, as the card checks them.
+	// WordPress da: klasör ve disk, veritabanı oluşturulmadan önce denetlenir.
 	switch resp.DocRoot {
-	case transport.AppDocRootContent, transport.AppDocRootUnavailable:
+	case transport.AppDocRootContent:
 		writeCodedError(w, http.StatusConflict, errCodeAppDocRootNotEmpty,
 			"the site's public folder already holds files, and "+app.Name+" is only installed into an empty site so nothing of yours is overwritten. Nothing was changed. Move or delete those files with the file manager (or use a new subdomain), then install again.", "")
+		return false
+	case transport.AppDocRootUnavailable:
+		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootUnavailable, docRootUnavailableSentence(app),
+			"", nil, map[string]string{"app": app.Name})
 		return false
 	}
 	if resp.FreeDiskMB > 0 && resp.FreeDiskMB < app.MinDiskMB*2 {
@@ -947,6 +954,16 @@ func writeCodedErrorVars(w http.ResponseWriter, status int, code, message, actio
 	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: code, Action: action, Details: details, Vars: vars})
 }
 
+// errCodeAppDocRootUnavailable: the site's public folder could not be read
+// (13 Dec 2026); nothing was installed and nothing was changed.
+const errCodeAppDocRootUnavailable = "APP_DOCROOT_UNAVAILABLE"
+
+// docRootUnavailableSentence is the server's own sentence for a public
+// folder the Agent could not read; the screen shows its own words by code.
+func docRootUnavailableSentence(app appcatalog.App) string {
+	return "the site's public folder could not be read, so " + app.Name + " was not installed and nothing was changed. The server's administrator checks this site's folder; then install again."
+}
+
 // writeCatalogAgentFailure answers a step the server refused, by kind.
 func writeCatalogAgentFailure(w http.ResponseWriter, app appcatalog.App, operationID, kind, message string, details ...string) {
 	vars := map[string]string{"app": app.Name, "operation_id": operationID, "kind": kind}
@@ -962,6 +979,8 @@ func writeCatalogAgentFailure(w http.ResponseWriter, app appcatalog.App, operati
 		writeCodedErrorVars(w, http.StatusBadGateway, errCodeAppDownload, message, "", details, vars)
 	case transport.AppFailContent:
 		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootNotEmpty, message, "", details, vars)
+	case transport.AppFailUnavailable:
+		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootUnavailable, docRootUnavailableSentence(app), "", details, vars)
 	case transport.AppFailPrerequisite:
 		writeCodedErrorVars(w, http.StatusConflict, errCodeAppPHPUnsupported, message, "", details, vars)
 	case transport.AppFailSetup, transport.AppFailNginx:

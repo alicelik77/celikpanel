@@ -235,7 +235,9 @@ func probePHPExtensions(ctx context.Context, line string, extensions []string) (
 func catalogDocRootState(site catalogSite) string {
 	snapshot, err := inspectInstallableDocumentRoot(site.docRoot, site.domain)
 	if err != nil {
-		if requireCanonicalDirectory(site.docRoot) != nil {
+		// The installer's own refusal decides: the same function, the same
+		// answer as Install gives (13 Dec 2026).
+		if documentRootFailureKind(err) == transport.AppFailUnavailable {
 			return transport.AppDocRootUnavailable
 		}
 		return transport.AppDocRootContent
@@ -284,7 +286,7 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 	defer mutationMu.Unlock()
 
 	if _, err := inspectInstallableDocumentRoot(site.docRoot, site.domain); err != nil {
-		return fail(transport.AppFailContent, "%s", err.Error())
+		return fail(firstNonEmpty(documentRootFailureKind(err), transport.AppFailContent), "%s", err.Error())
 	}
 	if err := requireCanonicalDirectory(site.sitesDir); err != nil {
 		return fail(transport.AppFailPublish, "invalid hosting layout: %v", err)
@@ -353,7 +355,7 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 
 	snapshot, err := inspectInstallableDocumentRoot(site.docRoot, site.domain)
 	if err != nil {
-		return fail(transport.AppFailContent, "%s", err.Error())
+		return fail(firstNonEmpty(documentRootFailureKind(err), transport.AppFailContent), "%s", err.Error())
 	}
 	warning, preserveOldRoot, compensationSafe, err := publishWordPressStage(
 		stageDir, site.docRoot, site.sitesDir, site.domain, snapshot,

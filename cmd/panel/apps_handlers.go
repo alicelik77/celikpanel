@@ -86,7 +86,8 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		return
 	}
 	if target.ProjectType != "php" {
-		writeClientError(w, http.StatusConflict, "WordPress requires a PHP site")
+		writeCodedError(w, http.StatusConflict, errCodeAppNeedsPHPSite,
+			"WordPress runs on a PHP site; this site is a "+target.ProjectType+" site. Nothing was changed. Choose a PHP site, or change this site's type first.", "")
 		return
 	}
 	if !p.requireEntitlement(w, r, target.SubscriptionID, "app_installer") {
@@ -145,7 +146,8 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		r.Context(), target.SubscriptionID, databaseName, databaseUser,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeClientError(w, http.StatusServiceUnavailable, "no MariaDB server is installed on this host")
+		writeCodedError(w, http.StatusServiceUnavailable, errCodeAppNoDatabaseServer,
+			"no MariaDB server is installed on this server, so WordPress cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again.", adminInstallAction(r, "mariadb"))
 		return
 	}
 	if errors.Is(err, errAppDatabaseExists) {
@@ -295,7 +297,16 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 			writeServerError(w, statusErr)
 			return
 		}
-		writeAgentError(w, nil, installResponse.Error)
+		// The database was removed again, so nothing is left: a refusal the
+		// Agent named reaches the screen with its reason, who acts and the
+		// next step (13 Dec 2026); any other stays an internal error.
+		// Agent'ın adlandırdığı ret ekrana nedeni ve sonraki adımıyla ulaşır.
+		switch installResponse.ErrorKind {
+		case transport.AppFailContent, transport.AppFailUnavailable, transport.AppFailDownload:
+			writeCatalogAgentFailure(w, wp, operationID, installResponse.ErrorKind, installResponse.Error)
+		default:
+			writeAgentError(w, nil, installResponse.Error)
+		}
 		return
 	}
 	// alpha.118 (D-044): an app install grows the subscription; measure it soon.

@@ -94,6 +94,7 @@ func (a *Agent) InstallWordPress(req *InstallWordPressRequest, resp *InstallWord
 	defer mutationMu.Unlock()
 
 	if _, err := inspectInstallableDocumentRoot(docRoot, canonicalDomain); err != nil {
+		resp.ErrorKind = documentRootFailureKind(err)
 		resp.Error = err.Error()
 		return nil
 	}
@@ -107,6 +108,7 @@ func (a *Agent) InstallWordPress(req *InstallWordPressRequest, resp *InstallWord
 
 	tarball := filepath.Join(downloadDir, "wordpress.tar.gz")
 	if err := downloadFile(wpTarballURL, tarball); err != nil {
+		resp.ErrorKind = transport.AppFailDownload
 		resp.Error = fmt.Sprintf("download failed: %v", err)
 		return nil
 	}
@@ -166,6 +168,7 @@ func (a *Agent) InstallWordPress(req *InstallWordPressRequest, resp *InstallWord
 	// Recheck immediately before the atomic publication and never overwrite it.
 	publishSnapshot, err := inspectInstallableDocumentRoot(docRoot, canonicalDomain)
 	if err != nil {
+		resp.ErrorKind = documentRootFailureKind(err)
 		resp.Error = err.Error()
 		return nil
 	}
@@ -216,6 +219,61 @@ func requireCanonicalDirectory(directory string) error {
 type wordpressDocumentRootSnapshot struct {
 	info            os.FileInfo
 	placeholderName string
+	// placeholderInfo is the recognised welcome page itself: the exchange
+	// re-check requires the very same file, so the page recognised is the
+	// one that leaves with the previous root.
+	placeholderInfo os.FileInfo
+}
+
+// documentRootRefusal is the installer's refusal of a site's public folder:
+// it holds something that is not CelikPanel's own welcome page (the site's
+// own files), or it could not be read at all (unavailable). Either way the
+// folder was not changed. The text is the refusal's own sentence.
+// Genel klasörün reddi: sitenin kendi dosyaları ya da okunamadı; klasör değişmedi.
+type documentRootRefusal struct {
+	unavailable bool
+	err         error
+}
+
+func (r *documentRootRefusal) Error() string { return r.err.Error() }
+func (r *documentRootRefusal) Unwrap() error { return r.err }
+
+func documentRootContent(format string, args ...any) error {
+	return &documentRootRefusal{err: fmt.Errorf(format, args...)}
+}
+
+func documentRootUnavailable(format string, args ...any) error {
+	return &documentRootRefusal{unavailable: true, err: fmt.Errorf(format, args...)}
+}
+
+// documentRootFailureKind names a refusal of inspectInstallableDocumentRoot
+// for the Panel: content (the folder holds the site's own files) or
+// unavailable (it could not be read); "" for any other error.
+func documentRootFailureKind(err error) string {
+	var refusal *documentRootRefusal
+	if !errors.As(err, &refusal) {
+		return ""
+	}
+	if refusal.unavailable {
+		return transport.AppFailUnavailable
+	}
+	return transport.AppFailContent
+}
+
+// installableWelcomePages are the welcome pages CelikPanel itself writes into
+// a new site's public folder, by file name: index.php on a PHP site and
+// index.html on a static one (every version celikPanelSitePlaceholders lists).
+// A site created as static and changed to PHP still holds index.html; the
+// installer accepts it too, byte for byte, and nothing else.
+// CelikPanel'in kendi karşılama sayfaları; statik olarak açılıp PHP yapılan
+// sitede index.html kalır, o da bayt bayt tanınır.
+func installableWelcomePages(domain string) map[string][][]byte {
+	pages := map[string][][]byte{}
+	for _, projectType := range []string{"php", "static"} {
+		name, versions := celikPanelSitePlaceholders(domain, projectType)
+		pages[name] = append(pages[name], versions...)
+	}
+	return pages
 }
 
 func validWordPressOperationID(value string) bool {
@@ -230,28 +288,33 @@ func inspectInstallableDocumentRoot(
 	docRoot, domain string,
 ) (wordpressDocumentRootSnapshot, error) {
 	if err := requireCanonicalDirectory(docRoot); err != nil {
-		return wordpressDocumentRootSnapshot{}, fmt.Errorf("document root is unavailable: %w", err)
+		return wordpressDocumentRootSnapshot{}, documentRootUnavailable("document root is unavailable: %w", err)
 	}
 	rootInfo, err := os.Lstat(docRoot)
 	if err != nil {
-		return wordpressDocumentRootSnapshot{}, fmt.Errorf("inspect document root: %w", err)
+		return wordpressDocumentRootSnapshot{}, documentRootUnavailable("inspect document root: %w", err)
 	}
 	entries, err := os.ReadDir(docRoot)
 	if err != nil {
-		return wordpressDocumentRootSnapshot{}, fmt.Errorf("read document root: %w", err)
+		return wordpressDocumentRootSnapshot{}, documentRootUnavailable("read document root: %w", err)
 	}
 	if len(entries) == 0 {
 		return wordpressDocumentRootSnapshot{info: rootInfo}, nil
 	}
-	expectedName, expectedContents := celikPanelSitePlaceholders(domain, "php")
-	if len(entries) != 1 || entries[0].Name() != expectedName {
+	// Exactly one entry, named like one of CelikPanel's welcome pages; both
+	// pages together, or anything beside one, is the site's own content.
+	expectedContents, known := installableWelcomePages(domain)[entries[0].Name()]
+	if len(entries) != 1 || !known {
 		return wordpressDocumentRootSnapshot{},
-			fmt.Errorf("document root contains customer content; existing content was not changed")
+			documentRootContent("document root contains customer content; existing content was not changed")
 	}
+	expectedName := entries[0].Name()
 	maximum := 0
 	for _, expected := range expectedContents {
 		maximum = max(maximum, len(expected))
 	}
+	// A bounded regular file opened without following a link: a link, a
+	// FIFO or anything larger than the largest page is refused here.
 	content, fileInfo, err := readWordPressPlaceholder(
 		filepath.Join(docRoot, expectedName),
 		int64(maximum),
@@ -262,12 +325,27 @@ func inspectInstallableDocumentRoot(
 	}
 	if err != nil || !fileInfo.Mode().IsRegular() || !recognised {
 		return wordpressDocumentRootSnapshot{},
-			fmt.Errorf("document root placeholder is not the exact CelikPanel placeholder; existing content was not changed")
+			documentRootContent("document root placeholder is not the exact CelikPanel placeholder; existing content was not changed")
 	}
 	return wordpressDocumentRootSnapshot{
 		info:            rootInfo,
 		placeholderName: expectedName,
+		placeholderInfo: fileInfo,
 	}, nil
+}
+
+// sameDocumentRoot: the root inspected after the exchange is the one
+// inspected before it, holding the very same welcome page (or none).
+// Değişimden sonra incelenen kök öncekiyle ve aynı karşılama sayfasıyla aynı.
+func sameDocumentRoot(expected, actual wordpressDocumentRootSnapshot) bool {
+	if !os.SameFile(expected.info, actual.info) || expected.placeholderName != actual.placeholderName {
+		return false
+	}
+	if expected.placeholderName == "" {
+		return true
+	}
+	return expected.placeholderInfo != nil && actual.placeholderInfo != nil &&
+		os.SameFile(expected.placeholderInfo, actual.placeholderInfo)
 }
 
 func publishWordPressStage(
@@ -332,8 +410,7 @@ func publishWordPressStage(
 	}
 
 	actual, err := inspectInstallableDocumentRoot(stageDir, domain)
-	if err != nil || !os.SameFile(expected.info, actual.info) ||
-		expected.placeholderName != actual.placeholderName {
+	if err != nil || !sameDocumentRoot(expected, actual) {
 		if err == nil {
 			err = fmt.Errorf("document root identity changed during publication")
 		}
@@ -377,8 +454,7 @@ func publishWordPressStage(
 	}
 
 	actual, err = inspectInstallableDocumentRoot(stageDir, domain)
-	if err != nil || !os.SameFile(expected.info, actual.info) ||
-		expected.placeholderName != actual.placeholderName {
+	if err != nil || !sameDocumentRoot(expected, actual) {
 		return "the previous document root changed during cleanup and was preserved in a private recovery path",
 			true, false, nil
 	}

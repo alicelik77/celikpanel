@@ -453,7 +453,8 @@ function Requirements({ app, administrator }: { app: DomainApp; administrator: b
                 </li>
             )}
             {enable.length > 0 && <li>{t('apps.enableExtensions', { extensions: enable.join(', ') })}</li>}
-            {(req.doc_root === 'content' || req.doc_root === 'unavailable') && <li>{t('apps.docRootNotEmpty')}</li>}
+            {req.doc_root === 'content' && <li>{t('apps.docRootNotEmpty')}</li>}
+            {req.doc_root === 'unavailable' && <li>{t('apps.docRootUnavailable')}</li>}
             {!req.database_ok && <li>{req.database_reason}</li>}
             {!req.disk_ok && <li>{req.disk_reason}</li>}
         </ul>
