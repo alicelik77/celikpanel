@@ -62,8 +62,9 @@ func TestRenderValidatedVhostBatchRejectsAmbiguousIdentitySets(t *testing.T) {
 		{
 			name: "duplicate domain identity",
 			mutate: func(request *ApplyVhostRequest) {
+				// Its own name's document root (D-053), so the batch's
+				// own identity check is what refuses it.
 				request.DomainID = first.DomainID
-				request.DocumentRoot = first.DocumentRoot
 			},
 			want: "duplicate domain identity",
 		},

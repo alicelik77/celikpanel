@@ -105,7 +105,16 @@ func TestCreateSiteRejectsUnsafeVhostInputsBeforeMutation(t *testing.T) {
 			mutate: func(req *transport.CreateSiteRequest) {
 				req.DocumentRoot = "/tmp/tenant-controlled"
 			},
-			wantErr: "immutable home",
+			wantErr: "outside the site's home",
+		},
+		{
+			// Another site's web folder (D-053): only the one this
+			// request's own name gives is accepted.
+			name: "another site's document root",
+			mutate: func(req *transport.CreateSiteRequest) {
+				req.DocumentRoot = "/var/www/celikpanel/sites/other.example.com/public_html"
+			},
+			wantErr: "outside the site's home",
 		},
 	}
 	for _, test := range tests {
@@ -127,14 +136,32 @@ func TestCreateSiteRejectsUnsafeVhostInputsBeforeMutation(t *testing.T) {
 	}
 }
 
-func TestValidatedCreateSiteRequestCanonicalizesBeforeRendering(t *testing.T) {
+// The site's name names its folder (D-053), so a name that is not already
+// canonical is refused and never repaired; the temporary name, which names
+// no folder, is still put in its canonical form before rendering.
+func TestValidatedCreateSiteRequestRefusesANameThatIsNotCanonical(t *testing.T) {
+	generator, err := services.NewNginxGenerator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &Agent{nginxGen: generator}
+	for _, name := range []string{"Example.COM.", "example.com.", "EXAMPLE.com"} {
+		req := validCreateSiteGuardRequest(t)
+		req.Domain = name
+		if _, _, _, err := agent.validatedCreateSiteRequest(req); err == nil ||
+			!strings.Contains(err.Error(), "canonical domain") {
+			t.Fatalf("%q: err = %v, want a refusal", name, err)
+		}
+	}
+}
+
+func TestValidatedCreateSiteRequestCanonicalizesTheTemporaryNameBeforeRendering(t *testing.T) {
 	generator, err := services.NewNginxGenerator()
 	if err != nil {
 		t.Fatal(err)
 	}
 	agent := &Agent{nginxGen: generator}
 	req := validCreateSiteGuardRequest(t)
-	req.Domain = "Example.COM."
 	req.TempDomain = "Preview.Example.COM."
 
 	normalized, vhostReq, rendered, err := agent.validatedCreateSiteRequest(req)

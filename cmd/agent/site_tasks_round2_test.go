@@ -60,7 +60,7 @@ func TestUnresolvedMoveBlocksEveryMoveAndUndo(t *testing.T) {
 	var programs transport.MoveSiteSliceResponse
 	_ = (&Agent{}).MoveSiteSliceV1(&transport.MoveSiteSliceRequest{
 		Site:           transport.SiteSlice{SiteID: taskTestSite, Domain: "shop.example.test", MemoryMB: 512, Tasks: 128, CPUPercent: 100},
-		SubscriptionID: 2, DomainID: 9, Units: []string{"celikrt-12.service"},
+		SubscriptionID: 2, DomainID: 9, Domain: "shop.example.test", Units: []string{"celikrt-12.service"},
 	}, &programs)
 	if programs.Reason == nil || programs.Reason.Code != transport.SiteMoveRefusalKept || !programs.Kept ||
 		!strings.Contains(programs.Error, "site 7") || programs.Done {
