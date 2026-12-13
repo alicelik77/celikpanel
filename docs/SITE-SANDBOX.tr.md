@@ -371,40 +371,15 @@ bunların derleme ve kurulumları kazanıyordu. Zamanlanmış görevin dosya sis
 - Kanıt (§5), veritabanı aracınınki dışında her türde `InaccessiblePaths` içinde yolu, `-` ile ya da
   onsuz, bekler.
 
-**Önceden yazılmış birimler.** Her çalışmada yeniden kurulan birimler (araç adımı, derleme, kurulum)
-yolu bir sonraki çalışmalarından itibaren taşır. Uzun süre çalışan birimler onu başlangıçtan sonraki
-adres engeli adımından alır (§2.1): aynı geçişte, aynı bekletme ve kilitlerle, aynı yazmada ve aynı tek
-`daemon-reload` ile; yalnız CelikPanel'in kendi, değişmemiş, güncel kuşaktaki biriminde; tek
-`InaccessiblePaths=` satırının sonuna bir sözcük eklenir ve metin yeniden mühürlenir; adımı tekrarlamak
-hiçbir şeyi değiştirmez. Şu anki sorunlar'ın o adım için söylediği her şey adres engelinindir: engeli
-bu sürümün biçiminde olup yolu şimdi yazılamayan birim (eski kuşak, sahibin ya da başlığı olmayan
-birim, adımın değiştirmediği bir biçim, başarısız bir yazma) yalnız ajanın günlüğünde gösterilir ve bir
-sonraki çalışmada yeniden denenir. Sahibin birimine asla yazılmaz; günlük satırı, sunucu sahibinin
-`-/run/celikpanel-ftp` sözcüğünü `InaccessiblePaths=` satırına ya da bir ek ayar dosyasına ekleyip
-systemd'ye yeniden okuttuğunu söyler. Eski kuşaktan birim onu yöneticinin korumalı alan yenilemesiyle
-(§6) alır.
-
-**Ne zaman etkili olur.** Gizli yol, systemd'nin birim başlarken kurduğu görünümün parçasıdır: dosyası
-sözcüğü aldığında zaten çalışan bir program, bir sonraki başlangıcına kadar (o program ya da site
-üzerindeki bir işlemle yeniden başlatma, durdurup başlatma, sunucunun yeniden açılması; sitenin kendi
-PHP hizmeti için PHP sürümünün paylaşılan hizmetinin yeniden başlatılması da) eski görünümünü korur.
-Adres engeli adımı hiçbir şeyi yeniden başlatmadığı gibi bunun için de hiçbir şey yeniden başlatılmaz.
-Güncellemeden sonra başlamış bir birim çalışana kadar, programı kendi sitesinin bir giriş klasörüne
-eskisi gibi ulaşabilir.
-
-**Güncelleme ile adım arasında.** Adres engelinde olduğu gibi, sitenin kendi PHP hizmetinin durum okuması
-dosyası yolu anmayan birimi yolu beklemeden kanıtlar (`Caps.UnitWithoutLoginJailsHidden`); başka her
-kanıt onu bekler.
-
-**Bir önceki sürüme dönüş.** Önceki sürüm sözcüğü taşıyan birimi kendi birimi sayar (mühür doğrulanır,
-kuşak aynıdır) ve birimi yeniden yazana kadar sözcüğü korur; onun bağlama adımı klasörü yapmaz; bu
-yüzden bir açılışın ilk girişinden önce başlattığı birimin orada gizleyecek bir şeyi olmaz ve yolu
-atlar; bu sürümden önceki gibi.
+Bu türlerin her birimi, bu sürüm onu ilk kez yazdığı andan itibaren yolu taşır; önceki bir sürümün
+yazdığı birime yolu hiçbir şey eklemez. Başlangıçtan sonraki adres engeli adımı (§2.1) yalnız kendi
+satırını çıkarır ya da geri koyar; `InaccessiblePaths=` satırını sözcüğü sözcüğüne korur.
 
 **Gerçek sistemlerde ölçülecekler.** Debian ve Ubuntu'da her türün biriminin içinden, klasörü `/`
 olan bir giriş varken `/run/celikpanel-ftp` yoluna ulaşılamaz; birim başladıktan sonra yapılan bir
 giriş için de; bir program çalışırken yapılan ve kaldırılan giriş; giriş SFTP ve FTP ile hâlâ oturum
-açar; güncellemeden sonra önceden yazılmış birimler, kimse bir şeye basmadan sözcüğü taşır.
+açar; girişler varken sunucu yeniden açıldıktan sonra her birim, başlama sırası ne olursa olsun,
+klasörü gizler.
 
 ## 3. SMTP çıkış engeli
 

@@ -474,48 +474,16 @@ its unit is not changed.
 - The proof (§5) expects the path in `InaccessiblePaths` for every kind but
   the database tool's, with or without its `-`.
 
-**Units written before.** Units made fresh for each run (a tool step, a
-build, an install) carry it from their next run. The long-running units get
-it from the address block's step after the start (§2.1), in the same pass,
-under the same claim and locks, in the same write and the same one
-`daemon-reload`: only in CelikPanel's own unchanged unit of the current
-generation, one word added at the end of its one `InaccessiblePaths=` line,
-sealed again; repeating the step changes nothing. Everything Problems now says
-about that step stays the address block's: a unit whose block is in this
-release's form but whose path could not be written now (an earlier
-generation, the owner's unit or one without a header, a form the step does
-not change, a failed write) is named in the Agent's journal only and tried
-again at the next run. The owner's unit is never written; the journal line
-says the server owner adds `-/run/celikpanel-ftp` to its `InaccessiblePaths=`
-line or a drop-in and reloads. An earlier generation gets it with the
-administrator's sandbox refresh (§6).
-
-**When it takes effect.** A hidden path is part of a unit's view, which
-systemd builds when the unit starts: a program that was already running when
-its file got the word keeps its earlier view until its next start (a restart
-by an operation on that program or site, a stop and start, a reboot; a site's
-own PHP service also with a restart of the PHP version's shared service).
-Nothing is restarted for it, as the address block's step restarts nothing.
-Until a unit started after the update has run, its program can still reach a
-login's folder of its own site as before.
-
-**Between the update and the step.** As for the address block, the state read
-of a site's own PHP service proves a unit whose file does not name the path
-without expecting it (`Caps.UnitWithoutLoginJailsHidden`); every other proof
-expects it.
-
-**Going back to the release before.** An earlier release reads a unit that
-carries the word as its own (the seal verifies, the generation is unchanged)
-and keeps it until it writes the unit again; its bind step does not make the
-folder, so a unit it starts before the first login of a boot has nothing to
-hide there and skips the path, as before this release.
+Every unit of these kinds carries the path from the first time this release
+writes it; nothing adds it to a unit an earlier release wrote. The address
+block's step after the start (§2.1) takes out or puts back only its own line
+and keeps the `InaccessiblePaths=` line word for word.
 
 **Still to measure on real systems.** From inside each kind's unit on Debian
 and Ubuntu, `/run/celikpanel-ftp` is not reachable while a login with folder
 `/` exists, also for a login made after the unit started; a login made and
 removed while a program runs; the login still signs in by SFTP and FTP; after
-an update the units written before carry the word without anyone pressing
-anything.
+a reboot with logins, every unit hides the folder whatever the start order.
 
 ## 3. The SMTP egress block
 
