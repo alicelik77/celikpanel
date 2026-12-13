@@ -2634,12 +2634,27 @@ decision (§J.4); until then nothing a running server needs is cut.
 >   installed, record unreadable, state unknown, stop failed, port in use, the panel's own port is
 >   1925, a site on 1925, the site check cannot be read, no HTTPS, no screens, the platform refuses
 >   the tool's calls) leaves it out, and a site on 1925 or an unreadable site check leaves it out in
->   every state. When the door moves between listening and not listening, the door's own timer asks
->   for one coalesced sync through the existing locked sync, on a quiet server and not in the
->   panel's first three minutes; any successful sync that read the door's side covers it, and one
->   that failed or could not run is tried again at the next beat. No read route and no polling
->   syncs. While the door listens and its last sync did not succeed, the administrator's
->   firewall note says so beside the ready line. The install waits (bounded, 20 seconds) for the
+>   every state. ~~When the door moves between listening and not listening, the door's own timer
+>   asks for one coalesced sync through the existing locked sync, on a quiet server and not in
+>   the panel's first three minutes; any successful sync that read the door's side covers it, and
+>   one that failed or could not run is tried again at the next beat. No read route and no
+>   polling syncs. While the door listens and its last sync did not succeed, the administrator's
+>   firewall note says so beside the ready line.~~ *(Fix round 2, 13 December 2026: the panel
+>   never lets 1925 in without a person's action and never applies its rules over the owner's
+>   changes to CelikPanel's firewall. 1925 is let in only by the turn-on operation's own firewall
+>   sync and by the administrator's "Let port 1925 in" beside the note (one sync of CelikPanel's
+>   firewall through the existing administrator route `POST /api/v1/metrics/dbtools-port`,
+>   audited). The door's unattended step never adds it; it takes 1925 out by itself only when the
+>   door does not listen (and is not getting ready), CelikPanel's firewall is on, 1925 is applied,
+>   and the applied set equals CelikPanel's rules except for 1925 alone; otherwise it changes
+>   nothing. It keeps the gates (no update just admitted, a quiet server, the background lease
+>   taken without waiting, not in the panel's first three minutes); a take-out that could not run
+>   is tried again after five minutes, at most twelve times for one change of the door; then it
+>   stops and the note stays. The step also runs while the door cannot start and on a panel
+>   without HTTPS. The administrator's note comes from the last reading, never from a read route:
+>   beside "ready" while CelikPanel's firewall does not let 1925 in, with "Let port 1925 in"; beside
+>   a closed door while 1925 is still let in, naming the Firewall page, with a link. No second
+>   sync follows a turn-on.)* The install waits (bounded, 20 seconds) for the
 >   door to settle after a kick; a failed state read or a failed stop does not count as settled.
 >   The saved ruleset's format does not change.
 > - **New installs** are not turned on by setup or bundles; an update never turns it on, and no
@@ -2658,7 +2673,17 @@ decision (§J.4); until then nothing a running server needs is cut.
 >   must let TCP 1925 in.
 > - **Turning it off** (fix round 1): a refusal answers with the tool's own state in both
 >   languages, shown in the turn-off window; the end message names the files of the server's owner
->   that were left where they are.
+>   that were left where they are. *(Fix round 2: the refusal's sentence is the turn-off's own for
+>   each code the agent's removal answers: what is true now, what was or was not changed, "turn
+>   the tool off again" where that is the way, and the panel's log command where the cause is only
+>   there; the agent's message goes to the panel's log. No sentence there speaks of Open.)*
+> - **An owner's file in the tool's place** (fix round 2): while the tool reads off or partly
+>   installed and the agent's last reading names such a file, the administrator's state on the
+>   entry and the card is `DBM_OWNER_FILE` (the server's owner acts); Turn on is not offered while
+>   it stands, and Turn off is for a tool partly installed.
+> - **A customer** (fix round 2) receives the general code with one status, the general code in
+>   the door's refusal header and no `Retry-After`, whatever the cause behind it; the reader's
+>   own limits keep theirs.
 
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
