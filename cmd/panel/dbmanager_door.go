@@ -318,6 +318,10 @@ type dbManagerState struct {
 	// the door's timer last read it (the administrator's note reads only it).
 	fwFollow dbmFirewallFollow
 	fwSeen   dbmFirewallSeen
+
+	// "Enter current password" (13 December 2026, dbmanager_current_password.go):
+	// its limits and the one check at a time per database user.
+	currentPassword dbmCurrentPasswordGuard
 }
 
 // registrationClosed: the door is closing or does not listen, or the tool is

@@ -220,8 +220,10 @@ func TestDBManagerCardStateShapes(t *testing.T) {
 		t.Fatalf("row: %d", one.Code)
 	}
 	state := row.Database.State
-	if row.Database.Open || state == nil || state.Code != dbmRefuseNoPassword || state.Next != "set_new_password" || state.Who != dbmWhoPerson ||
-		!strings.Contains(state.Words.EN, dbmSetNewPasswordWarningEN) || !strings.Contains(state.Words.TR, dbmSetNewPasswordWarningTR) {
+	// Since 13 December 2026 (design G.3): "Enter current password" first;
+	// the card draws "set a new password" with its warning under it.
+	if row.Database.Open || state == nil || state.Code != dbmRefuseNoPassword || state.Next != dbmNextEnterCurrentPassword || state.Who != dbmWhoPerson ||
+		!strings.Contains(state.Words.EN, "Enter the user's current password") || !strings.Contains(state.Words.TR, "şu anki parolasını girin") {
 		t.Fatalf("no password: %+v", row.Database)
 	}
 	if !row.Tool.Offered || !row.Tool.Listening || row.Tool.State != nil || row.Tool.Turning != "" {
@@ -367,7 +369,7 @@ func TestDBManagerPassRefusalCarriesTheState(t *testing.T) {
 	b := newDBMPartB(t)
 	got := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTNoPass, "")
 	var body dbmRefusalBody
-	if json.Unmarshal(got.Body.Bytes(), &body) != nil || body.Code != dbmRefuseNoPassword || body.State == nil || body.State.Next != "set_new_password" {
+	if json.Unmarshal(got.Body.Bytes(), &body) != nil || body.Code != dbmRefuseNoPassword || body.State == nil || body.State.Next != dbmNextEnterCurrentPassword {
 		t.Fatalf("no password: %d %+v", got.Code, body.State)
 	}
 	b.setListener(dbmListenerClosed, string(dbmCodeOff), "")

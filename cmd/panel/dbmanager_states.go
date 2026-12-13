@@ -127,7 +127,7 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	// Refusals of an Open (design C.7 and part B's codes).
 	dbmCodeNotYours:           {dbmKindVerified, dbmWhoNobody, "none"},
 	dbmCodeSuspendedSub:       {dbmKindPrerequisite, dbmWhoReseller, "unsuspend"},
-	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, "set_new_password"},
+	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, dbmNextEnterCurrentPassword},
 	dbmCodeNotLocal:           {dbmKindPrerequisite, dbmWhoNobody, "none"},
 	dbmCodeEngineDown:         {dbmKindVerified, dbmWhoAdmin, "start_engine"},
 	dbmCodeEngineSocket:       rowServices,
@@ -215,6 +215,18 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	// read; the server's owner checks them.
 	dbmCodeSettingUnread: {dbmKindUnknown, dbmWhoOwner, "none"},
 	dbmCodeSettingsMore:  {dbmKindUnknown, dbmWhoOwner, "none"},
+
+	// "Enter current password" (13 December 2026, dbmanager_current_password.go):
+	// the answers of the check. A refused password and a limit are the
+	// person's; an older Agent is an unmet prerequisite for the administrator
+	// (never a refused password); no answer is an unknown result.
+	dbmCodePasswordNotAccepted:  {dbmKindVerified, dbmWhoPerson, dbmNextEnterCurrentPassword},
+	dbmCodePasswordTries:        {dbmKindVerified, dbmWhoPerson, "try_later"},
+	dbmCodePasswordUnfinished:   {dbmKindPrerequisite, dbmWhoAdmin, "finish_update"},
+	dbmCodePasswordNoAnswer:     rowTryAgain,
+	dbmCodePasswordEngineDown:   {dbmKindPrerequisite, dbmWhoAdmin, "start_engine"},
+	dbmCodePasswordNotCheckable: {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodePasswordAlreadyKept:  {dbmKindVerified, dbmWhoPerson, "set_new_password"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

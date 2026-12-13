@@ -175,6 +175,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SiteSlicesStatusV1 Agent.SiteTasksMovedV1
 		Agent.SitePHPServicesV1
 		DBManager.State
+		Agent.CheckDatabaseUserPasswordV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectControl, "", `
 		Agent.BeginServiceMutation Agent.CancelServiceMutation Agent.FinishServiceMutation
@@ -757,6 +758,9 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// door's callers bound each call more tightly themselves.
 	"DBManager.Stop":          agentRPCMutationTimeout,
 	"DBManager.StopInstances": agentRPCMutationTimeout,
+	// "Enter current password": one sign-in as a database user and out again
+	// (the Agent bounds the sign-in at 10 s); nothing on the server changes.
+	"Agent.CheckDatabaseUserPasswordV1": agentRPCQuickReadTimeout,
 }
 
 var agentRPCPolicies = buildAgentRPCPolicies()

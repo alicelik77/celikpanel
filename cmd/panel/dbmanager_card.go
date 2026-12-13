@@ -172,8 +172,10 @@ func dbmCardWordsOf(code dbmCode, reader dbmReader, minutes int, sub int64) [2]s
 }
 
 // dbmSetNewPasswordWarning is the honest warning beside "set a new password"
-// (the planner's decision 2: there is no "enter the current password" in
-// this slice).
+// (the planner's decision 2 of slice S3). Since 13 December 2026 a user
+// whose password is not kept is offered "Enter current password" first
+// (design G.3); the card draws the smaller "set a new password" offer with
+// this warning under it.
 const (
 	dbmSetNewPasswordWarningEN = "Sites and programs that use the old password stop connecting until you give them the new one."
 	dbmSetNewPasswordWarningTR = "Eski parolayı kullanan siteler ve programlar, yenisini onlara verene kadar bağlanamaz."
@@ -181,9 +183,11 @@ const (
 
 // dbmCardWords are the card's sentences for every reader (design G.3).
 var dbmCardWords = map[dbmCode][2]string{
+	// Design G.3's own words; the card draws [Enter current password] beside
+	// them and the smaller "set a new password" offer under them.
 	dbmCodeNoPassword: {
-		"This user's password is not stored in the panel, so the tool cannot open as it. Set a new password for the user; then Open works. " + dbmSetNewPasswordWarningEN,
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcıya yeni bir parola verin; sonra Aç'a basabilirsiniz. " + dbmSetNewPasswordWarningTR,
+		"This user's password is not stored in the panel, so the tool cannot open as it. Enter the user's current password; the panel checks it and keeps it.",
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Kullanıcının şu anki parolasını girin; panel onu dener ve saklar.",
 	},
 	dbmCodePasswordRefused: {
 		"The database did not accept this user's stored password. Set a new password for the user, so the panel stores the one the database takes; then Open works. " + dbmSetNewPasswordWarningEN,

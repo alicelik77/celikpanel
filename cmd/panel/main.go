@@ -722,7 +722,7 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 	case "database-tools", "database-export", "database-import", "database-import-upload", "database-copy", "database-check", "database-tool-pass",
 		"database-tool-state", "database-tool-states":
 		p.handleDatabaseTools(w, r, match.domainID, match.kind)
-	case "database-users", "database-user", "database-user-password":
+	case "database-users", "database-user", "database-user-password", "database-user-current-password":
 		p.handleDatabaseUsersRoute(w, r, match.domainID, match.kind)
 	case "files":
 		p.handleDomainFiles(w, r)

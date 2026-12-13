@@ -309,8 +309,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu abonelik askıya alındı; veritabanı aracı açılmaz. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNoPassword: {
-		"This user's password is not stored in the panel, so the tool cannot open as it. Set a new password for this user in the panel's databases; then press Open again.",
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Panelin veritabanları bölümünde bu kullanıcıya yeni bir parola verin; sonra Aç'a yeniden basın.",
+		"This user's password is not stored in the panel, so the tool cannot open as it. In the panel's databases, enter the user's current password (or set a new one); then press Open again.",
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Panelin veritabanları bölümünde kullanıcının şu anki parolasını girin (ya da yeni bir parola verin); sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNotLocal: {
 		"This database is not on this server's own database server, so the tool does not open it. Nothing to do here; this database is managed on the server that holds it.",

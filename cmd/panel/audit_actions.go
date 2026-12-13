@@ -107,6 +107,13 @@ var auditActionNames = []string{
 	// Slice S2b: one record per Open of the database tool (design H); the
 	// details name the database, its user and the outcome.
 	"database_tool_open",
+	// 13 December 2026: "Enter current password" (design G.3, H): one record
+	// per attempt, never the password; stored, refused by the database,
+	// limited without asking it, or not checked (its code in the details).
+	"database_user_password_limited",
+	"database_user_password_refused",
+	"database_user_password_stored",
+	"database_user_password_unchecked",
 	// Slice S3: the administrator's "Let port 1925 in" for the database tool.
 	"dbmanager.firewall.let_in",
 	"dbmanager.firewall.let_in.failed",
