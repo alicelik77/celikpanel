@@ -123,7 +123,7 @@ func TestBaseSetAndKinds(t *testing.T) {
 		"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n",
 		"TemporaryFileSystem=/var/www/celikpanel:ro\n", "BindPaths=/run/celikpanel-sandbox/celikrt-5.service/app:" + appDir + "\n",
 		"InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel ",
-		"-/root -/opt/celikpanel/toolchains -/var/spool/postfix\n",
+		"-/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/celikpanel-ftp\n",
 		"IPAddressDeny=169.254.0.0/16 fe80::/10 ", "LogRateLimitBurst=1000\n",
 		"MemoryMax=512M\n", "MemorySwapMax=0\n", "CPUQuota=100%\n", "TasksMax=128\n", "LimitNOFILE=8192\n",
 		"MemoryDenyWriteExecute=yes\n", "NoExecPaths=/\n",

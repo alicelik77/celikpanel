@@ -45,6 +45,12 @@ type Caps struct {
 	// something else, such as the owner's drop-ins. The step's own record
 	// names a unit it could not give the line.
 	UnitWithoutAddressBlock bool `json:"-"`
+	// UnitWithoutLoginJailsHidden (13 December 2026) is the same for the last
+	// word of InaccessiblePaths=, LoginJailsHidden: never probed and never
+	// sent; set only by a reader that proves ONE running unit whose file does
+	// not name it yet (written before this release, not yet reached by the
+	// step after the start, or kept as the owner changed it).
+	UnitWithoutLoginJailsHidden bool `json:"-"`
 	// NFTCheckUnanswered is never sent (fix round 1 of the database tool's
 	// part D, 11 December 2026): the nft --check of the SMTP block's table
 	// gave no answer (it could not be run, was killed or ran out of time),

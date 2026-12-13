@@ -102,7 +102,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 UMask=0022
 TemporaryFileSystem=/var/www/celikpanel:ro
 BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7
-InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/dbus
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/dbus -/run/celikpanel-ftp
 IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
 LogRateLimitIntervalSec=30s
 LogRateLimitBurst=1000
@@ -150,10 +150,10 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	// R3a fix round: A-B1's root step right after the start (the sites' own
 	// helper copy, the site's number only); L-B2: every helper call and the
 	// bind unit are the ones no earlier release manages; A-M5: the system bus
-	// is hidden.
+	// is hidden; 13 Dec 2026: then the additional logins' closed-in folders.
 	for _, want := range []string{
 		"ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf\nExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12\n",
-		"Requires=celikpanel-sitebind@celikphp-12.service\n", " -/run/dbus\n",
+		"Requires=celikpanel-sitebind@celikphp-12.service\n", " -/run/dbus -/run/celikpanel-ftp\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)

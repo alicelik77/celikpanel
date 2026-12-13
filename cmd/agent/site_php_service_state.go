@@ -180,6 +180,11 @@ var perSitePHPStateProof = func(siteID int, user, group string) (string, bool) {
 	if carries, known := siteUnitFileCarriesAddressBlock(perSitePHPUnitFile(siteID)); caps.AddressBlockEnforced() && known && !carries {
 		caps.UnitWithoutAddressBlock = true
 	}
+	// 13 Dec 2026: the same for the logins' hidden path, the last word of
+	// InaccessiblePaths= (sitesandbox.LoginJailsHidden).
+	if hides, known := siteUnitFileHidesLoginJails(perSitePHPUnitFile(siteID)); known && !hides {
+		caps.UnitWithoutLoginJailsHidden = true
+	}
 	service := services.PerSitePHPService{SiteID: siteID, User: user, Group: group, Home: homes[0], Caps: caps}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		return proof.Code + ": " + proof.Detail, false

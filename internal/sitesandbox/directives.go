@@ -40,15 +40,45 @@ var InaccessiblePaths = []string{
 // of these lies under /run/dbus. The other kinds are unchanged in this round.
 const PHPHiddenBus = "/run/dbus"
 
+// LoginJailsHidden (13 December 2026) is hidden from every kind that runs a
+// site's code or a step with the site's account: the closed-in folders of the
+// sites' additional FTP/SFTP logins (fileaccess.LoginJailRoot, pinned by
+// sandboxbind's TestTheHiddenLoginJailsAreTheLoginsRoot). A login's folder
+// /run/celikpanel-ftp/<login> is root:<site group> 0750 and the folder the
+// site gave the login, the whole site home for "/", is bound onto its "files":
+// without this line a program of the same site, whose unit runs with the
+// site's group, reached that folder there, past the empty hosting tree that
+// shows it only its own folder. Nothing a site's program or step needs lies
+// there: only the sandbox helper (as root, in the host's namespace) makes and
+// removes it, and only sshd and vsftpd read it. It is the last word of the
+// line, so a unit written before gets it by one word added at the end
+// (the Agent's step after the start, site_address_block.go). The bind step
+// before every start makes the folder (Helper.Start), so the "-" of a missing
+// path never leaves it visible to a unit started before the first login. The
+// database tool's kind does not get it: its list is its own (§D.2), and its
+// instance runs as an account of its own that is in no site's group.
+const LoginJailsHidden = "/run/celikpanel-ftp"
+
 // inaccessiblePathsOf is the kind's hidden paths.
 func inaccessiblePathsOf(k Kind) []string {
 	if k == KindPHP {
-		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus)
+		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus, LoginJailsHidden)
 	}
 	if k == KindDBManager {
 		return dbManagerHiddenPaths()
 	}
-	return InaccessiblePaths
+	return append(append([]string{}, InaccessiblePaths...), LoginJailsHidden)
+}
+
+// HidesLoginJails reports whether an InaccessiblePaths= value (a unit file's
+// or systemctl show's) names LoginJailsHidden, with or without the "-".
+func HidesLoginJails(value string) bool {
+	for _, field := range strings.Fields(value) {
+		if strings.TrimPrefix(field, "-") == LoginJailsHidden {
+			return true
+		}
+	}
+	return false
 }
 
 // DeniedAddresses are never reachable from a sandboxed program: link-local

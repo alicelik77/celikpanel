@@ -119,7 +119,7 @@ func cgroupExists(path string) bool {
 // ProductionHelper is the helper as the units run it.
 func ProductionHelper(log io.Writer) Helper {
 	return Helper{
-		Plan: PlanFor, MountRoot: sitesandbox.MountRoot, RootUID: 0, Mounter: KernelMounter{},
+		Plan: PlanFor, MountRoot: sitesandbox.MountRoot, RootUID: 0, LoginJailRoot: fileaccess.LoginJailRoot, Mounter: KernelMounter{},
 		LookupUser: lookupAccount, UnitInfo: readUnitInfo, SelfCgroup: readSelfCgroup, ControlGroup: readControlGroup,
 		CgroupExists: cgroupExists, NFT: runNFT, Procs: ReadCgroupProcs, Log: log,
 	}

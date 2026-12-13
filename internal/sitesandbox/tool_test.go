@@ -140,7 +140,7 @@ func TestToolRunArgsForm(t *testing.T) {
 		"--property=Slice=celiksite_12.slice", "--property=UMask=0027",
 		// R3a fix round (L-B2): the sites' own helper copy, never HelperPath.
 		"--property=ExecStartPre=+" + SiteHelperPath + " " + strings.Join(EgressAddArgs("celiktool-12.service"), " "),
-		"--property=InaccessiblePaths=" + withOptional(InaccessiblePaths) + " -" + PHPHiddenBus,
+		"--property=InaccessiblePaths=" + withOptional(InaccessiblePaths) + " -" + PHPHiddenBus + " -" + LoginJailsHidden,
 	} {
 		if !strings.Contains("\n"+text+"\n", "\n"+want+"\n") {
 			t.Errorf("missing %s", want)

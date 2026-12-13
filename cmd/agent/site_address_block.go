@@ -64,6 +64,19 @@ import (
 // reconcile each time the condition changes (siteTaskAppliedDigest); a task
 // unit the owner changed is judged here like the owner's other units.
 //
+// The additional logins' closed-in folders (13 December 2026). The same pass,
+// under the same claim and locks, in the same write and the same one reload,
+// also gives the one InaccessiblePaths= line of these units its last word,
+// sitesandbox.LoginJailsHidden, where this release renders it (the end of the
+// line), wherever the unit is CelikPanel's own unchanged text of the current
+// generation. Everything this step reports is the address block's, as before:
+// a unit whose block is in this release's form but whose hidden path could not
+// be written now (an earlier generation, the owner's text, a form this step
+// does not change, a failed write) is named in this journal only, counted as
+// in form for the block, and tried again at the next run. A scheduled task's
+// unit has no file system sandbox (sitecron.ServiceText) and is not changed.
+// Nothing is restarted: a unit carries the hidden path from its next start.
+//
 // Adres engeli: önceki sürümlerin yazdığı birimlerde tek satır, yerinde ve
 // yalnız CelikPanel'in değişmemiş birimlerinde bu sürümün yazdığı biçime
 // getirilir (eklenir ya da çözücü engellenen adreslerin içindeyse çıkarılır);
@@ -125,12 +138,17 @@ func addAddressBlockToSiteUnits(caps sitesandbox.Caps) *transport.SideDoorsAddre
 	}
 	var settled []string
 	var theirs []addressBlockTheirs
+	// hidden: units given the logins' hidden path now (the journal's count).
+	hidden := 0
 	for _, u := range units {
 		if inMove[u.unit] {
 			name(u.unit, transport.AddressBlockInMove)
 			continue
 		}
-		outcome, reason := bringAddressBlockLine(u, want)
+		outcome, reason, hid := bringAddressBlockLine(u, want)
+		if hid {
+			hidden++
+		}
 		switch outcome {
 		case addressBlockAdded:
 			out.Added++
@@ -186,7 +204,7 @@ func addAddressBlockToSiteUnits(caps sitesandbox.Caps) *transport.SideDoorsAddre
 	}
 	// One reload for every file written now, or for a file an earlier run
 	// wrote whose reload did not happen.
-	if out.Added > 0 || out.Removed > 0 || addressBlockReloadOwed(settled) {
+	if out.Added > 0 || out.Removed > 0 || hidden > 0 || addressBlockReloadOwed(settled) {
 		if err := siteSliceDaemonReload(); err != nil {
 			out.ReloadFailed = boundedDetail(err.Error(), nil)
 			log.Printf("address block: systemd did not read the changed unit files again: %v", err)
@@ -195,6 +213,9 @@ func addAddressBlockToSiteUnits(caps sitesandbox.Caps) *transport.SideDoorsAddre
 	if out.Added > 0 || out.Removed > 0 || len(out.Units) > 0 || len(out.OwnerChanged) > 0 || out.ReloadFailed != "" {
 		log.Printf("address block (written here: %v): %d units given the line, %d had the line taken out, %d already in this release's form, %d of an earlier generation, %d changed by the owner (kept), %d named",
 			want, out.Added, out.Removed, out.Already, out.Older, len(out.OwnerChanged), len(out.Units))
+	}
+	if hidden > 0 {
+		log.Printf("logins' folders: %d units hide %s from their next start", hidden, sitesandbox.LoginJailsHidden)
 	}
 	return out
 }
@@ -333,76 +354,114 @@ func tryLockWithin(lock *sync.Mutex, wait time.Duration) bool {
 }
 
 // bringAddressBlockLine brings one unit's line to this release's form (want:
-// the line belongs in the unit on this host), or says why not. The file is
-// replaced whole through the durable writer (the old text or the new, never
-// half). Just before the write the file is read again and compared byte for
-// byte with the text inspected under the lock: if it changed meanwhile (the
-// owner's hand, D-022), it is left and treated as changed by the owner.
-func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason string) {
+// the line belongs in the unit on this host), or says why not, and gives the
+// unit's InaccessiblePaths= line the logins' hidden path in the same write
+// (hid: written now). The file is replaced whole through the durable writer
+// (the old text or the new, never half). Just before the write the file is
+// read again and compared byte for byte with the text inspected under the
+// lock: if it changed meanwhile (the owner's hand, D-022), it is left and
+// treated as changed by the owner. The outcome and reason are the address
+// block's only: where the block is in this release's form and only the hidden
+// path could not be written, the outcome is addressBlockAlready and the
+// journal says why.
+func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason string, hid bool) {
 	if u.lock == nil {
 		log.Printf("address block: %s is not a site unit; it is left as it is", u.file)
-		return addressBlockFailed, transport.AddressBlockUnexpectedForm
+		return addressBlockFailed, transport.AddressBlockUnexpectedForm, false
 	}
 	if !tryLockWithin(u.lock, addressBlockLockWait) {
 		log.Printf("address block: %s: an operation on this program or site was running; the next check tries again", u.unit)
-		return addressBlockFailed, transport.AddressBlockBusy
+		return addressBlockFailed, transport.AddressBlockBusy, false
 	}
 	defer u.lock.Unlock()
 	info, err := os.Lstat(u.file)
 	if err != nil {
 		log.Printf("address block: %s could not be read: %v", u.file, err)
-		return addressBlockFailed, transport.AddressBlockReadFailed
+		return addressBlockFailed, transport.AddressBlockReadFailed, false
 	}
 	if !info.Mode().IsRegular() {
 		// A link or another kind of file in the place of CelikPanel's unit is
 		// the owner's; the step follows nothing and writes nothing. Whether
 		// it carries the line is systemd's word (addressBlockLoaded).
-		return addressBlockOwnerChanged, ""
+		log.Printf("logins' folders: %s is not a regular file; CelikPanel does not give it %s", u.file, sitesandbox.LoginJailsHidden)
+		return addressBlockOwnerChanged, "", false
 	}
 	if info.Size() > addressBlockUnitReadCap {
 		log.Printf("address block: %s is larger than a unit; it is left as it is", u.file)
-		return addressBlockFailed, transport.AddressBlockUnexpectedForm
+		return addressBlockFailed, transport.AddressBlockUnexpectedForm, false
 	}
 	raw, err := os.ReadFile(u.file)
 	if err != nil {
 		log.Printf("address block: %s could not be read: %v", u.file, err)
-		return addressBlockFailed, transport.AddressBlockReadFailed
+		return addressBlockFailed, transport.AddressBlockReadFailed, false
 	}
 	text := string(raw)
 	body, ours := siteUnitSealedBody(u.unit, text)
 	if !ours {
 		// Not CelikPanel's unchanged text: never written; whether it carries
 		// the line is decided from what systemd loaded (addressBlockLoaded).
-		if !siteUnitHasHeader(u.unit, text) {
-			return addressBlockNoHeader, ""
+		// The hidden path is the server owner's to add there (a drop-in may
+		// already add it; the file is all this read sees).
+		if !unitBodyHidesLoginJails(text) {
+			log.Printf("logins' folders: %s is not CelikPanel's unchanged text, so CelikPanel does not give it %s; its file does not name it (the server owner adds -%s to its InaccessiblePaths= line or a drop-in, then runs systemctl daemon-reload)",
+				u.file, sitesandbox.LoginJailsHidden, sitesandbox.LoginJailsHidden)
 		}
-		return addressBlockOwnerChanged, ""
+		if !siteUnitHasHeader(u.unit, text) {
+			return addressBlockNoHeader, "", false
+		}
+		return addressBlockOwnerChanged, "", false
 	}
-	if unitBodyCarriesAddressBlock(body) == want {
-		return addressBlockAlready, ""
+	blockInForm := unitBodyCarriesAddressBlock(body) == want
+	hides := unitBodyHidesLoginJails(body)
+	if blockInForm && hides {
+		return addressBlockAlready, "", false
 	}
 	if serviceapps.UnitGeneration(text) < sitesandbox.Generation {
-		return addressBlockOlder, ""
+		if blockInForm {
+			log.Printf("logins' folders: %s is of an earlier sandbox generation, so CelikPanel does not give it %s by itself; the administrator's sandbox refresh writes it in this release's form", u.file, sitesandbox.LoginJailsHidden)
+			return addressBlockAlready, "", false
+		}
+		return addressBlockOlder, "", false
 	}
-	next, err := unitBodyWithAddressBlock(body)
-	if !want {
-		next, err = unitBodyWithoutAddressBlock(body)
+	next := body
+	if !blockInForm {
+		if want {
+			next, err = unitBodyWithAddressBlock(body)
+		} else {
+			next, err = unitBodyWithoutAddressBlock(body)
+		}
+		if err != nil {
+			log.Printf("address block: %s: %v", u.file, err)
+			return addressBlockFailed, transport.AddressBlockUnexpectedForm, false
+		}
 	}
-	if err != nil {
-		log.Printf("address block: %s: %v", u.file, err)
-		return addressBlockFailed, transport.AddressBlockUnexpectedForm
+	if !hides {
+		if withHidden, err := unitBodyHidingLoginJails(next); err != nil {
+			log.Printf("logins' folders: %s: %v", u.file, err)
+			if blockInForm {
+				return addressBlockAlready, "", false
+			}
+		} else {
+			next, hid = withHidden, true
+		}
 	}
 	addressBlockBeforeWrite(u.file)
 	if again, err := os.ReadFile(u.file); err != nil {
 		log.Printf("address block: %s could not be read again before the write: %v", u.file, err)
-		return addressBlockFailed, transport.AddressBlockReadFailed
+		if blockInForm {
+			return addressBlockAlready, "", false
+		}
+		return addressBlockFailed, transport.AddressBlockReadFailed, false
 	} else if !bytes.Equal(again, raw) {
 		log.Printf("address block: %s changed on the server while the step read it; it is left as it is", u.file)
-		return addressBlockOwnerChanged, ""
+		return addressBlockOwnerChanged, "", false
 	}
 	if err := writeUnitBytes(u.file, siteUnitSeal(u.unit, next), info.Mode().Perm()); err != nil {
 		log.Printf("address block: %s could not be written; it is left as it was: %v", u.file, err)
-		return addressBlockFailed, transport.AddressBlockWriteFailed
+		if blockInForm {
+			return addressBlockAlready, "", false
+		}
+		return addressBlockFailed, transport.AddressBlockWriteFailed, false
 	}
 	// A ledger entry of the file (a site's own PHP service has one) follows
 	// the new body, as every other writer of the file records it.
@@ -417,10 +476,60 @@ func bringAddressBlockLine(u addressBlockUnit, want bool) (outcome, reason strin
 	}); err != nil {
 		log.Printf("address block: the record of %s: %v", u.file, err)
 	}
-	if want {
-		return addressBlockAdded, ""
+	switch {
+	case blockInForm:
+		return addressBlockAlready, "", hid
+	case want:
+		return addressBlockAdded, "", hid
 	}
-	return addressBlockRemoved, ""
+	return addressBlockRemoved, "", hid
+}
+
+// unitBodyHidesLoginJails: the unit's InaccessiblePaths= line names
+// sitesandbox.LoginJailsHidden.
+func unitBodyHidesLoginJails(body string) bool {
+	for _, l := range strings.Split(body, "\n") {
+		if value, ok := strings.CutPrefix(l, "InaccessiblePaths="); ok && sitesandbox.HidesLoginJails(value) {
+			return true
+		}
+	}
+	return false
+}
+
+// unitBodyHidingLoginJails is the body with "-" + sitesandbox.LoginJailsHidden
+// added at the end of its one InaccessiblePaths= line, where this release
+// renders it. A body with no such line or more than one is not the form
+// CelikPanel writes and is left as it is.
+func unitBodyHidingLoginJails(body string) (string, error) {
+	lines := strings.Split(body, "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.HasPrefix(l, "InaccessiblePaths=") {
+			if at >= 0 {
+				return "", errors.New("the unit has more than one InaccessiblePaths= line; it is left as it is")
+			}
+			at = i
+		}
+	}
+	if at < 0 {
+		return "", errors.New("the unit has no InaccessiblePaths= line to add the logins' folders to; it is left as it is")
+	}
+	lines[at] = strings.TrimRight(lines[at], " ") + " -" + sitesandbox.LoginJailsHidden
+	return strings.Join(lines, "\n"), nil
+}
+
+// siteUnitFileHidesLoginJails reads a unit file (bounded, no link followed):
+// whether it names the logins' hidden path, and whether that is known.
+func siteUnitFileHidesLoginJails(path string) (hides, known bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > addressBlockUnitReadCap {
+		return false, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	return unitBodyHidesLoginJails(string(raw)), true
 }
 
 // siteUnitHasHeader: the text's first line is the header of the unit's kind

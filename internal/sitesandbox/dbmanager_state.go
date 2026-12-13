@@ -50,7 +50,10 @@ func DBManagerShowProperties() []string {
 	for _, name := range ShowProperties() {
 		switch name {
 		case "Group", "ControlGroup", "BindPaths", "BindReadOnlyPaths", "Requires", "After", "ExecStartPost",
-			"StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths":
+			"StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths",
+			// 13 December 2026: read for the other kinds' LoginJailsHidden,
+			// which the database tool's kind does not carry.
+			"InaccessiblePaths":
 			continue
 		}
 		out = append(out, name)

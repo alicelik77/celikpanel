@@ -162,15 +162,23 @@ func TestTheAddressBlockStepAddsTheLineInPlaceAndRestartsNothing(t *testing.T) {
 		if !ours {
 			t.Fatalf("%s: the seal no longer verifies", unit)
 		}
-		if !strings.Contains(body, "\nInaccessiblePaths=-/run/celikpanel -/root\n"+sitesandbox.AddressBlockLine()+"\nLogRateLimitIntervalSec=30s\n") {
+		// 13 Dec 2026: the same write gives the logins' hidden path, the
+		// line's last word.
+		if !strings.Contains(body, "\nInaccessiblePaths=-/run/celikpanel -/root -/run/celikpanel-ftp\n"+sitesandbox.AddressBlockLine()+"\nLogRateLimitIntervalSec=30s\n") {
 			t.Fatalf("%s: the line is not right after InaccessiblePaths=:\n%s", unit, body)
 		}
 		if strings.Count(body, "IPAddressDeny=") != 1 || serviceapps.UnitGeneration(text) != sitesandbox.Generation {
 			t.Fatalf("%s: one line and the same generation expected:\n%s", unit, text)
 		}
 	}
-	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText || readAddressBlockUnit(t, node) != nodeBefore {
+	if readAddressBlockUnit(t, owner) != ownerText || readAddressBlockUnit(t, older) != olderText {
 		t.Fatal("a unit the step must not change was changed")
+	}
+	// The unit that already carried the block got only the hidden path, and is
+	// counted as already in the block's form.
+	hiddenNode, _ := unitBodyHidingLoginJails(carrying)
+	if readAddressBlockUnit(t, node) == nodeBefore || readAddressBlockUnit(t, node) != siteUnitSeal("celikapp-7.service", hiddenNode) {
+		t.Fatalf("the unit that carried the block did not get exactly the hidden path:\n%s", readAddressBlockUnit(t, node))
 	}
 	if entry := readSandboxLedger()[php]; entry.Kind != perSitePHPUnitLedgerKind || entry.RenderSHA256 == sha256Text(oldUnitBody("celikphp-12", 3)) {
 		t.Fatalf("the PHP unit's ledger entry did not follow its body: %+v", entry)
