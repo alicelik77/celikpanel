@@ -149,8 +149,7 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		// An unmet prerequisite, answered as the catalogue path answers it
 		// (409), so the install window draws it as one and not as a failed
 		// step (D-024).
-		writeCodedError(w, http.StatusConflict, errCodeAppNoDatabaseServer,
-			"no MariaDB server is installed on this server, so WordPress cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again.", adminInstallAction(r, "mariadb"))
+		writeAppNoDatabaseServer(w, r, "WordPress")
 		return
 	}
 	if errors.Is(err, errAppDatabaseExists) {

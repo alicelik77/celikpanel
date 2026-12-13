@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -197,7 +199,38 @@ func TestWordPressPlainRefusalsCarryTheirCodes(t *testing.T) {
 	if body.Code != errCodeAppNoDatabaseServer || recorder.Code != http.StatusConflict {
 		t.Fatalf("no MariaDB: %d %+v", recorder.Code, body)
 	}
-	if body.Action != "/components?component=mariadb&install=" {
-		t.Fatalf("the administrator is not led to install MariaDB: %q", body.Action)
+	if body.Action != "/components?component=mariadb&install=" || body.Reason != "administrator" {
+		t.Fatalf("the administrator is not led to install MariaDB: %+v", body)
+	}
+}
+
+// 13 Dec 2026 (review M7): only the administrator reads the engine's name and
+// where to install it; a customer or a reseller reads that their provider
+// installs a database server, with no button. Both install paths answer
+// through writeAppNoDatabaseServer.
+func TestNoDatabaseServerNamesTheEngineToTheAdministratorOnly(t *testing.T) {
+	for _, tc := range []struct {
+		caller *Caller
+		admin  bool
+	}{
+		{&Caller{ID: 1, Role: roleAdmin}, true},
+		{&Caller{ID: 2, Role: roleReseller}, false},
+		{&Caller{ID: 3, Role: roleCustomer}, false},
+	} {
+		recorder := httptest.NewRecorder()
+		request := catalogRequest(http.MethodPost, "/api/v1/domains/7803/apps/install", `{}`)
+		request = request.WithContext(context.WithValue(request.Context(), callerKey, tc.caller))
+		writeAppNoDatabaseServer(recorder, request, "Joomla")
+		body := decodeAPIError(t, recorder)
+		if recorder.Code != http.StatusConflict || body.Code != errCodeAppNoDatabaseServer {
+			t.Fatalf("%s: %d %+v", tc.caller.Role, recorder.Code, body)
+		}
+		names := strings.Contains(body.Error, "MariaDB") || strings.Contains(body.Error, "Components")
+		if tc.admin != (body.Reason == "administrator") || tc.admin != (body.Action != "") || tc.admin != names {
+			t.Fatalf("%s: %+v", tc.caller.Role, body)
+		}
+		if !tc.admin && !strings.Contains(body.Error, "Your provider installs one") {
+			t.Fatalf("%s is not told who acts: %q", tc.caller.Role, body.Error)
+		}
 	}
 }

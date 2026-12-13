@@ -657,8 +657,7 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 
 	databaseName, databaseUser, serverID, err := p.reserveAppDatabaseNames(ctx, target, app)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeCodedError(w, http.StatusConflict, errCodeAppNoDatabaseServer,
-			"no MariaDB server is installed on this server, so "+app.Name+" cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again.", adminInstallAction(r, "mariadb"))
+		writeAppNoDatabaseServer(w, r, app.Name)
 		return
 	}
 	if err != nil {
@@ -962,6 +961,27 @@ const errCodeAppDocRootUnavailable = "APP_DOCROOT_UNAVAILABLE"
 // folder the Agent could not read; the screen shows its own words by code.
 func docRootUnavailableSentence(app appcatalog.App) string {
 	return "the site's public folder could not be read, so " + app.Name + " was not installed and nothing was changed. The server's administrator checks this site's folder; then install again."
+}
+
+// writeAppNoDatabaseServer answers an install that cannot get its database
+// because no database server is installed: an unmet prerequisite (409) on
+// the WordPress and the catalogue path alike. Only the administrator reads
+// the engine's name and where to install it (reason "administrator", with the
+// Components action); a customer or a reseller reads that their provider
+// installs one (13 Dec 2026).
+// Veritabanı sunucusu yok: motorun adını ve kurulacağı yeri yalnız yönetici
+// okur; müşteri ve bayi sağlayıcının kurduğunu okur.
+func writeAppNoDatabaseServer(w http.ResponseWriter, r *http.Request, appName string) {
+	body := apiErrorBody{Code: errCodeAppNoDatabaseServer,
+		Error: "this server has no database server yet, so " + appName + " cannot be installed. Nothing was changed. Your provider installs one; then install again."}
+	if callerIsAdministrator(r) {
+		body.Reason = "administrator"
+		body.Action = adminInstallAction(r, "mariadb")
+		body.Error = "no MariaDB server is installed on this server, so " + appName + " cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again."
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // writeCatalogAgentFailure answers a step the server refused, by kind.
