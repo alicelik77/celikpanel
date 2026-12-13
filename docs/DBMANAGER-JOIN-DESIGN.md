@@ -2851,6 +2851,48 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   administrator's words only. No customer sentence holds a command
 >   (`cmd/panel/dbmanager_s3_join_test.go`).
 
+> **Amendment of 13 December 2026 ("Enter current password" as built; this reverses the first
+> point of the S3 amendment above).** A user without a stored password (`DBM_NO_PASSWORD`, `next`
+> `enter_current_password`) shows the block's own words above, [Enter current password] beside
+> them, and under them, smaller, the second offer with the existing [Set a new password] window.
+> A password the database refused when it was kept (`DBM_PASSWORD_REFUSED`) keeps
+> `set_new_password`.
+> - **Route.** `POST /api/v1/domains/{id}/databases/{db}/users/{user}/current-password` with
+>   `{"password": "..."}` (1 to 1024 bytes of text; the password only in the body). Who may: the
+>   set-password route's own rule, reused (the same right and team-member requirement in the
+>   domain dispatcher, the same resolution of the user, `resolveDomainDatabaseUser`); an API
+>   token reaches neither route. Answers: 200 `{"kept": true}`, or a refusal with its state
+>   (`{error, code, state}`).
+> - **The check** (`cmd/agent/database_password_check.go`, `Agent.CheckDatabaseUserPasswordV1`,
+>   a read call of 20 s). First, read only, whether the account has rights over the whole engine
+>   (the password change's inspection): such an account is never signed in to; an account the
+>   engine does not have answers as a wrong password. Then a sign-in as the user and out again,
+>   within 10 s: PostgreSQL over loopback naming the user's database (the import's connection);
+>   the engine must have asked for the password; MariaDB with the load's client over the socket
+>   as the site's account, the password in `MYSQL_PWD`, and `SELECT CURRENT_USER();`, which must
+>   name the user. Nothing on the database server changes.
+> - **Keeping.** Only after the database accepted it, sealed as every kept password, and only
+>   where the panel still keeps none (a kept password is never replaced:
+>   `DBM_PASSWORD_ALREADY_KEPT`). No schema change.
+> - **Limits.** Per database user (its server and name): five refused passwords in ten minutes,
+>   then refused without asking the database (`DBM_PASSWORD_TRIES`, 429 with `Retry-After`,
+>   the minutes said). Per person (the operator behind a "Log in as"): twenty passwords sent to a
+>   database in ten minutes. One check at a time per database user.
+> - **States** (`cmd/panel/dbmanager_states.go`): `DBM_PASSWORD_NOT_ACCEPTED` verified, person
+>   (the refused password's words above); `DBM_PASSWORD_TRIES` verified, person, `try_later`;
+>   `DBM_PASSWORD_UPDATE_UNFINISHED` prerequisite, administrator, `finish_update` (an Agent
+>   older than the panel; never a refused password); `DBM_PASSWORD_NO_ANSWER` unknown, anyone,
+>   `try_again`; `DBM_PASSWORD_ENGINE_DOWN` prerequisite, administrator, `start_engine`;
+>   `DBM_PASSWORD_NOT_CHECKABLE` verified, server's owner (the engine lets the user in without
+>   asking, refuses it by its access rules, or the account is locked);
+>   `DBM_PASSWORD_ALREADY_KEPT` verified, person, `set_new_password`; an administrator account
+>   is `DBM_PRIVILEGED_USER` and another server's database `DBM_NOT_LOCAL`.
+> - **Audit** (H): one record per attempt, `database_user_password_stored`,
+>   `database_user_password_refused`, `database_user_password_limited` or
+>   `database_user_password_unchecked` (its code in the details), never the password.
+> - **The window** is the panel's own dialog (`web/src/components/dbmanager/DBManagerCurrentPassword.tsx`),
+>   loaded only when opened, with its words beside the card's (`web/src/i18n/dbManagerPassword/`).
+
 ### G.4 The door's pages (in the tool window)
 
 Every page ends with EN "Back to the panel's databases" / TR "Panelin veritabanlarına dön", a link
@@ -2955,7 +2997,9 @@ function's `s.status = 'active'` (C.1) (the instance is stopped); Export stays.
 person and the account acted as (`cmd/panel/audit.go:37–46`): action `database_tool_open`, details
 `{engine, database, user, outcome}`, outcome `opened` or a C.7 code; one record per stored or
 replaced password (`database_user_password_stored`). Never a password, binding, pass, window key or
-derived value. Changes made inside the tool are the tool's (ROADMAP's "every change is logged",
+derived value. *(13 December 2026, as built: one record per "Enter current password" attempt,
+`database_user_password_stored`, `_refused`, `_limited` or `_unchecked`, G.3's amendment.)*
+Changes made inside the tool are the tool's (ROADMAP's "every change is logged",
 `ROADMAP.md:1249`, stays the tool's goal; the beta's panel records the Opens).
 
 ---
@@ -3111,6 +3155,14 @@ and update from the published archive). It must show:
 > updated server. S3's row of the table above: the card's states (one shape, both readers), the
 > opening page, the pass's language, the administrator's one-action offer and the Components entry; the
 > screens' own part is the web builder's.
+>
+> **Amendment of 13 December 2026 ("Enter current password" as built, G.3).** Item 1 again reads
+> "a user without a stored password is opened after Enter current password": the panel checks
+> the password by signing in to the database as the user (both engines), keeps it only when the
+> database accepts it, and Open works without a reload; a wrong password is refused with nothing
+> kept, the sixth refused one in ten minutes is refused without asking the database, and nothing
+> on the database server changes. "Set a new password" stays the second offer. Not yet checked
+> on real systems: part of the one combined check before the beta.
 
 **Not in the beta:**
 
