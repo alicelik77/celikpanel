@@ -486,6 +486,33 @@ test('a refused mail/DNS state says nothing changed, who acts and that the same 
     assert.deepEqual(other.lines.slice(-2).map((value) => value.key), ['panelUpdate.outcome.stoppedNext', 'panelUpdate.outcome.stoppedResume']);
 });
 
+// D-053: this version keeps websites in a new place and is installed on a
+// newly installed server. A server whose websites are still in the earlier
+// place is refused: nothing changed, the websites keep running on the current
+// version, starting the same version again stops the same way, and no path or
+// internal token is shown.
+test('a refused earlier site layout says nothing changed and that the version is installed on a newly installed server', () => {
+    const message = 'reviewed updater failed: exit status 1: ' + refusedSummary('site_layout', 'check_failed', '');
+    const stop = observed('failed', { failure_code: 'update_preflight_refused' });
+    for (const observation of [stop, null]) {
+        const guidance = failedUpdateGuidance(observation, input({ message }));
+        assert.equal(guidance.state, 'unchanged');
+        assert.deepEqual(guidance.lines.map((value) => value.key), ['panelUpdate.outcome.stopped', 'panelUpdate.outcome.preflightStep.site_layout',
+            'panelUpdate.outcome.preflightNext.site_layout']);
+        const english = primary(enAll, guidance).join('\n');
+        assert.match(english, /keeps websites in a new place/);
+        assert.match(english, /keep working on v0\.1\.0-alpha\.81/);
+        assert.match(english, /Starting v0\.1\.0-alpha\.82 again stops the same way/);
+        assert.match(english, /install it on a newly installed server/);
+        assert.doesNotMatch(english, /again is safe|CELIKPANEL|class=|step=|\/var\/www|subscriptions|\{/);
+        const turkish = primary(trAll, guidance).join('\n');
+        assert.match(turkish, /yeni kurulmuş bir sunucuya kurulur/);
+        assert.match(turkish, /v0\.1\.0-alpha\.81 ile çalışmaya devam ediyor/);
+        assert.match(turkish, /aynı yerde durur/);
+        assert.doesNotMatch(turkish, /\b(The|Reason|Nothing)\b|güvenlidir|class=|step=|\/var\/www|\{/);
+    }
+});
+
 // alpha.149 lab O3: an update refused before it started without a typed
 // cause (phase=failed terminal_proof=none, the foundation preflight) kept an
 // open tab locked with no close button until another browser signed in. While

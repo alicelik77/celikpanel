@@ -35,8 +35,11 @@ func TestUpd4RefusedPreflightPausePendingAndRenewalGuidance(t *testing.T) {
 		support  string
 	}{
 		{"refused-preflight", status("failed", "", "update_failed", "update_preflight_refused", "", "", ""),
-			[]string{"The update stopped before changing the installed version or stopping any service", "one of its read-only checks refused to continue", "another panel operation was still running", "the panel database changed while it was being read", "keeps running the version it had before", journal, "Starting the update again is safe."},
-			[]string{"kurulu sürümü değiştirmeden ve hiçbir hizmeti durdurmadan durdu", "salt-okur denetimlerinden biri", journal, "Güncellemeyi yeniden başlatmak güvenlidir."},
+			[]string{"The update stopped before changing the installed version or stopping any service", "one of its read-only checks refused to continue", "another panel operation was still running", "the panel database changed while it was being read", "keeps running the version it had before", journal, "Starting the update again is safe.",
+				// D-053: the earlier site layout's refusal is worded here too.
+				"this version keeps websites in a new place, the version is installed on a newly installed server", "starting the same version again stops the same way"},
+			[]string{"kurulu sürümü değiştirmeden ve hiçbir hizmeti durdurmadan durdu", "salt-okur denetimlerinden biri", journal, "Güncellemeyi yeniden başlatmak güvenlidir.",
+				"siteleri yeni bir yerde tuttuğunu söylüyorsa sürüm yeni kurulmuş bir sunucuya kurulur", "aynı sürümü yeniden başlatmak aynı yerde durur"},
 			[]string{"check this same request again", "do not start another update", "must act", "inspect the update log", "recovery runtime"},
 			[]string{"kurtarma çalışma ortamı"},
 			"phase=failed reason=update_failed proof=none previous_failure=update_failed failure_code=update_preflight_refused"},
