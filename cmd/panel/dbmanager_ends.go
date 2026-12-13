@@ -297,6 +297,10 @@ func (p *Panel) dbmAfterRemoval(removed bool) {
 			s.removing--
 		}
 	}()
+	// The firewall step's hold (fix round 4 of S3, decision 4): kept, at
+	// most dbmFirewallOwnSyncWait, for the operation's own sync after a
+	// removal that went through; ended by one that failed.
+	s.fwFollow.removalEnded(removed, time.Now())
 	if removed {
 		p.dbmToolGone()
 	}

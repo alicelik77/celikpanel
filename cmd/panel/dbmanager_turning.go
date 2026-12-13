@@ -459,6 +459,9 @@ const (
 	dbmTakeOutDone    = "done"    // 1925 taken out, or nothing to take out
 	dbmTakeOutDiffers = "differs" // other rules differ too: nothing changed
 	dbmTakeOutNotRun  = "not_run" // it could not run, or the apply failed
+	// dbmTakeOutNone: it could not run, and was no try after all (fix round
+	// 4): 1925 was taken out meanwhile, or the removal's hold stands.
+	dbmTakeOutNone = "none"
 
 	// The note's action (the card's and the Components block's
 	// firewall_action; "" when it offers none).
@@ -490,6 +493,48 @@ type dbmFirewallFollow struct {
 	// running: a try is under way (one at a time); logged: a try that could
 	// not run was logged (once, until one runs).
 	running, logged bool
+	// holding (fix round 4 of S3, decision 4): the tool's removal through the
+	// panel is under way, and the operation's own firewall sync follows it;
+	// while it holds, the step tries nothing (no try, no count, no line in
+	// the log), since the server is busy with that very operation. It ends
+	// with the next successful sync (cover), with a removal that failed, or
+	// at heldUntil (set when the removal went through; zero while it runs).
+	holding   bool
+	heldUntil time.Time
+}
+
+// dbmFirewallOwnSyncWait bounds the hold after the tool's removal went
+// through: a sync that did not follow by then (it failed, or the removal's
+// path has none) leaves the step to try as before. Swapped by tests.
+var dbmFirewallOwnSyncWait = dbmFirewallRetry
+
+// hold marks the tool's removal through the panel as under way (fix round 4
+// of S3, decision 4).
+func (f *dbmFirewallFollow) hold() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holding, f.heldUntil = true, time.Time{}
+}
+
+// removalEnded: a removal that went through keeps the hold for the
+// operation's own sync, at most dbmFirewallOwnSyncWait; one that failed
+// changed nothing of the door, and the hold ends.
+func (f *dbmFirewallFollow) removalEnded(removed bool, now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.holding {
+		return
+	}
+	if !removed {
+		f.holding, f.heldUntil = false, time.Time{}
+		return
+	}
+	f.heldUntil = now.Add(dbmFirewallOwnSyncWait)
+}
+
+// heldLocked: the hold stands at now; f.mu is held.
+func (f *dbmFirewallFollow) heldLocked(now time.Time) bool {
+	return f.holding && (f.heldUntil.IsZero() || now.Before(f.heldUntil))
 }
 
 const dbmTakeOutExhausted = "exhausted"
@@ -506,6 +551,12 @@ func (f *dbmFirewallFollow) generation() uint64 {
 func (f *dbmFirewallFollow) cover(g uint64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// A sync after the removal ended succeeded: the hold ends (fix round 4).
+	// One while the removal still runs keeps it: the operation's own sync
+	// comes after the removal.
+	if f.holding && !f.heldUntil.IsZero() {
+		f.holding, f.heldUntil = false, time.Time{}
+	}
 	if g > f.ended {
 		f.ended, f.outcome = g, ""
 	}
@@ -567,6 +618,9 @@ func (p *Panel) dbmFirewallFollowUp(now time.Time) {
 	case seen == dbToolsFirewallOff || seen == dbToolsFirewallNotApplied:
 		// Nothing to take out.
 		f.ended, f.outcome = gen, ""
+	case f.heldLocked(now):
+		// The tool's removal through the panel, whose own sync follows
+		// (fix round 4): no try now, nothing counted, nothing logged.
 	case f.started.IsZero() || now.Sub(f.started) < dbmFirewallStartQuiet || now.Before(f.next):
 	default:
 		due, f.running = true, true
@@ -584,11 +638,30 @@ func (p *Panel) dbmFirewallTry(gen uint64, now time.Time) {
 	found := dbmTakeOutNotRun
 	var cause error
 	defer func() {
+		// Fix round 4 of S3 (decision 4): a try that could not run while a
+		// sync took 1925 out meanwhile, or while the tool's removal holds the
+		// step for the operation's own sync, is no try: not counted, not
+		// logged.
+		seenNow := ""
+		if found != dbmTakeOutDone && found != dbmTakeOutDiffers {
+			seenNow = dbmFirewallObserved(p, context.Background())
+		}
 		f.mu.Lock()
 		f.running = false
 		current := gen == f.gen && gen > f.ended
 		exhausted, first, back := false, false, false
+		switch {
+		case found == dbmTakeOutDone, found == dbmTakeOutDiffers:
+		case seenNow == dbToolsFirewallOff || seenNow == dbToolsFirewallNotApplied:
+			if current {
+				f.ended, f.outcome = gen, ""
+			}
+			found = dbmTakeOutNone
+		case f.heldLocked(time.Now()):
+			found = dbmTakeOutNone
+		}
 		switch found {
+		case dbmTakeOutNone:
 		case dbmTakeOutDone:
 			if gen > f.ended {
 				f.ended, f.outcome = gen, ""
