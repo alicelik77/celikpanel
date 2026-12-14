@@ -81,8 +81,14 @@ func TestTheBindStepMakesTheLoginsFolderBeforeTheUnitStarts(t *testing.T) {
 		if err := put(h.LoginJailRoot); err != nil {
 			t.Fatal(err)
 		}
-		if err := h.Start(startReq()); err == nil {
+		err := h.Start(startReq())
+		if err == nil {
 			t.Fatalf("%s: the unit was let start with something else in the logins' folder's place", name)
+		}
+		// Review A-M9: the refusal is typed, so the unit's journal says the
+		// reason and the administrator's action.
+		if r, ok := AsRefusal(err); !ok || r.Code != CodeLoginsFolder || r.Path != h.LoginJailRoot {
+			t.Fatalf("%s: refusal %v is not the logins' folder's", name, err)
 		}
 		if len(tr.mounter.bound) != 0 {
 			t.Fatalf("%s: bound %v", name, tr.mounter.bound)

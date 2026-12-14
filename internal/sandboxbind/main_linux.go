@@ -304,6 +304,11 @@ func Main(args []string, stderr io.Writer) int {
 		case CodeNotOwned:
 			fmt.Fprintln(stderr, "celikpanel-sandbox: the folder must belong to the site's account (and folders above the site to root, not writable by others). The administrator corrects the owner, then starts the app again.")
 			fmt.Fprintln(stderr, "celikpanel-sandbox: klasör sitenin hesabına (sitenin üstündeki klasörler root'a, başkalarınca yazılamaz) ait olmalı. Yönetici sahibini düzeltir, sonra uygulamayı yeniden başlatır.")
+		case CodeLoginsFolder:
+			// Review A-M9: every sandboxed unit stops here until it is put
+			// right; the action is the administrator's, on the server.
+			fmt.Fprintln(stderr, "celikpanel-sandbox: the administrator removes what is in the place of that folder (a file, a link or another owner's folder); the logins' units make the folder again. Then start this unit again; until then it stays stopped, so the logins' folders stay hidden.")
+			fmt.Fprintln(stderr, "celikpanel-sandbox: yönetici o klasörün yerinde duranı (bir dosya, bir bağlantı ya da başka birinin klasörü) kaldırır; girişlerin birimleri klasörü yeniden yapar. Sonra bu birimi yeniden başlatın; o zamana dek durur, böylece girişlerin klasörleri gizli kalır.")
 		default:
 			fmt.Fprintln(stderr, "celikpanel-sandbox: the app folder could not be checked, so nothing was started. The administrator reads the message above, then starts the app again.")
 			fmt.Fprintln(stderr, "celikpanel-sandbox: uygulama klasörü denetlenemedi; hiçbir şey başlatılmadı. Yönetici yukarıdaki iletiyi okur, sonra uygulamayı yeniden başlatır.")

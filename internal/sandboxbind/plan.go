@@ -49,6 +49,12 @@ const (
 	CodeNotOwned = "app_folder_not_owned"
 	// CodeUnreadable: the folder could not be checked (an unknown result).
 	CodeUnreadable = "app_folder_unreadable"
+	// CodeLoginsFolder (review A-M9): the logins' folder (/run/celikpanel-ftp)
+	// is a file, a link or not root's, so the unit's view could not hide the
+	// logins' folders and the unit was not started (fail closed). The
+	// administrator removes what is in its place; the logins' units make the
+	// folder again.
+	CodeLoginsFolder = "logins_folder_unsafe"
 )
 
 // Refusal is why the helper did not start a unit.

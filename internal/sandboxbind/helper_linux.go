@@ -460,7 +460,10 @@ func (h Helper) loginJailRootDir() error {
 		return fmt.Errorf("%s could not be read: %v", p, err)
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != h.RootUID {
-		return fmt.Errorf("%s is not a folder of root's; the logins' folders could not be hidden from the unit", p)
+		// Review A-M9: typed, so the unit's journal (what systemctl status
+		// shows, and what the Agent's answers quote) says the reason and
+		// the administrator's action.
+		return refused(CodeLoginsFolder, p, "is a file, a link or another owner's folder, not a folder of root's, so the logins' folders could not be hidden from the unit")
 	}
 	if st.Mode&0o7777 != LoginJailRootMode {
 		if err := unix.Fchmodat(unix.AT_FDCWD, p, LoginJailRootMode, 0); err != nil {

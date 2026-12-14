@@ -129,6 +129,13 @@ rm /etc/systemd/system/celikpanel-ftp-<login>.service
 userdel -f <login>                             # never -r
 ```
 
+If `/run/celikpanel-ftp` is a file, a link or a folder that is not root's,
+no sandboxed unit of any site starts (fail closed: its view could not hide the
+logins' folders). The journal of its bind unit
+(`systemctl status celikpanel-sandbox@<unit>.service`) says so with
+the code `logins_folder_unsafe` and the action: remove what is in its place;
+the logins' units make the folder again; then start the unit again.
+
 ## 5. Plan quantity
 
 A subscription may have at most the plan's number of logins. The count is
