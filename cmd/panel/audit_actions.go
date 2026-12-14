@@ -473,6 +473,7 @@ var auditActionNames = []string{
 	"subscription.transfer_request_cancel",
 	"subscription.transfer_request_reject",
 	"subscription.transfer_rotate",
+	"subscription.transfer_rotate_refused",
 	"subscription.transfer_rotate_retry",
 	"system_sqlite.access.denied",
 	"system_sqlite.check.completed",
