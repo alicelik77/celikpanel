@@ -691,3 +691,25 @@ func TestCurrentPasswordStatesAndWords(t *testing.T) {
 		t.Fatalf("the Agent call's policy: %+v %v", policy, err)
 	}
 }
+
+// "Not checkable" is also the panel's own service account, MySQL in
+// MariaDB's place, no 'user'@'localhost' account and (PostgreSQL) a database
+// the user may not use: no reader is told the database server does not check
+// the password; the administrator's sentence names the database; the
+// customer's and reseller's offers no new password (the state's next is none).
+func TestCurrentPasswordNotCheckableWordsFitEveryState(t *testing.T) {
+	for _, reader := range []dbmReader{dbmReaderCustomer, dbmReaderAdmin} {
+		words := dbmStateOf(dbmCodePasswordNotCheckable, reader, 0, 0).Words
+		for _, blame := range []string{"does not check", "without checking", "denetlemiyor", "denetlemeden"} {
+			if strings.Contains(words.EN, blame) || strings.Contains(words.TR, blame) {
+				t.Fatalf("reader %d blames the database server's check (%q): %+v", reader, blame, words)
+			}
+		}
+		if reader == dbmReaderAdmin && (!strings.Contains(words.EN, "not to this database") || !strings.Contains(words.TR, "bu veritabanına")) {
+			t.Fatalf("the administrator's sentence does not name the database: %+v", words)
+		}
+		if reader == dbmReaderCustomer && (strings.Contains(strings.ToLower(words.EN), "set a new password") || strings.Contains(words.TR, "yeni bir parola")) {
+			t.Fatalf("the customer's sentence offers a new password: %+v", words)
+		}
+	}
+}

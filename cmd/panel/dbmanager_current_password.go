@@ -188,8 +188,8 @@ var dbmCurrentPasswordWords = map[dbmCode][2]string{
 		"Veritabanı sunucusu çalışmıyor; bu yüzden parola denenemedi. Hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin; çalışınca yeniden deneyin.",
 	},
 	dbmCodePasswordNotCheckable: {
-		"The database server does not check this user's password the way the panel needs, so the panel cannot check it. Nothing was kept. Tell the server's administrator.",
-		"Veritabanı sunucusu bu kullanıcının parolasını panelin gerektirdiği biçimde denetlemiyor; bu yüzden panel onu deneyemiyor. Hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin.",
+		"The panel cannot check this user's password on this server, so nothing was kept. Tell the server's administrator.",
+		"Panel bu kullanıcının parolasını bu sunucuda deneyemiyor; bu yüzden hiçbir şey saklanmadı. Sunucu yöneticisine söyleyin.",
 	},
 	dbmCodePasswordAlreadyKept: {
 		"This user's password is already kept in the panel, so nothing was changed. If the tool still does not open, set a new password for the user.",
@@ -224,8 +224,8 @@ var dbmCurrentPasswordAdminWords = map[dbmCode][2]string{
 		"Veritabanı sunucusu çalışmıyor; bu yüzden parola denenemedi. Hiçbir şey saklanmadı. Onu panelin Bileşenler bölümündeki kendi sayfasında başlatın; sonra yeniden deneyin.",
 	},
 	dbmCodePasswordNotCheckable: {
-		"The database server lets this user in without checking its password, does not let it sign in to this database, or the user is locked, so the panel cannot check the password. Nothing was kept. The server's owner checks the database server's access rules for this user; then try again.",
-		"Veritabanı sunucusu bu kullanıcıyı parolasını denetlemeden içeri alıyor, onun bu veritabanında oturum açmasına izin vermiyor ya da kullanıcı kilitli; bu yüzden panel parolayı deneyemiyor. Hiçbir şey saklanmadı. Sunucunun sahibi veritabanı sunucusunun bu kullanıcı için erişim kurallarını denetler; sonra yeniden deneyin.",
+		"The panel cannot check this user's password on this server: the database server lets the user in another way than by its password, or not from this server or not to this database, the user is locked, or the database engine or the panel's own service account is not one the check can use. Nothing was kept. The server's owner looks at how the database server lets this user in; then try again, or set a new password for the user.",
+		"Panel bu kullanıcının parolasını bu sunucuda deneyemiyor: veritabanı sunucusu kullanıcıyı parolasından başka bir yolla içeri alıyor ya da bu sunucudan veya bu veritabanına almıyor, kullanıcı kilitli, ya da veritabanı motoru veya panelin kendi hizmet hesabı denetimin kullanabileceği türden değil. Hiçbir şey saklanmadı. Sunucunun sahibi veritabanı sunucusunun bu kullanıcıyı nasıl içeri aldığına bakar; sonra yeniden deneyin ya da kullanıcıya yeni bir parola verin.",
 	},
 }
 

@@ -3004,7 +3004,8 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   older than the panel; never a refused password); `DBM_PASSWORD_NO_ANSWER` unknown, anyone,
 >   `try_again`; `DBM_PASSWORD_ENGINE_DOWN` prerequisite, administrator, `start_engine`;
 >   `DBM_PASSWORD_NOT_CHECKABLE` verified, server's owner (the engine lets the user in without
->   asking, refuses it by its access rules, or the account is locked);
+>   asking, refuses it by its access rules or for this database, or the account is locked; and,
+>   since 14 December 2026, the lasting states the amendment below names);
 >   `DBM_PASSWORD_ALREADY_KEPT` verified, person, `set_new_password`; an administrator account
 >   is `DBM_PRIVILEGED_USER` and another server's database `DBM_NOT_LOCAL`.
 > - **Audit** (H): one record per attempt, `database_user_password_stored`,
