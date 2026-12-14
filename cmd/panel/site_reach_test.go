@@ -806,9 +806,16 @@ func TestReachRecordChangesAskForTheSync(t *testing.T) {
 		// A new site (review A-S1): its account joins the table at once.
 		"orchestrator.CreateSite(",
 	}
+	// Files that name a change without making it, with the reason.
+	namesOnly := map[string]string{
+		"agent_rpc_policy.go": "the RPC policy table names every method",
+		// The last files fix round (14 Dec 2026): the deletion's check sends
+		// DeleteSite with CheckOnly, which answers without changing anything.
+		"site_delete_check.go": "DeleteSite with CheckOnly changes nothing",
+	}
 	for name, text := range readPanelSources(t) {
 		for _, change := range changes {
-			if strings.Contains(text, change) && name != "agent_rpc_policy.go" && !strings.Contains(text, "markReachChanged()") {
+			if strings.Contains(text, change) && namesOnly[name] == "" && !strings.Contains(text, "markReachChanged()") {
 				t.Errorf("%s changes the reach records (%s) without markReachChanged", name, change)
 			}
 		}
