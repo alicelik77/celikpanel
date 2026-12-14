@@ -398,9 +398,14 @@ func TestCurrentPasswordUnknownAndPrerequisitesAreNeverRefusals(t *testing.T) {
 			t.Fatalf("privileged (%d): %q / %q", reader, words.EN, words.TR)
 		}
 		f.agent.set(outcome(transport.PasswordCheckInvalid))
-		words = refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State.Words
-		if words.EN != "The panel cannot check the password of a user with this name. Nothing was kept. Set a new password for this user instead." ||
-			words.TR != "Panel bu adı taşıyan bir kullanıcının parolasını deneyemiyor. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin." {
+		invalid := refusalOf(t, f.send(t, reader, currentPasswordPath, currentPasswordRight)).State
+		words = invalid.Words
+		// The Agent answers "invalid" for a database name it cannot use as
+		// well (the small last round of 14 December 2026): the sentence names
+		// both, and the next action stays a new password.
+		if words.EN != "The panel cannot check a password for this user and this database, because the user's or the database's name is one it cannot use here. Nothing was kept. Set a new password for this user instead." ||
+			words.TR != "Panel bu kullanıcı ve bu veritabanı için parola deneyemiyor, çünkü kullanıcının ya da veritabanının adı panelin burada kullanamadığı bir ad. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin." ||
+			invalid.Next != "set_new_password" {
 			t.Fatalf("invalid (%d): %q / %q", reader, words.EN, words.TR)
 		}
 	}

@@ -65,8 +65,9 @@ const (
 	dbmCodePasswordEngineDown   dbmCode = "DBM_PASSWORD_ENGINE_DOWN"
 	dbmCodePasswordNotCheckable dbmCode = "DBM_PASSWORD_NOT_CHECKABLE"
 	dbmCodePasswordAlreadyKept  dbmCode = "DBM_PASSWORD_ALREADY_KEPT"
-	// dbmCodePasswordNameUnusable: the Agent does not use this user's name in
-	// a statement (an imported name, for one), so it checked nothing.
+	// dbmCodePasswordNameUnusable: the Agent does not use this user's or this
+	// database's name in a statement or a sign-in (an imported name, for
+	// one), so it checked nothing.
 	dbmCodePasswordNameUnusable dbmCode = "DBM_PASSWORD_NAME_UNUSABLE"
 
 	dbmNextEnterCurrentPassword = "enter_current_password"
@@ -195,8 +196,8 @@ var dbmCurrentPasswordWords = map[dbmCode][2]string{
 		"Bu kullanıcının parolası panelde zaten kayıtlı; bu yüzden hiçbir şey değiştirilmedi. Araç yine açılmazsa kullanıcıya yeni bir parola verin.",
 	},
 	dbmCodePasswordNameUnusable: {
-		"The panel cannot check the password of a user with this name. Nothing was kept. Set a new password for this user instead.",
-		"Panel bu adı taşıyan bir kullanıcının parolasını deneyemiyor. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin.",
+		"The panel cannot check a password for this user and this database, because the user's or the database's name is one it cannot use here. Nothing was kept. Set a new password for this user instead.",
+		"Panel bu kullanıcı ve bu veritabanı için parola deneyemiyor, çünkü kullanıcının ya da veritabanının adı panelin burada kullanamadığı bir ad. Hiçbir şey saklanmadı. Bunun yerine bu kullanıcıya yeni bir parola verin.",
 	},
 }
 
