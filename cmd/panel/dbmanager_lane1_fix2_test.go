@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -187,5 +188,42 @@ func TestCurrentPasswordALeavingCallersAcceptedPasswordIsKept(t *testing.T) {
 	}
 	if rows := f.audit(t, "database_user_password_stored:cust_user"); len(rows) != 1 || !strings.Contains(rows[0], `"owner"`) {
 		t.Fatalf("stored rows %q", f.audit(t, "database_user_password_"))
+	}
+}
+
+// Item 7: a person's removal of the tool whose audit row still waits in the
+// audit queue (the panel's database was busy) counts as a decision, so a
+// setup's tool step does not turn the tool on again; a waiting row of
+// another action does not count.
+func TestS4ARemovalStillInTheAuditQueueIsADecision(t *testing.T) {
+	bundleToolCarried(t)
+	own := strings.Repeat("e", 32)
+	for _, c := range []struct {
+		action  string
+		decided bool
+	}{
+		{"service.uninstall:" + core.DBManagerServiceID, true},
+		{"service.uninstall.partial:" + core.DBManagerServiceID + " — the firewall was not updated", true},
+		{"service.uninstall.failed:" + core.DBManagerServiceID + " — the agent did not answer", true},
+		{"service.uninstall:" + core.DBManagerServiceID + "x", false},
+		{"service.uninstall.failed:" + core.DBManagerServiceID + "x — another component", false},
+		{"service.install:" + core.DBManagerServiceID, false},
+	} {
+		f, _ := setupOperationFixture(t)
+		s4OldToolStep(t, f, "1", serviceOperationFailed, "service_install_failed")
+		// The row waits in the queue; no drainer runs in this test.
+		q := &f.panel.auditPending
+		q.mu.Lock()
+		q.loaded = true
+		q.entries = append(q.entries, auditPendingEntry{Record: auditRecord{EventID: newAuditEventID(), Action: c.action, CreatedAt: "2026-12-14 02:00:00"}})
+		q.mu.Unlock()
+		decided, _, err := serverSetupDatabaseToolDecided(f.panel, context.Background(), own)
+		if err != nil || decided != c.decided {
+			t.Fatalf("%s waiting in the queue: decided %v, want %v (%v)", c.action, decided, c.decided, err)
+		}
+		var rows int
+		if err := f.database.GetDB().QueryRow(`SELECT COUNT(*) FROM audit_logs WHERE action = ?`, c.action).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("the row is in the table already: %d %v", rows, err)
+		}
 	}
 }

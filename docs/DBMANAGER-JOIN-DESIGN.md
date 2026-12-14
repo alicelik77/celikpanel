@@ -2789,10 +2789,12 @@ decision (§J.4); until then nothing a running server needs is cut.
 > - **"Turned on or off in Components" is a person's action only.** The setup leaves the tool as
 >   it is when a person turned it on (an install of `dbmanager` that no setup started: Components,
 >   the card's offer, a bundle) or off (the removal's audit row `service.uninstall:dbmanager`, its
->   `.partial` or `.failed` row, or a removal that took the tool along). The tool step of an earlier
->   plan of this same first setup (abandoned, failed or refused at admission) is the setup's own
->   attempt and is not counted: it is told by its request identity, which every saved setup
->   execution keeps on its step (`serverSetupDatabaseToolDecided`).
+>   `.partial` or `.failed` row, also while it still waits in the audit queue because the panel's
+>   database was busy *(the small last round, 14 December 2026)*, or a removal that took the tool
+>   along). The tool step of an earlier plan of this same first setup (abandoned, failed or
+>   refused at admission) is the setup's own attempt and is not counted: it is told by its request
+>   identity, which every saved setup execution keeps on its step
+>   (`serverSetupDatabaseToolDecided`).
 > - **An unknown result is not called "off" (D-024).** When the step ends with an error that is
 >   not a verified failure of the turn-on, the setup reads the step's own operation and the
 >   installed set: the tool there, or its operation succeeded: on (listening or not); its turn-on

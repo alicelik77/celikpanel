@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
@@ -148,7 +149,8 @@ func serverSetupDatabaseToolOffFor(code string) *serverSetupDatabaseToolOutcome 
 // this server (fix round of 14 December 2026, A-M6 and B-M2): an install of
 // the tool that no setup started (Components, the Databases card's offer, a
 // bundle), a removal of it from Components (its audit row, the only record a
-// removal leaves), or a removal that took it along with another component.
+// removal leaves, written or still waiting in the audit queue), or a removal
+// that took it along with another component.
 // The tool step of an earlier plan of this same first setup (abandoned,
 // failed, refused at admission) is the setup's own attempt, not a person's
 // decision: it is told by its request identity, which every setup execution
@@ -182,6 +184,13 @@ var serverSetupDatabaseToolDecided = func(p *Panel, ctx context.Context, request
 		return false, false, err
 	}
 	if !decided {
+		// A removal's row may still wait in the audit queue while the panel's
+		// database is busy (recordAudit; the small last round of 14 December
+		// 2026). The queue is asked before the table: a row leaves it only
+		// after it was written there.
+		decided = p.auditPendingHas(serverSetupDatabaseToolRemovalRow)
+	}
+	if !decided {
 		var removals int
 		if err := p.db.GetDB().QueryRowContext(ctx,
 			`SELECT (SELECT COUNT(*) FROM audit_logs WHERE action = ? OR action LIKE ? OR action LIKE ?)
@@ -195,6 +204,14 @@ var serverSetupDatabaseToolDecided = func(p *Panel, ctx context.Context, request
 	}
 	installed := dbmCachedInstalled(p, ctx)
 	return decided, installed != nil && installed[core.DBManagerServiceID], nil
+}
+
+// serverSetupDatabaseToolRemovalRow: an audit action of the tool's removal
+// from Components, as the table query above matches it.
+func serverSetupDatabaseToolRemovalRow(action string) bool {
+	id := core.DBManagerServiceID
+	return action == "service.uninstall:"+id || strings.HasPrefix(action, "service.uninstall.partial:"+id+" ") ||
+		strings.HasPrefix(action, "service.uninstall.failed:"+id+" ")
 }
 
 // serverSetupDatabaseToolChildRequests: the request identities of every
