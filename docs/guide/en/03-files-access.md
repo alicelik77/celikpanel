@@ -44,7 +44,7 @@ To open access, in the form below the block:
 3. Press **Review the change**. The panel lists in plain sentences what will change on the server.
 4. Press **Apply the change**. Then connect with the details at the top of the part.
 
-The start folder is your site's own folder, named after your domain, for example `/magaza.celikpanel.net`: the files the web server shows are in `public_html` inside it, and a program's files are in `app/bin`. Your program opens it by itself; saving it as the default remote folder in the program is optional. The box **Connect with FileZilla** below shows the same values step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
+The start folder is your site's own folder, named after your domain, for example `/magaza.celikpanel.net`: the files the web server shows are in `public_html` inside it, and a program's files are in `app/bin`. SFTP opens it by itself. FTP, and SFTP for a site with the command line, open the top folder `/`, where your site's folder is listed: open it there, or save it as the default remote folder in your program. The box **Connect with FileZilla** below shows the same values step by step. FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password.
 
 CelikPanel does not store your password and cannot show it again. If you forget it, set a new one in the same place.
 

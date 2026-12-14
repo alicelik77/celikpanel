@@ -44,7 +44,7 @@ Erişimi açmak için kutunun altındaki formda:
 3. **Değişikliği gözden geçir** düğmesine basın. Panel sunucuda neyin değişeceğini düz cümlelerle listeler.
 4. **Değişikliği uygula** düğmesine basın. Ardından parçanın en üstündeki bilgilerle bağlanın.
 
-Başlangıç klasörü sitenizin kendi klasörüdür ve alan adınızı taşır, örneğin `/magaza.celikpanel.net`: web sunucusunun gösterdiği dosyalar onun içindeki `public_html` klasöründe, bir programın dosyaları `app/bin` klasöründedir. Programınız onu kendiliğinden açar; programda varsayılan uzak klasör olarak kaydetmek isteğe bağlıdır. Aşağıdaki **FileZilla ile bağlanın** kutusu aynı değerleri adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
+Başlangıç klasörü sitenizin kendi klasörüdür ve alan adınızı taşır, örneğin `/magaza.celikpanel.net`: web sunucusunun gösterdiği dosyalar onun içindeki `public_html` klasöründe, bir programın dosyaları `app/bin` klasöründedir. SFTP onu kendiliğinden açar. FTP ve komut satırı açık bir sitede SFTP en üstteki `/` klasörünü açar; sitenizin klasörü orada listelenir: oradan açın ya da programınızda varsayılan uzak klasör olarak kaydedin. Aşağıdaki **FileZilla ile bağlanın** kutusu aynı değerleri adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
 
 CelikPanel parolanızı saklamaz ve size bir daha gösteremez. Unutursanız aynı yerden yenisini belirleyin.
 
