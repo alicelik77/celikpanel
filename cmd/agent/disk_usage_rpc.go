@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -42,6 +43,9 @@ var (
 	// seam for tests).
 	diskUsageLstat  = os.Lstat
 	diskUsageNameRE = regexp.MustCompile(`^[A-Za-z0-9_$-]{1,64}$`)
+	// diskUsageAccessStorage measures what a site's account stores in its
+	// file access root outside the site's folder (a seam for tests).
+	diskUsageAccessStorage = measureAccessStorage
 )
 
 // walkDiskUsage: du -s -x -B1 at idle priority. A missing folder is 0.
@@ -175,6 +179,15 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 			continue
 		}
 		resp.WebBytes += web
+		// Review A-S1: what the site's account stores in its file access
+		// root (the command line's temporary folder) counts too; the site's
+		// folder bound there is not counted twice.
+		stored, err := diskUsageAccessStorage(services.SiteUsername(site), site)
+		if err != nil {
+			resp.Unknown = append(resp.Unknown, "file access storage of "+site)
+			continue
+		}
+		resp.WebBytes += stored
 	}
 	for _, domain := range req.MailDomains {
 		domain = strings.ToLower(strings.TrimSpace(domain))

@@ -236,7 +236,10 @@ The roots are views of the sites' folders, not copies. A `tar`, `rsync` or
 `rm -r` of `/var/www` crosses into them (a bind of the same file system):
 leave `/var/www/celikpanel/access` out of your own backups, and never delete
 inside it. The `README` there says the same. CelikPanel's own disk count walks
-the sites' folders only and is not affected.
+the sites' folders, and in each account's root only the jail's `tmp` (what the
+account can store there), by descriptor: it never follows a link and never
+crosses the bind, so a site's files are counted once (review A-S1, 14 December
+2026).
 
 On Ubuntu, `ssh.socket` starts `ssh.service` on the first connection. The
 unit is ordered before `ssh.service` and `sshd.service`, so a service start

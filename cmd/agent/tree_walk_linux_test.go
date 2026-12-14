@@ -243,3 +243,33 @@ func TestMeasureTreeBeneathCountsWithoutFollowingOrCrossing(t *testing.T) {
 		}
 	}
 }
+
+// Review A-S1: the disk count of an account's access root takes only what
+// the account can write (the jail's tmp), never root's copies of the jail's
+// tools and never the site's folder bound there.
+func TestAccessStorageCountsOnlyTheJailsTemporaryFolder(t *testing.T) {
+	trustTestOwner(t)
+	base, _, _ := makeJailTmp(t)
+	root := filepath.Join(base, "root")
+	if err := os.WriteFile(filepath.Join(root, "tmp", "stored"), make([]byte, 512*1024), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"usr", "example.com"} {
+		if err := os.Mkdir(filepath.Join(root, folder), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, folder, "large"), make([]byte, 4*1024*1024), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := measureAccessStorageIn(root, "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got < 512*1024 || got >= 4*1024*1024 {
+		t.Fatalf("access storage %d: only the jail's tmp is the account's", got)
+	}
+	if none, err := measureAccessStorage("not a name", "example.com"); err != nil || none != 0 {
+		t.Fatalf("an account name that names no root: %d %v", none, err)
+	}
+}
