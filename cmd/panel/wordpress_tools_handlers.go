@@ -54,7 +54,7 @@ const (
 
 // errWordPressSiteChanged: the domain's row no longer has the name and the
 // subscription the operation started with (domainRowStill).
-var errWordPressSiteChanged = errors.New("the site was deleted, or its name now belongs to another site; nothing was sent for it")
+var errWordPressSiteChanged = errors.New("the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was sent for it")
 
 // wordpressSiteStill reads the domain's row again by its id right before an
 // Agent call of a WordPress operation (D-053's amendment of 14 December

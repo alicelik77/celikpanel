@@ -147,6 +147,12 @@ func proveSiteStepHome(domain string, domainID int) error {
 	case siteHomeNoMark:
 		return &siteStepRefusal{Domain: domain, Reason: transport.SiteNotProvedNoMark}
 	case siteHomeOtherMark:
+		// Review minor 7: a mark of a later site of this name means the
+		// request is out of date and that folder is a live site; the
+		// administrator must not be told to move it aside.
+		if mark, err := siteStepReadMark(home); err == nil && mark.DomainID > domainID {
+			return &siteStepRefusal{Domain: domain, Reason: transport.SiteNotProvedLaterSite}
+		}
 		return &siteStepRefusal{Domain: domain, Reason: transport.SiteNotProvedOtherSite}
 	default:
 		return &siteStepRefusal{Domain: domain, Reason: transport.SiteNotProvedUnreadable}

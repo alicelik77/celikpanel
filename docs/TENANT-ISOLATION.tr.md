@@ -298,8 +298,10 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 - **Kaldırma ya da sayma hiçbir derinlikte vazgeçmez; bitirilemeyen sayım kısıtlar.** Bir hesabın
   yazabildiği bir ağacın kaldırılması ya da disk sayımı, içinde bulunduğu klasörlerin doğrulanmış
   zinciriyle tanımlayıcı üzerinden yürür; bir geçişten büyük bir ağaç birkaç geçişte kaldırılır.
-  Sayılamayacak kadar çok girdi tutan bir başlangıç klasörünün geçici klasörü, oradaki gereksizler
-  silinene kadar aboneliğin yüklemelerini kısıtlı tutar.
+  Bir başlangıç klasörünün geçici klasörü sitenin disk kullanımıyla birlikte sayılır; sayılamayacak
+  kadar çok girdi tutan geçici klasör, oradaki gereksizler silinene kadar aboneliğin yüklemelerini
+  kısıtlı tutar. Hesap o klasörde dosyaları yer değiştirirken yapılan bir sayım onları kaçırabilir
+  (inceleme SF1, 14 Aralık 2026).
 - **İşareti tutamayan bir dosya sistemi** sitenin oluşturulmasını kendi yanıtıyla reddeder: yönetici
   siteler klasörünün genişletilmiş öznitelikleri saklayan bir dosya sisteminde (ext4, XFS ya da
   Btrfs) olması gerektiğini okur; müşteri ya da bayi sunucuyu sağlayıcının düzelteceğini okur.

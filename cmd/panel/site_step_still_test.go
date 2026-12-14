@@ -203,6 +203,14 @@ func TestSiteNotProvedReadsPerRole(t *testing.T) {
 		admin.Vars["folder"] != "/var/www/celikpanel/sites/shop.example" || !strings.Contains(admin.Error, "/var/www/celikpanel/sites/shop.example") {
 		t.Fatalf("administrator: %+v", admin)
 	}
+	// Review minor 7: a folder marked by a later site of the name is a live
+	// site; the administrator is never told to move it aside.
+	agentErr = errors.New(`SITE_NOT_PROVED(later_site): the folder named after "shop.example" is not proved to be the site of this request; nothing was read or written`)
+	later := read(&Caller{ID: 1, Role: roleAdmin})
+	if later.Reason != "later_site_admin" || strings.Contains(later.Error, "Move it aside") || !strings.Contains(later.Error, "Nothing on the server is to be moved") {
+		t.Fatalf("administrator, later site: %+v", later)
+	}
+	agentErr = errors.New(`SITE_NOT_PROVED(other_site): the folder named after "shop.example" is not proved to be the site of this request; nothing was read or written`)
 	for name, caller := range map[string]*Caller{
 		"reseller": {ID: 2, Role: roleReseller},
 		"customer": {ID: 3, Role: roleCustomer},

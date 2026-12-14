@@ -660,6 +660,7 @@ func newRotationSecret() (string, error) { return randomDBPassword() }
 var siteHomeNotProvedReasons = map[string]bool{
 	transport.SiteNotProvedAbsent: true, transport.SiteNotProvedNoMark: true,
 	transport.SiteNotProvedOtherSite: true, transport.SiteNotProvedUnreadable: true,
+	transport.SiteNotProvedLaterSite: true,
 }
 
 // rotationHomeNotProved (review MINOR 11): the file access step of a transfer

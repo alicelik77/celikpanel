@@ -69,8 +69,13 @@ const (
 	SiteNotProvedAbsent = "absent"
 	// The folder carries no CelikPanel mark (SiteHomeKeptNoMark).
 	SiteNotProvedNoMark = SiteHomeKeptNoMark
-	// The folder's mark names another site (SiteHomeKeptOtherSite).
+	// The folder's mark names another site (SiteHomeKeptOtherSite): an
+	// earlier one, or one whose mark this version did not write.
 	SiteNotProvedOtherSite = SiteHomeKeptOtherSite
+	// The folder's mark names a later site of the same name (a higher
+	// domain id than the request's): the request was for an earlier site of
+	// that name and is out of date (review minor 7, 14 December 2026).
+	SiteNotProvedLaterSite = "later_site"
 	// The mark could not be read.
 	SiteNotProvedUnreadable = "unreadable"
 )

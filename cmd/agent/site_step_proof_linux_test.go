@@ -349,7 +349,8 @@ func TestEverySiteStepRefusesAHomeMarkedForAnotherSite(t *testing.T) {
 				return siteHomeMark{}, fmt.Errorf("unexpected home %s", p)
 			}
 			read++
-			return siteHomeMark{DomainID: 99, Creation: proofOtherCreation}, nil
+			// An earlier site's mark (a lower id than the requests' 7).
+			return siteHomeMark{DomainID: 1, Creation: proofOtherCreation}, nil
 		})
 	// The retention round lists the log folder once before its items.
 	oldLogDir := siteLogDir
@@ -423,9 +424,15 @@ func TestSiteStepProofRefusesEveryUnprovedHome(t *testing.T) {
 		{"absent", 7, func(string) (bool, error) { return false, nil }, nil, transport.SiteNotProvedAbsent},
 		{"no mark", 7, func(string) (bool, error) { return true, nil },
 			func(string) (siteHomeMark, error) { return siteHomeMark{}, errSiteHomeMarkAbsent }, transport.SiteNotProvedNoMark},
-		{"another id", 7, func(string) (bool, error) { return true, nil },
+		// Review minor 7: a mark of a later site (a higher id) is a request
+		// that is out of date, never a folder to move aside.
+		{"a later site's id", 7, func(string) (bool, error) { return true, nil },
 			func(string) (siteHomeMark, error) {
 				return siteHomeMark{DomainID: 8, Creation: proofOtherCreation}, nil
+			}, transport.SiteNotProvedLaterSite},
+		{"an earlier site's id", 7, func(string) (bool, error) { return true, nil },
+			func(string) (siteHomeMark, error) {
+				return siteHomeMark{DomainID: 6, Creation: proofOtherCreation}, nil
 			}, transport.SiteNotProvedOtherSite},
 		{"foreign mark", 7, func(string) (bool, error) { return true, nil },
 			func(string) (siteHomeMark, error) { return siteHomeMark{}, errSiteHomeMarkForeign }, transport.SiteNotProvedOtherSite},
@@ -625,10 +632,14 @@ func TestBackupStepsOnAnUnprovedHomeChangeNothing(t *testing.T) {
 	}{
 		{"no mark", func(p string) (bool, error) { return p == realHome, nil },
 			func(string) (siteHomeMark, error) { return siteHomeMark{}, errSiteHomeMarkAbsent }, transport.SiteNotProvedNoMark},
-		{"another id", func(p string) (bool, error) { return p == realHome, nil },
+		{"an earlier site's id", func(p string) (bool, error) { return p == realHome, nil },
 			func(string) (siteHomeMark, error) {
-				return siteHomeMark{DomainID: 10, Creation: proofOtherCreation}, nil
+				return siteHomeMark{DomainID: 1, Creation: proofOtherCreation}, nil
 			}, transport.SiteNotProvedOtherSite},
+		{"a later site's id", func(p string) (bool, error) { return p == realHome, nil },
+			func(string) (siteHomeMark, error) {
+				return siteHomeMark{DomainID: 1000, Creation: proofOtherCreation}, nil
+			}, transport.SiteNotProvedLaterSite},
 		{"absent", func(string) (bool, error) { return false, nil }, nil, transport.SiteNotProvedAbsent},
 	}
 	for _, c := range cases {

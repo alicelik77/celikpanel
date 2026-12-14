@@ -310,8 +310,10 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 - **No depth at which removal or counting gives up; a count that cannot finish restricts.** A
   removal or a disk count of a tree an account can write to walks it by descriptor with a verified
   chain of the folders it is in; a tree larger than one pass is removed over several. A start
-  folder's temporary folder that holds too many entries to count keeps the subscription's uploads
-  restricted until what is not needed there is deleted.
+  folder's temporary folder is counted with the site's disk use; one that holds too many entries to
+  count keeps the subscription's uploads restricted until what is not needed there is deleted. A
+  count made while the account moves files about in that folder can miss them (review SF1, 14
+  December 2026).
 - **A file system that cannot hold the mark** refuses the site's creation with its own answer:
   the administrator reads that the sites folder must be on a file system that keeps extended
   attributes (ext4, XFS or Btrfs); a customer or a reseller reads that the provider puts the

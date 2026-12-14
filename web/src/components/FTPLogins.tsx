@@ -183,7 +183,10 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
     const [warnings, setWarnings] = useState<string[]>([]);
 
     const explain = (error: ApiError): string => {
-        const words = refusalText(error, t, 'err.FTP_LOGIN_REFUSED');
+        // A login that could not sign in: only the administrator's sentence
+        // names the server's programs (review, 14 December 2026).
+        const shown = isAdmin && error.code === 'FTP_LOGIN_REFUSED' && error.reason === 'no_sign_in' ? { ...error, reason: 'no_sign_in_admin' } : error;
+        const words = refusalText(shown, t, 'err.FTP_LOGIN_REFUSED');
         // The server's own sentence says exactly what it found; the screen's
         // words come first, in the person's language. A refusal's own line
         // comes to the administrator only, as its details.

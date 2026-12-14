@@ -35,7 +35,7 @@ func (p *Panel) domainRowStill(ctx context.Context, domainID int, name string, s
 
 // errSiteChanged: the row read right before an Agent call no longer has
 // the name and the subscription of the request; nothing was sent.
-var errSiteChanged = errors.New(errCodeSiteChanged + ": the site was deleted, or its name now belongs to another site; nothing was sent for it")
+var errSiteChanged = errors.New(errCodeSiteChanged + ": the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was sent for it")
 
 const errCodeSiteChanged = "SITE_CHANGED"
 

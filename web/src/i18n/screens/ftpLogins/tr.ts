@@ -95,7 +95,7 @@ export const trFtpLoginsScreens: Record<FtpLoginsScreenKey, string> = {
     'err.FTP_LOGIN_REFUSED.sshd_include_missing': 'Sunucunun SSH yapılandırması CelikPanel’in erişim dosyasını okumuyor; hiçbir şey değiştirilmedi. Sunucu yöneticisi bunu düzeltir.',
     'err.FTP_LOGIN_REFUSED.no_sshd': 'Bu sunucuda girişlerin gerektirdiği OpenSSH sunucusu yok. Önce sunucu yöneticisi kurar.',
     'err.FTP_LOGIN_REFUSED.name_taken': 'Bu ad sunucuda kullanılıyor. Başka bir giriş adı seçin; hiçbir şey değiştirilmedi.',
-    'err.FTP_LOGIN_REFUSED.no_sign_in': 'Giriş bu sunucuda bağlanamazdı: burada SSH yalnız anahtar kabul ediyor (ya da komut satırı olmayan hesapları reddediyor) ve şifreli FTP yok; bu yüzden oluşturulmadı ve önceki adımlar geri alındı. Sunucu yöneticisi FTP sunucusunu (vsftpd) Bileşenler’den kurar ya da SSH’de parolaya izin verir; CelikPanel SSH ayarlarını değiştirmez.',
+    'err.FTP_LOGIN_REFUSED.no_sign_in': 'Giriş bu sunucuda bağlanamazdı: sunucu SFTP’de onun için parola kabul etmiyor ve şifreli FTP sunmuyor; bu yüzden oluşturulmadı ve önceki adımlar geri alındı. Bunu sağlayıcınız sunucuda değiştirebilir; ondan isteyin, sonra girişi yeniden ekleyin.',
     'err.FTP_LOGIN_REFUSED.site_account': 'Sitenin kendi hesabı sunucuda yok ya da değişmiş, bu yüzden giriş eklenemez. Sunucu yöneticisi siteyi Site bölümünde denetler.',
 
     // The plan form's and the server limits' label of the key ftp.max_logins.

@@ -101,7 +101,7 @@ export const enFtpLoginsScreens = {
     'err.FTP_LOGIN_REFUSED.sshd_include_missing': 'The server’s SSH configuration does not read CelikPanel’s access file, so nothing was changed. The server administrator puts it right.',
     'err.FTP_LOGIN_REFUSED.no_sshd': 'This server has no OpenSSH server, which logins need. The server administrator installs it first.',
     'err.FTP_LOGIN_REFUSED.name_taken': 'This name is taken on the server. Choose another login name; nothing was changed.',
-    'err.FTP_LOGIN_REFUSED.no_sign_in': 'The login could not sign in on this server: SSH accepts only keys here (or refuses accounts without a command line) and FTP over TLS is not available, so it was not created and the earlier steps were put back. The server administrator installs the FTP server (vsftpd) from Components, or allows passwords for SSH; CelikPanel does not change the SSH settings.',
+    'err.FTP_LOGIN_REFUSED.no_sign_in': 'The login could not have signed in on this server: the server takes no password for it over SFTP and offers no FTP over TLS, so it was not created and the earlier steps were put back. Your provider can change that on the server; ask them, then add the login again.',
     'err.FTP_LOGIN_REFUSED.site_account': 'The site’s own account is missing or changed on the server, so no login can be added. The server administrator checks the site in the Site section.',
 
     // The plan form's and the server limits' label of the key ftp.max_logins.

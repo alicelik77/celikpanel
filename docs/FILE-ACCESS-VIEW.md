@@ -226,7 +226,8 @@ goes on from there.
 
 | State | Cause | Who acts, next action |
 |---|---|---|
-| `sessions_open` (incomplete), `closing` | an open sign-in of the account could not be ended | the administrator reads the account and the command that ends it (`sudo loginctl terminate-user <account>`), then saves again; a customer or a reseller reads that new sign-ins are closed and that their provider ends the session, then they save again |
+| `sessions_open` (incomplete) | an open sign-in of the account could not be ended | the administrator reads the account and the command that ends it (`sudo loginctl terminate-user <account>`), then saves again; a customer or a reseller reads that new sign-ins are closed and that their provider ends the session, then they save again |
+| `closing`, `root_left` | a program of the account still uses the access folder (an open session, or the site's own PHP, applications or scheduled tasks), or the folder is larger than one pass | the administrator reads the account and the command that ends every program of it (`sudo pkill -KILL -u <account>`; the site's programs start again by themselves), then saves again at once; a customer or a reseller reads that their provider finishes it, then they save again |
 | site deletion `site_processes_left` | a process of the site's account could not be ended | the administrator reads the account, the command that shows what still runs (`ps -o pid,stat,args -u <account>`) and the one that ends it, then retries the deletion; a customer or a reseller reads that the deletion stopped and that their provider finishes it |
 
 A site being deleted refuses every access change for its account
@@ -266,15 +267,28 @@ one folder at a time beneath the one above, and compared with what it was
 (never a path, never `..`). The deepest folder is emptied a batch of names at
 a time and then removed beneath the folder above. One walk looks at no more
 than 250 000 entries and removes every entry it looked at, so a larger tree is
-removed over several saves, each going on from where the last stopped. A
-jail's top folders (command line off) go the same way. The mount table is
+removed over several saves, each going on from where the last stopped, once
+nothing keeps filling it. A jail's top folders (command line off) go the same
+way. Turning the command line or sign-in off does not end the site's own
+programs (above), and those that are not in a sandbox of their own reach the
+jail's `tmp` as the account; one that keeps creating names there or moving
+them about keeps every save from finishing until it is stopped (review SF7,
+14 December 2026). The mount table is
 still checked first, and a root that still has something attached is left.
 
-What a person reads when the removal stops (`root_left`): sign-in is already
-closed. The administrator reads the account and its access folder, and the
-action: end what still runs for the account on the server (`sudo loginctl
-terminate-user <account>`), then save again (or delete the site again); the
-removal goes on from where it stopped. A customer and a reseller read that
+What a person reads when the removal stops (`root_left`), or when a closing
+is not finished (`closing`): sign-in is already closed. The administrator
+reads the account (and its access folder), what can keep it busy (an open
+session, or the site's own PHP, applications or scheduled tasks) and the
+action: end every program of the account (`sudo pkill -KILL -u <account>`;
+the site's units restart by themselves, `Restart=on-failure`, its PHP-FPM
+workers are started again by their pool, and its scheduled tasks run at their
+next time, so the site may not answer for a few seconds), then save again at
+once (or delete the site again); the removal goes on from where it stopped.
+If it stays, `ps -o pid,args -u <account>` shows which program of the site
+keeps filling the folder, and that is put right in the site. Ending a sign-in
+session (`loginctl terminate-user`) does not stop the site's own programs, so
+it is not the action here. A customer and a reseller read that
 sign-in is closed, that their provider finishes the removal and that saving
 again goes on with it.
 
@@ -324,8 +338,12 @@ the sites' folders, and in each account's root only the jail's `tmp` (what the
 account can store there), by descriptor: it never follows a link and never
 crosses the bind, so a site's files are counted once (review A-S1, 14 December
 2026). The count has no depth at which it gives up: it uses the same verified
-chain as the removal (section 6) and never renames or changes anything. One
-count looks at no more than 250 000 entries; when the `tmp` holds more, the
+chain as the removal (section 6) and never renames or changes anything. The
+`tmp` is counted with the site's disk use. A count made while the account
+moves files about in `tmp` can miss what was moved during it, and the count
+does not notice that (review SF1, 14 December 2026; counting by owner through
+the file system would settle it). One count looks at no more than 250 000
+entries; when the `tmp` holds more, the
 answer keeps the bytes counted so far and names the site as "too large to
 count". A subscription with a disk limit is then treated as over its limit
 for uploads until a whole count succeeds (no countdown starts, since the number

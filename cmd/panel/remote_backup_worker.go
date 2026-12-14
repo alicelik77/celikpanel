@@ -481,7 +481,7 @@ func (p *Panel) remoteSiteStill(ctx context.Context, d backupDomain) error {
 	}
 	if !still {
 		return remoteVerifiedFailure("SITE_CHANGED",
-			"the site was deleted, or its name now belongs to another site; nothing was written to any site")
+			"the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was written to any site")
 	}
 	return nil
 }

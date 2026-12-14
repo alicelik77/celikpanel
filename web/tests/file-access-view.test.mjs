@@ -296,10 +296,12 @@ for (const locale of ['en', 'tr']) {
           const page = all();
           if (isAdmin) {
             assert.ok(page.includes(say(`adminNext.access.${c.left}`, { account: 'galatawave' })), page);
-            assert.ok(page.includes('sudo loginctl terminate-user galatawave'), page);
+            // Review SF7: the command ends the site's own programs too, which
+            // a sign-in session's ending does not.
+            assert.ok(page.includes('sudo pkill -KILL -u galatawave') && !page.includes('loginctl'), page);
           } else {
             assert.ok(page.includes(say(`fileAccess.${c.left}`)), page);
-            assert.ok(noHostWords(page) && !page.includes('loginctl'), `a customer read a command: ${page}`);
+            assert.ok(noHostWords(page) && !/loginctl|pkill/.test(page), `a customer read a command: ${page}`);
           }
           assert.equal(button(say('fileAccess.review')).props.disabled, false, 'the same setting cannot be saved again');
         } finally { await cleanup(); }
@@ -346,6 +348,25 @@ test('the sentences exist in both languages with the same holes; the earlier lay
     'fileAccess.warn.root_left', 'adminNext.access.rootLeft']) {
     assert.ok(enScreens[key] && trScreens[key], key);
     assert.equal(holes(trScreens[key]), holes(enScreens[key]), key);
+  }
+  // Review SF7: what keeps the access folder busy includes the site's own
+  // programs, and the administrator's action ends them (a session's ending
+  // does not); each says that they start again by themselves.
+  for (const key of ['adminNext.access.closingLeft', 'adminNext.access.commandLineLeft', 'adminNext.access.rootLeft']) {
+    assert.match(enScreens[key], /PHP, applications or scheduled tasks/, key);
+    assert.match(trScreens[key], /PHP’si, uygulamaları veya zamanlanmış görevleri/, key);
+    for (const text of [enScreens[key], trScreens[key]]) {
+      assert.match(text, /sudo pkill -KILL -u \{account\}/, key);
+      assert.doesNotMatch(text, /loginctl/, key);
+    }
+  }
+  // A login that could not sign in: only the administrator's form names the
+  // server's programs.
+  for (const text of [enScreens['err.FTP_LOGIN_REFUSED.no_sign_in'], trScreens['err.FTP_LOGIN_REFUSED.no_sign_in']]) {
+    assert.doesNotMatch(text, /vsftpd|SSH|sshd/, text);
+  }
+  for (const text of [enScreens['err.FTP_LOGIN_REFUSED.no_sign_in_admin'], trScreens['err.FTP_LOGIN_REFUSED.no_sign_in_admin']]) {
+    assert.match(text, /vsftpd/, text);
   }
   // A customer's sentences name no unit, no host path and no command.
   for (const key of ['conndet.viewDetached', 'conndet.viewRefused', 'conndet.askProvider', 'err.FILE_ACCESS_REFUSED',

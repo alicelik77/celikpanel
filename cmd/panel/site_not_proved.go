@@ -41,6 +41,7 @@ var siteNotProvedAdminReasons = map[string]string{
 	transport.SiteNotProvedAbsent:     "absent_admin",
 	transport.SiteNotProvedNoMark:     "no_mark_admin",
 	transport.SiteNotProvedOtherSite:  "other_site_admin",
+	transport.SiteNotProvedLaterSite:  "later_site_admin",
 	transport.SiteNotProvedUnreadable: "unreadable_admin",
 	transport.SiteNotProvedName:       "incomplete_admin",
 	transport.SiteNotProvedNoIdentity: "incomplete_admin",
@@ -54,6 +55,8 @@ var siteNotProvedAdminMessages = map[string]string{
 		"delete the site and add it again, then put its files back.",
 	"other_site_admin": "Nothing was read or written: the folder {folder} belongs to an earlier site named {name}. " +
 		"Move it aside on the server, then delete this site and add it again.",
+	"later_site_admin": "Nothing was read or written: this request was for an earlier site named {name}, and the folder " +
+		"{folder} now belongs to a later site of that name. Nothing on the server is to be moved: read the page again.",
 	"unreadable_admin": "Nothing was read or written: CelikPanel could not read the mark of the folder {folder}. " +
 		"Check the folder and its file system on the server, then try again.",
 	"incomplete_admin": "Nothing was read or written: the request did not name the site {name} completely. " +
@@ -70,8 +73,11 @@ func siteNotProvedFromText(text string) (reason, domain string, ok bool) {
 	return m[1], m[2], true
 }
 
-const siteChangedMessage = "This was not done, and nothing was changed: while it waited, the site was deleted " +
-	"or its name went to another site. Read the page again to see the site as it is now."
+// siteChangedMessage covers each case the re-read catches (domainRowStill
+// compares the name and the subscription): the site deleted, renamed or
+// moved to another subscription, or its name now another site's.
+const siteChangedMessage = "This was not done, and nothing was changed: while it waited, the site was deleted, " +
+	"renamed or moved to another subscription, or its name went to another site. Read the page again to see the site as it is now."
 
 // classifySiteNotProved is the classification of the Agent's typed refusal,
 // and of the Panel's own (errSiteChanged, domain_still.go).

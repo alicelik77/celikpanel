@@ -310,7 +310,7 @@ func (p *Panel) runScheduledBackup(
 	// another customer) is never backed up under the earlier site's id.
 	if still, err := p.domainRowStill(ctx, d.ID, d.Name, d.SubscriptionID); err != nil || !still {
 		if err == nil {
-			err = &backupError{"the site was deleted, or its name now belongs to another site; nothing was backed up"}
+			err = &backupError{"the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was backed up"}
 		}
 		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)
 		return err
