@@ -5,6 +5,7 @@ package sandboxbind
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/fileaccess"
@@ -93,6 +94,38 @@ func TestTheBindStepMakesTheLoginsFolderBeforeTheUnitStarts(t *testing.T) {
 		if len(tr.mounter.bound) != 0 {
 			t.Fatalf("%s: bound %v", name, tr.mounter.bound)
 		}
+	}
+
+	// The last files fix round: the journal's action says what is true. The
+	// administrator removes what is in the folder's place; starting a unit
+	// makes the folder; every site's units that did not start are started
+	// again (not only this one), and the one command that lists them is named.
+	// English and Turkish.
+	words := strings.Join(refusalGuidance(CodeLoginsFolder), "\n")
+	for _, want := range []string{
+		"the administrator removes what is in the place of that folder",
+		"starting a unit again makes the folder",
+		"no sandboxed unit of any site starts, not only this one",
+		"every unit that did not start is started again",
+		"systemctl list-units --failed 'celikpanel-sandbox@*' 'celikpanel-sitebind@*'",
+		"systemctl start <the name after @>.service",
+		"yönetici o klasörün yerinde duranı",
+		"bir birimi yeniden başlatmak klasörü yeniden yapar",
+		"yalnız bu birim değil, hiçbir sitenin korumalı birimi başlamaz",
+		"sonra başlamayan her birim yeniden başlatılır",
+		"systemctl start <@ işaretinden sonraki ad>.service",
+	} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the logins' folder's journal words lack %q:\n%s", want, words)
+		}
+	}
+	for _, untrue := range []string{"the logins' units make the folder again", "Then start this unit again", "girişlerin birimleri klasörü yeniden yapar"} {
+		if strings.Contains(words, untrue) {
+			t.Errorf("the journal words still say %q", untrue)
+		}
+	}
+	if strings.Count(words, "systemctl list-units --failed") != 2 {
+		t.Errorf("the command that lists the units that did not start is not in both languages:\n%s", words)
 	}
 
 	// Without a path (tests, a caller that does not set it) nothing is made.

@@ -139,6 +139,38 @@ func unitAccepted(command, unit string) bool {
 	return false
 }
 
+// refusalGuidance is what the journal says after the bind step refused a
+// unit's start: the action and who takes it, in English and Turkish.
+func refusalGuidance(code string) []string {
+	switch code {
+	case CodeNotReal:
+		return []string{
+			"celikpanel-sandbox: the app folder must be a real folder of this site, with no link on its way. Put the real folder back, then start the app again.",
+			"celikpanel-sandbox: uygulama klasörü bu sitenin gerçek bir klasörü olmalı, yolunda bağlantı olmamalı. Gerçek klasörü geri koyun, sonra uygulamayı yeniden başlatın.",
+		}
+	case CodeNotOwned:
+		return []string{
+			"celikpanel-sandbox: the folder must belong to the site's account (and folders above the site to root, not writable by others). The administrator corrects the owner, then starts the app again.",
+			"celikpanel-sandbox: klasör sitenin hesabına (sitenin üstündeki klasörler root'a, başkalarınca yazılamaz) ait olmalı. Yönetici sahibini düzeltir, sonra uygulamayı yeniden başlatır.",
+		}
+	case CodeLoginsFolder:
+		// Review A-M9 and the last files fix round: every sandboxed unit of
+		// every site that started meanwhile stopped here, not only this one;
+		// the action is the administrator's, on the server.
+		return []string{
+			"celikpanel-sandbox: the administrator removes what is in the place of that folder (a file, a link or another owner's folder); starting a unit again makes the folder. Until then no sandboxed unit of any site starts, not only this one, so the logins' folders stay hidden.",
+			"celikpanel-sandbox: then every unit that did not start is started again. This command lists them: systemctl list-units --failed 'celikpanel-sandbox@*' 'celikpanel-sitebind@*' ; each is started with systemctl start <the name after @>.service",
+			"celikpanel-sandbox: yönetici o klasörün yerinde duranı (bir dosya, bir bağlantı ya da başka birinin klasörü) kaldırır; bir birimi yeniden başlatmak klasörü yeniden yapar. O zamana dek, yalnız bu birim değil, hiçbir sitenin korumalı birimi başlamaz; böylece girişlerin klasörleri gizli kalır.",
+			"celikpanel-sandbox: sonra başlamayan her birim yeniden başlatılır. Bu komut onları listeler: systemctl list-units --failed 'celikpanel-sandbox@*' 'celikpanel-sitebind@*' ; her biri systemctl start <@ işaretinden sonraki ad>.service ile başlatılır",
+		}
+	default:
+		return []string{
+			"celikpanel-sandbox: the app folder could not be checked, so nothing was started. The administrator reads the message above, then starts the app again.",
+			"celikpanel-sandbox: uygulama klasörü denetlenemedi; hiçbir şey başlatılmadı. Yönetici yukarıdaki iletiyi okur, sonra uygulamayı yeniden başlatır.",
+		}
+	}
+}
+
 // egressGuidance is what the journal says after egress-add refused a start:
 // what was being established, who acts, and the command that shows the
 // unit's place.
@@ -297,21 +329,8 @@ func Main(args []string, stderr io.Writer) int {
 	}
 	if r, ok := AsRefusal(err); ok {
 		fmt.Fprintf(stderr, "celikpanel-sandbox: %s was not started (%s): %s.\n", *unit, r.Code, r.Error())
-		switch r.Code {
-		case CodeNotReal:
-			fmt.Fprintln(stderr, "celikpanel-sandbox: the app folder must be a real folder of this site, with no link on its way. Put the real folder back, then start the app again.")
-			fmt.Fprintln(stderr, "celikpanel-sandbox: uygulama klasörü bu sitenin gerçek bir klasörü olmalı, yolunda bağlantı olmamalı. Gerçek klasörü geri koyun, sonra uygulamayı yeniden başlatın.")
-		case CodeNotOwned:
-			fmt.Fprintln(stderr, "celikpanel-sandbox: the folder must belong to the site's account (and folders above the site to root, not writable by others). The administrator corrects the owner, then starts the app again.")
-			fmt.Fprintln(stderr, "celikpanel-sandbox: klasör sitenin hesabına (sitenin üstündeki klasörler root'a, başkalarınca yazılamaz) ait olmalı. Yönetici sahibini düzeltir, sonra uygulamayı yeniden başlatır.")
-		case CodeLoginsFolder:
-			// Review A-M9: every sandboxed unit stops here until it is put
-			// right; the action is the administrator's, on the server.
-			fmt.Fprintln(stderr, "celikpanel-sandbox: the administrator removes what is in the place of that folder (a file, a link or another owner's folder); the logins' units make the folder again. Then start this unit again; until then it stays stopped, so the logins' folders stay hidden.")
-			fmt.Fprintln(stderr, "celikpanel-sandbox: yönetici o klasörün yerinde duranı (bir dosya, bir bağlantı ya da başka birinin klasörü) kaldırır; girişlerin birimleri klasörü yeniden yapar. Sonra bu birimi yeniden başlatın; o zamana dek durur, böylece girişlerin klasörleri gizli kalır.")
-		default:
-			fmt.Fprintln(stderr, "celikpanel-sandbox: the app folder could not be checked, so nothing was started. The administrator reads the message above, then starts the app again.")
-			fmt.Fprintln(stderr, "celikpanel-sandbox: uygulama klasörü denetlenemedi; hiçbir şey başlatılmadı. Yönetici yukarıdaki iletiyi okur, sonra uygulamayı yeniden başlatır.")
+		for _, line := range refusalGuidance(r.Code) {
+			fmt.Fprintln(stderr, line)
 		}
 		return 1
 	}

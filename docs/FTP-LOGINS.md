@@ -133,8 +133,15 @@ If `/run/celikpanel-ftp` is a file, a link or a folder that is not root's,
 no sandboxed unit of any site starts (fail closed: its view could not hide the
 logins' folders). The journal of its bind unit
 (`systemctl status celikpanel-sandbox@<unit>.service`) says so with
-the code `logins_folder_unsafe` and the action: remove what is in its place;
-the logins' units make the folder again; then start the unit again.
+the code `logins_folder_unsafe` and the action. The administrator removes what
+is in its place; starting a unit again makes the folder. Every unit of every
+site that did not start meanwhile is then started again, not only the one whose
+journal was read:
+
+```sh
+systemctl list-units --failed 'celikpanel-sandbox@*' 'celikpanel-sitebind@*'
+systemctl start <the name after @>.service     # for each one listed
+```
 
 ## 5. Plan quantity
 
