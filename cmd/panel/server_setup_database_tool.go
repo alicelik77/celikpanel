@@ -66,9 +66,10 @@ const (
 // serverSetupDatabaseToolOutcome is what the step came to, additive on the
 // execution step (an older page ignores it). State is "on", "off" or
 // "unknown". Listening says whether the tool's door listened when the step
-// ended (on only). Code names why it is off or not known; Words say it to the
-// administrator with the action that turns it on (EN and TR; no path, no
-// secret).
+// ended (on only). Code names why it is off or not known; Words say why it is
+// off to the administrator with the action that turns it on (EN and TR; no
+// path, no secret). "Not known" carries no words: the ready screen has its
+// own (the small last round of 14 December 2026).
 type serverSetupDatabaseToolOutcome struct {
 	State     string       `json:"state"`
 	Listening bool         `json:"listening,omitempty"`
@@ -85,13 +86,6 @@ const (
 	// setup's and the door's, "license_required").
 	serverSetupLicenceRequiredCode = "license_required"
 )
-
-// serverSetupDatabaseToolUnknownWords: whether the turn-on happened is not
-// known; Components shows the tool's state and turns it on.
-var serverSetupDatabaseToolUnknownWords = dbmWordsOut{
-	EN: "The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.",
-	TR: "Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.",
-}
 
 // serverSetupDatabaseToolLeftWords: the tool was turned on or off in
 // Components on this server before the step ran, and is not on now.
@@ -323,8 +317,9 @@ func (p *Panel) serverSetupDatabaseToolAfterError(ctx context.Context, step serv
 	if errors.Is(cause, errServerSetupLicenseRequired) {
 		return serverSetupDatabaseToolOffFor(serverSetupLicenceRequiredCode)
 	}
-	words := serverSetupDatabaseToolUnknownWords
-	return &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolUnknown, Code: serverSetupDatabaseToolUnknownCode, Words: &words}
+	// No words: the setup's ready screen says "not known" in its own words
+	// (setup.v7.dbtool.unknown), and nothing else shows this record's.
+	return &serverSetupDatabaseToolOutcome{State: serverSetupDatabaseToolUnknown, Code: serverSetupDatabaseToolUnknownCode}
 }
 
 // serverSetupDatabaseToolPortAllowed: a setup child's firewall sync may keep

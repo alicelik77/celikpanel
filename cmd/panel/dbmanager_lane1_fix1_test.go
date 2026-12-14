@@ -249,14 +249,12 @@ func TestS4AnErrorOfTheToolStepRecordsWhatIsKnown(t *testing.T) {
 		if !f.panel.serverSetupSoftStep(context.Background(), &step, errors.New("the panel's database could not be read")) {
 			t.Fatal("not a soft step")
 		}
+		// No words of its own (the small last round of 14 December 2026): the
+		// ready screen says "not known" in its own words, and nothing else
+		// shows this record's.
 		outcome := step.DatabaseTool
-		if outcome == nil || outcome.State != serverSetupDatabaseToolUnknown || outcome.Code != serverSetupDatabaseToolUnknownCode || outcome.Words == nil ||
-			outcome.Words.EN != "The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on." ||
-			outcome.Words.TR != "Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır." {
+		if outcome == nil || outcome.State != serverSetupDatabaseToolUnknown || outcome.Code != serverSetupDatabaseToolUnknownCode || outcome.Words != nil {
 			t.Fatalf("outcome %+v", outcome)
-		}
-		if strings.Contains(outcome.Words.EN, "did not finish") {
-			t.Fatal("an unknown result is called a failure")
 		}
 	})
 	t.Run("a verified failure: off, as before", func(t *testing.T) {
