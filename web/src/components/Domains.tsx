@@ -109,7 +109,7 @@ const pendingFlags = (reason: string, followUp?: DomainDeletionFollowUp, detail 
 
 // The stages a deletion stops at that only the server's administrator can
 // fix on the server (alpha.134).
-const SERVER_SIDE_STOPS = new Set(['mail_runtime_cleanup_failed', 'mail_lists_cleanup_failed', 'site_cleanup_failed']);
+const SERVER_SIDE_STOPS = new Set(['mail_runtime_cleanup_failed', 'mail_lists_cleanup_failed', 'site_cleanup_failed', 'site_processes_left']);
 
 const HIDDEN_INVALID_ACCESS = 'One or more domains were hidden because their access information was invalid. / Bir veya daha fazla alan adı, erişim bilgisi geçersiz olduğu için gizlendi.';
 
@@ -261,6 +261,11 @@ export function Domains() {
         // sentence names server commands) is told to anybody else as whom
         // to ask and how the same deletion continues.
         if (!isAdmin && SERVER_SIDE_STOPS.has(reason)) return t('domains.deletion.stoppedAskAdmin');
+        // D-053 review S6: the administrator's sentence names the site's
+        // account the answer carried; without it, the website step's own.
+        if (reason === 'site_processes_left') {
+            return detail ? t('err.DOMAIN_DELETION_FAILED.site_processes_left', { account: detail }) : t('err.DOMAIN_DELETION_FAILED.site_cleanup_failed');
+        }
         const translated = key ? t(key) : '';
         if (!key || translated === key) return t('domains.deletionPending');
         // What the secondary's inspector reported, or which check of this

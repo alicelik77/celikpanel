@@ -2,8 +2,11 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -123,7 +126,7 @@ func TestDeleteSiteLeavesAHomeItDoesNotProve(t *testing.T) {
 	if resp.HomeKept == nil || resp.HomeKept.Reason != transport.SiteHomeKeptOtherSite || resp.HomeKept.Folder != req.SiteHome || resp.NotDeleted != "" {
 		t.Fatalf("response %+v", resp)
 	}
-	for _, never := range []string{"remove-vhost", "remove-all", "delete-user", "kill-user", "end-sessions", "lookup-user"} {
+	for _, never := range []string{"remove-vhost", "remove-all", "delete-user", "kill-user", "close-sign-in", "lookup-user"} {
 		if callIndex(fake.calls, never) >= 0 {
 			t.Fatalf("%s ran on a home not proved this site's: %v", never, fake.calls)
 		}
@@ -258,11 +261,13 @@ func TestDeleteSiteCompensationRemovesOnlyWhatItsCreationMade(t *testing.T) {
 	}
 }
 
-// Review B-B1: on a site's deletion every process of the account ends before
-// its folder is detached or anything of it is removed: the sign-in sessions
-// first, then the rest; a session that cannot be ended stops the deletion
-// with nothing of the account removed. The site's kept staging folders go by
-// the domain's id (review A-M6).
+// Reviews B-B1 and S6: on a site's deletion sign-in is closed first (the
+// account locked, its record line gone, its FTP logins' passwords removed),
+// then every process of the account ends, and only then is its folder
+// detached or anything of it removed. Sign-in that cannot be closed, or a
+// process that cannot be ended, stops the deletion with nothing of the
+// account removed; an account that cannot be removed keeps its home. The
+// site's kept staging folders go by the domain's id (review A-M6).
 func TestDeleteSiteEndsEveryProcessBeforeTheFolderIsForgotten(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleDeleteRequest(t)
@@ -288,7 +293,7 @@ func TestDeleteSiteEndsEveryProcessBeforeTheFolderIsForgotten(t *testing.T) {
 		return fake, resp
 	}
 	fake, resp := run(map[string]error{})
-	order := []string{"hold-going", "end-sessions", "kill-user", "forget-logins", "forget-view", "delete-user", "remove-all", "remove-staging", "release-going"}
+	order := []string{"hold-going", "close-sign-in", "kill-user", "forget-logins", "forget-view", "delete-user", "remove-all", "remove-staging", "release-going"}
 	last := -1
 	for _, step := range order {
 		i := callIndex(fake.calls, step)
@@ -298,21 +303,124 @@ func TestDeleteSiteEndsEveryProcessBeforeTheFolderIsForgotten(t *testing.T) {
 		last = i
 	}
 
-	fake, resp = run(map[string]error{"end-sessions": errFileAccessSessionsOpen})
-	if resp.Success || !strings.Contains(resp.Error, "sign-in sessions") {
+	fake, resp = run(map[string]error{"close-sign-in": errors.New("usermod failed")})
+	if resp.Success || !strings.Contains(resp.Error, "sign-in") || resp.Incomplete != "" {
 		t.Fatalf("response %+v", resp)
 	}
 	for _, never := range []string{"kill-user", "forget-logins", "forget-view", "delete-user", "remove-all"} {
 		if callIndex(fake.calls, never) >= 0 {
-			t.Fatalf("%s ran while a session held the account: %v", never, fake.calls)
+			t.Fatalf("%s ran while sign-in was open: %v", never, fake.calls)
 		}
 	}
 	if callIndex(fake.calls, "release-going") < 0 {
 		t.Fatalf("the hold was not released: %v", fake.calls)
 	}
 
-	fake, resp = run(map[string]error{"kill-user": errors.New("a process stayed")})
-	if resp.Success || callIndex(fake.calls, "forget-view") >= 0 || callIndex(fake.calls, "remove-all") >= 0 {
+	// A process that cannot be ended: the deletion stops, typed, before the
+	// folder is detached, the account removed or the home touched.
+	fake, resp = run(map[string]error{"kill-user": errSiteProcessesLeft})
+	if resp.Success || resp.Incomplete != transport.SiteDeleteIncompleteProcesses || !strings.Contains(resp.Error, "example_test") {
 		t.Fatalf("kill failure: %+v %v", resp, fake.calls)
+	}
+	for _, never := range []string{"forget-logins", "forget-view", "delete-user", "remove-all"} {
+		if callIndex(fake.calls, never) >= 0 {
+			t.Fatalf("%s ran while a process of the account was left: %v", never, fake.calls)
+		}
+	}
+
+	// An account whose removal failed keeps its home.
+	fake, resp = run(map[string]error{"delete-user": errors.New("userdel: user is logged in")})
+	if resp.Success || callIndex(fake.calls, "delete-user") < 0 || callIndex(fake.calls, "remove-all") >= 0 {
+		t.Fatalf("account kept: %+v %v", resp, fake.calls)
+	}
+	// FTP logins or the access folder that cannot be removed keep the home.
+	for _, step := range []string{"forget-logins", "forget-view"} {
+		fake, resp = run(map[string]error{step: errors.New("refused")})
+		if resp.Success || callIndex(fake.calls, "remove-all") >= 0 || callIndex(fake.calls, "delete-user") >= 0 {
+			t.Fatalf("%s failure: %+v %v", step, resp, fake.calls)
+		}
+	}
+}
+
+// Review S6: every process of the account's uid is ended through its
+// descriptor: one that ignores SIGTERM gets SIGKILL after the grace, and the
+// list is read again until none is left. A process that cannot be ended
+// within the bound is errSiteProcessesLeft. Processes of other uids are
+// never signalled.
+func TestSiteAccountProcessesEndEvenWhenTheyIgnoreSIGTERM(t *testing.T) {
+	type running struct {
+		process fileAccessProcess
+		ignores bool
+	}
+	savedLookup, savedList, savedSignal := fileAccessLookupAccount, fileAccessProcesses, siteAccountSignal
+	savedGrace, savedLimit, savedWait := siteProcessGrace, siteProcessLimit, siteProcessWait
+	t.Cleanup(func() {
+		fileAccessLookupAccount, fileAccessProcesses, siteAccountSignal = savedLookup, savedList, savedSignal
+		siteProcessGrace, siteProcessLimit, siteProcessWait = savedGrace, savedLimit, savedWait
+	})
+	siteProcessGrace, siteProcessLimit, siteProcessWait = 50*time.Millisecond, 400*time.Millisecond, 5*time.Millisecond
+	fileAccessLookupAccount = func(name string) (fileAccessAccount, error) {
+		return fileAccessAccount{Name: name, UID: 4100}, nil
+	}
+	var table []running
+	var signals []string
+	fileAccessProcesses = func() ([]fileAccessProcess, error) {
+		var out []fileAccessProcess
+		for _, r := range table {
+			out = append(out, r.process)
+		}
+		return out, nil
+	}
+	remove := func(pid int) {
+		for i, r := range table {
+			if r.process.PID == pid {
+				table = append(table[:i], table[i+1:]...)
+				return
+			}
+		}
+	}
+	unkillable := false
+	siteAccountSignal = func(process fileAccessProcess, uid int, sig syscall.Signal) error {
+		if uid != 4100 || !runsAsUID(process, uid) {
+			t.Fatalf("signal to process %d of %v", process.PID, process.UIDs)
+		}
+		signals = append(signals, fmt.Sprintf("%d:%s", process.PID, sig))
+		if unkillable {
+			return nil
+		}
+		for _, r := range table {
+			if r.process.PID == process.PID && (sig == syscall.SIGKILL || !r.ignores) {
+				remove(process.PID)
+				break
+			}
+		}
+		return nil
+	}
+	table = []running{
+		{fileAccessProcess{PID: 11, UIDs: []int{4100, 4100, 4100, 4100}}, false},
+		{fileAccessProcess{PID: 12, UIDs: []int{4100, 4100, 4100, 4100}}, true},
+		{fileAccessProcess{PID: 13, UIDs: []int{0, 0, 0, 0}}, true},
+		{fileAccessProcess{PID: 14, UIDs: []int{4200, 4200, 4200, 4200}}, true},
+	}
+	if err := endSiteAccountProcesses("example_test"); err != nil {
+		t.Fatalf("end: %v (signals %v)", err, signals)
+	}
+	if len(table) != 2 || table[0].process.PID != 13 || table[1].process.PID != 14 {
+		t.Fatalf("left %+v", table)
+	}
+	if !strings.Contains(strings.Join(signals, " "), "12:killed") || strings.Contains(strings.Join(signals, " "), "11:killed") {
+		t.Fatalf("signals %v", signals)
+	}
+
+	// The seam that ends nothing: the bound says so.
+	unkillable, signals = true, nil
+	table = []running{{fileAccessProcess{PID: 21, UIDs: []int{4100, 4100, 4100, 4100}}, true}}
+	if err := endSiteAccountProcesses("example_test"); !errors.Is(err, errSiteProcessesLeft) {
+		t.Fatalf("an unkillable process: %v", err)
+	}
+	// A missing account has nothing to end.
+	fileAccessLookupAccount = func(string) (fileAccessAccount, error) { return fileAccessAccount{}, errFileAccessNoAccount }
+	if err := endSiteAccountProcesses("example_test"); err != nil {
+		t.Fatal(err)
 	}
 }

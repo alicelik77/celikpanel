@@ -2745,6 +2745,34 @@ test('Domains: a stopped deletion says whom to ask, and its retry repeats the ac
   }
 });
 
+// D-053 review S6 (14 December 2026): a deletion stopped at a program of the
+// site's account that could not be ended. The administrator reads the account
+// the answer names and what to look at; a detail that is not an account's
+// name is not read; anybody else reads whom to ask.
+test('Domains: a deletion stopped at a program of the site account names the account to the administrator only', async () => {
+  const pendingRow = { ...domainRow, id: 9, domain_name: 'leaving.example', status: 'pending' };
+  for (const [role, detail, want] of [
+    ['admin', 'leaving_example', 'err.DOMAIN_DELETION_FAILED.site_processes_left'],
+    ['admin', '../etc', 'err.DOMAIN_DELETION_FAILED.site_cleanup_failed'],
+    ['customer', 'leaving_example', 'domains.deletion.stoppedAskAdmin'],
+  ]) {
+    // The sentence that needs the account is used only when the account came.
+    const other = want.endsWith('site_processes_left') ? 'err.DOMAIN_DELETION_FAILED.site_cleanup_failed' : 'err.DOMAIN_DELETION_FAILED.site_processes_left';
+    const live = liveDomains({ domains: [pendingRow], zones: [] });
+    serve({
+      ...live.table,
+      '/api/v1/domains/9/deletion-status': json({ status: 'failed', stage: 'site_cleanup', reason: 'site_processes_left', detail, error_line: 'site processes', databases: 'keep' }),
+    }, role, {});
+    try {
+      await mount(Domains);
+      assert.ok(has(want) && !has(other), `${role} ${detail}: ${want}`);
+      if (role === 'customer') assert.ok(!has('pkill') && !has('site_processes_left') && !has('leaving_example'), 'a command or an account on a customer screen');
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
 // alpha.133 review (S2): the deletion window follows what the server says
 // happens next. Only while CelikPanel re-checks by itself does it say that
 // nobody needs to act and that it continues alone; stuck and unresolved name

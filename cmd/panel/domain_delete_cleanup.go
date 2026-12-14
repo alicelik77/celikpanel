@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -94,6 +95,62 @@ func domainDeletionStageFailureEnglish(stage string) string {
 		return kind.english
 	}
 	return domainMailCleanupFailedEnglish
+}
+
+// domainDeletionReasonSiteProcesses (14 December 2026, D-053, review S6): the
+// website's removal stopped because a program of the site's account could
+// not be ended. Sign-in to the account is closed and the site no longer
+// answers; the account, its files and its access folder are kept. The
+// administrator's answer names the account (detail) so the screen can say
+// which programs to look at; anybody else is told whom to ask.
+const domainDeletionReasonSiteProcesses = "site_processes_left"
+
+const domainDeletionSiteProcessesEnglish = "Deletion stopped while removing this domain's website: sign-in to the site's account is closed and the site " +
+	"no longer answers, but a program of the account could not be ended, so the account, its files and its access folder are kept. " +
+	"The DNS zone and the databases are unchanged. The server administrator ends what still runs for the account on this server, " +
+	"then retries this same deletion, which continues from there. Nothing retries by itself."
+
+// domainDeletionFailureReasonValid: the reasons a stage's recorded failure
+// may carry.
+func domainDeletionFailureReasonValid(stage, reason string) bool {
+	if reason == "" {
+		return false
+	}
+	return domainDeletionStageFailureKinds[stage].reason == reason ||
+		(stage == domainDeletionStageSite && reason == domainDeletionReasonSiteProcesses)
+}
+
+// domainDeletionFailureEnglish is the sentence of a recorded failure: the
+// reason's own, else the stage's.
+func domainDeletionFailureEnglish(stage, reason string) string {
+	if stage == domainDeletionStageSite && reason == domainDeletionReasonSiteProcesses {
+		return domainDeletionSiteProcessesEnglish
+	}
+	return domainDeletionStageFailureEnglish(stage)
+}
+
+// domainDeletionFailureDetail is what the administrator's answer adds to a
+// recorded failure: for a program of the site's account that could not be
+// ended, the account's name (derived from the domain, as the Agent's is).
+func domainDeletionFailureDetail(r *http.Request, domain, reason string) string {
+	if reason != domainDeletionReasonSiteProcesses || !currentCaller(r).hasAccountRole(roleAdmin) {
+		return ""
+	}
+	return services.SiteUsername(domain)
+}
+
+// recordSiteProcessesLeft keeps the typed failure of a website removal that
+// stopped at a program of the account that could not be ended.
+func (p *Panel) recordSiteProcessesLeft(ctx context.Context, domainID int, domain, agentError string) error {
+	cause := errors.New(agentError)
+	failure := &domainDeletionStageFailure{
+		Stage: domainDeletionStageSite, Reason: domainDeletionReasonSiteProcesses,
+		ErrorLine: boundedDeletionErrorLine(agentError), Cause: cause,
+	}
+	if recordErr := p.recordDomainDeletionFailure(ctx, domainID, domain, failure); recordErr != nil {
+		failure.Cause = errors.Join(cause, recordErr)
+	}
+	return failure
 }
 
 // domainDeletionPlanDatabase is one database the plan covers.

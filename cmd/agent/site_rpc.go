@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostname"
@@ -81,10 +79,11 @@ type siteLifecycleOps struct {
 	// account goes, so no root keeps the group id of an account that is
 	// gone. Nil skips it.
 	forgetView func(string) error
-	// endSessions ends the account's open sign-in sessions (SSH, SFTP, FTP)
-	// and proves them gone, before its folder is detached and anything of
-	// it is removed (file_access_sessions.go). Nil skips it.
-	endSessions func(string) error
+	// closeSignIn locks the account and takes its line out of the file
+	// access record and its FTP logins' passwords away, so that no new
+	// SSH, SFTP or FTP session starts, before killUser ends its processes
+	// (site_account_close.go, review S6). Nil skips it.
+	closeSignIn func(string) error
 	// holdAccessGoing refuses access changes for an account a deletion is
 	// removing until the returned function is called. Nil skips it.
 	holdAccessGoing func(string) func()
@@ -219,23 +218,14 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			}
 			return nil
 		},
-		killUser: func(username string) error {
-			err := exec.Command("pkill", "-u", username).Run()
-			if err == nil {
-				time.Sleep(300 * time.Millisecond)
-				return nil
-			}
-			var exitErr *exec.ExitError
-			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-				return nil
-			}
-			return err
-		},
+		// Every process of the account's uid, ended and proved gone
+		// (site_account_close.go, review S6).
+		killUser:            endSiteAccountProcesses,
 		removeAll:           os.RemoveAll,
 		forgetAccess:        forgetFileAccessAccount,
 		forgetLogins:        forgetFTPLoginsOfSite,
 		forgetView:          forgetFileAccessView,
-		endSessions:         endSiteAccountSessions,
+		closeSignIn:         closeSiteAccountSignIn,
 		holdAccessGoing:     holdFileAccessGoing,
 		markHome:            writeSiteHomeMark,
 		readHomeMark:        readSiteHomeMark,
@@ -1193,29 +1183,42 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 
 	// 4. System user — never a system account, even if asked.
 	// 4. Sistem kullanıcısı — istense bile asla bir sistem hesabı değil.
+	// accountGone: the account's removal succeeded, or there was none; the
+	// home is removed only then (review S6), so a home is never taken from
+	// an account that stays.
+	accountGone := true
 	if username != "" && account == siteAccountForeign {
 		// A system account, or one whose home is outside the hosting tree:
 		// refused and named, as before (removeSiteUser says why).
-		keepFailure("system user", removeSiteUser(ops, username, cleanHome))
+		if err := removeSiteUser(ops, username, cleanHome); err != nil {
+			keepFailure("system user", err)
+			accountGone = false
+		}
 	} else if username != "" {
-		// 4. Every process of the account ends before anything of it is
-		// walked or removed (14 December 2026, review B-B1): its open sign-in
-		// sessions first, proved gone (file_access_sessions.go), then
-		// everything else that runs as it, since the site is going. While a
-		// session cannot be ended nothing of the account is removed; the
-		// deletion is reported incomplete and can be repeated.
+		// 4. Review S6 (14 December 2026), in this order: (1) sign-in is
+		// closed: the account is locked and expired, its line leaves the file
+		// access record and its FTP logins lose their passwords, so no new
+		// SSH, SFTP or FTP session can start; (2) every process of the
+		// account's uid (its sessions, its FTP logins' sessions, anything
+		// else) is ended and proved gone (site_account_close.go); (3) only
+		// then the detach, the root, the account and the home. While a
+		// process cannot be ended nothing of the account is removed; the
+		// deletion is reported incomplete, typed, and a second deletion goes
+		// on from there.
 		// From here until the account and its access records are gone, an
 		// access change for it is refused (review A-M2 b), so none makes its
 		// root and unit again in between.
+		// Önce giriş kapanır, sonra hesabın her süreci kanıtlı biçimde biter;
+		// ayırma ve kaldırma ancak hiçbir süreç kalmadığında yapılır.
 		if ops.holdAccessGoing != nil {
 			defer ops.holdAccessGoing(username)()
 		}
-		if ops.endSessions != nil {
-			if err := ops.endSessions(username); err != nil {
-				keepFailure("sign-in sessions", err)
+		if ops.closeSignIn != nil {
+			if err := ops.closeSignIn(username); err != nil {
+				keepFailure("sign-in", err)
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
-				resp.Error = "site cleanup incomplete: sign-in sessions (an open sign-in of the site's account could not be ended; nothing of the account was removed)"
+				resp.Error = "site cleanup incomplete: sign-in (the site's account could not be closed for new sign-ins; nothing of the account was removed)"
 				return nil
 			}
 		}
@@ -1224,27 +1227,31 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 				keepFailure("site processes", err)
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
-				resp.Error = "site cleanup incomplete: site processes (the site's account is kept until they are stopped)"
+				// The web server file went at step 1 (this home is the site's
+				// or already gone), so the site no longer answers; sign-in is
+				// closed; the account, its files and its access folder stay.
+				resp.Incomplete = transport.SiteDeleteIncompleteProcesses
+				resp.Error = "site cleanup incomplete: site processes (a process of the account " + username +
+					" could not be ended; sign-in is closed and the site no longer answers; the account, its files and its access folder are kept)"
 				return nil
 			}
 		}
 		// 4a. Additional FTP logins first: an account left with the site's
 		// uid would outlive the site. If they cannot be removed, the site's
-		// account stays too (its uid is not freed) and the deletion is
-		// reported incomplete, so it can be repeated.
+		// account and its home stay too (its uid is not freed) and the
+		// deletion is reported incomplete, so it can be repeated.
 		if ops.forgetLogins != nil {
 			if err := ops.forgetLogins(username); err != nil {
 				keepFailure("FTP logins", err)
-				keepFailure("site files", ops.removeAll(cleanHome))
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
-				resp.Error = "site cleanup incomplete: FTP logins (the site's account is kept until they are removed)"
+				resp.Error = "site cleanup incomplete: FTP logins (the site's account and its files are kept until they are removed)"
 				return nil
 			}
 		}
 		// 4a'. The account's own file access root (13 December 2026): taken
 		// away before the account, like the logins; if it cannot be, the
-		// account stays and the deletion is reported incomplete.
+		// account and its home stay and the deletion is reported incomplete.
 		if ops.forgetView != nil {
 			var kept *fileAccessUnitKeptError
 			if err := ops.forgetView(username); errors.As(err, &kept) {
@@ -1253,14 +1260,16 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 				resp.AccessUnitKept = kept.Path
 			} else if err != nil {
 				keepFailure("file access folder", err)
-				keepFailure("site files", ops.removeAll(cleanHome))
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
-				resp.Error = "site cleanup incomplete: file access folder (the site's account is kept until it is removed)"
+				resp.Error = "site cleanup incomplete: file access folder (the site's account and its files are kept until it is removed)"
 				return nil
 			}
 		}
-		keepFailure("system user", removeSiteUser(ops, username, cleanHome))
+		if err := removeSiteUser(ops, username, cleanHome); err != nil {
+			keepFailure("system user", err)
+			accountGone = false
+		}
 		if ops.forgetAccess != nil {
 			ops.forgetAccess(username)
 		}
@@ -1285,7 +1294,9 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// (openat with O_NOFOLLOW, unlinkat on the open parent), so the account's
 	// links in its own home are removed as links, never followed.
 	// 5. Dosyalar — userdel -r genelde home'u zaten kaldırdı.
-	if nameKeyed {
+	// Review S6: never while the account stays (its removal failed above):
+	// the next deletion removes the account first, then the home.
+	if nameKeyed && accountGone {
 		keepFailure("site files", ops.removeAll(cleanHome))
 	}
 

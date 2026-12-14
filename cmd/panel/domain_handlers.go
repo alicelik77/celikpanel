@@ -1231,6 +1231,13 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				Bytes: bytes, Files: backups.Files, Path: backups.Path,
 			})
 		}
+		if !agentResp.Success && agentResp.Incomplete == transport.SiteDeleteIncompleteProcesses {
+			// Review S6: sign-in is closed and the site no longer answers, but
+			// a program of the account could not be ended; typed, so the
+			// administrator reads the account and what to look at.
+			pending(domainDeletionStageSite, p.recordSiteProcessesLeft(ctx, domainID, domain.Name, agentResp.Error))
+			return
+		}
 		if !agentResp.Success {
 			// The Agent answered which parts are still there: a verified
 			// failure, kept with the marker (D-024).

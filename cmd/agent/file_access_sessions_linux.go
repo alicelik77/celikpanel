@@ -41,6 +41,12 @@ func readFileAccessProcess(pid int) (fileAccessProcess, bool) {
 	}
 	scanner := bufio.NewScanner(status)
 	for scanner.Scan() {
+		if rest, ok := strings.CutPrefix(scanner.Text(), "State:"); ok {
+			// "Z (zombie)": the process has ended and holds nothing; only
+			// its parent's wait is left.
+			process.Ended = strings.HasPrefix(strings.TrimSpace(rest), "Z")
+			continue
+		}
 		if rest, ok := strings.CutPrefix(scanner.Text(), "Uid:"); ok {
 			for _, field := range strings.Fields(rest) {
 				if id, err := strconv.Atoi(field); err == nil {

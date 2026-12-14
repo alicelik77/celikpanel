@@ -90,7 +90,7 @@ func TestALostAnswerNeverCostsAnEarlierSitesFolder(t *testing.T) {
 	if err := lostAnswerCreate(t, orchestrator, subscriptionID); err == nil {
 		t.Fatal("a lost answer was read as a creation")
 	}
-	for _, never := range []string{"mkdir-all", "mark-home", "remove-all", "remove-vhost", "delete-user", "kill-user", "end-sessions"} {
+	for _, never := range []string{"mkdir-all", "mark-home", "remove-all", "remove-vhost", "delete-user", "kill-user", "close-sign-in"} {
 		if callIndex(fake.calls, never) >= 0 {
 			t.Fatalf("%s ran: the earlier site's folder was touched: %v", never, fake.calls)
 		}

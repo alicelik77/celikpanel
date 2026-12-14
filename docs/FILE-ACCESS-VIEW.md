@@ -194,17 +194,33 @@ makes the change **incomplete** (`incomplete: sessions_open`, not a refusal:
 something was changed), with the closing that applies (`sign_in`: access off;
 `command_line`: the command line off; `credentials`: a transfer's revocation of
 the earlier owner's password and keys); nothing is detached or removed, and a
-repeated save goes on (on a site's deletion it is the step "sign-in
-sessions"). The state the screen reads says the same, from the server itself
-(`closing`: the account has no access but its root is still there, or has no
-command line but its folders are still in its root), so access is shown
-neither as open nor as fully closed. On a site's deletion every other process
-of the account is ended next (the site is going), before its folder is
-detached.
+repeated save goes on. The state the screen reads says the same, from the
+server itself (`closing`: the account has no access but its root is still
+there, or has no command line but its folders are still in its root), so
+access is shown neither as open nor as fully closed.
+
+**A site's deletion** (14 December 2026, review S6) ends every process of the
+account, not only its sessions, since the site is going, in this order:
+(1) sign-in is closed: the account is locked and expired (`usermod -L -e 1`:
+no password, key or FTP sign-in passes the system's account check), its line
+leaves the record (keys file, FTP file, SSH line, FTP user list) and its
+additional FTP logins lose their passwords; (2) every process of the
+account's uid, its sessions and its FTP logins' sessions included, is ended
+through a descriptor of it (pidfd), read again first, SIGTERM and after two
+seconds SIGKILL, and the process list is read again until none of the uid is
+left (bounded at twenty seconds; an ended process waiting for its parent holds
+nothing and is not counted); (3) only then are the folder detached, the root
+removed and the account removed, and the site's home is removed only when the
+account's removal succeeded or there was no account. A process that cannot be
+ended stops the deletion there (`processes_left`): sign-in is closed, the web
+server file went at the start of the deletion so the site no longer answers,
+and the account, its files and its access folder are kept; the next deletion
+goes on from there.
 
 | State | Cause | Who acts, next action |
 |---|---|---|
 | `sessions_open` (incomplete), `closing` | an open sign-in of the account could not be ended | the administrator reads the account and the command that ends it (`sudo loginctl terminate-user <account>`), then saves again; a customer or a reseller reads that new sign-ins are closed and that their provider ends the session, then they save again |
+| site deletion `site_processes_left` | a process of the site's account could not be ended | the administrator reads the account, the command that shows what still runs (`ps -o pid,stat,args -u <account>`) and the one that ends it, then retries the deletion; a customer or a reseller reads that the deletion stopped and that their provider finishes it |
 
 A site being deleted refuses every access change for its account
 (`no_account`) from the moment its folder is taken away until the account and
@@ -251,7 +267,7 @@ December 2026), and why each is safe:
 | Preparing the jail | `access/<account>/bin`, `etc`, `lib*`, `usr`, `dev`, `tmp` | every folder root's 0755 except `tmp` (1777, made empty by root); nothing is written below `tmp`, and the jail's files are copied into root's folders only |
 | An additional login's jail | `/run/celikpanel-ftp/<login>`, `…/files` | made, changed (owner, mode) and removed by root (`internal/sandboxbind/ftp_linux.go`) only where every folder on the way is root's and writable by root alone (`/run` root's, `/run/celikpanel-ftp` root's 0711, the jail root:<site group> 0750, `files` root's 0700 until the bind); each is checked to be a real folder of root's before it is changed; removal is `rmdir` of empty folders after every mount is taken off |
 | Taking mounts off | `…/<domain>` | `umount` of the mount point by path; the account cannot replace the mount point (the root is root's 0750) |
-| A site's home | `sites/<domain>` | Go's `os.RemoveAll` works by descriptor on Linux (`openat` with `O_NOFOLLOW`, `unlinkat` on the open parent), after every process of the account has ended; the sites root is root's |
+| A site's home | `sites/<domain>` | Go's `os.RemoveAll` works by descriptor on Linux (`openat` with `O_NOFOLLOW`, `unlinkat` on the open parent), after sign-in was closed, every process of the account was proved ended and the account was removed (or there was none); the sites root is root's |
 | A site's staging folders | `sites/.wordpress-stage-<id>-*`, `.app-stage-<id>-*` | by descriptor (`removeTreeBeneath`), only names of the deleted domain's id |
 | Counting the disk use of `access/<account>` | the jail's `tmp` | by descriptor, never following a link and never crossing the bind (section 7) |
 

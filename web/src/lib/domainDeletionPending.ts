@@ -185,10 +185,24 @@ const reviewedStageFailures: Record<string, string> = {
     database_cleanup: 'database_cleanup_failed',
 };
 
+// D-053 review S6: the website's removal stopped at a program of the site's
+// account that could not be ended; the administrator's answer names the
+// account (detail), which the sentence shows.
+export const siteProcessesLeftReason = 'site_processes_left';
+const siteAccountName = /^[a-z][a-z0-9_]{0,31}$/;
+
 function reviewedStageFailure(pending: Record<string, unknown>): string {
+    if (pending.stage === 'site_cleanup' && pending.reason === siteProcessesLeftReason) return siteProcessesLeftReason;
     return typeof pending.stage === 'string' && Object.prototype.hasOwnProperty.call(reviewedStageFailures, pending.stage) &&
         pending.reason === reviewedStageFailures[pending.stage]
         ? pending.reason
+        : '';
+}
+
+/** The account a site_processes_left answer names, when it is an account's name. */
+function reviewedStageDetail(pending: Record<string, unknown>, reason: string): string {
+    return reason === siteProcessesLeftReason && typeof pending.detail === 'string' && siteAccountName.test(pending.detail)
+        ? pending.detail
         : '';
 }
 
@@ -275,7 +289,7 @@ export function domainDeletionReasonKey(reason: string): string | null {
     if (ownDeletionReasons.has(reason)) return `domains.deletionReason.${reason}`;
     if (reason === dnsRemovedReason) return 'domains.deletionDNSRemoved';
     if (reason === runningReason) return 'domains.deletionRunning';
-    if (Object.values(reviewedStageFailures).includes(reason)) return `err.DOMAIN_DELETION_FAILED.${reason}`;
+    if (Object.values(reviewedStageFailures).includes(reason) || reason === siteProcessesLeftReason) return `err.DOMAIN_DELETION_FAILED.${reason}`;
     return `err.DNS_PUBLICATION_FAILED.${reason}`;
 }
 
@@ -295,7 +309,8 @@ async function readPendingBody(response: Response): Promise<{ reason: string; de
         if (!body || typeof body !== 'object' || Array.isArray(body)) return { reason: '', detail: '' };
         const pending = body as Record<string, unknown>;
         if (pending.status === 'deletion_pending' && pending.stage !== 'dns_cleanup') {
-            return { reason: reviewedStageFailure(pending), detail: '' };
+            const reason = reviewedStageFailure(pending);
+            return { reason, detail: reviewedStageDetail(pending, reason) };
         }
         if (pending.status !== 'deletion_pending' || pending.stage !== 'dns_cleanup') return { reason: '', detail: '' };
         if (ownReason(pending)) return { reason: ownReason(pending), detail: '' };
@@ -376,7 +391,10 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     if (pending.status === 'unknown' && pending.stage === 'unknown') return { reason: '', detail: '' };
     // A recorded, verified stage failure: the marker exists and the same
     // deletion can be retried; an unreviewed failure shows the generic text.
-    if (pending.status === 'failed') return { reason: reviewedStageFailure(pending), detail: '' };
+    if (pending.status === 'failed') {
+        const reason = reviewedStageFailure(pending);
+        return { reason, detail: reviewedStageDetail(pending, reason) };
+    }
     if (pending.status !== 'deletion_pending') return null;
     if (pending.stage === dnsRemovedStage && pending.reason === dnsRemovedReason) {
         return { reason: dnsRemovedReason, detail: '' };

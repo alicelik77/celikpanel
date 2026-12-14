@@ -274,7 +274,8 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 		encode(domainDeletionStatusResponse{
 			Status: domainDeletionStatusFailed, Stage: snapshot.failure.Stage,
 			Reason: snapshot.failure.Reason, ErrorLine: snapshot.failure.ErrorLine,
-			Message: domainDeletionStageFailureEnglish(snapshot.failure.Stage),
+			Detail:  domainDeletionFailureDetail(r, snapshot.domain, snapshot.failure.Reason),
+			Message: domainDeletionFailureEnglish(snapshot.failure.Stage, snapshot.failure.Reason),
 		})
 		return
 	}

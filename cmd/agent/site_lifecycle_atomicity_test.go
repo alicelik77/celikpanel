@@ -127,8 +127,8 @@ func (fake *fakeSiteLifecycle) baseOperations() *siteLifecycleOps {
 		removeAll: func(string) error {
 			return fake.call("remove-all")
 		},
-		endSessions: func(string) error {
-			return fake.call("end-sessions")
+		closeSignIn: func(string) error {
+			return fake.call("close-sign-in")
 		},
 		markHome: func(_ string, mark siteHomeMark) error {
 			if err := fake.call("mark-home"); err != nil {

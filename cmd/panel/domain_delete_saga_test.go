@@ -45,6 +45,8 @@ type domainDeletionRPCAgent struct {
 	// Review S5: the check before a person's deletion, and its refusal.
 	deleteSiteChecks int
 	notDeleted       string
+	// Review S6: the typed reason a site cleanup failure carries.
+	siteIncomplete string
 }
 
 func (a *domainDeletionRPCAgent) BeginServiceMutation(
@@ -133,6 +135,7 @@ func (a *domainDeletionRPCAgent) DeleteSite(
 	if a.siteFailuresRemaining > 0 {
 		a.siteFailuresRemaining--
 		resp.Error = a.siteFailure
+		resp.Incomplete = a.siteIncomplete
 		return nil
 	}
 	resp.Success = true

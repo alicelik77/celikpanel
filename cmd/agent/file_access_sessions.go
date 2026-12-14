@@ -10,8 +10,8 @@ import (
 
 // Sign-in sessions end when the access ends (14 December 2026, review A-M3;
 // docs/FILE-ACCESS-VIEW.md "The ends"). When file access or the command line
-// is turned off, when a subscription passes to another customer and when a
-// site is deleted, the account's OPEN sign-in sessions are ended before the
+// is turned off and when a subscription passes to another customer, the
+// account's OPEN sign-in sessions are ended before the
 // site's folder is detached from its root and before anything there is
 // removed: its SSH and SFTP sessions and the FTP server's processes that run
 // as the account. The site's own programs run as the same account (its PHP
@@ -20,7 +20,8 @@ import (
 // group: a sign-in session's own scope, the SSH server's unit, the FTP
 // server's unit), never by the account alone. A session that cannot be ended
 // is a typed failure of the step, and nothing is removed while it holds the
-// tree.
+// tree. A site's deletion ends every process of the account instead, after
+// it closed sign-in (site_account_close.go).
 //
 // Erişim bittiğinde açık oturumlar biter: SSH/SFTP oturumları ve hesap olarak
 // çalışan FTP süreçleri. Sitenin kendi programları (PHP hizmeti, Node.js ve
@@ -33,6 +34,9 @@ type fileAccessProcess struct {
 	PID    int
 	UIDs   []int
 	CGroup string
+	// Ended: the process has ended and waits only for its parent to read
+	// its exit (a zombie); it holds no file, folder or mount.
+	Ended bool
 }
 
 // errFileAccessSessionsOpen: a sign-in session of the account could not be
@@ -89,14 +93,6 @@ func fileAccessSessionProcess(uid int, process fileAccessProcess) bool {
 		}
 	}
 	return false
-}
-
-// endSiteAccountSessions is a site deletion's step: the account's sign-in
-// sessions end, within a minute.
-func endSiteAccountSessions(username string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	return fileAccessEndSessions(ctx, username)
 }
 
 // endFileAccessSignInSessions ends every open sign-in session of the account

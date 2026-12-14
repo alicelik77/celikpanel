@@ -102,7 +102,17 @@ type DeleteSiteResponse struct {
 	// (SiteNotDeleted*); Folder in HomeKept names the folder for the
 	// administrator. Success is false.
 	NotDeleted string `json:"not_deleted,omitempty"`
+	// Incomplete (14 December 2026, D-053, review S6): why the deletion
+	// stopped part way, typed (SiteDeleteIncomplete*); empty for any other
+	// incomplete answer, which Error names. Success is false.
+	Incomplete string `json:"incomplete,omitempty"`
 }
+
+// SiteDeleteIncompleteProcesses: sign-in to the site's account is closed and
+// the site no longer answers, but a process of the account could not be
+// ended; the account, its files and its access folder are kept, and a second
+// deletion goes on from there.
+const SiteDeleteIncompleteProcesses = "processes_left"
 
 // KeptBackups describes backup files a deletion left in place.
 type KeptBackups struct {

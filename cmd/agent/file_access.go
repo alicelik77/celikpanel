@@ -1432,48 +1432,78 @@ func isFileAccessSiteHome(home string) bool {
 // Site deletion and vsftpd installation
 
 // forgetFileAccessAccount removes a deleted site's account from the access
-// record and its key and FTP files. Best effort: the next change of any
-// account removes a stale entry too.
+// record and its key and FTP files once more after the account is gone. Best
+// effort: the deletion took the line away before it ended the account's
+// processes (forgetFileAccessAccountLine), and the next change of any account
+// removes a stale entry too.
 func forgetFileAccessAccount(username string) {
+	if err := forgetFileAccessAccountLine(username); err != nil {
+		log.Printf("file access: %v", err)
+	}
+}
+
+// forgetFileAccessAccountLine takes the account's line out of the file
+// access record: its keys file, its FTP file, its SSH line and its line in
+// the FTP user list (14 December 2026, review S6: a site's deletion does it
+// before it ends the account's processes, so no new session starts). A
+// record the server owner changed by hand is theirs and is left; the
+// account's lock closes its sign-in all the same.
+func forgetFileAccessAccountLine(username string) error {
 	if !fileaccess.ValidUsername(username) {
-		return
+		return nil
 	}
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	for _, path := range []string{filepath.Join(fileaccess.KeysDir, username), filepath.Join(fileaccess.VsftpdUserConfDir, username)} {
-		if write, err := planFileRemove(path); err == nil && write != nil {
+		write, err := planFileRemove(path)
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", path, err)
+		}
+		if write != nil {
 			if err := writeFileAccessFile(write); err != nil {
-				log.Printf("file access: remove %s: %v", path, err)
+				return fmt.Errorf("remove %s: %w", path, err)
 			}
 		}
 	}
 	entries, logins, state, before, exists, err := readFileAccessEntries()
-	if err != nil || state != fileaccess.FileManaged {
-		return
+	if err != nil {
+		return fmt.Errorf("read the file access record: %w", err)
+	}
+	if state != fileaccess.FileManaged {
+		if exists {
+			log.Printf("file access: %s was changed by hand; the line of %s is left in it (the account is locked)", fileaccess.SSHDropInPath, username)
+		}
+		return nil
 	}
 	if _, ok := fileaccess.FindEntry(entries, username); !ok {
-		return
+		return nil
 	}
 	remaining := fileaccess.MergeEntry(entries, fileaccess.Entry{Username: username}, false)
 	text, err := fileaccess.RenderSSHDropIn(remaining, logins)
 	if err != nil {
-		return
+		return fmt.Errorf("write the file access record without %s: %w", username, err)
 	}
 	write := &fileAccessFileWrite{path: fileaccess.SSHDropInPath, content: text, mode: 0o644, before: before, existed: exists}
 	if err := writeFileAccessFile(write); err != nil {
-		log.Printf("file access: remove %s from %s: %v", username, write.path, err)
-		return
+		return fmt.Errorf("remove %s from %s: %w", username, write.path, err)
 	}
 	if out, err := fileAccessRun(ctx, nil, "sshd", "-t"); err != nil {
-		log.Printf("file access: sshd refused the drop-in without %s (%s); the previous file is put back", username, firstLine(string(out)))
 		_ = restoreFileAccessFile(write)
-		return
+		return fmt.Errorf("sshd refused the drop-in without %s (%s); the previous file is put back", username, firstLine(string(out)))
 	}
-	if list, err := fileaccess.RenderVsftpdUserList(remaining, logins); err == nil {
-		if listWrite, _, err := planFileWrite(fileaccess.VsftpdUserList, list, 0o600); err == nil && listWrite != nil {
-			_ = writeFileAccessFile(listWrite)
+	list, err := fileaccess.RenderVsftpdUserList(remaining, logins)
+	if err != nil {
+		return fmt.Errorf("write the FTP user list without %s: %w", username, err)
+	}
+	listWrite, _, err := planFileWrite(fileaccess.VsftpdUserList, list, 0o600)
+	if err != nil {
+		return fmt.Errorf("write the FTP user list without %s: %w", username, err)
+	}
+	if listWrite != nil {
+		if err := writeFileAccessFile(listWrite); err != nil {
+			return fmt.Errorf("write the FTP user list without %s: %w", username, err)
 		}
 	}
 	for _, unit := range fileAccessSSHUnits {
@@ -1481,6 +1511,7 @@ func forgetFileAccessAccount(username string) {
 			_, _ = fileAccessRun(ctx, nil, "systemctl", "reload", unit)
 		}
 	}
+	return nil
 }
 
 // prepareInstalledVsftpd adopts vsftpd right after CelikPanel installed it:

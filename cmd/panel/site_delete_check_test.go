@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -72,5 +73,60 @@ func TestDomainDeletionOfASiteWhoseFolderLacksTheMarkChangesNothing(t *testing.T
 	recorder := deleteDomainForSagaTest(t, p, f.domainID)
 	if recorder.Code != http.StatusOK || agent.deleteSiteChecks != 1 || agent.deleteSiteCalls != 1 {
 		t.Fatalf("a proved site: %d %s (checks %d deletions %d)", recorder.Code, recorder.Body.String(), agent.deleteSiteChecks, agent.deleteSiteCalls)
+	}
+}
+
+// D-053 review S6 (14 December 2026): a website removal that stopped because
+// a program of the site's account could not be ended is kept with its own
+// typed reason. The administrator's answer and status read name the account
+// (detail), so the screen says which programs to look at; anybody else
+// reads the reason only, and the screen tells them whom to ask. The same
+// deletion goes on when it is retried.
+func TestDomainDeletionStoppedAtAProgramOfTheAccountNamesItToTheAdministrator(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		p, f, agent := newDatabaseDeletionPanel(t, "busy.example")
+		recordDatabaseDrops(t)
+		agent.siteFailuresRemaining, agent.siteIncomplete = 1, transport.SiteDeleteIncompleteProcesses
+		agent.siteFailure = "site cleanup incomplete: site processes (a process of the account busy_example could not be ended)"
+		caller := &Caller{ID: 6, Role: roleCustomer, AccountType: core.AccountTypeAccount, CustomerID: 6}
+		if admin {
+			caller = &Caller{ID: 1, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+		}
+		as := func(request *http.Request) *http.Request {
+			return request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+		}
+		recorder := httptest.NewRecorder()
+		p.handleDeleteDomain(recorder, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
+		requireDeletionPendingStage(t, recorder, domainDeletionStageSite)
+		var answer struct {
+			Reason  string `json:"reason"`
+			Detail  string `json:"detail"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+			t.Fatal(err)
+		}
+		wantDetail := ""
+		if admin {
+			wantDetail = "busy_example"
+		}
+		if answer.Reason != domainDeletionReasonSiteProcesses || answer.Detail != wantDetail || !strings.Contains(answer.Message, "could not be ended") {
+			t.Fatalf("admin=%t: pending answer %s", admin, recorder.Body.String())
+		}
+		status := httptest.NewRecorder()
+		p.handleDomainDeletionStatus(status, as(httptest.NewRequest(http.MethodGet, "/", nil)), f.domainID)
+		var read domainDeletionStatusResponse
+		if err := json.Unmarshal(status.Body.Bytes(), &read); err != nil {
+			t.Fatal(err)
+		}
+		if read.Status != domainDeletionStatusFailed || read.Reason != domainDeletionReasonSiteProcesses || read.Detail != wantDetail {
+			t.Fatalf("admin=%t: status %+v", admin, read)
+		}
+		// The retry goes on and finishes.
+		again := httptest.NewRecorder()
+		p.handleDeleteDomain(again, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
+		if again.Code != http.StatusOK || agent.deleteSiteCalls != 2 {
+			t.Fatalf("admin=%t: retry %d %s", admin, again.Code, again.Body.String())
+		}
 	}
 }

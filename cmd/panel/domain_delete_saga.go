@@ -277,7 +277,10 @@ func (p *Panel) writeDomainDeletionPendingKept(
 		// and the reason names what failed on this server.
 		response["reason"] = stageFailure.Reason
 		response["error_line"] = stageFailure.ErrorLine
-		response["message"] = domainDeletionStageFailureEnglish(stage)
+		response["message"] = domainDeletionFailureEnglish(stage, stageFailure.Reason)
+		if detail := domainDeletionFailureDetail(r, domain, stageFailure.Reason); detail != "" {
+			response["detail"] = detail
+		}
 	}
 	w.WriteHeader(http.StatusAccepted)
 	if kept != nil && !kept.empty() {
