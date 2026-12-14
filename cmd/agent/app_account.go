@@ -232,6 +232,16 @@ func (a *Agent) MoveAppFilesOwnerV1(req *transport.AppFilesOwnerRequest, resp *t
 		resp.Error = "invalid request"
 		return nil
 	}
+	prove := func() (func(), error) { return proveSiteStep(req.Domain, req.DomainID) }
+	if req.WorkDir != "" {
+		prove = func() (func(), error) { return proveSiteStepDir(req.Domain, req.DomainID, req.WorkDir) }
+	}
+	proved, err := prove()
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	action := "move"
 	if req.Restore {
 		action = "restore"

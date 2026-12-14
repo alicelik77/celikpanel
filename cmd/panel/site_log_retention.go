@@ -51,9 +51,9 @@ var (
 		}, &resp)
 		return resp, err
 	}
-	siteLogStatusCall = func(p *Panel, ctx context.Context, domain string) (transport.SiteLogStatusResponse, error) {
+	siteLogStatusCall = func(p *Panel, ctx context.Context, domain string, domainID int) (transport.SiteLogStatusResponse, error) {
 		var resp transport.SiteLogStatusResponse
-		err := p.callAgentContext(ctx, "Agent.SiteLogStatusV1", &transport.SiteLogStatusRequest{Domain: domain}, &resp)
+		err := p.callAgentContext(ctx, "Agent.SiteLogStatusV1", &transport.SiteLogStatusRequest{Domain: domain, DomainID: domainID}, &resp)
 		return resp, err
 	}
 )
@@ -170,7 +170,7 @@ func (p *Panel) handleDomainLogRetention(w http.ResponseWriter, r *http.Request,
 	view := logRetentionView{logRetention: retention, Domain: domain, MayChange: callerIsAdministrator(r), Files: []transport.SiteLogFile{}}
 	readCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if status, err := siteLogStatusCall(p, readCtx, domain); err == nil && status.Error == "" {
+	if status, err := siteLogStatusCall(p, readCtx, domain, domainID); err == nil && status.Error == "" {
 		view.Files, view.System = status.Files, status.System
 	} else {
 		view.FilesUnknown = true
@@ -219,18 +219,19 @@ func (p *Panel) saveLogRetention(ctx context.Context, scope string, subscription
 // runSiteLogRetention applies every site's effective limit once.
 func (p *Panel) runSiteLogRetention(ctx context.Context) error {
 	rows, err := p.db.GetDB().QueryContext(ctx, `
-		SELECT d.name, d.subscription_id FROM domains d JOIN sites s ON s.domain_id = d.id ORDER BY d.id`)
+		SELECT d.id, d.name, d.subscription_id FROM domains d JOIN sites s ON s.domain_id = d.id ORDER BY d.id`)
 	if err != nil {
 		return err
 	}
 	type site struct {
+		id     int
 		domain string
 		sub    int
 	}
 	var sites []site
 	for rows.Next() {
 		var s site
-		if rows.Scan(&s.domain, &s.sub) == nil {
+		if rows.Scan(&s.id, &s.domain, &s.sub) == nil {
 			sites = append(sites, s)
 		}
 	}
@@ -248,7 +249,7 @@ func (p *Panel) runSiteLogRetention(ctx context.Context) error {
 			cache[s.sub] = days
 		}
 		if days > 0 {
-			items = append(items, transport.SiteLogRetentionItem{Domain: s.domain, KeepDays: days})
+			items = append(items, transport.SiteLogRetentionItem{Domain: s.domain, DomainID: s.id, KeepDays: days})
 		}
 	}
 	if len(items) == 0 {

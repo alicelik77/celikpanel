@@ -245,7 +245,9 @@ func (p *Panel) renewLetsEncrypt(ctx context.Context, certID, domainID int, doma
 	}()
 
 	var resp transport.RenewCertResponse
-	err = p.callAgentContext(ctx, "Agent.RenewLetsEncryptCertificate",
+	// D-053 (14 Dec 2026): renewals run from a background round; the row is
+	// read again right before the call (callSiteAgent).
+	err = p.callSiteAgent(ctx, "Agent.RenewLetsEncryptCertificate",
 		&transport.RenewCertRequest{
 			ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 			Domain:              domainName,

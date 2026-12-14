@@ -262,6 +262,18 @@ func serviceAppStep(resp *transport.ServiceAppStepResponse, class, reason, detai
 	resp.Class, resp.Reason, resp.Error = class, reason, detail
 }
 
+// proveServiceAppStep proves the app's site before any step of it (D-053,
+// site_step_proof.go); a refusal is the step's verified failure, nothing
+// was read or written.
+func proveServiceAppStep(target transport.ServiceAppTarget, step *transport.ServiceAppStepResponse) (func(), bool) {
+	release, err := proveSiteStep(target.Domain, target.DomainID)
+	if err != nil {
+		serviceAppStep(step, transport.ServiceAppVerifiedFailure, siteNotProvedReason, err.Error())
+		return nil, false
+	}
+	return release, true
+}
+
 // serviceAppContext validates a target and resolves everything an action
 // needs. A failure fills resp and returns ok false.
 type serviceAppContext struct {
@@ -597,6 +609,11 @@ func (a *Agent) ServiceAppPrepareV1(req *transport.ServiceAppPrepareRequest, res
 		serviceAppStep(resp, transport.ServiceAppVerifiedFailure, "invalid_request", "an operation identity is required")
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockServiceApp(req.Target.InstallID)
 	defer unlock()
 	sc, ok := resolveServiceApp(req.Target, resp)
@@ -791,6 +808,12 @@ func (a *Agent) ServiceAppStatusV1(req *transport.ServiceAppStatusRequest, resp 
 		resp.Error = "a request is required"
 		return nil
 	}
+	proved, err := proveSiteStep(req.Target.Domain, req.Target.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	app, ok := serviceapps.Lookup(req.Target.AppID)
 	layout, err := serviceapps.LayoutFor(req.Target.Domain, req.Target.AppID)
 	if !ok || err != nil || req.Target.InstallID <= 0 {
@@ -880,6 +903,11 @@ func (a *Agent) ServiceAppActivateV1(req *transport.ServiceAppActivateRequest, r
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockServiceApp(req.Target.InstallID)
 	defer unlock()
 	sc, ok := resolveServiceApp(req.Target, resp)
@@ -989,6 +1017,11 @@ func (a *Agent) ServiceAppFinalizeV1(req *transport.ServiceAppActivateRequest, r
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockServiceApp(req.Target.InstallID)
 	defer unlock()
 	sc, ok := resolveServiceApp(req.Target, resp)
@@ -1036,6 +1069,11 @@ func (a *Agent) ServiceAppControlV1(req *transport.ServiceAppControlRequest, res
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	var steps [][]string
 	name := serviceapps.UnitName(req.Target.InstallID)
 	switch req.Action {
@@ -1102,6 +1140,12 @@ func (a *Agent) ServiceAppLogsV1(req *transport.ServiceAppLogsRequest, resp *tra
 		resp.Error = "an install is required"
 		return nil
 	}
+	proved, err := proveSiteStep(req.Target.Domain, req.Target.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	lines := req.Lines
 	if lines <= 0 || lines > 500 {
 		lines = 100
@@ -1149,6 +1193,11 @@ func (a *Agent) ServiceAppSecretsV1(req *transport.ServiceAppSecretsRequest, res
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockServiceApp(req.Target.InstallID)
 	defer unlock()
 	sc, ok := resolveServiceApp(req.Target, resp)
@@ -1194,6 +1243,11 @@ func (a *Agent) ServiceAppRemoveV1(req *transport.ServiceAppRemoveRequest, resp 
 		serviceAppStep(&resp.ServiceAppStepResponse, transport.ServiceAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveServiceAppStep(req.Target, &resp.ServiceAppStepResponse)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockServiceApp(req.Target.InstallID)
 	defer unlock()
 	sc, ok := resolveServiceApp(req.Target, &resp.ServiceAppStepResponse)

@@ -254,6 +254,9 @@ type RemoveSitePHPServiceRequest struct {
 	// nothing is changed.
 	Username string
 	Home     string
+	// DomainID: the Agent proves Home against it first (Home is the home of
+	// the request's site; one not proved for the id is refused).
+	DomainID int `json:",omitempty"`
 }
 
 // RemoveSitePHPServiceResponse: Removed is true once no file of the service
@@ -624,8 +627,10 @@ type SitePHPSettingsResponse struct {
 type SiteSettingsIncludeRequest struct {
 	ExpectedBuildCommit string
 	Domain              string
-	UploadMB            int `json:",omitempty"`
-	TimeoutS            int `json:",omitempty"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID int `json:",omitempty"`
+	UploadMB int `json:",omitempty"`
+	TimeoutS int `json:",omitempty"`
 }
 
 // Outcomes of SiteSettingsIncludeResponse.

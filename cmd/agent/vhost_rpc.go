@@ -51,6 +51,14 @@ func (a *Agent) ApplyVhost(req *ApplyVhostRequest, resp *ApplyVhostResponse) err
 		resp.Error = err.Error()
 		return nil
 	}
+	// D-053: the vhost of the name is written only for the site proved the
+	// request's (a later site of the same name keeps its own).
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	rendered, data, err := a.renderValidatedVhostData(req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -271,6 +279,12 @@ func (a *Agent) InspectSiteFile(
 		resp.Error = err.Error()
 		return nil
 	}
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	rendered, data, err := a.renderValidatedVhostData(req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -332,10 +346,27 @@ func (a *Agent) ApplyVhosts(
 	items := make([]services.ManagedVhostItem, 0, len(req.Vhosts))
 	itemIndex := make([]int, 0, len(req.Vhosts))
 	authChanges := make([]*services.SiteAuthChange, 0, len(req.Vhosts))
+	// D-053: each site is proved first; one not proved is that item's
+	// refusal and nothing of it is written. The proofs are held until the
+	// batch is written.
+	var proved []func()
+	defer func() {
+		for _, release := range proved {
+			release()
+		}
+	}()
 	for index := range req.Vhosts {
 		request := &req.Vhosts[index]
 		resp.Items[index] = transport.SiteFileBatchItem{DomainID: request.DomainID, SiteID: request.SiteID}
-		rendered, data, err := a.renderValidatedVhostData(request)
+		release, err := proveSiteStep(request.Domain, request.DomainID)
+		if err == nil {
+			proved = append(proved, release)
+		}
+		var rendered services.RenderedVhost
+		var data services.VhostData
+		if err == nil {
+			rendered, data, err = a.renderValidatedVhostData(request)
+		}
 		if err == nil {
 			err = prepareVhostChallengeRoot(request)
 		}

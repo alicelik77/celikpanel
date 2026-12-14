@@ -469,7 +469,8 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	// 2. Site dosyaları.
 	if req.DoFiles {
 		var ext transport.CpmoveExtractResponse
-		err := p.callAgent("Agent.ExtractCpmoveFiles", &transport.CpmoveExtractRequest{
+		// D-053 (14 Dec 2026): the row is read again right before the call.
+		err := p.callSiteAgent(ctx, "Agent.ExtractCpmoveFiles", &transport.CpmoveExtractRequest{
 			ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 			Path:                req.Path,
 			SubscriptionID:      req.SubscriptionID,

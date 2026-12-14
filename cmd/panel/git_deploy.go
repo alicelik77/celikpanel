@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -172,7 +173,7 @@ func (p *Panel) handleDomainGitDeploy(w http.ResponseWriter, r *http.Request, do
 		defer cancel()
 		req := transport.GitDeployRequest{
 			ExpectedBuildCommit: strings.TrimSpace(buildCommit), RequestID: body.RequestID, SiteID: state.SiteID,
-			Domain: state.DomainName, WorkDir: state.DocumentRoot, RunAsUser: services.SiteUsername(state.DomainName),
+			Domain: state.DomainName, DomainID: domainID, WorkDir: state.DocumentRoot, RunAsUser: services.SiteUsername(state.DomainName),
 			RepoURL: settings.RepoURL, Branch: settings.Branch,
 			// S4 R2a: the deploy runs in the site's slice.
 			Slice: p.siteSliceForDomain(ctx, domainID),
@@ -183,6 +184,12 @@ func (p *Panel) handleDomainGitDeploy(w http.ResponseWriter, r *http.Request, do
 		var resp transport.GitDeployResponse
 		if err := gitDeployAgent(p, callCtx, "Agent.GitDeployV1", &req, &resp); err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if resp.Reason == siteNotProvedAgentReason {
+			// The site's folder was not proved to be this site's: the
+			// refusal in the reader's words, never the Agent's line.
+			writeServerErrorFor(w, r, errors.New(resp.Error))
 			return
 		}
 		if resp.RequestID == body.RequestID && resp.Phase != "" {

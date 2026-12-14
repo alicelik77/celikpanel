@@ -419,7 +419,9 @@ func (p *Panel) runtimeAppNativeOps() runtimeAppNative {
 type panelRuntimeAppNative struct{ p *Panel }
 
 func (n panelRuntimeAppNative) call(ctx context.Context, method string, req, resp any) error {
-	return n.p.callAgentContext(ctx, method, req, resp)
+	// D-053 (14 Dec 2026): a program's steps run from a background operation
+	// that polls and waits; the site's row is read again before each call.
+	return n.p.callSiteAgent(ctx, method, req, resp)
 }
 
 func (n panelRuntimeAppNative) check(ctx context.Context, req transport.RuntimeAppCheckRequest) (transport.RuntimeAppCheckResponse, error) {

@@ -41,7 +41,20 @@ func importScope(r *backupspec.ImportChunkRequest) backupScope {
 }
 
 // ImportBackupChunk is the RPC.
+// Every chunk, the final one included, proves the site first
+// (site_step_proof.go): a download that outlived its site is never
+// published into the backups of a later site of the same name.
 func (a *Agent) ImportBackupChunk(req *backupspec.ImportChunkRequest, resp *backupspec.ImportChunkResponse) error {
+	if req == nil {
+		resp.Error = "import request is required"
+		return nil
+	}
+	release, err := proveSiteStep(req.DomainName, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	info, offset, err := importBackupChunk(req)
 	resp.Offset = offset
 	if err != nil {

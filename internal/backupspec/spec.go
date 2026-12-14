@@ -327,6 +327,10 @@ const (
 	// logging: stored functions and triggers; PostgreSQL: a database owned
 	// by an administrator role).
 	RestoreCodeNeedsAdministrator = "needs_administrator"
+	// RestoreCodeSiteNotProved (14 December 2026, D-053): the folder named
+	// after the site is not proved to be this domain's site (its root-only
+	// mark); nothing was written, no safety backup was made.
+	RestoreCodeSiteNotProved = "site_not_proved"
 )
 
 // RestoreInProgress is the exact RestoreResponse.Error of a restore refused

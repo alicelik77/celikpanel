@@ -304,6 +304,17 @@ func (p *Panel) runScheduledBackup(
 		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)
 		return err
 	}
+	// D-053 (14 Dec 2026): the round read every schedule's row at its start
+	// and runs them one after another; the row is read again right before
+	// the call, so a site deleted meanwhile (its name perhaps added again by
+	// another customer) is never backed up under the earlier site's id.
+	if still, err := p.domainRowStill(ctx, d.ID, d.Name, d.SubscriptionID); err != nil || !still {
+		if err == nil {
+			err = &backupError{"the site was deleted, or its name now belongs to another site; nothing was backed up"}
+		}
+		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)
+		return err
+	}
 	var resp backupspec.CreateResponse
 	if err := p.callAgentContext(ctx, "Agent.CreateBackup", &req, &resp); err != nil {
 		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)

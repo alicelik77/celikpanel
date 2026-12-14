@@ -594,6 +594,13 @@ const screenPartBudgets = {
   // since "connectionDetails" is at its budget; no existing part's budget is raised; set with
   // at least 25% headroom from its Turkish file (measured 2.75 / 1.07 KiB).
   fileAccessView: kib(3.5, 1.5),
+  // 14 Dec 2026, D-053's last fix round: a site's step refused because its folder was not
+  // proved to be this site's, or because the site was deleted or its name went to another
+  // site while the step waited; a deletion stopped before the site's folder; the start
+  // folder's temporary folder too large to count; a session that could not be ended. A new
+  // part, since "errors" and "sites" are at their budgets; no existing part's budget is
+  // raised; set with at least 25% headroom from its Turkish file.
+  siteProof: kib(12, 4.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

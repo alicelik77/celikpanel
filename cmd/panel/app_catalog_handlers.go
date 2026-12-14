@@ -762,10 +762,20 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	var filesResponse transport.InstallCatalogAppResponse
-	filesErr := p.callAgent("Agent.InstallCatalogAppV1", &transport.InstallCatalogAppRequest{
+	filesRequest := &transport.InstallCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), OperationID: operationID,
 		AppID: app.ID, Version: app.Version, Site: identity,
-	}, &filesResponse)
+	}
+	var filesErr error
+	// D-053 (14 Dec 2026): a database was made before this step; the site's
+	// row is read again right before the files are sent. A site that changed
+	// meanwhile is refused before anything is written, as a refused install
+	// is (its new database is taken back).
+	if stillErr := p.requestSitesStill(ctx, filesRequest); stillErr != nil {
+		filesResponse = transport.InstallCatalogAppResponse{CompensationSafe: true, ErrorKind: transport.AppFailInternal, Error: stillErr.Error()}
+	} else {
+		filesErr = p.callAgent("Agent.InstallCatalogAppV1", filesRequest, &filesResponse)
+	}
 	if filesErr != nil {
 		_ = p.setCatalogAppStatus(operationID, appOpNeedsReview, transport.AppFailInternal,
 			"the answer to putting the files in place was lost; the files may or may not be on the site. Remove the application to clean up, then install again")
@@ -802,7 +812,9 @@ func (p *Panel) runCatalogAppSetup(w http.ResponseWriter, r *http.Request, opera
 		return
 	}
 	var setup transport.SetupCatalogAppResponse
-	setupErr := p.callAgent("Agent.SetupCatalogAppV1", &transport.SetupCatalogAppRequest{
+	// D-053 (14 Dec 2026): the files were put in place before this step
+	// (a download); the site's row is read again right before the setup.
+	setupErr := p.callSiteAgent(r.Context(), "Agent.SetupCatalogAppV1", &transport.SetupCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), OperationID: operationID, AppID: app.ID,
 		Site: identity, HTTPS: https, DBName: databaseName, DBUser: databaseUser, DBPass: databasePassword,
 		DBHost: "localhost", AdminPass: adminPassword, AdminEmail: p.appAdminEmail(r.Context(), target),
@@ -1395,7 +1407,7 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 	}
 	var resp transport.RemoveCatalogAppResponse
 	identity := appSiteIdentity(target, domainID, site)
-	callErr := p.callAgent("Agent.RemoveCatalogAppV1", &transport.RemoveCatalogAppRequest{
+	callErr := p.callSiteAgent(r.Context(), "Agent.RemoveCatalogAppV1", &transport.RemoveCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), AppID: app.ID,
 		Site: identity, RemoveData: req.RemoveData && req.RemoveDatabase,
 	}, &resp)

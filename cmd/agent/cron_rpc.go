@@ -40,8 +40,19 @@ type UpdateCronJobRequest = transport.UpdateCronJobRequest
 // DeleteCronJobRequest for deleting a cron job
 type DeleteCronJobRequest = transport.DeleteCronJobRequest
 
+// proveCronTenant proves the site of a scheduled tasks step (D-053,
+// site_step_proof.go) before its account is even looked up.
+func proveCronTenant(tenant transport.CronTenant) (func(), error) {
+	return proveSiteStep(tenant.Domain, tenant.DomainID)
+}
+
 // ListCronJobs lists all cron jobs for a user
 func (a *Agent) ListCronJobs(req *ListCronJobsRequest, resp *ListCronJobsResponse) error {
+	release, err := proveCronTenant(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	defer release()
 	// Reads are proved too: `crontab -u root -l` is a disclosure, not a
 	// mutation, and an unproved name here would leak any account's schedule.
 	// Okumalar da kanıtlanır: `crontab -u root -l` bir değişiklik değil bir
@@ -238,6 +249,11 @@ func cronOutsideOtherLine(username, content string, lines []string, id string) (
 
 // AddCronJob adds a new cron job
 func (a *Agent) AddCronJob(req *AddCronJobRequest, resp *bool) error {
+	release, err := proveCronTenant(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	defer release()
 	username, err := cronTenantUser(req.CronTenant)
 	if err != nil {
 		return err
@@ -327,6 +343,11 @@ func addCronJobIn(store cronStore, username string, req *AddCronJobRequest) erro
 
 // UpdateCronJob updates an existing cron job
 func (a *Agent) UpdateCronJob(req *UpdateCronJobRequest, resp *bool) error {
+	release, err := proveCronTenant(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	defer release()
 	username, err := cronTenantUser(req.CronTenant)
 	if err != nil {
 		return err
@@ -432,6 +453,11 @@ func updateCronJobIn(store cronStore, username string, req *UpdateCronJobRequest
 
 // DeleteCronJob deletes a cron job
 func (a *Agent) DeleteCronJob(req *DeleteCronJobRequest, resp *bool) error {
+	release, err := proveCronTenant(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	defer release()
 	username, err := cronTenantUser(req.CronTenant)
 	if err != nil {
 		return err
@@ -1038,6 +1064,11 @@ var cronInstallCrontab = func(username, content string) error {
 // only; a customer may only delete such a line.
 // Yöneticinin "Kalsın"ı: satır kayda eklenir; crontab değişmez.
 func (a *Agent) KeepCronLineV1(req *transport.KeepCronLineRequest, resp *bool) error {
+	release, err := proveCronTenant(req.CronTenant)
+	if err != nil {
+		return err
+	}
+	defer release()
 	username, err := cronTenantUser(req.CronTenant)
 	if err != nil {
 		return err

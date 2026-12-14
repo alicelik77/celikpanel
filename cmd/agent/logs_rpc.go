@@ -84,6 +84,13 @@ func (a *Agent) getLogs(req GetLogsRequest, resp *GetLogsResponse) error {
 		resp.Error = "log path is required"
 		return nil
 	}
+	release, err := proveSiteLogPath(req.Domain, req.DomainID, req.LogPath)
+	if err != nil {
+		resp.Success = false
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 
 	limit, err := requestedLogLineLimit(req.Lines)
 	if err != nil {
@@ -169,6 +176,13 @@ func (a *Agent) ClearLogs(req ClearLogsRequest, resp *ClearLogsResponse) error {
 		resp.Error = "log path is required"
 		return nil
 	}
+	release, err := proveSiteLogPath(req.Domain, req.DomainID, req.LogPath)
+	if err != nil {
+		resp.Success = false
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 
 	file, err := openAllowedLogFile(req.LogPath, allowedLogDirectories, true)
 	if err != nil {
@@ -194,11 +208,31 @@ func (a *Agent) ClearLogs(req ClearLogsRequest, resp *ClearLogsResponse) error {
 // GetDomainLogPaths returns the log file paths for a domain
 func (a *Agent) GetDomainLogPaths(domain string, resp *transport.DomainLogPathsResponse) error {
 	// Standard nginx log paths
-	resp.AccessLog = filepath.Join("/var/log/nginx", domain+"-access.log")
-	resp.ErrorLog = filepath.Join("/var/log/nginx", domain+"-error.log")
-	resp.PHPLog = filepath.Join("/var/log/php", domain+"-error.log")
-
+	resp.AccessLog, resp.ErrorLog, resp.PHPLog = siteLogPaths(domain)
 	return nil
+}
+
+// siteLogPaths are a site's own three log files.
+func siteLogPaths(domain string) (access, errorLog, php string) {
+	return filepath.Join("/var/log/nginx", domain+"-access.log"),
+		filepath.Join("/var/log/nginx", domain+"-error.log"),
+		filepath.Join("/var/log/php", domain+"-error.log")
+}
+
+// proveSiteLogPath proves the site of a log request and holds the path to
+// one of that site's own three log files: a request never reads or clears
+// another site's log, or a file that is no site's log.
+func proveSiteLogPath(domain string, domainID int, logPath string) (func(), error) {
+	release, err := proveSiteStep(domain, domainID)
+	if err != nil || siteStepProofOff {
+		return release, err
+	}
+	access, errorLog, php := siteLogPaths(domain)
+	if logPath != access && logPath != errorLog && logPath != php {
+		release()
+		return func() {}, fmt.Errorf("access denied: the log path is not one of the site's own log files")
+	}
+	return release, nil
 }
 
 func requestedLogLineLimit(requested int) (int, error) {

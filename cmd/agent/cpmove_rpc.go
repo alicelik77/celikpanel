@@ -445,6 +445,12 @@ func (a *Agent) ExtractCpmoveFiles(req *CpmoveExtractRequest, resp *CpmoveExtrac
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "cpmove site extraction"); err != nil {
 		return err
 	}
+	proved, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	return extractCpmoveFilesSecure(req, resp)
 }
 

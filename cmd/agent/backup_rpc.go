@@ -53,7 +53,24 @@ func validateV2Scope(s backupScope) error {
 	return validateScopeIDs(s.ProtocolVersion, s.SubscriptionID, s.DomainID)
 }
 
+// The backup RPCs that read a site's home or write into it, or stage for it,
+// prove the site first (site_step_proof.go); the refusal is the answer's
+// error, nothing was staged, read or written. Listing, reading, deleting and
+// an import's abort act only on the backup store, which is keyed by the
+// subscription's and the domain's ids.
+// Sitenin evine dokunan yedek RPC'leri önce siteyi kanıtlar.
+
 func (a *Agent) CreateBackup(req *backupspec.CreateRequest, resp *backupspec.CreateResponse) error {
+	if req == nil {
+		resp.Error = "backup request is required"
+		return nil
+	}
+	release, err := proveSiteStep(req.DomainName, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	info, err := a.createBackup(req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -66,6 +83,16 @@ func (a *Agent) CreateBackup(req *backupspec.CreateRequest, resp *backupspec.Cre
 }
 
 func (a *Agent) InspectBackup(req *backupspec.InspectRequest, resp *backupspec.InspectResponse) error {
+	if req == nil {
+		resp.Error = "inspect request is required"
+		return nil
+	}
+	release, err := proveSiteStep(req.DomainName, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	info, databases, err := inspectBackup(inspectScope(req), req.BackupName)
 	if err != nil {
 		resp.Error = err.Error()
@@ -91,6 +118,11 @@ func (a *Agent) BackupContentsV1(req *backupspec.ListRequest, resp *backupspec.C
 	if err := validateV2Scope(scope); err != nil {
 		return err
 	}
+	release, err := proveSiteStep(scope.DomainName, scope.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	docroot, err := backupDocumentRoot(scope.DomainName)
 	if err != nil {
 		return err
@@ -104,6 +136,19 @@ func (a *Agent) BackupContentsV1(req *backupspec.ListRequest, resp *backupspec.C
 }
 
 func (a *Agent) RestoreBackup(req *backupspec.RestoreRequest, resp *backupspec.RestoreResponse) error {
+	if req == nil {
+		resp.Error = "restore request is required"
+		return nil
+	}
+	// Before the restore's own lock, the safety backup and any staging: a
+	// site not proved gets no safety backup either.
+	release, err := proveSiteStep(req.DomainName, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		resp.Code = backupspec.RestoreCodeSiteNotProved
+		return nil
+	}
+	defer release()
 	if err := a.restoreBackup(req, resp); err != nil {
 		resp.Error = err.Error()
 		resp.Success = false

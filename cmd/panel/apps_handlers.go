@@ -249,7 +249,9 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 	}
 
 	var installResponse transport.InstallWordPressResponse
-	installErr := p.callAgent("Agent.InstallWordPress", &transport.InstallWordPressRequest{
+	// D-053 (14 Dec 2026): a database was made before this step; the site's
+	// row is read again right before the call (callSiteAgent).
+	installErr := p.callSiteAgent(r.Context(), "Agent.InstallWordPress", &transport.InstallWordPressRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		OperationID:         operationID,
 		SiteID:              target.SiteID,

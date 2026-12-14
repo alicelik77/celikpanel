@@ -222,6 +222,12 @@ func (a *Agent) FTPLoginsStateV1(req *transport.FTPLoginsStateRequest, resp *tra
 	if req == nil || resp == nil {
 		return errors.New("FTP logins state request and response are required")
 	}
+	// D-053: the site is proved before its account or logins are read.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	*resp = readFTPLoginsState(ctx, req.Site)
@@ -237,6 +243,12 @@ func (a *Agent) ApplyFTPLoginV1(req *transport.ApplyFTPLoginRequest, resp *trans
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "changing FTP logins"); err != nil {
 		return err
 	}
+	// D-053: proved before the shared file access lock and anything else.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), fileAccessTimeout)

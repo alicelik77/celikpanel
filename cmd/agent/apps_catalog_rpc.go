@@ -162,6 +162,12 @@ func (a *Agent) AppPrerequisitesV1(req *AppPrerequisitesRequest, resp *AppPrereq
 		return errors.New("request and response are required")
 	}
 	*resp = AppPrerequisitesResponse{}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	site, err := resolveCatalogSiteFor(req.AppID, req.Site, true)
 	if err != nil {
 		resp.Error = err.Error()
@@ -261,6 +267,11 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application installation"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	if !validWordPressOperationID(req.OperationID) {
 		return fail(transport.AppFailInternal, "a valid operation id is required")
 	}
@@ -477,6 +488,11 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application setup"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	if !validWordPressOperationID(req.OperationID) {
 		return fail(transport.AppFailInternal, "a valid operation id is required")
 	}
@@ -695,6 +711,11 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application removal"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	site, err := resolveCatalogSite(req.AppID, req.Site)
 	if err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())

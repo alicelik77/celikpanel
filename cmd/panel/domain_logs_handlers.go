@@ -150,6 +150,8 @@ func (p *Panel) handleGetLogs(w http.ResponseWriter, r *http.Request, domainID i
 	var agentResp transport.GetLogsResponse
 
 	agentReq := transport.GetLogsRequest{
+		Domain:    domain.Name,
+		DomainID:  domain.ID,
 		LogPath:   logPath,
 		Lines:     query.lines,
 		Filter:    query.filter,
@@ -234,7 +236,9 @@ func (p *Panel) handleClearLogs(w http.ResponseWriter, r *http.Request, domainID
 	var agentResp transport.ClearLogsResponse
 
 	agentReq := transport.ClearLogsRequest{
-		LogPath: logPath,
+		Domain:   domain.Name,
+		DomainID: domain.ID,
+		LogPath:  logPath,
 	}
 
 	err = p.callAgent("Agent.ClearLogs", agentReq, &agentResp)

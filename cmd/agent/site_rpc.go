@@ -936,6 +936,14 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		resp.Error = "delete site request is required"
 		return nil
 	}
+	// The deletion holds the domain id's lock alone, first and before any
+	// other lock: no proved step of this site runs while it does, and it
+	// waits for one that runs (site_step_proof.go). The site's mutex below
+	// is keyed by the site's id, which is another number than the domain's
+	// (sites.id and domains.id are two tables' keys).
+	if req.DomainID > 0 {
+		defer lockSiteForDeletion(req.DomainID)()
+	}
 	mutationMu := siteMutationMutex(req.SiteID)
 	mutationMu.Lock()
 	defer mutationMu.Unlock()

@@ -177,6 +177,14 @@ func (a *Agent) FileAccessStateV1(req *transport.FileAccessStateRequest, resp *t
 	if req == nil || resp == nil {
 		return errors.New("file access state request and response are required")
 	}
+	// D-053 (review MINOR 8): the state read the transfer and the screen make
+	// proves the site first; nothing of the account is read for a home that
+	// is not this domain's.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	*resp = readFileAccessState(ctx, req.Site)

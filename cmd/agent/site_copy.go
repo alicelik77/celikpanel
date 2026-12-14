@@ -33,6 +33,13 @@ func (a *Agent) SiteCopyV1(req *transport.SiteCopyRequest, resp *transport.SiteC
 		resp.Error = "an operation identity is required"
 		return nil
 	}
+	// D-053: both sites are proved before anything is read or staged.
+	release, err := proveSiteSteps(siteStepSite{req.Source.Domain, req.Source.DomainID}, siteStepSite{req.Target.Domain, req.Target.DomainID})
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	sourceRoot, err := validWordPressSite(req.Source)
 	if err != nil {
 		resp.Error = "source: " + err.Error()

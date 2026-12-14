@@ -80,9 +80,10 @@ func (p *Panel) requestDiskMeasurement(ctx context.Context, subscriptionID int) 
 // homes, <sites>/<domain>), its mail domains and its databases. Every name is
 // the stored, canonical one from this database.
 func diskMeasurementRequest(ctx context.Context, q sqlQueryer, subscriptionID int) (transport.SubscriptionDiskUsageRequest, error) {
-	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, Sites: []string{}, MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
+	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, Sites: []string{}, SiteDomainIDs: []int{},
+		MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
 	siteRows, err := q.QueryContext(ctx, `
-		SELECT d.name FROM domains d JOIN sites s ON s.domain_id = d.id
+		SELECT d.name, d.id FROM domains d JOIN sites s ON s.domain_id = d.id
 		WHERE d.subscription_id = ? AND COALESCE(s.document_root, '') <> ''
 		ORDER BY d.name`, subscriptionID)
 	if err != nil {
@@ -90,11 +91,13 @@ func diskMeasurementRequest(ctx context.Context, q sqlQueryer, subscriptionID in
 	}
 	for siteRows.Next() {
 		var name string
-		if err := siteRows.Scan(&name); err != nil {
+		var domainID int
+		if err := siteRows.Scan(&name, &domainID); err != nil {
 			siteRows.Close()
 			return req, err
 		}
 		req.Sites = append(req.Sites, name)
+		req.SiteDomainIDs = append(req.SiteDomainIDs, domainID)
 	}
 	siteRows.Close()
 	if err := siteRows.Err(); err != nil {

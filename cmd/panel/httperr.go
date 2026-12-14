@@ -409,6 +409,9 @@ type agentRPCPlatformErrorClassification struct {
 	// AdminMessage replaces Message for an administrator (it names the
 	// check's line). Additive.
 	AdminMessage string
+	// AdminReason replaces Reason for an administrator (the screen's words
+	// that name the folder and the next action). Additive.
+	AdminReason string
 }
 
 type singleErrorUnwrapper interface {
@@ -529,6 +532,9 @@ func classifyStableAgentError(err error) (agentRPCPlatformErrorClassification, b
 		return classification, true
 	}
 	if classification, ok := classifySiteFileError(err); ok {
+		return classification, true
+	}
+	if classification, ok := classifySiteNotProved(err); ok {
 		return classification, true
 	}
 	return classifyAgentRPCPlatformError(err)
@@ -821,6 +827,9 @@ func writeServerErrorAs(w http.ResponseWriter, caller *Caller, err error) {
 			if classification.AdminMessage != "" {
 				body.Error = classification.AdminMessage
 			}
+			if classification.AdminReason != "" {
+				body.Reason = classification.AdminReason
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(classification.Status)
@@ -896,6 +905,13 @@ func writeClientError(w http.ResponseWriter, status int, message string) {
 // writeAgentError logs untrusted agent detail without returning it to the
 // client, then delegates stable local-policy classification to writeServerError.
 func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
+	// The Agent's typed refusal of a site it could not prove may come as the
+	// answer's error text alone; it is classified as such (site_not_proved.go).
+	if err == nil {
+		if _, _, ok := siteNotProvedFromText(agentDetail); ok {
+			err = errors.New(agentDetail)
+		}
+	}
 	if agentDetail != "" {
 		status := http.StatusInternalServerError
 		if agentUnreachableAlone(err) || hostStillStartingError(err) {

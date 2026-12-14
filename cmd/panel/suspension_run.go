@@ -669,7 +669,7 @@ func (p *Panel) runSuspensionEffect(ctx context.Context, native suspensionNative
 		// domain's row is read again by its id before every attempt, so a
 		// domain deleted meanwhile (its name perhaps added again by someone
 		// else) never has a later site's account changed.
-		if still, err := p.rotationDomainStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
 			return "", "", err
 		} else if !still {
 			return effectDone, "the site no longer exists; nothing to change", nil
@@ -717,7 +717,7 @@ func (p *Panel) runSuspensionEffect(ctx context.Context, native suspensionNative
 	case suspensionEffectMail:
 		// D-053: as for the site account, the mail domain's name is sent only
 		// while the domain's row still holds it.
-		if still, err := p.rotationDomainStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
 			return "", "", err
 		} else if !still {
 			return effectDone, "the domain no longer exists; nothing to change", nil

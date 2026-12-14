@@ -530,5 +530,6 @@ var auditActionNames = []string{
 	"wordpress.update.failed",
 	"wordpress.update.restore_failed",
 	"wordpress.update.scheduled",
+	"wordpress.update.site_changed",
 	"wordpress.update.unknown",
 }

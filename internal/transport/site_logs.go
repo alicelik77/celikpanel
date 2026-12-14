@@ -14,8 +14,12 @@ package transport
 
 // SiteLogRetentionItem is one site and how many days its rotated logs keep.
 type SiteLogRetentionItem struct {
-	Domain   string `json:"domain"`
-	KeepDays int    `json:"keep_days"`
+	Domain string `json:"domain"`
+	// DomainID: the Agent proves the site's home against it before it
+	// removes any of the site's files; an item it cannot prove is skipped
+	// and said.
+	DomainID int `json:"domain_id"`
+	KeepDays int `json:"keep_days"`
 }
 
 // SiteLogRetentionRequest applies the limits (removes older rotated files).
@@ -34,6 +38,8 @@ type SiteLogRetentionResponse struct {
 // (read only).
 type SiteLogStatusRequest struct {
 	Domain string `json:"domain"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID int `json:"domain_id"`
 }
 
 // SiteLogFile is one log file of the site.

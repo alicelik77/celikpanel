@@ -264,6 +264,19 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   işaretle karşılaştırır; Panel bir ad gönderen her sıradaki, yeniden denenen ya da sürdürülen
   adımdan önce alan adı satırını kimliğiyle yeniden okur. Her denetimin, kaldırıldığında başarısız
   olan bir testi vardır (D-053, 14 Aralık 2026 eki).
+- **Bir sitenin her adımı işareti kanıtlar (14 Aralık 2026, son düzeltme turu).** Sitenin adıyla
+  gelen ve sitenin ev klasöründe, günlüklerinde ya da hazırlık alanında okuyan veya yazan, ya da
+  sitenin hesabını, hizmetlerini veya zamanlanmış görevlerini değiştiren her Agent adımı önce ev
+  klasörünün isteğin alan adı kimliğinin işaretini taşıdığını kanıtlar; olmayan, işaretsiz,
+  okunamayan ya da başka bir kimlikle işaretli ev, hiçbir şey okunmadan ve yazılmadan türlü bir
+  cevapla reddedilir; kimliği 0 ya da daha küçük olan istek de reddedilir. Aynı sitenin bir adımı
+  ile silinmesi birbirini dışlar (alan adı kimliği başına bir kilit). Kanıtlamayan az sayıdaki adım
+  gerekçeleriyle `cmd/agent/site_step_proof_linux_test.go` dosyasında listelenir; bir sitenin yeni
+  bir adımı iki listede de yoksa bir test başarısız olur. Panel böyle bir adımdan hemen önce alan
+  adının satırını kimliğiyle okur; satır işlemin başladığı adı ve aboneliği artık taşımıyorsa
+  hiçbir şey göndermez. Alan adı kimlikleri yeniden kullanılmaz (`domains.id` `AUTOINCREMENT`'tir);
+  bir kimliğin geri gelebileceği tek durum Panel veritabanının daha eski bir kopyadan geri
+  yüklenmesidir ve o zaman da Agent'ın işareti klasörü yapan sitenin kimliğini taşır.
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 

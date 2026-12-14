@@ -69,6 +69,15 @@ func (a *Agent) InstallWordPress(req *InstallWordPressRequest, resp *InstallWord
 		resp.Error = err.Error()
 		return nil
 	}
+	// D-053: the site is proved before anything is staged; nothing was
+	// written, so the Panel's compensation stays safe.
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.CompensationSafe = true
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	canonicalDomain, domainErr := hostname.CanonicalFQDN(req.Domain)
 	if req.SiteID <= 0 || req.SubscriptionID <= 0 || req.DomainID <= 0 ||
 		!validWordPressOperationID(req.OperationID) || domainErr != nil ||

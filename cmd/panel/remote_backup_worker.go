@@ -461,6 +461,31 @@ func (p *Panel) operationSite(ctx context.Context, op remoteOperation) (remoteDe
 	return d, site, nil
 }
 
+// remoteSiteStill reads the site's row again by its id right before every
+// Agent call the worker makes for the site (D-053's amendment of 14 December
+// 2026): an operation can wait for a long download, a retry or a queue, and
+// meanwhile the site can be deleted and its name added again by another
+// customer. When the row no longer has the name and the subscription the
+// operation started with, the operation ends as a verified failure
+// (SITE_CHANGED: nothing was written to any site); a row that could not be
+// read is an unknown result that is tried again (SITE_UNCHECKED).
+//
+// remoteSiteStill, işçinin site için yaptığı her Agent çağrısından hemen önce
+// sitenin satırını kimliğiyle yeniden okur; satır işlemin başladığı ad ve
+// abonelikle durmuyorsa işlem doğrulanmış hatayla biter.
+func (p *Panel) remoteSiteStill(ctx context.Context, d backupDomain) error {
+	still, err := p.domainRowStill(ctx, d.ID, d.Name, d.SubscriptionID)
+	if err != nil {
+		return &remoteFailure{class: remoteFailureUnknown, code: "SITE_UNCHECKED",
+			detail: "the site's record could not be read before the next step", retry: true}
+	}
+	if !still {
+		return remoteVerifiedFailure("SITE_CHANGED",
+			"the site was deleted, or its name now belongs to another site; nothing was written to any site")
+	}
+	return nil
+}
+
 func (p *Panel) setOperationField(ctx context.Context, id, column, value string) {
 	switch column {
 	case "backup_name", "object_key", "backup_type":
@@ -605,6 +630,9 @@ func (p *Panel) streamEncryptedBackup(ctx context.Context, w *io.PipeWriter, d b
 	}
 	var offset int64
 	for {
+		if err := p.remoteSiteStill(ctx, d); err != nil {
+			return err
+		}
 		chunk, err := p.readBackupChunk(ctx, d, name, offset)
 		if err != nil {
 			return err
@@ -647,6 +675,9 @@ func (p *Panel) createRemoteTransientBackup(ctx context.Context, site remoteDoma
 	default:
 		return "", remoteVerifiedFailure("LOCAL_BACKUP_FAILED", "unsupported backup type")
 	}
+	if err := p.remoteSiteStill(ctx, site.backupDomain); err != nil {
+		return "", err
+	}
 	var resp backupspec.CreateResponse
 	if err := p.callAgentContext(ctx, "Agent.CreateBackup", &req, &resp); err != nil {
 		return "", &remoteFailure{class: remoteFailureUnknown, code: "LOCAL_BACKUP_FAILED", detail: auditReason(err.Error()), retry: true}
@@ -663,6 +694,9 @@ func (p *Panel) inspectLocalBackup(ctx context.Context, d backupDomain, name str
 		DomainID: d.ID, DomainName: d.Name, BackupName: name,
 	}
 	var resp backupspec.InspectResponse
+	if err := p.remoteSiteStill(ctx, d); err != nil {
+		return resp, err
+	}
 	if err := p.callAgentContext(ctx, "Agent.InspectBackup", &req, &resp); err != nil {
 		return resp, &remoteFailure{class: remoteFailureUnknown, code: "LOCAL_BACKUP_UNREADABLE", detail: auditReason(err.Error()), retry: true}
 	}
@@ -829,6 +863,13 @@ func (p *Panel) runRemoteRestore(ctx context.Context, op remoteOperation) (strin
 	progress.phase = "restore"
 	progress.save(ctx, true)
 	if err := p.restoreLocalBackup(ctx, site.backupDomain, parsed.BackupName); err != nil {
+		var f *remoteFailure
+		if errors.As(err, &f) && f.code == "SITE_CHANGED" {
+			// What was downloaded is not kept for a site that is no longer
+			// this operation's: the imported copy is removed from the store
+			// kept by the domain's id, as an aborted operation's staging is.
+			p.removeLocalBackup(context.WithoutCancel(ctx), site.backupDomain, parsed.BackupName)
+		}
 		return "", err
 	}
 	verified := "sha256+mdc"
@@ -857,6 +898,9 @@ func (p *Panel) sendImportChunk(ctx context.Context, site remoteDomain, _ string
 		ProtocolVersion: backupspec.ProtocolVersion, SubscriptionID: site.SubscriptionID, DomainID: site.ID,
 		DomainName: site.Name, BackupName: name, ImportID: importID, Offset: offset, Data: data,
 		Final: final, Size: size, SHA256: sum,
+	}
+	if err := p.remoteSiteStill(ctx, site.backupDomain); err != nil {
+		return err
 	}
 	var resp backupspec.ImportChunkResponse
 	err := p.callAgentContext(ctx, "Agent.ImportBackupChunk", &req, &resp)
@@ -895,6 +939,9 @@ func (p *Panel) restoreLocalBackup(ctx context.Context, d backupDomain, name str
 		return remoteVerifiedFailure("NOT_RESTORABLE", "the backup's contents are incomplete or unsafe")
 	}
 	var resp backupspec.RestoreResponse
+	if err := p.remoteSiteStill(ctx, d); err != nil {
+		return err
+	}
 	if err := p.callAgentContext(ctx, "Agent.RestoreBackup", &req, &resp); err != nil {
 		return &remoteFailure{class: remoteFailureUnknown, code: "RESTORE_RESULT_UNKNOWN", detail: auditReason(err.Error())}
 	}

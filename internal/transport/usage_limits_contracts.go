@@ -105,9 +105,14 @@ type SubscriptionDiskUsageRequest struct {
 	// are the sum over their homes (<sites>/<domain>). A home that is not
 	// there, or a name that is not canonical, is named in Unknown, never
 	// counted as 0.
-	Sites       []string                   `json:"sites"`
-	MailDomains []string                   `json:"mail_domains"`
-	Databases   []SubscriptionDiskDatabase `json:"databases"`
+	Sites []string `json:"sites"`
+	// SiteDomainIDs are the domain ids of Sites, in the same order: the
+	// Agent counts a home only when it carries the mark of that id
+	// (cmd/agent/site_step_proof.go); a home that does not is named in
+	// Unknown, never counted for this subscription.
+	SiteDomainIDs []int                      `json:"site_domain_ids"`
+	MailDomains   []string                   `json:"mail_domains"`
+	Databases     []SubscriptionDiskDatabase `json:"databases"`
 }
 
 // DiskUnknownSiteFolderMissing starts the Unknown entry of a named site whose

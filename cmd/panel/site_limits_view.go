@@ -895,7 +895,9 @@ func siteMoveClaimRefusal(code string) bool {
 // moveSiteSliceCall is the Agent call (tests replace it).
 var moveSiteSliceCall = func(p *Panel, ctx context.Context, req *transport.MoveSiteSliceRequest) (transport.MoveSiteSliceResponse, error) {
 	var resp transport.MoveSiteSliceResponse
-	err := p.callAgentContext(ctx, "Agent.MoveSiteSliceV1", req, &resp)
+	// D-053 (14 Dec 2026): the automatic move runs from a background round;
+	// the row is read again right before the call (callSiteAgent).
+	err := p.callSiteAgent(ctx, "Agent.MoveSiteSliceV1", req, &resp)
 	return resp, err
 }
 

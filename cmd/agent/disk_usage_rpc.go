@@ -163,11 +163,25 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 	// from its own database. A home that is not there is a known site whose
 	// files could not be counted: it is named in Unknown, never read as 0
 	// (walkDiskUsage alone answers 0 for a missing folder).
-	for _, site := range req.Sites {
+	for i, site := range req.Sites {
 		home, err := hostingpath.SiteHome(site)
 		if err != nil {
 			resp.Unknown = append(resp.Unknown, "site files of a site whose name cannot name a folder")
 			continue
+		}
+		// D-053 (14 December 2026): a home is counted for this subscription
+		// only when it carries the mark of the site's domain id; a home of
+		// the same name that is not proved is unknown, never counted for it.
+		domainID := 0
+		if i < len(req.SiteDomainIDs) {
+			domainID = req.SiteDomainIDs[i]
+		}
+		if !siteStepProofOff {
+			var refusal *siteStepRefusal
+			if err := proveSiteStepHome(site, domainID); errors.As(err, &refusal) && refusal.Reason != transport.SiteNotProvedAbsent {
+				resp.Unknown = append(resp.Unknown, "site files of "+site)
+				continue
+			}
 		}
 		if _, err := diskUsageLstat(home); err != nil {
 			// Review A-M5: a home that is not there is said as such, so the

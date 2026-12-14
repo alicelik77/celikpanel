@@ -1230,6 +1230,12 @@ func (a *Agent) MoveSiteSliceV1(req *transport.MoveSiteSliceRequest, resp *trans
 		refuse("bad_request", "the site, its home and up to 64 of its units are required")
 		return nil
 	}
+	proved, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		refuse(siteNotProvedReason, err.Error())
+		return nil
+	}
+	defer proved()
 	for _, u := range req.Units {
 		if !siteSliceUnitPattern.MatchString(u) {
 			refuse("bad_request", "not a site's unit: "+u)

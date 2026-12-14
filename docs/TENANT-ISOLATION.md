@@ -277,6 +277,19 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   queued database-password change compare the request's domain id with the mark; the Panel reads
   the domain's row again by id before every queued, retried or resumed step that sends a name.
   Each check has a test that fails when it is removed (D-053, amendment of 14 December 2026).
+- **Every step of a site proves the mark (14 December 2026, last fix round).** Every Agent step
+  that reads or writes in a site's home, its logs or its staging, or changes the site's account,
+  services or scheduled tasks, and is given the site's name, first proves that the home carries
+  the mark of the request's domain id; a home that is absent, unmarked, unreadable or marked for
+  another id is refused with a typed answer before anything is read or written, and an id of 0 or
+  less is refused too. A step and a deletion of the same site exclude each other (one lock per
+  domain id). The few steps that do not prove it are listed in `cmd/agent/site_step_proof_linux_test.go`
+  with their reasons, and a test fails when a new step of a site is in neither list. The Panel
+  reads the domain's row by id right before such a step and sends nothing when the row no longer
+  has the name and the subscription the operation started with. Domain ids are never reused
+  (`domains.id` is `AUTOINCREMENT`); the one case in which an id could come back is the Panel's
+  database restored from an older copy, and then the Agent's mark still holds the id of the site
+  that made the folder.
 
 ## 4. Open (proposals, not built)
 

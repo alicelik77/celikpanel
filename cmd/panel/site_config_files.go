@@ -311,6 +311,7 @@ func hostingAppRequest(state hostingRuntimeState) *transport.AppApplyRequest {
 	return &transport.AppApplyRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		SiteID:              state.SiteID,
+		DomainID:            state.DomainID,
 		Description:         state.DomainName,
 		WorkDir:             state.DocumentRoot,
 		Command:             state.StartCommand.String,

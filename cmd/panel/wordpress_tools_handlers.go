@@ -47,7 +47,29 @@ const (
 	errCodeWordPressResultUnknown = "WORDPRESS_RESULT_UNKNOWN"
 	errCodeWordPressRestoreFailed = "WORDPRESS_RESTORE_FAILED"
 	errCodeWordPressInterrupted   = "WORDPRESS_INTERRUPTED"
+	// 14 Dec 2026 (D-053): the site was deleted, or its name went to another
+	// site, while the operation waited; nothing was sent to the server.
+	errCodeWordPressSiteChanged = "WORDPRESS_SITE_CHANGED"
 )
+
+// errWordPressSiteChanged: the domain's row no longer has the name and the
+// subscription the operation started with (domainRowStill).
+var errWordPressSiteChanged = errors.New("the site was deleted, or its name now belongs to another site; nothing was sent for it")
+
+// wordpressSiteStill reads the domain's row again by its id right before an
+// Agent call of a WordPress operation (D-053's amendment of 14 December
+// 2026): an operation waits for its turn, and the site may be deleted and
+// its name added again by another customer meanwhile.
+func (p *Panel) wordpressSiteStill(ctx context.Context, domainID int, name string, subscriptionID int) error {
+	still, err := p.domainRowStill(ctx, domainID, name, subscriptionID)
+	if err != nil {
+		return err
+	}
+	if !still {
+		return errWordPressSiteChanged
+	}
+	return nil
+}
 
 var wordpressOpenStatuses = []string{"queued", "backing_up", "updating", "restoring", "cloning"}
 
@@ -460,6 +482,16 @@ func (p *Panel) runWordPressUpdate(ctx context.Context, operationID string, targ
 		}
 		backupType = backupspec.TypeFiles
 	}
+	// The row read now must still be the site the operation was started for.
+	if err := p.wordpressSiteStill(ctx, target.DomainID, target.Domain, target.SubscriptionID); err != nil || d.Name != target.Domain {
+		if err != nil && !errors.Is(err, errWordPressSiteChanged) {
+			p.setWordPressOperation(operationID, "failed", errCodeWordPressBackupFailed, "the site could not be read: "+err.Error(), "")
+			return
+		}
+		p.setWordPressOperation(operationID, "failed", errCodeWordPressSiteChanged,
+			"nothing was changed: "+errWordPressSiteChanged.Error(), "")
+		return
+	}
 	p.setWordPressOperation(operationID, "backing_up", "", "", "")
 	createReq := backupspec.CreateRequest{
 		ProtocolVersion: backupspec.ProtocolVersion, SubscriptionID: d.SubscriptionID, DomainID: d.ID,
@@ -480,6 +512,13 @@ func (p *Panel) runWordPressUpdate(ctx context.Context, operationID string, targ
 		return
 	}
 	backupName := created.Backup.Name
+	if err := p.wordpressSiteStill(ctx, target.DomainID, target.Domain, target.SubscriptionID); err != nil {
+		// Nothing of the update was sent; the backup made a moment ago stays
+		// in the store kept by the domain's id.
+		p.setWordPressOperation(operationID, "failed", errCodeWordPressSiteChanged,
+			"nothing was changed: "+err.Error(), backupName)
+		return
+	}
 	p.setWordPressOperation(operationID, "updating", "", "", backupName)
 
 	request := transport.WordPressUpdateRequest{
@@ -509,6 +548,13 @@ func (p *Panel) runWordPressUpdate(ctx context.Context, operationID string, targ
 		p.setWordPressOperation(operationID, "restoring", answer.Code, detail, backupName)
 		if err := p.restoreDomainBackup(ctx, d, backupName); err != nil {
 			code := errCodeWordPressRestoreFailed
+			if errors.Is(err, errWordPressSiteChanged) {
+				// Nothing was restored into a site that is no longer this one.
+				p.setWordPressOperation(operationID, "failed", errCodeWordPressSiteChanged,
+					"the update failed ("+detail+"); the backup was not restored: "+err.Error(), backupName)
+				p.auditBackupSystem(ctx, "wordpress.update.site_changed", target.DomainID)
+				return
+			}
 			// alpha.127: a PostgreSQL prerequisite says which one.
 			var refusal *pgClusterRefusalError
 			if errors.As(err, &refusal) {
@@ -532,6 +578,10 @@ func (p *Panel) restoreDomainBackup(ctx context.Context, d backupDomain, name st
 		DomainID: d.ID, DomainName: d.Name, BackupName: name,
 	}
 	var inspection backupspec.InspectResponse
+	// D-053 (14 Dec 2026): the row is read again right before each call.
+	if err := p.wordpressSiteStill(ctx, d.ID, d.Name, d.SubscriptionID); err != nil {
+		return err
+	}
 	if err := p.callAgentContext(ctx, "Agent.InspectBackup", &inspectReq, &inspection); err != nil {
 		return err
 	}
@@ -549,6 +599,9 @@ func (p *Panel) restoreDomainBackup(ctx context.Context, d backupDomain, name st
 		return err
 	}
 	var resp backupspec.RestoreResponse
+	if err := p.wordpressSiteStill(ctx, d.ID, d.Name, d.SubscriptionID); err != nil {
+		return err
+	}
 	if err := p.callAgentContext(ctx, "Agent.RestoreBackup", &restoreReq, &resp); err != nil {
 		return err
 	}
@@ -790,7 +843,13 @@ func (p *Panel) runWordPressClone(ctx context.Context, operationID string, sourc
 		TargetDatabase: databaseName, TargetDBUser: databaseUser, TargetDBPass: password,
 	}
 	var answer transport.WordPressCloneResponse
-	if err := p.callAgentContext(ctx, "Agent.WordPressCloneV1", &request, &answer); err != nil {
+	// D-053 (14 Dec 2026): the copy waited for its turn and made a database;
+	// both sites' rows are read again right before the call. A site that
+	// changed meanwhile ends the copy as a refusal before anything was copied:
+	// the new database is taken back as for any refused copy.
+	if stillErr := p.requestSitesStill(ctx, &request); stillErr != nil {
+		answer = transport.WordPressCloneResponse{Code: errCodeWordPressSiteChanged, Error: stillErr.Error(), CompensationSafe: true}
+	} else if err := p.callAgentContext(ctx, "Agent.WordPressCloneV1", &request, &answer); err != nil {
 		_ = p.persistAppInstallOutcome(operationID, "needs_review", err.Error(), err)
 		fail("needs_review", errCodeWordPressResultUnknown, "the copy's answer was lost, so its result is not known; open "+target.Domain+" to check")
 		return

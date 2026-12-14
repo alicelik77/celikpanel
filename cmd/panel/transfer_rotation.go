@@ -665,7 +665,7 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 		// D-053 (review B-B2): the row is read again by its id before every
 		// attempt; a domain deleted meanwhile (its name perhaps added again by
 		// someone else) ends the step as for a site that no longer exists.
-		if still, err := p.rotationDomainStill(ctx, e.Ref.DomainID, e.Ref.Domain, e.Ref.SubscriptionID); err != nil {
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, e.Ref.SubscriptionID); err != nil {
 			return "", "", "", err
 		} else if !still {
 			return rotationStepDone, "the site no longer exists; nothing to change", "", nil
@@ -826,7 +826,7 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 	// configuration file is written.
 	appStill := false
 	if e.Ref.AppDomainID > 0 {
-		still, err := p.rotationDomainStill(ctx, e.Ref.AppDomainID, e.Ref.AppDomain, e.Ref.SubscriptionID)
+		still, err := p.domainRowStill(ctx, e.Ref.AppDomainID, e.Ref.AppDomain, e.Ref.SubscriptionID)
 		if err != nil {
 			return "", "", "", err
 		}
@@ -872,21 +872,6 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 		return rotationStepDone, "new password set on the engine (not shown to anyone), open sessions ended, " + rotationAppName(e.Ref.AppKind) + " on " + e.Ref.AppDomain + " updated", "", nil
 	}
 	return rotationStepDone, "new password set on the engine (not shown to anyone); open sessions ended", "", nil
-}
-
-// rotationDomainStill reads a domain's row by its id: true when it is still
-// there with the name and the subscription the step was planned with (D-053).
-func (p *Panel) rotationDomainStill(ctx context.Context, domainID int, name string, subscriptionID int) (bool, error) {
-	var storedName string
-	var storedSubscription int
-	err := p.db.GetDB().QueryRowContext(ctx, `SELECT name, subscription_id FROM domains WHERE id = ?`, domainID).Scan(&storedName, &storedSubscription)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return storedName == name && storedSubscription == subscriptionID, nil
 }
 
 // auditRotationOutcome writes subscription.transfer_rotate with counts only.

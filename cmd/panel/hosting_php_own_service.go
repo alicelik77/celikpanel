@@ -91,7 +91,7 @@ func (p *Panel) ensureHostingOwnPHPService(ctx context.Context, previous hosting
 func (p *Panel) removeHostingOwnPHPService(ctx context.Context, siteID, domainID int, domain string) error {
 	request := transport.RemoveSitePHPServiceRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID,
-		Username: services.SiteUsername(domain),
+		Username: services.SiteUsername(domain), DomainID: domainID,
 	}
 	// The home is named after the domain read from the Panel's own row
 	// (D-053); the domain id no longer enters the path.

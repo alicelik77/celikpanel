@@ -29,6 +29,30 @@ const (
 	SiteHomeKeptOtherSite = "other_site"
 )
 
+// SiteNotProved (14 December 2026, D-053, last fix round): the Agent refused
+// a step of a site because the folder named after the site is not proved to
+// be the site of the request's domain id (its root-only mark). Nothing was
+// read or written. The Agent's refusal text starts with this code, followed
+// by the reason in brackets (one of the SiteNotProved* reasons below), so
+// the Panel classifies it whatever the RPC's answer shape is.
+const SiteNotProved = "SITE_NOT_PROVED"
+
+// Why a step of a site was refused (the bracketed reason of SiteNotProved).
+const (
+	// The request named no domain id (0 or less).
+	SiteNotProvedNoIdentity = "no_identity"
+	// The name cannot name a site's folder.
+	SiteNotProvedName = "name"
+	// There is no folder at the site's home.
+	SiteNotProvedAbsent = "absent"
+	// The folder carries no CelikPanel mark (SiteHomeKeptNoMark).
+	SiteNotProvedNoMark = SiteHomeKeptNoMark
+	// The folder's mark names another site (SiteHomeKeptOtherSite).
+	SiteNotProvedOtherSite = SiteHomeKeptOtherSite
+	// The mark could not be read.
+	SiteNotProvedUnreadable = "unreadable"
+)
+
 // SiteHomeKept (14 December 2026, D-053): the folder at the site's home is
 // not proved this site's, so it, its account and what is keyed by the name
 // were left as they are. Folder is a server path, for the administrator only.
