@@ -2790,7 +2790,9 @@ test('Domains: a deletion stopped while another task of the site runs tells ever
     }, role, {});
     try {
       await mount(Domains);
-      assert.ok(has(want) && !has(other) && !has('domains.deletion.stoppedAskAdmin'), `${role}: ${want}`);
+      // The key of one form is the start of the other's: compare whole keys.
+      const exact = (key) => text().includes(`"${key}"`);
+      assert.ok(exact(want) && !exact(other) && !has('domains.deletion.stoppedAskAdmin'), `${role}: ${want}`);
     } finally {
       await cleanup();
     }
