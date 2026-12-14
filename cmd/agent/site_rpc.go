@@ -1008,6 +1008,24 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		}
 	}
 
+	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
+	// for tool steps (an application's setup, a WordPress read or update): a
+	// step that runs is killed, its unit celiktool-<id> cleared, and no new
+	// one starts until the deletion ends. While a step cannot be stopped the
+	// deletion does not go on: nothing was removed or read, it is reported
+	// incomplete and a repeated deletion tries again.
+	if ops.closeToolSteps != nil {
+		reopen, err := ops.closeToolSteps(req.SiteID)
+		if err != nil {
+			failures = append(failures, siteLifecycleFailure{"tool step", err})
+			logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+			resp.Success = false
+			resp.Error = "site cleanup incomplete: an application step of the site still runs; nothing was removed"
+			return nil
+		}
+		defer reopen()
+	}
+
 	// D-053 (14 December 2026): every removal of a home proves its root-only
 	// mark (site_home_mark.go). A person's deletion removes the home, and
 	// what is keyed by the site's name and account, only when the mark holds
@@ -1036,24 +1054,6 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		log.Printf("DeleteSite %s: the folder %s is not proved this site's (%s); it, its account and what is keyed by the name are left as they are", req.Domain, cleanHome, reason)
 	case siteHomeUnread:
 		keepFailure("site home mark", fmt.Errorf("the mark of %s could not be read", cleanHome))
-	}
-
-	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
-	// for tool steps (an application's setup, a WordPress read or update): a
-	// step that runs is killed, its unit celiktool-<id> cleared, and no new
-	// one starts until the deletion ends. While a step cannot be stopped the
-	// deletion does not go on: nothing was removed, it is reported
-	// incomplete and a repeated deletion tries again.
-	if ops.closeToolSteps != nil {
-		reopen, err := ops.closeToolSteps(req.SiteID)
-		if err != nil {
-			failures = append(failures, siteLifecycleFailure{"tool step", err})
-			logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
-			resp.Success = false
-			resp.Error = "site cleanup incomplete: an application step of the site still runs; nothing was removed"
-			return nil
-		}
-		defer reopen()
 	}
 
 	// 1. Remove, validate and reload the vhost as one rollback-capable nginx
