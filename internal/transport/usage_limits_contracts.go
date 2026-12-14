@@ -121,6 +121,15 @@ type SubscriptionDiskUsageRequest struct {
 // and to tell the customer that the provider puts it right.
 const DiskUnknownSiteFolderMissing = "site folder missing: "
 
+// DiskUnknownAccessTooLarge starts the Unknown entry of a site whose
+// account's start folder holds a temporary folder (the command line's /tmp)
+// with more entries than one count goes through ("start folder temporary
+// folder too large to count: <domain>"). The bytes counted before the count
+// stopped are in WebBytes. D-053 (14 December 2026): the Panel treats a
+// subscription with a disk limit and such an entry as over its limit for
+// uploads until a whole count succeeds.
+const DiskUnknownAccessTooLarge = "start folder temporary folder too large to count: "
+
 // SubscriptionDiskUsageResponse: bytes per part. A part that could not be
 // measured is named in Unknown and its number is 0 (not "no usage").
 type SubscriptionDiskUsageResponse struct {

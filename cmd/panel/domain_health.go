@@ -426,12 +426,32 @@ func (p *Panel) domainHealthDisk(ctx context.Context, subID int, v domainHealthV
 	used := view.WebBytes + view.MailBytes + view.DBBytes
 	check.At, check.UsedBytes = view.MeasuredAt, &used
 	if adminWorkspace || limitMB <= 0 {
+		if v.admin && len(view.TooLargeSites) > 0 {
+			// D-053 (14 December 2026): without a disk limit nothing is
+			// restricted; the administrator alone reads that a start folder's
+			// temporary folder could not be counted.
+			check.State, check.Code, check.Items = "unknown", "access_too_large_nolimit_admin", view.TooLargeSites
+			return check
+		}
 		check.State, check.Code = "ok", "no_limit"
 		return check
 	}
 	limit := limitMB * mib
 	percent := int(used * 100 / limit)
 	check.LimitBytes, check.Percent = &limit, &percent
+	if len(view.TooLargeSites) > 0 && used < limit {
+		// D-053: a start folder's temporary folder held too many entries to
+		// count, so uploads are restricted until a whole count succeeds. The
+		// administrator reads the site; everyone else reads the site and that
+		// deleting what is not needed there lifts it.
+		check.State, check.Items = "problem", view.TooLargeSites
+		if v.admin {
+			check.Code = "access_too_large_admin"
+		} else {
+			check.Code = "access_too_large"
+		}
+		return check
+	}
 	if len(view.MissingSites) > 0 {
 		// Review A-M5: a site's folder is missing, so the measurement is
 		// only a lower bound and a disk restriction is not lifted on it. The

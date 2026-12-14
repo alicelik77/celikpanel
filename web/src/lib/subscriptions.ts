@@ -38,6 +38,8 @@ export interface SubscriptionUsage {
         uploads_note?: string;
         /** Sites whose folder was missing at the last measurement (a partial one). */
         missing_sites?: string[];
+        /** Sites whose command-line access holds a temporary folder too large to count (uploads restricted with a disk limit). */
+        too_large_sites?: string[];
     };
 }
 

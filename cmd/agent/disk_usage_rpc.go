@@ -48,6 +48,12 @@ var (
 	diskUsageAccessStorage = measureAccessStorage
 )
 
+// errAccessStorageTooLarge: the temporary folder of an account's start
+// folder holds more entries than one count goes through. The bytes counted
+// before the count stopped come with it and are counted (D-053, 14 December
+// 2026): they are never dropped.
+var errAccessStorageTooLarge = errors.New("the start folder's temporary folder is too large to count")
+
 // walkDiskUsage: du -s -x -B1 at idle priority. A missing folder is 0.
 func walkDiskUsage(ctx context.Context, path string) (int64, error) {
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
@@ -203,12 +209,18 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 		// Review A-S1: what the site's account stores in its file access
 		// root (the command line's temporary folder) counts too; the site's
 		// folder bound there is not counted twice.
+		// The bytes counted before a count stopped are counted too: what was
+		// counted is never dropped.
 		stored, err := diskUsageAccessStorage(services.SiteUsername(site), site)
-		if err != nil {
-			resp.Unknown = append(resp.Unknown, "file access storage of "+site)
-			continue
+		if stored > 0 {
+			resp.WebBytes += stored
 		}
-		resp.WebBytes += stored
+		switch {
+		case errors.Is(err, errAccessStorageTooLarge):
+			resp.Unknown = append(resp.Unknown, transport.DiskUnknownAccessTooLarge+site)
+		case err != nil:
+			resp.Unknown = append(resp.Unknown, "file access storage of "+site)
+		}
 	}
 	for _, domain := range req.MailDomains {
 		domain = strings.ToLower(strings.TrimSpace(domain))

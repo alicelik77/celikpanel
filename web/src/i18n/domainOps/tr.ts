@@ -53,6 +53,9 @@ export const trDomainOps: Record<DomainOpsKey, string> = {
     'dhealth.disk.unreadable': 'Disk ölçümü okunamadı.',
     'dhealth.disk.makeRoom': 'Artık gerekmeyenleri silin ya da daha fazla alan için {who} ile görüşün.',
     'dhealth.disk.folder_missing_admin': 'Disk kullanımı tam ölçülemiyor: {items} sitesinin klasörü sunucuda yok, bu yüzden disk sınırı kısıtlaması kaldırılmaz. Klasörü bir yedekten geri koyun ya da site artık kullanılmıyorsa onu panelden silin; ardından sonraki ölçüm karar verir.',
+    'dhealth.disk.access_too_large_admin': '{items} sitesinin komut satırı erişiminin geçici klasöründe sayılamayacak kadar çok dosya var, bu yüzden sitenin sahibi orada gerekmeyenleri silene kadar yüklemeler kısıtlıdır; ardından sonraki ölçüm karar verir.',
+    'dhealth.disk.access_too_large': '{items} sitesinin komut satırı erişiminin geçici klasöründe sayılamayacak kadar çok dosya var, bu yüzden orada gerekmeyenleri silene kadar yüklemeler kısıtlıdır; ardından sonraki ölçüm karar verir.',
+    'dhealth.disk.access_too_large_nolimit_admin': 'Disk kullanımı {used} yalnız kısmen sayıldı: {items} sitesinin komut satırı erişiminin geçici klasöründe sayılamayacak kadar çok dosya var. Disk sınırı olmadığı için hiçbir şey kısıtlanmaz.',
     'dhealth.disk.folder_missing': 'Disk kullanımı tam ölçülemiyor: {items} sitesinin klasörü sunucuda yok, bu yüzden disk sınırı kısıtlaması kaldırılmaz; bu sunucuda düzeltilir.',
 
     'dhealth.backup.recent': 'Son yedek {days} gün önce',

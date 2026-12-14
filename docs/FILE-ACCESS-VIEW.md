@@ -268,7 +268,17 @@ inside it. The `README` there says the same. CelikPanel's own disk count walks
 the sites' folders, and in each account's root only the jail's `tmp` (what the
 account can store there), by descriptor: it never follows a link and never
 crosses the bind, so a site's files are counted once (review A-S1, 14 December
-2026).
+2026). The count has no depth at which it gives up: it uses the same verified
+chain as the removal (section 6) and never renames or changes anything. One
+count looks at no more than 250 000 entries; when the `tmp` holds more, the
+answer keeps the bytes counted so far and names the site as "too large to
+count". A subscription with a disk limit is then treated as over its limit
+for uploads until a whole count succeeds (no countdown starts, since the number
+is not known): the customer reads that the temporary folder of the site's
+command-line access holds too many files to count and that uploads are
+restricted until they delete what they do not need there; the administrator
+reads the same with the site's name. Without a disk limit nothing is
+restricted, and only the administrator reads it.
 
 On Ubuntu, `ssh.socket` starts `ssh.service` on the first connection. The
 unit is ordered before `ssh.service` and `sshd.service`, so a service start

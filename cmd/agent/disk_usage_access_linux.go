@@ -3,6 +3,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/alicelik/celikpanel/internal/fileaccess"
 )
 
@@ -25,9 +28,16 @@ func measureAccessStorage(account, domain string) (int64, error) {
 	return measureAccessStorageIn(fileaccess.ViewRoot(account), domain)
 }
 
-// measureAccessStorageIn measures the account-writable names of the root.
+// measureAccessStorageIn measures the account-writable names of the root, at
+// any depth. A folder with more entries than one count goes through answers
+// errAccessStorageTooLarge with the bytes counted so far (D-053, 14 December
+// 2026); any other failure also keeps what was counted.
 func measureAccessStorageIn(root, domain string) (int64, error) {
-	return measureTreeBeneath(root, func(name string) bool {
+	bytes, err := measureTreeBeneath(root, func(name string) bool {
 		return name == domain || !accessStorageNames[name]
 	})
+	if errors.Is(err, errTreeWalkBounds) {
+		return bytes, fmt.Errorf("%w: %v", errAccessStorageTooLarge, err)
+	}
+	return bytes, err
 }

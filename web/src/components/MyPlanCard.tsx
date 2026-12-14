@@ -75,6 +75,10 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
     const disk = sub.usage.disk;
     if (!disk) return null;
     const missing = Array.isArray(disk.missing_sites) ? disk.missing_sites.filter((site) => typeof site === 'string') : [];
+    // D-053: with a disk limit, a temporary folder too large to count
+    // restricts uploads; without one nothing is restricted and the customer
+    // is not told (the administrator is).
+    const tooLarge = Array.isArray(disk.too_large_sites) && sub.usage.disk_limit_bytes > 0 ? disk.too_large_sites.filter((site) => typeof site === 'string') : [];
     return (
         <div className="text-xs text-fg-subtle sm:col-span-2" data-my-plan-disk={disk.state}>
             {disk.state === 'not_measured_yet' && <p>{t('myPlan.diskNotMeasured')}</p>}
@@ -84,7 +88,8 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
             )}
             {/* Review A-M5: a missing site folder is named, and who puts it right. */}
             {disk.state === 'partial' && missing.length > 0 && <p data-my-plan-folder-missing="">{t('myPlan.diskFolderMissing', { sites: missing.join(', ') })}</p>}
-            {disk.state === 'partial' && missing.length === 0 && disk.detail && <p>{t('myPlan.diskPartial', { detail: disk.detail })}</p>}
+            {disk.state === 'partial' && tooLarge.length > 0 && <p data-my-plan-too-large="">{t('myPlan.diskAccessTooLarge', { sites: tooLarge.join(', ') })}</p>}
+            {disk.state === 'partial' && missing.length === 0 && tooLarge.length === 0 && disk.detail && <p>{t('myPlan.diskPartial', { detail: disk.detail })}</p>}
         </div>
     );
 }
