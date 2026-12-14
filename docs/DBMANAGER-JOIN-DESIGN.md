@@ -3016,8 +3016,11 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 > - **No sign-in without the reading.** The reading made as the engine's administrator answers
 >   whether the account exists, whether it has rights over the whole engine, and how the engine
 >   lets it in. If the reading fails for any reason other than those rights, nothing signs in: the
->   answer is `engine_down` when nothing answers at the engine, otherwise `no_answer`. The second
->   reading after a sign-in is gone.
+>   answer is `engine_down` when nothing answers at the engine; `not_checkable` for a lasting state
+>   the reading found (MySQL in MariaDB's place, which the check does not support; a name with no
+>   `'user'@'localhost'` account) *(the small last round, 14 December 2026)*; otherwise `no_answer`,
+>   which stays for an answer that did not come or could not be read. The second reading after a
+>   sign-in is gone.
 > - **How MariaDB lets the account in** is read from `mysql.global_priv` (MariaDB 10.4 and later,
 >   so 10.11 and 11.8): the account is checked only when its `Priv` JSON has no `auth_or` (one way
 >   in), its `plugin` is `mysql_native_password`, `ed25519` or `parsec`, and its
@@ -3028,9 +3031,11 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   `celikpanel-panel.service` runs as, by the name the Agent already uses), never as a site's
 >   account or `nobody`: that process handed the password over, and no hosted program runs as
 >   it. It must be a system account (uid 1 to 999, its group not root's); otherwise the answer is
->   `no_answer`, with no other account to fall back to. The password is only in `MYSQL_PWD`; the
->   client has no supplementary groups, a minimal environment, `/` as its folder, its own process
->   group, and is killed with its parent. The request no longer names the site.
+>   `not_checkable` (`no_answer` until the small last round of 14 December 2026: the state lasts and
+>   is not an answer that did not come), with no sign-in and no other account to fall back to.
+>   The password is only in `MYSQL_PWD`; the client has no supplementary groups, a minimal
+>   environment, `/` as its folder, its own process group, and is killed with its parent. The
+>   request no longer names the site.
 > - **Error 1698** (the engine refuses a sign-in it takes another way) is `not_checkable`, not a
 >   wrong password; 1045 stays the wrong password's answer.
 > - **One deadline.** The Agent's whole check (the reading included) ends within 15 seconds

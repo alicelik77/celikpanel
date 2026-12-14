@@ -140,6 +140,10 @@ func checkDatabaseUserPasswordWithin(ctx context.Context, req transport.CheckDat
 		return transport.PasswordCheckPrivileged
 	case errors.Is(err, errCheckedAccountEngineDown):
 		return transport.PasswordCheckEngineDown
+	case checkedAccountNotCheckable(err):
+		// A known, lasting state that waiting does not change (the small
+		// last round of 14 December 2026): nothing signs in.
+		return transport.PasswordCheckNotCheckable
 	case err != nil:
 		return transport.PasswordCheckNoAnswer
 	case !account.Present:
@@ -180,6 +184,15 @@ func checkedAccountPrivileged(err error) bool {
 		databaseAccountRefusalOf(err) == transport.DatabaseAccountRefusedPrivileged)
 }
 
+// checkedAccountNotCheckable: the reading found a lasting state in which the
+// check cannot be made here: MySQL in MariaDB's place (the check supports
+// MariaDB only), or a name with no 'user'@'localhost' account (the account a
+// sign-in over the socket names; the name exists for another host only).
+func checkedAccountNotCheckable(err error) bool {
+	return err != nil && (errors.Is(err, errCheckedAccountNoLocalAccount) ||
+		databaseAccountRefusalOf(err) == transport.DatabaseAccountRefusedUnsupportedEngine)
+}
+
 // ---- The reading before the sign-in ----
 
 // checkedAccount is what the reading before the sign-in found.
@@ -197,6 +210,10 @@ type checkedAccount struct {
 // errCheckedAccountEngineDown: the reading showed that nothing answers at
 // the engine.
 var errCheckedAccountEngineDown = errors.New("nothing answered at this server's database engine")
+
+// errCheckedAccountNoLocalAccount: MariaDB has the name, but no account of
+// it for 'localhost', the host a sign-in over the socket names.
+var errCheckedAccountNoLocalAccount = errors.New("the database engine has no account of this name for this server's own sign-ins")
 
 // inspectPasswordCheckAccount reads the account as the engine's
 // administrator, read only (the password change's inspection, then on
@@ -268,8 +285,12 @@ func mariadbSignInWayStatement(literal string) string {
 		" THEN 'password' ELSE 'other' END) FROM mysql.global_priv WHERE User = " + literal + " AND Host = 'localhost';"
 }
 
-// parseMariaDBSignInWay reads the statement's one "signin=" line.
+// parseMariaDBSignInWay reads the statement's one "signin=" line. No line
+// at all (an empty answer) is the account missing for 'localhost'.
 func parseMariaDBSignInWay(output []byte) (bool, error) {
+	if strings.TrimSpace(string(output)) == "" {
+		return false, errCheckedAccountNoLocalAccount
+	}
 	value, markers := "", 0
 	for _, line := range strings.Split(string(output), "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -416,7 +437,9 @@ const mariadbPasswordCheckStatement = "SELECT CURRENT_USER();\n"
 func mariadbPasswordCheck(ctx context.Context, user, password string) string {
 	account, err := resolvePasswordCheckAccount()
 	if err != nil {
-		return transport.PasswordCheckNoAnswer
+		// The panel's service account is missing or not a system account: a
+		// lasting state of this server, not an answer that did not come.
+		return transport.PasswordCheckNotCheckable
 	}
 	client, sandbox := mariadbClient()
 	if client == "" || ctx.Err() != nil {

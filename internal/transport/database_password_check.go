@@ -63,12 +63,16 @@ const (
 	// password or through a system account, its password is empty, the
 	// engine did not ask for the password, its access rules refuse the user,
 	// the account is locked, or another account answered), so the password
-	// was not proven.
+	// was not proven. Also a lasting state in which the check cannot be
+	// made here, without any sign-in: the panel's service account is
+	// missing or not a system account, MySQL runs in MariaDB's place, or
+	// MariaDB has the name with no account for 'localhost'.
 	PasswordCheckNotCheckable = "not_checkable"
 	// PasswordCheckEngineDown: nothing listens where the engine should.
 	PasswordCheckEngineDown = "engine_down"
-	// PasswordCheckNoAnswer: the engine did not answer in time, or the
-	// answer could not be read; the result is not known.
+	// PasswordCheckNoAnswer: the engine did not answer in time, or an
+	// answer (the reading's or the sign-in's) could not be read; the result
+	// is not known.
 	PasswordCheckNoAnswer = "no_answer"
 	// PasswordCheckInvalid: the request itself was not valid, or the user's
 	// name is one the Agent does not use in a statement.
