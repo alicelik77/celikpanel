@@ -244,7 +244,8 @@ test('the server’s Databases page: the administrator’s offer from the tool�
     globalThis.page.operation.locked = false;
     const handle = globalThis.page.services;
     // The read after the install is the Components read (it never probes the server).
-    globalThis.page.services = { ...services(entry({ listening: true, can_turn_on: false, state: null, firewall_note: FIREWALL }), Date.now() + 1), retry: handle.retry };
+    // A minute after the press: the wait's own start is stamped during the rerender, so +1 ms raced under load.
+    globalThis.page.services = { ...services(entry({ listening: true, can_turn_on: false, state: null, firewall_note: FIREWALL }), Date.now() + 60_000), retry: handle.retry };
     await rerender(React.createElement(DBManagerServerOffer));
     assert.ok(handle.calls >= 1);
     // This page has no Open of its own: its ready line says where Open is (S3 fix round 1, MINOR 4).
