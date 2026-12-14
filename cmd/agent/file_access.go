@@ -936,15 +936,22 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 		}
 	}
 	// The drop-in no longer names what goes now.
+	// A root or a jail that could not be removed yet (something of the
+	// account still runs in it or keeps changing it, or it holds more than
+	// one walk goes through) is said as such: sign-in is already closed, and
+	// a repeated save goes on from where this one stopped.
 	if plan.viewRemove {
 		if err := detachFileAccessView(ctx, plan.entry.Username); err != nil {
 			log.Printf("file access: take the root of %s away: %v", plan.entry.Username, err)
 			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", err.Error())
+			plan.warn(transport.FileAccessWarnRootLeft)
 		}
 	}
 	if plan.viewDropJail {
 		if err := removeFileAccessJailTop(fileaccess.ViewRoot(plan.entry.Username)); err != nil {
 			log.Printf("file access: take the command-line tools out of the root of %s: %v", plan.entry.Username, err)
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", err.Error())
+			plan.warn(transport.FileAccessWarnRootLeft)
 		}
 	}
 	// Accounts that are gone have no session left to end; their unit and

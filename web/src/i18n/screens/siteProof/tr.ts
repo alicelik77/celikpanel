@@ -14,4 +14,6 @@ export const trSiteProofScreens: Record<SiteProofScreenKey, string> = {
     'err.RUNTIME_APP.site_not_proved': 'Hiçbir şey değişmedi: sunucudaki site dosyalarının bu sitenin olduğu doğrulanamadı. Sayfayı yeniden açın; böyle kalırsa sunucunun yöneticisi sitenin klasörünü denetler.',
     'err.SERVICE_APP.site_not_proved': 'Hiçbir şey değişmedi: sunucudaki site dosyalarının bu sitenin olduğu doğrulanamadı. Sayfayı yeniden açın; böyle kalırsa sunucunun yöneticisi sitenin klasörünü denetler.',
     'dashboard.audit.action.wordpress.update.site_changed': 'başarısız bir WordPress güncellemesi yedeğinden geri alınmadı, çünkü bu arada site silindi ya da adı başka bir sitenin oldu',
+    'fileAccess.warn.root_left': 'Giriş, istediğiniz gibi kapatıldı. Erişimin sunucuda bıraktığı bazı dosyalar henüz kaldırılamadı; bunu sağlayıcınız tamamlar. Yeniden kaydetmek kaldırmayı sürdürür.',
+    'adminNext.access.rootLeft': '{account} için giriş istendiği gibi kapatıldı, ancak erişim klasörü {folder} henüz kaldırılamadı: hesabın bir işi hâlâ içinde çalışıyor ya da onu değiştiriyor, ya da bir geçişte kaldırılabilenden çok dosya tutuyor. Sunucuda hesabın hâlâ çalışan işlerini sonlandırın (sudo loginctl terminate-user {account}), sonra yeniden kaydedin: kaldırma kaldığı yerden sürer.',
 };

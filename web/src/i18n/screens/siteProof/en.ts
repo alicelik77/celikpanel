@@ -23,6 +23,9 @@ export const enSiteProofScreens = {
     'err.RUNTIME_APP.site_not_proved': 'Nothing was changed: the site’s files on the server could not be confirmed as this site’s own. Read the page again; if it stays, the server’s administrator checks the site’s folder.',
     'err.SERVICE_APP.site_not_proved': 'Nothing was changed: the site’s files on the server could not be confirmed as this site’s own. Read the page again; if it stays, the server’s administrator checks the site’s folder.',
     'dashboard.audit.action.wordpress.update.site_changed': 'a failed WordPress update was not put back from its backup, because the site was deleted or its name went to another site meanwhile',
+    // A removal that could not finish yet (S1): sign-in is closed already.
+    'fileAccess.warn.root_left': 'Sign-in is closed as you asked. Some files the access left on the server could not be removed yet; your provider finishes this. Saving again goes on with it.',
+    'adminNext.access.rootLeft': 'Sign-in for {account} is closed as asked, but its access folder {folder} could not be removed yet: something of the account still runs in it or keeps changing it, or it holds more files than one pass removes. End what still runs for the account on the server (sudo loginctl terminate-user {account}), then save again: the removal goes on from where it stopped.',
 } as const;
 
 export type SiteProofScreenKey = keyof typeof enSiteProofScreens;

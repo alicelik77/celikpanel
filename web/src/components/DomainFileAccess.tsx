@@ -181,6 +181,17 @@ function changeWarnings(answered: Preview, t: (key: TranslationKey) => string, i
                 continue;
             }
         }
+        if (warning === 'root_left' && isAdmin) {
+            // The administrator reads which folder and which account; the
+            // change list's kept line names the folder (access/<account>).
+            const kept = answered.changes.find((c) => c.kind === 'view' && c.action === 'keep');
+            const folder = kept?.target ?? '';
+            const account = folder.split('/').filter(Boolean).pop() ?? '';
+            if (folder && account) {
+                out.push({ key: 'adminNext.access.rootLeft', vars: { folder, account } });
+                continue;
+            }
+        }
         const key = `fileAccess.warn.${warning}` as TranslationKey;
         if (t(key) !== key) out.push({ key });
     }

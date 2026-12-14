@@ -243,6 +243,12 @@ const (
 	FileAccessWarnPasswordAuthOff = "ssh_password_auth_off"
 	FileAccessWarnJailNoDevices   = "jail_no_devices"
 	FileAccessWarnJailMissing     = "jail_programs_missing"
+	// root_left (14 December 2026): sign-in is closed as the change asked,
+	// but the account's access root (or the command line's folders in it)
+	// could not be removed yet: something of the account still runs in it or
+	// keeps changing it, or it holds more than one walk goes through. A
+	// repeated save goes on from where this one stopped.
+	FileAccessWarnRootLeft = "root_left"
 )
 
 // ApplyFileAccessResponse answers both Apply and Preview. Applied is true

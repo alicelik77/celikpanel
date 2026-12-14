@@ -208,15 +208,25 @@ removed (`a mount`), and one that changed between listing and opening (a link
 swapped in) is not entered (`changed`): the rest of the tree is removed and
 that name stays for the next attempt. A mode is changed only on an open
 descriptor (`fchmod`), never by path; entries are removed with `unlinkat`
-relative to the parent's descriptor. The walk is bounded (64 levels, 250 000
-entries); beyond it the step stops and says so. A jail's top folders
-(command line off) go the same way. The mount table is still checked first,
-and a root that still has something attached is left.
+relative to the parent's descriptor. There is no depth at which the removal
+stops: the walk keeps a verified chain of the folders it is in (each one's
+name, device and inode) with at most 16 of them open at once; a folder whose
+descriptor was closed is opened again from the nearest open folder above it,
+one folder at a time beneath the one above, and compared with what it was
+(never a path, never `..`). The deepest folder is emptied a batch of names at
+a time and then removed beneath the folder above. One walk looks at no more
+than 250 000 entries and removes every entry it looked at, so a larger tree is
+removed over several saves, each going on from where the last stopped. A
+jail's top folders (command line off) go the same way. The mount table is
+still checked first, and a root that still has something attached is left.
 
-What a person reads when the removal stops: the administrator reads the step
-and the server's words (the account's folder that is still attached, or the
-name that changed while it was removed); a customer and a reseller read that
-their provider puts it right.
+What a person reads when the removal stops (`root_left`): sign-in is already
+closed. The administrator reads the account and its access folder, and the
+action: end what still runs for the account on the server (`sudo loginctl
+terminate-user <account>`), then save again (or delete the site again); the
+removal goes on from where it stopped. A customer and a reseller read that
+sign-in is closed, that their provider finishes the removal and that saving
+again goes on with it.
 
 **Other root-side steps over account-writable trees** (review A-B1, 14
 December 2026), and why each is safe:
