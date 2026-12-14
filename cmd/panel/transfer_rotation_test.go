@@ -36,10 +36,12 @@ type fakeRotationNative struct {
 	// stateUnreadable: the server could not read its account list (review
 	// SF4); the state says the account's existence is not known.
 	stateUnreadable bool
-	mailErr         error
-	mailErrOnce     bool
-	dbAppConflict   bool
-	vpnSyncs        int
+	// siteRefusalDetail: the Agent's own line of a refusal (review SF5).
+	siteRefusalDetail string
+	mailErr           error
+	mailErrOnce       bool
+	dbAppConflict     bool
+	vpnSyncs          int
 }
 
 func (f *fakeRotationNative) record(call string) {
@@ -79,7 +81,11 @@ func (f *fakeRotationNative) revokeFileAccess(_ context.Context, req transport.A
 		return transport.ApplyFileAccessResponse{}, errors.New("not a revocation")
 	}
 	if f.siteRefusal != "" {
-		return transport.ApplyFileAccessResponse{Refusal: f.siteRefusal, Detail: "the sshd drop-in was changed by hand"}, nil
+		detail := "the sshd drop-in was changed by hand"
+		if f.siteRefusalDetail != "" {
+			detail = f.siteRefusalDetail
+		}
+		return transport.ApplyFileAccessResponse{Refusal: f.siteRefusal, Detail: detail}, nil
 	}
 	if f.siteIncomplete {
 		return transport.ApplyFileAccessResponse{Incomplete: transport.FileAccessIncompleteSessionsOpen, IncompleteClosed: transport.FileAccessClosedCredentials,

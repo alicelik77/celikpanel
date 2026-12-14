@@ -683,6 +683,55 @@ func rotationAccountUnread(account string) error {
 			"its list of accounts, so nothing was changed; CelikPanel tries again by itself", account))
 }
 
+// rotationRefusalCauses (review SF5): why the server refused the revocation
+// of the earlier owner's password and keys, per refusal code, in fixed plain
+// words. The new owner reads the step's reason, so it never carries the
+// Agent's own line, a server path, a command or another customer's name; that
+// line goes to the audit record (the administrator's details) only.
+var rotationRefusalCauses = map[string]string{
+	transport.FileAccessRefusedInvalid:         "the request CelikPanel sent to the server was not valid (a fault in CelikPanel, which the server's administrator reports)",
+	transport.FileAccessRefusedAccountMismatch: "the system account of that name on the server is not this site's account",
+	transport.FileAccessRefusedNoSSHD:          "the server has no SSH server, which file access needs",
+	transport.FileAccessRefusedSSHDOwner:       "the server's SSH settings for file access were changed by hand, so CelikPanel does not change them",
+	transport.FileAccessRefusedSSHDInclude:     "the server's SSH configuration does not read CelikPanel's file access settings",
+	transport.FileAccessRefusedSSHDRejected:    "the server's SSH service did not accept the change, so it was put back",
+	transport.FileAccessRefusedChrootUnsafe:    "a folder of the site's file access is not safe to use",
+	transport.FileAccessRefusedKeysOwner:       "the account's SSH keys file was changed by hand, so CelikPanel does not change it",
+	transport.FileAccessRefusedJail:            "the command line's folders could not be set up",
+	transport.FileAccessRefusedAccountChange:   "the server could not change the site's system account",
+	transport.FileAccessRefusedJailTools:       "the server lacks tools the command line needs",
+	transport.FileAccessRefusedView:            "the account's own file access folder could not be made or checked",
+	transport.FileAccessRefusedViewGroupShared: "the account's group has other members",
+	transport.FileAccessRefusedViewUnitOwner:   "the service that attaches the site's folder was changed by hand",
+	transport.FileAccessRefusedViewName:        "the site's name cannot name its folder",
+}
+
+// rotationRefused is the step's reason for a refused revocation: why, who
+// acts and how the step goes on, without the Agent's line.
+func rotationRefused(account, refusal string) error {
+	if refusal == transport.FileAccessRefusedSiteGoing {
+		return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+			"the earlier owner's password and SSH keys of %s were not changed because the site is being deleted; "+
+				"once the deletion has finished, press Retry: nothing of the account is left to change then", account)}
+	}
+	cause, known := rotationRefusalCauses[refusal]
+	if !known {
+		cause = "the server refused the change"
+	}
+	return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+		"the earlier owner's password and SSH keys of %s still work: %s, so nothing was changed; the server's "+
+			"administrator puts it right (the Audit log names the server's answer), then the step is retried", account, cause)}
+}
+
+// auditRotationRefusal keeps the Agent's own line of a refused revocation in
+// the audit record, which only the administrator reads in full.
+func (p *Panel) auditRotationRefusal(op rotationOperationRow, account, refusal, detail string) {
+	details, _ := json.Marshal(map[string]any{"transfer_id": op.TransferID, "operation": op.ID,
+		"account": account, "refusal": refusal, "detail": detail})
+	p.recordAudit(auditRecord{UserID: op.ActorID, Action: "subscription.transfer_rotate_refused",
+		ResourceType: "subscription", ResourceID: op.SubscriptionID, Details: string(details)})
+}
+
 // runRotationStep changes one resource. before is the native state found
 // (no secret), stored with the step.
 func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op rotationOperationRow, e rotationEffectRow) (string, string, string, error) {
@@ -744,7 +793,10 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 			if resp.Refusal == transport.FileAccessRefusedHomeNotProved {
 				return "", "", string(before), rotationHomeNotProved(e.Ref.Username)
 			}
-			return "", "", string(before), &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s (%s)", resp.Detail, resp.Refusal)}
+			// Review SF5: the step's reason is fixed words per code; the
+			// Agent's line goes to the audit record only.
+			p.auditRotationRefusal(op, e.Ref.Username, resp.Refusal, resp.Detail)
+			return "", "", string(before), rotationRefused(e.Ref.Username, resp.Refusal)
 		}
 		if resp.Incomplete != "" {
 			// D-053 (14 December 2026): the earlier owner's password and keys

@@ -47,6 +47,7 @@ export const enSiteProofScreens = {
     // A deletion stopped at a program of the site's account (S6); the
     // administrator only (anybody else reads whom to ask).
     'err.DOMAIN_DELETION_FAILED.site_processes_left': 'The deletion stopped: sign-in to the site’s account {account} is closed and the site no longer answers, but a program of the account could not be ended, so the account, its files and its access folder are kept. On the server, ps -o pid,stat,args -u {account} shows what still runs; end it (sudo pkill -KILL -u {account}; a program in state D waits for its disk or network and may need the server restarted), then use “Retry this deletion”: it goes on from where it stopped.',
+    'dashboard.audit.action.subscription.transfer_rotate_refused': 'the server refused to remove the earlier owner’s password and keys of a transferred subscription',
     'dashboard.audit.action.wordpress.update.site_changed': 'a failed WordPress update was not put back from its backup, because the site was deleted or its name went to another site meanwhile',
     // A start folder's temporary folder too large to count (S2), on the plan card.
     'myPlan.diskAccessTooLarge': 'The temporary folder of the command-line access of {sites} holds too many files to count, so uploads are restricted until you delete what you do not need there; the next measurement then decides.',

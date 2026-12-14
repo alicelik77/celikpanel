@@ -242,7 +242,10 @@ the server cannot read is never taken as "no account": the state says that
 the account's existence is not known (`unreadable`), a change is refused as
 `account_unreadable` (nothing was changed), a transfer's revocation is an
 unknown result that CelikPanel tries again by itself, and a site's deletion
-keeps the home of an account it cannot read.
+keeps the home of an account it cannot read. A transfer's revocation refused
+for any other reason names the reason in fixed plain words (why, who acts, how
+the step goes on); the server's own answer, which can name server paths or
+another site, goes to the Audit log only, never to the new owner.
 
 **Removal by descriptor.** The root is removed by `removeTreeBeneath`
 (`cmd/agent/tree_walk_linux.go`): the parent (`/var/www/celikpanel/access`) is
