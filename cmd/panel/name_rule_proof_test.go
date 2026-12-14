@@ -28,7 +28,11 @@ type nameRuleAgent struct {
 	refuseCreate bool
 	// refuseCode, refuseDetail: the Agent's own refusal of a site (R4a).
 	refuseCode, refuseDetail string
-	deleted                  []transport.DeleteSiteRequest
+	// refuseMessage replaces the refusal's line; failDelete answers every
+	// deletion as not confirmed (review S7).
+	refuseMessage string
+	failDelete    bool
+	deleted       []transport.DeleteSiteRequest
 	// entered, hold: when set, a creation says it has started and waits
 	// until the test lets it go (review S3's interleavings).
 	entered, hold chan struct{}
@@ -49,6 +53,9 @@ func (a *nameRuleAgent) CreateSite(req *transport.CreateSiteRequest, out *transp
 	}
 	if a.refuseCode != "" {
 		out.ErrorMessage, out.ErrorCode, out.ErrorDetail = "site provisioning refused", a.refuseCode, a.refuseDetail
+		if a.refuseMessage != "" {
+			out.ErrorMessage = a.refuseMessage
+		}
 		return nil
 	}
 	out.Success = true
@@ -60,6 +67,10 @@ func (a *nameRuleAgent) DeleteSite(req *transport.DeleteSiteRequest, out *transp
 	defer a.mu.Unlock()
 	if !req.CheckOnly {
 		a.deleted = append(a.deleted, *req)
+	}
+	if a.failDelete {
+		out.Error = "site cleanup incomplete: system user"
+		return nil
 	}
 	out.Success = true
 	return nil

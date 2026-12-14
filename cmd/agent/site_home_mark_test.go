@@ -98,6 +98,15 @@ func TestCreateSiteMarksTheHomeBeforeAnythingElse(t *testing.T) {
 	if callIndex(refused.calls, "remove-all") < 0 || callIndex(refused.calls, "create-user") >= 0 || callIndex(refused.calls, "mkdir-all") != callIndex(refused.calls, "mark-home")-1 {
 		t.Fatalf("calls %v", refused.calls)
 	}
+	// Review S7: nothing else was made, and the take-back was complete.
+	for _, made := range []string{"create-pool", "apply-vhost", "write-placeholder", "set-ownership"} {
+		if callIndex(refused.calls, made) >= 0 {
+			t.Fatalf("%s after a refused mark: %v", made, refused.calls)
+		}
+	}
+	if strings.Contains(reply.ErrorMessage, "automatic rollback is incomplete") {
+		t.Fatalf("reply %+v", reply)
+	}
 
 	// A request without a creation identity is refused before anything.
 	none := &fakeSiteLifecycle{failures: map[string]error{}}

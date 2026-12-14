@@ -429,6 +429,9 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			writeClientError(w, http.StatusConflict, "domain already exists on this server")
 			return
 		}
+		if writeSiteHomeMarkRefused(w, r, req.Domain, err) {
+			return
+		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
 			writeHostingRootNotTraversable(w, refusal)
 			return

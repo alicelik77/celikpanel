@@ -730,6 +730,9 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, caller, refusal)
 			return
 		}
+		if writeSiteHomeMarkRefused(w, r, req.Domain, err) {
+			return
+		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
 			writeHostingRootNotTraversable(w, refusal)
 			return

@@ -393,7 +393,16 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		if agentReply.ErrorCode == transport.SiteHomeMarkRefused {
 			// D-053: the file system of the sites refused the home's mark; the
 			// Agent took the empty home back, the compensation below confirms.
+			// An empty home the Agent could not take back has no mark, so no
+			// take-back removes it: the records stay, the domain stays listed
+			// and its deletion names the folder to the administrator.
 			cause = ErrSiteHomeMarkRefused
+			if strings.Contains(agentReply.ErrorMessage, "automatic rollback is incomplete") {
+				return nil, errors.Join(cause, fmt.Errorf(
+					"rollback site metadata: retained domain %d and site %d because the empty site folder was not removed",
+					domain.ID, siteID,
+				))
+			}
 		}
 		if agentReply.ErrorCode == transport.WebServerRefusedConfig {
 			cause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}
