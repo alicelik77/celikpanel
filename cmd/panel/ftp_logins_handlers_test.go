@@ -200,6 +200,50 @@ func TestFTPLoginRefusalRemovesTheRowAndKeepsTheReason(t *testing.T) {
 	}
 }
 
+// 14 December 2026: the Agent's own line of a refusal names this server's
+// files; only the administrator reads it. A customer or reseller reads the
+// typed reason (the screen's sentence says who acts), and no path, neither
+// in the line nor in a step.
+func TestFTPLoginRefusalShowsTheAgentsLineOnlyToTheAdministrator(t *testing.T) {
+	const line = "sshd -T: no drop-in. The server's /etc/ssh/sshd_config must read the drop-in folder"
+	agent := &ftpLoginsPanelAgent{answer: transport.ApplyFTPLoginResponse{Refusal: transport.FTPLoginRefusedSSHDInclude,
+		Detail: line, Steps: []transport.FTPLoginStep{{Step: "sshd", Status: "failed", Detail: line}}}}
+	panel := newFTPLoginsPanel(t, agent)
+	withFTPCeiling(t, 5)
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO users (id, username, password_hash, email, role) VALUES
+		(7320, 'ftp-reseller', 'x', 'ftp-reseller@example.test', 'reseller'),
+		(7321, 'ftp-customer', 'x', 'ftp-customer@example.test', 'customer')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, caller := range []*Caller{
+		{ID: 7301, Role: roleAdmin, AccountType: core.AccountTypeAccount},
+		{ID: 7320, Role: roleReseller, AccountType: core.AccountTypeAccount},
+		{ID: 7321, Role: roleCustomer, AccountType: core.AccountTypeAccount},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/domains/7303/access/logins",
+			strings.NewReader(`{"login":"anna-uploads","folder":"/","password":"`+ftpStrongPassword+`"}`))
+		request = request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+		response := httptest.NewRecorder()
+		panel.handleDomainFTPLogins(response, request, 7303)
+		var body struct {
+			Error   string                   `json:"error"`
+			Code    string                   `json:"code"`
+			Reason  string                   `json:"reason"`
+			Details []string                 `json:"details"`
+			Steps   []transport.FTPLoginStep `json:"steps"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusConflict ||
+			body.Code != errCodeFTPLoginRefused || body.Reason != transport.FTPLoginRefusedSSHDInclude || len(body.Steps) != 1 {
+			t.Fatalf("%s: %d %s %v", caller.Role, response.Code, response.Body.String(), err)
+		}
+		admin := caller.Role == roleAdmin
+		if admin != strings.Contains(response.Body.String(), "/etc/ssh") || admin != (len(body.Details) == 1) ||
+			admin != (body.Error == line) || admin != (body.Steps[0].Detail == line) {
+			t.Fatalf("%s reads: %s", caller.Role, response.Body.String())
+		}
+	}
+}
+
 func TestFTPLoginChecksBeforeAnythingChanges(t *testing.T) {
 	agent := &ftpLoginsPanelAgent{answer: transport.ApplyFTPLoginResponse{Applied: true}}
 	panel := newFTPLoginsPanel(t, agent)

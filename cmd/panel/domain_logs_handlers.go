@@ -17,6 +17,21 @@ import (
 
 // Domain Logs Handlers
 
+// A log that could not be read or cleared (14 December 2026): the screen's
+// sentence says who acts; the Agent's own line is the administrator's only
+// (writeAgentFailureFor).
+const (
+	errCodeDomainLogUnreadable   = "DOMAIN_LOG_UNREADABLE"
+	errCodeDomainLogNotCleared   = "DOMAIN_LOG_NOT_CLEARED"
+	errCodeDomainLogClearUnknown = "DOMAIN_LOG_CLEAR_UNKNOWN"
+
+	domainLogUnreadableMessage = "This log could not be read from the server, so no lines are shown; nothing was changed. " +
+		"Try again in a moment. If it stays, the server administrator checks the server."
+	domainLogNotClearedMessage   = "The log was not cleared. Try again; if it stays, the server administrator checks the server."
+	domainLogClearUnknownMessage = "The server did not answer, so it is not known whether the log was cleared. " +
+		"Clearing again is safe."
+)
+
 // LogsResponse represents log data
 type LogsResponse struct {
 	Success    bool                           `json:"success"`
@@ -189,7 +204,7 @@ func (p *Panel) handleGetLogs(w http.ResponseWriter, r *http.Request, domainID i
 			json.NewEncoder(w).Encode(LogsResponse{Success: true, Lines: []string{}, Total: 0, LogPath: shownPath})
 			return
 		}
-		writeAgentError(w, err, agentResp.Error)
+		writeAgentFailureFor(w, r, http.StatusBadGateway, errCodeDomainLogUnreadable, domainLogUnreadableMessage, err, agentResp.Error)
 		return
 	}
 
@@ -242,8 +257,13 @@ func (p *Panel) handleClearLogs(w http.ResponseWriter, r *http.Request, domainID
 	}
 
 	err = p.callAgent("Agent.ClearLogs", agentReq, &agentResp)
-	if err != nil || !agentResp.Success {
-		writeAgentError(w, err, agentResp.Error)
+	if err != nil {
+		// The answer did not come: whether the log was cleared is not known.
+		writeAgentFailureFor(w, r, http.StatusBadGateway, errCodeDomainLogClearUnknown, domainLogClearUnknownMessage, err, "")
+		return
+	}
+	if !agentResp.Success {
+		writeAgentFailureFor(w, r, http.StatusConflict, errCodeDomainLogNotCleared, domainLogNotClearedMessage, nil, agentResp.Error)
 		return
 	}
 

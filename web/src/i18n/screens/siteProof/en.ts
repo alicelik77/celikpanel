@@ -32,6 +32,11 @@ export const enSiteProofScreens = {
     'err.SITE_NOT_CREATED': 'The site could not be created, and nothing was created for it: the server must be put right first, and your provider does that. Ask your provider, then add the site again.',
     'err.SITE_NOT_CREATED.no_mark_admin': 'The site {name} could not be created, and nothing was created for it: CelikPanel could not put its mark on the new site’s folder, because the file system that holds the sites folder {folder} does not keep such marks (extended attributes). Put the sites folder on a file system that keeps them (ext4, XFS or Btrfs), then add the site again.',
     'err.SITE_NOT_CREATED.unconfirmed': 'The site {name} could not be created, and CelikPanel could not confirm that everything made for it was removed, so the domain stays in the list. Delete the domain there, then add the site again.',
+    // A site's log that could not be read or cleared; the server's own line
+    // is the administrator's only (its details).
+    'err.DOMAIN_LOG_UNREADABLE': 'This log could not be read from the server, so no lines are shown; nothing was changed. Try again in a moment. If it stays, the server administrator checks the server.',
+    'err.DOMAIN_LOG_NOT_CLEARED': 'The log was not cleared. Try again; if it stays, the server administrator checks the server.',
+    'err.DOMAIN_LOG_CLEAR_UNKNOWN': 'The server did not answer, so it is not known whether the log was cleared. Clearing again is safe.',
     // A deletion stopped at a program of the site's account (S6); the
     // administrator only (anybody else reads whom to ask).
     'err.DOMAIN_DELETION_FAILED.site_processes_left': 'The deletion stopped: sign-in to the site’s account {account} is closed and the site no longer answers, but a program of the account could not be ended, so the account, its files and its access folder are kept. On the server, ps -o pid,stat,args -u {account} shows what still runs; end it (sudo pkill -KILL -u {account}; a program in state D waits for its disk or network and may need the server restarted), then use “Retry this deletion”: it goes on from where it stopped.',

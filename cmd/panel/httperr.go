@@ -926,6 +926,39 @@ func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
 	writeServerError(w, err)
 }
 
+// writeAgentFailureFor answers an Agent's failure of a step a customer or
+// reseller may ask for (14 December 2026). A failure with an answer of its
+// own (the Agent not reachable, the server still starting, a stable
+// refusal such as a site that could not be proved) keeps it. Otherwise the
+// answer is the screen's code and sentence, which say who acts; the Agent's
+// own line can name this server's paths and programs, so only the
+// administrator reads it, as the answer's details.
+func writeAgentFailureFor(w http.ResponseWriter, r *http.Request, status int, code, message string, err error, agentLine string) {
+	if err == nil {
+		if _, _, ok := siteNotProvedFromText(agentLine); ok {
+			err = errors.New(agentLine)
+		}
+	}
+	if err != nil {
+		if _, stable := classifyStableAgentError(err); stable || agentUnreachableAlone(err) || hostStillStartingError(err) {
+			writeServerErrorFor(w, r, err)
+			return
+		}
+		if agentLine == "" {
+			agentLine = err.Error()
+		}
+	}
+	line := boundedAgentDiagnostic(agentLine)
+	log.Printf("[%d][agent] %s: %s", status, code, line)
+	body := apiErrorBody{Error: message, Code: code}
+	if line != "" && currentCaller(r).hasAccountRole(roleAdmin) {
+		body.Details = []string{line}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
 // boundedAgentDiagnostic is for server logs only. Agent strings can contain
 // subprocess stderr, paths and terminal control characters; keep enough text
 // for diagnosis without allowing one response to forge or flood log lines.

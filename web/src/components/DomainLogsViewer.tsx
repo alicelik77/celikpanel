@@ -442,7 +442,10 @@ export function DomainLogsViewer({ domainId, domainName, readOnly = false }: Dom
                     <RemoteGate
                         remote={remote}
                         checking={t('logs.checking')}
-                        failed={t('logs.unknown')}
+                        failed={remote.state === 'unknown' && remote.reason.code === 'DOMAIN_LOG_UNREADABLE'
+                            // Who acts if it stays; the server's own line comes to the administrator only.
+                            ? [apiErrorText(remote.reason, t, 'logs.unknown'), ...(remote.reason.details ?? [])].join(' ')
+                            : t('logs.unknown')}
                         onRetry={() => void loadLogs()}
                         busy={loading}
                     >

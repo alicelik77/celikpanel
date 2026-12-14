@@ -185,9 +185,10 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
     const explain = (error: ApiError): string => {
         const words = refusalText(error, t, 'err.FTP_LOGIN_REFUSED');
         // The server's own sentence says exactly what it found; the screen's
-        // words come first, in the person's language.
-        return error.message && !words.includes(error.message) && (error.code === 'FTP_LOGIN_REFUSED' || error.code === 'FTP_LOGIN_INVALID')
-            ? `${words} ${error.message}` : words;
+        // words come first, in the person's language. A refusal's own line
+        // comes to the administrator only, as its details.
+        const own = error.code === 'FTP_LOGIN_REFUSED' ? (error.details ?? []).join(' ') : error.code === 'FTP_LOGIN_INVALID' ? error.message : '';
+        return own && !words.includes(own) ? `${words} ${own}` : words;
     };
 
     // One change, in the window that is already open, following the server's steps.
