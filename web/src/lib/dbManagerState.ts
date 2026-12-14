@@ -134,6 +134,18 @@ export function dbmWordsIn(words: DbmWords, locale: string | undefined): string 
 
 export const dbmWaits = (state: DbmState | null | undefined): boolean => state?.next === 'wait';
 
+// Whether the database tool is on or off as a domain's Databases page tells it beside "From your computer" (the
+// small last round of 14 December 2026): on when this build offers it and it has no state; off only for the states
+// that mean off (the off code, and the general answer a reader who is not the administrator receives); not known for
+// every other state (being turned on or off, not reachable, state not known) and before a read, so nothing then says
+// it is turned on later.
+const DBM_OFF_CODES: ReadonlySet<string> = new Set(['DBM_OFF', 'DBM_NOT_AVAILABLE']);
+export function dbmToolOnOff(tool: DbmTool | undefined): 'on' | 'off' | undefined {
+    if (!tool?.offered) return undefined;
+    if (!tool.state) return 'on';
+    return DBM_OFF_CODES.has(tool.state.code) ? 'off' : undefined;
+}
+
 // A "wait" state is read again every few seconds for at most two minutes (API file 3.2); then the person reads it
 // once more with a button. Reads only.
 export const DBM_WAIT_READ_MS = 4_000;

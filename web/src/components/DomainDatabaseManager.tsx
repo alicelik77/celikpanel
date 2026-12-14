@@ -21,6 +21,7 @@ import { DBToolsCard } from './DatabaseWebTools';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { DatabaseTools } from './DatabaseTools';
 import { DBManagerOpen, DBManagerToolBlock, useDbmToolState } from './dbmanager/DBManagerCard';
+import { dbmToolOnOff } from '../lib/dbManagerState';
 import { DatabaseRemoteAccess } from './DatabaseRemoteAccess';
 import { DatabaseUsers } from './DatabaseUsers';
 import { EngineMark } from './EngineMark';
@@ -106,9 +107,8 @@ export function DomainDatabaseManager({
     // nothing of it and sees no Open.
     // Veritabanı aracı: alan adı başına tek okuma; ekip üyesi hiçbir şey okumaz ve Aç görmez.
     const dbm = useDbmToolState(domainId, !isAdditionalUser);
-    // The tool is on when this build offers it and it has no state (a state says why it is not on); not known before a
-    // read or without the tool's screens.
-    const dbTool = dbm.value?.tool.offered ? (dbm.value.tool.state ? 'off' : 'on') : undefined;
+    // On, off (only the states that mean off), or not known: lib/dbManagerState.ts dbmToolOnOff.
+    const dbTool = dbmToolOnOff(dbm.value?.tool);
     const webToolOf = (type: string): 'installed' | 'missing' | undefined => {
         if (capabilities.remote.state !== 'known') return undefined;
         return capabilities.remote.value.db_tools.includes(type === 'mysql' ? 'phpmyadmin' : 'phppgadmin') ? 'installed' : 'missing';
