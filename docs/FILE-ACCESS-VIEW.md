@@ -134,7 +134,8 @@ made, when the root cannot be the account's own:
 | `view_name_invalid` | the site's domain name cannot name a folder | a fault in CelikPanel; reported with the site's name |
 | `view_group_shared` | the account's group has other members | the administrator takes them out of the group, then saves again |
 | `view_unit_owner` | the account's unit was changed by hand | the administrator removes it or puts CelikPanel's version back, then saves again |
-| `view_failed` | the record names the account for another site, the unit cannot be read, or a later step fails | the administrator reads the server's own words (and `sudo systemctl status celikpanel-files-<account>`); for a record of another site, turn access off, then on again |
+| `account_mismatch` | the account's home is not this site's folder, the site's folder does not carry this site's mark (`trusted.celikpanel.site`, `docs/TENANT-ISOLATION.md` §3b), or the record names the account for another site | CelikPanel opens, changes and closes nothing of it, turning access off included; the administrator reads the server's own words, compares the account, the folder and the record on the server and closes the other access by hand (`docs/OWNER-INDEPENDENCE.md`) |
+| `view_failed` | the unit cannot be read, or a later step fails | the administrator reads the server's own words (and `sudo systemctl status celikpanel-files-<account>`) |
 
 The administrator reads the cause and the fix; a customer and a reseller read
 that their provider puts it right, without a path, a unit or a number. The
