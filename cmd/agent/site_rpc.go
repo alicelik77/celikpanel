@@ -1175,12 +1175,16 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	if !nameKeyed {
 		username = ""
 	}
+	// accountUnread: the account could not be read; it is never taken as
+	// gone, so its home stays (review SF4's shape in the deletion).
+	accountUnread := false
 	if username != "" {
 		state, err := classifySiteAccount(ops, username, cleanHome)
 		switch {
 		case err != nil:
 			keepFailure("system user", err)
 			username = ""
+			accountUnread = true
 		case state == siteAccountOtherSite:
 			log.Printf("DeleteSite %s: the account %s belongs to another site; it, its scheduled tasks and its FTP logins are left untouched", req.Domain, username)
 			username = ""
@@ -1202,7 +1206,7 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// accountGone: the account's removal succeeded, or there was none; the
 	// home is removed only then (review S6), so a home is never taken from
 	// an account that stays.
-	accountGone := true
+	accountGone := !accountUnread
 	if username != "" && account == siteAccountForeign {
 		// A system account, or one whose home is outside the hosting tree:
 		// refused and named, as before (removeSiteUser says why).

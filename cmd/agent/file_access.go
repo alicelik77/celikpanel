@@ -403,7 +403,9 @@ func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount
 			"the site's system account %s does not exist on this server", site.Username)
 	}
 	if err != nil {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedNoAccount, "read the account %s: %v", site.Username, err)
+		// Review SF4: an account list that cannot be read is not "no
+		// account"; a step that closes access must not take it as done.
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountUnreadable, "read the account %s: %v", site.Username, err)
 	}
 	if account.UID < 1000 || filepath.Clean(account.Home) != home {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
@@ -1328,6 +1330,8 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 		account.Password = string(host.Password)
 		account.InSiteGroup = host.InSiteGroup
 	} else if !errors.Is(err, errFileAccessNoAccount) {
+		// Review SF4: not known, never "no account".
+		account.Unreadable = true
 		resp.Error = err.Error()
 	}
 	if entry, ok := fileaccess.FindEntry(entries, site.Username); ok && entry.SubscriptionID == site.SubscriptionID && entry.DomainID == site.DomainID {

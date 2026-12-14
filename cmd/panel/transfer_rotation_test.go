@@ -32,11 +32,14 @@ type fakeRotationNative struct {
 	// session could not be ended (D-053, S3).
 	siteIncomplete bool
 	// stateErr: the state read refused (review MINOR 11).
-	stateErr      error
-	mailErr       error
-	mailErrOnce   bool
-	dbAppConflict bool
-	vpnSyncs      int
+	stateErr error
+	// stateUnreadable: the server could not read its account list (review
+	// SF4); the state says the account's existence is not known.
+	stateUnreadable bool
+	mailErr         error
+	mailErrOnce     bool
+	dbAppConflict   bool
+	vpnSyncs        int
 }
 
 func (f *fakeRotationNative) record(call string) {
@@ -61,6 +64,10 @@ func (f *fakeRotationNative) fileAccessState(_ context.Context, site transport.F
 	f.record("state " + site.Username)
 	if f.stateErr != nil {
 		return transport.FileAccessStateResponse{}, f.stateErr
+	}
+	if f.stateUnreadable {
+		return transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: site.Username, Unreadable: true},
+			Error: "read the account list: input/output error"}, nil
 	}
 	return transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: site.Username, Exists: true, Enabled: true,
 		Password: "set", Keys: []transport.FileAccessKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:x"}}}}, nil

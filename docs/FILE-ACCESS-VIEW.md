@@ -237,7 +237,12 @@ between. An access change for a site whose folder is missing or does not carry
 CelikPanel's mark of this site is refused as `home_not_proved` (nothing was
 changed); a transfer's revocation stopped by it names that case: the earlier
 owner's password and keys still work until the administrator puts the site's
-folder right or deletes the site, then the step is retried.
+folder right or deletes the site, then the step is retried. An account list
+the server cannot read is never taken as "no account": the state says that
+the account's existence is not known (`unreadable`), a change is refused as
+`account_unreadable` (nothing was changed), a transfer's revocation is an
+unknown result that CelikPanel tries again by itself, and a site's deletion
+keeps the home of an account it cannot read.
 
 **Removal by descriptor.** The root is removed by `removeTreeBeneath`
 (`cmd/agent/tree_walk_linux.go`): the parent (`/var/www/celikpanel/access`) is

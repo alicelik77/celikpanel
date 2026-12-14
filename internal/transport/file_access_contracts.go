@@ -181,6 +181,10 @@ type FileAccessAccount struct {
 	// without the command line but the command line's folders are still in
 	// its root. New sign-ins are closed either way.
 	Closing string `json:"closing,omitempty"`
+	// Unreadable (14 December 2026, review SF4): the server's account list
+	// could not be read, so whether the account exists is not known; Exists
+	// is false and means nothing then. The state answer's Error says why.
+	Unreadable bool `json:"unreadable,omitempty"`
 }
 
 // FileAccessStateResponse is the State answer and part of every apply answer.
@@ -237,6 +241,10 @@ const (
 	// or does not carry CelikPanel's mark of this site (its domain id), so
 	// nothing of the account was changed.
 	FileAccessRefusedHomeNotProved = "home_not_proved"
+	// 14 December 2026 (review SF4): the server's account list could not be
+	// read, so it is not known whether the account exists; nothing was
+	// changed. An unknown result: trying again is safe.
+	FileAccessRefusedAccountUnreadable = "account_unreadable"
 )
 
 // An incomplete change (14 December 2026, D-053): every step that closes new

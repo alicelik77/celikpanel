@@ -22,6 +22,7 @@ export const trSiteProofScreens: Record<SiteProofScreenKey, string> = {
     'err.FILE_ACCESS_REFUSED.site_being_deleted': 'Bu site siliniyor, bu yüzden hiçbir şey değiştirilmedi.',
     'err.FILE_ACCESS_REFUSED.home_not_proved': 'Sitenin sunucudaki klasörünün bu sitenin olduğu doğrulanamadı; hiçbir şey değiştirilmedi.',
     'filechg.accountUnknown': '{name} hesabının hâlâ var olup olmadığı okunamadı, bu yüzden erişimi olduğu gibi bırakılır.',
+    'err.FILE_ACCESS_REFUSED.account_unreadable': 'Sunucu hesap listesini okuyamadı, bu yüzden hiçbir şey değiştirilmedi. Biraz sonra yeniden deneyin; böyle kalırsa sunucu yöneticisi sunucuyu denetler.',
     'err.DOMAIN_LOG_UNREADABLE': 'Bu günlük sunucudan okunamadı, bu yüzden satır gösterilmiyor; hiçbir şey değiştirilmedi. Biraz sonra yeniden deneyin. Böyle kalırsa sunucu yöneticisi sunucuyu denetler.',
     'err.DOMAIN_LOG_NOT_CLEARED': 'Günlük temizlenmedi. Yeniden deneyin; böyle kalırsa sunucu yöneticisi sunucuyu denetler.',
     'err.DOMAIN_LOG_CLEAR_UNKNOWN': 'Sunucu yanıt vermedi, bu yüzden günlüğün temizlenip temizlenmediği bilinmiyor. Yeniden temizlemek güvenlidir.',

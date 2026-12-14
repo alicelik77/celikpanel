@@ -673,6 +673,16 @@ func rotationHomeNotProved(account string) error {
 			"the site's folder right (or deletes the site), then the step is retried", account)}
 }
 
+// rotationAccountUnread (review SF4): the server could not read its account
+// list, so whether the earlier owner's account still exists is not known.
+// An unknown result: CelikPanel tries again by itself; the step is never
+// done on it. The new owner reads it too: no command, no path.
+func rotationAccountUnread(account string) error {
+	return unknownResult(fmt.Errorf(
+		"whether the earlier owner's password and SSH keys of %s still work is not known: the server could not read "+
+			"its list of accounts, so nothing was changed; CelikPanel tries again by itself", account))
+}
+
 // runRotationStep changes one resource. before is the native state found
 // (no secret), stored with the step.
 func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op rotationOperationRow, e rotationEffectRow) (string, string, string, error) {
@@ -699,6 +709,13 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 			}
 			return "", "", "", unknownResult(err)
 		}
+		// Review SF4: an account list the server could not read says nothing
+		// about the account; the step is an unknown result, tried again, and
+		// never done on it.
+		if state.Account.Unreadable || state.Error != "" {
+			log.Printf("[transfer rotation] the state of %s could not be read: %s", e.Ref.Username, state.Error)
+			return "", "", "", rotationAccountUnread(e.Ref.Username)
+		}
 		if !state.Account.Exists {
 			return rotationStepDone, "the site has no system account; nothing to change", "", nil
 		}
@@ -719,6 +736,10 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 		if resp.Refusal != "" {
 			if resp.Refusal == transport.FileAccessRefusedNoAccount {
 				return rotationStepDone, "the site has no system account; nothing to change", string(before), nil
+			}
+			if resp.Refusal == transport.FileAccessRefusedAccountUnreadable {
+				log.Printf("[transfer rotation] %s: %s (%s)", e.Ref.Username, resp.Detail, resp.Refusal)
+				return "", "", string(before), rotationAccountUnread(e.Ref.Username)
 			}
 			if resp.Refusal == transport.FileAccessRefusedHomeNotProved {
 				return "", "", string(before), rotationHomeNotProved(e.Ref.Username)

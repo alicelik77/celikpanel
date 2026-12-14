@@ -38,6 +38,7 @@ export const enSiteProofScreens = {
     'err.FILE_ACCESS_REFUSED.site_being_deleted': 'This site is being deleted, so nothing was changed.',
     'err.FILE_ACCESS_REFUSED.home_not_proved': 'The site’s folder on the server could not be confirmed as this site’s own, so nothing was changed.',
     'filechg.accountUnknown': 'Whether {name} still exists could not be read, so its access is left as it is.',
+    'err.FILE_ACCESS_REFUSED.account_unreadable': 'The server could not read its list of accounts, so nothing was changed. Try again in a moment; if it stays, the server administrator checks the server.',
     // A site's log that could not be read or cleared; the server's own line
     // is the administrator's only (its details).
     'err.DOMAIN_LOG_UNREADABLE': 'This log could not be read from the server, so no lines are shown; nothing was changed. Try again in a moment. If it stays, the server administrator checks the server.',
