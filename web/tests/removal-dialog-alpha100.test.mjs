@@ -564,7 +564,7 @@ test('a PostgreSQL removal names the clusters it removes with it', async () => {
 const DBM_NOTE = { en: 'Turning the tool off closes every open database tool window at once.', tr: 'Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen kapatır.' };
 const DBM_OFF_STATE = { code: 'DBM_OFF', kind: 'prerequisite', who: 'administrator', next: 'turn_on', words: { en: 'The database tool is off. Turn it on here; then Open works.', tr: 'Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç’a basabilirsiniz.' } };
 const dbmBlock = (on, more = {}) => ({
-  carried_version: '0.1.0-beta.1', carried: true, screens: true, listening: on, turning: '', can_turn_on: !on,
+  carried_version: '0.1.0-beta.2', carried: true, screens: true, listening: on, turning: '', can_turn_on: !on,
   state: on ? null : DBM_OFF_STATE, protection: null, findings: [], owed: [], firewall_note: null, removal_note: DBM_NOTE,
   services_line: on ? { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' } : DBM_OFF_STATE.words, ...more,
 });

@@ -468,7 +468,8 @@ func dbmWithoutHoles(code dbmCode, words [2]string) [2]string {
 }
 
 // dbmNotListedState is DBM_DATABASE_NOT_LISTED with its words chosen by the
-// right the tool named (its rights words, the tool's own at beta.1):
+// right the tool named (its rights words, the tool's own at beta.1 and the
+// same at the pinned beta.2):
 // a right on another database, a database the server shows the user, a
 // right across the server, or rights the tool could not read.
 func dbmNotListedState(reader dbmReader, rights []string) dbmStateOut {

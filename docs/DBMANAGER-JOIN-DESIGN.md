@@ -2568,6 +2568,29 @@ only the pin.
 >   `rollback.sh` or the selected recovery kit's; the carrying release's kit is selected before
 >   any coordinator stops, and it writes and reads every record of that transaction.
 
+> **Amendment of 14 December 2026: the pin names `v0.1.0-beta.2`** (nothing here changes a
+> decision).
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.2`: commit `1c602de…`, the archive's,
+>   manifest's and program's SHA-256 and its source at that commit. The signing key is the same
+>   file (its SHA-256 in the pin is unchanged), and the manifest stays format 1.
+> - **Our copy** is the pre-release `carried-celikdbmanager-v0.1.0-beta.2` of CelikPanel's
+>   repository, holding the four release files unmodified; `make dbmanager-fetch` reads it. The
+>   copy of `v0.1.0-beta.1` stays: published CelikPanel releases were built from it.
+> - **What the join needs, read in the two archives and at the two tags:** the three units of the
+>   panel way are byte for byte the same; the command line's flags (`-panel`, `-panel-user`,
+>   `-http-socket`, `-control-socket`, `-large-answers`) are the same (`cmd/celikdbmanager/main.go`
+>   is unchanged); the sockets' names (`http`, `control`), the control routes and the binding
+>   header differ only in comments; `RELEASE` names the pinned version, commit, os and arch; the
+>   layout, the licence and the third-party notices are unchanged. The tool's new export and
+>   import are not offered in the panel way (its server answers their routes `not_supported`
+>   before reading anything, and no connection offers them), so the door needs nothing new.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's `release/RELEASE.md` at the
+>   new tag states the panel way's limits and memory figure as before (two large answers,
+>   `MemoryMax=256M`); the panel way starts no client program. That file's text on memory is
+>   unchanged and the release's notes name no new measurement, so the combined check on real
+>   systems measures the figure again with `v0.1.0-beta.2`.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end
