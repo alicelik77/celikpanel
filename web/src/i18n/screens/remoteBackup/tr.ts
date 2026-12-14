@@ -339,7 +339,7 @@ export const trRemoteBackupScreens: Record<RemoteBackupScreenKey, string> = {
     'rbak.code.SITE_REMOVED.what': 'Site kaldırıldı.',
     'rbak.code.SITE_REMOVED.todo': 'Bu site için yapılacak bir şey yok; kopyaları hedefte kalır.',
     'rbak.code.SITE_CHANGED.what': 'İşlem beklerken site silindi, adı değişti ya da başka bir aboneliğe taşındı, ya da adı başka bir sitenin oldu. Hiçbir siteye bir şey yazılmadı.',
-    'rbak.code.SITE_CHANGED.todo': 'Bu işlem için yapılacak bir şey yok. Hedefteki kopyalar orada kalır; bu yüzden yarıda kesilen bir gönderim kullanılabilir bir kopya değildir; hedef onu hâlâ listeliyorsa silebilirsiniz.',
+    'rbak.code.SITE_CHANGED.todo': 'Bu işlem için yapılacak bir şey yok. Hedefteki kopyalar orada kalır. Bu durumun yarıda kestiği bir gönderim kullanılabilir bir kopya değildir; hedef onu hâlâ listeliyorsa silebilirsiniz.',
     'rbak.code.SITE_UNCHECKED.what': 'Sonraki adımdan önce sitenin kaydı okunamadı; hiçbir şey yazılmadı.',
     'rbak.code.SITE_UNCHECKED.todo': 'Şimdilik yapılacak bir şey yok: CelikPanel kendisi yeniden dener. Son deneme de olmazsa işlemi yeniden başlatın.',
     'rbak.code.SUBSCRIPTION_SUSPENDED.what': 'Abonelik askıya alınmış; içine hiçbir şey geri yüklenemez.',
