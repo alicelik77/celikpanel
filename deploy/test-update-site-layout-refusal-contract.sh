@@ -8,8 +8,11 @@
 #    update_preflight_refused, step site_layout, state=unchanged, the failure
 #    record written, no path in the line;
 #  - a server without that folder, or with it empty, is admitted;
+#  - a folder that cannot be listed is refused (review A-M4 b);
 #  - the check runs before anything is prepared (before the recovery runtime
-#    is prepared and before the other first checks) and only on a new update.
+#    is prepared and before the other first checks) and only on a new update;
+#  - install.sh refuses the same server the same way, right after its root
+#    check and before its first step, in plain words (review A-M4 c).
 # Güncelleyicinin eski site düzeni ön denetimini sına: eski klasörde bir şey
 # varsa tipli, değişmemiş ret; yoksa geçer; her şeyden önce çalışır.
 set -euo pipefail
@@ -41,10 +44,16 @@ layout_fixture() (
     transaction_phase=none transaction_completion_verified=0 scheduler_restore_verified=0
     update_failure_reason= update_failure_detail='left over' update_failure_code= update_idle_probe_status=9 snapshot_name=
     trusted_release_commit=3333333333333333333333333333333333333333
+    # A folder that cannot be read: root reads every folder, so for root the
+    # listing's failure is a stand-in (the real permission case runs below
+    # for any other user).
+    if [[ ${LAYOUT_FIND_FAILS:-0} == 1 ]]; then
+        find() { echo "find: '$EARLIER_SITES_ROOT': Permission denied" >&2; return 1; }
+    fi
     preflight_site_layout_before_recovery_runtime
     echo 'layout admitted' >&2
 )
-want='!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=site_layout class=check_failed: this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so nothing was changed and the websites keep running on the current version detail='
+want='!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=site_layout class=check_failed: this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so the update did not start; the installed version, its services and websites run unchanged detail='
 refused() {
     : > "$work/trace"
     local status=0 output last
@@ -81,6 +90,16 @@ else
 fi
 : > "$work/file"
 refused "$work/file" 'a file at the earlier name'
+# Review A-M4 (b): a folder whose listing fails is refused, never admitted.
+mkdir "$work/unreadable"
+LAYOUT_FIND_FAILS=1 refused "$work/unreadable" 'an earlier folder that cannot be listed'
+if [[ $EUID -ne 0 ]]; then
+    mkdir "$work/locked" && : > "$work/locked/.kept" && chmod 000 "$work/locked"
+    refused "$work/locked" 'an earlier folder this user cannot read'
+    chmod 700 "$work/locked"
+else
+    echo 'note: run as root; the real permission case runs for any other user' >&2
+fi
 
 # Wiring: the check runs on a new update only, first, before the recovery
 # runtime is prepared and before the other first checks.
@@ -98,4 +117,59 @@ if grep -nE 'EARLIER_SITES_ROOT' "$candidate" | grep -vE '^[0-9]+:(EARLIER_SITES
     fail 'the earlier folder is used beyond the refusal'
 fi
 
-echo 'PASS: an earlier numbered site folder refuses the update, typed and unchanged, before anything is prepared; nothing is converted'
+# Review A-M4 (c): install.sh started on a server that still has the earlier
+# folder refuses the same way, before it changes anything, in plain words
+# (English and Turkish) with no path.
+installer="$repo_root/install.sh"
+grep -qx 'EARLIER_SITES_ROOT=/var/www/celikpanel/subscriptions' "$installer" ||
+    fail 'the installer does not name the same earlier folder'
+install_fixture() (
+    set -euo pipefail
+    source <(grep -E '^(c|die)\(\) \{.*\}$' "$installer")
+    source <(awk -v header='bilingual() {' '$0 == header { inside=1 } inside { print } inside && $0 == "}" { exit }' "$installer")
+    source <(awk -v header='refuse_earlier_site_layout() {' '$0 == header { inside=1 } inside { print } inside && $0 == "}" { exit }' "$installer")
+    for name in c die bilingual refuse_earlier_site_layout; do
+        declare -F "$name" >/dev/null || { echo "installer function $name is missing" >&2; exit 2; }
+    done
+    EARLIER_SITES_ROOT=$1
+    if [[ ${LAYOUT_FIND_FAILS:-0} == 1 ]]; then
+        find() { return 1; }
+    fi
+    refuse_earlier_site_layout
+    echo 'install admitted' >&2
+)
+install_en='this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so nothing was installed or changed and the websites keep running as they are'
+install_tr='bu sürüm siteleri yeni bir yerde tutar ve yeni kurulmuş bir sunucuya kurulur; bu sunucudaki siteler hâlâ eski yerde, bu yüzden hiçbir şey kurulmadı ya da değiştirilmedi ve siteler olduğu gibi çalışmaya devam ediyor'
+install_refused() {
+    local status=0 output
+    output=$(install_fixture "$1" 2>&1) || status=$?
+    [[ $status == 1 && $output != *'install admitted'* ]] || fail "installer: $2 was admitted ($status): $output"
+    [[ $output == *"ERROR / HATA: $install_en / $install_tr"* ]] || fail "installer: $2: the reason is not the plain one: $output"
+    [[ $output != *"$work"* && $output != */var/www* ]] || fail "installer: $2: a path is in the refusal: $output"
+}
+install_admitted() {
+    local output
+    output=$(install_fixture "$1" 2>&1) || fail "installer: $2 was refused: $output"
+    [[ $output == 'install admitted' ]] || fail "installer: $2: $output"
+}
+install_admitted "$work/absent" 'a server without the earlier folder'
+install_admitted "$work/empty" 'an empty earlier folder'
+install_refused "$work/numbered" 'a subscription folder'
+install_refused "$work/hidden" 'a hidden entry'
+[[ ! -L $work/link ]] || install_refused "$work/link" 'a link at the earlier name'
+[[ ! -L $work/dangling ]] || install_refused "$work/dangling" 'a dangling link at the earlier name'
+install_refused "$work/file" 'a file at the earlier name'
+LAYOUT_FIND_FAILS=1 install_refused "$work/unreadable" 'an earlier folder that cannot be listed'
+# Wiring: right after the root check, before the first step of the installer
+# (the platform check, the signed-release lock, packages, users, folders).
+root_check=$(grep -nxF '[ "$(/usr/bin/id -u)" -eq 0 ] || die "root olarak çalıştırın (sudo ./install.sh)"' "$installer" | cut -d: -f1)
+install_call=$(grep -nx 'refuse_earlier_site_layout' "$installer" | cut -d: -f1)
+[[ -n $root_check && $(grep -cx 'refuse_earlier_site_layout' "$installer") == 1 ]] || fail 'the installer check is not wired once'
+[[ $install_call == $((root_check + 1)) ]] || fail "the installer check is not right after the root check: root=$root_check call=$install_call"
+first_change=$(grep -nE '^(install |mkdir |useradd |acquire_first_install_signed_update_lock$|bootstrap_machine=)' "$installer" | head -1 | cut -d: -f1)
+[[ -n $first_change && $install_call -lt $first_change ]] || fail "the installer check is not before the first step: call=$install_call first=$first_change"
+if grep -nE 'EARLIER_SITES_ROOT' "$installer" | grep -vE '^[0-9]+:(EARLIER_SITES_ROOT=|    if \[\[ -L \$EARLIER_SITES_ROOT|    elif \[\[ -e \$EARLIER_SITES_ROOT|        entry=\$\(find "\$EARLIER_SITES_ROOT"|        \[\[ -d \$EARLIER_SITES_ROOT)'; then
+    fail 'the installer uses the earlier folder beyond the refusal'
+fi
+
+echo 'PASS: an earlier numbered site folder refuses the update and the installer, typed and unchanged, before anything is prepared; nothing is converted'

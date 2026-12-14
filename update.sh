@@ -405,10 +405,14 @@ preflight_host_idle_before_recovery_runtime() {
 
 # D-053: this version keeps websites in /var/www/celikpanel/sites/<domain>,
 # not in the earlier numbered folders, and converts nothing. A server that
-# still has anything in the earlier folder is refused before anything is
-# prepared: typed, unchanged, with no path in the line. The websites keep
-# running on the version the server has; this version is installed on a
-# newly installed server. A link or anything else at that name counts too.
+# still has anything in the earlier folder is refused as the first check of a
+# new update, before the recovery runtime is prepared or any service is
+# stopped: typed, unchanged, with no path in the line. Review A-M4 (a): the
+# update's own lock and its empty snapshot folders may already have been made
+# when they were absent (the steps before this one), so the line says what is
+# true: the update did not start, and the installed version, its services and
+# the websites run unchanged. This version is installed on a newly installed
+# server. A link or anything else at that name counts too.
 # Bu sürüm siteleri yeni yerde tutar ve hiçbir şeyi dönüştürmez; eski
 # klasörde bir şey varsa hiçbir şey hazırlanmadan reddedilir.
 preflight_site_layout_before_recovery_runtime() {
@@ -421,7 +425,7 @@ preflight_site_layout_before_recovery_runtime() {
     fi
     [[ -n $entry ]] || return 0
     update_failure_detail= update_idle_probe_status=0
-    fail_update_preflight site_layout "this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so nothing was changed and the websites keep running on the current version"
+    fail_update_preflight site_layout "this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so the update did not start; the installed version, its services and websites run unchanged"
 }
 
 # Reject durable reservations while the management interface is still reachable.

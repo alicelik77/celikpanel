@@ -292,7 +292,7 @@ status=0
 run_early_candidate_branch >"$TEST_ROOT/layout-early.stdout" 2>"$TEST_ROOT/layout-early.stderr" || status=$?
 [[ $status -eq 1 ]] || fail "an earlier-layout server ended with status $status, not the typed stop"
 [[ ! -s $EARLY_ORDER ]] || fail "an earlier-layout server went on to: $(tr '\n' ' ' <"$EARLY_ORDER")"
-[[ $(tail -n 1 "$TEST_ROOT/layout-early.stderr") == '!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=site_layout class=check_failed: this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so nothing was changed and the websites keep running on the current version detail=' ]] ||
+[[ $(tail -n 1 "$TEST_ROOT/layout-early.stderr") == '!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=site_layout class=check_failed: this version keeps websites in a new place and is installed on a newly installed server; this server still has websites in the earlier place, so the update did not start; the installed version, its services and websites run unchanged detail=' ]] ||
     fail "an earlier-layout server lost its typed unchanged stop: $(tail -n 1 "$TEST_ROOT/layout-early.stderr")"
 ! grep -F 'early candidate rejected' "$TEST_ROOT/layout-early.stderr" >/dev/null ||
     fail 'an earlier-layout server ended through die instead of its typed stop'
