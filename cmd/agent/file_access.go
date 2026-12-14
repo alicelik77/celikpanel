@@ -231,18 +231,16 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	defer cancel()
 	plan, refusal := buildFileAccessPlan(ctx, *req)
 	if refusal == nil {
+		// A transfer's revocation of the additional FTP logins' passwords is
+		// a step of the plan, before the sessions end.
 		refusal = executeFileAccessPlan(ctx, plan)
 	}
-	if refusal == nil && req.RevokeCredentials {
-		// alpha.128: after a transfer the site's additional FTP logins lose
-		// their passwords too (the new owner sets new ones or removes them).
-		if err := revokeFTPLoginsOfSite(ctx, req.Site.Username); err != nil {
-			refusal = refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", err)
-		}
-	}
-	if refusal != nil {
+	switch {
+	case refusal != nil:
 		resp.Refusal, resp.Detail = refusal.code, refusal.detail
-	} else {
+	case plan.incomplete != "":
+		resp.Incomplete, resp.IncompleteClosed, resp.Detail = plan.incomplete, plan.incompleteClosed, plan.incompleteDetail
+	default:
 		resp.Applied = true
 	}
 	if plan != nil {
@@ -316,6 +314,12 @@ type fileAccessPlan struct {
 	fail2ban     *fileAccessFileWrite
 	changes      []transport.FileAccessChange
 	warnings     []string
+	// incomplete, incompleteClosed and incompleteDetail: new sign-ins were
+	// closed but an open session could not be ended (transport's
+	// FileAccessIncomplete* and FileAccessClosed*).
+	incomplete       string
+	incompleteClosed string
+	incompleteDetail string
 }
 
 type fileAccessJailPlan struct {
@@ -926,13 +930,46 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	}
 	// The account's open sign-in sessions end before its folder is detached
 	// or anything of its root is removed (file_access_sessions.go): access
-	// off, the command line off, and a transfer's revocation. The drop-in
-	// written above admits no new one where access ends; the site's own
-	// programs keep running. While a session cannot be ended nothing of the
-	// root is removed, and a repeated save tries again.
-	if plan.viewRemove || plan.viewDropJail || plan.req.RevokeCredentials {
+	// off, the command line off, and a transfer's revocation. Every step that
+	// closes NEW sign-ins comes first (D-053, 14 December 2026): the lock and
+	// the shell and the keys file above, the drop-in and its reload above,
+	// then FTP's own files and, for a transfer, the additional FTP logins'
+	// passwords here. The site's own programs keep running. A session that
+	// cannot be ended makes the change incomplete, not refused: new sign-ins
+	// are closed, the folder stays attached until it ends, nothing of the
+	// root is removed, and a repeated save goes on.
+	closing := plan.viewRemove || plan.viewDropJail || plan.req.RevokeCredentials
+	var loginsErr error
+	if closing {
+		applyFileAccessFTP(ctx, plan)
+		if plan.req.RevokeCredentials {
+			// alpha.128: after a transfer the site's additional FTP logins
+			// lose their passwords too (the new owner sets new ones or
+			// removes them).
+			loginsErr = revokeFTPLoginsOfSite(ctx, plan.entry.Username)
+		}
 		if err := fileAccessEndSessions(ctx, plan.entry.Username); err != nil {
-			return refuseFileAccess(transport.FileAccessRefusedSessionsOpen, "%v; the account's folder was not detached and nothing of its root was removed", err)
+			plan.incomplete = transport.FileAccessIncompleteSessionsOpen
+			switch {
+			case plan.req.RevokeCredentials:
+				plan.incompleteClosed = transport.FileAccessClosedCredentials
+			case plan.viewRemove:
+				plan.incompleteClosed = transport.FileAccessClosedSignIn
+			default:
+				plan.incompleteClosed = transport.FileAccessClosedCommandLine
+			}
+			plan.incompleteDetail = err.Error() + "; new sign-ins are closed; the account's folder stays attached and nothing of its root was removed until the session ends"
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", plan.incompleteDetail)
+			// What the change opens beside the closing (a new password while
+			// only the command line goes) is still given.
+			if refusal := applyFileAccessAccounts(ctx, plan, true); refusal != nil {
+				return refusal
+			}
+			applyFileAccessFail2ban(ctx, plan)
+			if loginsErr != nil {
+				return refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", loginsErr)
+			}
+			return nil
 		}
 	}
 	// The drop-in no longer names what goes now.
@@ -972,8 +1009,13 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 			plan.warn(transport.FileAccessWarnPasswordAuthOff)
 		}
 	}
-	applyFileAccessFTP(ctx, plan)
+	if !closing {
+		applyFileAccessFTP(ctx, plan)
+	}
 	applyFileAccessFail2ban(ctx, plan)
+	if loginsErr != nil {
+		return refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", loginsErr)
+	}
 	return nil
 }
 
@@ -1234,6 +1276,27 @@ func readFTPReply(reader *bufio.Reader) (string, error) {
 // ---------------------------------------------------------------------------
 // State
 
+// fileAccessClosingLeft says which closing is not finished on the server: an
+// account without access whose root is still there (sign_in), or an account
+// with access but without the command line whose root still holds the
+// command line's folders (command_line).
+func fileAccessClosingLeft(username string, enabled, ssh bool) string {
+	if !fileaccess.ValidUsername(username) {
+		return ""
+	}
+	switch {
+	case !enabled:
+		if fileAccessViewLeft(username) {
+			return transport.FileAccessClosedSignIn
+		}
+	case !ssh:
+		if fileAccessJailLeft(fileaccess.ViewRoot(username)) {
+			return transport.FileAccessClosedCommandLine
+		}
+	}
+	return ""
+}
+
 func readFileAccessState(ctx context.Context, site transport.FileAccessSite) transport.FileAccessStateResponse {
 	var resp transport.FileAccessStateResponse
 	account := transport.FileAccessAccount{
@@ -1266,6 +1329,10 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 		account.StartDir = fileaccess.StartDirFor(entry)
 		account.Layout = fileAccessLayoutOf(entry)
 	}
+	// D-053 (14 December 2026): a closing that is not finished is read from
+	// the server, so the screen shows access neither as open nor as fully
+	// closed.
+	account.Closing = fileAccessClosingLeft(site.Username, account.Enabled, account.SSH)
 	keysBefore, keysExist, err := fileAccessReadFile(filepath.Join(fileaccess.KeysDir, site.Username))
 	if err != nil {
 		account.KeysFile = transport.FileAccessFileUnreadable

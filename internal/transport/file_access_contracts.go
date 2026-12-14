@@ -175,6 +175,12 @@ type FileAccessAccount struct {
 	// Layout (13 December 2026): view or view_detached, for an account with
 	// access; empty without access.
 	Layout string `json:"layout,omitempty"`
+	// Closing (14 December 2026): a closing that is not finished on the
+	// server, read from the server itself: sign_in when the account has no
+	// access but its root is still there, command_line when it has access
+	// without the command line but the command line's folders are still in
+	// its root. New sign-ins are closed either way.
+	Closing string `json:"closing,omitempty"`
 }
 
 // FileAccessStateResponse is the State answer and part of every apply answer.
@@ -224,11 +230,23 @@ const (
 	// view_name_invalid: the site's domain name was not sent or cannot name
 	// a folder.
 	FileAccessRefusedViewName = "view_name_invalid"
-	// view_sessions_open (14 December 2026): an open sign-in session of the
-	// account (SSH, SFTP or FTP) could not be ended, so its folder was not
-	// detached and nothing of its root was removed; a repeated save tries
+)
+
+// An incomplete change (14 December 2026, D-053): every step that closes new
+// sign-ins was done, but an open sign-in session of the account (SSH, SFTP or
+// FTP) could not be ended, so the account's folder stays attached until it
+// ends and nothing of its root was removed. It is not a refusal: something
+// was changed. IncompleteClosed says which closing applies.
+const (
+	FileAccessIncompleteSessionsOpen = "sessions_open"
+	// sign_in: access was turned off; new sign-ins are closed.
+	FileAccessClosedSignIn = "sign_in"
+	// command_line: the command line was turned off; it cannot be started
 	// again.
-	FileAccessRefusedSessionsOpen = "view_sessions_open"
+	FileAccessClosedCommandLine = "command_line"
+	// credentials: a transfer's revocation; the earlier owner's password and
+	// keys are removed.
+	FileAccessClosedCredentials = "credentials"
 )
 
 // Warnings: the access works, one part did not (FTP, Fail2ban, ...).
@@ -261,6 +279,11 @@ type ApplyFileAccessResponse struct {
 	Detail   string                  `json:"detail,omitempty"`
 	Warnings []string                `json:"warnings,omitempty"`
 	State    FileAccessStateResponse `json:"state"`
+	// Incomplete (with Applied false and no Refusal): the change closed new
+	// sign-ins but could not finish (FileAccessIncomplete*); IncompleteClosed
+	// is the closing that applies (FileAccessClosed*).
+	Incomplete       string `json:"incomplete,omitempty"`
+	IncompleteClosed string `json:"incomplete_closed,omitempty"`
 }
 
 // InstallJailToolsRequest installs the official packages that provide the

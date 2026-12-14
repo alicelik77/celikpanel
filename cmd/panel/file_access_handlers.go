@@ -428,10 +428,25 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	case !before.Account.Enabled:
 		action = "file_access.enable"
 	}
+	if response.Incomplete != "" {
+		// D-053 (14 December 2026): new sign-ins are closed, but an open
+		// session could not be ended. Something was changed, so it is
+		// audited; the answer says which closing applies, and the screen
+		// shows access neither as open nor as fully closed.
+		details["incomplete"] = response.Incomplete
+		details["incomplete_closed"] = response.IncompleteClosed
+	}
 	p.auditDetailed(r, action, "domain", site.DomainID, details)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	answer := map[string]any{
 		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin),
 		"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
 		"connection": fileAccessConnectionFor(site, &response.State),
-	})
+	}
+	if response.Incomplete != "" {
+		answer["incomplete"], answer["incomplete_closed"] = response.Incomplete, response.IncompleteClosed
+		if admin {
+			answer["detail"] = response.Detail
+		}
+	}
+	_ = json.NewEncoder(w).Encode(answer)
 }

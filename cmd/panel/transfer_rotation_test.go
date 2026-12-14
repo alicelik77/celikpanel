@@ -26,8 +26,11 @@ type fakeRotationNative struct {
 	calls     []string
 	passwords []string
 	// siteRefusal / mailErr / dbAppConflict make a step fail.
-	siteRefusal   string
-	mailErr       error
+	siteRefusal string
+	// siteIncomplete: the revocation closed new sign-ins but an open
+	// session could not be ended (D-053, S3).
+	siteIncomplete bool
+	mailErr        error
 	mailErrOnce   bool
 	dbAppConflict bool
 	vpnSyncs      int
@@ -64,6 +67,12 @@ func (f *fakeRotationNative) revokeFileAccess(_ context.Context, req transport.A
 	}
 	if f.siteRefusal != "" {
 		return transport.ApplyFileAccessResponse{Refusal: f.siteRefusal, Detail: "the sshd drop-in was changed by hand"}, nil
+	}
+	if f.siteIncomplete {
+		return transport.ApplyFileAccessResponse{Incomplete: transport.FileAccessIncompleteSessionsOpen, IncompleteClosed: transport.FileAccessClosedCredentials,
+			Detail: "an open sign-in session of the account could not be ended: process 4242 in /var/www/celikpanel/access/" + req.Site.Username,
+			State: transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: req.Site.Username, Exists: true, Password: "none",
+				Closing: transport.FileAccessClosedSignIn}}}, nil
 	}
 	return transport.ApplyFileAccessResponse{Applied: true, State: transport.FileAccessStateResponse{
 		Account: transport.FileAccessAccount{Username: req.Site.Username, Exists: true, Password: "none"}}}, nil
@@ -411,6 +420,46 @@ func TestTransferRotationFailureIsShownAndRetried(t *testing.T) {
 	wantStatus(t, f.do(t, 9706, http.MethodPost, retryPath, ""), http.StatusConflict, errCodeTransferRotationNothing)
 	if f.count(t, `SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'subscription.transfer_rotate_retry:%'`) != 1 {
 		t.Fatal("the retry was not audited once")
+	}
+}
+
+// D-053 (14 December 2026, S3): the revocation removed the earlier owner's
+// password and keys and closed new sign-ins, but an open session could not
+// be ended. The step stays to do with a reason that says what is true and
+// who acts, without a command or a path (the new owner reads it too); a
+// retry once the session is gone finishes it.
+func TestTransferRotationSessionThatCouldNotBeEndedIsStillToDo(t *testing.T) {
+	f := newRotationFixture(t)
+	f.native.siteIncomplete = true
+	f.transfer(t, "rotate-0009", "")
+	f.run(t)
+	steps := f.steps(t)
+	if f.opState(t) != "failed" || steps["site_account customer.matrix.test"] != rotationStepFailed {
+		t.Fatalf("operation %s steps %v", f.opState(t), steps)
+	}
+	list := f.do(t, 9706, http.MethodGet, transferRequestsPath, "")
+	wantStatus(t, list, http.StatusOK, "")
+	var body struct {
+		Requests []transferRow `json:"requests"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &body); err != nil || len(body.Requests) != 1 || body.Requests[0].Rotation == nil {
+		t.Fatalf("new owner's view: %s %v", list.Body.String(), err)
+	}
+	g := body.Requests[0].Rotation.Guidance
+	if g.Result != "verified_failure" || !strings.Contains(g.Reason, "no new sign-in can start") || !strings.Contains(g.Reason, "administrator ends it") {
+		t.Fatalf("guidance %+v", g)
+	}
+	for _, word := range []string{"loginctl", "/var/", "process 4242"} {
+		if strings.Contains(list.Body.String(), word) {
+			t.Fatalf("the new owner reads %q: %s", word, list.Body.String())
+		}
+	}
+	f.native.siteIncomplete = false
+	retryPath := transferRequestsPath + "/" + itoa(body.Requests[0].ID) + "/rotation-retry"
+	wantStatus(t, f.do(t, 9706, http.MethodPost, retryPath, ""), http.StatusAccepted, "")
+	f.run(t)
+	if f.opState(t) != "completed" {
+		t.Fatalf("after retry: %v", f.steps(t))
 	}
 }
 

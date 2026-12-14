@@ -96,19 +96,27 @@ func TestEndFileAccessSessionsEndsOnlySessionProcesses(t *testing.T) {
 // before anything of the root is removed, in each end of an access: access
 // off, the command line off, a transfer's revocation (and a site's deletion,
 // TestDeleteSiteEndsEveryProcessBeforeTheFolderIsForgotten). A failure stops
-// the end with a typed refusal and nothing is removed.
+// the end as an incomplete change (D-053, 14 December 2026): every step that
+// closes NEW sign-ins ran before it (the lock, the drop-in, FTP's own files),
+// the answer says which closing applies, the state read from the server says
+// the closing is not finished, and nothing of the root is removed.
 func TestFileAccessEndsSessionsBeforeTheFolderIsDetached(t *testing.T) {
 	for name, c := range map[string]struct {
-		open   transport.ApplyFileAccessRequest
-		end    transport.ApplyFileAccessRequest
-		before string
+		open    transport.ApplyFileAccessRequest
+		end     transport.ApplyFileAccessRequest
+		before  string
+		closed  string
+		closing string
 	}{
 		"access off": {transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true},
-			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false}, "systemctl disable --now celikpanel-files-example_com.service"},
+			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false}, "systemctl disable --now celikpanel-files-example_com.service",
+			transport.FileAccessClosedSignIn, transport.FileAccessClosedSignIn},
 		"command line off": {transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, SSH: true},
-			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, SSH: false}, "remove-jail"},
+			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true, SSH: false}, "remove-jail",
+			transport.FileAccessClosedCommandLine, transport.FileAccessClosedCommandLine},
 		"transfer": {transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true},
-			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false, RevokeCredentials: true}, "systemctl disable --now celikpanel-files-example_com.service"},
+			transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: false, RevokeCredentials: true}, "systemctl disable --now celikpanel-files-example_com.service",
+			transport.FileAccessClosedCredentials, transport.FileAccessClosedSignIn},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := installFileAccessViewFake(t)
@@ -126,8 +134,9 @@ func TestFileAccessEndsSessionsBeforeTheFolderIsDetached(t *testing.T) {
 				t.Fatalf("end-sessions=%d %s=%d: %v", end, c.before, detach, host.commands)
 			}
 
-			// A session that cannot be ended: the step fails typed and
-			// nothing of the root is removed.
+			// A session that cannot be ended: the change is incomplete, typed
+			// with the closing that applies, and nothing of the root is
+			// removed.
 			fake2 := installFileAccessViewFake(t)
 			host2 := fake2.host
 			if response := fileAccessApply(t, c.open); !response.Applied {
@@ -135,16 +144,36 @@ func TestFileAccessEndsSessionsBeforeTheFolderIsDetached(t *testing.T) {
 			}
 			host2.commands = nil
 			host2.sessionsErr = errFileAccessSessionsOpen
-			refused := fileAccessApply(t, c.end)
-			if refused.Applied || refused.Refusal != transport.FileAccessRefusedSessionsOpen {
-				t.Fatalf("refused %+v", refused)
+			incomplete := fileAccessApply(t, c.end)
+			if incomplete.Applied || incomplete.Refusal != "" || incomplete.Incomplete != transport.FileAccessIncompleteSessionsOpen ||
+				incomplete.IncompleteClosed != c.closed {
+				t.Fatalf("incomplete %+v", incomplete)
 			}
 			if host2.index("remove-jail") >= 0 || host2.index("remove-root") >= 0 || host2.index("systemctl disable --now celikpanel-files") >= 0 || fake2.mounts[examplePoint] == "" {
 				t.Fatalf("something was removed while a session held the tree: %v", host2.commands)
 			}
+			// Every step that closes new sign-ins ran before the sessions
+			// step: the drop-in, the account's change and FTP's own files.
+			end2 := host2.index("end-sessions example_com")
+			closings := []string{"write " + fileaccess.SSHDropInPath, "usermod"}
+			if !c.end.Enabled {
+				// The FTP account list no longer names the account.
+				closings = append(closings, "write "+fileaccess.VsftpdUserList)
+			}
+			for _, closing := range closings {
+				if at := host2.index(closing); at < 0 || at > end2 {
+					t.Fatalf("%q at %d, sessions at %d: %v", closing, at, end2, host2.commands)
+				}
+			}
+			// The state read from the server says the closing is not
+			// finished: access is shown neither as open nor as fully closed.
+			if incomplete.State.Account.Closing != c.closing {
+				t.Fatalf("state closing %q, want %q", incomplete.State.Account.Closing, c.closing)
+			}
 			// The next attempt, once the session is gone, finishes the end.
 			host2.sessionsErr = nil
-			if again := fileAccessApply(t, c.end); !again.Applied {
+			again := fileAccessApply(t, c.end)
+			if !again.Applied || again.Incomplete != "" || again.State.Account.Closing != "" {
 				t.Fatalf("again %+v", again)
 			}
 			if c.end.Enabled {

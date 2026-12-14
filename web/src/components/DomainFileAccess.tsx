@@ -62,6 +62,8 @@ interface AccessView {
         keys: AccessKey[];
         /** 13 Dec 2026: view, or view_detached when the site's folder is not attached. */
         layout: string;
+        /** 14 Dec 2026: sign_in or command_line while that closing is not finished on the server. */
+        closing: string;
     };
     server: null | {
         sshdPresent: boolean;
@@ -125,6 +127,7 @@ function decodeAccess(raw: unknown): AccessView {
                 type: str(key.type), fingerprint: str(key.fingerprint), comment: str(key.comment),
             })),
             layout: str(account.layout),
+            closing: str(account.closing),
         } : null,
         server: server ? {
             sshdPresent: server.sshd_present === true,
@@ -148,6 +151,9 @@ interface Preview {
     detail: string;
     changes: FileAccessChange[];
     warnings: string[];
+    /** A change that closed new sign-ins but could not end an open session (sessions_open), and which closing applies. */
+    incomplete: string;
+    incompleteClosed: string;
 }
 
 function decodePreview(raw: unknown): Preview {
@@ -155,6 +161,8 @@ function decodePreview(raw: unknown): Preview {
     return {
         refusal: str(body.refusal),
         detail: str(body.detail),
+        incomplete: str(body.incomplete),
+        incompleteClosed: str(body.incomplete_closed),
         changes: decodeList<Record<string, unknown>>(body.changes ?? []).map((change) => ({
             kind: str(change.kind), target: str(change.target), action: str(change.action), detail: str(change.detail),
             say: str(change.say), vars: decodeVars(change.vars),
@@ -279,6 +287,9 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                 };
                 const dirty = current !== null && (wantEnabled !== current.enabled || wantSSH !== current.ssh
                     || body.password !== '' || body.add_keys.length > 0 || removeKeys.length > 0);
+                // A closing that is not finished on the server is finished by
+                // saving the same setting again.
+                const savable = dirty || (current !== null && current.closing !== '');
                 const canChange = settled && !busy && current !== null && view.subscriptionStatus === 'active' && view.rights.fileAccess;
                 // A typed password must meet the rule; the field names what
                 // is still needed and the review stays off until then.
@@ -347,8 +358,16 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                             return;
                         }
                         answer.settle();
-                        setLastWarnings(changeWarnings(answered, t, isAdmin));
-                        showToast('success', t(wantEnabled ? 'fileAccess.saved' : 'fileAccess.closed'));
+                        if (answered.incomplete) {
+                            // New sign-ins are closed, an open session is not
+                            // ended yet: neither "saved" nor "closed"; said on
+                            // the page, first.
+                            setLastWarnings([{ key: incompleteKey(answered.incompleteClosed, isAdmin), vars: { account: view.connection.username } },
+                                ...changeWarnings(answered, t, isAdmin)]);
+                        } else {
+                            setLastWarnings(changeWarnings(answered, t, isAdmin));
+                            showToast('success', t(wantEnabled ? 'fileAccess.saved' : 'fileAccess.closed'));
+                        }
                         reset();
                         await access.retry();
                         const details = detailsRef.current;
@@ -427,7 +446,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                         </div>
                         {showDetails && <div ref={detailsRef}><AccessDetails view={view} /></div>}
                         <ResultUnknown answer={answer} />
-                        <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} />
+                        <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} closingSaid={lastWarnings.some((w) => w.key.includes('.incomplete.'))} />
                         {lastWarnings.length > 0 && (
                             <div className="space-y-2">
                                 {lastWarnings.map((w) => <Notice key={w.key} tone="warning">{t(w.key, w.vars)}</Notice>)}
@@ -575,11 +594,11 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                 })()}
                                 <div className="flex flex-wrap gap-2">
                                     {!preview ? (
-                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak} onClick={() => void send('POST')}>
+                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!savable || !settled || passwordWeak} onClick={() => void send('POST')}>
                                             {t('fileAccess.review')}
                                         </Button>
                                     ) : (
-                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak || preview.refusal !== ''} onClick={() => void send('PUT')}>
+                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!savable || !settled || passwordWeak || preview.refusal !== ''} onClick={() => void send('PUT')}>
                                             {t('fileAccess.apply')}
                                         </Button>
                                     )}
@@ -599,6 +618,14 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
 // Why the account's own root could not be made (transport
 // FileAccessRefusedView*); nothing was opened and nothing was left behind.
 const VIEW_REFUSALS = new Set(['view_failed', 'view_group_shared', 'view_unit_owner', 'view_name_invalid']);
+
+// D-053 (14 December 2026): a change that closed new sign-ins but could not
+// end an open session. The administrator reads the account and the command;
+// everyone else reads that the provider ends it.
+function incompleteKey(closed: string, isAdmin: boolean): TranslationKey {
+    const which = closed === 'command_line' ? 'command_line' : 'sign_in';
+    return `${isAdmin ? 'adminNext.access' : 'fileAccess'}.incomplete.${which}` as TranslationKey;
+}
 
 // Refusals whose own sentence already says that the server's administrator
 // acts; the others get the sentence that the provider puts it right.
@@ -622,7 +649,7 @@ function viewRefusalForAdmin(reason: string, message: string, username: string, 
 }
 
 // What stops access, or limits it, comes first: who acts and what they do.
-function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isAdmin: boolean; detailsShown: boolean }) {
+function AccessBlockers({ view, isAdmin, detailsShown, closingSaid = false }: { view: AccessView; isAdmin: boolean; detailsShown: boolean; closingSaid?: boolean }) {
     const { t } = useI18n();
     const navigate = useNavigate();
     // install (alpha.122): the administrator's link to that component's own
@@ -650,6 +677,15 @@ function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isA
     // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the site's folder not attached
     // in the account's own root. Only the administrator reads the unit and
     // the command.
+    // D-053: a closing that is not finished on the server, read from the
+    // server: access is shown neither as open nor as fully closed. Right
+    // after the change its own sentence says it already.
+    if (!closingSaid && (account?.closing === 'sign_in' || account?.closing === 'command_line')) {
+        const which = account.closing === 'sign_in' ? 'closingLeft' : 'commandLineLeft';
+        notes.push(isAdmin
+            ? { tone: 'danger', key: `adminNext.access.${which}` as TranslationKey, vars: { account: view.connection.username } }
+            : { tone: 'danger', key: `fileAccess.${which}` as TranslationKey });
+    }
     if (account?.enabled && account.layout === 'view_detached') {
         const unit = `celikpanel-files-${view.connection.username}`;
         notes.push(isAdmin ? { tone: 'danger', key: 'conndet.viewDetachedAdmin', vars: { unit } } : { tone: 'danger', key: 'conndet.viewDetached' });

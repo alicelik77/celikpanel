@@ -38,17 +38,17 @@ const stub = dataModule(`
   export const useDataToolsWords = () => ({ t: (key, vars) => s.t(key, vars), locale: s.locale });
   export const formatSize = (n) => n + ' B';
   export const useNavigate = () => () => true;
-  export const showToast = () => {};
+  export const showToast = (tone, text) => { (s.toasts ??= []).push([tone, text]); };
 `);
 const shared = sharedLayer(stub);
 const { DomainFileAccess } = await import(shared.compile('components/DomainFileAccess.tsx'));
 
-const view = ({ startDir = '/galatawave.com', layout = 'view', enabled = true } = {}) => ({
+const view = ({ startDir = '/galatawave.com', layout = 'view', enabled = true, ssh = false, closing = '' } = {}) => ({
   domain: 'galatawave.com', available: true, subscription_status: 'active',
-  rights: { file_access: true, ssh: false },
+  rights: { file_access: true, ssh },
   connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: startDir, passive_min: 40000, passive_max: 40049 },
   state: {
-    account: { enabled, ssh: false, password: 'set', exists: true, home_matches: true, keys_file: 'panel', keys: [], start_dir: startDir, layout },
+    account: { enabled, ssh, password: 'set', exists: true, home_matches: true, keys_file: 'panel', keys: [], start_dir: startDir, layout, closing },
     server: {
       sshd_present: true, ssh_drop_in: 'panel', password_authentication: 'yes', ftp_installed: true, ftp_config: 'panel', ftp_certificate: '',
       fail2ban_installed: true, site_users_with_shell: 0, jail_missing: [], jail_packages: [], jail_unknown: [],
@@ -213,7 +213,7 @@ for (const locale of ['en', 'tr']) {
   const pathy = {
     chroot_unsafe: '/var/www is owned by uid 1001, so OpenSSH and vsftpd cannot close accounts into /var/www/celikpanel/access/galatawave',
     account_mismatch: 'its home is /var/www/celikpanel/sites/galatawave.com but the record names subscription 7',
-    view_sessions_open: 'end the sessions of galatawave: celikpanel-files-galatawave.service still has 2 processes',
+    jail_failed: 'prepare the command-line jail in /var/www/celikpanel/access/galatawave: celikpanel-files-galatawave.service',
     sshd_include_missing: 'sshd -T: no drop-in. The server\'s /etc/ssh/sshd_config must read the drop-in folder',
   };
   test(`${locale}: a customer reads the screen's sentence and who acts for every refusal, never the server's words`, async () => {
@@ -273,16 +273,83 @@ for (const locale of ['en', 'tr']) {
   });
 }
 
+// D-053 (14 Dec 2026, S3): new sign-ins are closed before the sessions are
+// ended; a session that could not be ended leaves an incomplete closing. The
+// screen shows access neither as open nor as fully closed: the administrator
+// reads the account and the command, a customer or a reseller that the
+// provider ends it, then saves again (the save stays possible).
+async function setBox(index, checked) {
+  const box = tree.root.findAll((node) => node.type === 'input' && node.props.type === 'checkbox')[index];
+  await act(async () => { box.props.onChange({ target: { checked } }); await settled(); });
+}
+const closings = [
+  { closing: 'sign_in', enabled: false, ssh: false, left: 'closingLeft' },
+  { closing: 'command_line', enabled: true, ssh: false, left: 'commandLineLeft' },
+];
+for (const locale of ['en', 'tr']) {
+  const say = fill(locale);
+  test(`${locale}: a closing not finished on the server is shown as such to each role, and saving again stays possible`, async () => {
+    for (const c of closings) {
+      for (const isAdmin of [false, true]) {
+        await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view({ enabled: c.enabled, ssh: c.ssh, closing: c.closing }), locale);
+        try {
+          const page = all();
+          if (isAdmin) {
+            assert.ok(page.includes(say(`adminNext.access.${c.left}`, { account: 'galatawave' })), page);
+            assert.ok(page.includes('sudo loginctl terminate-user galatawave'), page);
+          } else {
+            assert.ok(page.includes(say(`fileAccess.${c.left}`)), page);
+            assert.ok(noHostWords(page) && !page.includes('loginctl'), `a customer read a command: ${page}`);
+          }
+          assert.equal(button(say('fileAccess.review')).props.disabled, false, 'the same setting cannot be saved again');
+        } finally { await cleanup(); }
+      }
+    }
+  });
+
+  test(`${locale}: a change whose open session could not be ended says which closing applies and who ends it, never "saved"`, async () => {
+    for (const c of closings) {
+      for (const isAdmin of [false, true]) {
+        const post = () => Response.json({ preview: true, refusal: '', detail: '', changes: [] });
+        const put = () => Response.json({ success: false, incomplete: 'sessions_open', incomplete_closed: c.closing, changes: [], warnings: [],
+          detail: isAdmin ? 'an open sign-in session of the account could not be ended: process 4242' : undefined,
+          state: view({ enabled: c.enabled, closing: c.closing }).state });
+        globalThis.__fv.toasts = [];
+        await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view({ enabled: true, ssh: !c.enabled ? false : true }), locale, { post, put });
+        try {
+          if (c.closing === 'sign_in') await setBox(0, false);
+          else await setBox(1, false);
+          await click(button(say('fileAccess.review')));
+          await click(button(say('fileAccess.apply')));
+          const want = isAdmin
+            ? say(`adminNext.access.incomplete.${c.closing}`, { account: 'galatawave' })
+            : say(`fileAccess.incomplete.${c.closing}`);
+          const page = all();
+          assert.ok(page.includes(want), page);
+          // On the page, and no "saved" or "closed" pop-up.
+          assert.deepEqual(globalThis.__fv.toasts, [], JSON.stringify(globalThis.__fv.toasts));
+          if (!isAdmin) assert.ok(noHostWords(page) && !/loginctl|process 4242/.test(page), page);
+          else assert.ok(page.includes('sudo loginctl terminate-user galatawave'), page);
+        } finally { await cleanup(); }
+      }
+    }
+  });
+}
+
 test('the sentences exist in both languages with the same holes; the earlier layout’s sentences are gone', () => {
   const holes = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const key of ['conndet.stepFolderOptional', 'conndet.viewDetached', 'conndet.viewDetachedAdmin', 'conndet.viewRefused', 'conndet.askProvider',
     'conndet.viewRefusedAdmin.view_failed', 'conndet.viewRefusedAdmin.view_group_shared', 'conndet.viewRefusedAdmin.view_unit_owner',
-    'conndet.viewRefusedAdmin.view_name_invalid']) {
+    'conndet.viewRefusedAdmin.view_name_invalid',
+    'fileAccess.incomplete.sign_in', 'fileAccess.incomplete.command_line', 'adminNext.access.incomplete.sign_in', 'adminNext.access.incomplete.command_line',
+    'fileAccess.closingLeft', 'fileAccess.commandLineLeft', 'adminNext.access.closingLeft', 'adminNext.access.commandLineLeft',
+    'fileAccess.warn.root_left', 'adminNext.access.rootLeft']) {
     assert.ok(enScreens[key] && trScreens[key], key);
     assert.equal(holes(trScreens[key]), holes(enScreens[key]), key);
   }
   // A customer's sentences name no unit, no host path and no command.
   for (const key of ['conndet.viewDetached', 'conndet.viewRefused', 'conndet.askProvider', 'err.FILE_ACCESS_REFUSED',
+    'fileAccess.incomplete.sign_in', 'fileAccess.incomplete.command_line', 'fileAccess.closingLeft', 'fileAccess.commandLineLeft', 'fileAccess.warn.root_left',
     ...Object.keys(enScreens).filter((name) => name.startsWith('err.FILE_ACCESS_REFUSED.'))]) {
     for (const text of [enScreens[key], trScreens[key]]) assert.doesNotMatch(text, /systemctl|celikpanel-files|\/var\/|\/etc\/|named below|adı geçen/, key);
   }

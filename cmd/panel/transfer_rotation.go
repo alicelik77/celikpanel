@@ -701,6 +701,14 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 			}
 			return "", "", string(before), &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s (%s)", resp.Detail, resp.Refusal)}
 		}
+		if resp.Incomplete != "" {
+			// D-053 (14 December 2026): the earlier owner's password and keys
+			// are removed and new sign-ins are closed, but an open session of
+			// the account could not be ended; the step stays open until it ends.
+			// This reason is read by the new owner too: no command, no path.
+			return "", "", string(before), verifiedFailure("the earlier owner's password and SSH keys of %s are removed and no new sign-in can start, but an open session of the account could not be ended; the server's administrator ends it, then the step is retried",
+				e.Ref.Username)
+		}
 		after := resp.State.Account
 		if !resp.Applied || after.Enabled || len(after.Keys) > 0 || after.Password == "set" || after.Password == "locked" || after.Password == "empty" {
 			return "", "", string(before), verifiedFailure("the account still reads enabled=%t, keys=%d, password=%s after the change", after.Enabled, len(after.Keys), after.Password)

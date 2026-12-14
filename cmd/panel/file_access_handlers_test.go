@@ -466,6 +466,31 @@ func TestFileAccessAnswersCarryNoServerWordsForACustomerOrReseller(t *testing.T)
 		if body := decodeCode(t, refused); refused.Code != http.StatusConflict || body.Code != errCodeFileAccessRefused || body.Reason != transport.FileAccessRefusedChrootUnsafe {
 			t.Fatalf("%s: refusal %d %s", role, refused.Code, refused.Body.String())
 		}
+		// D-053 (S3): new sign-ins closed, an open session not ended. Not a
+		// refusal: the answer says which closing applies and the state as it
+		// is on the server; only the administrator reads the Agent's words.
+		agent.answer = transport.ApplyFileAccessResponse{Incomplete: transport.FileAccessIncompleteSessionsOpen,
+			IncompleteClosed: transport.FileAccessClosedSignIn, Changes: agentChanges,
+			Detail: "an open sign-in session of the account could not be ended: process 4242 in " + root,
+			State:  transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Closing: transport.FileAccessClosedSignIn}}}
+		incomplete := as(caller, http.MethodPut, false, `{"enabled":false}`)
+		answers["incomplete"] = incomplete.Body.String()
+		var said struct {
+			Success          bool   `json:"success"`
+			Incomplete       string `json:"incomplete"`
+			IncompleteClosed string `json:"incomplete_closed"`
+			Detail           string `json:"detail"`
+			State            struct {
+				Account struct {
+					Closing string `json:"closing"`
+				} `json:"account"`
+			} `json:"state"`
+		}
+		if err := json.Unmarshal(incomplete.Body.Bytes(), &said); err != nil || incomplete.Code != http.StatusOK || said.Success ||
+			said.Incomplete != "sessions_open" || said.IncompleteClosed != "sign_in" || said.State.Account.Closing != "sign_in" ||
+			(said.Detail != "") != admin {
+			t.Fatalf("%s: incomplete %d %s %v", role, incomplete.Code, incomplete.Body.String(), err)
+		}
 		for name, text := range answers {
 			for _, word := range serverWords {
 				if !admin && strings.Contains(text, word) {

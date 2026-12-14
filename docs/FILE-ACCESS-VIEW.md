@@ -183,15 +183,28 @@ server's unit (`ssh.service`, `sshd.service`, or an instance of a
 socket-started server) or the FTP server's unit (`vsftpd.service`). **Not
 ended**: the site's own programs, which run as the same account: its PHP
 service, its Node.js and service applications, its scheduled tasks, and the
-account's own service manager. A session that cannot be ended stops the step
-with the typed refusal `view_sessions_open` (or, on a site's deletion, the
-step "sign-in sessions"); nothing is detached or removed, and a repeated save
-or deletion tries again. On a site's deletion every other process of the
-account is ended next (the site is going), before its folder is detached.
+account's own service manager. Every step that closes NEW sign-ins runs
+before the sessions are ended (14 December 2026): the account's lock and
+shell, the keys file, the SSH drop-in and its reload, FTP's own files, and on
+a transfer the additional FTP logins' passwords. So when the session step is
+reached, no new SSH, SFTP or FTP session can start in any of the three ways.
+The additional FTP logins of the site run as the account's own uid, so their
+open sessions end together with the account's. A session that cannot be ended
+makes the change **incomplete** (`incomplete: sessions_open`, not a refusal:
+something was changed), with the closing that applies (`sign_in`: access off;
+`command_line`: the command line off; `credentials`: a transfer's revocation of
+the earlier owner's password and keys); nothing is detached or removed, and a
+repeated save goes on (on a site's deletion it is the step "sign-in
+sessions"). The state the screen reads says the same, from the server itself
+(`closing`: the account has no access but its root is still there, or has no
+command line but its folders are still in its root), so access is shown
+neither as open nor as fully closed. On a site's deletion every other process
+of the account is ended next (the site is going), before its folder is
+detached.
 
-| Refusal | Cause | Who acts, next action |
+| State | Cause | Who acts, next action |
 |---|---|---|
-| `view_sessions_open` | an open sign-in of the account could not be ended | the administrator saves again; if it repeats, ends the account's sessions on the server (`sudo loginctl terminate-user <account>`, or stops the FTP connection) and saves again |
+| `sessions_open` (incomplete), `closing` | an open sign-in of the account could not be ended | the administrator reads the account and the command that ends it (`sudo loginctl terminate-user <account>`), then saves again; a customer or a reseller reads that new sign-ins are closed and that their provider ends the session, then they save again |
 
 A site being deleted refuses every access change for its account
 (`no_account`) from the moment its folder is taken away until the account and
