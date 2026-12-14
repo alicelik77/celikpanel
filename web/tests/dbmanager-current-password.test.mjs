@@ -105,9 +105,10 @@ test('the action waits for a typed password, with the reason beside it; the fiel
     await mount({ reply: async () => Response.json({ kept: true }) });
     assert.equal(button('data-dbmpw-check').props.disabled, true);
     assert.ok(text().includes(enDbManagerPassword['dbmpw.typeFirst']));
-    // The database user's password, not the person's own sign-in: the browser is asked not to fill it in with the
-    // panel's saved password, nor to save it as one (fix round of 14 December 2026, A-M2).
-    assert.equal(input().props.autoComplete, 'off');
+    // The database user's password, not the person's own sign-in: the browser must not fill it in with the panel's
+    // saved password (fix round of 14 December 2026, A-M2). "new-password" is the value browsers honour for that on a
+    // password field; "off" is largely ignored there (the small last round of 14 December 2026).
+    assert.equal(input().props.autoComplete, 'new-password');
     assert.equal(input().props.type, 'password');
     // Show and hide only: no generator, no copy, no rule for a current password.
     assert.equal(tree.root.findAll((n) => n.type === 'button' && /generate|copy/i.test(String(n.props['aria-label'] ?? ''))).length, 0);

@@ -123,8 +123,10 @@ export function DBManagerCurrentPassword({ domainId, databaseId, userId, user, i
                 {!over && (
                     <label className="block" htmlFor={field}>
                         <span className="mb-1 block text-xs text-fg-muted">{say('dbmpw.field')}</span>
-                        {/* Not the panel sign-in's password: the browser is asked not to fill or save it (A-M2). */}
-                        <PasswordInput id={field} value={password} onChange={setPassword} autoComplete="off" autoFocus
+                        {/* Not the panel sign-in's password: the browser must not fill it with the panel's saved one
+                            (A-M2). "new-password" is what browsers honour for that on a password field; "off" is
+                            largely ignored there. A browser may still offer to save what was typed. */}
+                        <PasswordInput id={field} value={password} onChange={setPassword} autoComplete="new-password" autoFocus
                             maxLength={1024} disabled={checking} data-dbmpw-input="" />
                     </label>
                 )}

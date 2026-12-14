@@ -3046,7 +3046,10 @@ Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/data
 >   time. Nothing was kept. Wait {n}, then try again."); a name the Agent does not use is the new
 >   `DBM_PASSWORD_NAME_UNUSABLE` (verified, person, `set_new_password`); an administrator account
 >   is said in this window's own words (the panel does not keep such a user's password; nothing was
->   kept). The field asks the browser not to fill or save it (`autocomplete="off"`).
+>   kept). The field asks the browser not to fill it with the panel's saved password
+>   (`autocomplete="new-password"`, the value browsers honour on a password field; `"off"` until
+>   the small last round of 14 December 2026, which they largely ignore there; a browser may still
+>   offer to save what was typed).
 > - **Audit.** A limit's row names the limit that fired (`limit`: `user` or `person`). Refusals
 >   before the check (already kept, not on this server, a limit, no turn) write at most one row per
 >   person, user and kind in ten minutes, remembered in memory beside the limits (bounded).
