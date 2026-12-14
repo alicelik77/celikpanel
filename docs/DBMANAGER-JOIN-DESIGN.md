@@ -395,6 +395,22 @@ Upgrade requests (websockets) are refused.
 A header table test holds each line: a `204` passes, a `204` with a body, a `3xx`, a `304` and a
 text body are refused.
 
+> **Amendment of 14 December 2026 (a held request says whether it was passed on; D-024).** The
+> door notes, for each request it proxies, whether the transport wrote the request's headers to a
+> connection to the instance (the standard library's client trace on the outgoing request). A hold
+> that follows such a request (`DBM_NOT_ANSWERING` or `DBM_BAD_ANSWER`, `503` with `Retry-After`)
+> carries one more header, `X-CelikPanel-Door-Sent: 1`: the tool may have received it, and a
+> change may have run. A hold without it was certainly not passed on (a dial that found nothing,
+> or a hold answered before the request was sent, such as too many in flight). Headers handed to
+> the connection count as written even if the write then fails, since the door cannot tell that
+> from a request the tool read. Status, code, `Retry-After`, the door's mark and the words do not
+> change, and neither do the errors that end a window. The header is the door's own: it is never
+> taken from the browser's request and never passed from the instance's answer (B.4's allowlist
+> and B.5's kept headers both leave it out), and it appears on no other answer. Go's transport
+> sends a request again only on a connection it kept from an earlier answer, and then only a
+> read (a `GET` without a body); a `POST`, `PUT` or `DELETE` is never sent twice. Tests through
+> the real door: `cmd/panel/dbmanager_door_sent_test.go`.
+
 ### B.6 Limits
 
 Request body at most 1 MiB plus 64 KiB headroom, the tool's own bound for signed-in routes
