@@ -32,6 +32,20 @@ const errCodeSiteNotDeleted = "SITE_NOT_DELETED"
 const siteNotDeletedMessage = "The site was not deleted, and nothing was changed: something on the server must be " +
 	"put right first, and your provider does that. Ask your provider, then delete the site again."
 
+// A step of the site still runs (review SF6): nothing was changed. The
+// Agent's unit stops every process of its own (KillMode=control-group in
+// deploy/systemd/celikpanel-agent.service) and its locks live in its memory,
+// so restarting it ends a step that hangs; the websites run in their own
+// services and keep running.
+const siteNotDeletedStepRunningMessage = "The site was not deleted, and nothing was changed: another task of the site is still " +
+	"running (for example a restore, an update or a scan). Wait until it has finished, then delete the site again."
+
+const siteNotDeletedStepRunningAdminMessage = "Nothing was deleted: another task of the site is still running (for example a " +
+	"restore, an update or a scan). Wait until it has finished, then delete the site again. If no task of the site is shown " +
+	"as running and this answer stays, a task hangs on the server: restart the CelikPanel Agent (sudo systemctl restart " +
+	"celikpanel-agent; the websites keep running, and other tasks running at that moment may end unfinished), " +
+	"then delete the site again. If the Agent does not stop, restart the server."
+
 var siteNotDeletedAdminReasons = map[string]string{
 	transport.SiteNotDeletedNoMark:     "no_mark_admin",
 	transport.SiteNotDeletedUnreadable: "unreadable_admin",
@@ -85,7 +99,15 @@ func (p *Panel) checkSiteDeletion(ctx context.Context, w http.ResponseWriter, r 
 	}
 	log.Printf("domain deletion for %s refused before it started: %s", domain, answer.Error)
 	body := apiErrorBody{Error: siteNotDeletedMessage, Code: errCodeSiteNotDeleted}
-	if currentCaller(r).hasAccountRole(roleAdmin) {
+	if answer.NotDeleted == transport.SiteNotDeletedStepRunning {
+		// Review SF6: a step of the site still runs; the person who deletes
+		// waits for it. The administrator also reads the way out of a step
+		// that hangs.
+		body.Reason, body.Error = "step_running", siteNotDeletedStepRunningMessage
+		if currentCaller(r).hasAccountRole(roleAdmin) {
+			body.Reason, body.Error = "step_running_admin", siteNotDeletedStepRunningAdminMessage
+		}
+	} else if currentCaller(r).hasAccountRole(roleAdmin) {
 		reason := siteNotDeletedAdminReasons[answer.NotDeleted]
 		if reason == "" {
 			reason = "unreadable_admin"

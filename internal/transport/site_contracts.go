@@ -35,6 +35,11 @@ const (
 	SiteNotDeletedNoMark = SiteHomeKeptNoMark
 	// The folder's mark could not be read.
 	SiteNotDeletedUnreadable = "unreadable"
+	// Review SF6 (14 December 2026): a step of the site still runs (a
+	// restore, an update, a scan, a file read), and the deletion does not wait
+	// for it; nothing was changed. The deletion is repeated when the step has
+	// finished.
+	SiteNotDeletedStepRunning = "step_running"
 )
 
 // Why a deletion left a site's home (SiteHomeKept.Reason).

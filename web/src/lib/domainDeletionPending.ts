@@ -189,10 +189,15 @@ const reviewedStageFailures: Record<string, string> = {
 // account that could not be ended; the administrator's answer names the
 // account (detail), which the sentence shows.
 export const siteProcessesLeftReason = 'site_processes_left';
+// Review SF6: the website's removal did not start because another task of the
+// site still ran; nothing of the website was removed, and the same deletion
+// goes on once that task has ended.
+export const siteStepRunningReason = 'site_step_running';
 const siteAccountName = /^[a-z][a-z0-9_]{0,31}$/;
 
 function reviewedStageFailure(pending: Record<string, unknown>): string {
     if (pending.stage === 'site_cleanup' && pending.reason === siteProcessesLeftReason) return siteProcessesLeftReason;
+    if (pending.stage === 'site_cleanup' && pending.reason === siteStepRunningReason) return siteStepRunningReason;
     return typeof pending.stage === 'string' && Object.prototype.hasOwnProperty.call(reviewedStageFailures, pending.stage) &&
         pending.reason === reviewedStageFailures[pending.stage]
         ? pending.reason
@@ -289,7 +294,7 @@ export function domainDeletionReasonKey(reason: string): string | null {
     if (ownDeletionReasons.has(reason)) return `domains.deletionReason.${reason}`;
     if (reason === dnsRemovedReason) return 'domains.deletionDNSRemoved';
     if (reason === runningReason) return 'domains.deletionRunning';
-    if (Object.values(reviewedStageFailures).includes(reason) || reason === siteProcessesLeftReason) return `err.DOMAIN_DELETION_FAILED.${reason}`;
+    if (Object.values(reviewedStageFailures).includes(reason) || reason === siteProcessesLeftReason || reason === siteStepRunningReason) return `err.DOMAIN_DELETION_FAILED.${reason}`;
     return `err.DNS_PUBLICATION_FAILED.${reason}`;
 }
 

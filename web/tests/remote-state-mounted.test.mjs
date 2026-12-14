@@ -2773,6 +2773,30 @@ test('Domains: a deletion stopped at a program of the site account names the acc
   }
 });
 
+// Review SF6 (14 December 2026): a deletion that stopped before the website
+// because another task of the site still ran. Anybody who deletes reads that
+// it waits for that task and goes on with "Retry this deletion"; only the
+// administrator reads the way out of a task that hangs.
+test('Domains: a deletion stopped while another task of the site runs tells everybody to wait, the administrator also the way out', async () => {
+  const pendingRow = { ...domainRow, id: 9, domain_name: 'leaving.example', status: 'pending' };
+  for (const [role, want, other] of [
+    ['admin', 'err.DOMAIN_DELETION_FAILED.site_step_running_admin', 'err.DOMAIN_DELETION_FAILED.site_step_running'],
+    ['customer', 'err.DOMAIN_DELETION_FAILED.site_step_running', 'err.DOMAIN_DELETION_FAILED.site_step_running_admin'],
+  ]) {
+    const live = liveDomains({ domains: [pendingRow], zones: [] });
+    serve({
+      ...live.table,
+      '/api/v1/domains/9/deletion-status': json({ status: 'failed', stage: 'site_cleanup', reason: 'site_step_running', error_line: 'a step runs', databases: 'keep' }),
+    }, role, {});
+    try {
+      await mount(Domains);
+      assert.ok(has(want) && !has(other) && !has('domains.deletion.stoppedAskAdmin'), `${role}: ${want}`);
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
 // alpha.133 review (S2): the deletion window follows what the server says
 // happens next. Only while CelikPanel re-checks by itself does it say that
 // nobody needs to act and that it continues alone; stuck and unresolved name

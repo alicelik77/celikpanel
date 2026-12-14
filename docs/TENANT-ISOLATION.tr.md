@@ -274,7 +274,12 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   klasörünün isteğin alan adı kimliğinin işaretini taşıdığını kanıtlar; olmayan, işaretsiz,
   okunamayan ya da başka bir kimlikle işaretli ev, hiçbir şey okunmadan ve yazılmadan türlü bir
   cevapla reddedilir; kimliği 0 ya da daha küçük olan istek de reddedilir. Aynı sitenin bir adımı
-  ile silinmesi birbirini dışlar (alan adı kimliği başına bir kilit). Kanıtlamayan az sayıdaki adım
+  ile silinmesi birbirini dışlar (alan adı kimliği başına bir kilit). Silme, süren bir adımın
+  arkasında hiç beklemez: önündeki denetim bir kez dener, silmenin kendisi birkaç saniye; sitenin
+  bir adımı hâlâ sürüyorsa hiçbir şey değişmez ve kişi sitenin başka bir işinin sürdüğünü ve
+  beklemesini okur; başlamış bir silmenin içinde bu, web sitesi aşamasının kendi duruşudur ve “Bu
+  silme işlemini tekrar dene” sürdürür. Sitenin sonraki adımları bekleyen bir silmenin arkasında
+  sıraya girmez. Kanıtlamayan az sayıdaki adım
   gerekçeleriyle `cmd/agent/site_step_proof_linux_test.go` dosyasında listelenir; bir sitenin yeni
   bir adımı iki listede de yoksa bir test başarısız olur. Panel böyle bir adımdan hemen önce alan
   adının satırını kimliğiyle okur; satır işlemin başladığı adı ve aboneliği artık taşımıyorsa

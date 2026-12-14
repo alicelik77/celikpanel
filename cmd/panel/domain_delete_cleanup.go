@@ -110,6 +110,17 @@ const domainDeletionSiteProcessesEnglish = "Deletion stopped while removing this
 	"The DNS zone and the databases are unchanged. The server administrator ends what still runs for the account on this server, " +
 	"then retries this same deletion, which continues from there. Nothing retries by itself."
 
+// domainDeletionReasonSiteStepRunning (14 December 2026, review SF6): the
+// website's removal did not start because a step of the site still ran (a
+// restore, an update, a scan). The Agent never waits behind it for more than
+// a few seconds and changed nothing; the same deletion goes on once the step
+// has ended. Anybody who may delete the site can act: wait, then retry.
+const domainDeletionReasonSiteStepRunning = "site_step_running"
+
+const domainDeletionSiteStepRunningEnglish = "Deletion stopped before removing this domain's website: another task of the site was still running " +
+	"(for example a restore, an update or a scan), so nothing of the website was removed in this try. The DNS zone and the databases are unchanged. " +
+	"Wait until that task has finished, then retry this same deletion, which continues from there. Nothing retries by itself."
+
 // domainDeletionFailureReasonValid: the reasons a stage's recorded failure
 // may carry.
 func domainDeletionFailureReasonValid(stage, reason string) bool {
@@ -117,7 +128,8 @@ func domainDeletionFailureReasonValid(stage, reason string) bool {
 		return false
 	}
 	return domainDeletionStageFailureKinds[stage].reason == reason ||
-		(stage == domainDeletionStageSite && reason == domainDeletionReasonSiteProcesses)
+		(stage == domainDeletionStageSite &&
+			(reason == domainDeletionReasonSiteProcesses || reason == domainDeletionReasonSiteStepRunning))
 }
 
 // domainDeletionFailureEnglish is the sentence of a recorded failure: the
@@ -125,6 +137,9 @@ func domainDeletionFailureReasonValid(stage, reason string) bool {
 func domainDeletionFailureEnglish(stage, reason string) string {
 	if stage == domainDeletionStageSite && reason == domainDeletionReasonSiteProcesses {
 		return domainDeletionSiteProcessesEnglish
+	}
+	if stage == domainDeletionStageSite && reason == domainDeletionReasonSiteStepRunning {
+		return domainDeletionSiteStepRunningEnglish
 	}
 	return domainDeletionStageFailureEnglish(stage)
 }
@@ -142,9 +157,14 @@ func domainDeletionFailureDetail(r *http.Request, domain, reason string) string 
 // recordSiteProcessesLeft keeps the typed failure of a website removal that
 // stopped at a program of the account that could not be ended.
 func (p *Panel) recordSiteProcessesLeft(ctx context.Context, domainID int, domain, agentError string) error {
+	return p.recordSiteStageReason(ctx, domainID, domain, domainDeletionReasonSiteProcesses, agentError)
+}
+
+// recordSiteStageReason keeps a typed failure of the website's removal.
+func (p *Panel) recordSiteStageReason(ctx context.Context, domainID int, domain, reason, agentError string) error {
 	cause := errors.New(agentError)
 	failure := &domainDeletionStageFailure{
-		Stage: domainDeletionStageSite, Reason: domainDeletionReasonSiteProcesses,
+		Stage: domainDeletionStageSite, Reason: reason,
 		ErrorLine: boundedDeletionErrorLine(agentError), Cause: cause,
 	}
 	if recordErr := p.recordDomainDeletionFailure(ctx, domainID, domain, failure); recordErr != nil {

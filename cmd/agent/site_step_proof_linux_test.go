@@ -466,32 +466,96 @@ func TestSiteStepProofRefusesEveryUnprovedHome(t *testing.T) {
 	}
 }
 
-// A deletion and a proved step of the same site exclude each other.
-func TestSiteDeletionWaitsForAProvedStep(t *testing.T) {
+// A deletion and a proved step of the same site exclude each other, and the
+// deletion never waits behind the step (review SF6): a check answers at once,
+// a deletion within its bound, and while it tries a later step of the site is
+// not held.
+func TestSiteDeletionNeverWaitsBehindAProvedStep(t *testing.T) {
 	proofOn(t, func(string) (bool, error) { return true, nil },
 		func(string) (siteHomeMark, error) {
 			return siteHomeMark{DomainID: 41, Creation: proofOtherCreation}, nil
 		})
+	savedWait := siteDeletionLockWait
+	t.Cleanup(func() { siteDeletionLockWait = savedWait })
+	siteDeletionLockWait = 400 * time.Millisecond
 	release, err := proveSiteStep(proofTableDomain, 41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	locked := make(chan struct{})
+	start := time.Now()
+	if _, ok := lockSiteForDeletion(41, 0); ok || time.Since(start) > 100*time.Millisecond {
+		t.Fatalf("a check while a step runs: ok %t after %v", ok, time.Since(start))
+	}
+	tried := make(chan bool, 1)
 	go func() {
-		unlock := lockSiteForDeletion(41)
-		close(locked)
-		unlock()
+		_, ok := lockSiteForDeletion(41, siteDeletionLockWait)
+		tried <- ok
+	}()
+	// While the deletion tries, a later step of the site is not held.
+	time.Sleep(50 * time.Millisecond)
+	later := make(chan error, 1)
+	go func() {
+		done, err := proveSiteStep(proofTableDomain, 41)
+		done()
+		later <- err
 	}()
 	select {
-	case <-locked:
-		t.Fatal("the deletion went on while a proved step held the site")
-	case <-time.After(100 * time.Millisecond):
+	case err := <-later:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("a later step of the site queued behind the deletion")
+	}
+	select {
+	case ok := <-tried:
+		if ok {
+			t.Fatal("the deletion took the site while a proved step held it")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the deletion waited beyond its bound")
+	}
+	if elapsed := time.Since(start); elapsed < siteDeletionLockWait {
+		t.Fatalf("the deletion gave up before its bound: %v", elapsed)
 	}
 	release()
-	select {
-	case <-locked:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the deletion did not go on after the step ended")
+	unlock, ok := lockSiteForDeletion(41, 0)
+	if !ok {
+		t.Fatal("the deletion could not go on after the step ended")
+	}
+	unlock()
+}
+
+// The deletion's RPC during a held step: the check and the deletion answer
+// the typed state, and nothing of the site was called.
+func TestADeletionDuringAStepAnswersThatTheStepRunsAndChangesNothing(t *testing.T) {
+	withLifecycleTestBuild(t)
+	savedWait := siteDeletionLockWait
+	t.Cleanup(func() { siteDeletionLockWait = savedWait })
+	siteDeletionLockWait = 200 * time.Millisecond
+	req := validLifecycleDeleteRequest(t)
+	// A step of the site runs: it holds the domain id's lock shared.
+	held := siteStepLock(req.DomainID)
+	held.RLock()
+	defer held.RUnlock()
+	for _, checkOnly := range []bool{true, false} {
+		fake := &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, userExists: true,
+			mark: &siteHomeMark{DomainID: req.DomainID, Creation: testCreationID}, failures: map[string]error{}}
+		agent := lifecycleTestAgent(t, fake)
+		request := req
+		request.CheckOnly = checkOnly
+		resp := &DeleteSiteResponse{}
+		start := time.Now()
+		if err := agent.DeleteSite(&request, resp); err != nil {
+			t.Fatal(err)
+		}
+		bound := 100 * time.Millisecond
+		if !checkOnly {
+			bound = siteDeletionLockWait + time.Second
+		}
+		if resp.Success || resp.NotDeleted != transport.SiteNotDeletedStepRunning || len(fake.calls) != 0 || time.Since(start) > bound {
+			t.Fatalf("check %t: resp %+v calls %v after %v", checkOnly, resp, fake.calls, time.Since(start))
+		}
 	}
 }
 

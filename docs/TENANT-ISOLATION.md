@@ -287,7 +287,11 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   the mark of the request's domain id; a home that is absent, unmarked, unreadable or marked for
   another id is refused with a typed answer before anything is read or written, and an id of 0 or
   less is refused too. A step and a deletion of the same site exclude each other (one lock per
-  domain id). The few steps that do not prove it are listed in `cmd/agent/site_step_proof_linux_test.go`
+  domain id). A deletion never waits behind a running step: the check before it tries once, the
+  deletion itself for a few seconds, and when a step of the site still runs nothing is changed and
+  the person reads that another task of the site runs and to wait; inside a started deletion that
+  is the website stage's own stop and "Retry this deletion" goes on. Later steps of the site never
+  queue behind a deletion that waits. The few steps that do not prove it are listed in `cmd/agent/site_step_proof_linux_test.go`
   with their reasons, and a test fails when a new step of a site is in neither list. The Panel
   reads the domain's row by id right before such a step and sends nothing when the row no longer
   has the name and the subscription the operation started with. Domain ids are never reused

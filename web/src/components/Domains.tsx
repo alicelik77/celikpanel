@@ -266,6 +266,11 @@ export function Domains() {
         if (reason === 'site_processes_left') {
             return detail ? t('err.DOMAIN_DELETION_FAILED.site_processes_left', { account: detail }) : t('err.DOMAIN_DELETION_FAILED.site_cleanup_failed');
         }
+        // Review SF6: anybody who deletes waits for the site's other task;
+        // the administrator also reads the way out of a task that hangs.
+        if (reason === 'site_step_running') {
+            return t(isAdmin ? 'err.DOMAIN_DELETION_FAILED.site_step_running_admin' : 'err.DOMAIN_DELETION_FAILED.site_step_running');
+        }
         const translated = key ? t(key) : '';
         if (!key || translated === key) return t('domains.deletionPending');
         // What the secondary's inspector reported, or which check of this

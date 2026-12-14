@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -355,13 +356,37 @@ func (a *Agent) ApplyVhosts(
 			release()
 		}
 	}()
-	for index := range req.Vhosts {
+	// The proofs are taken in the order of the domain ids, as proveSiteSteps
+	// takes them, and a site named twice is proved once, so two batches never
+	// take each other's locks in opposite orders (review minor 3, 14 December
+	// 2026).
+	proofErrs := make([]error, len(req.Vhosts))
+	order := make([]int, len(req.Vhosts))
+	for index := range order {
+		order[index] = index
+	}
+	sort.SliceStable(order, func(a, b int) bool { return req.Vhosts[order[a]].DomainID < req.Vhosts[order[b]].DomainID })
+	provedSites := map[siteStepSite]error{}
+	for _, index := range order {
 		request := &req.Vhosts[index]
-		resp.Items[index] = transport.SiteFileBatchItem{DomainID: request.DomainID, SiteID: request.SiteID}
+		site := siteStepSite{Domain: request.Domain, DomainID: request.DomainID}
+		if err, seen := provedSites[site]; seen && request.DomainID > 0 {
+			proofErrs[index] = err
+			continue
+		}
 		release, err := proveSiteStep(request.Domain, request.DomainID)
 		if err == nil {
 			proved = append(proved, release)
 		}
+		proofErrs[index] = err
+		if request.DomainID > 0 {
+			provedSites[site] = err
+		}
+	}
+	for index := range req.Vhosts {
+		request := &req.Vhosts[index]
+		resp.Items[index] = transport.SiteFileBatchItem{DomainID: request.DomainID, SiteID: request.SiteID}
+		err := proofErrs[index]
 		var rendered services.RenderedVhost
 		var data services.VhostData
 		if err == nil {

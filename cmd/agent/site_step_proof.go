@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -32,7 +33,10 @@ import (
 // deletion of the site holds it alone (DeleteSite), so a step and a deletion
 // of the same site exclude each other: a step that proved the mark never
 // acts after the deletion removed the home, and a deletion never removes a
-// home a proved step is still writing in. The site's own mutex is keyed by
+// home a proved step is still writing in. A deletion that finds a step
+// running does not wait for it beyond a few seconds: it answers, typed, that
+// a step of the site still runs and that nothing was changed
+// (transport.SiteNotDeletedStepRunning). The site's own mutex is keyed by
 // the site's id, which is another number than the domain's id
 // (internal/db/migrations/001_full_schema.sql: sites.id and domains.id are
 // two tables' keys), so it cannot serve. The proof is the first thing an RPC
@@ -81,12 +85,33 @@ func siteStepLock(domainID int) *sync.RWMutex {
 	return m.(*sync.RWMutex)
 }
 
+// siteDeletionLockWait bounds how long a deletion tries to take the domain
+// id's lock while a step of the site runs; siteDeletionLockPoll is the pause
+// between two tries. Variables only so that a test can shorten them.
+var (
+	siteDeletionLockWait = 3 * time.Second
+	siteDeletionLockPoll = 50 * time.Millisecond
+)
+
 // lockSiteForDeletion holds the domain id's lock alone: no proved step of
-// the site runs until the returned function is called.
-func lockSiteForDeletion(domainID int) func() {
+// the site runs until the returned function is called. Review SF6 (14
+// December 2026): it never waits behind a running step. It tries with
+// TryLock for at most wait (a check tries once, wait 0), so no waiting
+// writer is ever registered and later steps of the site never queue behind
+// a deletion; a deletion never runs after nobody waits for its answer.
+// ok=false: a step of the site still runs and nothing was taken.
+func lockSiteForDeletion(domainID int, wait time.Duration) (unlock func(), ok bool) {
 	lock := siteStepLock(domainID)
-	lock.Lock()
-	return lock.Unlock
+	deadline := time.Now().Add(wait)
+	for {
+		if lock.TryLock() {
+			return lock.Unlock, true
+		}
+		if !time.Now().Before(deadline) {
+			return func() {}, false
+		}
+		time.Sleep(siteDeletionLockPoll)
+	}
 }
 
 // siteStepExists and siteStepReadMark read the home (seams of the tests).

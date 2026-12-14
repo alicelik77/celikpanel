@@ -943,12 +943,28 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		return nil
 	}
 	// The deletion holds the domain id's lock alone, first and before any
-	// other lock: no proved step of this site runs while it does, and it
-	// waits for one that runs (site_step_proof.go). The site's mutex below
-	// is keyed by the site's id, which is another number than the domain's
-	// (sites.id and domains.id are two tables' keys).
+	// other lock: no proved step of this site runs while it does
+	// (site_step_proof.go). Review SF6 (14 December 2026): it never waits
+	// behind a step that runs. A check tries once; a deletion tries for a
+	// few seconds. When a step of the site still runs, nothing was changed
+	// and the answer says so, typed; the person deletes again when that step
+	// has finished. The site's mutex below is keyed by the site's id, which is
+	// another number than the domain's (sites.id and domains.id are two
+	// tables' keys).
 	if req.DomainID > 0 {
-		defer lockSiteForDeletion(req.DomainID)()
+		wait := siteDeletionLockWait
+		if req.CheckOnly {
+			wait = 0
+		}
+		unlock, ok := lockSiteForDeletion(req.DomainID, wait)
+		if !ok {
+			log.Printf("DeleteSite %s: not deleted: a step of the site still runs; nothing was changed", req.Domain)
+			resp.Success = false
+			resp.NotDeleted = transport.SiteNotDeletedStepRunning
+			resp.Error = "site not deleted: a step of the site still runs (for example a restore, an update or a scan); nothing was changed"
+			return nil
+		}
+		defer unlock()
 	}
 	mutationMu := siteMutationMutex(req.SiteID)
 	mutationMu.Lock()

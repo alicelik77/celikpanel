@@ -1241,6 +1241,14 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			pending(domainDeletionStageSite, p.recordSiteProcessesLeft(ctx, domainID, domain.Name, agentResp.Error))
 			return
 		}
+		if !agentResp.Success && agentResp.NotDeleted == transport.SiteNotDeletedStepRunning {
+			// Review SF6: a step of the site still ran, and the Agent did not
+			// wait behind it; nothing of the website was removed. The marker
+			// stays and the same deletion goes on once the step has ended.
+			pending(domainDeletionStageSite,
+				p.recordSiteStageReason(ctx, domainID, domain.Name, domainDeletionReasonSiteStepRunning, agentResp.Error))
+			return
+		}
 		if !agentResp.Success {
 			// The Agent answered which parts are still there: a verified
 			// failure, kept with the marker (D-024).

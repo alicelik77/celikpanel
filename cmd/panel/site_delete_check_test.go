@@ -130,3 +130,74 @@ func TestDomainDeletionStoppedAtAProgramOfTheAccountNamesItToTheAdministrator(t 
 		}
 	}
 }
+
+// Review SF6 (14 December 2026): a step of the site still runs. Before the
+// deletion starts, the check's answer is a refusal that changes nothing:
+// everybody reads that another task runs and to wait; the administrator also
+// reads the way out of a task that hangs. Inside a started deletion it is the
+// website stage's own stop, with its own reason, and "Retry this deletion"
+// goes on.
+func TestADeletionWhileAStepOfTheSiteRunsWaitsForItAndGoesOn(t *testing.T) {
+	callers := map[string]*Caller{
+		"admin":    {ID: 1, Role: roleAdmin, AccountType: core.AccountTypeAccount},
+		"reseller": {ID: 5, Role: roleReseller, AccountType: core.AccountTypeAccount},
+		"customer": {ID: 6, Role: roleCustomer, AccountType: core.AccountTypeAccount, CustomerID: 6},
+	}
+	for role, caller := range callers {
+		as := func(request *http.Request) *http.Request {
+			return request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+		}
+		// Before the deletion starts.
+		p, f, agent := newDatabaseDeletionPanel(t, "busy.example")
+		agent.notDeleted = transport.SiteNotDeletedStepRunning
+		recorder := httptest.NewRecorder()
+		p.handleDeleteDomain(recorder, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
+		body := decodeCode(t, recorder)
+		wantReason := "step_running"
+		if role == "admin" {
+			wantReason = "step_running_admin"
+		}
+		if recorder.Code != http.StatusConflict || body.Code != errCodeSiteNotDeleted || body.Reason != wantReason ||
+			!strings.Contains(body.Error, "still running") || strings.Contains(recorder.Body.String(), "/var/") {
+			t.Fatalf("%s: before the start %d %s", role, recorder.Code, recorder.Body.String())
+		}
+		if hasRestart := strings.Contains(body.Error, "systemctl"); hasRestart != (role == "admin") {
+			t.Fatalf("%s: the way out of a hung task: %s", role, body.Error)
+		}
+		if agent.deleteSiteCalls != 0 || deletionCountRows(t, p, `SELECT COUNT(*) FROM domain_deletion_operations WHERE domain_id = ?`, f.domainID) != 0 {
+			t.Fatalf("%s: a deletion started (%d)", role, agent.deleteSiteCalls)
+		}
+
+		// Inside a started deletion.
+		p, f, agent = newDatabaseDeletionPanel(t, "busy.example")
+		recordDatabaseDrops(t)
+		agent.siteFailuresRemaining, agent.siteNotDeleted = 1, transport.SiteNotDeletedStepRunning
+		agent.siteFailure = "site not deleted: a step of the site still runs (for example a restore, an update or a scan); nothing was changed"
+		recorder = httptest.NewRecorder()
+		p.handleDeleteDomain(recorder, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
+		requireDeletionPendingStage(t, recorder, domainDeletionStageSite)
+		var answer struct {
+			Reason string `json:"reason"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+			t.Fatal(err)
+		}
+		if answer.Reason != domainDeletionReasonSiteStepRunning {
+			t.Fatalf("%s: inside the deletion %s", role, recorder.Body.String())
+		}
+		status := httptest.NewRecorder()
+		p.handleDomainDeletionStatus(status, as(httptest.NewRequest(http.MethodGet, "/", nil)), f.domainID)
+		var read domainDeletionStatusResponse
+		if err := json.Unmarshal(status.Body.Bytes(), &read); err != nil {
+			t.Fatal(err)
+		}
+		if read.Status != domainDeletionStatusFailed || read.Reason != domainDeletionReasonSiteStepRunning {
+			t.Fatalf("%s: status %+v", role, read)
+		}
+		again := httptest.NewRecorder()
+		p.handleDeleteDomain(again, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
+		if again.Code != http.StatusOK || agent.deleteSiteCalls != 2 {
+			t.Fatalf("%s: retry %d %s", role, again.Code, again.Body.String())
+		}
+	}
+}
