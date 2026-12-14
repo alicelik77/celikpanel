@@ -24,6 +24,7 @@ export const trPlanUsageScreens: Record<PlanUsageScreenKey, string> = {
     'myPlan.trafficLimited': 'Bu ayın trafiği doldu. Posta, veritabanları ve dosya erişimi çalışır. Web siteleri gelecek ayın 1’inde ya da sınır yükseltildikten birkaç dakika sonra kendiliğinden açılır: daha büyük plan için aşağıdaki kişiye başvurun.',
     'myPlan.diskParts': 'Site dosyaları {web} · Posta {mail} · Veritabanları {db}',
     'myPlan.diskPartial': 'Bazı bölümler ölçülemedi ({detail}); sayı daha yüksek olabilir.',
+    'myPlan.diskFolderMissing': '{sites} sitesinin klasörü sunucuda yok, bu yüzden disk kullanımı tam ölçülemiyor ve disk sınırı kısıtlaması kaldırılmaz. Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir; ondan isteyin.',
     'myPlan.diskNotMeasured': 'Disk henüz ölçülmedi; birkaç saat içinde ölçülür. O zamana dek sayı alan adı sayfalarından gelir.',
     'myPlan.diskUnknown': 'Son disk ölçümü yapılamadı ({detail}). Gösterilen sayı bilinen son sayıdır; CelikPanel birkaç saat içinde yeniden ölçer.',
     'myPlan.diskFullTitle': 'Disk alanı doldu',

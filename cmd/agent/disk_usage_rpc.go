@@ -170,7 +170,14 @@ func (a *Agent) SubscriptionDiskUsageV1(req *transport.SubscriptionDiskUsageRequ
 			continue
 		}
 		if _, err := diskUsageLstat(home); err != nil {
-			resp.Unknown = append(resp.Unknown, "site files of "+site)
+			// Review A-M5: a home that is not there is said as such, so the
+			// Panel can name the missing folder; a home that is there but
+			// could not be walked stays "site files of".
+			if errors.Is(err, os.ErrNotExist) {
+				resp.Unknown = append(resp.Unknown, transport.DiskUnknownSiteFolderMissing+site)
+			} else {
+				resp.Unknown = append(resp.Unknown, "site files of "+site)
+			}
 			continue
 		}
 		web, err := diskUsageWalk(ctx, home)

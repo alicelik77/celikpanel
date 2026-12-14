@@ -134,6 +134,42 @@ func TestDomainHealthStripIsRoleAwareAndStoredOnly(t *testing.T) {
 	}
 }
 
+// Review A-M5: a site folder missing at the last measurement keeps a disk
+// restriction; the administrator reads which folder (and the sentence says
+// what to do), the customer and the reseller read whom to contact.
+func TestDomainHealthNamesAMissingSiteFolderAndWhoPutsItRight(t *testing.T) {
+	fixture := newAuthzMatrixFixture(t)
+	now := time.Now().UTC()
+	seedDomainHealthSite(t, fixture, now)
+	if _, err := fixture.panel.db.GetDB().Exec(`UPDATE subscription_disk_usage SET web_bytes = ?, state = 'partial', detail = ? WHERE subscription_id = ?`,
+		10*mib, "not measured: site folder missing: customer.matrix.test, mail of customer.matrix.test; the file system has project quotas", authzMatrixCustomerSubID); err != nil {
+		t.Fatal(err)
+	}
+	view, err := loadSubscriptionDiskView(context.Background(), fixture.panel.db.GetDB(), authzMatrixCustomerSubID)
+	if err != nil || len(view.MissingSites) != 1 || view.MissingSites[0] != "customer.matrix.test" {
+		t.Fatalf("view missing sites = %v, %v", view.MissingSites, err)
+	}
+	admin := &Caller{ID: authzMatrixAdminID, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+	customer := &Caller{ID: authzMatrixCustomerID, Role: roleCustomer, AccountType: core.AccountTypeAccount, CustomerID: authzMatrixCustomerID}
+	reseller := &Caller{ID: authzMatrixResellerID, Role: roleReseller, AccountType: core.AccountTypeAccount}
+	_, body := readDomainHealth(t, fixture, admin, authzMatrixCustomerDomainID)
+	if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "folder_missing_admin" ||
+		len(disk.Items) != 1 || disk.Items[0] != "customer.matrix.test" || disk.Fix != nil {
+		t.Fatalf("admin disk check = %+v", disk)
+	}
+	for _, caller := range []*Caller{customer, reseller} {
+		_, body = readDomainHealth(t, fixture, caller, authzMatrixCustomerDomainID)
+		if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "folder_missing" ||
+			disk.Fix == nil || disk.Fix.Kind != "contact" {
+			t.Fatalf("%s disk check = %+v", caller.Role, disk)
+		}
+	}
+	// A partial measurement for another reason is not a missing folder.
+	if got := missingSiteFolders("not measured: site files of a.example.test, databases (mysql)"); len(got) != 0 {
+		t.Fatalf("missing %v", got)
+	}
+}
+
 func TestDomainHealthUnknownIsNeverGreen(t *testing.T) {
 	fixture := newAuthzMatrixFixture(t)
 	db := fixture.panel.db.GetDB()

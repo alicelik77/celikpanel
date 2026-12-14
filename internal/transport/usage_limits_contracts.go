@@ -110,6 +110,12 @@ type SubscriptionDiskUsageRequest struct {
 	Databases   []SubscriptionDiskDatabase `json:"databases"`
 }
 
+// DiskUnknownSiteFolderMissing starts the Unknown entry of a named site whose
+// home is not there ("site folder missing: <domain>"). Review A-M5: the
+// Panel reads these entries to name the missing folder to the administrator
+// and to tell the customer that the provider puts it right.
+const DiskUnknownSiteFolderMissing = "site folder missing: "
+
 // SubscriptionDiskUsageResponse: bytes per part. A part that could not be
 // measured is named in Unknown and its number is 0 (not "no usage").
 type SubscriptionDiskUsageResponse struct {

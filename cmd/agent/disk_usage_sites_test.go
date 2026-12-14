@@ -45,8 +45,19 @@ func TestSubscriptionDiskCountsEachNamedHomeAndNamesAMissingOne(t *testing.T) {
 		t.Fatalf("web bytes %d, want 340", resp.WebBytes)
 	}
 	unknown := strings.Join(resp.Unknown, "|")
-	if !strings.Contains(unknown, "site files of gone.example.test") || len(resp.Unknown) != 3 {
+	if !strings.Contains(unknown, transport.DiskUnknownSiteFolderMissing+"gone.example.test") || len(resp.Unknown) != 3 {
 		t.Fatalf("unknown %q: the missing home and the two names that name no folder must be listed", unknown)
+	}
+	// Review A-M5: a home that is there but cannot be read is not said to be
+	// missing.
+	diskUsageLstat = func(string) (os.FileInfo, error) { return nil, os.ErrPermission }
+	resp = transport.SubscriptionDiskUsageResponse{}
+	if err := (&Agent{}).SubscriptionDiskUsageV1(&transport.SubscriptionDiskUsageRequest{SubscriptionID: 3,
+		Sites: []string{"shop.example.test"}}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(resp.Unknown, "|") != "site files of shop.example.test" {
+		t.Fatalf("unknown %q: an unreadable home is not a missing one", resp.Unknown)
 	}
 	if strings.Join(walked, ",") != shop+","+blog {
 		t.Fatalf("walked %v: only the named homes that are there", walked)

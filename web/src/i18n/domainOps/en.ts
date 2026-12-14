@@ -55,6 +55,8 @@ export const enDomainOps = {
     'dhealth.disk.not_measured': 'Disk use not measured yet.',
     'dhealth.disk.unreadable': 'The disk measurement could not be read.',
     'dhealth.disk.makeRoom': 'Delete what you no longer need, or ask {who} for more space.',
+    'dhealth.disk.folder_missing_admin': 'Disk use cannot be fully measured: the folder of {items} is missing on the server, so a disk limit restriction is not lifted. Put the folder back from a backup, or delete that site in the panel if it is no longer used; the next measurement then decides.',
+    'dhealth.disk.folder_missing': 'Disk use cannot be fully measured: the folder of {items} is missing on the server, so a disk limit restriction is not lifted; this is put right on the server.',
 
     'dhealth.backup.recent': 'Last backup {days} days ago',
     'dhealth.backup.recentToday': 'Last backup today',

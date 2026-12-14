@@ -74,6 +74,7 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
     const { t } = useI18n();
     const disk = sub.usage.disk;
     if (!disk) return null;
+    const missing = Array.isArray(disk.missing_sites) ? disk.missing_sites.filter((site) => typeof site === 'string') : [];
     return (
         <div className="text-xs text-fg-subtle sm:col-span-2" data-my-plan-disk={disk.state}>
             {disk.state === 'not_measured_yet' && <p>{t('myPlan.diskNotMeasured')}</p>}
@@ -81,7 +82,9 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
             {(disk.state === 'measured' || disk.state === 'partial') && (
                 <p>{t('myPlan.diskParts', { web: formatBytes(disk.web_bytes), mail: formatBytes(disk.mail_bytes), db: formatBytes(disk.db_bytes) })}</p>
             )}
-            {disk.state === 'partial' && disk.detail && <p>{t('myPlan.diskPartial', { detail: disk.detail })}</p>}
+            {/* Review A-M5: a missing site folder is named, and who puts it right. */}
+            {disk.state === 'partial' && missing.length > 0 && <p data-my-plan-folder-missing="">{t('myPlan.diskFolderMissing', { sites: missing.join(', ') })}</p>}
+            {disk.state === 'partial' && missing.length === 0 && disk.detail && <p>{t('myPlan.diskPartial', { detail: disk.detail })}</p>}
         </div>
     );
 }

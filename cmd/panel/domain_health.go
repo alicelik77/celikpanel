@@ -432,6 +432,19 @@ func (p *Panel) domainHealthDisk(ctx context.Context, subID int, v domainHealthV
 	limit := limitMB * mib
 	percent := int(used * 100 / limit)
 	check.LimitBytes, check.Percent = &limit, &percent
+	if len(view.MissingSites) > 0 {
+		// Review A-M5: a site's folder is missing, so the measurement is
+		// only a lower bound and a disk restriction is not lifted on it. The
+		// administrator reads which folder and what to do (the sentence says
+		// it); everyone else reads that the provider puts it right.
+		check.State, check.Items = "problem", view.MissingSites
+		if v.admin {
+			check.Code = "folder_missing_admin"
+		} else {
+			check.Code, check.Fix = "folder_missing", domainHealthContact()
+		}
+		return check
+	}
 	var fix *domainHealthFix
 	switch {
 	case v.planManager:

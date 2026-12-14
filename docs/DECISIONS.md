@@ -59,7 +59,9 @@ tenant-controlled text."
   record.
 - A subscription's disk use is the sum over the homes of the sites the Panel names. A missing home
   is reported and makes the measurement partial; a partial measurement under the limit lifts
-  nothing (D-044).
+  nothing (D-044). The domain's health line names the missing site folder: the administrator
+  reads it with what to do (put the folder back from a backup, or delete the site if it is no
+  longer used), the customer and the reseller read whom to contact, and My plan names it too.
 - A domain deleted and added again meets the same folder. Adding it is refused while the folder
   or the site's account is still there; the administrator reads the folder and what to do, a
   customer or reseller reads that the provider puts it right, without a path.

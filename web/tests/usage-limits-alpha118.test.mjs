@@ -60,7 +60,7 @@ test('every new state says the reason, who acts and how it resumes, in both lang
   const keys = [
     'rights.qty.traffic', 'rights.qty.trafficHint', 'rights.qty.trafficHintPool',
     'myPlan.traffic', 'myPlan.trafficInterval', 'myPlan.trafficUnknown', 'myPlan.trafficReason.first', 'myPlan.trafficReason.failed', 'myPlan.trafficReason.site',
-    'myPlan.trafficLimitedTitle', 'myPlan.trafficLimited', 'myPlan.diskParts', 'myPlan.diskPartial', 'myPlan.diskNotMeasured', 'myPlan.diskUnknown',
+    'myPlan.trafficLimitedTitle', 'myPlan.trafficLimited', 'myPlan.diskParts', 'myPlan.diskPartial', 'myPlan.diskFolderMissing', 'myPlan.diskNotMeasured', 'myPlan.diskUnknown',
     'myPlan.diskFullTitle', 'myPlan.diskFull', 'myPlan.diskFullNoDate',
     'usage.notice.traffic80', 'usage.notice.traffic100', 'usage.notice.traffic100Others', 'usage.notice.traffic100Pool',
     'usage.notice.pool80', 'usage.notice.pool100', 'usage.notice.disk80', 'usage.notice.disk100', 'usage.notice.countdown', 'usage.notice.suspended',
@@ -84,6 +84,9 @@ test('every new state says the reason, who acts and how it resumes, in both lang
   assert.match(say('tr')('myPlan.trafficInterval', { minutes: 5 }), /5 dakikada bir/);
   // The disk countdown names the day.
   assert.match(en('myPlan.diskFull', { date: '10/11/2026' }), /suspended on 10\/11\/2026/);
+  // Review A-M5: a missing site folder is named, and the provider puts it right.
+  assert.match(en('myPlan.diskFolderMissing', { sites: 'shop.example.test' }), /shop\.example\.test.*provider/);
+  assert.match(say('tr')('myPlan.diskFolderMissing', { sites: 'shop.example.test' }), /shop\.example\.test.*sağlayıcınız/);
   // A number that is not known never reads as zero.
   assert.match(en('myPlan.trafficUnknown', { reason: en('myPlan.trafficReason.first', { minutes: 5 }) }), /not known/);
   // The traffic line the server writes reads in the owner's language.
@@ -92,7 +95,7 @@ test('every new state says the reason, who acts and how it resumes, in both lang
 
 test('screens: My plan shows traffic, the page state, the disk countdown and the notices; the rights editor edits traffic', () => {
   const card = source('components/MyPlanCard.tsx');
-  for (const marker of ['data-my-plan-traffic=', 'data-my-plan-traffic-limited', 'data-my-plan-disk-full', 'data-my-plan-traffic-interval']) {
+  for (const marker of ['data-my-plan-traffic=', 'data-my-plan-traffic-limited', 'data-my-plan-disk-full', 'data-my-plan-traffic-interval', 'data-my-plan-folder-missing']) {
     assert.ok(card.includes(marker), `My plan lacks ${marker}`);
   }
   assert.ok(!card.includes('trafficNotMeasured'), 'My plan still says traffic is not measured');

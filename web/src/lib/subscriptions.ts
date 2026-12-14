@@ -36,6 +36,8 @@ export interface SubscriptionUsage {
         uploads_applied?: boolean;
         /** ftp_kept, php_kept, php_own_service, ssh_open (comma-separated) or "error:<detail>". */
         uploads_note?: string;
+        /** Sites whose folder was missing at the last measurement (a partial one). */
+        missing_sites?: string[];
     };
 }
 

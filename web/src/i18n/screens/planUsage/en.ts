@@ -29,6 +29,7 @@ export const enPlanUsageScreens = {
     'myPlan.trafficLimited': 'This month’s traffic is used up. Mail, databases and file access keep working. The websites open again by themselves on the 1st of next month, or within minutes after the limit is raised: ask the contact below for a larger plan.',
     'myPlan.diskParts': 'Site files {web} · Mail {mail} · Databases {db}',
     'myPlan.diskPartial': 'Some parts could not be measured ({detail}); the number may be higher.',
+    'myPlan.diskFolderMissing': 'The folder of {sites} is missing on the server, so the disk use cannot be fully measured and a disk limit restriction is not lifted. Your provider (the server’s administrator) puts it right; ask them.',
     'myPlan.diskNotMeasured': 'The disk has not been measured yet; it is measured within hours. Until then the number is from the domain pages.',
     'myPlan.diskUnknown': 'The last disk measurement failed ({detail}). The number shown is the last known one; CelikPanel measures again within hours.',
     'myPlan.diskFullTitle': 'The disk space is full',

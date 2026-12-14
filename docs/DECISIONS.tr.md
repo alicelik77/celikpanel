@@ -55,7 +55,9 @@ asla müşterinin denetlediği metinden türetilmez."
   anahtarı.
 - Bir aboneliğin disk kullanımı, Panel'in adını verdiği sitelerin ev dizinlerinin toplamıdır. Eksik
   bir ev dizini bildirilir ve ölçümü kısmi yapar; sınırın altındaki kısmi bir ölçüm hiçbir şeyi
-  kaldırmaz (D-044).
+  kaldırmaz (D-044). Alan adının sağlık satırı eksik site klasörünü adıyla söyler: yönetici ne
+  yapacağıyla birlikte okur (klasörü bir yedekten geri koymak ya da artık kullanılmıyorsa siteyi
+  silmek), müşteri ve bayi kime başvuracağını okur; Planım da onu adıyla söyler.
 - Silinip yeniden eklenen bir alan adı aynı klasörle karşılaşır. Klasör ya da sitenin hesabı hâlâ
   dururken eklenmesi reddedilir; yönetici klasörü ve ne yapacağını okur, müşteri ya da bayi, yolu
   görmeden, bunu hizmet sağlayıcının düzelteceğini okur.

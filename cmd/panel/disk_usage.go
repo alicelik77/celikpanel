@@ -457,6 +457,30 @@ type subscriptionDiskView struct {
 	// retried).
 	UploadsApplied bool   `json:"uploads_applied"`
 	UploadsNote    string `json:"uploads_note,omitempty"`
+	// MissingSites (review A-M5): the subscription's sites whose folder was
+	// not there at the last measurement. While one is missing the measurement
+	// is partial and a disk restriction is not lifted; the screens name the
+	// site and who puts it right.
+	MissingSites []string `json:"missing_sites,omitempty"`
+}
+
+// missingSiteFolders reads the sites named as missing from a stored partial
+// detail ("not measured: <entry>, <entry>[; <note>]").
+func missingSiteFolders(detail string) []string {
+	rest, ok := strings.CutPrefix(detail, "not measured: ")
+	if !ok {
+		return nil
+	}
+	if cut := strings.Index(rest, "; "); cut >= 0 {
+		rest = rest[:cut]
+	}
+	var sites []string
+	for _, entry := range strings.Split(rest, ", ") {
+		if site, ok := strings.CutPrefix(entry, transport.DiskUnknownSiteFolderMissing); ok && site != "" {
+			sites = append(sites, site)
+		}
+	}
+	return sites
 }
 
 func loadSubscriptionDiskView(ctx context.Context, q rowQueryer, subscriptionID int) (subscriptionDiskView, error) {
@@ -479,6 +503,9 @@ func loadSubscriptionDiskView(ctx context.Context, q rowQueryer, subscriptionID 
 		view.State = "unknown"
 	}
 	view.Detail, view.MeasuredAt, view.OverSince = detail.String, measured.String, over.String
+	if view.State == "partial" {
+		view.MissingSites = missingSiteFolders(view.Detail)
+	}
 	if t, ok := parseUsageTime(over.String); ok {
 		// A "notify only" plan never suspends for disk (alpha.128 lab: the
 		// account screen named a suspension day the notices did not).
