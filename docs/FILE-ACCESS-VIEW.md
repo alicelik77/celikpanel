@@ -231,6 +231,12 @@ December 2026), and why each is safe:
 | A site's staging folders | `sites/.wordpress-stage-<id>-*`, `.app-stage-<id>-*` | by descriptor (`removeTreeBeneath`), only names of the deleted domain's id |
 | Counting the disk use of `access/<account>` | the jail's `tmp` | by descriptor, never following a link and never crossing the bind (section 7) |
 
+An account that no longer exists leaves the record at the next save of any
+site's access; its unit and its own root are taken away by the same rule,
+after the drop-in no longer names it (review A-M2 a). An account of that name
+that exists with another home is not the record's, and nothing of it is
+touched.
+
 A suspended subscription keeps the root: the account is closed by its expiry
 date as before, and nothing has to be rebuilt when it resumes.
 
