@@ -276,7 +276,10 @@ func (p *Panel) writeDomainDeletionPendingKept(
 		// A verified stage failure: the deletion stays pending and retryable,
 		// and the reason names what failed on this server.
 		response["reason"] = stageFailure.Reason
-		response["error_line"] = stageFailure.ErrorLine
+		if currentCaller(r).hasAccountRole(roleAdmin) {
+			// Review minor 9: the server's own line, the administrator's only.
+			response["error_line"] = stageFailure.ErrorLine
+		}
 		response["message"] = domainDeletionFailureEnglish(stage, stageFailure.Reason)
 		if detail := domainDeletionFailureDetail(r, domain, stageFailure.Reason); detail != "" {
 			response["detail"] = detail

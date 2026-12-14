@@ -33,17 +33,36 @@ func (p *Panel) domainRowStill(ctx context.Context, domainID int, name string, s
 	return storedName == name && storedSubscription == subscriptionID, nil
 }
 
+// domainRowStillByID is domainRowStill for a request that names the site's
+// id but not its name or its subscription (review minor 2, 14 December
+// 2026): the row must still be there, and what the request does give must
+// still match.
+func (p *Panel) domainRowStillByID(ctx context.Context, domainID int, name string, subscriptionID int) (bool, error) {
+	var storedName string
+	var storedSubscription int
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT name, subscription_id FROM domains WHERE id = ?`, domainID).Scan(&storedName, &storedSubscription)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return (name == "" || storedName == name) && (subscriptionID <= 0 || storedSubscription == subscriptionID), nil
+}
+
 // errSiteChanged: the row read right before an Agent call no longer has
 // the name and the subscription of the request; nothing was sent.
 var errSiteChanged = errors.New(errCodeSiteChanged + ": the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was sent for it")
 
 const errCodeSiteChanged = "SITE_CHANGED"
 
-// requestSite is one site a request names by id.
+// requestSite is one site a request names by id. partial: the request gives
+// the id without the name or the subscription.
 type requestSite struct {
 	domainID       int
 	domain         string
 	subscriptionID int
+	partial        bool
 }
 
 // sitesOfRequest finds the sites a request names: each one's domain id,
@@ -65,7 +84,7 @@ func sitesOfRequest(req any) []requestSite {
 	for _, name := range []string{"Source", "Target", "Site", "Account"} {
 		if inner := v.FieldByName(name); inner.IsValid() && inner.Kind() == reflect.Struct {
 			if id, d, sub, found := siteOfRequest(inner); found {
-				sites = append(sites, requestSite{id, d, sub})
+				sites = append(sites, requestSite{id, d, sub, d == "" || sub <= 0})
 			}
 		}
 	}
@@ -73,13 +92,15 @@ func sitesOfRequest(req any) []requestSite {
 		return sites
 	}
 	if id, d, sub, found := siteOfRequest(v); found {
-		sites = append(sites, requestSite{id, d, sub})
+		sites = append(sites, requestSite{id, d, sub, d == "" || sub <= 0})
 	}
 	return sites
 }
 
 // siteOfRequest reads one struct's DomainID, Domain (or DomainName) and
-// SubscriptionID.
+// SubscriptionID. A struct that gives the id is a site, even when the name
+// or the subscription is missing (review minor 2): its row is then read by
+// the id alone.
 func siteOfRequest(v reflect.Value) (domainID int, domain string, subscriptionID int, ok bool) {
 	intField := func(name string) int {
 		if f := v.FieldByName(name); f.IsValid() && f.CanInt() {
@@ -96,7 +117,7 @@ func siteOfRequest(v reflect.Value) (domainID int, domain string, subscriptionID
 		return ""
 	}
 	domainID, domain, subscriptionID = intField("DomainID"), stringField("Domain", "DomainName"), intField("SubscriptionID")
-	if domainID <= 0 || domain == "" || subscriptionID <= 0 {
+	if domainID <= 0 {
 		return 0, "", 0, false
 	}
 	return domainID, domain, subscriptionID, true
@@ -106,8 +127,12 @@ func siteOfRequest(v reflect.Value) (domainID int, domain string, subscriptionID
 // after a wait (a queue, a background operation, a retry, a long step
 // before it): the domain's row is read again by its id right before the call
 // and must still have the request's name and subscription; otherwise nothing
-// is sent and the answer is errSiteChanged. A request that names no site by
-// id is sent as it is.
+// is sent and the answer is errSiteChanged. A request that gives the site's
+// id without its name or its subscription is read by the id alone. A request
+// that names no site by id is sent as it is: the same path carries the
+// server-wide calls of the program and service app steps (their probes and
+// unit states), and every Agent step of a site refuses an id of 0 itself
+// (cmd/agent/site_step_proof.go).
 func (p *Panel) callSiteAgent(ctx context.Context, method string, req, resp any) error {
 	if err := p.requestSitesStill(ctx, req); err != nil {
 		return err
@@ -120,6 +145,9 @@ func (p *Panel) callSiteAgent(ctx context.Context, method string, req, resp any)
 func (p *Panel) requestSitesStill(ctx context.Context, req any) error {
 	for _, site := range sitesOfRequest(req) {
 		still, err := p.domainRowStill(ctx, site.domainID, site.domain, site.subscriptionID)
+		if site.partial {
+			still, err = p.domainRowStillByID(ctx, site.domainID, site.domain, site.subscriptionID)
+		}
 		if err != nil {
 			return err
 		}

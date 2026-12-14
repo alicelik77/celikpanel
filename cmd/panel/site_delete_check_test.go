@@ -131,6 +131,15 @@ func TestDomainDeletionStoppedAtAProgramOfTheAccountNamesItToTheAdministrator(t 
 	}
 }
 
+// deletionTestAdmin is the server's administrator, who alone reads a
+// deletion stage's error line (review minor 9).
+var deletionTestAdmin = &Caller{ID: 1, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+
+// asDeletionTestCaller gives a test request its caller.
+func asDeletionTestCaller(request *http.Request, caller *Caller) *http.Request {
+	return request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+}
+
 // Review SF6 (14 December 2026): a step of the site still runs. Before the
 // deletion starts, the check's answer is a refusal that changes nothing:
 // everybody reads that another task runs and to wait; the administrator also
@@ -177,7 +186,8 @@ func TestADeletionWhileAStepOfTheSiteRunsWaitsForItAndGoesOn(t *testing.T) {
 		p.handleDeleteDomain(recorder, as(httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)))
 		requireDeletionPendingStage(t, recorder, domainDeletionStageSite)
 		var answer struct {
-			Reason string `json:"reason"`
+			Reason    string `json:"reason"`
+			ErrorLine string `json:"error_line"`
 		}
 		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
 			t.Fatal(err)
@@ -185,13 +195,18 @@ func TestADeletionWhileAStepOfTheSiteRunsWaitsForItAndGoesOn(t *testing.T) {
 		if answer.Reason != domainDeletionReasonSiteStepRunning {
 			t.Fatalf("%s: inside the deletion %s", role, recorder.Body.String())
 		}
+		// Review minor 9: the server's own line is the administrator's only.
+		if (answer.ErrorLine != "") != (role == "admin") {
+			t.Fatalf("%s: error line %q", role, answer.ErrorLine)
+		}
 		status := httptest.NewRecorder()
 		p.handleDomainDeletionStatus(status, as(httptest.NewRequest(http.MethodGet, "/", nil)), f.domainID)
 		var read domainDeletionStatusResponse
 		if err := json.Unmarshal(status.Body.Bytes(), &read); err != nil {
 			t.Fatal(err)
 		}
-		if read.Status != domainDeletionStatusFailed || read.Reason != domainDeletionReasonSiteStepRunning {
+		if read.Status != domainDeletionStatusFailed || read.Reason != domainDeletionReasonSiteStepRunning ||
+			(read.ErrorLine != "") != (role == "admin") {
 			t.Fatalf("%s: status %+v", role, read)
 		}
 		again := httptest.NewRecorder()

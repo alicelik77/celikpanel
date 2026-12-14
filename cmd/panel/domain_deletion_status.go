@@ -247,8 +247,15 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 	if plan, ok := readDomainDeletionPlan(r.Context(), p.db.GetDB(), domainID, snapshot.domain); ok {
 		choice = plan.Databases
 	}
+	admin := currentCaller(r).hasAccountRole(roleAdmin)
 	encode := func(answer domainDeletionStatusResponse) {
 		answer.Databases = choice
+		// Review minor 9 (14 December 2026): a stage's error line is the
+		// server's own and can name its paths or another site's parts; the
+		// administrator reads it, anybody else the reason's sentence.
+		if !admin {
+			answer.ErrorLine = ""
+		}
 		_ = json.NewEncoder(w).Encode(answer)
 	}
 	if snapshot.inconsistent {

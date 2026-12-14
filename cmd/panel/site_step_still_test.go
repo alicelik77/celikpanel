@@ -141,11 +141,48 @@ func TestCallSiteAgentSendsNothingForAChangedSite(t *testing.T) {
 	}
 }
 
+// Review minor 2 (14 December 2026): a request that gives the site's id
+// without its subscription (a certificate row with subscription 0) is not
+// sent unchecked: the row is read by the id alone, and a deleted or renamed
+// site is not sent.
+func TestCallSiteAgentReadsAPartlyNamedSiteByItsID(t *testing.T) {
+	f := newRemoteFixture(t)
+	ctx := context.Background()
+	req := &transport.RenewCertRequest{DomainID: f.domainID, Domain: "shop.example"}
+	if got := sitesOfRequest(req); len(got) != 1 || !got[0].partial {
+		t.Fatalf("sites %+v", got)
+	}
+	if err := f.panel.requestSitesStill(ctx, req); err != nil {
+		t.Fatalf("the unchanged site: %v", err)
+	}
+	db := f.panel.db.GetDB()
+	for _, c := range []struct {
+		name   string
+		change string
+	}{
+		{"renamed", `UPDATE domains SET name = 'other.example' WHERE id = ?`},
+		{"deleted", `DELETE FROM domains WHERE id = ?`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := db.Exec(c.change, f.domainID); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.panel.requestSitesStill(ctx, req); !errors.Is(err, errSiteChanged) {
+				t.Fatalf("err = %v, want errSiteChanged", err)
+			}
+		})
+		db.Exec(`DELETE FROM domains WHERE id = ?`, f.domainID)
+		if _, err := db.Exec(`INSERT INTO domains (id, subscription_id, name) VALUES (?, ?, 'shop.example')`, f.domainID, f.subID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Every request sent through callSiteAgent or requestSitesStill names its
 // site by id, name and subscription where sitesOfRequest finds them: a
 // request type that lost one of them would be sent unchecked.
 func TestSitesOfRequestFindsTheSiteOfEveryCheckedRequest(t *testing.T) {
-	one := []requestSite{{7, "shop.example", 3}}
+	one := []requestSite{{7, "shop.example", 3, false}}
 	site := transport.WordPressSite{SubscriptionID: 3, DomainID: 7, Domain: "shop.example"}
 	appSite := transport.AppSiteIdentity{SubscriptionID: 3, DomainID: 7, Domain: "shop.example"}
 	cases := map[string]struct {
@@ -168,10 +205,10 @@ func TestSitesOfRequestFindsTheSiteOfEveryCheckedRequest(t *testing.T) {
 		"WordPressUpdateV1": {&transport.WordPressUpdateRequest{Site: site}, one},
 		"SiteCopyV1": {&transport.SiteCopyRequest{Source: site,
 			Target: transport.WordPressSite{SubscriptionID: 4, DomainID: 8, Domain: "copy.example"}},
-			[]requestSite{{7, "shop.example", 3}, {8, "copy.example", 4}}},
+			[]requestSite{{7, "shop.example", 3, false}, {8, "copy.example", 4, false}}},
 		"WordPressCloneV1": {&transport.WordPressCloneRequest{Source: site,
 			Target: transport.WordPressSite{SubscriptionID: 4, DomainID: 8, Domain: "copy.example"}},
-			[]requestSite{{7, "shop.example", 3}, {8, "copy.example", 4}}},
+			[]requestSite{{7, "shop.example", 3, false}, {8, "copy.example", 4, false}}},
 	}
 	for name, c := range cases {
 		if got := sitesOfRequest(c.req); !reflect.DeepEqual(got, c.want) {

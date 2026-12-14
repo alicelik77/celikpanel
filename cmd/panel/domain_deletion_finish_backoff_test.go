@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/rpc"
 	"strings"
 	"sync"
@@ -158,8 +160,16 @@ func TestDomainDeletionFinishBacksOffNamesTheFailureNotifiesOnceAndRetryResets(t
 	body := f.pollStatusChangesNothing(t)
 	var after string
 	_ = db.QueryRow(`SELECT value FROM panel_settings WHERE key = ?`, domainDeletionFinishKey(f.domainID)).Scan(&after)
+	// The administrator reads the error line; anybody else does not
+	// (review minor 9).
+	adminRead := httptest.NewRecorder()
+	f.panel.handleDomainDeletionStatus(adminRead, asDeletionTestCaller(httptest.NewRequest(http.MethodGet, "/", nil), deletionTestAdmin), f.domainID)
+	var adminBody domainDeletionStatusResponse
+	if err := json.Unmarshal(adminRead.Body.Bytes(), &adminBody); err != nil || !strings.Contains(adminBody.ErrorLine, "certbot") || body.ErrorLine != "" {
+		t.Fatalf("error line: administrator %q, anybody else %q (%v)", adminBody.ErrorLine, body.ErrorLine, err)
+	}
 	if body.Reason != domainDeletionFinishFailedReason || body.Stage != "certificate_cleanup" ||
-		!strings.Contains(body.ErrorLine, "certbot") || !strings.Contains(body.Message, "Retry this deletion") ||
+		!strings.Contains(body.Message, "Retry this deletion") ||
 		before != after || agent.calls.Load() != calls {
 		t.Fatalf("clearly failing status = %+v (record changed %v, calls %d->%d)", body, before != after, calls, agent.calls.Load())
 	}
