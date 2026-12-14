@@ -170,6 +170,8 @@ const own = {
   '/lib/rights': compileSource('lib/rights.ts', (specifier) => (specifier.endsWith('/apiError') ? apiErrorURL : stub)),
   // alpha.133 round 5: what deleting a database does to its users, the shipped words.
   '/lib/databaseDeleteWords': compileSource('lib/databaseDeleteWords.ts', () => stub),
+  // 14 Dec 2026: whether the database tool counts as on or off for the tools card, the shipped mapping.
+  '/lib/dbManagerState': compileSource('lib/dbManagerState.ts', () => stub),
 };
 // The two notices of 10 Oct 2026 are the shipped ones: what a service action
 // ended with, and a change whose one-time result is not kept.
