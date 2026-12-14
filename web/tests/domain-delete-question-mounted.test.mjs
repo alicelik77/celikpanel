@@ -178,6 +178,30 @@ test('the result: rows of what stayed with size and date, folders only under the
   assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { mail: { bytes: 1 } } })), null);
 });
 
+test('a folder or a unit file the deletion left is said to the administrator, its path under Details only', async () => {
+  const kept = await question.readDomainDeletionKept(Response.json({
+    status: 'deleted',
+    kept: {
+      site_folder: { reason: 'other_site', path: '/var/www/celikpanel/sites/again.test' },
+      access_unit: '/etc/systemd/system/celikpanel-files-again_test.service',
+    },
+  }));
+  const admin = question.domainDeletionEnd(t, kept, true, size, date);
+  assert.deepEqual(admin.kept.rows, ['domains.deleted.row.folderOther', 'domains.deleted.row.unitKept']);
+  assert.deepEqual(admin.details.lines, [
+    'domains.deleted.detail.kept(path=/var/www/celikpanel/sites/again.test)',
+    'domains.deleted.detail.kept(path=/etc/systemd/system/celikpanel-files-again_test.service)',
+  ]);
+  const noMark = await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'no_mark', path: '/var/www/celikpanel/sites/again.test' } } }));
+  assert.deepEqual(question.domainDeletionEnd(t, noMark, true, size, date).kept.rows, ['domains.deleted.row.folderNoMark']);
+  // Not the administrator: nothing of it, even if a body carried it.
+  const customer = question.domainDeletionEnd(t, kept, false, size, date);
+  assert.equal(customer.kept, undefined);
+  assert.equal(customer.details, undefined);
+  // A reason or a path that is not the contract is not read.
+  assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'other', path: '/x' }, access_unit: 'x' } })), null);
+});
+
 test('a database deletion that did not finish is said with the Databases page sentence', async () => {
   const kept = await question.readDomainDeletionKept(Response.json({
     status: 'deletion_pending', stage: 'database_cleanup', reason: 'database_cleanup_failed',

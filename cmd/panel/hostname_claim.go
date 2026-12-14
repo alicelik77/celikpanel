@@ -561,8 +561,10 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 				"Nothing was changed. Your provider (the server's administrator) puts it right; then add the name again.", refusal.Name), vars
 		}
 		vars["folder"] = refusal.Other
-		return hostnameClaimSiteFolderLeft + "_admin", fmt.Sprintf("%s cannot be added: the folder of an earlier site with this name is still on this server (%s). "+
-			"Nothing was changed. Look at what is in it and keep elsewhere whatever is still needed, then remove that folder on the server and add the name again.", refusal.Name, refusal.Other), vars
+		// The site's folder, or (reviews A-M2 c, B-M5) a file access unit or
+		// root of its account name that CelikPanel does not remove.
+		return hostnameClaimSiteFolderLeft + "_admin", fmt.Sprintf("%s cannot be added: something of an earlier site with this name is still on this server (%s). "+
+			"Nothing was changed. Look at what is in it and keep elsewhere whatever is still needed, then remove it on the server and add the name again.", refusal.Name, refusal.Other), vars
 	}
 	if !adminCaller {
 		return "", fmt.Sprintf("%s cannot be added here: this name, a name above it or a name under it is already in use on this server or reserved by it. "+

@@ -38,6 +38,10 @@ type domainDeletionRPCAgent struct {
 	siteFailure           string
 	keptBackups           *transport.KeptBackups
 	mailQuarantine        string
+	// D-053: a home the Agent left (not proved this site's) and an
+	// owner-changed file access unit file it kept.
+	homeKept       *transport.SiteHomeKept
+	accessUnitKept string
 }
 
 func (a *domainDeletionRPCAgent) BeginServiceMutation(
@@ -110,6 +114,7 @@ func (a *domainDeletionRPCAgent) DeleteSite(
 	defer a.callsMu.Unlock()
 	a.deleteSiteCalls++
 	resp.KeptBackups = a.keptBackups
+	resp.HomeKept, resp.AccessUnitKept = a.homeKept, a.accessUnitKept
 	if a.siteFailuresRemaining > 0 {
 		a.siteFailuresRemaining--
 		resp.Error = a.siteFailure

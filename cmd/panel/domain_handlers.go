@@ -1184,6 +1184,27 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				"site": domain.Name, "files": agentResp.SliceFilesAside,
 			})
 		}
+		// D-053 (14 December 2026): a folder at the site's name that is not
+		// proved this site's, and (review B-M1) an owner-changed file access
+		// unit file, stayed on the server. The audit log names them; the
+		// administrator's answer says where and why, a customer's and a
+		// reseller's carry no server path.
+		if agentResp.HomeKept != nil || agentResp.AccessUnitKept != "" {
+			details := map[string]any{"site": domain.Name}
+			if agentResp.HomeKept != nil {
+				details["folder"], details["reason"] = agentResp.HomeKept.Folder, agentResp.HomeKept.Reason
+			}
+			if agentResp.AccessUnitKept != "" {
+				details["access_unit"] = agentResp.AccessUnitKept
+			}
+			p.auditDetailed(r, "site.files_kept", "domain", domainID, details)
+			if currentCaller(r).hasAccountRole(roleAdmin) {
+				if agentResp.HomeKept != nil {
+					kept.SiteFolder = &domainDeletionSiteFolderKept{Reason: agentResp.HomeKept.Reason, Path: agentResp.HomeKept.Folder}
+				}
+				kept.AccessUnit = agentResp.AccessUnitKept
+			}
+		}
 		// alpha.135: the domain's backups on this server join the holding
 		// list (30 days); remote backup targets are never touched.
 		if backups := agentResp.KeptBackups; backups != nil {

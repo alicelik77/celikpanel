@@ -251,6 +251,19 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   ölçüm hiçbir şeyi kaldırmaz.
 - **Eski düzendeki sunucular.** Hiçbiri dönüştürülmez: `/var/www/celikpanel/subscriptions` içinde
   herhangi bir girdi varken güncelleme hiçbir şeyi değiştirmeden durur.
+- **Ev klasörünün işareti (14 Aralık 2026).** Adla anılan bir klasör, bir site için gönderilen
+  isteğin aynı adlı sonraki bir siteye ulaşmasına yol açabilirdi. CreateSite ev klasörünü yaptıktan
+  hemen sonra ona yalnız root'un okuyup yazabildiği `trusted.celikpanel.site` özniteliğini koyar
+  (alan adının kimliği ve oluşturma isteğinin kimliği); ev klasörünün sahibi olan site hesabı
+  işareti okuyamaz, koyamaz, değiştiremez, kaldıramaz (bir deneme, testin bir iş parçacığında hesabı
+  oynar ve "böyle bir öznitelik yok" ile "işleme izin yok" yanıtlarını alır). Ev klasörünü kaldıran
+  her adım işareti kanıtlar: oluşturmanın geri alınması yalnız kendi oluşturma kimliğini taşıyan evi
+  kaldırır, ev yoksa adla bağlı hiçbir şeye dokunmaz; bir kişinin silmesi yalnız alan adının
+  kimliğini taşıyan evi kaldırır. İşaretsiz ya da başka işaretli ev bırakılır ve yönetici bunu okur.
+  Dosya erişimi ve sıraya alınmış veritabanı parolası değişikliği isteğin alan adı kimliğini
+  işaretle karşılaştırır; Panel bir ad gönderen her sıradaki, yeniden denenen ya da sürdürülen
+  adımdan önce alan adı satırını kimliğiyle yeniden okur. Her denetimin, kaldırıldığında başarısız
+  olan bir testi vardır (D-053, 14 Aralık 2026 eki).
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 

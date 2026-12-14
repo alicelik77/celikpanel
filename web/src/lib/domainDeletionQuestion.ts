@@ -124,6 +124,17 @@ export interface DomainDeletionKept {
     databaseFailure: ApiError | null;
     mail: DomainDeletionHeld | null;
     backups: DomainDeletionHeld | null;
+    /** The administrator's answer only: the folder at the site's name that was left, and why (D-053). */
+    siteFolder: { reason: 'no_mark' | 'other_site'; path: string } | null;
+    /** The administrator's answer only: an owner-changed file access unit file that was kept. */
+    accessUnit: string;
+}
+
+function siteFolderKept(value: unknown): DomainDeletionKept['siteFolder'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if ((item.reason !== 'no_mark' && item.reason !== 'other_site') || typeof item.path !== 'string' || !item.path.startsWith('/')) return null;
+    return { reason: item.reason, path: item.path };
 }
 
 function records(value: unknown): Record<string, unknown>[] {
@@ -164,8 +175,11 @@ export async function readDomainDeletionKept(response: Response): Promise<Domain
             databases: records(value.databases).map((item) => item.name as string),
             deleted: records(value.deleted_databases).map((item) => ({ name: item.name as string, answer: item })),
             databaseFailure, mail: held(value.mail), backups: held(value.backups),
+            siteFolder: siteFolderKept(value.site_folder),
+            accessUnit: typeof value.access_unit === 'string' && value.access_unit.startsWith('/') ? value.access_unit : '',
         };
-        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups ? result : null;
+        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups ||
+            result.siteFolder || result.accessUnit ? result : null;
     } catch {
         return null;
     }
@@ -219,6 +233,16 @@ export function domainDeletionEnd(t: Translate, kept: DomainDeletionKept | null,
     if (kept?.mail || kept?.backups) {
         const until = date((kept.mail ?? kept.backups)!.removeAfter);
         rows.push(admin ? t('domains.deleted.row.holdingAdmin', { size: size(total) }) : t('domains.deleted.row.askProvider', { date: until }));
+    }
+    // D-053: what stayed on the server because it is not proved this site's;
+    // the server sends it to the administrator only.
+    if (admin && kept?.siteFolder) {
+        rows.push(t(kept.siteFolder.reason === 'no_mark' ? 'domains.deleted.row.folderNoMark' : 'domains.deleted.row.folderOther'));
+        lines.push(t('domains.deleted.detail.kept', { path: kept.siteFolder.path }));
+    }
+    if (admin && kept?.accessUnit) {
+        rows.push(t('domains.deleted.row.unitKept'));
+        lines.push(t('domains.deleted.detail.kept', { path: kept.accessUnit }));
     }
     const message = sentences.map((sentence) => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ');
     return {

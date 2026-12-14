@@ -43,6 +43,9 @@ var (
 		}
 		return uid, nil
 	}
+	// wordpressConfigHomeMark reads the root-only mark of the site's home
+	// (site_home_mark.go, D-053).
+	wordpressConfigHomeMark = readSiteHomeMark
 )
 
 type wordpressConfigFile struct {
@@ -93,6 +96,14 @@ func openWordPressConfigForRotation(app transport.DatabaseUserApp, dbUser string
 	var sitesStat unix.Stat_t
 	if err := unix.Fstat(sitesFD, &sitesStat); err != nil || sitesStat.Uid != wordpressConfigRootOwner || sitesStat.Mode&0o022 != 0 {
 		return nil, "the sites folder is not root-owned and protected"
+	}
+	// D-053 (review B-B2): the home is named after the domain, so a later site
+	// of the same name has the same home. Its root-only mark must hold the
+	// request's domain id; another site's file is never written. The sites
+	// folder is root's and not writable by any account, so the name read
+	// here is the folder opened below.
+	if mark, err := wordpressConfigHomeMark(filepath.Join(sites, app.Domain)); err != nil || mark.DomainID != app.DomainID {
+		return nil, "the site's folder is not proved the site's of this database user (it may be a later site of the same name)"
 	}
 	dirFD, err := unix.Openat2(sitesFD, filepath.Join(app.Domain, "public_html", filepath.Dir(filepath.FromSlash(fileRel))), &unix.OpenHow{
 		Flags:   uint64(unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC),

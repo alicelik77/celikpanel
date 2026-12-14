@@ -265,6 +265,18 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   under the limit lifts nothing.
 - **Servers with the earlier layout.** None is converted: an update stops, unchanged, while
   `/var/www/celikpanel/subscriptions` has any entry.
+- **The home's mark (14 December 2026).** A name-keyed folder could let a request meant for one
+  site reach a later site of the same name. CreateSite marks the home right after making it with
+  the root-only extended attribute `trusted.celikpanel.site` (the domain's id and the creation
+  request's identity); the site's account owns the home but cannot read, set, change or remove
+  the mark (a test plays the account on one thread of the test and gets "no such attribute" and
+  "operation not permitted"). Every removal of a home proves the mark: a creation's compensation
+  removes only a home that carries its own creation identity, never anything of the name when
+  there is no home; a person's deletion removes only a home that carries the domain's id. A home
+  without the mark or with another is left, and the administrator reads it. File access and the
+  queued database-password change compare the request's domain id with the mark; the Panel reads
+  the domain's row again by id before every queued, retried or resumed step that sends a name.
+  Each check has a test that fails when it is removed (D-053, amendment of 14 December 2026).
 
 ## 4. Open (proposals, not built)
 

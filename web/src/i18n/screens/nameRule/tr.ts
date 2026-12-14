@@ -10,7 +10,7 @@ export const trNameRuleScreens: Record<NameRuleScreenKey, string> = {
     'err.HOSTNAME_NOT_AVAILABLE.remote_zone': '{name}, bu sunucunun bağlı bir sunucu için yayımladığı {other} bölgesiyle çakışıyor. Hiçbir şey değiştirilmedi. O bölgeyi, onu yayımlayan sunucuda kullanın.',
     'err.HOSTNAME_NOT_AVAILABLE.account_taken': '{name} sitesi {account} sistem hesabıyla çalışırdı; bu hesap başka bir sitede ya da sistemde zaten var. Hiçbir şey değiştirilmedi. Başka bir ad seçin ya da önce o hesabı kullananı kaldırın.',
     'err.HOSTNAME_NOT_AVAILABLE.site_folder_left': '{name} şu an eklenemiyor; hiçbir şey değişmedi. Bunu sunucunun yöneticisi düzeltir, sonra adı yeniden ekleyin.',
-    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left_admin': '{name} eklenemez: bu adlı önceki bir sitenin klasörü hâlâ sunucuda ({folder}); hiçbir şey değişmedi. Gerekenleri başka yere alın, klasörü silin ve adı yeniden ekleyin.',
+    'err.HOSTNAME_NOT_AVAILABLE.site_folder_left_admin': '{name} eklenemez: bu adlı önceki bir siteden kalan şey hâlâ sunucuda ({folder}); hiçbir şey değişmedi. Gerekenleri başka yere alın, onu silin ve adı yeniden ekleyin.',
     'err.APP_PORT_NOT_ALLOWED': 'Bu port sitenin uygulama portu olamaz. Bir Node.js sitesi, {min} ile {max} arasından başka hiçbir sitenin ya da bu sunucunun hiçbir hizmetinin kullanmadığı boş bir port alır. Hiçbir şey değiştirilmedi. Portu boş bırakın; panel boş bir port seçer.',
     'err.APP_NO_FREE_PORT': 'Hiçbir şey değiştirilmedi: bu sunucuda Node.js siteleri için boş port kalmadı. Sunucunun yöneticisi kullanılmayan siteleri ya da programları kaldırır; programları kendilerine ait olmayan portları tutan bir site varsa onu Şu anki sorunlar’da görür. Sonra yeniden kaydedin.',
 };

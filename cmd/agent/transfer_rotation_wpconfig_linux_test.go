@@ -23,14 +23,49 @@ func installWordPressConfigRoot(t *testing.T) string {
 	if err := os.MkdirAll(docRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	oldRoot, oldOwner, oldUID := wordpressConfigRoot, wordpressConfigRootOwner, wordpressConfigOwnerUID
+	oldRoot, oldOwner, oldUID, oldMark := wordpressConfigRoot, wordpressConfigRootOwner, wordpressConfigOwnerUID, wordpressConfigHomeMark
 	wordpressConfigRoot = func() string { return root }
 	wordpressConfigRootOwner = uint32(os.Geteuid())
 	wordpressConfigOwnerUID = func(string) (int, error) { return os.Geteuid(), nil }
+	// The home's mark holds the app's domain id (9) unless a test says else.
+	wordpressConfigHomeMark = func(home string) (siteHomeMark, error) {
+		if filepath.Base(home) == "shop.example.test" {
+			return siteHomeMark{DomainID: wordpressTestMarkDomain, Creation: testCreationID}, nil
+		}
+		return siteHomeMark{}, errSiteHomeMarkAbsent
+	}
+	wordpressTestMarkDomain = 9
 	t.Cleanup(func() {
-		wordpressConfigRoot, wordpressConfigRootOwner, wordpressConfigOwnerUID = oldRoot, oldOwner, oldUID
+		wordpressConfigRoot, wordpressConfigRootOwner, wordpressConfigOwnerUID, wordpressConfigHomeMark = oldRoot, oldOwner, oldUID, oldMark
 	})
 	return docRoot
+}
+
+// wordpressTestMarkDomain is the domain id the test home's mark holds.
+var wordpressTestMarkDomain int
+
+// Review B-B2: the domain was deleted and its name added again by another
+// customer; a queued rotation step for the earlier site's database user
+// meets the later site's home, whose mark holds another domain id. Nothing is
+// changed: neither the later site's file nor the engine.
+func TestRotateDatabaseUserPasswordNeverWritesALaterSitesConfig(t *testing.T) {
+	docRoot := installWordPressConfigRoot(t)
+	path := filepath.Join(docRoot, "wp-config.php")
+	if err := os.WriteFile(path, []byte(installedWPConfig), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	wordpressTestMarkDomain = 44
+	engine := &rotationEngine{present: true}
+	installRotationEngine(t, "mysql", engine)
+	response := rotateDatabaseUser(t, transport.RotateDatabaseUserPasswordRequest{
+		User: transport.SuspensionDatabaseUser{Engine: "mysql", Username: "shop_user"}, NewPassword: "Zq7xN2kLp9Vt4RmW", App: wordpressApp(true),
+	})
+	if response.Applied || response.AppUpdated || !response.AppConflict || len(engine.statements) != 0 || !strings.Contains(response.AppDetail, "not proved") {
+		t.Fatalf("%+v %q", response, engine.statements)
+	}
+	if content, _ := os.ReadFile(path); string(content) != installedWPConfig {
+		t.Fatal("the later site's file was changed")
+	}
 }
 
 func wordpressApp(required bool) *transport.DatabaseUserApp {

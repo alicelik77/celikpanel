@@ -90,6 +90,33 @@ already publishes.
 again; code that converts would serve one moment and stay as an exception for the old. A refusal
 before anything is stopped keeps the server exactly as it was.
 
+**Amendment of 14 December 2026: the home's mark** (fix round after the two reviews of this
+lane). A name-keyed folder lets a request meant for one site reach a later site of the same name
+(a domain deleted and added again by someone else). So:
+
+- CreateSite writes a root-only mark on the home right after making it, before anything else:
+  the extended attribute `trusted.celikpanel.site` holding the domain's id and the creation
+  request's identity (128 random bits the Panel draws for each creation). Only a process with
+  `CAP_SYS_ADMIN` reads, writes or removes it; the site's account, which owns its home, sees no
+  such attribute and cannot set one. A file system that refuses it refuses the site, typed, and
+  the just-made empty home is removed.
+- Every removal of a home proves the mark. A creation's compensation (the Panel's answer lost, a
+  refusal, a later failure) sends the creation's identity and removes the home, its account, its
+  vhost and its logs only when the mark holds that identity; with no home it acts on nothing of
+  the name. A person's deletion removes them only when the mark holds the domain's id (or the
+  home is already gone). A home without the mark, or with another, is left; the Panel's records
+  go, the audit log names the folder, and the administrator reads the folder kept and why. What
+  is keyed by the site's own ids (its application unit, PHP pool, limits, tasks, staging
+  folders, certificate check folder) goes in every case.
+- File access opens, changes, closes and revokes only when the home's mark holds the request's
+  domain id, and only a record whose ids name that site; anything else is refused and changes
+  nothing. A queued database-password change writes an application's configuration only when the
+  mark holds the application's domain id.
+- Every queued, retried or resumed step that sends a site's name reads the domain's row again by
+  its id right before it is sent (transfer rotation: the site account and the database user's
+  application; suspension: the site account and the mail domain); a row gone or holding another
+  name or subscription ends the step as for a site that no longer exists.
+
 ## D-052 · File access shows the site under its domain name, in a root of its own
 
 *2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*

@@ -521,6 +521,47 @@ func TestDomainDeletionSiteFailureIsNamedAndTheAnswerSaysWhatStays(t *testing.T)
 	}
 }
 
+// D-053 (14 December 2026): the Agent left the folder at the site's name (a
+// later site's) and kept an owner-changed unit file. The audit log names
+// them; the administrator's answer says where; any other caller's answer
+// carries no server path.
+func TestDomainDeletionSaysWhatTheAgentLeftOnlyToTheAdministrator(t *testing.T) {
+	for _, admin := range []bool{false, true} {
+		p, f, agent := newDatabaseDeletionPanel(t, "left.example")
+		recordDatabaseDrops(t)
+		agent.homeKept = &transport.SiteHomeKept{Reason: transport.SiteHomeKeptOtherSite, Folder: "/var/www/celikpanel/sites/left.example"}
+		agent.accessUnitKept = "/etc/systemd/system/celikpanel-files-left_example.service"
+		request := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)
+		if admin {
+			request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 1, Role: roleAdmin}))
+		}
+		recorder := httptest.NewRecorder()
+		p.handleDeleteDomain(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("admin=%t: %d %s", admin, recorder.Code, recorder.Body.String())
+		}
+		var done struct {
+			Kept domainDeletionKept `json:"kept"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &done); err != nil {
+			t.Fatal(err)
+		}
+		if admin {
+			if done.Kept.SiteFolder == nil || done.Kept.SiteFolder.Reason != transport.SiteHomeKeptOtherSite || done.Kept.SiteFolder.Path != agent.homeKept.Folder ||
+				done.Kept.AccessUnit != agent.accessUnitKept {
+				t.Fatalf("the administrator's answer: %s", recorder.Body.String())
+			}
+		} else if strings.Contains(recorder.Body.String(), "/var/www") || strings.Contains(recorder.Body.String(), "/etc/") {
+			t.Fatalf("a server path in another caller's answer: %s", recorder.Body.String())
+		}
+		// The audit row is written for every caller (the test's administrator
+		// is not a user row, so its audit insert is not counted here).
+		if n := deletionCountRows(t, p, `SELECT COUNT(*) FROM audit_logs WHERE action = 'site.files_kept' AND details LIKE '%sites/left.example%'`); !admin && n != 1 {
+			t.Fatalf("audit rows %d", n)
+		}
+	}
+}
+
 // alpha.135 integration: a database a domain deletion deleted is described
 // by the database deletion's answer for the caller (databaseDeletionAnswerFor):
 // an administrator is told whose rights naming it went, which were kept and

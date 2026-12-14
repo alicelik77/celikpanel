@@ -270,6 +270,20 @@ type domainDeletionKept struct {
 	// until RemoveAfter (cmd/panel/deletion_holding.go).
 	Mail    *holdingKeptView `json:"mail,omitempty"`
 	Backups *holdingKeptView `json:"backups,omitempty"`
+	// SiteFolder (D-053, 14 December 2026): the folder at the site's name was
+	// left because it is not proved this site's (no CelikPanel mark, or a
+	// later site's). AccessUnit (review B-M1): the file access unit file the
+	// server owner changed, kept. Both are server paths: the administrator's
+	// answer only.
+	SiteFolder *domainDeletionSiteFolderKept `json:"site_folder,omitempty"`
+	AccessUnit string                        `json:"access_unit,omitempty"`
+}
+
+// domainDeletionSiteFolderKept is the folder a deletion left, and why
+// (transport.SiteHomeKept*).
+type domainDeletionSiteFolderKept struct {
+	Reason string `json:"reason"`
+	Path   string `json:"path"`
 }
 
 // domainDeletionDeletedDatabase is one deleted database. Its facts are the
@@ -323,7 +337,8 @@ type domainDeletionKeptMail struct {
 }
 
 func (k *domainDeletionKept) empty() bool {
-	return len(k.Databases) == 0 && len(k.Deleted) == 0 && k.DatabaseFailure == nil && k.Mail == nil && k.Backups == nil
+	return len(k.Databases) == 0 && len(k.Deleted) == 0 && k.DatabaseFailure == nil && k.Mail == nil && k.Backups == nil &&
+		k.SiteFolder == nil && k.AccessUnit == ""
 }
 
 // planDatabases names what the plan does with the databases before its

@@ -34,11 +34,36 @@ func TestSiteFolderLeftAnswerSaysWhoActsAndShowsThePathOnlyToTheAdministrator(t 
 	w = nameRuleCreate(t, p, nameRuleAdmin, 1, "again.test")
 	admin := decodeClaimAnswer(t, w.Body.String())
 	if w.Code != http.StatusConflict || admin.Reason != hostnameClaimSiteFolderLeft+"_admin" || admin.Vars["folder"] != folder ||
-		!strings.Contains(admin.Error, "the folder of an earlier site with this name is still on this server ("+folder+")") ||
-		!strings.Contains(admin.Error, "Nothing was changed.") || !strings.Contains(admin.Error, "remove that folder on the server and add the name again") {
+		!strings.Contains(admin.Error, "something of an earlier site with this name is still on this server ("+folder+")") ||
+		!strings.Contains(admin.Error, "Nothing was changed.") || !strings.Contains(admin.Error, "remove it on the server and add the name again") {
 		t.Fatalf("the administrator's answer: %d %+v", w.Code, admin)
 	}
 
+	var kept int
+	if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM domains WHERE name = 'again.test'`).Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("the refused domain was kept: %d %v", kept, err)
+	}
+}
+
+// Reviews A-M2 c and B-M5: a file access unit or root of the account's name
+// that the Agent does not remove refuses the site the same way: the
+// administrator reads what is in the way; a customer reads no path.
+func TestSiteAccessLeftAnswerShowsWhatIsInTheWayOnlyToTheAdministrator(t *testing.T) {
+	p, agent := nameRuleFixture(t)
+	const unit = "/etc/systemd/system/celikpanel-files-again_test.service"
+	agent.refuseCode, agent.refuseDetail = transport.SiteAccessLeft, unit
+
+	w := nameRuleCreate(t, p, nameRuleBob, 3, "again.test")
+	nameRuleRefused(t, w, "the customer's again.test")
+	customer := decodeClaimAnswer(t, w.Body.String())
+	if customer.Reason != hostnameClaimSiteFolderLeft || strings.Contains(w.Body.String(), "/etc/") || strings.Contains(w.Body.String(), "celikpanel-files") {
+		t.Fatalf("the customer's answer: %s", w.Body.String())
+	}
+	w = nameRuleCreate(t, p, nameRuleAdmin, 1, "again.test")
+	admin := decodeClaimAnswer(t, w.Body.String())
+	if w.Code != http.StatusConflict || admin.Reason != hostnameClaimSiteFolderLeft+"_admin" || admin.Vars["folder"] != unit {
+		t.Fatalf("the administrator's answer: %d %+v", w.Code, admin)
+	}
 	var kept int
 	if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM domains WHERE name = 'again.test'`).Scan(&kept); err != nil || kept != 0 {
 		t.Fatalf("the refused domain was kept: %d %v", kept, err)

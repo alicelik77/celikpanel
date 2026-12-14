@@ -414,6 +414,29 @@ func TestTransferRotationFailureIsShownAndRetried(t *testing.T) {
 	}
 }
 
+// D-053 (review B-B2): the domain is deleted after the transfer and its name
+// added again (a new row, a new id) before the queued steps run. The step of
+// the site account changes nothing on the server and ends as for a site that
+// no longer exists; the database user still gets its new password, and no
+// site's configuration file is named to the Agent.
+func TestTransferRotationStepsOfADeletedSiteNeverReachALaterSiteOfTheName(t *testing.T) {
+	f := newRotationFixture(t)
+	f.transfer(t, "rotate-0006", "")
+	f.exec(t, `DELETE FROM domains WHERE id = 9902`)
+	f.exec(t, `INSERT INTO domains (id, subscription_id, name, status) VALUES (9990, 9802, 'customer.matrix.test', 'active')`)
+	f.run(t)
+	if f.native.count("state ") != 0 || f.native.count("revoke ") != 0 {
+		t.Fatalf("the later site's account was reached: %v", f.native.calls)
+	}
+	if f.native.count("db wp_user app=") != 0 || f.native.count("db wp_user") != 1 {
+		t.Fatalf("the later site's configuration was named: %v", f.native.calls)
+	}
+	steps := f.steps(t)
+	if steps["site_account customer.matrix.test"] != rotationStepDone || steps["database_user 9921:wp_user"] != rotationStepDone || f.opState(t) != "completed" {
+		t.Fatalf("operation %s: %v", f.opState(t), steps)
+	}
+}
+
 func TestTransferRotationWordPressConfigChangedIsStillToDo(t *testing.T) {
 	f := newRotationFixture(t)
 	f.native.dbAppConflict = true

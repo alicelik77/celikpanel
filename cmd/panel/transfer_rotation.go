@@ -662,6 +662,14 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 	case rotationEffectSiteAccount:
 		// Ref.Domain is the name this Panel's own row held when the step was
 		// planned (a domain is never renamed); the site's home is named after it.
+		// D-053 (review B-B2): the row is read again by its id before every
+		// attempt; a domain deleted meanwhile (its name perhaps added again by
+		// someone else) ends the step as for a site that no longer exists.
+		if still, err := p.rotationDomainStill(ctx, e.Ref.DomainID, e.Ref.Domain, e.Ref.SubscriptionID); err != nil {
+			return "", "", "", err
+		} else if !still {
+			return rotationStepDone, "the site no longer exists; nothing to change", "", nil
+		}
 		site := transport.FileAccessSite{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Username: e.Ref.Username, Domain: e.Ref.Domain}
 		state, err := native.fileAccessState(ctx, site)
 		if errors.Is(err, errFileAccessAgentUpgrade) {
@@ -812,7 +820,19 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 		User:        transport.SuspensionDatabaseUser{Engine: e.Ref.Engine, Port: e.Ref.Port, Username: e.Ref.Username},
 		NewPassword: secret,
 	}
+	// D-053 (review B-B2): the application's domain row is read again by its
+	// id before every attempt. When it is gone (its name perhaps added again
+	// by someone else), the user's password still changes, and no site's
+	// configuration file is written.
+	appStill := false
 	if e.Ref.AppDomainID > 0 {
+		still, err := p.rotationDomainStill(ctx, e.Ref.AppDomainID, e.Ref.AppDomain, e.Ref.SubscriptionID)
+		if err != nil {
+			return "", "", "", err
+		}
+		appStill = still
+	}
+	if appStill {
 		kind := e.Ref.AppKind
 		if kind == "" {
 			kind = "wordpress"
@@ -845,10 +865,28 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 	case !resp.Applied:
 		return "", "", "", unknownResult(errors.New("the Agent confirmed nothing"))
 	}
+	if e.Ref.AppDomainID > 0 && !appStill {
+		return rotationStepDone, "new password set on the engine (not shown to anyone); open sessions ended; the site of its application no longer exists", "", nil
+	}
 	if resp.AppUpdated {
 		return rotationStepDone, "new password set on the engine (not shown to anyone), open sessions ended, " + rotationAppName(e.Ref.AppKind) + " on " + e.Ref.AppDomain + " updated", "", nil
 	}
 	return rotationStepDone, "new password set on the engine (not shown to anyone); open sessions ended", "", nil
+}
+
+// rotationDomainStill reads a domain's row by its id: true when it is still
+// there with the name and the subscription the step was planned with (D-053).
+func (p *Panel) rotationDomainStill(ctx context.Context, domainID int, name string, subscriptionID int) (bool, error) {
+	var storedName string
+	var storedSubscription int
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT name, subscription_id FROM domains WHERE id = ?`, domainID).Scan(&storedName, &storedSubscription)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return storedName == name && storedSubscription == subscriptionID, nil
 }
 
 // auditRotationOutcome writes subscription.transfer_rotate with counts only.

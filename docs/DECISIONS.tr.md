@@ -87,6 +87,33 @@ alan adının klasörünün var olup olmadığıdır; bunu ad hizmeti zaten yay�
 dönüştüren kod tek bir an için çalışır ve eskiye dair bir istisna olarak kalırdı. Hiçbir şey
 durdurulmadan önce gelen bir ret sunucuyu olduğu gibi bırakır.
 
+**14 Aralık 2026 eki: ev klasörünün işareti** (bu işin iki incelemesinden sonraki düzeltme turu).
+Adla anılan bir klasör, bir site için gönderilen bir isteğin aynı adlı sonraki bir siteye (silinip
+başkası tarafından yeniden eklenen bir alan adına) ulaşmasına yol açabilir. Bu yüzden:
+
+- CreateSite, ev klasörünü yaptıktan hemen sonra, başka hiçbir şeyden önce, ona yalnız root'un
+  işaretini koyar: alan adının kimliğini ve oluşturma isteğinin kimliğini (Panel'in her oluşturma
+  için çektiği 128 rastgele bit) tutan `trusted.celikpanel.site` genişletilmiş özniteliği. Onu
+  yalnız `CAP_SYS_ADMIN` yetkili bir süreç okur, yazar ya da kaldırır; ev klasörünün sahibi olan
+  site hesabı böyle bir öznitelik görmez ve koyamaz. Bunu kabul etmeyen dosya sistemi siteyi türü
+  belli bir yanıtla reddettirir ve yeni yapılmış boş ev kaldırılır.
+- Ev klasörünü kaldıran her adım işareti kanıtlar. Bir oluşturmanın geri alınması (Panel'in
+  yanıtı kaybolduğunda, bir retten ya da sonraki bir hatadan sonra) oluşturmanın kimliğini
+  gönderir; ev, hesap, vhost ve günlükler yalnız işaret o kimliği tutuyorsa kaldırılır; ev yoksa
+  adla bağlı hiçbir şeye dokunulmaz. Bir kişinin silmesi bunları yalnız işaret alan adının
+  kimliğini tutuyorsa (ya da ev zaten yoksa) kaldırır. İşareti olmayan ya da başka işaret taşıyan
+  ev bırakılır; Panel'in kayıtları gider, denetim günlüğü klasörü adlandırır, yönetici klasörün
+  kaldığını ve nedenini okur. Sitenin kendi kimlikleriyle bağlı olanlar (uygulama birimi, PHP
+  havuzu, sınırlar, görevler, hazırlık klasörleri, sertifika doğrulama klasörü) her durumda gider.
+- Dosya erişimi yalnız ev işareti isteğin alan adı kimliğini tutuyorsa ve kayıt kimlikleri o
+  siteyi adlandırıyorsa açılır, değişir, kapanır ve geri alınır; değilse reddedilir ve hiçbir şey
+  değişmez. Sıraya alınmış bir veritabanı parolası değişikliği, bir uygulamanın yapılandırmasını
+  yalnız işaret uygulamanın alan adı kimliğini tutuyorsa yazar.
+- Bir sitenin adını gönderen sıraya alınmış, yeniden denenen ya da sürdürülen her adım, göndermeden
+  hemen önce alan adı satırını kimliğiyle yeniden okur (devirde parola yenileme: site hesabı ve
+  veritabanı kullanıcısının uygulaması; askıya alma: site hesabı ve posta alan adı); satır yoksa ya
+  da başka ad veya abonelik tutuyorsa adım, artık olmayan bir sitedeki gibi biter.
+
 ## D-052 · Dosya erişimi siteyi alan adıyla, kendine ait bir kökte gösterir
 
 *2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*

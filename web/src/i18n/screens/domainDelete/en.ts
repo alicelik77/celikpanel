@@ -46,6 +46,11 @@ export const enDomainDeleteScreens = {
     'domains.deleted.detail.mail': 'Mail: {path}',
     'domains.deleted.detail.backups': 'Backups: {path}',
     'domains.deleted.sizeUnknown': 'size not known',
+    // D-053: the administrator's answer only (the server sends it to no one else).
+    'domains.deleted.row.folderNoMark': 'The folder named after the site stayed on the server: it lacks CelikPanel’s mark, so it is not this site’s. Remove it on the server if it is not needed.',
+    'domains.deleted.row.folderOther': 'The folder named after the site stayed on the server: it is a later site’s of the same name.',
+    'domains.deleted.row.unitKept': 'The file access unit file changed by hand stayed on the server; the site’s folder was detached. Remove the file if it is not needed.',
+    'domains.deleted.detail.kept': 'Kept: {path}',
     'domains.deletion.stoppedAskAdmin': 'The deletion stopped on the server before it finished; what is already removed stays removed. Your server administrator finds and fixes the cause on the server. After that, use “Retry this deletion” (Delete on this domain): it continues where it stopped.',
     'domains.deletion.stoppedAtDatabases': 'The deletion stopped at the domain’s databases; the website is already removed and the DNS zone is unchanged.',
     'err.DOMAIN_DELETION_FAILED.mail_lists_cleanup_failed': 'Deletion stopped while taking this domain out of the server’s sender-limit lists. The website, the DNS zone and the databases are unchanged. The server administrator opens Mail → Sending limits on this server, fixes what it reports, then uses “Retry this deletion”. Nothing retries by itself.',
