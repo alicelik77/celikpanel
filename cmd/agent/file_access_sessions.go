@@ -35,7 +35,8 @@ type fileAccessProcess struct {
 	UIDs   []int
 	CGroup string
 	// Ended: the process has ended and waits only for its parent to read
-	// its exit (a zombie); it holds no file, folder or mount.
+	// its exit (a zombie with a single thread); it holds no file, folder or
+	// mount. A zombie leader whose other threads still run is not ended.
 	Ended bool
 }
 

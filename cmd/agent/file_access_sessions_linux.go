@@ -40,11 +40,10 @@ func readFileAccessProcess(pid int) (fileAccessProcess, bool) {
 		return process, false
 	}
 	scanner := bufio.NewScanner(status)
+	zombie, threads := false, 0
 	for scanner.Scan() {
 		if rest, ok := strings.CutPrefix(scanner.Text(), "State:"); ok {
-			// "Z (zombie)": the process has ended and holds nothing; only
-			// its parent's wait is left.
-			process.Ended = strings.HasPrefix(strings.TrimSpace(rest), "Z")
+			zombie = strings.HasPrefix(strings.TrimSpace(rest), "Z")
 			continue
 		}
 		if rest, ok := strings.CutPrefix(scanner.Text(), "Uid:"); ok {
@@ -53,10 +52,21 @@ func readFileAccessProcess(pid int) (fileAccessProcess, bool) {
 					process.UIDs = append(process.UIDs, id)
 				}
 			}
+			continue
+		}
+		if rest, ok := strings.CutPrefix(scanner.Text(), "Threads:"); ok {
+			threads, _ = strconv.Atoi(strings.TrimSpace(rest))
 			break
 		}
 	}
 	_ = status.Close()
+	// Review SF3 (14 December 2026): "Z (zombie)" with one thread is a
+	// process that has ended and holds nothing; only its parent's wait is
+	// left. A thread-group leader whose own thread exited shows Z too while
+	// its other threads still run, keep files open and can start processes:
+	// that one (Threads: more than one, or not read) lives and is ended
+	// like any other.
+	process.Ended = zombie && threads == 1
 	if len(process.UIDs) == 0 {
 		return process, false
 	}
