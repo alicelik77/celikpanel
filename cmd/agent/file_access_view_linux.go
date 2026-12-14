@@ -111,22 +111,14 @@ func fileAccessAttachedOn(parent, point string) (bool, error) {
 }
 
 // removeFileAccessViewRoot removes an account's root. The caller proved that
-// nothing is attached under it; it is proved again here, so a removal never
-// reaches a site's files.
+// nothing is attached under it; it is proved again here, and the removal goes
+// by descriptor only (tree_walk_linux.go): the jail's /tmp in it is the
+// account's, so nothing in the root is ever followed by path, and a folder
+// that is the root of a mount is never entered.
 func removeFileAccessViewRoot(account string) error {
 	root := fileaccess.ViewRoot(account)
 	if filepath.Dir(root) != fileaccess.AccessRoot() || !fileaccess.ValidUsername(account) {
 		return fmt.Errorf("refusing to remove %s", root)
-	}
-	info, err := os.Lstat(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return fmt.Errorf("%s is not a folder", root)
 	}
 	mounts, err := fileAccessMountsUnder(root)
 	if err != nil {
@@ -135,85 +127,17 @@ func removeFileAccessViewRoot(account string) error {
 	if len(mounts) > 0 {
 		return fmt.Errorf("something is still attached at %s", mounts[0])
 	}
-	return removeTreeOnOneDevice(root)
+	return removeTreeBeneath(fileaccess.AccessRoot(), account)
 }
 
 // removeFileAccessJailDir removes one jail top-level name (a folder or a
-// link) on the same device as its parent.
+// link) of an account's root, by descriptor only.
 func removeFileAccessJailDir(target string) error {
-	info, err := os.Lstat(target)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	root := filepath.Dir(target)
+	if filepath.Dir(root) != fileaccess.AccessRoot() || !fileaccess.ValidUsername(filepath.Base(root)) {
+		return fmt.Errorf("refusing to remove %s", target)
 	}
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return os.Remove(target)
-	}
-	return removeTreeOnOneDevice(target)
-}
-
-// removeTreeOnOneDevice removes dir and everything in it, refusing to go
-// into anything on another device (an attachment the mount table did not
-// show).
-func removeTreeOnOneDevice(dir string) error {
-	var top unix.Stat_t
-	if err := unix.Lstat(dir, &top); err != nil {
-		return err
-	}
-	var walk func(string) error
-	walk = func(current string) error {
-		var stat unix.Stat_t
-		if err := unix.Lstat(current, &stat); err != nil {
-			if errors.Is(err, unix.ENOENT) {
-				return nil
-			}
-			return err
-		}
-		if stat.Dev != top.Dev {
-			return fmt.Errorf("%s is on another device; it is left as it is", current)
-		}
-		// A bind mount of the same file system has the same device: a folder
-		// that is the root of a mount (the site's folder attached after the
-		// mount table was read) is never entered. A kernel without statx's
-		// mount attribute relies on the mount table's check alone.
-		if current != dir && stat.Mode&unix.S_IFMT == unix.S_IFDIR && fileAccessIsMountRoot(current) {
-			return fmt.Errorf("%s has something attached; it is left as it is", current)
-		}
-		if stat.Mode&unix.S_IFMT == unix.S_IFDIR {
-			if stat.Mode&0o700 != 0o700 {
-				// The closed folder named after the domain (0000).
-				if err := os.Chmod(current, 0o700); err != nil {
-					return err
-				}
-			}
-			entries, err := os.ReadDir(current)
-			if err != nil {
-				return err
-			}
-			for _, entry := range entries {
-				if err := walk(filepath.Join(current, entry.Name())); err != nil {
-					return err
-				}
-			}
-		}
-		if err := os.Remove(current); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	return walk(dir)
-}
-
-// fileAccessIsMountRoot says whether a folder is the root of a mount
-// (statx's STATX_ATTR_MOUNT_ROOT, Linux 5.8 and later).
-func fileAccessIsMountRoot(path string) bool {
-	var sx unix.Statx_t
-	if err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_TYPE, &sx); err != nil {
-		return false
-	}
-	return sx.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT != 0 && sx.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0
+	return removeTreeBeneath(root, filepath.Base(target))
 }
 
 // sameFileAccessDir compares two folders by device and inode.

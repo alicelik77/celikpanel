@@ -110,6 +110,9 @@ var (
 		}
 	}
 	fileAccessSleep = time.Sleep
+
+	// fileAccessReadHomeMark reads a site home's root-only mark (D-053).
+	fileAccessReadHomeMark = readSiteHomeMark
 )
 
 // fileAccessCommands are the only programs this feature runs, each from a
@@ -210,6 +213,12 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	}
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
+	if fileAccessGoing[req.Site.Username] > 0 {
+		// A site's deletion is removing this account (review A-M2 b).
+		resp.Refusal = transport.FileAccessRefusedNoAccount
+		resp.Detail = fmt.Sprintf("the site of %s is being deleted", req.Site.Username)
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fileAccessTimeout)
 	defer cancel()
 	plan, refusal := buildFileAccessPlan(ctx, *req)
@@ -383,6 +392,19 @@ func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
 			"the account %s is not this site's hosting account (its home is %s)", site.Username, account.Home)
 	}
+	// D-053 (14 December 2026): the home is named after the domain, so a
+	// later site of the same name has the same home. Its root-only mark
+	// (site_home_mark.go) must hold this request's domain id: a request for
+	// another id is refused and changes nothing.
+	mark, err := fileAccessReadHomeMark(home)
+	if err != nil {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+			"the folder %s is not proved this site's: %v", home, err)
+	}
+	if mark.DomainID != site.DomainID {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+			"the folder %s belongs to another site of the same name (domain %d, not %d)", home, mark.DomainID, site.DomainID)
+	}
 	return account, nil
 }
 
@@ -448,6 +470,13 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	// The account's own root (docs/FILE-ACCESS-VIEW.md), the only layout:
 	// what would stop it is refused here, before anything changes.
 	prior, hadPrior := fileaccess.FindEntry(entries, site.Username)
+	// The record's ids bind it to one site (D-053): opening, changing,
+	// closing and revoking an access whose record names another site are all
+	// refused and change nothing.
+	if hadPrior && (prior.SubscriptionID != site.SubscriptionID || prior.DomainID != site.DomainID || prior.Domain != site.Domain) {
+		return plan, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+			"the access record names %s for another site (%s, domain %d); nothing was changed", site.Username, prior.Domain, prior.DomainID)
+	}
 	if req.Enabled {
 		if refusal := fileAccessOwnRootRefusal(site, account, prior, hadPrior); refusal != nil {
 			return plan, refusal
@@ -456,8 +485,14 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	}
 	plan.viewAccount = account
 	plan.viewNew = req.Enabled && !hadPrior
-	plan.viewRemove = !req.Enabled && hadPrior
-	plan.viewDropJail = req.Enabled && !ssh && hadPrior && prior.SSH
+	// A root or unit left by an earlier end that could not finish (a session
+	// that could not be ended, something still attached) is taken away by
+	// the next close, so what is left stays for the next attempt.
+	plan.viewRemove = !req.Enabled && (hadPrior || fileAccessViewLeft(site.Username))
+	// The jail goes when the command line is turned off, and also when an
+	// earlier turning off wrote the drop-in but a session stopped the jail's
+	// removal: the next save takes it away.
+	plan.viewDropJail = req.Enabled && !ssh && hadPrior && (prior.SSH || fileAccessJailLeft(fileaccess.ViewRoot(site.Username)))
 	// alpha.118 (owner: what SSH needs is installed before SSH is turned
 	// on): the command line is not turned on while the server lacks some of
 	// its tools. An account that already has it keeps it; FTP and SFTP are
@@ -868,6 +903,17 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 				log.Printf("file access: put the keys file back: %v", restoreErr)
 			}
 			return putBackView(refusal)
+		}
+	}
+	// The account's open sign-in sessions end before its folder is detached
+	// or anything of its root is removed (file_access_sessions.go): access
+	// off, the command line off, and a transfer's revocation. The drop-in
+	// written above admits no new one where access ends; the site's own
+	// programs keep running. While a session cannot be ended nothing of the
+	// root is removed, and a repeated save tries again.
+	if plan.viewRemove || plan.viewDropJail || plan.req.RevokeCredentials {
+		if err := fileAccessEndSessions(ctx, plan.entry.Username); err != nil {
+			return refuseFileAccess(transport.FileAccessRefusedSessionsOpen, "%v; the account's folder was not detached and nothing of its root was removed", err)
 		}
 	}
 	// The drop-in no longer names what goes now.

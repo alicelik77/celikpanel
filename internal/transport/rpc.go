@@ -179,7 +179,24 @@ type CreateSiteRequest struct {
 	// be switched on. Nil from an older Panel (the first task's save then
 	// brings it).
 	Slice *SiteSlice `json:",omitempty"`
+	// CreationID (14 December 2026, D-053) is this creation request's own
+	// identity: 32 lower case hexadecimal digits the Panel draws for each
+	// creation. The Agent writes it with the domain's id into a root-only
+	// mark on the new home, and a compensation removes a home only when the
+	// mark holds it. Required.
+	CreationID string `json:",omitempty"`
 }
+
+// SiteHomeMarkRefused (14 December 2026, D-053): the file system refused the
+// root-only mark on the new site's home, so the site was not created and the
+// just-made empty home was removed again.
+const SiteHomeMarkRefused = "site_home_mark_refused"
+
+// SiteAccessLeft (14 December 2026): a file access unit of the new site's
+// account name that the server owner changed is still on the server, so the
+// site was not created (CelikPanel keeps the owner's unit). ErrorDetail names
+// it, for the administrator only.
+const SiteAccessLeft = "site_access_left"
 
 // CreateSiteResponse contains results of site creation
 type CreateSiteResponse struct {

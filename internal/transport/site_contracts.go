@@ -9,9 +9,32 @@ type DeleteSiteRequest struct {
 	Username            string `json:"username"`
 	PHPVersion          string `json:"php_version"`
 	// SiteHome is retained for rolling RPC compatibility, but the agent
-	// derives the authoritative value from SubscriptionID and DomainID and
-	// rejects a non-empty mismatch.
+	// derives the authoritative value from Domain (D-053) and rejects a
+	// non-empty mismatch.
 	SiteHome string `json:"site_home"`
+	// CreationID (14 December 2026, D-053): set only when the Panel takes
+	// back a creation whose outcome it does not know. The Agent then removes
+	// the home and what is keyed by the site's name and account only when the
+	// home's root-only mark holds this creation's identity; without it, a
+	// home is removed only when its mark holds DomainID.
+	CreationID string `json:"creation_id,omitempty"`
+}
+
+// Why a deletion left a site's home (SiteHomeKept.Reason).
+const (
+	// The folder carries no CelikPanel mark (the owner's own folder).
+	SiteHomeKeptNoMark = "no_mark"
+	// The folder's mark names another site (a later site of the same name)
+	// or another creation.
+	SiteHomeKeptOtherSite = "other_site"
+)
+
+// SiteHomeKept (14 December 2026, D-053): the folder at the site's home is
+// not proved this site's, so it, its account and what is keyed by the name
+// were left as they are. Folder is a server path, for the administrator only.
+type SiteHomeKept struct {
+	Reason string `json:"reason"`
+	Folder string `json:"folder"`
 }
 
 type DeleteSiteResponse struct {
@@ -25,6 +48,14 @@ type DeleteSiteResponse struct {
 	// folder the server owner had changed, moved aside under names systemd
 	// does not load (the Panel names them in the audit log).
 	SliceFilesAside []string `json:"slice_files_aside,omitempty"`
+	// HomeKept (14 December 2026): the home was left, and why. Nil when the
+	// home was this site's or was already gone.
+	HomeKept *SiteHomeKept `json:"home_kept,omitempty"`
+	// AccessUnitKept (14 December 2026, review B-M1): the account's file
+	// access unit file the server owner had changed, kept; the site's folder
+	// was detached and the account's root removed all the same. A server
+	// path, for the administrator only.
+	AccessUnitKept string `json:"access_unit_kept,omitempty"`
 }
 
 // KeptBackups describes backup files a deletion left in place.

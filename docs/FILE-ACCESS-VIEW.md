@@ -18,9 +18,15 @@ record only and never name a folder.
 | Path | Owner and mode | What it is |
 |---|---|---|
 | `/var/www/celikpanel/access` | root:root 0711 | Passable, not listable. Holds a short `README` (English, then Turkish) for the server's owner. |
-| `/var/www/celikpanel/access/<account>` | root:<the account's own group> 0750 | The account's root: the `ChrootDirectory` of SFTP and the command line, vsftpd's `local_root`. Nothing in it can be created, renamed or removed by the account. |
+| `/var/www/celikpanel/access/<account>` | root:<the account's own group> 0750 | The account's root: the `ChrootDirectory` of SFTP and the command line, vsftpd's `local_root`. Nothing directly in it can be created, renamed or removed by the account. |
 | `…/<account>/<domain>` | root:root 0000 while nothing is attached | The mount point. The site's home is bound onto it with `nosuid,nodev`; while it is not attached it answers "Permission denied" and shows nothing. |
-| `…/<account>/bin`, `dev`, `etc`, `lib*`, `usr`, … | root's | Only for an account with the command line: the jail's tools. |
+| `…/<account>/bin`, `dev`, `etc`, `lib*`, `usr`, … | root's 0755 | Only for an account with the command line: the jail's tools. |
+| `…/<account>/tmp` | root:root 1777 | Only for an account with the command line: the jail's temporary folder. **The account can create files and folders here** (sticky: only its own can be renamed or removed). What it puts here counts in its subscription's disk use (section 7). |
+
+Every root-side step that walks, changes modes in or removes anything under
+`access/<account>` treats the tree as the account's (it can write in the
+jail's `tmp`, and replace a folder of its own there by a link between two
+steps): see section 6, "Removal by descriptor".
 
 The account's group is its own (`useradd`'s private group). The Agent proves
 it (`sandboxbind.LocalGroupPrivate`) before it gives an account a root.
@@ -141,18 +147,77 @@ and the screen warns; SFTP stays open.
 ## 6. The ends
 
 Access turned off, the site deleted, the subscription transferred (which turns
-access off): after the drop-in no longer names the root, the unit is stopped,
-disabled and removed, everything attached below the root is taken off (lazily
-if an open session holds it), the mount table is read again, and the root is
-removed with the jail in it. The removal never crosses a mount: it checks the
-mount table first, and it refuses any folder that is the root of a mount
-(statx), because a bind of the same file system has the same device number. On
-a site's deletion this happens before the site's account is removed; if it
-fails, the account is kept and the deletion reports the step. An
-owner-changed unit is kept and logged; the deletion goes on.
+access off): after the drop-in no longer names the root, **the account's open
+sign-in sessions are ended first** (below), then the unit is stopped, disabled
+and removed, everything attached below the root is taken off (lazily if
+something still holds it; repeated, at most eight rounds, until the mount
+table shows nothing under the root), and the root is removed with the jail in
+it, by descriptor (below). On a site's deletion this happens before the site's
+account is removed; if it fails, the account is kept and the deletion reports
+the step. An owner-changed unit file is kept; on a site's deletion the site's
+folder is detached and the root removed all the same, and the administrator
+reads that the unit file was kept and can be removed.
 
-The command line turned off with access kept takes the jail's folders out of
-the root.
+The command line turned off with access kept ends the open sessions, then
+takes the jail's folders out of the root. If an earlier turning off was
+stopped by a session, the next save takes them out.
+
+**What ends.** Ended, and proved gone before anything is detached or removed:
+the account's SSH and SFTP sessions and the FTP server's processes that run as
+the account. A process is told apart by its control group, never by the
+account alone: a sign-in session's own scope (`session-<n>.scope`), the SSH
+server's unit (`ssh.service`, `sshd.service`, or an instance of a
+socket-started server) or the FTP server's unit (`vsftpd.service`). **Not
+ended**: the site's own programs, which run as the same account: its PHP
+service, its Node.js and service applications, its scheduled tasks, and the
+account's own service manager. A session that cannot be ended stops the step
+with the typed refusal `view_sessions_open` (or, on a site's deletion, the
+step "sign-in sessions"); nothing is detached or removed, and a repeated save
+or deletion tries again. On a site's deletion every other process of the
+account is ended next (the site is going), before its folder is detached.
+
+| Refusal | Cause | Who acts, next action |
+|---|---|---|
+| `view_sessions_open` | an open sign-in of the account could not be ended | the administrator saves again; if it repeats, ends the account's sessions on the server (`sudo loginctl terminate-user <account>`, or stops the FTP connection) and saves again |
+
+A site being deleted refuses every access change for its account
+(`no_account`) from the moment its folder is taken away until the account and
+its records are gone, so no access change makes its root again in between.
+
+**Removal by descriptor.** The root is removed by `removeTreeBeneath`
+(`cmd/agent/tree_walk_linux.go`): the parent (`/var/www/celikpanel/access`) is
+reached by a walk from `/` in which every folder is root's and not writable by
+others; each folder below is opened with `openat2` relative to its parent's
+descriptor, beneath it, following no link and crossing no mount; what was
+listed and what was opened are compared (device, inode, type); a folder that is
+the root of a mount (statx), or on another device, is never entered and never
+removed (`a mount`), and one that changed between listing and opening (a link
+swapped in) is not entered (`changed`): the rest of the tree is removed and
+that name stays for the next attempt. A mode is changed only on an open
+descriptor (`fchmod`), never by path; entries are removed with `unlinkat`
+relative to the parent's descriptor. The walk is bounded (64 levels, 250 000
+entries); beyond it the step stops and says so. A jail's top folders
+(command line off) go the same way. The mount table is still checked first,
+and a root that still has something attached is left.
+
+What a person reads when the removal stops: the administrator reads the step
+and the server's words (the account's folder that is still attached, or the
+name that changed while it was removed); a customer and a reseller read that
+their provider puts it right.
+
+**Other root-side steps over account-writable trees** (review A-B1, 14
+December 2026), and why each is safe:
+
+| Step | Where | Why it is safe |
+|---|---|---|
+| Removing an account's root, a jail's top folders | `access/<account>` | by descriptor, above |
+| Making the root and the mount point | `access/<account>`, `…/<domain>` | made by root in `access` (root's 0711), before any way in is opened; the root itself is root's 0750 and nothing in it is the account's |
+| Preparing the jail | `access/<account>/bin`, `etc`, `lib*`, `usr`, `dev`, `tmp` | every folder root's 0755 except `tmp` (1777, made empty by root); nothing is written below `tmp`, and the jail's files are copied into root's folders only |
+| An additional login's jail | `/run/celikpanel-ftp/<login>`, `…/files` | made, changed (owner, mode) and removed by root (`internal/sandboxbind/ftp_linux.go`) only where every folder on the way is root's and writable by root alone (`/run` root's, `/run/celikpanel-ftp` root's 0711, the jail root:<site group> 0750, `files` root's 0700 until the bind); each is checked to be a real folder of root's before it is changed; removal is `rmdir` of empty folders after every mount is taken off |
+| Taking mounts off | `…/<domain>` | `umount` of the mount point by path; the account cannot replace the mount point (the root is root's 0750) |
+| A site's home | `sites/<domain>` | Go's `os.RemoveAll` works by descriptor on Linux (`openat` with `O_NOFOLLOW`, `unlinkat` on the open parent), after every process of the account has ended; the sites root is root's |
+| A site's staging folders | `sites/.wordpress-stage-<id>-*`, `.app-stage-<id>-*` | by descriptor (`removeTreeBeneath`), only names of the deleted domain's id |
+| Counting the disk use of `access/<account>` | the jail's `tmp` | by descriptor, never following a link and never crossing the bind (section 7) |
 
 A suspended subscription keeps the root: the account is closed by its expiry
 date as before, and nothing has to be rebuilt when it resumes.

@@ -134,7 +134,9 @@ func TestARefusedHostRefusesTheNewPHPSiteBeforeAnythingIsMade(t *testing.T) {
 		if reply.Success || reply.ErrorCode != transport.SitePHPServiceFailed || !strings.HasPrefix(reply.ErrorDetail, code+": ") {
 			t.Fatalf("%s: reply %+v", code, reply)
 		}
-		if len(l.fake.calls) != 1 || l.fake.calls[0] != "php-service-host" {
+		// Only readings: whether the site's folder and account are already
+		// there (review B-S5: first), then the host's form.
+		if strings.Join(l.fake.calls, ",") != "path-exists,lookup-user,php-service-host" {
 			t.Fatalf("%s: something was done: %v", code, l.fake.calls)
 		}
 	}

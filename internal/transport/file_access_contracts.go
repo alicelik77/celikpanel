@@ -14,8 +14,10 @@ const AgentCapabilityFileAccessV1 = "file_access_v1"
 
 // FileAccessSite names one hosting account by its immutable identity.
 // Domain (13 December 2026, docs/FILE-ACCESS-VIEW.md) is the site's domain
-// name: the name of the site's folder in the account's own root. Opening or
-// saving access needs it; closing access does not.
+// name: the name of the site's folder in the account's own root and of its
+// home. Every action needs it, closing and revoking access too: the Agent
+// proves the account by the home the name gives and refuses a request
+// without it.
 type FileAccessSite struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
@@ -222,6 +224,11 @@ const (
 	// view_name_invalid: the site's domain name was not sent or cannot name
 	// a folder.
 	FileAccessRefusedViewName = "view_name_invalid"
+	// view_sessions_open (14 December 2026): an open sign-in session of the
+	// account (SSH, SFTP or FTP) could not be ended, so its folder was not
+	// detached and nothing of its root was removed; a repeated save tries
+	// again.
+	FileAccessRefusedSessionsOpen = "view_sessions_open"
 )
 
 // Warnings: the access works, one part did not (FTP, Fail2ban, ...).

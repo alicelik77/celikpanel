@@ -57,6 +57,7 @@ func validCreateSiteGuardRequest(t *testing.T) transport.CreateSiteRequest {
 		SSLType:             "none",
 		Username:            services.SiteUsername("example.com"),
 		Password:            "test-password",
+		CreationID:          testCreationID,
 	}
 }
 

@@ -25,6 +25,10 @@ type fakeSiteLifecycle struct {
 	// reach: the operations carry the reach table's account step
 	// ("reach-add", "reach-remove").
 	reach bool
+	// mark is what the folder at the site's home carries (D-053); nil: no
+	// mark. markWritten records what a creation wrote.
+	mark        *siteHomeMark
+	markWritten []siteHomeMark
 }
 
 func (fake *fakeSiteLifecycle) call(name string) error {
@@ -123,6 +127,26 @@ func (fake *fakeSiteLifecycle) baseOperations() *siteLifecycleOps {
 		removeAll: func(string) error {
 			return fake.call("remove-all")
 		},
+		endSessions: func(string) error {
+			return fake.call("end-sessions")
+		},
+		markHome: func(_ string, mark siteHomeMark) error {
+			if err := fake.call("mark-home"); err != nil {
+				return err
+			}
+			fake.markWritten = append(fake.markWritten, mark)
+			return nil
+		},
+		readHomeMark: func(string) (siteHomeMark, error) {
+			fake.calls = append(fake.calls, "read-mark")
+			if err := fake.failures["read-mark"]; err != nil {
+				return siteHomeMark{}, err
+			}
+			if fake.mark == nil {
+				return siteHomeMark{}, errSiteHomeMarkAbsent
+			}
+			return *fake.mark, nil
+		},
 	}
 }
 
@@ -160,8 +184,12 @@ func validLifecycleCreateRequest(t *testing.T) transport.CreateSiteRequest {
 		SSLType:             "none",
 		Username:            services.SiteUsername("example.test"),
 		Password:            "test-password",
+		CreationID:          testCreationID,
 	}
 }
+
+// testCreationID is a creation request identity of the tests.
+const testCreationID = "0123456789abcdef0123456789abcdef"
 
 func validLifecycleDeleteRequest(t *testing.T) DeleteSiteRequest {
 	t.Helper()

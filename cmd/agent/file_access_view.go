@@ -39,6 +39,10 @@ import (
 // unchanged text; it is kept and nothing is done with it.
 var errFileAccessViewUnitOwner = errors.New("the unit was changed by hand")
 
+// fileAccessUnmountRounds bounds how often the mounts under an account's root
+// are taken off and the table read again.
+const fileAccessUnmountRounds = 8
+
 // Seams: production values, replaced by component tests.
 var (
 	// fileAccessViewPrepare makes the account's root and the folder named
@@ -49,6 +53,9 @@ var (
 	fileAccessViewRemoveRoot = removeFileAccessViewRoot
 	// fileAccessRemoveJailDir removes one of a jail's own top-level folders.
 	fileAccessRemoveJailDir = removeFileAccessJailDir
+	// fileAccessJailLeft says whether a jail's top-level names are still in
+	// an account's root (an earlier command-line end that a session stopped).
+	fileAccessJailLeft = fileAccessJailIsLeft
 	// fileAccessMountTable reads /proc/self/mountinfo.
 	fileAccessMountTable = func() ([]fileaccess.MountEntry, error) {
 		content, err := os.ReadFile("/proc/self/mountinfo")
@@ -63,6 +70,19 @@ var (
 	// fileAccessGroupPrivate proves the account's own group has no other
 	// account in it.
 	fileAccessGroupPrivate = fileAccessGroupIsPrivate
+	// fileAccessViewLeft says whether an account's root or CelikPanel's unit
+	// for it is still on the host (an end that could not finish).
+	fileAccessViewLeft = func(account string) bool {
+		if _, err := os.Lstat(fileaccess.ViewRoot(account)); err == nil {
+			return true
+		}
+		content, exists, err := fileAccessReadFile(fileaccess.ViewUnitPath(account))
+		if err != nil || !exists {
+			return false
+		}
+		state, _ := fileaccess.Classify(content, exists)
+		return state == fileaccess.FileManaged
+	}
 	// fileAccessViewPrograms are util-linux's mount and umount, by their
 	// trusted paths.
 	fileAccessViewPrograms = func() (string, string, error) {
@@ -210,8 +230,11 @@ func attachFileAccessView(ctx context.Context, e fileaccess.Entry) (*fileAccessF
 // detachFileAccessView takes an account's own root away: the unit stopped,
 // disabled and removed, nothing attached under the root any more, the root
 // removed. An owner's unit is kept and the error says so; nothing else is
-// touched then. Absent parts are not an error, so it can be repeated.
-func detachFileAccessView(ctx context.Context, account string) error {
+// touched then, except when the account itself goes (evenOwnerUnit, a site's
+// deletion, review B-M1): the owner's unit file is kept, the site's folder is
+// detached and the root removed all the same, and the error still names the
+// kept unit. Absent parts are not an error, so it can be repeated.
+func detachFileAccessView(ctx context.Context, account string, evenOwnerUnit ...bool) error {
 	if !fileaccess.ValidUsername(account) {
 		return fmt.Errorf("invalid account name %q", account)
 	}
@@ -221,10 +244,16 @@ func detachFileAccessView(ctx context.Context, account string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", unitPath, err)
 	}
+	var keptUnit error
 	switch state, _ := fileaccess.Classify(before, exists); state {
 	case fileaccess.FileOwner:
-		return fmt.Errorf("%s: %w; CelikPanel keeps it and the folder it attaches (systemctl disable --now %s, then remove the file and %s)",
+		keptUnit = fmt.Errorf("%s: %w; CelikPanel keeps it and the folder it attaches (systemctl disable --now %s, then remove the file and %s)",
 			unitPath, errFileAccessViewUnitOwner, unit, fileaccess.ViewRoot(account))
+		if len(evenOwnerUnit) == 0 || !evenOwnerUnit[0] {
+			return keptUnit
+		}
+		keptUnit = fmt.Errorf("%s: %w; the account's folder was detached and its root removed; the unit file can be removed (systemctl disable %s, then remove the file)",
+			unitPath, errFileAccessViewUnitOwner, unit)
 	case fileaccess.FileManaged:
 		if out, err := fileAccessRun(ctx, nil, "systemctl", "disable", "--now", unit); err != nil {
 			log.Printf("file access: systemctl disable --now %s: %s", unit, firstLine(string(out)))
@@ -239,15 +268,21 @@ func detachFileAccessView(ctx context.Context, account string) error {
 	if err := unmountUnderFileAccessRoot(ctx, fileaccess.ViewRoot(account)); err != nil {
 		return err
 	}
-	return fileAccessViewRemoveRoot(account)
+	if err := fileAccessViewRemoveRoot(account); err != nil {
+		return err
+	}
+	return keptUnit
 }
 
 // unmountUnderFileAccessRoot takes off every mount at or below root, the
 // deepest first; one an open session holds is detached lazily (the session
 // keeps what it has open, nothing below root reaches the site any more).
-// The table is read again afterwards: nothing may be left.
+// The table is read again afterwards: nothing may be left. Mounts stacked on
+// one point (a restart of the unit while a session held the earlier one) come
+// off one per round, so the rounds repeat until none is left (review B-M2;
+// fileAccessUnmountRounds bounds them).
 func unmountUnderFileAccessRoot(ctx context.Context, root string) error {
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := 0; attempt < fileAccessUnmountRounds; attempt++ {
 		mounts, err := fileAccessMountsUnder(root)
 		if err != nil {
 			return err
@@ -312,6 +347,17 @@ func removeFileAccessJailTop(dir string) error {
 	return nil
 }
 
+// fileAccessJailIsLeft says whether any of a jail's top-level names is in the
+// account's root (read without following a link).
+func fileAccessJailIsLeft(dir string) bool {
+	for _, name := range fileAccessJailTopNames() {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // fileAccessLayoutOf reads whether the site's folder is attached in the
 // account's root, for the state.
 func fileAccessLayoutOf(e fileaccess.Entry) string {
@@ -321,9 +367,21 @@ func fileAccessLayoutOf(e fileaccess.Entry) string {
 	return transport.FileAccessLayoutView
 }
 
+// fileAccessUnitKeptError: a site's deletion detached the account's folder
+// and removed its root, and kept the owner's unit file (review B-M1).
+type fileAccessUnitKeptError struct {
+	Path string
+	err  error
+}
+
+func (e *fileAccessUnitKeptError) Error() string { return e.err.Error() }
+func (e *fileAccessUnitKeptError) Unwrap() error { return e.err }
+
 // forgetFileAccessView takes a deleted site's root away before its account
 // is removed, so no root is left with the group id of an account that is
-// gone. An owner's unit is kept and logged; the deletion goes on.
+// gone. An owner's unit file is kept, but the site's folder is detached and
+// the root removed all the same (review B-M1); the answer names the kept
+// unit (fileAccessUnitKeptError) and the deletion goes on.
 func forgetFileAccessView(username string) error {
 	if !fileaccess.ValidUsername(username) {
 		return nil
@@ -332,14 +390,75 @@ func forgetFileAccessView(username string) error {
 	defer fileAccessMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := detachFileAccessView(ctx, username); err != nil {
+	if err := detachFileAccessView(ctx, username, true); err != nil {
 		if errors.Is(err, errFileAccessViewUnitOwner) {
 			log.Printf("file access: %v", err)
-			return nil
+			return &fileAccessUnitKeptError{Path: fileaccess.ViewUnitPath(username), err: err}
 		}
 		return err
 	}
 	return nil
+}
+
+// fileAccessGoing are the accounts a site's deletion is removing (review
+// A-M2 b): an access change for one is refused from the moment the deletion
+// takes its folder away until the account and its access records are gone,
+// so no access change makes the root and unit again in between. Guarded by
+// fileAccessMu.
+var fileAccessGoing = map[string]int{}
+
+// holdFileAccessGoing marks an account as going; the returned function
+// releases it.
+func holdFileAccessGoing(username string) func() {
+	fileAccessMu.Lock()
+	fileAccessGoing[username]++
+	fileAccessMu.Unlock()
+	return func() {
+		fileAccessMu.Lock()
+		defer fileAccessMu.Unlock()
+		if fileAccessGoing[username]--; fileAccessGoing[username] <= 0 {
+			delete(fileAccessGoing, username)
+		}
+	}
+}
+
+// clearFileAccessLeftOf takes away, before a new site's account is made, a
+// file access root and unit of that account name left on the server (reviews
+// A-M2 c, B-M1): CelikPanel's own unit is stopped and removed, a root with
+// nothing attached is removed by descriptor. A unit the owner changed, or a
+// root with something attached, is left, and its path is returned with the
+// error: the site is refused and the administrator reads what is in the way.
+func clearFileAccessLeftOf(username string) (string, error) {
+	if !fileaccess.ValidUsername(username) {
+		return "", nil
+	}
+	fileAccessMu.Lock()
+	defer fileAccessMu.Unlock()
+	unitPath := fileaccess.ViewUnitPath(username)
+	before, exists, err := fileAccessReadFile(unitPath)
+	if err != nil {
+		return unitPath, fmt.Errorf("read %s: %w", unitPath, err)
+	}
+	if state, _ := fileaccess.Classify(before, exists); state == fileaccess.FileOwner {
+		return unitPath, fmt.Errorf("%s: %w", unitPath, errFileAccessViewUnitOwner)
+	}
+	root := fileaccess.ViewRoot(username)
+	mounts, err := fileAccessMountsUnder(root)
+	if err != nil {
+		return root, err
+	}
+	if len(mounts) > 0 {
+		return mounts[0], fmt.Errorf("something is attached at %s", mounts[0])
+	}
+	if !fileAccessViewLeft(username) {
+		return "", nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := detachFileAccessView(ctx, username); err != nil {
+		return root, err
+	}
+	return "", nil
 }
 
 // fileAccessGroupIsPrivate: the account's primary group holds no other

@@ -31,6 +31,10 @@ type fileAccessFakeHost struct {
 	jailCalls int
 	// missing are the jail tools the host lacks (alpha.118).
 	missing []string
+	// sessionsErr makes ending the account's sign-in sessions fail.
+	sessionsErr error
+	// marks are the domain ids the homes' marks hold (absent: no mark).
+	marks map[string]int
 }
 
 // installFileAccessFakeHost is the fake host with the seams of the account's
@@ -173,6 +177,34 @@ func installFileAccessBareHost(t *testing.T) *fileAccessFakeHost {
 	savedLog := fileAccessEnsureLogFile
 	t.Cleanup(func() { fileAccessEnsureLogFile = savedLog })
 	fileAccessEnsureLogFile = func() {}
+	// Sign-in sessions: never the test machine's real processes. The step is
+	// recorded in the command order; host.sessionsErr makes it fail.
+	savedEnd, savedProcesses, savedKill := fileAccessEndSessions, fileAccessProcesses, fileAccessKillProcess
+	t.Cleanup(func() {
+		fileAccessEndSessions, fileAccessProcesses, fileAccessKillProcess = savedEnd, savedProcesses, savedKill
+	})
+	// The homes' root-only marks (D-053): each fake site's home holds its
+	// domain id; host.marks changes them.
+	savedMark := fileAccessReadHomeMark
+	t.Cleanup(func() { fileAccessReadHomeMark = savedMark })
+	host.marks = map[string]int{"/var/www/celikpanel/sites/example.com": 5, "/var/www/celikpanel/sites/shop.test": 6}
+	fileAccessReadHomeMark = func(home string) (siteHomeMark, error) {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		id, ok := host.marks[home]
+		if !ok {
+			return siteHomeMark{}, errSiteHomeMarkAbsent
+		}
+		return siteHomeMark{DomainID: id, Creation: strings.Repeat("a", 32)}, nil
+	}
+	fileAccessProcesses = func() ([]fileAccessProcess, error) { return nil, nil }
+	fileAccessKillProcess = func(fileAccessProcess, int) error { return errors.New("no real process is ended in a test") }
+	fileAccessEndSessions = func(_ context.Context, username string) error {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		host.commands = append(host.commands, "end-sessions "+username)
+		return host.sessionsErr
+	}
 	return host
 }
 

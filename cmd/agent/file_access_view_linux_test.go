@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,13 +13,15 @@ import (
 
 // Removing an account's root never enters the site's folder attached in it,
 // even when the mount appears after the mount table was read: a bind mount
-// of the same file system has the same device number, so the folder's mount
-// attribute is what stops the walk (docs/FILE-ACCESS-VIEW.md, the ends).
-// Needs root to make a real bind mount; skipped otherwise.
-func TestRemoveTreeOnOneDeviceNeverEntersAnAttachedFolder(t *testing.T) {
+// of the same file system has the same device number, so the walk's
+// RESOLVE_NO_XDEV and the folder's mount attribute on its descriptor are what
+// stop it (docs/FILE-ACCESS-VIEW.md, the ends). Needs root to make a real
+// bind mount; skipped otherwise.
+func TestRemoveTreeBeneathNeverEntersAnAttachedFolder(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("a bind mount needs root")
 	}
+	trustTestOwner(t)
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
 	root := filepath.Join(base, "root")
@@ -36,11 +39,8 @@ func TestRemoveTreeOnOneDeviceNeverEntersAnAttachedFolder(t *testing.T) {
 		t.Skipf("bind mount not possible here: %v", err)
 	}
 	t.Cleanup(func() { _ = unix.Unmount(point, unix.MNT_DETACH) })
-	if !fileAccessIsMountRoot(point) {
-		t.Skip("this kernel does not report the mount attribute")
-	}
-	if err := removeTreeOnOneDevice(root); err == nil {
-		t.Fatal("the removal went on through an attached folder")
+	if err := removeTreeBeneath(base, "root"); !errors.Is(err, errTreeWalkAttached) {
+		t.Fatalf("the removal went on through an attached folder: %v", err)
 	}
 	if _, err := os.Stat(precious); err != nil {
 		t.Fatalf("the site's file is gone: %v", err)
@@ -49,7 +49,7 @@ func TestRemoveTreeOnOneDeviceNeverEntersAnAttachedFolder(t *testing.T) {
 	if err := unix.Unmount(point, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeTreeOnOneDevice(root); err != nil {
+	if err := removeTreeBeneath(base, "root"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(root); !os.IsNotExist(err) {

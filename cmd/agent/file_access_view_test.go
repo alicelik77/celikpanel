@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,20 +36,33 @@ type fileAccessViewFake struct {
 	prepared []fileaccess.Entry
 	jailDirs []string
 	jails    []fileAccessJailPlan
+	// jailHere are the roots that hold a jail's top-level names.
+	jailHere map[string]bool
 }
 
 func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 	t.Helper()
 	host := installFileAccessBareHost(t)
-	fake := &fileAccessViewFake{host: host, mounts: map[string]string{}, roots: map[string]bool{}, shared: map[string]bool{}}
+	fake := &fileAccessViewFake{host: host, mounts: map[string]string{}, roots: map[string]bool{}, shared: map[string]bool{}, jailHere: map[string]bool{}}
 	savedPrepare, savedRemoveRoot, savedRemoveJail := fileAccessViewPrepare, fileAccessViewRemoveRoot, fileAccessRemoveJailDir
 	savedTable, savedSame, savedGroup, savedPrograms := fileAccessMountTable, fileAccessSameDir, fileAccessGroupPrivate, fileAccessViewPrograms
-	savedRun, savedEnsureJail := fileAccessRun, fileAccessEnsureJail
+	savedRun, savedEnsureJail, savedLeft, savedJailLeft := fileAccessRun, fileAccessEnsureJail, fileAccessViewLeft, fileAccessJailLeft
 	t.Cleanup(func() {
 		fileAccessViewPrepare, fileAccessViewRemoveRoot, fileAccessRemoveJailDir = savedPrepare, savedRemoveRoot, savedRemoveJail
 		fileAccessMountTable, fileAccessSameDir, fileAccessGroupPrivate, fileAccessViewPrograms = savedTable, savedSame, savedGroup, savedPrograms
-		fileAccessRun, fileAccessEnsureJail = savedRun, savedEnsureJail
+		fileAccessRun, fileAccessEnsureJail, fileAccessViewLeft, fileAccessJailLeft = savedRun, savedEnsureJail, savedLeft, savedJailLeft
 	})
+	fileAccessJailLeft = func(root string) bool {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		return fake.jailHere[root]
+	}
+	fileAccessViewLeft = func(account string) bool {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		_, unit := host.files[fileaccess.ViewUnitPath(account)]
+		return fake.roots[fileaccess.ViewRoot(account)] || unit
+	}
 	fileAccessViewPrepare = func(e fileaccess.Entry, gid int) error {
 		host.mu.Lock()
 		defer host.mu.Unlock()
@@ -77,6 +91,8 @@ func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 		host.mu.Lock()
 		defer host.mu.Unlock()
 		fake.jailDirs = append(fake.jailDirs, target)
+		host.commands = append(host.commands, "remove-jail "+target)
+		delete(fake.jailHere, filepath.Dir(target))
 		return nil
 	}
 	fileAccessMountTable = func() ([]fileaccess.MountEntry, error) {
@@ -104,6 +120,7 @@ func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 		host.jailCalls++
 		host.commands = append(host.commands, "jail "+chroot)
 		fake.jails = append(fake.jails, fileAccessJailPlan{chroot: chroot, users: users})
+		fake.jailHere[chroot] = true
 		return nil, false, nil
 	}
 	hostRun := fileAccessRun
@@ -308,7 +325,7 @@ func TestFileAccessRefusesWhatWouldStopTheOwnRoot(t *testing.T) {
 			}
 			f.host.files[fileaccess.SSHDropInPath] = text
 			return exampleSite
-		}, transport.FileAccessRefusedView},
+		}, transport.FileAccessRefusedAccountMismatch},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := installFileAccessViewFake(t)
@@ -478,9 +495,17 @@ func TestForgetFileAccessViewTakesTheRootAway(t *testing.T) {
 	if err := forgetFileAccessView("example_com"); err != nil {
 		t.Fatal(err)
 	}
+	// An owner's unit file is kept and named in the answer (review B-M1);
+	// the site's folder is detached and the root removed all the same.
 	fake.host.files[exampleUnit] = "[Service]\n"
-	if err := forgetFileAccessView("example_com"); err != nil || fake.host.files[exampleUnit] != "[Service]\n" {
+	fake.roots[exampleRoot] = true
+	fake.mounts[examplePoint] = "rw,nosuid,nodev"
+	var kept *fileAccessUnitKeptError
+	if err := forgetFileAccessView("example_com"); !errors.As(err, &kept) || kept.Path != exampleUnit || fake.host.files[exampleUnit] != "[Service]\n" {
 		t.Fatalf("owner unit: %v", err)
+	}
+	if left := fake.leftBehind(); left != "unit" {
+		t.Fatalf("left behind with the owner's unit: %s", left)
 	}
 }
 
