@@ -281,6 +281,22 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   hiçbir şey göndermez. Alan adı kimlikleri yeniden kullanılmaz (`domains.id` `AUTOINCREMENT`'tir);
   bir kimliğin geri gelebileceği tek durum Panel veritabanının daha eski bir kopyadan geri
   yüklenmesidir ve o zaman da Agent'ın işareti klasörü yapan sitenin kimliğini taşır.
+- **Silme önce girişi kapatır (14 Aralık 2026, son düzeltme turu).** Hesabın hiçbir şeyi
+  kaldırılmadan önce girişi kapatılır (hesap kilitlenir ve süresi dolar, dosya erişimi satırı ve ek
+  girişlerinin parolaları kaldırılır), sonra hesabın her süreci bir tanımlayıcısı üzerinden
+  sonlandırılır ve gittiği kanıtlanır; erişim klasörü, hesap ve ev ancak bundan sonra gider, ev de
+  yalnız hesabın kaldırılması başarılı olduysa ya da hesap hiç yoksa. Sonlandırılamayan bir süreç
+  silmeyi kendi nedeniyle durdurur; yönetici hesabı ve hâlâ çalışanı nasıl görüp sonlandıracağını
+  okur.
+- **Kaldırma ya da sayma hiçbir derinlikte vazgeçmez; bitirilemeyen sayım kısıtlar.** Bir hesabın
+  yazabildiği bir ağacın kaldırılması ya da disk sayımı, içinde bulunduğu klasörlerin doğrulanmış
+  zinciriyle tanımlayıcı üzerinden yürür; bir geçişten büyük bir ağaç birkaç geçişte kaldırılır.
+  Sayılamayacak kadar çok girdi tutan bir başlangıç klasörünün geçici klasörü, oradaki gereksizler
+  silinene kadar aboneliğin yüklemelerini kısıtlı tutar.
+- **İşareti tutamayan bir dosya sistemi** sitenin oluşturulmasını kendi yanıtıyla reddeder: yönetici
+  siteler klasörünün genişletilmiş öznitelikleri saklayan bir dosya sisteminde (ext4, XFS ya da
+  Btrfs) olması gerektiğini okur; müşteri ya da bayi sunucuyu sağlayıcının düzelteceğini okur.
+  "Hiçbir şey oluşturulmadı" yalnız geri alma doğrulandıktan sonra söylenir.
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 

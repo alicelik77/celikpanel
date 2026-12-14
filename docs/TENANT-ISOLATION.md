@@ -294,6 +294,22 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   (`domains.id` is `AUTOINCREMENT`); the one case in which an id could come back is the Panel's
   database restored from an older copy, and then the Agent's mark still holds the id of the site
   that made the folder.
+- **A deletion closes sign-in first (14 December 2026, last fix round).** Before anything of the
+  account is removed, its sign-in is closed (the account locked and expired, its file access line
+  and its additional logins' passwords taken away), then every process of the account is ended
+  through a descriptor of it and proved gone; the access folder, the account and the home go only
+  after that, and the home only when the account's removal succeeded or there was none. A process
+  that cannot be ended stops the deletion with its own reason, and the administrator reads the
+  account and how to see and end what still runs.
+- **No depth at which removal or counting gives up; a count that cannot finish restricts.** A
+  removal or a disk count of a tree an account can write to walks it by descriptor with a verified
+  chain of the folders it is in; a tree larger than one pass is removed over several. A start
+  folder's temporary folder that holds too many entries to count keeps the subscription's uploads
+  restricted until what is not needed there is deleted.
+- **A file system that cannot hold the mark** refuses the site's creation with its own answer:
+  the administrator reads that the sites folder must be on a file system that keeps extended
+  attributes (ext4, XFS or Btrfs); a customer or a reseller reads that the provider puts the
+  server right. "Nothing was created" is said only after the take-back was confirmed.
 
 ## 4. Open (proposals, not built)
 

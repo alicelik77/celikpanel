@@ -119,6 +119,35 @@ lane). A name-keyed folder lets a request meant for one site reach a later site 
   application; suspension: the site account and the mail domain); a row gone or holding another
   name or subscription ends the step as for a site that no longer exists.
 
+**Amendment of 14 December 2026, later: the last fix round** (after the independent re-read of
+the first fix round). The mark is not enough when a step only names the site. So:
+
+- The Agent proves the site for every step that is given a site's name: the step is sent with
+  the domain's id, and the Agent reads the home's mark under a lock of that id before it reads
+  or writes anything of the site (backups and their restore, file access and its state, the
+  site's settings, tools and applications). A home that is missing, has no mark, holds another
+  site's id or cannot be read refuses the step, typed; nothing was read or written. The
+  administrator reads the folder and what to do; a customer or reseller reads that the provider
+  acts. A step and the site's deletion exclude each other on the domain's id.
+- A folder without the mark is not half deleted: before a person's deletion places its marker
+  or changes anything, the Panel asks the Agent to check the site; a home that exists without
+  the mark, or whose mark cannot be read, refuses the deletion and nothing is changed. The
+  administrator reads that the folder must be moved out of the sites folder first.
+- A deletion closes sign-in first: the account is locked and expired, its line leaves the file
+  access record and its additional logins lose their passwords; then every process of the
+  account is ended through a descriptor of it (SIGTERM, then SIGKILL) and proved gone; only then
+  are the access folder, the account and the home removed, and the home only when the account's
+  removal succeeded or there was none. A process that cannot be ended stops the deletion with
+  its own reason; the next deletion goes on from there.
+- Removal and counting have no depth at which they give up: both walk by descriptor with a
+  verified chain of the folders they are in, and a tree larger than one pass is removed over
+  several passes.
+- A count that cannot finish restricts: a start folder's temporary folder that holds too many
+  entries to count keeps uploads restricted until what is not needed there is deleted, as for a
+  site over its disk limit.
+- A file system that does not keep the mark refuses the site's creation with its own answer;
+  "nothing was created" is said only after the take-back was confirmed.
+
 ## D-052 · File access shows the site under its domain name, in a root of its own
 
 *2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*

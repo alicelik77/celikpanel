@@ -116,6 +116,36 @@ başkası tarafından yeniden eklenen bir alan adına) ulaşmasına yol açabili
   veritabanı kullanıcısının uygulaması; askıya alma: site hesabı ve posta alan adı); satır yoksa ya
   da başka ad veya abonelik tutuyorsa adım, artık olmayan bir sitedeki gibi biter.
 
+**14 Aralık 2026 tarihli ikinci ek: son düzeltme turu** (ilk düzeltme turunun bağımsız yeniden
+okumasından sonra). Bir adım siteyi yalnız adıyla anıyorsa işaret yetmez. Bu yüzden:
+
+- Agent, kendisine bir sitenin adı verilen her adımda siteyi kanıtlar: adım alan adının kimliğiyle
+  gönderilir ve Agent, sitenin herhangi bir şeyini okumadan ya da yazmadan önce, o kimliğin
+  kilidi altında ev klasörünün işaretini okur (yedekler ve geri yüklenmeleri, dosya erişimi ve
+  durumu, sitenin ayarları, araçları ve uygulamaları). Ev yoksa, işareti yoksa, başka bir sitenin
+  kimliğini tutuyorsa ya da okunamıyorsa adım türü belli bir yanıtla reddedilir; hiçbir şey
+  okunmaz ve yazılmaz. Yönetici klasörü ve ne yapacağını okur; müşteri ya da bayi sağlayıcının
+  işlem yapacağını okur. Bir adım ile sitenin silinmesi, alan adının kimliği üzerinden birbirini
+  dışlar.
+- İşareti olmayan klasör yarım silinmez: bir kişinin silmesi işaretini koymadan ya da bir şeyi
+  değiştirmeden önce Panel, Agent'a siteyi denetletir; işaretsiz duran ya da işareti okunamayan ev
+  silmeyi reddeder ve hiçbir şey değişmez. Yönetici, klasörün önce siteler klasörünün dışına
+  taşınması gerektiğini okur.
+- Silme önce girişi kapatır: hesap kilitlenir ve süresi dolar, satırı dosya erişimi kaydından
+  çıkar ve ek girişlerin parolaları kaldırılır; sonra hesabın her süreci bir tanımlayıcısı
+  üzerinden sonlandırılır (önce SIGTERM, sonra SIGKILL) ve gittiği kanıtlanır; erişim klasörü,
+  hesap ve ev ancak bundan sonra kaldırılır, ev de yalnız hesabın kaldırılması başarılı olduysa ya
+  da hesap hiç yoksa. Sonlandırılamayan bir süreç silmeyi kendi nedeniyle durdurur; sonraki silme
+  oradan sürer.
+- Kaldırma ve sayma hiçbir derinlikte vazgeçmez: ikisi de içinde bulundukları klasörlerin
+  doğrulanmış zinciriyle tanımlayıcı üzerinden yürür; bir geçişten büyük bir ağaç birkaç geçişte
+  kaldırılır.
+- Bitirilemeyen sayım kısıtlar: sayılamayacak kadar çok girdi tutan bir başlangıç klasörünün geçici
+  klasörü, oradaki gereksizler silinene kadar yüklemeleri disk sınırını aşan bir sitedeki gibi
+  kısıtlı tutar.
+- İşareti saklamayan bir dosya sistemi sitenin oluşturulmasını kendi yanıtıyla reddeder; "hiçbir
+  şey oluşturulmadı" yalnız geri alma doğrulandıktan sonra söylenir.
+
 ## D-052 · Dosya erişimi siteyi alan adıyla, kendine ait bir kökte gösterir
 
 *2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
