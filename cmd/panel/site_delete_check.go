@@ -37,14 +37,14 @@ const siteNotDeletedMessage = "The site was not deleted, and nothing was changed
 // deploy/systemd/celikpanel-agent.service) and its locks live in its memory,
 // so restarting it ends a step that hangs; the websites run in their own
 // services and keep running.
-const siteNotDeletedStepRunningMessage = "The site was not deleted, and nothing was changed: another task of the site is still " +
-	"running (for example a restore, an update or a scan). Wait until it has finished, then delete the site again."
+const siteNotDeletedStepRunningMessage = "The site was not deleted, and nothing was changed: another task of the site (a " +
+	"restore, an update or a scan, for example) is still running. When it has finished, delete the site again."
 
-const siteNotDeletedStepRunningAdminMessage = "Nothing was deleted: another task of the site is still running (for example a " +
-	"restore, an update or a scan). Wait until it has finished, then delete the site again. If no task of the site is shown " +
-	"as running and this answer stays, a task hangs on the server: restart the CelikPanel Agent (sudo systemctl restart " +
-	"celikpanel-agent; the websites keep running, and other tasks running at that moment may end unfinished), " +
-	"then delete the site again. If the Agent does not stop, restart the server."
+const siteNotDeletedStepRunningAdminMessage = "Nothing was deleted: another task of the site (a restore, an update or a scan, " +
+	"for example) is still running; when it has finished, delete the site again. If no task of the site shows " +
+	"as running and this stays, a task hangs: restart the CelikPanel Agent (sudo systemctl restart celikpanel-agent; " +
+	"websites keep running, other tasks running then may end unfinished), then delete the site again; if the Agent " +
+	"does not stop, restart the server."
 
 var siteNotDeletedAdminReasons = map[string]string{
 	transport.SiteNotDeletedNoMark:     "no_mark_admin",

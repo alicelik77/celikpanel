@@ -285,8 +285,8 @@ the site's units restart by themselves, `Restart=on-failure`, its PHP-FPM
 workers are started again by their pool, and its scheduled tasks run at their
 next time, so the site may not answer for a few seconds), then save again at
 once (or delete the site again); the removal goes on from where it stopped.
-If it stays, `ps -o pid,args -u <account>` shows which program of the site
-keeps filling the folder, and that is put right in the site. Ending a sign-in
+If it stays, `ps -u <account>` shows which program of the site holds the
+folder, and that is put right in the site. Ending a sign-in
 session (`loginctl terminate-user`) does not stop the site's own programs, so
 it is not the action here. A customer and a reseller read that
 sign-in is closed, that their provider finishes the removal and that saving
