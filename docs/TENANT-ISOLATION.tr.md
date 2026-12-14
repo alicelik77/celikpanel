@@ -284,8 +284,10 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 - **Silme önce girişi kapatır (14 Aralık 2026, son düzeltme turu).** Hesabın hiçbir şeyi
   kaldırılmadan önce girişi kapatılır (hesap kilitlenir ve süresi dolar, dosya erişimi satırı ve ek
   girişlerinin parolaları kaldırılır), sonra hesabın her süreci bir tanımlayıcısı üzerinden
-  sonlandırılır ve gittiği kanıtlanır; erişim klasörü, hesap ve ev ancak bundan sonra gider, ev de
-  yalnız hesabın kaldırılması başarılı olduysa ya da hesap hiç yoksa. Sonlandırılamayan bir süreç
+  sonlandırılır ve gittiği kanıtlanır; erişim klasörü, hesap ve ev ancak bundan sonra gider. Hesap
+  kaldırılmadan hemen önce evin üst klasörü root'a verilir ve kapatılır; böylece kalan bir ev, aynı
+  uid'yi alan sonraki bir hesabın erişemeyeceği bir yerdir. Ev yalnız hesap gittiğinde kaldırılır;
+  kaldırılamayan ev root'un ve kapalı kalır. Sonlandırılamayan bir süreç
   silmeyi kendi nedeniyle durdurur; yönetici hesabı ve hâlâ çalışanı nasıl görüp sonlandıracağını
   okur.
 - **Kaldırma ya da sayma hiçbir derinlikte vazgeçmez; bitirilemeyen sayım kısıtlar.** Bir hesabın

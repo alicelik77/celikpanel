@@ -298,7 +298,9 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   account is removed, its sign-in is closed (the account locked and expired, its file access line
   and its additional logins' passwords taken away), then every process of the account is ended
   through a descriptor of it and proved gone; the access folder, the account and the home go only
-  after that, and the home only when the account's removal succeeded or there was none. A process
+  after that. Right before the account is removed, the home's top folder is made root's and closed,
+  so a home that stays is never reachable by a later account that gets the same uid; the home goes
+  only when the account is gone, and one that cannot be removed stays root's and closed. A process
   that cannot be ended stops the deletion with its own reason, and the administrator reads the
   account and how to see and end what still runs.
 - **No depth at which removal or counting gives up; a count that cannot finish restricts.** A

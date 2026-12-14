@@ -68,6 +68,12 @@ type siteLifecycleOps struct {
 	removeVhost    func(string) error
 	removeAppUnit  func(int) error
 	removeAll      func(string) error
+	// closeHome makes a deleted site's home root's and closed (0700) right
+	// before its account is removed, and removeHome removes the home by the
+	// descriptor walk (site_home_close_linux.go, review SF2). Nil skips
+	// closeHome; a nil removeHome falls back to removeAll (component tests).
+	closeHome  func(string) error
+	removeHome func(string) error
 	// forgetAccess removes a deleted account's file access (sshd entry,
 	// keys, FTP files). Nil skips it (component tests).
 	forgetAccess func(string)
@@ -222,6 +228,8 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		// (site_account_close.go, review S6).
 		killUser:            endSiteAccountProcesses,
 		removeAll:           os.RemoveAll,
+		closeHome:           closeSiteHomeToRoot,
+		removeHome:          removeSiteHomeByWalk,
 		forgetAccess:        forgetFileAccessAccount,
 		forgetLogins:        forgetFTPLoginsOfSite,
 		forgetView:          forgetFileAccessView,
@@ -289,6 +297,14 @@ func removeSiteUser(
 		return fmt.Errorf("delete site user: %w", err)
 	}
 	return nil
+}
+
+// siteAccountGoneNow reads the account again after its removal reported a
+// failure: true only when no account has the name any more (a lookup that
+// fails for another reason is not "gone").
+func siteAccountGoneNow(ops siteLifecycleOps, username string) bool {
+	_, err := ops.lookupUser(username)
+	return err != nil && unknownSiteUser(err)
 }
 
 // siteAccountState is what the account named for a site is, proved from
@@ -1266,9 +1282,34 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 				return nil
 			}
 		}
+		// 4b'. Review SF2 (14 December 2026): nothing of the account runs any
+		// more; its home's top folder becomes root's and closed (0700) before
+		// the account goes, so a home that stays for any reason is never
+		// reachable by a later account that gets the same uid. While it
+		// cannot be closed, the account and its files are kept and the
+		// deletion is reported incomplete; a second deletion goes on from
+		// here (the home's mark is root's and is still read).
+		// Hesap silinmeden önce sitenin klasörü root'a verilir ve kapatılır.
+		if ops.closeHome != nil {
+			if err := ops.closeHome(cleanHome); err != nil {
+				keepFailure("site folder", err)
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: site folder (the site's folder could not be closed to its account; the account and its files are kept)"
+				return nil
+			}
+		}
 		if err := removeSiteUser(ops, username, cleanHome); err != nil {
-			keepFailure("system user", err)
-			accountGone = false
+			// userdel -r refuses a home it does not own (shadow 4.17 on
+			// Debian 13 exits 12 after it removed the account) and fails the
+			// same way on a home it cannot remove: the account is read again,
+			// and an account that is gone is gone; its home goes below.
+			if siteAccountGoneNow(ops, username) {
+				log.Printf("DeleteSite %s: removing the account %s reported %v, but the account is gone; its home is removed by the walk", req.Domain, username, err)
+			} else {
+				keepFailure("system user", err)
+				accountGone = false
+			}
 		}
 		if ops.forgetAccess != nil {
 			ops.forgetAccess(username)
@@ -1289,15 +1330,22 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		}
 	}
 
-	// 5. Files — userdel -r usually removed the home already. Only a home
-	// proved this site's (above). os.RemoveAll works by descriptor on Linux
-	// (openat with O_NOFOLLOW, unlinkat on the open parent), so the account's
-	// links in its own home are removed as links, never followed.
-	// 5. Dosyalar — userdel -r genelde home'u zaten kaldırdı.
+	// 5. Files — only a home proved this site's (above). The home was made
+	// root's before the account went, so userdel -r leaves it (or, where it
+	// removes it, nothing is left here); the walk removes the account's links
+	// in it as links, never followed.
+	// 5. Dosyalar — klasör hesap silinmeden root'a verildi; yürüyüş kaldırır.
 	// Review S6: never while the account stays (its removal failed above):
 	// the next deletion removes the account first, then the home.
 	if nameKeyed && accountGone {
-		keepFailure("site files", ops.removeAll(cleanHome))
+		// Review SF2: by the descriptor walk beneath the sites folder (never
+		// into a mount, never a link followed); a home that cannot be removed
+		// stays root's and closed.
+		removeHome := ops.removeAll
+		if ops.removeHome != nil {
+			removeHome = ops.removeHome
+		}
+		keepFailure("site files", removeHome(cleanHome))
 	}
 
 	// 5b. The site's own kept staging folders in the sites root (review

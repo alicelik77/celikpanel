@@ -209,9 +209,16 @@ account's uid, its sessions and its FTP logins' sessions included, is ended
 through a descriptor of it (pidfd), read again first, SIGTERM and after two
 seconds SIGKILL, and the process list is read again until none of the uid is
 left (bounded at twenty seconds; an ended process waiting for its parent holds
-nothing and is not counted); (3) only then are the folder detached, the root
-removed and the account removed, and the site's home is removed only when the
-account's removal succeeded or there was no account. A process that cannot be
+nothing and is not counted, but a process whose first thread ended while
+another still runs is not ended and gets the signal); (3) only then are the
+folder detached and the root removed; the home's top folder is made root's and
+closed (0700, on a descriptor opened beneath the sites folder) and then the
+account is removed, so a home that stays for any reason is never reachable by
+a later account that gets the same uid. The site's home is removed, by
+descriptor and never into a mount, only when the account is gone: its removal
+succeeded, there was no account, or the removal reported a failure and the
+account is gone all the same (`userdel -r` refuses a home it does not own). A
+home that cannot be removed stays root's and closed. A process that cannot be
 ended stops the deletion there (`processes_left`): sign-in is closed, the web
 server file went at the start of the deletion so the site no longer answers,
 and the account, its files and its access folder are kept; the next deletion
