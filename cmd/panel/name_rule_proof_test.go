@@ -58,7 +58,9 @@ func (a *nameRuleAgent) CreateSite(req *transport.CreateSiteRequest, out *transp
 func (a *nameRuleAgent) DeleteSite(req *transport.DeleteSiteRequest, out *transport.DeleteSiteResponse) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.deleted = append(a.deleted, *req)
+	if !req.CheckOnly {
+		a.deleted = append(a.deleted, *req)
+	}
 	out.Success = true
 	return nil
 }

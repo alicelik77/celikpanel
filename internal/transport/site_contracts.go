@@ -18,7 +18,24 @@ type DeleteSiteRequest struct {
 	// home's root-only mark holds this creation's identity; without it, a
 	// home is removed only when its mark holds DomainID.
 	CreationID string `json:"creation_id,omitempty"`
+	// CheckOnly (14 December 2026, D-053, review S5): the Agent validates
+	// the request and proves the home's mark under the deletion's locks, and
+	// answers without closing or removing anything: Success when the deletion
+	// may go on, NotDeleted when it would refuse. The Panel asks this before
+	// it starts a person's deletion, so a refusal changes nothing.
+	CheckOnly bool `json:"check_only,omitempty"`
 }
+
+// Why a person's deletion of a site was refused before anything was closed
+// or removed (DeleteSiteResponse.NotDeleted, 14 December 2026, D-053, review
+// S5): the folder named after the site exists and is not proved to be any
+// site's, so nothing of the site is touched.
+const (
+	// The folder carries no CelikPanel mark.
+	SiteNotDeletedNoMark = SiteHomeKeptNoMark
+	// The folder's mark could not be read.
+	SiteNotDeletedUnreadable = "unreadable"
+)
 
 // Why a deletion left a site's home (SiteHomeKept.Reason).
 const (
@@ -80,6 +97,11 @@ type DeleteSiteResponse struct {
 	// was detached and the account's root removed all the same. A server
 	// path, for the administrator only.
 	AccessUnitKept string `json:"access_unit_kept,omitempty"`
+	// NotDeleted (14 December 2026, D-053, review S5): the deletion was
+	// refused before anything of the site was closed or removed, and why
+	// (SiteNotDeleted*); Folder in HomeKept names the folder for the
+	// administrator. Success is false.
+	NotDeleted string `json:"not_deleted,omitempty"`
 }
 
 // KeptBackups describes backup files a deletion left in place.

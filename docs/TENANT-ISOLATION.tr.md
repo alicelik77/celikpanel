@@ -259,7 +259,11 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   oynar ve "böyle bir öznitelik yok" ile "işleme izin yok" yanıtlarını alır). Ev klasörünü kaldıran
   her adım işareti kanıtlar: oluşturmanın geri alınması yalnız kendi oluşturma kimliğini taşıyan evi
   kaldırır, ev yoksa adla bağlı hiçbir şeye dokunmaz; bir kişinin silmesi yalnız alan adının
-  kimliğini taşıyan evi kaldırır. İşaretsiz ya da başka işaretli ev bırakılır ve yönetici bunu okur.
+  kimliğini taşıyan evi kaldırır. Başka bir site için işaretli ev bırakılır ve yönetici bunu okur.
+  Klasörü işaretsiz olan ya da işareti okunamayan bir sitenin bir kişi tarafından silinmesi, sitenin
+  hiçbir şeyi kapatılmadan ve kaldırılmadan reddedilir: Panel silme başlamadan önce Agent'a
+  denetletir, site yanıt vermeyi sürdürür ve yönetici yeniden silmeden önce hangi klasörü siteler
+  klasörünün dışına taşıyacağını okur (son düzeltme turu).
   Dosya erişimi ve sıraya alınmış veritabanı parolası değişikliği isteğin alan adı kimliğini
   işaretle karşılaştırır; Panel bir ad gönderen her sıradaki, yeniden denenen ya da sürdürülen
   adımdan önce alan adı satırını kimliğiyle yeniden okur. Her denetimin, kaldırıldığında başarısız

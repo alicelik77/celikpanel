@@ -124,8 +124,11 @@ export interface DomainDeletionKept {
     databaseFailure: ApiError | null;
     mail: DomainDeletionHeld | null;
     backups: DomainDeletionHeld | null;
-    /** The administrator's answer only: the folder at the site's name that was left, and why (D-053). */
-    siteFolder: { reason: 'no_mark' | 'other_site'; path: string } | null;
+    /**
+     * The administrator's answer only: the folder at the site's name that was left because it is a later
+     * site's (D-053). A folder without the mark stops the deletion before it starts (SITE_NOT_DELETED).
+     */
+    siteFolder: { reason: 'other_site'; path: string } | null;
     /** The administrator's answer only: an owner-changed file access unit file that was kept. */
     accessUnit: string;
 }
@@ -133,7 +136,7 @@ export interface DomainDeletionKept {
 function siteFolderKept(value: unknown): DomainDeletionKept['siteFolder'] {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const item = value as Record<string, unknown>;
-    if ((item.reason !== 'no_mark' && item.reason !== 'other_site') || typeof item.path !== 'string' || !item.path.startsWith('/')) return null;
+    if (item.reason !== 'other_site' || typeof item.path !== 'string' || !item.path.startsWith('/')) return null;
     return { reason: item.reason, path: item.path };
 }
 
@@ -237,7 +240,7 @@ export function domainDeletionEnd(t: Translate, kept: DomainDeletionKept | null,
     // D-053: what stayed on the server because it is not proved this site's;
     // the server sends it to the administrator only.
     if (admin && kept?.siteFolder) {
-        rows.push(t(kept.siteFolder.reason === 'no_mark' ? 'domains.deleted.row.folderNoMark' : 'domains.deleted.row.folderOther'));
+        rows.push(t('domains.deleted.row.folderOther'));
         lines.push(t('domains.deleted.detail.kept', { path: kept.siteFolder.path }));
     }
     if (admin && kept?.accessUnit) {

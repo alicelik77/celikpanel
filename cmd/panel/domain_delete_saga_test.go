@@ -42,6 +42,9 @@ type domainDeletionRPCAgent struct {
 	// owner-changed file access unit file it kept.
 	homeKept       *transport.SiteHomeKept
 	accessUnitKept string
+	// Review S5: the check before a person's deletion, and its refusal.
+	deleteSiteChecks int
+	notDeleted       string
 }
 
 func (a *domainDeletionRPCAgent) BeginServiceMutation(
@@ -107,11 +110,23 @@ func (a *domainDeletionRPCAgent) DNSBackendReadiness(
 }
 
 func (a *domainDeletionRPCAgent) DeleteSite(
-	_ *transport.DeleteSiteRequest,
+	req *transport.DeleteSiteRequest,
 	resp *transport.DeleteSiteResponse,
 ) error {
 	a.callsMu.Lock()
 	defer a.callsMu.Unlock()
+	if req.CheckOnly {
+		// The check before a person's deletion (review S5): nothing changes.
+		a.deleteSiteChecks++
+		if a.notDeleted != "" {
+			resp.NotDeleted = a.notDeleted
+			resp.HomeKept = &transport.SiteHomeKept{Reason: a.notDeleted, Folder: "/var/www/celikpanel/sites/" + req.Domain}
+			resp.Error = "site not deleted"
+			return nil
+		}
+		resp.Success = true
+		return nil
+	}
 	a.deleteSiteCalls++
 	resp.KeptBackups = a.keptBackups
 	resp.HomeKept, resp.AccessUnitKept = a.homeKept, a.accessUnitKept

@@ -1016,6 +1016,16 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		writeClientError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	// D-053 review S5 (14 December 2026): a site whose folder exists without
+	// CelikPanel's mark, or whose mark cannot be read, is not deleted at all.
+	// The Agent checks it before the deletion marker, the mail stage or any
+	// step of the site, so the refusal changes nothing; the deletion itself
+	// proves it again (cmd/agent/site_rpc.go DeleteSite).
+	if hasSite && projectType != "dnsonly" {
+		if refused := p.checkSiteDeletion(ctx, w, r, siteID, siteSubscriptionID, domainID, domain.Name, phpVersion); refused {
+			return
+		}
+	}
 
 	// Capture agent-generated staged lineages before the cascading domain
 	// delete removes the certificate ledger. Canonical legacy/domain lineages
@@ -1189,7 +1199,10 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		// unit file, stayed on the server. The audit log names them; the
 		// administrator's answer says where and why, a customer's and a
 		// reseller's carry no server path.
-		if agentResp.HomeKept != nil || agentResp.AccessUnitKept != "" {
+		// A deletion the Agent refused before anything was removed (the
+		// folder lost its mark after the check) keeps nothing to name: the
+		// marker stays and the person's next deletion is checked again.
+		if agentResp.NotDeleted == "" && (agentResp.HomeKept != nil || agentResp.AccessUnitKept != "") {
 			details := map[string]any{"site": domain.Name}
 			if agentResp.HomeKept != nil {
 				details["folder"], details["reason"] = agentResp.HomeKept.Folder, agentResp.HomeKept.Reason

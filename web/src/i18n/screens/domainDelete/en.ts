@@ -47,7 +47,6 @@ export const enDomainDeleteScreens = {
     'domains.deleted.detail.backups': 'Backups: {path}',
     'domains.deleted.sizeUnknown': 'size not known',
     // D-053: the administrator's answer only (the server sends it to no one else).
-    'domains.deleted.row.folderNoMark': 'The folder named after the site stayed on the server: it lacks CelikPanel’s mark, so it is not this site’s. Remove it on the server if it is not needed.',
     'domains.deleted.row.folderOther': 'The folder named after the site stayed on the server: it is a later site’s of the same name.',
     'domains.deleted.row.unitKept': 'The file access unit file changed by hand stayed on the server; the site’s folder was detached. Remove the file if it is not needed.',
     'domains.deleted.detail.kept': 'Kept: {path}',

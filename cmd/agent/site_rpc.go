@@ -1008,12 +1008,77 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		return nil
 	}
 
+	if compensation && req.CheckOnly {
+		resp.Error = "refusing to check a creation's take-back: only a person's deletion is checked first"
+		return nil
+	}
+
 	ops := a.resolvedSiteLifecycleOps()
 	var failures []siteLifecycleFailure
 	keepFailure := func(step string, err error) {
 		if err != nil {
 			failures = append(failures, siteLifecycleFailure{step, err})
 		}
+	}
+
+	// D-053 (14 December 2026): every removal of a home proves its root-only
+	// mark (site_home_mark.go), before anything of the site is closed or
+	// removed. A person's deletion removes the home, and what is keyed by the
+	// site's name and account, only when the mark holds this domain's id, or
+	// when the home is already gone (a repeated deletion, or a folder the
+	// owner moved away). A creation's compensation does so only when the mark
+	// holds that creation's identity: when the home is gone it never acts by
+	// name, so a creation the Agent refused before making anything never
+	// costs an earlier site's or the owner's folder. A home marked for another
+	// site is left as it is, and the answer says so (the Panel's records go as
+	// the deletion asked). What is keyed by the site's own ids goes in every
+	// case.
+	// Ev klasörünün işareti bu alan adını (ya da bu oluşturmayı) tutmuyorsa
+	// ev, hesap ve adla bağlı her şey bırakılır; kimlikle bağlı olanlar gider.
+	proof := siteHomeAbsent
+	if ops.readHomeMark != nil {
+		proof = proveSiteHome(ops.pathExists, ops.readHomeMark, cleanHome, req.DomainID, req.CreationID)
+	}
+	// Review S5 (14 December 2026): a person's deletion of a site whose
+	// folder exists without any mark, or whose mark cannot be read, is not
+	// half done. It stops here, before the site's tool steps are closed, its
+	// web server file removed or its account touched: the site still answers
+	// and the Panel keeps its row. The administrator moves the folder out of
+	// the sites folder and deletes the site again; the home is then absent
+	// and the rest of the site goes, the moved folder is the owner's.
+	// Gözden geçirme S5: işaretsiz ya da işareti okunamayan bir klasörü olan
+	// sitenin silinmesi hiçbir şey kapatılmadan ve kaldırılmadan burada durur.
+	if !compensation && (proof == siteHomeNoMark || proof == siteHomeUnread) {
+		reason, why := transport.SiteNotDeletedNoMark, "carries no CelikPanel mark"
+		if proof == siteHomeUnread {
+			reason, why = transport.SiteNotDeletedUnreadable, "has a mark that could not be read"
+		}
+		log.Printf("DeleteSite %s: not deleted: the folder %s %s; nothing of the site was closed or removed", req.Domain, cleanHome, why)
+		resp.Success = false
+		resp.NotDeleted = reason
+		resp.HomeKept = &transport.SiteHomeKept{Reason: reason, Folder: cleanHome}
+		resp.Error = "site not deleted: the folder " + cleanHome + " " + why + "; nothing of the site was closed or removed"
+		return nil
+	}
+	if req.CheckOnly {
+		// Nothing was closed or removed; the deletion may go on.
+		resp.Success = true
+		return nil
+	}
+	nameKeyed := proof == siteHomeOurs || (proof == siteHomeAbsent && !compensation)
+	switch proof {
+	case siteHomeNoMark, siteHomeOtherMark:
+		// A creation's compensation of an unmarked folder, or any deletion
+		// of a folder marked for another site.
+		reason := transport.SiteHomeKeptNoMark
+		if proof == siteHomeOtherMark {
+			reason = transport.SiteHomeKeptOtherSite
+		}
+		resp.HomeKept = &transport.SiteHomeKept{Reason: reason, Folder: cleanHome}
+		log.Printf("DeleteSite %s: the folder %s is not proved this site's (%s); it, its account and what is keyed by the name are left as they are", req.Domain, cleanHome, reason)
+	case siteHomeUnread:
+		// A creation's compensation only (a person's deletion stopped above).
+		keepFailure("site home mark", fmt.Errorf("the mark of %s could not be read", cleanHome))
 	}
 
 	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
@@ -1032,36 +1097,6 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 			return nil
 		}
 		defer reopen()
-	}
-
-	// D-053 (14 December 2026): every removal of a home proves its root-only
-	// mark (site_home_mark.go). A person's deletion removes the home, and
-	// what is keyed by the site's name and account, only when the mark holds
-	// this domain's id, or when the home is already gone (a repeated
-	// deletion). A creation's compensation does so only when the mark holds
-	// that creation's identity: when the home is gone it never acts by name,
-	// so a creation the Agent refused before making anything never costs an
-	// earlier site's or the owner's folder. A home without the mark or with
-	// another is left as it is, and the answer says so (the Panel's records go
-	// as the deletion asked). What is keyed by the site's own ids goes in
-	// every case.
-	// Ev klasörünün işareti bu alan adını (ya da bu oluşturmayı) tutmuyorsa
-	// ev, hesap ve adla bağlı her şey bırakılır; kimlikle bağlı olanlar gider.
-	proof := siteHomeAbsent
-	if ops.readHomeMark != nil {
-		proof = proveSiteHome(ops.pathExists, ops.readHomeMark, cleanHome, req.DomainID, req.CreationID)
-	}
-	nameKeyed := proof == siteHomeOurs || (proof == siteHomeAbsent && !compensation)
-	switch proof {
-	case siteHomeNoMark, siteHomeOtherMark:
-		reason := transport.SiteHomeKeptNoMark
-		if proof == siteHomeOtherMark {
-			reason = transport.SiteHomeKeptOtherSite
-		}
-		resp.HomeKept = &transport.SiteHomeKept{Reason: reason, Folder: cleanHome}
-		log.Printf("DeleteSite %s: the folder %s is not proved this site's (%s); it, its account and what is keyed by the name are left as they are", req.Domain, cleanHome, reason)
-	case siteHomeUnread:
-		keepFailure("site home mark", fmt.Errorf("the mark of %s could not be read", cleanHome))
 	}
 
 	// 1. Remove, validate and reload the vhost as one rollback-capable nginx

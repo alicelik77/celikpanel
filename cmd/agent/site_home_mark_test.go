@@ -108,61 +108,114 @@ func TestCreateSiteMarksTheHomeBeforeAnythingElse(t *testing.T) {
 	}
 }
 
-// A person's deletion whose domain id is not the one the home's mark holds
-// (a later site of the same name, or the owner's own folder without a mark)
-// leaves the home, the account and what is keyed by the name; the answer
-// names the folder kept and why. What is keyed by the site's own ids goes.
+// A person's deletion whose home is marked for another domain id (a later
+// site of the same name) leaves the home, the account and what is keyed by
+// the name; the answer names the folder kept and why. What is keyed by the
+// site's own ids goes.
 func TestDeleteSiteLeavesAHomeItDoesNotProve(t *testing.T) {
-	for name, c := range map[string]struct {
-		mark   *siteHomeMark
-		reason string
-	}{
-		"another site's":     {&siteHomeMark{DomainID: 99, Creation: testCreationID}, transport.SiteHomeKeptOtherSite},
-		"the owner's folder": {nil, transport.SiteHomeKeptNoMark},
-	} {
-		t.Run(name, func(t *testing.T) {
-			withLifecycleTestBuild(t)
-			req := validLifecycleDeleteRequest(t)
-			fake := &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, userExists: true, mark: c.mark, failures: map[string]error{}}
-			resp := &DeleteSiteResponse{}
-			if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
-				t.Fatal(err)
-			}
-			if resp.HomeKept == nil || resp.HomeKept.Reason != c.reason || resp.HomeKept.Folder != req.SiteHome {
-				t.Fatalf("response %+v", resp)
-			}
-			for _, never := range []string{"remove-vhost", "remove-all", "delete-user", "kill-user", "end-sessions", "lookup-user"} {
-				if callIndex(fake.calls, never) >= 0 {
-					t.Fatalf("%s ran on a home not proved this site's: %v", never, fake.calls)
-				}
-			}
-			if callIndex(fake.calls, "remove-app-unit") < 0 || callIndex(fake.calls, "delete-pool") < 0 {
-				t.Fatalf("what is keyed by the site's ids stayed: %v", fake.calls)
-			}
-		})
+	withLifecycleTestBuild(t)
+	req := validLifecycleDeleteRequest(t)
+	fake := &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, userExists: true, mark: &siteHomeMark{DomainID: 99, Creation: testCreationID}, failures: map[string]error{}}
+	resp := &DeleteSiteResponse{}
+	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.HomeKept == nil || resp.HomeKept.Reason != transport.SiteHomeKeptOtherSite || resp.HomeKept.Folder != req.SiteHome || resp.NotDeleted != "" {
+		t.Fatalf("response %+v", resp)
+	}
+	for _, never := range []string{"remove-vhost", "remove-all", "delete-user", "kill-user", "end-sessions", "lookup-user"} {
+		if callIndex(fake.calls, never) >= 0 {
+			t.Fatalf("%s ran on a home not proved this site's: %v", never, fake.calls)
+		}
+	}
+	if callIndex(fake.calls, "remove-app-unit") < 0 || callIndex(fake.calls, "delete-pool") < 0 {
+		t.Fatalf("what is keyed by the site's ids stayed: %v", fake.calls)
 	}
 
 	// This domain's own home is removed.
-	withLifecycleTestBuild(t)
-	req := validLifecycleDeleteRequest(t)
-	fake := &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, mark: &siteHomeMark{DomainID: 11, Creation: testCreationID}, failures: map[string]error{}}
-	resp := &DeleteSiteResponse{}
+	fake = &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, mark: &siteHomeMark{DomainID: 11, Creation: testCreationID}, failures: map[string]error{}}
+	resp = &DeleteSiteResponse{}
 	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
 		t.Fatal(err)
 	}
 	if resp.HomeKept != nil || callIndex(fake.calls, "remove-all") < 0 || callIndex(fake.calls, "remove-vhost") < 0 {
 		t.Fatalf("own home: %+v %v", resp, fake.calls)
 	}
+}
 
-	// A mark that cannot be read leaves everything and the deletion stays
-	// incomplete (a repeated deletion reads it again).
-	fake = &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, failures: map[string]error{"read-mark": errors.New("EIO")}}
-	resp = &DeleteSiteResponse{}
-	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
-		t.Fatal(err)
+// Review S5 (14 December 2026): a person's deletion of a site whose folder
+// exists without any mark, or whose mark cannot be read, is refused before
+// anything of the site is closed or removed: no tool step is closed, the web
+// server file, the account, its sessions, its access record and the folder
+// all stay, and the answer says "not deleted" with its typed reason. The
+// check the Panel asks first answers the same, and with a proved or absent
+// home it answers that the deletion may go on, without doing anything.
+func TestDeleteSiteOfAFolderWithoutTheMarkIsNotHalfDone(t *testing.T) {
+	withLifecycleTestBuild(t)
+	for name, c := range map[string]struct {
+		failures map[string]error
+		reason   string
+	}{
+		"no mark":         {map[string]error{}, transport.SiteNotDeletedNoMark},
+		"unreadable mark": {map[string]error{"read-mark": errors.New("EIO")}, transport.SiteNotDeletedUnreadable},
+	} {
+		for _, check := range []bool{false, true} {
+			req := validLifecycleDeleteRequest(t)
+			req.CheckOnly = check
+			fake := &fakeSiteLifecycle{home: req.SiteHome, folderLeft: true, userExists: true, failures: c.failures}
+			agent := lifecycleTestAgent(t, fake)
+			agent.siteOps.closeToolSteps = func(int) (func(), error) {
+				fake.calls = append(fake.calls, "close-tool-steps")
+				return func() {}, nil
+			}
+			agent.siteOps.forgetAccess = func(string) { fake.calls = append(fake.calls, "forget-access") }
+			agent.siteOps.forgetLogins = func(string) error { return fake.call("forget-logins") }
+			agent.siteOps.forgetView = func(string) error { return fake.call("forget-view") }
+			resp := &DeleteSiteResponse{}
+			if err := agent.DeleteSite(&req, resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Success || resp.NotDeleted != c.reason || resp.HomeKept == nil || resp.HomeKept.Folder != req.SiteHome ||
+				!strings.Contains(resp.Error, "not deleted") {
+				t.Fatalf("%s (check %v): response %+v", name, check, resp)
+			}
+			for _, call := range fake.calls {
+				if call != "path-exists" && call != "read-mark" {
+					t.Fatalf("%s (check %v): %s ran before the refusal: %v", name, check, call, fake.calls)
+				}
+			}
+		}
 	}
-	if resp.Success || !strings.Contains(resp.Error, "site home mark") || callIndex(fake.calls, "remove-all") >= 0 {
-		t.Fatalf("unread mark: %+v %v", resp, fake.calls)
+
+	// The check of a proved home, and of an absent one, lets the deletion go
+	// on and does nothing.
+	for name, fake := range map[string]*fakeSiteLifecycle{
+		"proved": {folderLeft: true, userExists: true, mark: &siteHomeMark{DomainID: 11, Creation: testCreationID}, failures: map[string]error{}},
+		"absent": {userExists: true, failures: map[string]error{}},
+	} {
+		req := validLifecycleDeleteRequest(t)
+		req.CheckOnly = true
+		fake.home = req.SiteHome
+		resp := &DeleteSiteResponse{}
+		if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil {
+			t.Fatal(err)
+		}
+		if !resp.Success || resp.NotDeleted != "" {
+			t.Fatalf("%s: check %+v", name, resp)
+		}
+		for _, call := range fake.calls {
+			if call != "path-exists" && call != "read-mark" {
+				t.Fatalf("%s: the check ran %s: %v", name, call, fake.calls)
+			}
+		}
+	}
+	// A creation's take-back is never only checked.
+	req := validLifecycleDeleteRequest(t)
+	req.CheckOnly, req.CreationID = true, testCreationID
+	fake := &fakeSiteLifecycle{home: req.SiteHome, failures: map[string]error{}}
+	resp := &DeleteSiteResponse{}
+	if err := lifecycleTestAgent(t, fake).DeleteSite(&req, resp); err != nil || resp.Success || len(fake.calls) != 0 {
+		t.Fatalf("a checked take-back: %v %+v %v", err, resp, fake.calls)
 	}
 }
 

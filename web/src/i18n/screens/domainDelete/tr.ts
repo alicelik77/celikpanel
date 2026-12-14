@@ -33,7 +33,6 @@ export const trDomainDeleteScreens: Record<DomainDeleteScreenKey, string> = {
     'domains.deleted.detail.mail': 'Posta: {path}',
     'domains.deleted.detail.backups': 'Yedekler: {path}',
     'domains.deleted.sizeUnknown': 'boyutu bilinmiyor',
-    'domains.deleted.row.folderNoMark': 'Site adını taşıyan klasör sunucuda kaldı: CelikPanel işareti yok, yani bu sitenin değil. Gerekmiyorsa sunucuda silin.',
     'domains.deleted.row.folderOther': 'Site adını taşıyan klasör sunucuda kaldı: aynı adlı sonraki bir sitenin.',
     'domains.deleted.row.unitKept': 'Elle değiştirilmiş dosya erişimi birim dosyası sunucuda kaldı; sitenin klasörü ayrıldı. Gerekmiyorsa dosyayı silin.',
     'domains.deleted.detail.kept': 'Kalan: {path}',

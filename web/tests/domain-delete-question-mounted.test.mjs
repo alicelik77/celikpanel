@@ -192,8 +192,9 @@ test('a folder or a unit file the deletion left is said to the administrator, it
     'domains.deleted.detail.kept(path=/var/www/celikpanel/sites/again.test)',
     'domains.deleted.detail.kept(path=/etc/systemd/system/celikpanel-files-again_test.service)',
   ]);
-  const noMark = await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'no_mark', path: '/var/www/celikpanel/sites/again.test' } } }));
-  assert.deepEqual(question.domainDeletionEnd(t, noMark, true, size, date).kept.rows, ['domains.deleted.row.folderNoMark']);
+  // A folder without the mark stops the deletion before it starts (D-053
+  // review S5, SITE_NOT_DELETED), so a finished deletion never says it.
+  assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'no_mark', path: '/var/www/celikpanel/sites/again.test' } } })), null);
   // Not the administrator: nothing of it, even if a body carried it.
   const customer = question.domainDeletionEnd(t, kept, false, size, date);
   assert.equal(customer.kept, undefined);

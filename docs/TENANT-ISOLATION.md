@@ -273,7 +273,11 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   "operation not permitted"). Every removal of a home proves the mark: a creation's compensation
   removes only a home that carries its own creation identity, never anything of the name when
   there is no home; a person's deletion removes only a home that carries the domain's id. A home
-  without the mark or with another is left, and the administrator reads it. File access and the
+  marked for another site is left, and the administrator reads it. A person's deletion of a site
+  whose folder exists without the mark, or whose mark cannot be read, is refused before anything
+  of the site is closed or removed: the Panel asks the Agent to check it before the deletion
+  starts, the site still answers and the administrator reads which folder to move out of the sites
+  folder before deleting again (last fix round). File access and the
   queued database-password change compare the request's domain id with the mark; the Panel reads
   the domain's row again by id before every queued, retried or resumed step that sends a name.
   Each check has a test that fails when it is removed (D-053, amendment of 14 December 2026).

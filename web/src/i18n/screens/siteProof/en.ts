@@ -22,6 +22,11 @@ export const enSiteProofScreens = {
     'err.WORDPRESS_SITE_CHANGED': 'Nothing was changed: while the operation waited for its turn, the site was deleted or its name went to another site. Read the page again to see the site as it is now.',
     'err.RUNTIME_APP.site_not_proved': 'Nothing was changed: the site’s files on the server could not be confirmed as this site’s own. Read the page again; if it stays, the server’s administrator checks the site’s folder.',
     'err.SERVICE_APP.site_not_proved': 'Nothing was changed: the site’s files on the server could not be confirmed as this site’s own. Read the page again; if it stays, the server’s administrator checks the site’s folder.',
+    // A deletion refused before it started, because the site's folder lacks
+    // the mark or its mark cannot be read (S5).
+    'err.SITE_NOT_DELETED': 'The site was not deleted, and nothing was changed: something on the server must be put right first, and your provider does that. Ask your provider, then delete the site again.',
+    'err.SITE_NOT_DELETED.no_mark_admin': 'Nothing was deleted: the folder {folder} named after {name} lacks CelikPanel’s mark, so CelikPanel does not delete this site. Move that folder to another place on the server, outside the sites folder, and delete the site again: the rest of the site is then removed, and the moved folder is yours to keep or remove.',
+    'err.SITE_NOT_DELETED.unreadable_admin': 'Nothing was deleted: CelikPanel could not read the mark of the folder {folder} named after {name}, so it does not delete this site. Check the folder and its file system on the server, or move the folder to another place outside the sites folder and delete the site again: the rest of the site is then removed, and the moved folder is yours.',
     'dashboard.audit.action.wordpress.update.site_changed': 'a failed WordPress update was not put back from its backup, because the site was deleted or its name went to another site meanwhile',
     // A start folder's temporary folder too large to count (S2), on the plan card.
     'myPlan.diskAccessTooLarge': 'The temporary folder of the command-line access of {sites} holds too many files to count, so uploads are restricted until you delete what you do not need there; the next measurement then decides.',
