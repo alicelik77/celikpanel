@@ -104,6 +104,50 @@ func (p *Panel) fileAccessReconcileSites(ctx context.Context, site fileAccessSit
 	return out, rows.Err()
 }
 
+// fileAccessOwnAccounts (D-053, 14 December 2026, review S4): the system
+// accounts of one subscription, read from the Panel's own rows (its sites'
+// accounts and its sites' additional FTP logins), never from a name's shape.
+// A caller who is not the administrator reads only the changes that name one
+// of these.
+func (p *Panel) fileAccessOwnAccounts(ctx context.Context, subscriptionID int) (map[string]bool, error) {
+	own := map[string]bool{}
+	rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT d.name FROM domains d JOIN sites si ON si.domain_id = d.id
+		WHERE d.subscription_id = ?`, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		own[services.SiteUsername(name)] = true
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	logins, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT f.login FROM ftp_logins f JOIN domains d ON d.id = f.domain_id
+		WHERE d.subscription_id = ?`, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+	defer logins.Close()
+	for logins.Next() {
+		var login string
+		if err := logins.Scan(&login); err != nil {
+			return nil, err
+		}
+		own[login] = true
+	}
+	return own, logins.Err()
+}
+
 type fileAccessRights struct {
 	FileAccess bool `json:"file_access"`
 	SSH        bool `json:"ssh"`
@@ -369,6 +413,15 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	// A caller who is not the administrator reads each change's sentence and
 	// the refusal's reason, never the Agent's words (file_access_sentences.go).
 	admin := callerIsAdmin(r)
+	// D-053 (review S4): a caller who is not the administrator reads only the
+	// changes of this subscription's own accounts.
+	var own map[string]bool
+	if !admin {
+		if own, err = p.fileAccessOwnAccounts(r.Context(), site.SubscriptionID); err != nil {
+			writeServerError(w, err)
+			return
+		}
+	}
 	var response transport.ApplyFileAccessResponse
 	if preview {
 		change.Password = ""
@@ -382,7 +435,7 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 			detail = ""
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"preview": true, "refusal": response.Refusal, "detail": detail,
-			"changes":  fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin),
+			"changes":  fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin, own),
 			"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
 			"connection": fileAccessConnectionFor(site, &response.State)})
 		return
@@ -438,7 +491,7 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	}
 	p.auditDetailed(r, action, "domain", site.DomainID, details)
 	answer := map[string]any{
-		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin),
+		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin, own),
 		"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
 		"connection": fileAccessConnectionFor(site, &response.State),
 	}

@@ -168,11 +168,21 @@ func fileAccessChangeSay(change transport.FileAccessChange, username string, ena
 }
 
 // fileAccessChangesFor is the change list of an answer: every change with its
-// sentence; target and detail only for the administrator.
-func fileAccessChangesFor(changes []transport.FileAccessChange, username string, enabling, admin bool) []fileAccessChangeView {
+// sentence; target and detail only for the administrator. own (D-053, 14
+// December 2026, review S4) are the accounts of the request's own
+// subscription, read from the Panel's rows: for a caller who is not the
+// administrator, a change that names another account (the clean-up of a gone
+// account of another subscription, which still happens) is left out of the
+// answer. The administrator reads every change.
+func fileAccessChangesFor(changes []transport.FileAccessChange, username string, enabling, admin bool, own map[string]bool) []fileAccessChangeView {
 	out := make([]fileAccessChangeView, 0, len(changes))
 	for _, change := range changes {
 		say, vars := fileAccessChangeSay(change, username, enabling)
+		if !admin {
+			if named, ok := vars["name"]; ok && !own[named] {
+				continue
+			}
+		}
 		view := fileAccessChangeView{Kind: change.Kind, Action: change.Action, Say: say, Vars: vars}
 		if admin {
 			view.Target, view.Detail = change.Target, change.Detail

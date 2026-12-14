@@ -31,9 +31,9 @@ type fakeRotationNative struct {
 	// session could not be ended (D-053, S3).
 	siteIncomplete bool
 	mailErr        error
-	mailErrOnce   bool
-	dbAppConflict bool
-	vpnSyncs      int
+	mailErrOnce    bool
+	dbAppConflict  bool
+	vpnSyncs       int
 }
 
 func (f *fakeRotationNative) record(call string) {
