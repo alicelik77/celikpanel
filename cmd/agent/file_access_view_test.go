@@ -396,6 +396,49 @@ func TestFileAccessOffTakesTheRootAwayAfterTheDropIn(t *testing.T) {
 	}
 }
 
+// Review A-M2 (a): an account that is gone (its site was deleted) leaves the
+// record at the next save of another site, and its unit and root go with it,
+// after the drop-in no longer names it.
+func TestFileAccessRecordOfAGoneAccountTakesItsRootAndUnitAway(t *testing.T) {
+	fake := installFileAccessViewFake(t)
+	host := fake.host
+	shop := transport.FileAccessSite{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: shop, Enabled: true}); !response.Applied {
+		t.Fatalf("enable shop %+v", response)
+	}
+	shopRoot := fileaccess.ViewRoot("shop_test")
+	shopUnit := fileaccess.ViewUnitPath("shop_test")
+	if _, unit := host.files[shopUnit]; !unit || !fake.roots[shopRoot] || fake.mounts[shopRoot+"/shop.test"] == "" {
+		t.Fatalf("shop's root was not made: %v %v", fake.roots, fake.mounts)
+	}
+	host.mu.Lock()
+	delete(host.accounts, "shop_test")
+	host.mu.Unlock()
+	host.commands = nil
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
+	if !response.Applied {
+		t.Fatalf("enable example %+v", response)
+	}
+	if _, unit := host.files[shopUnit]; unit || fake.roots[shopRoot] || fake.mounts[shopRoot+"/shop.test"] != "" {
+		t.Fatalf("the gone account's unit, root or mount stayed: %v %v %v", host.commands, fake.roots, fake.mounts)
+	}
+	dropIn, root := host.index("write "+fileaccess.SSHDropInPath), host.index("remove-root "+shopRoot)
+	if dropIn < 0 || root < dropIn {
+		t.Fatalf("the root went before the drop-in stopped naming it: %v", host.commands)
+	}
+	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
+	if strings.Contains(body, "user=shop_test") {
+		t.Fatalf("the gone account is still in the record:\n%s", body)
+	}
+	named := false
+	for _, change := range response.Changes {
+		named = named || (change.Kind == "view" && change.Action == "remove" && change.Target == shopRoot)
+	}
+	if !named {
+		t.Fatalf("the review does not name the root that goes: %+v", response.Changes)
+	}
+}
+
 // A subscription transfer closes access with RevokeCredentials and, since
 // D-053, the domain name (the home is named after it): the same end, the root
 // goes. Without the name nothing is closed half-way: the request is refused.

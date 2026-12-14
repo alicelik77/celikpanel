@@ -108,10 +108,12 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
     // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the account's own folder, where
     // the site's folder carries the site's name, and the jail inside it.
     if (kind === 'view') {
-        if (action === 'create') return say('filechg.viewMade', { name: username });
-        if (action === 'update') return say('filechg.viewChecked', { name: username });
-        if (action === 'remove') return say('filechg.viewRemoved', { name: username });
-        if (action === 'keep') return say('filechg.viewKept', { name: username });
+        // The target is the account's own root, named after the account.
+        const owner = target ? baseName(target) : username;
+        if (action === 'create') return say('filechg.viewMade', { name: owner });
+        if (action === 'update') return say('filechg.viewChecked', { name: owner });
+        if (action === 'remove') return say('filechg.viewRemoved', { name: owner });
+        if (action === 'keep') return say('filechg.viewKept', { name: owner });
         return say('filechg.other');
     }
     if (kind === 'jail') {

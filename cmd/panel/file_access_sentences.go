@@ -118,15 +118,21 @@ func fileAccessChangeSay(change transport.FileAccessChange, username string, ena
 		}
 		return "account", named(name)
 	case "view":
+		// The target is the account's own root, named after the account: the
+		// site's own, or one that is gone (review A-M2 a).
+		owner := username
+		if target != "" {
+			owner = path.Base(target)
+		}
 		switch action {
 		case "create":
-			return "viewMade", named(username)
+			return "viewMade", named(owner)
 		case "update":
-			return "viewChecked", named(username)
+			return "viewChecked", named(owner)
 		case "remove":
-			return "viewRemoved", named(username)
+			return "viewRemoved", named(owner)
 		case "keep":
-			return "viewKept", named(username)
+			return "viewKept", named(owner)
 		}
 		return "other", nil
 	case "jail":

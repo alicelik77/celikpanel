@@ -291,12 +291,16 @@ type fileAccessPlan struct {
 	// the drop-in names it (viewNew: this change makes it, so a put-back
 	// takes it away); viewJail is its command line's jail; viewRemove takes
 	// the root away after the drop-in no longer names it (access off);
-	// viewDropJail takes the jail out of it (command line off).
+	// viewDropJail takes the jail out of it (command line off). viewGone are
+	// accounts that no longer exist (their site was deleted): they leave the
+	// record, and their unit and root are taken away after the drop-in no
+	// longer names them (review A-M2 a).
 	viewAccount  fileAccessAccount
 	viewNew      bool
 	viewJail     *fileAccessJailPlan
 	viewRemove   bool
 	viewDropJail bool
+	viewGone     []string
 	ftp          []*fileAccessFileWrite
 	ftpRestart   bool
 	ftpManaged   bool
@@ -511,6 +515,13 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		otherHome, homeErr := hostingpath.SiteHome(e.Domain)
 		if e.Username != site.Username && (lookupErr != nil || homeErr != nil || filepath.Clean(other.Home) != otherHome) {
 			plan.note("account", e.Username, "remove", "the account no longer exists; its access is removed")
+			// Only an account that is gone takes its root and unit with it:
+			// an account of that name with another home is not this record's,
+			// and nothing of it is touched.
+			if lookupErr != nil && fileaccess.ValidUsername(e.Username) {
+				plan.viewGone = append(plan.viewGone, e.Username)
+				plan.note("view", fileaccess.ViewRoot(e.Username), "remove", "the account's own root and "+fileaccess.ViewUnitName(e.Username))
+			}
 			continue
 		}
 		kept = append(kept, e)
@@ -926,6 +937,15 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	if plan.viewDropJail {
 		if err := removeFileAccessJailTop(fileaccess.ViewRoot(plan.entry.Username)); err != nil {
 			log.Printf("file access: take the command-line tools out of the root of %s: %v", plan.entry.Username, err)
+		}
+	}
+	// Accounts that are gone have no session left to end; their unit and
+	// root go by the same rule (review A-M2 a). What cannot go now is noted
+	// and tried again at the next save.
+	for _, gone := range plan.viewGone {
+		if err := detachFileAccessView(ctx, gone); err != nil {
+			log.Printf("file access: take the root of the gone account %s away: %v", gone, err)
+			plan.note("view", fileaccess.ViewRoot(gone), "keep", err.Error())
 		}
 	}
 	if refusal := applyFileAccessAccounts(ctx, plan, true); refusal != nil {
