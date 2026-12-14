@@ -757,25 +757,73 @@ func (p *Panel) dbManagerHandler() http.Handler {
 	})
 }
 
-// dbmWriter remembers whether the answer began, for dbmRecover.
+// dbmWriter is the door's outermost writer: every answer on the door's origin
+// passes through it. It remembers whether the answer began, for dbmRecover,
+// and it is the one place where a hold says whether its request was passed
+// on (dbmMarkSent), so no hold can be written without it.
 type dbmWriter struct {
 	http.ResponseWriter
 	wrote bool
+	// sent is the door's note that this request was, or may have been,
+	// handed to the tool: set by the proxy's client trace (dbmNoteSent) and
+	// by an Open's registration (serveDBManagerEnter, dbmRefuseSeam); never
+	// cleared, never taken from the request or from the tool's answer.
+	sent atomic.Bool
 }
 
 func (w *dbmWriter) WriteHeader(code int) {
 	if code >= 200 {
+		if !w.wrote {
+			dbmMarkSent(w.ResponseWriter.Header(), code, w.sent.Load())
+		}
 		w.wrote = true
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *dbmWriter) Write(body []byte) (int, error) {
-	w.wrote = true
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
 	return w.ResponseWriter.Write(body)
 }
 
 func (w *dbmWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// dbmMarkSent writes the door's X-CelikPanel-Door-Sent (dbmDoorSentHeader) on
+// an answer about to be sent (design B.5, the amendments of 14 December
+// 2026). An answer of the door's own (marked) that the one rule reads as
+// passing, a hold (429, or 503 with Retry-After), carries it with exactly
+// "1" when sent (the request was, or may have been, handed to the tool) and
+// "0" otherwise (it certainly was not). Every other answer carries none: an
+// end, a refusal, the general answer of a reader who is not the
+// administrator, an answer of the tool passed through (never marked).
+func dbmMarkSent(h http.Header, status int, sent bool) {
+	if h.Get("X-CelikPanel-Door") != "1" || !dbmStatusPassing(status, h.Get("Retry-After")) {
+		h.Del(dbmDoorSentHeader)
+		return
+	}
+	value := "0"
+	if sent {
+		value = "1"
+	}
+	h.Set(dbmDoorSentHeader, value)
+}
+
+// dbmSentNote is the note of the door's writer under w (dbmWriter.sent), or
+// a fresh one that reaches no answer when w is not the door's.
+func dbmSentNote(w http.ResponseWriter) *atomic.Bool {
+	for {
+		switch x := w.(type) {
+		case *dbmWriter:
+			return &x.sent
+		case interface{ Unwrap() http.ResponseWriter }:
+			w = x.Unwrap()
+		default:
+			return new(atomic.Bool)
+		}
+	}
+}
 
 // dbmRecover catches a panic in the door: logged without any value of the
 // request, answered as a passing 503 when nothing was written yet (the
@@ -922,13 +970,20 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	ctx, cancel := context.WithTimeout(r.Context(), dbmRegisterDeadline)
+	sent := dbmSentNote(w)
 	err = p.dbManager.seams.registration().Register(ctx, dbmRegistration{
 		Target: target, Binding: binding, Origin: dbmOriginOf(host),
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
 		Language: dbmPassLanguage(pass, r), Idle: idleSeconds, Life: lifeSeconds,
 		Databases: databases,
-		Connected: func() { p.dbManager.noteConnected(id, target.Subscription, binding) },
+		Connected: func() {
+			// The tool's control socket took the connection: from here the
+			// registration may have reached the tool, and a hold after it
+			// (a caught panic included) says so.
+			sent.Store(true)
+			p.dbManager.noteConnected(id, target.Subscription, binding)
+		},
 	})
 	cancel()
 	if err != nil {
@@ -939,7 +994,9 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 			p.dbManager.forgetWindow(id)
 		} else {
 			// Unknown result: the record ends and its binding goes to the end
-			// seam (design C.3 step 5).
+			// seam (design C.3 step 5). The registration may have reached the
+			// tool, so a hold says "1" (when in doubt, 1).
+			sent.Store(true)
 			p.dbManager.endWindow(id, dbmCodeNotReachable, 0)
 		}
 		p.dbmEnterRefused(w, admitted, pass, target, err)

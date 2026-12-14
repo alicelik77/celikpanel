@@ -65,19 +65,21 @@ type dbmProxyTarget struct {
 	window       string
 	// state counts the window's dials (fix round 1).
 	state *dbManagerState
-	// sent notes that the door handed this request's headers to the
-	// connection to the instance (dbmNoteSent); a hold that follows says so
-	// with dbmDoorSentHeader.
+	// sent is the door writer's note (dbmSentNote): dbmNoteSent sets it once
+	// the door handed this request's headers to the connection to the
+	// instance; a hold that follows says so with dbmDoorSentHeader.
 	sent *atomic.Bool
 }
 
-// dbmDoorSentHeader marks a hold (DBM_NOT_ANSWERING or DBM_BAD_ANSWER, 503
-// with Retry-After) that followed a request the door had written, wholly or
-// in part, to the instance's socket: the tool may have received it, and a
-// change may have run (D-024: an unknown result is not "nothing happened").
-// A hold without it was certainly not passed on. The door sets it only
-// there, from its own note (never from the browser's request or the tool's
-// answer, which both leave it out: dbmForwardedHeaders, dbmKeptAnswerHeaders).
+// dbmDoorSentHeader is on every hold the door writes (429, or 503 with
+// Retry-After) and on no other answer (amendments of 14 December 2026):
+// "0" when the request was certainly not written to the tool's socket (the
+// door answered before proxying, the dial failed, a limit of the door), "1"
+// when it was or may have been (the tool may have received it, and a change
+// may have run: D-024, an unknown result is not "nothing happened"). One
+// place writes it, dbmMarkSent in the door's writer, from the door's own
+// note; it is never taken from the browser's request or the tool's answer,
+// which both leave it out (dbmForwardedHeaders, dbmKeptAnswerHeaders).
 const dbmDoorSentHeader = "X-CelikPanel-Door-Sent"
 
 // dbmNoteSent puts the standard library's client trace on the outgoing
@@ -345,10 +347,9 @@ func (p *Panel) dbManagerProxy() http.Handler {
 					code = dbmCodeBadAnswer
 				}
 				// The hold says whether the request may have reached the
-				// tool; status, code, Retry-After and words stay the same.
-				if target.sent != nil && target.sent.Load() {
-					w.Header().Set(dbmDoorSentHeader, "1")
-				}
+				// tool: the door's writer reads the note dbmNoteSent kept
+				// (dbmMarkSent); status, code, Retry-After and words stay the
+				// same.
 				p.dbmRefuse(w, 0, code, 0, "", true)
 			},
 		}
@@ -416,7 +417,7 @@ func (p *Panel) serveDBManagerAPI(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ctx = context.WithValue(ctx, dbmProxyTargetKey{}, dbmProxyTarget{
 		subscription: admitted.window.target.Subscription, binding: admitted.window.binding, host: admitted.window.host,
-		window: admitted.window.id, state: &p.dbManager, sent: new(atomic.Bool),
+		window: admitted.window.id, state: &p.dbManager, sent: dbmSentNote(w),
 	})
 	// The person's own request goes to the instance: its method, path, query
 	// and body as the door's path rules above admitted them. The admission's

@@ -395,21 +395,32 @@ Upgrade requests (websockets) are refused.
 A header table test holds each line: a `204` passes, a `204` with a body, a `3xx`, a `304` and a
 text body are refused.
 
-> **Amendment of 14 December 2026 (a held request says whether it was passed on; D-024).** The
-> door notes, for each request it proxies, whether the transport wrote the request's headers to a
-> connection to the instance (the standard library's client trace on the outgoing request). A hold
-> that follows such a request (`DBM_NOT_ANSWERING` or `DBM_BAD_ANSWER`, `503` with `Retry-After`)
-> carries one more header, `X-CelikPanel-Door-Sent: 1`: the tool may have received it, and a
-> change may have run. A hold without it was certainly not passed on (a dial that found nothing,
-> or a hold answered before the request was sent, such as too many in flight). Headers handed to
-> the connection count as written even if the write then fails, since the door cannot tell that
-> from a request the tool read. Status, code, `Retry-After`, the door's mark and the words do not
-> change, and neither do the errors that end a window. The header is the door's own: it is never
-> taken from the browser's request and never passed from the instance's answer (B.4's allowlist
-> and B.5's kept headers both leave it out), and it appears on no other answer. Go's transport
-> sends a request again only on a connection it kept from an earlier answer, and then only a
-> read (a `GET` without a body); a `POST`, `PUT` or `DELETE` is never sent twice. Tests through
-> the real door: `cmd/panel/dbmanager_door_sent_test.go`.
+> **Amendment of 14 December 2026 (a held request says whether it was passed on; D-024).** Every
+> hold the door writes (an answer of its own, marked, that the one rule reads as passing: `429`,
+> or `503` with `Retry-After`) carries `X-CelikPanel-Door-Sent` with exactly one of two values,
+> and silence means nothing. `0`: the request was certainly not written to the tool's socket
+> (the door answered before proxying, the dial found nothing, a limit of the door such as too
+> many in flight, the screens' or the reachability check's own limit, the browser's side ending
+> before the request was written). `1`: it was written, or may have been: the tool may have
+> received it, and a change may have run. That covers a hold after the tool closed without an
+> answer, after an answer the door refuses (`DBM_BAD_ANSWER`), after the browser's side ended
+> while the door waited, after the door's own fault caught once the request was handed on, and
+> an Open whose registration's result is not known (its connection to the tool's control socket
+> was made, or the result is unknown); when in doubt, `1`. The door notes the hand-over with the
+> standard library's client trace on the outgoing request: headers handed to the connection count
+> as written even if the write then fails, since the door cannot tell that from a request the
+> tool read. One place writes the header, the door's outermost writer (`dbmMarkSent` in
+> `dbmWriter`), so no hold can be written without it. A reader that finds no header, or another
+> value, reads "not known", as with a door that does not have this amendment. No other answer
+> carries it: not an end, not a refusal, not the general answer a reader who is not the
+> administrator gets in place of a cause, not an answer of the tool passed through. Status, code,
+> `Retry-After`, the door's mark and the words do not change, and neither do the errors that end
+> a window. The header is the door's own: it is never taken from the browser's request and never
+> passed from the instance's answer (B.4's allowlist and B.5's kept headers both leave it out).
+> Go's transport sends a request again only on a connection it kept from an earlier answer, and
+> then only a read (a `GET` without a body); a `POST`, `PUT` or `DELETE` is never sent twice.
+> Tests through the real door: `cmd/panel/dbmanager_door_sent_test.go` and the over rule's table
+> in `cmd/panel/dbmanager_door_test.go`.
 
 ### B.6 Limits
 
