@@ -91,6 +91,8 @@ func fileAccessChangeSay(change transport.FileAccessChange, username string, ena
 			return "accountGone", named(name)
 		case "keep":
 			return "accountKept", named(name)
+		case "unknown":
+			return "accountUnknown", named(name)
 		case "set":
 		default:
 			return "other", nil

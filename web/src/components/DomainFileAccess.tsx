@@ -629,7 +629,8 @@ function incompleteKey(closed: string, isAdmin: boolean): TranslationKey {
 
 // Refusals whose own sentence already says that the server's administrator
 // acts; the others get the sentence that the provider puts it right.
-const REFUSALS_NAMING_WHO_ACTS = new Set(['sshd_include_missing', 'jail_tools_missing', 'sshd_owner_config', 'chroot_unsafe', 'sshd_missing']);
+// A site being deleted needs nobody to act.
+const REFUSALS_NAMING_WHO_ACTS = new Set(['sshd_include_missing', 'jail_tools_missing', 'sshd_owner_config', 'chroot_unsafe', 'sshd_missing', 'site_being_deleted']);
 
 // A refusal for a reader who is not the administrator (reviews A-M1, B-S4):
 // the screen's sentence and who acts, never the server's own words.

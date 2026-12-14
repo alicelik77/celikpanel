@@ -31,7 +31,7 @@ export type FileChangeKey =
     | 'filechg.sftpOpen' | 'filechg.sftpClosed' | 'filechg.keysSaved' | 'filechg.keysRemoved'
     | 'filechg.ftpServer' | 'filechg.ftpSignIn' | 'filechg.ftpList' | 'filechg.ftpFolder' | 'filechg.ftpLogin'
     | 'filechg.ftpRemoved' | 'filechg.fail2ban' | 'filechg.file'
-    | 'filechg.accountGone' | 'filechg.accountKept' | 'filechg.group' | 'filechg.shellOpen' | 'filechg.shellClosed'
+    | 'filechg.accountGone' | 'filechg.accountKept' | 'filechg.accountUnknown' | 'filechg.group' | 'filechg.shellOpen' | 'filechg.shellClosed'
     | 'filechg.passwordSaved' | 'filechg.passwordLocked' | 'filechg.passwordUnlocked' | 'filechg.passwordEmpty'
     | 'filechg.passwordRemoved' | 'filechg.keysOnly' | 'filechg.account'
     | 'filechg.jailUpdate' | 'filechg.jailMissing' | 'filechg.jail'
@@ -92,6 +92,7 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
     if (kind === 'account') {
         if (action === 'remove') return say('filechg.accountGone', { name });
         if (action === 'keep') return say('filechg.accountKept', { name });
+        if (action === 'unknown') return say('filechg.accountUnknown', { name });
         if (action !== 'set') return say('filechg.other');
         if (detail.startsWith('group ')) return say('filechg.group', { name });
         if (detail.startsWith('login shell ')) {
@@ -174,7 +175,7 @@ export const FILE_CHANGE_KEYS: readonly FileChangeKey[] = [
     'filechg.sftpOpen', 'filechg.sftpClosed', 'filechg.keysSaved', 'filechg.keysRemoved',
     'filechg.ftpServer', 'filechg.ftpSignIn', 'filechg.ftpList', 'filechg.ftpFolder', 'filechg.ftpLogin',
     'filechg.ftpRemoved', 'filechg.fail2ban', 'filechg.file',
-    'filechg.accountGone', 'filechg.accountKept', 'filechg.group', 'filechg.shellOpen', 'filechg.shellClosed',
+    'filechg.accountGone', 'filechg.accountKept', 'filechg.accountUnknown', 'filechg.group', 'filechg.shellOpen', 'filechg.shellClosed',
     'filechg.passwordSaved', 'filechg.passwordLocked', 'filechg.passwordUnlocked', 'filechg.passwordEmpty',
     'filechg.passwordRemoved', 'filechg.keysOnly', 'filechg.account',
     'filechg.jailUpdate', 'filechg.jailMissing', 'filechg.jail',

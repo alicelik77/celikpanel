@@ -439,6 +439,76 @@ func TestFileAccessRecordOfAGoneAccountTakesItsRootAndUnitAway(t *testing.T) {
 	}
 }
 
+// Review MINOR 2: only an account the system's list does not have is gone.
+// When the list cannot be read, the account's line, unit and root stay as
+// they are, and the change list says that it is not known.
+func TestFileAccessRecordOfAnAccountThatCannotBeReadIsKept(t *testing.T) {
+	fake := installFileAccessViewFake(t)
+	host := fake.host
+	shop := transport.FileAccessSite{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}
+	if response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: shop, Enabled: true}); !response.Applied {
+		t.Fatalf("enable shop %+v", response)
+	}
+	previous := fileAccessLookupAccount
+	fileAccessLookupAccount = func(name string) (fileAccessAccount, error) {
+		if name == "shop_test" {
+			return fileAccessAccount{}, errors.New("read the account list: input/output error")
+		}
+		return previous(name)
+	}
+	t.Cleanup(func() { fileAccessLookupAccount = previous })
+	shopRoot, shopUnit := fileaccess.ViewRoot("shop_test"), fileaccess.ViewUnitPath("shop_test")
+	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
+	if !response.Applied {
+		t.Fatalf("enable example %+v", response)
+	}
+	if _, unit := host.files[shopUnit]; !unit || !fake.roots[shopRoot] || fake.mounts[shopRoot+"/shop.test"] == "" {
+		t.Fatalf("the unread account's unit, root or mount went: %v %v", fake.roots, fake.mounts)
+	}
+	if _, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true); !strings.Contains(body, "user=shop_test") {
+		t.Fatalf("the unread account left the record:\n%s", body)
+	}
+	unknown := false
+	for _, change := range response.Changes {
+		unknown = unknown || (change.Kind == "account" && change.Action == "unknown" && change.Target == "shop_test")
+		if change.Target == "shop_test" && change.Action == "remove" {
+			t.Fatalf("the unread account is said to go: %+v", response.Changes)
+		}
+	}
+	if !unknown {
+		t.Fatalf("the change list does not say that it is not known: %+v", response.Changes)
+	}
+}
+
+// Review MINOR 10: a new site's account never inherits a record line, keys
+// file or FTP file an earlier site of the same name left.
+func TestClearingAccessLeftoversTakesAStaleRecordLineOfTheName(t *testing.T) {
+	fake := installFileAccessViewFake(t)
+	host := fake.host
+	text, err := fileaccess.RenderSSHDropIn([]fileaccess.Entry{
+		{Username: "shop_test", SubscriptionID: 3, DomainID: 6, Domain: "shop.test"},
+		{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := fileaccess.KeysDir + "/shop_test"
+	host.mu.Lock()
+	host.files[fileaccess.SSHDropInPath] = text
+	host.files[keys] = fileaccess.RenderKeysFile(nil, false)
+	host.mu.Unlock()
+	if inTheWay, err := clearFileAccessLeftOf("shop_test"); err != nil {
+		t.Fatalf("%s: %v", inTheWay, err)
+	}
+	host.mu.Lock()
+	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
+	_, keysLeft := host.files[keys]
+	host.mu.Unlock()
+	if strings.Contains(body, "user=shop_test") || !strings.Contains(body, "user=example_com") || keysLeft {
+		t.Fatalf("keys left %v, record:\n%s", keysLeft, body)
+	}
+}
+
 // A subscription transfer closes access with RevokeCredentials and, since
 // D-053, the domain name (the home is named after it): the same end, the root
 // goes. Without the name nothing is closed half-way: the request is refused.

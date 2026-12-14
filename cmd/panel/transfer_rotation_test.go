@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -30,10 +31,12 @@ type fakeRotationNative struct {
 	// siteIncomplete: the revocation closed new sign-ins but an open
 	// session could not be ended (D-053, S3).
 	siteIncomplete bool
-	mailErr        error
-	mailErrOnce    bool
-	dbAppConflict  bool
-	vpnSyncs       int
+	// stateErr: the state read refused (review MINOR 11).
+	stateErr      error
+	mailErr       error
+	mailErrOnce   bool
+	dbAppConflict bool
+	vpnSyncs      int
 }
 
 func (f *fakeRotationNative) record(call string) {
@@ -56,6 +59,9 @@ func (f *fakeRotationNative) count(prefix string) int {
 
 func (f *fakeRotationNative) fileAccessState(_ context.Context, site transport.FileAccessSite) (transport.FileAccessStateResponse, error) {
 	f.record("state " + site.Username)
+	if f.stateErr != nil {
+		return transport.FileAccessStateResponse{}, f.stateErr
+	}
 	return transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: site.Username, Exists: true, Enabled: true,
 		Password: "set", Keys: []transport.FileAccessKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:x"}}}}, nil
 }
@@ -460,6 +466,49 @@ func TestTransferRotationSessionThatCouldNotBeEndedIsStillToDo(t *testing.T) {
 	f.run(t)
 	if f.opState(t) != "completed" {
 		t.Fatalf("after retry: %v", f.steps(t))
+	}
+}
+
+// Review MINOR 11: the revocation stopped because the site's folder is
+// missing or not proved this site's, at the state read or at the change
+// itself. The step names that case (the earlier owner's sign-in still works;
+// the administrator puts the folder right), not a general mismatch, and
+// without a path; a retry once the folder is right finishes it.
+func TestTransferRotationOfASiteWhoseFolderIsNotProvedNamesTheCase(t *testing.T) {
+	for name, set := range map[string]func(*fakeRotationNative){
+		"state read": func(n *fakeRotationNative) {
+			n.stateErr = fmt.Errorf("SITE_NOT_PROVED(%s): the folder named after \"customer.matrix.test\" is missing at /var/www/celikpanel/sites/customer.matrix.test",
+				transport.SiteNotProvedAbsent)
+		},
+		"change": func(n *fakeRotationNative) { n.siteRefusal = transport.FileAccessRefusedHomeNotProved },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRotationFixture(t)
+			set(f.native)
+			f.transfer(t, "rotate-0010", "")
+			f.run(t)
+			if steps := f.steps(t); f.opState(t) != "failed" || steps["site_account customer.matrix.test"] != rotationStepFailed {
+				t.Fatalf("operation %s steps %v", f.opState(t), steps)
+			}
+			list := f.do(t, 9706, http.MethodGet, transferRequestsPath, "")
+			var body struct {
+				Requests []transferRow `json:"requests"`
+			}
+			if err := json.Unmarshal(list.Body.Bytes(), &body); err != nil || len(body.Requests) != 1 || body.Requests[0].Rotation == nil {
+				t.Fatalf("new owner's view: %s %v", list.Body.String(), err)
+			}
+			g := body.Requests[0].Rotation.Guidance
+			if !strings.Contains(g.Reason, "still work") || !strings.Contains(g.Reason, "mark of this site") ||
+				!strings.Contains(g.Reason, "puts the site's folder right") || strings.Contains(list.Body.String(), "/var/") {
+				t.Fatalf("guidance %+v", g)
+			}
+			f.native.stateErr, f.native.siteRefusal = nil, ""
+			wantStatus(t, f.do(t, 9706, http.MethodPost, transferRequestsPath+"/"+itoa(body.Requests[0].ID)+"/rotation-retry", ""), http.StatusAccepted, "")
+			f.run(t)
+			if f.opState(t) != "completed" {
+				t.Fatalf("after retry: %v", f.steps(t))
+			}
+		})
 	}
 }
 

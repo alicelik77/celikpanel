@@ -222,8 +222,9 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
 	if fileAccessGoing[req.Site.Username] > 0 {
-		// A site's deletion is removing this account (review A-M2 b).
-		resp.Refusal = transport.FileAccessRefusedNoAccount
+		// A site's deletion is removing this account (review A-M2 b); it has
+		// its own reason (review MINOR 4), not "the account is missing".
+		resp.Refusal = transport.FileAccessRefusedSiteGoing
 		resp.Detail = fmt.Sprintf("the site of %s is being deleted", req.Site.Username)
 		return nil
 	}
@@ -414,11 +415,11 @@ func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount
 	// another id is refused and changes nothing.
 	mark, err := fileAccessReadHomeMark(home)
 	if err != nil {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedHomeNotProved,
 			"the folder %s is not proved this site's: %v", home, err)
 	}
 	if mark.DomainID != site.DomainID {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedHomeNotProved,
 			"the folder %s belongs to another site of the same name (domain %d, not %d)", home, mark.DomainID, site.DomainID)
 	}
 	return account, nil
@@ -525,12 +526,20 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	for _, e := range entries {
 		other, lookupErr := fileAccessLookupAccount(e.Username)
 		otherHome, homeErr := hostingpath.SiteHome(e.Domain)
-		if e.Username != site.Username && (lookupErr != nil || homeErr != nil || filepath.Clean(other.Home) != otherHome) {
+		gone := errors.Is(lookupErr, errFileAccessNoAccount)
+		if e.Username != site.Username && lookupErr != nil && !gone {
+			// Review MINOR 2: whether the account is there could not be read;
+			// nothing of it changes, and the change list says it is not known.
+			plan.note("account", e.Username, "unknown", "whether the account still exists could not be read; its access is kept as it is")
+			kept = append(kept, e)
+			continue
+		}
+		if e.Username != site.Username && (gone || homeErr != nil || filepath.Clean(other.Home) != otherHome) {
 			plan.note("account", e.Username, "remove", "the account no longer exists; its access is removed")
 			// Only an account that is gone takes its root and unit with it:
 			// an account of that name with another home is not this record's,
 			// and nothing of it is touched.
-			if lookupErr != nil && fileaccess.ValidUsername(e.Username) {
+			if gone && fileaccess.ValidUsername(e.Username) {
 				plan.viewGone = append(plan.viewGone, e.Username)
 				plan.note("view", fileaccess.ViewRoot(e.Username), "remove", "the account's own root and "+fileaccess.ViewUnitName(e.Username))
 			}
@@ -1454,6 +1463,12 @@ func forgetFileAccessAccountLine(username string) error {
 	}
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
+	return forgetFileAccessAccountLineLocked(username)
+}
+
+// forgetFileAccessAccountLineLocked is forgetFileAccessAccountLine for a
+// caller that holds fileAccessMu.
+func forgetFileAccessAccountLineLocked(username string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	for _, path := range []string{filepath.Join(fileaccess.KeysDir, username), filepath.Join(fileaccess.VsftpdUserConfDir, username)} {

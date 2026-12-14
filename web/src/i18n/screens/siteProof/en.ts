@@ -32,6 +32,12 @@ export const enSiteProofScreens = {
     'err.SITE_NOT_CREATED': 'The site could not be created, and nothing was created for it: the server must be put right first, and your provider does that. Ask your provider, then add the site again.',
     'err.SITE_NOT_CREATED.no_mark_admin': 'The site {name} could not be created, and nothing was created for it: CelikPanel could not put its mark on the new site’s folder, because the file system that holds the sites folder {folder} does not keep such marks (extended attributes). Put the sites folder on a file system that keeps them (ext4, XFS or Btrfs), then add the site again.',
     'err.SITE_NOT_CREATED.unconfirmed': 'The site {name} could not be created, and CelikPanel could not confirm that everything made for it was removed, so the domain stays in the list. Delete the domain there, then add the site again.',
+    // A file access change refused while the site is being deleted, or because
+    // the site's folder was not proved this site's; an account of another site
+    // whose existence could not be read (its access is kept).
+    'err.FILE_ACCESS_REFUSED.site_being_deleted': 'This site is being deleted, so nothing was changed.',
+    'err.FILE_ACCESS_REFUSED.home_not_proved': 'The site’s folder on the server could not be confirmed as this site’s own, so nothing was changed.',
+    'filechg.accountUnknown': 'Whether {name} still exists could not be read, so its access is left as it is.',
     // A site's log that could not be read or cleared; the server's own line
     // is the administrator's only (its details).
     'err.DOMAIN_LOG_UNREADABLE': 'This log could not be read from the server, so no lines are shown; nothing was changed. Try again in a moment. If it stays, the server administrator checks the server.',

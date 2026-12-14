@@ -230,6 +230,13 @@ const (
 	// view_name_invalid: the site's domain name was not sent or cannot name
 	// a folder.
 	FileAccessRefusedViewName = "view_name_invalid"
+	// 14 December 2026 (D-053, review MINOR 4): the site's deletion is
+	// removing this account; nothing was changed.
+	FileAccessRefusedSiteGoing = "site_being_deleted"
+	// 14 December 2026 (D-053, review MINOR 11): the site's folder is missing
+	// or does not carry CelikPanel's mark of this site (its domain id), so
+	// nothing of the account was changed.
+	FileAccessRefusedHomeNotProved = "home_not_proved"
 )
 
 // An incomplete change (14 December 2026, D-053): every step that closes new

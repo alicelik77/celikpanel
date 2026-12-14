@@ -205,7 +205,8 @@ func TestFileAccessIsRefusedWhileTheSiteIsBeingDeleted(t *testing.T) {
 	fake := installFileAccessViewFake(t)
 	release := holdFileAccessGoing("example_com")
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
-	if response.Applied || response.Refusal != transport.FileAccessRefusedNoAccount || len(fake.prepared) != 0 {
+	// Review MINOR 4: its own reason, not "the account is missing".
+	if response.Applied || response.Refusal != transport.FileAccessRefusedSiteGoing || len(fake.prepared) != 0 {
 		t.Fatalf("response %+v prepared %v", response, fake.prepared)
 	}
 	release()
@@ -235,7 +236,8 @@ func TestFileAccessRefusesARequestForAnotherSiteOfTheSameName(t *testing.T) {
 			dropIn, keys := host.files[fileaccess.SSHDropInPath], host.files[fileaccess.KeysDir+"/example_com"]
 			host.commands = nil
 			response := fileAccessApply(t, request)
-			if response.Applied || response.Refusal != transport.FileAccessRefusedAccountMismatch {
+			// Review MINOR 11: a typed reason of its own.
+			if response.Applied || response.Refusal != transport.FileAccessRefusedHomeNotProved {
 				t.Fatalf("response %+v", response)
 			}
 			if changing := fileAccessChangingCommands(host.commands); len(changing) != 0 || host.files[fileaccess.SSHDropInPath] != dropIn || host.files[fileaccess.KeysDir+"/example_com"] != keys || fake.leftBehind() != "unit,root,mount" {
@@ -243,7 +245,7 @@ func TestFileAccessRefusesARequestForAnotherSiteOfTheSameName(t *testing.T) {
 			}
 			// A home without a mark is refused the same way.
 			delete(host.marks, "/var/www/celikpanel/sites/example.com")
-			if again := fileAccessApply(t, request); again.Applied || again.Refusal != transport.FileAccessRefusedAccountMismatch || !strings.Contains(again.Detail, "not proved") {
+			if again := fileAccessApply(t, request); again.Applied || again.Refusal != transport.FileAccessRefusedHomeNotProved || !strings.Contains(again.Detail, "not proved") {
 				t.Fatalf("no mark %+v", again)
 			}
 		})

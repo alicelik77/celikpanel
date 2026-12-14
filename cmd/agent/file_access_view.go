@@ -450,6 +450,11 @@ func clearFileAccessLeftOf(username string) (string, error) {
 	if len(mounts) > 0 {
 		return mounts[0], fmt.Errorf("something is attached at %s", mounts[0])
 	}
+	// Review MINOR 10: a record line of the name, with its keys and FTP files,
+	// left by an earlier site goes too, so the new account never inherits them.
+	if err := forgetFileAccessAccountLineLocked(username); err != nil {
+		return fileaccess.SSHDropInPath, err
+	}
 	if !fileAccessViewLeft(username) {
 		return "", nil
 	}

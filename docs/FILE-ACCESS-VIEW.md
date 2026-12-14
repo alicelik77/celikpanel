@@ -223,8 +223,14 @@ goes on from there.
 | site deletion `site_processes_left` | a process of the site's account could not be ended | the administrator reads the account, the command that shows what still runs (`ps -o pid,stat,args -u <account>`) and the one that ends it, then retries the deletion; a customer or a reseller reads that the deletion stopped and that their provider finishes it |
 
 A site being deleted refuses every access change for its account
-(`no_account`) from the moment its folder is taken away until the account and
-its records are gone, so no access change makes its root again in between.
+(`site_being_deleted`: everyone reads that the site is being deleted and that
+nothing was changed) from the moment its folder is taken away until the
+account and its records are gone, so no access change makes its root again in
+between. An access change for a site whose folder is missing or does not carry
+CelikPanel's mark of this site is refused as `home_not_proved` (nothing was
+changed); a transfer's revocation stopped by it names that case: the earlier
+owner's password and keys still work until the administrator puts the site's
+folder right or deletes the site, then the step is retried.
 
 **Removal by descriptor.** The root is removed by `removeTreeBeneath`
 (`cmd/agent/tree_walk_linux.go`): the parent (`/var/www/celikpanel/access`) is
@@ -275,7 +281,12 @@ An account that no longer exists leaves the record at the next save of any
 site's access; its unit and its own root are taken away by the same rule,
 after the drop-in no longer names it (review A-M2 a). An account of that name
 that exists with another home is not the record's, and nothing of it is
-touched.
+touched. "No longer exists" means the system's account list was read and does
+not have it: when the list cannot be read, the line stays as it is and the
+change list says that it is not known whether the account still exists. When a
+site is added, a record line of its account's name left by an earlier site
+(with its keys and FTP files) is taken out before the account is made, so the
+new account never inherits it.
 
 A suspended subscription keeps the root: the account is closed by its expiry
 date as before, and nothing has to be rebuilt when it resumes.

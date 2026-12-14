@@ -655,6 +655,24 @@ func (p *Panel) runTransferRotation(ctx context.Context, opID string) error {
 // is shown.
 func newRotationSecret() (string, error) { return randomDBPassword() }
 
+// siteHomeNotProvedReasons are the Agent's reasons of a site's folder that is
+// missing, lacks the mark, carries another site's or cannot be read.
+var siteHomeNotProvedReasons = map[string]bool{
+	transport.SiteNotProvedAbsent: true, transport.SiteNotProvedNoMark: true,
+	transport.SiteNotProvedOtherSite: true, transport.SiteNotProvedUnreadable: true,
+}
+
+// rotationHomeNotProved (review MINOR 11): the file access step of a transfer
+// stopped because the site's folder could not be proved this site's. It names
+// that case and what to do; the new owner reads it too, so it has no command
+// and no path.
+func rotationHomeNotProved(account string) error {
+	return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+		"the earlier owner's password and SSH keys of %s still work: the site's folder is missing on the server or "+
+			"does not carry CelikPanel's mark of this site, so nothing was changed; the server's administrator puts "+
+			"the site's folder right (or deletes the site), then the step is retried", account)}
+}
+
 // runRotationStep changes one resource. before is the native state found
 // (no secret), stored with the step.
 func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op rotationOperationRow, e rotationEffectRow) (string, string, string, error) {
@@ -676,6 +694,9 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 			return "", "", "", &suspensionStepError{kind: "prerequisite", err: errors.New("the server's Agent does not offer file access yet; finish the panel update, then retry")}
 		}
 		if err != nil {
+			if reason, _, notProved := siteNotProvedFromText(err.Error()); notProved && siteHomeNotProvedReasons[reason] {
+				return "", "", "", rotationHomeNotProved(e.Ref.Username)
+			}
 			return "", "", "", unknownResult(err)
 		}
 		if !state.Account.Exists {
@@ -698,6 +719,9 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 		if resp.Refusal != "" {
 			if resp.Refusal == transport.FileAccessRefusedNoAccount {
 				return rotationStepDone, "the site has no system account; nothing to change", string(before), nil
+			}
+			if resp.Refusal == transport.FileAccessRefusedHomeNotProved {
+				return "", "", string(before), rotationHomeNotProved(e.Ref.Username)
 			}
 			return "", "", string(before), &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s (%s)", resp.Detail, resp.Refusal)}
 		}

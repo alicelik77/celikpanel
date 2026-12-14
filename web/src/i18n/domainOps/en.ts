@@ -59,7 +59,7 @@ export const enDomainOps = {
     'dhealth.disk.access_too_large_admin': 'The temporary folder of the command-line access of {items} holds too many files to count, so uploads are restricted until the site’s owner deletes what is not needed there; the next measurement then decides.',
     'dhealth.disk.access_too_large': 'The temporary folder of the command-line access of {items} holds too many files to count, so uploads are restricted until you delete what you do not need there; the next measurement then decides.',
     'dhealth.disk.access_too_large_nolimit_admin': 'Disk use {used} is counted only in part: the temporary folder of the command-line access of {items} holds too many files to count. There is no disk limit, so nothing is restricted.',
-    'dhealth.disk.folder_missing': 'Disk use cannot be fully measured: the folder of {items} is missing on the server, so a disk limit restriction is not lifted; this is put right on the server.',
+    'dhealth.disk.folder_missing': 'Disk use cannot be fully measured: the folder of {items} is missing on the server, so a disk limit restriction is not lifted; your provider puts it right.',
 
     'dhealth.backup.recent': 'Last backup {days} days ago',
     'dhealth.backup.recentToday': 'Last backup today',
