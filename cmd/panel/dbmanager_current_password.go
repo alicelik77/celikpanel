@@ -35,9 +35,10 @@ import (
 // refused passwords in ten minutes, after which the database is not asked
 // again until the oldest leaves the window; per signed-in person (the
 // operator behind a "Log in as") at most twenty passwords sent to a database
-// in ten minutes. One check at a time per database user. Every attempt
-// leaves one audit row with a fixed name; the password is in no address, log
-// line, audit row, error or answer.
+// in ten minutes. One check at a time per database user; once the Agent was
+// asked, a caller who leaves ends neither the check, its turn nor its count.
+// Every attempt leaves one audit row with a fixed name; the password is in no
+// address, log line, audit row, error or answer.
 //
 // "Şu anki parolayı gir": Ajan kullanıcı olarak oturum açıp kapatır; veritabanı
 // kabul ederse panel parolayı mühürlü saklar. Veritabanı sunucusunda hiçbir şey
@@ -361,6 +362,15 @@ func (p *Panel) handleDomainDatabaseUserCurrentPassword(w http.ResponseWriter, r
 	}
 	guard.person.allow(personKey)
 
+	// From here the check no longer depends on the caller's connection (the
+	// small last round of 14 December 2026): a request without the identity
+	// header runs on its connection's context, and a caller who leaves once
+	// the Agent was asked must neither free this user's turn while the Agent
+	// still signs in nor take the attempt out of the count. The Agent's call
+	// is still bounded by its RPC policy (20 s); the turn is held until it
+	// returned; its outcome is counted, audited and, when accepted, kept
+	// exactly as when the caller stayed.
+	ctx = context.WithoutCancel(ctx)
 	engine, port := "mysql", 0
 	if dbDriverTypeFor(server) == "postgresql" {
 		engine, port = "postgresql", server.Port
@@ -459,7 +469,12 @@ func (p *Panel) auditCurrentPassword(r *http.Request, outcome string, user *core
 	if limit != "" {
 		details["limit"] = limit
 	}
-	if owner, ok := p.databaseSubscriptionOwner(r.Context(), user.SubscriptionID); ok {
+	// The row is written whether or not the caller is still there
+	// (recordAudit), so the owner it names is read the same way, bounded as
+	// the row's own first write.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), auditDirectTimeout.get())
+	defer cancel()
+	if owner, ok := p.databaseSubscriptionOwner(ctx, user.SubscriptionID); ok {
 		details["owner"], details["owner_id"] = owner.Username, owner.ID
 	}
 	switch outcome {
