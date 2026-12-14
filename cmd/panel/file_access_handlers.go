@@ -246,6 +246,7 @@ func (p *Panel) handleGetFileAccess(w http.ResponseWriter, r *http.Request, site
 				&transport.FileAccessStateRequest{Site: site.transportSite()}, &state); err != nil {
 				view.StateError = "agent_unavailable"
 			} else {
+				state = fileAccessStateFor(state, callerIsAdmin(r))
 				view.State = &state
 			}
 		}
@@ -365,6 +366,9 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	} else {
 		change.ReadOnly = blocked
 	}
+	// A caller who is not the administrator reads each change's sentence and
+	// the refusal's reason, never the Agent's words (file_access_sentences.go).
+	admin := callerIsAdmin(r)
 	var response transport.ApplyFileAccessResponse
 	if preview {
 		change.Password = ""
@@ -373,8 +377,13 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 			writeServerErrorFor(w, r, err)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"preview": true, "refusal": response.Refusal, "detail": response.Detail,
-			"changes": response.Changes, "warnings": response.Warnings, "state": response.State,
+		detail := response.Detail
+		if !admin {
+			detail = ""
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"preview": true, "refusal": response.Refusal, "detail": detail,
+			"changes":  fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin),
+			"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
 			"connection": fileAccessConnectionFor(site, &response.State)})
 		return
 	}
@@ -403,8 +412,13 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 		"password_changed": request.Password != "", "keys_added": len(request.AddKeys), "keys_removed": len(request.RemoveKeys),
 	}
 	if response.Refusal != "" {
+		message := response.Detail
+		if !admin {
+			// The screen says why from the reason and who acts.
+			message = "file access was not changed"
+		}
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(apiErrorBody{Error: response.Detail, Code: errCodeFileAccessRefused, Reason: response.Refusal})
+		_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: errCodeFileAccessRefused, Reason: response.Refusal})
 		return
 	}
 	action := "file_access.update"
@@ -416,7 +430,8 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	}
 	p.auditDetailed(r, action, "domain", site.DomainID, details)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"success": response.Applied, "changes": response.Changes, "warnings": response.Warnings,
-		"state": response.State, "connection": fileAccessConnectionFor(site, &response.State),
+		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin),
+		"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
+		"connection": fileAccessConnectionFor(site, &response.State),
 	})
 }

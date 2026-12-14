@@ -29,6 +29,8 @@ type fileAccessPanelAgent struct {
 	// screen's only source of it).
 	startDir string
 	answer   transport.ApplyFileAccessResponse
+	// preview, when set, is the review's answer.
+	preview  *transport.ApplyFileAccessResponse
 	applies  []transport.ApplyFileAccessRequest
 	previews []transport.FileAccessPreviewRequest
 }
@@ -42,7 +44,7 @@ func (a *fileAccessPanelAgent) FileAccessStateV1(request *transport.FileAccessSt
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	response.Account = transport.FileAccessAccount{Username: request.Site.Username, Exists: true, HomeMatches: true, Enabled: a.enabled, SSH: a.sshOn,
-		StartDir: a.startDir}
+		StartDir: a.startDir, ChrootDir: "/var/www/celikpanel/access/" + request.Site.Username}
 	response.Server = transport.FileAccessServer{SSHDPresent: true, SSHPorts: []int{2222}, FTPCertificate: transport.FileAccessCertMailHost, FTPCertificateName: "mail.example.com",
 		JailChecked: true, JailMissing: a.jailMissing}
 	return nil
@@ -52,6 +54,10 @@ func (a *fileAccessPanelAgent) FileAccessPreviewV1(request *transport.FileAccess
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.previews = append(a.previews, *request)
+	if a.preview != nil {
+		*response = *a.preview
+		return nil
+	}
 	*response = transport.ApplyFileAccessResponse{Changes: []transport.FileAccessChange{{Kind: "file", Target: "x", Action: "create"}}}
 	return nil
 }
@@ -61,6 +67,11 @@ func (a *fileAccessPanelAgent) ApplyFileAccessV1(request *transport.ApplyFileAcc
 	defer a.mu.Unlock()
 	a.applies = append(a.applies, *request)
 	*response = a.answer
+	return nil
+}
+
+func (a *fileAccessPanelAgent) GetAccessLogs(request transport.GetLogsRequest, response *transport.GetLogsResponse) error {
+	*response = transport.GetLogsResponse{Success: true, Lines: []string{"GET / 200"}, Total: 1}
 	return nil
 }
 
@@ -341,5 +352,145 @@ func TestFileAccessNamesTheOwnerOnlyToWhoManagesIt(t *testing.T) {
 	}
 	if got := owner(&Caller{ID: 7120, Role: roleCustomer, AccountType: core.AccountTypeAccount}); got != "" {
 		t.Fatalf("the account itself: owner = %q", got)
+	}
+}
+
+// Review B-S4 (14 December 2026): the site's hosting settings and its logs
+// name the folder and the log file on the server to the administrator only;
+// everyone else gets the document root as the site's logins see it.
+func TestHostingAndLogsAnswersNameServerPathsOnlyToTheAdministrator(t *testing.T) {
+	agent := &fileAccessPanelAgent{capabilities: []string{transport.AgentCapabilityFileAccessV1}}
+	panel := newFileAccessPanel(t, agent)
+	if _, err := panel.db.GetDB().Exec(`
+		INSERT INTO users (id, username, password_hash, email, role) VALUES
+			(7120, 'files-customer', 'x', 'c@example.test', 'customer'),
+			(7130, 'files-reseller', 'x', 'r@example.test', 'reseller');`); err != nil {
+		t.Fatal(err)
+	}
+	for role, caller := range map[string]*Caller{
+		"admin":    {ID: 7101, Role: roleAdmin, AccountType: core.AccountTypeAccount},
+		"reseller": {ID: 7130, Role: roleReseller, AccountType: core.AccountTypeAccount},
+		"customer": {ID: 7120, Role: roleCustomer, AccountType: core.AccountTypeAccount},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/domains/x/hosting", nil)
+		request = request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+		response := httptest.NewRecorder()
+		panel.handleDomainHosting(response, request, 7103)
+		var hosting hostingSettings
+		if err := json.Unmarshal(response.Body.Bytes(), &hosting); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("%s: hosting %d %s %v", role, response.Code, response.Body.String(), err)
+		}
+		want := "/example.com/public_html"
+		if role == "admin" {
+			want = "/var/www/celikpanel/sites/example.com/public_html"
+		}
+		if hosting.DocumentRoot != want {
+			t.Fatalf("%s: document root %q, want %q", role, hosting.DocumentRoot, want)
+		}
+		logs := httptest.NewRequest(http.MethodGet, "/api/v1/domains/x/logs/access", nil)
+		logs = logs.WithContext(context.WithValue(logs.Context(), callerKey, caller))
+		logged := httptest.NewRecorder()
+		panel.handleGetLogs(logged, logs, 7103, "access")
+		if logged.Code != http.StatusOK || strings.Contains(logged.Body.String(), "/var/log") != (role == "admin") {
+			t.Fatalf("%s: logs %d %s", role, logged.Code, logged.Body.String())
+		}
+	}
+	for _, c := range []struct{ host, want string }{
+		{"/var/www/celikpanel/sites/example.com/public_html", "/example.com/public_html"},
+		{"/var/www/celikpanel/sites/example.com", "/example.com"},
+		{"/var/www/celikpanel/sites/example.com/../shop.example.com/public_html", ""},
+		{"/var/www/celikpanel/sites/example.comx/public_html", ""},
+		{"/srv/other", ""},
+		{"", ""},
+	} {
+		if got := siteFolderAsLoginsSee("example.com", c.host); got != c.want {
+			t.Fatalf("siteFolderAsLoginsSee(%q) = %q, want %q", c.host, got, c.want)
+		}
+	}
+}
+
+// Reviews A-M1 and B-S4 (14 December 2026): a customer's and a reseller's
+// file access answers (the read, the review, the change and its refusal)
+// carry no server path, no unit name and none of the Agent's English words;
+// each change carries its sentence. The administrator gets everything.
+func TestFileAccessAnswersCarryNoServerWordsForACustomerOrReseller(t *testing.T) {
+	const root = "/var/www/celikpanel/access/example_com"
+	agentChanges := []transport.FileAccessChange{
+		{Kind: "file", Target: "/etc/ssh/sshd_config.d/60-celikpanel-file-access.conf", Action: "update"},
+		{Kind: "view", Target: root, Action: "create", Detail: "bind /var/www/celikpanel/sites/example.com via celikpanel-files-example_com.service"},
+		{Kind: "account", Target: "example_com", Action: "set", Detail: "login shell /usr/sbin/nologin"},
+		{Kind: "jail", Target: root, Action: "keep", Detail: "not on this server: nano, vim"},
+		{Kind: "service", Target: "ssh.service", Action: "reload"},
+	}
+	wantSay := []string{"sftpOpen", "viewMade", "shellClosed", "jailMissing", "sshReload"}
+	agent := &fileAccessPanelAgent{
+		capabilities: []string{transport.AgentCapabilityFileAccessV1},
+		preview:      &transport.ApplyFileAccessResponse{Changes: agentChanges, Detail: "planned in " + root, State: transport.FileAccessStateResponse{Error: "read " + root}},
+	}
+	panel := newFileAccessPanel(t, agent)
+	if _, err := panel.db.GetDB().Exec(`
+		INSERT INTO users (id, username, password_hash, email, role) VALUES
+			(7120, 'files-customer', 'x', 'c@example.test', 'customer'),
+			(7130, 'files-reseller', 'x', 'r@example.test', 'reseller');`); err != nil {
+		t.Fatal(err)
+	}
+	previous := buildCommit
+	buildCommit = "file-access-test"
+	t.Cleanup(func() { buildCommit = previous })
+	callers := map[string]*Caller{
+		"admin":    {ID: 7101, Role: roleAdmin, AccountType: core.AccountTypeAccount},
+		"reseller": {ID: 7130, Role: roleReseller, AccountType: core.AccountTypeAccount},
+		"customer": {ID: 7120, Role: roleCustomer, AccountType: core.AccountTypeAccount},
+	}
+	serverWords := []string{"/var/www", "/etc/", "/usr/", "celikpanel-files-", ".service", "planned in", "read /"}
+	as := func(caller *Caller, method string, preview bool, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, "/api/v1/domains/x/access", strings.NewReader(body))
+		request = request.WithContext(context.WithValue(request.Context(), callerKey, caller))
+		response := httptest.NewRecorder()
+		panel.handleDomainFileAccess(response, request, 7103, preview)
+		return response
+	}
+	for role, caller := range callers {
+		admin := role == "admin"
+		answers := map[string]string{}
+		answers["read"] = as(caller, http.MethodGet, false, "").Body.String()
+		review := as(caller, http.MethodPost, true, `{"enabled":true}`)
+		answers["review"] = review.Body.String()
+		agent.answer = transport.ApplyFileAccessResponse{Applied: true, Changes: agentChanges,
+			State: transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Enabled: true, ChrootDir: root}}}
+		answers["change"] = as(caller, http.MethodPut, false, `{"enabled":true}`).Body.String()
+		agent.answer = transport.ApplyFileAccessResponse{Refusal: transport.FileAccessRefusedChrootUnsafe,
+			Detail: "/var/www is writable by others, so OpenSSH and vsftpd cannot close accounts into " + root}
+		refused := as(caller, http.MethodPut, false, `{"enabled":true}`)
+		answers["refusal"] = refused.Body.String()
+		if body := decodeCode(t, refused); refused.Code != http.StatusConflict || body.Code != errCodeFileAccessRefused || body.Reason != transport.FileAccessRefusedChrootUnsafe {
+			t.Fatalf("%s: refusal %d %s", role, refused.Code, refused.Body.String())
+		}
+		for name, text := range answers {
+			for _, word := range serverWords {
+				if !admin && strings.Contains(text, word) {
+					t.Fatalf("%s's %s answer carries %q: %s", role, name, word, text)
+				}
+			}
+		}
+		if admin && (!strings.Contains(answers["read"], root) || !strings.Contains(answers["review"], "planned in "+root) ||
+			!strings.Contains(answers["refusal"], "writable by others") || !strings.Contains(answers["change"], "celikpanel-files-example_com.service")) {
+			t.Fatalf("the administrator must keep the server's words: %v", answers)
+		}
+		// Every change carries its sentence, for every caller.
+		var reviewed struct {
+			Changes []fileAccessChangeView `json:"changes"`
+		}
+		if err := json.Unmarshal(review.Body.Bytes(), &reviewed); err != nil || len(reviewed.Changes) != len(wantSay) {
+			t.Fatalf("%s: review %s %v", role, review.Body.String(), err)
+		}
+		for i, change := range reviewed.Changes {
+			if change.Say != wantSay[i] || (change.Target != "") == !admin {
+				t.Fatalf("%s: change %d %+v, want %s", role, i, change, wantSay[i])
+			}
+		}
+		if reviewed.Changes[3].Vars["names"] != "nano, vim" || reviewed.Changes[2].Vars["name"] != "example_com" {
+			t.Fatalf("%s: sentence values %+v", role, reviewed.Changes)
+		}
 	}
 }

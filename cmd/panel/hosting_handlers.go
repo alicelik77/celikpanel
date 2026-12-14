@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/panellisten"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -53,14 +55,20 @@ func (p *Panel) handleDomainHosting(w http.ResponseWriter, r *http.Request, doma
 		var s hostingSettings
 		var appPort, forwardCode *int
 		var startCmd, runtimeVer, forwardTo *string
+		var domainName string
 		err := p.db.GetDB().QueryRowContext(r.Context(), `
-			SELECT COALESCE(project_type,'php'), app_port, start_command, runtime_version,
-			       forward_to, forward_code, php_version, document_root
-			FROM sites WHERE domain_id = ?`, domainID).
-			Scan(&s.ProjectType, &appPort, &startCmd, &runtimeVer, &forwardTo, &forwardCode, &s.PHPVersion, &s.DocumentRoot)
+			SELECT COALESCE(si.project_type,'php'), si.app_port, si.start_command, si.runtime_version,
+			       si.forward_to, si.forward_code, si.php_version, si.document_root, d.name
+			FROM sites si JOIN domains d ON d.id = si.domain_id WHERE si.domain_id = ?`, domainID).
+			Scan(&s.ProjectType, &appPort, &startCmd, &runtimeVer, &forwardTo, &forwardCode, &s.PHPVersion, &s.DocumentRoot, &domainName)
 		if err != nil {
 			writeClientError(w, http.StatusNotFound, "site not found")
 			return
+		}
+		// The folder on the server is the administrator's only (review B-S4,
+		// D-053); everyone else gets it as the site's logins see it.
+		if !callerIsAdministrator(r) {
+			s.DocumentRoot = siteFolderAsLoginsSee(domainName, s.DocumentRoot)
 		}
 		if appPort != nil {
 			s.AppPort = *appPort
@@ -85,6 +93,24 @@ func (p *Panel) handleDomainHosting(w http.ResponseWriter, r *http.Request, doma
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// siteFolderAsLoginsSee is a folder of a site as the site's FTP, SFTP and SSH
+// logins see it (/<domain>/...), never its path on the server; "" for a
+// folder outside the site's home.
+func siteFolderAsLoginsSee(domain, hostPath string) string {
+	home, err := hostingpath.SiteHome(domain)
+	if err != nil || hostPath == "" {
+		return ""
+	}
+	clean := path.Clean(hostPath)
+	if clean == home {
+		return "/" + domain
+	}
+	if rest, ok := strings.CutPrefix(clean, home+"/"); ok {
+		return "/" + domain + "/" + rest
+	}
+	return ""
 }
 
 // applySiteVhost regenerates a domain's nginx vhost from its DB row — the

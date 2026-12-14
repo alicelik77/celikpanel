@@ -204,17 +204,87 @@ for (const locale of ['en', 'tr']) {
   });
 }
 
+// Reviews A-M1 and B-S4 (14 Dec 2026): every other refusal, and the change
+// list, as a customer or a reseller reads them. The Panel leaves the server's
+// words out of their answers (cmd/panel/file_access_sentences.go); the screen
+// never renders a server message for them either, whatever an answer carries.
+for (const locale of ['en', 'tr']) {
+  const say = fill(locale);
+  const pathy = {
+    chroot_unsafe: '/var/www is owned by uid 1001, so OpenSSH and vsftpd cannot close accounts into /var/www/celikpanel/access/galatawave',
+    account_mismatch: 'its home is /var/www/celikpanel/sites/galatawave.com but the record names subscription 7',
+    view_sessions_open: 'end the sessions of galatawave: celikpanel-files-galatawave.service still has 2 processes',
+    sshd_include_missing: 'sshd -T: no drop-in. The server\'s /etc/ssh/sshd_config must read the drop-in folder',
+  };
+  test(`${locale}: a customer reads the screen's sentence and who acts for every refusal, never the server's words`, async () => {
+    for (const [reason, detail] of Object.entries(pathy)) {
+      const sentence = say(`err.FILE_ACCESS_REFUSED.${reason}`) === `err.FILE_ACCESS_REFUSED.${reason}` ? say('err.FILE_ACCESS_REFUSED') : say(`err.FILE_ACCESS_REFUSED.${reason}`);
+      const post = () => Response.json({ preview: true, refusal: reason, detail, changes: [] });
+      const put = () => Response.json({ error: detail, code: 'FILE_ACCESS_REFUSED', reason }, { status: 409 });
+      for (const isAdmin of [false, true]) {
+        // The review, then the change itself.
+        await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view({ enabled: false }), locale, { post });
+        try {
+          await openAccess();
+          await click(button(say('fileAccess.review')));
+          const page = all();
+          if (isAdmin) {
+            assert.ok(page.includes(detail), `${reason}: the administrator reads the server's words: ${page}`);
+          } else {
+            assert.ok(page.includes(sentence), `${reason}: ${page}`);
+            assert.ok(noHostWords(page), `${reason}: a customer read the server's words: ${page}`);
+            assert.ok(page.includes(say('conndet.askProvider')) || /administrator|yönetici/.test(sentence), `${reason}: who acts: ${page}`);
+          }
+        } finally { await cleanup(); }
+        const fine = () => Response.json({ preview: true, refusal: '', detail: '', changes: [] });
+        await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin }, view({ enabled: false }), locale, { post: fine, put });
+        try {
+          await openAccess();
+          await click(button(say('fileAccess.review')));
+          await click(button(say('fileAccess.apply')));
+          const page = all();
+          assert.ok(page.includes(sentence), `${reason}: ${page}`);
+          assert.equal(page.includes(detail), isAdmin, `${reason}: ${page}`);
+          if (!isAdmin) assert.ok(noHostWords(page), `${reason}: ${page}`);
+        } finally { await cleanup(); }
+      }
+    }
+  });
+
+  test(`${locale}: a customer's change list has its sentences from the Panel, without a target or a detail`, async () => {
+    const post = () => Response.json({ preview: true, refusal: '', detail: '', warnings: [], changes: [
+      { kind: 'file', action: 'update', say: 'sftpOpen', vars: { name: 'galatawave' } },
+      { kind: 'account', action: 'set', say: 'passwordUnlocked', vars: { name: 'galatawave' } },
+      { kind: 'view', action: 'create', say: 'viewMade', vars: { name: 'galatawave' } },
+      { kind: 'service', action: 'reload', say: 'sshReload' },
+      { kind: 'file', action: 'update', say: 'no-such-sentence' },
+    ] });
+    await mount({ domainId: 5, domainName: 'galatawave.com', isAdmin: false }, view({ enabled: false }), locale, { post });
+    try {
+      await openAccess();
+      await click(button(say('fileAccess.review')));
+      const page = all();
+      for (const [key, vars] of [['filechg.sftpOpen', { name: 'galatawave' }], ['filechg.passwordUnlocked', { name: 'galatawave' }],
+        ['filechg.viewMade', { name: 'galatawave' }], ['filechg.sshReload', {}], ['filechg.other', {}]]) {
+        assert.ok(page.includes(say(key, vars)), `${key}: ${page}`);
+      }
+      assert.ok(noHostWords(page), page);
+    } finally { await cleanup(); }
+  });
+}
+
 test('the sentences exist in both languages with the same holes; the earlier layout’s sentences are gone', () => {
   const holes = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
-  for (const key of ['conndet.stepFolderOptional', 'conndet.viewDetached', 'conndet.viewDetachedAdmin', 'conndet.viewRefused',
+  for (const key of ['conndet.stepFolderOptional', 'conndet.viewDetached', 'conndet.viewDetachedAdmin', 'conndet.viewRefused', 'conndet.askProvider',
     'conndet.viewRefusedAdmin.view_failed', 'conndet.viewRefusedAdmin.view_group_shared', 'conndet.viewRefusedAdmin.view_unit_owner',
     'conndet.viewRefusedAdmin.view_name_invalid']) {
     assert.ok(enScreens[key] && trScreens[key], key);
     assert.equal(holes(trScreens[key]), holes(enScreens[key]), key);
   }
   // A customer's sentences name no unit, no host path and no command.
-  for (const key of ['conndet.viewDetached', 'conndet.viewRefused']) {
-    for (const text of [enScreens[key], trScreens[key]]) assert.doesNotMatch(text, /systemctl|celikpanel-files|\/var\/|\/etc\//, key);
+  for (const key of ['conndet.viewDetached', 'conndet.viewRefused', 'conndet.askProvider', 'err.FILE_ACCESS_REFUSED',
+    ...Object.keys(enScreens).filter((name) => name.startsWith('err.FILE_ACCESS_REFUSED.'))]) {
+    for (const text of [enScreens[key], trScreens[key]]) assert.doesNotMatch(text, /systemctl|celikpanel-files|\/var\/|\/etc\/|named below|adı geçen/, key);
   }
   // One layout: no "/ is closed", no required folder step, no kept account.
   for (const key of ['conndet.folderRoot', 'fileAccess.recipe.step4', 'conndet.layoutKept', 'conndet.viewFailedAdmin', 'filechg.jailUpdateOwn',

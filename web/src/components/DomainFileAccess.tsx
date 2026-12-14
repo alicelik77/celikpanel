@@ -82,6 +82,10 @@ interface AccessView {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
+// The values of a change's sentence: text only.
+const decodeVars = (value: unknown): Record<string, string> => Object.fromEntries(
+    Object.entries(value && typeof value === 'object' ? value as Record<string, unknown> : {}).filter(([, v]) => typeof v === 'string'),
+) as Record<string, string>;
 
 function decodeAccess(raw: unknown): AccessView {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('shape');
@@ -153,6 +157,7 @@ function decodePreview(raw: unknown): Preview {
         detail: str(body.detail),
         changes: decodeList<Record<string, unknown>>(body.changes ?? []).map((change) => ({
             kind: str(change.kind), target: str(change.target), action: str(change.action), detail: str(change.detail),
+            say: str(change.say), vars: decodeVars(change.vars),
         })),
         warnings: decodeList<unknown>(body.warnings ?? []).map(str).filter(Boolean),
     };
@@ -167,8 +172,10 @@ function changeWarnings(answered: Preview, t: (key: TranslationKey) => string, i
     for (const warning of answered.warnings) {
         if (SHOWN_ON_PAGE.has(warning)) continue;
         if (warning === 'jail_programs_missing') {
-            const note = answered.changes.find((c) => c.kind === 'jail' && c.detail.startsWith(MISSING_PREFIX));
-            const names = note ? note.detail.slice(MISSING_PREFIX.length).trim() : '';
+            // The Panel names the programs in the change's values (every
+            // caller); the Agent's own detail reaches the administrator only.
+            const note = answered.changes.find((c) => c.kind === 'jail' && (c.say === 'jailMissing' || c.detail.startsWith(MISSING_PREFIX)));
+            const names = note ? (note.vars?.names ?? note.detail.slice(MISSING_PREFIX.length)).trim() : '';
             if (names) {
                 out.push({ key: isAdmin ? 'adminNext.access.jailProgramsNamed' : 'fileAccess.warn.jail_programs_missing_named', vars: { names } });
                 continue;
@@ -304,6 +311,10 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                 // a path, a unit or a number (the same in the
                                 // review below).
                                 setProblem(isAdmin ? viewRefusalForAdmin(error.reason ?? '', error.message ?? '', view.connection.username, t) : t('conndet.viewRefused'));
+                            } else if (error.code === 'FILE_ACCESS_REFUSED' && !isAdmin) {
+                                // A customer or a reseller never reads the server's
+                                // own words: they name server folders and units.
+                                setProblem(refusalForCustomer(error.reason ?? '', t));
                             } else {
                                 setProblem(error.message && error.code === 'FILE_ACCESS_REFUSED'
                                     ? `${apiErrorText(error, t)} ${error.message}` : apiErrorText(error, t));
@@ -529,7 +540,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                             <p className="mt-1 text-danger" data-access-refusal={preview.refusal}>
                                                 {VIEW_REFUSALS.has(preview.refusal)
                                                     ? (isAdmin ? viewRefusalForAdmin(preview.refusal, preview.detail, view.connection.username, t) : t('conndet.viewRefused'))
-                                                    : preview.detail}
+                                                    : isAdmin ? preview.detail : refusalForCustomer(preview.refusal, t)}
                                             </p>
                                         ) : changes.length === 0 ? (
                                             <p className="mt-1 text-fg-muted">{t('fileAccess.previewNothing')}</p>
@@ -577,6 +588,17 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
 // Why the account's own root could not be made (transport
 // FileAccessRefusedView*); nothing was opened and nothing was left behind.
 const VIEW_REFUSALS = new Set(['view_failed', 'view_group_shared', 'view_unit_owner', 'view_name_invalid']);
+
+// Refusals whose own sentence already says that the server's administrator
+// acts; the others get the sentence that the provider puts it right.
+const REFUSALS_NAMING_WHO_ACTS = new Set(['sshd_include_missing', 'jail_tools_missing', 'sshd_owner_config', 'chroot_unsafe', 'sshd_missing']);
+
+// A refusal for a reader who is not the administrator (reviews A-M1, B-S4):
+// the screen's sentence and who acts, never the server's own words.
+function refusalForCustomer(reason: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    const sentence = apiErrorText({ code: 'FILE_ACCESS_REFUSED', reason, message: '' }, t);
+    return REFUSALS_NAMING_WHO_ACTS.has(reason) ? sentence : `${sentence} ${t('conndet.askProvider')}`;
+}
 
 // The administrator's sentence: the cause and the fix. Only an unexpected
 // failure carries the server's own words, which name host paths.

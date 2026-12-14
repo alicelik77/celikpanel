@@ -167,6 +167,12 @@ func (p *Panel) handleGetLogs(w http.ResponseWriter, r *http.Request, domainID i
 		rpcMethod = "Agent.GetPHPLogs"
 	}
 
+	// The log file's place on the server is the administrator's only (review
+	// B-S4); the screen does not show it.
+	shownPath := ""
+	if callerIsAdministrator(r) {
+		shownPath = logPath
+	}
 	err = p.callAgent(rpcMethod, agentReq, &agentResp)
 	if err != nil || !agentResp.Success {
 		// A missing log file is not a server error: a fresh domain simply has
@@ -178,7 +184,7 @@ func (p *Panel) handleGetLogs(w http.ResponseWriter, r *http.Request, domainID i
 			msg = err.Error()
 		}
 		if strings.Contains(msg, "log file not found") || strings.Contains(msg, "no such file") {
-			json.NewEncoder(w).Encode(LogsResponse{Success: true, Lines: []string{}, Total: 0, LogPath: logPath})
+			json.NewEncoder(w).Encode(LogsResponse{Success: true, Lines: []string{}, Total: 0, LogPath: shownPath})
 			return
 		}
 		writeAgentError(w, err, agentResp.Error)
@@ -189,7 +195,7 @@ func (p *Panel) handleGetLogs(w http.ResponseWriter, r *http.Request, domainID i
 		Success:    true,
 		Lines:      agentResp.Lines,
 		Total:      agentResp.Total,
-		LogPath:    logPath,
+		LogPath:    shownPath,
 		Truncated:  agentResp.Truncated,
 		Warning:    agentResp.Warning,
 		TimeFilter: agentResp.TimeFilter,

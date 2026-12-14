@@ -112,6 +112,18 @@ nothing outside its root.
 The start folder the screen shows is the Agent's (`/<domain>`); without the
 Agent's answer the screen shows no start folder and never builds one.
 
+**What a customer or a reseller reads** (reviews A-M1 and B-S4, 14 December
+2026). The Panel names each planned change's sentence itself (`say` and its
+values, `cmd/panel/file_access_sentences.go`). Its answers to a caller who is
+not the administrator leave out the account's root (`chroot_dir`), every
+change's `target` and `detail`, the review's `detail`, the state's `error` and
+the Agent's words in a refusal; the screen never renders a server message for
+them and gives the refusal's sentence and who acts. The administrator gets
+everything. `GET /domains/{id}/hosting` gives the document root on the server
+to the administrator only and to everyone else as the logins see it
+(`/<domain>/public_html`); a site's log answers name the log file to the
+administrator only.
+
 ## 5. Order, refusals and put-back
 
 Before anything changes, opening or saving access is refused, and nothing is
