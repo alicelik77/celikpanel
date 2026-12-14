@@ -171,10 +171,10 @@ uygulama sürecine geçebilirdi. Dosyayı artık Aracı root olarak, hiçbir ba�
 yazmayı reddeder ve ekran bunu söyler (`env_edited`; sahibin kendi değerleri birimin ek
 klasörüne `Environment=` satırı olarak yazılır). Kaldırma dosyayı siler; sahibin değiştirdiği bir
 dosyanın önce tarihli bir kopyası yanında bırakılır. Aracı başlarken artık hiçbir şey taşınmaz
-(D-053: önceki sürümlerin sunucuları dönüştürülmez, yeniden kurulur). Root'un dosyası henüz yokken
-sitenin klasöründeki `apps/<app>/config/app.env` dosyası yine okunur, site kullanıcısıyla ve hiçbir
-bağlantı izlenmeden; uygulamayı etkinleştirmek değerlerini root'un dosyasına taşır. Bağlantı
-reddedilir ve ondan hiçbir şey alınmaz.
+(D-053: önceki sürümlerin sunucuları dönüştürülmez, yeniden kurulur). Uygulamanın ayarları için
+sitenin klasöründen hiçbir şey okunmaz: oradaki `apps/<app>/config/app.env` dosyası site hesabının
+kendi dosyasıdır ve olduğu gibi bırakılır; root'un dosyası yokken uygulamanın henüz değeri yoktur
+(A-S4 incelemesi, 14 Aralık 2026).
 
 **Yedekler.** Sitenin dosya ya da tam yedeği uygulamanın `data` ve `config` klasörlerini içerir;
 panelin yeniden kurduğu `dist`, `app-<sürüm>` ve `.cache` klasörlerini dışarıda bırakır ve bunu

@@ -162,10 +162,10 @@ does: D-022, D-031). A file changed on the server is kept: CelikPanel refuses to
 and the screen says so (`env_edited`; the owner's own values belong in the unit's drop-in folder
 as `Environment=` lines). Removal deletes it; an owner-changed file is first kept as a dated copy
 beside it. Nothing is moved when the Agent starts any more (D-053: servers of earlier releases
-are installed again, not converted). While root's file does not exist yet, a file
-`apps/<app>/config/app.env` in the site's folder is still read, as the site's user and never
-through a link, and activating the app moves its values into root's file; a link is refused and
-nothing is taken over from it.
+are installed again, not converted). Nothing in the site's folder is ever read for the app's
+settings: a file `apps/<app>/config/app.env` there is the site account's own file and is left as
+it is, and while root's file does not exist the app has no values yet (review A-S4, 14 December
+2026).
 
 **Backups.** A files or full backup of the site holds the app's `data` and `config` folders; it
 leaves out `dist`, `app-<version>` and `.cache`, which the panel installs again, and says so

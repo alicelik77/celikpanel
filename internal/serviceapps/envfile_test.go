@@ -34,14 +34,3 @@ func TestUnitEnvironmentFileIsOutsideTheSite(t *testing.T) {
 		t.Fatal("an owner's edit of the environment file must be detected")
 	}
 }
-
-func TestRenderLegacyEnvKeepsOnlyValidLines(t *testing.T) {
-	text, err := RenderLegacyEnv(n8nParams(t).App, map[string]string{"N8N_PORT": "21010", "bad key": "x", "OK_EMPTY": ""})
-	if err != nil || UnitTextState(text) != "ours" {
-		t.Fatal(err)
-	}
-	env := ParseEnv(text)
-	if env["N8N_PORT"] != "21010" || len(env) != 2 {
-		t.Fatalf("env: %v", env)
-	}
-}

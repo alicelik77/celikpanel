@@ -4,7 +4,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,7 +15,7 @@ import (
 // The alpha.118 security fix: systemd reads a unit's EnvironmentFile= as
 // root and follows links, so the file must not be one the site's user can
 // replace. These tests prove root's file is used, links are refused, an
-// owner's edit is kept and a link in the site's folder is named, not read.
+// owner's edit is kept and nothing in the site's folder is read for it.
 
 func prepareN8N(t *testing.T) *serviceAppHost {
 	t.Helper()
@@ -141,29 +140,38 @@ func TestServiceAppRemoveDeletesTheEnvFile(t *testing.T) {
 	}
 }
 
-func TestServiceAppLegacyEnvReadScriptNamesALink(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "config"), 0o700); err != nil {
+// Review A-S4: a config/app.env the site's account made in its own folder is
+// never read, moved or taken as the application's settings: no step runs a
+// command over it, and without root's file the application has no values yet.
+func TestServiceAppNeverReadsAnEnvFileInTheSitesFolder(t *testing.T) {
+	host := prepareN8N(t)
+	_ = n8nSecrets(t)
+	var logs transport.ServiceAppLogsResponse
+	_ = (&Agent{}).ServiceAppLogsV1(&transport.ServiceAppLogsRequest{Target: n8nPrepareRequest("x").Target}, &logs)
+	var activate transport.ServiceAppStepResponse
+	_ = (&Agent{}).ServiceAppActivateV1(&transport.ServiceAppActivateRequest{Target: n8nPrepareRequest("x").Target,
+		Version: "2.46.4", Port: 21010, AuxPort: 21011}, &activate)
+	for _, script := range host.userScripts {
+		if strings.Contains(script, "app.env") {
+			t.Fatalf("a command as the site's user touched config/app.env: %q", script)
+		}
+	}
+	if err := os.Remove(filepath.Join(host.envDir, "celiksvc-5.env")); err != nil {
 		t.Fatal(err)
 	}
-	secret := filepath.Join(t.TempDir(), "secret")
-	if err := os.WriteFile(secret, []byte("ROOT_ONLY=leak\n"), 0o600); err != nil {
-		t.Fatal(err)
+	unlock := lockServiceApp(5)
+	sc, ok := resolveServiceApp(n8nPrepareRequest("x").Target, &transport.ServiceAppStepResponse{})
+	unlock()
+	if !ok {
+		t.Fatal("the install could not be resolved")
 	}
-	if err := os.Symlink(secret, filepath.Join(root, "config", "app.env")); err != nil {
-		t.Fatal(err)
+	values, err := readServiceAppEnv(sc)
+	if err != nil || len(values) != 0 {
+		t.Fatalf("without root's file the application has no values yet: %v %v", values, err)
 	}
-	out, err := exec.Command("/bin/sh", "-c", serviceAppLegacyEnvReadScript, "sh", root).Output()
-	if err != nil || strings.Contains(string(out), "leak") || strings.TrimSpace(string(out)) != "celikpanel-env-link" {
-		t.Fatalf("a link must be named, not read: %q %v", out, err)
-	}
-	if err := os.Remove(filepath.Join(root, "config", "app.env")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "config", "app.env"), []byte("A=\"1\"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("/bin/sh", "-c", serviceAppLegacyEnvReadScript, "sh", root).Output(); err != nil || string(out) != "A=\"1\"\n" {
-		t.Fatalf("a regular file is read: %q %v", out, err)
+	for _, script := range host.userScripts {
+		if strings.Contains(script, "app.env") {
+			t.Fatalf("reading the settings touched config/app.env: %q", script)
+		}
 	}
 }

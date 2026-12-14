@@ -415,79 +415,19 @@ func parseShow(out string) map[string]string {
 }
 
 // readServiceAppEnv reads the install's environment file: root's file in
-// serviceapps.EnvDir, read without following any link. Until that exists, a
-// file an earlier alpha.118 build kept in the site's folder is read instead,
-// as the site's user and never through a link, so it can be moved.
+// serviceapps.EnvDir, read without following any link. A missing file means
+// "no values yet". Nothing in the site's folder is ever read for it (review
+// A-S4: a file the site's account made there, such as config/app.env, is the
+// account's and is never taken as the application's settings).
 func readServiceAppEnv(sc serviceAppContext) (map[string]string, error) {
 	raw, err := secureReadConfig(serviceAppEnvPath(sc.installID))
 	if err == nil {
 		return serviceapps.ParseEnv(string(raw)), nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("read the environment file: %v", err)
-	}
-	legacy, err := readLegacyServiceAppEnv(sc.account, sc.layout)
-	if errors.Is(err, errServiceAppLegacyEnvLink) {
-		log.Printf("service app install %d: %v", sc.installID, err)
+	if errors.Is(err, os.ErrNotExist) {
 		return map[string]string{}, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	return serviceapps.ParseEnv(legacy), nil
-}
-
-// readLegacyServiceAppEnv reads <app>/config/app.env as the site's user (so
-// it can never read more than that user may); a link is refused and its
-// target is never read.
-func readLegacyServiceAppEnv(account serviceAppAccount, layout serviceapps.Layout) (string, error) {
-	out, err := serviceAppAsUser(account, nil, serviceAppLegacyEnvReadScript, layout.Root)
-	if err != nil {
-		return "", fmt.Errorf("read the earlier environment file: %v", err)
-	}
-	if strings.TrimSpace(string(out)) == "celikpanel-env-link" {
-		return "", errServiceAppLegacyEnvLink
-	}
-	return string(out), nil
-}
-
-// serviceAppLegacyEnvReadScript runs as the site's user: a link is named,
-// never read; a regular file is printed.
-const serviceAppLegacyEnvReadScript = `f="$1/config/app.env"; if [ -L "$f" ]; then echo celikpanel-env-link; exit 0; fi; if [ -f "$f" ]; then cat "$f"; fi`
-
-// errServiceAppLegacyEnvLink: the site-folder environment file of an earlier
-// build is a link; it is never read and its values are not taken over.
-var errServiceAppLegacyEnvLink = errors.New("the environment file in the site's folder is a link; it was not read")
-
-// removeLegacyServiceAppEnv removes the site-folder file once its values are
-// in root's file (as the site's user; rm does not follow a link).
-func removeLegacyServiceAppEnv(account serviceAppAccount, layout serviceapps.Layout) {
-	if _, err := serviceAppAsUser(account, nil, `rm -f -- "$1/config/app.env" "$1/config/app.env.partial"`, layout.Root); err != nil {
-		log.Printf("service app: the earlier environment file in %s could not be removed: %v", layout.Root, err)
-	}
-}
-
-// moveLegacyServiceAppEnv writes root's environment file from the one an
-// earlier alpha.118 build kept in the site's folder, when root's file does
-// not exist yet. Nothing to move is not an error.
-func moveLegacyServiceAppEnv(sc serviceAppContext) error {
-	if _, err := secureReadConfig(serviceAppEnvPath(sc.installID)); err == nil {
-		return nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("read the environment file: %v", err)
-	}
-	legacy, err := readLegacyServiceAppEnv(sc.account, sc.layout)
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(legacy) == "" {
-		return nil
-	}
-	text, err := serviceapps.RenderLegacyEnv(sc.app, serviceapps.ParseEnv(legacy))
-	if err != nil {
-		return err
-	}
-	return writeServiceAppEnv(sc, text)
+	return nil, fmt.Errorf("read the environment file: %v", err)
 }
 
 // errServiceAppEnvEdited: the environment file was changed on the server.
@@ -527,8 +467,7 @@ func ensureServiceAppEnvDir() error {
 
 // writeServiceAppEnv writes root's environment file (0600) without following
 // a link. A file whose text no longer matches its header was changed on the
-// server and is kept (D-022, D-031): errServiceAppEnvEdited. Once written,
-// an earlier file in the site's folder is removed.
+// server and is kept (D-022, D-031): errServiceAppEnvEdited.
 func writeServiceAppEnv(sc serviceAppContext, text string) error {
 	if err := ensureServiceAppEnvDir(); err != nil {
 		return fmt.Errorf("write the environment file: %v", err)
@@ -547,7 +486,6 @@ func writeServiceAppEnv(sc serviceAppContext, text string) error {
 			return fmt.Errorf("write the environment file: %v", err)
 		}
 	}
-	removeLegacyServiceAppEnv(sc.account, sc.layout)
 	return nil
 }
 
@@ -954,14 +892,6 @@ func (a *Agent) ServiceAppActivateV1(req *transport.ServiceAppActivateRequest, r
 	}
 	if _, err := os.Stat(serviceAppInstalledEntry(sc.app, sc.layout, req.Version)); err != nil {
 		serviceAppStep(resp, transport.ServiceAppPrerequisite, "install_missing", "the application files of this version are not in place; run the install again")
-		return nil
-	}
-	// The unit names root's environment file; one an earlier build kept in
-	// the site's folder is moved there first.
-	if err := moveLegacyServiceAppEnv(sc); errors.Is(err, errServiceAppLegacyEnvLink) {
-		log.Printf("ServiceAppActivateV1 install %d: %v", sc.installID, err)
-	} else if err != nil {
-		serviceAppEnvStep(resp, sc.installID, err)
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

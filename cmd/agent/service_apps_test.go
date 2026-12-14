@@ -22,8 +22,6 @@ type serviceAppHost struct {
 	systemdRuns [][]string
 	userScripts []string
 	userStdin   []string
-	env         string // the site-folder file of an earlier build
-	legacyLink  bool   // that file is a link
 	appActive   bool
 	journal     string
 	systemctl   []string
@@ -77,15 +75,6 @@ func useServiceAppHost(t *testing.T) *serviceAppHost {
 		if stdin != nil {
 			raw, _ := io.ReadAll(stdin)
 			host.userStdin = append(host.userStdin, string(raw))
-		}
-		switch script {
-		case serviceAppLegacyEnvReadScript:
-			if host.legacyLink {
-				return []byte("celikpanel-env-link\n"), nil
-			}
-			return []byte(host.env), nil
-		case `rm -f -- "$1/config/app.env" "$1/config/app.env.partial"`:
-			host.env, host.legacyLink = "", false
 		}
 		return nil, nil
 	}
@@ -245,7 +234,13 @@ func TestServiceAppPrepareRefusesAnUnpinnedVersionAndOldRuntimes(t *testing.T) {
 
 func TestServiceAppLogsHideSecrets(t *testing.T) {
 	host := useServiceAppHost(t)
-	host.env = `OPENAI_API_KEY="sk-live-abcdefghijklmnopqrstuvwxyz"` + "\n" + `WEBUI_SECRET_KEY="` + strings.Repeat("ab", 32) + `"` + "\n"
+	if err := os.MkdirAll(host.envDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rootEnv := `OPENAI_API_KEY="sk-live-abcdefghijklmnopqrstuvwxyz"` + "\n" + `WEBUI_SECRET_KEY="` + strings.Repeat("ab", 32) + `"` + "\n"
+	if err := os.WriteFile(filepath.Join(host.envDir, "celiksvc-6.env"), []byte(rootEnv), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	host.journal = "2026-11-03T10:00:00 chat[1]: using key sk-live-abcdefghijklmnopqrstuvwxyz\n" +
 		"2026-11-03T10:00:01 chat[1]: session secret " + strings.Repeat("ab", 32) + "\n"
 	var resp transport.ServiceAppLogsResponse
