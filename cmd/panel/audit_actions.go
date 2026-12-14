@@ -427,6 +427,7 @@ var auditActionNames = []string{
 	"side_doors.reclose.failed",
 	"site.app_account",
 	"site.app_account.failed",
+	"site.files_kept",
 	"site.hosting",
 	"site.node_version",
 	"site.node_sandbox_refresh",

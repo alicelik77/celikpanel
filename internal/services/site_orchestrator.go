@@ -390,16 +390,16 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			// made; the deletion below confirms it, as for any failure.
 			cause = NewSitePHPServiceFailedError(agentReply.ErrorDetail)
 		}
+		if agentReply.ErrorCode == transport.SiteHomeMarkRefused {
+			// D-053: the file system of the sites refused the home's mark; the
+			// Agent took the empty home back, the compensation below confirms.
+			cause = ErrSiteHomeMarkRefused
+		}
 		if agentReply.ErrorCode == transport.WebServerRefusedConfig {
 			cause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}
 		}
 		if agentReply.ErrorCode == transport.SiteReachRefused {
 			cause = &SiteReachRefusedError{}
-		}
-		if agentReply.ErrorCode == transport.SiteHomeMarkRefused {
-			// D-053: the file system of the sites refused the home's mark; the
-			// Agent took the empty home back, the compensation below confirms.
-			cause = ErrSiteHomeMarkRefused
 		}
 		return nil, errors.Join(cause, so.rollbackCreatedSite(agentReq, domain.ID, siteID))
 	}

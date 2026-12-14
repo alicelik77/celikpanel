@@ -556,7 +556,7 @@ func TestDomainDeletionSaysWhatTheAgentLeftOnlyToTheAdministrator(t *testing.T) 
 		}
 		// The audit row is written for every caller (the test's administrator
 		// is not a user row, so its audit insert is not counted here).
-		if n := deletionCountRows(t, p, `SELECT COUNT(*) FROM audit_logs WHERE action = 'site.files_kept' AND details LIKE '%sites/left.example%'`); !admin && n != 1 {
+		if n := deletionCountRows(t, p, `SELECT COUNT(*) FROM audit_logs WHERE action = 'site.files_kept:left.example' AND details LIKE '%sites/left.example%'`); !admin && n != 1 {
 			t.Fatalf("audit rows %d", n)
 		}
 	}

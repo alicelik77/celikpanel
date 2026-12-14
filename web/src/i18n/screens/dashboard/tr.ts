@@ -334,6 +334,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.mail.dkim.automatic.retry': '{target} için otomatik DKIM kurulumunu yeniden başlattı',
     'dashboard.audit.action.domain.delete.mail_runtime_absent': '{target} alan adını sildi; temizlenecek kurulu bir posta hizmeti yoktu',
     'dashboard.audit.action.domain.delete.pending': '{target} alan adını silmeye başladı; temizlik henüz sürüyor',
+    'dashboard.audit.action.site.files_kept': '{target} alan adını sildi; CelikPanel’in silmediği bir klasörü ya da dosyası sunucuda kaldı',
     'dashboard.audit.action.domain.general.update': 'bir alan adının genel ayarlarını değiştirdi',
     'dashboard.audit.action.domain.protect.add': 'bir klasöre parola koydu',
     'dashboard.audit.action.domain.protect.remove': 'bir klasörün parola korumasını kaldırdı',

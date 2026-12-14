@@ -1197,7 +1197,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			if agentResp.AccessUnitKept != "" {
 				details["access_unit"] = agentResp.AccessUnitKept
 			}
-			p.auditDetailed(r, "site.files_kept", "domain", domainID, details)
+			p.auditDetailed(r, "site.files_kept:"+domain.Name, "domain", domainID, details)
 			if currentCaller(r).hasAccountRole(roleAdmin) {
 				if agentResp.HomeKept != nil {
 					kept.SiteFolder = &domainDeletionSiteFolderKept{Reason: agentResp.HomeKept.Reason, Path: agentResp.HomeKept.Folder}

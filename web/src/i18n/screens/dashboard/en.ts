@@ -353,6 +353,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.mail.dkim.automatic.retry': 'started the automatic DKIM setup of {target} again',
     'dashboard.audit.action.domain.delete.mail_runtime_absent': 'deleted the domain {target}; no mail service was installed to clean up',
     'dashboard.audit.action.domain.delete.pending': 'started deleting the domain {target}; the cleanup is still in progress',
+    'dashboard.audit.action.site.files_kept': 'deleted the domain {target}; a folder or file of it that CelikPanel does not remove stayed on the server',
     'dashboard.audit.action.domain.general.update': 'changed a domain’s general settings',
     'dashboard.audit.action.domain.protect.add': 'password-protected a folder',
     'dashboard.audit.action.domain.protect.remove': 'removed the password protection of a folder',
