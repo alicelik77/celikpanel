@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.169",
-  "published": "",
+  "published": "2026-12-15",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:7",
     "says": "A release for newly installed servers"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Sunucunun yöneticisi her sürümün içinde gelen veritabanı aracını açar; her veritabanında aracı yeni bir sekmede, oturum açılmış olarak açan bir Aç düğmesi vardır. Parolasını panelin saklamadığı bir veritabanı kullanıcısı şu anki parolasını girebilir; panel onu yalnız veritabanı kabul ederse saklar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:39",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:41",
         "says": "Each database has an Open button."
       }
     },
@@ -25,7 +25,7 @@
         "tr": "İlk kurulumu MariaDB ya da PostgreSQL kuran yeni bir sunucu veritabanı aracını açar. İki PHP veritabanı aracı artık kurulmaya sunulmaz; kurulu olduğu yerde çalışmayı sürdürür ve onu yalnız yönetici kaldırır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:61",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:63",
         "says": "The two PHP database tools are no longer installed new."
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Uygulamalar, bir alan adının Site'den hemen sonra gelen kendi bölümüdür. Statik dosyalardan PHP'ye çevrilen bir site, yalnız CelikPanel'in karşılama sayfasını tuttuğu sürece bir uygulama alabilir; yükleyicinin retleri düz sözcüklerle söylenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:73",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:75",
         "says": "Applications comes right after Site"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Bir sitenin klasörü alan adıyla adlandırılır; SFTP, FTP ve komut satırı siteyi alan adıyla gösterir ve hiçbir ekran bir site numarasını klasör olarak göstermez. Bir sitedeki her adım önce klasörün o sitenin kendi klasörü olduğunu doğrular."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:109",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:111",
         "says": "Every step on a site first confirms that the folder is that site's own."
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Bir sitenin diğer FTP ve SFTP girişlerinin klasörleri, sitenin programlarından, zamanlanmış görevlerinden, uygulamalarından ve PHP hizmetinden gizlenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:128",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:130",
         "says": "The folders of a site's other FTP and SFTP logins are hidden from the"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Bu sürüm yeni kurulmuş bir sunucuya kurulur. Daha önceki bir sürümle kurulmuş ve üzerinde web siteleri oluşturulmuş bir sunucu, siteler silinmiş olsa bile bu sürüme güncellenmez: güncelleme hiçbir şey başlamadan reddedilir ve böyle bir sunucu yeniden kurulur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:19",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:21",
         "says": "A server set up by an earlier version is not updated to this one"
       }
     },
@@ -80,7 +80,7 @@
         "tr": "Açık bırakılmış bir veritabanı aracı sayfasına araç kapatıldığında haber verilmez; bir sonraki isteği portu kapalı bulur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:155",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:157",
         "says": "A tool page left open"
       }
     }

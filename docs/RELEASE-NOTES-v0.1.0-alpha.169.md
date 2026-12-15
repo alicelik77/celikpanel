@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.169.tr.md)
 
+> **Published** on 2026-12-15 (UTC): release commit `406e82f0d`, GitHub pre-release at 09:48:48Z, download portal at about 09:52Z (public check 27/27).
+
 **A release for newly installed servers: the database tool can be turned on
 and opened, Applications is its own section, and a site's folder is named
 after its domain.** The server's administrator can turn on the database tool
