@@ -1243,7 +1243,7 @@ func (p *Panel) clearEndedDNSPublicationStuckNotices(ctx context.Context, leases
 }
 
 // dnsDeletionRowDeleteEnabled reports whether a domain's row on Domains
-// offers More → Delete… while its deletion waits with this reason. The web
+// offers More → Retry this deletion while its deletion waits with this reason. The web
 // list disables it while CelikPanel carries the deletion on by itself
 // (web lib/domainDeletionPending.ts automaticDeletionReasons; of the peer
 // reasons only dns_peer_catching_up). tests/deletion-guide-alpha133.test.mjs
@@ -1261,8 +1261,8 @@ func dnsDeletionRowDeleteEnabled(reason string) bool {
 // who, next step and how it continues as the deletion banner's
 // (web dnsPublication part, domains.deletionGuide.journalUnresolved.*).
 const (
-	dnsJournalUnresolvedNoticeEN = "the record this server keeps to confirm that the backup DNS server removed it too is in a state CelikPanel cannot sort out by itself. Who acts: you. On Domains, open Details in this deletion's waiting notice and send the two command outputs it shows to CelikPanel support; do not delete those files yourself. CelikPanel no longer checks this every few minutes; once the record is sorted out, More → Delete… on the domain's row continues this same deletion."
-	dnsJournalUnresolvedNoticeTR = "yedek DNS sunucusunun da kaldırdığını doğrulamak için bu sunucunun tuttuğu kayıt, CelikPanel'in kendiliğinden düzeltemeyeceği bir durumda. Kim yapar: siz. Alan Adları sayfasında bu silmenin bekleme kutusundaki Ayrıntılar'ı açın ve gösterdiği iki komutun çıktısını CelikPanel desteğine gönderin; o dosyaları kendiniz silmeyin. CelikPanel bunu artık birkaç dakikada bir denetlemiyor; kayıt düzeltilince bu alan adının satırındaki Diğer → Sil… aynı silmeyi sürdürür."
+	dnsJournalUnresolvedNoticeEN = "the record this server keeps to confirm that the backup DNS server removed it too is in a state CelikPanel cannot sort out by itself. Who acts: you. On Domains, open Details in this deletion's waiting notice and send the two command outputs it shows to CelikPanel support; do not delete those files yourself. CelikPanel no longer checks this every few minutes; once the record is sorted out, More → Retry this deletion on the domain's row continues this same deletion."
+	dnsJournalUnresolvedNoticeTR = "yedek DNS sunucusunun da kaldırdığını doğrulamak için bu sunucunun tuttuğu kayıt, CelikPanel'in kendiliğinden düzeltemeyeceği bir durumda. Kim yapar: siz. Alan Adları sayfasında bu silmenin bekleme kutusundaki Ayrıntılar'ı açın ve gösterdiği iki komutun çıktısını CelikPanel desteğine gönderin; o dosyaları kendiniz silmeyin. CelikPanel bunu artık birkaç dakikada bir denetlemiyor; kayıt düzeltilince bu alan adının satırındaki Diğer → Bu silme işlemini tekrar dene, aynı silmeyi sürdürür."
 )
 
 // dnsPublicationStuckNoticeWords: what is already true, why it is stuck,
@@ -1289,11 +1289,11 @@ func dnsPublicationStuckNoticeWords(_ string, body map[string]any) accountNotice
 	reason, detail := bodyString(body, "reason"), bodyString(body, "detail")
 	if deletion && dnsDeletionRowDeleteEnabled(reason) {
 		// The control that exists (alpha.133): the domain's row on Domains,
-		// More → Delete…, retries the same deletion at once. Only where that
+		// More → Retry this deletion, retries the same deletion at once. Only where that
 		// control is enabled for the reason (the notice goes to
 		// administrators, who have it).
-		nextEN += " On Domains, More → Delete… on this domain's row checks again at once."
-		nextTR += " Alan Adları sayfasında bu alan adının satırındaki Diğer → Sil… hemen yeniden denetler."
+		nextEN += " On Domains, More → Retry this deletion on this domain's row checks again at once."
+		nextTR += " Alan Adları sayfasında bu alan adının satırındaki Diğer → Bu silme işlemini tekrar dene, hemen yeniden denetler."
 	}
 	if reason == transport.DNSPeerPendingJournalUnresolved {
 		// Not re-checked by itself (alpha.133): no "keeps checking" sentence.
@@ -1317,8 +1317,8 @@ func dnsPublicationStuckNoticeWords(_ string, body map[string]any) accountNotice
 			w.TitleEN = "The DNS change of " + zone + " waits for the server administrator"
 			w.TitleTR = zone + " DNS değişikliği sunucu yöneticisini bekliyor"
 		}
-		w.TextEN = doneEN + ", but the DNS of this server changed while it was being confirmed, so CelikPanel does not confirm it and does not check it again by itself: it never acts over a change made by hand. Who acts: you. Finish any change you or someone else is making to this server's DNS. Then on Domains, More → Delete… on this domain's row continues this same deletion."
-		w.TextTR = doneTR + "; ancak doğrulanırken bu sunucunun DNS'i değişti, bu yüzden CelikPanel bunu doğrulamıyor ve kendiliğinden yeniden denetlemiyor: elle yapılan bir değişikliğin üzerinden asla iş yapmaz. Kim yapar: siz. Bu sunucunun DNS'inde sizin ya da bir başkasının yaptığı değişikliği tamamlayın. Ardından Alan Adları sayfasında bu alan adının satırındaki Diğer → Sil… aynı silmeyi sürdürür."
+		w.TextEN = doneEN + ", but the DNS of this server changed while it was being confirmed, so CelikPanel does not confirm it and does not check it again by itself: it never acts over a change made by hand. Who acts: you. Finish any change you or someone else is making to this server's DNS. Then on Domains, More → Retry this deletion on this domain's row continues this same deletion."
+		w.TextTR = doneTR + "; ancak doğrulanırken bu sunucunun DNS'i değişti, bu yüzden CelikPanel bunu doğrulamıyor ve kendiliğinden yeniden denetlemiyor: elle yapılan bir değişikliğin üzerinden asla iş yapmaz. Kim yapar: siz. Bu sunucunun DNS'inde sizin ya da bir başkasının yaptığı değişikliği tamamlayın. Ardından Alan Adları sayfasında bu alan adının satırındaki Diğer → Bu silme işlemini tekrar dene, aynı silmeyi sürdürür."
 		return w
 	}
 	switch {

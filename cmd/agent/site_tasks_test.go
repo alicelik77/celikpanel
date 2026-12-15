@@ -51,7 +51,7 @@ const (
 	taskTestSite    = 7
 )
 
-func taskTestHome() string { return hostingpath.SubscriptionsRoot() + "/2/sites/9" }
+func taskTestHome() string { return hostingpath.SitesRoot() + "/shop.example.test" }
 
 func taskTestTarget() siteTaskTarget {
 	return siteTaskTarget{SiteID: taskTestSite, Domain: "shop.example.test", Account: taskTestAccount, Group: taskTestAccount, UID: 1500, GID: 1500, Home: taskTestHome()}
@@ -1062,14 +1062,14 @@ func TestTasksRefuseAnotherAccountsSiteID(t *testing.T) {
 // directory service: nothing is written.
 func TestCronAllowRendering(t *testing.T) {
 	useTaskTestHost(t)
-	root := hostingpath.SubscriptionsRoot()
+	root := hostingpath.SitesRoot()
 	entries := []passwdEntry{
 		{Name: "root", UID: 0, Home: "/root"},
 		{Name: "anna", UID: 1000, Home: "/home/anna"},
 		{Name: "bob", UID: 1001, Home: "/home/bob"},
-		{Name: "moved_site", UID: 2000, Home: root + "/1/sites/1"},
+		{Name: "moved_site", UID: 2000, Home: root + "/moved.example"},
 		{Name: "moved-ftp", UID: 2000, Home: "/run/celikpanel-ftp/moved-ftp/./files"},
-		{Name: "other_site", UID: 2001, Home: root + "/1/sites/2"},
+		{Name: "other_site", UID: 2001, Home: root + "/other.example"},
 		{Name: "other-ftp", UID: 2001, Home: "/run/celikpanel-ftp/other-ftp/./files"},
 		{Name: phpToolAccount("webmail"), UID: 999, Home: "/var/lib/celikpanel-php-tools/webmail"},
 	}
@@ -1258,14 +1258,14 @@ func TestSubmissionExceptionOnlyForCelikPanelsOwnEntries(t *testing.T) {
 // never runs `crontab -l` for a moved account.
 func TestFiveThousandSites(t *testing.T) {
 	useTaskTestHost(t)
-	root := hostingpath.SubscriptionsRoot()
+	root := hostingpath.SitesRoot()
 	var passwd strings.Builder
 	passwd.WriteString("root:x:0:0::/root:/bin/bash\n")
 	entries := []passwdEntry{{Name: "root", Home: "/root"}}
 	moved := map[string]bool{}
 	for i := 1; i <= 5000; i++ {
 		name := fmt.Sprintf("site_%d", i)
-		home := fmt.Sprintf("%s/%d/sites/%d", root, i, i)
+		home := fmt.Sprintf("%s/s%d.example.test", root, i)
 		entries = append(entries, passwdEntry{Name: name, UID: 10000 + i, Home: home})
 		fmt.Fprintf(&passwd, "%s:x:%d:%d::%s:/usr/sbin/nologin\n", name, 10000+i, 10000+i, home)
 		if i%2 == 0 {

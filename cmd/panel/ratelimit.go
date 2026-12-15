@@ -117,3 +117,28 @@ func (l *rateLimiter) blocked(key string) bool {
 	}
 	return recent >= l.limit
 }
+
+// retryAfter reports how long until key falls below its limit again (zero
+// when it is not at its limit), without recording an attempt.
+// retryAfter, anahtarın yeniden sınırın altına düşmesine kalan süreyi söyler.
+func (l *rateLimiter) retryAfter(key string) time.Duration {
+	now := time.Now()
+	cutoff := now.Add(-l.window)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var recent []time.Time
+	for _, t := range l.hits[key] {
+		if t.After(cutoff) {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) < l.limit {
+		return 0
+	}
+	// The window frees a place when the oldest attempt still counted leaves it.
+	oldest := recent[len(recent)-l.limit]
+	if wait := oldest.Add(l.window).Sub(now); wait > 0 {
+		return wait
+	}
+	return 0
+}

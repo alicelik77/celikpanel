@@ -1,5 +1,5 @@
 import { lazy, useState } from 'react';
-import { useLocation, useNavigate, useParams } from '../router';
+import { Navigate, useLocation, useNavigate, useParams } from '../router';
 
 // One component's management page (/components/:serviceId), out of App.tsx
 // since alpha.134 so the boot path does not carry it (App.tsx loads this
@@ -77,6 +77,11 @@ export function ServiceManagementPage() {
   // Genel sayfada listelenen ayar dosyaları, Bileşenler sayfasının kullandığı
   // editörde açılır — tek editör, ikinci bir kopya değil.
   const [configPath, setConfigPath] = useState<string | null>(null);
+
+  // Slice S3 (decision f): the database tool has no page of its own. It comes with the panel and has no package,
+  // unit or log of one name; its state, its lines and its Turn on and Turn off are its entry on Components.
+  // Veritabanı aracının kendi sayfası yoktur; durumu ve düğmeleri Bileşenler'deki kaydındadır.
+  if (serviceId === 'dbmanager') return <Navigate to="/components?component=dbmanager" replace />;
 
   // No empty-versions bailout: with the "default" sentinel dead (B3b), an
   // installed nginx/postfix legitimately has versions: [] — bailing out here

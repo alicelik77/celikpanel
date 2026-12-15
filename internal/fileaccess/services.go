@@ -46,7 +46,7 @@ func SecureChrootDirFor(family string) string {
 
 // RenderVsftpdConf renders vsftpd.conf. Plain FTP is never accepted: the
 // login and every data connection must use TLS. Only accounts in the user
-// list may sign in, each chrooted to its subscription's sites folder.
+// list may sign in, each chrooted to its own root (view.go).
 func RenderVsftpdConf(p VsftpdParams) (string, error) {
 	for _, value := range []string{p.CertFile, p.KeyFile, p.SecureChrootDir} {
 		if !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " \t\n\r") {
@@ -150,7 +150,9 @@ func RenderVsftpdUserConf(e Entry) (string, error) {
 	if err := e.Validate(); err != nil {
 		return "", err
 	}
-	body := "local_root=" + ChrootDir(e.SubscriptionID) + "\n"
+	// The account's own root holds the site's folder under its domain name;
+	// vsftpd starts in that root, "/" (docs/FILE-ACCESS-VIEW.md).
+	body := "local_root=" + ChrootFor(e) + "\n"
 	if e.ReadOnly {
 		// The subscription's disk is full (alpha.118, D-044): reading and
 		// downloading work, nothing new is uploaded.
@@ -314,8 +316,9 @@ var JailTerminfo = []string{
 	"s/screen", "s/screen-256color", "t/tmux", "t/tmux-256color",
 }
 
-// JailDirs are the jail's own top-level names in the sites folder. Site
-// folders are numbers, so the names never meet a site.
+// JailDirs are the jail's own top-level names in an account's own root. The
+// site's folder there is a domain name (always with a dot), so the names
+// never meet it.
 var JailDirs = []string{"bin", "dev", "etc", "lib", "lib32", "lib64", "sbin", "tmp", "usr"}
 
 // JailUser is one account the jail's passwd names.
@@ -323,7 +326,8 @@ type JailUser struct {
 	Name     string
 	UID, GID int
 	Group    string
-	DomainID int
+	// Home is the account's folder inside the jail, "/<domain>".
+	Home string
 }
 
 // RenderJailPasswd renders the jail's /etc/passwd: root and the jail's
@@ -334,7 +338,7 @@ func RenderJailPasswd(users []JailUser) string {
 	var b strings.Builder
 	b.WriteString("root:x:0:0:root:/:/usr/sbin/nologin\n")
 	for _, u := range sorted {
-		fmt.Fprintf(&b, "%s:x:%d:%d::%s:%s\n", u.Name, u.UID, u.GID, StartDir(u.DomainID), JailShell)
+		fmt.Fprintf(&b, "%s:x:%d:%d::%s:%s\n", u.Name, u.UID, u.GID, u.Home, JailShell)
 	}
 	return b.String()
 }
@@ -369,11 +373,11 @@ func RenderJailProfile(users []JailUser) string {
 	sorted := append([]JailUser(nil), users...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 	var b strings.Builder
-	b.WriteString("# Command line of a hosting account, closed to its subscription's folder.\n")
+	b.WriteString("# Command line of a hosting account, closed to a root of its own.\n")
 	b.WriteString("umask 027\nPATH=/usr/bin:/bin\nexport PATH\n")
 	b.WriteString("case \"$USER\" in\n")
 	for _, u := range sorted {
-		fmt.Fprintf(&b, "\t%s) HOME=%s ;;\n", u.Name, StartDir(u.DomainID))
+		fmt.Fprintf(&b, "\t%s) HOME=%s ;;\n", u.Name, u.Home)
 	}
 	b.WriteString("esac\nexport HOME\ncd \"$HOME\" 2>/dev/null\n")
 	b.WriteString("PS1='\\u:\\w\\$ '\n")

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"strconv"
@@ -50,6 +51,7 @@ var (
 	ftpLoginEnsureHelper    = ensureSandboxHelper
 	ftpLoginKillSessions    = killFTPLoginSessions
 	ftpLoginJailMounted     = ftpLoginMountPresent
+	ftpLoginBindStale       = ftpLoginBindIsStale
 	ftpLoginProbeFTP        = probeFTPLogin
 	ftpLoginToday           = func() int64 { return time.Now().Unix() / 86400 }
 	// ftpLoginSFTPShellRefused: sshd's PAM stack refuses the no-login shell.
@@ -222,6 +224,12 @@ func (a *Agent) FTPLoginsStateV1(req *transport.FTPLoginsStateRequest, resp *tra
 	if req == nil || resp == nil {
 		return errors.New("FTP logins state request and response are required")
 	}
+	// D-053: the site is proved before its account or logins are read.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	*resp = readFTPLoginsState(ctx, req.Site)
@@ -237,6 +245,12 @@ func (a *Agent) ApplyFTPLoginV1(req *transport.ApplyFTPLoginRequest, resp *trans
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "changing FTP logins"); err != nil {
 		return err
 	}
+	// D-053: proved before the shared file access lock and anything else.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), fileAccessTimeout)
@@ -350,7 +364,7 @@ func (r *ftpLoginRun) add() *ftpLoginRefusal {
 		return refusal
 	}
 	login := fileaccess.Login{Login: req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID,
-		DomainID: r.site.DomainID, Folder: folder, ReadOnly: req.ReadOnly}
+		DomainID: r.site.DomainID, Domain: r.site.Domain, Folder: folder, ReadOnly: req.ReadOnly}
 	// One answer whatever holds the name (another subscription's login, a
 	// site's account, a system account or group): the person learns that
 	// the name cannot be used, never what on the server has it (20 Nov
@@ -382,7 +396,10 @@ func (r *ftpLoginRun) add() *ftpLoginRefusal {
 	if refusal != nil {
 		return refusal
 	}
-	folderPath := fileaccess.LoginFolderPath(login.SubscriptionID, login.DomainID, login.Folder)
+	folderPath, err := fileaccess.LoginFolderPath(login.Domain, login.Folder)
+	if err != nil {
+		return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+	}
 	if err := ftpLoginCheckSiteFolder(login.Site, folderPath); err != nil {
 		return ftpLoginFolderRefusal(login.Folder, err)
 	}
@@ -510,7 +527,11 @@ func deleteFTPLoginAccount(ctx context.Context, login string, uid int) error {
 
 func (r *ftpLoginRun) startJail(login fileaccess.Login, unit *fileAccessFileWrite) *ftpLoginRefusal {
 	ctx := r.ctx
-	folderPath := fileaccess.LoginFolderPath(login.SubscriptionID, login.DomainID, login.Folder)
+	folderPath, err := fileaccess.LoginFolderPath(login.Domain, login.Folder)
+	if err != nil {
+		r.step("jail", "failed", err.Error())
+		return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+	}
 	if err := ftpLoginCheckFolder(sandboxbind.FTPRequest{Login: login.Login, Site: login.Site, Folder: folderPath}); err != nil {
 		r.step("jail", "failed", err.Error())
 		return ftpLoginFolderRefusal(login.Folder, err)
@@ -551,6 +572,72 @@ func (r *ftpLoginRun) startJail(login fileaccess.Login, unit *fileAccessFileWrit
 	}
 	r.step("jail", "done", fileaccess.LoginJail(login.Login))
 	return nil
+}
+
+// F3 (alpha.169 fix round): a restore, an application's install or removal, a
+// site copy, a WordPress copy and a cPanel import put another folder in the
+// place of one in a site's folder. A login's bind holds the folder it was made
+// with, so after such a step the login showed the removed (or moved) folder
+// until the next boot while its line said Ready. refreshStaleFTPLoginBinds
+// starts the unit again of every login whose bind is no longer its folder: the
+// unit's start (ftp-bind, as at every boot) is the one way a login is bound.
+// The login's open sessions hold the old folder and are ended first. It runs
+// after each of those steps for the site (ftpLoginRefreshAfterExchange) and in
+// the Agent's own round for every site (domain "", startFTPLoginBindRound).
+// It answers how many units were started again.
+//
+// Bir adım sitenin klasöründeki bir klasörün yerine başkasını koyunca girişin
+// bağlaması eski klasörde kalır; birimi yeniden başlatılır (açılıştaki gibi).
+func refreshStaleFTPLoginBinds(domain string) int {
+	fileAccessMu.Lock()
+	defer fileAccessMu.Unlock()
+	_, logins, _, _, _, err := readFileAccessEntries()
+	if err != nil {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fileAccessTimeout)
+	defer cancel()
+	started := 0
+	for _, l := range logins {
+		if domain != "" && !strings.EqualFold(l.Domain, domain) {
+			continue
+		}
+		folder, err := fileaccess.LoginFolderPath(l.Domain, l.Folder)
+		if err != nil || !ftpLoginBindStale(l.Login, folder) {
+			continue
+		}
+		if err := ftpLoginKillSessions(l.Login); err != nil {
+			log.Printf("FTP logins: %s: %v", l.Login, err)
+		}
+		unit := fileaccess.LoginUnit(l.Login)
+		if out, err := fileAccessRun(ctx, nil, "systemctl", "restart", unit); err != nil {
+			log.Printf("FTP logins: systemctl restart %s: %s", unit, firstLine(string(out)))
+		}
+		started++
+	}
+	return started
+}
+
+// ftpLoginRefreshAfterExchange runs after a step that may have put another
+// folder in the place of one in the site's folder (a seam for tests).
+var ftpLoginRefreshAfterExchange = func(domain string) { refreshStaleFTPLoginBinds(domain) }
+
+// ftpLoginBindRoundInterval is how often the Agent's own round looks for a
+// login whose bind holds a folder that is gone (a step outside the Agent, or
+// one it was cut in).
+const ftpLoginBindRoundInterval = 30 * time.Second
+
+// startFTPLoginBindRound runs the round for the life of the Agent.
+func startFTPLoginBindRound() {
+	go func() {
+		ticker := time.NewTicker(ftpLoginBindRoundInterval)
+		defer ticker.Stop()
+		for range ticker.C {
+			if n := refreshStaleFTPLoginBinds(""); n > 0 {
+				log.Printf("FTP logins: %d logins were bound again to their folders", n)
+			}
+		}
+	}()
 }
 
 // ftpLoginJailProblem is the helper's own words from the unit's journal.
@@ -708,7 +795,7 @@ func (r *ftpLoginRun) update() *ftpLoginRefusal {
 		return refusal
 	}
 	current, has := fileaccess.FindLogin(logins, req.Login)
-	if !has || current.Site != r.site.Username || current.DomainID != r.site.DomainID {
+	if !has || current.Site != r.site.Username || current.DomainID != r.site.DomainID || current.Domain != r.site.Domain {
 		return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", req.Login)
 	}
 	account, err := fileAccessLookupAccount(current.Login)
@@ -734,7 +821,10 @@ func (r *ftpLoginRun) update() *ftpLoginRefusal {
 		return refusal
 	}
 	if next.Folder != current.Folder {
-		folderPath := fileaccess.LoginFolderPath(next.SubscriptionID, next.DomainID, next.Folder)
+		folderPath, err := fileaccess.LoginFolderPath(next.Domain, next.Folder)
+		if err != nil {
+			return refuseFTPLogin(transport.FTPLoginRefusedInvalid, "%v", err)
+		}
 		if err := ftpLoginCheckFolder(sandboxbind.FTPRequest{Login: next.Login, Site: next.Site, Folder: folderPath}); err != nil {
 			return ftpLoginFolderRefusal(next.Folder, err)
 		}
@@ -783,7 +873,7 @@ func (r *ftpLoginRun) remove() *ftpLoginRefusal {
 		return refusal
 	}
 	current, recorded := fileaccess.FindLogin(logins, r.req.Login)
-	if recorded && (current.Site != r.site.Username || current.DomainID != r.site.DomainID) {
+	if recorded && (current.Site != r.site.Username || current.DomainID != r.site.DomainID || current.Domain != r.site.Domain) {
 		return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", r.req.Login)
 	}
 	if !recorded {
@@ -797,7 +887,8 @@ func (r *ftpLoginRun) remove() *ftpLoginRefusal {
 		if err != nil || account.UID != r.account.UID || account.Home != fileaccess.LoginHome(r.req.Login) {
 			return refuseFTPLogin(transport.FTPLoginRefusedNoLogin, "this site has no login %s", r.req.Login)
 		}
-		current = fileaccess.Login{Login: r.req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID, DomainID: r.site.DomainID, Folder: "/"}
+		current = fileaccess.Login{Login: r.req.Login, Site: r.site.Username, SubscriptionID: r.site.SubscriptionID, DomainID: r.site.DomainID,
+			Domain: r.site.Domain, Folder: "/"}
 	}
 	if _, refusal := ftpLoginUnitWrite(current); refusal != nil && refusal.code == transport.FTPLoginRefusedUnitOwner {
 		return refusal
@@ -907,7 +998,7 @@ func readFTPLoginsState(ctx context.Context, site transport.FTPLoginSite) transp
 	siteAccount, siteErr := fileAccessLookupAccount(site.Username)
 	seen := map[string]bool{}
 	for _, l := range logins {
-		if l.Site != site.Username || l.DomainID != site.DomainID || l.SubscriptionID != site.SubscriptionID {
+		if l.Site != site.Username || l.DomainID != site.DomainID || l.SubscriptionID != site.SubscriptionID || l.Domain != site.Domain {
 			continue
 		}
 		seen[l.Login] = true
@@ -934,7 +1025,7 @@ func readFTPLoginsState(ctx context.Context, site transport.FTPLoginSite) transp
 // exists ("" when there is none).
 func ftpLoginOfSite(logins []fileaccess.Login, site transport.FTPLoginSite) string {
 	for _, l := range logins {
-		if l.Site == strings.TrimSpace(site.Username) && l.DomainID == site.DomainID && l.SubscriptionID == site.SubscriptionID {
+		if l.Site == strings.TrimSpace(site.Username) && l.DomainID == site.DomainID && l.SubscriptionID == site.SubscriptionID && l.Domain == site.Domain {
 			if _, err := fileAccessLookupAccount(l.Login); err == nil {
 				return l.Login
 			}
@@ -962,6 +1053,14 @@ func ftpLoginStateOf(ctx context.Context, l fileaccess.Login, site fileAccessAcc
 		out.UnitFile = string(state)
 	}
 	out.JailActive = fileAccessUnitActive(ctx, fileaccess.LoginUnit(l.Login)) && ftpLoginJailMounted(l.Login)
+	if out.JailActive {
+		// F3: a bind that holds a removed or moved folder is not ready; the
+		// Agent's round binds it again (refreshStaleFTPLoginBinds).
+		if folder, err := fileaccess.LoginFolderPath(l.Domain, l.Folder); err == nil && ftpLoginBindStale(l.Login, folder) {
+			out.JailActive, out.JailRepairing = false, true
+			return out
+		}
+	}
 	if !out.JailActive {
 		out.JailProblem = ftpLoginJailProblem(ctx, l.Login)
 	}

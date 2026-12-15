@@ -16,7 +16,7 @@ func TestDeleteSiteRejectsBuildMismatchBeforePrivilegedMutation(t *testing.T) {
 			ExpectedBuildCommit: "panel-other-commit",
 			SiteID:              42,
 			Domain:              "example.test",
-			SiteHome:            "/var/www/celikpanel/subscriptions/7/sites/42",
+			SiteHome:            "/var/www/celikpanel/sites/example.test",
 		},
 		&response,
 	); err != nil {

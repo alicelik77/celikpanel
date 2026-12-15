@@ -244,4 +244,13 @@ test('Domain health: a listing names its lists as written; record names stay in 
     healthSentence({ id: 'mail', state: 'problem', code: 'auth_missing', items: ['dkim'] }, 'administrator', words),
     words('dhealth.mail.auth_missing', { items: 'DKIM' }),
   );
+  // Review A-M5: a missing site folder names the site as it is written; the
+  // administrator's sentence says what to do, the customer's does not.
+  const admin = healthSentence({ id: 'disk', state: 'problem', code: 'folder_missing_admin', items: ['shop.example.test'] }, 'administrator', words);
+  assert.equal(admin, words('dhealth.disk.folder_missing_admin', { items: 'shop.example.test' }));
+  assert.match(admin, /shop\.example\.test/);
+  assert.match(admin, /backup/);
+  const customer = healthSentence({ id: 'disk', state: 'problem', code: 'folder_missing', items: ['shop.example.test'] }, 'provider', words);
+  assert.equal(customer, words('dhealth.disk.folder_missing', { items: 'shop.example.test' }));
+  assert.doesNotMatch(customer, /backup|delete|\/var|\/srv/);
 });

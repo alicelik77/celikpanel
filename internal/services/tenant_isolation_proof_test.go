@@ -13,7 +13,7 @@ import (
 // Tenant isolation, 20 Nov 2026 (lane S3). These tests use only what existed
 // before the change, so they run unchanged on the earlier code and fail there.
 
-const proofDocumentRoot = "/var/www/celikpanel/subscriptions/1/sites/2/public_html"
+const proofDocumentRoot = "/var/www/celikpanel/sites/ornek.com/public_html"
 
 // serverBlocks splits a rendered vhost into its top-level server blocks.
 func serverBlocks(vhost string) []string {
@@ -110,7 +110,7 @@ func TestTenantIsolationEveryBlockThatServesFilesRefusesForeignLinks(t *testing.
 // list a folder without it, make nginx read a file as root, or change the
 // PHP limits of the site's plan through a FastCGI parameter.
 func TestTenantIsolationCustomerDirectivesCannotLiftTheRules(t *testing.T) {
-	home := "/var/www/celikpanel/subscriptions/1/sites/2"
+	home := "/var/www/celikpanel/sites/ornek.com"
 	for _, text := range []string{
 		"location /x/ { disable_symlinks off; }",
 		"disable_symlinks off;",

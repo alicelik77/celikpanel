@@ -6,7 +6,7 @@ import (
 )
 
 func testLogin() Login {
-	return Login{Login: "anna-uploads", Site: "example_com", SubscriptionID: 3, DomainID: 5, Folder: "/public_html/uploads"}
+	return Login{Login: "anna-uploads", Site: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com", Folder: "/public_html/uploads"}
 }
 
 func TestLoginNamesNeverTakeASiteAccountName(t *testing.T) {
@@ -46,30 +46,58 @@ func TestLoginFolderIsCleanedWithoutTouchingDisk(t *testing.T) {
 
 func TestLoginFolderPathRoundTrips(t *testing.T) {
 	l := testLogin()
-	host := LoginFolderPath(l.SubscriptionID, l.DomainID, l.Folder)
-	if host != "/var/www/celikpanel/subscriptions/3/sites/5/public_html/uploads" {
-		t.Fatalf("host path %s", host)
+	host, err := LoginFolderPath(l.Domain, l.Folder)
+	if err != nil || host != "/var/www/celikpanel/sites/example.com/public_html/uploads" {
+		t.Fatalf("host path %s %v", host, err)
 	}
-	sub, dom, folder, err := SplitLoginFolderPath(host)
-	if err != nil || sub != 3 || dom != 5 || folder != l.Folder {
-		t.Fatalf("split %d %d %q %v", sub, dom, folder, err)
+	domain, folder, err := SplitLoginFolderPath(host)
+	if err != nil || domain != "example.com" || folder != l.Folder {
+		t.Fatalf("split %q %q %v", domain, folder, err)
 	}
-	if _, _, folder, err := SplitLoginFolderPath(SiteHome(3, 5)); err != nil || folder != "/" {
+	if _, folder, err := SplitLoginFolderPath("/var/www/celikpanel/sites/example.com"); err != nil || folder != "/" {
 		t.Fatalf("home split %q %v", folder, err)
 	}
 	for _, bad := range []string{
-		"/var/www/celikpanel/subscriptions/3/sites", "/var/www/celikpanel/subscriptions/3/x/5",
-		"/var/www/celikpanel/subscriptions/03/sites/5", "/var/www/celikpanel/subscriptions/3/sites/5/../6",
-		"/etc/passwd", "/var/www/celikpanel/subscriptions/3/sites/5/a b",
+		"/var/www/celikpanel/sites", "/var/www/celikpanel/sites/", "/var/www/celikpanel/sites/Example.com",
+		"/var/www/celikpanel/sites/example.com/../other.com", "/var/www/celikpanel/sites/.wordpress-stage-1/x",
+		"/var/www/celikpanel/sites/localhost", "/var/www/celikpanel/sites/10.0.0.1",
+		"/var/www/celikpanel/subscriptions/3/sites/5", "/var/www/celikpanel/access/example_com",
+		"/etc/passwd", "/var/www/celikpanel/sites/example.com/a b",
 	} {
-		if _, _, _, err := SplitLoginFolderPath(bad); err == nil {
+		if _, _, err := SplitLoginFolderPath(bad); err == nil {
 			t.Fatalf("%q accepted", bad)
+		}
+	}
+	// A name that is not canonical names no folder: refused, never repaired.
+	for _, bad := range []string{"", "Example.com", "example.com.", " example.com", "../x.com", "x"} {
+		if _, err := LoginFolderPath(bad, "/"); err == nil {
+			t.Fatalf("LoginFolderPath(%q) accepted", bad)
+		}
+	}
+}
+
+// The record line of a login names its site's domain; a line without a
+// valid name= is refused (nothing of an earlier layout is read).
+func TestLoginRecordCarriesTheDomainName(t *testing.T) {
+	l := testLogin()
+	text, err := RenderSSHDropIn(nil, []Login{l})
+	if err != nil || !strings.Contains(text, " name=example.com ") {
+		t.Fatalf("record line lacks the name: %v\n%s", err, text)
+	}
+	for _, line := range []string{
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name= folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name=Example.com folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name=../x folder=/ readonly=0",
+	} {
+		if _, _, err := ParseSSHDropIn(line + "\n"); err == nil {
+			t.Fatalf("accepted %q", line)
 		}
 	}
 }
 
 func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
-	entries := []Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5}}
+	entries := []Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"}}
 	text, err := RenderSSHDropIn(entries, []Login{testLogin()})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +107,7 @@ func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
 		t.Fatalf("not sealed: %s", state)
 	}
 	for _, want := range []string{
-		"# celikpanel-login login=anna-uploads site=example_com subscription=3 domain=5 folder=/public_html/uploads readonly=0\n" +
+		"# celikpanel-login login=anna-uploads site=example_com subscription=3 domain=5 name=example.com folder=/public_html/uploads readonly=0\n" +
 			"Match User anna-uploads\n\tChrootDirectory /run/celikpanel-ftp/anna-uploads\n\tPubkeyAuthentication no\n" +
 			"\tForceCommand internal-sftp -d /files -u 0027\n\tPermitTTY no\n\tDisableForwarding yes\n\tPermitTunnel no\n\tPermitUserRC no\n",
 		"Match Group celikpanel-site User !anna-uploads,!example_com,*\n\tDenyGroups celikpanel-site\n",
@@ -92,7 +120,7 @@ func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
 	if err != nil || len(gotEntries) != 1 || len(gotLogins) != 1 || gotLogins[0] != testLogin() {
 		t.Fatalf("read back %+v %+v %v", gotEntries, gotLogins, err)
 	}
-	// Without logins the text is exactly alpha.117's.
+	// Without logins there is no logins section.
 	plain, _ := RenderSSHDropIn(entries, nil)
 	if strings.Contains(plain, "celikpanel-login") || strings.Contains(plain, "Additional FTP") {
 		t.Fatalf("logins section without logins:\n%s", plain)
@@ -100,7 +128,7 @@ func TestDropInConfinesLoginsAndDeniesThemWithoutTheirBlock(t *testing.T) {
 	// A login cannot carry a site account's name.
 	clash := testLogin()
 	clash.Login = "example-com"
-	if _, err := RenderSSHDropIn([]Entry{{Username: "example-com", SubscriptionID: 1, DomainID: 1}}, []Login{clash}); err == nil {
+	if _, err := RenderSSHDropIn([]Entry{{Username: "example-com", SubscriptionID: 1, DomainID: 1, Domain: "example.com"}}, []Login{clash}); err == nil {
 		t.Fatal("clashing name accepted")
 	}
 	if _, err := RenderSSHDropIn(nil, []Login{testLogin(), testLogin()}); err == nil {
@@ -133,12 +161,12 @@ func TestReadOnlyLoginIsReadOnlyOverSFTPAndFTP(t *testing.T) {
 
 func TestMalformedLoginRecordsAreRefused(t *testing.T) {
 	for _, line := range []string{
-		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 folder=/../x readonly=0",
-		loginMarker + "login=anna site=example_com subscription=3 domain=5 folder=/ readonly=0",
-		loginMarker + "login=anna-uploads site=example_com subscription=x domain=5 folder=/ readonly=0",
-		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 folder=/ readonly=2",
-		loginMarker + "login=anna-uploads site=Example subscription=3 domain=5 folder=/ readonly=0",
-		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 folder=public readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name=example.com folder=/../x readonly=0",
+		loginMarker + "login=anna site=example_com subscription=3 domain=5 name=example.com folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=x domain=5 name=example.com folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name=example.com folder=/ readonly=2",
+		loginMarker + "login=anna-uploads site=Example subscription=3 domain=5 name=example.com folder=/ readonly=0",
+		loginMarker + "login=anna-uploads site=example_com subscription=3 domain=5 name=example.com folder=public readonly=0",
 	} {
 		if _, _, err := ParseSSHDropIn(line + "\n"); err == nil {
 			t.Fatalf("accepted %q", line)
@@ -155,11 +183,11 @@ func TestLoginUnitRunsTheHelperWithTheRecordedFolder(t *testing.T) {
 		t.Fatalf("unit not sealed: %s", state)
 	}
 	for _, want := range []string{
-		"ExecStart=/usr/lib/celikpanel-sandbox/sandbox-helper ftp-bind --login=anna-uploads --site=example_com --folder=/var/www/celikpanel/subscriptions/3/sites/5/public_html/uploads\n",
+		"ExecStart=/usr/lib/celikpanel-sandbox/sandbox-helper ftp-bind --login=anna-uploads --site=example_com --folder=/var/www/celikpanel/sites/example.com/public_html/uploads\n",
 		"ExecStop=/usr/lib/celikpanel-sandbox/sandbox-helper ftp-unbind --login=anna-uploads\n",
 		"Type=oneshot\nRemainAfterExit=yes\n",
 		"WantedBy=multi-user.target\n",
-		"RequiresMountsFor=/var/www/celikpanel/subscriptions\n",
+		"RequiresMountsFor=/var/www/celikpanel/sites\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("unit lacks %q:\n%s", want, text)
@@ -171,7 +199,7 @@ func TestLoginUnitRunsTheHelperWithTheRecordedFolder(t *testing.T) {
 }
 
 func TestVsftpdListsLoginsAndChrootsThemThroughTheirHome(t *testing.T) {
-	list, err := RenderVsftpdUserList([]Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5}}, []Login{testLogin()})
+	list, err := RenderVsftpdUserList([]Entry{{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"}}, []Login{testLogin()})
 	if err != nil || !strings.Contains(list, "\nanna-uploads\nexample_com\n") {
 		t.Fatalf("list %q %v", list, err)
 	}

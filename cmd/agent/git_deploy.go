@@ -186,6 +186,12 @@ func (a *Agent) GitDeployV1(req *transport.GitDeployRequest, resp *transport.Git
 		gitRefuse(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "a site and a request identity are required")
 		return nil
 	}
+	proved, err := proveSiteStepDir(strings.ToLower(strings.TrimSpace(req.Domain)), req.DomainID, req.WorkDir)
+	if err != nil {
+		gitRefuse(resp, transport.RuntimeAppVerifiedFailure, siteNotProvedReason, err.Error())
+		return nil
+	}
+	defer proved()
 	unlock := lockAppUnitMutation(req.SiteID)
 	defer unlock()
 	record := readGitDeployRecord(req.SiteID)

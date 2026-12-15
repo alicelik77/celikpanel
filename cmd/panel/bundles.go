@@ -75,8 +75,12 @@ const (
 	// its components, and a name never claims a tool the bundle does not hold.
 	// Veritabanı paketlerinin ad kodu aracını da taşır; eski kodların sözü
 	// yoktur, eski yanıt bileşenleriyle adlandırılır.
-	bundleTextDBPostgreSQLTool bundleTextCode = "db_postgresql_phppgadmin"
-	bundleTextDBMariaDBTool    bundleTextCode = "db_mariadb_phpmyadmin"
+	// Slice S4 (13 December 2026, D-050): the tool is the database tool the
+	// panel carries, so the codes name it ("dbtool"); the PHP tools' codes
+	// are retired with the PHP tools' place in the bundles.
+	// S4: araç, panelin taşıdığı veritabanı aracıdır; kodlar onu adlandırır.
+	bundleTextDBPostgreSQLTool bundleTextCode = "db_postgresql_dbtool"
+	bundleTextDBMariaDBTool    bundleTextCode = "db_mariadb_dbtool"
 	bundleTextWebNginxPHP      bundleTextCode = "web_nginx_php"
 )
 
@@ -131,20 +135,20 @@ var bundleDefinitions = [...]bundleDefinition{
 		ID: "mail.protected", Category: "email", NameCode: bundleTextMailProtected, Kind: bundleKindMailProfile,
 		ProfileID: core.MailProfileProtected, Components: mustMailProfileServiceIDs(core.MailProfileProtected),
 	},
-	// PostgreSQL + phpPgAdmin and MariaDB + phpMyAdmin (alpha.101): the
-	// database, the web server and PHP-FPM its browser tool runs on, then the
-	// tool. The ids are those of the earlier one-component bundles, so a link
-	// to them still lands on the same bundle.
-	// Veritabanı, aracının üzerinde çalıştığı web sunucusu ve PHP-FPM, sonra araç.
+	// PostgreSQL + the database tool and MariaDB + the database tool (slice
+	// S4, design F; alpha.101 held the PHP tools here with the web server and
+	// PHP-FPM they ran on): the engine first, then the tool, so the engine is
+	// installed even when the tool cannot be turned on here; that step then
+	// says why and what to do, as the tool's own Turn on does. The ids are
+	// those of the earlier bundles, so a link to them still lands here.
+	// Önce motor, sonra veritabanı aracı; araç açılamasa da motor kurulur.
 	{
 		ID: "db.postgresql", Category: "database", NameCode: bundleTextDBPostgreSQLTool, Kind: bundleKindComponents,
-		Components:    []string{"postgresql", "nginx", "php-fpm", "phppgadmin"},
-		Prerequisites: []string{"nginx", "php-fpm"},
+		Components: []string{"postgresql", core.DBManagerServiceID},
 	},
 	{
 		ID: "db.mariadb", Category: "database", NameCode: bundleTextDBMariaDBTool, Kind: bundleKindComponents,
-		Components:    []string{"mariadb", "nginx", "php-fpm", "phpmyadmin"},
-		Prerequisites: []string{"nginx", "php-fpm"},
+		Components: []string{"mariadb", core.DBManagerServiceID},
 	},
 	{
 		ID: "web.nginx_php", Category: "web", NameCode: bundleTextWebNginxPHP, Kind: bundleKindComponents,
@@ -325,6 +329,18 @@ func componentBundleState(
 	for _, id := range definition.Components {
 		if _, ok := byID[id]; !ok {
 			view.BlockedCode = mailProfileBlockedStateIncomplete
+			return
+		}
+	}
+	if slices.Contains(view.MissingComponents, core.DBManagerServiceID) && dbmBuildRefusal() != "" {
+		// Slice S4 (decision 3): this build cannot run the database tool. The
+		// bundle says so, with what to do, and still installs its engine.
+		// Bu derleme veritabanı aracını çalıştıramaz; paket motoru yine kurar.
+		view.WarningCode = mailProfileWarningDatabaseToolUnavailable
+		view.MissingComponents = slices.DeleteFunc(view.MissingComponents, func(id string) bool { return id == core.DBManagerServiceID })
+		if len(view.MissingComponents) == 0 {
+			view.Status, view.Action = bundleStatusBlocked, bundleActionNone
+			view.BlockedCode = mailProfileWarningDatabaseToolUnavailable
 			return
 		}
 	}

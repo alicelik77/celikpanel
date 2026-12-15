@@ -288,7 +288,8 @@ export function bundleStripModel(all: readonly ReadyBundle[], category: string):
     // notu burada söylenmez.
     model.noted = model.chips
         .filter((chip) => chip.state !== 'unknown'
-            && (bundleAttempted(chip.bundle)
+            // Slice S4: a database bundle whose tool cannot run in this panel says so, beside its offer too.
+            && (bundleAttempted(chip.bundle) || chip.bundle.warning_code === 'database_tool_unavailable'
                 || ((chip.state === 'unverified' || chip.state === 'partial')
                     && chip.bundle.warning_code !== undefined && chip.bundle.warning_code !== 'partly_present')))
         .map((chip) => chip.bundle);

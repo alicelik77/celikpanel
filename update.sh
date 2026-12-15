@@ -47,6 +47,12 @@ PREFLIGHT_PANEL="${CELIKPANEL_PREFLIGHT_PANEL:-$BIN_DIR/panel}"
 PREFLIGHT_AGENT="${CELIKPANEL_PREFLIGHT_AGENT:-$BIN_DIR/agent}"
 SCHEMA17_BRIDGE="${CELIKPANEL_SCHEMA17_BRIDGE:-}"
 KEEP_SNAPSHOTS=5
+# D-053: the folder the websites lived in before this version, numbered by
+# subscription and site. This version keeps every site in
+# /var/www/celikpanel/sites/<domain> and is installed on a newly installed
+# server; it never converts the earlier folders. Not taken from the
+# environment.
+EARLIER_SITES_ROOT=/var/www/celikpanel/subscriptions
 
 BOOTSTRAP_PRE_LEDGER=0
 BOOTSTRAP_SCHEMA17=0
@@ -395,6 +401,34 @@ preflight_host_idle_before_recovery_runtime() {
         run_update_agent_idle_probe_waiting "$PREFLIGHT_AGENT" --check-service-mutation-idle; then
         fail_update_preflight agent_idle "an existing server operation requires completion or exact recovery before update; coordinators remain available"
     fi
+}
+
+# D-053: this version keeps websites in /var/www/celikpanel/sites/<domain>,
+# not in the earlier numbered folders, and converts nothing. A server that
+# still has anything in the earlier folder is refused as the first check of a
+# new update, before the recovery runtime is prepared or any service is
+# stopped: typed, unchanged, with no path in the line. The folders stay after
+# every website is deleted, so the line says the server was set up by an
+# earlier version and holds its earlier folders, not that it holds websites
+# (the lab's R2). Review A-M4 (a): the
+# update's own lock and its empty snapshot folders may already have been made
+# when they were absent (the steps before this one), so the line says what is
+# true: the update did not start, and the installed version, its services and
+# the websites run unchanged. This version is installed on a newly installed
+# server. A link or anything else at that name counts too.
+# Bu sürüm siteleri yeni yerde tutar ve hiçbir şeyi dönüştürmez; eski
+# klasörde bir şey varsa hiçbir şey hazırlanmadan reddedilir.
+preflight_site_layout_before_recovery_runtime() {
+    local update_preflight_reports_unchanged_stop=1 entry=
+    if [[ -L $EARLIER_SITES_ROOT ]]; then
+        entry=link
+    elif [[ -e $EARLIER_SITES_ROOT ]]; then
+        entry=$(find "$EARLIER_SITES_ROOT" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) || entry=unreadable
+        [[ -d $EARLIER_SITES_ROOT ]] || entry=other
+    fi
+    [[ -n $entry ]] || return 0
+    update_failure_detail= update_idle_probe_status=0
+    fail_update_preflight site_layout "this version keeps websites in a new place and is installed on a newly installed server; this server holds folders of an earlier version, so the update did not start; the installed version and websites run unchanged; install the server anew"
 }
 
 # Reject durable reservations while the management interface is still reachable.
@@ -3109,6 +3143,9 @@ if [[ $release_marker_count -eq 0 ]]; then
     # checkers refuse the same states, and a refusal there could only end as
     # "unconfirmed" (alpha.137 lab: a package install that began seven
     # seconds after the press). Ön bekleme, kurtarma ortamı hazırlığından önce.
+    # D-053: a server with websites in the earlier numbered folders is
+    # refused first; nothing is prepared or converted.
+    preflight_site_layout_before_recovery_runtime
     preflight_host_idle_before_recovery_runtime
     prepare_independent_recovery_runtime
     # The candidate sequence/commit and every already-bound foundation byte

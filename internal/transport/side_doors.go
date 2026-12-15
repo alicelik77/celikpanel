@@ -300,10 +300,11 @@ type SideDoorsAtJob struct {
 // SideDoorsSiteCrontab is a site account whose crontab has lines not made in
 // CelikPanel.
 type SideDoorsSiteCrontab struct {
-	Account        string `json:"account"`
-	SubscriptionID int    `json:"subscription_id"`
-	DomainID       int    `json:"domain_id"`
-	Outside        int    `json:"outside"`
+	Account string `json:"account"`
+	// Domain is the site's domain name, read from the account's home
+	// (<sites>/<domain>); the Panel finds the domain by this unique name.
+	Domain  string `json:"domain"`
+	Outside int    `json:"outside"`
 	// Unreadable (S4 R1 fix round): why this account's crontab could not be
 	// read; it holds no baseline for the others.
 	Unreadable string `json:"unreadable,omitempty"`

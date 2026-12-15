@@ -20,17 +20,17 @@ type ftpTree struct {
 	groupErr                     error
 }
 
-// newFTPTree builds <tmp>/subs/3/sites/5/public_html/uploads, all the test
-// account's, and a helper whose plan walks it as PlanForLoginFolder walks the
-// hosting tree.
+// newFTPTree builds <tmp>/www/sites/example.com/public_html/uploads, all the
+// test account's, and a helper whose plan walks it as PlanForLoginFolder walks
+// the hosting tree (base -> sites -> home, D-053).
 func newFTPTree(t *testing.T) *ftpTree {
 	t.Helper()
 	base := t.TempDir()
-	tr := &ftpTree{root: filepath.Join(base, "subs"), uid: uint32(os.Getuid()), gid: uint32(os.Getgid()), mounter: &fakeMounter{}}
-	tr.home = filepath.Join(tr.root, "3", "sites", "5")
+	tr := &ftpTree{root: filepath.Join(base, "www"), uid: uint32(os.Getuid()), gid: uint32(os.Getgid()), mounter: &fakeMounter{}}
+	tr.home = filepath.Join(tr.root, "sites", "example.com")
 	tr.folder = filepath.Join(tr.home, "public_html", "uploads")
 	tr.jailRoot = filepath.Join(base, "run-ftp")
-	for _, dir := range []string{tr.root, filepath.Join(tr.root, "3"), filepath.Join(tr.root, "3", "sites"), tr.home,
+	for _, dir := range []string{tr.root, filepath.Join(tr.root, "sites"), tr.home,
 		filepath.Join(tr.home, "public_html"), tr.folder} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -61,9 +61,8 @@ func newFTPTree(t *testing.T) *ftpTree {
 func (tr *ftpTree) plan(siteUID uint32) Plan {
 	plan := Plan{Start: tr.root, StartUID: tr.uid, Home: tr.home, AppDir: tr.folder,
 		Steps: []Step{
-			{Name: "3", UID: tr.uid, Private: true},
 			{Name: "sites", UID: tr.uid, Private: true},
-			{Name: "5", UID: siteUID},
+			{Name: "example.com", UID: siteUID},
 			{Name: "public_html", UID: siteUID, SameMount: true},
 			{Name: "uploads", UID: siteUID, SameMount: true},
 		}}
@@ -90,7 +89,7 @@ func (tr *ftpTree) helper() FTPHelper {
 
 func ftpReq() FTPRequest {
 	return FTPRequest{Login: "anna-uploads", Site: "example_com",
-		Folder: "/var/www/celikpanel/subscriptions/3/sites/5/public_html/uploads"}
+		Folder: "/var/www/celikpanel/sites/example.com/public_html/uploads"}
 }
 
 func TestFTPBindBindsTheOpenedFolderOntoARootJail(t *testing.T) {
@@ -159,7 +158,7 @@ func TestFTPBindProvesTheLoginBelongsToTheSite(t *testing.T) {
 		"home not the jail": func(tr *ftpTree) { tr.login.Home = tr.home },
 		"a shell":           func(tr *ftpTree) { tr.login.Shell = "/bin/bash" },
 		"site home elsewhere": func(tr *ftpTree) {
-			tr.site.Home = filepath.Join(tr.root, "3", "sites", "6")
+			tr.site.Home = filepath.Join(tr.root, "sites", "other.example.com")
 		},
 		"shared group": func(tr *ftpTree) { tr.groupErr = errors.New("www-data is a member") },
 		"system site":  func(tr *ftpTree) { tr.site.UID, tr.login.UID = 33, 33 },
@@ -183,7 +182,7 @@ func TestFTPBindRefusesAFolderOfAnotherOwner(t *testing.T) {
 	h := tr.helper()
 	h.Plan = func(string, uint32) (Plan, error) {
 		plan := tr.plan(tr.site.UID)
-		plan.Steps[4].UID = tr.site.UID + 1 // the folder must be the site's
+		plan.Steps[len(plan.Steps)-1].UID = tr.site.UID + 1 // the folder must be the site's
 		return plan, nil
 	}
 	if r, ok := AsRefusal(h.Bind(ftpReq())); !ok || r.Code != CodeNotOwned {
@@ -199,26 +198,29 @@ func TestFTPRequestsAndPlansAcceptOnlySiteFolders(t *testing.T) {
 		{Login: "anna", Site: "example_com", Folder: ftpReq().Folder},
 		{Login: "anna-uploads", Site: "root", Folder: ftpReq().Folder},
 		{Login: "anna-uploads", Site: "example_com", Folder: "/etc"},
-		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/subscriptions/3/sites/5/../6"},
-		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/subscriptions/3/sites"},
+		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/sites/example.com/../other.com"},
+		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/sites"},
+		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/sites/Example.com/public_html"},
+		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/sites/.wordpress-stage-1-x/files"},
+		{Login: "anna-uploads", Site: "example_com", Folder: "/var/www/celikpanel/subscriptions/3/sites/5/public_html"},
 	} {
 		if err := ValidFTPRequest(req); err == nil {
 			t.Fatalf("accepted %+v", req)
 		}
 	}
-	plan, err := PlanForLoginFolder("/var/www/celikpanel/subscriptions/3/sites/5/public_html/uploads", 1001)
+	plan, err := PlanForLoginFolder("/var/www/celikpanel/sites/example.com/public_html/uploads", 1001)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Home != "/var/www/celikpanel/subscriptions/3/sites/5" || len(plan.Steps) != 5 ||
-		plan.Steps[0] != (Step{Name: "3", UID: 0, Private: true}) || plan.Steps[2] != (Step{Name: "5", UID: 1001}) ||
-		plan.Steps[4] != (Step{Name: "uploads", UID: 1001, SameMount: true}) {
+	if plan.Start != "/var/www/celikpanel" || plan.StartUID != 0 || plan.Home != "/var/www/celikpanel/sites/example.com" || len(plan.Steps) != 4 ||
+		plan.Steps[0] != (Step{Name: "sites", UID: 0, Private: true}) || plan.Steps[1] != (Step{Name: "example.com", UID: 1001}) ||
+		plan.Steps[3] != (Step{Name: "uploads", UID: 1001, SameMount: true}) {
 		t.Fatalf("plan %+v", plan)
 	}
-	if home, err := PlanForLoginFolder("/var/www/celikpanel/subscriptions/3/sites/5", 1001); err != nil || len(home.Steps) != 3 {
+	if home, err := PlanForLoginFolder("/var/www/celikpanel/sites/example.com", 1001); err != nil || len(home.Steps) != 2 {
 		t.Fatalf("home plan %+v %v", home, err)
 	}
-	if _, err := PlanForLoginFolder("/var/www/celikpanel/subscriptions/3/sites/5/x", 33); err == nil {
+	if _, err := PlanForLoginFolder("/var/www/celikpanel/sites/example.com/x", 33); err == nil {
 		t.Fatal("system account accepted")
 	}
 }

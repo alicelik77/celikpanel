@@ -28,7 +28,7 @@ func TestSiteCopyTargetsBackupFirstAndRefusals(t *testing.T) {
 	}
 	targetID64, _ := res.LastInsertId()
 	targetID := int(targetID64)
-	docroot, err := hostingpath.DocumentRoot(subID, targetID)
+	docroot, err := hostingpath.DocumentRoot("copy-target.example")
 	if err != nil {
 		t.Fatal(err)
 	}

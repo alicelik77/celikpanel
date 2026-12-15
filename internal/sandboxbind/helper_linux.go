@@ -39,7 +39,14 @@ type Helper struct {
 	// MountRoot is sitesandbox.MountRoot in production; RootUID owns it.
 	MountRoot string
 	RootUID   uint32
-	Mounter   Mounter
+	// LoginJailRoot is fileaccess.LoginJailRoot in production ("" leaves it
+	// alone): the folder of the additional logins' closed-in folders, which
+	// every sandboxed unit hides (sitesandbox.LoginJailsHidden, 13 December
+	// 2026). Start makes it before the unit starts, so it exists when systemd
+	// builds the unit's view: a hidden path that is missing at that moment is
+	// skipped ("-"), and a login made later would then show in that unit.
+	LoginJailRoot string
+	Mounter       Mounter
 	// LookupUser resolves the unit's account.
 	LookupUser func(name string) (Account, error)
 	// UnitInfo reads the sandboxed unit's settings from systemd.
@@ -133,6 +140,9 @@ func (h Helper) Start(req StartRequest) error {
 	}
 	defer unix.Close(appFD)
 	if err := h.rootDir(h.MountRoot); err != nil {
+		return err
+	}
+	if err := h.loginJailRootDir(); err != nil {
 		return err
 	}
 	if err := h.rootDir(h.unitDir(req.Unit)); err != nil {
@@ -425,6 +435,42 @@ func (h Helper) unmountAll(target string) error {
 		}
 	}
 	return fmt.Errorf("more than 16 mounts are stacked at %s", target)
+}
+
+// LoginJailRootMode is the mode of the logins' folder, as the FTP helper
+// makes it (FTPHelper.Bind): the logins pass through it and nobody lists it.
+const LoginJailRootMode = 0o711
+
+// loginJailRootDir makes LoginJailRoot a real folder of RootUID with
+// LoginJailRootMode, as the FTP helper's own first step does, so either may
+// come first. A link or anything else in its place is refused, and the unit
+// does not start (fail closed): its view could not hide the logins' folders.
+// Its group is left as it is (root's, from the Mkdir; the FTP helper sets
+// root's too).
+func (h Helper) loginJailRootDir() error {
+	p := h.LoginJailRoot
+	if p == "" {
+		return nil
+	}
+	if err := os.Mkdir(p, 0o700); err != nil && !os.IsExist(err) {
+		return fmt.Errorf("%s could not be made: %v", p, err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(p, &st); err != nil {
+		return fmt.Errorf("%s could not be read: %v", p, err)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != h.RootUID {
+		// Review A-M9: typed, so the unit's journal (what systemctl status
+		// shows, and what the Agent's answers quote) says the reason and
+		// the administrator's action.
+		return refused(CodeLoginsFolder, p, "is a file, a link or another owner's folder, not a folder of root's, so the logins' folders could not be hidden from the unit")
+	}
+	if st.Mode&0o7777 != LoginJailRootMode {
+		if err := unix.Fchmodat(unix.AT_FDCWD, p, LoginJailRootMode, 0); err != nil {
+			return fmt.Errorf("%s: %v", p, err)
+		}
+	}
+	return nil
 }
 
 // rootDir makes p a real folder of RootUID with mode 0700 (it is created

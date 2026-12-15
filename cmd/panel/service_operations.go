@@ -260,6 +260,11 @@ func (p *Panel) handleServiceInstall(w http.ResponseWriter, r *http.Request) {
 	if !requireAdministratorForComponent(w, r, req.ServiceID) {
 		return
 	}
+	// Slice S3: the database tool cannot be turned on in a build without its
+	// screens or program, or without a database engine; nothing queues.
+	if p.refuseDBManagerInstall(w, r, req.ServiceID) {
+		return
+	}
 	// alpha.124 (D-045 follow-up): missing requirements confirmed in the
 	// install window are installed first, in one durable operation.
 	if len(req.InstallTogether) > 0 {

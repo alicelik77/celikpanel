@@ -79,7 +79,10 @@ test('unmet requirements are named, with the package, and Install stays off', as
   try {
     const shown = text();
     assert.ok(shown.includes('apps.missingPackages{"packages":"php8.3-intl"}'), shown);
-    assert.ok(shown.includes('Drupal 11 needs PHP 8.3 or newer'), shown);
+    // 14 Dec 2026: the screen's own words with the range, never the
+    // server's English php_reason.
+    assert.ok(shown.includes('apps.phpUnsupported{"range":"8.3+"}'), shown);
+    assert.ok(!shown.includes('Drupal 11 needs PHP 8.3 or newer'), shown);
     assert.equal(installButton('prestashop').props.disabled, true);
     assert.equal(installButton('drupal').props.disabled, true);
     assert.equal(installButton('joomla').props.disabled, false);
@@ -87,19 +90,164 @@ test('unmet requirements are named, with the package, and Install stays off', as
   } finally { await unmount(); }
 });
 
-test('a site that holds an application shows it with Retry and offers no second install', async () => {
+// 13 Dec 2026: a site that holds an application shows no catalogue at all (no
+// intro, no cards); the installed application stays with its actions and one
+// line under it says a site holds one application.
+test('a site that holds an application shows it with Retry, one line, and no catalogue', async () => {
   await mount({
-    apps: [app('joomla', { requirements: ok })],
+    apps: [app('joomla', { requirements: ok }), app('drupal', { requirements: ok })],
     installed: [{ operation_id: 'a'.repeat(32), app_id: 'nextcloud', name: 'Nextcloud', version: '35.0.2', status: 'setup_failed', site_url: 'https://example.com/', can_retry: true, can_remove: true, last_error: 'occ ended with exit code 1' }],
-    site: { php_version: '8.3', occupied: true },
+    site: { php_version: '8.3', occupied: true, administrator: true },
   });
   try {
     const shown = text();
     assert.ok(shown.includes('apps.status.setupFailed') && shown.includes('occ ended with exit code 1'), shown);
     assert.ok(shown.includes('apps.retrySetup') && shown.includes('apps.remove'), shown);
-    assert.ok(shown.includes('apps.siteOccupied'), shown);
-    assert.equal(installButton('joomla').props.disabled, true);
+    assert.equal(tree.root.findAll((node) => node.props['data-catalog-app'] !== undefined && typeof node.type === 'string').length, 0, 'no catalogue card');
+    assert.ok(!shown.includes('apps.catalogHint'), 'no catalogue intro');
+    assert.ok(tree.root.findAll((node) => node.type === 'button').every((b) => label(b).trim() !== 'apps.install'), 'no Install button');
+    const lines = tree.root.findAll((node) => node.props['data-site-occupied'] === '' && typeof node.type === 'string');
+    assert.equal(lines.length, 1, 'the line is said once');
+    assert.equal(shown.split('apps.siteOccupied').length - 1, 1, shown);
+    assert.ok(!shown.includes('apps.siteOccupiedKeep'), shown);
   } finally { await unmount(); }
+});
+
+// 13 Dec 2026 (review M6): the server's stored text can name a path; a
+// customer or a reseller reads the row's own words only, in every state.
+test('the server\'s stored text of an installed row is the administrator\'s only', async () => {
+  const path = 'document root is unavailable: /var/www/vhosts/example.com/public_html is not a real directory';
+  for (const status of ['setup_failed', 'needs_review', 'failed']) {
+    await mount({
+      apps: [],
+      installed: [{ operation_id: 'c'.repeat(32), app_id: 'joomla', name: 'Joomla', version: '5', status, site_url: 'https://example.com/', can_remove: true, last_error: path }],
+      site: { php_version: '8.3', occupied: true, administrator: false },
+    });
+    try {
+      const shown = text();
+      assert.ok(!shown.includes('/var/www') && !shown.includes('document root'), `${status}: ${shown}`);
+    } finally { await unmount(); }
+  }
+});
+
+// 13 Dec 2026 (review M6): an install followed after a reload ends with the
+// screen's words for the stored kind, in the interface language; only the
+// administrator also reads the server's stored text (which can name a path).
+for (const administrator of [false, true]) {
+  test(`an install followed after a reload ends with the screen's words (${administrator ? 'administrator' : 'customer'})`, async () => {
+    const path = 'document root is unavailable: /var/www/vhosts/example.com/public_html is not a real directory';
+    const row = (status, extra = {}) => ({ operation_id: 'd'.repeat(32), app_id: 'joomla', name: 'Joomla', version: '5', status, site_url: 'https://example.com/', ...extra });
+    const answers = [
+      { apps: [], installed: [row('files_installing')], site: { php_version: '8.3', occupied: true, administrator } },
+      { apps: [], installed: [row('failed', { error_kind: 'unavailable', last_error: path })], site: { php_version: '8.3', occupied: true, administrator } },
+    ];
+    const store = new Map([['celikpanel.op.app.1', JSON.stringify({ id: 'joomla', at: Date.now(), context: { name: 'Joomla', setup: '1' } })]]);
+    const hadWindow = 'window' in globalThis;
+    const previousWindow = globalThis.window;
+    globalThis.window = { ...(previousWindow ?? {}), sessionStorage: { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) },
+      setTimeout, clearTimeout, setInterval, clearInterval };
+    globalThis.operationEnds = [];
+    globalThis.fetch = async () => new Response(JSON.stringify(answers.length > 1 ? answers.shift() : answers[0]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
+      await act(async () => { tree = Renderer.create(React.createElement(DomainAppsPanel, { domainId: 1, domainName: 'example.com' })); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 40)); });
+      const end = globalThis.operationEnds.at(-1);
+      assert.ok(end, 'the window did not end');
+      assert.equal(end.state, 'failed');
+      assert.ok(end.reason.startsWith('err.APP_DOCROOT_UNAVAILABLE{"app":"Joomla"}'), end.reason);
+      assert.equal(end.reason.includes('/var/www'), administrator, end.reason);
+      assert.equal(store.size, 0, 'the followed install is forgotten');
+    } finally {
+      if (tree) await act(async () => tree.unmount());
+      tree = null;
+      globalThis.fetch = originalFetch;
+      if (hadWindow) globalThis.window = previousWindow; else delete globalThis.window;
+    }
+  });
+}
+
+test('storedFailureWords: the kind\'s sentence only for a failure that left nothing; the row\'s words otherwise', async () => {
+  const { storedFailureWords } = await import(shared.compile('components/DomainAppsPanel.tsx', own));
+  const t = (key, vars) => (vars ? key + JSON.stringify(vars) : key);
+  const row = (status, error_kind) => ({ operation_id: 'e', app_id: 'joomla', name: 'Joomla', status, error_kind, last_error: '/var/www/x' });
+  assert.equal(storedFailureWords(row('failed', 'content'), 'Joomla', t), 'err.APP_DOCROOT_NOT_EMPTY{"app":"Joomla"}');
+  assert.equal(storedFailureWords(row('failed', 'download'), 'Joomla', t), 'err.APP_DOWNLOAD_FAILED{"app":"Joomla"}');
+  // A kind whose sentence needs values the row does not hold, or none.
+  assert.equal(storedFailureWords(row('failed', 'prerequisite'), 'Joomla', t), 'apps.status.failed');
+  assert.equal(storedFailureWords(row('failed', ''), 'Joomla', t), 'apps.status.failed');
+  // Something may be left: never "nothing was changed".
+  assert.equal(storedFailureWords(row('needs_review', 'content'), 'Joomla', t), 'apps.status.needsReview');
+  assert.equal(storedFailureWords(row('needs_review', 'remove'), 'Joomla', t), 'apps.status.removeIncomplete{"name":"Joomla"}');
+  assert.equal(storedFailureWords(row('setup_failed', 'setup'), 'Joomla', t), 'apps.status.setupFailed{"name":"Joomla"}');
+  assert.equal(storedFailureWords(row('removed', ''), 'Joomla', t), 'apps.installFailed');
+});
+
+test('WordPress installed the earlier way has no Remove here, so its line names only another domain', async () => {
+  await mount({
+    apps: [app('wordpress', { requirements: ok })],
+    installed: [{ operation_id: 'b'.repeat(32), app_id: 'wordpress', name: 'WordPress', version: '', status: 'applied', site_url: 'https://example.com/', admin_url: 'https://example.com/wp-admin/', legacy: true }],
+    site: { php_version: '8.3', occupied: true },
+  });
+  try {
+    const shown = text();
+    assert.ok(shown.includes('apps.siteOccupiedKeep'), shown);
+    assert.ok(!shown.includes('apps.remove'), shown);
+    assert.equal(tree.root.findAll((node) => node.props['data-catalog-app'] !== undefined && typeof node.type === 'string').length, 0);
+  } finally { await unmount(); }
+});
+
+test('a free site keeps its intro and cards and has no occupied line', async () => {
+  await mount({ apps: [app('joomla', { requirements: ok })], installed: [], site: { php_version: '8.3', occupied: false } });
+  try {
+    const shown = text();
+    assert.ok(shown.includes('apps.catalogHint'), shown);
+    assert.equal(installButton('joomla').props.disabled, false);
+    assert.ok(!shown.includes('apps.siteOccupied'), shown);
+  } finally { await unmount(); }
+});
+
+test('the occupied words in both languages: one application per site, no "catalogue above" anywhere', async () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const en = read('../src/i18n/screens/appCatalog/en.ts');
+  const tr = read('../src/i18n/screens/appCatalog/tr.ts');
+  assert.match(en, /'apps\.siteOccupied': 'A site holds one application\. To install another one here, remove this one first, or use another domain or subdomain\.'/);
+  assert.match(en, /'apps\.siteOccupiedKeep': 'A site holds one application\. To install another one, use another domain or subdomain\.'/);
+  assert.match(tr, /'apps\.siteOccupied': 'Bir sitede tek uygulama olur\. Buraya başka birini kurmak için önce bunu kaldırın ya da başka bir alan adı veya alt alan adı kullanın\.'/);
+  assert.match(tr, /'apps\.siteOccupiedKeep': 'Bir sitede tek uygulama olur\. Başka birini kurmak için başka bir alan adı veya alt alan adı kullanın\.'/);
+  for (const part of ['appCatalog', 'siteTools', 'sites', 'domainSections']) {
+    for (const lang of ['en', 'tr']) {
+      const words = read(`../src/i18n/screens/${part}/${lang}.ts`);
+      assert.ok(!/catalogue above|catalog above|yukarıdaki katalog/i.test(words), `${part}/${lang}`);
+    }
+  }
+});
+
+// 13 Dec 2026: a public folder that holds files and one that could not be
+// read are two reasons with two different people acting.
+test('a folder that holds files and a folder that could not be read say different things', async () => {
+  await mount({
+    apps: [
+      app('joomla', { requirements: { ...ok, state: 'unmet', doc_root: 'content' } }),
+      app('drupal', { requirements: { ...ok, state: 'unmet', doc_root: 'unavailable' } }),
+    ],
+    installed: [], site: { php_version: '8.3', occupied: false },
+  });
+  try {
+    const card = (id) => {
+      const node = tree.root.find((n) => n.props['data-catalog-app'] === id);
+      const walk = (n) => (typeof n === 'string' ? n : (n.children || []).map(walk).join(' '));
+      return walk(node);
+    };
+    assert.ok(card('joomla').includes('apps.docRootNotEmpty') && !card('joomla').includes('apps.docRootUnavailable'));
+    assert.ok(card('drupal').includes('apps.docRootUnavailable') && !card('drupal').includes('apps.docRootNotEmpty'));
+    assert.equal(installButton('drupal').props.disabled, true);
+  } finally { await unmount(); }
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  for (const lang of ['en', 'tr']) {
+    const words = read(`../src/i18n/screens/appCatalog/${lang}.ts`);
+    assert.match(words, /'err\.APP_DOCROOT_UNAVAILABLE': '[^']*\{app\}[^']*'/, lang);
+    assert.match(words, /'apps\.docRootUnavailable': '[^']+'/, lang);
+  }
 });
 
 test('the administrator is told to offer an application first', async () => {

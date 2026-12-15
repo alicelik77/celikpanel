@@ -6,7 +6,9 @@
 // prefixes: domains.delete., domains.deleted., domains.deletion.,
 // domains.step.done.databases*, err.DOMAIN_DELETION_ (except the mail step's
 // reason, which stays in "errors"), and since alpha.135 holding.left.more
-// ("deletionHolding" is full). The database lines of the question and
+// ("deletionHolding" is full); since 13 Dec 2026 the finishing a server does
+// by itself, domains.step.note.finishing and domains.step.stillFinishing
+// ("sites" is nearly full). The database lines of the question and
 // of the result are the Databases page's own (databases., part
 // "mailDatabases"). One part of the screen copy; ../../index.tsx fetches
 // every part in parallel and no screen renders before all of them have
@@ -26,6 +28,7 @@ export const enDomainDeleteScreens = {
     'domains.delete.databasesOption': 'Also delete its databases ({n})',
     'domains.delete.databasesStay': 'Not ticked: its databases ({n}) stay, with their users and passwords, on the Databases page, bound to no domain.',
     'domains.delete.databasesGo': 'Ticked: its databases ({n}) and everything in them are deleted, as listed below.',
+    'domains.delete.retry': 'This deletion was started earlier and continues where it stopped.',
     'domains.delete.retryKeep': 'This deletion was started earlier and continues where it stopped. Its databases stay, as chosen then: they appear on the Databases page bound to no domain.',
     'domains.delete.retryDelete': 'This deletion was started earlier and continues where it stopped. Its databases are deleted, as chosen then, with the users nothing else uses.',
     'domains.delete.kept.backups': 'Its backups on this server are kept 30 days, then deleted; copies at a remote backup destination are not touched.',
@@ -35,6 +38,10 @@ export const enDomainDeleteScreens = {
     'domains.step.done.databasesKept': 'Databases kept: {n}',
     'domains.step.done.databasesDeleted': 'Databases deleted: {n}',
     'domains.step.done.noDatabases': 'No databases to handle',
+    'domains.step.done.databases': 'Databases handled as you chose',
+    'domains.step.done.databasesStep': 'Databases step done',
+    'domains.step.note.finishing': 'The removal from DNS is confirmed. This server is removing the certificates and finishing the deletion by itself; nobody needs to act.',
+    'domains.step.stillFinishing': 'Still finishing by itself; nobody needs to act',
     'domains.deleted.databasesDeleted': 'Deleted databases: {names}.',
     'domains.deleted.keptTitle': 'Kept',
     'domains.deleted.row.databases': 'Databases: {names}, on the Databases page, bound to no domain',
@@ -46,11 +53,15 @@ export const enDomainDeleteScreens = {
     'domains.deleted.detail.mail': 'Mail: {path}',
     'domains.deleted.detail.backups': 'Backups: {path}',
     'domains.deleted.sizeUnknown': 'size not known',
-    'domains.deletion.stoppedAskAdmin': 'The deletion stopped on the server before it finished; what is already removed stays removed. Your server administrator finds and fixes the cause on the server. After that, use “Retry this deletion” (Delete on this domain): it continues where it stopped.',
+    // D-053: the administrator's answer only (the server sends it to no one else).
+    'domains.deleted.row.folderOther': 'The folder named after the site stayed on the server: it is a later site’s of the same name.',
+    'domains.deleted.row.unitKept': 'The file access unit file changed by hand stayed on the server; the site’s folder was detached. Remove the file if it is not needed.',
+    'domains.deleted.detail.kept': 'Kept: {path}',
+    'domains.deletion.stoppedAskAdmin': 'The deletion stopped on the server before it finished; what is already removed stays removed. Your server administrator finds and fixes the cause on the server. After that, use “Retry this deletion” on this domain: it continues where it stopped.',
     'domains.deletion.stoppedAtDatabases': 'The deletion stopped at the domain’s databases; the website is already removed and the DNS zone is unchanged.',
     'err.DOMAIN_DELETION_FAILED.mail_lists_cleanup_failed': 'Deletion stopped while taking this domain out of the server’s sender-limit lists. The website, the DNS zone and the databases are unchanged. The server administrator opens Mail → Sending limits on this server, fixes what it reports, then uses “Retry this deletion”. Nothing retries by itself.',
     'err.DOMAIN_DELETION_FAILED.site_cleanup_failed': 'Deletion stopped while removing this domain’s website from this server: a part of it (for example its scheduled tasks, its logs or its files) could not be removed. The DNS zone and the databases are unchanged. The server administrator finds the part in the panel log (sudo journalctl -u celikpanel-panel | grep "domain deletion"), checks it on this server, then uses “Retry this deletion”, which repeats the removal and continues. Nothing retries by itself.',
-    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'The deletion stopped at the domain’s databases: the website is already removed, the DNS zone is unchanged, and a database not yet deleted is still listed. Use “Retry this deletion” (Delete on this domain): it deletes what is left and continues. If it stops here again, the server administrator makes sure the database server runs (Services page). Nothing retries by itself.',
+    'err.DOMAIN_DELETION_FAILED.database_cleanup_failed': 'The deletion stopped at the domain’s databases: the website is already removed, the DNS zone is unchanged, and a database not yet deleted is still listed. Use “Retry this deletion” on this domain: it deletes what is left and continues. If it stops here again, the server administrator makes sure the database server runs (Services page). Nothing retries by itself.',
     'err.DOMAIN_DELETION_PLAN_FIXED': 'This deletion already runs with the other choice for the domain’s databases, so nothing was changed. Use “Retry this deletion” without changing that choice; it continues as it was started.',
     // alpha.135: the line of the list of what deletions left when its list
     // of mail left in place is cut; here because "deletionHolding" is full.

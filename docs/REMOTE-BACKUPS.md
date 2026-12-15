@@ -282,7 +282,7 @@ panel lists only its own backups and refuses the earlier site's package as anoth
 5. **Put the files back** into the site's document root (example path):
 
    ```sh
-   tar -xzf restore/payload/files.tar.gz -C /var/www/example.com/public_html
+   tar -xzf restore/payload/files.tar.gz -C /var/www/celikpanel/sites/example.com/public_html
    ```
 
    **Program and app folders** (version 3 only): stop the program or app first and move its
@@ -294,7 +294,7 @@ panel lists only its own backups and refuses the earlier site's package as anoth
    group. Example path:
 
    ```sh
-   site=/var/www/celikpanel/subscriptions/3/sites/7
+   site=/var/www/celikpanel/sites/example.com
    tar -xzf restore/payload/home.tar.gz -C "$site"
    owner=$(stat -c %U "$site")
    chown -hR "$owner:" "$site/app"

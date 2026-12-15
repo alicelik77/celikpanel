@@ -4,7 +4,7 @@ import { systemUpdatePackageManagerBusy, systemUpdatePreflightStop, systemUpdate
 /** Preflight steps with reviewed owner wording; any other step uses the generic line. */
 export const preflightSteps = ['mode', 'owner', 'compatibility', 'panel_database_check', 'agent_ledger_check', 'owner_metadata_probe', 'runtime_selection',
     'runtime_revalidation', 'release_boundary', 'material_support', 'database_support', 'database_metadata',
-    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state'] as const;
+    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state', 'site_layout'] as const;
 type PreflightStep = typeof preflightSteps[number];
 /** Reason classes of a refused update check whose own wording replaces the server's line. */
 export const preflightReasonClasses = ['concurrent_write', 'operation_active'] as const;
@@ -304,7 +304,18 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         // Yeni sürüm kayıtlı posta/DNS durumunu kabul etmedi: sunucuda
         // düzeltilecek bir şey yok, aynı sürüm aynı yerde durur.
         const refusedState = !translated && preflight?.step === 'application_compatibility';
-        const next: OutcomeText[] = refusedState
+        // D-053: this version keeps websites in a new place and is installed
+        // on a newly installed server; one that still holds an earlier
+        // version's site folders is refused. The stop line already says nothing
+        // changed and the server runs the earlier version; the reason line
+        // says the version goes on a newly installed server and stops here
+        // the same way, so the generic "starting again is safe" lines, which
+        // would suggest it could work here, are not shown.
+        // Bu sürüm yeni kurulmuş sunucuya kurulur; aynı sürüm aynı yerde durur.
+        const refusedLayout = !translated && preflight?.step === 'site_layout';
+        const next: OutcomeText[] = refusedLayout
+            ? []
+            : refusedState
             ? [{ key: 'panelUpdate.outcome.preflightNext.application_compatibility', vars: versions },
                 { key: 'panelUpdate.outcome.preflightResume.application_compatibility', vars: versions }]
             : [{ key: 'panelUpdate.outcome.stoppedNext' }, { key: 'panelUpdate.outcome.stoppedResume', vars: versions }];

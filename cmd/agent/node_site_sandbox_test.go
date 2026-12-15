@@ -17,7 +17,7 @@ import (
 // Node.js sites in the site sandbox (alpha.127): which text ApplyAppUnit
 // writes, the move of an earlier release's unit, its proof and put-back.
 
-const nodeTestDocRoot = "/var/www/celikpanel/subscriptions/3/sites/7/public_html"
+const nodeTestDocRoot = "/var/www/celikpanel/sites/example.com/public_html"
 
 type nodeTestHost struct {
 	mu    sync.Mutex

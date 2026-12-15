@@ -61,8 +61,8 @@ type PerSitePHPService struct {
 	// site home).
 	User  string
 	Group string
-	// Home is the site home (<subscriptions>/<s>/sites/<d>), the folder the
-	// sandbox binds.
+	// Home is the site home (<sites>/<domain>), the folder the sandbox
+	// binds.
 	Home string
 	Caps sitesandbox.Caps
 }

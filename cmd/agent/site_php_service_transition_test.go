@@ -33,7 +33,7 @@ func TestASiteThatStopsBeingAPHPSiteLosesItsOwnPHPServiceAsADeletionRemovesIt(t 
 		return resp
 	}
 	commit := strings.TrimSpace(buildCommit)
-	if resp := call(transport.RemoveSitePHPServiceRequest{ExpectedBuildCommit: commit, SiteID: 12, Username: "shop_example_com", Home: "/var/www/celikpanel/subscriptions/3/sites/7"}); !resp.Removed || len(resp.Aside) != 1 || resp.Error != "" {
+	if resp := call(transport.RemoveSitePHPServiceRequest{ExpectedBuildCommit: commit, SiteID: 12, Username: "shop_example_com", Home: "/var/www/celikpanel/sites/shop.example.com"}); !resp.Removed || len(resp.Aside) != 1 || resp.Error != "" {
 		t.Fatalf("removal %+v", resp)
 	}
 	if resp := call(transport.RemoveSitePHPServiceRequest{ExpectedBuildCommit: commit, SiteID: 13}); resp.Removed || !strings.Contains(resp.Error, "still deactivating") {
@@ -50,7 +50,7 @@ func TestASiteThatStopsBeingAPHPSiteLosesItsOwnPHPServiceAsADeletionRemovesIt(t 
 	}
 	// alpha.157 thirteenth fix round: the removal is given the account and
 	// the home the request names.
-	if named[0] != "shop_example_com /var/www/celikpanel/subscriptions/3/sites/7" {
+	if named[0] != "shop_example_com /var/www/celikpanel/sites/shop.example.com" {
 		t.Fatalf("the removal was given %q, not the request's account and home", named[0])
 	}
 }

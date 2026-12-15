@@ -49,7 +49,7 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	}
 	// This site's account, not merely a hosting account: two domain names
 	// can derive the same account name (security release, 20 November 2026).
-	if home, err := hostingpath.SiteHome(site.SubscriptionID, site.DomainID); err != nil || filepath.Clean(account.HomeDir) != home {
+	if home, err := hostingpath.SiteHome(site.Domain); err != nil || filepath.Clean(account.HomeDir) != home {
 		return nil, errors.New("the site account does not belong to this site")
 	}
 	uid, err := strconv.Atoi(account.Uid)

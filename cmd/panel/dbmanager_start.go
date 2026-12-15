@@ -68,21 +68,104 @@ func (p *Panel) dbmRunDoor() {
 		return
 	}
 	p.bindDBManagerDoor()
-	for dbmWait(quit, dbmSweepEvery) {
+	// Fix round 2 of S3 (decision 1): the administrator's note reads
+	// CelikPanel's firewall as soon as the door bound, not a beat later.
+	p.dbmFirewallBeat(time.Now())
+	kick := p.dbManager.kickChan()
+	for dbmWaitBeat(quit, kick, dbmSweepEvery) {
 		p.dbmTick(time.Now())
 	}
 }
 
+// dbmWaitBeat waits for the timer's next beat or a kick (slice S3: the tool
+// was just turned on or off, so the door reads the installation now instead
+// of at the next beat); false when the door is closing. The wait itself is
+// the timer's own dbmWait (the tests' seam for the beat); a kick ends it
+// early the way a closing door would, and is then told apart from a close.
+// A kick taken while the beat ends anyway is harmless: the beat follows.
+func dbmWaitBeat(quit <-chan struct{}, kick <-chan struct{}, d time.Duration) bool {
+	early := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-quit:
+		case <-kick:
+		case <-done:
+			return
+		}
+		close(early)
+	}()
+	beat := dbmWait(early, d)
+	close(done)
+	if beat {
+		return true
+	}
+	select {
+	case <-quit:
+		return false
+	default:
+		return true
+	}
+}
+
+// kickChan is the door's kick channel: one kick waits at most, so kicks never
+// block and never pile up.
+func (s *dbManagerState) kickChan() chan struct{} {
+	s.kickOnce.Do(func() { s.kick = make(chan struct{}, 1) })
+	return s.kick
+}
+
+// dbmKick asks the door's goroutine for one beat now (slice S3): after the
+// tool's install or removal through the panel finished. It never blocks and
+// never calls the Agent itself: the beat reads the installation once, as the
+// timer's does (a door that listens finds a removed tool gone; a door that
+// is closed with DBM_OFF stops the earlier instances and binds). Without a
+// running door (no screens, no HTTPS) the kick is dropped.
+func (p *Panel) dbmKick() {
+	select {
+	case p.dbManager.kickChan() <- struct{}{}:
+	default:
+	}
+}
+
 // dbmStartLoop tries the start's stop until it succeeds (true) or the panel
-// stops (false).
+// stops (false). After each try that did not succeed, the door's firewall
+// step runs too (fix round 2 of S3, decision 1): while the stop keeps
+// failing (DBM_STOP_FAILED after two minutes, DBM_PLATFORM_REFUSED at once)
+// no door holds 1925, and a rule the earlier process left is taken out by
+// the same narrowed step as the timer's.
 func (p *Panel) dbmStartLoop(quit <-chan struct{}, begun time.Time) bool {
 	for attempt := 0; ; attempt++ {
 		if p.dbmStartStop(begun, time.Now()) {
 			return true
 		}
+		p.dbmFirewallBeat(time.Now())
 		if !dbmWait(quit, dbmStartDelay(attempt)) {
 			return false
 		}
+	}
+}
+
+// dbmFirewallBeat is the door's firewall part of a beat: the reading of
+// CelikPanel's firewall (at most once a minute) and the door's step.
+func (p *Panel) dbmFirewallBeat(now time.Time) {
+	p.dbmFirewallRefresh(now)
+	p.dbmFirewallFollowUp(now)
+}
+
+// dbmRunWithoutDoor is the beat of a door that never runs (a panel without
+// HTTPS: no timer of the door's own): only the door's firewall step, so that
+// a rule an earlier process left on 1925 is taken out by the same narrowed
+// step (fix round 2 of S3, decision 1). It ends when the panel stops.
+func (p *Panel) dbmRunWithoutDoor() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("[dbmanager] the database tool's firewall step stopped its work after an error; the panel runs on without it")
+		}
+	}()
+	quit := p.dbManager.quitChan()
+	for dbmWait(quit, dbmSweepEvery) {
+		p.dbmFirewallBeat(time.Now())
 	}
 }
 
@@ -105,6 +188,12 @@ func (p *Panel) dbmStartStop(begun, now time.Time) bool {
 	defer l.mu.Unlock()
 	if reason == "" {
 		l.stopped, l.reason = true, ""
+		// Slice S3: the first successful stop of this panel process says so
+		// once (its failures are logged once too).
+		if !l.stopLogged {
+			l.stopLogged = true
+			log.Printf("[dbmanager] the database tool's earlier instances are stopped; its door may open")
+		}
 		if l.state != dbmListenerListening {
 			l.state, l.code = dbmListenerClosed, "DBM_STARTING"
 		}

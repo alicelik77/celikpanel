@@ -59,7 +59,7 @@ func sitecertGuard(t *testing.T) {
 
 func sitecertWriteVhost(t *testing.T, certPath, keyPath string) {
 	t.Helper()
-	documentRoot, err := hostingpath.DocumentRoot(sitecertSubscription, sitecertDomainID)
+	documentRoot, err := hostingpath.DocumentRoot(sitecertDomain)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ const guide: GuideIndex = {
     { id: "team-members", title: "Team members", load: () => import('./chapters/team-members.en') },
     { id: "vpn", title: "VPN: secure access to the server", load: () => import('./chapters/vpn.en') },
   ],
-  topics: {"account":["getting-started","your-account"],"dashboard":["getting-started",""],"databases":["databases","databases-page"],"domain.advanced":["backups","cron-logs"],"domain.backups":["backups","backups"],"domain.databases":["databases","domain-databases"],"domain.dns":["dns","records"],"domain.files":["files-access","file-manager"],"domain.files.access":["files-access","ftp-sftp"],"domain.mail":["mail","mailboxes"],"domain.overview":["domains-websites","overview"],"domain.programs":["domains-websites","programs"],"domain.programs.ai":["ai-apps","ai-apps"],"domain.security":["domains-websites","https"],"domain.security.malware":["apps-wordpress","malware"],"domain.site":["domains-websites","hosting"],"domain.site.apps":["apps-wordpress","catalogue"],"domains":["domains-websites","domain-list"],"help":["getting-started","help"],"states":["reading-states",""],"team":["team-members",""],"vpn":["vpn",""]},
+  topics: {"account":["getting-started","your-account"],"dashboard":["getting-started",""],"databases":["databases","databases-page"],"domain.advanced":["backups","cron-logs"],"domain.applications":["apps-wordpress","catalogue"],"domain.backups":["backups","backups"],"domain.databases":["databases","domain-databases"],"domain.dns":["dns","records"],"domain.files":["files-access","file-manager"],"domain.files.access":["files-access","ftp-sftp"],"domain.mail":["mail","mailboxes"],"domain.overview":["domains-websites","overview"],"domain.programs":["domains-websites","programs"],"domain.programs.ai":["ai-apps","ai-apps"],"domain.security":["domains-websites","https"],"domain.security.malware":["apps-wordpress","malware"],"domain.site":["domains-websites","hosting"],"domains":["domains-websites","domain-list"],"help":["getting-started","help"],"states":["reading-states",""],"team":["team-members",""],"vpn":["vpn",""]},
   search: [
     [0,"","Getting started","sign login menu first steps language theme password two factor"],
     [0,"signing-in","Signing in",""],
@@ -71,7 +71,7 @@ const guide: GuideIndex = {
     [6,"","Databases","database mysql mariadb postgresql user password phpmyadmin phppgadmin privileges"],
     [6,"domain-databases","In the domain's Databases section",""],
     [6,"databases-page","The Databases page",""],
-    [6,"web-tools","phpMyAdmin and phpPgAdmin",""],
+    [6,"web-tools","phpMyAdmin and phpPgAdmin, where still installed",""],
     [6,"passwords","Passwords",""],
     [6,"user-owns-objects","A user that owns tables",""],
     [7,"","Applications, WordPress tools and malware scan","wordpress prestashop nextcloud drupal joomla mediawiki install plugin update staging malware virus clamav quarantine"],

@@ -1,0 +1,88 @@
+{
+  "version": "v0.1.0-alpha.169",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:5",
+    "says": "A release for newly installed servers"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "The server’s administrator turns on the database tool that comes inside every release, and each database has an Open button that opens it in a new tab, already signed in. A database user whose password the panel does not keep can enter its current password; the panel keeps it only when the database accepts it.",
+        "tr": "Sunucunun yöneticisi her sürümün içinde gelen veritabanı aracını açar; her veritabanında aracı yeni bir sekmede, oturum açılmış olarak açan bir Aç düğmesi vardır. Parolasını panelin saklamadığı bir veritabanı kullanıcısı şu anki parolasını girebilir; panel onu yalnız veritabanı kabul ederse saklar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:39",
+        "says": "Each database has an Open button."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A new server whose first setup installs MariaDB or PostgreSQL turns the database tool on. The two PHP database tools are no longer installed new; where one is installed it keeps working, and only the administrator removes it.",
+        "tr": "İlk kurulumu MariaDB ya da PostgreSQL kuran yeni bir sunucu veritabanı aracını açar. İki PHP veritabanı aracı artık kurulmaya sunulmaz; kurulu olduğu yerde çalışmayı sürdürür ve onu yalnız yönetici kaldırır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:61",
+        "says": "The two PHP database tools are no longer installed new."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Applications is its own section of a domain, right after Site. A site changed from static files to PHP can receive an application while it holds only CelikPanel’s welcome page, and the installer’s refusals are said in plain words.",
+        "tr": "Uygulamalar, bir alan adının Site'den hemen sonra gelen kendi bölümüdür. Statik dosyalardan PHP'ye çevrilen bir site, yalnız CelikPanel'in karşılama sayfasını tuttuğu sürece bir uygulama alabilir; yükleyicinin retleri düz sözcüklerle söylenir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:73",
+        "says": "Applications comes right after Site"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A site’s folder is named after its domain, and SFTP, FTP and the command line show the site under its domain’s name; no screen shows a site number as a folder. Every step on a site first confirms that the folder is that site’s own.",
+        "tr": "Bir sitenin klasörü alan adıyla adlandırılır; SFTP, FTP ve komut satırı siteyi alan adıyla gösterir ve hiçbir ekran bir site numarasını klasör olarak göstermez. Bir sitedeki her adım önce klasörün o sitenin kendi klasörü olduğunu doğrular."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:109",
+        "says": "Every step on a site first confirms that the folder is that site's own."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The folders of a site’s other FTP and SFTP logins are hidden from the site’s programs, scheduled tasks, applications and PHP service.",
+        "tr": "Bir sitenin diğer FTP ve SFTP girişlerinin klasörleri, sitenin programlarından, zamanlanmış görevlerinden, uygulamalarından ve PHP hizmetinden gizlenir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:128",
+        "says": "The folders of a site's other FTP and SFTP logins are hidden from the"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "This version is installed on a newly installed server. A server set up by an earlier version on which websites were made is not updated to it, even after they were deleted: the update is refused before anything starts, and such a server is installed anew.",
+        "tr": "Bu sürüm yeni kurulmuş bir sunucuya kurulur. Daha önceki bir sürümle kurulmuş ve üzerinde web siteleri oluşturulmuş bir sunucu, siteler silinmiş olsa bile bu sürüme güncellenmez: güncelleme hiçbir şey başlamadan reddedilir ve böyle bir sunucu yeniden kurulur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:19",
+        "says": "A server set up by an earlier version is not updated to this one"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A database tool page left open is not told when the tool is turned off; its next request finds the port closed.",
+        "tr": "Açık bırakılmış bir veritabanı aracı sayfasına araç kapatıldığında haber verilmez; bir sonraki isteği portu kapalı bulur."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.169.md:155",
+        "says": "A tool page left open"
+      }
+    }
+  ]
+}

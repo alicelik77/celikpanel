@@ -131,6 +131,9 @@ func (p *Panel) dbToolRemovalCall(ctx context.Context, serviceID, pkg string, re
 // may still be removing.
 func (p *Panel) dbmRemovalCall(ctx context.Context, resp *transport.UninstallServiceResponse, call func(context.Context, *transport.UninstallServiceResponse) error) error {
 	p.dbManager.beginRemoving()
+	// The door's firewall step waits for the operation's own sync (fix
+	// round 4 of S3, decision 4; dbmAfterRemoval bounds or ends the hold).
+	p.dbManager.fwFollow.hold()
 	// "Being changed", true also when the removal then fails and the tool
 	// stays (fix round 2).
 	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeToolChanging)

@@ -474,7 +474,10 @@ function InstalledApp({ view, install, base, after, onReinstall, republishRefuse
                 )}
                 <Button variant="danger" icon={Trash2} disabled={busy || !!acting} onClick={remove}>{t('svcapps.uninstall')}</Button>
             </div>
-            <p className="text-xs text-fg-subtle">{t('svcapps.independent', { unit: install.unit, folder: install.folder })}</p>
+            {/* The folder on the server is sent to the administrator only (D-053). */}
+            <p className="text-xs text-fg-subtle" data-svcapps-independent="">{install.folder
+                ? t('svcapps.independent', { unit: install.unit, folder: install.folder })
+                : t('svcapps.independent.customer')}</p>
             <ErrorBanner error={logsFailure} />
             {logs && (
                 <div>

@@ -63,7 +63,7 @@ func newManagedVhostHarness(t *testing.T) *managedVhostHarness {
 func managedTestData(domain, socket string) VhostData {
 	return VhostData{
 		SiteID: 7, Domain: domain, ProjectType: "php", PHPSocket: socket,
-		DocumentRoot:      "/var/www/celikpanel/subscriptions/1/sites/7/public_html",
+		DocumentRoot:      "/var/www/celikpanel/sites/" + domain + "/public_html",
 		ACMEChallengeRoot: testACMEChallengeRoot, SSLType: "none",
 		ServerNames: []string{domain, "www." + domain},
 	}

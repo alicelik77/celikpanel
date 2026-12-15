@@ -330,6 +330,15 @@ func planSiteTasksMove(username string, siteID int, crontab string) transport.Si
 // siteTasksTenantTarget proves the tenant (a test seam).
 var siteTasksTenantTarget = tasksMoveTarget
 
+// proveSiteTasksRequest proves the site of a tasks move, undo or rebuild
+// (D-053, site_step_proof.go) before anything is read or claimed.
+func proveSiteTasksRequest(req *transport.SiteTasksMoveRequest) (func(), error) {
+	if req == nil {
+		return func() {}, errors.New("a request is required")
+	}
+	return proveCronTenant(req.CronTenant)
+}
+
 // tasksMoveTarget proves the tenant and refuses what cannot move at all.
 func tasksMoveTarget(req *transport.SiteTasksMoveRequest) (siteTaskTarget, string, error) {
 	if req == nil {
@@ -359,6 +368,12 @@ func (a *Agent) MoveSiteTasksV1(req *transport.SiteTasksMoveRequest, resp *trans
 			return nil
 		}
 	}
+	proved, err := proveSiteTasksRequest(req)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	target, username, err := siteTasksTenantTarget(req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -1125,6 +1140,12 @@ func (a *Agent) UndoSiteTasksMoveV1(req *transport.SiteTasksMoveRequest, resp *t
 		resp.Refusal, resp.Error = "build", err.Error()
 		return nil
 	}
+	proved, err := proveSiteTasksRequest(req)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	target, username, err := siteTasksTenantTarget(req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -1460,6 +1481,12 @@ func (a *Agent) RebuildSiteTaskSourceV1(req *transport.SiteTasksMoveRequest, res
 			return nil
 		}
 	}
+	proved, err := proveSiteTasksRequest(req)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	target, username, err := siteTasksTenantTarget(req)
 	if err != nil {
 		resp.Error = err.Error()

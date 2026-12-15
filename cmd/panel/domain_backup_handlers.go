@@ -10,7 +10,6 @@ import (
 	"log"
 	"mime"
 	"net/http"
-	"path"
 	"strconv"
 	"strings"
 
@@ -69,9 +68,6 @@ func (p *Panel) loadBackupDomain(ctx context.Context, domainID int) (backupDomai
 	).Scan(&d.ID, &d.SubscriptionID, &d.Name, &d.DocumentRoot)
 	if err != nil {
 		return backupDomain{}, err
-	}
-	if strings.TrimSpace(d.DocumentRoot) == "" {
-		d.DocumentRoot = path.Join("/var/www", d.Name)
 	}
 	return d, nil
 }

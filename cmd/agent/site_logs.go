@@ -64,28 +64,47 @@ func (a *Agent) SiteLogRetentionV1(req *transport.SiteLogRetentionRequest, resp 
 			problems = append(problems, "skipped an invalid item")
 			continue
 		}
-		pattern := siteLogRotatedPattern(domain)
-		cutoff := siteLogNow().Add(-time.Duration(item.KeepDays) * 24 * time.Hour)
-		for _, entry := range entries {
-			if !pattern.MatchString(entry.Name()) {
-				continue
-			}
-			path := filepath.Join(siteLogDir, entry.Name())
-			info, err := os.Lstat(path)
-			if err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) {
-				continue
-			}
-			if err := os.Remove(path); err != nil {
-				problems = append(problems, entry.Name()+": "+err.Error())
-				continue
-			}
-			resp.Removed[domain]++
+		// Each site's files are removed only for a proved home; another
+		// site's are never touched, and the rest of the round goes on.
+		release, err := proveSiteStep(domain, item.DomainID)
+		if err != nil {
+			problems = append(problems, "skipped "+domain+": "+err.Error())
+			continue
+		}
+		removed := removeRotatedSiteLogs(entries, domain, item.KeepDays, &problems)
+		release()
+		if removed > 0 {
+			resp.Removed[domain] += removed
 		}
 	}
 	if len(problems) > 0 {
 		resp.Error = boundedText(strings.Join(problems, "; "), 300)
 	}
 	return nil
+}
+
+// removeRotatedSiteLogs removes one site's rotated log files older than
+// keepDays and says how many it removed.
+func removeRotatedSiteLogs(entries []os.DirEntry, domain string, keepDays int, problems *[]string) int {
+	removed := 0
+	pattern := siteLogRotatedPattern(domain)
+	cutoff := siteLogNow().Add(-time.Duration(keepDays) * 24 * time.Hour)
+	for _, entry := range entries {
+		if !pattern.MatchString(entry.Name()) {
+			continue
+		}
+		path := filepath.Join(siteLogDir, entry.Name())
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			*problems = append(*problems, entry.Name()+": "+err.Error())
+			continue
+		}
+		removed++
+	}
+	return removed
 }
 
 // SiteLogStatusV1 lists the site's log files and the system's rule (reads only).
@@ -101,6 +120,12 @@ func (a *Agent) SiteLogStatusV1(req *transport.SiteLogStatusRequest, resp *trans
 		resp.Error = "a valid domain is required"
 		return nil
 	}
+	release, err := proveSiteStep(domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	entries, err := os.ReadDir(siteLogDir)
 	if err != nil {
 		resp.Error = "read " + siteLogDir + ": " + err.Error()

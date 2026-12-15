@@ -54,6 +54,11 @@ const (
 	// EvidenceApplicationFiles: uygulamanın diskteki kendi dosyalarına
 	// bakıldı (Roundcube bir web uygulaması olarak kurulur).
 	EvidenceApplicationFiles ServiceInstallEvidence = "application_files"
+	// EvidenceCarried: the Agent's own record of a program the panel carries
+	// was read (the database tool, slice S3): installed means its four files
+	// are present and sealed; a record that cannot be read is no answer.
+	// EvidenceCarried: panelin taşıdığı programın Ajan kaydı okundu.
+	EvidenceCarried ServiceInstallEvidence = "carried"
 )
 
 // RoundcubeServiceID is the one catalogue entry whose installedness is decided
@@ -78,6 +83,8 @@ func InstalledEvidenceFor(service *ManagedService, packageFamily string) Service
 	switch {
 	case service.ID == RoundcubeServiceID:
 		return EvidenceApplicationFiles
+	case service.Carried():
+		return EvidenceCarried
 	case len(service.SystemNames) > 0 || service.SystemNamePattern != "":
 		return EvidenceSystemdUnit
 	case len(service.Packages[packageFamily]) > 0:

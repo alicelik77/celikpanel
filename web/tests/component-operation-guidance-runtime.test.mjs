@@ -35,6 +35,9 @@ export const AlertTriangle=()=>React.createElement('warning-icon');
 export const Loader2=()=>React.createElement('spinner-icon');
 export const WifiOff=()=>React.createElement('offline-icon');
 export const X=()=>null;
+export const dbManagerTranslation=(locale,key)=>key;
+export const decodeDbmState=()=>null;
+export const dbmWordsIn=()=>'';
 `);
 const overlaySource = compile(read('../src/components/OperationOverlay.tsx')).replace(/from ['"]([^'"]+)['"]/g, (_, name) => {
     const url = name === 'react' ? reactURL : name.endsWith('/ComponentOperation') ? decoderURL : name.endsWith('/componentOperationGuidance') ? guidanceURL : stubURL;

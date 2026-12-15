@@ -202,7 +202,7 @@ func TestSandboxProofReadsSystemdAndTheSet(t *testing.T) {
 	runner := useSandboxHost(t, true)
 	caps := sandboxCaps(context.Background())
 	profile := sitesandbox.Profile{Kind: sitesandbox.KindServiceApp, User: "flows_example_com", Group: "flows_example_com",
-		AppDir: "/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n", Port: 21010,
+		AppDir: "/var/www/celikpanel/sites/flows.example.com/apps/n8n", Port: 21010,
 		Limits: sitesandbox.Limits{MemoryMB: 1536, CPUPercent: 100, Tasks: 512}, Level: sitesandbox.LevelFull}
 	unit := "celiksvc-5.service"
 	var show strings.Builder

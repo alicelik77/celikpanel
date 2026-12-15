@@ -525,8 +525,13 @@ func (p *Panel) writeRuntimeAppsView(w http.ResponseWriter, r *http.Request, dom
 			settings, _ := siteruntime.PythonSettingsFrom(a.Entry, a.Args)
 			av.Python, av.UploadDir, av.Args = &settings, "app/src", []string{}
 		}
-		if layout, err := siteruntime.LayoutFor(a.SubscriptionID, a.DomainID); err == nil {
-			av.Folder = layout.Root
+		// The folder on the server itself is the administrator's: a customer
+		// or reseller is not sent what the page does not show them (the
+		// folder inside the site is UploadDir).
+		if callerIsAdministrator(r) {
+			if layout, err := siteruntime.LayoutFor(a.Domain); err == nil {
+				av.Folder = layout.Root
+			}
 		}
 		for key, value := range a.EnvPublic {
 			av.Env = append(av.Env, runtimeEnvView{Key: key, Value: value})
@@ -705,7 +710,7 @@ func (p *Panel) handleRuntimeAppCreate(w http.ResponseWriter, r *http.Request, d
 	if p.refuseRuntimeNewUse(w, r, kind, site) {
 		return
 	}
-	layout, err := siteruntime.LayoutFor(site.SubscriptionID, domainID)
+	layout, err := siteruntime.LayoutFor(site.Domain)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -845,7 +850,7 @@ func (p *Panel) handleRuntimeAppSettings(w http.ResponseWriter, r *http.Request,
 	if p.refuseRuntimeNewUse(w, r, a.Kind, site) {
 		return
 	}
-	layout, err := siteruntime.LayoutFor(a.SubscriptionID, a.DomainID)
+	layout, err := siteruntime.LayoutFor(a.Domain)
 	if err != nil {
 		writeServerError(w, err)
 		return

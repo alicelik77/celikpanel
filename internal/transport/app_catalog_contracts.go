@@ -70,6 +70,7 @@ const (
 	AppFailDownload     = "download"     // the release could not be downloaded
 	AppFailPrerequisite = "prerequisite" // something the administrator or owner must change first
 	AppFailContent      = "content"      // the document root holds content
+	AppFailUnavailable  = "unavailable"  // the document root could not be read (nothing changed)
 	AppFailPublish      = "publish"      // the files could not be put in place
 	AppFailSetup        = "setup"        // the application's own installer failed
 	AppFailNginx        = "nginx"        // nginx refused or kept a file

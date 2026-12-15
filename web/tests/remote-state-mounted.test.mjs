@@ -38,7 +38,7 @@ const screenFiles = [
   'ProblemsNow',
 ];
 // alpha.132: the domain page's row of sections and its parts draw these.
-const icons = new Set(['AlertTriangle', 'XCircle', 'Lock', 'Eye', 'ChevronDown', 'LayoutGrid', 'AppWindow', 'Cpu', 'Folder', 'Mail', 'Database', 'Network', 'ShieldCheck', 'Archive', 'Wrench']);
+const icons = new Set(['AlertTriangle', 'XCircle', 'Lock', 'Eye', 'ChevronDown', 'LayoutGrid', 'AppWindow', 'Cpu', 'Folder', 'Mail', 'Database', 'Network', 'ShieldCheck', 'Archive', 'Wrench', 'Package']);
 // Children of the screens under test that are not under test themselves.
 const stubbedComponents = [
   'Link', 'PHPToolVersion', 'PanelPortCard', 'RepoCard', 'SecurityUpdatesCard', 'RoundcubeUpdateCard', 'WebmailAddressCard', 'RestartsCard', 'AppAccountLine', 'IsolationFact', 'TeamMembersPage', 'DNSServerSettings', 'SecurityAuditCard', 'ServerSetupSettings',
@@ -81,6 +81,9 @@ const stubbedComponents = [
   // alpha.128 (G4): the sessions and panel access cards read their own
   // addresses; My account and Security load them lazily.
   'OwnSessionsCard', 'CustomerSessionsCard', 'PanelAccessCard', 'AllSessionsCard',
+  // Slice S3: the database tool's block and each database's Open read their own address
+  // (tests/dbmanager-card-s3.test.mjs).
+  'DBManagerToolBlock', 'DBManagerOpen',
 ];
 for (const name of screenFiles) {
   for (const match of source(`components/${name}.tsx`).matchAll(/import\s*\{([^}]+)\}\s*from 'lucide-react'/g)) {
@@ -126,6 +129,7 @@ const stub = dataModule(`
   export const AlertsSection = () => null, ServicesSection = () => null, SitesSection = () => null, SpikeNote = () => null;
   export const useMonitoringWords = () => i18n;
   export const decodeSnapshots = () => [], spikeMarks = () => [], formatBytes = (n) => String(n);
+  export const useDbmToolState = () => ({ loading: false, value: null, waitOver: false, checkAgain: () => {}, reread: () => {} });
   ${stubbedComponents.filter((name) => !icons.has(name)).map((name) => `export const ${name} = (props) => props.children ?? null;`).join('\n')}
 `);
 const shared = sharedLayer(stub);
@@ -166,6 +170,8 @@ const own = {
   '/lib/rights': compileSource('lib/rights.ts', (specifier) => (specifier.endsWith('/apiError') ? apiErrorURL : stub)),
   // alpha.133 round 5: what deleting a database does to its users, the shipped words.
   '/lib/databaseDeleteWords': compileSource('lib/databaseDeleteWords.ts', () => stub),
+  // 14 Dec 2026: whether the database tool counts as on or off for the tools card, the shipped mapping.
+  '/lib/dbManagerState': compileSource('lib/dbManagerState.ts', () => stub),
 };
 // The two notices of 10 Oct 2026 are the shipped ones: what a service action
 // ended with, and a change whose one-time result is not kept.
@@ -251,7 +257,7 @@ let securitySectionURL = shared.compile('components/domain/sections/SecuritySect
 securitySectionURL = replaceLazyImport(securitySectionURL, '../../DomainSiteFeatures', dataModule('export const DomainSiteProtect = () => null;'));
 securitySectionURL = replaceLazyImport(securitySectionURL, '../../DomainMalwareScan', dataModule('export const DomainMalwareScan = () => null;'));
 let domainDetailURL = shared.compile('components/DomainDetail.tsx', domainOwn);
-for (const name of ['OverviewSection', 'SiteSection', 'ProgramsSection', 'FilesSection', 'MailSection', 'DatabasesSection', 'DnsSection', 'BackupsSection', 'AdvancedSection']) {
+for (const name of ['OverviewSection', 'SiteSection', 'AppsSection', 'ProgramsSection', 'FilesSection', 'MailSection', 'DatabasesSection', 'DnsSection', 'BackupsSection', 'AdvancedSection']) {
   domainDetailURL = replaceLazyImport(domainDetailURL, `./domain/sections/${name}`, quietSection(name));
 }
 domainDetailURL = replaceLazyImport(domainDetailURL, './domain/sections/SecuritySection', securitySectionURL);
@@ -2733,13 +2739,113 @@ test('Domains: a stopped deletion says whom to ask, and its retry repeats the ac
       await act(async () => { await settled(); await settled(); });
       assert.equal(question.message, 'domains.deleteWhat domains.delete.retryDelete', `${role}: the retry does not say the accepted choice`);
       assert.equal(question.option, undefined, `${role}: the retry offered the choice again`);
-      assert.ok(!calls.some((call) => call.url === '/api/v1/domains/9/databases'), `${role}: the retry read the databases for a choice it does not offer`);
+      // alpha.169 lab (F20): the retry reads the databases only to know
+      // whether the domain has any; it offers no choice and sends none.
       const deletes = calls.filter((call) => call.method === 'DELETE');
       assert.deepEqual(deletes.map((call) => call.url), ['/api/v1/domains/9'], `${role}: the retry sent a choice`);
       assert.deepEqual(globalThis.operationEnds.map((end) => end.state), ['done']);
     } finally {
       delete globalThis.operationSteps;
       delete globalThis.operationEnds;
+      await cleanup();
+    }
+  }
+});
+
+// alpha.169 lab (F20): the sentences of a stopped deletion name "Retry this
+// deletion"; the row of a domain whose deletion was started and waits offers
+// exactly that item (in place of "Delete…"), and it opens the same window,
+// which says that the deletion continues. Every other row keeps "Delete…".
+test('Domains: the row of a waiting deletion offers Retry this deletion, every other row Delete', async () => {
+  const words = (node) => JSON.stringify(node.findAll(() => true).flatMap((n) => n.children.filter((c) => typeof c === 'string')));
+  for (const [status, want, other] of [
+    ['active', 'domains.action.delete', 'domains.retryDeletion'],
+    ['suspended', 'domains.action.delete', 'domains.retryDeletion'],
+    ['pending', 'domains.retryDeletion', 'domains.action.delete'],
+  ]) {
+    const row = { ...domainRow, id: 9, domain_name: 'leaving.example', status };
+    const live = liveDomains({ domains: [row], zones: [] });
+    serve({
+      ...live.table,
+      '/api/v1/domains/9/deletion-status': status === 'pending'
+        ? json({ status: 'failed', stage: 'site_cleanup', reason: 'site_cleanup_failed', error_line: 'scheduled tasks', databases: 'keep' })
+        : () => new Response(null, { status: 204 }),
+    }, 'customer', {
+      '/api/v1/domains/9': () => { live.state.domains = []; return Response.json({ status: 'deleted', domain: 'leaving.example' }); },
+    });
+    globalThis.operationSteps = [];
+    globalThis.operationEnds = [];
+    try {
+      await mount(Domains);
+      await openRowMenu('leaving.example');
+      const item = rowItem('delete');
+      assert.ok(item, `${status}: no delete item`);
+      assert.ok(words(item).includes(`"${want}"`) && !words(item).includes(`"${other}"`), `${status}: the row's item is ${words(item)}`);
+      assert.notEqual(item.props['aria-disabled'], true, `${status}: the item is off`);
+      let question = null;
+      globalThis.confirm = (_message, request) => { question = request; return true; };
+      await press(item);
+      await act(async () => { await settled(); await settled(); });
+      // The same window: a waiting deletion's question says that it continues.
+      assert.equal(question.title, 'domains.deleteTitle', `${status}: another window`);
+      assert.equal(question.message.includes('domains.delete.retry'), status === 'pending', `${status}: ${question.message}`);
+    } finally {
+      delete globalThis.operationSteps;
+      delete globalThis.operationEnds;
+      await cleanup();
+    }
+  }
+});
+
+// D-053 review S6 (14 December 2026): a deletion stopped at a program of the
+// site's account that could not be ended. The administrator reads the account
+// the answer names and what to look at; a detail that is not an account's
+// name is not read; anybody else reads whom to ask.
+test('Domains: a deletion stopped at a program of the site account names the account to the administrator only', async () => {
+  const pendingRow = { ...domainRow, id: 9, domain_name: 'leaving.example', status: 'pending' };
+  for (const [role, detail, want] of [
+    ['admin', 'leaving_example', 'err.DOMAIN_DELETION_FAILED.site_processes_left'],
+    ['admin', '../etc', 'err.DOMAIN_DELETION_FAILED.site_cleanup_failed'],
+    ['customer', 'leaving_example', 'domains.deletion.stoppedAskAdmin'],
+  ]) {
+    // The sentence that needs the account is used only when the account came.
+    const other = want.endsWith('site_processes_left') ? 'err.DOMAIN_DELETION_FAILED.site_cleanup_failed' : 'err.DOMAIN_DELETION_FAILED.site_processes_left';
+    const live = liveDomains({ domains: [pendingRow], zones: [] });
+    serve({
+      ...live.table,
+      '/api/v1/domains/9/deletion-status': json({ status: 'failed', stage: 'site_cleanup', reason: 'site_processes_left', detail, error_line: 'site processes', databases: 'keep' }),
+    }, role, {});
+    try {
+      await mount(Domains);
+      assert.ok(has(want) && !has(other), `${role} ${detail}: ${want}`);
+      if (role === 'customer') assert.ok(!has('pkill') && !has('site_processes_left') && !has('leaving_example'), 'a command or an account on a customer screen');
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
+// Review SF6 (14 December 2026): a deletion that stopped before the website
+// because another task of the site still ran. Anybody who deletes reads that
+// it waits for that task and goes on with "Retry this deletion"; only the
+// administrator reads the way out of a task that hangs.
+test('Domains: a deletion stopped while another task of the site runs tells everybody to wait, the administrator also the way out', async () => {
+  const pendingRow = { ...domainRow, id: 9, domain_name: 'leaving.example', status: 'pending' };
+  for (const [role, want, other] of [
+    ['admin', 'err.DOMAIN_DELETION_FAILED.site_step_running_admin', 'err.DOMAIN_DELETION_FAILED.site_step_running'],
+    ['customer', 'err.DOMAIN_DELETION_FAILED.site_step_running', 'err.DOMAIN_DELETION_FAILED.site_step_running_admin'],
+  ]) {
+    const live = liveDomains({ domains: [pendingRow], zones: [] });
+    serve({
+      ...live.table,
+      '/api/v1/domains/9/deletion-status': json({ status: 'failed', stage: 'site_cleanup', reason: 'site_step_running', error_line: 'a step runs', databases: 'keep' }),
+    }, role, {});
+    try {
+      await mount(Domains);
+      // The key of one form is the start of the other's: compare whole keys.
+      const exact = (key) => text().includes(`"${key}"`);
+      assert.ok(exact(want) && !exact(other) && !has('domains.deletion.stoppedAskAdmin'), `${role}: ${want}`);
+    } finally {
       await cleanup();
     }
   }

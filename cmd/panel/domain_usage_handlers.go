@@ -179,7 +179,7 @@ func (m *siteDiskMeasurements) start(p *Panel, domainID int, siteHome, domain st
 // its own time.
 func (p *Panel) measureSiteDisk(ctx context.Context, domainID int, siteHome, domain string) (int64, time.Time, error) {
 	var resp transport.SiteUsageResponse
-	req := transport.SiteUsageRequest{SiteHome: siteHome, Domain: domain, DiskOnly: true}
+	req := transport.SiteUsageRequest{SiteHome: siteHome, Domain: domain, DomainID: domainID, DiskOnly: true}
 	if err := p.callAgentContext(ctx, "Agent.SiteUsage", &req, &resp); err != nil {
 		return 0, time.Time{}, err
 	}

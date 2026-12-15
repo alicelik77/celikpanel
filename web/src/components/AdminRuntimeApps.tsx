@@ -139,7 +139,7 @@ function AdminKindCard({ kind, sandbox, portRange, onDone, onFailure }: {
             ) : (
                 <p className="text-sm text-fg-muted">{t('runtime.admin.python.version', { minor: kind.python?.minor ?? '' })}</p>
             ))}
-            <RuntimeAppRisk risk={risk} limits={kind.limits} sandbox={sandbox} sandboxAbove />
+            <RuntimeAppRisk risk={risk} limits={kind.limits} sandbox={sandbox} sandboxAbove admin />
             <p className="text-xs text-fg-subtle">{t('runtime.admin.portRange', { from: portRange[0], to: portRange[1] })}</p>
             {needsOffer && (
                 <div className="space-y-3 rounded-lg border border-border bg-surface-2 p-3">

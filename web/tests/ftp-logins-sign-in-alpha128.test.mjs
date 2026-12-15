@@ -32,13 +32,13 @@ const { FTPLogins } = await import(shared.compile('components/FTPLogins.tsx', {
   '/AdminInstallLink': compileSource('components/AdminInstallLink.tsx', () => stub),
 }));
 
-const view = ({ warnings, ftpInstalled, ftpConfig, logins = [] }) => ({
+const view = ({ warnings, ftpInstalled, ftpConfig, logins = [], repairing = false }) => ({
   domain: 'example.com', available: true, subscription_status: 'active',
   rights: { file_access: true }, owner: '', limit: { used: logins.length, ceiling: 10 },
   records: logins.map((login) => ({ login, folder: '/public_html' })),
   connection: { sftp_host: 'example.com', ftp_port: 21, sftp_port: 22, passive_min: 40000, passive_max: 40100 },
   state: {
-    logins: logins.map((login) => ({ login, folder: '/public_html', account_ok: true, password: 'set', jail_active: true, unit_file: 'managed' })),
+    logins: logins.map((login) => ({ login, folder: '/public_html', account_ok: true, password: 'set', jail_active: !repairing, jail_repairing: repairing || undefined, unit_file: 'managed' })),
     server_logins: logins.length, sshd_present: true, sshd_drop_in: 'managed',
     ftp_installed: ftpInstalled, ftp_config: ftpConfig, warnings,
   },
@@ -142,5 +142,20 @@ test('password sign-in on: SFTP is offered and nothing is said about keys', asyn
     assert.ok(buttonWith('ftpLogins.add'));
   } finally {
     await cleanup();
+  }
+});
+
+// alpha.169 fix round (F3): a login whose folder was replaced is not Ready; its
+// line says the server is binding it again, with no command and no button.
+test('a login whose folder was replaced says it is being put right, not Ready', async () => {
+  for (const role of ['admin', 'customer']) {
+    await mount(view({ warnings: [], ftpInstalled: false, ftpConfig: 'absent', logins: ['anna-up'], repairing: true }), role);
+    try {
+      assert.ok(text().includes('ftpLogins.state.repairing'), text());
+      assert.ok(!text().includes('ftpLogins.state.ready'));
+      assert.ok(!text().includes('ftpLogins.state.jail'));
+    } finally {
+      await cleanup();
+    }
   }
 });

@@ -14,7 +14,9 @@ test('installed conflicts take precedence over install availability badges', () 
   );
 
   assert.ok(branch.indexOf('s.conflict_with ? (') >= 0);
-  assert.ok(branch.indexOf('s.conflict_with ? (') < branch.indexOf('s.not_offered ? ('));
+  // The carried database tool's entry draws its own state instead of the shared label (S3 fix round 1, MINOR 1).
+  assert.ok(branch.indexOf("s.not_offered && s.installed_evidence !== 'carried' ? (") >= 0);
+  assert.ok(branch.indexOf('s.conflict_with ? (') < branch.indexOf("s.not_offered && s.installed_evidence !== 'carried' ? ("));
 });
 
 test('integration blocks are distinct from missing distro packages', () => {

@@ -20,6 +20,8 @@ import { PasswordInput } from './PasswordInput';
 import { DBToolsCard } from './DatabaseWebTools';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { DatabaseTools } from './DatabaseTools';
+import { DBManagerOpen, DBManagerToolBlock, useDbmToolState } from './dbmanager/DBManagerCard';
+import { dbmToolOnOff } from '../lib/dbManagerState';
 import { DatabaseRemoteAccess } from './DatabaseRemoteAccess';
 import { DatabaseUsers } from './DatabaseUsers';
 import { EngineMark } from './EngineMark';
@@ -101,6 +103,12 @@ export function DomainDatabaseManager({
     // alpha.129: the connection guide gives the administrator the SSH tunnel
     // and anyone else the web tool, when it is known to be installed.
     const isAdmin = useAuth().role === 'admin';
+    // Slice S3: the database tool's line and each database's Open, from one read per domain. A team member reads
+    // nothing of it and sees no Open.
+    // Veritabanı aracı: alan adı başına tek okuma; ekip üyesi hiçbir şey okumaz ve Aç görmez.
+    const dbm = useDbmToolState(domainId, !isAdditionalUser);
+    // On, off (only the states that mean off), or not known: lib/dbManagerState.ts dbmToolOnOff.
+    const dbTool = dbmToolOnOff(dbm.value?.tool);
     const webToolOf = (type: string): 'installed' | 'missing' | undefined => {
         if (capabilities.remote.state !== 'known') return undefined;
         return capabilities.remote.value.db_tools.includes(type === 'mysql' ? 'phpmyadmin' : 'phppgadmin') ? 'installed' : 'missing';
@@ -371,6 +379,8 @@ export function DomainDatabaseManager({
                 </div>
             )}
 
+            {!isAdditionalUser && <DBManagerToolBlock domainId={domainId} read={dbm} isAdmin={isAdmin} />}
+
             {/* Database List */}
             <div className="bg-surface-2/50 rounded-lg border border-border">
                 <div className="flex items-center justify-between p-4 border-b border-border">
@@ -454,11 +464,14 @@ export function DomainDatabaseManager({
                                             ? <DatabaseEncodingWarning kind={warning} encoding={db.encoding} canAct={!readOnly} />
                                             : null;
                                     })()}
+                                    {!isAdditionalUser && (
+                                        <DBManagerOpen domainId={domainId} databaseId={db.id} name={db.name} read={dbm} isAdmin={isAdmin} readOnly={readOnly || shown.stale} />
+                                    )}
                                     {/* alpha.128 (G7): the tools of this database;
                                         alpha.129: its users, each with a new
                                         password, right under its numbers. */}
                                     <DatabaseTools domainId={domainId} db={db} readOnly={readOnly || shown.stale} isAdmin={isAdmin}
-                                        webTool={webToolOf(db.type)} userCount={(db.users ?? []).length}
+                                        webTool={webToolOf(db.type)} dbTool={dbTool} userCount={(db.users ?? []).length}
                                         onRefusal={(problem, sentence) => refuse(problem, sentence)} onClear={clearRefusal}
                                         afterStats={<DatabaseUsers domainId={domainId} databaseId={db.id} databaseName={db.name} users={db.users ?? []} readOnly={readOnly || shown.stale} />} />
                                     {!isAdditionalUser && <DatabaseRemoteAccess db={db} readOnly={readOnly || shown.stale} />}

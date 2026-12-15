@@ -232,7 +232,7 @@ func TestCreateSiteRefusesAnAccountThatIsAPostgreSQLRole(t *testing.T) {
 		{"unread", transport.PostgreSQLRoleNamesResponse{Installed: true, Unread: []transport.PostgreSQLRoleNamesUnread{{Cluster: "PostgreSQL 17/main", Reason: "it did not answer"}}}, transport.SiteAccountDatabaseRolesUnread},
 	} {
 		req := validLifecycleCreateRequest(t)
-		home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+		home, _ := hostingpath.SiteHome(req.Domain)
 		fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 		agent := lifecycleTestAgent(t, fake)
 		var asked []string
@@ -252,7 +252,7 @@ func TestCreateSiteRefusesAnAccountThatIsAPostgreSQLRole(t *testing.T) {
 	}
 	// A free name goes on to make the account.
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 	agent := lifecycleTestAgent(t, fake)
 	agent.siteOps.databaseRoles = func([]string) transport.PostgreSQLRoleNamesResponse { return transport.PostgreSQLRoleNamesResponse{} }

@@ -12,7 +12,9 @@ package transport
 // local date) up to today.
 type VisitorStatsRequest struct {
 	Domain string `json:"domain"`
-	Since  string `json:"since"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID int    `json:"domain_id"`
+	Since    string `json:"since"`
 }
 
 // VisitorStatsCount is one ranked item (a page path or a referring host).

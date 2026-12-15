@@ -9,13 +9,13 @@
 
 export const enFileAccessScreens = {
     'fileAccess.title': 'FTP, SFTP and SSH',
-    'fileAccess.desc': 'Connect to this site’s files with a program such as FileZilla. You sign in as the site’s own account and see only this subscription’s folder; the rest of the server stays closed.',
+    'fileAccess.desc': 'Connect to this site’s files with a program such as FileZilla. You sign in as the site’s own account and see only this site’s folder; the rest of the server stays closed.',
     'fileAccess.checking': 'Reading this site’s access from the server…',
     'fileAccess.unknown': 'This site’s access could not be read just now. Nothing was changed. Try again.',
     'fileAccess.enable': 'File access (FTP and SFTP)',
     'fileAccess.enableHint': 'FTP is always encrypted (FTP over TLS); plain FTP is not offered. SFTP uses the same user name and password and opens no command line.',
     'fileAccess.ssh': 'Command line (SSH)',
-    'fileAccess.sshHint': 'A command line closed to this subscription’s folder, with basic file tools only. Turn it on only if you need it.',
+    'fileAccess.sshHint': 'A command line closed to this site’s folder, with basic file tools only. Turn it on only if you need it.',
     'fileAccess.sshNotInPlan': 'The command line is not part of this subscription’s plan. File access is not affected; the provider can add it.',
     'fileAccess.passwordIsSet': 'A password is set. Leave this empty to keep it. CelikPanel does not store it and cannot show it again.',
     'fileAccess.passwordNone': 'No password yet. Set one, or add an SSH key below. CelikPanel does not store it.',
@@ -24,6 +24,8 @@ export const enFileAccessScreens = {
     'fileAccess.keyRemove': 'Remove',
     'fileAccess.keyHint': 'Paste one public key (the .pub file), for example ssh-ed25519 AAAA… you@laptop. Never paste the private key.',
     'fileAccess.review': 'Review the change',
+    'fileAccess.reviewNothing': 'Nothing is changed yet; change something above to review it.',
+    'fileAccess.passwordAfterTick': 'Opens when File access above is ticked.',
     'fileAccess.apply': 'Apply the change',
     'fileAccess.cancel': 'Cancel',
     'fileAccess.previewTitle': 'The server will change this:',
@@ -31,6 +33,13 @@ export const enFileAccessScreens = {
     'fileAccess.previewUnknown': 'The server’s answer did not arrive, so the change was not reviewed. Nothing was changed. Try again.',
     'fileAccess.saved': 'Access is open. Connect with the details at the top of this part.',
     'fileAccess.closed': 'Access is closed. The site keeps running.',
+    // A change runs in the panel's progress window (alpha.169 lab, F15): the
+    // page does not say "Access is open." while a closing is being applied.
+    'fileAccess.applying': 'Changing file access',
+    'fileAccess.applyingStep': 'Applying the change on the server',
+    // A closing whose access folder is larger than one pass removes: the
+    // Agent's reason; nothing of the account needs to be ended (F15).
+    'adminNext.access.rootLeftLarge': 'Sign-in for {account} is closed as asked, but its access folder {folder} is not removed yet: it is large and holds more files than one pass removes. Save again: the removal goes on from where it stopped; repeat until this note is gone.',
 
     'fileAccess.block.noSite': 'This domain has no website files, so there is nothing to connect to. Give it a website first, in the Site section under Site type.',
     'fileAccess.block.notInPlan': 'File access is not part of this subscription’s plan. Your provider can add it; the site’s files are still available in the File manager.',
@@ -74,7 +83,6 @@ export const enFileAccessScreens = {
     'fileAccess.recipe.step1': 'Open File → Site Manager and choose New site.',
     'fileAccess.recipe.step2': 'For FTP: protocol FTP, host {host}, encryption “Require explicit FTP over TLS”.',
     'fileAccess.recipe.step3': 'Logon type Normal, user {username}, and your password.',
-    'fileAccess.recipe.step4': 'On the Advanced tab set Default remote directory to {folder}. This is needed, so the program opens your folder directly; your site’s files are in public_html there.',
     'fileAccess.recipe.step5': 'For SFTP instead: protocol SFTP, host {host}, port {port}, the same user and password or your key.',
     'fileAccess.recipe.note': 'FTP uses passive ports {min}–{max}.',
 
@@ -85,12 +93,12 @@ export const enFileAccessScreens = {
     'err.FILE_ACCESS_SUBSCRIPTION_INACTIVE': 'This subscription is not active, so access cannot be opened. Your provider renews it.',
     'err.FILE_ACCESS_AGENT_UPGRADE_REQUIRED': 'The server’s Agent does not offer file access yet, so nothing was changed. The server administrator finishes the panel update.',
     'err.FILE_ACCESS_REFUSED': 'The server did not make the change; what it had is still in place.',
-    'err.FILE_ACCESS_REFUSED.sshd_include_missing': 'The server’s SSH configuration does not read CelikPanel’s access file, so nothing was opened. The server administrator adds “Include /etc/ssh/sshd_config.d/*.conf” at the top of /etc/ssh/sshd_config.',
+    'err.FILE_ACCESS_REFUSED.sshd_include_missing': 'The server’s SSH configuration does not read CelikPanel’s access file, so nothing was opened. The server administrator puts it right.',
     'err.FILE_ACCESS_REFUSED.jail_tools_missing': 'The server lacks tools of the command line, so it was not turned on. The server administrator installs them on this page first.',
     'err.FILE_ACCESS_REFUSED.sshd_owner_config': 'CelikPanel’s SSH access file was changed by hand, so CelikPanel changed nothing. The server administrator removes it or puts CelikPanel’s version back.',
-    'err.FILE_ACCESS_REFUSED.chroot_unsafe': 'A folder above this subscription is not owned by root or is writable by others, so the account cannot be closed into its folder. Nothing was opened. The server administrator fixes the folder named below.',
+    'err.FILE_ACCESS_REFUSED.chroot_unsafe': 'A folder that holds this server’s hosting folders is not owned by root or is writable by others, so the account cannot be closed into its own folder. Nothing was opened. The server administrator puts that folder right.',
     'err.FILE_ACCESS_REFUSED.sshd_missing': 'This server has no OpenSSH server, so nothing was opened. The server administrator installs it.',
-    'err.FILE_ACCESS_REFUSED.sshd_rejected': 'The SSH server refused the new configuration, so the previous one is back and nothing was opened.',
+    'err.FILE_ACCESS_REFUSED.sshd_rejected': 'The SSH server refused the new configuration, so nothing was changed and access is as it was. The server administrator checks the SSH configuration; then try again.',
     'err.FILE_ACCESS_REFUSED.no_account': 'The site’s system account is missing on the server, so nothing was changed.',
     'err.FILE_ACCESS_REFUSED.account_mismatch': 'The account with this site’s name does not belong to this site, so CelikPanel did not touch it.',
 };

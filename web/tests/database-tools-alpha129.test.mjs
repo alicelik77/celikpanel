@@ -79,13 +79,48 @@ test('a customer is told plainly that connecting from their computer is not avai
     } finally {
         await cleanup();
     }
-    await mount({ isAdmin: false, webTool: 'missing', db: { id: 9, name: 'shop_pg', type: 'postgresql' } });
+    await mount({ isAdmin: false, webTool: 'missing', dbTool: 'off', db: { id: 9, name: 'shop_pg', type: 'postgresql' } });
     try {
         const shown = text();
-        assert.ok(shown.includes('dbt.noRemoteAskTool') && shown.includes('phpPgAdmin'), shown);
+        // Slice S4: a missing PHP tool is never named as what the provider installs.
+        assert.ok(shown.includes('dbt.noRemoteAskTool') && !shown.includes('phpPgAdmin'), shown);
     } finally {
         await cleanup();
     }
+});
+
+// Fix round of 14 December 2026 (A-M8): a customer's sentence never says the database tool is not on when the page
+// knows it is on; it follows the tool's state as the page read it, and says neither when the state is not known.
+test('the customer’s sentence follows the database tool’s state as the page read it', async () => {
+    const cases = [
+        { props: { webTool: 'missing', dbTool: 'on' }, said: 'dbt.noRemoteOpenTool' },
+        { props: { webTool: 'installed', dbTool: 'on' }, said: 'dbt.noRemoteOpenTool' },
+        { props: { webTool: 'missing', dbTool: 'off' }, said: 'dbt.noRemoteAskTool' },
+        { props: { webTool: 'missing' }, said: 'dbt.noRemote"' },
+        { props: {}, said: 'dbt.noRemote"' },
+    ];
+    for (const { props, said } of cases) {
+        await mount({ isAdmin: false, ...props });
+        try {
+            const shown = text();
+            assert.ok(shown.includes(said), `${JSON.stringify(props)}: ${shown}`);
+            const others = ['dbt.noRemoteOpenTool', 'dbt.noRemoteAskTool', 'dbt.noRemoteUseTool', 'dbt.noRemote"'].filter((key) => key !== said);
+            for (const other of others) assert.ok(!shown.includes(other), `${JSON.stringify(props)} also says ${other}`);
+        } finally {
+            await cleanup();
+        }
+    }
+    // Each reader's words: the "on" sentence never says the tool is not on yet, in either language.
+    const { readFileSync } = await import('node:fs');
+    const catalogue = (lang) => readFileSync(new URL(`../src/i18n/dataTools/${lang}.ts`, import.meta.url), 'utf8');
+    const line = (source, key) => source.split('\n').find((item) => item.includes(`'${key}':`)) ?? '';
+    const en = catalogue('en');
+    const tr = catalogue('tr');
+    assert.match(line(en, 'dbt.noRemoteOpenTool'), /press Open on this database/);
+    assert.doesNotMatch(line(en, 'dbt.noRemoteOpenTool'), /once your provider/);
+    assert.match(line(tr, 'dbt.noRemoteOpenTool'), /Aç düğmesine basın/);
+    assert.doesNotMatch(line(tr, 'dbt.noRemoteOpenTool'), /çalıştırdığında/);
+    assert.doesNotMatch(line(en, 'dbt.noRemote') + line(tr, 'dbt.noRemote'), /database tool|veritabanı aracı/);
 });
 
 test('size, tables and connections are three small boxes, and Import without a file is a plain unavailable button with its reason', async () => {

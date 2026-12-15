@@ -51,7 +51,9 @@ func TestToolchainsAreAdministratorOnlyComponents(t *testing.T) {
 		}
 	}
 	for _, svc := range core.ManagedServices {
-		if svc.AdminOnly && svc.Category != core.DeveloperToolsCategory {
+		// Slice S3: the carried database tool is administrator-only too, in
+		// the database category (no plan or store offers it).
+		if svc.AdminOnly && svc.Category != core.DeveloperToolsCategory && !(svc.ID == core.DBManagerServiceID && svc.Category == "database") {
 			t.Fatalf("%s is administrator-only outside the developer tools category", svc.ID)
 		}
 		if svc.Category == core.DeveloperToolsCategory && !svc.AdminOnly {

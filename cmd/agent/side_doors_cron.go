@@ -123,7 +123,7 @@ func renderCronAllow(entries []passwdEntry, deny string, moved map[string]bool) 
 	b.WriteString(cronAllowHeader)
 	b.WriteString("root\n")
 	for _, entry := range entries {
-		site := hostingpath.IsSiteHome(entry.Home)
+		site := hostingpath.InSitesTree(entry.Home)
 		switch {
 		case seen[entry.Name], denied[entry.Name], len(entry.Name) > 255, moved[entry.Name]:
 			continue
@@ -475,7 +475,7 @@ func closeSiteLingerFor(ops siteLingerOps, reclose bool) *transport.SideDoorsLin
 	entries, _, _ := readPasswd(sideDoorsPasswd)
 	websiteUIDs := map[int]bool{}
 	for _, entry := range entries {
-		if hostingpath.IsSiteHome(entry.Home) && entry.UID != 0 {
+		if hostingpath.InSitesTree(entry.Home) && entry.UID != 0 {
 			websiteUIDs[entry.UID] = true
 		}
 	}

@@ -17,6 +17,7 @@ export const trFtpLoginsScreens: Record<FtpLoginsScreenKey, string> = {
     'ftpLogins.state.ready': 'Hazır',
     'ftpLogins.state.noPassword': 'Parolası yok: yeni bir parola verin',
     'ftpLogins.state.suspended': 'Abonelikle birlikte duraklatıldı',
+    'ftpLogins.state.repairing': 'Klasörünün yerine yenisi kondu. Sunucu girişi ona yeniden bağlıyor; bir şey yapmanız gerekmiyor.',
     'ftpLogins.state.jail': 'Şu an giriş yapamaz: {reason}',
     'ftpLogins.state.jailAdmin': 'Yönetici klasörü denetler, sonra şunu çalıştırır: sudo systemctl restart {unit}',
     'ftpLogins.state.jailFix': 'Klasörü Dosya yöneticisinden geri koyun (bağlantı değil, gerçek bir klasör) ya da Değiştir ile girişe başka bir klasör verin.',
@@ -91,11 +92,11 @@ export const trFtpLoginsScreens: Record<FtpLoginsScreenKey, string> = {
     'err.FTP_LOGIN_REFUSED.jail': 'Sunucu girişi klasörüne kapatamadı; bu yüzden giriş açılmadı ve önceki adımlar geri alındı.',
     'err.FTP_LOGIN_REFUSED.sshd_owner_config': 'CelikPanel’in SSH erişim dosyası elle değiştirilmiş, bu yüzden CelikPanel hiçbir girişi değiştirmez. Sunucu yöneticisi dosyayı kaldırır ya da CelikPanel’in sürümünü geri koyar.',
     'err.FTP_LOGIN_REFUSED.unit_owner_config': 'Bu girişin birim dosyası sunucuda elle değiştirilmiş, bu yüzden CelikPanel onu değiştirmez. Sunucu yöneticisi dosyayı kaldırır ya da CelikPanel’in sürümünü geri koyar.',
-    'err.FTP_LOGIN_REFUSED.sshd_rejected': 'OpenSSH değişikliği kabul etmedi; geri alındı ve başka hiçbir şey değişmedi. Sunucu yöneticisi SSH yapılandırmasını denetler (sshd -t).',
-    'err.FTP_LOGIN_REFUSED.sshd_include_missing': 'OpenSSH, CelikPanel’in erişim dosyasını okumuyor. Sunucu yöneticisi /etc/ssh/sshd_config dosyasının başına "Include /etc/ssh/sshd_config.d/*.conf" satırını ekler. Hiçbir şey değiştirilmedi.',
+    'err.FTP_LOGIN_REFUSED.sshd_rejected': 'OpenSSH değişikliği kabul etmedi; geri alındı ve başka hiçbir şey değişmedi. Sunucu yöneticisi SSH yapılandırmasını denetler.',
+    'err.FTP_LOGIN_REFUSED.sshd_include_missing': 'Sunucunun SSH yapılandırması CelikPanel’in erişim dosyasını okumuyor; hiçbir şey değiştirilmedi. Sunucu yöneticisi bunu düzeltir.',
     'err.FTP_LOGIN_REFUSED.no_sshd': 'Bu sunucuda girişlerin gerektirdiği OpenSSH sunucusu yok. Önce sunucu yöneticisi kurar.',
     'err.FTP_LOGIN_REFUSED.name_taken': 'Bu ad sunucuda kullanılıyor. Başka bir giriş adı seçin; hiçbir şey değiştirilmedi.',
-    'err.FTP_LOGIN_REFUSED.no_sign_in': 'Giriş bu sunucuda bağlanamazdı: burada SSH yalnız anahtar kabul ediyor (ya da komut satırı olmayan hesapları reddediyor) ve şifreli FTP yok; bu yüzden oluşturulmadı ve önceki adımlar geri alındı. Sunucu yöneticisi FTP sunucusunu (vsftpd) Bileşenler’den kurar ya da SSH’de parolaya izin verir; CelikPanel SSH ayarlarını değiştirmez.',
+    'err.FTP_LOGIN_REFUSED.no_sign_in': 'Giriş bu sunucuda bağlanamazdı: sunucu SFTP’de onun için parola kabul etmiyor ve şifreli FTP sunmuyor; bu yüzden oluşturulmadı ve önceki adımlar geri alındı. Bunu sağlayıcınız sunucuda değiştirebilir; ondan isteyin, sonra girişi yeniden ekleyin.',
     'err.FTP_LOGIN_REFUSED.site_account': 'Sitenin kendi hesabı sunucuda yok ya da değişmiş, bu yüzden giriş eklenemez. Sunucu yöneticisi siteyi Site bölümünde denetler.',
 
     // The plan form's and the server limits' label of the key ftp.max_logins.

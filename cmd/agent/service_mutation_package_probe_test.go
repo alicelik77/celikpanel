@@ -50,6 +50,10 @@ func TestMain(m *testing.M) {
 	reachEnsurePorts = func(reachAccount, ...int) error { return nil }
 	reachForgetPorts = func(string, bool, ...int) error { return nil }
 	reachAddDatabasePorts = func(...int) error { return nil }
+	// The tests of other things keep their sites in temporary folders
+	// without the root-only mark; the proof of a site's step is tested on its
+	// own, with the proof on, in site_step_proof_linux_test.go.
+	siteStepProofOff = true
 	// A Node.js site's account is read by name (reachEnsureRunAs); the test
 	// accounts do not exist on the machine, so they read as not a site's.
 	reachLookupName = func(name string) (reachAccount, error) { return reachAccount{Name: name}, nil }

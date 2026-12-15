@@ -2,24 +2,27 @@
 id: apps-wordpress
 title: Applications, WordPress tools and malware scan
 roles: [admin, reseller, customer]
-topics: [domain.site.apps#catalogue, domain.security.malware#malware]
+topics: [domain.applications#catalogue, domain.security.malware#malware]
 keywords: [wordpress, prestashop, nextcloud, drupal, joomla, mediawiki, install, plugin, update, staging, malware, virus, clamav, quarantine]
 ---
 
-**Applications**, in the **Site** section of a PHP site, installs a ready-made application and has tools for WordPress. The malware scan is in the **Security** section.
+**Applications**, the section right after **Site** on a domain's page, installs a ready-made application on a PHP site and has tools for WordPress. On a site of another type it says how to make it a PHP site; when your subscription does not include the application installer, it says who can add it. The malware scan is in the **Security** section.
 
 ## Installing an application {#catalogue}
 
 The catalogue can hold WordPress, PrestaShop, Nextcloud, Drupal, Joomla and MediaWiki; the administrator decides which are offered. Each is the official release, checked before it is unpacked.
 
-A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. Under each application the page says whether this site is ready, or what is missing:
+A site holds one application, and only an empty site gets one, so nothing of yours is overwritten. A site that holds only CelikPanel's own welcome page counts as empty, also when it was created for static files and changed to PHP later. Under each application the page says whether this site is ready, or what is missing:
 
-- **Needs PHP …**: change the site's PHP version in **PHP settings**, in the same **Site** section.
+- **Needs PHP …**: change the site's PHP version in **PHP settings**, in the **Site** section.
 - Missing PHP extensions: the administrator installs the packages named.
 - The site's public folder already holds files: move or delete them, or use a new subdomain such as `blog.magaza.celikpanel.net`.
+- The site's public folder could not be read: the server's administrator checks the site's folder.
 - Not available to this site: ask your provider to offer it.
 
 Press **Install** and confirm. The panel creates the database and runs the application's own setup.
+
+Once the site holds an application, the catalogue is no longer shown: the section shows the installed application with its actions. To install another one, remove it first where the section offers **Remove**, or use another domain or subdomain.
 
 ## The administrator password, shown once {#password-once}
 
@@ -39,7 +42,7 @@ WordPress is different: it opens its own setup page, where you choose the site's
 
 ## WordPress tools {#wordpress}
 
-**WordPress tools** shows the WordPress version, the plugins and the themes, with updates from wordpress.org.
+**WordPress tools** appear when WordPress is on the site. They show the WordPress version, the plugins and the themes, with updates from wordpress.org.
 
 - **Update to …** updates WordPress; **Update selected plugins** updates the ticked plugins.
 - Before every update a backup is made. If the update fails, the site is put back as it was.

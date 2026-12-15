@@ -328,7 +328,7 @@ func RenderDistroMatrix(lang string) string {
 	w("|---|---|---|---|")
 	for i := range ManagedServices {
 		svc := &ManagedServices[i]
-		if len(svc.Packages) > 0 || svc.InstallDisabledReason != "" {
+		if len(svc.Packages) > 0 || svc.InstallDisabledReason != "" || svc.Carried() {
 			continue
 		}
 		seat := "—"
@@ -347,8 +347,48 @@ func RenderDistroMatrix(lang string) string {
 	}
 	w("")
 
+	// Slice S3: a program the panel carries is neither a distro package nor
+	// a download: it comes inside the panel's own release archive.
+	// S3: panelin taşıdığı program ne dağıtım paketi ne indirmedir.
+	carried := []*ManagedService{}
+	for i := range ManagedServices {
+		if ManagedServices[i].Carried() {
+			carried = append(carried, &ManagedServices[i])
+		}
+	}
+	if len(carried) > 0 {
+		if tr {
+			w("## Panelle gelenler (her dağıtımda aynı)")
+			w("")
+			w("Bu bileşenlerin programı panelin kendi sürüm arşivinin içinde gelir; hiçbir")
+			w("şey indirilmez. Yönetici onları Bileşenler'den çalıştırır ve kapatır.")
+		} else {
+			w("## Comes with the panel (identical on every distro)")
+			w("")
+			w("These components' program comes inside the panel's own release archive;")
+			w("nothing is downloaded. The administrator turns it on and off in Components.")
+		}
+		w("")
+		w("| %s | %s |", or(tr, "Bileşen", "Component"), or(tr, "Tür", "Kind"))
+		w("|---|---|")
+		for _, svc := range carried {
+			// S3 fix round 1 (MINOR 7): the Turkish page names the entry
+			// in Turkish, as the panel's own screens do.
+			name := svc.Name
+			if trName, ok := carriedTurkishNames[svc.ID]; tr && ok {
+				name = trName
+			}
+			w("| %s %s | %s |", svc.Icon, name, kindLabel[svc.Kind])
+		}
+		w("")
+	}
+
 	return b.String()
 }
+
+// carriedTurkishNames are the Turkish names of the entries the panel carries
+// (the panel's screens: web/src/i18n, "Veritabanı aracı").
+var carriedTurkishNames = map[string]string{DBManagerServiceID: "Veritabanı aracı"}
 
 // nextPackaged returns the index of the next catalogue entry that has a
 // Packages map, or -1. / nextPackaged, Packages haritası olan bir sonraki

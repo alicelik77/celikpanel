@@ -146,6 +146,12 @@ func (a *Agent) NodeSiteInstallV1(req *transport.NodeSiteInstallRequest, resp *t
 		nodeInstallRefuse(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "a site and a request identity are required")
 		return nil
 	}
+	proved, err := proveSiteStepDir(strings.ToLower(strings.TrimSpace(req.Domain)), req.DomainID, req.WorkDir)
+	if err != nil {
+		nodeInstallRefuse(resp, transport.RuntimeAppVerifiedFailure, siteNotProvedReason, err.Error())
+		return nil
+	}
+	defer proved()
 	unlock := lockAppUnitMutation(req.SiteID)
 	defer unlock()
 	record := readNodeInstallRecord(req.SiteID)
@@ -259,6 +265,15 @@ func (a *Agent) NodeSiteInstallStatusV1(req *transport.NodeSiteInstallStatusRequ
 	if req == nil || req.SiteID <= 0 {
 		nodeInstallRefuse(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "a site is required")
 		return nil
+	}
+	if req.WorkDir != "" {
+		// The scripts are read from the site's folder: only a proved home.
+		proved, err := proveSiteStepDir("", req.DomainID, req.WorkDir)
+		if err != nil {
+			nodeInstallRefuse(resp, transport.RuntimeAppVerifiedFailure, siteNotProvedReason, err.Error())
+			return nil
+		}
+		defer proved()
 	}
 	unlock := lockAppUnitMutation(req.SiteID)
 	defer unlock()

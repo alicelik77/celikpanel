@@ -48,16 +48,17 @@ type tree struct {
 	nft                        []string
 }
 
-// newTree builds <tmp>/subs/1/sites/2/app (all the test account's) and a
-// helper whose plan walks it as PlanFor walks the hosting tree.
+// newTree builds <tmp>/www/sites/flows.example.com/app (all the test
+// account's) and a helper whose plan walks it as PlanFor walks the hosting
+// tree (base -> sites -> home, D-053).
 func newTree(t *testing.T) *tree {
 	t.Helper()
 	base := t.TempDir()
-	tr := &tree{root: filepath.Join(base, "subs"), uid: uint32(os.Getuid()), mounter: &fakeMounter{}}
-	tr.home = filepath.Join(tr.root, "1", "sites", "2")
+	tr := &tree{root: filepath.Join(base, "www"), uid: uint32(os.Getuid()), mounter: &fakeMounter{}}
+	tr.home = filepath.Join(tr.root, "sites", "flows.example.com")
 	tr.app = filepath.Join(tr.home, "app")
 	tr.mountRoot = filepath.Join(base, "run")
-	for _, dir := range []string{tr.root, filepath.Join(tr.root, "1"), filepath.Join(tr.root, "1", "sites"), tr.home, tr.app, filepath.Join(tr.app, "config")} {
+	for _, dir := range []string{tr.root, filepath.Join(tr.root, "sites"), tr.home, tr.app, filepath.Join(tr.app, "config")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -78,9 +79,8 @@ func (tr *tree) plan(siteUID uint32) Plan {
 	return Plan{
 		Start: tr.root, StartUID: tr.uid, Home: tr.home, AppDir: tr.app,
 		Steps: []Step{
-			{Name: "1", UID: tr.uid, Private: true},
 			{Name: "sites", UID: tr.uid, Private: true},
-			{Name: "2", UID: siteUID},
+			{Name: "flows.example.com", UID: siteUID},
 			{Name: "app", UID: siteUID, SameMount: true},
 		},
 	}
@@ -92,7 +92,7 @@ func (tr *tree) helper(siteUID uint32) Helper {
 		MountRoot: tr.mountRoot, RootUID: tr.uid, Mounter: tr.mounter,
 		LookupUser: func(string) (Account, error) { return Account{UID: siteUID, Home: tr.home}, nil },
 		UnitInfo: func(unit string) (UnitInfo, error) {
-			return UnitInfo{User: "flows_example_com", AppDir: "/var/www/celikpanel/subscriptions/1/sites/2/apps/n8n"}, nil
+			return UnitInfo{User: "flows_example_com", AppDir: "/var/www/celikpanel/sites/flows.example.com/apps/n8n"}, nil
 		},
 		NFT: func(args ...string) error { tr.nft = append(tr.nft, strings.Join(args, " ")); return nil },
 		Log: &bytes.Buffer{},
@@ -100,7 +100,7 @@ func (tr *tree) helper(siteUID uint32) Helper {
 }
 
 func startReq() StartRequest {
-	return StartRequest{Unit: "celiksvc-4.service", AppDir: "/var/www/celikpanel/subscriptions/1/sites/2/apps/n8n",
+	return StartRequest{Unit: "celiksvc-4.service", AppDir: "/var/www/celikpanel/sites/flows.example.com/apps/n8n",
 		User: "flows_example_com"}
 }
 
@@ -512,14 +512,14 @@ func TestProductionPlaceReads(t *testing.T) {
 // TestParseUnitInfo: the bind unit learns the account and the app folder
 // only from the sandboxed unit's own settings; it reads no environment file.
 func TestParseUnitInfo(t *testing.T) {
-	show := "User=flows_example_com\nBindPaths=/run/celikpanel-sandbox/celiksvc-4.service/app:/var/www/celikpanel/subscriptions/1/sites/2/apps/n8n:rbind\n" +
+	show := "User=flows_example_com\nBindPaths=/run/celikpanel-sandbox/celiksvc-4.service/app:/var/www/celikpanel/sites/flows.example.com/apps/n8n:rbind\n" +
 		"EnvironmentFiles=/etc/celikpanel-svcapps/celiksvc-4.env (ignore_errors=no)\n"
 	info, err := ParseUnitInfo("celiksvc-4.service", show)
-	if err != nil || info.User != "flows_example_com" || info.AppDir != "/var/www/celikpanel/subscriptions/1/sites/2/apps/n8n" {
+	if err != nil || info.User != "flows_example_com" || info.AppDir != "/var/www/celikpanel/sites/flows.example.com/apps/n8n" {
 		t.Fatalf("info = %+v, %v", info, err)
 	}
-	info, err = ParseUnitInfo("celikrt-9.service", "User=shop\nBindPaths=/run/celikpanel-sandbox/celikrt-9.service/app:/var/www/celikpanel/subscriptions/1/sites/2/app:rbind\nEnvironmentFiles=/etc/celikpanel-runtime/celikrt-9.service.env (ignore_errors=yes)\n")
-	if err != nil || info.AppDir != "/var/www/celikpanel/subscriptions/1/sites/2/app" {
+	info, err = ParseUnitInfo("celikrt-9.service", "User=shop\nBindPaths=/run/celikpanel-sandbox/celikrt-9.service/app:/var/www/celikpanel/sites/flows.example.com/app:rbind\nEnvironmentFiles=/etc/celikpanel-runtime/celikrt-9.service.env (ignore_errors=yes)\n")
+	if err != nil || info.AppDir != "/var/www/celikpanel/sites/flows.example.com/app" {
 		t.Fatalf("runtime info = %+v, %v", info, err)
 	}
 	for name, bad := range map[string]string{
@@ -548,17 +548,15 @@ func wantRefusal(t *testing.T, tr *tree, err error, code, fragment string) {
 // TestALinkAnywhereIsRefused: a link in place of any folder on the way, the
 // app folder included, stops the start before anything is changed.
 func TestALinkAnywhereIsRefused(t *testing.T) {
-	for _, part := range []string{"1", "sites", "2", "app"} {
+	for _, part := range []string{"sites", "home", "app"} {
 		t.Run(part, func(t *testing.T) {
 			tr := newTree(t)
 			elsewhere := t.TempDir()
 			var victim string
 			switch part {
-			case "1":
-				victim = filepath.Join(tr.root, "1")
 			case "sites":
-				victim = filepath.Join(tr.root, "1", "sites")
-			case "2":
+				victim = filepath.Join(tr.root, "sites")
+			case "home":
 				victim = tr.home
 			case "app":
 				victim = tr.app
@@ -599,7 +597,7 @@ func TestWrongOwnerNonFolderAndSharedParentAreRefused(t *testing.T) {
 	wantRefusal(t, tr, tr.helper(tr.uid).Start(startReq()), CodeNotReal, "is missing")
 
 	tr = newTree(t)
-	if err := os.Chmod(filepath.Join(tr.root, "1", "sites"), 0o777); err != nil {
+	if err := os.Chmod(filepath.Join(tr.root, "sites"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	wantRefusal(t, tr, tr.helper(tr.uid).Start(startReq()), CodeNotOwned, "can be changed by other accounts")

@@ -23,8 +23,8 @@ func TestSealAndClassifyDetectOwnerEdits(t *testing.T) {
 
 func TestSSHDropInConfinesEveryAccountAndDeniesTheRest(t *testing.T) {
 	text, err := RenderSSHDropIn([]Entry{
-		{Username: "shop_test", SubscriptionID: 7, DomainID: 12, SSH: true},
-		{Username: "example_com", SubscriptionID: 3, DomainID: 5},
+		{Username: "shop_test", SubscriptionID: 7, DomainID: 12, SSH: true, Domain: "shop.test"},
+		{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +34,8 @@ func TestSSHDropInConfinesEveryAccountAndDeniesTheRest(t *testing.T) {
 		t.Fatalf("rendered drop-in is not sealed: %s", state)
 	}
 	for _, want := range []string{
-		"Match User example_com\n\tChrootDirectory /var/www/celikpanel/subscriptions/3/sites\n\tAuthorizedKeysFile /etc/ssh/celikpanel-keys/%u\n\tForceCommand internal-sftp -d /5 -u 0027\n\tPermitTTY no\n\tDisableForwarding yes\n",
-		"Match User shop_test\n\tChrootDirectory /var/www/celikpanel/subscriptions/7/sites\n\tAuthorizedKeysFile /etc/ssh/celikpanel-keys/%u\n\tDisableForwarding yes\n",
+		"Match User example_com\n\tChrootDirectory /var/www/celikpanel/access/example_com\n\tAuthorizedKeysFile /etc/ssh/celikpanel-keys/%u\n\tForceCommand internal-sftp -d /example.com -u 0027\n\tPermitTTY no\n\tDisableForwarding yes\n",
+		"Match User shop_test\n\tChrootDirectory /var/www/celikpanel/access/shop_test\n\tAuthorizedKeysFile /etc/ssh/celikpanel-keys/%u\n\tDisableForwarding yes\n",
 		"Match Group celikpanel-site User !example_com,!shop_test,*\n\tDenyGroups celikpanel-site\n",
 		"\nMatch all\n",
 	} {
@@ -68,19 +68,19 @@ func TestSSHDropInWithoutAccountsStillDeniesHostingAccounts(t *testing.T) {
 
 func TestSSHDropInRefusesUnsafeNamesAndDuplicates(t *testing.T) {
 	for _, name := range []string{"a*", "!root", "a,b", "a b", "", "UPPER", strings.Repeat("a", 33)} {
-		if _, err := RenderSSHDropIn([]Entry{{Username: name, SubscriptionID: 1, DomainID: 1}}, nil); err == nil {
+		if _, err := RenderSSHDropIn([]Entry{{Username: name, SubscriptionID: 1, DomainID: 1, Domain: "a.net"}}, nil); err == nil {
 			t.Fatalf("name %q accepted", name)
 		}
 	}
-	if _, err := RenderSSHDropIn([]Entry{{Username: "a", SubscriptionID: 1, DomainID: 1}, {Username: "a", SubscriptionID: 1, DomainID: 2}}, nil); err == nil {
+	if _, err := RenderSSHDropIn([]Entry{{Username: "a", SubscriptionID: 1, DomainID: 1, Domain: "a.net"}, {Username: "a", SubscriptionID: 1, DomainID: 2, Domain: "b.net"}}, nil); err == nil {
 		t.Fatal("duplicate accepted")
 	}
 }
 
 func TestEffectiveConfigCheck(t *testing.T) {
-	entry := Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5}
-	output := "port 22\nchrootdirectory /var/www/celikpanel/subscriptions/3/sites\nauthorizedkeysfile /etc/ssh/celikpanel-keys/%u\n" +
-		"disableforwarding yes\npermittunnel no\nforcecommand internal-sftp -d /5 -u 0027\n"
+	entry := Entry{Username: "example_com", SubscriptionID: 3, DomainID: 5, Domain: "example.com"}
+	output := "port 22\nchrootdirectory /var/www/celikpanel/access/example_com\nauthorizedkeysfile /etc/ssh/celikpanel-keys/%u\n" +
+		"disableforwarding yes\npermittunnel no\nforcecommand internal-sftp -d /example.com -u 0027\n"
 	if err := CheckSSHDEffective(output, ExpectedSSHDEffective(entry, true)); err != nil {
 		t.Fatal(err)
 	}
@@ -137,8 +137,8 @@ func TestShellAndPasswordDecisions(t *testing.T) {
 }
 
 func TestChrootSafety(t *testing.T) {
-	chain := ChrootChain("/var/www/celikpanel/subscriptions/3/sites")
-	if len(chain) != 7 || chain[0] != "/" || chain[6] != "/var/www/celikpanel/subscriptions/3/sites" {
+	chain := ChrootChain("/var/www/celikpanel/access/example_com")
+	if len(chain) != 6 || chain[0] != "/" || chain[5] != "/var/www/celikpanel/access/example_com" {
 		t.Fatalf("chain %v", chain)
 	}
 	safe := []DirInfo{{Path: "/", IsDir: true, Mode: 0o755}, {Path: "/var", IsDir: true, Mode: 0o751}}
@@ -157,14 +157,14 @@ func TestChrootSafety(t *testing.T) {
 // lives in the drop-in's own entry lines and reads back.
 func TestReadOnlyEntriesCloseUploadsAndReadBack(t *testing.T) {
 	entries := []Entry{
-		{Username: "full_example", SubscriptionID: 7, DomainID: 70, ReadOnly: true},
-		{Username: "free_example", SubscriptionID: 8, DomainID: 80},
+		{Username: "full_example", SubscriptionID: 7, DomainID: 70, Domain: "full.example", ReadOnly: true},
+		{Username: "free_example", SubscriptionID: 8, DomainID: 80, Domain: "free.example"},
 	}
 	text, err := RenderSSHDropIn(entries, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "ForceCommand internal-sftp -R -d /70 -u 0027") || !strings.Contains(text, "ForceCommand internal-sftp -d /80 -u 0027") {
+	if !strings.Contains(text, "ForceCommand internal-sftp -R -d /full.example -u 0027") || !strings.Contains(text, "ForceCommand internal-sftp -d /free.example -u 0027") {
 		t.Fatalf("drop-in:\n%s", text)
 	}
 	_, body := Classify([]byte(text), true)
@@ -172,7 +172,7 @@ func TestReadOnlyEntriesCloseUploadsAndReadBack(t *testing.T) {
 	if err != nil || len(parsed) != 2 || parsed[0].ReadOnly == parsed[1].ReadOnly {
 		t.Fatalf("parsed %+v %v", parsed, err)
 	}
-	if ExpectedSSHDEffective(entries[0], true)["forcecommand"] != "internal-sftp -R -d /70 -u 0027" {
+	if ExpectedSSHDEffective(entries[0], true)["forcecommand"] != "internal-sftp -R -d /full.example -u 0027" {
 		t.Fatal("the effective check does not expect read-only")
 	}
 	ftp, err := RenderVsftpdUserConf(entries[0])
@@ -182,12 +182,12 @@ func TestReadOnlyEntriesCloseUploadsAndReadBack(t *testing.T) {
 	if open, _ := RenderVsftpdUserConf(entries[1]); strings.Contains(open, "write_enable") {
 		t.Fatal("a free subscription is read-only")
 	}
-	// A drop-in written before this release (no readonly field) reads as writable.
-	old, err := parseSSHDropInEntries(entryMarker + "user=old_example subscription=1 domain=2 ssh=0\n")
-	if err != nil || len(old) != 1 || old[0].ReadOnly {
-		t.Fatalf("an earlier entry line: %+v %v", old, err)
+	// A line without the readonly field reads as writable.
+	plain, err := parseSSHDropInEntries(entryMarker + "user=plain_example subscription=1 domain=2 ssh=0 name=plain.example\n")
+	if err != nil || len(plain) != 1 || plain[0].ReadOnly {
+		t.Fatalf("an entry line without readonly: %+v %v", plain, err)
 	}
-	if _, err := parseSSHDropInEntries(entryMarker + "user=old_example subscription=1 domain=2 ssh=0 readonly=yes\n"); err == nil {
+	if _, err := parseSSHDropInEntries(entryMarker + "user=plain_example subscription=1 domain=2 ssh=0 readonly=yes name=plain.example\n"); err == nil {
 		t.Fatal("a malformed readonly field was accepted")
 	}
 }

@@ -19,6 +19,191 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-053 · Bir sitenin klasörü alan adıyla adlandırılır: `/var/www/celikpanel/sites/<alan adı>`
+
+*2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
+
+**Bağlam.** Bir sitenin gerçek klasörü `/var/www/celikpanel/subscriptions/<abonelik
+numarası>/sites/<alan adı numarası>` idi. Numaralar insanların okuduğu yerlere ulaşıyordu: Genel
+ayarlar sayfasındaki sunucu yolu, birim dosyaları, günlükler ve dosya erişiminin bağladığı klasör.
+`internal/hostingpath`'in başındaki kural şuydu: "Yollar veritabanı kimliklerinden türetilir,
+asla müşterinin denetlediği metinden türetilmez."
+
+**Sahibin sözleri** (13 Aralık 2026):
+
+- "betaya sıkıştır. /7 görünmesi saçma sapan birşey."
+- "/var/www/celikpanel/sites/peptamino.net daha doğru gibi"
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın"
+- "her site her zaman birbirinden izole olmalıydı zaten. bir site bir hesaptan başka bir hesaba
+  devredilebilir de olmalı."
+
+**Karar.**
+
+- Bir sitenin ev dizini `/var/www/celikpanel/sites/<alan adı>`'dır. `sites` klasörü `root:root
+  0711`'dir; ev dizini sahibini, grubunu ve kipini korur (`<site hesabı>:<web grubu> 0750`);
+  `sites` içindeki WordPress hazırlık klasörleri root'undur, `0700`. Artık abonelik klasörü
+  yapılmaz.
+- Ad, Panel'in isteğin sahiplik denetiminden geçen alan adı için kendi veritabanı satırından
+  okuduğu kanonik alan adıdır. Bir sitenin klasöründe iş yapan her istek onu taşır; Agent onu
+  taşımayan isteği reddeder. Agent bir adı yalnız `CanonicalFQDN(ad) == ad` olduğunda kabul eder,
+  ötekini türlü bir retle yanıtlar; bir adı asla düzeltmez.
+- İki numarayla anahtarlanan her duvar artık adla anahtarlanır; her birinin, denetimi kaldırılınca
+  ya da gevşetilince başarısız olan bir testi vardır
+  ([TENANT-ISOLATION.tr.md](TENANT-ISOLATION.tr.md) §3b).
+- Numarayla anahtarlı kalanlar: sertifika denetim klasörü, yedek deposu ve kayıtları, birim
+  adları, soketler, trafik günlüğü, veritabanı adları ve dosya erişimi kaydının `subscription=`
+  anahtarı.
+- Bir aboneliğin disk kullanımı, Panel'in adını verdiği sitelerin ev dizinlerinin toplamıdır. Eksik
+  bir ev dizini bildirilir ve ölçümü kısmi yapar; sınırın altındaki kısmi bir ölçüm hiçbir şeyi
+  kaldırmaz (D-044). Alan adının sağlık satırı eksik site klasörünü adıyla söyler: yönetici ne
+  yapacağıyla birlikte okur (klasörü bir yedekten geri koymak ya da artık kullanılmıyorsa siteyi
+  silmek), müşteri ve bayi kime başvuracağını okur; Planım da onu adıyla söyler.
+- Silinip yeniden eklenen bir alan adı aynı klasörle karşılaşır. Klasör ya da sitenin hesabı hâlâ
+  dururken eklenmesi reddedilir; yönetici klasörü ve ne yapacağını okur, müşteri ya da bayi, yolu
+  görmeden, bunu hizmet sağlayıcının düzelteceğini okur.
+- Hiçbir ekran `subscriptions/…` ya da bir sitenin numarasını klasör olarak göstermez. Belge
+  kökünün sunucu yolunu yalnız yönetici görür; müşteri ya da bayi klasörü girişlerin gördüğü
+  biçimde okur.
+- Hiçbir şey dönüştürülmez. `/var/www/celikpanel/subscriptions` içinde herhangi bir girdi varken
+  güncelleme ilk denetiminde, hiçbir şeyi değiştirmeden durur; güncelleme ekranı ve kurtarma aracı
+  hiçbir şeyin değişmediğini, sitelerin mevcut sürümle çalışmaya devam ettiğini ve sürümün yeni
+  kurulmuş bir sunucuya kurulduğunu söyler.
+- Veritabanı değişikliği yoktur: bir sitenin belge kökünü tutan sütun yeni biçimi tutar.
+
+**Neyi tersine çevirir.** "Yollar veritabanı kimliklerinden türetilir, asla müşterinin denetlediği
+metinden türetilmez" kuralının yerine şu gelir: bir sitenin yolları, Panel'in kendi satırından
+okunan kanonik, tekil ve hiç yeniden adlandırılmayan alan adından türetilir. D-052'nin "Bu karar
+sitenin gerçek klasörünü ve hesabın passwd ev klasörünü değiştirmez" cümlesinin yerini bu karar
+alır: ikisi de artık `sites/<alan adı>`'dır, dosya erişimi o klasörü bağlar ve D-052 düzeninin
+başka hiçbir yanı değişmez.
+
+**Ad neden güvenlidir.** Kanonik: küçük harf, sonda nokta yok, yalnız harf, rakam, tire ve nokta;
+bu yüzden içinde `/`, `..` ya da baştaki nokta olamaz, `sites` dışına çıkamaz ve bir hazırlık
+klasörüyle karşılaşamaz. Tekil: Panel'in veritabanında her ad için, büyük küçük harf ayrılmadan,
+tek satır vardır. Hiç yeniden adlandırılmaz: CelikPanel'de bir alan adını yeniden adlandıran hiçbir
+yol yoktur; başka bir hesaba geçen site klasörünü korur, sahibin istediği de budur. Ad bir istekten
+değil, Panel'in kendi satırından okunur. Korumalı alanın dışındaki bir hesabın öğrenebildiği, bir
+alan adının klasörünün var olup olmadığıdır; bunu ad hizmeti zaten yayımlar.
+
+**Güncelleme neden dönüştürülmeyip reddedilir.** Sahip her sunucuyu silip yeniden kurar;
+dönüştüren kod tek bir an için çalışır ve eskiye dair bir istisna olarak kalırdı. Hiçbir şey
+durdurulmadan önce gelen bir ret sunucuyu olduğu gibi bırakır.
+
+**14 Aralık 2026 eki: ev klasörünün işareti** (bu işin iki incelemesinden sonraki düzeltme turu).
+Adla anılan bir klasör, bir site için gönderilen bir isteğin aynı adlı sonraki bir siteye (silinip
+başkası tarafından yeniden eklenen bir alan adına) ulaşmasına yol açabilir. Bu yüzden:
+
+- CreateSite, ev klasörünü yaptıktan hemen sonra, başka hiçbir şeyden önce, ona yalnız root'un
+  işaretini koyar: alan adının kimliğini ve oluşturma isteğinin kimliğini (Panel'in her oluşturma
+  için çektiği 128 rastgele bit) tutan `trusted.celikpanel.site` genişletilmiş özniteliği. Onu
+  yalnız `CAP_SYS_ADMIN` yetkili bir süreç okur, yazar ya da kaldırır; ev klasörünün sahibi olan
+  site hesabı böyle bir öznitelik görmez ve koyamaz. Bunu kabul etmeyen dosya sistemi siteyi türü
+  belli bir yanıtla reddettirir ve yeni yapılmış boş ev kaldırılır.
+- Ev klasörünü kaldıran her adım işareti kanıtlar. Bir oluşturmanın geri alınması (Panel'in
+  yanıtı kaybolduğunda, bir retten ya da sonraki bir hatadan sonra) oluşturmanın kimliğini
+  gönderir; ev, hesap, vhost ve günlükler yalnız işaret o kimliği tutuyorsa kaldırılır; ev yoksa
+  adla bağlı hiçbir şeye dokunulmaz. Bir kişinin silmesi bunları yalnız işaret alan adının
+  kimliğini tutuyorsa (ya da ev zaten yoksa) kaldırır. İşareti olmayan ya da başka işaret taşıyan
+  ev bırakılır; Panel'in kayıtları gider, denetim günlüğü klasörü adlandırır, yönetici klasörün
+  kaldığını ve nedenini okur. Sitenin kendi kimlikleriyle bağlı olanlar (uygulama birimi, PHP
+  havuzu, sınırlar, görevler, hazırlık klasörleri, sertifika doğrulama klasörü) her durumda gider.
+- Dosya erişimi yalnız ev işareti isteğin alan adı kimliğini tutuyorsa ve kayıt kimlikleri o
+  siteyi adlandırıyorsa açılır, değişir, kapanır ve geri alınır; değilse reddedilir ve hiçbir şey
+  değişmez. Sıraya alınmış bir veritabanı parolası değişikliği, bir uygulamanın yapılandırmasını
+  yalnız işaret uygulamanın alan adı kimliğini tutuyorsa yazar.
+- Bir sitenin adını gönderen sıraya alınmış, yeniden denenen ya da sürdürülen her adım, göndermeden
+  hemen önce alan adı satırını kimliğiyle yeniden okur (devirde parola yenileme: site hesabı ve
+  veritabanı kullanıcısının uygulaması; askıya alma: site hesabı ve posta alan adı); satır yoksa ya
+  da başka ad veya abonelik tutuyorsa adım, artık olmayan bir sitedeki gibi biter.
+
+**14 Aralık 2026 tarihli ikinci ek: son düzeltme turu** (ilk düzeltme turunun bağımsız yeniden
+okumasından sonra). Bir adım siteyi yalnız adıyla anıyorsa işaret yetmez. Bu yüzden:
+
+- Agent, kendisine bir sitenin adı verilen her adımda siteyi kanıtlar: adım alan adının kimliğiyle
+  gönderilir ve Agent, sitenin herhangi bir şeyini okumadan ya da yazmadan önce, o kimliğin
+  kilidi altında ev klasörünün işaretini okur (yedekler ve geri yüklenmeleri, dosya erişimi ve
+  durumu, sitenin ayarları, araçları ve uygulamaları). Ev yoksa, işareti yoksa, başka bir sitenin
+  kimliğini tutuyorsa ya da okunamıyorsa adım türü belli bir yanıtla reddedilir; hiçbir şey
+  okunmaz ve yazılmaz. Yönetici klasörü ve ne yapacağını okur; müşteri ya da bayi sağlayıcının
+  işlem yapacağını okur. Bir adım ile sitenin silinmesi, alan adının kimliği üzerinden birbirini
+  dışlar.
+- İşareti olmayan klasör yarım silinmez: bir kişinin silmesi işaretini koymadan ya da bir şeyi
+  değiştirmeden önce Panel, Agent'a siteyi denetletir; işaretsiz duran ya da işareti okunamayan ev
+  silmeyi reddeder ve hiçbir şey değişmez. Yönetici, klasörün önce siteler klasörünün dışına
+  taşınması gerektiğini okur.
+- Silme önce girişi kapatır: hesap kilitlenir ve süresi dolar, satırı dosya erişimi kaydından
+  çıkar ve ek girişlerin parolaları kaldırılır; sonra hesabın her süreci bir tanımlayıcısı
+  üzerinden sonlandırılır (önce SIGTERM, sonra SIGKILL) ve gittiği kanıtlanır; erişim klasörü,
+  hesap ve ev ancak bundan sonra kaldırılır, ev de yalnız hesabın kaldırılması başarılı olduysa ya
+  da hesap hiç yoksa. Sonlandırılamayan bir süreç silmeyi kendi nedeniyle durdurur; sonraki silme
+  oradan sürer.
+- Kaldırma ve sayma hiçbir derinlikte vazgeçmez: ikisi de içinde bulundukları klasörlerin
+  doğrulanmış zinciriyle tanımlayıcı üzerinden yürür; bir geçişten büyük bir ağaç birkaç geçişte
+  kaldırılır.
+- Bitirilemeyen sayım kısıtlar: sayılamayacak kadar çok girdi tutan bir başlangıç klasörünün geçici
+  klasörü, oradaki gereksizler silinene kadar yüklemeleri disk sınırını aşan bir sitedeki gibi
+  kısıtlı tutar.
+- İşareti saklamayan bir dosya sistemi sitenin oluşturulmasını kendi yanıtıyla reddeder; "hiçbir
+  şey oluşturulmadı" yalnız geri alma doğrulandıktan sonra söylenir.
+
+## D-052 · Dosya erişimi siteyi alan adıyla, kendine ait bir kökte gösterir
+
+*2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
+
+**Bağlam.** Bir sitenin dosyalarına SFTP, FTP ya da komut satırıyla bağlanan kişi, aboneliğin
+`sites` klasöründe sitenin numarası olan `/7` konumuna düşüyordu. FTP programları önce `/`
+klasörünü açıyor, o da "Permission denied" diyordu; bu yüzden panel varsayılan uzak klasörü
+"/7" yapmayı gerekli bir adım olarak istiyordu. Bir aboneliğin iki sitesi aynı kökü
+paylaşıyordu.
+
+**Sahibin sözleri** (13 Aralık 2026): "/7 görünmesi saçma sapan bir şey." Tasarımı kendi
+sözleriyle onayladı: her site hesabı yalnız kendi sitesini alan adıyla tutan, kendine ait
+kapalı bir klasöre girer; kişi `/peptamino.net` görür; numara hiçbir yerde görünmez; insanların
+programlarında eski `/7` ile kaydedilmiş adresler çalışmaya devam eder; "her site her zaman
+birbirinden izole olmalıydı zaten"; ve bir site bir hesaptan ötekine aktarılabilir kalmalıdır.
+
+**Sahibin aynı gün, 13 Aralık 2026'da, ilk yapımdan sonraki sözleri:**
+
+- Kaydedilmiş bir klasörü çalışır tutan, eski numaranın altındaki kısayol için: "bu olmasın."
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın"
+
+Bundan dosya erişimi için çıkan: tek bir düzen vardır, sitenin alan adıyla durduğu, hesabın
+kendi kökü. Numaranın altında kısayol yoktur; önceki bir düzeni koruyan, taşıyan ya da
+dönüştüren hiçbir şey yoktur; numarayla kaydedilmiş bir adres çalışır tutulmaz. Hesabın kendi
+kökü kurulamadığında erişimi açmak ya da kaydetmek reddedilir ve geride hiçbir şey kalmaz.
+
+**Karar.**
+
+- Dosya erişimi olan her hesap `/var/www/celikpanel/access/<hesap>` köküne kapatılır (root ve
+  hesabın kendi grubu, 0750); sitenin klasörü orada, alan adıyla adlandırılan bir klasörün
+  üzerine `nosuid,nodev` ile bağlanır. SFTP ve komut satırı orada açılır; FTP, sitenin tek
+  klasörü olduğu kökte açılır.
+- Bağlama, hesap başına util-linux `mount` çalıştıran, sshd ve vsftpd'den önce sıralanan düz
+  bir systemd birimidir; açılışta dosya erişimi için CelikPanel'den hiçbir şey çalışmaz
+  (D-022). Kökü bir şey anmadan önce bağlama kanıtlanır.
+- Bu karar sitenin gerçek klasörünü ve hesabın passwd ev klasörünü değiştirmez; alan adı,
+  klasör adı olarak kullanılmadan önce doğrulanır. (Aynı gün D-053 ikisini de
+  `/var/www/celikpanel/sites/<alan adı>` altına taşıdı.)
+- sshd ekinin kayıt satırı alan adını taşır (`name=<alan adı>`, zorunlu); geçerli bir ad
+  taşımayan satır, okunamayan her satır gibi okunmaz. Veritabanı değişmez.
+- Hesabın grubunda başka hesaplar varsa, alan adı klasör adı olamıyorsa, klasör bağlanamıyorsa
+  ya da hesabın birimi elle değiştirilmişse erişimi açma ya da kaydetme isteği reddedilir; ret,
+  nedeni, kimin işlem yapacağını ve sonraki adımı söyler. Hiçbir şey açılmaz, geride hiçbir şey
+  kalmaz.
+- Müşteri ya da bayi sunucu yolu, birim adı ya da numara okumaz; programlardaki klasör ayarı
+  isteğe bağlıdır.
+
+**Neyin yerini alır.** D-042'nin FTP, SFTP ve SSH için "her kullanıcı kendi abonelik klasörüne
+kapatılır" cümlesi: her hesap artık yalnız kendi sitesini tutan, kendine ait bir köke
+kapatılır. Önceki sürümlerin gerekli "varsayılan uzak dizin /<alan adı no>" adımı ve
+`/<alan adı no>` başlangıç klasörü. Ek girişler (docs/FTP-LOGINS.md) değişmez. Tasarım ve
+denetimleri [FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) dosyasındadır.
+
+**Neden.** Numara kişiye bir şey anlatmaz ve her programda elle bir adım gerektiriyordu; kendine
+ait bir kök, bir aboneliğin sitelerini de birbirinden ayırır. Köklerin barındırma tabanında
+durması onları her korumalı programdan gizli tutar (bu programlar bütün barındırma ağacını
+gizler) ve dosya erişimini açılışta CelikPanel olmadan çalışır tutar.
+
 ## D-051 · İlk betada Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir
 
 *2026-12-06 · Sahibin 6 Aralık 2026 tarihli kararı · yalnız sözler (sitenin sistemler tablosu, kurulum aracının Arch Linux'taki satırı, panelin sistem açıklaması); hiçbir kod yolu değişmez; kurulu hiçbir panel değiştirilmedi*
@@ -126,6 +311,44 @@ kaldırılmaz; dilimleri incelenip denenmeden derleme ya da sürüm yok.
   kaldıralım. gerek kalmayacak zaten" dedi: araç sunulduğunda iki PHP veritabanı aracı artık
   sunulmaz; onların kurulu olduğu bir sunucuda hiçbir şey sessizce kaldırılmaz, kaldırma
   ekranda önerilir ve sunucu sahibinin işlemidir.
+
+**13 Aralık 2026 eki.** Sahip 13 Aralık 2026'da değiştirdi ("az bir düzeltme tamamlayıp uzun
+denemeler çok vakit kaybettiriyor. bence betaya kadarki her işi tamamlayıp deneme yapalım"):
+kalan dilimler artık birer birer, her biri kendi uzun gerçek sistem denemesinden sonra
+yayımlanmaz. Her biri yine iki bağımsız inceleme alır ve yapıldığında tek sistemde, gerçek
+tarayıcıda kısa bir denemeden geçer; ilk betaya kadarki bütün işler sonra birlikte, bir kez,
+Debian ve Ubuntu'da denenir ve bu deneme geçmeden hiçbiri yayımlanmaz. Bu, kalan dilimler için
+yukarıdaki 8 Aralık 2026 ekindeki "her dilim için gerçek sistem denemesi"ni değiştirir; güvenlik
+koşulları ve iki inceleme yazıldığı gibi kalır.
+
+**13 Aralık 2026 eki: yeni sunucularda varsayılan olarak açık.** Sahip, tasarımın açık seçimi
+J.2'yi 13 Aralık 2026'da karara bağladı: "yeni kurulan sunucularda veritabanı aracı kendiliğinden
+açık gelsin." S4 diliminde yapıldığı biçimiyle (tasarım §F, aynı tarihli ek):
+
+- Yeni sunucu, zaten var olan kayıtlarla anlaşılır: kurulum panelin veritabanını ilk açtığında
+  veritabanı boştu (`server_setup_state.origin` değeri `fresh`) ve ilk kurulumu bitmedi
+  (`completed_at` boş). Böyle bir sunucunun incelenmiş kurulumu MariaDB ya da PostgreSQL kuruyorsa
+  kurulum, motordan sonra aracı Bileşenler'deki "Çalıştır" ile aynı işlemle çalıştırır; inceleme
+  bu adımı ve 1925 portunu adlandırır. Araç çalıştırılamazsa motor kurulu kalır, kurulum biter ve
+  aracın kapalı olduğunu, nedenini ve Bileşenler'de çalıştırıldığını söyler.
+- Bir güncelleme, yeniden başlatma, kurtarma, içe aktarma, bitmiş bir kurulumun genişletilmesi ya
+  da sonradan kurulan bir motor aracı asla çalıştırmaz; bu kararın "bir güncelleme aracı asla
+  kendiliğinden açmaz" hükmü geçerlidir. 1925 portuna yalnız çalıştırma işleminin kendi güvenlik
+  duvarı eşitlemesi, aracın kapısı dinlerken, ya da yöneticinin kendi işlemi izin verir.
+- `db.mariadb` ve `db.postgresql` paketleri, yukarıdaki "Neyin yerini alır" bölümünün dediği gibi
+  veritabanı aracıyla MariaDB ya da PostgreSQL'dir; birini kurmak her sunucuda yöneticinin
+  işlemidir.
+- phpMyAdmin ve phpPgAdmin artık yeni kurulmaz (Bileşenler'de yerini başkasının aldığı yazar);
+  kurulu olduğu yerde yönetilebilir ve kaldırılabilir kalır, 1924'teki kapısı çalışmaya devam
+  eder, güncelleme hiçbir şeyi değiştirmez ve yöneticinin Veritabanları kartı onu, Bileşenler'deki
+  kaldırma yoluyla birlikte adlandırır.
+
+**Durum, 13 Aralık 2026.** v0.1.0-alpha.168'e kadar yayımlananlar, hiçbir şey sunulmadan ya da
+çalıştırılmadan: aracın ajan tarafı, araç için ayrılan 1925 portu ve her sürümde taşınan, sürüm
+derlenirken denetlenen araç programı. Yapılmış ama yayımlanmamış olanlar (tek bir taslak çekme
+isteği; yukarıdaki eke göre betaya kadarki bütün işlerle birlikte denenecek): ekranlar ve aracın
+çalıştırılması (S3 dilimi), "Şu anki parolayı gir" ve S4 dilimi (bu ek). Kurulu hiçbir panelde araç
+çalıştırılmış değildir.
 
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
 

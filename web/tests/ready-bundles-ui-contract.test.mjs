@@ -72,16 +72,18 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
   assert.equal(lib.bundleName({ id: 'mail.webmail', name_code: 'mail_webmail', components: ['postfix'], action_route: 'mail_profile', profile_id: 'webmail' }, t, (id) => id), 'Webmail');
   assert.equal(lib.bundleName({ id: 'mail.core', name_code: 'mail_core', components: ['postfix'], action_route: 'mail_profile', profile_id: 'core-mail' }, t, (id) => id), 'Temel Posta');
   // alpha.101 (owner, 2026-10-22): a bundle is a service with its companion
-  // tools; the database bundles say so in their names.
-  const pgBundle = { id: 'db.postgresql', name_code: 'db_postgresql_phppgadmin', components: ['postgresql', 'nginx', 'php-fpm', 'phppgadmin'], action_route: 'components' };
-  assert.equal(lib.bundleChipName(pgBundle, t, (id) => id), 'PostgreSQL + phpPgAdmin');
-  assert.equal(catalogues.tr['services.bundles.name.db_postgresql_phppgadmin'], 'PostgreSQL + phpPgAdmin');
-  assert.equal(catalogues.tr['services.bundles.name.db_mariadb_phpmyadmin'], 'MariaDB + phpMyAdmin');
-  assert.equal(catalogues.en['services.bundles.chip.db_mariadb_phpmyadmin'], 'MariaDB + phpMyAdmin');
+  // tools; the database bundles say so in their names. Slice S4: the tool is
+  // the database tool the panel carries.
+  const pgBundle = { id: 'db.postgresql', name_code: 'db_postgresql_dbtool', components: ['postgresql', 'dbmanager'], action_route: 'components' };
+  assert.equal(lib.bundleChipName(pgBundle, t, (id) => id), 'PostgreSQL + veritabanı aracı');
+  assert.equal(catalogues.tr['services.bundles.name.db_postgresql_dbtool'], 'PostgreSQL + veritabanı aracı');
+  assert.equal(catalogues.tr['services.bundles.name.db_mariadb_dbtool'], 'MariaDB + veritabanı aracı');
+  assert.equal(catalogues.en['services.bundles.chip.db_mariadb_dbtool'], 'MariaDB + database tool');
   assert.equal(catalogues.tr['services.bundles.name.web_nginx_php'], 'Nginx + PHP-FPM');
   // The retired one-component and add-on codes have no words: an older
   // Panel's answer is named by its components, never as a bundle with a tool.
-  for (const code of ['db_postgresql', 'db_mariadb', 'db_postgresql_admin', 'db_mariadb_admin']) {
+  // Slice S4 retired the PHP tools' codes too.
+  for (const code of ['db_postgresql', 'db_mariadb', 'db_postgresql_admin', 'db_mariadb_admin', 'db_postgresql_phppgadmin', 'db_mariadb_phpmyadmin']) {
     for (const part of ['name', 'description', 'chip', 'about']) {
       for (const locale of ['en', 'tr']) assert.equal(catalogues[locale][`services.bundles.${part}.${code}`], undefined, `${locale} ${part} ${code}`);
     }
@@ -102,7 +104,7 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
   assert.equal(catalogues.en['services.bundles.step'], '{n}/{total} · installing {component}');
   assert.equal(catalogues.tr['services.bundles.chip.progress'], '{n}/{total} bileşen kurulu');
   // An installed bundle is described, not told to install (alpha.95 review).
-  assert.equal(catalogues.en['services.bundles.about.db_postgresql_phppgadmin'], 'PostgreSQL for your sites’ databases, with phpPgAdmin to manage them in a browser.');
+  assert.equal(catalogues.en['services.bundles.about.db_postgresql_dbtool'], 'PostgreSQL for your sites’ databases, with the database tool to manage them in a browser.');
   for (const code of codes) for (const locale of ['en', 'tr']) assert.doesNotMatch(catalogues[locale][`services.bundles.about.${code}`], /^(Installs|Adds)\b|kurar\.$|ekler\.$/, `${locale} ${code}`);
   assert.equal(catalogues.tr['services.stopped'], 'Durdu');
   // Every services.bundles / dashboard.bundles key is in both languages.
@@ -117,10 +119,10 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
 });
 
 // --- The decoder ------------------------------------------------------------------
-const ids = new Set(['postfix', 'dovecot', 'rspamd', 'nginx', 'php-fpm', 'roundcube', 'mariadb', 'phpmyadmin', 'postgresql', 'phppgadmin']);
+const ids = new Set(['postfix', 'dovecot', 'rspamd', 'nginx', 'php-fpm', 'roundcube', 'mariadb', 'phpmyadmin', 'postgresql', 'phppgadmin', 'dbmanager']);
 // The name codes the Panel sends (bundleTextCodes); the database bundles carry
-// their tool in theirs since alpha.101.
-const nameCodes = { 'db.postgresql': 'db_postgresql_phppgadmin', 'db.mariadb': 'db_mariadb_phpmyadmin' };
+// their tool in theirs since alpha.101 (the database tool since slice S4).
+const nameCodes = { 'db.postgresql': 'db_postgresql_dbtool', 'db.mariadb': 'db_mariadb_dbtool' };
 const make = (id, category, components, extra = {}) => ({
   id, category, name_code: nameCodes[id] ?? id.replace(/\./g, '_'), components, status: 'available', action: 'install', action_route: 'components', addons: [], missing_components: components, ...extra,
 });
@@ -174,23 +176,24 @@ test('the decoder ignores ids it does not carry and still reads an older Panel',
 // Frankfurt: every bundle installed and verified (Webmail and Spam-Protected
 // Mail, both databases with their web tools, Nginx + PHP-FPM).
 const verified = (bundle, action = bundle.action_route === 'mail_profile' ? 'repair' : 'none') => ({ ...bundle, status: 'installed_verified', action, missing_components: [] });
-// The registry of alpha.101 (cmd/panel/bundles.go): a database bundle is the
-// database with its browser tool and the web server and PHP-FPM the tool runs on.
+// The registry (cmd/panel/bundles.go): since slice S4 a database bundle is the
+// database with the database tool the panel carries (alpha.101 held the PHP
+// tools with the web server and PHP-FPM they ran on).
 const registry = [
   mail('mail.core', 'core-mail', ['postfix', 'dovecot'], { addons: ['mail.protected'] }),
   mail('mail.webmail', 'webmail', ['postfix', 'dovecot', 'nginx', 'php-fpm', 'roundcube'], { addons: ['mail.protected'] }),
   mail('mail.protected', 'protected-mail', ['postfix', 'dovecot', 'rspamd']),
-  make('db.postgresql', 'database', ['postgresql', 'nginx', 'php-fpm', 'phppgadmin']),
-  make('db.mariadb', 'database', ['mariadb', 'nginx', 'php-fpm', 'phpmyadmin']),
+  make('db.postgresql', 'database', ['postgresql', 'dbmanager']),
+  make('db.mariadb', 'database', ['mariadb', 'dbmanager']),
   make('web.nginx_php', 'web', ['nginx', 'php-fpm']),
 ];
 // Boston as the Panel derives it (TestBundlesOnABostonShapedServer):
-// PostgreSQL and Nginx are installed, so PostgreSQL + phpPgAdmin is offered
-// and installs only PHP-FPM and phpPgAdmin.
+// PostgreSQL and Nginx are installed, so PostgreSQL + database tool is
+// offered and turns on only the database tool.
 const boston = registry.map((bundle) => {
   switch (bundle.id) {
-  case 'db.postgresql': return { ...bundle, missing_components: ['php-fpm', 'phppgadmin'] };
-  case 'db.mariadb': return { ...bundle, missing_components: ['mariadb', 'php-fpm', 'phpmyadmin'] };
+  case 'db.postgresql': return { ...bundle, missing_components: ['dbmanager'] };
+  case 'db.mariadb': return { ...bundle, missing_components: ['mariadb', 'dbmanager'] };
   case 'web.nginx_php': return { ...bundle, missing_components: ['php-fpm'] };
   default: return bundle;
   }
@@ -208,7 +211,7 @@ test('every category shows the same bundles in the same order on both servers; o
   }
   assert.deepEqual(chipsOf(boston, 'database'), [
     ['db.postgresql', 'available'], ['db.mariadb', 'available'],
-  ], 'PostgreSQL alone is not the bundle: PostgreSQL + phpPgAdmin is offered on Boston');
+  ], 'PostgreSQL alone is not the bundle: PostgreSQL + database tool is offered on Boston');
   assert.deepEqual(chipsOf(frankfurt, 'database'), [['db.postgresql', 'verified'], ['db.mariadb', 'verified']]);
   assert.deepEqual(chipsOf(boston, 'email'), [['mail.core', 'available'], ['mail.webmail', 'available'], ['mail.protected', 'available']]);
   assert.deepEqual(chipsOf(frankfurt, 'email'), [['mail.core', 'included'], ['mail.webmail', 'verified'], ['mail.protected', 'verified']], 'Core Mail is included, not hidden');
@@ -217,8 +220,10 @@ test('every category shows the same bundles in the same order on both servers; o
   assert.equal(lib.bundleStripModel(boston, 'dns').empty, true);
 });
 
-// Arch (pacman): phpPgAdmin has no package there, so the Panel blocks the
-// whole bundle (TestBundlesOnAnArchShapedServer) and never offers a subset.
+// A part this system does not offer blocks the whole bundle and never offers a
+// subset. The fixture is alpha.101's answer on Arch (pacman), where phpPgAdmin
+// had no package; since slice S4 no database bundle holds a PHP tool
+// (TestBundlesOnAnArchShapedServer), and the mechanism stays for any part.
 test('a bundle with a part this system does not offer is blocked whole, and its chip names that part', () => {
   const arch = registry.map((bundle) => (bundle.id === 'db.postgresql'
     ? { ...bundle, status: 'blocked', action: 'none', blocked_code: 'component_not_installable', blocked_vars: { component: 'phpPgAdmin', kind: 'package', platform: 'Arch Linux (pacman)' } }
@@ -331,6 +336,30 @@ test('the "some parts are already present" note is never said under the chips; w
   assert.deepEqual(lib.bundleStripModel(unverifiedWarn, 'email').noted.map((bundle) => bundle.id), ['mail.webmail']);
   const verifiedWarn = frankfurt.map((bundle) => (bundle.id === 'mail.webmail' ? { ...bundle, warning_code: 'repair_to_verify' } : bundle));
   assert.deepEqual(lib.bundleStripModel(verifiedWarn, 'email').noted, [], 'a verified chip carries no warning line');
+});
+
+// Slice S4: in a panel that cannot run the database tool, a database bundle says so with what to do, beside its
+// offer (it installs the engine alone) and as its blocked reason once the engine is there
+// (TestDatabaseBundlesInstallTheEngineBeforeTheTool).
+test('a database bundle whose tool cannot run in this panel says so, offered or blocked, in both languages', () => {
+  const unable = registry.map((bundle) => {
+    if (bundle.id === 'db.postgresql') return { ...bundle, missing_components: ['postgresql'], warning_code: 'database_tool_unavailable' };
+    if (bundle.id === 'db.mariadb') return { ...bundle, status: 'blocked', action: 'none', missing_components: [], blocked_code: 'database_tool_unavailable', warning_code: 'database_tool_unavailable' };
+    return bundle;
+  });
+  assert.equal(lib.decodeReadyBundles(unable, ids).length, 6);
+  assert.deepEqual(chipsOf(unable, 'database'), [['db.postgresql', 'available'], ['db.mariadb', 'blocked']]);
+  assert.deepEqual(lib.bundleStripModel(unable, 'database').noted.map((bundle) => bundle.id), ['db.postgresql', 'db.mariadb']);
+  assert.equal(lib.bundleStripModel(unable, 'database').hostBlocked, null, 'not a host-wide refusal');
+  for (const locale of ['en', 'tr']) {
+    for (const key of ['services.mailProfiles.code.database_tool_unavailable', 'services.bundles.short.database_tool_unavailable']) {
+      assert.ok(catalogues[locale][key], `${locale} ${key}`);
+    }
+  }
+  assert.notEqual(catalogues.tr['services.mailProfiles.code.database_tool_unavailable'], catalogues.en['services.mailProfiles.code.database_tool_unavailable']);
+  assert.match(catalogues.en['services.mailProfiles.code.database_tool_unavailable'], /only the database engine is installed.*Install a published CelikPanel release; then turn the tool on in Components\./);
+  assert.match(strip, /if \(bundle\.warning_code === 'database_tool_unavailable'\) return mailProfileWarning\(/);
+  assert.match(strip, /if \(bundle\.blocked_code === 'database_tool_unavailable'\) return t\('services\.bundles\.short\.database_tool_unavailable'\);/);
 });
 
 test('a failed or running mail attempt is said again under the chips (D-024)', () => {

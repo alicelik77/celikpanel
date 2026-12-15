@@ -20,7 +20,6 @@ export const enMailDatabasesScreens = {
     'dbtools.title': 'Database web tools',
     'dbtools.hint': 'Manage databases in the browser. The tool opens through the panel for any signed-in account and is never exposed to the network directly; you sign in to it with the database’s own user name and password.',
     'dbtools.open': 'Open {name}',
-    'dbtools.install': '{name} is not installed on this server; your provider installs it',
     'db.teamEngineUnavailable': 'No supported database engine is currently available for this domain.',
 
     'databases.noServersHint': 'Databases are served by MariaDB or PostgreSQL. Install one from Components, then it appears here automatically.',

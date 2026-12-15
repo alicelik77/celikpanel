@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sort"
 	"sync"
@@ -358,9 +359,13 @@ func (p *Panel) handleDomainAppInstall(w http.ResponseWriter, r *http.Request, d
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	if r.Method == http.MethodGet {
-		resp, err := nodeSiteInstallStatusCall(p, ctx, &transport.NodeSiteInstallStatusRequest{SiteID: state.SiteID, WorkDir: request.WorkDir})
+		resp, err := nodeSiteInstallStatusCall(p, ctx, &transport.NodeSiteInstallStatusRequest{SiteID: state.SiteID, DomainID: state.DomainID, WorkDir: request.WorkDir})
 		if err != nil {
 			writeServerError(w, err)
+			return
+		}
+		if resp.Reason == siteNotProvedAgentReason {
+			writeServerErrorFor(w, r, errors.New(resp.Error))
 			return
 		}
 		_ = json.NewEncoder(w).Encode(resp)
@@ -388,13 +393,19 @@ func (p *Panel) handleDomainAppInstall(w http.ResponseWriter, r *http.Request, d
 	}
 	resp, err := nodeSiteInstallCall(p, ctx, &transport.NodeSiteInstallRequest{
 		ExpectedBuildCommit: request.ExpectedBuildCommit, RequestID: body.RequestID, SiteID: state.SiteID,
-		Domain: state.DomainName, WorkDir: request.WorkDir, RunAsUser: request.RunAsUser, NodeVersion: request.NodeVersion, Build: body.Build,
+		Domain: state.DomainName, DomainID: state.DomainID, WorkDir: request.WorkDir, RunAsUser: request.RunAsUser, NodeVersion: request.NodeVersion, Build: body.Build,
 		Script: body.Script,
 		// S4 R2a: the step runs in the site's slice.
 		Slice: p.siteSliceForDomain(ctx, domainID),
 	})
 	if err != nil {
 		writeServerError(w, err)
+		return
+	}
+	if resp.Reason == siteNotProvedAgentReason {
+		// The site's folder was not proved to be this site's: the refusal
+		// in the reader's words, never the Agent's line.
+		writeServerErrorFor(w, r, errors.New(resp.Error))
 		return
 	}
 	if resp.RequestID == body.RequestID && resp.Phase != "" {

@@ -105,6 +105,13 @@ func panelFirewallPorts() []int {
 // desiredFirewallPorts, açık olması gereken portları hesaplar: panel portu +
 // kurulu her servisin bildirdiği portlar. Yalnız-yerel servisler katkı vermez.
 func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err error) {
+	return p.desiredFirewallPortsWith(nil, extraTCP...)
+}
+
+// desiredFirewallPortsWith is desiredFirewallPorts with the firewall's state
+// the caller read (nil: none). Slice S3, fix round 1: a starting database
+// tool's door keeps the rule it had, which the sync reads from it.
+func (p *Panel) desiredFirewallPortsWith(applied *FirewallStatusResp, extraTCP ...int) (tcp []int, udp []int, err error) {
 	tcp = append(tcp, panelFirewallPorts()...)
 	tcp = append(tcp, extraTCP...)
 	// alpha.129: the database ports with remote access rules; the Agent's
@@ -139,6 +146,13 @@ func (p *Panel) desiredFirewallPorts(extraTCP ...int) (tcp []int, udp []int, err
 	for i := range core.ManagedServices {
 		m := &core.ManagedServices[i]
 		if !installedSet[m.ID] {
+			continue
+		}
+		// Slice S3, fix round 1 (decision 1): the database tool's TCP 1925
+		// follows its door: in the set while the tool is installed and the
+		// door listens; a starting door keeps the rule it had; every other
+		// closed reason leaves it out (dbmDoorCannotUsePort).
+		if m.ID == core.DBManagerServiceID && p.dbmDoorCannotUsePort(applied) {
 			continue
 		}
 		for _, fp := range m.FirewallPorts {
@@ -199,6 +213,10 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 	}
 	panelFirewallMu.Lock()
 	defer panelFirewallMu.Unlock()
+	// Slice S3, fix round 1 (decision 1): the database tool's door's side as
+	// this sync reads it; a sync that succeeds covers every change of the
+	// door's side seen before it (the door's own sync is coalesced with it).
+	doorGen := p.dbManager.fwFollow.generation()
 
 	// Freeze the complete caller-controlled policy before BeginServiceMutation.
 	// The qualifier stored in the durable job therefore commits to exactly the
@@ -211,9 +229,11 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 		return fmt.Errorf("read firewall status: %s", st.Error)
 	}
 	if !st.Enabled {
+		p.dbManager.fwFollow.cover(doorGen)
+		p.dbmFirewallApplied(false, nil)
 		return nil
 	}
-	tcp, udp, err := p.desiredFirewallPorts(extraTCP...)
+	tcp, udp, err := p.desiredFirewallPortsWith(&st, extraTCP...)
 	if err != nil {
 		return err
 	}
@@ -228,6 +248,10 @@ func (p *Panel) syncFirewallWithExtraTCPLocked(ctx context.Context, extraTCP ...
 	if out.Error != "" {
 		return fmt.Errorf("apply firewall policy: %s", out.Error)
 	}
+	p.dbManager.fwFollow.cover(doorGen)
+	// Fix round 2 of S3 (decision 1): the administrator's note reads what
+	// this sync applied, not a reading from before it.
+	p.dbmFirewallApplied(true, commitment.TCPPorts)
 	return nil
 }
 
@@ -257,6 +281,8 @@ func (p *Panel) readFirewallStatus() (FirewallStatusResp, error) {
 		// applied ends the tools' "not let in" line (slice B1, second fix
 		// round, point 4a).
 		p.dbTools.firewall.observe(dbToolsFirewallStateOf(st), time.Now())
+		// And of 1925 (slice S3, fix round 2): the database tool's note.
+		p.dbmFirewallSaw(dbmFirewallStateOf(st), time.Now())
 	}
 	return st, nil
 }
@@ -345,6 +371,11 @@ func (p *Panel) applyFirewallSettingContextLocked(
 	var responseErr *firewallAgentResponseError
 	if errors.As(err, &responseErr) {
 		return st, nil
+	}
+	if err == nil {
+		// Slice S3, fix round 2: the database tool's note reads what the
+		// Firewall page applied.
+		p.dbmFirewallApplied(enabled, tcp)
 	}
 	return st, err
 }
@@ -487,8 +518,18 @@ func (p *Panel) syncFirewallChildForServiceOperation(
 	if status.Error != "" {
 		return "", fmt.Errorf("read firewall status: %s", status.Error)
 	}
+	// Slice S3, fix round 2 (decision 1): a successful sync of an operation
+	// covers the database tool's door's side it read, and the
+	// administrator's note reads what it applied (a turn-on never shows a
+	// stale "not let in").
+	doorGen := p.dbManager.fwFollow.generation()
 	if !status.Enabled {
-		return "", p.updateServiceOperationPhase(ctx, op.ID, serviceOperationFirewallPhase(op))
+		if err := p.updateServiceOperationPhase(ctx, op.ID, serviceOperationFirewallPhase(op)); err != nil {
+			return "", err
+		}
+		p.dbManager.fwFollow.cover(doorGen)
+		p.dbmFirewallApplied(false, nil)
+		return "", nil
 	}
 	tcp, udp, err := p.desiredFirewallPorts()
 	if err != nil {
@@ -530,6 +571,8 @@ func (p *Panel) syncFirewallChildForServiceOperation(
 	if response.Error != "" {
 		return requestID, &firewallAgentResponseError{message: response.Error}
 	}
+	p.dbManager.fwFollow.cover(doorGen)
+	p.dbmFirewallApplied(true, commitment.TCPPorts)
 	return requestID, nil
 }
 
@@ -724,7 +767,7 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 			}
 			kind, qualifier := serviceOperationKindInstall, step.Qualifier
 			switch step.Kind {
-			case "service":
+			case "service", "database_tool":
 			case "mail_profile":
 				kind = serviceOperationKindMailProfileInstall
 			case "panel_certificate":
@@ -748,19 +791,42 @@ func (p *Panel) setupChildFirewallPorts(ctx context.Context, op serviceOperation
 				}
 				return false
 			}
+			// Slice S4: port 1925 is never in a new server's plan list; the
+			// database tool's turn-on step (and a child after it turned the
+			// tool on) keeps it only while the tool's door listens, as the
+			// administrator's "Turn on" does. Fix round of 14 December 2026
+			// (B-M9): a child returns 1925 only while the door listens NOW
+			// (the desired set holds it), whatever the reviewed list says, so
+			// a 1925 reviewed while the door listened never comes back by
+			// itself after the tool was turned off; such a reviewed 1925 that
+			// is absent now is not a changed requirement.
+			doorListens := contains(desiredTCP, panellisten.DBManagerPort)
+			reviewedTCP := make([]int, 0, len(plan.TCPPorts)+1)
+			for _, port := range plan.TCPPorts {
+				if port != panellisten.DBManagerPort {
+					reviewedTCP = append(reviewedTCP, port)
+				}
+			}
+			if doorListens && (contains(plan.TCPPorts, panellisten.DBManagerPort) || serverSetupDatabaseToolPortAllowed(execution, step, desiredTCP)) {
+				reviewedTCP = append(reviewedTCP, panellisten.DBManagerPort)
+			}
 			for _, port := range append(append([]int(nil), desiredTCP...), status.TCPPorts...) {
 				// SSH preservation is an explicit reviewed promise, including a
 				// newly discovered management listener. Other additions need review.
-				if !contains(plan.TCPPorts, port) && !contains(status.SSHPorts, port) {
-					return nil, nil, errors.New("firewall requirements changed after setup review")
+				if contains(reviewedTCP, port) || contains(status.SSHPorts, port) {
+					continue
 				}
+				if port == panellisten.DBManagerPort && !doorListens && contains(plan.TCPPorts, port) {
+					continue
+				}
+				return nil, nil, errors.New("firewall requirements changed after setup review")
 			}
 			for _, port := range append(append([]int(nil), desiredUDP...), status.UDPPorts...) {
 				if !contains(plan.UDPPorts, port) {
 					return nil, nil, errors.New("firewall requirements changed after setup review")
 				}
 			}
-			tcp := append(append([]int(nil), plan.TCPPorts...), status.SSHPorts...)
+			tcp := append(append([]int(nil), reviewedTCP...), status.SSHPorts...)
 			udp := append([]int(nil), plan.UDPPorts...)
 			return tcp, udp, nil
 		}

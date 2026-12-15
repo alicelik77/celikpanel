@@ -50,10 +50,7 @@ func TestDBManagerListenerBindsOnlyWhileTheToolIsInstalled(t *testing.T) {
 	swapDBToolsListener(t, func(string) (net.Listener, error) {
 		bound++
 		return net.Listen("tcp", "127.0.0.1:0")
-	}, func(server *http.Server, listener net.Listener) error {
-		_ = listener.Close()
-		return http.ErrServerClosed
-	})
+	}, serveUntilTestEnds(t))
 
 	// A build without the screens: never bound, the Agent is not asked.
 	swapDBManagerScreens(t, nil)
@@ -124,10 +121,7 @@ func TestDBManagerDoorNeverTakesASitesPort(t *testing.T) {
 	swapDBToolsListener(t, func(string) (net.Listener, error) {
 		bound++
 		return net.Listen("tcp", "127.0.0.1:0")
-	}, func(server *http.Server, listener net.Listener) error {
-		_ = listener.Close()
-		return http.ErrServerClosed
-	})
+	}, serveUntilTestEnds(t))
 	db := f.panel.db.GetDB()
 	if _, err := db.Exec(`INSERT INTO domains (id, subscription_id, name, status) VALUES (9933, 9822, 'node-1925.example.test', 'active')`); err != nil {
 		t.Fatal(err)

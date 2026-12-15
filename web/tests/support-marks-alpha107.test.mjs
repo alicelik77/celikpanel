@@ -17,7 +17,7 @@ const fill = (text, vars = {}) => Object.entries(vars).reduce((out, [name, value
 globalThis.cardWords = en;
 const stub = dataModule(`
   import React from '${reactURL}';
-  export const AlertTriangle = () => null, Save = () => null, X = () => null, Loader2 = () => null;
+  export const AlertTriangle = () => null, Save = () => null, X = () => null, Loader2 = () => null, ChevronDown = () => null;
   const fill = (text, vars) => Object.entries(vars || {}).reduce((out, [name, value]) => out.split('{' + name + '}').join(String(value)), text);
   export const useI18n = () => ({ t: (key, vars) => (globalThis.cardWords?.[key] !== undefined ? fill(globalThis.cardWords[key], vars) : key), locale: 'en' });
   export const useNavigate = () => () => true;

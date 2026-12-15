@@ -84,7 +84,7 @@ const textOf = (node) => (typeof node === 'string' ? node : (node.children ?? []
 const buttonNamed = (key) => tree.root.findAll((node) => node.type === 'button' && textOf(node).includes(key))[0];
 const active = () => (globalThis.programReads ?? []).filter((entry) => !entry.stopped);
 let gets = 0;
-async function mount(first) {
+async function mount(first, isAdmin = false) {
   answer = first;
   gets = 0;
   globalThis.programReads = [];
@@ -94,7 +94,7 @@ async function mount(first) {
     gets++;
     return Response.json(answer());
   };
-  await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' })); });
+  await act(async () => { tree = Renderer.create(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', isAdmin })); });
   await act(async () => { await settle(); });
 }
 async function unmount() {
@@ -164,13 +164,22 @@ test('N1: a held program\'s card does not say it can still be started; N4: the P
 
 test('B6: a program waiting for an accepted sandbox names what is missing in words, once, never by its code', async () => {
   const reduced = { known: true, level: 'reduced', gaps: ['bpf_missing'] };
-  await mount(() => view({ sandbox: reduced, app: program({ states: ['sandbox_reduced'] }) }));
+  // alpha.169 lab (S5): the gaps are said in the server's terms, so to the administrator only.
+  await mount(() => view({ sandbox: reduced, app: program({ states: ['sandbox_reduced'] }) }), true);
   try {
     const said = text();
     assert.ok(said.includes('runtime.state.sandbox_reduced{'), said);
     assert.equal(said.split('svcapps.sandbox.gap.bpf_missing').length - 1, 1, said);
     assert.ok(!said.includes('svcapps.sandbox.gapMore'), 'the whole warning is repeated: ' + said);
     assert.ok(!/"gaps":|bpf_missing[^.]/.test(said.replace('svcapps.sandbox.gap.bpf_missing', '')), said);
+  } finally { await unmount(); }
+  // A customer reads the state's own words, no gap (the risk sheet's plain
+  // sentence is tested in lab-words-a169.test.mjs).
+  await mount(() => view({ sandbox: reduced, app: program({ states: ['sandbox_reduced'] }) }));
+  try {
+    const said = text();
+    assert.ok(said.includes('runtime.state.sandbox_reduced{'), said);
+    assert.ok(!said.includes('bpf_missing'), said);
   } finally { await unmount(); }
 });
 

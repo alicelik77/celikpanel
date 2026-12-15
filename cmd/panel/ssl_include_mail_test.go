@@ -176,7 +176,7 @@ func newIncludeMailFixture(t *testing.T, domainName string) (*Panel, int) {
 		t.Fatal(err)
 	}
 	domainID := int(domainID64)
-	documentRoot, err := hostingpath.DocumentRoot(int(subscriptionID), domainID)
+	documentRoot, err := hostingpath.DocumentRoot(domainName)
 	if err != nil {
 		t.Fatalf("derive document root: %v", err)
 	}

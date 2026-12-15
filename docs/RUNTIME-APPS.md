@@ -44,7 +44,7 @@ A domain can have at most one runtime app.
   config/  the program's own configuration files
 ```
 
-`<site home>` is `/var/www/celikpanel/subscriptions/<subscription>/sites/<domain id>`.
+`<site home>` is `/var/www/celikpanel/sites/<domain>` (D-053).
 The `app` folder sits beside `public_html`, not inside it. Its files belong to
 the site's account, count toward the subscription's disk, and nginx never
 serves them.
@@ -52,10 +52,11 @@ serves them.
 The customer uploads the program into `app/bin` over SFTP (or SSH, where the
 plan grants it). The panel's file manager cannot do it: its top level is the
 site's `public_html`, and `app/` lies beside that folder, outside its reach.
-An SFTP session is closed into the subscription's sites folder and starts in
-the site home, `/<domain id>`, so the target in the SFTP program is
-`/<domain id>/app/bin` (the Programs tab shows it with a Copy button and opens
-Files → FTP, SFTP and SSH, where the login is). A program's files never go
+An SFTP session is closed into the account's own root and starts in the site
+home, which it sees under the domain's name, `/<domain>` (docs/FILE-ACCESS-VIEW.md),
+so the target in the SFTP program is `/<domain>/app/bin`. The Programs tab
+shows it with a Copy button and opens
+Files → FTP, SFTP and SSH, where the login is. A program's files never go
 under `public_html`: what is there can be downloaded by visitors. New files
 from SFTP get at most mode 0750 (`-u 0027`), so the entry is made executable
 with `chmod 755` or `chmod 750` (§3). CelikPanel creates `data/` and `config/`
@@ -252,7 +253,10 @@ to publish when one of the compared properties differs from the profile. See
 Every program runs in the shared site sandbox. It is described in full in
 [SITE-SANDBOX.md](SITE-SANDBOX.md): the site's own account and no
 privileges; an empty read-only hosting tree with only the app folder bound
-in; hidden Agent, PHP-FPM and CelikPanel paths; a system-call filter; no raw
+in; hidden Agent, PHP-FPM and CelikPanel paths, and the closed-in folders of
+the sites' additional FTP/SFTP logins, through which a program reached its
+own site's folders before 13 December 2026 ([SITE-SANDBOX.md
+§2.2](SITE-SANDBOX.md)); a system-call filter; no raw
 sockets; binding only its own loopback port; the metadata block; the SMTP
 egress block; and the memory, CPU, process and file limits of the offering.
 
@@ -491,7 +495,7 @@ failure.
 | `sandbox_reduced` | prerequisite | This server enforces less than the full sandbox, and the named gaps were not accepted. | Administrator | Fix the host (systemd, BPF, cgroup v2, nft), or accept the gaps on the Add-ons page. | Deploy and start work again. |
 | `no_certificate` | prerequisite | The domain has no certificate, and a program is served only over HTTPS. | Customer | Get a free certificate on the SSL page. | Deploy. |
 | `disk_full` | prerequisite | The subscription's disk is full. | Customer, or the provider for a larger limit | Free space or raise the limit. | Create and deploy are accepted again. |
-| `entry_missing` | prerequisite | `app/bin/<entry>` is not on the server. | Customer | Upload it over SFTP (or SSH) to `/<domain id>/app/bin`. | Deploy. |
+| `entry_missing` | prerequisite | `app/bin/<entry>` is not on the server. | Customer | Upload it over SFTP (or SSH) to `/<domain>/app/bin` (the folder the Programs tab shows). | Deploy. |
 | `entry_not_executable` | prerequisite | The entry cannot be executed. | Customer | `chmod u+x`. | Deploy. |
 | `entry_link` | prerequisite | The entry, or a folder on its path, is a link. | Customer | Upload the program itself. | Deploy. |
 | `entry_not_regular` | prerequisite | The entry is a folder or a special file. | Customer | Upload the program file. | Deploy. |

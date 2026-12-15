@@ -143,7 +143,7 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'domains.deletionReason.remote_dns_main_unreachable': 'Bu sunucu, bu kaldırma hakkında ana DNS sunucusundan yanıt alamadı. Şimdilik kimsenin bir şey yapması gerekmiyor: bu sunucu kendiliğinden yeniden sorar (en az 5 dakikada bir) ve sonra silmeyi bitirir. Bu durum bir saatten uzun sürerse ana DNS sunucusunun sahibi, panelinin çalıştığını ve bu sunucudan erişilebildiğini denetler.',
     'domains.deletionReason.remote_dns_removal_refused': 'Ana DNS sunucusu bu alan adını kaldırmayı reddetti: bu sunucuya verdiği izin geri alınmış ya da alan adı orada farklı bir durumda. Alan adı bu sunucuda kalır ve başka hiçbir şey değişmez. Sunucu yöneticisi Sunucu → DNS ve eş sunucular sayfasında ana DNS sunucusuyla bağlantıyı denetler, sonra alan adını yeniden siler.',
     'domains.deletionReason.remote_dns_removed_finishing': 'Ana DNS sunucusu bu alan adının DNS\'ten kaldırıldığını doğruladı. Bu sunucu silmenin kalanını kendiliğinden bitirir; kimsenin bir şey yapması gerekmiyor. Bu ileti on dakikadan uzun kalırsa bitirmek için alan adını yeniden silin.',
-    'domains.deletionReason.deletion_incomplete': 'Bu silme işlemi bitmeden durdu; örneğin panel bu sırada yeniden başladı. Hiçbir şey kaybolmadı ve kendiliğinden başka bir şey olmayacak. Bitirmek için alan adını yeniden silin; tamamlanmış adımlar atlanır.',
+    'domains.deletionReason.deletion_incomplete': 'Bu silme işlemi bitmeden durdu; örneğin bu sırada panel yeniden başladı ya da sunucu başka bir değişikliği yapmakla meşguldü. Hiçbir şey kaybolmadı ve kendiliğinden başka bir şey olmayacak. Bitirmek için bu alan adında “Bu silme işlemini tekrar dene”yi kullanın; tamamlanmış adımlar atlanır.',
     'domains.deletionReason.deletion_state_changing': 'Bu silme işlemi şu anda yürütülüyor, bu yüzden kayıtlı durumu okunurken değişti. Kimsenin bir şey yapması gerekmiyor; bu sayfa kendiliğinden yeniden denetler.',
     'domains.deletionReason.dns_removal_waiting': 'Bu alan adının DNS\'ten kaldırılması kaydedildi ve önceki bir DNS değişikliğinin tamamlanmasını bekliyor (DNS değişiklikleri sırayla yayımlanır). Kimsenin bir şey yapması gerekmiyor: CelikPanel kaldırmayı kendiliğinden yayımlar, sonra silmeyi bitirir. Bu sayfa kendiliğinden güncellenir.',
     'domains.deletionReason.dns_removal_failed': 'Bu alan adının DNS\'ten kaldırılması başarılı olmadı, bu yüzden silme bu adımda durdu. Web sitesi ve posta ayarları önceden kaldırıldı; kendiliğinden başka bir şey olmayacak. Sunucu yöneticisi Sunucu → DNS ve eş sunucular sayfasına bakar, sonra “Bu silme işlemini tekrar dene” düğmesini kullanır.',
@@ -212,6 +212,7 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
 
     'general.docRoot': 'Belge kök dizini',
     'general.docRootHint': 'Panelin yönettiği ve bu sitenin kimliğine sabitlenmiş dizin',
+    'general.docRootSiteHint': 'Web sunucusunun dosyalarını gösterdiği klasör; FTP, SFTP ve SSH girişlerinizin gördüğü biçimde. Bu siteye aittir ve değişmez.',
     'general.webServer': 'Web sunucusu',
     'general.webServerHintMulti': 'Bu alan adı için web sunucusunu seçin',
     'general.webServerHintSingle': 'Desteklenen barındırma adaptörü Nginx\'tir',
@@ -712,7 +713,6 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'kit.guidance.who.nobody': 'Kimse — bir şey yapmanız gerekmiyor',
     // --- alpha.132 ortak parçalar bloğunun sonu ---
     'domain.about.type': 'Bu alan adında ne çalıştığı: PHP sitesi, hazır dosyalar, Node.js uygulaması, başka sunucudan gösterilen site ya da yönlendirme.',
-    'domain.about.apps': 'WordPress gibi tek tıkla kurulan hazır uygulamalar ve WordPress araçları.',
     'domain.about.php': 'Bu sitenin PHP sürümü ve PHP sınırları.',
     'domain.about.redirects': 'Bu sitedeki bir adresin ziyaretçilerini başka bir adrese gönderin.',
     'domain.about.cron': 'Belirlediğiniz zamanlarda kendiliğinden çalışan komutlar.',

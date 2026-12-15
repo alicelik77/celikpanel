@@ -242,7 +242,14 @@ func TestDomainDeletionDatabasePartialResultStopsAndTheRetryContinues(t *testing
 	first := deleteDomainWithQuery(t, p, f.domainID, "?databases=delete")
 	requireDeletionPendingStage(t, first, domainDeletionStageDatabases)
 	answer := decodeDeletionAnswer(t, first)
-	if answer.Reason != domainDeletionReasonDatabases || !strings.Contains(answer.ErrorLine, "blog_db") {
+	// The stage's error line is the administrator's only (review minor 9).
+	if answer.Reason != domainDeletionReasonDatabases || answer.ErrorLine != "" {
+		t.Fatalf("pending answer = %s", first.Body.String())
+	}
+	adminStatus := httptest.NewRecorder()
+	p.handleDomainDeletionStatus(adminStatus, asDeletionTestCaller(httptest.NewRequest(http.MethodGet, "/", nil), deletionTestAdmin), f.domainID)
+	var adminRead domainDeletionStatusResponse
+	if err := json.Unmarshal(adminStatus.Body.Bytes(), &adminRead); err != nil || !strings.Contains(adminRead.ErrorLine, "blog_db") {
 		t.Fatalf("pending answer = %s", first.Body.String())
 	}
 	failure := answer.Kept.DatabaseFailure
@@ -486,7 +493,9 @@ func TestDomainDeletionSiteFailureIsNamedAndTheAnswerSaysWhatStays(t *testing.T)
 	if err := json.Unmarshal(first.Body.Bytes(), &pendingAnswer); err != nil {
 		t.Fatal(err)
 	}
-	if pendingAnswer.Reason != domainDeletionReasonSite || !strings.Contains(pendingAnswer.ErrorLine, "scheduled tasks") ||
+	// The stage's error line is the administrator's only (review minor 9);
+	// the status read below is the administrator's.
+	if pendingAnswer.Reason != domainDeletionReasonSite || pendingAnswer.ErrorLine != "" ||
 		pendingAnswer.Kept.Mail == nil || pendingAnswer.Kept.Mail.RemoveAfter == "" || pendingAnswer.Kept.Mail.Path != "" ||
 		pendingAnswer.Kept.Backups == nil || pendingAnswer.Kept.Backups.Files != 2 || len(pendingAnswer.Kept.Databases) != 2 {
 		t.Fatalf("pending answer = %s", first.Body.String())
@@ -496,7 +505,7 @@ func TestDomainDeletionSiteFailureIsNamedAndTheAnswerSaysWhatStays(t *testing.T)
 		t.Fatal("databases changed before the site step finished")
 	}
 	status := httptest.NewRecorder()
-	p.handleDomainDeletionStatus(status, httptest.NewRequest(http.MethodGet, "/", nil), f.domainID)
+	p.handleDomainDeletionStatus(status, asDeletionTestCaller(httptest.NewRequest(http.MethodGet, "/", nil), deletionTestAdmin), f.domainID)
 	var read domainDeletionStatusResponse
 	if err := json.Unmarshal(status.Body.Bytes(), &read); err != nil {
 		t.Fatal(err)
@@ -518,6 +527,47 @@ func TestDomainDeletionSiteFailureIsNamedAndTheAnswerSaysWhatStays(t *testing.T)
 	}
 	if done.Status != "deleted" || done.Kept.Mail == nil || done.Kept.Backups == nil || done.Kept.Backups.Bytes != 4096 {
 		t.Fatalf("final answer = %s", second.Body.String())
+	}
+}
+
+// D-053 (14 December 2026): the Agent left the folder at the site's name (a
+// later site's) and kept an owner-changed unit file. The audit log names
+// them; the administrator's answer says where; any other caller's answer
+// carries no server path.
+func TestDomainDeletionSaysWhatTheAgentLeftOnlyToTheAdministrator(t *testing.T) {
+	for _, admin := range []bool{false, true} {
+		p, f, agent := newDatabaseDeletionPanel(t, "left.example")
+		recordDatabaseDrops(t)
+		agent.homeKept = &transport.SiteHomeKept{Reason: transport.SiteHomeKeptOtherSite, Folder: "/var/www/celikpanel/sites/left.example"}
+		agent.accessUnitKept = "/etc/systemd/system/celikpanel-files-left_example.service"
+		request := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/domains/%d", f.domainID), nil)
+		if admin {
+			request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 1, Role: roleAdmin}))
+		}
+		recorder := httptest.NewRecorder()
+		p.handleDeleteDomain(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("admin=%t: %d %s", admin, recorder.Code, recorder.Body.String())
+		}
+		var done struct {
+			Kept domainDeletionKept `json:"kept"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &done); err != nil {
+			t.Fatal(err)
+		}
+		if admin {
+			if done.Kept.SiteFolder == nil || done.Kept.SiteFolder.Reason != transport.SiteHomeKeptOtherSite || done.Kept.SiteFolder.Path != agent.homeKept.Folder ||
+				done.Kept.AccessUnit != agent.accessUnitKept {
+				t.Fatalf("the administrator's answer: %s", recorder.Body.String())
+			}
+		} else if strings.Contains(recorder.Body.String(), "/var/www") || strings.Contains(recorder.Body.String(), "/etc/") {
+			t.Fatalf("a server path in another caller's answer: %s", recorder.Body.String())
+		}
+		// The audit row is written for every caller (the test's administrator
+		// is not a user row, so its audit insert is not counted here).
+		if n := deletionCountRows(t, p, `SELECT COUNT(*) FROM audit_logs WHERE action = 'site.files_kept:left.example' AND details LIKE '%sites/left.example%'`); !admin && n != 1 {
+			t.Fatalf("audit rows %d", n)
+		}
 	}
 }
 

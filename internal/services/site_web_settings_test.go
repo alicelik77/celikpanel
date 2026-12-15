@@ -43,7 +43,7 @@ func TestWebSettingsTemplateChangeKeepsEveryExistingVhostByteForByte(t *testing.
 	for _, shape := range shapes {
 		for _, tls := range []int{0, 1, 2} {
 			data := shape
-			data.SiteID, data.Domain, data.DocumentRoot = 2, "ornek.com", "/var/www/celikpanel/subscriptions/1/sites/2/public_html"
+			data.SiteID, data.Domain, data.DocumentRoot = 2, "ornek.com", "/var/www/celikpanel/sites/ornek.com/public_html"
 			data.ACMEChallengeRoot = testACMEChallengeRoot
 			data.SSLType = "none"
 			if tls > 0 {
@@ -75,7 +75,7 @@ func TestWebSettingsTemplateChangeKeepsEveryExistingVhostByteForByte(t *testing.
 
 func webTestData(projectType string) VhostData {
 	data := VhostData{
-		SiteID: 2, Domain: "ornek.com", DocumentRoot: "/var/www/celikpanel/subscriptions/1/sites/2/public_html",
+		SiteID: 2, Domain: "ornek.com", DocumentRoot: "/var/www/celikpanel/sites/ornek.com/public_html",
 		ProjectType: projectType, SSLType: "custom", SSLCert: "/etc/celikpanel/ssl/ornek.com/fullchain.pem",
 		SSLKey: "/etc/celikpanel/ssl/ornek.com/privkey.pem",
 	}
@@ -215,7 +215,7 @@ func TestBrowserCachingNeverCachesPHPPages(t *testing.T) {
 }
 
 func TestSiteDirectivesForbiddenListAndPathRule(t *testing.T) {
-	home := "/var/www/celikpanel/subscriptions/1/sites/2"
+	home := "/var/www/celikpanel/sites/ornek.com"
 	refused := map[string]string{
 		"include /etc/passwd;":                           "forbidden",
 		"location /x { proxy_pass http://10.0.0.1; }":    "forbidden",

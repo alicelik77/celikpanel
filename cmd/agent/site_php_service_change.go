@@ -49,7 +49,7 @@ import (
 
 // perSitePHPAccountOf is the site's account (the one source of User=), proved
 // as a site's creation proves it (R3a fix round, A-S2): the site home is
-// derived from the request's subscription and domain, never from the
+// derived from the request's canonical domain name, never from the
 // account, and the account named by the request must live exactly there
 // (serviceAppLookupAccountByName). Two domain names can derive the same
 // account name; a request without that identity (an earlier Panel), or whose
@@ -63,9 +63,10 @@ func perSitePHPAccountOf(req transport.SitePoolRequest) (serviceAppAccount, *tra
 	if req.SubscriptionID < 1 || req.DomainID < 1 {
 		return refuse("the change did not name the site's subscription and domain, so the account " + req.Username + " could not be proved to be this site's; nothing was changed")
 	}
-	home, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, err := hostingpath.SiteHome(req.Domain)
 	if err != nil {
-		return refuse(err.Error() + "; nothing was changed")
+		return refuse("the change did not name the site's domain in its canonical form, so the account " + req.Username +
+			" could not be proved to be this site's; nothing was changed")
 	}
 	account, err := serviceAppLookupAccountByName(req.Username, home)
 	if err != nil {

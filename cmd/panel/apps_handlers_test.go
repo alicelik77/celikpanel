@@ -129,7 +129,7 @@ func newWordPressInstallFixture(t *testing.T) wordpressInstallFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docRoot, err := hostingpath.DocumentRoot(wordpressSubscription, wordpressDomain)
+	docRoot, err := hostingpath.DocumentRoot("wordpress.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -655,7 +655,9 @@ func TestWordPressRejectsNonLocalInactiveOrWrongPortDatabaseServer(t *testing.T)
 			agent := &wordpressInstallAgent{}
 			attachWordPressInstallAgent(t, fixture.panel, agent)
 			recorder := fixture.install(t)
-			if recorder.Code != http.StatusServiceUnavailable {
+			// No usable database server is an unmet prerequisite (409), as
+			// on the catalogue path (13 Dec 2026), not a failure.
+			if recorder.Code != http.StatusConflict || decodeAPIError(t, recorder).Code != errCodeAppNoDatabaseServer {
 				t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 			}
 			createRequests, deleteRequests, installRequests := agent.snapshot()

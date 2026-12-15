@@ -71,6 +71,8 @@ export type OperationEnd =
         subtitle?: string;
         /** Who acts, when the reason names them (alpha.149 lab W1): a blocked ending's line then names that actor. */
         actor?: OperationActor;
+        /** A wait nobody needs to act on (13 Dec 2026): the window is drawn calm, not as a failure or a warning. */
+        calm?: boolean;
     };
 
 /** The actors a refusal's reason can name (lib/refusalActor.ts). */

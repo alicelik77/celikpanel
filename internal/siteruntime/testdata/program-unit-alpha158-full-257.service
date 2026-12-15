@@ -18,14 +18,14 @@ After=celikpanel-sandbox@celikrt-12.service
 Type=simple
 User=shop_example_com
 Group=shop_example_com
-WorkingDirectory=/var/www/celikpanel/subscriptions/3/sites/7/app
+WorkingDirectory=/var/www/celikpanel/sites/shop.example.com/app
 EnvironmentFile=-/etc/celikpanel-runtime/celikrt-12.service.env
-Environment=HOME=/var/www/celikpanel/subscriptions/3/sites/7/app/data
-Environment=PATH=/var/www/celikpanel/subscriptions/3/sites/7/app/bin
+Environment=HOME=/var/www/celikpanel/sites/shop.example.com/app/data
+Environment=PATH=/var/www/celikpanel/sites/shop.example.com/app/bin
 Environment=PORT=30010
 Environment=HOST=127.0.0.1
 ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikrt-12.service
-ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/bin/server --listen 127.0.0.1:30010
+ExecStart=/var/www/celikpanel/sites/shop.example.com/app/bin/server --listen 127.0.0.1:30010
 ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikrt-12.service
 Restart=on-failure
 RestartSec=5
@@ -57,8 +57,8 @@ SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 UMask=0077
 TemporaryFileSystem=/var/www/celikpanel:ro
-BindPaths=/run/celikpanel-sandbox/celikrt-12.service/app:/var/www/celikpanel/subscriptions/3/sites/7/app
-InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix
+BindPaths=/run/celikpanel-sandbox/celikrt-12.service/app:/var/www/celikpanel/sites/shop.example.com/app
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/celikpanel-ftp
 IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
 LogRateLimitIntervalSec=30s
 LogRateLimitBurst=1000
@@ -73,7 +73,7 @@ SocketBindAllow=tcp:30010
 SocketBindDeny=any
 MemoryDenyWriteExecute=yes
 NoExecPaths=/
-ExecPaths=/var/www/celikpanel/subscriptions/3/sites/7/app -/usr/lib -/usr/lib64 -/lib -/lib64
+ExecPaths=/var/www/celikpanel/sites/shop.example.com/app -/usr/lib -/usr/lib64 -/lib -/lib64
 PrivatePIDs=yes
 ProtectControlGroups=strict
 

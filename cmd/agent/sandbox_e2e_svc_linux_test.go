@@ -30,7 +30,7 @@ func TestE2EServiceAppUnitsOnRealSystemd(t *testing.T) {
 	s := newE2ESite(t, 990903, 990903, "e2e-svc.test")
 	const installID = 990903
 	app, _ := serviceapps.Lookup("open-webui")
-	layout, err := serviceapps.LayoutFor(s.sub, s.dom, app.ID)
+	layout, err := serviceapps.LayoutFor(s.domain, app.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

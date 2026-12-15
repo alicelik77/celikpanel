@@ -211,7 +211,7 @@ var startAppAfterOwnerChange = func(siteID int) {
 
 func validAppWorkDir(workDir string) error {
 	clean := filepath.Clean(workDir)
-	if clean != workDir || !filepath.IsAbs(clean) || !hostingpath.IsSiteHome(clean) {
+	if _, inHome := hostingpath.WithinSiteHome(clean); clean != workDir || !filepath.IsAbs(clean) || !inHome {
 		return fmt.Errorf("the application directory is not inside the hosting root")
 	}
 	info, err := os.Lstat(clean)
@@ -232,6 +232,16 @@ func (a *Agent) MoveAppFilesOwnerV1(req *transport.AppFilesOwnerRequest, resp *t
 		resp.Error = "invalid request"
 		return nil
 	}
+	prove := func() (func(), error) { return proveSiteStep(req.Domain, req.DomainID) }
+	if req.WorkDir != "" {
+		prove = func() (func(), error) { return proveSiteStepDir(req.Domain, req.DomainID, req.WorkDir) }
+	}
+	proved, err := prove()
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	action := "move"
 	if req.Restore {
 		action = "restore"

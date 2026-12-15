@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const appDir = "/var/www/celikpanel/subscriptions/3/sites/7/app"
+const appDir = "/var/www/celikpanel/sites/shop.example.com/app"
 
 func programProfile() Profile {
 	return Profile{
@@ -123,7 +123,7 @@ func TestBaseSetAndKinds(t *testing.T) {
 		"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n",
 		"TemporaryFileSystem=/var/www/celikpanel:ro\n", "BindPaths=/run/celikpanel-sandbox/celikrt-5.service/app:" + appDir + "\n",
 		"InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel ",
-		"-/root -/opt/celikpanel/toolchains -/var/spool/postfix\n",
+		"-/root -/opt/celikpanel/toolchains -/var/spool/postfix -/run/celikpanel-ftp\n",
 		"IPAddressDeny=169.254.0.0/16 fe80::/10 ", "LogRateLimitBurst=1000\n",
 		"MemoryMax=512M\n", "MemorySwapMax=0\n", "CPUQuota=100%\n", "TasksMax=128\n", "LimitNOFILE=8192\n",
 		"MemoryDenyWriteExecute=yes\n", "NoExecPaths=/\n",
@@ -162,7 +162,7 @@ func TestValuesAreRefusedNotEscaped(t *testing.T) {
 			t.Errorf("value %q accepted", bad)
 		}
 	}
-	if CheckValue("/var/www/celikpanel/subscriptions/3/sites/7/app") != nil {
+	if CheckValue("/var/www/celikpanel/sites/shop.example.com/app") != nil {
 		t.Error("a plain path refused")
 	}
 	cases := map[string]func(*Profile){
@@ -172,7 +172,7 @@ func TestValuesAreRefusedNotEscaped(t *testing.T) {
 		"outside site home":  func(p *Profile) { p.AppDir = "/etc" },
 		"dotdot":             func(p *Profile) { p.AppDir = appDir + "/../../../../x" },
 		"root":               func(p *Profile) { p.User, p.Group = "root", "root" },
-		"read-only hosting":  func(p *Profile) { p.ReadOnlyPaths = []string{"/var/www/celikpanel/subscriptions/4"} },
+		"read-only hosting":  func(p *Profile) { p.ReadOnlyPaths = []string{"/var/www/celikpanel/sites/other.example.com"} },
 		"read-only with $":   func(p *Profile) { p.ReadOnlyPaths = []string{"/usr/$x"} },
 		"privileged port":    func(p *Profile) { p.Port = 25 },
 		"repeated port":      func(p *Profile) { p.ExtraPorts = []int{30010} },

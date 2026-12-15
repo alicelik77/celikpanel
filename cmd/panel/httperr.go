@@ -409,6 +409,9 @@ type agentRPCPlatformErrorClassification struct {
 	// AdminMessage replaces Message for an administrator (it names the
 	// check's line). Additive.
 	AdminMessage string
+	// AdminReason replaces Reason for an administrator (the screen's words
+	// that name the folder and the next action). Additive.
+	AdminReason string
 }
 
 type singleErrorUnwrapper interface {
@@ -529,6 +532,9 @@ func classifyStableAgentError(err error) (agentRPCPlatformErrorClassification, b
 		return classification, true
 	}
 	if classification, ok := classifySiteFileError(err); ok {
+		return classification, true
+	}
+	if classification, ok := classifySiteNotProved(err); ok {
 		return classification, true
 	}
 	return classifyAgentRPCPlatformError(err)
@@ -821,6 +827,9 @@ func writeServerErrorAs(w http.ResponseWriter, caller *Caller, err error) {
 			if classification.AdminMessage != "" {
 				body.Error = classification.AdminMessage
 			}
+			if classification.AdminReason != "" {
+				body.Reason = classification.AdminReason
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(classification.Status)
@@ -896,6 +905,13 @@ func writeClientError(w http.ResponseWriter, status int, message string) {
 // writeAgentError logs untrusted agent detail without returning it to the
 // client, then delegates stable local-policy classification to writeServerError.
 func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
+	// The Agent's typed refusal of a site it could not prove may come as the
+	// answer's error text alone; it is classified as such (site_not_proved.go).
+	if err == nil {
+		if _, _, ok := siteNotProvedFromText(agentDetail); ok {
+			err = errors.New(agentDetail)
+		}
+	}
 	if agentDetail != "" {
 		status := http.StatusInternalServerError
 		if agentUnreachableAlone(err) || hostStillStartingError(err) {
@@ -908,6 +924,39 @@ func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
 		log.Printf("[%d][agent] %s", status, boundedAgentDiagnostic(agentDetail))
 	}
 	writeServerError(w, err)
+}
+
+// writeAgentFailureFor answers an Agent's failure of a step a customer or
+// reseller may ask for (14 December 2026). A failure with an answer of its
+// own (the Agent not reachable, the server still starting, a stable
+// refusal such as a site that could not be proved) keeps it. Otherwise the
+// answer is the screen's code and sentence, which say who acts; the Agent's
+// own line can name this server's paths and programs, so only the
+// administrator reads it, as the answer's details.
+func writeAgentFailureFor(w http.ResponseWriter, r *http.Request, status int, code, message string, err error, agentLine string) {
+	if err == nil {
+		if _, _, ok := siteNotProvedFromText(agentLine); ok {
+			err = errors.New(agentLine)
+		}
+	}
+	if err != nil {
+		if _, stable := classifyStableAgentError(err); stable || agentUnreachableAlone(err) || hostStillStartingError(err) {
+			writeServerErrorFor(w, r, err)
+			return
+		}
+		if agentLine == "" {
+			agentLine = err.Error()
+		}
+	}
+	line := boundedAgentDiagnostic(agentLine)
+	log.Printf("[%d][agent] %s: %s", status, code, line)
+	body := apiErrorBody{Error: message, Code: code}
+	if line != "" && currentCaller(r).hasAccountRole(roleAdmin) {
+		body.Details = []string{line}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
 }
 
 // boundedAgentDiagnostic is for server logs only. Agent strings can contain

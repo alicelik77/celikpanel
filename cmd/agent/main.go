@@ -825,9 +825,6 @@ func main() {
 	go runMailHostCertificateRenewalWorker()
 	// alpha.118 (D-044): read the per-site traffic logs every minute.
 	go runTrafficWorker()
-	// alpha.118 security fix: move service-app environment files out of the
-	// site's folder (systemd reads them as root).
-	go migrateServiceAppEnvFiles()
 
 	// Initialize Systemd Manager
 	sysMgr := systemd.NewManager()
@@ -922,6 +919,9 @@ func main() {
 	startPanelCertificateActivationReconciler(mutationManager)
 	// alpha.130 (D6): the panel firewall comes back after `nft flush ruleset`.
 	startPanelFirewallFlushGuard()
+	// alpha.169 fix round (F3): a login whose bind holds a folder that is gone
+	// is bound again by itself.
+	startFTPLoginBindRound()
 	// alpha.151: the remote database filter's guard timer in CelikPanel's
 	// earlier text gets the corrected one (no boot ordering cycle), once
 	// systemd answers and the panel's update has finished.

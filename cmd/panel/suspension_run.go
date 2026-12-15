@@ -665,6 +665,15 @@ func (p *Panel) runSuspensionEffect(ctx context.Context, native suspensionNative
 		return applyResult(resp.SuspensionApplyResult, "Node.js app started again", "already running")
 
 	case suspensionEffectSiteAccount:
+		// D-053 (14 December 2026): the step is keyed by the site's name; the
+		// domain's row is read again by its id before every attempt, so a
+		// domain deleted meanwhile (its name perhaps added again by someone
+		// else) never has a later site's account changed.
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
+			return "", "", err
+		} else if !still {
+			return effectDone, "the site no longer exists; nothing to change", nil
+		}
 		account := transport.SuspensionSiteAccount{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Domain: e.Ref.Domain}
 		var before transport.SiteAccountState
 		var capture func() (any, error)
@@ -706,6 +715,13 @@ func (p *Panel) runSuspensionEffect(ctx context.Context, native suspensionNative
 		return applyResult(resp.SuspensionApplyResult, "account expiry put back as it was", "already as it was")
 
 	case suspensionEffectMail:
+		// D-053: as for the site account, the mail domain's name is sent only
+		// while the domain's row still holds it.
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, op.SubscriptionID); err != nil {
+			return "", "", err
+		} else if !still {
+			return effectDone, "the domain no longer exists; nothing to change", nil
+		}
 		mailboxes, err := p.suspensionMailboxes(ctx, e.Ref.DomainID)
 		if err != nil {
 			return "", "", err

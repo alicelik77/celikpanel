@@ -281,8 +281,10 @@ func (p *Panel) sitePoolRequest(ctx context.Context, site siteFileSite, operatio
 		Operation:           operation,
 		RecordedSHA256:      p.recordedSiteFileSHA256(ctx, site.SiteID, transport.SiteFileKindPHPPool),
 		// R3a fix round (A-S2): the site's immutable identity, from which the
-		// Agent proves the account of a site with its own PHP service.
+		// Agent proves the account of a site with its own PHP service; the
+		// home is named after the name this database stored for DomainID.
 		DomainID: site.DomainID,
+		Domain:   site.Domain,
 	}
 	// alpha.118 (D-044): every render of the pool carries the disk state
 	// (PHP uploads off while the subscription's disk is full).
@@ -309,6 +311,7 @@ func hostingAppRequest(state hostingRuntimeState) *transport.AppApplyRequest {
 	return &transport.AppApplyRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		SiteID:              state.SiteID,
+		DomainID:            state.DomainID,
 		Description:         state.DomainName,
 		WorkDir:             state.DocumentRoot,
 		Command:             state.StartCommand.String,

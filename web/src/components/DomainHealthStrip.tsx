@@ -91,7 +91,8 @@ export function healthSentence(check: HealthCheck, contact: HealthContact, say: 
         limit: formatBytes(check.limit_bytes),
         // Record names (SPF, DKIM) are said in capitals; blocklist names as
         // the list writes them (alpha.133).
-        items: (check.items ?? []).map((item) => (check.id === 'mail' && check.code.startsWith('listed') ? item : item.toUpperCase())).join(', '),
+        // Site names (a missing site folder) are said as they are written.
+        items: (check.items ?? []).map((item) => ((check.id === 'mail' && check.code.startsWith('listed')) || check.id === 'disk' ? item : item.toUpperCase())).join(', '),
         who: say(`dhealth.who.${contact}` as DomainOpsKey),
     };
     if (check.id === 'site' && check.code === 'down') {

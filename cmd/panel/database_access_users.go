@@ -53,6 +53,12 @@ func matchDatabaseUsersRoute(tail []string) (string, []string, bool) {
 			return "", nil, false
 		}
 		return "database-user-password", []string{http.MethodPost}, true
+	case len(tail) == 5 && tail[4] == "current-password":
+		// "Enter current password" (dbmanager_current_password.go).
+		if _, ok := strictPositiveID(tail[3]); !ok {
+			return "", nil, false
+		}
+		return "database-user-current-password", []string{http.MethodPost}, true
 	}
 	return "", nil, false
 }
@@ -68,6 +74,12 @@ func init() {
 	teamMemberDomainRequirements[teamMemberRouteKey{kind: "database-user-password", method: http.MethodPost}] = manage
 	teamMemberDomainRequirements[teamMemberRouteKey{kind: "database-users", method: http.MethodPost}] = manage
 	teamMemberDomainRequirements[teamMemberRouteKey{kind: "database-user", method: http.MethodDelete}] = manage
+	// "Enter current password": exactly who may set a new password for that
+	// user (the same right, the same team-member requirement; the dispatcher
+	// and resolveDomainDatabaseUser do the rest), never a rule of its own.
+	domainSubrouteRights["database-user-current-password"] = domainSubrouteRights["database-user-password"]
+	teamMemberDomainRequirements[teamMemberRouteKey{kind: "database-user-current-password", method: http.MethodPost}] =
+		teamMemberDomainRequirements[teamMemberRouteKey{kind: "database-user-password", method: http.MethodPost}]
 }
 
 // The password route's answer may carry a password CelikPanel made up, so
@@ -100,6 +112,8 @@ func databaseUsersIdentityRoute(kind string) (requestIdentityRoute, bool) {
 	switch kind {
 	case "database-user-password":
 		return requestIdentityRouteDomainDBUserPassword, true
+	case "database-user-current-password":
+		return requestIdentityRouteDomainDBUserCurrentPassword, true
 	case "database-users":
 		return requestIdentityRouteDomainDBUserAdd, true
 	}
@@ -111,6 +125,8 @@ func (p *Panel) handleDatabaseUsersRoute(w http.ResponseWriter, r *http.Request,
 	switch kind {
 	case "database-user-password":
 		p.handleDomainDatabaseUserPassword(w, r, domainID)
+	case "database-user-current-password":
+		p.handleDomainDatabaseUserCurrentPassword(w, r, domainID)
 	case "database-users":
 		p.handleAddDatabaseAccessUser(w, r, domainID)
 	case "database-user":
@@ -150,26 +166,42 @@ func (p *Panel) handleDomainDatabaseUserPassword(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
+	user, _, ok := p.resolveDomainDatabaseUser(w, r, domainID)
+	if !ok {
+		return
+	}
+	p.applyDatabaseUserPassword(w, r, user, password)
+}
+
+// resolveDomainDatabaseUser is the user of a domain database's users route
+// (.../databases/{db}/users/{user}/...), after the domain dispatcher decided
+// ownership, team capability, suspension and the plan's databases right: the
+// database must be the domain's, and the user must hold a grant on it, on
+// the database's own server record, in the domain's subscription. Anything
+// else answers 404 "database user not found" (missing and foreign alike).
+// The set-password route and "Enter current password" both use it.
+func (p *Panel) resolveDomainDatabaseUser(w http.ResponseWriter, r *http.Request, domainID int) (*core.DatabaseUser, databaseToolsTarget, bool) {
+	ctx := r.Context()
 	target, err := p.loadDatabaseToolsTarget(ctx, r, domainID)
 	if err != nil {
 		p.writeDatabaseToolsLoadError(w, err)
-		return
+		return nil, target, false
 	}
 	userID, ok := databaseRouteUserID(r)
 	if !ok {
 		writeClientError(w, http.StatusNotFound, "database user not found")
-		return
+		return nil, target, false
 	}
 	user, err := p.loadDatabaseGrantUser(ctx, target.identity.ID, target.serverID, userID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && user.SubscriptionID != target.domain.SubscriptionID) {
 		writeClientError(w, http.StatusNotFound, "database user not found")
-		return
+		return nil, target, false
 	}
 	if err != nil {
 		writeServerError(w, err)
-		return
+		return nil, target, false
 	}
-	p.applyDatabaseUserPassword(w, r, user, password)
+	return user, target, true
 }
 
 // domainDatabaseUser is one user of a domain database in the list: the

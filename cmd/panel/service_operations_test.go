@@ -174,6 +174,9 @@ type serviceOperationTestAgent struct {
 	// onUninstall, when set, is called at each UninstallService (slice C1:
 	// what the panel's own state is while the Agent removes a component).
 	onUninstall func(id string)
+	// uninstallAnswer, when set, writes UninstallService's answer itself
+	// (slice S3 fix round 1: a refused or a kept-files turn-off of the tool).
+	uninstallAnswer func(id string, resp *transport.UninstallServiceResponse)
 
 	installStarted chan struct{}
 	releaseInstall <-chan struct{}

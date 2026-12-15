@@ -127,12 +127,12 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	// Refusals of an Open (design C.7 and part B's codes).
 	dbmCodeNotYours:           {dbmKindVerified, dbmWhoNobody, "none"},
 	dbmCodeSuspendedSub:       {dbmKindPrerequisite, dbmWhoReseller, "unsuspend"},
-	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, "enter_password"},
+	dbmCodeNoPassword:         {dbmKindPrerequisite, dbmWhoPerson, dbmNextEnterCurrentPassword},
 	dbmCodeNotLocal:           {dbmKindPrerequisite, dbmWhoNobody, "none"},
 	dbmCodeEngineDown:         {dbmKindVerified, dbmWhoAdmin, "start_engine"},
 	dbmCodeEngineSocket:       rowServices,
 	dbmCodeLifeTooShort:       {dbmKindPrerequisite, dbmWhoPerson, "sign_in_again"},
-	dbmCodePasswordRefused:    {dbmKindVerified, dbmWhoPerson, "enter_password"},
+	dbmCodePasswordRefused:    {dbmKindVerified, dbmWhoPerson, "set_new_password"},
 	dbmCodePrivilegedUser:     {dbmKindVerified, dbmWhoPerson, "give_own_user"},
 	dbmCodeNoPasswordCheck:    rowServices,
 	dbmCodeDatabaseNotListed:  {dbmKindVerified, dbmWhoPerson, "give_own_user"},
@@ -185,7 +185,10 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeProgramMissing:  rowServices,
 	dbmCodeStaticAccount:   rowServerOwner,
 	dbmCodeBreaking:        rowServerOwner,
-	dbmCodeTemplateChanged: {dbmKindVerified, dbmWhoAdmin, "take_celikpanels"},
+	// Slice S3: the Agent has no "take CelikPanel's file" call, so the fix
+	// is the owner moving the file away and the tool turned on again in
+	// Components (Install writes an absent file).
+	dbmCodeTemplateChanged: {dbmKindVerified, dbmWhoAdmin, "components"},
 	dbmCodeReducedProt:     {dbmKindVerified, dbmWhoAdmin, "read_only"},
 	dbmCodeProtUnknown:     {dbmKindUnknown, dbmWhoNobody, "wait"},
 	dbmCodeHostUnreadable:  rowTryAgain,
@@ -197,6 +200,36 @@ var dbmStates = map[dbmCode]dbmStateRow{
 	dbmCodeStopUnknown:     rowWait,
 	dbmCodeInvalidSub:      rowServices,
 	dbmCodeNoMailBlock:     {dbmKindPrerequisite, dbmWhoAdmin, "give_server_mail_block"},
+
+	// The Agent's findings the Components entry names (slice S3).
+	dbmCodeUnitFailed:  rowServices,
+	dbmCodeUnitsDiffer: rowWait,
+	// Fix round 1 of S3 (decision 8): the server's owner stops it on the
+	// server, as its words say.
+	dbmCodeRunsNoTemplate: rowServerOwner,
+	dbmCodeReducedByOwner: {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeOwnerSetting:   {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeOwnerFile:      {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodeWorkOwed:       rowWait,
+	// Fix round 2 of S3 (decision 5): drop-ins the tool-wide reading did not
+	// read; the server's owner checks them.
+	dbmCodeSettingUnread: {dbmKindUnknown, dbmWhoOwner, "none"},
+	dbmCodeSettingsMore:  {dbmKindUnknown, dbmWhoOwner, "none"},
+
+	// "Enter current password" (13 December 2026, dbmanager_current_password.go):
+	// the answers of the check. A refused password and a limit are the
+	// person's; an older Agent is an unmet prerequisite for the administrator
+	// (never a refused password); no answer is an unknown result.
+	dbmCodePasswordNotAccepted:  {dbmKindVerified, dbmWhoPerson, dbmNextEnterCurrentPassword},
+	dbmCodePasswordTries:        {dbmKindVerified, dbmWhoPerson, "try_later"},
+	dbmCodePasswordUnfinished:   {dbmKindPrerequisite, dbmWhoAdmin, "finish_update"},
+	dbmCodePasswordNoAnswer:     rowTryAgain,
+	dbmCodePasswordEngineDown:   {dbmKindPrerequisite, dbmWhoAdmin, "start_engine"},
+	dbmCodePasswordNotCheckable: {dbmKindVerified, dbmWhoOwner, "none"},
+	dbmCodePasswordAlreadyKept:  {dbmKindVerified, dbmWhoPerson, "set_new_password"},
+	// The Agent does not use this user's name in a statement (fix round of
+	// 14 December 2026, A-M3): the person sets a new password instead.
+	dbmCodePasswordNameUnusable: {dbmKindVerified, dbmWhoPerson, "set_new_password"},
 }
 
 // dbmStateFor is a code's row; a code without one reads as an unknown result

@@ -169,7 +169,13 @@ docs/DBMANAGER-JOIN-DESIGN.md holds the design. Read both before touching the da
 tools' door, the pass that opens a tool, the tool's units and sandbox, its delivery inside
 the release archive, or the PHP tools' offer and removal. The design is not a statement of
 shipped capability; its slices ship one at a time, each as a security lane with two
-independent reviews and a check on real systems. On a server that has the PHP tools
+independent reviews and a check on real systems. Changed by the owner on 13 December 2026
+("az bir düzeltme tamamlayıp uzun denemeler çok vakit kaybettiriyor. bence betaya kadarki
+her işi tamamlayıp deneme yapalım"): the slices that remain are no longer released one at
+a time, each after its own long check on real systems. Each still gets its two independent
+reviews, and a short check in a real browser on one system when it is built; all work up
+to the first beta is then checked together, once, on Debian and Ubuntu, and none of it is
+published before that check passes. On a server that has the PHP tools
 nothing is removed silently: removal is offered on the screen and is the server owner's
 action. CelikDBManager is a separate project with its own repository: its files are
 read-only from here, and what the join needs from it is the list in the design. This
@@ -183,7 +189,13 @@ docs/DBMANAGER-JOIN-DESIGN.md dosyasındadır. Veritabanı araçlarının kapıs
 geçiş iznine, aracın birimlerine ve kum havuzuna, sürüm arşivi içindeki teslimine ya da
 PHP araçlarının sunulmasına ve kaldırılmasına dokunmadan önce ikisi de okunur. Tasarım,
 yayımlanmış bir yetenek beyanı değildir; dilimleri birer birer, her biri iki bağımsız
-inceleme ve gerçek sistem denemesiyle bir güvenlik işi olarak çıkar. PHP araçları kurulu
+inceleme ve gerçek sistem denemesiyle bir güvenlik işi olarak çıkar. Sahip 13 Aralık
+2026'da değiştirdi ("az bir düzeltme tamamlayıp uzun denemeler çok vakit kaybettiriyor.
+bence betaya kadarki her işi tamamlayıp deneme yapalım"): kalan dilimler artık birer birer,
+her biri kendi uzun gerçek sistem denemesinden sonra yayımlanmaz. Her biri yine iki
+bağımsız inceleme alır ve yapıldığında tek sistemde, gerçek tarayıcıda kısa bir denemeden
+geçer; ilk betaya kadarki bütün işler sonra birlikte, bir kez, Debian ve Ubuntu'da denenir
+ve bu deneme geçmeden hiçbiri yayımlanmaz. PHP araçları kurulu
 bir sunucuda hiçbir şey sessizce kaldırılmaz: kaldırma ekranda önerilir ve sunucu
 sahibinin işlemidir. CelikDBManager kendi deposu olan ayrı bir projedir: dosyaları buradan
 salt-okurdur; birleşimin ondan beklediği, tasarımdaki listedir. Bu karar canlı

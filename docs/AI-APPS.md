@@ -161,12 +161,11 @@ read. The file is now written by the Agent as root, without following any link (
 does: D-022, D-031). A file changed on the server is kept: CelikPanel refuses to write it again
 and the screen says so (`env_edited`; the owner's own values belong in the unit's drop-in folder
 as `Environment=` lines). Removal deletes it; an owner-changed file is first kept as a dated copy
-beside it. Installs made by an earlier alpha.118 build (lab guests only; the release was not
-published before the fix) are moved when the Agent starts: the old file is read as the site's
-user and never through a link, root's file is written, only the unit's `EnvironmentFile=` line
-changes, a running app is restarted and a stopped one stays stopped. If the old file was a link
-or missing, nothing is taken over and the app is stopped until its keys are set again. A unit the
-owner changed is kept; the Agent log names it.
+beside it. Nothing is moved when the Agent starts any more (D-053: servers of earlier releases
+are installed again, not converted). Nothing in the site's folder is ever read for the app's
+settings: a file `apps/<app>/config/app.env` there is the site account's own file and is left as
+it is, and while root's file does not exist the app has no values yet (review A-S4, 14 December
+2026).
 
 **Backups.** A files or full backup of the site holds the app's `data` and `config` folders; it
 leaves out `dist`, `app-<version>` and `.cache`, which the panel installs again, and says so
@@ -252,4 +251,5 @@ journalctl -u celiksvc-<id> -n 100   # its log
 Own settings go in `/etc/systemd/system/celiksvc-<id>.service.d/*.conf` (CelikPanel never
 writes there). An edit to the unit file itself, or to its environment file
 `/etc/celikpanel-svcapps/celiksvc-<id>.env`, is kept: CelikPanel refuses to overwrite it and
-says so. The app's files are in `/var/www/celikpanel/subscriptions/<sub>/sites/<domain id>/apps/<app>/`.
+says so. The app's files are in `/var/www/celikpanel/sites/<domain>/apps/<app>/` (D-053); the server
+folder is shown to the administrator only.

@@ -44,7 +44,7 @@ PRIVATE_ROOT = Path("/root/celikpanel-release-recovery-lab")
 PANEL_DB = Path("/var/lib/celikpanel/celikpanel.db")
 BACKUP_BASE = Path("/var/backups/celikpanel")
 IMPORT_ROOT = Path("/var/lib/celikpanel-imports")
-SITES_ROOT = "/var/www/celikpanel/subscriptions"
+SITES_ROOT = "/var/www/celikpanel/sites"
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C", "LANGUAGE": "C"}
 SCHEMA = "celikpanel/set2-request-identity-native/v1"
 USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}\Z")
@@ -132,10 +132,11 @@ def backup_directory(subscription_id: int, domain_id: int) -> Path:
     return BACKUP_BASE / "subscriptions" / str(subscription_id) / "domains" / str(domain_id)
 
 
-def document_root(subscription_id: int, domain_id: int) -> str:
-    if not (isinstance(subscription_id, int) and isinstance(domain_id, int) and subscription_id > 0 and domain_id > 0):
-        raise Refused("not a subscription and domain identity")
-    return f"{SITES_ROOT}/{subscription_id}/sites/{domain_id}/public_html"
+def document_root(domain: str) -> str:
+    """internal/hostingpath.DocumentRoot: the site's folder is named after its domain (D-053)."""
+    if not (isinstance(domain, str) and DOMAIN_RE.match(domain)):
+        raise Refused("not a domain name")
+    return f"{SITES_ROOT}/{domain}/public_html"
 
 
 def secret_occurrences(body: bytes, needles: list) -> int:
@@ -454,7 +455,7 @@ def _tree_digest(root: str) -> dict:
 
 def read_docroot(args: dict) -> dict:
     identity = domain_identity(args["domain_id"])
-    root = document_root(identity["subscription_id"], identity["id"])
+    root = document_root(identity["name"])
     home = os.path.dirname(root)
     siblings = sorted(os.listdir(home)) if os.path.isdir(home) else []
     return {"domain": identity, "docroot": _tree_digest(root), "site_home_entries": siblings, "at": utc()}
@@ -593,7 +594,7 @@ def read_imported(args: dict) -> dict:
     finally:
         connection.close()
     if domain_id:
-        root = document_root(rows[0]["subscription_id"], domain_id)
+        root = document_root(rows[0]["name"])
         result["docroot"] = _tree_digest(root)
         home = os.path.dirname(root)
         result["site_home_entries"] = sorted(os.listdir(home)) if os.path.isdir(home) else []
@@ -838,7 +839,7 @@ def owner_php_probe(args: dict) -> dict:
 
 def _site(args: dict) -> tuple:
     identity = domain_identity(args["domain_id"])
-    root = document_root(identity["subscription_id"], identity["id"])
+    root = document_root(identity["name"])
     info = os.lstat(root)
     if not stat.S_ISDIR(info.st_mode) or info.st_uid == 0:
         raise Refused("the document root is not a site account's directory")

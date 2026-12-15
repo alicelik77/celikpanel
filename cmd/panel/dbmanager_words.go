@@ -122,6 +122,12 @@ var dbmCodePassing = map[dbmCode]int{
 	dbmCodeDoorFault:        http.StatusServiceUnavailable,
 }
 
+// dbmGeneralStatus is the one status of the general code for a reader who is
+// not the administrator, whatever the cause behind it (fix round 2 of S3,
+// decision 4): a refusal, sent without Retry-After, so neither the status nor
+// the headers tell one cause from another.
+const dbmGeneralStatus = http.StatusConflict
+
 // dbmStatusPassing: the status lets the window live (the one rule).
 func dbmStatusPassing(status int, retryAfter string) bool {
 	return status == http.StatusTooManyRequests || (status == http.StatusServiceUnavailable && retryAfter != "")
@@ -174,7 +180,7 @@ var dbmWords = map[dbmCode][2]string{
 	},
 	dbmCodeTurnedOff: {
 		"The database tool was turned off on this server. Your administrator decides whether to turn it on again.",
-		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden açılıp açılmayacağına yöneticiniz karar verir.",
+		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir.",
 	},
 	dbmCodeSubSuspended: {
 		"This subscription is suspended, so this window was closed. The reseller or the server administrator lifts the suspension in the panel; then open the database again from the panel.",
@@ -276,9 +282,12 @@ var dbmWords = map[dbmCode][2]string{
 		"The database tool's answer was not one the panel passes on, so it was not shown. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
 		"Veritabanı aracının yanıtı panelin ilettiği türden değildi; gösterilmedi. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
 	},
+	// Fix round 1 of S3 (decision 4): the one code every reader but the
+	// administrator receives for a cause only the administrator reads, with
+	// the general sentence (the administrator's copy: dbmAdminWords).
 	dbmCodeNotAvailable: {
-		"This part of the database tool is not available in this panel's build, so nothing was done. Your administrator installs a published CelikPanel release; then it works.",
-		"Veritabanı aracının bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yöneticiniz yayımlanmış bir CelikPanel sürümü kurar; sonra çalışır.",
+		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
+		"Veritabanı aracı şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeDoorFault: {
 		"The panel's door to the database tool met an error, so this request was not done. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
@@ -300,20 +309,22 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu abonelik askıya alındı; veritabanı aracı açılmaz. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNoPassword: {
-		"This user's password is not stored in the panel, so the tool cannot open as it. Set a new password for this user in the panel's databases; then press Open again.",
-		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Panelin veritabanları bölümünde bu kullanıcıya yeni bir parola verin; sonra Aç'a yeniden basın.",
+		"This user's password is not stored in the panel, so the tool cannot open as it. In the panel's databases, enter the user's current password (or set a new one); then press Open again.",
+		"Bu kullanıcının parolası panelde kayıtlı değil, bu yüzden araç onunla açılamıyor. Panelin veritabanları bölümünde kullanıcının şu anki parolasını girin (ya da yeni bir parola verin); sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNotLocal: {
 		"This database is not on this server's own database server, so the tool does not open it. Nothing to do here; this database is managed on the server that holds it.",
 		"Bu veritabanı bu sunucunun kendi veritabanı sunucusunda değil; bu yüzden araç onu açmaz. Burada yapılacak bir şey yok; bu veritabanı onu tutan sunucuda yönetilir.",
 	},
 	dbmCodeEngineDown: {
-		"The database server is not running, so the tool does not open. The server administrator starts it on the panel's Services page; then press Open again.",
-		"Veritabanı sunucusu çalışmıyor; araç açılmaz. Sunucu yöneticisi onu panelin Hizmetler sayfasında başlatır; sonra Aç'a yeniden basın.",
+		"The database server is not running, so the tool does not open. The server administrator starts it on its page under the panel's Components; then press Open again.",
+		"Veritabanı sunucusu çalışmıyor; araç açılmaz. Sunucu yöneticisi onu panelin Bileşenler bölümündeki kendi sayfasında başlatır; sonra Aç'a yeniden basın.",
 	},
+	// The lab's S2: a customer and a reseller read no socket and no
+	// Components page; the administrator's copy is in dbmAdminWords.
 	dbmCodeEngineSocket: {
-		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Services page; then press Open again.",
-		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Hizmetler sayfasında denetler; sonra Aç'a yeniden basın.",
+		"The database tool cannot reach the database server on this server just now, so it did not open. Your provider (the server's administrator) puts it right; ask them, then press Open again.",
+		"Veritabanı aracı şu anda bu sunucudaki veritabanı sunucusuna ulaşamıyor; bu yüzden açılmadı. Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir; ondan isteyin, sonra Aç'a yeniden basın.",
 	},
 	dbmCodeLifeTooShort: {
 		"Your panel sign-in ends in under two minutes, so the tool did not open. Sign in to the panel again; then press Open.",
@@ -395,12 +406,12 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Panel bu aboneliğin veritabanı aracını güvenlik için durduruyor; bu yüzden açılmadı. Bir şey yapmanız gerekmez; bir dakika sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready after the panel started. Nothing to do; press Open again in a minute.",
-		"Veritabanı aracı panel başladıktan sonra hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
+		"The database tool is getting ready. Nothing to do; press Open again in a minute.",
+		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeOff: {
 		"The database tool is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",
-		"Veritabanı aracı bu sunucuda kapalı. Açılıp açılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
+		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeInstalling: dbmBeingTurned,
 	dbmCodeRemoving:   dbmBeingTurned,
@@ -439,7 +450,7 @@ var dbmEnterWords = map[dbmCode][2]string{
 var (
 	dbmBeingTurned = [2]string{
 		"The database tool is being turned on or off on this server right now. Nothing to do; press Open again in a few minutes.",
-		"Veritabanı aracı şu anda bu sunucuda açılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
+		"Veritabanı aracı şu anda bu sunucuda çalıştırılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	}
 	dbmCannotOpenNow = [2]string{
 		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
@@ -455,6 +466,14 @@ var (
 // /.celikpanel/ended page that is rendered from its address alone, reads
 // dbmWords.
 var dbmAdminWords = map[dbmCode][2]string{
+	dbmCodeEngineSocket: {
+		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Components page; then press Open again.",
+		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Bileşenler sayfasında denetler; sonra Aç'a yeniden basın.",
+	},
+	dbmCodeNotAvailable: {
+		"This part of the database tool is not available in this panel's build, so nothing was done. Install a published CelikPanel release; then it works.",
+		"Veritabanı aracının bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yayımlanmış bir CelikPanel sürümü kurun; sonra çalışır.",
+	},
 	dbmCodeNotReachable: {
 		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@N.service and its two sockets, celikpanel-dbmanager-http@N.socket and celikpanel-dbmanager-control@N.socket, where N is the subscription's number.",
 		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@N.service ve iki soketi, celikpanel-dbmanager-http@N.socket ile celikpanel-dbmanager-control@N.socket; N aboneliğin numarasıdır.",
@@ -499,6 +518,36 @@ var dbmAdminUnitWords = map[dbmCode][2]string{
 		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@{sub}.socket, and its service, celikpanel-dbmanager@{sub}.service; then open the database again from the panel.",
 		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@{sub}.socket, ve hizmetine, celikpanel-dbmanager@{sub}.service, bakın. Sonra veritabanını panelden yeniden açın.",
 	},
+}
+
+// dbmSentHoldWords are the words of a hold of these codes whose request was,
+// or may have been, handed to the tool (X-CelikPanel-Door-Sent: 1; alpha.169
+// lab, part 3): the tool's answer did not come back, so whether the request
+// was done is not known (D-024: an unknown result is not "nothing
+// happened"), and the person looks at the result before sending it again.
+// The same words for every reader. A hold with "0" keeps dbmWords.
+var dbmSentHoldWords = map[dbmCode][2]string{
+	dbmCodeNotAnswering: {
+		"The database tool's answer to this request did not come back, so it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If the tool still does not answer, open the database again from the panel.",
+		"Veritabanı aracının bu isteğe yanıtı geri gelmedi; bu yüzden isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Araç hâlâ yanıt vermiyorsa veritabanını panelden yeniden açın.",
+	},
+	dbmCodeBadAnswer: {
+		"The database tool's answer to this request was not one the panel passes on, so it did not come back to this window and it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If it happens again, tell the server's administrator.",
+		"Veritabanı aracının bu isteğe yanıtı panelin ilettiği türden değildi; bu yüzden bu pencereye geri gelmedi ve isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Yine olursa sunucu yöneticisine söyleyin.",
+	},
+}
+
+// dbmAnswerWords is the one place the words of the door's refusal or hold
+// being written to w are chosen: a hold the door's writer marks "1"
+// (dbmAnswerMark, the same reading that writes the header) reads
+// dbmSentHoldWords where its code has them; every other answer reads the
+// code's words for its reader (dbmWordsOf). Call it once the answer's headers
+// (the door's mark, Retry-After) are set.
+func dbmAnswerWords(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) [2]string {
+	if sent, ok := dbmSentHoldWords[code]; ok && dbmAnswerMark(w, status) == "1" {
+		return sent
+	}
+	return dbmWithoutHoles(code, dbmWordsOf(code, minutes, admin, subscription))
 }
 
 // dbmCannotOpenNowAdmin is dbmCannotOpenNow's administrator's copy.
@@ -574,13 +623,16 @@ func writeDBManagerPage(w http.ResponseWriter, status int, code dbmCode, minutes
 // the words when admin (dbmAdminWords), naming the real units when the
 // subscription is known (dbmWordsOf).
 func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
-	words := dbmWordsOf(code, minutes, admin, subscription)
+	// Fix round 1 of S3 (decision 4): a cause only the administrator reads
+	// is DBM_NOT_AVAILABLE for everyone else, with no action of his.
+	code = dbmShownCode(code, admin)
 	setDBToolsOwnHeaders(w.Header())
 	setDBManagerDoorMark(w.Header())
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	words := dbmAnswerWords(w, status, code, minutes, admin, subscription)
 	w.WriteHeader(status)
 	var page strings.Builder
-	row := dbmStateFor(code)
+	row := dbmRowFor(code, admin)
 	page.WriteString(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Database tool</title>
@@ -627,9 +679,24 @@ func writeDBManagerJSON(w http.ResponseWriter, status int, value any) {
 // dbmRefuse, which keeps the one rule.
 func writeDBManagerErrorJSON(w http.ResponseWriter, status int, code dbmCode, minutes int, admin bool, subscription int64) {
 	var body dbmErrorBody
-	words := dbmWordsOf(code, minutes, admin, subscription)
+	code = dbmShownCode(code, admin)
+	// The door's mark first, as writeDBManagerJSON sets it: the words read
+	// the mark this answer will carry (dbmAnswerWords).
+	setDBManagerDoorMark(w.Header())
+	words := dbmAnswerWords(w, status, code, minutes, admin, subscription)
 	body.Error.Code, body.Error.Message, body.Error.MessageTR = code, words[0], words[1]
-	row := dbmStateFor(code)
+	row := dbmRowFor(code, admin)
 	body.Error.Kind, body.Error.Who, body.Error.Next = row.Kind, row.Who, row.Next
 	writeDBManagerJSON(w, status, body)
+}
+
+// dbmRowFor is a code's row for the door's page or answer: a reader who is
+// not the administrator never receives an action only the administrator, the
+// server's owner or a reseller takes (fix round 1 of S3, decision 4).
+func dbmRowFor(code dbmCode, admin bool) dbmStateRow {
+	row := dbmStateFor(code)
+	if !admin && dbmAdminActs[row.Who] {
+		row.Next = dbmNextNone
+	}
+	return row
 }

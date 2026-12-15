@@ -88,6 +88,12 @@ const (
 	// itself makes in PostgreSQL (transport.PostgreSQLRoleNameKept), kept
 	// whether PostgreSQL is installed or not.
 	hostnameClaimAccountKept = "account_kept"
+	// D-053: a site's folder is named after its domain, so a domain deleted
+	// and added again meets the folder of the earlier site if that is still
+	// on the server; the Agent refused the site before it made anything
+	// (transport.SiteFolderExists). Only the administrator reads the folder;
+	// a customer or reseller reads that their provider puts it right.
+	hostnameClaimSiteFolderLeft = "site_folder_left"
 )
 
 // hostnameClaimRefusal is why a name cannot be given to a subscription.
@@ -546,6 +552,19 @@ func hostnameClaimMessage(refusal *hostnameClaimRefusal, adminCaller bool) (reas
 		vars["account"] = refusal.Other
 		return hostnameClaimDatabaseNameBusy + "_admin", fmt.Sprintf("%s cannot be added just now: a PostgreSQL user named %s, the system account a site of %s would get, is being made on this server at this moment. "+
 			"Nothing was changed. Try again in a moment: if that user is made, this name is refused for a site; if not, the site can be added.", refusal.Name, refusal.Other, refusal.Name), vars
+	}
+	if refusal.Reason == hostnameClaimSiteFolderLeft {
+		// D-053: said to everyone in its own words; it names no other account.
+		// The folder (a path of this server) is the administrator's only.
+		if !adminCaller {
+			return hostnameClaimSiteFolderLeft, fmt.Sprintf("%s cannot be added just now because of something left on this server. "+
+				"Nothing was changed. Your provider (the server's administrator) puts it right; then add the name again.", refusal.Name), vars
+		}
+		vars["folder"] = refusal.Other
+		// The site's folder, or (reviews A-M2 c, B-M5) a file access unit or
+		// root of its account name that CelikPanel does not remove.
+		return hostnameClaimSiteFolderLeft + "_admin", fmt.Sprintf("%s cannot be added: something of an earlier site with this name is still on this server (%s). "+
+			"Nothing was changed. Look at what is in it and keep elsewhere whatever is still needed, then remove it on the server and add the name again.", refusal.Name, refusal.Other), vars
 	}
 	if !adminCaller {
 		return "", fmt.Sprintf("%s cannot be added here: this name, a name above it or a name under it is already in use on this server or reserved by it. "+

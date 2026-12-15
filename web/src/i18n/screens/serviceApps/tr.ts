@@ -174,6 +174,7 @@ export const trServiceAppsScreens: Record<ServiceAppsScreenKey, string> = {
     'svcapps.removeData': 'Uygulamanın verilerini de sil. Bu geri alınamaz.',
     'svcapps.confirmDomain': 'Verileri de silmek için {domain} yazın',
     'svcapps.independent': 'Bu uygulama CelikPanel olmadan da çalışır: systemd hizmeti {unit} olarak çalışır ve dosyaları {folder} içindedir. Sunucunun sahibi onu “sudo systemctl stop {unit}” ile durdurabilir.',
+    'svcapps.independent.customer': 'Bu uygulama sunucuda kendi hizmeti olarak çalışır; CelikPanel’in kendisi çalışmazken de çalışmaya devam eder.',
     'svcapps.actionDone': 'Tamam.',
     // The administrator's offering.
     // Refusals.

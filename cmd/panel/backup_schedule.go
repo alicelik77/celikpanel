@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"path"
 	"sort"
 	"time"
 
@@ -108,9 +107,6 @@ func (p *Panel) runDueBackupsWithLimits(parent context.Context, limits backupSch
 			&j.activeJobKey); err != nil {
 			scanErr = err
 			break
-		}
-		if j.domain.DocumentRoot == "" {
-			j.domain.DocumentRoot = path.Join("/var/www", j.domain.Name)
 		}
 		jobs = append(jobs, j)
 	}
@@ -305,6 +301,17 @@ func (p *Panel) runScheduledBackup(
 		req.Databases = databases
 	default:
 		err := &backupError{"unsupported scheduled backup type"}
+		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)
+		return err
+	}
+	// D-053 (14 Dec 2026): the round read every schedule's row at its start
+	// and runs them one after another; the row is read again right before
+	// the call, so a site deleted meanwhile (its name perhaps added again by
+	// another customer) is never backed up under the earlier site's id.
+	if still, err := p.domainRowStill(ctx, d.ID, d.Name, d.SubscriptionID); err != nil || !still {
+		if err == nil {
+			err = &backupError{"the site was deleted, renamed or moved to another subscription, or its name now belongs to another site; nothing was backed up"}
+		}
 		p.auditBackupSystem(ctx, "backup.create.failed:scheduled — "+auditReason(err.Error()), d.ID)
 		return err
 	}

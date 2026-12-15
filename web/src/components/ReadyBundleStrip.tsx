@@ -290,6 +290,8 @@ export function ReadyBundleStrip({
     // Bir posta paketinin yeniden söylediği: başarısız ya da süren son deneme,
     // yoksa Panel'in türlü uyarısı.
     const reasonText = (bundle: ReadyBundle): string => {
+        // Slice S4: a database bundle in a panel that cannot run the database tool says so, with what to do.
+        if (bundle.warning_code === 'database_tool_unavailable') return mailProfileWarning({ id: bundle.id, name: name(bundle), warning_code: bundle.warning_code }, t);
         if (bundle.action_route !== 'mail_profile') return '';
         const profile = profiles.find((item) => item.id === bundle.profile_id);
         if (bundle.latest_attempt_status === 'in_progress') return t('services.bundles.attemptRunning');
@@ -322,6 +324,7 @@ export function ReadyBundleStrip({
         }
         if (bundle.blocked_code === 'dns_identity_not_ready') return t('services.bundles.short.dns_identity_not_ready');
         if (bundle.blocked_code === 'hostname_unknown') return t('services.bundles.short.hostname_unknown');
+        if (bundle.blocked_code === 'database_tool_unavailable') return t('services.bundles.short.database_tool_unavailable');
         return t('services.bundles.short.other');
     };
     const act = (bundle: ReadyBundle) => {

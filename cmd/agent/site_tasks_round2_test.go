@@ -60,7 +60,7 @@ func TestUnresolvedMoveBlocksEveryMoveAndUndo(t *testing.T) {
 	var programs transport.MoveSiteSliceResponse
 	_ = (&Agent{}).MoveSiteSliceV1(&transport.MoveSiteSliceRequest{
 		Site:           transport.SiteSlice{SiteID: taskTestSite, Domain: "shop.example.test", MemoryMB: 512, Tasks: 128, CPUPercent: 100},
-		SubscriptionID: 2, DomainID: 9, Units: []string{"celikrt-12.service"},
+		SubscriptionID: 2, DomainID: 9, Domain: "shop.example.test", Units: []string{"celikrt-12.service"},
 	}, &programs)
 	if programs.Reason == nil || programs.Reason.Code != transport.SiteMoveRefusalKept || !programs.Kept ||
 		!strings.Contains(programs.Error, "site 7") || programs.Done {
@@ -217,6 +217,36 @@ func TestHeldTasksAreSkippedAndComeBackWithTheirLimits(t *testing.T) {
 	host.mu.Unlock()
 	if order["daemon-reload"] == 0 || order["show --property=Id,MemoryMax"] <= order["daemon-reload"] || order["start celikcron-7-1.timer"] <= order["show --property=Id,MemoryMax"] {
 		t.Fatalf("not written, reloaded and pushed before the timer started: %v", calls)
+	}
+}
+
+// TestNewTaskIsNotSkipped (the lab's P6, 14 December 2026): a task that has
+// not run yet is "no run yet", not skipped. systemd reports ConditionResult=no
+// for a unit whose condition was never checked, with no ConditionTimestamp;
+// only a checked condition is a skipped run.
+func TestNewTaskIsNotSkipped(t *testing.T) {
+	useTaskTestHost(t)
+	if _, err := writeSiteTaskSource(taskTestTarget(), "0 5 * * * php five.php\n", transport.SiteFileTriggerCreate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := applySiteTimers(taskTestTarget(), "0 5 * * * php five.php\n"); err != nil {
+		t.Fatal(err)
+	}
+	inner := siteTaskSystemctl
+	t.Cleanup(func() { siteTaskSystemctl = inner })
+	siteTaskSystemctl = func(args ...string) ([]byte, error) {
+		if len(args) > 3 && args[0] == "show" && strings.HasSuffix(args[3], ".service") {
+			return []byte("Id=" + args[3] + "\nActiveState=inactive\nResult=success\nExecMainStartTimestamp=\nExecMainExitTimestamp=\nExecMainStatus=0\n" +
+				"InvocationID=\nConditionResult=no\nConditionTimestamp=\n\n"), nil
+		}
+		return inner(args...)
+	}
+	var list ListCronJobsResponse
+	if err := listSiteTasks(taskTestTarget(), &list); err != nil || len(list.Jobs) != 1 || list.Jobs[0].Run == nil {
+		t.Fatalf("list %+v %v", list, err)
+	}
+	if run := list.Jobs[0].Run; run.State != "never" || run.StartedAt != "" {
+		t.Fatalf("a task that has not run yet reads as %+v", run)
 	}
 }
 
@@ -377,7 +407,7 @@ func TestSiteAccountsServiceManagerIsMasked(t *testing.T) {
 	sideDoorsGroup = filepath.Join(t.TempDir(), "group")
 	writeTaskFile(t, sideDoorsGroup, "root:x:0:\nsudo:x:27:anna,adm2\n")
 	site := func(name string, uid string) string {
-		return name + ":x:" + uid + ":" + uid + "::" + hostingpath.SubscriptionsRoot() + "/3/sites/" + uid + ":/usr/sbin/nologin\n"
+		return name + ":x:" + uid + ":" + uid + "::" + hostingpath.SitesRoot() + "/s" + uid + ".example:/usr/sbin/nologin\n"
 	}
 	writeTaskFile(t, sideDoorsPasswd, "root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000::/home/anna:/bin/bash\n"+
 		site("shop_a", "1501")+site("shop_b", "1502")+site("shop_c", "1503")+

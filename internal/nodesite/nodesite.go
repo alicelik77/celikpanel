@@ -72,23 +72,21 @@ const HomeName = ".home"
 func HomeDir(appDir string) string { return path.Join(appDir, HomeName) }
 
 // ValidAppDir accepts only a site's document root in the hosting tree
-// (<subscriptions>/<s>/sites/<d>/public_html), the folder the sandbox
-// helper binds (sandboxbind.PlanFor). A Node.js site whose folder is
+// (<sites>/<domain>/public_html, the domain canonical), the folder the
+// sandbox helper binds (sandboxbind.PlanFor). A Node.js site whose folder is
 // anywhere else stays in its earlier protection and is listed.
 func ValidAppDir(dir string) error {
-	root := hostingpath.SubscriptionsRoot()
+	root := hostingpath.SitesRoot()
 	clean := path.Clean(dir)
 	if clean != dir || !strings.HasPrefix(clean, root+"/") {
 		return fmt.Errorf("%s is not a site folder in the hosting tree", dir)
 	}
 	parts := strings.Split(strings.TrimPrefix(clean, root+"/"), "/")
-	if len(parts) != 4 || !idPart.MatchString(parts[0]) || parts[1] != "sites" || !idPart.MatchString(parts[2]) || parts[3] != "public_html" {
+	if len(parts) != 2 || hostingpath.ValidSiteName(parts[0]) != nil || parts[1] != "public_html" {
 		return fmt.Errorf("%s is not a site's document root", dir)
 	}
 	return sitesandbox.CheckValue(dir)
 }
-
-var idPart = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 
 // RunLimits and InstallLimits are the units' resource limits in this
 // release (a Node.js site had none before alpha.127). The install step gets

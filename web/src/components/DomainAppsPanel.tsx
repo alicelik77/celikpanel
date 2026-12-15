@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutGrid, Download, ExternalLink, Loader2, RotateCcw, Trash2, KeyRound, ChevronDown, ChevronUp } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -9,9 +9,10 @@ import { useRefreshEvery, useRemote } from '../lib/remote';
 import { useLostAnswer } from '../lib/lostAnswer';
 import {
     RUNNING_STATES, appText, decodeDomainApps, domainAppInstallURL, domainAppOperationURL, domainAppsURL, phpExtensionsInstallPath,
-    type DomainApp, type InstalledApp,
+    type AppRequirements, type DomainApp, type InstalledApp,
 } from '../lib/appCatalog';
 import type { TranslationKey } from '../i18n/en';
+import { appsWord } from '../i18n/appsWords';
 import { confirmAction, followOperation, type OperationEnd, type OperationReport, type OperationStep } from '../lib/confirmAction';
 import { forget, remember, remembered } from '../lib/requestProgress';
 
@@ -90,8 +91,12 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
     // The screen moves while something runs; reading only.
     useRefreshEvery(apps, 4000, busy !== null || running);
 
-    // Said once, in the banner (useRefusal): no notice repeats it.
+    // Said once, in the banner (useRefusal): no notice repeats it. A reader
+    // who is not the administrator reads the screen's words only (14 Dec
+    // 2026); the same refusal keeps the same object between reads.
     const failed = (problem: ApiError) => setFailure(problem);
+    const administrator = apps.remote.state === 'known' && apps.remote.value.administrator;
+    const shownFailure = useMemo(() => refusalForReader(failure, administrator, t), [failure, administrator, t]);
 
     // The status of the last answer (the install window tells a refused check
     // from a failure).
@@ -163,10 +168,16 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                     const next = APP_STATUS_STEP[row.status];
                     if (!next || !RUNNING_STATES.includes(row.status)) {
                         report.steps(appInstallSteps(t, name, withSetup, at, since, row.status === 'needs_review' ? 'unknown' : 'failed'));
-                        const why = row.last_error ? ` ${row.last_error}` : '';
+                        // The screen's own words for what is known, in the
+                        // interface language; only the administrator also
+                        // reads the server's stored text, which can name a
+                        // path (13 Dec 2026, review M6).
+                        // Ekranın kendi sözü; sunucunun metnini yalnız yönetici okur.
+                        const said = storedFailureWords(row, name, t);
+                        const why = read.value.administrator && row.last_error ? ` ${row.last_error}` : '';
                         return row.status === 'needs_review'
-                            ? { state: 'unknown', reason: `${t('apps.installFailed')}${why}` }
-                            : { state: 'failed', reason: `${t('apps.installFailed')}${why}` };
+                            ? { state: 'unknown', reason: `${said}${why}` }
+                            : { state: 'failed', reason: `${said}${why}` };
                     }
                     if (next !== at) {
                         at = next;
@@ -293,35 +304,46 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
                 <KnownEmpty of={known} icon={LayoutGrid} title={t('apps.empty')} />
             ) : (
                 <div data-app-catalog="">
-                    <p className="mb-4 max-w-[75ch] text-sm text-fg-muted">{t('apps.catalogHint')}</p>
+                    {/* A site that holds an application (the server's
+                        `occupied`) shows no catalogue: no intro and no cards,
+                        only what is installed and one line under it.
+                        Uygulama tutan sitede katalog yok; kurulu olan ve bir satır. */}
+                    {!known.value.occupied && <p className="mb-4 max-w-[75ch] text-sm text-fg-muted">{t('apps.catalogHint')}</p>}
                     <ResultUnknown answer={answer} where={t('apps.resultUnknownWhere')} className="mb-4" />
-                    <ErrorBanner className="mb-4" error={failure} sentence="apps.installFailed" />
+                    <ErrorBanner className="mb-4" error={shownFailure} sentence="apps.installFailed" />
                     {shown && <Credentials shown={shown} onDone={() => void saved()} />}
                     {known.value.installed.length > 0 && (
                         <section className="mb-6" data-installed-apps="">
                             <h3 className="mb-2 text-sm font-semibold text-fg">{t('apps.installedTitle')}</h3>
                             <ul className="grid gap-2">
                                 {known.value.installed.map((app) => (
-                                    <InstalledRow key={app.operation_id} app={app} busy={busy !== null || known.stale || answer.holding}
+                                    <InstalledRow key={app.operation_id} app={app} administrator={known.value.administrator} busy={busy !== null || known.stale || answer.holding}
                                         onRetry={() => void retry(app)} onReveal={() => void reveal(app)} onRemove={() => setRemoving(app)} />
                                 ))}
                             </ul>
                         </section>
                     )}
+                    {known.value.occupied && (
+                        <p className="mb-4 max-w-[75ch] text-sm text-fg-muted" data-site-occupied="">
+                            {t(occupiedLineKey(known.value.installed))}
+                        </p>
+                    )}
                     {removing && (
-                        <RemoveForm domainId={domainId} domainName={domainName} app={removing} send={post}
+                        <RemoveForm domainId={domainId} domainName={domainName} app={removing} administrator={known.value.administrator} send={post}
                             onClose={() => { setRemoving(null); void apps.retry(); }} />
                     )}
                     {busy && !removing && (
                         <Checking className="mb-4" label={t('apps.working')} />
                     )}
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                        {known.value.apps.map((app) => (
-                            <AppCard key={app.id} app={app} occupied={known.value.occupied} administrator={known.value.administrator}
-                                installing={busy === app.id} disabled={busy !== null || known.stale || answer.holding}
-                                onInstall={() => void install(app)} />
-                        ))}
-                    </div>
+                    {!known.value.occupied && (
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {known.value.apps.map((app) => (
+                                <AppCard key={app.id} app={app} administrator={known.value.administrator}
+                                    installing={busy === app.id} disabled={busy !== null || known.stale || answer.holding}
+                                    onInstall={() => void install(app)} />
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
         </RemoteGate>
@@ -329,6 +351,15 @@ export function DomainAppsPanel({ domainId, domainName }: { domainId: number; do
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+// The one line under a site's installed application. An application this
+// panel can remove offers "remove it first"; WordPress installed the earlier
+// way has no Remove here, so its line says only "use another domain".
+// Kaldırılabilen uygulamada "önce kaldırın"; eski yolla kurulan WordPress'te yalnız başka alan adı.
+function occupiedLineKey(installed: InstalledApp[]): TranslationKey {
+    const removable = installed.some((app) => !app.legacy && app.status !== 'failed' && app.status !== 'removed');
+    return removable ? 'apps.siteOccupied' : 'apps.siteOccupiedKeep';
+}
 
 function Credentials({ shown, onDone }: { shown: Shown; onDone: () => void }) {
     const { t } = useI18n();
@@ -368,7 +399,50 @@ function statusWords(app: InstalledApp, t: (key: TranslationKey, vars?: Record<s
     return { text: app.status, tone: 'text-fg-muted' };
 }
 
-function InstalledRow({ app, busy, onRetry, onReveal, onRemove }: { app: InstalledApp; busy: boolean; onRetry: () => void; onReveal: () => void; onRemove: () => void }) {
+// The screen's own sentence for an install that failed, by the kind the server
+// stored (cmd/panel writeCatalogAgentFailure); kinds whose sentence needs more
+// than the application's name keep the row's own words (13 Dec 2026, M6).
+const FAILED_KIND_WORDS: Record<string, TranslationKey> = {
+    content: 'err.APP_DOCROOT_NOT_EMPTY', unavailable: 'err.APP_DOCROOT_UNAVAILABLE', download: 'err.APP_DOWNLOAD_FAILED',
+    verification: 'err.APP_VERIFICATION_FAILED', unpack: 'err.APP_UNPACK_FAILED',
+};
+
+/**
+ * What a reader who is not the administrator reads of a refusal of this
+ * section (14 Dec 2026): the screen's own words only. The server's message
+ * (an uncoded English reason), its evidence lines (the installer's own last
+ * output) and its English cause are taken out, so the banner says the code's
+ * sentence or the screen's; a code without words of its own whose kind is
+ * known says the kind's sentence; a failed setup says the sentence without
+ * "shown below". The administrator keeps all of it, under Details.
+ * Yönetici olmayan okur yalnız ekranın sözünü okur; sunucunun metni yöneticinin.
+ */
+export function refusalForReader(error: ApiError | null, administrator: boolean, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): ApiError | null {
+    if (!error || administrator) return error;
+    const vars = error.vars ? Object.fromEntries(Object.entries(error.vars).filter(([name]) => name !== 'cause')) : undefined;
+    const kind = error.vars?.kind ?? '';
+    const kindWords = Object.prototype.hasOwnProperty.call(FAILED_KIND_WORDS, kind) ? FAILED_KIND_WORDS[kind] : undefined;
+    const hasWords = !!error.code && t(`err.${error.code}` as TranslationKey) !== `err.${error.code}`;
+    const code = !hasWords && kindWords ? kindWords.slice('err.'.length) : error.code;
+    const reason = error.reason ?? (code === 'APP_SETUP_FAILED' ? 'reader' : undefined);
+    return { ...error, message: '', details: undefined, vars, code, reason };
+}
+
+/**
+ * What a followed install that ended says, in the interface language: the
+ * kind's sentence for a failure that left nothing (status `failed`), else the
+ * row's own words. Never the server's stored text, which can name a path.
+ */
+export function storedFailureWords(app: InstalledApp, name: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    if (app.status === 'failed') {
+        const key = app.error_kind && Object.prototype.hasOwnProperty.call(FAILED_KIND_WORDS, app.error_kind) ? FAILED_KIND_WORDS[app.error_kind] : undefined;
+        return key ? t(key, { app: name }) : t('apps.status.failed');
+    }
+    if (app.status === 'needs_review' || app.status === 'setup_failed') return statusWords({ ...app, name }, t).text;
+    return t('apps.installFailed');
+}
+
+function InstalledRow({ app, administrator, busy, onRetry, onReveal, onRemove }: { app: InstalledApp; administrator: boolean; busy: boolean; onRetry: () => void; onReveal: () => void; onRemove: () => void }) {
     const { t } = useI18n();
     const status = statusWords(app, t);
     return (
@@ -391,7 +465,9 @@ function InstalledRow({ app, busy, onRetry, onReveal, onRemove }: { app: Install
                     {app.can_remove && !app.legacy && <Button icon={Trash2} disabled={busy} onClick={onRemove}>{t('apps.remove')}</Button>}
                 </div>
             </div>
-            {app.last_error && app.status !== 'applied' && (
+            {/* The server's stored text can name a path: the administrator's
+                only; everyone else reads the status line above (review M6). */}
+            {administrator && app.last_error && app.status !== 'applied' && (
                 <p className="mt-2 whitespace-pre-wrap break-words text-xs text-fg-muted">{app.last_error}</p>
             )}
         </li>
@@ -399,7 +475,7 @@ function InstalledRow({ app, busy, onRetry, onReveal, onRemove }: { app: Install
 }
 
 function Requirements({ app, administrator }: { app: DomainApp; administrator: boolean }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const navigate = useNavigate();
     const req = app.requirements;
     if (!app.available && administrator && app.refused_by === 'administrator') {
@@ -419,7 +495,9 @@ function Requirements({ app, administrator }: { app: DomainApp; administrator: b
     const enable = req.missing.filter((m) => !m.package).map((m) => m.extension);
     return (
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-warning" data-unmet="">
-            {!req.php_ok && <li>{req.php_reason || t('apps.phpUnsupported', { range: app.php })} — {t('apps.phpAction')}</li>}
+            {/* The screen's words always (14 Dec 2026): the server's
+                php_reason is an English sentence. */}
+            {!req.php_ok && <li>{t('apps.phpUnsupported', { range: app.php })} — {t('apps.phpAction')}</li>}
             {packages.length > 0 && <li>{t('apps.missingPackages', { packages: packages.join(' ') })}</li>}
             {/* The administrator's path in the panel (alpha.118): Components
                 installs the site's PHP version with its standard extensions
@@ -433,17 +511,56 @@ function Requirements({ app, administrator }: { app: DomainApp; administrator: b
                 </li>
             )}
             {enable.length > 0 && <li>{t('apps.enableExtensions', { extensions: enable.join(', ') })}</li>}
-            {(req.doc_root === 'content' || req.doc_root === 'unavailable') && <li>{t('apps.docRootNotEmpty')}</li>}
-            {!req.database_ok && <li>{req.database_reason}</li>}
-            {!req.disk_ok && <li>{req.disk_reason}</li>}
+            {req.doc_root === 'content' && <li>{t('apps.docRootNotEmpty')}</li>}
+            {req.doc_root === 'unavailable' && <li>{t('apps.docRootUnavailable')}</li>}
+            {!req.database_ok && <li data-unmet-database="">{databaseWords(req, administrator, locale, t)}</li>}
+            {!req.disk_ok && <li data-unmet-disk="">{diskWords(req, administrator, locale)}</li>}
         </ul>
     );
 }
 
-function AppCard({ app, occupied, administrator, installing, disabled, onInstall }: { app: DomainApp; occupied: boolean; administrator: boolean; installing: boolean; disabled: boolean; onInstall: () => void }) {
+type Translate = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+
+// A requirement the server answered without a code the screen knows: the
+// administrator reads the server's sentence (it may carry an error's own
+// text), everyone else one plain sentence and whom to ask (14 Dec 2026).
+// Kodsuz gereksinim: yönetici sunucunun cümlesini, diğerleri düz bir cümle okur.
+function unmetWords(serverSentence: string | undefined, administrator: boolean, locale: string): string {
+    if (administrator) return serverSentence || appsWord(locale, 'appsw.unmet.administrator');
+    return appsWord(locale, 'appsw.unmet');
+}
+
+/** The database line of a card, by the server's code, in the reader's language. */
+export function databaseWords(req: AppRequirements, administrator: boolean, locale: string, t: Translate): string {
+    if (req.database_reason_code === 'limit') {
+        return appsWord(locale, administrator ? 'appsw.db.limit.administrator' : 'appsw.db.limit');
+    }
+    if (req.database_reason_code === 'not_offered') {
+        if (req.database_grantor === 'you') return appsWord(locale, 'appsw.db.notOffered.you');
+        const grantor = req.database_grantor === 'reseller' && req.database_grantor_name
+            ? t('rights.grantor.provider', { name: req.database_grantor_name })
+            : req.database_grantor === 'administrator' ? t('rights.grantor.administrator') : '';
+        if (grantor) return appsWord(locale, 'appsw.db.notOffered', { grantor });
+    }
+    return unmetWords(req.database_reason, administrator, locale);
+}
+
+/** The disk line of a card; the numbers are the administrator's only. */
+export function diskWords(req: AppRequirements, administrator: boolean, locale: string): string {
+    if (req.disk_reason_code === 'subscription') {
+        return appsWord(locale, administrator ? 'appsw.disk.subscription.administrator' : 'appsw.disk.subscription');
+    }
+    if (req.disk_reason_code === 'server') {
+        if (!administrator) return appsWord(locale, 'appsw.disk.server');
+        if (req.free_mb && req.needed_mb) return appsWord(locale, 'appsw.disk.server.administrator', { free: req.free_mb, needed: req.needed_mb });
+    }
+    return unmetWords(req.disk_reason, administrator, locale);
+}
+
+function AppCard({ app, administrator, installing, disabled, onInstall }: { app: DomainApp; administrator: boolean; installing: boolean; disabled: boolean; onInstall: () => void }) {
     const { t, locale } = useI18n();
     const [open, setOpen] = useState(false);
-    const ready = app.available && !occupied && app.requirements?.state !== 'unmet';
+    const ready = app.available && app.requirements?.state !== 'unmet';
     return (
         <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4" data-catalog-app={app.id}>
             <div className="flex items-start gap-3">
@@ -453,7 +570,7 @@ function AppCard({ app, occupied, administrator, installing, disabled, onInstall
                     <p className="text-xs text-fg-muted">{appText(app, 'description', locale)}</p>
                 </div>
             </div>
-            {occupied ? <p className="text-sm text-fg-muted">{t('apps.siteOccupied')}</p> : <Requirements app={app} administrator={administrator} />}
+            <Requirements app={app} administrator={administrator} />
             <button type="button" onClick={() => setOpen(!open)} className="inline-flex items-center gap-1 self-start text-xs font-medium text-primary">
                 {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}{t('apps.details')}
             </button>
@@ -478,11 +595,28 @@ function AppCard({ app, occupied, administrator, installing, disabled, onInstall
     );
 }
 
-function RemoveForm({ domainId, domainName, app, send, onClose }: {
-    domainId: number; domainName: string; app: InstalledApp;
+/**
+ * What a removal whose database could not be removed says (14 Dec 2026): the
+ * screen's sentence in the interface language for everyone, from the server's
+ * flag; the administrator also reads the server's note, which carries the
+ * error's own text, after it. '' when the database is not in question.
+ * Veritabanı kaldırılamadıysa ekranın cümlesi; sunucunun notu yalnız yöneticiye gelir.
+ */
+export function removalDatabaseWords(result: Record<string, unknown>, app: InstalledApp, administrator: boolean, locale: string): string {
+    if (result.database_remove_failed !== true) return '';
+    const database = (typeof result.database === 'string' && result.database) || app.database_name || '';
+    const said = database
+        ? appsWord(locale, 'appsw.removedDatabaseKept', { name: app.name, database })
+        : appsWord(locale, 'appsw.removedDatabaseKept.unnamed', { name: app.name });
+    const note = administrator && typeof result.database_note === 'string' ? result.database_note.trim() : '';
+    return note ? `${said} ${note}` : said;
+}
+
+function RemoveForm({ domainId, domainName, app, administrator, send, onClose }: {
+    domainId: number; domainName: string; app: InstalledApp; administrator: boolean;
     send: (url: string, body: unknown, method?: string) => Promise<Record<string, unknown> | null>; onClose: () => void;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const [confirmName, setConfirmName] = useState('');
     const [database, setDatabase] = useState(false);
     const [data, setData] = useState(false);
@@ -493,14 +627,14 @@ function RemoveForm({ domainId, domainName, app, send, onClose }: {
         try {
             const result = await send(domainAppOperationURL(domainId, app.operation_id), { confirm: confirmName, remove_database: database, remove_data: data }, 'DELETE');
             if (result?.success === true) {
-                const note = typeof result.database_note === 'string' && result.database_note ? result.database_note : '';
+                const note = removalDatabaseWords(result, app, administrator, locale);
                 // Items the owner added after the removal started were kept
                 // (alpha.118); the removal is finished and says so.
                 const kept = Array.isArray(result.kept_entries) ? result.kept_entries.filter((x): x is string => typeof x === 'string') : [];
                 if (kept.length > 0) {
                     showToast('warning', t('apps.removedKept', { name: app.name, count: kept.length, items: kept.slice(0, 10).join(', ') + (kept.length > 10 ? ', …' : '') }));
                 }
-                showToast(note ? 'error' : 'success', note || t('apps.removed', { name: app.name }));
+                showToast(note ? 'warning' : 'success', note || t('apps.removed', { name: app.name }));
                 onClose();
             }
         } finally {

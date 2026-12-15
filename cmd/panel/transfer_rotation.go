@@ -411,8 +411,17 @@ type rotationNative interface {
 
 type panelRotationNative struct{ p *Panel }
 
+// errRotationAgentSilent: the server's management service (the Agent) did not
+// answer the version read before a file access step (the lab's F11): said as
+// such, not as a panel update to finish.
+var errRotationAgentSilent = errors.New("the server's management service did not answer")
+
 func (n panelRotationNative) fileAccessState(ctx context.Context, site transport.FileAccessSite) (transport.FileAccessStateResponse, error) {
-	if err := n.p.requireFileAccessAgent(ctx); err != nil {
+	var agent transport.AgentVersionResponse
+	if err := n.p.callAgentContext(ctx, "Agent.Version", &transport.Empty{}, &agent); err != nil {
+		return transport.FileAccessStateResponse{}, fmt.Errorf("%w (%v)", errRotationAgentSilent, err)
+	}
+	if err := requireKnownAgentCapabilities(agent.Capabilities, transport.AgentCapabilityFileAccessV1); err != nil {
 		return transport.FileAccessStateResponse{}, errFileAccessAgentUpgrade
 	}
 	var state transport.FileAccessStateResponse
@@ -655,18 +664,123 @@ func (p *Panel) runTransferRotation(ctx context.Context, opID string) error {
 // is shown.
 func newRotationSecret() (string, error) { return randomDBPassword() }
 
+// siteHomeNotProvedReasons are the Agent's reasons of a site's folder that is
+// missing, lacks the mark, carries another site's or cannot be read.
+var siteHomeNotProvedReasons = map[string]bool{
+	transport.SiteNotProvedAbsent: true, transport.SiteNotProvedNoMark: true,
+	transport.SiteNotProvedOtherSite: true, transport.SiteNotProvedUnreadable: true,
+	transport.SiteNotProvedLaterSite: true,
+}
+
+// rotationHomeNotProved (review MINOR 11): the file access step of a transfer
+// stopped because the site's folder could not be proved this site's. It names
+// that case and what to do; the new owner reads it too, so it has no command
+// and no path.
+func rotationHomeNotProved(account string) error {
+	return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+		"the earlier owner's password and SSH keys of %s still work: the site's folder is missing on the server or "+
+			"does not carry CelikPanel's mark of this site, so nothing was changed; the server's administrator puts "+
+			"the site's folder right (or deletes the site), then the step is retried", account)}
+}
+
+// rotationAccountUnread (review SF4): the server could not read its account
+// list, so whether the earlier owner's account still exists is not known.
+// An unknown result: CelikPanel tries again by itself; the step is never
+// done on it. The new owner reads it too: no command, no path.
+func rotationAccountUnread(account string) error {
+	return unknownResult(fmt.Errorf(
+		"whether the earlier owner's password and SSH keys of %s still work is not known: the server could not read "+
+			"its list of accounts, so nothing was changed; CelikPanel tries again by itself", account))
+}
+
+// rotationRefusalCauses (review SF5): why the server refused the revocation
+// of the earlier owner's password and keys, per refusal code, in fixed plain
+// words. The new owner reads the step's reason, so it never carries the
+// Agent's own line, a server path, a command or another customer's name; that
+// line goes to the audit record (the administrator's details) only.
+var rotationRefusalCauses = map[string]string{
+	transport.FileAccessRefusedInvalid:         "the request CelikPanel sent to the server was not valid (a fault in CelikPanel, which the server's administrator reports)",
+	transport.FileAccessRefusedAccountMismatch: "the system account of that name on the server is not this site's account",
+	transport.FileAccessRefusedNoSSHD:          "the server has no SSH server, which file access needs",
+	transport.FileAccessRefusedSSHDOwner:       "the server's SSH settings for file access were changed by hand, so CelikPanel does not change them",
+	transport.FileAccessRefusedSSHDInclude:     "the server's SSH configuration does not read CelikPanel's file access settings",
+	transport.FileAccessRefusedSSHDRejected:    "the server's SSH service did not accept the change, so it was put back",
+	transport.FileAccessRefusedChrootUnsafe:    "a folder of the site's file access is not safe to use",
+	transport.FileAccessRefusedKeysOwner:       "the account's SSH keys file was changed by hand, so CelikPanel does not change it",
+	transport.FileAccessRefusedJail:            "the command line's folders could not be set up",
+	transport.FileAccessRefusedAccountChange:   "the server could not change the site's system account",
+	transport.FileAccessRefusedJailTools:       "the server lacks tools the command line needs",
+	transport.FileAccessRefusedView:            "the account's own file access folder could not be made or checked",
+	transport.FileAccessRefusedViewGroupShared: "the account's group has other members",
+	transport.FileAccessRefusedViewUnitOwner:   "the service that attaches the site's folder was changed by hand",
+	transport.FileAccessRefusedViewName:        "the site's name cannot name its folder",
+}
+
+// rotationRefused is the step's reason for a refused revocation: why, who
+// acts and how the step goes on, without the Agent's line.
+func rotationRefused(account, refusal string) error {
+	if refusal == transport.FileAccessRefusedSiteGoing {
+		return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+			"the earlier owner's password and SSH keys of %s were not changed because the site is being deleted; "+
+				"once the deletion has finished, press Retry: nothing of the account is left to change then", account)}
+	}
+	cause, known := rotationRefusalCauses[refusal]
+	if !known {
+		cause = "the server refused the change"
+	}
+	return &suspensionStepError{kind: "prerequisite", err: fmt.Errorf(
+		"the earlier owner's password and SSH keys of %s still work: %s, so nothing was changed; the server's "+
+			"administrator puts it right (the Audit log names the server's answer), then the step is retried", account, cause)}
+}
+
+// auditRotationRefusal keeps the Agent's own line of a refused revocation in
+// the audit record, which only the administrator reads in full.
+func (p *Panel) auditRotationRefusal(op rotationOperationRow, account, refusal, detail string) {
+	details, _ := json.Marshal(map[string]any{"transfer_id": op.TransferID, "operation": op.ID,
+		"account": account, "refusal": refusal, "detail": detail})
+	p.recordAudit(auditRecord{UserID: op.ActorID, Action: "subscription.transfer_rotate_refused",
+		ResourceType: "subscription", ResourceID: op.SubscriptionID, Details: string(details)})
+}
+
 // runRotationStep changes one resource. before is the native state found
 // (no secret), stored with the step.
 func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op rotationOperationRow, e rotationEffectRow) (string, string, string, error) {
 	switch e.Kind {
 	case rotationEffectSiteAccount:
-		site := transport.FileAccessSite{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Username: e.Ref.Username}
+		// Ref.Domain is the name this Panel's own row held when the step was
+		// planned (a domain is never renamed); the site's home is named after it.
+		// D-053 (review B-B2): the row is read again by its id before every
+		// attempt; a domain deleted meanwhile (its name perhaps added again by
+		// someone else) ends the step as for a site that no longer exists.
+		if still, err := p.domainRowStill(ctx, e.Ref.DomainID, e.Ref.Domain, e.Ref.SubscriptionID); err != nil {
+			return "", "", "", err
+		} else if !still {
+			return rotationStepDone, "the site no longer exists; nothing to change", "", nil
+		}
+		site := transport.FileAccessSite{SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.DomainID, Username: e.Ref.Username, Domain: e.Ref.Domain}
 		state, err := native.fileAccessState(ctx, site)
-		if errors.Is(err, errFileAccessAgentUpgrade) {
+		// The lab's F11: a management service that does not answer while no
+		// panel update runs is said as such; the update sentence stays for an
+		// update not finished. The dial's own words go to the log only.
+		if errors.Is(err, errRotationAgentSilent) && !p.admittedPanelUpdateInProgress(ctx) {
+			log.Printf("[transfer rotation] the Agent did not answer before the file access step of %s: %v", e.Ref.Username, err)
+			return "", "", "", &suspensionStepError{kind: "prerequisite", err: errors.New("the server's management service is not answering, so nothing was changed; the server's administrator starts it again, then Retry goes on from this step")}
+		}
+		if errors.Is(err, errFileAccessAgentUpgrade) || errors.Is(err, errRotationAgentSilent) {
 			return "", "", "", &suspensionStepError{kind: "prerequisite", err: errors.New("the server's Agent does not offer file access yet; finish the panel update, then retry")}
 		}
 		if err != nil {
+			if reason, _, notProved := siteNotProvedFromText(err.Error()); notProved && siteHomeNotProvedReasons[reason] {
+				return "", "", "", rotationHomeNotProved(e.Ref.Username)
+			}
 			return "", "", "", unknownResult(err)
+		}
+		// Review SF4: an account list the server could not read says nothing
+		// about the account; the step is an unknown result, tried again, and
+		// never done on it.
+		if state.Account.Unreadable || state.Error != "" {
+			log.Printf("[transfer rotation] the state of %s could not be read: %s", e.Ref.Username, state.Error)
+			return "", "", "", rotationAccountUnread(e.Ref.Username)
 		}
 		if !state.Account.Exists {
 			return rotationStepDone, "the site has no system account; nothing to change", "", nil
@@ -689,7 +803,25 @@ func (p *Panel) runRotationStep(ctx context.Context, native rotationNative, op r
 			if resp.Refusal == transport.FileAccessRefusedNoAccount {
 				return rotationStepDone, "the site has no system account; nothing to change", string(before), nil
 			}
-			return "", "", string(before), &suspensionStepError{kind: "prerequisite", err: fmt.Errorf("%s (%s)", resp.Detail, resp.Refusal)}
+			if resp.Refusal == transport.FileAccessRefusedAccountUnreadable {
+				log.Printf("[transfer rotation] %s: %s (%s)", e.Ref.Username, resp.Detail, resp.Refusal)
+				return "", "", string(before), rotationAccountUnread(e.Ref.Username)
+			}
+			if resp.Refusal == transport.FileAccessRefusedHomeNotProved {
+				return "", "", string(before), rotationHomeNotProved(e.Ref.Username)
+			}
+			// Review SF5: the step's reason is fixed words per code; the
+			// Agent's line goes to the audit record only.
+			p.auditRotationRefusal(op, e.Ref.Username, resp.Refusal, resp.Detail)
+			return "", "", string(before), rotationRefused(e.Ref.Username, resp.Refusal)
+		}
+		if resp.Incomplete != "" {
+			// D-053 (14 December 2026): the earlier owner's password and keys
+			// are removed and new sign-ins are closed, but an open session of
+			// the account could not be ended; the step stays open until it ends.
+			// This reason is read by the new owner too: no command, no path.
+			return "", "", string(before), verifiedFailure("the earlier owner's password and SSH keys of %s are removed and no new sign-in can start, but an open session of the account could not be ended; the server's administrator ends it, then the step is retried",
+				e.Ref.Username)
 		}
 		after := resp.State.Account
 		if !resp.Applied || after.Enabled || len(after.Keys) > 0 || after.Password == "set" || after.Password == "locked" || after.Password == "empty" {
@@ -810,13 +942,25 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 		User:        transport.SuspensionDatabaseUser{Engine: e.Ref.Engine, Port: e.Ref.Port, Username: e.Ref.Username},
 		NewPassword: secret,
 	}
+	// D-053 (review B-B2): the application's domain row is read again by its
+	// id before every attempt. When it is gone (its name perhaps added again
+	// by someone else), the user's password still changes, and no site's
+	// configuration file is written.
+	appStill := false
 	if e.Ref.AppDomainID > 0 {
+		still, err := p.domainRowStill(ctx, e.Ref.AppDomainID, e.Ref.AppDomain, e.Ref.SubscriptionID)
+		if err != nil {
+			return "", "", "", err
+		}
+		appStill = still
+	}
+	if appStill {
 		kind := e.Ref.AppKind
 		if kind == "" {
 			kind = "wordpress"
 		}
 		req.App = &transport.DatabaseUserApp{Kind: kind, SubscriptionID: e.Ref.SubscriptionID, DomainID: e.Ref.AppDomainID,
-			SiteUsername: services.SiteUsername(e.Ref.AppDomain), DBName: e.Ref.AppDBName, Required: true}
+			Domain: e.Ref.AppDomain, SiteUsername: services.SiteUsername(e.Ref.AppDomain), DBName: e.Ref.AppDBName, Required: true}
 	}
 	resp, err := native.rotateDatabaseUser(ctx, req)
 	if err != nil {
@@ -842,6 +986,9 @@ func (p *Panel) runDatabaseUserRotation(ctx context.Context, native rotationNati
 		return "", "", "", verifiedFailure("%s", resp.Error)
 	case !resp.Applied:
 		return "", "", "", unknownResult(errors.New("the Agent confirmed nothing"))
+	}
+	if e.Ref.AppDomainID > 0 && !appStill {
+		return rotationStepDone, "new password set on the engine (not shown to anyone); open sessions ended; the site of its application no longer exists", "", nil
 	}
 	if resp.AppUpdated {
 		return rotationStepDone, "new password set on the engine (not shown to anyone), open sessions ended, " + rotationAppName(e.Ref.AppKind) + " on " + e.Ref.AppDomain + " updated", "", nil

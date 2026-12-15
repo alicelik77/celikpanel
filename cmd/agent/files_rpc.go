@@ -65,44 +65,79 @@ func siteFileAnswer(err error) error {
 	}
 }
 
+// siteFileStep proves the site before a file manager step (D-053,
+// site_step_proof.go) and runs it holding the proof.
+func siteFileStep(domain string, domainID int, step func() error) error {
+	release, err := proveSiteStep(domain, domainID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return siteFileAnswer(step())
+}
+
 // ListFiles lists directory contents
 func (a *Agent) ListFiles(req *ListFilesRequest, resp *ListFilesResponse) error {
-	return siteFileAnswer(secureListSiteFiles(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureListSiteFiles(req, resp) })
 }
 
 // ReadFile reads file content
 func (a *Agent) ReadFile(req *ReadFileRequest, resp *ReadFileResponse) error {
-	return siteFileAnswer(secureReadSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureReadSiteFile(req, resp) })
 }
 
 // WriteFile writes content to file
 func (a *Agent) WriteFile(req *WriteFileRequest, resp *bool) error {
-	return siteFileAnswer(secureWriteSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureWriteSiteFile(req, resp) })
 }
 
 // CreateFileOrDir creates a file or directory
 func (a *Agent) CreateFileOrDir(req *CreateRequest, resp *bool) error {
-	return siteFileAnswer(secureCreateSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureCreateSiteFile(req, resp) })
 }
 
 // DeleteFileOrDir deletes a file or directory
 func (a *Agent) DeleteFileOrDir(req *DeleteRequest, resp *bool) error {
-	return siteFileAnswer(secureDeleteSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureDeleteSiteFile(req, resp) })
 }
 
 // ChmodFile changes file permissions
 func (a *Agent) ChmodFile(req *ChmodRequest, resp *bool) error {
-	return siteFileAnswer(secureChmodSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureChmodSiteFile(req, resp) })
 }
 
 // RenameFile renames or moves a file
 func (a *Agent) RenameFile(req *RenameRequest, resp *bool) error {
-	return siteFileAnswer(secureRenameSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureRenameSiteFile(req, resp) })
 }
 
 // UploadFile handles file upload
 func (a *Agent) UploadFile(req *UploadFileRequest, resp *bool) error {
-	return siteFileAnswer(secureUploadSiteFile(req, resp))
+	if req == nil {
+		return os.ErrInvalid
+	}
+	return siteFileStep(req.Domain, req.DomainID, func() error { return secureUploadSiteFile(req, resp) })
 }
 
 // Helper function to parse octal permissions

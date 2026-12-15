@@ -2393,6 +2393,18 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
         && !inlineNoticeCarriesTracking
         && (provisional !== null || marker !== null || pendingReload !== null
             || requiredReloadMarker !== null || terminalBlocks);
+    // The lab's F12 set-up (alpha.169): the corner notice lies under every
+    // window (z-40, as the guide's corner card), and the page keeps room under
+    // its last controls while it stands, so it never lies over their buttons.
+    // Kose bildirimi pencerelerin altinda kalir; sayfa son dugmelerinin altinda yer birakir.
+    const cornerRef = useRef<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        const main = globalThis.document?.getElementById?.('celikpanel-main-content');
+        const corner = cornerRef.current;
+        if (!main || !corner) return;
+        main.style.paddingBottom = `${corner.offsetHeight + 32}px`;
+        return () => { main.style.paddingBottom = ''; };
+    });
 
     return (
         <SystemUpdateOperationContext.Provider value={{
@@ -2410,8 +2422,9 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
             </div>
             {backgroundVisible && exactMarker && (
                 <aside
+                    ref={cornerRef}
                     aria-labelledby={'system-update-background-title'}
-                    className={'fixed bottom-4 right-4 z-50 max-w-sm rounded-xl border bg-surface p-4 shadow-lg'}
+                    className={'fixed bottom-4 right-4 z-40 max-w-sm rounded-xl border bg-surface p-4 shadow-lg'}
                 >
                     <p id={'system-update-background-title'} className={'font-semibold'}>{title}</p>
                     {compactSteps && (

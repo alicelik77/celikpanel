@@ -204,7 +204,8 @@ export function RightsPreviewBox({ preview, sentence, id }: { preview: RightsPre
                     <ul className="mt-1 list-disc pl-5">{preview.over_limit.map((line) => <li key={line}>{overLimitText(line, t)}</li>)}</ul>
                 </div>
             )}
-            {preview.added.length === 0 && preview.removed.length === 0 && preview.in_use.length === 0 && preview.over_limit.length === 0 && !(preview.ceilings_lowered?.length) && (
+            {/* The lab's F12 set-up (alpha.169): only when no limit changes either. */}
+            {preview.added.length === 0 && preview.removed.length === 0 && preview.in_use.length === 0 && preview.over_limit.length === 0 && !(preview.ceilings_lowered?.length) && !preview.limits_changed && (
                 <p className="mt-2 text-fg-muted">{t('rights.preview.nothingElse')}</p>
             )}
             {preview.ceilings_lowered && preview.ceilings_lowered.length > 0 && (

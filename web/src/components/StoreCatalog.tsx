@@ -85,6 +85,8 @@ interface StoreCatalogProps {
     busyItemIDs: ReadonlySet<string>;
     onAction: (item: StoreItemView) => void;
     componentCheck?: StoreComponentCheck | null;
+    /** The reader is the server's administrator (the installer's card says the administrator's lines only to them). */
+    administrator: boolean;
 }
 
 // "not_known" is the filter for offerings whose component state is not known
@@ -129,7 +131,7 @@ const STORE_CATEGORY_KEYS: Readonly<Partial<Record<string, TranslationKey>>> = {
     security: 'addons.category.security',
 };
 
-export function StoreCatalog({ items, subscription, busyItemIDs, onAction, componentCheck }: StoreCatalogProps) {
+export function StoreCatalog({ items, subscription, busyItemIDs, onAction, componentCheck, administrator }: StoreCatalogProps) {
     const { t, locale } = useI18n();
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState('all');
@@ -262,6 +264,8 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
                             <StoreItemCard
                                 key={item.id}
                                 item={item}
+                                subscription={subscription.name}
+                                administrator={administrator}
                                 busy={busyItemIDs.has(item.id)}
                                 onAction={() => onAction(item)}
                             />
@@ -273,12 +277,79 @@ export function StoreCatalog({ items, subscription, busyItemIDs, onAction, compo
     );
 }
 
-function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: boolean; onAction: () => void }) {
+// The application installer's description as migration 023 seeded it, in
+// English and in Turkish. It names a "Domain Apps" page that no longer exists,
+// so the screen shows its own sentence instead; a description the
+// administrator edited is shown as it is.
+// 023'ün yazdığı açıklama ekranın kendi cümlesiyle değişir; yöneticinin yazdığı olduğu gibi kalır.
+const APP_INSTALLER_SEED = new Set([
+    'Grant a subscription access to the curated WordPress installer. Site deployment stays in Domain Apps.',
+    'Bir aboneliğe seçilmiş WordPress kurucusuna erişim verir. Site kurulumu Alan Adı Uygulamaları bölümünde kalır.',
+]);
+
+// The application installer's card says for which subscription it is given,
+// that the administrator installs on any site without it, and where
+// applications are installed, with the domains list one click away.
+// Kurucunun kartı: hangi aboneliğe verildiği, yöneticinin onsuz da kurduğu ve nerede kurulduğu.
+// A reader who is not the administrator reads only the line about their own
+// subscription and the way to the domains: "gives it here" and "installs on
+// any site" are the administrator's (13 Dec 2026, review M5).
+// Yönetici olmayan okur yalnız kendi aboneliğinin satırını ve alan adlarına yolu okur.
+function AppInstallerLines({ item, subscription, administrator }: { item: StoreItemView; subscription: string; administrator: boolean }) {
+    const { t } = useI18n();
+    const access = item.entitlementState === 'owned' ? 'apps.store.given'
+        : item.entitlementState === 'not_owned' ? 'apps.store.notGiven' : 'apps.store.notActive';
+    return (
+        <div className="mt-3 space-y-1.5 text-xs leading-5 text-fg-muted" data-store-app-installer={item.entitlementState}>
+            <p className="text-fg">{t(access, { subscription })}</p>
+            {administrator && <p>{t('apps.store.administrator')}</p>}
+            <Link to="/domains" className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2">
+                {t('addons.action.openDomainApps')}<ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+        </div>
+    );
+}
+
+// The screen's sentence for a blocker that only the server's administrator
+// lifts, by the server's code (cmd/panel store_backend.go buildStoreItem: a
+// reader who is not the administrator gets admin_required).
+const READER_BLOCKER_WORDS: Partial<Record<string, TranslationKey>> = {
+    admin_required: 'apps.store.askProvider',
+};
+
+// The releases a reader cannot change by asking anybody: the installer's card
+// then says nothing more than its badge (13 Dec 2026, review M5).
+const NOTHING_TO_ASK = new Set(['coming_soon', 'retired']);
+
+function StoreItemCard({ item, subscription, administrator, busy, onAction }: { item: StoreItemView; subscription: string; administrator: boolean; busy: boolean; onAction: () => void }) {
     const { t } = useI18n();
     const notKnown = componentStateNotKnown(item);
     const visual = stateVisual(notKnown ? 'not_known' : item.state);
+    const appInstaller = item.id === 'app_installer';
+    // The installer's card read by a customer or a reseller (review M5):
+    // whatever the blocker, never the administrator's sentence and never a
+    // button. Granted: the line about their subscription and the way to the
+    // domains. Not granted: whom to ask, or nothing when nobody can give it.
+    // Müşteri ya da bayinin okuduğu kurucu kartı: yönetici cümlesi ve düğme yok.
+    const readerInstaller = appInstaller && !administrator;
+    const readerGranted = readerInstaller && item.entitlementState === 'owned';
+    // A card granted to the reader's subscription (a customer or a reseller):
+    // the "Owned" badge says it; no disabled button and no sentence that only
+    // the administrator changes entitlements (13 Dec 2026).
+    // Okuyanın aboneliğine verilmiş kartta kapalı düğme ve yönetici cümlesi yok.
+    const grantedToReader = item.entitlementState === 'owned' && item.blockerReason === 'admin_required';
+    // A card not granted to the reader's subscription: no disabled button and
+    // not the server's sentence, but the screen's own, chosen by the
+    // blocker's code: who gives it and whom the reader asks (13 Dec 2026).
+    // Okuyana verilmemiş kartta kapalı düğme yok; kimin verdiği ve kime
+    // başvurulacağı ekranın kendi cümlesiyle söylenir.
+    const readerWords = readerInstaller
+        ? (readerGranted || NOTHING_TO_ASK.has(item.blockerReason ?? '') ? undefined : 'apps.store.askProvider')
+        : item.entitlementState !== 'owned' && item.entitlementState !== 'included'
+            ? READER_BLOCKER_WORDS[item.blockerReason ?? ''] : undefined;
     // The record-level sentence stands once above the cards (6 Dec 2026).
-    const reason = componentRecordNotKnown(item) ? undefined : item.stateReason;
+    const reason = readerWords ? t(readerWords) : componentRecordNotKnown(item) || grantedToReader || readerInstaller ? undefined : item.stateReason;
+    const description = appInstaller && APP_INSTALLER_SEED.has(item.description) ? t('apps.store.description') : item.description;
     const StateIcon = visual.icon;
     const ProductIcon = storeProductIcon(item.icon);
     const entitlement = entitlementVisual(item.entitlementState);
@@ -312,16 +383,21 @@ function StoreItemCard({ item, busy, onAction }: { item: StoreItemView; busy: bo
                         {t(entitlement.labelKey)}
                     </span>
                 )}
-                <p className="mt-1.5 line-clamp-3 text-sm leading-5 text-fg-muted">{item.description}</p>
+                <p className="mt-1.5 line-clamp-3 text-sm leading-5 text-fg-muted">{description}</p>
+                {/* Its lines are the administrator's ("gives it here"); a
+                    reader it is not granted to reads the one sentence below. */}
+                {appInstaller && (administrator || readerGranted) && <AppInstallerLines item={item} subscription={subscription} administrator={administrator} />}
                 {reason && (
-                    <p className="mt-3 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs leading-5 text-fg-muted">
+                    <p className="mt-3 rounded-lg border border-border bg-surface px-2.5 py-2 text-xs leading-5 text-fg-muted" data-store-reason={readerWords ? item.blockerReason || 'none' : undefined}>
                         {reason}
                     </p>
                 )}
             </div>
             {/* A state not known yet has no button: the badge says it, and
-                "Not supported on this server" would be a claim (6 Dec 2026). */}
-            {notKnown && !(linkAction && item.actionPath) && item.action !== 'acquire' && item.action !== 'remove' ? null : <div className="mt-4 border-t border-border pt-3">
+                "Not supported on this server" would be a claim (6 Dec 2026).
+                A card granted to the reader has nothing to press either, nor
+                one that is not granted to the reader (13 Dec 2026). */}
+            {grantedToReader || readerWords || readerInstaller || (notKnown && !(linkAction && item.actionPath) && item.action !== 'acquire' && item.action !== 'remove') ? null : <div className="mt-4 border-t border-border pt-3">
                 {linkAction && item.actionPath ? (
                     <Link
                         to={item.actionPath}

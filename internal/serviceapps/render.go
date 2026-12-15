@@ -32,12 +32,13 @@ type Layout struct {
 	Root string
 }
 
-// LayoutFor derives the layout from database identities only.
-func LayoutFor(subscriptionID, domainID int, appID string) (Layout, error) {
+// LayoutFor derives the layout from the site's canonical domain name (its
+// home) and the catalogue's application id.
+func LayoutFor(domain, appID string) (Layout, error) {
 	if !Known(appID) {
 		return Layout{}, errors.New("unknown application")
 	}
-	home, err := hostingpath.SiteHome(subscriptionID, domainID)
+	home, err := hostingpath.SiteHome(domain)
 	if err != nil {
 		return Layout{}, err
 	}
@@ -47,12 +48,7 @@ func LayoutFor(subscriptionID, domainID int, appID string) (Layout, error) {
 func (l Layout) DistDir() string   { return path.Join(l.Root, "dist") }
 func (l Layout) DataDir() string   { return path.Join(l.Root, "data") }
 func (l Layout) ConfigDir() string { return path.Join(l.Root, "config") }
-
-// LegacyEnvFile is where alpha.118 builds before the security fix kept the
-// environment file; it is read only to move it (as the site's user, never
-// through a link) and then removed.
-func (l Layout) LegacyEnvFile() string { return path.Join(l.Root, "config", "app.env") }
-func (l Layout) CacheDir() string      { return path.Join(l.Root, ".cache") }
+func (l Layout) CacheDir() string  { return path.Join(l.Root, ".cache") }
 func (l Layout) InstallDir(version string) string {
 	return path.Join(l.Root, "app-"+version)
 }
@@ -125,7 +121,7 @@ func (p UnitParams) validate() error {
 	if !userPattern.MatchString(p.User) || !userPattern.MatchString(p.Group) {
 		return errors.New("invalid site account")
 	}
-	if !hostingpath.IsSiteHome(p.Layout.Root) || !safeValue.MatchString(p.Layout.Root) {
+	if _, inside := hostingpath.WithinSiteHome(p.Layout.Root); !inside || !safeValue.MatchString(p.Layout.Root) {
 		return errors.New("the application folder is not inside a site home")
 	}
 	if p.Port < PortMin || p.Port > PortMax || (p.App.AuxPort && (p.AuxPort < PortMin || p.AuxPort > PortMax+1 || p.AuxPort == p.Port)) {
@@ -529,82 +525,6 @@ func renderEnvText(appName string, values map[string]string) (string, error) {
 		b.WriteString(key + "=" + quoteEnv(values[key]) + "\n")
 	}
 	return Seal(b.String()), nil
-}
-
-// RenderLegacyEnv re-seals the values of an environment file read from the
-// site's folder (alpha.118 before the security fix) for the root location.
-// Lines that are not a valid key with one line of text are dropped; the
-// next change in the panel renders the file from its parts again.
-func RenderLegacyEnv(app App, values map[string]string) (string, error) {
-	kept := map[string]string{}
-	for key, value := range values {
-		if envKeyPattern.MatchString(key) && (value == "" || ValidSecretValue(value)) {
-			kept[key] = value
-		}
-	}
-	return renderEnvText(app.Name, kept)
-}
-
-// MigrateUnitEnvLine rewrites an unchanged ("ours") unit of an earlier
-// alpha.118 build whose EnvironmentFile= names a file in the site's folder:
-// only that line changes, to EnvFile(installID), and the unit is sealed
-// again. It returns the legacy path the unit named. ok is false when the
-// unit is not CelikPanel's unchanged text or already names the root file.
-func MigrateUnitEnvLine(text string, installID int) (string, string, bool) {
-	if UnitTextState(text) != "ours" {
-		return "", "", false
-	}
-	_, body, _ := strings.Cut(text, "\n")
-	want := EnvFile(installID)
-	lines := strings.Split(body, "\n")
-	legacy := ""
-	for i, line := range lines {
-		value, found := strings.CutPrefix(line, "EnvironmentFile=")
-		if !found {
-			continue
-		}
-		if value == want || legacy != "" {
-			return "", "", false
-		}
-		legacy = value
-		lines[i] = "EnvironmentFile=" + want
-	}
-	if legacy == "" {
-		return "", "", false
-	}
-	return Seal(strings.Join(lines, "\n")), legacy, true
-}
-
-var legacyEnvPattern = regexp.MustCompile(`^/([1-9][0-9]{0,9})/sites/([1-9][0-9]{0,9})/apps/([a-z0-9-]{1,40})/config/app\.env$`)
-
-// LegacyEnvTarget reads the subscription, domain and app from a legacy
-// environment file path; ok is false for any other path.
-func LegacyEnvTarget(legacy string) (subscriptionID, domainID int, appID string, ok bool) {
-	root := hostingpath.SubscriptionsRoot()
-	rest, found := strings.CutPrefix(legacy, root)
-	if !found || path.Clean(legacy) != legacy {
-		return 0, 0, "", false
-	}
-	m := legacyEnvPattern.FindStringSubmatch(rest)
-	if m == nil || !Known(m[3]) {
-		return 0, 0, "", false
-	}
-	sub, err1 := strconv.Atoi(m[1])
-	dom, err2 := strconv.Atoi(m[2])
-	if err1 != nil || err2 != nil {
-		return 0, 0, "", false
-	}
-	return sub, dom, m[3], true
-}
-
-// UnitUser is the User= of a unit text ("" when absent).
-func UnitUser(text string) string {
-	for _, line := range strings.Split(text, "\n") {
-		if value, found := strings.CutPrefix(line, "User="); found {
-			return value
-		}
-	}
-	return ""
 }
 
 // ParseEnv reads an environment file written by RenderEnv (or edited in the

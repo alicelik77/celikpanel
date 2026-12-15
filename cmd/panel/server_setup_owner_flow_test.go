@@ -62,8 +62,12 @@ func TestServerSetupPlanCreatesTheMainDomainWebsiteBeforeTheFinalCheck(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := len(plan.Steps)
-	if n < 2 || plan.Steps[n-1].Kind != "verify" || plan.Steps[n-2].Kind != "main_site" || plan.Steps[n-2].Target != "example.test" {
+	// A build that carries the database tool turns it on between the main
+	// site and the final check on a new server (slice S4); the main site is
+	// still the last step before them.
+	steps := slices.DeleteFunc(slices.Clone(plan.Steps), func(step serverSetupPlanStep) bool { return step.Kind == "database_tool" })
+	n := len(steps)
+	if n < 2 || steps[n-1].Kind != "verify" || steps[n-2].Kind != "main_site" || steps[n-2].Target != "example.test" {
 		t.Fatalf("main site step: %v", setupStepKinds(plan))
 	}
 	draft.MainSite = serverSetupMainSiteElsewhere

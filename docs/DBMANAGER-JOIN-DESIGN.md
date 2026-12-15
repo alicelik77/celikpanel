@@ -395,6 +395,49 @@ Upgrade requests (websockets) are refused.
 A header table test holds each line: a `204` passes, a `204` with a body, a `3xx`, a `304` and a
 text body are refused.
 
+> **Amendment of 14 December 2026 (a held request says whether it was passed on; D-024).** Every
+> hold the door writes (an answer of its own, marked, that the one rule reads as passing: `429`,
+> or `503` with `Retry-After`) carries `X-CelikPanel-Door-Sent` with exactly one of two values,
+> and silence means nothing. `0`: the request was certainly not written to the tool's socket
+> (the door answered before proxying, the dial found nothing, a limit of the door such as too
+> many in flight, the screens' or the reachability check's own limit, the browser's side ending
+> before the request was written). `1`: it was written, or may have been: the tool may have
+> received it, and a change may have run. That covers a hold after the tool closed without an
+> answer, after an answer the door refuses (`DBM_BAD_ANSWER`), after the browser's side ended
+> while the door waited, after the door's own fault caught once the request was handed on, and
+> an Open whose registration's result is not known (its connection to the tool's control socket
+> was made, or the result is unknown); when in doubt, `1`. The door notes the hand-over with the
+> standard library's client trace on the outgoing request: headers handed to the connection count
+> as written even if the write then fails, since the door cannot tell that from a request the
+> tool read. One place writes the header, the door's outermost writer (`dbmMarkSent` in
+> `dbmWriter`), so no hold can be written without it. A reader that finds no header, or another
+> value, reads "not known", as with a door that does not have this amendment. No other answer
+> carries it: not an end, not a refusal, not the general answer a reader who is not the
+> administrator gets in place of a cause, not an answer of the tool passed through. Status, code,
+> `Retry-After` and the door's mark do not change, and neither do the errors that end a window.
+> *(Corrected on 15 December 2026, after the alpha.169 real-system check:)* the words of a hold of
+> `DBM_NOT_ANSWERING` or `DBM_BAD_ANSWER` follow the header. Marked `0`, they stay as they were
+> ("… so nothing was done. Try again in a moment …"). Marked `1`, each code has its own sentence,
+> the same for every reader, that never says nothing was done or to try again: the tool's answer
+> did not come back (`DBM_BAD_ANSWER`: it was not one the panel passes on, so it did not come back
+> to this window), so whether the request was done is not known; look at the result in the
+> database before sending it again, since the change may already have been made (EN "The database
+> tool's answer to this request did not come back, so it is not known whether the request was
+> done. Look at the result in the database before you send it again: the change may already have
+> been made. If the tool still does not answer, open the database again from the panel."; TR
+> "Veritabanı aracının bu isteğe yanıtı geri gelmedi; bu yüzden isteğin yapılıp yapılmadığı
+> bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış
+> olabilir. Araç hâlâ yanıt vermiyorsa veritabanını panelden yeniden açın."). The sentence is
+> chosen in one place (`dbmAnswerWords`) from the mark the door's writer puts on that answer
+> (`dbmAnswerMark`, the same reading `dbmMarkSent` writes; the writer reads its note once per
+> answer, so the words and the header of one hold never disagree). Other holds keep their words
+> whatever the mark. The header is the door's own: it is never taken from the browser's request and never
+> passed from the instance's answer (B.4's allowlist and B.5's kept headers both leave it out).
+> Go's transport sends a request again only on a connection it kept from an earlier answer, and
+> then only a read (a `GET` without a body); a `POST`, `PUT` or `DELETE` is never sent twice.
+> Tests through the real door: `cmd/panel/dbmanager_door_sent_test.go` and the over rule's table
+> in `cmd/panel/dbmanager_door_test.go`.
+
 ### B.6 Limits
 
 Request body at most 1 MiB plus 64 KiB headroom, the tool's own bound for signed-in routes
@@ -704,6 +747,14 @@ server's page as today.
   > The running statement then goes on to its own time limit; the window is ended all the same.
   > PostgreSQL registrations are unchanged. Built with the registration in part B of slice S2b.
 
+  > **Amendment of 13 December 2026 (slice S3, the planner's decisions 3 and 4).** PostgreSQL
+  > registrations carry `"connections": 2` as well (the tool's member is engine-neutral,
+  > `celikdbmanager/internal/core/control/control.go:555–556` at `a32c4f5`), for the same reason
+  > and with the same accepted case. The registration's `language` is the panel page's interface
+  > language, sent in the pass request's body (`{"language": "en" | "tr"}`, anything else refused
+  > with `DBM_BAD_LANGUAGE` before a pass is made), kept with the pass and used at enter; without
+  > it, the browser's `Accept-Language` as before (`cmd/panel/dbmanager_door.go`, `dbmPassLanguage`).
+
 - **The databases the window may reach.** `databases` lists the databases of the same
   subscription and database server on which the panel records a grant for this user. In the panel
   way the tool connects only to the databases listed (S0, a requirement). Today the list is for
@@ -766,6 +817,17 @@ server's page as today.
    The tool remembers a binding an end named while no sign-in had it, and refuses a registration
    with that binding at the moment it would become live (S0 item 6); so no registration can
    outlive its record, even one still signing in. On success the door answers 303 with ~~the window key~~ *(amended 10 December 2026: a start code, traded once for the window key, B.3's amendment)* (B.9).
+
+> **Amendment of 13 December 2026 (slice S3, fix round 4).** As built in S3, the window opened in
+> step 1 loads the panel's opening page (`GET /api/v1/dbmanager/opening`, same origin as the
+> panel), a fixed empty document the page writes into, instead of staying `about:blank`. S3 first
+> answered that page only to a browser signed in to the panel; on real systems Open then never
+> worked, because the window's first document is a navigation and a navigation cannot carry the
+> panel's sign-in proof (`401 SIGNIN_PROOF_MISSING`). The page is therefore a public path for
+> exactly `GET` and `HEAD` of that path: it reads no session and answers the same bytes to
+> everybody, since it holds nothing of the person. Nothing else became public: the pass request
+> of step 2 is sent by the panel page and still carries the sign-in proof, and a request carrying
+> an API token is still refused by the token layer before the page.
 
 **A refusal at enter reaches the card.** States that arise only at enter (a refused password, a
 privileged user, too many connections, a cap, a failed start, an unknown result) are shown in the
@@ -2137,6 +2199,20 @@ nothing listening behind it. This touches P0.5 (firewall after reboot with manag
 >
 >   The slice's own file is sealed but not read back: its drop-ins and effective limits are not
 >   compared (named in the pull request's "NOT covered").
+>
+>   **alpha.169 fix round (S3 (b)): the harmless keys are a named list, not the rest.** The
+>   real-system check found an owner's drop-in with `ProtectHome=no`, `NoNewPrivileges=no`,
+>   `MemoryMax=infinity` or `AmbientCapabilities=` called an ordinary owner setting by the
+>   tool-wide reading, which judged only the lists above. Now an owner's file is an ordinary
+>   owner setting only when every key it changes is on `DBManagerHarmlessKeys`
+>   (`internal/sitesandbox/dbmanager_state.go`): the three neutral keys above, and `Nice`,
+>   `CPUWeight`, `StartupCPUWeight`, `IOWeight`, `StartupIOWeight` (how much processor and disk
+>   time it gets against its neighbours; the quota and the slice's limits stay). Every other key
+>   is `DBM_PROTECTION_REDUCED_BY_OWNER` (or breaking), listed or not, in the instance's reading
+>   and the tool-wide one. The tool-wide reading also reads the slice's drop-ins in the four
+>   places (the unit directory, the runtime one and the two `system.control` places where
+>   `systemctl set-property` writes). The lists above stay the documentation of why each key
+>   matters.
 > - **"Partly installed" always has a way out, and Install never answers OK into it.** A gap is
 >   either a file that is absent (turning the tool on writes it) or a path that holds a file that
 >   is not CelikPanel's (the owner's to move away). Install refuses the second with
@@ -2549,6 +2625,54 @@ only the pin.
 >   `rollback.sh` or the selected recovery kit's; the carrying release's kit is selected before
 >   any coordinator stops, and it writes and reads every record of that transaction.
 
+> **Amendment of 14 December 2026: the pin names `v0.1.0-beta.2`** (nothing here changes a
+> decision).
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.2`: commit `1c602de…`, the archive's,
+>   manifest's and program's SHA-256 and its source at that commit. The signing key is the same
+>   file (its SHA-256 in the pin is unchanged), and the manifest stays format 1.
+> - **Our copy** is the pre-release `carried-celikdbmanager-v0.1.0-beta.2` of CelikPanel's
+>   repository, holding the four release files unmodified; `make dbmanager-fetch` reads it. The
+>   copy of `v0.1.0-beta.1` stays: published CelikPanel releases were built from it.
+> - **What the join needs, read in the two archives and at the two tags:** the three units of the
+>   panel way are byte for byte the same; the command line's flags (`-panel`, `-panel-user`,
+>   `-http-socket`, `-control-socket`, `-large-answers`) are the same (`cmd/celikdbmanager/main.go`
+>   is unchanged); the sockets' names (`http`, `control`), the control routes and the binding
+>   header differ only in comments; `RELEASE` names the pinned version, commit, os and arch; the
+>   layout, the licence and the third-party notices are unchanged. The tool's new export and
+>   import are not offered in the panel way (its server answers their routes `not_supported`
+>   before reading anything, and no connection offers them), so the door needs nothing new.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's `release/RELEASE.md` at the
+>   new tag states the panel way's limits and memory figure as before (two large answers,
+>   `MemoryMax=256M`); the panel way starts no client program. That file's text on memory is
+>   unchanged and the release's notes name no new measurement, so the combined check on real
+>   systems measures the figure again with `v0.1.0-beta.2`.
+
+> **Amendment of 15 December 2026: the pin names `v0.1.0-beta.3`** (nothing here changes a
+> decision).
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.3`: commit `9d96dd1…`, the archive's,
+>   manifest's and program's SHA-256 and its source at that commit. The signing key is the same
+>   file (byte for byte the tool's `release/signing-key.pem` at that commit; its SHA-256 in the
+>   pin is unchanged), and the manifest stays format 1.
+> - **Our copy** is the pre-release `carried-celikdbmanager-v0.1.0-beta.3` of CelikPanel's
+>   repository, holding the four release files unmodified (read back equal); `make
+>   dbmanager-fetch` reads it. The copies of `v0.1.0-beta.1` and `v0.1.0-beta.2` stay.
+> - **What the join needs, read in the two archives and between the two tags:** the three units
+>   of the panel way, the tool's stand-alone unit, the licence and the third-party notices are
+>   byte for byte those of `v0.1.0-beta.2`; between the tags nothing under `cmd/` or
+>   `internal/` changed but one test file, so the command line's flags, the sockets' names,
+>   the control routes and the headers are those of `v0.1.0-beta.2`; `RELEASE` names the pinned
+>   version, commit, os and arch. The program differs only in the screens it embeds and the
+>   version it reports; the screens' page and script are new builds. The page reads one more
+>   header of the door, `X-CelikPanel-Door-Sent` (B.5), on a hold only; the door needs nothing
+>   new.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's `release/RELEASE.md` at the
+>   new tag keeps the panel way's limits (two large answers, `MemoryMax=256M`) and adds a
+>   measurement with this release's program: two large answers and eight sign-ins at once
+>   peaked at 134.6 MiB, the largest answers of 5 and 10 sign-ins at 172.1 and 158.6 MiB, with
+>   no memory event. Our own measurement on real systems stays the one that counts.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end
@@ -2605,9 +2729,148 @@ Open until those are removed.
 manageable" reason, `:300–305`). When their door and code leave the repository is the owner's
 decision (§J.4); until then nothing a running server needs is cut.
 
----
+> **Amendment of 13 December 2026 (slice S3 as built; the planner's decisions of that day).**
+> - **The entry joins the list.** `core.DBManagerComponent` is in `ManagedServices`, `AdminOnly`
+>   (no plan, reseller set, store product, bundle or setup step names it; only the administrator
+>   installs or removes it), with no `Requires` (the "MariaDB or PostgreSQL" refusal stays the
+>   panel's and the agent's own, `DBM_NO_ENGINE`). Whether it is installed is the agent's own
+>   record: `core.EvidenceCarried`, true only when the four files are present and sealed. A record
+>   that cannot be read reads "not installed" for the catalogue's set in the strict scans and the
+>   inventory probe (logged once per change), so one damaged file of this optional tool never
+>   stops the firewall's or another screen's scan; every other probe's failure still stops a strict
+>   scan. The tool's own reading carries `DBM_RECORD_UNREADABLE` to its entry and the card, and the
+>   door is closed on it: the tool fails closed, port 1925 leaves the set, and every other rule
+>   stays. A verified partly installed reading also closes the door (`DBM_PARTLY_INSTALLED`, with
+>   Turn on and Turn off on its Components entry). Its removal plan says `removal: "carried"` with
+>   no packages; the package preview answers `unsupported`.
+> - **`FirewallPorts` (1925)** take effect with the list and follow the door (fix round 1): in the
+>   desired set while the tool is installed and the panel's door listens on the port. A door that
+>   is getting ready (the panel just started, or the tool was just turned on) keeps the rule the
+>   firewall holds, so a panel restart does not flap it; every other closed reason (off, partly
+>   installed, record unreadable, state unknown, stop failed, port in use, the panel's own port is
+>   1925, a site on 1925, the site check cannot be read, no HTTPS, no screens, the platform refuses
+>   the tool's calls) leaves it out, and a site on 1925 or an unreadable site check leaves it out in
+>   every state. ~~When the door moves between listening and not listening, the door's own timer
+>   asks for one coalesced sync through the existing locked sync, on a quiet server and not in
+>   the panel's first three minutes; any successful sync that read the door's side covers it, and
+>   one that failed or could not run is tried again at the next beat. No read route and no
+>   polling syncs. While the door listens and its last sync did not succeed, the administrator's
+>   firewall note says so beside the ready line.~~ *(Fix round 2, 13 December 2026: the panel
+>   never lets 1925 in without a person's action and never applies its rules over the owner's
+>   changes to CelikPanel's firewall. 1925 is let in only by the turn-on operation's own firewall
+>   sync and by the administrator's "Let port 1925 in" beside the note (one sync of CelikPanel's
+>   firewall through the existing administrator route `POST /api/v1/metrics/dbtools-port`,
+>   audited). The door's unattended step never adds it; it takes 1925 out by itself only when the
+>   door does not listen (and is not getting ready), CelikPanel's firewall is on, 1925 is applied,
+>   and the applied set equals CelikPanel's rules except for 1925 alone; otherwise it changes
+>   nothing. It keeps the gates (no update just admitted, a quiet server, the background lease
+>   taken without waiting, not in the panel's first three minutes); a take-out that could not run
+>   is tried again after five minutes, at most twelve times for one change of the door; then it
+>   stops and the note stays. The step also runs while the door cannot start and on a panel
+>   without HTTPS. The administrator's note comes from the last reading, never from a read route:
+>   beside "ready" while CelikPanel's firewall does not let 1925 in, with "Let port 1925 in"; beside
+>   a closed door while 1925 is still let in, naming the Firewall page, with a link. No second
+>   sync follows a turn-on.)* The install waits (bounded, 20 seconds) for the
+>   door to settle after a kick; a failed state read or a failed stop does not count as settled.
+>   The saved ruleset's format does not change.
+> - **New installs** are not turned on by setup or bundles; an update never turns it on, and no
+>   panel start or update step installs it (`TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent`,
+>   `TestDBManagerOnlyItsInstallCallTurnsItOn`). Turning it on by default on a new install is not
+>   part of this change. The administrator turns it on from Components or from the Databases
+>   card's one-action offer (the same Components install).
+> - **"Being turned on or off"** is read from what is durable and bounded: the install operation's
+>   row while it is queued or running, the removal's own mark, and, after an install that
+>   succeeded, at most 60 seconds in memory while the door has not bound. No new record.
+> - **Services** reads the entry's `dbmanager.services_line`; the Components entry carries the
+>   agent's last reading (protection, findings, owed work) from the door's 30-second beat; a page
+>   load never calls the agent for it, and a reading that failed is said on the entry while the
+>   findings known before it stay. When CelikPanel's firewall is off and the tool is
+>   installed, the administrator reads a note (not a state) that the server owner's own firewall
+>   must let TCP 1925 in.
+> - **Turning it off** (fix round 1): a refusal answers with the tool's own state in both
+>   languages, shown in the turn-off window; the end message names the files of the server's owner
+>   that were left where they are. *(Fix round 2: the refusal's sentence is the turn-off's own for
+>   each code the agent's removal answers: what is true now, what was or was not changed, "turn
+>   the tool off again" where that is the way, and the panel's log command where the cause is only
+>   there; the agent's message goes to the panel's log. No sentence there speaks of Open.)*
+> - **An owner's file in the tool's place** (fix round 2): while the tool reads off or partly
+>   installed and the agent's last reading names such a file, the administrator's state on the
+>   entry and the card is `DBM_OWNER_FILE` (the server's owner acts); Turn on is not offered while
+>   it stands, and Turn off is for a tool partly installed.
+> - **A customer** (fix round 2) receives the general code with one status, the general code in
+>   the door's refusal header and no `Retry-After`, whatever the cause behind it; the reader's
+>   own limits keep theirs.
 
-## G. Screens and words
+> **Amendment of 13 December 2026 (slice S4 as built; the owner's decision of that day, J.2).**
+> This amendment replaces, for new servers and the bundles, the S3 bullet above that says new
+> installs are not turned on by setup or bundles; the rest of the S3 amendment stands.
+> - **The PHP tools are no longer installed new.** Their catalogue entries carry an install-disabled
+>   reason (`core.PHPDBToolReplacedReason`): Components lists them as replaced by the database
+>   tool, no install route, bundle, setup step or store installs one, and the agent's install
+>   refuses too. A saved setup draft that names one loads and installs nothing for it. Where one is
+>   installed it stays listed, manageable and removable as before; 1924 and its door keep working,
+>   and an update changes nothing. Their code and door stay (J.4).
+> - **The note of G.5** is on the administrator's Databases card while a PHP tool is installed and
+>   the tool can run in this build, naming only the installed one(s), with a link to its own entry
+>   in Components, where its existing removal runs (no second removal path). It travels only on
+>   the administrator's catalogue route; a customer reads nothing of it.
+> - **Bundles.** `db.mariadb` = MariaDB + the database tool, `db.postgresql` = PostgreSQL + the
+>   database tool; Nginx and PHP-FPM left them. Installing such a bundle is the administrator's own
+>   action, so the tool is turned on there on any server. In a build that cannot run the tool the
+>   bundle says so (`database_tool_unavailable`, with the fix) and installs the engine only.
+> - **On by default on a NEW server.** A new server is told by existing records only, no new
+>   record: `server_setup_state.origin` is `fresh` (the panel's database was empty at its first
+>   start) and `completed_at` is empty (its first setup has not finished), the reviewed plan
+>   installs MariaDB or PostgreSQL, the tool is not installed at review, and the build carries it.
+>   Then the plan holds one `database_tool` step after every other step but the final check: the
+>   catalogue install of `dbmanager`, the same operation as "Turn on" in Components (its progress
+>   steps, the door's kick and bounded wait, its own firewall sync), audited as the setup's child.
+>   The review names the step and port 1925; the administrator's start of the plan is the person's
+>   action. Port 1925 is never in the plan's own port list: the setup's firewall step never opens
+>   it, and only the turn-on's own sync lets it in, while the door listens (the rule of S3's fix
+>   round 2 is unchanged). The step never fails setup: when the tool cannot be turned on, the
+>   engine stays installed, setup finishes, and the ready screen says the tool is off, why, and
+>   that it is turned on in Components (D-024). A tool turned on or off in Components while setup
+>   ran is left as it is. An update, a restart, a recovery, an import, an extension of a finished
+>   setup, a legacy installation, or an engine installed later never adds the step; a plan
+>   reviewed before an update is bound to its build. An owner who turns the tool off later is never
+>   turned on again by setup. The table of cases and a test for each are in
+>   `cmd/panel/dbmanager_s4_setup_test.go`.
+> - Two small corrections in the setup made with it: an installed tool's 1925 enters a setup
+>   review's port list only while its door can use the port, and the setup's final firewall check
+>   does not wait on 1925.
+>
+> **Amendment of 14 December 2026 (the fix round after the lane's two reviews).**
+> - **"Turned on or off in Components" is a person's action only.** The setup leaves the tool as
+>   it is when a person turned it on (an install of `dbmanager` that no setup started: Components,
+>   the card's offer, a bundle) or off (the removal's audit row `service.uninstall:dbmanager`, its
+>   `.partial` or `.failed` row, also while it still waits in the audit queue because the panel's
+>   database was busy *(the small last round, 14 December 2026)*, or a removal that took the tool
+>   along). The tool step of an earlier plan of this same first setup (abandoned, failed or
+>   refused at admission) is the setup's own attempt and is not counted: it is told by its request
+>   identity, which every saved setup execution keeps on its step
+>   (`serverSetupDatabaseToolDecided`).
+> - **An unknown result is not called "off" (D-024).** When the step ends with an error that is
+>   not a verified failure of the turn-on, the setup reads the step's own operation and the
+>   installed set: the tool there, or its operation succeeded: on (listening or not); its turn-on
+>   failed: off with its reason; the licence kept it from starting: off with the licence's own
+>   sentence; anything else: a third outcome, `unknown` (`server_setup_database_tool_unknown`),
+>   which the ready screen says as EN "The database engine is installed. Whether the database tool
+>   was turned on is not known; Components shows its state and turns it on." / TR "Veritabanı
+>   motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın
+>   durumunu gösterir ve onu çalıştırır." Setup still finishes.
+> - **1925 in a setup child's firewall list** comes only while the door listens now: the turn-on
+>   step itself (and a child after it turned the tool on) keeps it; a child before it with 1925
+>   desired is refused as a changed requirement; a 1925 that a review saw while the door listened
+>   is not let in again by a later child after the tool was turned off, and its absence is not a
+>   changed requirement. Tests go through `setupChildFirewallPorts`.
+> - **An installed PHP tool** can be opened, and removed in Components, as before; it is not
+>   reinstalled or repaired through the panel (its install is refused, as for a new install).
+>   Accepted.
+> - **The panel's public responses show whether the tool's door listens** (the opening page's and
+>   the screens' policy names port 1925 only then); that is the same fact a connection to port 1925
+>   shows. Accepted.
+
 
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
 time, lists refresh by themselves, no browser dialog, explicit Save, EN and TR say the same.
@@ -2696,6 +2959,158 @@ verene kadar bağlanamaz." [Yeni parola ver]
 
 Existing keys reused where they fit: `dbt.importBlockedUser` (`web/src/i18n/dataTools/en.ts:41`) for
 "no user", the present card's ping keys.
+
+> **Amendment of 13 December 2026 (slice S3, the planner's decisions 1, 2 and 8).**
+> - **No "Enter current password".** It is not part of this change. A user without a stored
+>   password, and a password the database refused, show the first sentence of the block above and
+>   the existing "Set a new password" window, with its honest warning ("Sites and programs that
+>   use the old password stop connecting until you give them the new one."). There is no agent
+>   password check, no store route and no new record. The two codes' `next` is `set_new_password`.
+> - **No "Take CelikPanel's".** The agent has no call that takes CelikPanel's template back. A
+>   changed template's words say what is true and that the server's owner moves the file away and
+>   the administrator turns the tool on again in Components (the install writes an absent file);
+>   `next` is `components`. "A breaking setting in a changed template" says the same.
+> - **Every state leaves the panel in one shape**: code, kind, who, the fix as a named action for
+>   this reader, and the sentence for this reader in both languages (`cmd/panel/dbmanager_card.go`).
+>   A customer never receives an administrator's action (`next` `none`) and no customer sentence
+>   holds a path, a unit name or a code, and a customer receives one general code
+>   (`DBM_NOT_AVAILABLE`) for every cause only the administrator acts on. No sentence holds a
+>   literal `{file}`, `{setting}`, `{unit}` or `{site}`: where the reading names it, it is filled;
+>   otherwise the same sentence is said without the name.
+> - **Components** (fix round 1) shows what the agent's tool-wide reading (the door's timer's, no
+>   subscription; read only, at most 16 drop-ins of 64 KiB a directory, links not followed)
+>   finds, each with the administrator's words: a changed template (`DBM_TEMPLATE_CHANGED`, with
+>   `DBM_PROTECTION_REDUCED_BY_OWNER` or `DBM_BREAKING_SETTING` when it leaves out or changes a
+>   protection key), the server owner's drop-ins on the template units in /etc/systemd/system and
+>   /run/systemd/system (`DBM_OWNER_SETTING`, `DBM_PROTECTION_REDUCED_BY_OWNER`,
+>   `DBM_BREAKING_SETTING`), failed instances (`DBM_UNIT_FAILED`), instances running without
+>   their template (`DBM_RUNS_WITHOUT_TEMPLATE`, who acts: the server's owner), an owner's file
+>   in the tool's place while it is partly installed (`DBM_OWNER_FILE`), and owed work
+>   (`DBM_WORK_OWED`). One protection line; a second protection finding is among the findings.
+>   `DBM_UNITS_DIFFER` (an effective value no file explains) is read for one subscription's
+>   instance at its Open and said there.
+> - *Fix round 2 (13 December 2026):* the tool-wide reading reads the drop-ins of the template
+>   units in the four places systemd reads them: /etc/systemd/system, /run/systemd/system,
+>   /etc/systemd/system.control and /run/systemd/system.control (where `systemctl set-property`
+>   writes). A `.d` path must be a real directory; it is opened without following a link and
+>   listed with a bound (at most 64 names, never the whole directory first), and at most 16 of its
+>   `.conf` files are read, in systemd's order, each opened without following a link and without
+>   waiting, and read only when the opened file is a regular file of at most 64 KiB. What the
+>   reading does not read is said with its path, never skipped silently:
+>
+>   | Code | Kind | When |
+>   |---|---|---|
+>   | `DBM_SETTING_UNREAD` | unknown | finding: a `.d` path that is not a real directory, or a drop-in that is not a regular file (a link, a pipe), is larger than 64 KiB or cannot be read; it is not read, so whether it changes the tool's units is not known |
+>   | `DBM_SETTINGS_MORE` | unknown | finding: a drop-in directory holds more settings than the panel reads here |
+>
+>   Both are the administrator's (the server's owner acts); no value of any setting is returned,
+>   only codes, paths and key names.
+> - A database the tool did not list has its words by the right the tool named (a right on
+>   another database, a database shown to the user, a right across the server, a role, a proxy,
+>   rights not read).
+> - **"By itself" only where it is true** (fix round 1). Owed work and a reload the service
+>   manager has not taken are done "the next time the tool is opened or turned on" (TR "araç bir
+>   sonraki kez açıldığında ya da çalıştırıldığında"), and the words say so. The row "Getting
+>   ready at the panel's start" reads, for both readers: "The database tool is getting ready.
+>   Nothing to do; Open works in a moment." · "Veritabanı aracı hazırlanıyor. Bir şey yapmanız
+>   gerekmez; birazdan Aç'a basabilirsiniz." (the cause may be a turn-on as well as a start). Its
+>   administrator's sentence after two minutes says the panel "opens the tool's door when that
+>   succeeds" · "başarınca aracın kapısını açar".
+> - The licence texts, a failed update's cause and the panel-port refusal's words are not part of
+>   this change.
+> - *13 December 2026 (the join):* where the table above says "Services", the built words name a
+>   place that exists, by meaning: the tool's state, a finding or owed work names Components (the
+>   `dbmanager` entry); a stopped engine names the engine's page under Components
+>   (`/components/<engine>`); the agent's message names the server's log with the exact command
+>   (`sudo journalctl -u celikpanel-agent`, or `sudo journalctl -u {unit}` for a unit), in the
+>   administrator's words only. No customer sentence holds a command
+>   (`cmd/panel/dbmanager_s3_join_test.go`).
+
+> **Amendment of 13 December 2026 ("Enter current password" as built; this reverses the first
+> point of the S3 amendment above).** A user without a stored password (`DBM_NO_PASSWORD`, `next`
+> `enter_current_password`) shows the block's own words above, [Enter current password] beside
+> them, and under them, smaller, the second offer with the existing [Set a new password] window.
+> A password the database refused when it was kept (`DBM_PASSWORD_REFUSED`) keeps
+> `set_new_password`.
+> - **Route.** `POST /api/v1/domains/{id}/databases/{db}/users/{user}/current-password` with
+>   `{"password": "..."}` (1 to 1024 bytes of text; the password only in the body). Who may: the
+>   set-password route's own rule, reused (the same right and team-member requirement in the
+>   domain dispatcher, the same resolution of the user, `resolveDomainDatabaseUser`); an API
+>   token reaches neither route. Answers: 200 `{"kept": true}`, or a refusal with its state
+>   (`{error, code, state}`).
+> - **The check** (`cmd/agent/database_password_check.go`, `Agent.CheckDatabaseUserPasswordV1`,
+>   a read call of 20 s). First, read only, whether the account has rights over the whole engine
+>   (the password change's inspection): such an account is never signed in to; an account the
+>   engine does not have answers as a wrong password. Then a sign-in as the user and out again,
+>   within 10 s: PostgreSQL over loopback naming the user's database (the import's connection);
+>   the engine must have asked for the password; MariaDB with the load's client over the socket
+>   as the site's account, the password in `MYSQL_PWD`, and `SELECT CURRENT_USER();`, which must
+>   name the user. Nothing on the database server changes.
+> - **Keeping.** Only after the database accepted it, sealed as every kept password, and only
+>   where the panel still keeps none (a kept password is never replaced:
+>   `DBM_PASSWORD_ALREADY_KEPT`). No schema change.
+> - **Limits.** Per database user (its server and name): five refused passwords in ten minutes,
+>   then refused without asking the database (`DBM_PASSWORD_TRIES`, 429 with `Retry-After`,
+>   the minutes said). Per person (the operator behind a "Log in as"): twenty passwords sent to a
+>   database in ten minutes. One check at a time per database user.
+> - **States** (`cmd/panel/dbmanager_states.go`): `DBM_PASSWORD_NOT_ACCEPTED` verified, person
+>   (the refused password's words above); `DBM_PASSWORD_TRIES` verified, person, `try_later`;
+>   `DBM_PASSWORD_UPDATE_UNFINISHED` prerequisite, administrator, `finish_update` (an Agent
+>   older than the panel; never a refused password); `DBM_PASSWORD_NO_ANSWER` unknown, anyone,
+>   `try_again`; `DBM_PASSWORD_ENGINE_DOWN` prerequisite, administrator, `start_engine`;
+>   `DBM_PASSWORD_NOT_CHECKABLE` verified, server's owner (the engine lets the user in without
+>   asking, refuses it by its access rules or for this database, or the account is locked; and,
+>   since 14 December 2026, the lasting states the amendment below names);
+>   `DBM_PASSWORD_ALREADY_KEPT` verified, person, `set_new_password`; an administrator account
+>   is `DBM_PRIVILEGED_USER` and another server's database `DBM_NOT_LOCAL`.
+> - **Audit** (H): one record per attempt, `database_user_password_stored`,
+>   `database_user_password_refused`, `database_user_password_limited` or
+>   `database_user_password_unchecked` (its code in the details), never the password.
+> - **The window** is the panel's own dialog (`web/src/components/dbmanager/DBManagerCurrentPassword.tsx`),
+>   loaded only when opened, with its words beside the card's (`web/src/i18n/dbManagerPassword/`).
+>
+> **Amendment of 14 December 2026 (the fix round after the lane's two reviews; this changes the
+> check's account and its order in the amendment above).**
+> - **No sign-in without the reading.** The reading made as the engine's administrator answers
+>   whether the account exists, whether it has rights over the whole engine, and how the engine
+>   lets it in. If the reading fails for any reason other than those rights, nothing signs in: the
+>   answer is `engine_down` when nothing answers at the engine; `not_checkable` for a lasting state
+>   the reading found (MySQL in MariaDB's place, which the check does not support; a name with no
+>   `'user'@'localhost'` account) *(the small last round, 14 December 2026)*; otherwise `no_answer`,
+>   which stays for an answer that did not come or could not be read. The second reading after a
+>   sign-in is gone.
+> - **How MariaDB lets the account in** is read from `mysql.global_priv` (MariaDB 10.4 and later,
+>   so 10.11 and 11.8): the account is checked only when its `Priv` JSON has no `auth_or` (one way
+>   in), its `plugin` is `mysql_native_password`, `ed25519` or `parsec`, and its
+>   `authentication_string` is not empty. Any other way (the system account's socket way, an empty
+>   password, several ways, another plugin) is `not_checkable` without a sign-in. PostgreSQL keeps
+>   its rule: the sign-in must have asked for the password.
+> - **The MariaDB client runs as the panel's own service account** (`celikpanel`, the account
+>   `celikpanel-panel.service` runs as, by the name the Agent already uses), never as a site's
+>   account or `nobody`: that process handed the password over, and no hosted program runs as
+>   it. It must be a system account (uid 1 to 999, its group not root's); otherwise the answer is
+>   `not_checkable` (`no_answer` until the small last round of 14 December 2026: the state lasts and
+>   is not an answer that did not come), with no sign-in and no other account to fall back to.
+>   The password is only in `MYSQL_PWD`; the client has no supplementary groups, a minimal
+>   environment, `/` as its folder, its own process group, and is killed with its parent. The
+>   request no longer names the site.
+> - **Error 1698** (the engine refuses a sign-in it takes another way) is `not_checkable`, not a
+>   wrong password; 1045 stays the wrong password's answer.
+> - **One deadline.** The Agent's whole check (the reading included) ends within 15 seconds
+>   (`transport.CurrentPasswordCheckDeadline`), inside the panel's 20 seconds; the sign-in's own
+>   10 seconds are inside it. Pinned by `TestCurrentPasswordCheckEndsBeforeThePanelStopsWaiting`.
+> - **Words.** The person's own limit has its own sentence (EN "You tried many passwords in the
+>   last ten minutes, for this or other database users, so the panel did not ask the database this
+>   time. Nothing was kept. Wait {n}, then try again."); a name the Agent does not use is the new
+>   `DBM_PASSWORD_NAME_UNUSABLE` (verified, person, `set_new_password`); an administrator account
+>   is said in this window's own words (the panel does not keep such a user's password; nothing was
+>   kept). The field asks the browser not to fill it with the panel's saved password
+>   (`autocomplete="new-password"`, the value browsers honour on a password field; `"off"` until
+>   the small last round of 14 December 2026, which they largely ignore there; a browser may still
+>   offer to save what was typed).
+> - **Audit.** A limit's row names the limit that fired (`limit`: `user` or `person`). Refusals
+>   before the check (already kept, not on this server, a limit, no turn) write at most one row per
+>   person, user and kind in ten minutes, remembered in memory beside the limits (bounded).
 
 ### G.4 The door's pages (in the tool window)
 
@@ -2801,7 +3216,9 @@ function's `s.status = 'active'` (C.1) (the instance is stopped); Export stays.
 person and the account acted as (`cmd/panel/audit.go:37–46`): action `database_tool_open`, details
 `{engine, database, user, outcome}`, outcome `opened` or a C.7 code; one record per stored or
 replaced password (`database_user_password_stored`). Never a password, binding, pass, window key or
-derived value. Changes made inside the tool are the tool's (ROADMAP's "every change is logged",
+derived value. *(13 December 2026, as built: one record per "Enter current password" attempt,
+`database_user_password_stored`, `_refused`, `_limited` or `_unchecked`, G.3's amendment.)*
+Changes made inside the tool are the tool's (ROADMAP's "every change is logged",
 `ROADMAP.md:1249`, stays the tool's goal; the beta's panel records the Opens).
 
 ---
@@ -2809,6 +3226,13 @@ derived value. Changes made inside the tool are the tool's (ROADMAP's "every cha
 ## I. Slices and proof
 
 Each slice ships alone; S1, S2a and S2b change nothing a customer sees.
+
+> **Amendment of 13 December 2026.** The owner changed how the slices that remain are checked and
+> released: each still gets its two independent reviews and a short check in a real browser on one
+> system when it is built, but they are no longer released one at a time after their own long
+> check on real systems; all work up to the first beta is checked together, once, on Debian and
+> Ubuntu, and none of it is published before that check passes. See D-050's amendment of
+> 13 December 2026 in `docs/DECISIONS.md`.
 
 | Slice | Content | Needs from the tool | Tests |
 |---|---|---|---|
@@ -2940,6 +3364,25 @@ and update from the published archive). It must show:
     offers only the tool; an updated server shows the one-action offer and opens 1925 only after it;
 18. `Remove` started while a customer presses Open: no socket remains afterwards.
 
+> **Amendment of 13 December 2026 (slice S3 as built).** Item 1: a user without a stored password
+> is opened after "Set a new password" (no "Enter current password", G.3). Item 8: there is no
+> restart page (G.4, fix round 3 of 11 December): after a panel restart the old window shows the
+> general "open the database again from the panel" page. Item 14: there is no "Take CelikPanel's";
+> the changed file is shown and kept, and the way back is the owner moving it away and the
+> tool turned on again in Components. Item 17: "a fresh install offers only the tool" is not part
+> of this change; a fresh install offers the tool in Components and on the Databases card like an
+> updated server. S3's row of the table above: the card's states (one shape, both readers), the
+> opening page, the pass's language, the administrator's one-action offer and the Components entry; the
+> screens' own part is the web builder's.
+>
+> **Amendment of 13 December 2026 ("Enter current password" as built, G.3).** Item 1 again reads
+> "a user without a stored password is opened after Enter current password": the panel checks
+> the password by signing in to the database as the user (both engines), keeps it only when the
+> database accepts it, and Open works without a reload; a wrong password is refused with nothing
+> kept, the sixth refused one in ten minutes is refused without asking the database, and nothing
+> on the database server changes. "Set a new password" stays the second offer. Not yet checked
+> on real systems: part of the one combined check before the beta.
+
 **Not in the beta:**
 
 - export and import inside the tool; a server-wide view; arm64; Arch in the lab; databases on
@@ -2963,6 +3406,14 @@ and update from the published archive). It must show:
 2. **On by default on new installs.** Recommendation: on wherever MariaDB or PostgreSQL is
    installed, removable. If off, every new server's cards show "turned off" until an administrator
    acts. (Existing servers are never turned on by an update.)
+
+   > **Amendment of 13 December 2026: decided.** The owner's words: "yeni kurulan sunucularda
+   > veritabanı aracı kendiliğinden açık gelsin." (On newly installed servers the database tool
+   > comes on by itself.) Built in slice S4 as F's amendment of that date says: a new server is
+   > one whose panel database was empty at its first start and whose first setup has not finished;
+   > its setup turns the tool on after installing MariaDB or PostgreSQL, through the same
+   > operation as "Turn on" in Components, and the bundles do it as the administrator's own
+   > action. Existing servers are never turned on by an update.
 3. **The licence of the carried copy (program and screens).** The answer for the program is needed
    before S2a starts, and the answer for the screens before S2b starts, because S2b is the slice
    that embeds them in the panel's own program. The tool is GPLv3

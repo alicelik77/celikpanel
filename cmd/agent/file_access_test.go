@@ -31,16 +31,27 @@ type fileAccessFakeHost struct {
 	jailCalls int
 	// missing are the jail tools the host lacks (alpha.118).
 	missing []string
+	// sessionsErr makes ending the account's sign-in sessions fail.
+	sessionsErr error
+	// marks are the domain ids the homes' marks hold (absent: no mark).
+	marks map[string]int
 }
 
+// installFileAccessFakeHost is the fake host with the seams of the account's
+// own root (file_access_view_test.go): every access opened here gets one.
 func installFileAccessFakeHost(t *testing.T) *fileAccessFakeHost {
+	t.Helper()
+	return installFileAccessViewFake(t).host
+}
+
+func installFileAccessBareHost(t *testing.T) *fileAccessFakeHost {
 	t.Helper()
 	host := &fileAccessFakeHost{
 		files: map[string]string{},
 		accounts: map[string]fileAccessAccount{
-			"example_com": {Name: "example_com", UID: 1001, GID: 1001, Group: "example_com", Home: fileaccess.SiteHome(3, 5),
+			"example_com": {Name: "example_com", UID: 1001, GID: 1001, Group: "example_com", Home: "/var/www/celikpanel/sites/example.com",
 				Shell: "/bin/bash", Password: fileaccess.PasswordSet},
-			"shop_test": {Name: "shop_test", UID: 1002, GID: 1002, Group: "shop_test", Home: fileaccess.SiteHome(3, 6),
+			"shop_test": {Name: "shop_test", UID: 1002, GID: 1002, Group: "shop_test", Home: "/var/www/celikpanel/sites/shop.test",
 				Shell: "/bin/bash", Password: fileaccess.PasswordDisabled},
 		},
 		present: map[string]bool{"sshd": true, "vsftpd": true, "fail2ban-client": true, "usermod": true},
@@ -163,9 +174,41 @@ func installFileAccessFakeHost(t *testing.T) *fileAccessFakeHost {
 		return transport.FileAccessCertMailHost, fileaccess.MailHostCert, fileaccess.MailHostKey
 	}
 	fileAccessEnsureDir = func(string, os.FileMode) error { return nil }
+	// The Agent's memory of refused changes starts empty in every test.
+	fileAccessRefusedMu.Lock()
+	fileAccessRefused = map[string]string{}
+	fileAccessRefusedMu.Unlock()
 	savedLog := fileAccessEnsureLogFile
 	t.Cleanup(func() { fileAccessEnsureLogFile = savedLog })
 	fileAccessEnsureLogFile = func() {}
+	// Sign-in sessions: never the test machine's real processes. The step is
+	// recorded in the command order; host.sessionsErr makes it fail.
+	savedEnd, savedProcesses, savedKill := fileAccessEndSessions, fileAccessProcesses, fileAccessKillProcess
+	t.Cleanup(func() {
+		fileAccessEndSessions, fileAccessProcesses, fileAccessKillProcess = savedEnd, savedProcesses, savedKill
+	})
+	// The homes' root-only marks (D-053): each fake site's home holds its
+	// domain id; host.marks changes them.
+	savedMark := fileAccessReadHomeMark
+	t.Cleanup(func() { fileAccessReadHomeMark = savedMark })
+	host.marks = map[string]int{"/var/www/celikpanel/sites/example.com": 5, "/var/www/celikpanel/sites/shop.test": 6}
+	fileAccessReadHomeMark = func(home string) (siteHomeMark, error) {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		id, ok := host.marks[home]
+		if !ok {
+			return siteHomeMark{}, errSiteHomeMarkAbsent
+		}
+		return siteHomeMark{DomainID: id, Creation: strings.Repeat("a", 32)}, nil
+	}
+	fileAccessProcesses = func() ([]fileAccessProcess, error) { return nil, nil }
+	fileAccessKillProcess = func(fileAccessProcess, int) error { return errors.New("no real process is ended in a test") }
+	fileAccessEndSessions = func(_ context.Context, username string) error {
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		host.commands = append(host.commands, "end-sessions "+username)
+		return host.sessionsErr
+	}
 	return host
 }
 
@@ -212,19 +255,19 @@ func fileAccessApply(t *testing.T, request transport.ApplyFileAccessRequest) tra
 	return response
 }
 
-var exampleSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 5, Username: "example_com"}
+var exampleSite = transport.FileAccessSite{SubscriptionID: 3, DomainID: 5, Username: "example_com", Domain: "example.com"}
 
 func TestFileAccessEnableConfinesBeforeTheAccountCanSignIn(t *testing.T) {
 	host := installFileAccessFakeHost(t)
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{
 		Site: exampleSite, Enabled: true, Password: "a long secret",
-		Reconcile: []transport.FileAccessSite{{SubscriptionID: 3, DomainID: 6, Username: "shop_test"}},
+		Reconcile: []transport.FileAccessSite{{SubscriptionID: 3, DomainID: 6, Username: "shop_test", Domain: "shop.test"}},
 	})
 	if !response.Applied || response.Refusal != "" {
 		t.Fatalf("response %+v", response)
 	}
 	_, body := fileaccess.Classify([]byte(host.files[fileaccess.SSHDropInPath]), true)
-	if !strings.Contains(body, "Match User example_com\n\tChrootDirectory /var/www/celikpanel/subscriptions/3/sites") {
+	if !strings.Contains(body, "Match User example_com\n\tChrootDirectory /var/www/celikpanel/access/example_com\n") {
 		t.Fatalf("drop-in:\n%s", host.files[fileaccess.SSHDropInPath])
 	}
 	// The confinement is in place and verified before the password is set.
@@ -339,7 +382,8 @@ func TestFileAccessFTPThatDoesNotAnswerIsPutBack(t *testing.T) {
 func TestFileAccessForeignAccountIsRefused(t *testing.T) {
 	host := installFileAccessFakeHost(t)
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{
-		Site: transport.FileAccessSite{SubscriptionID: 4, DomainID: 5, Username: "example_com"}, Enabled: true,
+		// Another site's name: the account's home is not the one it derives.
+		Site: transport.FileAccessSite{SubscriptionID: 4, DomainID: 5, Domain: "other.example.com", Username: "example_com"}, Enabled: true,
 	})
 	if response.Refusal != transport.FileAccessRefusedAccountMismatch || host.index("write") >= 0 {
 		t.Fatalf("response %+v commands %v", response, host.commands)

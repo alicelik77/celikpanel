@@ -899,6 +899,15 @@ func (s *stagedFilesRestore) Publish() error {
 	return nil
 }
 
+// PreviousRoot is where Publish moved the target's previous folder ("" before
+// a publish and after Commit or Rollback).
+func (s *stagedFilesRestore) PreviousRoot() string {
+	if s == nil {
+		return ""
+	}
+	return s.old
+}
+
 func (s *stagedFilesRestore) Commit() error {
 	if s == nil || !s.published {
 		return errors.New("staged restore was not published")

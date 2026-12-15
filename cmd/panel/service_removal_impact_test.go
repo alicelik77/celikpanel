@@ -70,8 +70,9 @@ func bundleIDs(bundles []serviceRemovalBundle) []string {
 	return out
 }
 
+// Slice S4: with the database tool turned on, the database bundles are whole.
 var removalFullServer = removalInstalled("nginx", "php-fpm", "phpmyadmin", "mariadb", "postgresql", "phppgadmin",
-	"postfix", "dovecot", "rspamd", "roundcube", "certbot", "node")
+	"postfix", "dovecot", "rspamd", "roundcube", "certbot", "node", core.DBManagerServiceID)
 
 func TestRemovalImpactWebServerNamesSitesRequirersAndBundles(t *testing.T) {
 	impact := removalImpactFor(t, "nginx", "apt", removalFullServer)
@@ -90,14 +91,14 @@ func TestRemovalImpactWebServerNamesSitesRequirersAndBundles(t *testing.T) {
 		t.Fatalf("required_by names a component that does not need a web server: %v", impact.RequiredBy)
 	}
 	bundles := bundleIDs(impact.Bundles)
-	// alpha.101: a database bundle holds its browser tool and the web server
-	// the tool runs on, so removing Nginx leaves it incomplete.
-	for _, id := range []string{"web.nginx_php", "db.mariadb", "db.postgresql", "mail.webmail"} {
+	// Slice S4: a database bundle holds its engine and the database tool the
+	// panel carries, not a web server, so removing Nginx leaves it whole.
+	for _, id := range []string{"web.nginx_php", "mail.webmail"} {
 		if !slices.Contains(bundles, id) {
 			t.Fatalf("bundles %v lacks %s", bundles, id)
 		}
 	}
-	for _, id := range []string{"mail.core", "mail.protected"} {
+	for _, id := range []string{"mail.core", "mail.protected", "db.mariadb", "db.postgresql"} {
 		if slices.Contains(bundles, id) {
 			t.Fatalf("bundles %v names %s, which keeps every component", bundles, id)
 		}
@@ -360,7 +361,8 @@ func TestRemovalImpactHandlerReadsTheStoredRecordAndChangesNothing(t *testing.T)
 	if impact.ServiceID != "nginx" || impact.PackageFamily != "apt" || !slices.Equal(impact.RequiredBy, []string{"phpmyadmin"}) {
 		t.Fatalf("impact = %+v", impact)
 	}
-	if !slices.Equal(bundleIDs(impact.Bundles), []string{"db.mariadb", "web.nginx_php"}) {
+	// Slice S4: the MariaDB bundle no longer holds the web server.
+	if !slices.Equal(bundleIDs(impact.Bundles), []string{"web.nginx_php"}) {
 		t.Fatalf("bundles = %v", bundleIDs(impact.Bundles))
 	}
 	// The Panel's real schema: no sites yet, so nothing hosted blocks.

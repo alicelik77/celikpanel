@@ -5,7 +5,7 @@
 // /var/www/…; the server's owner can stop it with sudo systemctl stop …".
 // Now a customer reads that the program runs as a service of its own and
 // keeps running without CelikPanel; the administrator reads both as before.
-// The SFTP folder (/<domain id>/app/bin) stays for everyone.
+// The SFTP folder (/<domain>/app/bin since 13 Dec 2026) stays for everyone.
 // Programlar sekmesinde sunucu yolları ve hizmet adı yalnız yöneticiye gösterilir.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ const stub = dataModule(`
 const shared = sharedLayer(stub);
 const { DomainRuntimeApps } = await import(shared.compile('components/DomainRuntimeApps.tsx', { '/lib/runtimeApps': shared.compile('lib/runtimeApps.ts') }));
 
-const HOST = '/var/www/celikpanel/subscriptions/3/sites/41/app';
+const HOST = '/var/www/celikpanel/sites/example.com/app';
 const risk = { can_do: ['any_code'], blocked: ['mail_ports'], network: ['https_only'], remains: ['mail_apis'] };
 const programKind = { kind: 'program', implemented: true, offering_id: 'runtime:program', offered: true, permission_granted: true, held: false, risk, limits: { memory_mb: 512, cpu_percent: 100, tasks_max: 256 }, accepted_level: 'full', accepted_gaps: [] };
 const app = {
@@ -76,7 +76,7 @@ test('a customer reads no path on the server and no unit name, and that the prog
       assert.equal(byData('data-runtime-host-folder').length, 0, 'the host folder line was shown');
       assert.ok(!all.includes(HOST) && !all.includes('celikrt-7.service') && !all.includes('runtime.upload.folder'), all);
       assert.ok(all.includes('runtime.independent.customer'), all);
-      assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/41/app/bin', 'the SFTP folder is for everyone');
+      assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/example.com/app/bin', 'the SFTP folder is for everyone');
     } finally { await unmount(); }
   }
 });

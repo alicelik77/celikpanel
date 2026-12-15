@@ -33,6 +33,12 @@ func (a *Agent) InspectSitePool(req *transport.SitePoolRequest, resp *transport.
 		resp.Error = err.Error()
 		return nil
 	}
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	file, diff, truncated, err := a.sitePoolManager().InspectSitePool(*req)
 	if err != nil {
 		resp.Error = err.Error()
@@ -62,8 +68,13 @@ func (a *Agent) ApplySitePool(req *transport.SitePoolRequest, resp *transport.Ap
 		resp.Error = err.Error()
 		return nil
 	}
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	var file transport.SiteFileResult
-	var err error
 	if req.PHPForm == transport.SitePHPFormPerSite {
 		// R3a part 4: the site's own PHP service, its configuration and
 		// (a version choice) its unit; only that service is reloaded or

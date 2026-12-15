@@ -49,6 +49,16 @@ const alpha128LazyParts = {
   // 20 Nov 2026 (S1b): the PostgreSQL databases every account can enter, on
   // the PostgreSQL page (its own chunk and its own tests).
   './PostgreSQLPublicAccessBlock': ['PostgreSQLPublicAccessBlock'],
+  // Slice S3: the administrator's offer to turn the database tool on (Databases page) and the database tool's
+  // lines on its Components entry are their own chunks with their own mounted tests (dbmanager-*-s3.test.mjs).
+  '../dbmanager/DBManagerServerOffer': ['DBManagerServerOffer'],
+  './dbmanager/DBManagerEntryLines': ['DBManagerEntryLines'],
+};
+
+// 13 December 2026: the database card's "Enter current password" window is its own chunk with its own mounted test
+// (dbmanager-current-password.test.mjs); in the card's tests it draws nothing and records what it was opened with.
+const lazyPartBodies = {
+  './DBManagerCurrentPassword': 'export const DBManagerCurrentPassword = (props) => { globalThis.page?.currentPasswordWindows?.push(props); return null; };',
 };
 
 export function compileSource(path, resolve) {
@@ -57,6 +67,9 @@ export function compileSource(path, resolve) {
   for (const [specifier, names] of Object.entries(alpha128LazyParts)) {
     const empty = dataModule(names.map((name) => `export const ${name} = () => null;`).join(' '));
     compiled = compiled.split(`import('${specifier}')`).join(`import('${empty}')`);
+  }
+  for (const [specifier, body] of Object.entries(lazyPartBodies)) {
+    compiled = compiled.split(`import('${specifier}')`).join(`import('${dataModule(body)}')`);
   }
   return dataModule(`import React from '${reactURL}';\n${compiled}`);
 }
@@ -274,6 +287,25 @@ export const siteLimitsLaneURL = compileSource('i18n/siteLimitsLane.ts', (specif
   if (specifier.endsWith('/settingLimits.ts')) return settingLimitsURL;
   return unexpected('i18n/siteLimitsLane.ts')(specifier);
 });
+// 13 December 2026: the words of "Enter current password" (the database card's own copy) are the shipped ones.
+export const dbManagerPasswordEnURL = compileSource('i18n/dbManagerPassword/en.ts', unexpected('i18n/dbManagerPassword/en.ts'));
+export const dbManagerPasswordTrURL = compileSource('i18n/dbManagerPassword/tr.ts', unexpected('i18n/dbManagerPassword/tr.ts'));
+export const dbManagerPasswordURL = compileSource('i18n/dbManagerPassword.ts', (specifier) => (
+  specifier === './dbManagerPassword/en' ? dbManagerPasswordEnURL
+    : specifier === './dbManagerPassword/tr' ? dbManagerPasswordTrURL
+      : unexpected('i18n/dbManagerPassword.ts')(specifier)
+));
+// 14 Dec 2026: the Applications section's own words (i18n/appsWords.ts) are
+// the shipped module in every mounted test, as DomainAppsPanel imports them.
+const appsWordsEnURL = compileSource('i18n/appsWords/en.ts', unexpected('i18n/appsWords/en.ts'));
+const appsWordsTrURL = compileSource('i18n/appsWords/tr.ts', (specifier) => (
+  specifier.endsWith('/en.ts') ? appsWordsEnURL : unexpected('i18n/appsWords/tr.ts')(specifier)
+));
+export const appsWordsURL = compileSource('i18n/appsWords.ts', (specifier) => {
+  if (specifier.endsWith('/appsWords/en.ts')) return appsWordsEnURL;
+  if (specifier.endsWith('/appsWords/tr.ts')) return appsWordsTrURL;
+  return unexpected('i18n/appsWords.ts')(specifier);
+});
 const dbLimitsWordsStubURL = dataModule('export const useDbLimitsWords = () => ({ ready: false, say: (key) => key }); export const loadDbLimitsWords = () => new Promise(() => {});');
 
 export function sharedLayer(stubURL, extra = {}) {
@@ -334,10 +366,12 @@ export function sharedLayer(stubURL, extra = {}) {
     '/ConnectionDetails': connectionDetailsURL,
     '/lib/fileAccessChanges': fileAccessChangesURL,
     '/i18n/siteLimitsLane': siteLimitsLaneURL,
+    '/i18n/appsWords': appsWordsURL,
     // alpha.149: the database limits' words are fetched with the screens that
     // show them; a mounted screen gets them as not fetched (its own test,
     // db-limits-a149.test.mjs, checks the loader).
     '/i18n/dbLimits': dbLimitsWordsStubURL,
+    '/i18n/dbManagerPassword': dbManagerPasswordURL,
     // alpha.132: the shared kit (row actions, guidance block, words) is the shipped code.
     ...kitTable(stubURL, uiURL),
     ...extra,

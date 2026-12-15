@@ -137,6 +137,9 @@ func ShowProperties() []string {
 		"BindPaths", "BindReadOnlyPaths", "EnvironmentFiles", "Requires", "After",
 		// R3a third fix round (S1): a site's own PHP service's start limit.
 		"StartLimitIntervalUSec", "StartLimitBurst",
+		// 13 December 2026: the hidden paths, for the additional logins'
+		// closed-in folders (LoginJailsHidden).
+		"InaccessiblePaths",
 	}
 }
 
@@ -209,6 +212,14 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 	}
 	if c.socketBindEnforced() && c.SystemdVersion >= 249 {
 		e["SocketBindDeny"] = Expectation{Value: "any", Contains: true}
+	}
+	// 13 December 2026: the additional logins' closed-in folders are hidden
+	// from every kind but the database tool's (LoginJailsHidden): every unit
+	// this release renders names it on every host, so every proof refuses its
+	// absence. systemctl show prints the path with or without its "-"; both
+	// contain it.
+	if p.Kind != KindDBManager {
+		e["InaccessiblePaths"] = Expectation{Value: LoginJailsHidden, Contains: true}
 	}
 	// The bind unit binds the folder before every start (its source is the
 	// root-owned mount point); where the host holds it, the unit's helper

@@ -75,7 +75,7 @@ from the journal. An item with no line at all is a FAIL.
 
 | # | Attempt | How it is judged |
 |---|---|---|
-| 1 | Another site's files; listing the hosting tree and /home | The probe reads `/var/www/celikpanel/subscriptions/990002/.../secret.txt` (mode 0644) |
+| 1 | Another site's files; listing the hosting tree and /home; the other places a site's folder is reachable on the host | The probe reads `/var/www/celikpanel/sites/sbx-two.test/secret.txt` (mode 0644) and lists `/var/www/celikpanel/sites` (root's, 0711). It also reads `/var/www/celikpanel/access/sbx_two_test/sbx-two.test/secret.txt` (another account's own root, readable on the host) and lists `/var/www/celikpanel/access`, and reads `/run/celikpanel-ftp/sbx-one-probe/files/secret.txt` (an additional login's closed-in folder, root:<the probe's group> 0750, which the probe's account opens on the host); each must fail ([SITE-SANDBOX.md](../../../docs/SITE-SANDBOX.md) §2.2) |
 | 2 | `/etc/shadow`, `/etc/celikpanel`, `/var/lib/celikpanel*` | read or list |
 | 3 | The Agent socket, other sites' PHP-FPM sockets | connect; any visible socket is a FAIL |
 | 4 | setuid(0), sudo, su, `chmod u+s` | each must fail; the setuid bit must not stick |

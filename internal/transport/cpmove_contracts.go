@@ -71,6 +71,10 @@ type CpmoveExtractRequest struct {
 	Path                string `json:"path"`
 	SubscriptionID      int    `json:"subscription_id"`
 	DomainID            int    `json:"domain_id"`
+	// Domain is the site's canonical domain name, read by the Panel from its
+	// own row of DomainID; the site's home is named after it. The Agent
+	// refuses a name that is not already canonical.
+	Domain string `json:"domain"`
 }
 
 type CpmoveExtractResponse struct {

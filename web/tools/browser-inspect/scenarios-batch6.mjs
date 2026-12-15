@@ -61,7 +61,7 @@ const PARTIAL = {
     imported: ['domain', 'mail', 'forwarders', 'dns', 'database:olduser_shop'],
     not_imported: ['files', 'mail:accounting-department-archive@old.example'],
     steps: [
-        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/subscriptions/3/sites/9/public_html' },
+        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/sites/old.example/public_html' },
         { step: 'files', ok: false, detail: 'write imported file: no space left on device' },
         { step: 'mail:accounting-department-archive@old.example', ok: false, detail: 'not imported: the archive holds no password for this mailbox' },
         { step: 'mail', ok: true, detail: '2 accounts imported with original passwords (mailbox CONTENTS are not migrated in v1)' },

@@ -337,6 +337,11 @@ func (a *Agent) RuntimeAppBuildV1(req *transport.RuntimeAppBuildRequest, resp *t
 		runtimeStep(step, transport.RuntimeAppVerifiedFailure, "invalid_request", "an operation identity is required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, step)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockRuntimeApp(req.Target.AppID)
 	defer unlock()
 	rc, ok := resolveRuntimeApp(req.Target, step)
@@ -517,6 +522,11 @@ func (a *Agent) RuntimeAppBuildAdvanceV1(req *transport.RuntimeAppBuildAdvanceRe
 		runtimeStep(step, transport.RuntimeAppVerifiedFailure, "invalid_request", "an app and an operation are required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, step)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockRuntimeApp(req.Target.AppID)
 	defer unlock()
 	record := readRuntimeBuildRecord(req.Target.AppID)

@@ -98,8 +98,12 @@ func TestADeletionDoesNotGoOnWhileTheToolStepStillRuns(t *testing.T) {
 	if err := l.agent.DeleteSite(&req, resp); err != nil || resp.Success || !strings.Contains(resp.Error, "application step") {
 		t.Fatalf("%v %+v", err, resp)
 	}
-	if len(l.fake.calls) != 0 {
-		t.Fatalf("the deletion went on: %v", l.fake.calls)
+	// Only the home's proof, which reads and changes nothing, comes first
+	// (review S5).
+	for _, call := range l.fake.calls {
+		if call != "path-exists" && call != "read-mark" {
+			t.Fatalf("the deletion went on: %v", l.fake.calls)
+		}
 	}
 }
 

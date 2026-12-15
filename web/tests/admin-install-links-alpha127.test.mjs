@@ -53,8 +53,9 @@ test('everyone else sees only the sentence that says who acts', async () => {
 
 test('the screens that name a missing component offer it to the administrator', () => {
   assert.match(read('components/DomainCronManager.tsx'), /<AdminInstallLink component="cron" \/>/);
-  // Slice B1: the database tools' card is its own module (DatabaseWebTools.tsx).
-  assert.match(read('components/DatabaseWebTools.tsx'), /<AdminInstallLink\s+key=\{tl\.id\}\s+component=\{tl\.id\}\s+fallback=/);
+  // Slice S4: the PHP database tools' card (DatabaseWebTools.tsx) no longer
+  // offers a missing PHP tool to anyone; the database tool replaces them.
+  assert.doesNotMatch(read('components/DatabaseWebTools.tsx'), /AdminInstallLink/);
   assert.match(read('components/DomainRuntimeApps.tsx'), /install: 'python' \}/);
   assert.match(read('components/DomainRuntimeApps.tsx'), /<AdminInstallLink component=\{blocker\.install\} \/>/);
   const serviceApps = read('components/DomainServiceApps.tsx');
@@ -66,8 +67,9 @@ test('the screens that name a missing component offer it to the administrator', 
   assert.match(scan, /navigate\('\/components\/clamav'\)/);
 });
 
-test('a database tool that is missing tells everyone else who installs it', () => {
-  assert.match(en['dbtools.install'], /your provider installs it/);
-  assert.match(tr['dbtools.install'], /sağlayıcınız kurar/);
-  assert.doesNotMatch(en['dbtools.install'], /from Components/);
+test('a missing PHP database tool is not asked for any more (slice S4)', () => {
+  assert.equal(en['dbtools.install'], undefined);
+  assert.equal(tr['dbtools.install'], undefined);
+  // Only an installed tool is drawn: the card lists installed tools alone.
+  assert.match(read('components/DatabaseWebTools.tsx'), /engines\.has\(tl\.engine\) && installed\.has\(tl\.id\)/);
 });

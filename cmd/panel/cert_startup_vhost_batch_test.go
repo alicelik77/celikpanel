@@ -355,7 +355,7 @@ func addStartupHostedDomain(
 		t.Fatalf("startup vhost domain id %s: %v", name, err)
 	}
 	domainID := int(domainID64)
-	documentRoot, err := hostingpath.DocumentRoot(subscriptionID, domainID)
+	documentRoot, err := hostingpath.DocumentRoot(name)
 	if err != nil {
 		t.Fatalf("derive startup vhost document root: %v", err)
 	}

@@ -19,20 +19,25 @@ func accountProofOps(fake *fakeSiteLifecycle, keyed *[]string) *siteLifecycleOps
 	ops := fake.operations()
 	ops.removeCrontab = func(name string) error { *keyed = append(*keyed, "crontab:"+name); return nil }
 	ops.forgetLogins = func(name string) error { *keyed = append(*keyed, "ftp-logins:"+name); return nil }
+	ops.forgetView = func(name string) error {
+		*keyed = append(*keyed, "file-view:"+name)
+		fake.calls = append(fake.calls, "forget-view")
+		return nil
+	}
 	ops.forgetAccess = func(name string) { *keyed = append(*keyed, "file-access:"+name) }
 	return ops
 }
 
 func TestDeleteSiteLeavesAnotherSitesAccountCrontabAndLoginsAlone(t *testing.T) {
 	withLifecycleTestBuild(t)
-	// Customer A's site ab.cd.test (subscription 3, domain 30) owns the
-	// account ab_cd_test. Customer B's refused site is ab-cd.test
-	// (subscription 7, domain 11): same account name.
-	otherHome, err := hostingpath.SiteHome(3, 30)
+	// Customer A's site ab.cd.test owns the account ab_cd_test. Customer B's
+	// refused site is ab-cd.test (subscription 7, domain 11): same account
+	// name, a different folder.
+	otherHome, err := hostingpath.SiteHome("ab.cd.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	home, err := hostingpath.SiteHome(7, 11)
+	home, err := hostingpath.SiteHome("ab-cd.test")
 	if err != nil {
 		t.Fatal(err)
 	}

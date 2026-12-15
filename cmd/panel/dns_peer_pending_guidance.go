@@ -70,7 +70,7 @@ func dnsPeerProofTimeoutDetailEnglish(detail string) string {
 // dnsPendingPublicationStuckAfter checks in a row and the administrators are
 // notified; it never becomes a state in which nothing checks again. A
 // re-check is the exact recovery of the same accepted operation, the one a
-// press of More → Delete… runs, under the host mutation lock; it never starts
+// press of More → Retry this deletion runs, under the host mutation lock; it never starts
 // a second deletion.
 //
 // Until this round only the backup catching up, a proof step that ran out of

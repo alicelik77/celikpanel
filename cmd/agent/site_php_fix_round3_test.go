@@ -25,10 +25,10 @@ func TestAChangeNamingAnotherSitesNumberIsRefusedByThatSitesUnitFile(t *testing.
 	beforeUnit, _ := os.ReadFile(h.unitFile())
 
 	anotherSite := perSitePHPChangeRequest(transport.SitePoolOperationSave)
-	anotherSite.DomainID, anotherSite.Username = 8, "other_example_com"
+	anotherSite.DomainID, anotherSite.Domain, anotherSite.Username = 8, "other.example.com", "other_example_com"
 	anotherSite.Values = &transport.SitePoolValues{PM: "ondemand", PMMaxChildren: 3}
 	sameNameOtherHome := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
-	sameNameOtherHome.DomainID, sameNameOtherHome.NewPHPVersion = 8, "8.3"
+	sameNameOtherHome.DomainID, sameNameOtherHome.Domain, sameNameOtherHome.NewPHPVersion = 8, "shop-example.com", "8.3"
 	for name, request := range map[string]transport.SitePoolRequest{
 		"another site's account and home":       anotherSite,
 		"the same account name in another home": sameNameOtherHome,

@@ -68,15 +68,15 @@ func TestVsftpdConfRequiresTLSAndChroot(t *testing.T) {
 }
 
 func TestVsftpdUserFilesAndPAM(t *testing.T) {
-	list, err := RenderVsftpdUserList([]Entry{{Username: "b_test", SubscriptionID: 1, DomainID: 2}, {Username: "a_test", SubscriptionID: 1, DomainID: 1}}, nil)
+	list, err := RenderVsftpdUserList([]Entry{{Username: "b_test", SubscriptionID: 1, DomainID: 2, Domain: "b.test"}, {Username: "a_test", SubscriptionID: 1, DomainID: 1, Domain: "a.test"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, body := Classify([]byte(list), true); !strings.HasSuffix(body, "a_test\nb_test\n") {
 		t.Fatalf("user list:\n%s", list)
 	}
-	conf, err := RenderVsftpdUserConf(Entry{Username: "a_test", SubscriptionID: 4, DomainID: 9})
-	if err != nil || !strings.HasSuffix(conf, "\nlocal_root=/var/www/celikpanel/subscriptions/4/sites\n") {
+	conf, err := RenderVsftpdUserConf(Entry{Username: "a_test", SubscriptionID: 4, DomainID: 9, Domain: "a.test"})
+	if err != nil || !strings.HasSuffix(conf, "\nlocal_root=/var/www/celikpanel/access/a_test\n") {
 		t.Fatalf("user conf %q %v", conf, err)
 	}
 	apt := RenderVsftpdPAM("apt")
@@ -140,9 +140,9 @@ func TestPublicKeyParsing(t *testing.T) {
 }
 
 func TestJailFiles(t *testing.T) {
-	users := []JailUser{{Name: "shop_test", UID: 1005, GID: 1005, Group: "shop_test", DomainID: 12}}
+	users := []JailUser{{Name: "shop_test", UID: 1005, GID: 1005, Group: "shop_test", Home: "/shop.test"}}
 	passwd := RenderJailPasswd(users)
-	if !strings.Contains(passwd, "shop_test:x:1005:1005::/12:/bin/bash\n") || !strings.HasPrefix(passwd, "root:x:0:0:") {
+	if !strings.Contains(passwd, "shop_test:x:1005:1005::/shop.test:/bin/bash\n") || !strings.HasPrefix(passwd, "root:x:0:0:") {
 		t.Fatalf("passwd:\n%s", passwd)
 	}
 	group := RenderJailGroup(users, "www-data", 33)
@@ -150,7 +150,7 @@ func TestJailFiles(t *testing.T) {
 		t.Fatalf("group:\n%s", group)
 	}
 	profile := RenderJailProfile(users)
-	if !strings.Contains(profile, "shop_test) HOME=/12 ;;") || !strings.Contains(profile, "umask 027") {
+	if !strings.Contains(profile, "shop_test) HOME=/shop.test ;;") || !strings.Contains(profile, "umask 027") {
 		t.Fatalf("profile:\n%s", profile)
 	}
 	for _, forbidden := range []string{"sudo", "su", "ps", "passwd", "gcc", "apt", "pacman", "mount"} {

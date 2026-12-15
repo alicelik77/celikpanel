@@ -277,7 +277,7 @@ func newSSLStateFixture(t *testing.T) (*Panel, int, int64) {
 		t.Fatalf("domain id: %v", err)
 	}
 	domainID := int(domainID64)
-	documentRoot, err := hostingpath.DocumentRoot(int(subscriptionID), domainID)
+	documentRoot, err := hostingpath.DocumentRoot("ssl-state.example")
 	if err != nil {
 		t.Fatalf("derive document root: %v", err)
 	}

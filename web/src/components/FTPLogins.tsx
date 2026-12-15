@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { FolderLock, Plus, Trash2, UserRound } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -28,7 +28,7 @@ import { useSaveWords } from './kit/save/words';
 interface LoginRow {
     login: string;
     folder: string;
-    /** ready | no_password | suspended | jail | unfinished | not_on_server | unknown */
+    /** ready | no_password | suspended | repairing | jail | unfinished | not_on_server | unknown */
     state: string;
     reason: string;
     readOnly: boolean;
@@ -77,6 +77,8 @@ function decodeLogins(raw: unknown): LoginsView {
         const readOnly = server.read_only === true;
         if (server.unfinished === true) return { login, folder, state: 'unfinished', reason: '', readOnly };
         if (server.suspended === true) return { login, folder: str(server.folder) || folder, state: 'suspended', reason: '', readOnly };
+        // Its folder was replaced; the server binds the login again by itself.
+        if (server.jail_repairing === true) return { login, folder: str(server.folder) || folder, state: 'repairing', reason: '', readOnly };
         if (server.jail_active !== true || server.account_ok !== true) {
             return { login, folder: str(server.folder) || folder, state: 'jail', reason: str(server.jail_problem), readOnly };
         }
@@ -137,6 +139,13 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
     const navigate = useNavigate();
     const url = `/api/v1/domains/${domainId}/access/logins`;
     const logins = useRemote(url, decodeLogins);
+    // A login being bound again is read again until it is (no reload needed).
+    const repairing = logins.remote.state === 'known' && logins.remote.value.rows.some((row) => row.state === 'repairing');
+    useEffect(() => {
+        if (!repairing) return;
+        const timer = setTimeout(() => void logins.retry(), 15000);
+        return () => clearTimeout(timer);
+    }, [repairing, logins]);
     const [adding, setAdding] = useState(false);
     const [name, setName] = useState('');
     const [folder, setFolder] = useState('public_html');
@@ -183,11 +192,15 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
     const [warnings, setWarnings] = useState<string[]>([]);
 
     const explain = (error: ApiError): string => {
-        const words = refusalText(error, t, 'err.FTP_LOGIN_REFUSED');
+        // A login that could not sign in: only the administrator's sentence
+        // names the server's programs (review, 14 December 2026).
+        const shown = isAdmin && error.code === 'FTP_LOGIN_REFUSED' && error.reason === 'no_sign_in' ? { ...error, reason: 'no_sign_in_admin' } : error;
+        const words = refusalText(shown, t, 'err.FTP_LOGIN_REFUSED');
         // The server's own sentence says exactly what it found; the screen's
-        // words come first, in the person's language.
-        return error.message && !words.includes(error.message) && (error.code === 'FTP_LOGIN_REFUSED' || error.code === 'FTP_LOGIN_INVALID')
-            ? `${words} ${error.message}` : words;
+        // words come first, in the person's language. A refusal's own line
+        // comes to the administrator only, as its details.
+        const own = error.code === 'FTP_LOGIN_REFUSED' ? (error.details ?? []).join(' ') : error.code === 'FTP_LOGIN_INVALID' ? error.message : '';
+        return own && !words.includes(own) ? `${words} ${own}` : words;
     };
 
     // One change, in the window that is already open, following the server's steps.
@@ -366,6 +379,7 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
                                     const stateWords = row.state === 'ready' ? t('ftpLogins.state.ready')
                                         : row.state === 'no_password' ? t('ftpLogins.state.noPassword')
                                             : row.state === 'suspended' ? t('ftpLogins.state.suspended')
+                                                : row.state === 'repairing' ? t('ftpLogins.state.repairing')
                                                 : row.state === 'unfinished' ? t('ftpLogins.state.unfinished')
                                                     : row.state === 'not_on_server' ? t('ftpLogins.state.notOnServer')
                                                         : row.state === 'jail' ? t('ftpLogins.state.jail', { reason: row.reason })

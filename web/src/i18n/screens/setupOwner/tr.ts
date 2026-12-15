@@ -15,6 +15,7 @@ export const trSetupOwnerScreens: Record<SetupOwnerScreenKey, string> = {
     'setup.kind.main_site': '{target} web sitesini ve sertifikasını oluştur',
     'setup.kind.infrastructure_dns': 'Sunucu adreslerinin DNS kayıtlarını hazırla: {target}',
     'setup.kind.access_dns': 'Sertifikadan önce genel DNS’i doğrula: {target}',
+    'setup.kind.database_tool': 'Veritabanlarını tarayıcıdan yönetmek için veritabanı aracını çalıştır (1925 portunu dinler; Bileşenler’den kapatabilirsiniz)',
 
     // ---- hazır, kalan işlerle ----
     'setup.v7.ready.tasksOne': '{server} hazır; size 1 iş kaldı',
@@ -30,6 +31,12 @@ export const trSetupOwnerScreens: Record<SetupOwnerScreenKey, string> = {
     'setup.v7.action.ssl': 'SSL/TLS’i aç',
     'setup.v7.action.domain': 'Alan adını aç',
     'setup.v7.action.dns': 'DNS sayfasını aç',
+    'setup.v7.action.components': 'Bileşenler’i aç',
+    'setup.v7.dbtool.on': 'Veritabanlarınızı tarayıcıdan yönetmek için veritabanı aracı çalıştırıldı. Araç 1925 portunu dinler; Bileşenler’den kapatabilirsiniz.',
+    'setup.v7.dbtool.onNotReady': 'Veritabanı aracı çalıştırıldı, ama araca henüz ulaşılamıyor. Nedenini ve ne yapılacağını Bileşenler gösterir; aracı orada kapatabilirsiniz de.',
+    'setup.v7.dbtool.off': 'Veritabanı aracı kapalı; veritabanı motoru kuruldu. {reason}',
+    'setup.v7.dbtool.turnOn': 'Bileşenler’de çalıştırın.',
+    'setup.v7.dbtool.unknown': 'Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.',
 
     // ---- sihirbaz bir amaçla açıldığında ----
     'setup.v7.purpose.mail': 'Buraya bu sunucuya posta eklemek için geldiniz; yalnız posta adımları değişir.',

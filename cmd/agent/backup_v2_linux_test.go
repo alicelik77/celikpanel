@@ -31,15 +31,16 @@ func installBackupTestPaths(t *testing.T) (string, string) {
 	oldDocumentRoot := backupDocumentRoot
 	oldSiteHome := backupSiteHome
 	backupBaseDir = backupRoot
-	backupDocumentRoot = func(subscriptionID, domainID int) (string, error) {
-		if subscriptionID != 7 || domainID != 9 {
+	// The folders are named after the scope's domain (D-053).
+	backupDocumentRoot = func(domain string) (string, error) {
+		if domain != "example.test" {
 			return "", errors.New("unexpected test scope")
 		}
 		return docroot, nil
 	}
 	// The site home is the document root's parent, as on a server.
-	backupSiteHome = func(subscriptionID, domainID int) (string, error) {
-		if subscriptionID != 7 || domainID != 9 {
+	backupSiteHome = func(domain string) (string, error) {
+		if domain != "example.test" {
 			return "", errors.New("unexpected test scope")
 		}
 		return filepath.Dir(docroot), nil

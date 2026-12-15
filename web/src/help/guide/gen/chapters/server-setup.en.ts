@@ -22,6 +22,7 @@ const chapter = {
     ["ol",[["On the first server, press ",["b","Create a join code"],". The code is shown once and expires."],["On the second server, choose ",["b","Join an existing server"],", enter the first server's address and the code, and press ",["b","Join"],"."]]],
     ["h",2,"done","When it is done"],
     ["p",[["b","Your server is ready"]," lists what is left for you, each with a button. Then add your first website. ",["b","Extend setup"]," adds roles later; it never removes anything. More on DNS: ",["g","dns-servers","","DNS and peer servers"],"."]],
+    ["p",["When a new server's first setup installs MariaDB or PostgreSQL, its last step turns on the database tool, to manage the databases in a browser: it listens on port 1925 and can be turned off in ",["b","Components"],". If it cannot be turned on, the database engine is installed all the same, and the ready screen says that the tool is off, why, and how to turn it on in ",["b","Components"],". An update or a later extension never turns the tool on by itself."]],
   ],
 } as unknown as GuideChapter;
 

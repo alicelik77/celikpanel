@@ -134,7 +134,7 @@ func (p *Panel) dbmTargetRead(ctx context.Context, caller *Caller, domainID, dat
 	}
 	t.DomainID, t.Cluster = domainID, cluster.String
 	if admin == 0 {
-		e, err := p.effectiveSubscriptionRights(ctx, int(t.Subscription))
+		e, err := p.dbmRightsOf(ctx, t.Subscription)
 		if errors.Is(err, errRightsSubscriptionMissing) {
 			return dbmTarget{}, notYours
 		}
@@ -149,6 +149,47 @@ func (p *Panel) dbmTargetRead(ctx context.Context, caller *Caller, domainID, dat
 		return dbmTarget{}, &dbmSeamRefusal{Code: dbmRefuseNoPassword}
 	}
 	return t, nil
+}
+
+// dbmRightsMemo holds a subscription's rights for the length of one request
+// (fix round 1 of S3, decision 5: the card's read computes them once per
+// subscription, however many rows it lists).
+type dbmRightsMemo struct {
+	rights map[int64]dbmRightsRead
+}
+
+type dbmRightsRead struct {
+	e   *effectiveRights
+	err error
+}
+
+type dbmRightsMemoKey struct{}
+
+// withDBMRightsMemo gives the request's context a memo of the rights.
+func withDBMRightsMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, dbmRightsMemoKey{}, &dbmRightsMemo{rights: map[int64]dbmRightsRead{}})
+}
+
+// dbmRightsOf is effectiveSubscriptionRights, read once per subscription in
+// a request that carries a memo (one goroutine per request: no lock).
+func (p *Panel) dbmRightsOf(ctx context.Context, subscription int64) (*effectiveRights, error) {
+	memo, _ := ctx.Value(dbmRightsMemoKey{}).(*dbmRightsMemo)
+	if memo != nil {
+		if read, ok := memo.rights[subscription]; ok {
+			return read.e, read.err
+		}
+	}
+	e, err := dbmEffectiveRights(p, ctx, subscription)
+	if memo != nil {
+		memo.rights[subscription] = dbmRightsRead{e: e, err: err}
+	}
+	return e, err
+}
+
+// dbmEffectiveRights is effectiveSubscriptionRights; swapped by tests that
+// count it.
+var dbmEffectiveRights = func(p *Panel, ctx context.Context, subscription int64) (*effectiveRights, error) {
+	return p.effectiveSubscriptionRights(ctx, int(subscription))
 }
 
 // dbmTargetWhy names the refusal of a query that found nothing: suspended or
@@ -585,13 +626,30 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 			"The panel was opened at an address the database tool cannot use. Open the panel at its host name or IP address and press Open again.", "")
 		return
 	}
+	// Slice S3 (the planner's decision 3): the page's interface language,
+	// kept with the pass; the tool's pages are registered in it.
+	language, ok := dbmPassBodyLanguage(r)
+	if !ok {
+		writeCodedError(w, http.StatusBadRequest, errCodeDBMBadLanguage,
+			`The request names a language the database tool does not take: send {"language": "en"} or {"language": "tr"}, or no body.`, "")
+		return
+	}
 	// Wherever the door is not bound (every build without the tool's screens)
-	// the route refuses with the tool's "not available" code; Reason says why.
+	// the route refuses with the tool's "not available" code; Reason says why,
+	// and the state is the listener's for this reader (slice S3).
 	// No page load or poll reaches this route: it is the Open button's POST,
 	// and the only other Prepare is enter's one retry (dbmControlRegistrar).
 	if view := p.dbManagerListenerView(); view.State != dbmListenerListening {
-		writeDBToolsJSON(w, http.StatusConflict, apiErrorBody{Code: string(dbmCodeNotAvailable), Reason: view.Code,
-			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."})
+		reader := dbmReaderOf(caller)
+		state := p.dbmToolStateFor(r.Context(), reader, p.dbmTurning(r.Context(), time.Now()))
+		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), State: state,
+			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."}
+		// Fix round 1 of S3 (decision 4): the reason is the administrator's
+		// alone; every other reader reads the state for that reader.
+		if reader == dbmReaderAdmin {
+			body.Reason = view.Code
+		}
+		writeDBToolsJSON(w, http.StatusConflict, body)
 		return
 	}
 	segments, ok := strictRouteSegments(r, "/api/v1/domains/")
@@ -648,6 +706,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	value, err := p.dbManager.mintPass(dbmPass{
 		sessionHash: sessionHash, userID: caller.ID, host: host,
 		domainID: t.DomainID, databaseID: t.DatabaseID, databaseUserID: t.DatabaseUserID, subscription: t.Subscription,
+		language: language,
 	}, now)
 	if err != nil {
 		if errors.Is(err, errDBToolsTooManyPasses) {
@@ -727,9 +786,6 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 		writeServerError(w, err)
 		return
 	}
-	if status == http.StatusServiceUnavailable {
-		w.Header().Set("Retry-After", "5")
-	}
 	// One audit record per (panel session, database, code) within the time a
 	// refusal is kept (fix round 1): pressing Open again and again for the
 	// same refusal does not fill the audit.
@@ -738,11 +794,33 @@ func (p *Panel) dbmWritePassRefusal(w http.ResponseWriter, r *http.Request, data
 	}
 	caller := currentCaller(r)
 	admin := caller != nil && caller.hasAccountRole(roleAdmin)
-	words := dbmWordsOf(dbmCode(code), 0, admin, t.Subscription)
+	// Fix round 1 of S3 (decision 4): a cause only the administrator reads is
+	// DBM_NOT_AVAILABLE for everyone else (the audit keeps the cause). Fix
+	// round 2 (decision 4): with one status and no Retry-After, whatever the
+	// cause, so the answer's status does not tell one cause from another.
+	code = string(dbmShownCode(dbmCode(code), admin))
+	if !admin && dbmCode(code) == dbmCodeNotAvailable {
+		status = dbmGeneralStatus
+	}
+	if status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", "5")
+	}
+	words := dbmWithoutHoles(dbmCode(code), dbmWordsOf(dbmCode(code), 0, admin, t.Subscription))
 	if _, known := dbmWords[dbmCode(code)]; !known {
 		words = dbmWordsFor(dbmCodeEnterRefused, 0)
 	}
-	writeDBToolsJSON(w, status, apiErrorBody{Error: words[0], Code: code, Details: rights})
+	// Slice S3: the state of the planner's decision 1, for this reader, so
+	// the card shows it in the interface language with its fix.
+	stateCode := dbmCode(code)
+	if _, known := dbmWords[stateCode]; !known {
+		stateCode = dbmCodeEnterRefused
+	}
+	state := dbmStateOf(stateCode, dbmReaderOf(caller), 0, t.Subscription)
+	state.Code = code
+	if stateCode == dbmCodeDatabaseNotListed {
+		state = dbmNotListedState(dbmReaderOf(caller), rights)
+	}
+	writeDBToolsJSON(w, status, dbmRefusalBody{Error: words[0], Code: code, Details: rights, State: &state})
 }
 
 // dbmAuditOpen is the one audit record of an Open (design H): action

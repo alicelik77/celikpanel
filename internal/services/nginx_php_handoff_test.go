@@ -114,7 +114,7 @@ func TestPHPVhostIsTheDebianSnippetWrittenOut(t *testing.T) {
 		if name != "default project" {
 			data.ProjectType = "php"
 		}
-		data.SiteID, data.Domain, data.DocumentRoot, data.PHPSocket = 7, "ornek.com", "/var/www/celikpanel/subscriptions/1/sites/7/public_html", socket
+		data.SiteID, data.Domain, data.DocumentRoot, data.PHPSocket = 7, "ornek.com", "/var/www/celikpanel/sites/ornek.com/public_html", socket
 		bodies := phpLocations(t, renderTestVhost(t, data))
 		wantBlocks := 1
 		if data.SSLType == "custom" && !data.ForceHTTPS {
@@ -149,7 +149,7 @@ func TestNoVhostNamesADistributionSnippet(t *testing.T) {
 		for _, tls := range []bool{false, true} {
 			for _, www := range []bool{false, true} {
 				data := shape
-				data.SiteID, data.Domain, data.DocumentRoot = 2, "ornek.com", "/var/www/celikpanel/subscriptions/1/sites/2/public_html"
+				data.SiteID, data.Domain, data.DocumentRoot = 2, "ornek.com", "/var/www/celikpanel/sites/ornek.com/public_html"
 				data.SSLType, data.RedirectWWW = "none", www
 				data.ACMEChallengeNames = []string{"mail.ornek.com"}
 				if tls {

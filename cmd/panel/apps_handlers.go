@@ -86,7 +86,8 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		return
 	}
 	if target.ProjectType != "php" {
-		writeClientError(w, http.StatusConflict, "WordPress requires a PHP site")
+		writeCodedError(w, http.StatusConflict, errCodeAppNeedsPHPSite,
+			"WordPress runs on a PHP site; this site is a "+target.ProjectType+" site. Nothing was changed. Choose a PHP site, or change this site's type first.", "")
 		return
 	}
 	if !p.requireEntitlement(w, r, target.SubscriptionID, "app_installer") {
@@ -145,7 +146,10 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 		r.Context(), target.SubscriptionID, databaseName, databaseUser,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeClientError(w, http.StatusServiceUnavailable, "no MariaDB server is installed on this host")
+		// An unmet prerequisite, answered as the catalogue path answers it
+		// (409), so the install window draws it as one and not as a failed
+		// step (D-024).
+		writeAppNoDatabaseServer(w, r, "WordPress")
 		return
 	}
 	if errors.Is(err, errAppDatabaseExists) {
@@ -249,7 +253,9 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 	}
 
 	var installResponse transport.InstallWordPressResponse
-	installErr := p.callAgent("Agent.InstallWordPress", &transport.InstallWordPressRequest{
+	// D-053 (14 Dec 2026): a database was made before this step; the site's
+	// row is read again right before the call (callSiteAgent).
+	installErr := p.callSiteAgent(r.Context(), "Agent.InstallWordPress", &transport.InstallWordPressRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		OperationID:         operationID,
 		SiteID:              target.SiteID,
@@ -295,7 +301,16 @@ func (p *Panel) handleAppInstall(w http.ResponseWriter, r *http.Request, domainI
 			writeServerError(w, statusErr)
 			return
 		}
-		writeAgentError(w, nil, installResponse.Error)
+		// The database was removed again, so nothing is left: a refusal the
+		// Agent named reaches the screen with its reason, who acts and the
+		// next step (13 Dec 2026); any other stays an internal error.
+		// Agent'ın adlandırdığı ret ekrana nedeni ve sonraki adımıyla ulaşır.
+		switch installResponse.ErrorKind {
+		case transport.AppFailContent, transport.AppFailUnavailable, transport.AppFailDownload:
+			writeCatalogAgentFailure(w, wp, operationID, installResponse.ErrorKind, installResponse.Error)
+		default:
+			writeAgentError(w, nil, installResponse.Error)
+		}
 		return
 	}
 	// alpha.118 (D-044): an app install grows the subscription; measure it soon.
@@ -338,7 +353,7 @@ func (p *Panel) resolveAppInstallTarget(ctx context.Context, domainID int) (appI
 		return appInstallTarget{}, fmt.Errorf("site has an invalid immutable identity")
 	}
 	if err := hostingpath.ValidateDocumentRoot(
-		strings.TrimSpace(target.DocumentRoot), target.SubscriptionID, domainID,
+		strings.TrimSpace(target.DocumentRoot), target.Domain,
 	); err != nil {
 		return appInstallTarget{}, fmt.Errorf("stored document root failed validation: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/rpc"
 	"strings"
 	"testing"
@@ -173,10 +174,9 @@ func TestMailStageFailureIsVerifiedTypedAndSaved(t *testing.T) {
 	if body["reason"] != domainDeletionReasonMailCleanupFailed {
 		t.Fatalf("reason = %q; body=%v", body["reason"], body)
 	}
-	line := body["error_line"]
-	if !strings.Contains(line, "too many levels of symbolic links") || strings.Contains(line, "second line") ||
-		strings.Contains(line, "$6$") || utf8.RuneCountInString(line) > domainDeletionErrorLineMax {
-		t.Fatalf("error_line = %q", line)
+	// The server's own line is the administrator's alone (review minor 9).
+	if body["error_line"] != "" {
+		t.Fatalf("error_line shown to a caller who is not the administrator: %q", body["error_line"])
 	}
 	if body["message"] != domainMailCleanupFailedEnglish {
 		t.Fatalf("message = %q", body["message"])
@@ -188,8 +188,19 @@ func TestMailStageFailureIsVerifiedTypedAndSaved(t *testing.T) {
 	code, saved := readDeletionStatusForTest(t, p, domainID)
 	if code != http.StatusOK || saved.Status != domainDeletionStatusFailed ||
 		saved.Stage != domainDeletionStageMailRuntime || saved.Reason != domainDeletionReasonMailCleanupFailed ||
-		saved.ErrorLine != line {
+		saved.ErrorLine != "" {
 		t.Fatalf("saved status = %d %+v", code, saved)
+	}
+	adminStatus := httptest.NewRecorder()
+	p.handleDomainDeletionStatus(adminStatus, asDeletionTestCaller(httptest.NewRequest(http.MethodGet, "/", nil), deletionTestAdmin), domainID)
+	var adminRead domainDeletionStatusResponse
+	if err := json.Unmarshal(adminStatus.Body.Bytes(), &adminRead); err != nil {
+		t.Fatal(err)
+	}
+	line := adminRead.ErrorLine
+	if !strings.Contains(line, "too many levels of symbolic links") || strings.Contains(line, "second line") ||
+		strings.Contains(line, "$6$") || utf8.RuneCountInString(line) > domainDeletionErrorLineMax {
+		t.Fatalf("administrator's error_line = %q", line)
 	}
 
 	// The same retry repeats the mail stage, succeeds and clears the record.

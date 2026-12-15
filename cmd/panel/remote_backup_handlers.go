@@ -121,6 +121,10 @@ func remoteNextAction(code string) string {
 	case "REMOTE_ADDRESS_UNCHECKED":
 		return "Try again later; the next scheduled run also tries again. If it keeps happening, the reason is in the Panel's log " +
 			"(\"this server's network addresses could not be read\")."
+	case "SITE_CHANGED":
+		return "Nothing to do for this operation: the site it was started for no longer exists under this name. Nothing was written to any site; the copy stays at the destination."
+	case "SITE_UNCHECKED":
+		return "Nothing to do now: CelikPanel tries again by itself. If the last attempt also fails, start the operation again."
 	case "REMOTE_UNREACHABLE", "REMOTE_TIMED_OUT", "PANEL_RESTARTED", "LOCAL_READ_FAILED", "LOCAL_IMPORT_FAILED", "LOCAL_BACKUP_UNREADABLE":
 		return "Nothing to do now: CelikPanel tries again by itself. If the last attempt also fails, check that the storage is reachable from this server, then send again."
 	case "REMOTE_INTEGRITY":

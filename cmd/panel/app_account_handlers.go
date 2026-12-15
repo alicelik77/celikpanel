@@ -137,7 +137,8 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 	var changed int
 	err = p.withStandaloneAgentMutation(r.Context(), "app_account", fmt.Sprintf("site-%d", state.SiteID), "", func(ctx context.Context, binding agentMutationBinding) error {
 		moved, err := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{
-			ServiceMutationBinding: binding, SiteID: state.SiteID, WorkDir: state.DocumentRoot, FromUser: view.WebUser, ToUser: view.SiteUser,
+			ServiceMutationBinding: binding, SiteID: state.SiteID, Domain: state.DomainName, DomainID: state.DomainID,
+			WorkDir: state.DocumentRoot, FromUser: view.WebUser, ToUser: view.SiteUser,
 		})
 		if err != nil {
 			return fmt.Errorf("the files could not be given to %s, so nothing was changed: %w", view.SiteUser, err)
@@ -159,7 +160,8 @@ func (p *Panel) handleDomainAppAccount(w http.ResponseWriter, r *http.Request, d
 		reachRefused = errors.As(failure, &refused)
 		// Put exactly the moved files back (the Agent stops the application
 		// first), then the unit, which starts it as before.
-		_, filesErr := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{ServiceMutationBinding: binding, SiteID: state.SiteID, Restore: true})
+		_, filesErr := moveAppFilesOwnerThroughAgent(p, ctx, transport.AppFilesOwnerRequest{ServiceMutationBinding: binding, SiteID: state.SiteID,
+			Domain: state.DomainName, DomainID: state.DomainID, Restore: true})
 		unitErr := applyHostingAppForAccount(p, ctx, state)
 		if unitErr != nil || filesErr != nil {
 			notRestored = true

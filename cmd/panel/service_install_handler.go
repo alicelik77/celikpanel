@@ -473,6 +473,12 @@ func (p *Panel) runServiceInstall(
 		}
 	}
 	result["installed"] = true
+	// Slice S3: the database tool's door binds now instead of at its timer's
+	// next beat; the operation waits, bounded, until the door has settled so
+	// that its own firewall sync reads a known door (dbmanager_turning.go).
+	if req.ServiceID == core.DBManagerServiceID {
+		p.dbmAfterTurnOn(ctx)
+	}
 
 	result["success"] = true
 	return result, nil
@@ -905,6 +911,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if resp.Error != "" && !resp.MutationApplied {
 		p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason(resp.Error), "service", 0)
+		// Slice S3 fix round 1 (decision 9): the tool's refusal carries its state.
+		if dbmWriteRemovalRefusal(w, req.ServiceID, req.Package, resp.ErrorCode, resp.Error) {
+			return
+		}
 		code, details, ok := uninstallRefusalCode(resp)
 		if len(movedTools) > 0 {
 			if !ok {
@@ -1007,6 +1017,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		if err != nil || dbtResp.Error != "" {
 			log.Printf("db tools configure after uninstall: %v %s", err, dbtResp.Error)
 		}
+	}
+	// Slice S3: the door reads the tool's state at once after its removal.
+	if req.ServiceID == core.DBManagerServiceID && req.Package == "" {
+		p.dbmAfterTurnOff()
 	}
 	// Removed service's ports should close; re-sync the firewall.
 	// Kaldırılan servisin portları kapanmalı; güvenlik duvarını yeniden senkronla.

@@ -78,6 +78,18 @@ func runtimeStep(resp *transport.RuntimeAppStepResponse, class, reason, detail s
 	resp.Class, resp.Reason, resp.Error = class, reason, detail
 }
 
+// proveRuntimeStep proves the app's site before any step of it (D-053,
+// site_step_proof.go); a refusal is the step's verified failure, nothing
+// was read or written.
+func proveRuntimeStep(target transport.RuntimeAppTarget, step *transport.RuntimeAppStepResponse) (func(), bool) {
+	release, err := proveSiteStep(target.Domain, target.DomainID)
+	if err != nil {
+		runtimeStep(step, transport.RuntimeAppVerifiedFailure, siteNotProvedReason, err.Error())
+		return nil, false
+	}
+	return release, true
+}
+
 // runtimeAppContext is everything an action resolved from a target.
 type runtimeAppContext struct {
 	kind    siteruntime.Kind
@@ -91,7 +103,7 @@ func resolveRuntimeApp(target transport.RuntimeAppTarget, resp *transport.Runtim
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "an app of an implemented kind, its site, subscription and domain are required")
 		return runtimeAppContext{}, false
 	}
-	layout, err := siteruntime.LayoutFor(target.SubscriptionID, target.DomainID)
+	layout, err := siteruntime.LayoutFor(target.Domain)
 	if err != nil {
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", err.Error())
 		return runtimeAppContext{}, false
@@ -167,6 +179,11 @@ func (a *Agent) RuntimeAppCheckV1(req *transport.RuntimeAppCheckRequest, resp *t
 		runtimeStep(&resp.RuntimeAppStepResponse, transport.RuntimeAppVerifiedFailure, "invalid_request", "a request is required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, &resp.RuntimeAppStepResponse)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	rc, ok := resolveRuntimeApp(req.Target, &resp.RuntimeAppStepResponse)
 	if !ok {
 		return nil
@@ -354,6 +371,11 @@ func (a *Agent) RuntimeAppRenderV1(req *transport.RuntimeAppRenderRequest, resp 
 		runtimeStep(step, transport.RuntimeAppVerifiedFailure, "invalid_request", "an operation identity is required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, step)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockRuntimeApp(req.Target.AppID)
 	defer unlock()
 	rc, ok := resolveRuntimeApp(req.Target, step)
@@ -447,6 +469,11 @@ func (a *Agent) RuntimeAppControlV1(req *transport.RuntimeAppControlRequest, res
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "an app is required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	name := siteruntime.UnitName(req.Target.AppID)
 	var steps [][]string
 	switch req.Action {
@@ -566,6 +593,12 @@ func (a *Agent) RuntimeAppStatusV1(req *transport.RuntimeAppStatusRequest, resp 
 		resp.Error = "an app is required"
 		return nil
 	}
+	proved, err := proveSiteStep(req.Target.Domain, req.Target.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	name := siteruntime.UnitName(req.Target.AppID)
@@ -694,6 +727,11 @@ func (a *Agent) RuntimeAppEnvV1(req *transport.RuntimeAppEnvRequest, resp *trans
 		runtimeStep(resp, transport.RuntimeAppVerifiedFailure, "invalid_request", "an app is required")
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, resp)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockRuntimeApp(req.Target.AppID)
 	defer unlock()
 	entries := make([]siteruntime.EnvEntry, len(req.Entries))
@@ -777,6 +815,12 @@ func (a *Agent) RuntimeAppLogsV1(req *transport.RuntimeAppLogsRequest, resp *tra
 		resp.Error = "an app is required"
 		return nil
 	}
+	proved, err := proveSiteStep(req.Target.Domain, req.Target.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	lines := req.Lines
 	if lines <= 0 || lines > 500 {
 		lines = 100
@@ -834,6 +878,11 @@ func (a *Agent) RuntimeAppRemoveV1(req *transport.RuntimeAppRemoveRequest, resp 
 		runtimeStep(step, transport.RuntimeAppPrerequisite, "build_mismatch", err.Error())
 		return nil
 	}
+	proved, ok := proveRuntimeStep(req.Target, step)
+	if !ok {
+		return nil
+	}
+	defer proved()
 	unlock := lockRuntimeApp(req.Target.AppID)
 	defer unlock()
 	if req.Target.AppID <= 0 {

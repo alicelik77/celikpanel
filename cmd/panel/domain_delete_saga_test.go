@@ -38,6 +38,18 @@ type domainDeletionRPCAgent struct {
 	siteFailure           string
 	keptBackups           *transport.KeptBackups
 	mailQuarantine        string
+	// D-053: a home the Agent left (not proved this site's) and an
+	// owner-changed file access unit file it kept.
+	homeKept       *transport.SiteHomeKept
+	accessUnitKept string
+	// Review S5: the check before a person's deletion, and its refusal.
+	deleteSiteChecks int
+	notDeleted       string
+	// Review S6: the typed reason a site cleanup failure carries; review
+	// SF6: the typed refusal of a deletion that did not start (a step of
+	// the site still ran).
+	siteIncomplete string
+	siteNotDeleted string
 }
 
 func (a *domainDeletionRPCAgent) BeginServiceMutation(
@@ -103,16 +115,31 @@ func (a *domainDeletionRPCAgent) DNSBackendReadiness(
 }
 
 func (a *domainDeletionRPCAgent) DeleteSite(
-	_ *transport.DeleteSiteRequest,
+	req *transport.DeleteSiteRequest,
 	resp *transport.DeleteSiteResponse,
 ) error {
 	a.callsMu.Lock()
 	defer a.callsMu.Unlock()
+	if req.CheckOnly {
+		// The check before a person's deletion (review S5): nothing changes.
+		a.deleteSiteChecks++
+		if a.notDeleted != "" {
+			resp.NotDeleted = a.notDeleted
+			resp.HomeKept = &transport.SiteHomeKept{Reason: a.notDeleted, Folder: "/var/www/celikpanel/sites/" + req.Domain}
+			resp.Error = "site not deleted"
+			return nil
+		}
+		resp.Success = true
+		return nil
+	}
 	a.deleteSiteCalls++
 	resp.KeptBackups = a.keptBackups
+	resp.HomeKept, resp.AccessUnitKept = a.homeKept, a.accessUnitKept
 	if a.siteFailuresRemaining > 0 {
 		a.siteFailuresRemaining--
 		resp.Error = a.siteFailure
+		resp.Incomplete = a.siteIncomplete
+		resp.NotDeleted = a.siteNotDeleted
 		return nil
 	}
 	resp.Success = true
@@ -283,7 +310,7 @@ func seedDomainDeletionLedger(
 	domainID := int(domainID64)
 	subscriptionID := int(subscriptionID64)
 	if projectType != "dnsonly" {
-		documentRoot, err := hostingpath.DocumentRoot(subscriptionID, domainID)
+		documentRoot, err := hostingpath.DocumentRoot(domain)
 		if err != nil {
 			t.Fatalf("derive deletion document root: %v", err)
 		}

@@ -264,11 +264,18 @@ func domainDeletionFinishStatus(record domainDeletionFinishRecord, present bool)
 		next = at.UTC().Format("2006-01-02 15:04") + " UTC"
 	}
 	if record.Failures < domainDeletionFinishClearlyFailing {
-		return domainDeletionStatusResponse{
+		// A known failure being retried: typed, so the screen says it in its
+		// own words and never "within a minute" (13 Dec 2026, review S1).
+		answer := domainDeletionStatusResponse{
 			Status: domainDeletionPendingStatus, Stage: domainDeletionDNSStageDone,
-			Reason:  domainDeletionDNSRemovalConfirmedReason,
-			Message: domainDeletionDNSFinishRetryEnglish + " Next attempt: " + next + ".",
+			Reason:       domainDeletionDNSRemovalConfirmedReason,
+			Message:      domainDeletionDNSFinishRetryEnglish + " Next attempt: " + next + ".",
+			FinishFailed: true, FinishFailures: record.Failures,
 		}
+		if at, err := time.Parse(time.RFC3339, record.NextAt); err == nil {
+			answer.NextCheckAt = at.UTC().Format(time.RFC3339)
+		}
+		return answer
 	}
 	return domainDeletionStatusResponse{
 		Status: domainDeletionPendingStatus, Stage: record.Stage,

@@ -147,7 +147,7 @@ test('the new owner sees a stopped change with guidance first, what is still to 
     const at = order.map((key) => shown.indexOf(key));
     assert.ok(at.every((index) => index >= 0) && at.every((index, i) => i === 0 || index > at[i - 1]), `order ${at}`);
     assert.ok(shown.includes('the sshd drop-in was changed by hand'));
-    assert.ok(shown.includes('transfer.rotation.setYours') && shown.includes('transfer.rotate.after.file_access'));
+    assert.ok(shown.includes('transfer.rotation.setYours') && shown.includes('transfer.rotation.yours.file_access'));
     assert.equal(button('transfer.seen'), undefined, 'a stopped change cannot be dismissed');
     await press(button('transfer.rotation.retry'));
     assert.ok(calls.some((call) => call.method === 'POST' && call.url === '/api/v1/transfer-requests/9/rotation-retry'));

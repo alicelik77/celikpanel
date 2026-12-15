@@ -254,6 +254,9 @@ type RemoveSitePHPServiceRequest struct {
 	// nothing is changed.
 	Username string
 	Home     string
+	// DomainID: the Agent proves Home against it first (Home is the home of
+	// the request's site; one not proved for the id is refused).
+	DomainID int `json:",omitempty"`
 }
 
 // RemoveSitePHPServiceResponse: Removed is true once no file of the service
@@ -624,8 +627,10 @@ type SitePHPSettingsResponse struct {
 type SiteSettingsIncludeRequest struct {
 	ExpectedBuildCommit string
 	Domain              string
-	UploadMB            int `json:",omitempty"`
-	TimeoutS            int `json:",omitempty"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID int `json:",omitempty"`
+	UploadMB int `json:",omitempty"`
+	TimeoutS int `json:",omitempty"`
 }
 
 // Outcomes of SiteSettingsIncludeResponse.
@@ -721,6 +726,10 @@ type SitePoolRequest struct {
 	// by the name alone. The shared form does not read them.
 	SubscriptionID int `json:",omitempty"`
 	DomainID       int `json:",omitempty"`
+	// Domain is the site's canonical domain name from the Panel's own row of
+	// DomainID: the site's home is named after it (<sites>/<domain>). The
+	// Agent refuses a name that is not already canonical.
+	Domain string `json:",omitempty"`
 }
 
 // SitePoolRequest.Uploads values.

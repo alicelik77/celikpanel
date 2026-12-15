@@ -170,13 +170,11 @@ uygulama sürecine geçebilirdi. Dosyayı artık Aracı root olarak, hiçbir ba�
 özeti) taşır (D-022, D-031). Sunucuda değiştirilmiş bir dosya korunur: CelikPanel onu yeniden
 yazmayı reddeder ve ekran bunu söyler (`env_edited`; sahibin kendi değerleri birimin ek
 klasörüne `Environment=` satırı olarak yazılır). Kaldırma dosyayı siler; sahibin değiştirdiği bir
-dosyanın önce tarihli bir kopyası yanında bırakılır. Önceki bir alpha.118 yapısıyla yapılmış
-kurulumlar (yalnız deneme makinelerinde; sürüm düzeltmeden önce yayımlanmadı) Aracı başlarken
-taşınır: eski dosya site kullanıcısıyla ve hiçbir bağlantı izlenmeden okunur, root'un dosyası
-yazılır, birimde yalnız `EnvironmentFile=` satırı değişir, çalışan uygulama yeniden başlatılır,
-durmuş olan durur. Eski dosya bir bağlantıysa ya da yoksa hiçbir değer alınmaz ve anahtarlar
-yeniden girilene kadar uygulama durdurulur. Sahibin değiştirdiği bir birim korunur; Aracı
-günlüğü onu adıyla yazar.
+dosyanın önce tarihli bir kopyası yanında bırakılır. Aracı başlarken artık hiçbir şey taşınmaz
+(D-053: önceki sürümlerin sunucuları dönüştürülmez, yeniden kurulur). Uygulamanın ayarları için
+sitenin klasöründen hiçbir şey okunmaz: oradaki `apps/<app>/config/app.env` dosyası site hesabının
+kendi dosyasıdır ve olduğu gibi bırakılır; root'un dosyası yokken uygulamanın henüz değeri yoktur
+(A-S4 incelemesi, 14 Aralık 2026).
 
 **Yedekler.** Sitenin dosya ya da tam yedeği uygulamanın `data` ve `config` klasörlerini içerir;
 panelin yeniden kurduğu `dist`, `app-<sürüm>` ve `.cache` klasörlerini dışarıda bırakır ve bunu
@@ -268,4 +266,5 @@ Kendi ayarlarınız `/etc/systemd/system/celiksvc-<id>.service.d/*.conf` içine 
 (CelikPanel oraya asla yazmaz). Birim dosyasının ya da ortam dosyası
 `/etc/celikpanel-svcapps/celiksvc-<id>.env`'nin kendisinde yapılan bir değişiklik korunur:
 CelikPanel onun üzerine yazmayı reddeder ve bunu söyler. Uygulamanın dosyaları
-`/var/www/celikpanel/subscriptions/<sub>/sites/<domain id>/apps/<app>/` altındadır.
+`/var/www/celikpanel/sites/<alan adı>/apps/<uygulama>/` altındadır (D-053); sunucudaki klasörü
+yalnız yönetici görür.

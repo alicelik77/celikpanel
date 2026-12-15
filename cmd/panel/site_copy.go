@@ -251,7 +251,12 @@ func (p *Panel) handleDomainSiteCopy(w http.ResponseWriter, r *http.Request, dom
 		request.TargetDBUser, request.TargetDBPass = created.User, created.Password
 	}
 	var answer transport.SiteCopyResponse
-	if err := siteCopyAgent(p, opCtx, "Agent.SiteCopyV1", &request, &answer); err != nil {
+	// D-053 (14 Dec 2026): a backup and a new database were made before
+	// this step; both sites' rows are read again right before the call, and a
+	// site that changed meanwhile ends the copy before anything was copied.
+	if stillErr := p.requestSitesStill(opCtx, &request); stillErr != nil {
+		answer = transport.SiteCopyResponse{Error: stillErr.Error(), CompensationSafe: true}
+	} else if err := siteCopyAgent(p, opCtx, "Agent.SiteCopyV1", &request, &answer); err != nil {
 		refuse(http.StatusBadGateway, errCodeSiteCopyUnknown,
 			"The copy's answer was lost, so its result is not known. Open "+target.Domain+" to check; start the copy again only if it is missing.")
 		return

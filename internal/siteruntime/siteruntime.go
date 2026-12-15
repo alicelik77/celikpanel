@@ -118,9 +118,10 @@ type Layout struct {
 	Root string
 }
 
-// LayoutFor derives the layout from database identities only.
-func LayoutFor(subscriptionID, domainID int) (Layout, error) {
-	home, err := hostingpath.SiteHome(subscriptionID, domainID)
+// LayoutFor derives the layout from the site's canonical domain name (its
+// home).
+func LayoutFor(domain string) (Layout, error) {
+	home, err := hostingpath.SiteHome(domain)
 	if err != nil {
 		return Layout{}, err
 	}

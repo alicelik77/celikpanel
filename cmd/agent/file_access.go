@@ -25,17 +25,19 @@ import (
 //
 // The account is the site's own system user: files uploaded over FTP or SFTP
 // get the owner the site's PHP-FPM pool and Node unit run as, so nothing has
-// to be re-owned. The account sees its subscription's sites folder as "/"
-// (root-owned 0751, so it can enter only its own numbered folder):
+// to be re-owned. The account is closed into a root of its own where the
+// site's folder carries the domain's name (13 December 2026,
+// file_access_view.go, docs/FILE-ACCESS-VIEW.md):
 //
 //   - SFTP: an sshd drop-in Match block per account with ChrootDirectory and
 //     ForceCommand internal-sftp. Keys come only from a root-owned file per
 //     account. Every other hosting account (group celikpanel-site) is denied
 //     SSH sign-in, tunnels included.
-//   - SSH (with the ssh right): the same chroot without ForceCommand, and a
-//     small jail (bash and basic file tools copied in, no setuid, no /proc).
-//   - FTP: vsftpd with TLS required for login and data, the same chroot,
-//     only listed accounts, its own PAM service.
+//   - SSH (with the ssh right): the same root without ForceCommand, and a
+//     small jail in it (bash and basic file tools copied in, no setuid, no
+//     /proc).
+//   - FTP: vsftpd with TLS required for login and data, the same root, only
+//     listed accounts, its own PAM service.
 //
 // The drop-in's own entry lines are the record of who has access; there is
 // no other copy. Every file carries a sealed header; a file edited by the
@@ -43,8 +45,8 @@ import (
 // account, an FTP TLS handshake) and the previous file is put back when the
 // check fails.
 //
-// Site başına dosya erişimi. Hesap sitenin kendi kullanıcısıdır; kök,
-// aboneliğin sites klasörüdür. Kayıt, sshd ekinin kendi satırlarıdır.
+// Site başına dosya erişimi. Hesap sitenin kendi kullanıcısıdır; kök, hesabın
+// kendi köküdür. Kayıt, sshd ekinin kendi satırlarıdır.
 
 var fileAccessMu sync.Mutex
 
@@ -108,6 +110,9 @@ var (
 		}
 	}
 	fileAccessSleep = time.Sleep
+
+	// fileAccessReadHomeMark reads a site home's root-only mark (D-053).
+	fileAccessReadHomeMark = readSiteHomeMark
 )
 
 // fileAccessCommands are the only programs this feature runs, each from a
@@ -120,6 +125,10 @@ var fileAccessCommands = map[string][]string{
 	"systemctl":       {"/usr/bin/systemctl", "/bin/systemctl"},
 	"fail2ban-client": {"/usr/bin/fail2ban-client"},
 	"vsftpd":          {"/usr/sbin/vsftpd", "/usr/bin/vsftpd"},
+	// util-linux, for the file access view (file_access_view.go): the unit
+	// names mount and umount, the Agent runs umount when a view goes.
+	"mount":  {"/usr/bin/mount", "/bin/mount"},
+	"umount": {"/usr/bin/umount", "/bin/umount"},
 }
 
 func fileAccessCommandPath(name string) (string, error) {
@@ -168,6 +177,14 @@ func (a *Agent) FileAccessStateV1(req *transport.FileAccessStateRequest, resp *t
 	if req == nil || resp == nil {
 		return errors.New("file access state request and response are required")
 	}
+	// D-053 (review MINOR 8): the state read the transfer and the screen make
+	// proves the site first; nothing of the account is read for a home that
+	// is not this domain's.
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	*resp = readFileAccessState(ctx, req.Site)
@@ -204,22 +221,28 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	}
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
+	if fileAccessGoing[req.Site.Username] > 0 {
+		// A site's deletion is removing this account (review A-M2 b); it has
+		// its own reason (review MINOR 4), not "the account is missing".
+		resp.Refusal = transport.FileAccessRefusedSiteGoing
+		resp.Detail = fmt.Sprintf("the site of %s is being deleted", req.Site.Username)
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fileAccessTimeout)
 	defer cancel()
 	plan, refusal := buildFileAccessPlan(ctx, *req)
 	if refusal == nil {
+		// A transfer's revocation of the additional FTP logins' passwords is
+		// a step of the plan, before the sessions end.
 		refusal = executeFileAccessPlan(ctx, plan)
+		rememberFileAccessRefusal(req.Site.Username, refusal)
 	}
-	if refusal == nil && req.RevokeCredentials {
-		// alpha.128: after a transfer the site's additional FTP logins lose
-		// their passwords too (the new owner sets new ones or removes them).
-		if err := revokeFTPLoginsOfSite(ctx, req.Site.Username); err != nil {
-			refusal = refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", err)
-		}
-	}
-	if refusal != nil {
+	switch {
+	case refusal != nil:
 		resp.Refusal, resp.Detail = refusal.code, refusal.detail
-	} else {
+	case plan.incomplete != "":
+		resp.Incomplete, resp.IncompleteClosed, resp.Detail = plan.incomplete, plan.incompleteClosed, plan.incompleteDetail
+	default:
 		resp.Applied = true
 	}
 	if plan != nil {
@@ -228,6 +251,32 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	}
 	resp.State = readFileAccessState(ctx, req.Site)
 	return nil
+}
+
+// fileAccessRefused holds, per account, the reason of its last change that the
+// server refused while it was being made, until a later change of it goes
+// through or the Agent starts again (the real-system check of 14 December
+// 2026, F6 part 2): the state answer carries it, so the administrator's page
+// says it also when the customer pressed.
+var (
+	fileAccessRefusedMu sync.Mutex
+	fileAccessRefused   = map[string]string{}
+)
+
+func rememberFileAccessRefusal(username string, refusal *fileAccessRefusal) {
+	fileAccessRefusedMu.Lock()
+	defer fileAccessRefusedMu.Unlock()
+	if refusal == nil {
+		delete(fileAccessRefused, username)
+		return
+	}
+	fileAccessRefused[username] = refusal.code
+}
+
+func fileAccessLastRefusal(username string) string {
+	fileAccessRefusedMu.Lock()
+	defer fileAccessRefusedMu.Unlock()
+	return fileAccessRefused[username]
 }
 
 // ---------------------------------------------------------------------------
@@ -254,6 +303,9 @@ type fileAccessFileWrite struct {
 type fileAccessAccountChange struct {
 	name  string
 	shell string // empty: unchanged
+	// before is the login shell the account has now (set with shell), put
+	// back when a later step of the same change refuses.
+	before string
 	// restrict runs before the drop-in: "lock" or "clear" (an empty
 	// password becomes no password). grant runs after sshd proved the
 	// confinement: "set", "unlock" or "star" (keys only).
@@ -268,11 +320,28 @@ type fileAccessPlan struct {
 	entries []fileaccess.Entry
 	// logins are the additional FTP/SFTP logins (alpha.128); every drop-in
 	// and FTP list this plan writes carries them.
-	logins     []fileaccess.Login
-	dropIn     *fileAccessFileWrite
-	keys       *fileAccessFileWrite
-	accounts   []fileAccessAccountChange
-	jail       *fileAccessJailPlan
+	logins   []fileaccess.Login
+	dropIn   *fileAccessFileWrite
+	keys     *fileAccessFileWrite
+	accounts []fileAccessAccountChange
+	// The account's own root (file_access_view.go) is made and proved before
+	// the drop-in names it (viewNew: this change makes it, so a put-back
+	// takes it away); viewJail is its command line's jail; viewRemove takes
+	// the root away after the drop-in no longer names it (access off);
+	// viewDropJail takes the jail out of it (command line off). viewGone are
+	// accounts that no longer exist (their site was deleted): they leave the
+	// record, and their unit and root are taken away after the drop-in no
+	// longer names them (review A-M2 a).
+	viewAccount  fileAccessAccount
+	viewNew      bool
+	viewJail     *fileAccessJailPlan
+	viewRemove   bool
+	viewDropJail bool
+	viewGone     []string
+	// restricted is what the restricting step changed (a login shell, a
+	// lock), put back in reverse when a later step of the same change refuses
+	// (the real-system check of 14 December 2026, F6 part 2).
+	restricted []fileAccessRestricted
 	ftp        []*fileAccessFileWrite
 	ftpRestart bool
 	ftpManaged bool
@@ -280,6 +349,20 @@ type fileAccessPlan struct {
 	fail2ban   *fileAccessFileWrite
 	changes    []transport.FileAccessChange
 	warnings   []string
+	// incomplete, incompleteClosed and incompleteDetail: new sign-ins were
+	// closed but an open session could not be ended (transport's
+	// FileAccessIncomplete* and FileAccessClosed*).
+	incomplete       string
+	incompleteClosed string
+	incompleteDetail string
+}
+
+// fileAccessRestricted is one account's restricting changes that were made:
+// the shell it had before (empty: not changed) and whether it was locked.
+type fileAccessRestricted struct {
+	name   string
+	shell  string
+	locked bool
 }
 
 type fileAccessJailPlan struct {
@@ -343,9 +426,18 @@ func fileWriteAction(write *fileAccessFileWrite) string {
 // verifiedFileAccessAccount proves an account is the hosting account of the
 // named site: it exists, is not a system account and its home is the site's.
 func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount, *fileAccessRefusal) {
-	entry := fileaccess.Entry{Username: site.Username, SubscriptionID: site.SubscriptionID, DomainID: site.DomainID}
-	if err := entry.Validate(); err != nil {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "%v", err)
+	// The site's home is named after its canonical domain name, so every
+	// action (closing access too) needs the name; one that is not already
+	// canonical is refused, never repaired.
+	if !fileaccess.ValidUsername(site.Username) {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "invalid account name %q", site.Username)
+	}
+	if site.SubscriptionID <= 0 || site.DomainID <= 0 {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedInvalid, "subscription and domain identities must be positive")
+	}
+	home, homeErr := hostingpath.SiteHome(site.Domain)
+	if homeErr != nil {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedViewName, "the domain name %q cannot name the site's folder", site.Domain)
 	}
 	account, err := fileAccessLookupAccount(site.Username)
 	if errors.Is(err, errFileAccessNoAccount) {
@@ -353,11 +445,26 @@ func verifiedFileAccessAccount(site transport.FileAccessSite) (fileAccessAccount
 			"the site's system account %s does not exist on this server", site.Username)
 	}
 	if err != nil {
-		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedNoAccount, "read the account %s: %v", site.Username, err)
+		// Review SF4: an account list that cannot be read is not "no
+		// account"; a step that closes access must not take it as done.
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountUnreadable, "read the account %s: %v", site.Username, err)
 	}
-	if account.UID < 1000 || filepath.Clean(account.Home) != fileaccess.SiteHome(site.SubscriptionID, site.DomainID) {
+	if account.UID < 1000 || filepath.Clean(account.Home) != home {
 		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
 			"the account %s is not this site's hosting account (its home is %s)", site.Username, account.Home)
+	}
+	// D-053 (14 December 2026): the home is named after the domain, so a
+	// later site of the same name has the same home. Its root-only mark
+	// (site_home_mark.go) must hold this request's domain id: a request for
+	// another id is refused and changes nothing.
+	mark, err := fileAccessReadHomeMark(home)
+	if err != nil {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedHomeNotProved,
+			"the folder %s is not proved this site's: %v", home, err)
+	}
+	if mark.DomainID != site.DomainID {
+		return fileAccessAccount{}, refuseFileAccess(transport.FileAccessRefusedHomeNotProved,
+			"the folder %s belongs to another site of the same name (domain %d, not %d)", home, mark.DomainID, site.DomainID)
 	}
 	return account, nil
 }
@@ -421,6 +528,32 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		return plan, refuseFileAccess(transport.FileAccessRefusedSSHDOwner,
 			"%s was changed by hand; CelikPanel keeps it and changes nothing. Remove it or put CelikPanel's version back to manage access here", fileaccess.SSHDropInPath)
 	}
+	// The account's own root (docs/FILE-ACCESS-VIEW.md), the only layout:
+	// what would stop it is refused here, before anything changes.
+	prior, hadPrior := fileaccess.FindEntry(entries, site.Username)
+	// The record's ids bind it to one site (D-053): opening, changing,
+	// closing and revoking an access whose record names another site are all
+	// refused and change nothing.
+	if hadPrior && (prior.SubscriptionID != site.SubscriptionID || prior.DomainID != site.DomainID || prior.Domain != site.Domain) {
+		return plan, refuseFileAccess(transport.FileAccessRefusedAccountMismatch,
+			"the access record names %s for another site (%s, domain %d); nothing was changed", site.Username, prior.Domain, prior.DomainID)
+	}
+	if req.Enabled {
+		if refusal := fileAccessOwnRootRefusal(site, account, prior, hadPrior); refusal != nil {
+			return plan, refusal
+		}
+		plan.entry.Domain = site.Domain
+	}
+	plan.viewAccount = account
+	plan.viewNew = req.Enabled && !hadPrior
+	// A root or unit left by an earlier end that could not finish (a session
+	// that could not be ended, something still attached) is taken away by
+	// the next close, so what is left stays for the next attempt.
+	plan.viewRemove = !req.Enabled && (hadPrior || fileAccessViewLeft(site.Username))
+	// The jail goes when the command line is turned off, and also when an
+	// earlier turning off wrote the drop-in but a session stopped the jail's
+	// removal: the next save takes it away.
+	plan.viewDropJail = req.Enabled && !ssh && hadPrior && (prior.SSH || fileAccessJailLeft(fileaccess.ViewRoot(site.Username)))
 	// alpha.118 (owner: what SSH needs is installed before SSH is turned
 	// on): the command line is not turned on while the server lacks some of
 	// its tools. An account that already has it keeps it; FTP and SFTP are
@@ -436,8 +569,24 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	var kept []fileaccess.Entry
 	for _, e := range entries {
 		other, lookupErr := fileAccessLookupAccount(e.Username)
-		if e.Username != site.Username && (lookupErr != nil || filepath.Clean(other.Home) != fileaccess.SiteHome(e.SubscriptionID, e.DomainID)) {
+		otherHome, homeErr := hostingpath.SiteHome(e.Domain)
+		gone := errors.Is(lookupErr, errFileAccessNoAccount)
+		if e.Username != site.Username && lookupErr != nil && !gone {
+			// Review MINOR 2: whether the account is there could not be read;
+			// nothing of it changes, and the change list says it is not known.
+			plan.note("account", e.Username, "unknown", "whether the account still exists could not be read; its access is kept as it is")
+			kept = append(kept, e)
+			continue
+		}
+		if e.Username != site.Username && (gone || homeErr != nil || filepath.Clean(other.Home) != otherHome) {
 			plan.note("account", e.Username, "remove", "the account no longer exists; its access is removed")
+			// Only an account that is gone takes its root and unit with it:
+			// an account of that name with another home is not this record's,
+			// and nothing of it is touched.
+			if gone && fileaccess.ValidUsername(e.Username) {
+				plan.viewGone = append(plan.viewGone, e.Username)
+				plan.note("view", fileaccess.ViewRoot(e.Username), "remove", "the account's own root and "+fileaccess.ViewUnitName(e.Username))
+			}
 			continue
 		}
 		kept = append(kept, e)
@@ -456,7 +605,9 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		}
 	}
 	if req.Enabled {
-		chroot := fileaccess.ChrootDir(site.SubscriptionID)
+		// The folders below it (access/, the account's root) are made by the
+		// Agent, root's and not writable by group or others.
+		chroot := hostingpath.HostingBase()
 		chain, statErr := fileAccessStatChain(fileaccess.ChrootChain(chroot))
 		if statErr != nil {
 			return plan, refuseFileAccess(transport.FileAccessRefusedChrootUnsafe, "inspect %s: %v", chroot, statErr)
@@ -514,7 +665,7 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 	// The account itself.
 	change := fileAccessAccountChange{name: account.Name, addGroup: !account.InSiteGroup}
 	if shell := fileaccess.ShellFor(req.Enabled, ssh); account.Shell != shell {
-		change.shell = shell
+		change.shell, change.before = shell, account.Shell
 	}
 	switch {
 	case req.RevokeCredentials && (account.Password == fileaccess.PasswordSet || account.Password == fileaccess.PasswordLocked):
@@ -551,7 +702,7 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		existing, has := fileaccess.FindEntry(plan.entries, other.Username)
 		reconcile := fileAccessAccountChange{name: otherAccount.Name, addGroup: !otherAccount.InSiteGroup}
 		if shell := fileaccess.ShellFor(has, has && existing.SSH); otherAccount.Shell != shell {
-			reconcile.shell = shell
+			reconcile.shell, reconcile.before = shell, otherAccount.Shell
 		}
 		if otherAccount.Password == fileaccess.PasswordEmpty {
 			reconcile.restrict = "clear"
@@ -559,21 +710,26 @@ func buildFileAccessPlan(ctx context.Context, req transport.ApplyFileAccessReque
 		plan.addAccountChange(reconcile)
 	}
 
-	// The jail, when an account of this subscription has the command line.
-	var jailUsers []fileaccess.JailUser
-	for _, e := range plan.entries {
-		if !e.SSH || e.SubscriptionID != site.SubscriptionID {
-			continue
+	// The account's own root and, with the command line, its jail in it.
+	if req.Enabled {
+		root := fileaccess.ViewRoot(site.Username)
+		action := "update"
+		if plan.viewNew {
+			action = "create"
 		}
-		jailAccount, lookupErr := fileAccessLookupAccount(e.Username)
-		if lookupErr != nil {
-			continue
+		plan.note("view", root, action, "the account's own root; the site's folder attached as "+fileaccess.StartDirFor(plan.entry)+
+			" by "+fileaccess.ViewUnitName(site.Username))
+		if ssh {
+			plan.viewJail = &fileAccessJailPlan{chroot: root, users: []fileaccess.JailUser{{Name: site.Username, UID: account.UID, GID: account.GID,
+				Group: account.Group, Home: fileaccess.StartDirFor(plan.entry)}}}
+			plan.note("jail", root, "update", "command-line tools for this account")
 		}
-		jailUsers = append(jailUsers, fileaccess.JailUser{Name: e.Username, UID: jailAccount.UID, GID: jailAccount.GID, Group: jailAccount.Group, DomainID: e.DomainID})
 	}
-	if len(jailUsers) > 0 {
-		plan.jail = &fileAccessJailPlan{chroot: fileaccess.ChrootDir(site.SubscriptionID), users: jailUsers}
-		plan.note("jail", plan.jail.chroot, "update", "command-line tools for the SSH accounts of this subscription")
+	if plan.viewRemove {
+		plan.note("view", fileaccess.ViewRoot(site.Username), "remove", "the account's own root and "+fileaccess.ViewUnitName(site.Username))
+	}
+	if plan.viewDropJail {
+		plan.note("jail", fileaccess.ViewRoot(site.Username), "remove", "command-line tools of this account")
 	}
 
 	planFileAccessFTP(ctx, plan)
@@ -774,16 +930,49 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	// the drop-in; what opens one (password, command line) only after sshd
 	// has proved the confinement. An account is never open outside its jail.
 	if refusal := applyFileAccessAccounts(ctx, plan, false); refusal != nil {
-		return refusal
+		return putBackFileAccessAccounts(ctx, plan, refusal)
 	}
-	if plan.jail != nil {
-		missing, noDevices, err := fileAccessEnsureJail(plan.jail.chroot, plan.jail.users)
+	// The account's own root, made and proved before anything names it
+	// (file_access_view.go). A failure takes a root this change made away
+	// again; the account's access is not opened. A refusal from here to the
+	// drop-in's proof also takes away a command-line jail this change made in
+	// a root that stays, and puts the accounts back (putBackFileAccessAccounts):
+	// a refused change leaves everything as it was.
+	jailNew := false
+	putBackView := func(refusal *fileAccessRefusal) *fileAccessRefusal {
+		if jailNew {
+			if err := removeFileAccessJailTop(plan.viewJail.chroot); err != nil {
+				refusal.detail += "; taking the new command-line tools away failed: " + err.Error()
+			}
+		}
+		if plan.viewNew {
+			if err := detachFileAccessView(ctx, plan.entry.Username); err != nil {
+				refusal.detail += "; taking the new root away failed: " + err.Error()
+			}
+		}
+		return putBackFileAccessAccounts(ctx, plan, refusal)
+	}
+	if plan.req.Enabled {
+		if err := fileAccessViewPrepare(plan.entry, plan.viewAccount.GID); err != nil {
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedView, "prepare %s: %v", fileaccess.ViewRoot(plan.entry.Username), err))
+		}
+		if _, err := attachFileAccessView(ctx, plan.entry); err != nil {
+			code := transport.FileAccessRefusedView
+			if errors.Is(err, errFileAccessViewUnitOwner) {
+				code = transport.FileAccessRefusedViewUnitOwner
+			}
+			return putBackView(refuseFileAccess(code, "attach the site's folder: %v", err))
+		}
+	}
+	if jail := plan.viewJail; jail != nil {
+		jailNew = !plan.viewNew && !fileAccessJailLeft(jail.chroot)
+		missing, noDevices, err := fileAccessEnsureJail(jail.chroot, jail.users)
 		if err != nil {
-			return refuseFileAccess(transport.FileAccessRefusedJail, "prepare the command-line jail in %s: %v", plan.jail.chroot, err)
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedJail, "prepare the command-line jail in %s: %v", jail.chroot, err))
 		}
 		if len(missing) > 0 {
 			plan.warn(transport.FileAccessWarnJailMissing)
-			plan.note("jail", plan.jail.chroot, "keep", "not on this server: "+strings.Join(missing, ", "))
+			plan.note("jail", jail.chroot, "keep", "not on this server: "+strings.Join(missing, ", "))
 		}
 		if noDevices {
 			plan.warn(transport.FileAccessWarnJailNoDevices)
@@ -791,7 +980,7 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 	}
 	if plan.keys != nil {
 		if err := writeFileAccessFile(plan.keys); err != nil {
-			return refuseFileAccess(transport.FileAccessRefusedKeysOwner, "write %s: %v", plan.keys.path, err)
+			return putBackView(refuseFileAccess(transport.FileAccessRefusedKeysOwner, "write %s: %v", plan.keys.path, err))
 		}
 	}
 	if plan.dropIn != nil {
@@ -799,7 +988,79 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 			if restoreErr := restoreFileAccessFile(plan.keys); restoreErr != nil {
 				log.Printf("file access: put the keys file back: %v", restoreErr)
 			}
-			return refusal
+			return putBackView(refusal)
+		}
+	}
+	// The account's open sign-in sessions end before its folder is detached
+	// or anything of its root is removed (file_access_sessions.go): access
+	// off, the command line off, and a transfer's revocation. Every step that
+	// closes NEW sign-ins comes first (D-053, 14 December 2026): the lock and
+	// the shell and the keys file above, the drop-in and its reload above,
+	// then FTP's own files and, for a transfer, the additional FTP logins'
+	// passwords here. The site's own programs keep running. A session that
+	// cannot be ended makes the change incomplete, not refused: new sign-ins
+	// are closed, the folder stays attached until it ends, nothing of the
+	// root is removed, and a repeated save goes on.
+	closing := plan.viewRemove || plan.viewDropJail || plan.req.RevokeCredentials
+	var loginsErr error
+	if closing {
+		applyFileAccessFTP(ctx, plan)
+		if plan.req.RevokeCredentials {
+			// alpha.128: after a transfer the site's additional FTP logins
+			// lose their passwords too (the new owner sets new ones or
+			// removes them).
+			loginsErr = revokeFTPLoginsOfSite(ctx, plan.entry.Username)
+		}
+		if err := fileAccessEndSessions(ctx, plan.entry.Username); err != nil {
+			plan.incomplete = transport.FileAccessIncompleteSessionsOpen
+			switch {
+			case plan.req.RevokeCredentials:
+				plan.incompleteClosed = transport.FileAccessClosedCredentials
+			case plan.viewRemove:
+				plan.incompleteClosed = transport.FileAccessClosedSignIn
+			default:
+				plan.incompleteClosed = transport.FileAccessClosedCommandLine
+			}
+			plan.incompleteDetail = err.Error() + "; new sign-ins are closed; the account's folder stays attached and nothing of its root was removed until the session ends"
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", plan.incompleteDetail)
+			// What the change opens beside the closing (a new password while
+			// only the command line goes) is still given.
+			if refusal := applyFileAccessAccounts(ctx, plan, true); refusal != nil {
+				return refusal
+			}
+			applyFileAccessFail2ban(ctx, plan)
+			if loginsErr != nil {
+				return refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", loginsErr)
+			}
+			return nil
+		}
+	}
+	// The drop-in no longer names what goes now.
+	// A root or a jail that could not be removed yet (something of the
+	// account still runs in it or keeps changing it, or it holds more than
+	// one walk goes through) is said as such: sign-in is already closed, and
+	// a repeated save goes on from where this one stopped.
+	if plan.viewRemove {
+		if err := detachFileAccessView(ctx, plan.entry.Username); err != nil {
+			log.Printf("file access: take the root of %s away: %v", plan.entry.Username, err)
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", err.Error())
+			plan.warn(transport.FileAccessWarnRootLeft)
+		}
+	}
+	if plan.viewDropJail {
+		if err := removeFileAccessJailTop(fileaccess.ViewRoot(plan.entry.Username)); err != nil {
+			log.Printf("file access: take the command-line tools out of the root of %s: %v", plan.entry.Username, err)
+			plan.note("view", fileaccess.ViewRoot(plan.entry.Username), "keep", err.Error())
+			plan.warn(transport.FileAccessWarnRootLeft)
+		}
+	}
+	// Accounts that are gone have no session left to end; their unit and
+	// root go by the same rule (review A-M2 a). What cannot go now is noted
+	// and tried again at the next save.
+	for _, gone := range plan.viewGone {
+		if err := detachFileAccessView(ctx, gone); err != nil {
+			log.Printf("file access: take the root of the gone account %s away: %v", gone, err)
+			plan.note("view", fileaccess.ViewRoot(gone), "keep", err.Error())
 		}
 	}
 	if refusal := applyFileAccessAccounts(ctx, plan, true); refusal != nil {
@@ -811,8 +1072,13 @@ func executeFileAccessPlan(ctx context.Context, plan *fileAccessPlan) *fileAcces
 			plan.warn(transport.FileAccessWarnPasswordAuthOff)
 		}
 	}
-	applyFileAccessFTP(ctx, plan)
+	if !closing {
+		applyFileAccessFTP(ctx, plan)
+	}
 	applyFileAccessFail2ban(ctx, plan)
+	if loginsErr != nil {
+		return refuseFileAccess(transport.FileAccessRefusedAccountChange, "%v", loginsErr)
+	}
 	return nil
 }
 
@@ -838,6 +1104,9 @@ func applyFileAccessAccounts(ctx context.Context, plan *fileAccessPlan, grant bo
 			if out, err := fileAccessRun(ctx, nil, "usermod", "-s", change.shell, change.name); err != nil {
 				return refuseFileAccess(transport.FileAccessRefusedAccountChange, "set the login shell of %s: %s", change.name, firstLine(string(out)))
 			}
+			if !grant && change.before != "" {
+				plan.restricted = append(plan.restricted, fileAccessRestricted{name: change.name, shell: change.before})
+			}
 		}
 		var out []byte
 		var err error
@@ -861,8 +1130,46 @@ func applyFileAccessAccounts(ctx context.Context, plan *fileAccessPlan, grant bo
 			// chpasswd output never carries the password; keep one line.
 			return refuseFileAccess(transport.FileAccessRefusedAccountChange, "change the password state of %s: %s", change.name, firstLine(string(out)))
 		}
+		if op == "lock" && !grant {
+			plan.restricted = append(plan.restricted, fileAccessRestricted{name: change.name, locked: true})
+		}
 	}
 	return nil
+}
+
+// putBackFileAccessAccounts puts back, in reverse, what the restricting step
+// of a refused change made (the real-system check of 14 December 2026, F6
+// part 2: a refused SSH configuration left the account with no shell while
+// every page said "Access is open"): the login shell it had, and the
+// password a lock closed (usermod -U takes off exactly the "!" usermod -L
+// put on). Two restricting steps stay, as they only close: the membership
+// of the site group, which SSH refuses outside the drop-in's own blocks, and
+// an empty password replaced by no password (or a transfer's revocation).
+// What could not be put back is added to the refusal's detail.
+func putBackFileAccessAccounts(ctx context.Context, plan *fileAccessPlan, refusal *fileAccessRefusal) *fileAccessRefusal {
+	if len(plan.restricted) == 0 {
+		return refusal
+	}
+	failed := false
+	for i := len(plan.restricted) - 1; i >= 0; i-- {
+		r := plan.restricted[i]
+		var out []byte
+		var err error
+		if r.locked {
+			out, err = fileAccessRun(ctx, nil, "usermod", "-U", r.name)
+		} else {
+			out, err = fileAccessRun(ctx, nil, "usermod", "-s", r.shell, r.name)
+		}
+		if err != nil {
+			failed = true
+			refusal.detail += fmt.Sprintf("; putting back the account %s failed: %s", r.name, firstLine(string(out)))
+		}
+	}
+	plan.restricted = nil
+	if !failed {
+		refusal.detail += "; the accounts' login shells and passwords are as they were"
+	}
+	return refusal
 }
 
 func sshdConnectionSpec(username string) string {
@@ -1073,30 +1380,66 @@ func readFTPReply(reader *bufio.Reader) (string, error) {
 // ---------------------------------------------------------------------------
 // State
 
+// fileAccessClosingLeft says which closing is not finished on the server: an
+// account without access whose root is still there (sign_in), or an account
+// with access but without the command line whose root still holds the
+// command line's folders (command_line).
+func fileAccessClosingLeft(username string, enabled, ssh bool) string {
+	if !fileaccess.ValidUsername(username) {
+		return ""
+	}
+	switch {
+	case !enabled:
+		if fileAccessViewLeft(username) {
+			return transport.FileAccessClosedSignIn
+		}
+	case !ssh:
+		if fileAccessJailLeft(fileaccess.ViewRoot(username)) {
+			return transport.FileAccessClosedCommandLine
+		}
+	}
+	return ""
+}
+
 func readFileAccessState(ctx context.Context, site transport.FileAccessSite) transport.FileAccessStateResponse {
 	var resp transport.FileAccessStateResponse
 	account := transport.FileAccessAccount{
-		Username:  site.Username,
-		Password:  string(fileaccess.PasswordNone),
-		KeysFile:  transport.FileAccessFileAbsent,
-		Keys:      []transport.FileAccessKey{},
-		ChrootDir: fileaccess.ChrootDir(site.SubscriptionID),
-		StartDir:  fileaccess.StartDir(site.DomainID),
+		Username: site.Username,
+		Password: string(fileaccess.PasswordNone),
+		KeysFile: transport.FileAccessFileAbsent,
+		Keys:     []transport.FileAccessKey{},
+	}
+	if fileaccess.ValidDomainName(site.Domain) {
+		// Access opened now starts in the account's own root.
+		account.ChrootDir, account.StartDir = fileaccess.ViewRoot(site.Username), "/"+site.Domain
 	}
 	entries, _, dropInState, _, _, entriesErr := readFileAccessEntries()
-	if host, err := fileAccessLookupAccount(site.Username); err == nil {
+	host, hostErr := fileAccessLookupAccount(site.Username)
+	if err := hostErr; err == nil {
 		account.Exists = true
-		account.HomeMatches = filepath.Clean(host.Home) == fileaccess.SiteHome(site.SubscriptionID, site.DomainID)
+		siteHome, homeErr := hostingpath.SiteHome(site.Domain)
+		account.HomeMatches = homeErr == nil && filepath.Clean(host.Home) == siteHome
 		account.ShellUsable = fileaccess.UsableShell(host.Shell)
 		account.Password = string(host.Password)
 		account.InSiteGroup = host.InSiteGroup
 	} else if !errors.Is(err, errFileAccessNoAccount) {
+		// Review SF4: not known, never "no account".
+		account.Unreadable = true
 		resp.Error = err.Error()
 	}
 	if entry, ok := fileaccess.FindEntry(entries, site.Username); ok && entry.SubscriptionID == site.SubscriptionID && entry.DomainID == site.DomainID {
 		account.Enabled = true
 		account.SSH = entry.SSH
+		// What the host has, not what the Panel thinks (docs/FILE-ACCESS-VIEW.md).
+		account.ChrootDir = fileaccess.ChrootFor(entry)
+		account.StartDir = fileaccess.StartDirFor(entry)
+		account.Layout = fileAccessLayoutOf(entry)
 	}
+	// D-053 (14 December 2026): a closing that is not finished is read from
+	// the server, so the screen shows access neither as open nor as fully
+	// closed.
+	account.Closing = fileAccessClosingLeft(site.Username, account.Enabled, account.SSH)
+	account.LastRefused = fileAccessLastRefusal(site.Username)
 	keysBefore, keysExist, err := fileAccessReadFile(filepath.Join(fileaccess.KeysDir, site.Username))
 	if err != nil {
 		account.KeysFile = transport.FileAccessFileUnreadable
@@ -1186,58 +1529,94 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 	return resp
 }
 
-// isFileAccessSiteHome: an account belongs to hosting when its home is under
-// the subscriptions root.
+// isFileAccessSiteHome: an account belongs to hosting when its home lies in
+// the sites tree (a site's home is <sites>/<domain>).
 func isFileAccessSiteHome(home string) bool {
-	return hostingpath.IsSiteHome(filepath.Clean(home))
+	return hostingpath.InSitesTree(filepath.Clean(home))
 }
 
 // ---------------------------------------------------------------------------
 // Site deletion and vsftpd installation
 
 // forgetFileAccessAccount removes a deleted site's account from the access
-// record and its key and FTP files. Best effort: the next change of any
-// account removes a stale entry too.
+// record and its key and FTP files once more after the account is gone. Best
+// effort: the deletion took the line away before it ended the account's
+// processes (forgetFileAccessAccountLine), and the next change of any account
+// removes a stale entry too.
 func forgetFileAccessAccount(username string) {
+	if err := forgetFileAccessAccountLine(username); err != nil {
+		log.Printf("file access: %v", err)
+	}
+}
+
+// forgetFileAccessAccountLine takes the account's line out of the file
+// access record: its keys file, its FTP file, its SSH line and its line in
+// the FTP user list (14 December 2026, review S6: a site's deletion does it
+// before it ends the account's processes, so no new session starts). A
+// record the server owner changed by hand is theirs and is left; the
+// account's lock closes its sign-in all the same.
+func forgetFileAccessAccountLine(username string) error {
 	if !fileaccess.ValidUsername(username) {
-		return
+		return nil
 	}
 	fileAccessMu.Lock()
 	defer fileAccessMu.Unlock()
+	return forgetFileAccessAccountLineLocked(username)
+}
+
+// forgetFileAccessAccountLineLocked is forgetFileAccessAccountLine for a
+// caller that holds fileAccessMu.
+func forgetFileAccessAccountLineLocked(username string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	for _, path := range []string{filepath.Join(fileaccess.KeysDir, username), filepath.Join(fileaccess.VsftpdUserConfDir, username)} {
-		if write, err := planFileRemove(path); err == nil && write != nil {
+		write, err := planFileRemove(path)
+		if err != nil {
+			return fmt.Errorf("remove %s: %w", path, err)
+		}
+		if write != nil {
 			if err := writeFileAccessFile(write); err != nil {
-				log.Printf("file access: remove %s: %v", path, err)
+				return fmt.Errorf("remove %s: %w", path, err)
 			}
 		}
 	}
 	entries, logins, state, before, exists, err := readFileAccessEntries()
-	if err != nil || state != fileaccess.FileManaged {
-		return
+	if err != nil {
+		return fmt.Errorf("read the file access record: %w", err)
+	}
+	if state != fileaccess.FileManaged {
+		if exists {
+			log.Printf("file access: %s was changed by hand; the line of %s is left in it (the account is locked)", fileaccess.SSHDropInPath, username)
+		}
+		return nil
 	}
 	if _, ok := fileaccess.FindEntry(entries, username); !ok {
-		return
+		return nil
 	}
 	remaining := fileaccess.MergeEntry(entries, fileaccess.Entry{Username: username}, false)
 	text, err := fileaccess.RenderSSHDropIn(remaining, logins)
 	if err != nil {
-		return
+		return fmt.Errorf("write the file access record without %s: %w", username, err)
 	}
 	write := &fileAccessFileWrite{path: fileaccess.SSHDropInPath, content: text, mode: 0o644, before: before, existed: exists}
 	if err := writeFileAccessFile(write); err != nil {
-		log.Printf("file access: remove %s from %s: %v", username, write.path, err)
-		return
+		return fmt.Errorf("remove %s from %s: %w", username, write.path, err)
 	}
 	if out, err := fileAccessRun(ctx, nil, "sshd", "-t"); err != nil {
-		log.Printf("file access: sshd refused the drop-in without %s (%s); the previous file is put back", username, firstLine(string(out)))
 		_ = restoreFileAccessFile(write)
-		return
+		return fmt.Errorf("sshd refused the drop-in without %s (%s); the previous file is put back", username, firstLine(string(out)))
 	}
-	if list, err := fileaccess.RenderVsftpdUserList(remaining, logins); err == nil {
-		if listWrite, _, err := planFileWrite(fileaccess.VsftpdUserList, list, 0o600); err == nil && listWrite != nil {
-			_ = writeFileAccessFile(listWrite)
+	list, err := fileaccess.RenderVsftpdUserList(remaining, logins)
+	if err != nil {
+		return fmt.Errorf("write the FTP user list without %s: %w", username, err)
+	}
+	listWrite, _, err := planFileWrite(fileaccess.VsftpdUserList, list, 0o600)
+	if err != nil {
+		return fmt.Errorf("write the FTP user list without %s: %w", username, err)
+	}
+	if listWrite != nil {
+		if err := writeFileAccessFile(listWrite); err != nil {
+			return fmt.Errorf("write the FTP user list without %s: %w", username, err)
 		}
 	}
 	for _, unit := range fileAccessSSHUnits {
@@ -1245,6 +1624,7 @@ func forgetFileAccessAccount(username string) {
 			_, _ = fileAccessRun(ctx, nil, "systemctl", "reload", unit)
 		}
 	}
+	return nil
 }
 
 // prepareInstalledVsftpd adopts vsftpd right after CelikPanel installed it:

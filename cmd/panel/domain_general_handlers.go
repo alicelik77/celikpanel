@@ -20,9 +20,13 @@ import (
 
 // Domain general settings structures
 type DomainGeneralSettings struct {
-	DomainID             int      `json:"domain_id"`
-	DomainName           string   `json:"domain_name"`
+	DomainID   int    `json:"domain_id"`
+	DomainName string `json:"domain_name"`
+	// DocumentRoot is the folder on the server: the administrator's only
+	// (empty for everyone else). SiteFolder is the same folder as the site's
+	// own FTP, SFTP and SSH logins see it (/<domain>/public_html).
 	DocumentRoot         string   `json:"document_root"`
+	SiteFolder           string   `json:"site_folder"`
 	WebServer            string   `json:"web_server"`
 	RedirectWWW          bool     `json:"redirect_www"`
 	RedirectWWWAvailable bool     `json:"redirect_www_available"`
@@ -308,13 +312,15 @@ func (p *Panel) updateDomainGeneralSettings(
 	if req.WebServer != "nginx" {
 		return errGeneralUnsupportedWebServer
 	}
-	if req.DocumentRoot != previous.DocumentRoot {
+	// The document root is fixed to the site's name (D-053) and never
+	// changes here. Only the administrator is sent the folder on the server,
+	// so a save may leave it out; one that names it must name it exactly.
+	if req.DocumentRoot != "" && req.DocumentRoot != previous.DocumentRoot {
 		return errGeneralImmutableDocumentRoot
 	}
 	if err := hostingpath.ValidateDocumentRoot(
-		req.DocumentRoot,
-		previous.SubscriptionID,
-		domainID,
+		previous.DocumentRoot,
+		previous.DomainName,
 	); err != nil {
 		return fmt.Errorf("%w: %v", errGeneralImmutableDocumentRoot, err)
 	}
@@ -463,10 +469,17 @@ func (p *Panel) handleGetGeneralSettings(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	// The folder on the server is the administrator's to read (D-053); a
+	// customer or reseller reads the folder inside the site (SiteFolder).
+	documentRoot := ""
+	if callerIsAdministrator(r) {
+		documentRoot = site.DocumentRoot
+	}
 	settings := DomainGeneralSettings{
 		DomainID:             domain.ID,
 		DomainName:           domain.Name,
-		DocumentRoot:         site.DocumentRoot,
+		DocumentRoot:         documentRoot,
+		SiteFolder:           "/" + domain.Name + "/public_html",
 		WebServer:            site.WebServer,
 		RedirectWWW:          site.RedirectWWW,
 		RedirectWWWAvailable: redirectWWWAvailable,

@@ -58,7 +58,10 @@ const baseLists = (t: Translate) => ({
 export function domainDeleteQuestion(t: Translate, databases: DomainDatabasesRead, accepted?: 'keep' | 'delete'): Pick<ConfirmRequest, 'message' | 'lost' | 'kept' | 'option'> {
     const { lost, kept } = baseLists(t);
     if (accepted) {
-        return { message: `${t('domains.deleteWhat')} ${t(accepted === 'delete' ? 'domains.delete.retryDelete' : 'domains.delete.retryKeep')}`, lost, kept };
+        // The lab's F20 (alpha.169): a domain known to have no databases is
+        // not told what happens to them.
+        const retry = databases?.length === 0 ? 'domains.delete.retry' : accepted === 'delete' ? 'domains.delete.retryDelete' : 'domains.delete.retryKeep';
+        return { message: `${t('domains.deleteWhat')} ${t(retry)}`, lost, kept };
     }
     if (databases === null) {
         return { message: t('domains.deleteWhat'), lost, kept: [t('domains.delete.kept.databasesUnread'), ...kept] };
@@ -124,6 +127,20 @@ export interface DomainDeletionKept {
     databaseFailure: ApiError | null;
     mail: DomainDeletionHeld | null;
     backups: DomainDeletionHeld | null;
+    /**
+     * The administrator's answer only: the folder at the site's name that was left because it is a later
+     * site's (D-053). A folder without the mark stops the deletion before it starts (SITE_NOT_DELETED).
+     */
+    siteFolder: { reason: 'other_site'; path: string } | null;
+    /** The administrator's answer only: an owner-changed file access unit file that was kept. */
+    accessUnit: string;
+}
+
+function siteFolderKept(value: unknown): DomainDeletionKept['siteFolder'] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if (item.reason !== 'other_site' || typeof item.path !== 'string' || !item.path.startsWith('/')) return null;
+    return { reason: item.reason, path: item.path };
 }
 
 function records(value: unknown): Record<string, unknown>[] {
@@ -164,8 +181,11 @@ export async function readDomainDeletionKept(response: Response): Promise<Domain
             databases: records(value.databases).map((item) => item.name as string),
             deleted: records(value.deleted_databases).map((item) => ({ name: item.name as string, answer: item })),
             databaseFailure, mail: held(value.mail), backups: held(value.backups),
+            siteFolder: siteFolderKept(value.site_folder),
+            accessUnit: typeof value.access_unit === 'string' && value.access_unit.startsWith('/') ? value.access_unit : '',
         };
-        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups ? result : null;
+        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups ||
+            result.siteFolder || result.accessUnit ? result : null;
     } catch {
         return null;
     }
@@ -176,11 +196,21 @@ export function domainDeletionDatabaseFailureText(t: Translate, kept: DomainDele
     return kept?.databaseFailure ? refusalText(kept.databaseFailure, t, 'ddb.deleteFailed') : '';
 }
 
-/** The finished databases step, said as what happened ("2 databases stayed" / "2 databases deleted"). */
-export function domainDeletionDatabasesDone(t: Translate, kept: DomainDeletionKept | null): string {
+/**
+ * The finished databases step, said as what happened ("2 databases stayed" /
+ * "2 databases deleted"). `answered` is false while the deletion's own answer
+ * has not been read (a deletion followed after a reload, or while its request
+ * runs): then nothing says there were none (13 Dec 2026).
+ */
+export function domainDeletionDatabasesDone(t: Translate, kept: DomainDeletionKept | null, answered = true): string {
     if (kept?.deleted.length) return t('domains.step.done.databasesDeleted', { n: kept.deleted.length });
     if (kept?.databases.length) return t('domains.step.done.databasesKept', { n: kept.databases.length });
-    return t('domains.step.done.noDatabases');
+    // 13 Dec 2026 (review M4): "as you chose" only to the person whose own
+    // deletion answered here with a choice; the server's answer without one
+    // means there were none; a deletion followed without that answer (after
+    // a reload, or started elsewhere) claims nothing about a choice.
+    if (answered) return t(kept?.choice ? 'domains.step.done.databases' : 'domains.step.done.noDatabases');
+    return t('domains.step.done.databasesStep');
 }
 
 /**
@@ -219,6 +249,16 @@ export function domainDeletionEnd(t: Translate, kept: DomainDeletionKept | null,
     if (kept?.mail || kept?.backups) {
         const until = date((kept.mail ?? kept.backups)!.removeAfter);
         rows.push(admin ? t('domains.deleted.row.holdingAdmin', { size: size(total) }) : t('domains.deleted.row.askProvider', { date: until }));
+    }
+    // D-053: what stayed on the server because it is not proved this site's;
+    // the server sends it to the administrator only.
+    if (admin && kept?.siteFolder) {
+        rows.push(t('domains.deleted.row.folderOther'));
+        lines.push(t('domains.deleted.detail.kept', { path: kept.siteFolder.path }));
+    }
+    if (admin && kept?.accessUnit) {
+        rows.push(t('domains.deleted.row.unitKept'));
+        lines.push(t('domains.deleted.detail.kept', { path: kept.accessUnit }));
     }
     const message = sentences.map((sentence) => (/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)).join(' ');
     return {

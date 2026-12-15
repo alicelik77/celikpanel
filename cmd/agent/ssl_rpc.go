@@ -326,6 +326,14 @@ func (a *Agent) IssueLetsEncryptCertificate(req IssueLetsEncryptRequest, resp *I
 		resp.Error = "invalid domain identity"
 		return nil
 	}
+	// D-053: the site is proved before its certificate web folder is made.
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Success = false
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	webroot, err := prepareACMEChallengeRoot(req.SubscriptionID, req.DomainID)
 	if err != nil {
 		resp.Success = false
@@ -372,6 +380,13 @@ func (a *Agent) RenewLetsEncryptCertificate(req RenewCertRequest, resp *RenewCer
 		resp.Error = err.Error()
 		return nil
 	}
+	release, err := proveSiteStep(domain, req.DomainID)
+	if err != nil {
+		resp.Success = false
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	webroot, err := prepareACMEChallengeRoot(req.SubscriptionID, req.DomainID)
 	if err != nil {
 		resp.Success = false

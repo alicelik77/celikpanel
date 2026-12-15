@@ -15,7 +15,8 @@ import { trServiceAppsAdminScreens as trAdmin } from '../src/i18n/screens/servic
 // owner: "celikpanel açık seçik user friendly olacak"). The File manager's
 // top level is the site's public_html for every site type; a program's app/
 // folder lies next to it and is reached only over SFTP or SSH, at
-// /<domain id>/app/bin in the SFTP program. The Programs tab and the document
+// /<domain>/app/bin in the SFTP program (the domain's name since 13 Dec 2026,
+// docs/FILE-ACCESS-VIEW.md). The Programs tab and the document
 // used to send the customer to the Files section, where following the advice
 // would put the program under public_html.
 //
@@ -52,19 +53,24 @@ test('no sentence of the Programs tab sends the person to the File manager for a
   for (const words of [en['runtime.upload.step2'], tr['runtime.upload.step2']]) assert.match(words, /755 (or|ya da) 750/);
 });
 
-test('the document says the same: SFTP into /<domain id>/app/bin, never the File manager', () => {
+test('the document says the same: SFTP into /<domain>/app/bin, never the File manager', () => {
   const doc = read('../../docs/RUNTIME-APPS.md');
   const docTR = read('../../docs/RUNTIME-APPS.tr.md');
   assert.doesNotMatch(doc, /with the (panel's )?file manager|the file manager or (an )?SFTP/i);
   assert.doesNotMatch(docTR, /dosya yöneticisiyle ya da SFTP|dosya yöneticisi veya SFTP|dosya yöneticisi ya da SFTP/i);
-  assert.match(doc, /`\/<domain id>\/app\/bin`/);
-  assert.match(docTR, /`\/<alan adı no>\/app\/bin`/);
+  assert.match(doc, /`\/<domain>\/app\/bin`/);
+  assert.match(docTR, /`\/<alan adı>\/app\/bin`/);
   assert.match(doc, /--jitless/);
   assert.match(docTR, /--jitless/);
   assert.match(doc, /Advanced → Scheduled\s+tasks/);
   assert.match(docTR, /Gelişmiş → Zamanlanmış\s+görevler/);
-  // The SFTP start folder the screen builds is the server's (fileaccess.StartDir).
-  assert.match(read('../../internal/fileaccess/fileaccess.go'), /func StartDir\(domainID int\) string \{\n\treturn "\/" \+ strconv\.Itoa\(domainID\)\n\}/);
+  // The SFTP folder is the site's folder under its domain's name, the start
+  // folder of every account (fileaccess.StartDirFor, 13 Dec 2026); a site's
+  // number never names it.
+  assert.match(read('../../internal/fileaccess/view.go'), /func StartDirFor\(e Entry\) string \{\n\treturn "\/" \+ e\.Domain\n\}/);
+  const screen = read('../src/components/DomainRuntimeApps.tsx');
+  assert.match(screen, /const sftpFolderOf = \(domain: string, dir: string\) => \(domain \? `\/\$\{domain\}\/\$\{dir\}` : dir\);/);
+  assert.doesNotMatch(screen, /domainId\}\/\$\{dir\}/);
 });
 
 test('the runtimes that compile while they run, and setting a database up, are said in both languages', () => {
@@ -169,7 +175,7 @@ const view = (extra = {}) => ({
 });
 const program = (extra = {}) => ({
   id: 7, kind: 'program', entry: 'server', args: [], health_path: '/', port: 30001, state: 'failed', deployed: false,
-  url: 'https://example.com/', folder: '/var/www/celikpanel/subscriptions/3/sites/41/app', upload_dir: 'app/bin', unit: 'celikrt-7.service',
+  url: 'https://example.com/', folder: '/var/www/celikpanel/sites/example.com/app', upload_dir: 'app/bin', unit: 'celikrt-7.service',
   env: [], status: null, states: [], created_at: '2026-12-05 10:00:00', ...extra,
 });
 
@@ -193,15 +199,15 @@ async function unmount() {
   globalThis.fetch = originalFetch;
   delete globalThis.document;
 }
-
 test('mounted: the create form shows the SFTP folder with Copy, opens the SFTP login part, warns about public_html and says JIT and database', async () => {
   const went = [];
   await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com', goTo: (place) => went.push(place) }), () => view());
   try {
     const folder = byData('data-runtime-sftp-folder');
     assert.equal(folder.length, 1);
-    assert.equal(folder[0].props['data-runtime-sftp-folder'], '/41/app/bin');
-    assert.ok(text().includes('/41/app/bin') && text().includes('runtime.upload.sftpFolder') && text().includes('common.copy'), text());
+    assert.equal(folder[0].props['data-runtime-sftp-folder'], '/example.com/app/bin');
+    assert.ok(text().includes('/example.com/app/bin') && text().includes('runtime.upload.sftpFolder') && text().includes('common.copy'), text());
+    assert.ok(!text().includes('/41/'), 'the site’s number was shown');
     await act(async () => { byData('data-runtime-open-access')[0].props.onClick(); await settle(); });
     assert.deepEqual(went, [{ section: 'files', part: 'access' }]);
     for (const name of ['data-runtime-not-public', 'data-runtime-jit', 'data-runtime-database']) assert.equal(byData(name).length, 1, name);
@@ -214,7 +220,7 @@ test('mounted: a Python app shows its own folder and no JIT sentence; without go
   const app = program({ kind: 'python', upload_dir: 'app/src', python: { server: 'asgi', callable: 'main:app', workers: 2 } });
   await mount(React.createElement(DomainRuntimeApps, { domainId: 41, domainName: 'example.com' }), () => view({ kinds: [python], app }));
   try {
-    assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/41/app/src');
+    assert.equal(byData('data-runtime-sftp-folder')[0].props['data-runtime-sftp-folder'], '/example.com/app/src');
     assert.equal(byData('data-runtime-jit').length, 0, 'a Python app was told about the program protection');
     assert.equal(byData('data-runtime-open-access').length, 0);
     assert.equal(byData('data-runtime-database').length, 1);

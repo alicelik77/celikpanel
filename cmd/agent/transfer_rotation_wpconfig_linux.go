@@ -30,7 +30,7 @@ const wordpressConfigMaxBytes = 256 << 10
 
 // Seams for unprivileged tests.
 var (
-	wordpressConfigRoot      = hostingpath.SubscriptionsRoot
+	wordpressConfigRoot      = hostingpath.SitesRoot
 	wordpressConfigRootOwner = uint32(0)
 	wordpressConfigOwnerUID  = func(username string) (int, error) {
 		account, err := user.Lookup(username)
@@ -43,6 +43,9 @@ var (
 		}
 		return uid, nil
 	}
+	// wordpressConfigHomeMark reads the root-only mark of the site's home
+	// (site_home_mark.go, D-053).
+	wordpressConfigHomeMark = readSiteHomeMark
 )
 
 type wordpressConfigFile struct {
@@ -79,7 +82,12 @@ func openWordPressConfigForRotation(app transport.DatabaseUserApp, dbUser string
 	if err != nil {
 		return nil, "the site user " + app.SiteUsername + " was not found"
 	}
-	sites := filepath.Join(wordpressConfigRoot(), strconv.Itoa(app.SubscriptionID), "sites")
+	// The home is named after the canonical domain name: a name that is not
+	// already canonical is refused, never repaired.
+	if hostingpath.ValidSiteName(app.Domain) != nil {
+		return nil, "the site's domain name cannot name its folder"
+	}
+	sites := wordpressConfigRoot()
 	sitesFD, err := unix.Open(sites, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, "the site folder could not be opened"
@@ -87,9 +95,17 @@ func openWordPressConfigForRotation(app transport.DatabaseUserApp, dbUser string
 	defer unix.Close(sitesFD)
 	var sitesStat unix.Stat_t
 	if err := unix.Fstat(sitesFD, &sitesStat); err != nil || sitesStat.Uid != wordpressConfigRootOwner || sitesStat.Mode&0o022 != 0 {
-		return nil, "the subscription's sites folder is not root-owned and protected"
+		return nil, "the sites folder is not root-owned and protected"
 	}
-	dirFD, err := unix.Openat2(sitesFD, filepath.Join(strconv.Itoa(app.DomainID), "public_html", filepath.Dir(filepath.FromSlash(fileRel))), &unix.OpenHow{
+	// D-053 (review B-B2): the home is named after the domain, so a later site
+	// of the same name has the same home. Its root-only mark must hold the
+	// request's domain id; another site's file is never written. The sites
+	// folder is root's and not writable by any account, so the name read
+	// here is the folder opened below.
+	if mark, err := wordpressConfigHomeMark(filepath.Join(sites, app.Domain)); err != nil || mark.DomainID != app.DomainID {
+		return nil, "the site's folder is not proved the site's of this database user (it may be a later site of the same name)"
+	}
+	dirFD, err := unix.Openat2(sitesFD, filepath.Join(app.Domain, "public_html", filepath.Dir(filepath.FromSlash(fileRel))), &unix.OpenHow{
 		Flags:   uint64(unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC),
 		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS,
 	})

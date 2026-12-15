@@ -5,6 +5,8 @@ import type { ApiError } from '../lib/apiError';
 import { operationError, type ComponentOperation, type InteractionBlockView } from './ComponentOperation';
 import { componentOperationGuidance, componentOperationPhaseKey, INSTALL_TOGETHER_KIND, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
 import { Button, ErrorBanner, KeepWords } from './ui';
+import { dbManagerTranslation, type DbManagerKey } from '../i18n/dbManager';
+import { dbmWordsIn, decodeDbmState } from '../lib/dbManagerState';
 
 type OperationOverlayProps = {
     view: InteractionBlockView | null;
@@ -14,6 +16,22 @@ type OperationOverlayProps = {
     recovering: boolean;
     refreshing: boolean;
     interrupted: boolean;
+    /** The component being changed; the database tool's window speaks of turning it on (slice S3, decision f). */
+    serviceId?: string;
+};
+
+// The database tool is turned on, never installed: its window's sentences, in place of the install ones.
+// Veritabanı aracı kurulmaz, çalıştırılır: penceresi kurulum cümleleri yerine bunları söyler.
+const DBM_HINTS: Partial<Record<string, DbManagerKey>> = {
+    'services.operation.backgroundHint': 'dbm.op.hint',
+    'services.operation.failedCheckingHint': 'dbm.op.failedHint',
+    'services.operation.failedConnectionHint': 'dbm.op.failedConnectionHint',
+    'services.operation.uncertainHint': 'dbm.op.uncertainHint',
+    'services.operation.verifyingHint': 'dbm.op.verifyingHint',
+};
+const DBM_STATUS: Partial<Record<string, DbManagerKey>> = {
+    'services.operation.failedChecking': 'dbm.op.failedChecking',
+    'services.operation.recoveringRequest': 'dbm.op.recovering',
 };
 
 // The lock reads the operation again every 3 s while the connection is lost.
@@ -31,7 +49,8 @@ type FailureOverlayProps = {
 };
 
 export default function OperationOverlay(props: OperationOverlayProps | FailureOverlayProps) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
+    const say = (key: DbManagerKey) => dbManagerTranslation(locale, key);
     const dialogRef = useRef<HTMLDivElement>(null);
     const [reconnectSlow, setReconnectSlow] = useState(false);
     // Only this overlay's own lost connection without a recorded failure is a
@@ -52,21 +71,30 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
     }, [reconnecting]);
 
     if ('failure' in props) {
+        // Decision d (slice S3): a refused turn-on of the database tool carries its state; its sentence for the
+        // administrator, in the interface language, is the failure. The English message is shown only without one.
+        // Reddedilen çalıştırma durumunu taşır; arayüz dilindeki cümlesi gösterilir.
+        const refusal = decodeDbmState(props.failure.state);
+        const dismissLabel = refusal ? say('dbm.op.dismiss') : props.dismissLabel;
         return (
             <div
                 role="alert"
                 className="fixed inset-x-4 top-4 z-[90] mx-auto max-w-2xl rounded-xl bg-surface shadow-2xl"
             >
                 <div className="relative">
-                    <ErrorBanner error={props.failure} className="pr-12" />
+                    {refusal ? (
+                        <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5 pr-12 text-sm text-danger" data-dbm-refusal={refusal.code}>
+                            {dbmWordsIn(refusal.words, locale)}
+                        </p>
+                    ) : <ErrorBanner error={props.failure} className="pr-12" />}
                     <p className="px-3 pb-3 pt-2 text-xs leading-5 text-fg-muted">
                         {t('services.operation.failureNextStep')}
                     </p>
                     <button
                         type="button"
                         onClick={props.onDismiss}
-                        aria-label={props.dismissLabel}
-                        title={props.dismissLabel}
+                        aria-label={dismissLabel}
+                        title={dismissLabel}
                         className="absolute right-2 top-2 rounded-md p-1.5 text-danger transition-colors hover:bg-danger/10"
                     >
                         <X className="h-4 w-4" />
@@ -78,10 +106,15 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
     const { view, operation, label, submitting, recovering, refreshing, interrupted } = props;
     const disconnected = view?.interrupted ?? interrupted;
     const guidance = componentOperationGuidance(operation, disconnected, recovering, refreshing);
+    // The database tool's own window (decision f): turning on, never installing; its words are the tool's own.
+    const tool = !view && operation?.kind !== REMOVE_TOGETHER_KIND && (operation?.service_id || props.serviceId) === 'dbmanager';
+    const toolStatus = guidance.statusKey ? DBM_STATUS[guidance.statusKey] : undefined;
     const knownFailure = !view && guidance.failed
-        ? operationError(operation?.error, t('services.operation.failed'))
+        ? operationError(operation?.error, tool ? say('dbm.op.failed') : t('services.operation.failed'))
         : null;
-    let statusText = view?.status ?? (guidance.statusKey
+    let statusText = view?.status ?? (tool && toolStatus
+        ? say(toolStatus)
+        : guidance.statusKey
         ? t(guidance.statusKey)
         : t('services.operation.starting'));
     // alpha.123 (D-045): a remove-together operation says its own step, who
@@ -98,10 +131,11 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
         } else if (installing && installing.phase.startsWith('installing:')) {
             statusText = t('services.operation.phase.installingStep', { name: installing.phase.slice(11) });
         } else if (!submitting) {
-            statusText = t(componentOperationPhaseKey(operation.phase));
+            statusText = tool ? say('dbm.op.status') : t(componentOperationPhaseKey(operation.phase));
         }
     }
-    const hint = view?.hint ?? (removal && guidance.hintKey === 'services.operation.backgroundHint'
+    const toolHint = tool ? DBM_HINTS[guidance.hintKey] : undefined;
+    const hint = view?.hint ?? (toolHint ? say(toolHint) : removal && guidance.hintKey === 'services.operation.backgroundHint'
         ? t('services.operation.removeHint', { name: removal.service_id, together: together || '—' })
         : installing?.package_name && guidance.hintKey === 'services.operation.backgroundHint'
             ? t('services.operation.installTogetherHint', { together: installing.package_name.split(',').join(', ') })
@@ -140,7 +174,9 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                             : <AlertTriangle className="h-7 w-7" />}
                 </span>
                 <h2 id="component-operation-title" className="text-xl font-semibold text-fg">
-                    {view?.title ?? (removal
+                    {view?.title ?? (tool
+                        ? say(knownFailure ? 'dbm.op.failedTitle' : 'dbm.op.title')
+                        : removal
                         ? t(knownFailure ? 'services.operation.removeFailedTitle' : 'services.operation.removeTitle', { name: removal.service_id })
                         : t(knownFailure ? 'services.operation.failedTitle' : 'services.operation.title', { name: label || t('services.install') }))}
                 </h2>
@@ -208,7 +244,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                 )}
                 {disconnected && <div className="mt-5 space-y-2">
                     <Button variant="secondary" onClick={() => window.location.reload()}>{t('common.reloadPage')}</Button>
-                    <p className="text-xs leading-5 text-fg-muted">{t('services.operation.reloadHelp')}</p>
+                    <p className="text-xs leading-5 text-fg-muted">{tool ? say('dbm.op.reloadHelp') : t('services.operation.reloadHelp')}</p>
                 </div>}
                 {operationID && (
                     <p className="mt-3 font-mono text-xs text-fg-subtle">

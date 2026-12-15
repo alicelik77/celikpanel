@@ -194,7 +194,7 @@ func TestAVersionSwitchMovesTheLinkToTheNewVersionsSharedService(t *testing.T) {
 // A-B1 in the proof: what systemd loaded must carry the root step.
 func TestTheProofExpectsTheSocketStep(t *testing.T) {
 	service := services.PerSitePHPService{SiteID: 12, Version: "8.4", User: "shop_example_com", Group: "shop_example_com",
-		Home: "/var/www/celikpanel/subscriptions/3/sites/7", Caps: sitesandbox.Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}}
+		Home: "/var/www/celikpanel/sites/shop.example.com", Caps: sitesandbox.Caps{SystemdVersion: 257, BPFFramework: true, CgroupV2: true, NFTSocketCgroup: true}}
 	want := sitesandbox.Expected(service.Profile(), service.Caps, services.PerSitePHPUnit(12))["ExecStartPost"]
 	if want.Value != "argv[]="+sitesandbox.SiteHelperPath+" php-socket-lock --site=12" || !want.Contains {
 		t.Fatalf("the proof expects %+v", want)

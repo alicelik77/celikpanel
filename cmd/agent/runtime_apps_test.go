@@ -53,7 +53,7 @@ func useRuntimeAppHost(t *testing.T) *runtimeAppHost {
 	runtimeAppEnvDir = filepath.Join(t.TempDir(), "celikpanel-runtime")
 	runtimeAppCgroupRoot = t.TempDir()
 	serviceAppLookupAccount = func(target transport.ServiceAppTarget) (serviceAppAccount, error) {
-		return serviceAppAccount{Name: "shop_example_com", Group: "shop_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/subscriptions/3/sites/7"}, nil
+		return serviceAppAccount{Name: "shop_example_com", Group: "shop_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/sites/shop.example.com"}, nil
 	}
 	runtimeAppEntryFacts = func(root, relative string) (siteruntime.FileFacts, error) {
 		host.mu.Lock()
@@ -148,7 +148,7 @@ func TestRuntimeAppRenderWritesTheUnitWithoutStartingIt(t *testing.T) {
 	path := filepath.Join(appUnitDirOverride, "celikrt-12.service")
 	raw, err := os.ReadFile(path)
 	if err != nil || !strings.HasPrefix(string(raw), "# celikpanel-render v2 sha256=") ||
-		!strings.Contains(string(raw), "ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/bin/server -port 30010\n") {
+		!strings.Contains(string(raw), "ExecStart=/var/www/celikpanel/sites/shop.example.com/app/bin/server -port 30010\n") {
 		t.Fatalf("unit: %v\n%s", err, raw)
 	}
 	for _, c := range host.systemctl {
@@ -353,7 +353,7 @@ func TestRuntimeAppControlAndRemove(t *testing.T) {
 	removed = transport.RuntimeAppRemoveResponse{}
 	_ = (&Agent{}).RuntimeAppRemoveV1(&transport.RuntimeAppRemoveRequest{OperationID: "op-runtime-5", Target: runtimeTarget, RemoveFiles: true}, &removed)
 	last := host.asUser[len(host.asUser)-1]
-	if !removed.Done || strings.Join(last, " ") != "/bin/rm -rf -- /var/www/celikpanel/subscriptions/3/sites/7/app" {
+	if !removed.Done || strings.Join(last, " ") != "/bin/rm -rf -- /var/www/celikpanel/sites/shop.example.com/app" {
 		t.Fatalf("remove files: %+v %v", removed, last)
 	}
 }

@@ -215,6 +215,39 @@ Elle durdurmak ve kaldırmak için:
 sonra dört dosyayı kaldırıp `systemctl daemon-reload`; programı ve kayıt dosyasını
 kaldırın; 1925'i kayıtlı kümeden güvenlik duvarının kendi araçlarıyla çıkarın.
 
+## Alan adıyla dosya erişimi (13 Aralık 2026, D-052)
+
+Bileşen testleriyle kaynak aşaması; gerçek sistem denetimleri açık
+([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §9). Temel SFTP, FTP ve komut satırı,
+Panel ve Ajan durdurulsa ya da kaldırılsa da çalışmayı sürdürür: açılışta onlar için
+CelikPanel'den hiçbir şey çalışmaz.
+
+| Ne | Ne yapar | CelikPanel olmadan |
+|---|---|---|
+| `/etc/systemd/system/celikpanel-files-<hesap>.service`, dosya erişimi olan her hesap için bir tane | Açılışta, sshd ve vsftpd'den önce, sitenin klasörünü util-linux `mount --bind -o nosuid,nodev` ile `/var/www/celikpanel/access/<hesap>/<alan adı>` üzerine bağlar; `multi-user.target` için etkindir | Her açılışta klasörü bağlamayı sürdürür. Değiştirdiğiniz bir birim korunur ve yöneticinin ekranında adı geçer |
+| `/var/www/celikpanel/access/` (root 0711), `access/<hesap>/` (root:<hesabın grubu> 0750), bağlama noktası, komut satırı hapsinin klasörleri, bir `README` | Her hesabın kapatıldığı kök | Olduğu gibi kalır |
+| sshd ekinin `ChrootDirectory`, `ForceCommand internal-sftp -d /<alan adı>` satırları ve `name=<alan adı>` kayıt anahtarı; vsftpd'nin hesap başına `local_root` satırı | SFTP'yi, komut satırını ve FTP'yi hesabın köküne yöneltir | Son yazıldığı gibi kalır |
+
+Bir hesabın dosya erişimini elle kapatmak için: ekten onun `Match User` bölümünü ve kayıt
+satırını çıkarın, `sshd -t`, ssh'yi yeniden yükleyin; hesabı vsftpd'nin kullanıcı
+listesinden ve hesaba ait dosyasından çıkarın; sonra
+`systemctl disable --now celikpanel-files-<hesap>`, birim dosyasını kaldırın,
+`systemctl daemon-reload`, `findmnt` ile `access/<hesap>` altında bağlı bir şey
+kalmadığını denetleyin ve ancak o zaman o klasörü kaldırın. Elle düzenlediğiniz ek sizindir: siz
+dosyayı kaldırana ya da CelikPanel'in sürümünü geri koyana kadar CelikPanel bu sunucuda
+hiçbir hesabın erişimini değiştirmez ve ekranı bunu söyler. `/var/www/celikpanel/access` klasörünü kendi `/var/www` yedeklerinizin dışında
+bırakın: klasörleri sitelerin görünümleridir, kopyaları değildir; içlerinde silmek sitelerin
+dosyalarını siler.
+
+## Bir sitenin klasörü alan adıyla adlandırılır (13 Aralık 2026, D-053)
+
+Her sitenin dosyaları `/var/www/celikpanel/sites/<alan adı>` içindedir (`public_html` ve sitenin
+öteki klasörleri onun içinde), root'a ait ve `0711` olan bir `sites` klasöründe. nginx'in `root`
+satırı, PHP havuzu, birimler ve hesabın passwd ev dizini bu klasörü düz metinle anar; sunucuda
+bulduğunuz klasör ad hizmetinin yayımladığı addır. Onu okumak, yedeklemek ya da sunmak için
+CelikPanel'den hiçbir şey gerekmez. `/var/www/celikpanel/sites` yedeği her sitenin dosyalarını
+içerir; veritabanlarını, postayı ve sertifika denetim klasörlerini içermez, onlar yerlerinde kalır.
+
 ## Kanıt
 
 [Yerel doğrulama](validation/native-dns-independence-20260912/README.tr.md),

@@ -76,3 +76,40 @@ func ftpLoginMountPresent(login string) bool {
 	}
 	return false
 }
+
+// ftpLoginBindIsStale reports whether the folder bound onto the login's jail
+// is no longer the folder at its path (F3): the kernel's mount table marks a
+// bind of a removed folder "//deleted", and a folder moved away (or with
+// nothing in its place) is another directory than the one at the path. No
+// bind is not stale (the unit's state says that).
+func ftpLoginBindIsStale(login, folder string) bool {
+	return bindIsStaleAt(fileaccess.LoginFilesDir(login), folder)
+}
+
+// bindIsStaleAt is ftpLoginBindIsStale for the mount point want.
+func bindIsStaleAt(want, folder string) bool {
+	content, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return false
+	}
+	root, bound := "", false
+	for _, line := range strings.Split(string(content), "\n") {
+		// The last line for the point is the mount on top.
+		if fields := strings.Fields(line); len(fields) > 4 && fields[4] == want {
+			root, bound = fields[3], true
+		}
+	}
+	if !bound {
+		return false
+	}
+	if strings.HasSuffix(root, "//deleted") {
+		return true
+	}
+	same, err := sameFileAccessDir(want, folder)
+	if err != nil {
+		var st syscall.Stat_t
+		// The bound folder is readable but nothing is at the folder's path.
+		return syscall.Stat(want, &st) == nil
+	}
+	return !same
+}

@@ -414,12 +414,22 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, currentCaller(r), genericHostnameClaimRefusal(req.Domain))
 			return
 		}
+		// D-053: the folder of an earlier site with this name is still on
+		// the server (only the administrator reads the folder).
+		var folderLeft *services.SiteFolderLeftError
+		if errors.As(err, &folderLeft) {
+			writeHostnameClaimRefusal(w, currentCaller(r), &hostnameClaimRefusal{Reason: hostnameClaimSiteFolderLeft, Name: req.Domain, Other: folderLeft.Folder})
+			return
+		}
 		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
 			writeHostnameClaimRefusal(w, currentCaller(r), refusal)
 			return
 		}
 		if strings.Contains(err.Error(), "UNIQUE") {
 			writeClientError(w, http.StatusConflict, "domain already exists on this server")
+			return
+		}
+		if writeSiteHomeMarkRefused(w, r, req.Domain, err) {
 			return
 		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
@@ -462,11 +472,14 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	// 2. Site dosyaları.
 	if req.DoFiles {
 		var ext transport.CpmoveExtractResponse
-		err := p.callAgent("Agent.ExtractCpmoveFiles", &transport.CpmoveExtractRequest{
+		// D-053 (14 Dec 2026): the row is read again right before the call.
+		err := p.callSiteAgent(ctx, "Agent.ExtractCpmoveFiles", &transport.CpmoveExtractRequest{
 			ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 			Path:                req.Path,
 			SubscriptionID:      req.SubscriptionID,
 			DomainID:            domainID,
+			// The name the repository stored for domainID (canonical).
+			Domain: created.Domain,
 		}, &ext)
 		switch {
 		case err != nil:

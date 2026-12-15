@@ -6,7 +6,7 @@ topics: [domain.files#file-manager, domain.files.access#ftp-sftp]
 keywords: [ftp, sftp, ssh, filezilla, yükleme, indirme, public_html, anahtar, komut satırı, terminal]
 ---
 
-Sitenizin dosyalarına üç yoldan ulaşırsınız: paneldeki dosya yöneticisi, FTP ya da SFTP üzerinden FileZilla gibi bir program ve SSH üzerinden bir komut satırı. Üçü de yalnız kendi aboneliğinizin klasörünü görür; sunucunun geri kalanı kapalı kalır.
+Sitenizin dosyalarına üç yoldan ulaşırsınız: paneldeki dosya yöneticisi, FTP ya da SFTP üzerinden FileZilla gibi bir program ve SSH üzerinden bir komut satırı. Üçü de yalnız kendi sitenizin klasörünü görür; sunucunun geri kalanı kapalı kalır.
 
 ## Nerede bulunur {#where}
 
@@ -44,7 +44,7 @@ Erişimi açmak için kutunun altındaki formda:
 3. **Değişikliği gözden geçir** düğmesine basın. Panel sunucuda neyin değişeceğini düz cümlelerle listeler.
 4. **Değişikliği uygula** düğmesine basın. Ardından parçanın en üstündeki bilgilerle bağlanın.
 
-Başlangıç klasörü sitenizin kendi klasörüdür: web sunucusunun gösterdiği dosyalar onun içindeki `public_html` klasöründe, bir programın dosyaları `app/bin` klasöründedir. Üstündeki klasör (`/`) kapalıdır; `/` için "Permission denied" görmeniz beklenen bir durumdur. Aşağıdaki **FileZilla ile bağlanın** kutusu aynı değerleri adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
+Sitenizin kendi klasörü alan adınızı taşır, örneğin `/magaza.celikpanel.net`: web sunucusunun gösterdiği dosyalar onun içindeki `public_html` klasöründe, bir programın dosyaları `app/bin` klasöründedir. SFTP onu kendiliğinden açar. FTP ve komut satırı açık bir sitede SFTP en üstteki `/` klasörünü açar; sitenizin klasörü orada listelenir (komut satırı varken gösterilen başlangıç klasörü `/` olur): oradan açın ya da programınızda varsayılan uzak klasör olarak kaydedin. Aşağıdaki **FileZilla ile bağlanın** kutusu aynı değerleri adım adım gösterir. FTP her zaman şifrelidir (TLS üzerinden FTP); düz FTP sunulmaz. SFTP aynı kullanıcı adını ve parolayı kullanır.
 
 CelikPanel parolanızı saklamaz ve size bir daha gösteremez. Unutursanız aynı yerden yenisini belirleyin.
 
@@ -64,7 +64,7 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… siz@dizustu
 
 ## Komut satırı (SSH) {#ssh}
 
-**Komut satırı (SSH)**, aboneliğinizin klasörüne kapatılmış ve yalnız temel dosya araçlarını içeren bir terminal açar. Yalnız gerekiyorsa açın; dosya erişimiyle aynı yoldan: işaretleyin, sonra **Değişikliği gözden geçir** ve **Değişikliği uygula**. Aynı kullanıcı adıyla, parolanız ya da anahtarınızla bağlanın:
+**Komut satırı (SSH)**, sitenizin klasörüne kapatılmış ve yalnız temel dosya araçlarını içeren bir terminal açar. Yalnız gerekiyorsa açın; dosya erişimiyle aynı yoldan: işaretleyin, sonra **Değişikliği gözden geçir** ve **Değişikliği uygula**. Aynı kullanıcı adıyla, parolanız ya da anahtarınızla bağlanın:
 
 ```
 ssh -p 22 kullanici@magaza.celikpanel.net

@@ -121,6 +121,10 @@ type FTPLoginState struct {
 	// JailProblem is the reason the jail is not there (the helper's words);
 	// "unfinished" logins (an account without a record) say so here.
 	JailProblem string `json:"jail_problem,omitempty"`
+	// JailRepairing: the folder bound onto the jail is no longer the login's
+	// folder (a step put another one in its place); the Agent binds it again
+	// by itself. JailActive is false meanwhile.
+	JailRepairing bool `json:"jail_repairing,omitempty"`
 	// Unfinished: the account exists but the record does not (the Agent
 	// stopped half way); the only action is removal.
 	Unfinished bool `json:"unfinished,omitempty"`
