@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.169.md)
 
+> **Yayımlandı**, 15 Aralık 2026 (UTC): sürüm commit'i `406e82f0d`, GitHub ön sürümü 09:48:48Z, indirme portalı yaklaşık 09:52Z (dış denetim 27/27).
+
 **Yeni kurulmuş sunucular için bir sürüm: veritabanı aracı açılabilir ve
 kullanılabilir, Uygulamalar kendi bölümüdür ve bir sitenin klasörü alan
 adıyla adlandırılır.** Sunucunun yöneticisi her sürümün içinde gelen
