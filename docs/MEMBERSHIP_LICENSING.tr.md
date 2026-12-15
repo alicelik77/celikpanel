@@ -148,7 +148,10 @@ karar: D-047'nin 15 Aralık 2026 değişikliği.
 
 Müşterilerin lisansları değişmez: diğer her sunucu yukarıdaki sıradan lisans
 yolunda kalır. İmzalama aracı (`cmd/operator-licence`) anahtar sahibinin kendi
-bilgisayarında çalışır ve bir CelikPanel sunucusunda çalışmayı reddeder. Ağ
+bilgisayarında çalışır ve bir CelikPanel sunucusunda çalışmayı reddeder.
+`--dir` verilmezse anahtar dosyası programın bulunduğu klasördeyse o klasörü,
+yoksa kullanıcının ev klasöründeki `celikpanel-operator-licence` klasörünü
+kullanır. Ağ
 kodu yoktur; Windows'ta kullandığı terminal kitaplığı (`golang.org/x/term`,
 `golang.org/x/sys/windows` üzerinden) Go'nun standart ağ paketini yalnız tek
 bir tür için bağlar ve bir test yalnız o tek içe aktaranı kabul eder.

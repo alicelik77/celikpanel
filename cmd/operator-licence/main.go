@@ -34,7 +34,8 @@ import (
 	"github.com/alicelik/celikpanel/internal/operatorsign"
 )
 
-// DefaultFolderName is the key folder under the user's home.
+// DefaultFolderName is the key folder under the user's home, used without
+// --dir when no key file of this tool lies beside the program.
 const DefaultFolderName = "celikpanel-operator-licence"
 
 // env is what a run may touch, so tests replace the terminal and the clock.
@@ -47,6 +48,8 @@ type env struct {
 	visible func(label string) ([]byte, error)
 	now     func() time.Time
 	home    func() (string, error)
+	// programDir is the folder that holds the running program.
+	programDir func() (string, error)
 	// onServer reports whether this machine is a CelikPanel server.
 	onServer func() bool
 	kdf      operatorsign.KDFParams
@@ -66,12 +69,37 @@ func main() {
 }
 
 // defaultEnv is what a real run uses: the terminal, the clock, the home
-// folder, the server check and the key cost new-key seals with.
+// folder, the program's folder, the server check and the key cost new-key
+// seals with.
 func defaultEnv() env {
-	return env{out: os.Stdout, errOut: os.Stderr, now: time.Now, home: os.UserHomeDir,
+	return env{out: os.Stdout, errOut: os.Stderr, now: time.Now, home: os.UserHomeDir, programDir: executableDir,
 		prompt:   func(label string) ([]byte, error) { return terminalRead(label, false) },
 		visible:  func(label string) ([]byte, error) { return terminalRead(label, true) },
 		onServer: isCelikPanelServer, kdf: operatorsign.DefaultKDF}
+}
+
+func executableDir() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(path), nil
+}
+
+// keyBesideProgram is the program's own folder when a key file of this tool
+// (the signing key or its public half) is there as a regular file, looked at
+// without opening it; otherwise "".
+func keyBesideProgram(e env) string {
+	dir, err := e.programDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	for _, name := range []string{operatorsign.KeyFileName, operatorsign.PublicFileName} {
+		if info, err := os.Lstat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
+			return dir
+		}
+	}
+	return ""
 }
 
 // serverPaths are what a CelikPanel installation creates; either one present
@@ -137,7 +165,12 @@ func run(args []string, e env) int {
 		fmt.Fprint(e.errOut, usage)
 		return 2
 	}
+	// Without --dir: the program's own folder when its key lies there,
+	// otherwise the folder under the home.
 	folder := *dir
+	if folder == "" {
+		folder = keyBesideProgram(e)
+	}
 	if folder == "" {
 		home, err := e.home()
 		if err != nil {
