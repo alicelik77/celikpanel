@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-alpha.170",
-  "published": "",
+  "published": "2026-12-15",
   "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:7",
     "says": "A server can run on a licence file signed for it, never checked online."
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Bir sunucu kendisi için imzalanmış, hiçbir zaman çevrimiçi denetlenmeyen bir lisans dosyasıyla çalışabilir: dosya geçerli olduğu sürece panel açıktır ve lisans hizmetine bağlanmaz. CelikPanel’in kendi sunucuları içindir; müşterilerin lisansları değişmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:5",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:7",
         "says": "A server can run on a licence file signed for it, never checked online."
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Lisans sayfası dosyanın sahibini ve bitiş tarihini yazar; bitişten otuz gün önce lisans sayfası ve ana sayfa yeni bir dosya ister. Kabul edilmeyen bir dosya hiçbir şeyi açmaz ve hiçbir şeyi kapatmaz; yönetici nedenini görür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:41",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:43",
         "says": "A file that is not accepted opens nothing and closes nothing."
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Lisans dosyası sunucunun makine kimliğine bağlıdır: yeniden kurulan bir sistem yeni bir dosya gerektirir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:86",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:88",
         "says": "A file is bound to the server's machine ID."
       }
     }
