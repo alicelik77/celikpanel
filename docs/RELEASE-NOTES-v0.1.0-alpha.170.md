@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-alpha.170.tr.md)
 
+> **Published** on 2026-12-15 (UTC): release commit `e396b5219`, GitHub pre-release at 14:42:29Z, download portal at about 16:43Z (public check 27/27).
+
 **A server can run on a licence file signed for it, never checked online.**
 This release is for CelikPanel's own servers: a server, the one that runs
 the licence service included, can run on a licence file that the holder of

@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-alpha.170.md)
 
+> **Yayımlandı**, 15 Aralık 2026 (UTC): sürüm commit'i `e396b5219`, GitHub ön sürümü 14:42:29Z, indirme portalı yaklaşık 16:43Z (dış denetim 27/27).
+
 **Bir sunucu kendisi için imzalanmış, hiçbir zaman çevrimiçi denetlenmeyen
 bir lisans dosyasıyla çalışabilir.** Bu sürüm CelikPanel'in kendi sunucuları
 içindir: lisans hizmetini çalıştıran sunucu da dahil bir sunucu, CelikPanel'in
