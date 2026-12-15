@@ -117,6 +117,30 @@ root on their own server: restoring an old license file together with a clock se
 back, or patching the binary, is outside what a local check can stop; that is the
 same limit as before D-039, with the window now seven days instead of one minute.
 
+## Operator licence (CelikPanel's own servers, v0.1.0-alpha.170)
+
+Source: [operator licence format](../internal/licensing/operatorlicense/operatorlicense.go),
+[panel side](../internal/licensing/operator.go), [signing tool](../cmd/operator-licence/main.go);
+decision: D-047's amendment of 15 December 2026.
+
+| Decision | Current implementation |
+|---|---|
+| What it is | `/etc/celikpanel/operator-license.json`, signed offline with a second Ed25519 key (not the service's), for one server id, with an end date at most 366 days after its issue date. Envelope `{"payload","signature"}`, both in canonical base64; unknown fields and trailing data are refused, the signature covers the decoded payload, and the claims are trusted only after it. Claims `format` (`celikpanel-operator-license-v1`), `product`, `license_id`, `server_id`, `holder`, `issued_at`, `expires_at`, nothing else. The signature covers `celikpanel-operator-license-v1\n` followed by the payload. |
+| The file | Opened without following a link; it must be a regular file owned by root, not writable by group or others, at most 8 KiB. Placed by root (`root:celikpanel`, mode `0640`); the panel only reads it. Only Linux reads it. |
+| The key | `OperatorPublicKeyHex` beside `PublicKeyHex`. Empty, malformed, all-zero, small-order or equal to the service's key: no operator licence verifies. `make dist` refuses to build a release while it is so; the release guard refuses a release tree holding the signing tool. |
+| Valid | `active`, `can_provision`, `kind=operator`, the holder and the end date on the administrator's license page; the effective deadline is the end date. The service is never contacted for it: no refresh, no shared flight, no retry; "Check again" answers from the file; activation is refused with one sentence; `license.json` is neither read for the decision nor written. |
+| Clock | A clock more than 5 minutes before `issued_at`, or set back while the panel runs, gives `verification_unavailable` with reason `clock_behind`. No `seen_at` is kept for the file. |
+| Ended | `expired` with `kind=operator`, unless the ordinary licence on the server opens the panel; a licence key can be entered. Thirty days before the end, the license page and the dashboard ask for a new file. |
+| Not accepted | Opens nothing and changes nothing: the ordinary licence is judged as without the file. Administrators see one sentence with a closed reason (`malformed`, `unknown_format`, `bad_signature`, `other_server`, `no_key`, `not_regular`, `not_root_owned`, `writable`, `too_large`, `unreadable`); the access answer and other roles see nothing of it. |
+| Removed | The next request judges the ordinary licence as before. |
+
+Customers' licences are unchanged: every other server keeps the ordinary
+licence path above. The signing tool (`cmd/operator-licence`) runs on the key
+holder's own computer and refuses to run on a CelikPanel server. It has no
+network code; on Windows the terminal library it uses (`golang.org/x/term`,
+through `golang.org/x/sys/windows`) links Go's standard network package for
+one type only, and a test allows exactly that one importer.
+
 ## Required recovery behavior — not yet fully implemented
 
 [D-025 and the resilience contract](RESILIENCE-CONTRACT.md) require typed access

@@ -82,3 +82,33 @@ export function licenseCheckVars(facts: LicenseCheckFacts, locale: string): Reco
     if (facts.verified_seconds_ago !== undefined) vars.since = format(facts.receivedAt - facts.verified_seconds_ago * 1000);
     return vars;
 }
+
+/**
+ * The operator licence (D-047, amendment of 15 December 2026): a licence file
+ * signed for this server and placed on it by root; never checked online. Only
+ * the administrator's license answer carries these fields.
+ *
+ * Operatör lisansı: bu sunucu için imzalanıp root tarafından yerleştirilen
+ * lisans dosyası; çevrimiçi denetlenmez. Bu alanlar yalnız yöneticinin lisans
+ * yanıtında gelir.
+ */
+export const OPERATOR_FILE_REASONS = ['malformed', 'unknown_format', 'bad_signature', 'other_server', 'no_key', 'not_regular', 'not_root_owned', 'writable', 'too_large', 'unreadable'] as const;
+export type OperatorFileReason = (typeof OPERATOR_FILE_REASONS)[number];
+
+/** In the last 30 days of an operator licence the owner is told to place a new file. */
+export const OPERATOR_WARNING_SECONDS = 30 * 86400;
+
+/** The optional operator licence fields; unknown values are dropped, not guessed. */
+export function decodeOperator(raw: Record<string, unknown>) {
+    return {
+        kind: raw.kind === 'operator' ? 'operator' as const : undefined,
+        holder: typeof raw.holder === 'string' && raw.holder.length > 0 && raw.holder.length <= 128 ? raw.holder : undefined,
+        operator_file: OPERATOR_FILE_REASONS.includes(raw.operator_file as OperatorFileReason) ? raw.operator_file as OperatorFileReason : undefined,
+    };
+}
+
+/** True when an operator licence that opens the panel ends within OPERATOR_WARNING_SECONDS. */
+export function operatorEndsSoon(facts: { kind?: 'operator'; state: string; can_provision: boolean; offline_for_seconds?: number }): boolean {
+    return facts.kind === 'operator' && facts.state === 'active' && facts.can_provision
+        && facts.offline_for_seconds !== undefined && facts.offline_for_seconds <= OPERATOR_WARNING_SECONDS;
+}

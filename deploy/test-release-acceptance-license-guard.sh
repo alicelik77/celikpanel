@@ -72,6 +72,31 @@ grep -Fq 'bin/panel was built with -tags acceptance_license (go version -m)' "$t
 targets=("$tmp/tagged/celikpanel-test/bin/panel")
 expect_guard 1 "a single tagged file" "${without_go[@]}"
 
+# The operator licence signing tool never ships: its Linux and Windows builds
+# are refused under any name, alone or beside the ordinary panel, and the
+# ordinary panel does not carry the tool's key file format name.
+tool_marker="celikpanel-operator-""signing-key"
+! grep -a -Fq -- "$tool_marker" "$tmp/ordinary/celikpanel-test/bin/panel" || fail "ordinary panel carries the signing tool"
+mkdir -p "$tmp/tool/celikpanel-test/bin" "$tmp/tool/celikpanel-test/extras"
+cp -- "$tmp/ordinary/celikpanel-test/bin/panel" "$tmp/tool/celikpanel-test/bin/panel"
+gobuild -ldflags "-s -w" -o "$tmp/tool/celikpanel-test/bin/helper" ./cmd/operator-licence
+(cd "$repo_root" && env -i HOME="${HOME:-/root}" PATH="$PATH" GOCACHE="${GOCACHE:-$tmp/gocache}" \
+    GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+    "$GO" build -trimpath -buildvcs=false -ldflags "-s -w" -o "$tmp/tool/celikpanel-test/extras/operator-licence.exe" ./cmd/operator-licence)
+targets=("$tmp/tool/celikpanel-test")
+expect_guard 1 "signing tool in the tree" "${without_go[@]}"
+grep -Fxq 'refused: bin/helper is the operator licence signing tool' "$tmp/guard.out" || { cat "$tmp/guard.out" >&2; fail "Linux tool not named"; }
+grep -Fxq 'refused: extras/operator-licence.exe is the operator licence signing tool' "$tmp/guard.out" || fail "Windows tool not named"
+! grep -Fq 'bin/panel' "$tmp/guard.out" || fail "the ordinary panel was refused as the tool"
+grep -Fq 'Next: remove that program from the release tree' "$tmp/guard.out" || fail "tool refusal gives no next action"
+! grep -Fq 'acceptance_license test tag' "$tmp/guard.out" || fail "tool refusal blamed the acceptance tag"
+expect_guard 1 "signing tool in the tree, with Go" "${with_go[@]}"
+rm -f -- "$tmp/tool/celikpanel-test/extras/operator-licence.exe"
+tar --sort=name --owner=0 --group=0 --numeric-owner --format=gnu -czf "$tmp/tool.tar.gz" -C "$tmp/tool" celikpanel-test
+targets=("$tmp/tool.tar.gz")
+expect_guard 1 "signing tool in an archive" "${without_go[@]}"
+grep -Fq 'tool.tar.gz:celikpanel-test/bin/helper is the operator licence signing tool' "$tmp/guard.out" || fail "archive tool not named"
+
 # The refusal names the bare path even when the Go version string contains a
 # colon (Go 1.27 prints "go1.27.0-X:nodwarf5"). A stub go prints a fixed header
 # and build-settings block, so this does not depend on the installed toolchain.
@@ -152,4 +177,4 @@ grep -Fq ' ./deploy/release-acceptance-license-guard.sh' "$tmp/ordinary/celikpan
     || fail "guard not shipped in the release tree"
 ok
 
-printf 'Acceptance license guard: %d checks passed (ordinary accepted; tagged refused by build info and by fixture text, with and without Go; make dist manifest refused)\n' "$passed"
+printf 'Acceptance license guard: %d checks passed (ordinary accepted; tagged refused by build info and by fixture text, with and without Go; the operator licence signing tool refused; make dist manifest refused)\n' "$passed"

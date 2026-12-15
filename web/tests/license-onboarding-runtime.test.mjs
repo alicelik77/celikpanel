@@ -722,3 +722,73 @@ test('the lock screen is told why verification lapsed (D-039), and only for a li
     } finally { await cleanup(); }
   }
 });
+
+// The operator licence (D-047, 15 Dec 2026): a licence file signed for this
+// server, never checked online. While it is valid: no key form, no Check
+// again, no account link; 30 days before its end a new file is asked for; a
+// file that was not accepted is named with its reason and opens nothing.
+async function mountLicense(answer) {
+ fixture('admin','active'); globalThis.licenseTest.search='';
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return Response.json(answer)};
+ await mount(LicensePanel);
+}
+const text=()=>JSON.stringify(tree.toJSON());
+const accountLinks=()=>tree.root.findAll(node=>node.type==='a'&&String(node.props.href||'').includes('celikpanel.net'));
+test('a valid operator licence shows its holder and end, and offers no key, no check and no account',async()=>{
+ const end=Math.floor(Date.now()/1000)+100*86400;
+ try {
+  // check:'unreachable' never reads as a service check for an operator licence.
+  await mountLicense({state:'active',can_provision:true,kind:'operator',holder:'CelikPanel Frankfurt',expires_at:end,offline_until:end,offline_for_seconds:100*86400,check:'unreachable'});
+  assert.ok(text().includes('license.operator.title')&&text().includes('license.operator.help'));
+  assert.equal(tree.root.findAllByType('form').length,0);
+  assert.equal(tree.root.findAllByType('input').length,0);
+  assert.equal(button('license.refresh'),undefined);
+  assert.equal(accountLinks().length,0);
+  assert.ok(!text().includes('license.operator.soonTitle'));
+  assert.ok(!text().includes('license.offline.'));
+  assert.ok(!text().includes('license.lastCheck'));
+  assert.equal(calls.filter(call=>call.options?.method==='POST').length,0);
+ }finally{await cleanup()}
+ // 30 days before the end, the page asks for a new file.
+ try {
+  await mountLicense({state:'active',can_provision:true,kind:'operator',holder:'x',expires_at:end,offline_until:end,offline_for_seconds:30*86400});
+  assert.ok(text().includes('license.operator.soonTitle')&&text().includes('license.operator.soonHelp'));
+ }finally{await cleanup()}
+});
+test('an ended operator licence lets a key be entered, without the account link',async()=>{
+ try {
+  await mountLicense({state:'expired',can_provision:false,kind:'operator',holder:'x',expires_at:Math.floor(Date.now()/1000)-1});
+  assert.ok(text().includes('license.operator.expiredHelp'));
+  assert.equal(tree.root.findAllByType('form').length,1);
+  assert.equal(accountLinks().length,0);
+ }finally{await cleanup()}
+});
+test('an operator licence file that was not accepted is named with its reason and opens nothing',async()=>{
+ for(const [state,can] of [['missing',false],['active',true]]) {
+  try {
+   await mountLicense({state,can_provision:can,operator_file:'bad_signature'});
+   const alert=tree.root.findByProps({'data-operator-file':'bad_signature'});
+   assert.ok(JSON.stringify(alert.children.map(child=>child.children)).includes('license.operatorFile.bad_signature'));
+   assert.ok(text().includes('license.operatorFile.title')&&text().includes('license.operatorFile.note'));
+   assert.ok(!text().includes('license.operator.title'));
+   // The license itself is shown as before: the key form stays and so does the account link.
+   assert.equal(tree.root.findAllByType('form').length,1);
+   assert.equal(accountLinks().length,1);
+  }finally{await cleanup()}
+ }
+ // An unknown reason is not shown (closed list).
+ try {
+  await mountLicense({state:'missing',can_provision:false,operator_file:'<b>path</b>'});
+  assert.equal(tree.root.findAllByProps({'data-operator-file':'<b>path</b>'}).length,0);
+  assert.ok(!text().includes('license.operatorFile.'));
+ }finally{await cleanup()}
+});
+test('the operator facts are read from the answer only when they are the contract',async()=>{
+ const offline=await import(offlineURL);
+ assert.deepEqual(offline.decodeOperator({kind:'operator',holder:'H',operator_file:'writable'}),{kind:'operator',holder:'H',operator_file:'writable'});
+ assert.deepEqual(offline.decodeOperator({kind:'customer',holder:'',operator_file:'x'}),{kind:undefined,holder:undefined,operator_file:undefined});
+ assert.equal(offline.OPERATOR_FILE_REASONS.length,10);
+ assert.equal(offline.operatorEndsSoon({kind:'operator',state:'active',can_provision:true,offline_for_seconds:30*86400}),true);
+ assert.equal(offline.operatorEndsSoon({kind:'operator',state:'active',can_provision:true,offline_for_seconds:30*86400+1}),false);
+ assert.equal(offline.operatorEndsSoon({state:'active',can_provision:true,offline_for_seconds:3600}),false);
+});

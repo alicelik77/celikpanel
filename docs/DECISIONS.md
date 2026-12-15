@@ -604,6 +604,52 @@ Wherever this record speaks of grace, the protection state, a refund or security
 that are never refused for a licence reason, this amendment prevails. It changes no code, no
 installed panel and no live service.
 
+**Amendment, 15 December 2026 (the owner): the operator licence for CelikPanel's own
+servers.** On 23 November 2026 the owner asked how the server that hosts the licence service
+gets its own licence ("ilk sunucu lisans için başka sunucuya bağlanamayacağı için kendi
+kendinin lisans işini nasıl çözeceğiz" — "the first server cannot connect to another server
+for its licence; how do we solve its own licence?") and proposed "sabit kullanımlı key ...
+o keyleri bir yerden valide etmez" ("a fixed-use key ... not validated anywhere"). He accepted
+("önerin mantıklı. devam" — "your proposal makes sense; go on") that there is NO exemption by
+name: a server called celikpanel.net gets no licence from its name, because a name is a claim
+anyone can make on their own machine; only a signature made with our key cannot be claimed.
+On 15 December 2026 he decided that celikpanel.net will be hosted on his own server and that
+the panel he installs there must open without asking the licence service, and chose to wait
+for the release that does it (v0.1.0-alpha.170).
+
+- **What it is.** An operator licence is a file, `/etc/celikpanel/operator-license.json`,
+  signed offline on the owner's own computer with a second Ed25519 key that is not the
+  licence service's key, for ONE server (its server id, derived from `/etc/machine-id`), with
+  an end date at most 366 days after its issue date. Root places it; the panel only reads it.
+  While it verifies and has not ended, the panel is open for that server and never contacts
+  the licence service for it: no check, no retry, "Check again" answers from the file, and a
+  licence key cannot be entered. It is renewed by signing a new file with the same command.
+  It is never obtainable from a website or an account.
+- **Its key.** The public half is pinned in the panel as one constant beside the licence
+  service's key. A release is not built while that constant is empty or unusable. The
+  private half lives only in a passphrase-sealed file on the owner's computer, never on a
+  server; the signing tool refuses to run on a CelikPanel server and never reaches a release.
+- **A file that does not verify opens nothing and closes nothing:** the panel then judges
+  the licence exactly as before, and only the administrator sees one sentence naming the
+  reason, who acts and the next step. Removing the file restores the earlier behaviour at
+  the next request. A file that ended leaves the panel closed like an ended licence, unless
+  an ordinary licence on the server opens it; a licence key can then be entered.
+- **Customers' licences do not change.** Every other server's licence is issued, signed,
+  checked online and judged exactly as before (the points above and the amendment of 23
+  November 2026). Nothing hosted depends on either licence (D-022, unchanged).
+- **Not built.** The two-level keys (an offline root key signing a short-lived service key),
+  the panels' list of licence service addresses and the movable licence service of 23
+  November 2026 are not part of this amendment and are not built.
+
+**Resilience (D-025).** Affected: the access gate (constitution §2; P0.2 typed access) and
+persisted licence evidence: a new root-placed file the panel only reads; `license.json` is
+neither read for the decision nor written while the operator licence opens the panel. No
+schema transition (the panel database stays at 82) and no change to `license.json`. Recovery:
+removing the file, or a rollback to a release that ignores it, returns the server to the
+ordinary licence path at the next request. Evidence: tests only; the owner's own installation
+of his servers is the first run on real systems. This amendment does not authorize contacting
+the live licence service, changing the live portal or updating installed panels.
+
 ## D-046 · No mail without a password: sites send only through authenticated submission
 
 *2026-11-04 (owner's decision: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · phase 1 (read-only report and sending mailboxes) for alpha.124, phase 2 (closing) for alpha.125; lab check of phase 2 recorded on lab/alpha114-acceptance (a125-mail)*

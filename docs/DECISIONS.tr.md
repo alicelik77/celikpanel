@@ -596,6 +596,52 @@ Bu kaydın ek süreden, koruma durumundan, iadeden ya da lisans nedeniyle asla r
 güvenlik işlemlerinden söz eden her yerinde bu değişiklik geçerlidir. Hiçbir kodu, kurulu
 paneli ya da canlı hizmeti değiştirmez.
 
+**Değişiklik, 15 Aralık 2026 (sahip): CelikPanel'in kendi sunucuları için operatör lisansı.**
+Sahip 23 Kasım 2026'da lisans hizmetini barındıran sunucunun kendi lisansını nasıl alacağını
+sordu ("ilk sunucu lisans için başka sunucuya bağlanamayacağı için kendi kendinin lisans
+işini nasıl çözeceğiz") ve "sabit kullanımlı key ... o keyleri bir yerden valide etmez"
+önerisini getirdi. Ada göre muafiyet OLMADIĞINI kabul etti ("önerin mantıklı. devam"):
+celikpanel.net adlı bir sunucu adından lisans almaz, çünkü ad herkesin kendi makinesinde
+söyleyebileceği bir iddiadır; yalnız bizim anahtarımızla atılmış imza iddia edilemez. 15
+Aralık 2026'da celikpanel.net'in kendi sunucusunda barındırılmasına ve oraya kurduğu panelin
+lisans hizmetine sormadan açılmasına karar verdi; bunu yapan sürümü (v0.1.0-alpha.170)
+beklemeyi seçti.
+
+- **Nedir.** Operatör lisansı, sahibin kendi bilgisayarında, lisans hizmetinin anahtarı
+  olmayan ikinci bir Ed25519 anahtarıyla çevrimdışı imzalanan bir dosyadır:
+  `/etc/celikpanel/operator-license.json`. TEK bir sunucu içindir (`/etc/machine-id`
+  dosyasından türetilen sunucu kimliği) ve bitiş tarihi veriliş tarihinden en çok 366 gün
+  sonradır. Dosyayı root yerleştirir; panel yalnız okur. Doğrulandığı ve bitmediği sürece
+  panel o sunucu için açıktır ve bunun için lisans hizmetine hiç bağlanmaz: denetim yok,
+  yeniden deneme yok, "Tekrar kontrol et" cevabını dosyadan verir ve lisans anahtarı girilemez.
+  Aynı komutla yeni bir dosya imzalanarak yenilenir. Hiçbir web sitesinden ya da hesaptan
+  alınamaz.
+- **Anahtarı.** Açık yarısı panelde, lisans hizmetinin anahtarının yanında tek bir sabit
+  olarak sabitlenir. Bu sabit boş ya da kullanılamaz olduğu sürece sürüm derlenmez. Gizli
+  yarısı yalnız sahibin bilgisayarında, parolayla mühürlenmiş bir dosyada durur, hiçbir
+  sunucuda durmaz; imzalama aracı bir CelikPanel sunucusunda çalışmayı reddeder ve hiçbir
+  sürüme girmez.
+- **Doğrulanmayan bir dosya hiçbir şeyi açmaz ve hiçbir şeyi kapatmaz:** panel lisansı o
+  zaman tam önceki gibi değerlendirir; yalnız yönetici nedeni, kimin işlem yapacağını ve
+  sonraki adımı söyleyen tek bir cümle görür. Dosyayı kaldırmak önceki davranışı bir sonraki
+  istekte geri getirir. Süresi biten bir dosya, sunucudaki sıradan bir lisans paneli açmıyorsa,
+  paneli süresi biten bir lisans gibi kapalı bırakır; o zaman lisans anahtarı girilebilir.
+- **Müşterilerin lisansları değişmez.** Diğer her sunucunun lisansı tam önceki gibi verilir,
+  imzalanır, çevrimiçi denetlenir ve değerlendirilir (yukarıdaki maddeler ve 23 Kasım 2026
+  değişikliği). Barındırılan hiçbir şey iki lisanstan birine bağlı değildir (D-022, değişmedi).
+- **Yapılmayanlar.** 23 Kasım 2026'daki iki düzeyli anahtarlar (kısa ömürlü bir hizmet
+  anahtarını imzalayan çevrimdışı kök anahtar), panellerin lisans hizmeti adres listesi ve
+  taşınabilir lisans hizmeti bu değişikliğin parçası değildir ve yapılmadı.
+
+**Dayanıklılık (D-025).** Etkilenen: erişim kapısı (anayasa §2; P0.2 türlerle ayrılmış
+erişim) ve kalıcı lisans kanıtı: root'un yerleştirdiği, panelin yalnız okuduğu yeni bir
+dosya; operatör lisansı paneli açarken `license.json` ne karar için okunur ne de yazılır.
+Şema geçişi yok (panel veritabanı 82'de kalır), `license.json` değişmez. Kurtarma: dosyayı
+kaldırmak ya da onu tanımayan bir sürüme geri dönmek sunucuyu bir sonraki istekte sıradan
+lisans yoluna döndürür. Kanıt: yalnız testler; sunucuların sahibin kendisi tarafından
+kurulması gerçek sistemlerdeki ilk çalıştırmadır. Bu değişiklik canlı lisans hizmetine
+bağlanmaya, canlı portalı değiştirmeye ya da kurulu panelleri güncellemeye izin vermez.
+
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 
 *2026-11-04 (sahibin kararı: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · 1. aşama (salt okunur rapor ve gönderim posta kutuları) alpha.124, 2. aşama (kapatma) alpha.125; 2. aşamanın laboratuvar denetimi lab/alpha114-acceptance dalında (a125-mail)*

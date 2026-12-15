@@ -435,6 +435,41 @@ backoff, 30 s after a lapse, 3-second wait, `license.go:47-67`, `:543-589`) is u
 After a lapse into protection the panel keeps checking on use, so a renewal or a restored
 connection is noticed within the hour, or at once with "Check again".
 
+### The operator licence (built in v0.1.0-alpha.170)
+
+*Added 15 December 2026 with D-047's amendment of that day. Unlike the rest of this
+document, this part is built; [MEMBERSHIP_LICENSING.md](MEMBERSHIP_LICENSING.md) holds the
+behaviour as implemented.*
+
+CelikPanel's own servers, the one that hosts the licence service included, run on a licence
+file signed for them offline, never checked online. It is a separate format with a separate
+key, not a variant of the receipt above, so nothing in §c changes for customers' licences.
+
+- **Format.** `celikpanel-operator-license-v1`: envelope `{"payload","signature"}`
+  (canonical base64; unknown fields and trailing data refused; the signature covers the
+  decoded payload, and the claims are trusted only after it), closed claims `format`, `product`,
+  `license_id` (32 hex), `server_id` (64 hex, the same server id as a receipt's binding),
+  `holder` (1–64 printable characters), `issued_at`, `expires_at`; a term of at most 366
+  days. The Ed25519 signature covers the format name and a newline before the payload, so a
+  signature over a receipt never verifies as an operator licence and the other way round.
+- **Key.** A second key pair, made on the owner's own computer by `operator-licence new-key`
+  and sealed there with a passphrase (argon2id, AES-256-GCM, the header bound as additional
+  data). Its public half is one constant, `OperatorPublicKeyHex`, beside `PublicKeyHex`;
+  there is no other way to give the panel a key (no flag, environment, file or build tag;
+  a source test holds this). An empty, malformed, all-zero or small-order pin, or one equal
+  to the service's key, verifies nothing, and `make dist` refuses to build while the pin is
+  not usable.
+- **File.** `/etc/celikpanel/operator-license.json`, placed by root as `root:celikpanel`
+  `0640` with the block `operator-licence sign` prints; read without following a link, a
+  regular file owned by root, not group- or other-writable, at most 8 KiB.
+- **Order of judgement.** A valid operator licence decides by itself and never contacts
+  the service; an ended or clock-refused one yields to a receipt that opens the panel, and
+  otherwise is the answer (`expired`, or `verification_unavailable`/`clock_behind`); a file
+  that is not accepted is ignored for the decision and its closed reason is shown only to
+  administrators.
+- **Not built:** the two-level keys, the address list and the movable licence service the
+  owner discussed on 23 November 2026.
+
 ---
 
 ## d. The pair

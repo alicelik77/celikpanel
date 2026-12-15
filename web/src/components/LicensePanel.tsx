@@ -4,15 +4,15 @@ import { useI18n } from '../i18n';
 import { useNavigate, useSearchParams } from '../router';
 import { Button, inputClass } from './ui';
 import { apiErrorText, readApiError } from '../lib/apiError';
-import { decodeLicenseCheck, licenseCheckGuidance, licenseCheckVars } from '../lib/licenseOffline';
+import { decodeLicenseCheck, decodeOperator, licenseCheckGuidance, licenseCheckVars, operatorEndsSoon } from '../lib/licenseOffline';
 
 type LicenseStatus = { state: 'active' | 'missing' | 'invalid' | 'expired' | 'verification_unavailable' | 'status_unavailable'; can_provision: boolean; expires_at?: number; license_id?: string };
-type ShownStatus = LicenseStatus & ReturnType<typeof decodeLicenseCheck>;
+type ShownStatus = LicenseStatus & ReturnType<typeof decodeLicenseCheck> & ReturnType<typeof decodeOperator>;
 const states = ['active', 'missing', 'invalid', 'expired', 'verification_unavailable', 'status_unavailable'] as const;
 // The answer is the contract or it is not shown.
 const contract = (result: LicenseStatus) => states.includes(result.state) && typeof result.can_provision === 'boolean' && !(result.can_provision && result.state !== 'active')
     && (result.expires_at === undefined || (Number.isSafeInteger(result.expires_at) && result.expires_at > 0));
-const shown = (result: LicenseStatus): ShownStatus => ({ ...result, ...decodeLicenseCheck(result as unknown as Record<string, unknown>) });
+const shown = (result: LicenseStatus): ShownStatus => ({ ...result, ...decodeLicenseCheck(result as unknown as Record<string, unknown>), ...decodeOperator(result as unknown as Record<string, unknown>) });
 
 // A failure this page has its own sentence for, with what the server said
 // (a code or its words) kept for Technical details.
@@ -93,10 +93,24 @@ export function LicensePanel({ locked = false, onContinue }: { locked?: boolean;
     const guidance = status ? licenseCheckGuidance(status) : null;
     const vars = status ? licenseCheckVars(status, locale) : {};
     const lapsed = unavailable && guidance?.tone === 'blocked' ? guidance : null;
+    // A licence file signed for this server (D-047, 15 Dec 2026): never checked
+    // online, so no key form, no Check again and no account link while it is valid.
+    const operator = status?.kind === 'operator';
+    const operatorOpen = operator && status?.state === 'active' && status.can_provision;
+    const operatorVars = { ...vars, holder: status?.holder ?? '' };
     return <section className="rounded-xl border border-border bg-surface p-5 sm:p-6" aria-labelledby="license-heading">
-        <Heading id="license-heading" className="mb-3 flex items-center gap-2 text-lg font-semibold text-fg"><BadgeCheck className="h-5 w-5 shrink-0" />{lapsed ? t(lapsed.title) : t(unavailable ? 'recovery.licenseTitle' : setup && status ? status.can_provision ? 'license.readyTitle' : status?.state === 'expired' ? 'license.state.expired' : 'license.setupTitle' : 'license.title')}</Heading>
-        {status && <p className="mb-5 max-w-prose text-sm text-fg-muted">{lapsed ? t(lapsed.help, vars) : t(unavailable ? 'recovery.licenseHelp' : status?.state === 'expired' ? 'license.expiredHelp' : setup && !status?.can_provision ? 'license.setupIntro' : 'license.description')}</p>}
-        {guidance && !lapsed && <div role={guidance.tone === 'warning' ? 'alert' : 'status'} data-license-check={status?.check}
+        <Heading id="license-heading" className="mb-3 flex items-center gap-2 text-lg font-semibold text-fg"><BadgeCheck className="h-5 w-5 shrink-0" />{lapsed ? t(lapsed.title) : operatorOpen ? t('license.operator.title') : t(unavailable ? 'recovery.licenseTitle' : setup && status ? status.can_provision ? 'license.readyTitle' : status?.state === 'expired' ? 'license.state.expired' : 'license.setupTitle' : 'license.title')}</Heading>
+        {status && <p className="mb-5 max-w-prose text-sm text-fg-muted">{lapsed ? t(lapsed.help, vars) : operatorOpen ? t('license.operator.help', operatorVars) : operator && status.state === 'expired' ? t('license.operator.expiredHelp') : t(unavailable ? 'recovery.licenseHelp' : status?.state === 'expired' ? 'license.expiredHelp' : setup && !status?.can_provision ? 'license.setupIntro' : 'license.description')}</p>}
+        {status?.operator_file && <div role="alert" data-operator-file={status.operator_file} className="mb-5 max-w-prose rounded-lg border border-warning-mark/60 bg-warning-mark/20 p-3 text-sm text-fg">
+            <p className="font-semibold">{t('license.operatorFile.title')}</p>
+            <p className="mt-1">{t(`license.operatorFile.${status.operator_file}`)}</p>
+            <p className="mt-1 text-fg-muted">{t('license.operatorFile.note')}</p>
+        </div>}
+        {status && operatorEndsSoon(status) && <div role="alert" className="mb-5 max-w-prose rounded-lg border border-warning-mark/60 bg-warning-mark/20 p-3 text-sm text-fg">
+            <p className="font-semibold">{t('license.operator.soonTitle', vars)}</p>
+            <p className="mt-1">{t('license.operator.soonHelp')}</p>
+        </div>}
+        {guidance && !lapsed && !operator && <div role={guidance.tone === 'warning' ? 'alert' : 'status'} data-license-check={status?.check}
             className={`mb-5 max-w-prose rounded-lg border p-3 text-sm text-fg ${guidance.tone === 'warning' ? 'border-warning-mark/60 bg-warning-mark/20' : 'border-border bg-bg'}`}>
             <p className="font-semibold">{t(guidance.title, vars)}</p>
             <p className="mt-1">{t(guidance.help, vars)}</p>
@@ -109,7 +123,7 @@ export function LicensePanel({ locked = false, onContinue }: { locked?: boolean;
             {!status.can_provision && !unavailable && <p className="max-w-prose text-fg-muted">{t('license.restricted')}</p>}
             {setup && status.can_provision && <p>{t('license.setupSuccess')}</p>}
         </div> : <p role="status" className="mb-4 text-sm">{busy ? t('common.loading') : t('license.loadFailed')}</p>}
-        {status && !unavailable && !(setup && status.can_provision) && <form noValidate onSubmit={event => { event.preventDefault(); void request('activate'); }} className="space-y-3">
+        {status && !unavailable && !operatorOpen && !(setup && status.can_provision) && <form noValidate onSubmit={event => { event.preventDefault(); void request('activate'); }} className="space-y-3">
             <label htmlFor="license-key" className="block text-sm font-medium">{t('license.key')}</label>
             <div className="flex items-stretch gap-2">
                 <input id="license-key" name="license_key" type={showKey ? 'text' : 'password'} autoComplete="off" autoCapitalize="off" spellCheck={false} value={key} onChange={event => { setKey(event.target.value); setKeyError(''); }} className={`${inputClass} min-w-0 field-lg`} aria-invalid={!!keyError} aria-describedby={keyError ? 'license-key-help license-key-error' : 'license-key-help'} disabled={busy} />
@@ -119,10 +133,10 @@ export function LicensePanel({ locked = false, onContinue }: { locked?: boolean;
             {keyError && <p id="license-key-error" role="alert" className="text-sm text-danger">{keyError}</p>}
             <div className="flex flex-wrap items-center gap-4 pt-2">
                 <Button type="submit" disabled={busy || !key.trim()}>{t(busy ? 'common.loading' : 'license.activate')}</Button>
-                <a href="https://celikpanel.net/account/" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline underline-offset-4">{t(status?.state === 'missing' ? 'license.getKey' : 'license.manage')}</a>
+                {!operator && <a href="https://celikpanel.net/account/" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline underline-offset-4">{t(status?.state === 'missing' ? 'license.getKey' : 'license.manage')}</a>}
             </div>
         </form>}
-        {!(setup && status?.can_provision) && (!status || status.state !== 'missing') && <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-border pt-5">
+        {!(setup && status?.can_provision) && !operatorOpen && (!status || status.state !== 'missing') && <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-border pt-5">
             {(!status || status.state !== 'missing') && <Button variant="secondary" disabled={busy} onClick={() => void request(status ? 'refresh' : undefined)}>{t('license.refresh')}</Button>}
         </div>}
     </section>;
