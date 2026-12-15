@@ -10,7 +10,7 @@ import { decodeList, useRemote } from '../lib/remote';
 import { useLostAnswer } from '../lib/lostAnswer';
 import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
-import { confirmAction, type OperationEnd, type OperationStep } from '../lib/confirmAction';
+import { confirmAction, followOperation, type OperationEnd, type OperationStep } from '../lib/confirmAction';
 import { ConnectionDetails, type ConnectionRow } from './ConnectionDetails';
 import { fileChangeSentence, withNewPassword, type FileAccessChange } from '../lib/fileAccessChanges';
 
@@ -60,6 +60,12 @@ interface AccessView {
         homeMatches: boolean;
         keysFile: string;
         keys: AccessKey[];
+        /** 13 Dec 2026: view, or view_detached when the site's folder is not attached. */
+        layout: string;
+        /** 14 Dec 2026: sign_in or command_line while that closing is not finished on the server. */
+        closing: string;
+        /** 15 Dec 2026: the reason of the last change the server refused while it was being made (the administrator's only). */
+        lastRefused: string;
     };
     server: null | {
         sshdPresent: boolean;
@@ -80,6 +86,10 @@ interface AccessView {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
+// The values of a change's sentence: text only.
+const decodeVars = (value: unknown): Record<string, string> => Object.fromEntries(
+    Object.entries(value && typeof value === 'object' ? value as Record<string, unknown> : {}).filter(([, v]) => typeof v === 'string'),
+) as Record<string, string>;
 
 function decodeAccess(raw: unknown): AccessView {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('shape');
@@ -118,6 +128,9 @@ function decodeAccess(raw: unknown): AccessView {
             keys: decodeList<Record<string, unknown>>(account.keys ?? []).map((key) => ({
                 type: str(key.type), fingerprint: str(key.fingerprint), comment: str(key.comment),
             })),
+            layout: str(account.layout),
+            closing: str(account.closing),
+            lastRefused: str(account.last_refused),
         } : null,
         server: server ? {
             sshdPresent: server.sshd_present === true,
@@ -141,6 +154,9 @@ interface Preview {
     detail: string;
     changes: FileAccessChange[];
     warnings: string[];
+    /** A change that closed new sign-ins but could not end an open session (sessions_open), and which closing applies. */
+    incomplete: string;
+    incompleteClosed: string;
 }
 
 function decodePreview(raw: unknown): Preview {
@@ -148,8 +164,11 @@ function decodePreview(raw: unknown): Preview {
     return {
         refusal: str(body.refusal),
         detail: str(body.detail),
+        incomplete: str(body.incomplete),
+        incompleteClosed: str(body.incomplete_closed),
         changes: decodeList<Record<string, unknown>>(body.changes ?? []).map((change) => ({
             kind: str(change.kind), target: str(change.target), action: str(change.action), detail: str(change.detail),
+            say: str(change.say), vars: decodeVars(change.vars),
         })),
         warnings: decodeList<unknown>(body.warnings ?? []).map(str).filter(Boolean),
     };
@@ -158,16 +177,37 @@ function decodePreview(raw: unknown): Preview {
 // Warnings the page already shows as a standing note are not repeated.
 const SHOWN_ON_PAGE = new Set(['ftp_not_installed', 'ftp_owner_config', 'ftp_self_signed', 'fail2ban_missing', 'ssh_password_auth_off']);
 const MISSING_PREFIX = 'not on this server: ';
+// The Agent's reason for a folder larger than one pass removes (cmd/agent/tree_walk_linux.go errTreeWalkBounds).
+const WALK_BOUNDS = 'the folder holds more entries than one walk goes through';
+// A change's own sentence of a closing not finished: the page's standing note
+// of the same closing is not said beside it (one sentence at a time, F15).
+const CLOSING_SAID = ['.incomplete.', 'fileAccess.warn.root_left', 'adminNext.access.rootLeft'];
 
 function changeWarnings(answered: Preview, t: (key: TranslationKey) => string, isAdmin: boolean): Array<{ key: TranslationKey; vars?: Record<string, string> }> {
     const out: Array<{ key: TranslationKey; vars?: Record<string, string> }> = [];
     for (const warning of answered.warnings) {
         if (SHOWN_ON_PAGE.has(warning)) continue;
         if (warning === 'jail_programs_missing') {
-            const note = answered.changes.find((c) => c.kind === 'jail' && c.detail.startsWith(MISSING_PREFIX));
-            const names = note ? note.detail.slice(MISSING_PREFIX.length).trim() : '';
+            // The Panel names the programs in the change's values (every
+            // caller); the Agent's own detail reaches the administrator only.
+            const note = answered.changes.find((c) => c.kind === 'jail' && (c.say === 'jailMissing' || c.detail.startsWith(MISSING_PREFIX)));
+            const names = note ? (note.vars?.names ?? note.detail.slice(MISSING_PREFIX.length)).trim() : '';
             if (names) {
                 out.push({ key: isAdmin ? 'adminNext.access.jailProgramsNamed' : 'fileAccess.warn.jail_programs_missing_named', vars: { names } });
+                continue;
+            }
+        }
+        if (warning === 'root_left' && isAdmin) {
+            // The administrator reads which folder and which account; the
+            // change list's kept line names the folder (access/<account>).
+            // Its detail is the Agent's reason: a folder larger than one pass
+            // removes needs only saving again (alpha.169 lab, F15).
+            const kept = answered.changes.find((c) => c.kind === 'view' && c.action === 'keep');
+            const folder = kept?.target ?? '';
+            const account = folder.split('/').filter(Boolean).pop() ?? '';
+            if (folder && account) {
+                const large = (kept?.detail ?? '').includes(WALK_BOUNDS);
+                out.push({ key: large ? 'adminNext.access.rootLeftLarge' : 'adminNext.access.rootLeft', vars: { folder, account } });
                 continue;
             }
         }
@@ -258,7 +298,13 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                 };
                 const dirty = current !== null && (wantEnabled !== current.enabled || wantSSH !== current.ssh
                     || body.password !== '' || body.add_keys.length > 0 || removeKeys.length > 0);
-                const canChange = settled && !busy && current !== null && view.subscriptionStatus === 'active' && view.rights.fileAccess;
+                // Whether this reader may change the access at all (the
+                // controls are still off while a read or a change runs).
+                const mayChange = current !== null && view.subscriptionStatus === 'active' && view.rights.fileAccess;
+                // A closing that is not finished on the server is finished by
+                // saving the same setting again.
+                const savable = dirty || (current !== null && current.closing !== '');
+                const canChange = settled && !busy && mayChange;
                 // A typed password must meet the rule; the field names what
                 // is still needed and the review stays off until then.
                 const passwordWeak = body.password !== '' && !passwordAcceptable(body.password, 'file_access');
@@ -267,7 +313,7 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                     if (passwordWeak) return;
                     setProblem('');
                     setBusy(true);
-                    try {
+                    const exchange = async () => {
                         const target = method === 'POST' ? `${url}/preview` : url;
                         const init = { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
                         // A preview only reads: when its answer is lost, the
@@ -293,6 +339,18 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                 setProblem(t('fileAccess.sshTools.missing', { names: (error.details ?? []).join(', ') }));
                                 setSSH(null);
                                 await access.retry();
+                            } else if (error.code === 'FILE_ACCESS_REFUSED' && VIEW_REFUSALS.has(error.reason ?? '')) {
+                                // The account's own root could not be made, so
+                                // nothing was opened. The administrator reads the
+                                // cause and the fix; a customer or a reseller
+                                // reads that the provider puts it right, without
+                                // a path, a unit or a number (the same in the
+                                // review below).
+                                setProblem(isAdmin ? viewRefusalForAdmin(error.reason ?? '', error.message ?? '', view.connection.username, t) : t('conndet.viewRefused'));
+                            } else if (error.code === 'FILE_ACCESS_REFUSED' && !isAdmin) {
+                                // A customer or a reseller never reads the server's
+                                // own words: they name server folders and units.
+                                setProblem(refusalForCustomer(error.reason ?? '', t));
                             } else {
                                 setProblem(error.message && error.code === 'FILE_ACCESS_REFUSED'
                                     ? `${apiErrorText(error, t)} ${error.message}` : apiErrorText(error, t));
@@ -314,13 +372,37 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                             return;
                         }
                         answer.settle();
-                        setLastWarnings(changeWarnings(answered, t, isAdmin));
-                        showToast('success', t(wantEnabled ? 'fileAccess.saved' : 'fileAccess.closed'));
+                        if (answered.incomplete) {
+                            // New sign-ins are closed, an open session is not
+                            // ended yet: neither "saved" nor "closed"; said on
+                            // the page, first.
+                            setLastWarnings([{ key: incompleteKey(answered.incompleteClosed, isAdmin), vars: { account: view.connection.username } },
+                                ...changeWarnings(answered, t, isAdmin)]);
+                        } else {
+                            setLastWarnings(changeWarnings(answered, t, isAdmin));
+                            showToast('success', t(wantEnabled ? 'fileAccess.saved' : 'fileAccess.closed'));
+                        }
                         reset();
                         await access.retry();
                         const details = detailsRef.current;
                         if (wantEnabled && details && typeof details.getBoundingClientRect === 'function' && details.getBoundingClientRect().top < 0) {
                             details.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                    };
+                    // alpha.169 lab (F15): a change runs in the panel's own
+                    // locked progress window until the access is read again,
+                    // so the page never says "Access is open." while a closing
+                    // is being applied. A review only reads, on the page.
+                    try {
+                        if (method === 'POST') await exchange();
+                        else {
+                            await followOperation({
+                                progressTitle: t('fileAccess.applying'),
+                                action: async (report) => {
+                                    report.steps([{ id: 'apply', label: t('fileAccess.applyingStep'), state: 'running', since: Date.now() }]);
+                                    await exchange();
+                                },
+                            });
                         }
                     } finally {
                         setBusy(false);
@@ -392,9 +474,9 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                             </div>
                             <p className="mt-1 text-sm text-fg-muted">{t('fileAccess.desc')}</p>
                         </div>
-                        {showDetails && <div ref={detailsRef}><AccessDetails view={view} /></div>}
+                        {showDetails && <div ref={detailsRef}><AccessDetails view={view} mayChange={mayChange} /></div>}
                         <ResultUnknown answer={answer} />
-                        <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} />
+                        <AccessBlockers view={view} isAdmin={isAdmin} detailsShown={showDetails} closingSaid={lastWarnings.some((w) => CLOSING_SAID.some((said) => w.key.includes(said)))} />
                         {lastWarnings.length > 0 && (
                             <div className="space-y-2">
                                 {lastWarnings.map((w) => <Notice key={w.key} tone="warning">{t(w.key, w.vars)}</Notice>)}
@@ -416,6 +498,17 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                         <span className="block text-xs text-fg-subtle">{t('fileAccess.enableHint')}</span>
                                     </span>
                                 </label>
+                                {/* Closed access with no password yet: the password's
+                                    place is shown, off, saying it opens with the tick
+                                    above (13 Dec 2026: the details said "Set one below"
+                                    while no field was below). */}
+                                {!wantEnabled && mayChange && !current.enabled && !hasPassword(current) && (
+                                    <label className="block space-y-1 text-sm font-medium text-fg-subtle" data-password-place="">
+                                        <span>{t('conndet.passwordFor', { username: view.connection.username })}</span>
+                                        <PasswordInput field="file_access" value="" maxLength={128} disabled onChange={() => undefined} />
+                                        <span className="block text-xs font-normal text-fg-muted">{t('fileAccess.passwordAfterTick')}</span>
+                                    </label>
+                                )}
                                 {wantEnabled && (
                                     <>
                                         {!sshBlocked && <label className="flex items-start gap-3">
@@ -515,7 +608,11 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                     <div className="rounded-lg border border-border bg-surface-2 p-3 text-sm">
                                         <p className="font-medium text-fg">{t('fileAccess.previewTitle')}</p>
                                         {preview.refusal ? (
-                                            <p className="mt-1 text-danger">{preview.detail}</p>
+                                            <p className="mt-1 text-danger" data-access-refusal={preview.refusal}>
+                                                {VIEW_REFUSALS.has(preview.refusal)
+                                                    ? (isAdmin ? viewRefusalForAdmin(preview.refusal, preview.detail, view.connection.username, t) : t('conndet.viewRefused'))
+                                                    : isAdmin ? preview.detail : refusalForCustomer(preview.refusal, t)}
+                                            </p>
                                         ) : changes.length === 0 ? (
                                             <p className="mt-1 text-fg-muted">{t('fileAccess.previewNothing')}</p>
                                         ) : (
@@ -536,13 +633,19 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
                                     </div>
                                     );
                                 })()}
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                     {!preview ? (
-                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak} onClick={() => void send('POST')}>
-                                            {t('fileAccess.review')}
-                                        </Button>
+                                        <>
+                                            <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!savable || !settled || passwordWeak} onClick={() => void send('POST')}>
+                                                {t('fileAccess.review')}
+                                            </Button>
+                                            {/* Why the button is off, beside it. */}
+                                            {!savable && settled && mayChange && (
+                                                <span className="text-sm text-fg-muted" data-review-why="">{t('fileAccess.reviewNothing')}</span>
+                                            )}
+                                        </>
                                     ) : (
-                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!dirty || !settled || passwordWeak || preview.refusal !== ''} onClick={() => void send('PUT')}>
+                                        <Button variant="primary" icon={ShieldCheck} loading={busy} disabled={!savable || !settled || passwordWeak || preview.refusal !== ''} onClick={() => void send('PUT')}>
                                             {t('fileAccess.apply')}
                                         </Button>
                                     )}
@@ -559,14 +662,48 @@ export function DomainFileAccess({ domainId, isAdmin = false }: { domainId: numb
     );
 }
 
+// Why the account's own root could not be made (transport
+// FileAccessRefusedView*); nothing was opened and nothing was left behind.
+const VIEW_REFUSALS = new Set(['view_failed', 'view_group_shared', 'view_unit_owner', 'view_name_invalid']);
+
+// D-053 (14 December 2026): a change that closed new sign-ins but could not
+// end an open session. The administrator reads the account and the command;
+// everyone else reads that the provider ends it.
+function incompleteKey(closed: string, isAdmin: boolean): TranslationKey {
+    const which = closed === 'command_line' ? 'command_line' : 'sign_in';
+    return `${isAdmin ? 'adminNext.access' : 'fileAccess'}.incomplete.${which}` as TranslationKey;
+}
+
+// Refusals whose own sentence already says that the server's administrator
+// acts; the others get the sentence that the provider puts it right.
+// A site being deleted needs nobody to act.
+const REFUSALS_NAMING_WHO_ACTS = new Set(['sshd_include_missing', 'jail_tools_missing', 'sshd_owner_config', 'chroot_unsafe', 'sshd_missing', 'sshd_rejected', 'site_being_deleted']);
+
+// A refusal for a reader who is not the administrator (reviews A-M1, B-S4):
+// the screen's sentence and who acts, never the server's own words.
+function refusalForCustomer(reason: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    const sentence = apiErrorText({ code: 'FILE_ACCESS_REFUSED', reason, message: '' }, t);
+    return REFUSALS_NAMING_WHO_ACTS.has(reason) ? sentence : `${sentence} ${t('conndet.askProvider')}`;
+}
+
+// The administrator's sentence: the cause and the fix. Only an unexpected
+// failure carries the server's own words, which name host paths.
+function viewRefusalForAdmin(reason: string, message: string, username: string, t: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+    const unit = `celikpanel-files-${username}`;
+    if (reason === 'view_group_shared') return t('conndet.viewRefusedAdmin.view_group_shared', { name: username });
+    if (reason === 'view_unit_owner') return t('conndet.viewRefusedAdmin.view_unit_owner', { file: `/etc/systemd/system/${unit}.service` });
+    if (reason === 'view_name_invalid') return t('conndet.viewRefusedAdmin.view_name_invalid');
+    return `${t('conndet.viewRefusedAdmin.view_failed', { unit })} ${message}`.trim();
+}
+
 // What stops access, or limits it, comes first: who acts and what they do.
-function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isAdmin: boolean; detailsShown: boolean }) {
+function AccessBlockers({ view, isAdmin, detailsShown, closingSaid = false }: { view: AccessView; isAdmin: boolean; detailsShown: boolean; closingSaid?: boolean }) {
     const { t } = useI18n();
     const navigate = useNavigate();
     // install (alpha.122): the administrator's link to that component's own
     // install dialog in Components; nothing starts until it is confirmed there.
     // Yöneticinin bileşenin kurulum penceresine bağlantısı.
-    const notes: Array<{ tone: 'warning' | 'danger' | 'info'; key: TranslationKey; vars?: Record<string, string | number>; install?: 'vsftpd' | 'fail2ban'; link?: { to: string; label: TranslationKey } }> = [];
+    const notes: Array<{ tone: 'warning' | 'danger' | 'info'; key: TranslationKey; vars?: Record<string, string | number>; text?: string; install?: 'vsftpd' | 'fail2ban'; link?: { to: string; label: TranslationKey } }> = [];
     // alpha.127: whoever manages the subscription (administrator or reseller)
     // opens that account's rights, or resumes it; the account itself is told
     // that its provider acts.
@@ -585,6 +722,28 @@ function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isA
     const account = view.account;
     if (account && !account.exists) notes.push({ tone: 'danger', key: 'fileAccess.block.noAccount' });
     else if (account && !account.homeMatches) notes.push({ tone: 'danger', key: 'fileAccess.block.accountMismatch' });
+    // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the site's folder not attached
+    // in the account's own root. Only the administrator reads the unit and
+    // the command.
+    // D-053: a closing that is not finished on the server, read from the
+    // server: access is shown neither as open nor as fully closed. Right
+    // after the change its own sentence says it already.
+    if (!closingSaid && (account?.closing === 'sign_in' || account?.closing === 'command_line')) {
+        const which = account.closing === 'sign_in' ? 'closingLeft' : 'commandLineLeft';
+        notes.push(isAdmin
+            ? { tone: 'danger', key: `adminNext.access.${which}` as TranslationKey, vars: { account: view.connection.username } }
+            : { tone: 'danger', key: `fileAccess.${which}` as TranslationKey });
+    }
+    // Lab fix round (15 Dec 2026, F6): a change the server refused while it
+    // was being made is said to the administrator also when the customer
+    // pressed; what it had changed was put back.
+    if (isAdmin && account?.lastRefused) {
+        notes.push({ tone: 'warning', key: 'err.FILE_ACCESS_REFUSED' as TranslationKey, text: apiErrorText({ code: 'FILE_ACCESS_REFUSED', reason: account.lastRefused, message: '' }, t) });
+    }
+    if (account?.enabled && account.layout === 'view_detached') {
+        const unit = `celikpanel-files-${view.connection.username}`;
+        notes.push(isAdmin ? { tone: 'danger', key: 'conndet.viewDetachedAdmin', vars: { unit } } : { tone: 'danger', key: 'conndet.viewDetached' });
+    }
     const server = view.server;
     if (server) {
         if (!server.sshdPresent) notes.push({ tone: 'danger', key: isAdmin ? 'adminNext.access.noSSHD' : 'fileAccess.block.noSSHD' });
@@ -607,7 +766,7 @@ function AccessBlockers({ view, isAdmin, detailsShown }: { view: AccessView; isA
         <div className="space-y-2">
             {notes.map((note) => (
                 <Notice key={note.key} tone={note.tone}>
-                    {t(note.key, note.vars)}
+                    {note.text ?? t(note.key, note.vars)}
                     {note.link && (
                         <>{' '}<button type="button" onClick={() => navigate(note.link!.to)} className="font-semibold text-primary underline underline-offset-2 max-sm:min-h-11" data-manager-link={note.link.to}>
                             {t(note.link.label, { name: owner })}
@@ -679,7 +838,7 @@ function SSHToolsNotice({ server, isAdmin, kept, ftp, busy, disabled, problem, o
 // they are monospace.
 // Tek bağlantı bilgileri kutusu: kullanıcı adı, parolanın durumu (asla değeri
 // değil), SFTP ve FTP sunucusu ve portu, başlangıç klasörü.
-function AccessDetails({ view }: { view: AccessView }) {
+function AccessDetails({ view, mayChange }: { view: AccessView; mayChange: boolean }) {
     const { t } = useI18n();
     const c = view.connection;
     const account = view.account;
@@ -690,10 +849,15 @@ function AccessDetails({ view }: { view: AccessView }) {
         { id: 'username', label: t('fileAccess.recipe.username'), values: [{ text: c.username, copyName: t('fileAccess.recipe.username') }] },
     ];
     if (account) {
+        // No password yet: where it is set, in the words of the controls
+        // below (13 Dec 2026): with access open, the field below; with access
+        // closed, the File access tick first; a reader who may not change it
+        // is not sent below.
+        const none = !mayChange ? 'conndet.passwordNotYet' : account.enabled ? 'conndet.passwordNone' : 'conndet.passwordNoneClosed';
         rows.push({
             id: 'password',
             label: t('conndet.password'),
-            words: <>{t(hasPassword(account) ? 'conndet.passwordSet' : 'conndet.passwordNone')}{view.server?.passwordAuthentication === 'no' && <>{' '}{t('conndet.keysOnly')}</>}</>,
+            words: <>{t(hasPassword(account) ? 'conndet.passwordSet' : none)}{view.server?.passwordAuthentication === 'no' && <>{' '}{t('conndet.keysOnly')}</>}</>,
         });
     }
     rows.push({
@@ -716,12 +880,18 @@ function AccessDetails({ view }: { view: AccessView }) {
     } else if (ftp === 'missing') {
         rows.push({ id: 'ftp', label: t('conndet.ftp'), words: t('conndet.ftpMissing') });
     }
-    rows.push({
-        id: 'folder',
-        label: t('conndet.folder'),
-        values: [{ text: c.startDir, copyName: t('conndet.folder') }],
-        hint: <>{t('conndet.folderHint')} {t('conndet.folderRoot', { folder: c.startDir })}</>,
-    });
+    if (c.startDir) {
+        // An account with the command line starts in "/" over SFTP and SSH
+        // (and FTP): its own root, where the site's folder is c.startDir
+        // beside the command line's folders (the lab's F4, P7 and F11).
+        const shell = account?.enabled === true && account.ssh;
+        rows.push({
+            id: 'folder',
+            label: t('conndet.folder'),
+            values: [{ text: shell ? '/' : c.startDir, copyName: t('conndet.folder') }],
+            hint: shell ? t('conndet.folderShellHint', { folder: c.startDir }) : t('conndet.folderHint'),
+        });
+    }
     return (
         <ConnectionDetails
             title={t('conndet.title')}
@@ -746,7 +916,9 @@ function AccessRecipe({ view }: { view: AccessView }) {
     const { t } = useI18n();
     const c = view.connection;
     const ftp = ftpState(view) === 'usable';
-    const folderStep = <>{t('fileAccess.recipe.step4', { folder: c.startDir })} {t('conndet.folderRoot', { folder: c.startDir })}</>;
+    // The program opens the account's own root, with the site's folder in it
+    // under the domain's name, so the folder setting is optional.
+    const folderStep = c.startDir ? t('conndet.stepFolderOptional', { folder: c.startDir }) : null;
     return (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm" data-access-recipe={ftp ? 'ftp' : 'sftp'}>
             <h4 className="font-semibold text-fg">{t('fileAccess.recipe.title')}</h4>
@@ -756,14 +928,14 @@ function AccessRecipe({ view }: { view: AccessView }) {
                     <>
                         <li>{t('fileAccess.recipe.step2', { host: c.ftpHost })}</li>
                         <li>{t('fileAccess.recipe.step3', { username: c.username })}</li>
-                        <li>{folderStep}</li>
+                        {folderStep && <li>{folderStep}</li>}
                         <li>{t('fileAccess.recipe.step5', { host: c.sftpHost, port: c.sftpPort })}</li>
                     </>
                 ) : (
                     <>
                         <li>{t('conndet.stepSFTP', { host: c.sftpHost, port: c.sftpPort })}</li>
                         <li>{t('conndet.stepSFTPLogon', { username: c.username })}</li>
-                        <li>{folderStep}</li>
+                        {folderStep && <li>{folderStep}</li>}
                     </>
                 )}
             </ol>

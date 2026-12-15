@@ -279,7 +279,12 @@ func (p *Panel) callFTPLoginAgent(ctx context.Context, change transport.ApplyFTP
 	return response, err
 }
 
-func writeFTPLoginRefusal(w http.ResponseWriter, response transport.ApplyFTPLoginResponse) {
+// writeFTPLoginRefusal answers the Agent's refusal of a login change. The
+// Agent's own line can name this server's paths and files: only the
+// administrator reads it (as the answer's line and its details); anybody
+// else reads the screen's sentence for the typed reason, which says who acts
+// (14 December 2026, as file access does since the first fix round).
+func writeFTPLoginRefusal(w http.ResponseWriter, r *http.Request, response transport.ApplyFTPLoginResponse) {
 	status := http.StatusConflict
 	code := errCodeFTPLoginRefused
 	switch response.Refusal {
@@ -288,11 +293,22 @@ func writeFTPLoginRefusal(w http.ResponseWriter, response transport.ApplyFTPLogi
 	case transport.FTPLoginRefusedNameTaken:
 		code = errCodeFTPLoginNameTaken
 	}
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"error": response.Detail, "code": code, "reason": response.Refusal,
+	answer := map[string]any{
+		"error": "the login was not changed", "code": code, "reason": response.Refusal,
 		"steps": response.Steps, "warnings": response.Warnings,
-	})
+	}
+	if currentCaller(r).hasAccountRole(roleAdmin) {
+		answer["error"], answer["details"] = response.Detail, []string{response.Detail}
+	} else {
+		// A step's own line is the Agent's too.
+		steps := make([]transport.FTPLoginStep, 0, len(response.Steps))
+		for _, step := range response.Steps {
+			steps = append(steps, transport.FTPLoginStep{Step: step.Step, Status: step.Status})
+		}
+		answer["steps"] = steps
+	}
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 func (p *Panel) handleAddFTPLogin(w http.ResponseWriter, r *http.Request, site fileAccessSite) {
@@ -387,7 +403,7 @@ func (p *Panel) handleAddFTPLogin(w http.ResponseWriter, r *http.Request, site f
 			writeServerError(w, err)
 			return
 		}
-		writeFTPLoginRefusal(w, response)
+		writeFTPLoginRefusal(w, r, response)
 		return
 	}
 	reportOperationStep(ctx, "finish")
@@ -452,7 +468,7 @@ func (p *Panel) handleChangeFTPLogin(w http.ResponseWriter, r *http.Request, sit
 		return
 	}
 	if response.Refusal != "" {
-		writeFTPLoginRefusal(w, response)
+		writeFTPLoginRefusal(w, r, response)
 		return
 	}
 	reportOperationStep(ctx, "finish")
@@ -488,7 +504,7 @@ func (p *Panel) handleRemoveFTPLogin(w http.ResponseWriter, r *http.Request, sit
 		return
 	}
 	if response.Refusal != "" {
-		writeFTPLoginRefusal(w, response)
+		writeFTPLoginRefusal(w, r, response)
 		return
 	}
 	reportOperationStep(ctx, "finish")

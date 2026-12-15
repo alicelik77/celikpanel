@@ -58,6 +58,10 @@ RUNTIME_DIR=/run/celikpanel
 BACKUP_ROOT=/var/backups/celikpanel
 RELEASE_TRANSACTION_ROOT=/var/lib/celikpanel-release-transaction
 RELEASE_TRANSACTION_RUNTIME_ROOT=/run/celikpanel-release-transaction
+# D-053: the folder the websites lived in before this version (numbered by
+# subscription). This version never makes or converts it; see
+# refuse_earlier_site_layout.
+EARLIER_SITES_ROOT=/var/www/celikpanel/subscriptions
 RELEASE_TRANSACTION_HELPER=/usr/libexec/celikpanel/release-transaction-start-guard
 LIBEXEC_DIR=/usr/libexec/celikpanel
 RELEASE_UPDATER=/usr/libexec/celikpanel/get.sh
@@ -2008,7 +2012,28 @@ ensure_first_administrator() {
         "Yönetici zaten var — atlandı"
 }
 
+# D-053 (review A-M4 c): this version keeps websites in
+# /var/www/celikpanel/sites/<domain> and is installed on a newly installed
+# server; it converts nothing. Started on a server that still has anything in
+# the earlier numbered folder (an entry, a link, anything else at that name,
+# or a folder that cannot be read), the installer stops before it changes
+# anything, with the updater's reason in plain words and no path.
+# Eski klasörde bir şey olan sunucuda kurulum hiçbir şeyi değiştirmeden durur.
+refuse_earlier_site_layout() {
+    local entry=
+    if [[ -L $EARLIER_SITES_ROOT ]]; then
+        entry=link
+    elif [[ -e $EARLIER_SITES_ROOT ]]; then
+        entry=$(find "$EARLIER_SITES_ROOT" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) || entry=unreadable
+        [[ -d $EARLIER_SITES_ROOT ]] || entry=other
+    fi
+    [[ -n $entry ]] || return 0
+    die "this version keeps websites in a new place and is installed on a newly installed server; this server was set up by an earlier version and still holds its earlier folders, so the installation did not start and nothing was changed; install the server anew" \
+        "bu sürüm siteleri yeni bir yerde tutar ve yeni kurulmuş bir sunucuya kurulur; bu sunucuyu daha önceki bir sürüm kurdu ve onun eski klasörleri hâlâ duruyor, bu yüzden kurulum başlamadı ve hiçbir şey değiştirilmedi; sunucuyu yeniden kurun"
+}
+
 [ "$(/usr/bin/id -u)" -eq 0 ] || die "root olarak çalıştırın (sudo ./install.sh)"
+refuse_earlier_site_layout
 bootstrap_machine=$(vendor_machine_architecture)
 preflight_bootstrap_platform "$SELINUX_OS_RELEASE" "$bootstrap_machine"
 for installer_command in chown chmod cmp cp flock install mktemp mv stat sync; do

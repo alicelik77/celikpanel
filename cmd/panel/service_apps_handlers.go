@@ -333,8 +333,12 @@ func (p *Panel) writeServiceAppsView(w http.ResponseWriter, r *http.Request, dom
 			if in.Version != "" && in.Version != app.Version && app.Installable() {
 				iv.UpdateAvailable = app.Version
 			}
-			if layout, err := serviceapps.LayoutFor(in.SubscriptionID, in.DomainID, in.AppID); err == nil {
-				iv.Folder = layout.Root
+			// The folder on the server itself is the administrator's: a
+			// customer or reseller is not sent what the page does not show.
+			if callerIsAdministrator(r) {
+				if layout, err := serviceapps.LayoutFor(in.Domain, in.AppID); err == nil {
+					iv.Folder = layout.Root
+				}
 			}
 		}
 		statusCtx, cancel := context.WithTimeout(ctx, 20*time.Second)

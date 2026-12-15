@@ -228,7 +228,7 @@ func TestWordPressSiteIdentityMustMatchItsAccount(t *testing.T) {
 	}
 	site.Username = "shop_example"
 	root, err := validWordPressSite(site)
-	if err != nil || !strings.HasSuffix(root, "/subscriptions/2/sites/3/public_html") {
+	if err != nil || root != "/var/www/celikpanel/sites/shop.example/public_html" {
 		t.Fatalf("root=%q err=%v", root, err)
 	}
 }

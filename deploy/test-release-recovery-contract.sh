@@ -211,7 +211,10 @@ PY
 eval "$(extract_function_source "$REPO_ROOT/update.sh" preflight_release_recovery_foundation)"
 # alpha.137: the update's first bounded host-idle check is the real one, with
 # its real typed unchanged stop; only the Agent probe it runs is a fixture.
-for early_function in preflight_host_idle_before_recovery_runtime fail_update_preflight \
+# D-053: the earlier-layout refusal is the real one too; its folder is the
+# test's own (absent: a newly installed server).
+for early_function in preflight_site_layout_before_recovery_runtime \
+    preflight_host_idle_before_recovery_runtime fail_update_preflight \
     update_probe_diagnostic report_update_failure publish_update_failure_observation; do
     early_source=$(extract_function_source "$REPO_ROOT/update.sh" "$early_function")
     [[ -n $early_source ]] || fail "update.sh no longer defines $early_function"
@@ -239,6 +242,7 @@ run_early_candidate_branch() (
     PREFLIGHT_AGENT=$TEST_ROOT/early-preflight-agent
     AGENT_STATE_DIR=$TEST_ROOT/early-agent-state
     MUTATION_LOCK=$TEST_ROOT/early-mutation-lock
+    EARLIER_SITES_ROOT=$TEST_ROOT/earlier-sites
     # The bounded wait itself is test-update-enrollment-preflight.sh's; here the
     # probe answers idle, or still busy after the bound (EARLY_HOST_BUSY).
     run_update_agent_idle_probe_waiting() {
@@ -279,12 +283,26 @@ EARLY_HOST_BUSY=1 run_early_candidate_branch >"$TEST_ROOT/busy-early.stdout" 2>"
     fail "a busy first check lost its typed unchanged stop: $(tail -n 1 "$TEST_ROOT/busy-early.stderr")"
 ! grep -F 'early candidate rejected' "$TEST_ROOT/busy-early.stderr" >/dev/null ||
     fail 'a busy first check ended through die instead of its typed stop'
+# D-053: a server that still has an entry in the earlier sites folder is the
+# typed unchanged stop before even the first host check, the recovery
+# runtime, any intent, guard or foundation.
+install -d -m 0755 "$TEST_ROOT/earlier-sites/1"
+: >"$EARLY_ORDER"
+status=0
+run_early_candidate_branch >"$TEST_ROOT/layout-early.stdout" 2>"$TEST_ROOT/layout-early.stderr" || status=$?
+[[ $status -eq 1 ]] || fail "an earlier-layout server ended with status $status, not the typed stop"
+[[ ! -s $EARLY_ORDER ]] || fail "an earlier-layout server went on to: $(tr '\n' ' ' <"$EARLY_ORDER")"
+[[ $(tail -n 1 "$TEST_ROOT/layout-early.stderr") == '!! CELIKPANEL_UPDATE_FAILURE code=update_preflight_refused state=unchanged reason=update preflight step=site_layout class=check_failed: this version keeps websites in a new place and is installed on a newly installed server; this server holds folders of an earlier version, so the update did not start; the installed version and websites run unchanged; install the server anew detail=' ]] ||
+    fail "an earlier-layout server lost its typed unchanged stop: $(tail -n 1 "$TEST_ROOT/layout-early.stderr")"
+! grep -F 'early candidate rejected' "$TEST_ROOT/layout-early.stderr" >/dev/null ||
+    fail 'an earlier-layout server ended through die instead of its typed stop'
+rm -rf -- "$TEST_ROOT/earlier-sites"
 # A valid candidate: the first check, then the preparation, then publication.
 : >"$EARLY_ORDER"
 run_early_candidate_branch
 [[ $(tr '\n' ' ' <"$EARLY_ORDER") == 'host-idle-check runtime-prepared intent-published guards-installed foundation-published ' ]] ||
     fail "valid candidate ran: $(tr '\n' ' ' <"$EARLY_ORDER")"
-printf 'PASS: stale source sequence stops before the first host check and recovery runtime promotion; a busy first check is the typed unchanged stop before any of them\n'
+printf 'PASS: stale source sequence stops before the first host check and recovery runtime promotion; an earlier-layout server and a busy first check are the typed unchanged stop before any of them\n'
 # Exercise both production commit callers, not only the post-publication
 # verifier.  Effective service or timer overrides must abort immediately after
 # daemon-reload and before any recovery enable/start/status action.

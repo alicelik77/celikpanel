@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
@@ -123,7 +124,16 @@ test('no choice without databases, for unread databases, for users that cannot b
     const retry = question.domainDeleteQuestion(t, databases, accepted);
     assert.equal(retry.option, undefined, `a retry (${accepted}) offered a choice`);
     assert.equal(retry.message, `domains.deleteWhat domains.delete.${accepted === 'delete' ? 'retryDelete' : 'retryKeep'}`);
+    // The lab's F20 (alpha.169): a site without databases is not told what
+    // happens to its databases; databases that could not be read keep the sentence.
+    const without = question.domainDeleteQuestion(t, [], accepted);
+    assert.equal(without.option, undefined);
+    assert.equal(without.message, 'domains.deleteWhat domains.delete.retry');
+    assert.equal(question.domainDeleteQuestion(t, null, accepted).message, retry.message);
   }
+  // The retry reads the domain's databases too, to know whether it has any.
+  const domains = readFileSync(new URL('../src/components/Domains.tsx', import.meta.url), 'utf8');
+  assert.match(domains, /const databases = await readDomainDatabasesForDeletion\(API_BASE, id\);/);
   const bulk = question.domainBulkDeleteLists(t);
   assert.equal(bulk.kept[0], 'domains.delete.kept.databasesUnbound');
 });
@@ -176,6 +186,31 @@ test('the result: rows of what stayed with size and date, folders only under the
   // Nothing said, nothing shown; a held item without its date is not read.
   assert.equal(await question.readDomainDeletionKept(Response.json({ status: 'deleted' })), null);
   assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { mail: { bytes: 1 } } })), null);
+});
+
+test('a folder or a unit file the deletion left is said to the administrator, its path under Details only', async () => {
+  const kept = await question.readDomainDeletionKept(Response.json({
+    status: 'deleted',
+    kept: {
+      site_folder: { reason: 'other_site', path: '/var/www/celikpanel/sites/again.test' },
+      access_unit: '/etc/systemd/system/celikpanel-files-again_test.service',
+    },
+  }));
+  const admin = question.domainDeletionEnd(t, kept, true, size, date);
+  assert.deepEqual(admin.kept.rows, ['domains.deleted.row.folderOther', 'domains.deleted.row.unitKept']);
+  assert.deepEqual(admin.details.lines, [
+    'domains.deleted.detail.kept(path=/var/www/celikpanel/sites/again.test)',
+    'domains.deleted.detail.kept(path=/etc/systemd/system/celikpanel-files-again_test.service)',
+  ]);
+  // A folder without the mark stops the deletion before it starts (D-053
+  // review S5, SITE_NOT_DELETED), so a finished deletion never says it.
+  assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'no_mark', path: '/var/www/celikpanel/sites/again.test' } } })), null);
+  // Not the administrator: nothing of it, even if a body carried it.
+  const customer = question.domainDeletionEnd(t, kept, false, size, date);
+  assert.equal(customer.kept, undefined);
+  assert.equal(customer.details, undefined);
+  // A reason or a path that is not the contract is not read.
+  assert.equal(await question.readDomainDeletionKept(Response.json({ kept: { site_folder: { reason: 'other', path: '/x' }, access_unit: 'x' } })), null);
 });
 
 test('a database deletion that did not finish is said with the Databases page sentence', async () => {

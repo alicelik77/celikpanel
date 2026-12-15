@@ -56,20 +56,26 @@ func TestTenantIsolationFTPLoginNameTakenSaysNothingOfWhoHasIt(t *testing.T) {
 	}
 }
 
-// A site account cannot list the hosting base or the subscriptions root (it
-// would learn which subscriptions exist); it can still pass through them.
+// A site account cannot list the hosting base or the sites root (it would
+// learn which sites the server holds); it can still pass through them. D-053:
+// the sites root is exactly root:root 0711, whatever mode it was made with.
 func TestTenantIsolationHostingBaseIsNotListable(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("the layout sets owners; run as root")
 	}
 	base := filepath.Join(t.TempDir(), "celikpanel")
-	documentRoot := filepath.Join(base, "subscriptions", "4", "sites", "9", "public_html")
+	sitesRoot := filepath.Join(base, "sites")
+	documentRoot := filepath.Join(sitesRoot, "shop.example.com", "public_html")
 	// As site creation does: MkdirAll under the Agent's umask, then the layout.
 	if err := os.MkdirAll(documentRoot, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	_ = applyHostingLayout(documentRoot, "root")
-	for _, dir := range []string{base, filepath.Join(base, "subscriptions")} {
+	// A sites root left listable must be closed again.
+	if err := os.Chmod(sitesRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = applyHostingLayoutUnder(sitesRoot, documentRoot, "root")
+	for _, dir := range []string{base, sitesRoot} {
 		info, err := os.Stat(dir)
 		if err != nil {
 			t.Fatal(err)
@@ -77,5 +83,36 @@ func TestTenantIsolationHostingBaseIsNotListable(t *testing.T) {
 		if perm := info.Mode().Perm(); perm&0o004 != 0 || perm&0o001 == 0 {
 			t.Errorf("%s is %04o: want passable (o+x) and not listable (no o+r)", dir, perm)
 		}
+	}
+	info, err := os.Stat(sitesRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o711 {
+		t.Errorf("the sites root is %04o: want exactly 0711", perm)
+	}
+}
+
+// D-053: the layout is applied only to <sites>/<one name>/public_html; a web
+// folder anywhere else (deeper, outside, or not public_html) is refused and
+// nothing is changed, so the sites root mode is never set on another folder.
+func TestHostingLayoutRefusesAFolderThatIsNotASiteWebFolder(t *testing.T) {
+	calls := 0
+	old := setSitesRootLayout
+	t.Cleanup(func() { setSitesRootLayout = old })
+	setSitesRootLayout = func(string) error { calls++; return nil }
+	sitesRoot := filepath.Join(t.TempDir(), "celikpanel", "sites")
+	for _, docRoot := range []string{
+		filepath.Join(sitesRoot, "shop.example.com", "www"),
+		filepath.Join(sitesRoot, "shop.example.com", "deeper", "public_html"),
+		filepath.Join(filepath.Dir(sitesRoot), "subscriptions", "3", "sites", "7", "public_html"),
+		filepath.Join(sitesRoot, "public_html"),
+	} {
+		if err := applyHostingLayoutUnder(sitesRoot, docRoot, "root"); err == nil {
+			t.Errorf("%s was accepted as a site's web folder", docRoot)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("the sites root layout was applied %d times for refused folders", calls)
 	}
 }

@@ -24,12 +24,23 @@ const sections: { field: keyof RuntimeRisk; title: TranslationKey; tone: string 
 // above (Catalog management, 6 Dec 2026): the page names the reduced sandbox
 // once, in full, above the kinds; each kind says in one line that it applies.
 // above: Katalog yönetimi eksik korumayı bir kez, yukarıda tam anlatır.
-export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: RuntimeSandboxLevel; above?: boolean }) {
+// admin (alpha.169 lab, S5): the gaps and the notes are said in the server's
+// own terms (systemd, BPF, a container) to the administrator only; a customer
+// and a reseller read one plain sentence and who puts it right.
+// admin: eksikler ve notlar yalnız yöneticiye; müşteri ve bayi tek düz cümle okur.
+export function RuntimeSandboxLine({ sandbox, above = false, admin = false }: { sandbox: RuntimeSandboxLevel; above?: boolean; admin?: boolean }) {
     const { t } = useI18n();
     if (!sandbox.known) return <p className="text-sm text-fg-muted">{t('runtime.sandbox.unknown')}</p>;
     const reduced = sandbox.level === 'reduced';
     // Above the kinds on Catalog management the page's own sandbox card says the notes once.
-    const notes = above ? [] : (sandbox.notes ?? []).map((note) => sandboxNoteText(note, t, sandbox.resolver_in_block, sandbox.container)).filter(Boolean);
+    const notes = above || !admin ? [] : (sandbox.notes ?? []).map((note) => sandboxNoteText(note, t, sandbox.resolver_in_block, sandbox.container)).filter(Boolean);
+    if (reduced && !admin) {
+        return (
+            <p className="flex items-center gap-2 text-sm font-medium text-fg" data-runtime-sandbox-plain="">
+                <ShieldAlert className="h-4 w-4 text-warning" />{t('svcapps.sandbox.reducedPlain')}
+            </p>
+        );
+    }
     if (reduced && above) {
         return (
             <p className="flex items-center gap-2 text-sm font-medium text-fg" data-runtime-sandbox-above="">
@@ -58,7 +69,7 @@ export function RuntimeSandboxLine({ sandbox, above = false }: { sandbox: Runtim
     );
 }
 
-export function RuntimeAppRisk({ risk, limits, sandbox, sandboxAbove = false }: { risk: RuntimeRisk; limits: RuntimeLimits; sandbox: RuntimeSandboxLevel; sandboxAbove?: boolean }) {
+export function RuntimeAppRisk({ risk, limits, sandbox, sandboxAbove = false, admin = false }: { risk: RuntimeRisk; limits: RuntimeLimits; sandbox: RuntimeSandboxLevel; sandboxAbove?: boolean; admin?: boolean }) {
     const { t } = useI18n();
     // The mail sentences follow this server's state (lib/mailBlock.ts).
     const mail = riskMailState(sandbox);
@@ -79,7 +90,7 @@ export function RuntimeAppRisk({ risk, limits, sandbox, sandboxAbove = false }: 
                 })}
             </div>
             <p className="text-xs text-fg-subtle">{t('runtime.limits', { memory: limits.memory_mb, cpu: limits.cpu_percent, tasks: limits.tasks_max })}</p>
-            <RuntimeSandboxLine sandbox={sandbox} above={sandboxAbove} />
+            <RuntimeSandboxLine sandbox={sandbox} above={sandboxAbove} admin={admin} />
             <p className="text-xs text-warning">{t('runtime.notCovered')}</p>
         </div>
     );

@@ -283,13 +283,21 @@ func TestResellerTrafficPoolLimitsTheRealTotalOfItsCustomers(t *testing.T) {
 type fakeDiskMeasurer struct {
 	bytes map[int]int64
 	err   error
+	// unknown: the parts the Agent could not count (a site's missing home).
+	unknown []string
+	// sites: the site names of the last request, by subscription.
+	sites map[int][]string
 }
 
 func (m *fakeDiskMeasurer) measure(_ context.Context, req transport.SubscriptionDiskUsageRequest) (transport.SubscriptionDiskUsageResponse, error) {
+	if m.sites == nil {
+		m.sites = map[int][]string{}
+	}
+	m.sites[req.SubscriptionID] = append([]string(nil), req.Sites...)
 	if m.err != nil {
 		return transport.SubscriptionDiskUsageResponse{}, m.err
 	}
-	return transport.SubscriptionDiskUsageResponse{WebBytes: m.bytes[req.SubscriptionID], Method: "walk", FreePercent: 50}, nil
+	return transport.SubscriptionDiskUsageResponse{WebBytes: m.bytes[req.SubscriptionID], Method: "walk", FreePercent: 50, Unknown: m.unknown}, nil
 }
 
 func TestDiskOverTheLimitForSevenDaysSuspendsAndResumesWithoutUndoingOtherCauses(t *testing.T) {

@@ -99,10 +99,36 @@ type SubscriptionDiskDatabase struct {
 // SubscriptionDiskUsageRequest asks for one subscription's real disk use:
 // its hosting folder, the mail folders of its domains and its databases.
 type SubscriptionDiskUsageRequest struct {
-	SubscriptionID int                        `json:"subscription_id"`
-	MailDomains    []string                   `json:"mail_domains"`
-	Databases      []SubscriptionDiskDatabase `json:"databases"`
+	SubscriptionID int `json:"subscription_id"`
+	// Sites are the canonical domain names of the subscription's sites that
+	// have a home, read by the Panel from its own database; the site files
+	// are the sum over their homes (<sites>/<domain>). A home that is not
+	// there, or a name that is not canonical, is named in Unknown, never
+	// counted as 0.
+	Sites []string `json:"sites"`
+	// SiteDomainIDs are the domain ids of Sites, in the same order: the
+	// Agent counts a home only when it carries the mark of that id
+	// (cmd/agent/site_step_proof.go); a home that does not is named in
+	// Unknown, never counted for this subscription.
+	SiteDomainIDs []int                      `json:"site_domain_ids"`
+	MailDomains   []string                   `json:"mail_domains"`
+	Databases     []SubscriptionDiskDatabase `json:"databases"`
 }
+
+// DiskUnknownSiteFolderMissing starts the Unknown entry of a named site whose
+// home is not there ("site folder missing: <domain>"). Review A-M5: the
+// Panel reads these entries to name the missing folder to the administrator
+// and to tell the customer that the provider puts it right.
+const DiskUnknownSiteFolderMissing = "site folder missing: "
+
+// DiskUnknownAccessTooLarge starts the Unknown entry of a site whose
+// account's start folder holds a temporary folder (the command line's /tmp)
+// with more entries than one count goes through ("start folder temporary
+// folder too large to count: <domain>"). The bytes counted before the count
+// stopped are in WebBytes. D-053 (14 December 2026): the Panel treats a
+// subscription with a disk limit and such an entry as over its limit for
+// uploads until a whole count succeeds.
+const DiskUnknownAccessTooLarge = "start folder temporary folder too large to count: "
 
 // SubscriptionDiskUsageResponse: bytes per part. A part that could not be
 // measured is named in Unknown and its number is 0 (not "no usage").

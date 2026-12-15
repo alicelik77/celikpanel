@@ -399,10 +399,10 @@ func writeTestUnit(t *testing.T, host *sliceTestHost, unit, text string) {
 }
 
 func moveRequest(units ...string) *transport.MoveSiteSliceRequest {
-	return &transport.MoveSiteSliceRequest{RequestID: "r1", Site: *testSlice(), SubscriptionID: 3, DomainID: 70, Units: units}
+	return &transport.MoveSiteSliceRequest{RequestID: "r1", Site: *testSlice(), SubscriptionID: 3, DomainID: 70, Domain: "shop.example.com", Units: units}
 }
 
-const sliceTestHome = "/var/www/celikpanel/subscriptions/3/sites/70"
+const sliceTestHome = "/var/www/celikpanel/sites/shop.example.com"
 
 // TestMoveSiteSliceMovesRunningUnitsOnce: a running unit restarts once in the
 // slice and listens again; a stopped one is only rewritten; an owner's edit,
@@ -414,7 +414,7 @@ func TestMoveSiteSliceMovesRunningUnitsOnce(t *testing.T) {
 	writeTestUnit(t, host, svc, sealedTestUnit(svc, sliceTestHome+"/apps/n8n"))
 	edited := strings.Replace(sealedTestUnit(app, sliceTestHome+"/public_html"), "MemoryMax=1536M", "MemoryMax=4G", 1)
 	writeTestUnit(t, host, app, edited)
-	writeTestUnit(t, host, foreign, sealedTestUnit(foreign, "/var/www/celikpanel/subscriptions/4/sites/80/app"))
+	writeTestUnit(t, host, foreign, sealedTestUnit(foreign, "/var/www/celikpanel/sites/other.example.com/app"))
 	host.units[rt] = &sliceTestUnit{active: "active", cgroup: "/system.slice/" + rt}
 	host.units[svc] = &sliceTestUnit{active: "inactive"}
 	host.units[app] = &sliceTestUnit{active: "active", cgroup: "/system.slice/" + app}

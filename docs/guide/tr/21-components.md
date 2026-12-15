@@ -6,7 +6,7 @@ topics: [components]
 keywords: [kurulum, kaldırma, php, node.js, sürümler, hazır paket, depo, nginx, mariadb, postgresql]
 ---
 
-**Bileşenler**, sunucudaki servisleri, PHP ve Node.js gibi çalışma ortamlarını ve phpMyAdmin gibi araçları listeler. Yazılımlar işletim sisteminin kendi paketlerinden gelir.
+**Bileşenler**, sunucudaki servisleri, PHP ve Node.js gibi çalışma ortamlarını ve veritabanı aracı gibi araçları listeler. Yazılımlar işletim sisteminin kendi paketlerinden gelir; veritabanı aracı CelikPanel'in kendisiyle gelir ve onun için hiçbir şey indirilmez.
 
 ## Tek liste {#views}
 
@@ -18,7 +18,7 @@ Başka bir sayfa Fail2ban, ClamAV, vsftpd, Python, Node.js ya da WireGuard gibi 
 
 ## Kurmak ve kaldırmak {#install}
 
-**Kur**, hiçbir şey değişmeden önce bileşenin neye ihtiyaç duyduğunu **Gerekenler** altında gösterir: her gereksinim **Kurulu**, önce onunla birlikte kurulacak ya da nedeni ve nerede yapıldığıyla eksik (örneğin posta motorları posta kurulumuyla gelir). Burada kurulabilen eksikler, örneğin phpMyAdmin için MariaDB ve Nginx, aynı işlemde önce kurulur; bir adım başarısız olursa ondan önce kurulanlar kalır. phpMyAdmin, phpPgAdmin ve Roundcube hangi kurulu PHP sürümüyle çalışacaklarını burada seçer. Paket adları listelenmez; pencere yalnız bir depo değişikliği için onayınızı ister ve depoyu adlandırır (örneğin PostgreSQL (PGDG)).
+**Kur**, hiçbir şey değişmeden önce bileşenin neye ihtiyaç duyduğunu **Gerekenler** altında gösterir: her gereksinim **Kurulu**, önce onunla birlikte kurulacak ya da nedeni ve nerede yapıldığıyla eksik (örneğin posta motorları posta kurulumuyla gelir). Burada kurulabilen eksikler, örneğin Roundcube için Nginx ve PHP-FPM, aynı işlemde önce kurulur; bir adım başarısız olursa ondan önce kurulanlar kalır. Roundcube hangi kurulu PHP sürümüyle çalışacağını burada seçer. phpMyAdmin ve phpPgAdmin artık yeni kurulmaz: satırlarında yerlerini veritabanı aracının aldığı yazar. Hâlâ kurulu olan biri önceki gibi çalışır, burada yönetilir ve kaldırılır. Paket adları listelenmez; pencere yalnız bir depo değişikliği için onayınızı ister ve depoyu adlandırır (örneğin PostgreSQL (PGDG)).
 
 **Kaldır** tek bir soru sorar: bu bileşene ne ihtiyaç duyuyor? Pencere üç bölümde yanıtlar:
 
@@ -28,7 +28,7 @@ Başka bir sayfa Fail2ban, ClamAV, vsftpd, Python, Node.js ya da WireGuard gibi 
 
 Kaldırılan bileşeni ya da sürümü sunan planlar ve hesaplar o kaydı kaybeder. Bir veritabanı motorunu kaldırmak verisini silmez.
 
-**Hazır paketler**, **Temel Posta** ya da **Nginx + PHP-FPM** gibi birkaç bileşeni art arda kurar. Henüz hiçbir parçası kurulu olmayan paket **Kur** der; parçalarından bazıları kurulu olan paket neyi ekleyeceğini adıyla söyler, örneğin **Ekle: phpPgAdmin**. Bir adım başarısız olursa **Devam et** yalnız eksik kalanları kurar; hiçbir şey kaldırılmaz.
+**Hazır paketler**, **Temel Posta** ya da **Nginx + PHP-FPM** gibi birkaç bileşeni art arda kurar. Henüz hiçbir parçası kurulu olmayan paket **Kur** der; parçalarından bazıları kurulu olan paket neyi ekleyeceğini **Ekle:** sözünden sonra adıyla söyler. **MariaDB + veritabanı aracı** ve **PostgreSQL + veritabanı aracı** veritabanı motorunu kurar, sonra 1925 portunu dinleyen veritabanı aracını çalıştırır. Bir adım başarısız olursa **Devam et** yalnız eksik kalanları kurar; hiçbir şey kaldırılmaz.
 
 ## Sürümler {#versions}
 

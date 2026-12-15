@@ -219,6 +219,8 @@ const (
 	mailProfileWarningPartlyPresent       mailProfileTextCode = "partly_present"
 	// alpha.145: webmail's configuration still sends without encryption.
 	mailProfileWarningWebmailCannotSend mailProfileTextCode = "webmail_cannot_send"
+	// Slice S4: a database bundle in a build that cannot run the database tool.
+	mailProfileWarningDatabaseToolUnavailable mailProfileTextCode = "database_tool_unavailable"
 )
 
 // mailProfilePlatformName names a package ecosystem for the typed
@@ -254,6 +256,7 @@ var mailProfileTextCodes = []mailProfileTextCode{
 	mailProfileWarningRoundcubeNotReady,
 	mailProfileWarningPartlyPresent,
 	mailProfileWarningWebmailCannotSend,
+	mailProfileWarningDatabaseToolUnavailable,
 }
 
 // The English sentences of the codes that carry no values. None asks the

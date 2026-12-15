@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -24,11 +25,23 @@ type SiteUsageRequest = transport.SiteUsageRequest
 type SiteUsageResponse = transport.SiteUsageResponse
 
 func (a *Agent) SiteUsage(req *SiteUsageRequest, resp *SiteUsageResponse) error {
+	// The folder measured is the home of the site the request names, and
+	// only that (D-053: <sites>/<domain>; a name that is not canonical names
+	// no folder and is refused, never repaired).
 	cleanHome := filepath.Clean(req.SiteHome)
-	if !strings.HasPrefix(cleanHome, "/var/www/celikpanel/subscriptions/") {
+	home, err := hostingpath.SiteHome(req.Domain)
+	if err != nil || cleanHome != home {
 		resp.Error = "site home outside the hosting base"
 		return nil
 	}
+	// A home not proved to be this site's is not measured: the number is
+	// unknown, never another site's.
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 
 	// du -sb: one fast syscall walk done by a tool that exists everywhere.
 	// du -sb: her yerde bulunan bir araçla tek hızlı tarama.

@@ -5,6 +5,7 @@ import type { ServiceAppsAdminScreenKey } from './en';
 export const trServiceAppsAdminScreens: Record<ServiceAppsAdminScreenKey, string> = {
     'svcapps.sandbox.full': 'Bu sunucu site korumasının tamamını uyguluyor (systemd {systemd}).',
     'svcapps.sandbox.reduced': 'Bu sunucu site korumasını eksik uyguluyor (systemd {systemd}). Eksik olanlar:',
+    'svcapps.sandbox.reducedPlain': 'Bu sunucu site korumasını eksik uyguluyor: bazı korumalar yok. Bunu sunucunun yöneticisi düzeltir.',
     'svcapps.sandbox.gap.systemd_old': 'systemd 249’dan eski: port bağlama kuralı yok. Yönetici desteklenen bir sisteme geçer.',
     'svcapps.sandbox.gap.systemd_unknown': 'systemd sürümü okunamadı; düzey bilinmiyor.',
     'svcapps.sandbox.gap.bpf_missing': 'Bu sunucunun systemd’sinde BPF desteği yok; bu yüzden bir kural uygulanmıyor: bir programın yalnız kendi iç portunda dinlemesini sağlayan kural.',

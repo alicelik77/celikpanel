@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -58,6 +59,28 @@ func swapDBToolsListener(t *testing.T, listen func(string) (net.Listener, error)
 	oldListen, oldServe := dbToolsListen, dbToolsServe
 	dbToolsListen, dbToolsServe = listen, serve
 	t.Cleanup(func() { dbToolsListen, dbToolsServe = oldListen, oldServe })
+}
+
+// serveUntilTestEnds is a stand-in for a door's server that keeps serving
+// until the test is over (or the door's server is shut down), then lets the
+// port go and ends as a closed server does. A stand-in that ended at once
+// raced the door's own serve goroutine: it could mark the door stopped
+// before the test read the state it meant to read.
+func serveUntilTestEnds(t *testing.T) func(*http.Server, net.Listener) error {
+	t.Helper()
+	over := make(chan struct{})
+	t.Cleanup(func() { close(over) })
+	return func(server *http.Server, listener net.Listener) error {
+		shut := make(chan struct{})
+		var once sync.Once
+		server.RegisterOnShutdown(func() { once.Do(func() { close(shut) }) })
+		select {
+		case <-over:
+		case <-shut:
+		}
+		_ = listener.Close()
+		return http.ErrServerClosed
+	}
 }
 
 func addressInUse(string) (net.Listener, error) {
@@ -199,10 +222,7 @@ func TestDBToolsDoorNeverTakesASitesPort(t *testing.T) {
 	swapDBToolsListener(t, func(string) (net.Listener, error) {
 		bound++
 		return net.Listen("tcp", "127.0.0.1:0")
-	}, func(server *http.Server, listener net.Listener) error {
-		_ = listener.Close()
-		return http.ErrServerClosed
-	})
+	}, serveUntilTestEnds(t))
 	db := f.panel.db.GetDB()
 	if _, err := db.Exec(`INSERT INTO domains (id, subscription_id, name, status) VALUES (9932, 9822, 'quiet-node.example.test', 'active')`); err != nil {
 		t.Fatal(err)

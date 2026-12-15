@@ -24,6 +24,8 @@ export const enSetupOwnerScreens = {
     // The mail dialog on Components lists every step kind a plan can hold; these two were only in the setup page's own copy.
     'setup.kind.infrastructure_dns': 'Prepare server address DNS records: {target}',
     'setup.kind.access_dns': 'Verify public DNS before certificate issuance: {target}',
+    // Slice S4: a new server's database tool, turned on after its database engine.
+    'setup.kind.database_tool': 'Turn on the database tool to manage databases in a browser (it listens on port 1925; you can turn it off in Components)',
 
     // ---- ready, with what is left ----
     'setup.v7.ready.tasksOne': '{server} is ready, with 1 thing left for you',
@@ -39,6 +41,12 @@ export const enSetupOwnerScreens = {
     'setup.v7.action.ssl': 'Open SSL/TLS',
     'setup.v7.action.domain': 'Open the domain',
     'setup.v7.action.dns': 'Open the DNS page',
+    'setup.v7.action.components': 'Open Components',
+    'setup.v7.dbtool.on': 'The database tool was turned on to manage your databases in a browser. It listens on port 1925; you can turn it off in Components.',
+    'setup.v7.dbtool.onNotReady': 'The database tool was turned on, but it cannot be reached yet. Components shows why and what to do; you can also turn it off there.',
+    'setup.v7.dbtool.off': 'The database tool is off; the database engine is installed. {reason}',
+    'setup.v7.dbtool.turnOn': 'Turn it on in Components.',
+    'setup.v7.dbtool.unknown': 'The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.',
 
     // ---- the wizard opened for a purpose ----
     'setup.v7.purpose.mail': 'You are here to add mail to this server; only the mail steps change.',

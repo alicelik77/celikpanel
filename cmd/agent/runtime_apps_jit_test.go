@@ -21,7 +21,7 @@ func TestRuntimeAppUnitParamsTakeTheJITFlagOnlyForAProgram(t *testing.T) {
 	useRuntimeAppHost(t)
 	spec := runtimeSpec()
 	spec.WriteExecute = true
-	layout, err := siteruntime.LayoutFor(runtimeTarget.SubscriptionID, runtimeTarget.DomainID)
+	layout, err := siteruntime.LayoutFor(runtimeTarget.Domain)
 	if err != nil {
 		t.Fatal(err)
 	}

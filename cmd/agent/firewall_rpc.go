@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -927,15 +928,7 @@ func firewallStatusLocked(runner firewallCommandRunner, store firewallStateStore
 		resp.Error = fmt.Sprintf("nft table read failed: %v", err)
 		return nil
 	}
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if p, ok := parsePortLine(line, "tcp dport"); ok {
-			resp.TCPPorts = p
-		}
-		if p, ok := parsePortLine(line, "udp dport"); ok {
-			resp.UDPPorts = p
-		}
-	}
+	resp.TCPPorts, resp.UDPPorts = firewallAcceptedPorts(string(out))
 	readFirewallSSHDiscovery(runner, resp)
 	if snapshotErr != nil {
 		resp.Error = appendFirewallError(resp.Error, snapshotErr.Error())
@@ -1427,6 +1420,69 @@ func parsePortLine(line, prefix string) ([]int, bool) {
 		return nil, false
 	}
 	return []int{port}, true
+}
+
+// firewallAcceptedPorts collects the ports every accepting rule of the table
+// lets in (alpha.169 fix round, D6 part 3): CelikPanel's own sets and any
+// rule the server's owner added by hand, with sets, ranges and single ports,
+// sorted and without repeats. Each rule used to replace the one read before
+// it, so one hand-added `tcp dport 8123 accept` hid every port of
+// CelikPanel's own set. A rule whose ports this reader cannot name (a
+// negation, a named set) adds none.
+func firewallAcceptedPorts(listing string) (tcp, udp []int) {
+	for _, line := range strings.Split(listing, "\n") {
+		fields := strings.Fields(line)
+		if !slices.Contains(fields, "accept") {
+			continue
+		}
+		for i := 0; i+2 < len(fields); i++ {
+			if fields[i+1] != "dport" || (fields[i] != "tcp" && fields[i] != "udp") {
+				continue
+			}
+			ports := firewallRulePorts(fields[i+2:])
+			if fields[i] == "tcp" {
+				tcp = append(tcp, ports...)
+			} else {
+				udp = append(udp, ports...)
+			}
+		}
+	}
+	return dedupeSorted(tcp), dedupeSorted(udp)
+}
+
+// firewallRulePorts reads the ports after "dport": `{ 21, 22, 40000-40049 }`,
+// `8123` or `8000-8100`.
+func firewallRulePorts(rest []string) []int {
+	body := rest[0]
+	if strings.HasPrefix(body, "{") {
+		var parts []string
+		for _, field := range rest {
+			parts = append(parts, field)
+			if strings.Contains(field, "}") {
+				break
+			}
+		}
+		body = strings.Trim(strings.Join(parts, " "), "{} ")
+	}
+	var ports []int
+	for _, element := range strings.Split(body, ",") {
+		element = strings.TrimSpace(element)
+		low, high, isRange := strings.Cut(element, "-")
+		first, err := strconv.Atoi(low)
+		if err != nil {
+			continue
+		}
+		last := first
+		if isRange {
+			if last, err = strconv.Atoi(high); err != nil {
+				continue
+			}
+		}
+		for port := max(first, 1); port <= min(last, 65535); port++ {
+			ports = append(ports, port)
+		}
+	}
+	return ports
 }
 
 func parseFirewallPortSet(body string) []int {

@@ -24,7 +24,7 @@ func seedNodeSite(t *testing.T, panel *Panel, userID int, appRunAs any) {
 		{`INSERT INTO subscriptions (id, owner_id, name, max_databases, status) VALUES (9101, ?, 'Apps', 1, 'active')`, []any{userID}},
 		{`INSERT INTO domains (id, subscription_id, name, status) VALUES (9102, 9101, 'app.example', 'active')`, nil},
 		{`INSERT INTO sites (id, domain_id, document_root, project_type, app_port, start_command, runtime_version, status, app_run_as)
-		VALUES (9103, 9102, '/var/www/celikpanel/subscriptions/9101/sites/9102/public_html', 'node', 3001, 'node server.js', '22.14.0', 'active', ?)`, []any{appRunAs}},
+		VALUES (9103, 9102, '/var/www/celikpanel/sites/app.example/public_html', 'node', 3001, 'node server.js', '22.14.0', 'active', ?)`, []any{appRunAs}},
 	} {
 		if _, err := panel.db.GetDB().Exec(statement.sql, statement.args...); err != nil {
 			t.Fatal(err)

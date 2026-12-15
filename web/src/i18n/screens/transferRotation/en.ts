@@ -72,6 +72,12 @@ export const enTransferRotationScreens = {
     'transfer.rotation.state.manual': 'change elsewhere',
     'transfer.rotation.state.replaced': 'set by the new owner',
     'transfer.rotation.setYours': 'The previous owner’s passwords no longer work here. Set your own:',
+    // The same steps said to the new owner (the lab's F22, alpha.169).
+    'transfer.rotation.yours.mail_clients': 'Set each mailbox’s password under Mail and enter it in mail programs and phones',
+    'transfer.rotation.yours.database_apps': 'Set new database user passwords under Databases and put them into the apps that use them',
+    'transfer.rotation.yours.file_access': 'Open file access again with a new password or SSH key, where you need it',
+    'transfer.rotation.yours.vpn_devices': 'Issue new VPN devices',
+    'transfer.rotation.yours.protected_folders': 'Set new passwords for the protected folders',
     'transfer.rotation.notRotated': 'The passwords and keys were not changed in this transfer. Change the mailbox, database, file access and VPN passwords yourself; the previous owner still knows them.',
     'err.TRANSFER_ROTATION_PENDING': 'The previous owner’s password and SSH keys are not removed from this site yet, so file access cannot be opened. Wait until the transfer’s change of passwords and keys has finished (or retry it if it stopped), then open file access with a new password.',
     'err.TRANSFER_ROTATION_RUNNING': 'The transfer is changing this password right now. Nothing was changed. Try again in a minute.',

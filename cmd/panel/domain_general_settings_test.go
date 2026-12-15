@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -115,6 +116,14 @@ func TestUpdateDomainGeneralSettingsRejectsUnimplementedOrDuplicateControls(t *t
 			want: errGeneralImmutableDocumentRoot,
 		},
 		{
+			// D-053: another site's folder by name is refused as well.
+			name: "another site's document root",
+			mutate: func(req *UpdateGeneralSettingsRequest) {
+				req.DocumentRoot = "/var/www/celikpanel/sites/other.example/public_html"
+			},
+			want: errGeneralImmutableDocumentRoot,
+		},
+		{
 			name: "HTTPS duplicate",
 			mutate: func(req *UpdateGeneralSettingsRequest) {
 				req.RedirectHTTPS = &redirectHTTPS
@@ -191,6 +200,45 @@ func TestGetDomainGeneralSettingsUsesCanonicalSSLStateAndArrayContract(t *testin
 	}
 	if !settings.RedirectWWWAvailable {
 		t.Fatal("primary hosted domain did not expose its managed www hostname")
+	}
+}
+
+// D-053: the folder on the server is the administrator's to read; a customer
+// or reseller reads the folder inside the site, and can save the settings
+// without sending a folder back.
+func TestGeneralSettingsShowTheServerFolderOnlyToTheAdministrator(t *testing.T) {
+	p, domainID := newDomainAliasFixture(t)
+	_, _, documentRoot := generalSiteState(t, p, domainID)
+	for _, role := range []string{roleCustomer, roleReseller, roleAdmin} {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/domains/%d/general", domainID), nil)
+		req = req.WithContext(context.WithValue(req.Context(), callerKey, &Caller{ID: 1, Role: role}))
+		rec := httptest.NewRecorder()
+		p.handleDomainGeneralSettings(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: GET status = %d, body = %s", role, rec.Code, rec.Body.String())
+		}
+		var settings DomainGeneralSettings
+		if err := json.NewDecoder(strings.NewReader(rec.Body.String())).Decode(&settings); err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if role == roleAdmin {
+			want = documentRoot
+		}
+		if settings.DocumentRoot != want || settings.SiteFolder != "/ssl-state.example/public_html" ||
+			(role != roleAdmin && strings.Contains(rec.Body.String(), "/var/www")) {
+			t.Fatalf("%s: %s", role, rec.Body.String())
+		}
+	}
+	// A save without the folder keeps it and applies the change.
+	called := false
+	if err := p.updateDomainGeneralSettings(context.Background(), domainID,
+		UpdateGeneralSettingsRequest{WebServer: "nginx", RedirectWWW: true},
+		func(context.Context, int) error { called = true; return nil }); err != nil || !called {
+		t.Fatalf("save without the folder: %v (applied %v)", err, called)
+	}
+	if _, _, after := generalSiteState(t, p, domainID); after != documentRoot {
+		t.Fatalf("the folder changed: %s", after)
 	}
 }
 

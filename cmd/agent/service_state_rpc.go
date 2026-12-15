@@ -74,6 +74,11 @@ type strictServiceStateProbe interface {
 	CanonicalUnit(string) (string, error)
 	InstalledPackages(string) (map[string]struct{}, error)
 	RoundcubeInstalled() (bool, error)
+	// CarriedInstalled reads the Agent's own record of a program the panel
+	// carries (core.EvidenceCarried; the database tool, slice S3). Fix round
+	// 1 of S3 (decision 3): an unreadable record reads "not installed" (the
+	// tool's own reading names it); an error is a probe that could not run.
+	CarriedInstalled(id string) (bool, error)
 }
 
 type hostStrictServiceStateProbe struct{ profile hostplatform.Profile }
@@ -169,6 +174,10 @@ func (hostStrictServiceStateProbe) RoundcubeInstalled() (bool, error) {
 	return roundcubeInstallState()
 }
 
+func (hostStrictServiceStateProbe) CarriedInstalled(id string) (bool, error) {
+	return carriedInstalled(id)
+}
+
 // InstalledServiceIDsStrict is the firewall-safe counterpart of
 // InstalledServiceIDs. Probe failures are returned to the panel instead of
 // being converted into an incomplete "not installed" answer.
@@ -223,6 +232,17 @@ func discoverInstalledServiceIDsStrict(probe strictServiceStateProbe, family str
 			installed, err = probe.RoundcubeInstalled()
 			if err != nil {
 				return nil, fmt.Errorf(`strict service discovery for %s: %w`, svc.ID, err)
+			}
+		case core.EvidenceCarried:
+			// Slice S3: the database tool is installed when the Agent's own
+			// record says its four files are present and sealed. Fix round 1
+			// (decision 3): a record that cannot be read reads "not
+			// installed", so the scan answers every other service and its
+			// port leaves the firewall; a probe that cannot run stops the
+			// scan (the firewall keeps every current rule).
+			installed, err = probe.CarriedInstalled(svc.ID)
+			if err != nil {
+				return nil, fmt.Errorf("strict service discovery for %s: %w", svc.ID, err)
 			}
 		case core.EvidenceSystemdUnit:
 			for _, unit := range svc.SystemNames {

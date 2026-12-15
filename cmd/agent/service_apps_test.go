@@ -22,8 +22,6 @@ type serviceAppHost struct {
 	systemdRuns [][]string
 	userScripts []string
 	userStdin   []string
-	env         string // the site-folder file of an earlier build
-	legacyLink  bool   // that file is a link
 	appActive   bool
 	journal     string
 	systemctl   []string
@@ -52,7 +50,7 @@ func useServiceAppHost(t *testing.T) *serviceAppHost {
 	host.envDir = filepath.Join(t.TempDir(), "celikpanel-svcapps")
 	serviceAppEnvDir = host.envDir
 	serviceAppEnvOwner = func() (uint32, uint32) { return uint32(os.Geteuid()), uint32(os.Getegid()) }
-	account := serviceAppAccount{Name: "flows_example_com", Group: "flows_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/subscriptions/3/sites/7"}
+	account := serviceAppAccount{Name: "flows_example_com", Group: "flows_example_com", UID: 1500, GID: 1500, Home: "/var/www/celikpanel/sites/flows.example.com"}
 	useSandboxHost(t, true)
 	serviceAppLookupAccount = func(target transport.ServiceAppTarget) (serviceAppAccount, error) {
 		return account, nil
@@ -77,15 +75,6 @@ func useServiceAppHost(t *testing.T) *serviceAppHost {
 		if stdin != nil {
 			raw, _ := io.ReadAll(stdin)
 			host.userStdin = append(host.userStdin, string(raw))
-		}
-		switch script {
-		case serviceAppLegacyEnvReadScript:
-			if host.legacyLink {
-				return []byte("celikpanel-env-link\n"), nil
-			}
-			return []byte(host.env), nil
-		case `rm -f -- "$1/config/app.env" "$1/config/app.env.partial"`:
-			host.env, host.legacyLink = "", false
 		}
 		return nil, nil
 	}
@@ -163,7 +152,7 @@ func TestServiceAppPrepareStartsTheInstallOnceAsTheSiteUser(t *testing.T) {
 	args := strings.Join(host.systemdRuns[0], "\n")
 	for _, want := range []string{"--uid=flows_example_com", "--unit=celiksvcinst-5", "--property=ProtectSystem=strict",
 		"--property=NoNewPrivileges=yes", "--property=MemoryMax=3072M",
-		"--property=BindPaths=/run/celikpanel-sandbox/celiksvcinst-5.service/app:/var/www/celikpanel/subscriptions/3/sites/7/apps/n8n",
+		"--property=BindPaths=/run/celikpanel-sandbox/celiksvcinst-5.service/app:/var/www/celikpanel/sites/flows.example.com/apps/n8n",
 		"--property=Requires=celikpanel-sandbox@celiksvcinst-5.service", "--property=After=celikpanel-sandbox@celiksvcinst-5.service"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("install unit lacks %s", want)
@@ -245,7 +234,13 @@ func TestServiceAppPrepareRefusesAnUnpinnedVersionAndOldRuntimes(t *testing.T) {
 
 func TestServiceAppLogsHideSecrets(t *testing.T) {
 	host := useServiceAppHost(t)
-	host.env = `OPENAI_API_KEY="sk-live-abcdefghijklmnopqrstuvwxyz"` + "\n" + `WEBUI_SECRET_KEY="` + strings.Repeat("ab", 32) + `"` + "\n"
+	if err := os.MkdirAll(host.envDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rootEnv := `OPENAI_API_KEY="sk-live-abcdefghijklmnopqrstuvwxyz"` + "\n" + `WEBUI_SECRET_KEY="` + strings.Repeat("ab", 32) + `"` + "\n"
+	if err := os.WriteFile(filepath.Join(host.envDir, "celiksvc-6.env"), []byte(rootEnv), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	host.journal = "2026-11-03T10:00:00 chat[1]: using key sk-live-abcdefghijklmnopqrstuvwxyz\n" +
 		"2026-11-03T10:00:01 chat[1]: session secret " + strings.Repeat("ab", 32) + "\n"
 	var resp transport.ServiceAppLogsResponse

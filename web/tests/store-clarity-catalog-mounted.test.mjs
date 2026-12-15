@@ -148,5 +148,5 @@ test('B5: where the whole warning stands, its text is the first sentence and the
   // 11 Dec 2026 (fix round 2): the notes stand beside the gaps at either level, with the address
   // and the container manager they name.
   assert.match(read('components/AdminServiceApps.tsx'), /sandboxNoteText\(note, t, sandbox\.resolver_in_block, sandbox\.container\)/);
-  assert.match(read('components/AdminRuntimeApps.tsx'), /<RuntimeAppRisk risk=\{risk\} limits=\{kind\.limits\} sandbox=\{sandbox\} sandboxAbove \/>/);
+  assert.match(read('components/AdminRuntimeApps.tsx'), /<RuntimeAppRisk risk=\{risk\} limits=\{kind\.limits\} sandbox=\{sandbox\} sandboxAbove admin \/>/);
 });

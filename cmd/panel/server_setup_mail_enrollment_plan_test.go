@@ -96,7 +96,13 @@ func TestSetupMailEnrollmentNewPlanBindsKitAndPreservesIndependentSchedule(t *te
 				}
 			}
 			enroll := scenario == "fresh" || scenario == "legacy"
-			if (index >= 0) != enroll || enroll && (cert < 0 || index <= cert || plan.Steps[index+1].Kind != "verify") {
+			// A build that carries the database tool turns it on just
+			// before the final check on a new server (slice S4).
+			next := index + 1
+			if enroll && next < len(plan.Steps) && plan.Steps[next].Kind == "database_tool" {
+				next++
+			}
+			if (index >= 0) != enroll || enroll && (cert < 0 || index <= cert || next >= len(plan.Steps) || plan.Steps[next].Kind != "verify") {
 				t.Fatal("wrong enrollment order", plan.Steps)
 			}
 			// Since 2 Nov 2026 the mail profile installs between the

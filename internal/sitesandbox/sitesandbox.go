@@ -255,8 +255,7 @@ func (p Profile) Validate() error {
 	if err := CheckValue(p.AppDir); err != nil {
 		return err
 	}
-	clean := path.Clean(p.AppDir)
-	if clean != p.AppDir || !path.IsAbs(clean) || !hostingpath.IsSiteHome(clean) {
+	if _, inside := hostingpath.WithinSiteHome(p.AppDir); !inside {
 		return errors.New("the application folder is not inside a site home")
 	}
 	for _, ro := range p.ReadOnlyPaths {
@@ -345,19 +344,11 @@ func (p Profile) validatePHP() error {
 	return nil
 }
 
-// SiteHomeFolder reports whether dir is a site home itself
-// (<subscriptions>/<s>/sites/<d>), the folder a php unit binds.
+// SiteHomeFolder reports whether dir is, already clean, a site home itself
+// (<sites>/<domain>, the domain canonical), the folder a php unit binds.
 func SiteHomeFolder(dir string) bool {
-	root := hostingpath.SubscriptionsRoot()
-	clean := path.Clean(dir)
-	if clean != dir || !strings.HasPrefix(clean, root+"/") {
-		return false
-	}
-	parts := strings.Split(strings.TrimPrefix(clean, root+"/"), "/")
-	return len(parts) == 3 && siteIDPart.MatchString(parts[0]) && parts[1] == "sites" && siteIDPart.MatchString(parts[2])
+	return path.Clean(dir) == dir && hostingpath.IsSiteHome(dir)
 }
-
-var siteIDPart = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
 
 // ValidUnitName is a sandboxed unit's name: a service app's long-running or
 // install unit, a runtime app's unit or its build (celikrtbuild, a Python

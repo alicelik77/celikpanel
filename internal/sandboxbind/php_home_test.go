@@ -5,14 +5,13 @@ import "testing"
 // R3a part 1: the helper's fourth folder kind, the site home itself, which
 // only a site's own PHP service binds.
 func TestOnlyASitesPHPServiceBindsTheWholeHome(t *testing.T) {
-	home, err := PlanFor("/var/www/celikpanel/subscriptions/3/sites/7", 1005)
+	home, err := PlanFor("/var/www/celikpanel/sites/shop.example.com", 1005)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Step{
-		{Name: "3", UID: 0, Private: true},
 		{Name: "sites", UID: 0, Private: true},
-		{Name: "7", UID: 1005},
+		{Name: "shop.example.com", UID: 1005},
 	}
 	if !home.HomeFolder() || home.Home != home.AppDir || len(home.Steps) != len(want) {
 		t.Fatalf("home plan = %+v", home)
@@ -22,7 +21,7 @@ func TestOnlyASitesPHPServiceBindsTheWholeHome(t *testing.T) {
 			t.Fatalf("step %d = %+v, want %+v", i, home.Steps[i], want[i])
 		}
 	}
-	docroot, err := PlanFor("/var/www/celikpanel/subscriptions/3/sites/7/public_html", 1005)
+	docroot, err := PlanFor("/var/www/celikpanel/sites/shop.example.com/public_html", 1005)
 	if err != nil || docroot.HomeFolder() {
 		t.Fatalf("document root plan = %+v, %v", docroot, err)
 	}

@@ -713,8 +713,11 @@ test('a list that could not be read says so, changes nothing and reads again on 
 
 test('the list reads itself again on an interval while the tab is visible, and only reads', () => {
   const source = readFileSync(new URL('../src/components/databases/DatabasesPage.tsx', import.meta.url), 'utf8');
-  assert.match(source, /useRefreshEvery\(list, REFRESH_MS, useTabVisible\(\)\);/);
-  assert.match(source, /const REFRESH_MS = 30_000;/);
+  // Fix round 4 of S3: the shared follow (every 30 s while visible, and when the tab comes back or the window gets focus).
+  assert.match(source, /import \{ startFollowing \} from '\.\.\/\.\.\/lib\/visibleReads';/);
+  assert.match(source, /startFollowing\(\(\) => \(latestList\.current\.reading \? undefined : latestList\.current\.retry\(\)\)\)/);
+  const follow = readFileSync(new URL('../src/lib/visibleReads.ts', import.meta.url), 'utf8');
+  assert.match(follow, /startVisibleReads\(gapped, 30_000, timers\)/);
   assert.doesNotMatch(source, /window\.(confirm|alert|prompt)/);
   assert.doesNotMatch(source, /common\.refresh|RefreshCw/, 'no manual refresh button');
 });

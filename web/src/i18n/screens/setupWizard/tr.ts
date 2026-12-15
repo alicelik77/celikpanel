@@ -80,7 +80,7 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.v2.role.dns.helpTwo": "Alan adlarınızın hangi sunucuyu gösterdiğini internete söyler. İki sunucudan biri ana DNS sunucusu olur, diğeri kopyasını tutar (yedek DNS sunucusu). İşaretlemezseniz liste harici DNS sağlayıcınızda kalır ve bu sunucuya DNS yazılımı kurulmaz.",
     "setup.v2.role.installs": "Kurulur:",
     "setup.v2.role.dnsInstalls": "DNS adımında seçeceğiniz DNS yazılımı (BIND ya da PowerDNS)",
-    "setup.v2.roles.customizeHelp": "Her bileşeni tek tek seçmek, sürümü görmek ya da önbellek, Node.js, phpMyAdmin gibi ekler için.",
+    "setup.v2.roles.customizeHelp": "Her bileşeni tek tek seçmek, sürümü görmek ya da önbellek, Node.js gibi ekler için.",
     "setup.v2.roles.customized": "✓ Bileşenler özelleştirildi.",
     "setup.v2.roles.seeComponents": "Bileşenleri gör",
     "setup.v2.roles.reset": "Önerilen seçime dön",

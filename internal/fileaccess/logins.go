@@ -65,6 +65,9 @@ type Login struct {
 	Site           string
 	SubscriptionID int
 	DomainID       int
+	// Domain is the site's canonical domain name; the site's home on the
+	// host is named after it (hostingpath.SiteHome).
+	Domain string
 	// Folder is the chosen folder below the site home, "/" for the home
 	// itself, "/public_html/uploads" for a folder below it.
 	Folder string
@@ -133,37 +136,36 @@ func FolderParts(folder string) []string {
 	return strings.Split(trimmed, "/")
 }
 
-// LoginFolderPath is the chosen folder on the host.
-func LoginFolderPath(subscriptionID, domainID int, folder string) string {
-	return path.Join(append([]string{SiteHome(subscriptionID, domainID)}, FolderParts(folder)...)...)
+// LoginFolderPath is the chosen folder on the host, below the home named
+// after the site's canonical domain name.
+func LoginFolderPath(domain, folder string) (string, error) {
+	home, err := hostingpath.SiteHome(domain)
+	if err != nil {
+		return "", err
+	}
+	return path.Join(append([]string{home}, FolderParts(folder)...)...), nil
 }
 
 // SplitLoginFolderPath reads a host folder path back into the site home's
-// identities and the folder below it. Only a path the hosting tree gives a
-// site is accepted.
-func SplitLoginFolderPath(hostPath string) (subscriptionID, domainID int, folder string, err error) {
-	root := hostingpath.SubscriptionsRoot()
+// domain name and the folder below it. Only a clean path inside a site home
+// (<sites>/<canonical domain>[/<folder>]) is accepted.
+func SplitLoginFolderPath(hostPath string) (domain string, folder string, err error) {
+	root := hostingpath.SitesRoot()
 	if path.Clean(hostPath) != hostPath || !strings.HasPrefix(hostPath, root+"/") {
-		return 0, 0, "", fmt.Errorf("%s is not a folder in the hosting tree", hostPath)
+		return "", "", fmt.Errorf("%s is not a folder in the hosting tree", hostPath)
 	}
 	parts := strings.Split(strings.TrimPrefix(hostPath, root+"/"), "/")
-	if len(parts) < 3 || parts[1] != "sites" {
-		return 0, 0, "", fmt.Errorf("%s is not a folder of a site", hostPath)
+	if hostingpath.ValidSiteName(parts[0]) != nil {
+		return "", "", fmt.Errorf("%s is not a folder of a site", hostPath)
 	}
-	subscriptionID, err1 := strconv.Atoi(parts[0])
-	domainID, err2 := strconv.Atoi(parts[2])
-	if err1 != nil || err2 != nil || subscriptionID <= 0 || domainID <= 0 ||
-		strconv.Itoa(subscriptionID) != parts[0] || strconv.Itoa(domainID) != parts[2] {
-		return 0, 0, "", fmt.Errorf("%s is not a folder of a site", hostPath)
-	}
-	folder, err = CleanLoginFolder("/" + strings.Join(parts[3:], "/"))
+	folder, err = CleanLoginFolder("/" + strings.Join(parts[1:], "/"))
 	if err != nil {
-		return 0, 0, "", err
+		return "", "", err
 	}
-	if LoginFolderPath(subscriptionID, domainID, folder) != hostPath {
-		return 0, 0, "", fmt.Errorf("%s is not a plain folder path", hostPath)
+	if back, err := LoginFolderPath(parts[0], folder); err != nil || back != hostPath {
+		return "", "", fmt.Errorf("%s is not a plain folder path", hostPath)
 	}
-	return subscriptionID, domainID, folder, nil
+	return parts[0], folder, nil
 }
 
 // Validate checks a login's identity fields.
@@ -176,6 +178,9 @@ func (l Login) Validate() error {
 	}
 	if l.SubscriptionID <= 0 || l.DomainID <= 0 {
 		return errors.New("subscription and domain identities must be positive")
+	}
+	if !ValidDomainName(l.Domain) {
+		return fmt.Errorf("the domain name %q cannot name a folder", l.Domain)
 	}
 	clean, err := CleanLoginFolder(l.Folder)
 	if err != nil {
@@ -225,7 +230,10 @@ func RenderLoginUnit(l Login, helperPath string) (string, error) {
 	if !strings.HasPrefix(helperPath, "/") || strings.ContainsAny(helperPath, " \t\n\r") {
 		return "", fmt.Errorf("invalid helper path %q", helperPath)
 	}
-	folder := LoginFolderPath(l.SubscriptionID, l.DomainID, l.Folder)
+	folder, err := LoginFolderPath(l.Domain, l.Folder)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# FTP/SFTP login %s of the site account %s: binds its folder %s\n", l.Login, l.Site, l.Folder)
 	b.WriteString("# onto the root-owned jail " + LoginJail(l.Login) + " at every start (docs/FTP-LOGINS.md).\n")
@@ -237,7 +245,7 @@ func RenderLoginUnit(l Login, helperPath string) (string, error) {
 	b.WriteString("[Unit]\n")
 	fmt.Fprintf(&b, "Description=CelikPanel FTP/SFTP login %s: folder jail\n", l.Login)
 	b.WriteString("After=local-fs.target\n")
-	fmt.Fprintf(&b, "RequiresMountsFor=%s\n", hostingpath.SubscriptionsRoot())
+	fmt.Fprintf(&b, "RequiresMountsFor=%s\n", hostingpath.SitesRoot())
 	b.WriteString("Before=ssh.service sshd.service vsftpd.service\n\n")
 	b.WriteString("[Service]\nType=oneshot\nRemainAfterExit=yes\n")
 	fmt.Fprintf(&b, "ExecStart=%s ftp-bind --login=%s --site=%s --folder=%s\n", helperPath, l.Login, l.Site, folder)
@@ -276,8 +284,8 @@ func renderLoginBlock(b *strings.Builder, l Login) {
 	if l.ReadOnly {
 		readOnly = 1
 	}
-	fmt.Fprintf(b, "\n%slogin=%s site=%s subscription=%d domain=%d folder=%s readonly=%d\n",
-		loginMarker, l.Login, l.Site, l.SubscriptionID, l.DomainID, l.Folder, readOnly)
+	fmt.Fprintf(b, "\n%slogin=%s site=%s subscription=%d domain=%d name=%s folder=%s readonly=%d\n",
+		loginMarker, l.Login, l.Site, l.SubscriptionID, l.DomainID, l.Domain, l.Folder, readOnly)
 	fmt.Fprintf(b, "Match User %s\n", l.Login)
 	fmt.Fprintf(b, "\tChrootDirectory %s\n", LoginJail(l.Login))
 	b.WriteString("\tPubkeyAuthentication no\n")
@@ -302,8 +310,9 @@ func parseLoginLine(line string) (Login, error) {
 	if err1 != nil || err2 != nil || (fields["readonly"] != "0" && fields["readonly"] != "1") {
 		return Login{}, fmt.Errorf("malformed login entry %q", line)
 	}
+	// A line without a valid name= is not this version's record (Validate).
 	l := Login{Login: fields["login"], Site: fields["site"], SubscriptionID: subscription, DomainID: domain,
-		Folder: fields["folder"], ReadOnly: fields["readonly"] == "1"}
+		Domain: fields["name"], Folder: fields["folder"], ReadOnly: fields["readonly"] == "1"}
 	if err := l.Validate(); err != nil {
 		return Login{}, err
 	}

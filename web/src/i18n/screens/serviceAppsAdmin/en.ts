@@ -12,6 +12,9 @@
 export const enServiceAppsAdminScreens = {
     'svcapps.sandbox.full': 'This server enforces the full site sandbox (systemd {systemd}).',
     'svcapps.sandbox.reduced': 'This server enforces a reduced site sandbox (systemd {systemd}). Missing:',
+    // A customer's and a reseller's words for a reduced sandbox (alpha.169 lab, S5): the gaps
+    // are the administrator's, said in the server's own terms.
+    'svcapps.sandbox.reducedPlain': 'This server enforces a reduced site sandbox: some of its protections are missing. The server’s administrator puts that right.',
     'svcapps.sandbox.gap.systemd_old': 'systemd is older than 249: no port-binding rule. The administrator moves to a supported system.',
     'svcapps.sandbox.gap.systemd_unknown': 'The systemd version could not be read; the level is not known.',
     // The first sentence is what an acceptance box says; the rest stands once, where the whole

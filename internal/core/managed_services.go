@@ -750,6 +750,8 @@ var ManagedServices = []ManagedService{
 		Kind:        KindTool,
 		SystemNames: []string{},
 		Packages:    map[string][]string{"apt": {"phpmyadmin"}, "pacman": {"phpmyadmin"}},
+		// Slice S4: not installed new; an installed copy stays manageable.
+		InstallDisabledReason: PHPDBToolReplacedReason,
 		// Slice B1 (30 November 2026): the browser reaches the tools at the
 		// panel's own door on port 1924 (cmd/panel dbtool_gate.go), so
 		// CelikPanel's firewall lets it in exactly while a tool is installed.
@@ -769,9 +771,13 @@ var ManagedServices = []ManagedService{
 		// depo paketlerini taşır.
 		Packages:                  map[string][]string{"apt": {"phppgadmin"}},
 		FamilyInstallBlockReasons: map[string]string{"pacman": PHPPgAdminPacmanReason},
+		// Slice S4: as phpMyAdmin.
+		InstallDisabledReason: PHPDBToolReplacedReason,
 		// Slice B1: as phpMyAdmin (one door for both tools).
 		FirewallPorts: []FirewallPort{{DBToolsBrowserPort, "tcp"}},
 	},
+	// Slice S3: the database tool the panel carries (dbmanager_component.go).
+	DBManagerComponent,
 	{
 		ID:          "postfix",
 		Name:        "Postfix",
@@ -1396,6 +1402,12 @@ const NativeCronRemovalRefusal = "CelikPanel does not remove the server's cron s
 const (
 	RedisPacmanReason      = "Redis is not offered on Arch Linux: its official repositories ship Valkey instead (extra/valkey, which provides redis), and CelikPanel installs official distribution packages only. The server administrator installs Valkey, the compatible cache in the same seat, from the Components page."
 	PHPPgAdminPacmanReason = "phpPgAdmin is not offered on Arch Linux: it is not in the official repositories (only in the AUR, which CelikPanel does not use). The server administrator manages PostgreSQL with psql on the server, or with a desktop client through an SSH tunnel."
+	// PHPDBToolReplacedReason (slice S4, 13 December 2026, D-050): the two
+	// PHP database tools are no longer installed new; the database tool the
+	// panel carries takes their place. A copy already installed stays listed,
+	// manageable and removable, and its door on port 1924 keeps working.
+	// PHP veritabanı araçları artık yeni kurulmaz; kurulu kopya yönetilir.
+	PHPDBToolReplacedReason = "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used."
 	// PowerDNSPacmanReason is what stays closed for PowerDNS on Arch Linux
 	// after the 2026-10-30 adapter (pdns_arch_setup_only).
 	PowerDNSPacmanReason     = "On Arch Linux CelikPanel installs PowerDNS only on a server that has no DNS software yet (as the main or the backup DNS server, the way server setup does), from Arch's official powerdns 5.1 package. Changing an existing DNS server to PowerDNS, reinstalling or reconfiguring PowerDNS is not offered on Arch Linux in this release; the current DNS server keeps answering. The server administrator uses BIND, or a Debian 13 server, for those changes."

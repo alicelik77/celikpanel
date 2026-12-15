@@ -6,7 +6,6 @@ import (
 	"path"
 
 	"github.com/alicelik/celikpanel/internal/fileaccess"
-	"github.com/alicelik/celikpanel/internal/hostingpath"
 )
 
 // The FTP login jail (alpha.128, gap G16, docs/FTP-LOGINS.md). An additional
@@ -40,27 +39,22 @@ type FTPAccount struct {
 	Shell string
 }
 
-// PlanForLoginFolder is the walk to a login's folder: root owns the
-// subscription and its "sites" folder, the site account owns its home and
-// every folder below it, and no folder below the home is a mount point.
+// PlanForLoginFolder is the walk to a login's folder: root owns the hosting
+// base and its "sites" folder, the site account owns its home and every
+// folder below it, and no folder below the home is a mount point.
 func PlanForLoginFolder(folder string, siteUID uint32) (Plan, error) {
-	subscriptionID, domainID, rel, err := fileaccess.SplitLoginFolderPath(folder)
+	domain, rel, err := fileaccess.SplitLoginFolderPath(folder)
 	if err != nil {
 		return Plan{}, err
 	}
 	if siteUID < 1000 {
 		return Plan{}, errors.New("the site's account is a system account")
 	}
-	root := hostingpath.SubscriptionsRoot()
-	home := fileaccess.SiteHome(subscriptionID, domainID)
-	plan := Plan{
-		Start: root, StartUID: 0, AppDir: folder, Home: home,
-		Steps: []Step{
-			{Name: fmt.Sprint(subscriptionID), UID: 0, Private: true},
-			{Name: "sites", UID: 0, Private: true},
-			{Name: path.Base(home), UID: siteUID},
-		},
+	plan, err := homeWalk(domain, siteUID)
+	if err != nil {
+		return Plan{}, err
 	}
+	plan.AppDir = folder
 	for _, name := range fileaccess.FolderParts(rel) {
 		plan.Steps = append(plan.Steps, Step{Name: name, UID: siteUID, SameMount: true})
 	}
@@ -95,7 +89,7 @@ func ValidFTPRequest(req FTPRequest) error {
 	if !fileaccess.ValidUsername(req.Site) || req.Site == "root" {
 		return errors.New("not a site account name")
 	}
-	if _, _, _, err := fileaccess.SplitLoginFolderPath(req.Folder); err != nil {
+	if _, _, err := fileaccess.SplitLoginFolderPath(req.Folder); err != nil {
 		return err
 	}
 	return nil

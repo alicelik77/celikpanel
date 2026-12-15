@@ -269,6 +269,29 @@ test('Turkish: the same sentence in Turkish', async () => {
   }
 });
 
+// The lab's F12 set-up (alpha.169): adding a disk limit read "Nothing is added
+// or taken away." The line stands only when the limits do not change either.
+test('"Nothing is added or taken away" is said only when no limit changes either', async () => {
+  const current = { ...grantor, subscription_id: 5, state: 'plan', plan_id: 3, plan_name: 'Basic' };
+  for (const [limitsTo, said] of [[{ disk_mb: 110 }, false], [{ disk_mb: 0 }, true]]) {
+    const preview = { from: 'plan:3', from_plan_name: 'Basic', to: 'custom', leaves_plan: true, added: [], removed: [], in_use: [], over_limit: [], outside_grantor: [],
+      limits_from: { disk_mb: 0 }, limits_to: limitsTo, message: 'x' };
+    const view = await mount(React.createElement(RightsChangeForm, {
+      target: { kind: 'subscription', url: '/api/v1/subscriptions/5/rights', current, numbers: { ...rights.NO_LIMITS } },
+      grantor, plans: [{ id: 3, name: 'Basic' }], grantorIsReseller: false, onDone() {},
+    }), () => answer(409, { code: 'RIGHTS_LEAVES_PLAN', preview }));
+    try {
+      await act(async () => view.tree.root.findByProps({ 'data-rights-choice': 'custom' }).findByType('input').props.onChange());
+      await view.press(view.tree.root.findAll((n) => n.type === 'button' && textOf(n).includes('Review the change'))[0]);
+      const page = view.text();
+      assert.ok(page.includes('leaves the "Basic" plan'), page);
+      assert.equal(page.includes(catalogues.en['rights.preview.nothingElse']), said, `${JSON.stringify(limitsTo)}: ${page}`);
+    } finally {
+      await view.done();
+    }
+  }
+});
+
 test('choosing a plan with no plan to choose: the reason stands beside the disabled button, with a one-click way out', async () => {
   let created = 0;
   const current = { ...grantor, subscription_id: 5, state: 'unlimited' };
@@ -354,10 +377,12 @@ test('menus and tabs follow what the server says is closed', async () => {
   assert.match(source('lib/api.ts'), /databases: rawFeatures\.databases !== false,/);
   // alpha.132: the rights decide in the registry of a domain's sections and
   // in the section files that hand them to their screens.
-  const detail = ['domain/sections.ts', 'domain/sections/DnsSection.tsx', 'domain/sections/SecuritySection.tsx'].map((file) => source(`components/${file}`)).join('\n');
+  // 13 Dec 2026: Applications (AppsSection.tsx) decides between the catalogue and who opens it.
+  const detail = ['domain/sections.ts', 'domain/sections/DnsSection.tsx', 'domain/sections/SecuritySection.tsx', 'domain/sections/AppsSection.tsx']
+    .map((file) => source(`components/${file}`)).join('\n');
   for (const [permission, where] of [['mail', "v.view('mail') && v.open('mail')"], ['databases', "v.view('databases') && v.open('databases')"],
     ['cron', "v.view('cron') && v.open('cron')"], ['backups', "v.view('backups') && v.open('backups')"], ['file_manager', "v.open('file_manager')"],
-    ['app_installer', "v.open('app_installer')"], ['site_protect_redirects', "v.open('site_protect_redirects')"], ['dns_edit', "readOnly={readOnly || !open('dns_edit')}"],
+    ['app_installer', "admin || open('app_installer')"], ['site_protect_redirects', "v.open('site_protect_redirects')"], ['dns_edit', "readOnly={readOnly || !open('dns_edit')}"],
     ['dnssec', "dnssecHidden={!open('dnssec')}"], ['ssl_custom', "customOpen={open('ssl_custom')}"], ['ssl_acme', "acmeOpen={open('ssl_acme')}"],
     ['file_access', "(v.open('file_access') || v.open('ssh'))"]]) {
     assert.ok(detail.includes(where), `${permission}: ${where}`);

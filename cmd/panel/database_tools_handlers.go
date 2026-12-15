@@ -72,6 +72,9 @@ var databaseToolsKinds = map[string][]string{
 	// Slice S2b part B: the database tool's pass (dbmanager_target.go). Not
 	// mapped for team members, and refused to them by its own check.
 	"tool-pass": {http.MethodPost},
+	// Slice S3: one database's tool state (dbmanager_card.go); not mapped
+	// for team members either.
+	"tool-state": {http.MethodGet},
 }
 
 // matchDatabaseToolsRoute matches databases/{id}/<tool> under a domain.
@@ -97,6 +100,10 @@ func init() {
 		domainSubrouteRights[kind] = domainSubrouteRight{right: rightDatabases}
 	}
 	domainSubrouteRights["database-export"] = domainSubrouteRight{right: rightDatabases, gateReads: true}
+	// Slice S3: the card's states are reads that need the databases right
+	// as Open does (gated on reads).
+	domainSubrouteRights["database-tool-state"] = domainSubrouteRight{right: rightDatabases, gateReads: true}
+	domainSubrouteRights["database-tool-states"] = domainSubrouteRight{right: rightDatabases, gateReads: true}
 	// Team members: seeing the numbers is viewing; taking the data out or
 	// changing it is managing.
 	view := teamMemberDomainRequirement{capability: core.TeamCapabilityDatabases, mode: core.TeamPermissionView}
@@ -218,6 +225,10 @@ func (p *Panel) handleDatabaseTools(w http.ResponseWriter, r *http.Request, doma
 		p.handleDatabaseCheck(w, r, domainID)
 	case "database-tool-pass":
 		p.handleDBManagerPass(w, r, domainID)
+	case "database-tool-states":
+		p.handleDBManagerToolStates(w, r, domainID, false)
+	case "database-tool-state":
+		p.handleDBManagerToolStates(w, r, domainID, true)
 	default:
 		http.NotFound(w, r)
 	}

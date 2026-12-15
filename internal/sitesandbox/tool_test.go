@@ -140,7 +140,7 @@ func TestToolRunArgsForm(t *testing.T) {
 		"--property=Slice=celiksite_12.slice", "--property=UMask=0027",
 		// R3a fix round (L-B2): the sites' own helper copy, never HelperPath.
 		"--property=ExecStartPre=+" + SiteHelperPath + " " + strings.Join(EgressAddArgs("celiktool-12.service"), " "),
-		"--property=InaccessiblePaths=" + withOptional(InaccessiblePaths) + " -" + PHPHiddenBus,
+		"--property=InaccessiblePaths=" + withOptional(InaccessiblePaths) + " -" + PHPHiddenBus + " -" + LoginJailsHidden,
 	} {
 		if !strings.Contains("\n"+text+"\n", "\n"+want+"\n") {
 			t.Errorf("missing %s", want)
@@ -177,8 +177,10 @@ func TestToolStepRefusals(t *testing.T) {
 		"root":                    func(s *ToolStep) { s.User = "root" },
 		"root's group":            func(s *ToolStep) { s.Group = "root" },
 		"another home":            func(s *ToolStep) { s.Home = "/srv/site" },
-		"the sites folder":        func(s *ToolStep) { s.Home = "/var/www/celikpanel/subscriptions/3/sites" },
-		"work outside home":       func(s *ToolStep) { s.WorkDir = "/var/www/celikpanel/subscriptions/3/sites/8/public_html" },
+		"the sites folder":        func(s *ToolStep) { s.Home = "/var/www/celikpanel/sites" },
+		"a staging folder":        func(s *ToolStep) { s.Home = "/var/www/celikpanel/sites/.wordpress-stage-1-x" },
+		"a name not canonical":    func(s *ToolStep) { s.Home = "/var/www/celikpanel/sites/Shop.example.com" },
+		"work outside home":       func(s *ToolStep) { s.WorkDir = "/var/www/celikpanel/sites/other.example.com/public_html" },
 		"work not clean":          func(s *ToolStep) { s.WorkDir = phpKindHome + "/public_html/../../8" },
 		"relative program":        func(s *ToolStep) { s.Argv[0] = "php8.3" },
 		"program of a site":       func(s *ToolStep) { s.Argv[0] = phpKindHome + "/bin/php" },

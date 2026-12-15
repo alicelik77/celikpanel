@@ -19,16 +19,24 @@ export interface FileAccessChange {
     target: string;
     action: string;
     detail: string;
+    // The sentence the Panel named (cmd/panel/file_access_sentences.go): the
+    // catalogue key without "filechg." and its values. A customer's or a
+    // reseller's answer carries no target and no detail, only these (reviews
+    // A-M1, B-S4).
+    say?: string;
+    vars?: Record<string, string>;
 }
 
 export type FileChangeKey =
     | 'filechg.sftpOpen' | 'filechg.sftpClosed' | 'filechg.keysSaved' | 'filechg.keysRemoved'
     | 'filechg.ftpServer' | 'filechg.ftpSignIn' | 'filechg.ftpList' | 'filechg.ftpFolder' | 'filechg.ftpLogin'
     | 'filechg.ftpRemoved' | 'filechg.fail2ban' | 'filechg.file'
-    | 'filechg.accountGone' | 'filechg.accountKept' | 'filechg.group' | 'filechg.shellOpen' | 'filechg.shellClosed'
+    | 'filechg.accountGone' | 'filechg.accountKept' | 'filechg.accountUnknown' | 'filechg.group' | 'filechg.shellOpen' | 'filechg.shellClosed'
     | 'filechg.passwordSaved' | 'filechg.passwordLocked' | 'filechg.passwordUnlocked' | 'filechg.passwordEmpty'
     | 'filechg.passwordRemoved' | 'filechg.keysOnly' | 'filechg.account'
     | 'filechg.jailUpdate' | 'filechg.jailMissing' | 'filechg.jail'
+    | 'filechg.jailRemoved'
+    | 'filechg.viewMade' | 'filechg.viewChecked' | 'filechg.viewRemoved' | 'filechg.viewKept'
     | 'filechg.ftpKept' | 'filechg.ftpRestart' | 'filechg.sshReload' | 'filechg.fail2banKept' | 'filechg.fail2banReload'
     | 'filechg.service' | 'filechg.other';
 
@@ -58,6 +66,10 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
     const { kind, target, action, detail } = change;
     const name = target || username;
     const say = (key: FileChangeKey, vars: Record<string, string> = {}): FileChangeSentence => ({ key, vars });
+    if (change.say) {
+        const named = `filechg.${change.say}` as FileChangeKey;
+        return FILE_CHANGE_KEYS.includes(named) ? say(named, change.vars ?? {}) : say('filechg.other');
+    }
     if (kind === 'file') {
         if (action !== 'create' && action !== 'update' && action !== 'remove') return say('filechg.other');
         if (target === SSH_DROP_IN) return say(enabling && action !== 'remove' ? 'filechg.sftpOpen' : 'filechg.sftpClosed', { name: username });
@@ -80,6 +92,7 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
     if (kind === 'account') {
         if (action === 'remove') return say('filechg.accountGone', { name });
         if (action === 'keep') return say('filechg.accountKept', { name });
+        if (action === 'unknown') return say('filechg.accountUnknown', { name });
         if (action !== 'set') return say('filechg.other');
         if (detail.startsWith('group ')) return say('filechg.group', { name });
         if (detail.startsWith('login shell ')) {
@@ -93,7 +106,19 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
         if (detail === 'locked account opened for keys only') return say('filechg.keysOnly', { name });
         return say('filechg.account', { name });
     }
+    // 13 Dec 2026 (docs/FILE-ACCESS-VIEW.md): the account's own folder, where
+    // the site's folder carries the site's name, and the jail inside it.
+    if (kind === 'view') {
+        // The target is the account's own root, named after the account.
+        const owner = target ? baseName(target) : username;
+        if (action === 'create') return say('filechg.viewMade', { name: owner });
+        if (action === 'update') return say('filechg.viewChecked', { name: owner });
+        if (action === 'remove') return say('filechg.viewRemoved', { name: owner });
+        if (action === 'keep') return say('filechg.viewKept', { name: owner });
+        return say('filechg.other');
+    }
     if (kind === 'jail') {
+        if (action === 'remove') return say('filechg.jailRemoved');
         if (action === 'update') return say('filechg.jailUpdate');
         if (action === 'keep' && detail.startsWith(JAIL_MISSING)) {
             const names = detail.slice(JAIL_MISSING.length).trim();
@@ -115,6 +140,7 @@ export function fileChangeSentence(change: FileAccessChange, username: string, e
 // The Agent's detail for an account's password change (cmd/agent/file_access.go addAccountChange).
 const NEW_PASSWORD = 'new password';
 const GRANTS_A_PASSWORD_REPLACES = new Set(['password unlocked', 'locked account opened for keys only']);
+const GRANTS_SAY = new Set(['passwordUnlocked', 'keysOnly']);
 
 /**
  * alpha.159 (lab): the Panel never sends a typed password to a preview
@@ -129,10 +155,15 @@ const GRANTS_A_PASSWORD_REPLACES = new Set(['password unlocked', 'locked account
  * cümleyle söyler. Parolanın kendisi asla gösterilmez.
  */
 export function withNewPassword(changes: readonly FileAccessChange[], username: string, newPassword: boolean): FileAccessChange[] {
-    const ownAccount = (change: FileAccessChange) => change.kind === 'account' && change.action === 'set' && change.target === username;
-    if (!newPassword || username === '' || changes.some((change) => ownAccount(change) && change.detail === NEW_PASSWORD)) return [...changes];
+    // The Panel's sentence names the change where the Agent's words are left
+    // out (a customer's or a reseller's answer).
+    const ownAccount = (change: FileAccessChange) => change.kind === 'account' && change.action === 'set'
+        && (change.target || change.vars?.name) === username;
+    const isNew = (change: FileAccessChange) => change.detail === NEW_PASSWORD || change.say === 'passwordSaved';
+    const grants = (change: FileAccessChange) => GRANTS_A_PASSWORD_REPLACES.has(change.detail) || GRANTS_SAY.has(change.say ?? '');
+    if (!newPassword || username === '' || changes.some((change) => ownAccount(change) && isNew(change))) return [...changes];
     const line: FileAccessChange = { kind: 'account', target: username, action: 'set', detail: NEW_PASSWORD };
-    const replaced = changes.findIndex((change) => ownAccount(change) && GRANTS_A_PASSWORD_REPLACES.has(change.detail));
+    const replaced = changes.findIndex((change) => ownAccount(change) && grants(change));
     if (replaced >= 0) return changes.map((change, index) => (index === replaced ? line : change));
     let last = -1;
     changes.forEach((change, index) => { if (ownAccount(change)) last = index; });
@@ -144,10 +175,12 @@ export const FILE_CHANGE_KEYS: readonly FileChangeKey[] = [
     'filechg.sftpOpen', 'filechg.sftpClosed', 'filechg.keysSaved', 'filechg.keysRemoved',
     'filechg.ftpServer', 'filechg.ftpSignIn', 'filechg.ftpList', 'filechg.ftpFolder', 'filechg.ftpLogin',
     'filechg.ftpRemoved', 'filechg.fail2ban', 'filechg.file',
-    'filechg.accountGone', 'filechg.accountKept', 'filechg.group', 'filechg.shellOpen', 'filechg.shellClosed',
+    'filechg.accountGone', 'filechg.accountKept', 'filechg.accountUnknown', 'filechg.group', 'filechg.shellOpen', 'filechg.shellClosed',
     'filechg.passwordSaved', 'filechg.passwordLocked', 'filechg.passwordUnlocked', 'filechg.passwordEmpty',
     'filechg.passwordRemoved', 'filechg.keysOnly', 'filechg.account',
     'filechg.jailUpdate', 'filechg.jailMissing', 'filechg.jail',
+    'filechg.jailRemoved',
+    'filechg.viewMade', 'filechg.viewChecked', 'filechg.viewRemoved', 'filechg.viewKept',
     'filechg.ftpKept', 'filechg.ftpRestart', 'filechg.sshReload', 'filechg.fail2banKept', 'filechg.fail2banReload',
     'filechg.service', 'filechg.other',
 ];

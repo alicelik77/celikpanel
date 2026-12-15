@@ -70,7 +70,7 @@ func (p *Panel) handleDomainPageCacheClear(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if resp.Error != "" {
-		writeCodedError(w, http.StatusConflict, errCodeWebPageCacheClear, "The cache was not fully cleared: "+resp.Error+". Clearing again is safe.", "")
+		writeAgentFailureFor(w, r, http.StatusConflict, errCodeWebPageCacheClear, "The cache was not fully cleared. Clearing again is safe.", nil, resp.Error)
 		return
 	}
 	p.auditDetailed(r, "domain.web.cache_clear", "domain", domainID, map[string]any{"removed": resp.Removed})

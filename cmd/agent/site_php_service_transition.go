@@ -36,6 +36,12 @@ func (a *Agent) RemoveSitePHPServiceV1(req *transport.RemoveSitePHPServiceReques
 		resp.Error = "a positive site identity is required; nothing was changed"
 		return nil
 	}
+	proved, err := proveSiteStepDir("", req.DomainID, req.Home)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	mutationMu := siteMutationMutex(req.SiteID) // as every change of the site's PHP
 	mutationMu.Lock()
 	// alpha.157 thirteenth fix round: the site's account and home, so that

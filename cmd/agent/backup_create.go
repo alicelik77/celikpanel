@@ -97,7 +97,7 @@ func (a *Agent) createBackupPhysical(identity backupCreateIdentity) (backupspec.
 }
 
 func buildFilesPayload(scope backupScope, workDir string, manifest *backupManifest) error {
-	docroot, err := backupDocumentRoot(scope.SubscriptionID, scope.DomainID)
+	docroot, err := backupDocumentRoot(scope.DomainName)
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func buildFilesPayload(scope backupScope, workDir string, manifest *backupManife
 // area keeps the version-2 package unchanged.
 // Sitenin ev dizini alanları varsa eklenir; paket sürüm 3 olur.
 func buildHomePayload(scope backupScope, workDir string, manifest *backupManifest) error {
-	home, err := backupSiteHome(scope.SubscriptionID, scope.DomainID)
+	home, err := backupSiteHome(scope.DomainName)
 	if err != nil {
 		return err
 	}

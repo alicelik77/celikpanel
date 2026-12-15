@@ -716,8 +716,12 @@ func TestDBManagerPlatformRefusalIsItsOwnState(t *testing.T) {
 			return transport.DBManagerResponse{}, fmt.Errorf("DBManager.Prepare: %w", errAgentRPCPlatformCapabilityDenied)
 		}
 	})
-	if got := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, ""); got.Code != http.StatusConflict || dbmPassCode(got) != string(dbmCodePlatformRefused) {
+	if got := b.passRequest(doorAdminID, "", http.MethodPost, dbmTDomain, dbmTMaria, ""); got.Code != http.StatusConflict || dbmPassCode(got) != string(dbmCodePlatformRefused) {
 		t.Fatalf("the pass: %d %s", got.Code, dbmPassCode(got))
+	}
+	// S3 fix round 1 (decision 4): a customer reads the one general code.
+	if got := b.passRequest(doorCustomerID, "", http.MethodPost, dbmTDomain, dbmTMaria, ""); got.Code != http.StatusConflict || dbmPassCode(got) != string(dbmCodeNotAvailable) {
+		t.Fatalf("the customer's pass: %d %s", got.Code, dbmPassCode(got))
 	}
 	if got := writeDBManagerPageFor(dbmCodePlatformRefused); !strings.Contains(got, "supported") || !strings.Contains(got, "desteklenen") {
 		t.Fatal("the page does not say what to do")
@@ -726,7 +730,9 @@ func TestDBManagerPlatformRefusalIsItsOwnState(t *testing.T) {
 
 // writeDBManagerPageFor is the page a code reads.
 func writeDBManagerPageFor(code dbmCode) string {
+	// The administrator's page: since S3 fix round 1 (decision 4) the
+	// platform's refusal is a cause only the administrator reads.
 	recorder := httptest.NewRecorder()
-	writeDBManagerPage(recorder, http.StatusConflict, code, 0)
+	writeDBManagerPageAs(recorder, http.StatusConflict, code, 0, true, 0)
 	return recorder.Body.String()
 }

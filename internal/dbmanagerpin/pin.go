@@ -29,6 +29,17 @@ func Current() (carried Carried, ok bool) {
 	return current()
 }
 
+// Version is the carried release's version as the verified pin names it
+// ("" in a build that carries none, or whose values are not Valid). The
+// administrator's Components entry shows it (slice S3); nothing decides by
+// it.
+func Version() string {
+	if _, ok := current(); !ok {
+		return ""
+	}
+	return version()
+}
+
 // Valid says whether carried values are usable: a 64-hex checksum, a memory
 // figure in the sandbox family's range and a bound of 1 or 2.
 func (c Carried) Valid() bool {

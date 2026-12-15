@@ -25,7 +25,14 @@ func TestCreateSiteRefusesTheKeptPostgreSQLAccountNameWithoutPostgreSQL(t *testi
 	if req.Username != transport.DatabaseAdminAccountName {
 		t.Fatalf("account %s", req.Username)
 	}
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	// The document root is the one the name gives (D-053), so the refusal
+	// met is the kept account name and not the folder.
+	documentRoot, err := hostingpath.DocumentRoot(req.Domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.DocumentRoot = documentRoot
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 	agent := lifecycleTestAgent(t, fake)
 	asked := false

@@ -85,3 +85,29 @@ export function startVisibleReads(
         source?.removeEventListener('visibilitychange', onVisibility);
     };
 }
+
+// A state on screen that someone else or the server can change follows it by itself (the owner's rule: no manual
+// refresh; the database tool, fix round 4 of S3): the reads above every 30 s, plus one when the window gets focus;
+// at most one read per 5 s. Reads only.
+// Ekrandaki durum kendiliğinden izlenir: görünürken 30 sn'de bir, sekme ya da pencere öne gelince; en çok 5 sn'de bir.
+export function startFollowing(read: () => unknown, timers: VisibleReadTimers = {
+    setInterval: (callback, ms) => setInterval(callback, ms) as unknown as number,
+    clearInterval: (id) => clearInterval(id),
+}): () => void {
+    const source = visibilitySource();
+    let last = -1e9;
+    const gapped = () => {
+        const now = Date.now();
+        if (now - last < 5000) return undefined;
+        last = now;
+        return read();
+    };
+    const stop = startVisibleReads(gapped, 30_000, timers);
+    const target = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+    const onFocus = () => { if (!source || source.visibilityState !== 'hidden') gapped(); };
+    target?.addEventListener('focus', onFocus);
+    return () => {
+        stop();
+        target?.removeEventListener('focus', onFocus);
+    };
+}

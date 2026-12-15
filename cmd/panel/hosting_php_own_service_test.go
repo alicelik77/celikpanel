@@ -114,11 +114,7 @@ func TestASwitchToPHPThatIsUndoneRemovesTheOwnPHPServiceItWrote(t *testing.T) {
 func assertOwnPHPRemovalNamesTheSite(t *testing.T, panel *Panel, agent *phpHostingTestAgent, domainID int) {
 	t.Helper()
 	state := hostingTestState(t, panel, domainID)
-	subID, err := panel.domainSubscriptionID(context.Background(), domainID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	home, err := hostingpath.SiteHome(subID, domainID)
+	home, err := hostingpath.SiteHome(state.DomainName)
 	if err != nil {
 		t.Fatal(err)
 	}

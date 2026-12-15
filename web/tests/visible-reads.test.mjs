@@ -4,7 +4,7 @@
 // Otomatik okumalar yalniz sayfa gorunurken calisir.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startVisibleReads } from '../src/lib/visibleReads.ts';
+import { startFollowing, startVisibleReads } from '../src/lib/visibleReads.ts';
 
 function fakeTimers() {
     const timers = new Map();
@@ -93,4 +93,47 @@ test('never two reads at once: a tick during a read is skipped', async () => {
         stop();
         if (original !== undefined) globalThis.document = original;
     }
+});
+
+// Fix round 4 of S3 (13 December 2026): a state on screen follows by itself - every 30 s while visible, at once when
+// the tab is shown again or the window gets focus, at most one read per 5 s, never while hidden.
+test('startFollowing: every 30 s while visible, on showing and on focus, at most one read per five seconds, never hidden', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+    const originalDocument = globalThis.document;
+    const originalWindow = globalThis.window;
+    const doc = fakeDocument('visible');
+    const win = new EventTarget();
+    globalThis.document = doc;
+    globalThis.window = win;
+    const timers = fakeTimers();
+    let reads = 0;
+    const stop = startFollowing(async () => { reads += 1; }, timers);
+    try {
+        assert.equal(reads, 0, 'no read at the start: the screen has just read');
+        assert.deepEqual([...timers.timers.values()].map(item => item.ms), [30_000]);
+        timers.fire(); await flush();
+        assert.equal(reads, 1, 'the half-minute read');
+        win.dispatchEvent(new Event('focus')); await flush();
+        assert.equal(reads, 1, 'focus within five seconds of a read waits');
+        t.mock.timers.tick(5_000);
+        win.dispatchEvent(new Event('focus')); await flush();
+        assert.equal(reads, 2, 'focus reads once');
+        doc.hide();
+        t.mock.timers.tick(60_000);
+        assert.equal(timers.timers.size, 0, 'no timer while hidden');
+        win.dispatchEvent(new Event('focus')); await flush();
+        assert.equal(reads, 2, 'focus on a hidden tab reads nothing');
+        doc.show(); await flush();
+        assert.equal(reads, 3, 'one read when the tab is shown again');
+        win.dispatchEvent(new Event('focus')); await flush();
+        assert.equal(reads, 3, 'showing and focus together read once');
+        assert.equal(timers.timers.size, 1, 'the half-minute reads resume');
+    } finally {
+        stop();
+        globalThis.document = originalDocument;
+        globalThis.window = originalWindow;
+    }
+    assert.equal(timers.timers.size, 0);
+    win.dispatchEvent(new Event('focus')); await flush();
+    assert.equal(reads, 3, 'a stopped follower answers nothing');
 });

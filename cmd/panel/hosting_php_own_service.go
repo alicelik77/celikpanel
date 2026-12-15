@@ -91,12 +91,12 @@ func (p *Panel) ensureHostingOwnPHPService(ctx context.Context, previous hosting
 func (p *Panel) removeHostingOwnPHPService(ctx context.Context, siteID, domainID int, domain string) error {
 	request := transport.RemoveSitePHPServiceRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), SiteID: siteID,
-		Username: services.SiteUsername(domain),
+		Username: services.SiteUsername(domain), DomainID: domainID,
 	}
-	if subID, err := p.domainSubscriptionID(ctx, domainID); err == nil {
-		if home, err := hostingpath.SiteHome(subID, domainID); err == nil {
-			request.Home = home
-		}
+	// The home is named after the domain read from the Panel's own row
+	// (D-053); the domain id no longer enters the path.
+	if home, err := hostingpath.SiteHome(domain); err == nil {
+		request.Home = home
 	}
 	var response transport.RemoveSitePHPServiceResponse
 	if err := p.callAgentContext(ctx, "Agent.RemoveSitePHPServiceV1", &request, &response); err != nil {

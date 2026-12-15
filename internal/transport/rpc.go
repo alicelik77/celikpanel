@@ -179,7 +179,24 @@ type CreateSiteRequest struct {
 	// be switched on. Nil from an older Panel (the first task's save then
 	// brings it).
 	Slice *SiteSlice `json:",omitempty"`
+	// CreationID (14 December 2026, D-053) is this creation request's own
+	// identity: 32 lower case hexadecimal digits the Panel draws for each
+	// creation. The Agent writes it with the domain's id into a root-only
+	// mark on the new home, and a compensation removes a home only when the
+	// mark holds it. Required.
+	CreationID string `json:",omitempty"`
 }
+
+// SiteHomeMarkRefused (14 December 2026, D-053): the file system refused the
+// root-only mark on the new site's home, so the site was not created and the
+// just-made empty home was removed again.
+const SiteHomeMarkRefused = "site_home_mark_refused"
+
+// SiteAccessLeft (14 December 2026): a file access unit of the new site's
+// account name that the server owner changed is still on the server, so the
+// site was not created (CelikPanel keeps the owner's unit). ErrorDetail names
+// it, for the administrator only.
+const SiteAccessLeft = "site_access_left"
 
 // CreateSiteResponse contains results of site creation
 type CreateSiteResponse struct {
@@ -233,8 +250,9 @@ const HostingRootNotTraversable = "hosting_root_not_traversable"
 // created and the Agent took back what it had made.
 const SiteReachRefused = "site_reach_refused"
 
-// SiteIdentityExists: the site's system account or its home already exists,
-// so the Agent refused the site before it created anything. The account may
+// SiteIdentityExists: the site's system account already exists (its home:
+// SiteFolderExists), so the Agent refused the site before it created
+// anything. The account may
 // be another site's (two domain names can derive the same account), so the
 // Panel removes only its own records and never asks for a deletion keyed by
 // that account's name (security release, 20 November 2026). An older Agent
@@ -243,6 +261,15 @@ const SiteReachRefused = "site_reach_refused"
 // SiteIdentityExists: hesap ya da ev dizini zaten var; Agent hicbir sey
 // olusturmadan reddetti. Panel yalniz kendi kayitlarini kaldirir.
 const SiteIdentityExists = "site_identity_exists"
+
+// SiteFolderExists: the site's folder (<sites>/<domain>) is already on the
+// server, left by an earlier site with the same name, so the Agent refused
+// the site before it created anything; ErrorDetail is that folder (for the
+// administrator). The Panel removes only its own records, as for
+// SiteIdentityExists.
+// SiteFolderExists: aynı adlı önceki bir sitenin klasörü hâlâ sunucuda;
+// Agent hiçbir şey oluşturmadan reddetti.
+const SiteFolderExists = "site_folder_exists"
 
 // SitePHPServiceFailed (R3a, 2 Dec 2026): a new PHP site's own PHP service
 // could not be written, started or proven, so the site was not created; the

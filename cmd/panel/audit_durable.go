@@ -431,6 +431,22 @@ func (p *Panel) auditDrainPass() (written int, blocked bool) {
 	return written, blocked
 }
 
+// auditPendingHas reports whether a row still waiting to be saved has an
+// action that match accepts. A reader that also asks the table asks this
+// first: a row leaves the queue only after it was written there.
+func (p *Panel) auditPendingHas(match func(action string) bool) bool {
+	q := &p.auditPending
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.loadLocked()
+	for _, entry := range q.entries {
+		if match(entry.Record.Action) {
+			return true
+		}
+	}
+	return false
+}
+
 func (q *auditPendingQueue) stalledLocked(now time.Time) (bool, int) {
 	if len(q.entries) == 0 {
 		return false, 0

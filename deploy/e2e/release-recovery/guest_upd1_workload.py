@@ -90,7 +90,7 @@ BUDGET_ROW_RE = re.compile(
 DB_NAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 DB_TABLE = "upd1_owner"
 DB_CLIENTS = ("mariadb", "mysql")
-HOSTING_PARENTS = ("/var", "/var/www", "/var/www/celikpanel", "/var/www/celikpanel/subscriptions")
+HOSTING_PARENTS = ("/var", "/var/www", "/var/www/celikpanel", "/var/www/celikpanel/sites")
 HOSTING_RECEIPT = Path("/var/lib/celikpanel-agent-private/hosting-root-v1.json")
 WEB_ACCOUNTS = ("http", "www-data", "nginx")
 INSPECT_PORTS = (80, 443, 2083, 587, 25, 53)
@@ -644,8 +644,8 @@ def inspect(light: bool) -> dict:
     """
     value: dict = {"captured_at": utc(), "boot_id": boot_id(), "light": light}
     value["hosting_parents"] = [_stat(path) for path in HOSTING_PARENTS]
-    sites = sorted(Path("/var/www/celikpanel/subscriptions").glob("*/sites/*"))[:8] \
-        if Path("/var/www/celikpanel/subscriptions").is_dir() else []
+    sites = sorted(Path("/var/www/celikpanel/sites").glob("*"))[:8] \
+        if Path("/var/www/celikpanel/sites").is_dir() else []
     value["site_paths"] = {str(site): (run(["/usr/bin/namei", "-l", str(site / "public_html")], timeout=5,
                                            limit=4096).get("stdout") or "") for site in sites}
     value["hosting_receipt"] = dict(_stat(str(HOSTING_RECEIPT)), **(small_record(HOSTING_RECEIPT)

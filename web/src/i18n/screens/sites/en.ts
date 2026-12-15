@@ -149,7 +149,7 @@ export const enSitesScreens = {
     'domains.deletionReason.remote_dns_main_unreachable': 'This server could not get an answer from the main DNS server about this removal. Nobody needs to do anything now: this server asks again by itself (at least every 5 minutes) and then finishes the deletion. If this lasts more than an hour, the main DNS server\'s owner checks that its panel is running and reachable from this server.',
     'domains.deletionReason.remote_dns_removal_refused': 'The main DNS server refused to remove this domain: its permission for this server was withdrawn, or the domain there is in a different state. The domain stays on this server and nothing else changes. The server administrator opens Server → DNS and peer servers to check the connection to the main DNS server, then deletes the domain again.',
     'domains.deletionReason.remote_dns_removed_finishing': 'The main DNS server confirmed that this domain is removed from DNS. This server finishes the rest of the deletion by itself; nobody needs to do anything. If this message stays for more than ten minutes, delete the domain again to finish it.',
-    'domains.deletionReason.deletion_incomplete': 'This deletion stopped before it finished, for example because the panel restarted during it. Nothing is lost and nothing more happens by itself. Delete the domain again to finish it; the steps already done are skipped.',
+    'domains.deletionReason.deletion_incomplete': 'This deletion stopped before it finished, for example because the panel restarted or the server was busy with another change during it. Nothing is lost and nothing more happens by itself. Use “Retry this deletion” on this domain to finish it; the steps already done are skipped.',
     'domains.deletionReason.deletion_state_changing': 'This deletion is being worked on right now, so its saved state changed while it was read. Nobody needs to do anything; this page checks again by itself.',
     'domains.deletionReason.dns_removal_waiting': 'This domain\'s removal from DNS is saved and waits for an earlier DNS change to complete (DNS changes are published one at a time). Nobody needs to do anything: CelikPanel publishes the removal by itself, then finishes the deletion. This page updates by itself.',
     'domains.deletionReason.dns_removal_failed': 'Removing this domain from DNS did not succeed, so the deletion stopped at this step. Its website and mail settings were already removed; nothing more happens by itself. The server administrator checks Server → DNS and peer servers, then uses “Retry this deletion”.',
@@ -218,6 +218,7 @@ export const enSitesScreens = {
 
     'general.docRoot': 'Document root',
     'general.docRootHint': 'The panel-managed directory fixed to this site\'s identity',
+    'general.docRootSiteHint': 'The folder whose files the web server shows, as your FTP, SFTP and SSH logins see it. It belongs to this site and does not change.',
     'general.webServer': 'Web server',
     'general.webServerHintMulti': 'Choose the web server for this domain',
     'general.webServerHintSingle': 'Nginx is the supported hosting adapter',
@@ -726,7 +727,6 @@ export const enSitesScreens = {
     // --- end of the alpha.132 shared kit block ---
     // alpha.132: the one sentence of each closable part of Site and Advanced (SectionParts).
     'domain.about.type': 'What runs on this domain: a PHP site, static files, a Node.js app, a site from another server or a redirect.',
-    'domain.about.apps': 'Ready-made applications such as WordPress, installed with one press, and the WordPress tools.',
     'domain.about.php': 'The PHP version and the PHP limits of this site.',
     'domain.about.redirects': 'Send visitors of one address on this site to another.',
     'domain.about.cron': 'Commands that run by themselves at set times.',

@@ -79,20 +79,20 @@ func TestJournalUnresolvedNoticeWords(t *testing.T) {
 	})
 	for _, want := range []string{"sil7.test is removed from DNS on this server", "cannot sort out by itself",
 		"Who acts: you", "do not delete those files yourself", "no longer checks this every few minutes",
-		"open Details in this deletion's waiting notice", "More → Delete…"} {
+		"open Details in this deletion's waiting notice", "More → Retry this deletion"} {
 		if !strings.Contains(words.TextEN, want) {
 			t.Fatalf("EN lacks %q: %s", want, words.TextEN)
 		}
 	}
 	for _, want := range []string{"sil7.test bu sunucuda DNS'ten kaldırıldı", "Kim yapar: siz",
-		"kendiliğinden düzeltemeyeceği", "kendiniz silmeyin", "artık birkaç dakikada bir denetlemiyor", "Diğer → Sil…"} {
+		"kendiliğinden düzeltemeyeceği", "kendiniz silmeyin", "artık birkaç dakikada bir denetlemiyor", "Diğer → Bu silme işlemini tekrar dene"} {
 		if !strings.Contains(words.TextTR, want) {
 			t.Fatalf("TR lacks %q: %s", want, words.TextTR)
 		}
 	}
 	if !strings.Contains(words.TitleTR, "sunucu yöneticisini bekliyor") ||
 		strings.Contains(words.TextEN, "keeps checking") || strings.Contains(words.TextTR, "denetlemeyi sürdürür") ||
-		strings.Contains(words.TextEN, "Retry this deletion") || strings.Contains(words.TextEN, "Nobody needs") {
+		strings.Contains(words.TextEN, "Delete…") || strings.Contains(words.TextTR, "Sil…") || strings.Contains(words.TextEN, "Nobody needs") {
 		t.Fatalf("words=%+v", words)
 	}
 }
@@ -257,12 +257,15 @@ func TestStuckNoticeNamesDeleteOnlyWhereTheRowOffersIt(t *testing.T) {
 		words := dnsPublicationStuckNoticeWords(audienceAdministrator, map[string]any{
 			"zone": "gone.example", "reason": reason, "delete": true,
 		})
-		names := strings.Contains(words.TextEN, "More → Delete…") || strings.Contains(words.TextTR, "Diğer → Sil…")
-		if names != dnsDeletionRowDeleteEnabled(reason) {
-			t.Fatalf("%s: names Delete=%t, row offers it=%t: %s", reason, names, dnsDeletionRowDeleteEnabled(reason), words.TextEN)
+		// The row of a waiting deletion offers "Retry this deletion" in
+		// place of "Delete…" (alpha.169 lab, F20): both languages name it.
+		namesEN := strings.Contains(words.TextEN, "More → Retry this deletion")
+		namesTR := strings.Contains(words.TextTR, "Diğer → Bu silme işlemini tekrar dene")
+		if namesEN != dnsDeletionRowDeleteEnabled(reason) || namesTR != namesEN {
+			t.Fatalf("%s: names the row's item EN=%t TR=%t, row offers it=%t: %s", reason, namesEN, namesTR, dnsDeletionRowDeleteEnabled(reason), words.TextEN)
 		}
-		if strings.Contains(words.TextEN+words.TextTR, "Retry this deletion") || strings.Contains(words.TextTR, "Bu silme işlemini tekrar dene") {
-			t.Fatalf("%s names a control that does not exist", reason)
+		if strings.Contains(words.TextEN, "Delete…") || strings.Contains(words.TextTR, "Sil…") {
+			t.Fatalf("%s names the item of a domain not being deleted", reason)
 		}
 	}
 	if dnsDeletionRowDeleteEnabled(transport.DNSPeerPendingCatchingUp) {

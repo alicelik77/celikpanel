@@ -57,10 +57,15 @@ class ProductContractTests(unittest.TestCase):
         self.assertIn('manualBackupJobKeyPrefix', (REPO / "cmd" / "panel" / "domain_backup_handlers.go").read_text(encoding="utf-8"))
 
     def test_paths_follow_the_product(self):
-        self.assertIn('"' + native.SITES_ROOT + '"', (REPO / "internal" / "hostingpath" / "path.go").read_text(encoding="utf-8"))
+        base, leaf = native.SITES_ROOT.rsplit("/", 1)
+        self.assertIn('hostingBase = "' + base + '"', (REPO / "internal" / "hostingpath" / "traverse.go").read_text(encoding="utf-8"))
+        self.assertIn('hostingBase + "/' + leaf + '"', (REPO / "internal" / "hostingpath" / "path.go").read_text(encoding="utf-8"))
         self.assertIn('"' + str(native.BACKUP_BASE) + '"', (REPO / "cmd" / "agent" / "backup_rpc.go").read_text(encoding="utf-8"))
         self.assertIn('"' + str(native.IMPORT_ROOT) + '"', (REPO / "cmd" / "agent" / "cpmove_archive_linux.go").read_text(encoding="utf-8"))
-        self.assertEqual(native.document_root(3, 7), "/var/www/celikpanel/subscriptions/3/sites/7/public_html")
+        self.assertEqual(native.document_root("shop.example.test"), "/var/www/celikpanel/sites/shop.example.test/public_html")
+        for bad in ("Shop.Example.test", "../shop.example.test", "shop.example.test/x", "", 7, None):
+            with self.assertRaises(native.Refused):
+                native.document_root(bad)
         self.assertEqual(str(native.backup_directory(3, 7)), "/var/backups/celikpanel/subscriptions/3/domains/7")
         for bad in ((0, 1), (1, 0), ("1", 2), (1, None)):
             with self.assertRaises(native.Refused):

@@ -199,7 +199,7 @@ func readDomainDeletionFailure(ctx context.Context, tx *sql.Tx, domainID int, do
 	if decoder.Decode(&record) != nil ||
 		record.Version != domainDeletionFailureVersion || record.DomainID != domainID ||
 		record.Domain != strings.ToLower(strings.TrimSpace(domain)) ||
-		domainDeletionStageFailureKinds[record.Stage].reason != record.Reason || record.Reason == "" ||
+		!domainDeletionFailureReasonValid(record.Stage, record.Reason) ||
 		record.ErrorLine == "" || utf8.RuneCountInString(record.ErrorLine) > domainDeletionErrorLineMax {
 		return domainDeletionFailureRecord{}, false, nil
 	}

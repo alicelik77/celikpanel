@@ -23,7 +23,7 @@ const guide: GuideIndex = {
     { id: "customers", title: "Müşteriler ve abonelikler", load: () => import('./chapters/customers.tr') },
     { id: "vpn", title: "VPN: sunucuya güvenli erişim", load: () => import('./chapters/vpn.tr') },
   ],
-  topics: {"account":["getting-started","your-account"],"dashboard":["getting-started",""],"databases":["databases","databases-page"],"domain.advanced":["backups","cron-logs"],"domain.backups":["backups","backups"],"domain.databases":["databases","domain-databases"],"domain.dns":["dns","records"],"domain.files":["files-access","file-manager"],"domain.files.access":["files-access","ftp-sftp"],"domain.mail":["mail","mailboxes"],"domain.overview":["domains-websites","overview"],"domain.programs":["domains-websites","programs"],"domain.programs.ai":["ai-apps","ai-apps"],"domain.security":["domains-websites","https"],"domain.security.malware":["apps-wordpress","malware"],"domain.site":["domains-websites","hosting"],"domain.site.apps":["apps-wordpress","catalogue"],"domains":["domains-websites","domain-list"],"help":["getting-started","help"],"states":["reading-states",""],"store":["plans-rights",""],"users":["customers",""],"vpn":["vpn",""]},
+  topics: {"account":["getting-started","your-account"],"dashboard":["getting-started",""],"databases":["databases","databases-page"],"domain.advanced":["backups","cron-logs"],"domain.applications":["apps-wordpress","catalogue"],"domain.backups":["backups","backups"],"domain.databases":["databases","domain-databases"],"domain.dns":["dns","records"],"domain.files":["files-access","file-manager"],"domain.files.access":["files-access","ftp-sftp"],"domain.mail":["mail","mailboxes"],"domain.overview":["domains-websites","overview"],"domain.programs":["domains-websites","programs"],"domain.programs.ai":["ai-apps","ai-apps"],"domain.security":["domains-websites","https"],"domain.security.malware":["apps-wordpress","malware"],"domain.site":["domains-websites","hosting"],"domains":["domains-websites","domain-list"],"help":["getting-started","help"],"states":["reading-states",""],"store":["plans-rights",""],"users":["customers",""],"vpn":["vpn",""]},
   search: [
     [0,"","Başlarken","giris oturum acma menu ilk adimlar dil tema parola iki faktorlu"],
     [0,"signing-in","Giriş yapmak",""],
@@ -72,7 +72,7 @@ const guide: GuideIndex = {
     [6,"","Veritabanları","veritabani mysql mariadb postgresql kullanici parola phpmyadmin phppgadmin izin"],
     [6,"domain-databases","Alan adının Veritabanları bölümünde",""],
     [6,"databases-page","Veritabanları sayfası",""],
-    [6,"web-tools","phpMyAdmin ve phpPgAdmin",""],
+    [6,"web-tools","phpMyAdmin ve phpPgAdmin, hâlâ kurulu olduğu yerde",""],
     [6,"passwords","Parolalar",""],
     [6,"user-owns-objects","Tabloları olan kullanıcı",""],
     [7,"","Uygulamalar, WordPress araçları ve zararlı yazılım taraması","wordpress prestashop nextcloud drupal joomla mediawiki kurulum eklenti guncelleme deneme sitesi zararli yazilim virus clamav karantina"],

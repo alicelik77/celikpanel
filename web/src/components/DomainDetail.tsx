@@ -44,6 +44,7 @@ import type { DomainSectionProps } from './domain/SectionParts';
 const SECTION_VIEWS: Record<SectionId, LazyExoticComponent<ComponentType<DomainSectionProps>>> = {
     overview: lazy(() => import('./domain/sections/OverviewSection').then((module) => ({ default: module.OverviewSection }))),
     site: lazy(() => import('./domain/sections/SiteSection').then((module) => ({ default: module.SiteSection }))),
+    apps: lazy(() => import('./domain/sections/AppsSection').then((module) => ({ default: module.AppsSection }))),
     programs: lazy(() => import('./domain/sections/ProgramsSection').then((module) => ({ default: module.ProgramsSection }))),
     files: lazy(() => import('./domain/sections/FilesSection').then((module) => ({ default: module.FilesSection }))),
     mail: lazy(() => import('./domain/sections/MailSection').then((module) => ({ default: module.MailSection }))),

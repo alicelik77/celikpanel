@@ -7,7 +7,7 @@ import (
 
 // R3a part 1: the php kind (a site's own PHP service).
 
-const phpKindHome = "/var/www/celikpanel/subscriptions/3/sites/7"
+const phpKindHome = "/var/www/celikpanel/sites/shop.example.com"
 
 func phpKindProfile() Profile {
 	return Profile{Kind: KindPHP, Unit: "celikphp-12.service", User: "shop_example_com", Group: "shop_example_com",
@@ -20,7 +20,9 @@ func TestThePHPKindBindsTheSiteHomeInItsOwnSliceOnly(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Profile){
 		"document root":     func(p *Profile) { p.AppDir = phpKindHome + "/public_html" },
-		"sites folder":      func(p *Profile) { p.AppDir = "/var/www/celikpanel/subscriptions/3/sites" },
+		"sites folder":      func(p *Profile) { p.AppDir = "/var/www/celikpanel/sites" },
+		"a staging folder":  func(p *Profile) { p.AppDir = "/var/www/celikpanel/sites/.wordpress-stage-1-x" },
+		"not canonical":     func(p *Profile) { p.AppDir = "/var/www/celikpanel/sites/Shop.example.com" },
 		"outside the tree":  func(p *Profile) { p.AppDir = "/srv/site" },
 		"not in its slice":  func(p *Profile) { p.InSlice = false },
 		"another site":      func(p *Profile) { p.SiteID = 13 },

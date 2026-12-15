@@ -16,7 +16,7 @@ import { DNSCheckToolNotice } from './DNSCheckToolNotice';
 import { DeletionWaitingGuide } from './DeletionWaitingGuide';
 import { deletionGuideFollowUp, deletionGuideText, deletionGuideWords, type DeletionGuideInput, type DeletionGuidePlace } from '../lib/deletionGuide';
 import { Guidance } from './kit/rows/Guidance';
-import { domainDeletionBlocksRetry, domainDeletionDetailKey, domainDeletionGuideReason, domainDeletionQuiet, domainDeletionReasonAutomatic, domainDeletionReasonKey, readDomainDeletionDKIM, readDomainDeletionOutcome, readDomainDeletionStage, readSavedDomainDeletion, readSavedDomainDeletionWithStage, type DomainDeletionFollowUp } from '../lib/domainDeletionPending';
+import { DELETION_FINISHING_BOUND_MS, domainDeletionBlocksRetry, domainDeletionDetailKey, domainDeletionFinishesByItself, domainDeletionGuideReason, domainDeletionQuiet, domainDeletionReasonAutomatic, domainDeletionReasonKey, readDomainDeletionDKIM, readDomainDeletionOutcome, readDomainDeletionStage, readSavedDomainDeletion, readSavedDomainDeletionWithStage, type DomainDeletionFollowUp } from '../lib/domainDeletionPending';
 import { decodeList, gateOn, invalidate, lastKnown, useRemote } from '../lib/remote';
 import { domainBulkDeleteLists, domainDeleteQuestion, domainDeletionDatabaseFailureText, domainDeletionDatabasesDone, domainDeletionEnd, readDomainDatabasesForDeletion, readDomainDeletionKept, type DomainDeletionKept } from '../lib/domainDeletionQuestion';
 import { SUBSCRIPTIONS_URL, decodeSubscriptions } from '../lib/subscriptions';
@@ -24,7 +24,7 @@ import { INFRASTRUCTURE_ZONES_URL, decodeInfrastructureZones, infrastructureZone
 import { dnsBlocker, dnsEngineBlockerText, useHostingCapabilities } from '../lib/hostingCapabilities';
 import type { TranslationKey } from '../i18n/en';
 import { useAuth } from '../auth/AuthContext';
-import { formatDate } from '../lib/dateFormat';
+import { formatDate, formatDateTime } from '../lib/dateFormat';
 import {
     hasAnyDomainAccess,
     hasDomainAccess,
@@ -96,6 +96,11 @@ interface PendingDeletion {
     databases?: 'keep' | 'delete';
 }
 
+// What happens next to a waiting deletion, as its saved state says it: the
+// guide's follow-up and next check, and (13 Dec 2026, review S1) whether the
+// last attempt to finish after the removal from DNS did not succeed.
+type DeletionNext = Pick<DeletionGuideInput, 'followUp' | 'nextCheckAt'> & { finishFailed?: boolean; finishFailures?: number };
+
 // What a pending reason means for the row and the banner.
 // A reason the guide words reads again on its own while CelikPanel re-checks
 // it by itself (alpha.133), so a finished deletion leaves without a refresh;
@@ -109,7 +114,7 @@ const pendingFlags = (reason: string, followUp?: DomainDeletionFollowUp, detail 
 
 // The stages a deletion stops at that only the server's administrator can
 // fix on the server (alpha.134).
-const SERVER_SIDE_STOPS = new Set(['mail_runtime_cleanup_failed', 'mail_lists_cleanup_failed', 'site_cleanup_failed']);
+const SERVER_SIDE_STOPS = new Set(['mail_runtime_cleanup_failed', 'mail_lists_cleanup_failed', 'site_cleanup_failed', 'site_processes_left']);
 
 const HIDDEN_INVALID_ACCESS = 'One or more domains were hidden because their access information was invalid. / Bir veya daha fazla alan adı, erişim bilgisi geçersiz olduğu için gizlendi.';
 
@@ -250,7 +255,26 @@ export function Domains() {
             ? capabilities.remote.state === 'known' ? dnsEngineBlockerText(capabilities.remote.value, t) : t('domains.add.needsDns')
             : t('err.DNS_SETTINGS_REQUIRED');
 
-    const pendingMessage = (reason: string, detail = '', next?: Pick<DeletionGuideInput, 'followUp' | 'nextCheckAt'>, place: DeletionGuidePlace = 'banner') => {
+    // A finishing (after the removal from DNS is confirmed) whose last
+    // attempt did not succeed: the server tries again by itself.
+    const finishRetried = (reason: string, next?: DeletionNext): boolean =>
+        next?.finishFailed === true && domainDeletionFinishesByItself(reason);
+    const finishRetryNext = (next: DeletionNext) => [
+        next.finishFailures ? t('domains.deletionGuide.finishRetry.failures', { n: next.finishFailures }) : '',
+        next.nextCheckAt ? t('domains.deletionGuide.finishRetry.next', { time: formatDateTime(next.nextCheckAt, locale) }) : '',
+    ].filter(Boolean).join(' ');
+    const finishRetryText = (next: DeletionNext) => [
+        t('domains.deletionGuide.finishRetry.why'),
+        finishRetryNext(next),
+        t(isAdmin ? 'domains.deletionGuide.finishRetry.admin' : 'domains.deletionGuide.finishRetry.other'),
+    ].filter(Boolean).join(' ');
+
+    const pendingMessage = (reason: string, detail = '', next?: DeletionNext, place: DeletionGuidePlace = 'banner') => {
+        // The removal from DNS is confirmed and the last attempt to finish
+        // did not succeed (13 Dec 2026, review S1): that known failure, the
+        // next attempt and who acts if it keeps failing; never "within a
+        // minute".
+        if (next && finishRetried(reason, next)) return finishRetryText(next);
         // A reason the deletion guide words (alpha.133): why, who acts, the
         // next step and how it continues, the same sentences as the banner;
         // the window and the bulk notes point to the banner's Details.
@@ -261,6 +285,16 @@ export function Domains() {
         // sentence names server commands) is told to anybody else as whom
         // to ask and how the same deletion continues.
         if (!isAdmin && SERVER_SIDE_STOPS.has(reason)) return t('domains.deletion.stoppedAskAdmin');
+        // D-053 review S6: the administrator's sentence names the site's
+        // account the answer carried; without it, the website step's own.
+        if (reason === 'site_processes_left') {
+            return detail ? t('err.DOMAIN_DELETION_FAILED.site_processes_left', { account: detail }) : t('err.DOMAIN_DELETION_FAILED.site_cleanup_failed');
+        }
+        // Review SF6: anybody who deletes waits for the site's other task;
+        // the administrator also reads the way out of a task that hangs.
+        if (reason === 'site_step_running') {
+            return t(isAdmin ? 'err.DOMAIN_DELETION_FAILED.site_step_running_admin' : 'err.DOMAIN_DELETION_FAILED.site_step_running');
+        }
         const translated = key ? t(key) : '';
         if (!key || translated === key) return t('domains.deletionPending');
         // What the secondary's inspector reported, or which check of this
@@ -362,6 +396,10 @@ export function Domains() {
     // a deletion this page follows after its request answered.
     // Keyed by the domain's name (unique), so the steps can say what happened.
     const keptByDomain = useRef(new Map<string, DomainDeletionKept>());
+    // The deletions whose own answer this page read: only then does a missing
+    // "kept" mean there were no databases (13 Dec 2026: a followed deletion
+    // said "No databases to handle" before it knew).
+    const answeredDeletions = useRef(new Set<string>());
     const beingDeleted = (id: number) =>
         deleting.includes(id) || pendingDeletions.some((item) => item.id === id && item.blocksRetry);
 
@@ -410,7 +448,8 @@ export function Domains() {
         // A deletion that started earlier and stopped repeats the choice it
         // was accepted with; its question says it and offers none.
         const accepted = pendingDeletions.find((item) => item.id === id)?.databases;
-        const databases = accepted ? null : await readDomainDatabasesForDeletion(API_BASE, id);
+        // Read on a retry too: a domain without databases is not told about them (F20).
+        const databases = await readDomainDatabasesForDeletion(API_BASE, id);
         const question = domainDeleteQuestion(t, databases, accepted);
         await confirmAction({
             title: t('domains.deleteTitle', { name }),
@@ -523,13 +562,15 @@ export function Domains() {
     const STAGE_STEP: Record<string, (typeof STEP_ORDER)[number]> = {
         mail_tls_cleanup: 'mail', mail_runtime_cleanup: 'mail', mail_lists_cleanup: 'mail', site_cleanup: 'site',
         database_cleanup: 'databases', dns_cleanup: 'dns',
-        certificate_cleanup: 'certificates', ledger_delete: 'finish', dns_removed: 'finish',
+        // Once the removal from DNS is confirmed, the certificates and the
+        // domain's own record are what is left (13 Dec 2026).
+        certificate_cleanup: 'certificates', ledger_delete: 'finish', dns_removed: 'certificates',
     };
     const requestSteps = (name: string, since: number): OperationStep[] => [
         { id: 'request', label: t('domains.step.request', { name }), state: 'running', since },
         { id: 'finish', label: t('domains.step.finish'), state: 'pending' },
     ];
-    const deletionSteps = (name: string, stage: string, reason: string, since: number, failed = false, note?: string): OperationStep[] => {
+    const deletionSteps = (name: string, stage: string, reason: string, since: number, failed = false, note?: string, next?: DeletionNext): OperationStep[] => {
         const waitNote: Record<string, string> = {
             remote_dns_removal_confirming: t('domains.step.note.confirming'),
             dns_peer_catching_up: t('domains.step.note.catchingUp'),
@@ -539,10 +580,13 @@ export function Domains() {
             dns_peer_proof_timeout: t('domains.step.note.verifying'),
             dns_peer_journal_unknown: t('domains.step.note.verifying'),
         };
-        // The joined server's DNS removal is done once the main server confirmed it.
         // 'deleted': every step is done and says so (alpha.134: the last one
-        // read "finishing" after the deletion had finished).
-        const step = stage === 'deleted' || reason === 'remote_dns_removed_finishing' ? 'finish' : STAGE_STEP[stage];
+        // read "finishing" after the deletion had finished). A removal from
+        // DNS that is confirmed (the main server's, for a joined server) leaves
+        // the certificates and the record, which this server finishes by
+        // itself: that step runs and says so (13 Dec 2026).
+        const finishing = domainDeletionFinishesByItself(reason);
+        const step = stage === 'deleted' ? 'finish' : finishing ? 'certificates' : STAGE_STEP[stage];
         if (!step) return requestSteps(name, since);
         const at = stage === 'deleted' ? STEP_ORDER.length : STEP_ORDER.indexOf(step);
         const labels = {
@@ -557,13 +601,18 @@ export function Domains() {
         const doneLabels = {
             mail: t('domains.step.done.mail'),
             site: t('domains.step.done.site'),
-            databases: domainDeletionDatabasesDone(t, keptByDomain.current.get(name) ?? null),
+            databases: domainDeletionDatabasesDone(t, keptByDomain.current.get(name) ?? null, answeredDeletions.current.has(name)),
             dns: t('domains.step.done.dns', { name }),
             certificates: t('domains.step.done.certificates'),
             finish: t('domains.step.done.finish'),
         };
-        const waiting = note ?? waitNote[reason];
-        const current: OperationStep['state'] = failed ? 'failed' : waiting ? 'waiting' : 'running';
+        // The last attempt to finish did not succeed (review S1): the step
+        // waits for the server's next attempt and says so, with its time.
+        const retried = next !== undefined && finishRetried(reason, next);
+        const waiting = next !== undefined && retried
+            ? [t('domains.deletionGuide.finishRetry.step'), finishRetryNext(next)].filter(Boolean).join(' ')
+            : finishing ? t('domains.step.note.finishing') : note ?? waitNote[reason];
+        const current: OperationStep['state'] = failed ? 'failed' : waiting && (!finishing || retried) ? 'waiting' : 'running';
         return STEP_ORDER.map((id, index) => ({
             id,
             label: index < at ? doneLabels[id] : labels[id],
@@ -597,7 +646,8 @@ export function Domains() {
             // the backup's confirmation again by itself (alpha.133).
             report.steps(deletionSteps(name, stage, reason, since));
             // "Someone needs to act" would not be true here: nobody does.
-            return { state: 'blocked', subtitle: t('domains.step.rechecksAlone'), reason: `${pendingMessage(reason, detail, next, 'window')} ${t('domains.step.continuesAlone')}` };
+            // Calm: a wait nobody acts on is not drawn as a failure (13 Dec 2026).
+            return { state: 'blocked', subtitle: t('domains.step.rechecksAlone'), calm: true, reason: `${pendingMessage(reason, detail, next, 'window')} ${t('domains.step.continuesAlone')}` };
         }
         if (domainDeletionGuideReason(reason) !== null) {
             // Not a failure of the deletion: it waits for the server's
@@ -615,6 +665,7 @@ export function Domains() {
         let last = '';
         let stepSince = Date.now();
         let unknownSince: number | null = null;
+        let finishingSince: number | null = null;
         for (;;) {
             if (!alive.current) return { state: 'blocked', reason: t('domains.step.continuesAlone') };
             const saved = await readSavedDomainDeletionWithStage(id);
@@ -639,11 +690,43 @@ export function Domains() {
                     return { state: 'unknown', reason: t('domains.step.stopped', { name }) };
                 }
                 const { reason, detail } = saved.saved;
-                const next = { followUp: saved.saved.followUp, nextCheckAt: saved.saved.nextCheckAt };
-                if (`${saved.stage}/${reason}` !== last) {
-                    last = `${saved.stage}/${reason}`;
+                const next: DeletionNext = {
+                    followUp: saved.saved.followUp, nextCheckAt: saved.saved.nextCheckAt,
+                    finishFailed: saved.saved.finishFailed, finishFailures: saved.saved.finishFailures,
+                };
+                if (`${saved.stage}/${reason}/${next.finishFailed === true}` !== last) {
+                    last = `${saved.stage}/${reason}/${next.finishFailed === true}`;
                     stepSince = Date.now();
                 }
+                // The removal from DNS is confirmed and this server finishes
+                // the rest by itself: the step keeps running until the domain
+                // is gone (13 Dec 2026: this ended red, "Not completed").
+                // Past the bound the window ends calmly: what is done, what
+                // is finishing, that nobody acts, and what to do after ten
+                // minutes. Reading only; nothing is sent again.
+                // An attempt that did not succeed (review S1) is a known
+                // failure the server retries: the step waits and says it, and
+                // past the bound the window ends neither calm nor completed.
+                if (domainDeletionFinishesByItself(reason)) {
+                    finishingSince ??= Date.now();
+                    report.steps(deletionSteps(name, saved.stage, reason, stepSince, false, undefined, next));
+                    if (Date.now() - finishingSince > DELETION_FINISHING_BOUND_MS) {
+                        changed();
+                        if (finishRetried(reason, next)) {
+                            return {
+                                state: 'blocked', subtitle: t('domains.deletionGuide.finishRetry.title'),
+                                reason: `${pendingMessage(reason, detail, next, 'window')} ${t('domains.step.continuesAlone')}`,
+                            };
+                        }
+                        return {
+                            state: 'blocked', calm: true, subtitle: t('domains.step.stillFinishing'),
+                            reason: `${pendingMessage(reason, detail, next, 'window')} ${t('domains.step.continuesAlone')}`,
+                        };
+                    }
+                    await new Promise((resolve) => window.setTimeout(resolve, 3000));
+                    continue;
+                }
+                finishingSince = null;
                 // A reason the guide words whose follow-up is not CelikPanel's
                 // own re-check ends the window with who acts (alpha.133).
                 if (!domainDeletionBlocksRetry(reason) ||
@@ -654,6 +737,9 @@ export function Domains() {
                 report.steps(deletionSteps(name, saved.stage, reason, stepSince));
                 if (Date.now() - startedAt > FOLLOW_LIMIT_MS) {
                     changed();
+                    // Still carried on by CelikPanel: nobody acts, so the end
+                    // is the calm one that says so (13 Dec 2026).
+                    if (continuesByItself(reason, next.followUp)) return pendingEnd(name, report, saved.stage, reason, detail, stepSince, next);
                     return { state: 'blocked', reason: `${pendingMessage(reason, detail, next, 'window')} ${t('domains.step.continuesAlone')}` };
                 }
             }
@@ -692,12 +778,14 @@ export function Domains() {
     const deletedEnd = (name: string, note?: string): OperationEnd & { state: 'done' } => {
         const kept = keptByDomain.current.get(name) ?? null;
         keptByDomain.current.delete(name);
+        answeredDeletions.current.delete(name);
         const end = domainDeletionEnd(t, kept, isAdmin, (bytes) => sizeWord(bytes, locale), (iso) => formatDate(iso, locale), note);
         return { state: 'done', title: t('domains.deleted', { name }), ...end };
     };
 
     const deleteAndFollow = async (id: number, name: string, report: OperationReport, databases?: 'keep' | 'delete'): Promise<OperationEnd> => {
         const startedAt = Date.now();
+        answeredDeletions.current.delete(name);
         report.steps(requestSteps(name, startedAt));
         let answered = false;
         watchRunningDeletion(id, name, report, () => answered);
@@ -722,6 +810,7 @@ export function Domains() {
             const res = await fetch(`${API_BASE}/domains/${id}${databases ? `?databases=${databases}` : ''}`, { method: 'DELETE' });
             const kept = await readDomainDeletionKept(res);
             if (kept) keptByDomain.current.set(name, kept);
+            if (res.ok) answeredDeletions.current.add(name);
             const stage = await readDomainDeletionStage(res);
             const outcome = await readDomainDeletionOutcome(res);
             if (outcome.state === 'pending') {
@@ -1054,7 +1143,11 @@ export function Domains() {
                                                 actions={canView(d, 'files') && d.project_type !== 'dnsonly' ? [manageAction(d), visitAction(d)] : [manageAction(d)]}
                                                 more={isTeamMember ? [] : [{
                                                     id: 'delete',
-                                                    label: t('domains.action.delete'),
+                                                    // A deletion that was started and waits ("Deletion
+                                                    // pending") is continued by the control every
+                                                    // sentence names; it opens the same window
+                                                    // (alpha.169 lab, F20).
+                                                    label: t(d.status === 'pending' ? 'domains.retryDeletion' : 'domains.action.delete'),
                                                     icon: Trash2,
                                                     danger: true,
                                                     onSelect: () => handleDelete(d.id, d.domain_name),

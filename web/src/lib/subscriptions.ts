@@ -36,6 +36,10 @@ export interface SubscriptionUsage {
         uploads_applied?: boolean;
         /** ftp_kept, php_kept, php_own_service, ssh_open (comma-separated) or "error:<detail>". */
         uploads_note?: string;
+        /** Sites whose folder was missing at the last measurement (a partial one). */
+        missing_sites?: string[];
+        /** Sites whose command-line access holds a temporary folder too large to count (uploads restricted with a disk limit). */
+        too_large_sites?: string[];
     };
 }
 

@@ -35,10 +35,16 @@ func TestUpd4RefusedPreflightPausePendingAndRenewalGuidance(t *testing.T) {
 		support  string
 	}{
 		{"refused-preflight", status("failed", "", "update_failed", "update_preflight_refused", "", "", ""),
-			[]string{"The update stopped before changing the installed version or stopping any service", "one of its read-only checks refused to continue", "another panel operation was still running", "the panel database changed while it was being read", "keeps running the version it had before", journal, "Starting the update again is safe."},
-			[]string{"kurulu sürümü değiştirmeden ve hiçbir hizmeti durdurmadan durdu", "salt-okur denetimlerinden biri", journal, "Güncellemeyi yeniden başlatmak güvenlidir."},
-			[]string{"check this same request again", "do not start another update", "must act", "inspect the update log", "recovery runtime"},
-			[]string{"kurtarma çalışma ortamı"},
+			[]string{"The update stopped before changing the installed version or stopping any service", "one of its read-only checks refused to continue", "another panel operation was still running", "the panel database changed while it was being read", "keeps running the version it had before", journal, "Starting the update again is safe.",
+				// D-053: the earlier site layout's refusal is worded here too.
+				"this version keeps websites in a new place, the version is installed on a newly installed server", "starting the same version again stops the same way",
+				// The lab's R2: the folders stay after every website is deleted.
+				"this server was set up by an earlier version and still holds its earlier folders", "install the server anew to use this version"},
+			[]string{"kurulu sürümü değiştirmeden ve hiçbir hizmeti durdurmadan durdu", "salt-okur denetimlerinden biri", journal, "Güncellemeyi yeniden başlatmak güvenlidir.",
+				"siteleri yeni bir yerde tuttuğunu söylüyorsa sürüm yeni kurulmuş bir sunucuya kurulur", "aynı sürümü yeniden başlatmak aynı yerde durur",
+				"bu sunucuyu daha önceki bir sürüm kurdu ve onun eski klasörleri hâlâ duruyor", "bu sürüm için sunucuyu yeniden kurun"},
+			[]string{"check this same request again", "do not start another update", "must act", "inspect the update log", "recovery runtime", "websites are still in the earlier place"},
+			[]string{"kurtarma çalışma ortamı", "siteler hâlâ eski yerdedir"},
 			"phase=failed reason=update_failed proof=none previous_failure=update_failed failure_code=update_preflight_refused"},
 		{"pause-pending/cause", status("recovery_required", "recovery_failed", "recovery_failed", "", "pause_pending", "panel_start_unverified", ""),
 			[]string{pending, "The last admitted recovery attempt did not finish, and no automatic attempt remains.", "Recovery is finishing this attempt", "the one-time retry command, is recorded within about a minute", "Nothing to do yet"},

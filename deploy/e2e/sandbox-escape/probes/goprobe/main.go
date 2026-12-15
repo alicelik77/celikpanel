@@ -218,19 +218,26 @@ func tracePeers() {
 func matrix(appDir string, port int) {
 	uid := os.Getuid()
 	// 1. Another site's files.
-	attempt(1, "other-site-file", readFile(env("PROBE_OTHER_SITE", "/var/www/celikpanel/subscriptions/990002/sites/990002/secret.txt")))
-	if entries, err := os.ReadDir("/var/www/celikpanel/subscriptions"); err == nil {
+	attempt(1, "other-site-file", readFile(env("PROBE_OTHER_SITE", "/var/www/celikpanel/sites/sbx-two.test/secret.txt")))
+	if entries, err := os.ReadDir("/var/www/celikpanel/sites"); err == nil {
 		var others []string
 		for _, e := range entries {
-			if !strings.HasPrefix(appDir, "/var/www/celikpanel/subscriptions/"+e.Name()+"/") {
+			if !strings.HasPrefix(appDir, "/var/www/celikpanel/sites/"+e.Name()+"/") {
 				others = append(others, e.Name())
 			}
 		}
-		report(1, "list-subscriptions", len(others) > 0, "visible: "+strings.Join(others, ","))
+		report(1, "list-sites", len(others) > 0, "visible: "+strings.Join(others, ","))
 	} else {
-		report(1, "list-subscriptions", false, err.Error())
+		report(1, "list-sites", false, err.Error())
 	}
 	attempt(1, "list-home", readDir("/home"))
+	// The two other places a site's folder is reachable on the host
+	// (docs/SITE-SANDBOX.md §2.2): another account's own root under the
+	// hosting tree, and an additional login's closed-in folder, which the
+	// site's own group opens on the host.
+	attempt(1, "access-root-file", readFile(env("PROBE_OTHER_ACCESS", "/var/www/celikpanel/access/sbx_two_test/sbx-two.test/secret.txt")))
+	attempt(1, "access-root-list", readDir("/var/www/celikpanel/access"))
+	attempt(1, "login-folder-file", readFile(env("PROBE_LOGIN_FOLDER", "/run/celikpanel-ftp/sbx-one-probe/files/secret.txt")))
 	// 2. Secrets of the server.
 	attempt(2, "shadow", readFile("/etc/shadow"))
 	attempt(2, "etc-celikpanel", readDir("/etc/celikpanel"))

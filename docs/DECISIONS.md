@@ -19,6 +19,196 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-053 · A site's folder is named after its domain: `/var/www/celikpanel/sites/<domain>`
+
+*2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*
+
+**Context.** A site's real folder was `/var/www/celikpanel/subscriptions/<subscription
+number>/sites/<domain number>`. The numbers reached what people read: the host path on the
+General settings page, unit files, logs, and the folder that file access binds. The rule written
+at the top of `internal/hostingpath` was "Paths are derived from database identities, never from
+tenant-controlled text."
+
+**The owner's words** (13 December 2026):
+
+- "betaya sıkıştır. /7 görünmesi saçma sapan birşey." ("Squeeze it into the beta. Showing /7 is
+  nonsense.")
+- "/var/www/celikpanel/sites/peptamino.net daha doğru gibi" ("/var/www/celikpanel/sites/peptamino.net
+  seems more correct.")
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın" ("We are
+  going to wipe all the servers and install them again anyway. No exception for the old may
+  remain.")
+- "her site her zaman birbirinden izole olmalıydı zaten. bir site bir hesaptan başka bir hesaba
+  devredilebilir de olmalı." ("Every site should always have been isolated from the others anyway.
+  A site must also be transferable from one account to another.")
+
+**Decision.**
+
+- A site's home is `/var/www/celikpanel/sites/<domain>`. The `sites` folder is `root:root 0711`;
+  the home keeps its owner, group and mode (`<site account>:<web group> 0750`); the WordPress
+  staging folders in `sites` are root's, `0700`. No subscription folder is made any more.
+- The name is the canonical domain name the Panel reads from its own database row for the domain
+  that passed the request's ownership check. Every request that acts on a site's folder carries
+  it, and the Agent refuses a request without it. The Agent accepts a name only when
+  `CanonicalFQDN(name) == name` and answers anything else with a typed refusal; it never repairs
+  a name.
+- Every wall that was keyed by the two numbers is keyed by the name, each with a test that fails
+  when its check is removed or loosened ([TENANT-ISOLATION.md](TENANT-ISOLATION.md) §3b).
+- Still keyed by numbers: the certificate check folder, the backup store and its records, unit
+  names, sockets, the traffic log, database names and the `subscription=` key of the file access
+  record.
+- A subscription's disk use is the sum over the homes of the sites the Panel names. A missing home
+  is reported and makes the measurement partial; a partial measurement under the limit lifts
+  nothing (D-044). The domain's health line names the missing site folder: the administrator
+  reads it with what to do (put the folder back from a backup, or delete the site if it is no
+  longer used), the customer and the reseller read whom to contact, and My plan names it too.
+- A domain deleted and added again meets the same folder. Adding it is refused while the folder
+  or the site's account is still there; the administrator reads the folder and what to do, a
+  customer or reseller reads that the provider puts it right, without a path.
+- No screen shows `subscriptions/…` or a site's number as a folder. The host path of the document
+  root is shown to the administrator only; a customer or reseller reads the folder as the logins
+  see it.
+- Nothing is converted. An update stops in its first check, with nothing changed, while
+  `/var/www/celikpanel/subscriptions` has any entry; the update screen and the recovery tool say
+  that nothing changed, the websites keep running on the current version and the version is
+  installed on a newly installed server.
+- No database change: the column that holds a site's document root holds the new shape.
+
+**What it reverses.** The rule "paths are derived from database identities, never from
+tenant-controlled text" is replaced by: a site's paths are derived from its canonical, unique,
+never-renamed domain name, read from the Panel's own row. D-052's sentence "This decision does not
+change the site's real home or the account's passwd home" is superseded: both are now
+`sites/<domain>`, file access binds that folder, and nothing else of D-052's layout changes.
+
+**Why the name is safe.** Canonical: lower case, no trailing dot, only letters, digits, hyphens
+and dots, so it has no `/`, no `..` and no leading dot and cannot climb out of `sites` or meet a
+staging folder. Unique: the Panel's database holds one row per name, case ignored. Never renamed:
+nothing in CelikPanel renames a domain, so a site moved to another account keeps its folder, which
+is what the owner asked for. It is read from the Panel's own row, never from a request. What an
+account outside a sandbox learns, whether a folder for a domain exists, is what the name service
+already publishes.
+
+**Why an update is refused rather than converted.** The owner wipes and installs every server
+again; code that converts would serve one moment and stay as an exception for the old. A refusal
+before anything is stopped keeps the server exactly as it was.
+
+**Amendment of 14 December 2026: the home's mark** (fix round after the two reviews of this
+lane). A name-keyed folder lets a request meant for one site reach a later site of the same name
+(a domain deleted and added again by someone else). So:
+
+- CreateSite writes a root-only mark on the home right after making it, before anything else:
+  the extended attribute `trusted.celikpanel.site` holding the domain's id and the creation
+  request's identity (128 random bits the Panel draws for each creation). Only a process with
+  `CAP_SYS_ADMIN` reads, writes or removes it; the site's account, which owns its home, sees no
+  such attribute and cannot set one. A file system that refuses it refuses the site, typed, and
+  the just-made empty home is removed.
+- Every removal of a home proves the mark. A creation's compensation (the Panel's answer lost, a
+  refusal, a later failure) sends the creation's identity and removes the home, its account, its
+  vhost and its logs only when the mark holds that identity; with no home it acts on nothing of
+  the name. A person's deletion removes them only when the mark holds the domain's id (or the
+  home is already gone). A home without the mark, or with another, is left; the Panel's records
+  go, the audit log names the folder, and the administrator reads the folder kept and why. What
+  is keyed by the site's own ids (its application unit, PHP pool, limits, tasks, staging
+  folders, certificate check folder) goes in every case.
+- File access opens, changes, closes and revokes only when the home's mark holds the request's
+  domain id, and only a record whose ids name that site; anything else is refused and changes
+  nothing. A queued database-password change writes an application's configuration only when the
+  mark holds the application's domain id.
+- Every queued, retried or resumed step that sends a site's name reads the domain's row again by
+  its id right before it is sent (transfer rotation: the site account and the database user's
+  application; suspension: the site account and the mail domain); a row gone or holding another
+  name or subscription ends the step as for a site that no longer exists.
+
+**Amendment of 14 December 2026, later: the last fix round** (after the independent re-read of
+the first fix round). The mark is not enough when a step only names the site. So:
+
+- The Agent proves the site for every step that is given a site's name: the step is sent with
+  the domain's id, and the Agent reads the home's mark under a lock of that id before it reads
+  or writes anything of the site (backups and their restore, file access and its state, the
+  site's settings, tools and applications). A home that is missing, has no mark, holds another
+  site's id or cannot be read refuses the step, typed; nothing was read or written. The
+  administrator reads the folder and what to do; a customer or reseller reads that the provider
+  acts. A step and the site's deletion exclude each other on the domain's id.
+- A folder without the mark is not half deleted: before a person's deletion places its marker
+  or changes anything, the Panel asks the Agent to check the site; a home that exists without
+  the mark, or whose mark cannot be read, refuses the deletion and nothing is changed. The
+  administrator reads that the folder must be moved out of the sites folder first.
+- A deletion closes sign-in first: the account is locked and expired, its line leaves the file
+  access record and its additional logins lose their passwords; then every process of the
+  account is ended through a descriptor of it (SIGTERM, then SIGKILL) and proved gone; only then
+  are the access folder, the account and the home removed, and the home only when the account's
+  removal succeeded or there was none. A process that cannot be ended stops the deletion with
+  its own reason; the next deletion goes on from there.
+- Removal and counting have no depth at which they give up: both walk by descriptor with a
+  verified chain of the folders they are in, and a tree larger than one pass is removed over
+  several passes.
+- A count that cannot finish restricts: a start folder's temporary folder that holds too many
+  entries to count keeps uploads restricted until what is not needed there is deleted, as for a
+  site over its disk limit.
+- A file system that does not keep the mark refuses the site's creation with its own answer;
+  "nothing was created" is said only after the take-back was confirmed.
+
+## D-052 · File access shows the site under its domain name, in a root of its own
+
+*2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*
+
+**Context.** A person who connected to a site's files with SFTP, FTP or the command line landed
+in `/7`, the site's number, inside the subscription's `sites` folder. FTP programs opened `/`
+first, which answered "Permission denied", so the panel asked for a default remote folder
+"/7" as a required step. Two sites of one subscription shared that root.
+
+**The owner's words** (13 December 2026): "/7 görünmesi saçma sapan bir şey." ("Showing /7 is
+nonsense.") He approved the design in plain words: every site account enters a closed folder
+of its own that holds only its own site under the domain name; the person sees
+`/peptamino.net`; the number is nowhere; addresses saved in people's programs with the old
+`/7` keep working; "her site her zaman birbirinden izole olmalıydı zaten" ("every site should
+always have been isolated from the others anyway"); and a site must remain transferable from
+one account to another.
+
+**The owner's words later on 13 December 2026**, after the first build:
+
+- About the shortcut under the old number that kept a saved folder working: "bu olmasın."
+  ("There should not be this.")
+- "zaten tüm sunucuları silip tekrar yükleyeceğiz. eskiye dair bir istisna kalmasın" ("We are
+  going to wipe all the servers and install them again anyway. No exception for the old may
+  remain.")
+
+What follows for file access: it has one layout, the account's own root with the site under its
+domain's name. There is no shortcut under a number, and nothing keeps, moves or converts an
+earlier layout; an address saved with a number is not kept working. When the own root cannot be
+made, opening or saving access is refused and nothing is left behind.
+
+**Decision.**
+
+- Every account with file access is closed into `/var/www/celikpanel/access/<account>` (root and
+  the account's own group, 0750), where the site's home is bound, `nosuid,nodev`, onto a folder
+  named after the domain. SFTP and the command line start there; FTP starts in the root, where
+  it is the only folder of the site.
+- The binding is one plain systemd unit per account running util-linux `mount`, ordered before
+  sshd and vsftpd; nothing of CelikPanel runs at boot for file access (D-022). The mount is
+  proved before anything names the root.
+- This decision does not change the site's real home or the account's passwd home; the domain
+  name is validated before it is used as a folder name. (Later the same day D-053 moved both to
+  `/var/www/celikpanel/sites/<domain>`.)
+- The sshd drop-in's record line names the domain (`name=<domain>`, required); a line without a
+  valid name is not read, like any other line that cannot be read. No database change.
+- Opening or saving access is refused, with the reason, who acts and the next action, when the
+  account's group has other members, the domain's name cannot name a folder, the folder cannot
+  be attached, or the account's unit was changed by hand; nothing is opened and nothing is left
+  behind.
+- A customer or a reseller never reads a host path, a unit or a number; the folder in programs
+  is optional.
+
+**What it supersedes.** D-042's sentence "every user is jailed to their own subscription folder"
+for FTP, SFTP and SSH: each account is now jailed to a root of its own that holds only its own
+site. The required "default remote directory /<domain id>" step and the start folder
+`/<domain id>` of earlier releases. Additional logins (docs/FTP-LOGINS.md) are unchanged. The design and its checks are in [FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md).
+
+**Why.** A number means nothing to a person and made every program need a manual step; a root of
+one's own isolates the sites of one subscription from each other as well. Placing the roots
+under the hosting base keeps them hidden from every sandboxed program (they hide the whole
+hosting tree) and keeps file access working at boot without CelikPanel.
+
 ## D-051 · Arch Linux is experimental in the first beta; release candidates are tried on Debian and Ubuntu
 
 *2026-12-06 · Owner's decision of 6 December 2026 · words only (the site's systems table, the installer's line on Arch Linux, the panel's system description); no code path changes; no installed panel changed*
@@ -124,6 +314,45 @@ action; no build or release before its slices are reviewed and tested.
   zaten" ("let us remove phpMyAdmin and phpPgAdmin; they will not be needed anyway"): the two PHP
   database tools are no longer offered once the tool is; on a server that has them nothing is
   removed silently, the removal is offered on the screen and is the server owner's action.
+
+**Amendment of 13 December 2026.** Changed by the owner on 13 December 2026 ("az bir düzeltme
+tamamlayıp uzun denemeler çok vakit kaybettiriyor. bence betaya kadarki her işi tamamlayıp
+deneme yapalım"): the slices that remain are no longer released one at a time, each after its
+own long check on real systems. Each still gets its two independent reviews, and a short check
+in a real browser on one system when it is built; all work up to the first beta is then checked
+together, once, on Debian and Ubuntu, and none of it is published before that check passes.
+This changes the "check on real systems for every slice" of the amendment of 8 December 2026
+above for the slices that remain; the security conditions and the two reviews stay as written.
+
+**Amendment of 13 December 2026: on by default on new servers.** The owner decided the design's
+open choice J.2 on 13 December 2026: "yeni kurulan sunucularda veritabanı aracı kendiliğinden
+açık gelsin." ("On newly installed servers the database tool comes on by itself.") As built in
+slice S4 (design §F, amendment of the same date):
+
+- A new server is told by records that already exist: the panel's database was empty when the
+  installation first opened it (`server_setup_state.origin` is `fresh`) and its first setup has
+  not finished (`completed_at` is empty). When such a server's reviewed setup installs MariaDB or
+  PostgreSQL, the setup turns the tool on after the engine, through the same operation as "Turn
+  on" in Components; the review names that step and port 1925. When the tool cannot be turned on,
+  the engine stays installed and the setup finishes, saying that the tool is off, why, and that
+  it is turned on in Components.
+- An update, a restart, a recovery, an import, an extension of a finished setup, or an engine
+  installed later never turns the tool on; this decision's "an update never turns the tool on by
+  itself" stands. Port 1925 is let in only by the turn-on's own firewall sync while the tool's
+  door listens, or by the administrator's own action.
+- The bundles `db.mariadb` and `db.postgresql` are MariaDB or PostgreSQL with the database tool,
+  as "What it replaces" above says; installing one is the administrator's action on any server.
+- phpMyAdmin and phpPgAdmin are no longer installed new (listed as replaced in Components); where
+  one is installed it stays manageable and removable, its door on 1924 keeps working, an update
+  changes nothing, and the administrator's Databases card names it with the way to its removal in
+  Components.
+
+**Status, 13 December 2026.** Released through v0.1.0-alpha.168, with nothing offered or turned on:
+the agent's side of the tool, port 1925 kept for it, and the tool's program carried in every
+release and checked when the release is built. Built but not released (one draft pull request,
+to be checked together with all work up to the first beta, per the amendment above): the screens
+and turning the tool on (slice S3), "Enter current password", and slice S4 (this amendment). No
+installed panel has the tool turned on.
 
 ## D-049 · A program that compiles code while it runs can be allowed per program
 

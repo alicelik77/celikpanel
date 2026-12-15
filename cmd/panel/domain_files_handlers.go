@@ -20,40 +20,44 @@ import (
 // File Manager API Handlers
 
 // siteDocroot resolves the browsing root for a domain from the site's real
-// document_root. The stored path is accepted only when it matches the
-// immutable subscription/domain identity. Missing or inconsistent site rows
-// fail closed; the privileged file manager must never guess a filesystem root.
+// document_root. The stored path is accepted only when it is the web folder
+// of the site's home, which is named after the domain read from the Panel's
+// own row (<sites>/<domain>/public_html, D-053). Missing or inconsistent site
+// rows fail closed; the privileged file manager must never guess a
+// filesystem root.
 //
 // siteDocroot, bir domain'in gezinme kökünü sitenin gerçek document_root'undan
-// çözer. Orchestrator siteleri /var/www/celikpanel/subscriptions/... altına
-// koyar; bu yüzden /var/www/<ad> tahmini (eski davranış) dosya yöneticisini
-// hiç var olmamış bir dizine yöneltiyordu; eski yol yalnızca site kaydı
-// olmayan domain'ler için yedek olarak kalır.
+// çözer; kayıtlı yol yalnız Panel'in kendi satırındaki alan adıyla adlandırılan
+// sitenin web klasörüyse kabul edilir. Eksik ya da tutarsız satır reddedilir.
 type domainFileScope struct {
 	SubscriptionID int
 	DomainID       int
-	Root           string
+	// Domain is the canonical name from the Panel's row; every file request
+	// carries it so the Agent derives the same folder.
+	Domain string
+	Root   string
 }
 
 func (p *Panel) siteFileScope(ctx context.Context, domainID int) (domainFileScope, error) {
 	var subscriptionID int
-	var docroot string
+	var domain, docroot string
 	if err := p.db.GetDB().QueryRowContext(ctx,
-		`SELECT d.subscription_id, s.document_root
+		`SELECT d.subscription_id, d.name, s.document_root
 		 FROM sites AS s
 		 JOIN domains AS d ON d.id = s.domain_id
 		 WHERE s.domain_id = ?
 		 LIMIT 1`,
 		domainID,
-	).Scan(&subscriptionID, &docroot); err != nil {
+	).Scan(&subscriptionID, &domain, &docroot); err != nil {
 		return domainFileScope{}, err
 	}
-	if err := hostingpath.ValidateDocumentRoot(docroot, subscriptionID, domainID); err != nil {
+	if err := hostingpath.ValidateDocumentRoot(docroot, domain); err != nil {
 		return domainFileScope{}, err
 	}
 	return domainFileScope{
 		SubscriptionID: subscriptionID,
 		DomainID:       domainID,
+		Domain:         domain,
 		Root:           docroot,
 	}, nil
 }
@@ -255,6 +259,7 @@ func (p *Panel) handleListFiles(w http.ResponseWriter, r *http.Request, relative
 	err := p.callAgentContext(r.Context(), "Agent.ListFiles", &transport.ListFilesRequest{
 		SubscriptionID: scope.SubscriptionID,
 		DomainID:       scope.DomainID,
+		Domain:         scope.Domain,
 		Path:           relativePath,
 	}, &resp)
 	if err != nil {
@@ -329,6 +334,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.ReadFile", &transport.ReadFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 		}, &resp)
 		if err != nil {
@@ -342,6 +348,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.WriteFile", &transport.WriteFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 			Content:        req.Content,
 		}, &success)
@@ -360,6 +367,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.CreateFileOrDir", &transport.CreateFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 			IsDir:          req.IsDir,
 		}, &success)
@@ -378,6 +386,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.DeleteFileOrDir", &transport.DeleteFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 		}, &success)
 		if err != nil {
@@ -404,6 +413,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.RenameFile", &transport.RenameFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			OldPath:        relativePath,
 			NewPath:        newRelativePath,
 		}, &success)
@@ -422,6 +432,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.ChmodFile", &transport.ChmodFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 			Permissions:    req.Permissions,
 		}, &success)
@@ -459,6 +470,7 @@ func (p *Panel) handleFileAction(w http.ResponseWriter, r *http.Request, relativ
 		err := p.callAgentContext(r.Context(), "Agent.UploadFile", &transport.UploadFileRequest{
 			SubscriptionID: scope.SubscriptionID,
 			DomainID:       scope.DomainID,
+			Domain:         scope.Domain,
 			Path:           relativePath,
 			Name:           req.FileName,
 			Content:        req.Content,
@@ -514,6 +526,7 @@ func (p *Panel) handleDomainFileDownload(w http.ResponseWriter, r *http.Request)
 	err = p.callAgentContext(r.Context(), "Agent.ReadFile", &transport.ReadFileRequest{
 		SubscriptionID: scope.SubscriptionID,
 		DomainID:       scope.DomainID,
+		Domain:         scope.Domain,
 		Path:           relativePath,
 	}, &resp)
 	if err != nil {

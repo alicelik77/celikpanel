@@ -69,6 +69,9 @@ const (
 	remoteDNSDeletionUnreachableEnglish = "This server could not get an answer from the main DNS server about this domain's removal. Nobody needs to do anything now: this server asks again by itself (at least every 5 minutes) and then finishes the deletion. If this lasts more than an hour, the main DNS server's owner checks that its panel is running and reachable from this server."
 	remoteDNSDeletionRefusedEnglish     = "The main DNS server refused to remove this domain: its permission for this server was withdrawn, or the domain there is in a different state. The domain stays on this server and nothing else changes. The server administrator opens Server → DNS and peer servers to check the connection to the main DNS server, then deletes the domain again."
 	remoteDNSDeletionFinishingEnglish   = "The main DNS server confirmed that this domain is removed from DNS. This server finishes the rest of the deletion by itself; nobody needs to do anything. If this message stays for more than ten minutes, delete the domain again to finish it."
+	// The last attempt to finish did not succeed (13 Dec 2026, review M2):
+	// a known failure, retried by itself, with who acts if it lasts.
+	remoteDNSDeletionFinishRetryEnglish = "The main DNS server confirmed that this domain is removed from DNS, but the last attempt to finish the rest of the deletion on this server (its certificates and its entry in the panel) did not succeed. This server tries again by itself (at least every 5 minutes). If it keeps failing, the server administrator finds why in the panel's log on this server and fixes it, then deletes the domain again; deleting it again also tries at once."
 )
 
 // The record that a joined server's deletion reached its DNS stage (its site
@@ -306,6 +309,19 @@ func (s *remoteDNSDeletionScheduler) lastReason(domainID int) string {
 		return entry.Reason
 	}
 	return ""
+}
+
+// lastAttempt is a read for the status of a deletion: the reason of this
+// process's last attempt and when the next one is due (13 Dec 2026: a failed
+// finishing is said with its next attempt, review S1/M2). ok is false before
+// the first attempt in this process.
+func (s *remoteDNSDeletionScheduler) lastAttempt(domainID int) (reason string, nextAt time.Time, ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entry := s.entries[domainID]; entry != nil {
+		return entry.Reason, entry.NextAt, true
+	}
+	return "", time.Time{}, false
 }
 
 // startRemoteDNSDeletionReconciler runs until ctx ends. It only reads until a

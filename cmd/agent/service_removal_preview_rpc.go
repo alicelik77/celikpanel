@@ -74,8 +74,10 @@ func serviceRemovalPreviewWithOps(
 		resp.State, resp.Error = "unsupported", refusal
 		return
 	}
-	if svc.ID == "roundcube" {
-		// Webmail is a tree, not a package: nothing to simulate.
+	if svc.ID == "roundcube" || svc.Carried() {
+		// Webmail is a tree, not a package; the database tool is a program
+		// the panel carries (slice S3), removed by its own call: nothing for
+		// the package manager to simulate.
 		resp.State = "unsupported"
 		return
 	}

@@ -274,7 +274,7 @@ func TestParseLinesLikeCron3(t *testing.T) {
 // not catch up.
 func TestUnitTexts(t *testing.T) {
 	u := Unit{SiteID: 7, N: 3, TaskID: "0123456789abcdef", Domain: "shop.example.test", Account: "shop_example_test", Group: "shop_example_test",
-		Home: "/var/www/celikpanel/subscriptions/2/sites/9", Shell: "/bin/sh", HasEnv: true, HasInput: true, Line: 4,
+		Home: "/var/www/celikpanel/sites/shop.example.test", Shell: "/bin/sh", HasEnv: true, HasInput: true, Line: 4,
 		Spec: Spec{Calendars: []string{"*-*-01 12:00:00", "Mon *-*-* 12:00:00"}}, Egress: true, AddressBlock: true,
 		SliceFile: "/etc/systemd/system/celiksite_7.slice"}
 	service, err := ServiceText(u)
@@ -283,7 +283,7 @@ func TestUnitTexts(t *testing.T) {
 	}
 	for _, want := range []string{
 		"# celikpanel-task: 0123456789abcdef\n", "Type=oneshot\n", "User=shop_example_test\n", "Group=shop_example_test\n",
-		"Slice=celiksite_7.slice\n", "WorkingDirectory=/var/www/celikpanel/subscriptions/2/sites/9\n", "UMask=0002\n",
+		"Slice=celiksite_7.slice\n", "WorkingDirectory=/var/www/celikpanel/sites/shop.example.test\n", "UMask=0002\n",
 		"Environment=PATH=/usr/bin:/bin SHELL=/bin/sh\nEnvironmentFile=-/etc/environment\nEnvironmentFile=-/etc/default/locale\nEnvironmentFile=/etc/celikpanel-cron/7.d/env\n",
 		"StandardInput=file:/etc/celikpanel-cron/7.d/3.in\n",
 		// Second fix round: the task's own copy of the helper, which no

@@ -283,48 +283,85 @@ func TestPublishWordPressStageRollsBackWhenOwnershipFinalizationFails(t *testing
 	}
 }
 
-func TestPublishWordPressStagePreservesCanonicalPlaceholderRecoveryTree(t *testing.T) {
+// alpha.169 fix round (A2): a finished install leaves nothing beside the
+// sites. The previous root that held only CelikPanel's own welcome page is
+// removed; one whose page changed after the exchange, or that gained any
+// other file, is the site's own and stays as the private recovery tree
+// (root-only), its content untouched.
+func TestPublishWordPressStageRemovesOnlyAPreviousRootThatHeldTheWelcomePage(t *testing.T) {
 	useCurrentUserWordPressPathExchange(t)
 	const domain = "wordpress.example"
-	sitesDir := t.TempDir()
-	documentRoot := filepath.Join(sitesDir, "site", "public_html")
-	if err := os.MkdirAll(documentRoot, 0o750); err != nil {
-		t.Fatal(err)
-	}
 	placeholderName, placeholderContent := celikPanelSitePlaceholder(domain, "php")
-	if err := os.WriteFile(
-		filepath.Join(documentRoot, placeholderName), placeholderContent, 0o640,
-	); err != nil {
-		t.Fatal(err)
-	}
-	stageDir, err := os.MkdirTemp(sitesDir, ".wordpress-stage-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(stageDir, "wp-settings.php"), []byte("new"), 0o640); err != nil {
-		t.Fatal(err)
-	}
-	snapshot, err := inspectInstallableDocumentRoot(documentRoot, domain)
-	if err != nil {
-		t.Fatal(err)
+	publish := func(t *testing.T, change func(stageDir string)) (string, string, bool) {
+		t.Helper()
+		sitesDir := t.TempDir()
+		documentRoot := filepath.Join(sitesDir, "site", "public_html")
+		if err := os.MkdirAll(documentRoot, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(
+			filepath.Join(documentRoot, placeholderName), placeholderContent, 0o640,
+		); err != nil {
+			t.Fatal(err)
+		}
+		stageDir, err := os.MkdirTemp(sitesDir, ".wordpress-stage-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(stageDir, "wp-settings.php"), []byte("new"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		snapshot, err := inspectInstallableDocumentRoot(documentRoot, domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// finalize runs after the exchange: stageDir then holds the previous
+		// root, where a change stands for a write that came after the check.
+		warning, preserve, safe, err := publishWordPressStage(
+			stageDir, documentRoot, sitesDir, domain, snapshot,
+			func(wordpressPathExchange) error { change(stageDir); return nil },
+		)
+		if err != nil || safe {
+			t.Fatalf("publish result warning=%q preserve=%v safe=%v err=%v", warning, preserve, safe, err)
+		}
+		if content, readErr := os.ReadFile(filepath.Join(documentRoot, "wp-settings.php")); readErr != nil || string(content) != "new" {
+			t.Fatalf("the staged tree was not published: %q %v", content, readErr)
+		}
+		return stageDir, warning, preserve
 	}
 
-	warning, preserve, safe, err := publishWordPressStage(
-		stageDir, documentRoot, sitesDir, domain, snapshot, nil,
-	)
-	if err != nil || warning == "" || !preserve || safe {
-		t.Fatalf("publish result warning=%q preserve=%v safe=%v err=%v", warning, preserve, safe, err)
+	stageDir, warning, preserve := publish(t, func(string) {})
+	if warning != "" || preserve {
+		t.Fatalf("only the welcome page: warning=%q preserve=%v", warning, preserve)
 	}
-	content, readErr := os.ReadFile(filepath.Join(stageDir, placeholderName))
-	if readErr != nil || string(content) != string(placeholderContent) {
-		t.Fatalf("placeholder recovery copy changed: content=%q err=%v", content, readErr)
+	if _, err := os.Lstat(stageDir); !os.IsNotExist(err) {
+		t.Fatalf("the previous root with only the welcome page stayed beside the sites: %v", err)
 	}
-	info, statErr := os.Stat(stageDir)
-	if statErr != nil {
-		t.Fatal(statErr)
-	}
-	if info.Mode().Perm() != 0o700 {
-		t.Fatalf("recovery root mode=%v, want 0700", info.Mode())
+
+	for name, change := range map[string]func(string){
+		"the page changed": func(stageDir string) {
+			if err := os.WriteFile(filepath.Join(stageDir, placeholderName), []byte("<?php echo 'mine';"), 0o640); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"another file": func(stageDir string) {
+			if err := os.WriteFile(filepath.Join(stageDir, "notes.txt"), []byte("mine"), 0o640); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		stageDir, warning, preserve := publish(t, change)
+		if warning == "" || !preserve {
+			t.Fatalf("%s: warning=%q preserve=%v", name, warning, preserve)
+		}
+		entries, err := os.ReadDir(stageDir)
+		if err != nil || len(entries) == 0 {
+			t.Fatalf("%s: the recovery tree lost its content: %v %v", name, entries, err)
+		}
+		info, err := os.Stat(stageDir)
+		if err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("%s: recovery root %v %v, want mode 0700", name, info, err)
+		}
 	}
 }
 

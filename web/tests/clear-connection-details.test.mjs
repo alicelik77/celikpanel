@@ -57,7 +57,7 @@ const SECRET = 'Zq-Secret.Value_4417';
 const view = ({ enabled = false, password = 'none', ftp = true, passwordAuth = 'yes' } = {}) => ({
   domain: 'galatawave.com', available: true, subscription_status: 'active',
   rights: { file_access: true, ssh: false },
-  connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: '/5', passive_min: 40000, passive_max: 40049 },
+  connection: { ftp_host: 'galatawave.com', sftp_host: 'galatawave.com', server_ip: '192.0.2.10', ftp_port: 21, sftp_port: 22, username: 'galatawave', start_dir: '/galatawave.com', passive_min: 40000, passive_max: 40049 },
   state: {
     account: { enabled, ssh: false, password, exists: true, home_matches: true, keys_file: 'panel', keys: [] },
     server: {
@@ -74,7 +74,7 @@ const AGENT_CHANGES = [
   { kind: 'file', target: '/etc/ssh/celikpanel-keys/galatawave', action: 'create', detail: '1 SSH key(s)' },
   { kind: 'file', target: '/etc/ssh/celikpanel-keys/galatawave', action: 'remove', detail: '0 SSH key(s)' },
   { kind: 'account', target: 'galatawave_shop', action: 'keep', detail: 'account home /var/www/x does not match' },
-  { kind: 'jail', target: '/var/www/celikpanel/subscriptions/4/sites', action: 'update', detail: 'command-line tools for the SSH accounts of this subscription' },
+  { kind: 'jail', target: '/var/www/celikpanel/access/galatawave', action: 'update', detail: 'command-line tools for this account' },
   { kind: 'account', target: 'galatawave', action: 'set', detail: 'group celikpanel-site' },
   { kind: 'account', target: 'galatawave', action: 'set', detail: 'login shell /usr/sbin/nologin' },
   { kind: 'account', target: 'galatawave', action: 'set', detail: 'login shell /bin/bash' },
@@ -92,7 +92,7 @@ const AGENT_CHANGES = [
   { kind: 'file', target: '/etc/vsftpd/celikpanel-users/galatawave_dev', action: 'create', detail: 'FTP login galatawave_dev' },
   { kind: 'file', target: '/etc/vsftpd/celikpanel-users/gone', action: 'remove', detail: 'FTP folder of a removed account' },
   { kind: 'file', target: '/etc/fail2ban/jail.d/celikpanel-file-access.conf', action: 'create', detail: 'Fail2ban: ban repeated FTP sign-in failures' },
-  { kind: 'jail', target: '/var/www/celikpanel/subscriptions/4/sites', action: 'keep', detail: 'not on this server: rsync, nano' },
+  { kind: 'jail', target: '/var/www/celikpanel/access/galatawave', action: 'keep', detail: 'not on this server: rsync, nano' },
   { kind: 'service', target: 'ssh.service', action: 'reload', detail: '' },
   { kind: 'service', target: 'vsftpd', action: 'keep', detail: 'no certificate for FTP over TLS could be prepared' },
   { kind: 'service', target: 'vsftpd.service', action: 'restart', detail: 'answers FTP over TLS' },
@@ -154,8 +154,10 @@ test('access closed, no password: the user name, servers, ports, folder and the 
     assert.ok(block(), 'the details block is there while access is closed');
     const text = blockText();
     const say = t('en');
-    for (const part of [say('conndet.title'), say('conndet.closed'), 'galatawave', 'galatawave.com', '22', '21', '/5',
-      say('conndet.passwordNone'), say('conndet.ftp'), say('conndet.folder'), say('conndet.folderHint'), say('conndet.folderRoot', { folder: '/5' }), say('conndet.ipHint', { ip: '192.0.2.10' })]) {
+    // With access closed the password's row names the tick first (13 Dec
+    // 2026: "Set one below" while no field was below).
+    for (const part of [say('conndet.title'), say('conndet.closed'), 'galatawave', 'galatawave.com', '22', '21', '/galatawave.com',
+      say('conndet.passwordNoneClosed'), say('conndet.ftp'), say('conndet.folder'), say('conndet.folderHint'), say('conndet.ipHint', { ip: '192.0.2.10' })]) {
       assert.ok(text.includes(part), `${part} in the block: ${text}`);
     }
     const rows = byData('data-connection-row').map((node) => node.props['data-connection-row']);
@@ -331,7 +333,8 @@ test('FTP not installed: said once, and no FTP server, port, step or passive por
     assert.ok(!page.includes(say('fileAccess.recipe.step2', { host: 'galatawave.com' })), 'no FTP step');
     assert.ok(!page.includes('40000') && !page.includes(say('fileAccess.recipe.note', { min: 40000, max: 40049 })), 'no passive ports');
     assert.ok(!page.includes(say('fileAccess.recipe.step5', { host: 'galatawave.com', port: 22 })), 'no “for SFTP instead”');
-    // The steps are SFTP's, renumbered, and the folder step is required and explains “/”.
+    // The steps are SFTP's, renumbered, and the folder step is optional (the
+    // program opens the account's own root with the site's folder in it).
     const recipe = byData('data-access-recipe')[0];
     assert.equal(recipe.props['data-access-recipe'], 'sftp');
     const steps = recipe.findAll((node) => node.type === 'li').map(words);
@@ -339,10 +342,8 @@ test('FTP not installed: said once, and no FTP server, port, step or passive por
       say('fileAccess.recipe.step1'),
       say('conndet.stepSFTP', { host: 'galatawave.com', port: 22 }),
       say('conndet.stepSFTPLogon', { username: 'galatawave' }),
-      `${say('fileAccess.recipe.step4', { folder: '/5' })} ${say('conndet.folderRoot', { folder: '/5' })}`,
+      say('conndet.stepFolderOptional', { folder: '/galatawave.com' }),
     ]);
-    assert.match(say('fileAccess.recipe.step4', { folder: '/5' }), /This is needed, so the program opens your folder directly/);
-    assert.match(fill('tr')('fileAccess.recipe.step4', { folder: '/5' }), /Bu gereklidir/);
     // Order once open: details, then the form, then the steps.
     assert.ok(page.indexOf(say('conndet.title')) < page.indexOf(say('fileAccess.enable')));
     assert.ok(page.indexOf(say('fileAccess.enable')) < page.indexOf(say('fileAccess.recipe.title')));
@@ -372,12 +373,11 @@ test('FTP not installed: said once, and no FTP server, port, step or passive por
 test('the start folder says what it is, in both languages, and the site’s folder is the same for every site type', () => {
   assert.match(enScreens['conndet.folderHint'], /public_html inside it; a program site’s program is in app\/bin/);
   assert.match(trScreens['conndet.folderHint'], /public_html klasöründe; program sitesinin programı app\/bin içinde/);
-  assert.match(enScreens['conndet.folderRoot'], /The folder above it \(\/\) is closed: if your program shows “Permission denied” for \/, nothing is wrong; open \{folder\}\./);
-  assert.match(trScreens['conndet.folderRoot'], /Üstündeki klasör \(\/\) kapalıdır/);
-  // The start folder is the site's home inside the subscription's sites folder;
-  // the document root is always its public_html and a program site's program its app/bin.
-  assert.match(read('../../internal/fileaccess/fileaccess.go'), /func StartDir\(domainID int\) string \{\n\treturn "\/" \+ strconv\.Itoa\(domainID\)/);
-  assert.match(read('../../internal/hostingpath/path.go'), /return path\.Join\(home, "public_html"\), nil/);
+  // The start folder is the site's folder, named after its domain in the
+  // account's own root (13 Dec 2026, docs/FILE-ACCESS-VIEW.md); the document
+  // root is always its public_html and a program site's program its app/bin.
+  assert.match(read('../../internal/fileaccess/view.go'), /func StartDirFor\(e Entry\) string \{\n\treturn "\/" \+ e\.Domain\n\}/);
+  assert.match(read('../../internal/hostingpath/path.go'), /return home \+ "\/public_html", nil/);
   assert.match(read('../../internal/siteruntime/siteruntime.go'), /Layout\{Root: path\.Join\(home, "app"\)\}/);
 });
 

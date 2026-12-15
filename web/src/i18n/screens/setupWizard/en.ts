@@ -81,7 +81,7 @@ export const enSetupWizardScreens = {
     "setup.v2.role.dns.helpTwo": "Tells the internet which server each name points to. One of your two servers is the main DNS server, the other keeps a copy (backup DNS server). Untick it to keep the list at your external DNS provider; then no DNS software is installed here.",
     "setup.v2.role.installs": "Installs:",
     "setup.v2.role.dnsInstalls": "the DNS software you choose in the DNS step (BIND or PowerDNS)",
-    "setup.v2.roles.customizeHelp": "To choose each component, see versions, or add extras such as a cache, Node.js or phpMyAdmin.",
+    "setup.v2.roles.customizeHelp": "To choose each component, see versions, or add extras such as a cache or Node.js.",
     "setup.v2.roles.customized": "✓ Components customised.",
     "setup.v2.roles.seeComponents": "See components",
     "setup.v2.roles.reset": "Back to the recommended set",

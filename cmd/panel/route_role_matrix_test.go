@@ -192,6 +192,7 @@ var routeRoleMatrix = map[string]string{
 	// the tools' pass and the card's status are account routes.
 	"/api/v1/dbtools/":             gateAccount, // the tool must be installed; a browser session only (handler)
 	"/api/v1/metrics/dbtools-port": gateAdmin,   // Try again and Open the port of the door's lines
+	"/api/v1/dbmanager/opening":    gatePublic,  // S3: the opening window's empty page (nothing of anyone); GET and HEAD public since fix round 4 (a navigation carries no sign-in proof)
 	"/api/v1/metrics/reach":        gateAdmin,   // R4a: Try again of the reach table's lines
 
 	// Own account, read-only facts and handler-checked surfaces.

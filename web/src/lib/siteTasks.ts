@@ -39,6 +39,19 @@ export function decodeTaskRun(raw: unknown): TaskRun | undefined {
     };
 }
 
+// The shell prefixes its own errors with the server's script of the task
+// ("/etc/celikpanel-cron/3.d/2.sh: 3: ..."): the administrator reads the
+// line as written; a customer and a reseller read it without the script
+// (the lab's P6). Kabuğun önüne koyduğu betik yolunu yalnız yönetici okur.
+const TASK_SCRIPT_PREFIX = /\/etc\/celikpanel-cron\/[^\s:]+\.sh: (?:line )?\d+: /g;
+const TASK_SCRIPT = /\/etc\/celikpanel-cron\/\S+/g;
+
+/** A task's last lines for the reader: without the server's script unless an administrator reads them. */
+export function taskOutputFor(lines: string[], admin: boolean): string[] {
+    if (admin) return lines;
+    return lines.map((line) => line.replace(TASK_SCRIPT_PREFIX, '').replace(TASK_SCRIPT, '…'));
+}
+
 /** A line of a moved site's task file that does not run. */
 export interface TaskLine {
     line: number;

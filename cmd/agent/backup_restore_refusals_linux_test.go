@@ -202,7 +202,7 @@ func TestAnotherSitesPackageInThisSitesFolderIsRefused(t *testing.T) {
 	}
 	// The second site shares the test's document root; its files say "ours".
 	oldDocumentRoot := backupDocumentRoot
-	backupDocumentRoot = func(int, int) (string, error) { return docroot, nil }
+	backupDocumentRoot = func(string) (string, error) { return docroot, nil }
 	t.Cleanup(func() { backupDocumentRoot = oldDocumentRoot })
 	writeTree(t, docroot, map[string]string{"index.html": "ours"})
 	dir, err := ensureBackupDir(otherScope())

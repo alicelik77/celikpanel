@@ -57,6 +57,12 @@ func (a *Agent) ApplySiteSettingsIncludeV1(req *transport.SiteSettingsIncludeReq
 		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, err.Error()
 		return nil
 	}
+	release, err := proveSiteStep(req.Domain, req.DomainID)
+	if err != nil {
+		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, err.Error()
+		return nil
+	}
+	defer release()
 	if a == nil || a.nginxGen == nil {
 		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, "nginx is not available on this agent"
 		return nil

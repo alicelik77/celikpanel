@@ -67,17 +67,22 @@ export default function OperationProgress({ title, tone, steps, startedAt, end: 
     const announcement = end
         ? endLine
         : current ? (current.note ? `${current.label}. ${current.note}` : current.label) : t('operation.working');
-    const EndIcon = end ? END_ICON[end.state] : null;
+    // A wait nobody needs to act on is drawn calm: not red, not a warning
+    // (13 Dec 2026: a deletion the server was still finishing by itself
+    // ended as a failure). A failure is never drawn calm.
+    const calm = end?.state === 'blocked' && !!end.calm;
+    const EndIcon = calm ? Clock : end ? END_ICON[end.state] : null;
 
     return (
         <Dialog
             id="operation-progress"
             stacked
             width="lg"
-            tone={end && end.state !== 'done' ? 'danger' : tone === 'danger' && !end ? 'danger' : 'default'}
+            tone={end && end.state !== 'done' && !calm ? 'danger' : tone === 'danger' && !end ? 'danger' : 'default'}
             iconSlot={
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
                     !end ? 'bg-primary/10 text-primary'
+                        : calm ? 'bg-surface-3 text-fg-muted'
                         : end.state === 'done' ? 'bg-success/10 text-success'
                             : end.state === 'failed' ? 'bg-danger/10 text-danger' : 'bg-warning-mark/20 text-warning'
                 }`}>
@@ -130,8 +135,9 @@ export default function OperationProgress({ title, tone, steps, startedAt, end: 
             {end && end.state !== 'done' && (
                 <p
                     role={end.state === 'failed' ? 'alert' : 'status'}
-                    className={`mt-4 whitespace-pre-line rounded-lg border px-4 py-3 text-sm leading-6 text-fg [overflow-wrap:anywhere] ${end.state === 'failed' ? 'border-danger/40 bg-danger/5' : 'border-warning-mark/50 bg-warning-mark/10'}`}
+                    className={`mt-4 whitespace-pre-line rounded-lg border px-4 py-3 text-sm leading-6 text-fg [overflow-wrap:anywhere] ${end.state === 'failed' ? 'border-danger/40 bg-danger/5' : calm ? 'border-border bg-surface-2' : 'border-warning-mark/50 bg-warning-mark/10'}`}
                     data-operation-end={end.state}
+                    data-operation-calm={calm ? '' : undefined}
                 >
                     {end.reason}
                 </p>

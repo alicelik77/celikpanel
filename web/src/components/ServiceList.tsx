@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { startVisibleReads } from '../lib/visibleReads';
+import { startFollowing, startVisibleReads } from '../lib/visibleReads';
 // Fetched when the in-place mail setup opens, as on the DNS page (alpha.118:
 // the route's budget had 0.33 KiB left). / Posta kurulumu açılınca getirilir.
 const MailSetupDialog = lazy(() => import('./MailSetupDialog').then((module) => ({ default: module.MailSetupDialog })));
-import { Settings, Play, StopCircle, RotateCw, RefreshCw, ScanSearch, DownloadCloud, ChevronDown, ChevronRight, Trash2, ShieldOff, Layers, Globe, Database, Mail, Network, Shield, Zap, FolderUp, Activity, Boxes, Clock, Wrench } from 'lucide-react';
+// Slice S3: the database tool's own lines on its entry, a chunk of their own.
+const DBManagerEntryLines = lazy(() => import('./dbmanager/DBManagerEntryLines').then((module) => ({ default: module.DBManagerEntryLines })));
+import { Settings, Play, Power, StopCircle, RotateCw, RefreshCw, ScanSearch, DownloadCloud, ChevronDown, ChevronRight, Trash2, ShieldOff, Layers, Globe, Database, Mail, Network, Shield, Zap, FolderUp, Activity, Boxes, Clock, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
@@ -101,7 +103,9 @@ interface ManagedService {
     is_installed: boolean | null;
     /** Which question the server answered: systemd unit, package, or app files. */
     /** Sunucunun hangi soruyu yanıtladığı: systemd unit'i, paket ya da uygulama dosyaları. */
-    installed_evidence?: 'systemd_unit' | 'package' | 'application_files';
+    installed_evidence?: 'systemd_unit' | 'package' | 'application_files' | 'carried';
+    /** Slice S3: the database tool's own block (its lines are DBManagerEntryLines'). */
+    dbmanager?: { removal_note?: { en?: unknown; tr?: unknown } | null; can_turn_on?: unknown; can_turn_off?: unknown };
     conflict_with?: string;
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
@@ -151,6 +155,8 @@ interface ManagedServicesSnapshot {
 }
 type WebmailCleanupRecord = 'install_failed' | 'removal_incomplete';
 const decodeWebmailCleanup = (value: unknown): WebmailCleanupRecord | null => (value === 'install_failed' || value === 'removal_incomplete' ? value : null);
+// Slice S4: the PHP database tools are not installed new; the database tool replaces them.
+const replacedByDatabaseTool = (id: string) => id === 'phpmyadmin' || id === 'phppgadmin';
 // Where the mail record is created when this server is the secondary DNS
 // server (cmd/panel mailProfileDNSGuidance, additive 2026-10-16). Every value
 // is re-checked; anything unexpected drops only the guidance, never the page.
@@ -739,6 +745,19 @@ export function ServiceList({ onManageService }: ServiceListProps) {
         // Gizli sekmede hazırlık yeniden okunmaz.
         return startVisibleReads(loadHostMutationReadiness, 5000, { setInterval: (callback, ms) => setInterval(callback, ms) as unknown as number, clearInterval: (id) => clearInterval(id) }, { immediate: true });
     }, []);
+    // The stored records are read again while the tab is visible (fix round 4 of S3: the database tool's entry follows
+    // its door by itself; quietReread).
+    const quiet = useRef<() => unknown>(() => undefined);
+    useEffect(() => startFollowing(() => quiet.current()), []);
+    // The person's own operation is shown by its own window only (fix round 4 of S3): the readiness banner below,
+    // which would call it "another" operation, waits until a readiness read after that window. The controls stay held
+    // as before, and a real second operation is still refused.
+    const ownOperation = componentOperation.locked && !componentOperation.checking;
+    const [afterOwn, setAfterOwn] = useState(false);
+    useEffect(() => {
+        if (ownOperation) setAfterOwn(true);
+        else if (afterOwn) void loadHostMutationReadiness().finally(() => setAfterOwn(false));
+    }, [ownOperation]);
 
     // The operation controller keeps the panel locked through its mandatory
     // post-install scan. Consume that exact fresh snapshot before the overlay
@@ -956,9 +975,17 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // Kayıtlı bileşen kayıtlarını yükleyici, tarama ya da uyarı olmadan yeniden
     // okur; okunamayan yanıt listeyi olduğu gibi bırakır.
     const quietReread = async (): Promise<void> => {
+        const epoch = changeEpochRef.current;
         const stored = await readQuietly('/api/v1/managed-services');
-        if (stored !== null) applySnapshot(stored, 'load');
+        if (stored === null) return;
+        applySnapshot(stored, 'load');
+        // The database tool's block (its door, its firewall note) is read live with the stored records, so it is
+        // taken from the same stored scan too (fix round 4 of S3); a change of this page's own wins.
+        const tool = parseManagedServicesSnapshot(stored)?.services.find((s) => s.id === 'dbmanager');
+        if (tool && epoch === changeEpochRef.current) setServices((previous) => previous.map((s) => (s.id === 'dbmanager' ? { ...s, dbmanager: tool.dbmanager } : s)));
     };
+    // Not while a change holds the page: its own refresh brings the new state.
+    quiet.current = componentOperation.locked ? () => undefined : quietReread;
 
     const scan = async (): Promise<boolean> => {
         setScanning(true);
@@ -1250,6 +1277,10 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                     ? t('services.webmailCleanupCompleted')
                     : ownerCopied.length > 0 && copyDir
                         ? t('services.uninstalledOwnerCopied', { name: componentName(service, t), n: ownerCopied.length, dir: copyDir, files: ownerKept.join(', ') || '—' })
+                    : service.installed_evidence === 'carried'
+                        ? (ownerKept.length > 0
+                            ? t('services.carried.turnedOffKept', { name: componentName(service, t), files: ownerKept.join(', ') })
+                            : t('services.carried.turnedOff', { name: componentName(service, t) }))
                     : ownerKept.length > 0
                         ? t('services.uninstalledOwnerKept', { name: componentName(service, t), files: ownerKept.join(', ') })
                         : t('services.uninstalled', { name: componentName(service, t) }),
@@ -1722,7 +1753,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                 refreshKey={scanRound}
             />
 
-            {hostMutationReadiness?.ready === false && (
+            {hostMutationReadiness?.ready === false && !ownOperation && !afterOwn && (
                 <section role='status' className='mb-4 rounded-xl border border-warning-mark/60 bg-warning-mark/20 px-4 py-3 text-sm text-fg'>
                     <span className='font-semibold'>{t('services.mutationReadiness.title')}</span>{' '}
                     {readinessMessage}{' '}
@@ -2033,6 +2064,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 <KeepWords text={componentName(s, t)} />
                                                             </Link>
                                                             <div className="text-pretty text-xs text-fg-subtle">{componentDescription(s, t)}</div>
+                                                            {s.dbmanager && <Suspense fallback={null}><DBManagerEntryLines entry={s.dbmanager} /></Suspense>}
                                                             {/* alpha.120: only while an emergency is open; relative: above the row link. */}
                                                             {emergencyRows.has(s.id) && (
                                                                 <Link to={emergencyPath(s.id)} className="relative mt-1 inline-block rounded bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger underline-offset-2 hover:underline" data-row-emergency={s.id}>
@@ -2142,6 +2174,8 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                             <StatusDot tone={notChecked(s) ? 'unknown' : !s.is_installed ? 'idle' : componentStateWord(s) === 'notReady' ? 'danger' : componentStateWord(s) === 'waiting' ? 'unknown' : (running || s.kind === 'tool' || s.status === 'installed') ? 'success' : 'danger'} />
                                                             {notChecked(s)
                                                                 ? t('services.notChecked')
+                                                                : s.installed_evidence === 'carried'
+                                                                ? t(s.is_installed ? 'services.carried.on' : 'services.carried.off')
                                                                 : !s.is_installed
                                                                 ? t('services.notInstalled')
                                                                 : componentStateWord(s) === 'notReady'
@@ -2220,7 +2254,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 </button>
                                                                 <span id={`builtin-sftp-${s.id}`} className="text-pretty text-xs text-fg-muted">{t('services.useBuiltInSFTPHint')}</span>
                                                             </span>
-                                                        ) : s.not_offered ? (
+                                                        ) : s.not_offered && s.installed_evidence !== 'carried' ? (
                                                             /* Honest instead of a dead Install button that
                                                                fails late in the agent (spamassassin on Arch,
                                                                netdata on Debian). The full per-distro list
@@ -2229,16 +2263,51 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                dürüstlük (Arch'ta spamassassin, Debian'da
                                                                netdata). Dağıtım başına tam liste
                                                                docs/DISTRO-SUPPORT içinde. */
+                                                            /* Slice S4: the PHP database tools are replaced by
+                                                               the database tool, not waiting for an integration. */
                                                             <span
-                                                                title={s.not_offered_kind === 'integration'
+                                                                title={replacedByDatabaseTool(s.id)
+                                                                    ? t('services.replacedByDatabaseToolHint')
+                                                                    : s.not_offered_kind === 'integration'
                                                                     ? t('services.integrationPendingHint')
                                                                     : (s.not_offered_reason || t('services.notOfferedHint'))}
                                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg-subtle"
+                                                                data-replaced={replacedByDatabaseTool(s.id) ? s.id : undefined}
                                                             >
-                                                                {s.not_offered_kind === 'integration'
+                                                                {replacedByDatabaseTool(s.id)
+                                                                    ? t('services.replacedByDatabaseTool')
+                                                                    : s.not_offered_kind === 'integration'
                                                                     ? t('services.integrationPending')
                                                                     : t('services.notOffered')}
                                                             </span>
+                                                        ) : s.installed_evidence === 'carried' ? (
+                                                            /* Slice S3 (decision f): the database tool comes with the
+                                                               panel; one action turns it on, as on the card, and only
+                                                               when the panel says it can (can_turn_on). Otherwise its
+                                                               lines say why and what to do; in a build without its
+                                                               program or screens too (fix round 1, MINOR 1: not the
+                                                               shared "not offered" label and its package hint).
+                                                               Veritabanı aracı tek eylemle çalıştırılır; yalnız panel
+                                                               izin verdiğinde. */
+                                                            s.dbmanager?.can_turn_on === true || s.dbmanager?.can_turn_off === true ? (
+                                                                <span className="inline-flex flex-wrap items-center gap-2">
+                                                                    {s.dbmanager?.can_turn_on === true && (
+                                                                        <button type="button" onClick={() => void startInstall({ serviceId: s.id, name: componentName(s, t) })} disabled={busy === s.id} className={rowButtonClass} data-row-turn-on="">
+                                                                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                            {t('services.carried.turnOn')}
+                                                                        </button>
+                                                                    )}
+                                                                    {/* Fix round 1 (decision 2): a tool that is only partly
+                                                                       turned on can also be turned off from here.
+                                                                       Kısmen çalıştırılmış araç buradan kapatılabilir de. */}
+                                                                    {s.dbmanager?.can_turn_off === true && (
+                                                                        <button type="button" onClick={() => openRemovalFlow(s)} disabled={busy === s.id} className={rowButtonClass} data-row-turn-off="">
+                                                                            <Power className="h-3.5 w-3.5" aria-hidden="true" />
+                                                                            {t('services.carried.turnOff')}
+                                                                        </button>
+                                                                    )}
+                                                                </span>
+                                                            ) : null
                                                         ) : s.category === 'email' && mailSetupParts.has(s.id) ? (
                                                             /* alpha.122: a mail engine comes with a mail setup
                                                                (Core Mail, Webmail, Spam-Protected Mail), whose
@@ -2435,13 +2504,19 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                         yok; kaldırma sürüm başınadır ve kullanım defteriyle
                                                         gelir (B3d) — "3 site kullanıyor" diye reddedemeyen
                                                         silme sunulmaz. */}
-                                                    {!isTarballRuntime(s) && (
+                                                    {!isTarballRuntime(s) && s.installed_evidence !== 'carried' && (
                                                     <ActionIcon
                                                         title={t('services.uninstall')}
                                                         onClick={() => openRemovalFlow(s)}
                                                         tone="danger"
                                                     >
                                                         <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                    </ActionIcon>
+                                                    )}
+                                                    {/* The tool the release carries is turned off, not removed (integration of slice S3, decision f). */}
+                                                    {s.installed_evidence === 'carried' && (
+                                                    <ActionIcon title={t('services.carried.turnOff')} onClick={() => openRemovalFlow(s)} tone="danger">
+                                                        <Power className="h-4 w-4" aria-hidden="true" />
                                                     </ActionIcon>
                                                     )}
                                                     </>
@@ -4506,7 +4581,8 @@ const WEBMAIL_CLEANUP_PATHS: { paths: string[]; key: Parameters<ReturnType<typeo
 export type RemovalHostedKind = 'sites' | 'php_sites' | 'node_sites' | 'databases' | 'mail_addresses' | 'mail_domains' | 'mailboxes'
     | 'certificates' | 'firewall' | 'unrecorded' | 'vpn_peers' | 'ftp_accounts';
 export interface RemovalImpact {
-    removal: 'packages' | 'webmail_tree' | 'unsupported' | 'runtime_tree';
+    /** 'carried' (slice S3): the database tool comes with the panel; no package is removed. */
+    removal: 'packages' | 'webmail_tree' | 'unsupported' | 'runtime_tree' | 'carried';
     has_units: boolean;
     setup_required: boolean;
     package_family: string;
@@ -4601,7 +4677,7 @@ const isStrings = (value: unknown): value is string[] => Array.isArray(value) &&
 export function decodeRemovalImpact(value: unknown): RemovalImpact | null {
     if (!value || typeof value !== 'object') return null;
     const v = value as Record<string, unknown>;
-    if (v.removal !== 'packages' && v.removal !== 'webmail_tree' && v.removal !== 'unsupported' && v.removal !== 'runtime_tree') return null;
+    if (v.removal !== 'packages' && v.removal !== 'webmail_tree' && v.removal !== 'unsupported' && v.removal !== 'runtime_tree' && v.removal !== 'carried') return null;
     if (typeof v.has_units !== 'boolean' || typeof v.setup_required !== 'boolean') return null;
     if (typeof v.package_family !== 'string' || !isStrings(v.packages) || !isStrings(v.firewall_ports) || !isStrings(v.required_by)) return null;
     if (typeof v.all_versions !== 'boolean' || typeof v.mail_filter_rewired !== 'boolean' || typeof v.database_tools_reconfigured !== 'boolean') return null;
@@ -4709,6 +4785,8 @@ export function removalSentences(impact: RemovalImpact): { removed: TranslationK
     if (impact.removal === 'unsupported') {
         return { removed: ['services.removal.removed.unsupported'], kept: [], warnings: [], command: null };
     }
+    // The database tool (slice S3): no package; its entry's own removal note is said instead.
+    if (impact.removal === 'carried') return { removed: [], kept: [], warnings: [], command: null };
     // Units are stopped first only when the catalogue names some; a tool
     // without units has nothing to stop. Since alpha.104 apt purges exactly
     // the list its own simulation showed: the packages, the packages of the
@@ -4905,9 +4983,19 @@ function RemovalItemText({ item }: { item: RemovalItem }) {
 // never described as what it "takes".
 // Her kaldırma penceresi aynı sırada: önce yanıt ve nedenleri; sonra
 // yapılabilecekler; etkilenenler; teknik kısım Ayrıntılar altında.
-function RemovalAnswer({ verdict, subject, causes, steps, notes, children, details }: {
+// A carried component's name as a part of its turn-off sentences ("Turn off the database tool?"; fix round 4 of S3),
+// where the interface language has that form; otherwise its name.
+function carriedName(id: string, name: string, t: (key: TranslationKey) => string): string {
+    const key = `services.carried.name.${id}` as TranslationKey;
+    const said = t(key);
+    return said === key ? name : said;
+}
+
+function RemovalAnswer({ verdict, subject, causes, steps, notes, children, details, sentence }: {
     verdict: 'blocked' | 'move' | 'allowed';
     subject: string;
+    /** The answer's own sentence in place of the verdict's (the database tool: "This turns off …"). */
+    sentence?: string;
     causes: RemovalItem[];
     steps: RemovalItem[];
     notes: RemovalItem[];
@@ -4920,7 +5008,7 @@ function RemovalAnswer({ verdict, subject, causes, steps, notes, children, detai
         <div className="space-y-3 text-sm" data-removal-verdict={verdict}>
             <div className={verdict === 'allowed' ? undefined : 'rounded-lg border border-warning-mark/50 bg-warning-mark/20 px-3 py-2'} data-removal-answer="">
                 <p className="text-base font-semibold text-fg">
-                    <KeepWords text={t(`services.removal.verdict.${verdict}` as TranslationKey, { name: subject })} />
+                    <KeepWords text={sentence ?? t(`services.removal.verdict.${verdict}` as TranslationKey, { name: subject })} />
                 </p>
                 {causes.length > 0 && (
                     <ul className="mt-1 list-disc space-y-1 pl-5 text-fg" data-removal-reasons="">
@@ -4983,8 +5071,11 @@ function RemovalImpactSection({
     keepTogether = false,
     onKeepTogether = () => {},
     busy = false,
+    removalNote = '',
 }: {
     name: string;
+    /** Slice S3: the database tool's own sentence of what turning it off does (its entry's removal_note). */
+    removalNote?: string;
     /** What this removal removes, as the title names it. / Başlığın adlandırdığı. */
     subject: string;
     serviceId: string;
@@ -5026,7 +5117,7 @@ function RemovalImpactSection({
             <div className="space-y-3" data-removal-impact="unknown">
                 <CouldNotCheck text={t('services.removal.unknown', { name })} onRetry={onRetry} />
                 {/* Roundcube is not a package: its removal deletes the webmail tree. */}
-                <p className="text-sm text-fg-muted">{t(serviceId === 'roundcube' ? 'services.removal.removed.webmailTree' : 'services.uninstallWarn', { name })}</p>
+                <p className="text-sm text-fg-muted">{removalNote || t(serviceId === 'roundcube' ? 'services.removal.removed.webmailTree' : 'services.uninstallWarn', { name })}</p>
                 {chips}
             </div>
         );
@@ -5099,9 +5190,12 @@ function RemovalImpactSection({
     for (const bundle of impact.bundles) {
         affected.push({ key: `bundle-${bundle.id}`, line: `bundle-${bundle.id}`, text: t('services.removal.bundle', { bundle: bundleNameOf(bundle.id, bundle.name_code) }) });
     }
-    const nothing = !plan && affected.length === 0 && causes.length === 0;
+    // The database tool (slice S3, decision f): turned off, nothing depends on it, and its one port closes.
+    // Veritabanı aracı kapatılır; ona bağlı bir şey yoktur, tek portu kapanır.
+    const carried = impact.removal === 'carried';
+    const nothing = !carried && !plan && affected.length === 0 && causes.length === 0;
     if (impact.firewall_ports.length > 0) {
-        affected.push({ key: 'ports', line: 'ports', text: t('services.removal.ports', { ports: impact.firewall_ports.join(', ') }) });
+        affected.push({ key: 'ports', line: 'ports', text: t(carried ? 'services.carried.ports' : 'services.removal.ports', { ports: impact.firewall_ports.join(', ') }) });
     }
     const affectedList = (title: TranslationKey) => (
         <div data-removal-affected="">
@@ -5120,7 +5214,7 @@ function RemovalImpactSection({
     // Without a package list nothing is removed: the cause says so and
     // Details has nothing to add.
     // Paket listesi yoksa hiçbir şey kaldırılmaz; neden bunu söyler.
-    const removedPart = impact.removal === 'unsupported' ? null : (
+    const removedPart = impact.removal === 'unsupported' || impact.removal === 'carried' ? null : (
         <div data-removal-removed="">
             <p className="font-semibold text-fg">{t(refused ? 'services.removal.wouldTitle' : 'services.removal.removedTitle')}</p>
             {sentences.removed.map((key) => <p key={key} className="mt-1 text-fg-muted" data-removal-sentence={key}>{t(key, { name, clusters: simulation?.removes_clusters?.join(', ') ?? '' })}</p>)}
@@ -5153,6 +5247,7 @@ function RemovalImpactSection({
             <RemovalAnswer
                 verdict={refused ? 'blocked' : 'allowed'}
                 subject={subject}
+                sentence={carried && !refused ? t('services.carried.verdict', { name: carriedName(serviceId, subject, t) }) : undefined}
                 causes={causes}
                 steps={steps}
                 notes={findings.notes}
@@ -5167,6 +5262,7 @@ function RemovalImpactSection({
                 {plan && <RemovalPlanGroups plan={plan} name={name} nameOf={nameOf} keepTogether={keepTogether} onKeepTogether={onKeepTogether} busy={busy} onRemoveComponent={onRemoveComponent} />}
                 {!refused && (affected.length > 0 || nothing) && affectedList('services.removal.affectedTitle')}
                 {!refused && warnings}
+                {removalNote && <p className="rounded-lg border border-warning-mark/50 bg-warning-mark/20 px-3 py-2 text-fg" data-removal-note="">{removalNote}</p>}
                 {/* alpha.108 (D-038 §13): what the server's own traces show. */}
                 <RemovalTracesNote traces={simulation?.traces} name={name} />
             </RemovalAnswer>
@@ -5186,6 +5282,20 @@ function RefusedActions({ onClose, busy }: { onClose: () => void; busy: boolean 
             <Button variant="primary" onClick={onClose} disabled={busy} data-removal-close="">{t('common.close')}</Button>
         </>
     );
+}
+
+// Slice S3 fix round 1 (decision 9): the state a refused turn-off of the
+// database tool carries (the panel's 409 with code and words), as its code
+// and its words in the interface language; null for any other answer, or a
+// state without words in that language (never a malformed sentence).
+// Veritabanı aracının reddedilen kapatılması durumunu taşır; arayüz dilindeki cümlesi.
+function carriedRefusal(error: ApiError | null, locale: string): { code: string; text: string } | null {
+    const state = error?.state;
+    if (!state || typeof state !== 'object') return null;
+    const { code, words } = state as { code?: unknown; words?: unknown };
+    if (typeof code !== 'string' || !code || !words || typeof words !== 'object') return null;
+    const text = (words as Record<string, unknown>)[locale];
+    return typeof text === 'string' && text !== '' ? { code, text } : null;
 }
 
 // The versions a runtime row's remove button can remove one at a time: the
@@ -5287,10 +5397,13 @@ function UninstallServiceDialog({
     /** alpha.123: the server-side removal's current step. */
     progress?: string;
 }) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     // The leftovers cleanup has its own fixed list; only a removal reads
     // what it affects.
     const impact = useRemovalImpact(service.id, !retryCleanup);
+    // Slice S3: what turning the database tool off does, in the entry's own words.
+    const note = service.dbmanager?.removal_note?.[locale];
+    const removalNote = typeof note === 'string' ? note : '';
     // alpha.118: the engine's own web admin tools, offered ticked; the owner may keep them.
     // Motorun kendi web yönetim araçları işaretli sunulur; sahip tutabilir.
     const plan = impact.read.state === 'known' ? impact.read.impact.plan : null;
@@ -5311,6 +5424,9 @@ function UninstallServiceDialog({
     const versions = removableVersions(service);
     const subject = versions.length > 1 ? t('services.removal.subjectAll', { name, versions: versions.join(', ') })
         : versions.length === 1 ? `${name} ${versions[0]}` : name;
+    // Slice S3 (decision f): the database tool is turned off, not uninstalled.
+    // Veritabanı aracı kaldırılmaz, kapatılır.
+    const carried = service.installed_evidence === 'carried';
     // Destructive: no silent exit — see the note on the version-removal dialog.
     // dismissible={false} takes the backdrop and Escape away together.
     // Yıkıcı: sessiz çıkış yok — sürüm kaldırma diyalogundaki nota bakın.
@@ -5318,11 +5434,12 @@ function UninstallServiceDialog({
         <Dialog
             id="service-uninstall"
             tone="danger"
-            icon={Trash2}
+            icon={carried ? Power : Trash2}
             dismissible={false}
             busy={busy}
             title={retryCleanup
                 ? t('services.cleanupWebmailTitle')
+                : carried ? t('services.carried.turnOffTitle', { name: carriedName(service.id, name, t) })
                 : versions.length > 1 ? t('services.removeSubjectTitle', { name: subject })
                 : versions.length === 1 ? t('services.removeVersionTitle', { name, version: versions[0] })
                 : t('services.uninstallTitle', { name })}
@@ -5330,14 +5447,14 @@ function UninstallServiceDialog({
             actions={refused ? <RefusedActions onClose={onCancel} busy={busy} /> : (
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy} icon={Trash2}>
+                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy} icon={carried ? Power : Trash2}>
                         {busy
                             ? t(retryCleanup
                                 ? (cleanupAttempt === 'retry' ? 'services.retryingWebmailCleanup' : 'services.cleaningWebmail')
-                                : 'services.uninstalling')
+                                : carried ? 'services.carried.turningOff' : 'services.uninstalling')
                             : t(retryCleanup
                                 ? (error ? 'services.retryWebmailCleanup' : 'services.cleanupWebmail')
-                                : 'services.uninstall')}
+                                : carried ? 'services.carried.turnOff' : 'services.uninstall')}
                     </Button>
                 </>
             )}
@@ -5352,7 +5469,8 @@ function UninstallServiceDialog({
                             onRetry={impact.retry}
                             nameOf={nameOf}
                             bundleNameOf={bundleNameOf}
-                            packages={service.id === 'roundcube' ? [] : service.packages && service.packages.length > 0 ? service.packages : [service.id]}
+                            packages={service.id === 'roundcube' || service.installed_evidence === 'carried' ? [] : service.packages && service.packages.length > 0 ? service.packages : [service.id]}
+                            removalNote={removalNote}
                             onRemoveComponent={onRemoveComponent}
                             keepTogether={keepTools}
                             onKeepTogether={setKeepTools}
@@ -5399,8 +5517,15 @@ function UninstallServiceDialog({
                 {/* A refusal shows its evidence HERE, where the decision is
                     made — who blocks, line by line (B3d).
                     Ret, kanıtını kararın verildiği yerde gösterir — kimin
-                    engellediği, satır satır (B3d). */}
-                <ErrorBanner error={error} />
+                    engellediği, satır satır (B3d).
+                    Slice S3 fix round 1 (decision 9): a refused turn-off of the
+                    database tool says its own state's words in the interface
+                    language, in place of the shared removal words. */}
+                {carried && carriedRefusal(error, locale) ? (
+                    <p role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger" data-dbm-refusal={carriedRefusal(error, locale)?.code}>
+                        {carriedRefusal(error, locale)?.text}
+                    </p>
+                ) : <ErrorBanner error={error} />}
         </Dialog>
     );
 }

@@ -297,6 +297,10 @@ func (p *Panel) dbmAfterRemoval(removed bool) {
 			s.removing--
 		}
 	}()
+	// The firewall step's hold (fix round 4 of S3, decision 4): kept, at
+	// most dbmFirewallOwnSyncWait, for the operation's own sync after a
+	// removal that went through; ended by one that failed.
+	s.fwFollow.removalEnded(removed, time.Now())
 	if removed {
 		p.dbmToolGone()
 	}
@@ -385,6 +389,8 @@ func (p *Panel) dbmToolGoneAtDial() bool {
 		return false
 	}
 	if p.dbManagerListenerView().State == dbmListenerListening {
+		// Slice S3: the second closing path says its own cause.
+		log.Printf("[dbmanager] a window's request or activity report found no instance and the Agent reads the database tool not installed, so the door closes")
 		p.dbManager.background(p.dbmToolGone)
 	}
 	return true
@@ -912,8 +918,21 @@ func (p *Panel) dbmTick(now time.Time) {
 	view := p.dbManagerListenerView()
 	switch {
 	case view.State == dbmListenerListening:
-		if installed, err := p.dbmInstalled(); err == nil && !installed {
+		installed, err := p.dbmInstalled()
+		var notReady *dbmInstallStateError
+		if err == nil && !installed {
+			// Slice S3: the first of the two closing paths says its own cause.
+			log.Printf("[dbmanager] the timer's reading found the database tool not installed while its door listened, so the door closes")
 			p.dbmToolGone()
+			break
+		}
+		if errors.As(err, &notReady) && dbmDoorClosesOn(notReady) {
+			// Fix round 1 of S3 (decision 2): a tool verified partly installed
+			// closes the door, and a record that cannot be read fails closed.
+			// The instances are not known to be gone: no stop or end is
+			// counted as done; every window ends with its end call.
+			log.Printf("[dbmanager] the timer's reading found the database tool %s while its door listened, so the door closes", notReady.code)
+			p.dbmCloseDoorFor(dbmCode(notReady.code), dbmCodeOpenAgain)
 			break
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), dbmSweepEvery)
@@ -923,16 +942,22 @@ func (p *Panel) dbmTick(now time.Time) {
 		p.dbmRebind(now)
 	}
 	p.dbmStopsDue(now)
+	// Fix rounds 1 and 2 of S3: CelikPanel's firewall as the administrator's
+	// note reads it (decision 5), and the door's step that takes 1925 out of
+	// it by itself only when that port is the one difference (decision 1).
+	p.dbmFirewallBeat(now)
 }
 
 // dbmRebindCodes: the door's closed states it leaves by itself (design C.7:
 // "the door retries by itself"); fix round 1 adds the tool turned on later
 // (DBM_OFF) and a stop of the earlier instances that failed on the way back
 // (DBM_STARTING, DBM_STOP_FAILED, DBM_PLATFORM_REFUSED after the panel's
-// start).
+// start). Fix round 1 of S3 (decision 2) adds the Agent's own codes the door
+// now keeps (partly installed, a record that cannot be read, no program).
 var dbmRebindCodes = map[string]bool{
 	"DBM_PORT_IN_USE": true, "DBM_PORT_SITE": true, "DBM_PORT_UNCHECKED": true, "DBM_STATE_UNKNOWN": true,
 	"DBM_OFF": true, "DBM_STARTING": true, "DBM_STOP_FAILED": true, "DBM_PLATFORM_REFUSED": true,
+	"DBM_PARTLY_INSTALLED": true, "DBM_RECORD_UNREADABLE": true, "DBM_NOT_CARRIED": true,
 }
 
 // dbmStopsDue asks again for every stop owed, stops every instance unused

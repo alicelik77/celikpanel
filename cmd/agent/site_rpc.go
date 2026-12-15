@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostname"
@@ -70,12 +68,44 @@ type siteLifecycleOps struct {
 	removeVhost    func(string) error
 	removeAppUnit  func(int) error
 	removeAll      func(string) error
+	// closeHome makes a deleted site's home root's and closed (0700) right
+	// before its account is removed, and removeHome removes the home by the
+	// descriptor walk (site_home_close_linux.go, review SF2). Nil skips
+	// closeHome; a nil removeHome falls back to removeAll (component tests).
+	closeHome  func(string) error
+	removeHome func(string) error
 	// forgetAccess removes a deleted account's file access (sshd entry,
 	// keys, FTP files). Nil skips it (component tests).
 	forgetAccess func(string)
 	// forgetLogins removes the site's additional FTP logins (alpha.128)
 	// before its account: they share its uid and group. Nil skips it.
 	forgetLogins func(string) error
+	// forgetView takes the account's own file access root away (unit, the
+	// attached site folder, the root; docs/FILE-ACCESS-VIEW.md) before the
+	// account goes, so no root keeps the group id of an account that is
+	// gone. Nil skips it.
+	forgetView func(string) error
+	// closeSignIn locks the account and takes its line out of the file
+	// access record and its FTP logins' passwords away, so that no new
+	// SSH, SFTP or FTP session starts, before killUser ends its processes
+	// (site_account_close.go, review S6). Nil skips it.
+	closeSignIn func(string) error
+	// holdAccessGoing refuses access changes for an account a deletion is
+	// removing until the returned function is called. Nil skips it.
+	holdAccessGoing func(string) func()
+	// markHome writes the root-only mark on a home this creation has just
+	// made; readHomeMark reads it (site_home_mark.go, D-053). Nil skips them
+	// (component tests of other stages).
+	markHome     func(string, siteHomeMark) error
+	readHomeMark func(string) (siteHomeMark, error)
+	// clearAccessLeft takes away a file access root and unit of an account
+	// name a new site is about to get (CelikPanel's own unit, a root with
+	// nothing attached); what it cannot take away is returned and refuses the
+	// site. Nil skips it.
+	clearAccessLeft func(string) (string, error)
+	// removeStaging removes the site's own kept staging folders in the sites
+	// root, by its domain id (site_staging_cleanup_linux.go). Nil skips it.
+	removeStaging func(int) error
 	// alpha.134 (site_delete_cleanup.go): the account's crontab, the site's
 	// web server and traffic logs, its HTTP-01 challenge folder, and the
 	// measure of the backups a deletion keeps. Nil skips each (component
@@ -194,21 +224,21 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			}
 			return nil
 		},
-		killUser: func(username string) error {
-			err := exec.Command("pkill", "-u", username).Run()
-			if err == nil {
-				time.Sleep(300 * time.Millisecond)
-				return nil
-			}
-			var exitErr *exec.ExitError
-			if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
-				return nil
-			}
-			return err
-		},
+		// Every process of the account's uid, ended and proved gone
+		// (site_account_close.go, review S6).
+		killUser:            endSiteAccountProcesses,
 		removeAll:           os.RemoveAll,
+		closeHome:           closeSiteHomeToRoot,
+		removeHome:          removeSiteHomeByWalk,
 		forgetAccess:        forgetFileAccessAccount,
 		forgetLogins:        forgetFTPLoginsOfSite,
+		forgetView:          forgetFileAccessView,
+		closeSignIn:         closeSiteAccountSignIn,
+		holdAccessGoing:     holdFileAccessGoing,
+		markHome:            writeSiteHomeMark,
+		readHomeMark:        readSiteHomeMark,
+		clearAccessLeft:     clearFileAccessLeftOf,
+		removeStaging:       removeSiteStagingFolders,
 		removeCrontab:       removeSiteCrontab,
 		removeSiteLogs:      removeSiteLogs,
 		removeChallengeRoot: removeSiteChallengeRoot,
@@ -269,6 +299,14 @@ func removeSiteUser(
 	return nil
 }
 
+// siteAccountGoneNow reads the account again after its removal reported a
+// failure: true only when no account has the name any more (a lookup that
+// fails for another reason is not "gone").
+func siteAccountGoneNow(ops siteLifecycleOps, username string) bool {
+	_, err := ops.lookupUser(username)
+	return err != nil && unknownSiteUser(err)
+}
+
 // siteAccountState is what the account named for a site is, proved from
 // its home (security release, 20 November 2026).
 type siteAccountState int
@@ -304,7 +342,7 @@ func classifySiteAccount(ops siteLifecycleOps, username, siteHome string) (siteA
 	if home == siteHome {
 		return siteAccountThisSite, nil
 	}
-	if hostingpath.IsSiteHome(home) {
+	if hostingpath.InSitesTree(home) {
 		return siteAccountOtherSite, nil
 	}
 	return siteAccountForeign, nil
@@ -322,21 +360,21 @@ func (a *Agent) validatedCreateSiteRequest(
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("a positive site identity is required")
 	}
-	if err := hostingpath.ValidateDocumentRoot(
-		req.DocumentRoot,
-		req.SubscriptionID,
-		req.DomainID,
-	); err != nil {
+	if req.SubscriptionID <= 0 || req.DomainID <= 0 {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
-			fmt.Errorf("refusing a document root outside the site's immutable home")
+			fmt.Errorf("the immutable site identity is invalid")
 	}
-
+	// The name must already be canonical: it names the site's home and is
+	// never repaired here (hostingpath.ErrSiteName).
 	domain, err := hostname.CanonicalFQDN(req.Domain)
-	if err != nil {
+	if err != nil || domain != req.Domain {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("a valid canonical domain is required")
 	}
-	req.Domain = domain
+	if err := hostingpath.ValidateDocumentRoot(req.DocumentRoot, req.Domain); err != nil {
+		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
+			fmt.Errorf("refusing a document root outside the site's home")
+	}
 	if req.Username != services.SiteUsername(domain) {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("the system user does not match the immutable site identity")
@@ -475,6 +513,8 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		reply.ErrorMessage = err.Error()
 		return nil
 	}
+	// The request itself first (nothing is read on the server): its name,
+	// folder, account, document root and creation identity.
 	req, vhostReq, rendered, err := a.validatedCreateSiteRequest(req)
 	if err != nil {
 		reply.ErrorMessage = err.Error()
@@ -490,36 +530,38 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		reply.ErrorMessage = "site provisioning refused: the site's system account would have the name of CelikPanel's own PostgreSQL account"
 		return nil
 	}
+	// The creation's own identity (D-053): written into the home's mark, so
+	// that a compensation removes only what this request made.
+	if !validCreationIdentity(req.CreationID) {
+		reply.ErrorMessage = "a creation identity is required"
+		return nil
+	}
+	siteHome, err := hostingpath.SiteHome(req.Domain)
+	if err != nil {
+		reply.ErrorMessage = "the site's domain name cannot name its folder"
+		return nil
+	}
 	identityMu := siteUsernameMutex(req.Username)
 	identityMu.Lock()
 	defer identityMu.Unlock()
 
+	// Then whether anything of that name is already on the server (14
+	// December 2026, review B-S5), before every refusal that reads the server
+	// (PHP form, file access leftovers, PostgreSQL roles, hosting root), so
+	// that "something of that name is already there" is always the typed
+	// answer and never hidden behind another one.
 	ops := a.resolvedSiteLifecycleOps()
-	siteHome, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
-	if err != nil {
-		reply.ErrorMessage = "the immutable site identity is invalid"
-		return nil
-	}
-	// R3a: which form the new PHP site's PHP gets, decided before anything
-	// is made (a read). Its own service wherever this host can hold one; its
-	// vhost is rendered with that service's socket.
-	perSitePHP, refusal := createSitePHPForm(ops, req, vhostReq)
-	if refusal != nil {
-		refuseCreateSitePHPService(reply, req.Domain, "PHP service preflight", refusal, nil)
-		return nil
-	}
-	if perSitePHP {
-		if rendered, err = a.renderValidatedVhost(vhostReq); err != nil {
-			reply.ErrorMessage = fmt.Sprintf("invalid site vhost request: %v", err)
-			return nil
-		}
-	}
 	if exists, statErr := ops.pathExists(siteHome); statErr != nil {
 		failCreateSite(reply, req.Domain, "site identity preflight", statErr, nil)
 		return nil
 	} else if exists {
-		reply.ErrorMessage = "site provisioning refused because its immutable home already exists"
-		reply.ErrorCode = transport.SiteIdentityExists
+		// A site's folder is named after its domain, so a domain deleted and
+		// added again meets the same folder: while anything of the earlier
+		// site's folder is still there, nothing is made (its files never pass
+		// to the new site, whoever adds the name).
+		reply.ErrorMessage = "site provisioning refused because the folder of an earlier site with this name is still on the server"
+		reply.ErrorCode = transport.SiteFolderExists
+		reply.ErrorDetail = siteHome
 		return nil
 	}
 	if account, lookupErr := ops.lookupUser(req.Username); lookupErr == nil {
@@ -538,6 +580,35 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	} else if !unknownSiteUser(lookupErr) {
 		failCreateSite(reply, req.Domain, "site identity preflight", lookupErr, nil)
 		return nil
+	}
+	// R3a: which form the new PHP site's PHP gets, decided before anything
+	// is made (a read). Its own service wherever this host can hold one; its
+	// vhost is rendered with that service's socket.
+	perSitePHP, refusal := createSitePHPForm(ops, req, vhostReq)
+	if refusal != nil {
+		refuseCreateSitePHPService(reply, req.Domain, "PHP service preflight", refusal, nil)
+		return nil
+	}
+	if perSitePHP {
+		if rendered, err = a.renderValidatedVhost(vhostReq); err != nil {
+			reply.ErrorMessage = fmt.Sprintf("invalid site vhost request: %v", err)
+			return nil
+		}
+	}
+	// 14 December 2026 (reviews A-M2 c, B-M1): a file access root and unit
+	// of this account's name left by an earlier site are taken away before
+	// the account is made: CelikPanel's own unit and a root that holds no
+	// mount go; a unit the owner changed, or a root with something attached,
+	// refuses the site and the administrator reads what is in the way.
+	if ops.clearAccessLeft != nil {
+		if inTheWay, err := ops.clearAccessLeft(req.Username); err != nil {
+			log.Printf("CreateSite %s: refused: a file access leftover of %s is in the way: %v", req.Domain, req.Username, err)
+			reply.Success = false
+			reply.ErrorCode = transport.SiteAccessLeft
+			reply.ErrorDetail = inTheWay
+			reply.ErrorMessage = "site provisioning refused: a file access unit or folder of the site's account name that CelikPanel does not remove is on the server"
+			return nil
+		}
 	}
 	// R4a (PostgreSQL peer names): the account must not be the name of a
 	// PostgreSQL role on this server, or the site's code would sign in as
@@ -631,8 +702,22 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		failCreateSite(reply, req.Domain, stage, cause, rollback())
 	}
 
-	// 1. Create directory structure.
+	// 1. Create directory structure: the home, its root-only mark (D-053,
+	// site_home_mark.go) before anything else is made in it, then the web
+	// folder. A file system that refuses the mark refuses the site: the
+	// just-made empty home is taken away again by the rollback.
 	homeMayExist = true
+	if err := ops.mkdirAll(siteHome, 0o750); err != nil {
+		fail("site home creation", err)
+		return nil
+	}
+	if ops.markHome != nil {
+		if err := ops.markHome(siteHome, siteHomeMark{DomainID: req.DomainID, Creation: req.CreationID}); err != nil {
+			fail("site home mark", err)
+			reply.ErrorCode = transport.SiteHomeMarkRefused
+			return nil
+		}
+	}
 	err = ops.mkdirAll(req.DocumentRoot, 0o750)
 	if err != nil {
 		fail("document root creation", err)
@@ -857,6 +942,30 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		resp.Error = "delete site request is required"
 		return nil
 	}
+	// The deletion holds the domain id's lock alone, first and before any
+	// other lock: no proved step of this site runs while it does
+	// (site_step_proof.go). Review SF6 (14 December 2026): it never waits
+	// behind a step that runs. A check tries once; a deletion tries for a
+	// few seconds. When a step of the site still runs, nothing was changed
+	// and the answer says so, typed; the person deletes again when that step
+	// has finished. The site's mutex below is keyed by the site's id, which is
+	// another number than the domain's (sites.id and domains.id are two
+	// tables' keys).
+	if req.DomainID > 0 {
+		wait := siteDeletionLockWait
+		if req.CheckOnly {
+			wait = 0
+		}
+		unlock, ok := lockSiteForDeletion(req.DomainID, wait)
+		if !ok {
+			log.Printf("DeleteSite %s: not deleted: a step of the site still runs; nothing was changed", req.Domain)
+			resp.Success = false
+			resp.NotDeleted = transport.SiteNotDeletedStepRunning
+			resp.Error = "site not deleted: a step of the site still runs (for example a restore, an update or a scan); nothing was changed"
+			return nil
+		}
+		defer unlock()
+	}
 	mutationMu := siteMutationMutex(req.SiteID)
 	mutationMu.Lock()
 	defer mutationMu.Unlock()
@@ -873,18 +982,24 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		resp.Error = "refusing to delete a site without a positive site identity"
 		return nil
 	}
-	cleanHome, err := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
-	if err != nil {
+	if req.SubscriptionID <= 0 || req.DomainID <= 0 {
 		resp.Error = "refusing to delete a site without a valid immutable hosting identity"
-		return nil
-	}
-	if req.SiteHome != "" && filepath.Clean(req.SiteHome) != cleanHome {
-		resp.Error = "refusing a site home that does not match the immutable hosting identity"
 		return nil
 	}
 	canonicalDomain, err := hostname.CanonicalFQDN(req.Domain)
 	if err != nil || canonicalDomain != req.Domain {
 		resp.Error = "refusing to delete a site without a canonical domain"
+		return nil
+	}
+	// The home is named after the canonical domain (D-053); a name that is
+	// not canonical was refused just above and is never repaired.
+	cleanHome, err := hostingpath.SiteHome(req.Domain)
+	if err != nil {
+		resp.Error = "refusing to delete a site without a canonical domain"
+		return nil
+	}
+	if req.SiteHome != "" && filepath.Clean(req.SiteHome) != cleanHome {
+		resp.Error = "refusing a site home that does not match the site's domain"
 		return nil
 	}
 	expectedUsername := services.SiteUsername(canonicalDomain)
@@ -900,8 +1015,7 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	}
 	if err := hostingpath.ValidateDocumentRoot(
 		filepath.Join(cleanHome, "public_html"),
-		req.SubscriptionID,
-		req.DomainID,
+		req.Domain,
 	); err != nil {
 		resp.Error = "refusing an inconsistent immutable hosting identity"
 		return nil
@@ -909,6 +1023,17 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	identityMu := siteUsernameMutex(req.Username)
 	identityMu.Lock()
 	defer identityMu.Unlock()
+
+	compensation := req.CreationID != ""
+	if compensation && !validCreationIdentity(req.CreationID) {
+		resp.Error = "refusing to take back a creation without a valid creation identity"
+		return nil
+	}
+
+	if compensation && req.CheckOnly {
+		resp.Error = "refusing to check a creation's take-back: only a person's deletion is checked first"
+		return nil
+	}
 
 	ops := a.resolvedSiteLifecycleOps()
 	var failures []siteLifecycleFailure
@@ -918,11 +1043,71 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		}
 	}
 
+	// D-053 (14 December 2026): every removal of a home proves its root-only
+	// mark (site_home_mark.go), before anything of the site is closed or
+	// removed. A person's deletion removes the home, and what is keyed by the
+	// site's name and account, only when the mark holds this domain's id, or
+	// when the home is already gone (a repeated deletion, or a folder the
+	// owner moved away). A creation's compensation does so only when the mark
+	// holds that creation's identity: when the home is gone it never acts by
+	// name, so a creation the Agent refused before making anything never
+	// costs an earlier site's or the owner's folder. A home marked for another
+	// site is left as it is, and the answer says so (the Panel's records go as
+	// the deletion asked). What is keyed by the site's own ids goes in every
+	// case.
+	// Ev klasörünün işareti bu alan adını (ya da bu oluşturmayı) tutmuyorsa
+	// ev, hesap ve adla bağlı her şey bırakılır; kimlikle bağlı olanlar gider.
+	proof := siteHomeAbsent
+	if ops.readHomeMark != nil {
+		proof = proveSiteHome(ops.pathExists, ops.readHomeMark, cleanHome, req.DomainID, req.CreationID)
+	}
+	// Review S5 (14 December 2026): a person's deletion of a site whose
+	// folder exists without any mark, or whose mark cannot be read, is not
+	// half done. It stops here, before the site's tool steps are closed, its
+	// web server file removed or its account touched: the site still answers
+	// and the Panel keeps its row. The administrator moves the folder out of
+	// the sites folder and deletes the site again; the home is then absent
+	// and the rest of the site goes, the moved folder is the owner's.
+	// Gözden geçirme S5: işaretsiz ya da işareti okunamayan bir klasörü olan
+	// sitenin silinmesi hiçbir şey kapatılmadan ve kaldırılmadan burada durur.
+	if !compensation && (proof == siteHomeNoMark || proof == siteHomeUnread) {
+		reason, why := transport.SiteNotDeletedNoMark, "carries no CelikPanel mark"
+		if proof == siteHomeUnread {
+			reason, why = transport.SiteNotDeletedUnreadable, "has a mark that could not be read"
+		}
+		log.Printf("DeleteSite %s: not deleted: the folder %s %s; nothing of the site was closed or removed", req.Domain, cleanHome, why)
+		resp.Success = false
+		resp.NotDeleted = reason
+		resp.HomeKept = &transport.SiteHomeKept{Reason: reason, Folder: cleanHome}
+		resp.Error = "site not deleted: the folder " + cleanHome + " " + why + "; nothing of the site was closed or removed"
+		return nil
+	}
+	if req.CheckOnly {
+		// Nothing was closed or removed; the deletion may go on.
+		resp.Success = true
+		return nil
+	}
+	nameKeyed := proof == siteHomeOurs || (proof == siteHomeAbsent && !compensation)
+	switch proof {
+	case siteHomeNoMark, siteHomeOtherMark:
+		// A creation's compensation of an unmarked folder, or any deletion
+		// of a folder marked for another site.
+		reason := transport.SiteHomeKeptNoMark
+		if proof == siteHomeOtherMark {
+			reason = transport.SiteHomeKeptOtherSite
+		}
+		resp.HomeKept = &transport.SiteHomeKept{Reason: reason, Folder: cleanHome}
+		log.Printf("DeleteSite %s: the folder %s is not proved this site's (%s); it, its account and what is keyed by the name are left as they are", req.Domain, cleanHome, reason)
+	case siteHomeUnread:
+		// A creation's compensation only (a person's deletion stopped above).
+		keepFailure("site home mark", fmt.Errorf("the mark of %s could not be read", cleanHome))
+	}
+
 	// 0. R3a fix round (L-S3, A-M6): before anything else the site is closed
 	// for tool steps (an application's setup, a WordPress read or update): a
 	// step that runs is killed, its unit celiktool-<id> cleared, and no new
 	// one starts until the deletion ends. While a step cannot be stopped the
-	// deletion does not go on: nothing was removed, it is reported
+	// deletion does not go on: nothing was removed or read, it is reported
 	// incomplete and a repeated deletion tries again.
 	if ops.closeToolSteps != nil {
 		reopen, err := ops.closeToolSteps(req.SiteID)
@@ -936,10 +1121,74 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		defer reopen()
 	}
 
+	// Every step keyed by the account's name acts only on an account proved
+	// to be this site's (its home is this site's immutable home), or on a
+	// name no account has any more. Two domain names can derive the same
+	// account name (services.SiteUsername), so the name alone proves nothing:
+	// another site's account, its crontab and its FTP logins are never
+	// touched (security release, 20 November 2026), the way cronTenantUser
+	// already proves the account before crontab -u.
+	// Hesap adiyla yapilan her adim yalniz bu sitenin oldugu kanitlanan
+	// hesapta ya da artik hic olmayan bir adda calisir.
+	account, username := siteAccountAbsent, req.Username
+	if !nameKeyed {
+		username = ""
+	}
+	// accountUnread: the account could not be read; it is never taken as
+	// gone, so its home stays (review SF4's shape in the deletion).
+	accountUnread := false
+	if username != "" {
+		state, err := classifySiteAccount(ops, username, cleanHome)
+		switch {
+		case err != nil:
+			keepFailure("system user", err)
+			username = ""
+			accountUnread = true
+		case state == siteAccountOtherSite:
+			log.Printf("DeleteSite %s: the account %s belongs to another site; it, its scheduled tasks and its FTP logins are left untouched", req.Domain, username)
+			username = ""
+		default:
+			account = state
+		}
+	}
+
+	// 0b. Lab fix round (15 December 2026, F16: a new SFTP session was
+	// accepted 0.66 s after a deletion began, as the account was locked only
+	// after the web server, the programs, the PHP service, the limits and the
+	// tasks): sign-in is closed right after the proof and the tool steps'
+	// lock, before every slower step. The account is locked and expired, its
+	// line leaves the file access record and its FTP logins lose their
+	// passwords, so no new SSH, SFTP or FTP session can start; its sessions
+	// and processes are ended later (step 4). From here until the account and
+	// its access records are gone, an access change for it is refused (review
+	// A-M2 b), so none makes its root and unit again in between. Sign-in that
+	// cannot be closed stops the deletion here: the site still answers and
+	// nothing of it was removed.
+	// Giriş, kanıt ve araç adımlarının kilidinden hemen sonra, daha yavaş her
+	// adımdan önce kapanır.
+	if username != "" && account != siteAccountForeign {
+		if ops.holdAccessGoing != nil {
+			defer ops.holdAccessGoing(username)()
+		}
+		if ops.closeSignIn != nil {
+			if err := ops.closeSignIn(username); err != nil {
+				keepFailure("sign-in", err)
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: sign-in (the site's account could not be closed for new sign-ins; nothing of the site was removed)"
+				return nil
+			}
+		}
+	}
+
 	// 1. Remove, validate and reload the vhost as one rollback-capable nginx
 	// transaction. If nginx cannot confirm the site is no longer served, do not
 	// destroy any tenant resource behind that still-live route.
-	if err := ops.removeVhost(req.Domain); err != nil {
+	// The vhost's file is named after the domain: a home that is not proved
+	// this site's may be a later site's of the same name, whose vhost it is.
+	if !nameKeyed {
+		log.Printf("DeleteSite %s: the vhost of the name is left: the site's home is not proved this site's", req.Domain)
+	} else if err := ops.removeVhost(req.Domain); err != nil {
 		failures = append(failures, siteLifecycleFailure{"nginx vhost", err})
 		logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 		resp.Success = false
@@ -989,30 +1238,6 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		keepFailure("PHP-FPM pool", ops.deletePool(req.SiteID, req.PHPVersion))
 	}
 
-	// Every step keyed by the account's name acts only on an account proved
-	// to be this site's (its home is this site's immutable home), or on a
-	// name no account has any more. Two domain names can derive the same
-	// account name (services.SiteUsername), so the name alone proves nothing:
-	// another site's account, its crontab and its FTP logins are never
-	// touched (security release, 20 November 2026), the way cronTenantUser
-	// already proves the account before crontab -u.
-	// Hesap adiyla yapilan her adim yalniz bu sitenin oldugu kanitlanan
-	// hesapta ya da artik hic olmayan bir adda calisir.
-	account, username := siteAccountAbsent, req.Username
-	if username != "" {
-		state, err := classifySiteAccount(ops, username, cleanHome)
-		switch {
-		case err != nil:
-			keepFailure("system user", err)
-			username = ""
-		case state == siteAccountOtherSite:
-			log.Printf("DeleteSite %s: the account %s belongs to another site; it, its scheduled tasks and its FTP logins are left untouched", req.Domain, username)
-			username = ""
-		default:
-			account = state
-		}
-	}
-
 	// 3b. The account's scheduled tasks (alpha.134): `userdel` leaves the
 	// crontab behind. Removed before the account, and again by file when an
 	// earlier attempt already removed the account.
@@ -1023,26 +1248,100 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 
 	// 4. System user — never a system account, even if asked.
 	// 4. Sistem kullanıcısı — istense bile asla bir sistem hesabı değil.
+	// accountGone: the account's removal succeeded, or there was none; the
+	// home is removed only then (review S6), so a home is never taken from
+	// an account that stays.
+	accountGone := !accountUnread
 	if username != "" && account == siteAccountForeign {
 		// A system account, or one whose home is outside the hosting tree:
 		// refused and named, as before (removeSiteUser says why).
-		keepFailure("system user", removeSiteUser(ops, username, cleanHome))
+		if err := removeSiteUser(ops, username, cleanHome); err != nil {
+			keepFailure("system user", err)
+			accountGone = false
+		}
 	} else if username != "" {
-		// 4a. Additional FTP logins first: an account left with the site's
-		// uid would outlive the site. If they cannot be removed, the site's
-		// account stays too (its uid is not freed) and the deletion is
-		// reported incomplete, so it can be repeated.
-		if ops.forgetLogins != nil {
-			if err := ops.forgetLogins(username); err != nil {
-				keepFailure("FTP logins", err)
-				keepFailure("site files", ops.removeAll(cleanHome))
+		// 4. Review S6 (14 December 2026), in this order: (1) sign-in was
+		// closed at step 0b; (2) every process of the account's uid (its
+		// sessions, its FTP logins' sessions, anything else) is ended and
+		// proved gone (site_account_close.go); (3) only then the detach, the
+		// root, the account and the home. While a process cannot be ended
+		// nothing of the account is removed; the deletion is reported
+		// incomplete, typed, and a second deletion goes on from there.
+		// Giriş 0b'de kapandı; önce hesabın her süreci kanıtlı biçimde biter;
+		// ayırma ve kaldırma ancak hiçbir süreç kalmadığında yapılır.
+		if account == siteAccountThisSite {
+			if err := ops.killUser(username); err != nil {
+				keepFailure("site processes", err)
 				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
 				resp.Success = false
-				resp.Error = "site cleanup incomplete: FTP logins (the site's account is kept until they are removed)"
+				// The web server file went at step 1 (this home is the site's
+				// or already gone), so the site no longer answers; sign-in is
+				// closed; the account, its files and its access folder stay.
+				resp.Incomplete = transport.SiteDeleteIncompleteProcesses
+				resp.Error = "site cleanup incomplete: site processes (a process of the account " + username +
+					" could not be ended; sign-in is closed and the site no longer answers; the account, its files and its access folder are kept)"
 				return nil
 			}
 		}
-		keepFailure("system user", removeSiteUser(ops, username, cleanHome))
+		// 4a. Additional FTP logins first: an account left with the site's
+		// uid would outlive the site. If they cannot be removed, the site's
+		// account and its home stay too (its uid is not freed) and the
+		// deletion is reported incomplete, so it can be repeated.
+		if ops.forgetLogins != nil {
+			if err := ops.forgetLogins(username); err != nil {
+				keepFailure("FTP logins", err)
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: FTP logins (the site's account and its files are kept until they are removed)"
+				return nil
+			}
+		}
+		// 4a'. The account's own file access root (13 December 2026): taken
+		// away before the account, like the logins; if it cannot be, the
+		// account and its home stay and the deletion is reported incomplete.
+		if ops.forgetView != nil {
+			var kept *fileAccessUnitKeptError
+			if err := ops.forgetView(username); errors.As(err, &kept) {
+				// Review B-M1: the owner's unit file is kept; the site's folder
+				// was detached and the root removed all the same.
+				resp.AccessUnitKept = kept.Path
+			} else if err != nil {
+				keepFailure("file access folder", err)
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: file access folder (the site's account and its files are kept until it is removed)"
+				return nil
+			}
+		}
+		// 4b'. Review SF2 (14 December 2026): nothing of the account runs any
+		// more; its home's top folder becomes root's and closed (0700) before
+		// the account goes, so a home that stays for any reason is never
+		// reachable by a later account that gets the same uid. While it
+		// cannot be closed, the account and its files are kept and the
+		// deletion is reported incomplete; a second deletion goes on from
+		// here (the home's mark is root's and is still read).
+		// Hesap silinmeden önce sitenin klasörü root'a verilir ve kapatılır.
+		if ops.closeHome != nil {
+			if err := ops.closeHome(cleanHome); err != nil {
+				keepFailure("site folder", err)
+				logSiteLifecycleFailures("DeleteSite", req.Domain, failures)
+				resp.Success = false
+				resp.Error = "site cleanup incomplete: site folder (the site's folder could not be closed to its account; the account and its files are kept)"
+				return nil
+			}
+		}
+		if err := removeSiteUser(ops, username, cleanHome); err != nil {
+			// userdel -r refuses a home it does not own (shadow 4.17 on
+			// Debian 13 exits 12 after it removed the account) and fails the
+			// same way on a home it cannot remove: the account is read again,
+			// and an account that is gone is gone; its home goes below.
+			if siteAccountGoneNow(ops, username) {
+				log.Printf("DeleteSite %s: removing the account %s reported %v, but the account is gone; its home is removed by the walk", req.Domain, username, err)
+			} else {
+				keepFailure("system user", err)
+				accountGone = false
+			}
+		}
 		if ops.forgetAccess != nil {
 			ops.forgetAccess(username)
 		}
@@ -1062,14 +1361,34 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		}
 	}
 
-	// 5. Files — userdel -r usually removed the home already.
-	// 5. Dosyalar — userdel -r genelde home'u zaten kaldırdı.
-	keepFailure("site files", ops.removeAll(cleanHome))
+	// 5. Files — only a home proved this site's (above). The home was made
+	// root's before the account went, so userdel -r leaves it (or, where it
+	// removes it, nothing is left here); the walk removes the account's links
+	// in it as links, never followed.
+	// 5. Dosyalar — klasör hesap silinmeden root'a verildi; yürüyüş kaldırır.
+	// Review S6: never while the account stays (its removal failed above):
+	// the next deletion removes the account first, then the home.
+	if nameKeyed && accountGone {
+		// Review SF2: by the descriptor walk beneath the sites folder (never
+		// into a mount, never a link followed); a home that cannot be removed
+		// stays root's and closed.
+		removeHome := ops.removeAll
+		if ops.removeHome != nil {
+			removeHome = ops.removeHome
+		}
+		keepFailure("site files", removeHome(cleanHome))
+	}
+
+	// 5b. The site's own kept staging folders in the sites root (review
+	// A-M6), by descriptor: the sites root holds site folders only.
+	if ops.removeStaging != nil {
+		keepFailure("staging folders", ops.removeStaging(req.DomainID))
+	}
 
 	// 6. The site's logs and its certificate challenge folder (alpha.134):
 	// nothing writes them once the vhost is gone.
 	// 6. Sitenin günlükleri ve sertifika doğrulama klasörü.
-	if ops.removeSiteLogs != nil {
+	if ops.removeSiteLogs != nil && nameKeyed {
 		keepFailure("site logs", ops.removeSiteLogs(req.Domain, req.DomainID))
 	}
 	if ops.removeChallengeRoot != nil {

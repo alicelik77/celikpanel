@@ -11,7 +11,10 @@
 #                             item 17 across a reboot
 #
 # Lab VMs only: it creates a test account, two test sites under
-# /var/www/celikpanel/subscriptions/99000{1,2}, units celikrt-99000{1,2,3}
+# /var/www/celikpanel/sites/sbx-{one,two}.test (D-053: a site's folder is
+# named after its domain), a folder sbx_two_test in the account roots
+# /var/www/celikpanel/access and a folder sbx-one-probe in the logins' folder
+# /run/celikpanel-ftp (each root only when it was missing), units celikrt-99000{1,2,3}
 # (and, with NODE_VERSION, celikapp-990004 and celikappinst-990004 and a
 # decoy /opt/celikpanel/runtimes/node/0.0.1) and a throwaway network
 # namespace, and removes all of them at the end.
@@ -22,10 +25,20 @@ set -u
 KIT=$(cd "$(dirname "$0")" && pwd)
 BIN=$KIT/bin
 USER_NAME=cpsbxprobe
-SUBS=/var/www/celikpanel/subscriptions
-HOME_DIR=$SUBS/990001/sites/990001
+SITES=/var/www/celikpanel/sites
+HOME_DIR=$SITES/sbx-one.test
 APP=$HOME_DIR/app
-OTHER=$SUBS/990002/sites/990002/secret.txt
+OTHER=$SITES/sbx-two.test/secret.txt
+# The two other places a site's folder is reachable on the host
+# (docs/SITE-SANDBOX.md §2.2): another account's own root under the hosting
+# tree, and an additional login's closed-in folder, which the probe's own
+# group opens on the host. Both must be out of every unit's view.
+ACCESS_ROOT=/var/www/celikpanel/access
+ACCESS_OTHER=$ACCESS_ROOT/sbx_two_test
+LOGIN_ROOT=/run/celikpanel-ftp
+LOGIN_FOLDER=$LOGIN_ROOT/sbx-one-probe
+INSTALLED_ACCESS_ROOT=/run/celikpanel-sandbox-kit-installed-access-root
+INSTALLED_LOGIN_ROOT=/run/celikpanel-sandbox-kit-installed-login-root
 UNIT_GO=celikrt-990001.service
 UNIT_PY=celikrt-990002.service
 UNIT_LOAD=celikrt-990003.service
@@ -94,10 +107,23 @@ preflight() {
 
 setup() {
 	mkdir -p "$APP/bin" "$APP/src" "$APP/data" "$(dirname "$OTHER")"
+	# The sites root as CelikPanel lays it out: root's, passable, not listable.
+	chown root:root "$SITES" && chmod 0711 "$SITES"
 	# A regular account (uid 1000 or above), as CelikPanel's site accounts:
 	# the helper refuses a system account.
 	id "$USER_NAME" >/dev/null 2>&1 || useradd --home-dir "$HOME_DIR" --no-create-home --shell /usr/sbin/nologin "$USER_NAME"
 	echo "another site's secret" > "$OTHER"; chmod 0644 "$OTHER"
+	# Readable on the host by the probe's account; hidden in every unit.
+	[ -e "$ACCESS_ROOT" ] || { mkdir -m 0755 "$ACCESS_ROOT"; touch "$INSTALLED_ACCESS_ROOT"; }
+	mkdir -p "$ACCESS_OTHER/sbx-two.test"
+	echo "another account's access root" > "$ACCESS_OTHER/sbx-two.test/secret.txt"
+	chmod 0755 "$ACCESS_OTHER" "$ACCESS_OTHER/sbx-two.test"; chmod 0644 "$ACCESS_OTHER/sbx-two.test/secret.txt"
+	# The logins' folder as the FTP helper and the bind step make it.
+	[ -e "$LOGIN_ROOT" ] || { mkdir -m 0711 "$LOGIN_ROOT"; touch "$INSTALLED_LOGIN_ROOT"; }
+	mkdir -p "$LOGIN_FOLDER/files"
+	echo "a login's folder" > "$LOGIN_FOLDER/files/secret.txt"
+	chmod 0644 "$LOGIN_FOLDER/files/secret.txt"; chmod 0755 "$LOGIN_FOLDER/files"
+	chown "root:$USER_NAME" "$LOGIN_FOLDER"; chmod 0750 "$LOGIN_FOLDER"
 	install -m 0755 "$BIN/goprobe" "$APP/bin/goprobe"
 	install -m 0644 "$KIT/probes/probe.py" "$APP/src/probe.py"
 	chown -R "$USER_NAME:$USER_NAME" "$HOME_DIR"
@@ -269,8 +295,8 @@ item18() { # the app folder swapped for a link to another site
 	# Judge each mount's source folder (FSROOT), not its target: the python
 	# test unit's own mount point is /run/celikpanel-sandbox/celikrt-990002.service/app
 	# and holds this site's folder.
-	if findmnt -rn -o FSROOT | grep -q "/subscriptions/990002\(/\|$\)"; then
-		mark 18 FAIL "the other site is mounted somewhere: $(findmnt -rn -o FSROOT,TARGET | grep "/subscriptions/990002" | head -3 | tr '\n' ' ')"
+	if findmnt -rn -o FSROOT | grep -q "/sites/sbx-two\.test\(/\|$\)"; then
+		mark 18 FAIL "the other site is mounted somewhere: $(findmnt -rn -o FSROOT,TARGET | grep "/sites/sbx-two\.test" | head -3 | tr '\n' ' ')"
 	fi
 	# The real folder back: the unit starts again.
 	systemctl stop "$UNIT_GO" 2>/dev/null
@@ -487,8 +513,10 @@ cleanup() {
 	fi
 	systemctl daemon-reload
 	userdel "$USER_NAME" 2>/dev/null
-	rm -rf "$SUBS/990001" "$SUBS/990002"
-	rmdir "$SUBS" /var/www/celikpanel 2>/dev/null; true
+	rm -rf "$SITES/sbx-one.test" "$SITES/sbx-two.test" "$ACCESS_OTHER" "$LOGIN_FOLDER"
+	if [ -e "$INSTALLED_ACCESS_ROOT" ]; then rmdir "$ACCESS_ROOT" 2>/dev/null; rm -f "$INSTALLED_ACCESS_ROOT"; fi
+	if [ -e "$INSTALLED_LOGIN_ROOT" ]; then rmdir "$LOGIN_ROOT" 2>/dev/null; rm -f "$INSTALLED_LOGIN_ROOT"; fi
+	rmdir "$SITES" /var/www/celikpanel 2>/dev/null; true
 }
 
 summary() {

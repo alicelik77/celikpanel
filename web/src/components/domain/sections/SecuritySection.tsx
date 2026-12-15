@@ -8,7 +8,7 @@ import { SectionParts, type DomainSectionProps } from '../SectionParts';
 const DomainSiteProtect = lazy(() => import('../../DomainSiteFeatures').then((module) => ({ default: module.DomainSiteProtect })));
 const DomainMalwareScan = lazy(() => import('../../DomainMalwareScan').then((module) => ({ default: module.DomainMalwareScan })));
 
-export function SecuritySection({ domain, parts, part, isTeamMember, canView, open, mailAvailable, go, onCertificateChange }: DomainSectionProps) {
+export function SecuritySection({ domain, parts, part, role, isTeamMember, canView, open, mailAvailable, go, onCertificateChange }: DomainSectionProps) {
     const id = domain.id;
     const name = domain.domain_name;
     return (
@@ -27,7 +27,7 @@ export function SecuritySection({ domain, parts, part, isTeamMember, canView, op
                         />
                     );
                 case 'protect':
-                    return <DomainSiteProtect domainId={id} domainName={name} readOnly={readOnly} />;
+                    return <DomainSiteProtect domainId={id} domainName={name} readOnly={readOnly} isAdmin={role === 'admin'} />;
                 case 'malware':
                     return <DomainMalwareScan domainId={id} />;
                 default:

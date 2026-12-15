@@ -3,7 +3,7 @@
 import type { LimitsScreenKey } from './en';
 
 export const trLimitsScreens: Record<LimitsScreenKey, string> = {
-    'limits.php.title': 'PHP ayarları',
+    'limits.php.title': 'PHP sınırları',
     'limits.php.intro': 'Bu sitedeki uygulamalar bu sınırları kendileri yükseltemez; buradan değiştirin.',
     'limits.php.checking': 'PHP ayarları okunuyor…',
     'limits.php.unknown': 'PHP ayarları sunucudan okunamadı.',
@@ -41,7 +41,7 @@ export const trLimitsScreens: Record<LimitsScreenKey, string> = {
     'limits.php.level.errors': 'Yalnız hatalar',
     'limits.php.timezonePlaceholder': 'Sunucu değeri ya da örneğin Europe/Istanbul',
     'limits.php.effective.title': 'PHP’nin şu an kullandığı değerler',
-    'limits.php.effective.intro': 'Bir phpinfo sayfasının bu ayarlar için göstereceği değerler ve her birinin nereden geldiği.',
+    'limits.php.effective.intro': 'PHP’nin bu ayarlar için gerçekten kullandığı değerler ve her birinin nereden geldiği.',
     'limits.php.source.site': 'bu site',
     'limits.php.source.server': 'sunucu',
     'limits.php.source.plan': 'plan sınırı',
@@ -68,6 +68,8 @@ export const trLimitsScreens: Record<LimitsScreenKey, string> = {
     'limits.step.check': 'Değerler sınırlara göre denetleniyor',
     'limits.step.pool': 'PHP dosyası yazılıyor ve PHP-FPM ile denetleniyor',
     'limits.step.web_server': 'Web sunucusu dosyası yazılıyor ve nginx ile denetleniyor',
+    'limits.step.poolPlain': 'PHP dosyası yazılıyor ve denetleniyor',
+    'limits.step.web_serverPlain': 'Web sunucusu dosyası yazılıyor ve denetleniyor',
 
     'limits.plan.title': 'Site ayarı sınırları',
     'limits.plan.hint': 'Boş bırakmak “{level} kadar” demektir. Her site kendi değerini bu sınırlar içinde seçer; bir sınırı düşürmek önce hangi sitelerin daha fazlasını kullandığını gösterir.',

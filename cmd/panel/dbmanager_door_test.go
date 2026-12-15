@@ -972,6 +972,14 @@ func TestDBManagerOverRule(t *testing.T) {
 		enterWith("registration answer unreadable", dbmCodeBadAnswer, 503, &dbmUnknownResult{Code: string(dbmCodeBadAnswer)}),
 		enterWith("start failed after sending", dbmCodeDidNotStart, 409, &dbmUnknownResult{Code: string(dbmCodeDidNotStart)}),
 	)
+	// The amendments of 14 December 2026: every hold says whether its request
+	// was passed on ("1" for these rows, "0" for every other hold); no other
+	// answer carries the header.
+	sentHolds := map[string]bool{
+		"instance answer refused":               true,
+		"enter, start unknown after sending":    true,
+		"enter, registration answer unreadable": true,
+	}
 	for _, x := range rows {
 		t.Run(x.name, func(t *testing.T) {
 			f := newDBMFixture(t)
@@ -982,9 +990,10 @@ func TestDBManagerOverRule(t *testing.T) {
 			if recorder.Code != x.status || dbmAnswerCode(recorder.ResponseRecorder) != string(x.code) {
 				t.Fatalf("answer %d %s, want %d %s", recorder.Code, dbmAnswerCode(recorder.ResponseRecorder), x.status, x.code)
 			}
+			sent := recorder.Header().Values(dbmDoorSentHeader)
 			if x.code == "not_open" {
 				// The instance's own answer: never marked, ends nothing.
-				if recorder.Header().Get("X-CelikPanel-Door") != "" || !f.live(w.id) {
+				if recorder.Header().Get("X-CelikPanel-Door") != "" || !f.live(w.id) || len(sent) != 0 {
 					t.Fatal("an instance's answer was marked as the door's, or ended its window")
 				}
 				return
@@ -995,6 +1004,16 @@ func TestDBManagerOverRule(t *testing.T) {
 			passing := dbmStatusPassing(recorder.Code, recorder.Header().Get("Retry-After"))
 			if _, listed := dbmCodePassing[x.code]; listed != passing {
 				t.Fatalf("code %s listed as passing=%v, answered passing=%v", x.code, listed, passing)
+			}
+			wantSent := []string(nil)
+			if passing {
+				wantSent = []string{"0"}
+				if sentHolds[x.name] {
+					wantSent = []string{"1"}
+				}
+			}
+			if len(sent) != len(wantSent) || (len(sent) == 1 && sent[0] != wantSent[0]) {
+				t.Fatalf("%s = %q, want %q", dbmDoorSentHeader, sent, wantSent)
 			}
 			switch {
 			case passing || !x.names:

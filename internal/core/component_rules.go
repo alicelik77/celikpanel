@@ -132,6 +132,10 @@ var ComponentRules = map[string]ComponentRule{
 	"mariadb":    {UsedBy: []string{UseDatabases}},
 	"phpmyadmin": {Requires: []string{"mariadb", SeatWebServer, "php-fpm"}, Together: true, Stops: []string{StopDatabaseTool}},
 	"phppgadmin": {Requires: []string{"postgresql", SeatWebServer, "php-fpm"}, Together: true, Stops: []string{StopDatabaseTool}},
+	// Slice S3: the carried database tool needs MariaDB or PostgreSQL, which
+	// Requires cannot say; the install refuses without either (DBM_NO_ENGINE).
+	// Never removed together with an engine: it serves the other one.
+	DBManagerServiceID: {Stops: []string{StopDatabaseTool}},
 
 	"postfix":      {Provides: []string{SeatSMTPServer}, Conflicts: []string{"exim"}, UsedBy: []string{UseMailAddresses}},
 	"exim":         {Provides: []string{SeatSMTPServer}, Conflicts: []string{"postfix"}, UsedBy: []string{UseMailAddresses}},

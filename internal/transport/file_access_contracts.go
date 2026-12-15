@@ -13,11 +13,28 @@ package transport
 const AgentCapabilityFileAccessV1 = "file_access_v1"
 
 // FileAccessSite names one hosting account by its immutable identity.
+// Domain (13 December 2026, docs/FILE-ACCESS-VIEW.md) is the site's domain
+// name: the name of the site's folder in the account's own root and of its
+// home. Every action needs it, closing and revoking access too: the Agent
+// proves the account by the home the name gives and refuses a request
+// without it.
 type FileAccessSite struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
 	Username       string `json:"username"`
+	Domain         string `json:"domain_name,omitempty"`
 }
+
+// The state of an account's own root as the Agent reads it from the host
+// (FileAccessAccount.Layout).
+const (
+	// FileAccessLayoutView: the site's folder is attached under the domain's
+	// name (the mount table proves it).
+	FileAccessLayoutView = "view"
+	// FileAccessLayoutViewDetached: the site's folder is not attached there
+	// now (the mount is missing, lacks a flag or is another folder).
+	FileAccessLayoutViewDetached = "view_detached"
+)
 
 // FileAccessStateRequest reads one account (read only).
 type FileAccessStateRequest struct {
@@ -151,7 +168,28 @@ type FileAccessAccount struct {
 	// KeysFile: absent, managed, owner or unreadable.
 	KeysFile  string `json:"keys_file"`
 	ChrootDir string `json:"chroot_dir"`
-	StartDir  string `json:"start_dir"`
+	// StartDir is the folder the account starts in, as it sees it:
+	// "/<domain>" in its own root. For an account without access it is where
+	// access would start; empty when the site's domain name is not known.
+	StartDir string `json:"start_dir"`
+	// Layout (13 December 2026): view or view_detached, for an account with
+	// access; empty without access.
+	Layout string `json:"layout,omitempty"`
+	// Closing (14 December 2026): a closing that is not finished on the
+	// server, read from the server itself: sign_in when the account has no
+	// access but its root is still there, command_line when it has access
+	// without the command line but the command line's folders are still in
+	// its root. New sign-ins are closed either way.
+	Closing string `json:"closing,omitempty"`
+	// Unreadable (14 December 2026, review SF4): the server's account list
+	// could not be read, so whether the account exists is not known; Exists
+	// is false and means nothing then. The state answer's Error says why.
+	Unreadable bool `json:"unreadable,omitempty"`
+	// LastRefused (lab fix round, 15 December 2026): the reason
+	// (FileAccessRefused*) of the account's last change that the server
+	// refused while it was being made, until a later change of it goes through
+	// or the Agent starts again; empty otherwise.
+	LastRefused string `json:"last_refused,omitempty"`
 }
 
 // FileAccessStateResponse is the State answer and part of every apply answer.
@@ -187,6 +225,48 @@ const (
 	// alpha.118: the command line would be turned on while the server lacks
 	// some of its tools; the server administrator installs them first.
 	FileAccessRefusedJailTools = "jail_tools_missing"
+	// 13 December 2026 (docs/FILE-ACCESS-VIEW.md): the account's own root
+	// could not be made, so nothing was opened and nothing is left behind.
+	// view_failed: the root or the attachment of the site's folder there
+	// could not be made or proved.
+	FileAccessRefusedView = "view_failed"
+	// view_group_shared: the account's group has other members, so a root
+	// readable by that group would not be the account's alone.
+	FileAccessRefusedViewGroupShared = "view_group_shared"
+	// view_unit_owner: the unit that attaches the site's folder was changed
+	// by hand; CelikPanel keeps it.
+	FileAccessRefusedViewUnitOwner = "view_unit_owner"
+	// view_name_invalid: the site's domain name was not sent or cannot name
+	// a folder.
+	FileAccessRefusedViewName = "view_name_invalid"
+	// 14 December 2026 (D-053, review MINOR 4): the site's deletion is
+	// removing this account; nothing was changed.
+	FileAccessRefusedSiteGoing = "site_being_deleted"
+	// 14 December 2026 (D-053, review MINOR 11): the site's folder is missing
+	// or does not carry CelikPanel's mark of this site (its domain id), so
+	// nothing of the account was changed.
+	FileAccessRefusedHomeNotProved = "home_not_proved"
+	// 14 December 2026 (review SF4): the server's account list could not be
+	// read, so it is not known whether the account exists; nothing was
+	// changed. An unknown result: trying again is safe.
+	FileAccessRefusedAccountUnreadable = "account_unreadable"
+)
+
+// An incomplete change (14 December 2026, D-053): every step that closes new
+// sign-ins was done, but an open sign-in session of the account (SSH, SFTP or
+// FTP) could not be ended, so the account's folder stays attached until it
+// ends and nothing of its root was removed. It is not a refusal: something
+// was changed. IncompleteClosed says which closing applies.
+const (
+	FileAccessIncompleteSessionsOpen = "sessions_open"
+	// sign_in: access was turned off; new sign-ins are closed.
+	FileAccessClosedSignIn = "sign_in"
+	// command_line: the command line was turned off; it cannot be started
+	// again.
+	FileAccessClosedCommandLine = "command_line"
+	// credentials: a transfer's revocation; the earlier owner's password and
+	// keys are removed.
+	FileAccessClosedCredentials = "credentials"
 )
 
 // Warnings: the access works, one part did not (FTP, Fail2ban, ...).
@@ -201,6 +281,12 @@ const (
 	FileAccessWarnPasswordAuthOff = "ssh_password_auth_off"
 	FileAccessWarnJailNoDevices   = "jail_no_devices"
 	FileAccessWarnJailMissing     = "jail_programs_missing"
+	// root_left (14 December 2026): sign-in is closed as the change asked,
+	// but the account's access root (or the command line's folders in it)
+	// could not be removed yet: something of the account still runs in it or
+	// keeps changing it, or it holds more than one walk goes through. A
+	// repeated save goes on from where this one stopped.
+	FileAccessWarnRootLeft = "root_left"
 )
 
 // ApplyFileAccessResponse answers both Apply and Preview. Applied is true
@@ -213,6 +299,11 @@ type ApplyFileAccessResponse struct {
 	Detail   string                  `json:"detail,omitempty"`
 	Warnings []string                `json:"warnings,omitempty"`
 	State    FileAccessStateResponse `json:"state"`
+	// Incomplete (with Applied false and no Refusal): the change closed new
+	// sign-ins but could not finish (FileAccessIncomplete*); IncompleteClosed
+	// is the closing that applies (FileAccessClosed*).
+	Incomplete       string `json:"incomplete,omitempty"`
+	IncompleteClosed string `json:"incomplete_closed,omitempty"`
 }
 
 // InstallJailToolsRequest installs the official packages that provide the

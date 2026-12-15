@@ -40,7 +40,7 @@ NGINX = "/etc/nginx"
 SNIPPET = NGINX + "/snippets/fastcgi-php.conf"
 OWNER_MOVED = NGINX + "/fastcgi.conf"
 OWNER_MOVED_TO = NGINX + "/fastcgi.conf.set4-owner-moved"
-SITES_ROOT = "/var/www/celikpanel/subscriptions"
+SITES_ROOT = "/var/www/celikpanel/sites"
 ACME_ROOT = "/var/lib/celikpanel-agent/acme-http-01"
 POOL_GLOBS = ("/etc/php/*/fpm/pool.d/*.conf", "/etc/php/php-fpm.d/*.conf")
 SOCKET_DIRS = ("/run/php", "/run/php-fpm")
@@ -324,12 +324,13 @@ def read_leftovers(args: dict) -> dict:
             sockets += [rid._stat(os.path.join(directory, name)) for name in sorted(os.listdir(directory))]
     processes = run(["pgrep", "-a", "-u", user], timeout=20) if account else {"status": "no-account"}
     rows = panel_rows_for(domain)
-    site_dirs = _listing(SITES_ROOT, "*/sites/*")       # internal/hostingpath.SiteHome
+    site_dirs = _listing(SITES_ROOT, "*")       # internal/hostingpath.SiteHome: sites/<domain> (D-053)
     acme_dirs = _listing(ACME_ROOT, "subscriptions/*/domains/*")
     mine = {}
     for row in rows["domains"]:
         sub, dom = row.get("subscription_id"), row.get("id")
-        mine = {"site_home": f"{SITES_ROOT}/{sub}/sites/{dom}", "acme_challenge_root": f"{ACME_ROOT}/subscriptions/{sub}/domains/{dom}"}
+        mine = {"site_home": os.path.dirname(rid.document_root(row.get("name") or domain)),
+                "acme_challenge_root": f"{ACME_ROOT}/subscriptions/{sub}/domains/{dom}"}
         mine["site_home_stat"] = rid._stat(mine["site_home"])
         mine["site_home_entries"] = sorted(os.listdir(mine["site_home"])) if os.path.isdir(mine["site_home"]) else None
         mine["acme_challenge_root_stat"] = rid._stat(mine["acme_challenge_root"])
@@ -347,7 +348,6 @@ def read_leftovers(args: dict) -> dict:
             "pool_files": pools, "pool_files_of_the_account": [p["path"] for p in pools if p["names_the_account"] or p["names_the_domain"]],
             "sockets": sockets, "site_directories": site_dirs, "acme_challenge_directories": acme_dirs,
             "site_directories_root": rid._stat(SITES_ROOT),
-            "subscription_directories": {d: sorted(os.listdir(d)) for d in _listing(SITES_ROOT, "*") if os.path.isdir(d)},
             "acme_root": rid._stat(ACME_ROOT), "crontab_spool": crontab, "at": utc()}
 
 

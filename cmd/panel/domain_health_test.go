@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // alpha.128 G22: the domain health strip reads stored answers only, says
@@ -131,6 +132,85 @@ func TestDomainHealthStripIsRoleAwareAndStoredOnly(t *testing.T) {
 
 	if code, _ := readDomainHealth(t, fixture, outsider, authzMatrixCustomerDomainID); code != http.StatusNotFound {
 		t.Fatalf("outsider status %d, want 404", code)
+	}
+}
+
+// Review A-M5: a site folder missing at the last measurement keeps a disk
+// restriction; the administrator reads which folder (and the sentence says
+// what to do), the customer and the reseller read whom to contact.
+func TestDomainHealthNamesAMissingSiteFolderAndWhoPutsItRight(t *testing.T) {
+	fixture := newAuthzMatrixFixture(t)
+	now := time.Now().UTC()
+	seedDomainHealthSite(t, fixture, now)
+	if _, err := fixture.panel.db.GetDB().Exec(`UPDATE subscription_disk_usage SET web_bytes = ?, state = 'partial', detail = ? WHERE subscription_id = ?`,
+		10*mib, "not measured: site folder missing: customer.matrix.test, mail of customer.matrix.test; the file system has project quotas", authzMatrixCustomerSubID); err != nil {
+		t.Fatal(err)
+	}
+	view, err := loadSubscriptionDiskView(context.Background(), fixture.panel.db.GetDB(), authzMatrixCustomerSubID)
+	if err != nil || len(view.MissingSites) != 1 || view.MissingSites[0] != "customer.matrix.test" {
+		t.Fatalf("view missing sites = %v, %v", view.MissingSites, err)
+	}
+	admin := &Caller{ID: authzMatrixAdminID, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+	customer := &Caller{ID: authzMatrixCustomerID, Role: roleCustomer, AccountType: core.AccountTypeAccount, CustomerID: authzMatrixCustomerID}
+	reseller := &Caller{ID: authzMatrixResellerID, Role: roleReseller, AccountType: core.AccountTypeAccount}
+	_, body := readDomainHealth(t, fixture, admin, authzMatrixCustomerDomainID)
+	if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "folder_missing_admin" ||
+		len(disk.Items) != 1 || disk.Items[0] != "customer.matrix.test" || disk.Fix != nil {
+		t.Fatalf("admin disk check = %+v", disk)
+	}
+	for _, caller := range []*Caller{customer, reseller} {
+		_, body = readDomainHealth(t, fixture, caller, authzMatrixCustomerDomainID)
+		if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "folder_missing" ||
+			disk.Fix == nil || disk.Fix.Kind != "contact" {
+			t.Fatalf("%s disk check = %+v", caller.Role, disk)
+		}
+	}
+	// A partial measurement for another reason is not a missing folder.
+	if got := missingSiteFolders("not measured: site files of a.example.test, databases (mysql)"); len(got) != 0 {
+		t.Fatalf("missing %v", got)
+	}
+}
+
+// D-053 (S2): a start folder's temporary folder too large to count is said
+// per role: with a disk limit everyone reads that uploads are restricted (the
+// administrator that the site's owner deletes, the others that they delete);
+// without one only the administrator reads it.
+func TestDomainHealthSaysATemporaryFolderTooLargeToCount(t *testing.T) {
+	fixture := newAuthzMatrixFixture(t)
+	now := time.Now().UTC()
+	seedDomainHealthSite(t, fixture, now)
+	db := fixture.panel.db.GetDB()
+	if _, err := db.Exec(`UPDATE subscription_disk_usage SET web_bytes = ?, state = 'partial', detail = ? WHERE subscription_id = ?`,
+		10*mib, "not measured: "+transport.DiskUnknownAccessTooLarge+"customer.matrix.test", authzMatrixCustomerSubID); err != nil {
+		t.Fatal(err)
+	}
+	admin := &Caller{ID: authzMatrixAdminID, Role: roleAdmin, AccountType: core.AccountTypeAccount}
+	customer := &Caller{ID: authzMatrixCustomerID, Role: roleCustomer, AccountType: core.AccountTypeAccount, CustomerID: authzMatrixCustomerID}
+	reseller := &Caller{ID: authzMatrixResellerID, Role: roleReseller, AccountType: core.AccountTypeAccount}
+	_, body := readDomainHealth(t, fixture, admin, authzMatrixCustomerDomainID)
+	if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "access_too_large_admin" ||
+		len(disk.Items) != 1 || disk.Items[0] != "customer.matrix.test" {
+		t.Fatalf("admin disk check = %+v", disk)
+	}
+	for _, caller := range []*Caller{customer, reseller} {
+		_, body = readDomainHealth(t, fixture, caller, authzMatrixCustomerDomainID)
+		if disk := body.check("disk"); disk == nil || disk.State != "problem" || disk.Code != "access_too_large" ||
+			len(disk.Items) != 1 || disk.Items[0] != "customer.matrix.test" {
+			t.Fatalf("%s disk check = %+v", caller.Role, disk)
+		}
+	}
+	if _, err := db.Exec(`UPDATE subscriptions SET disk_quota_mb = 0 WHERE id = ?`, authzMatrixCustomerSubID); err != nil {
+		t.Fatal(err)
+	}
+	_, body = readDomainHealth(t, fixture, admin, authzMatrixCustomerDomainID)
+	if disk := body.check("disk"); disk == nil || disk.Code != "access_too_large_nolimit_admin" || len(disk.Items) != 1 {
+		t.Fatalf("admin disk check without a limit = %+v", disk)
+	}
+	for _, caller := range []*Caller{customer, reseller} {
+		_, body = readDomainHealth(t, fixture, caller, authzMatrixCustomerDomainID)
+		if disk := body.check("disk"); disk == nil || disk.State != "ok" || disk.Code != "no_limit" {
+			t.Fatalf("%s disk check without a limit = %+v", caller.Role, disk)
+		}
 	}
 }
 

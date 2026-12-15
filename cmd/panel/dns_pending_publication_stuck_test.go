@@ -160,7 +160,7 @@ func TestDNSPublicationStuckNoticeWords(t *testing.T) {
 	}{
 		{transport.DNSPeerPendingProofTimeout, transport.DNSPeerProofTimeoutLocalCheck, true,
 			[]string{"gone.example is removed from DNS on this server", "this server's own part of the check",
-				"The backup DNS server is not the cause", "Who acts: you", "journalctl -u celikpanel-agent", "More → Delete…"},
+				"The backup DNS server is not the cause", "Who acts: you", "journalctl -u celikpanel-agent", "More → Retry this deletion"},
 			[]string{"SSH", "port 53"}},
 		{transport.DNSPeerPendingProofTimeout, transport.DNSPeerProofTimeoutPeerExchange, true,
 			[]string{"is removed from DNS on this server", "has not answered", "SSH (port 22", "whoever runs the backup DNS server"},

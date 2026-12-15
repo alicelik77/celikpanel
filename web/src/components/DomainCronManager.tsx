@@ -16,7 +16,7 @@ import { useLeaveGuard } from './kit/save/leaveGuard';
 import { useSaveWords } from './kit/save/words';
 import { useAuth } from '../auth/AuthContext';
 import { formatDateTime } from '../lib/dateFormat';
-import { decodeTaskLines, decodeTaskRun, TASK_STATES, type TaskLine, type TaskRun, type TaskState } from '../lib/siteTasks';
+import { decodeTaskLines, decodeTaskRun, taskOutputFor, TASK_STATES, type TaskLine, type TaskRun, type TaskState } from '../lib/siteTasks';
 import { newMoveRequestID } from '../lib/siteLimits';
 
 interface CronJob {
@@ -637,7 +637,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                                                 </span>
                                             )}
                                         </div>
-                                        {timers && job.enabled && job.run && <TaskRunLine run={job.run} locale={locale} />}
+                                        {timers && job.enabled && job.run && <TaskRunLine run={job.run} locale={locale} admin={role === 'admin'} />}
                                     </div>
 
                                     {/* A task not made in CelikPanel, enabled or paused, is
@@ -751,7 +751,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
 // S4 R2b: a task's last run (when, how long, how it ended), when it runs
 // next, and the last lines it wrote, kept closed until asked for.
 // Görevin son çalışması, sonraki çalışması ve yazdığı son satırlar.
-function TaskRunLine({ run, locale }: { run: TaskRun; locale: string }) {
+function TaskRunLine({ run, locale, admin }: { run: TaskRun; locale: string; admin: boolean }) {
     const { t } = useI18n();
     const time = run.started_at ? formatDateTime(run.started_at, locale as 'en' | 'tr') : '';
     const seconds = run.seconds !== undefined ? (run.seconds < 10 ? run.seconds.toFixed(1) : String(Math.round(run.seconds))) : '0';
@@ -771,7 +771,7 @@ function TaskRunLine({ run, locale }: { run: TaskRun; locale: string }) {
             {(run.output ?? []).length > 0 && (
                 <details className="mt-1">
                     <summary className="cursor-pointer text-fg-subtle">{t('stasks.output')}</summary>
-                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 font-mono text-[11px] text-fg">{(run.output ?? []).join('\n')}</pre>
+                    <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-surface-2 p-2 font-mono text-[11px] text-fg">{taskOutputFor(run.output ?? [], admin).join('\n')}</pre>
                 </details>
             )}
         </div>

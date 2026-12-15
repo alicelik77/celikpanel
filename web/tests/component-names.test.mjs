@@ -28,8 +28,16 @@ const say = (locale) => (key) => catalogues[locale][key] ?? key;
 const goSource = read('../../internal/core/managed_services.go');
 const listBody = /\nvar ManagedServices = \[\]ManagedService\{\n([\s\S]*?)\n\}\n/.exec(goSource)?.[1] ?? '';
 const constants = Object.fromEntries([...goSource.matchAll(/^const (\w+) = "([a-z0-9-]+)"$/gm)].map((m) => [m[1], m[2]]));
-const entries = [...listBody.matchAll(/^\t\tID:\s+(?:"([a-z0-9-]+)"|(\w+)),\n\t\tName:\s+"([^"]+)",\n\t\tDescription:\s+"([^"]+)",/gm)]
+const listed = [...listBody.matchAll(/^\t\tID:\s+(?:"([a-z0-9-]+)"|(\w+)),\n\t\tName:\s+"([^"]+)",\n\t\tDescription:\s+"([^"]+)",/gm)]
   .map((m) => ({ id: m[1] ?? constants[m[2]], name: m[3], description: m[4] }));
+// Slice S3: the database tool's entry is its own variable (internal/core/dbmanager_component.go), carried by the
+// panel and joined to the list by reference; its name and description are read where they are written.
+let carriedSource = '';
+try { carriedSource = read('../../internal/core/dbmanager_component.go'); } catch { /* the entry moved into the list */ }
+const carriedConstants = Object.fromEntries([...carriedSource.matchAll(/^const (\w+) = "([a-z0-9-]+)"$/gm)].map((m) => [m[1], m[2]]));
+const carried = [...carriedSource.matchAll(/^var \w+ = ManagedService\{\n\tID:\s+(?:"([a-z0-9-]+)"|(\w+)),\n\tName:\s+"([^"]+)",\n\tDescription:\s+"([^"]+)",/gm)]
+  .map((m) => ({ id: m[1] ?? carriedConstants[m[2]], name: m[3], description: m[4] }));
+const entries = [...listed, ...carried.filter((entry) => !listed.some((other) => other.id === entry.id))];
 
 test('every catalogue component has an English and a Turkish display name', () => {
   assert.ok(entries.length >= 25, `read ${entries.length} components from the Go catalogue`);

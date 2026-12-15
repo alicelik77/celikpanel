@@ -10,7 +10,7 @@ package main
 // account under the hosting tree.
 //
 // It changes the host: a site account, folders under
-// /var/www/celikpanel/subscriptions/99090x, units, the bind template and the
+// /var/www/celikpanel/sites/e2e-*.test, units, the bind template and the
 // helper. Run it only on a throwaway system, as root:
 //
 //	CGO_ENABLED=0 go build -o /tmp/celikpanel-agent ./cmd/agent
@@ -93,22 +93,20 @@ func e2eTry(name string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// newE2ESite makes a site as CelikPanel lays one out: root's subscription
-// and "sites" folders, the account's home (its own, not writable by others).
+// newE2ESite makes a site as CelikPanel lays one out: root's "sites" folder
+// (passable, not listable) and the account's home named by the domain (its
+// own, not writable by others).
 func newE2ESite(t *testing.T, sub, dom int, domain string) e2eSite {
 	t.Helper()
-	home, err := hostingpath.SiteHome(sub, dom)
+	home, err := hostingpath.SiteHome(domain)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := e2eSite{sub: sub, dom: dom, domain: domain, user: services.SiteUsername(domain), home: home}
-	subDir := filepath.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(sub))
-	for _, dir := range []string{hostingpath.SubscriptionsRoot(), subDir, filepath.Join(subDir, "sites")} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		_ = os.Chmod(dir, 0o755)
+	if err := os.MkdirAll(hostingpath.SitesRoot(), 0o711); err != nil {
+		t.Fatal(err)
 	}
+	_ = os.Chmod(hostingpath.SitesRoot(), 0o711)
 	_ = exec.Command("userdel", s.user).Run()
 	e2eRun(t, "useradd", "--home-dir", home, "--no-create-home", "--shell", "/usr/sbin/nologin", "--user-group", s.user)
 	if err := os.MkdirAll(home, 0o750); err != nil {
@@ -125,7 +123,7 @@ func newE2ESite(t *testing.T, sub, dom int, domain string) e2eSite {
 			}
 			time.Sleep(250 * time.Millisecond)
 		}
-		_ = os.RemoveAll(subDir)
+		_ = os.RemoveAll(home)
 	})
 	return s
 }

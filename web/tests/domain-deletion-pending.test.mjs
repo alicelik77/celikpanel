@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { domainDeletionBlocksRetry, domainDeletionDetailKey, domainDeletionQuiet, domainDeletionReasonAutomatic, domainDeletionReasonKey, readDomainDeletionPending, readDomainDeletionOutcome, readDomainDeletionStage, readSavedDomainDeletion, readSavedDomainDeletionStatus, readSavedDomainDeletionState } from '../src/lib/domainDeletionPending.ts';
 import { en as enShellHalf } from '../src/i18n/en.ts';
 import { enErrorsScreens as enErrorsPart } from '../src/i18n/screens/errors/en.ts';
@@ -395,8 +396,13 @@ test('a joined server deletion and the former unknown states read as typed reaso
   assert.match(enScreens['domains.deletionReason.remote_dns_removal_confirming'], /being deleted.*Nothing to do; this page updates by itself\.$/);
   assert.match(trScreens['domains.deletionReason.remote_dns_removal_confirming'], /siliniyor.*Yapmanız gereken bir şey yok/);
   assert.match(enScreens['domains.deletionReason.remote_dns_removal_refused'], /The server administrator/);
-  assert.match(enScreens['domains.deletionReason.deletion_incomplete'], /Delete the domain again/);
-  assert.match(trScreens['domains.deletionReason.deletion_incomplete'], /yeniden silin/);
+  // 15 Dec 2026: the waiting row offers “Retry this deletion”; the sentence names that control.
+  assert.match(enScreens['domains.deletionReason.deletion_incomplete'], /Use “Retry this deletion” on this domain to finish it/);
+  assert.match(trScreens['domains.deletionReason.deletion_incomplete'], /“Bu silme işlemini tekrar dene”yi kullanın/);
+  assert.ok(enScreens['domains.deletionReason.deletion_incomplete'].includes(`“${enScreens['domains.retryDeletion']}”`));
+  assert.ok(trScreens['domains.deletionReason.deletion_incomplete'].includes(`“${trScreens['domains.retryDeletion']}”`));
+  assert.doesNotMatch(enScreens['domains.deletionReason.deletion_incomplete'], /Delete the domain again/);
+  assert.doesNotMatch(trScreens['domains.deletionReason.deletion_incomplete'], /yeniden silin/);
   // An unreviewed reason is still not shown.
   assert.deepEqual(await readSavedDomainDeletionState(response(200, {
     status: 'deletion_pending', stage: 'incomplete', reason: 'raw_reason',
@@ -435,6 +441,15 @@ test('a deletion CelikPanel carries on by itself blocks a second delete; the wai
   assert.equal(domainDeletionQuiet('remote_dns_removed_finishing'), false);
   assert.match(enScreens['domains.beingDeletedLine'], /^\{name\} is being deleted\. Nothing to do; this page updates by itself\.$/);
   assert.match(trScreens['domains.beingDeletedLine'], /^\{name\} siliniyor\./);
+});
+
+// 15 Dec 2026: the panel's own answer for a deletion that stopped carries the
+// same English sentence as the screen, word for word.
+test('the stopped deletion sentence is the same in the panel and on the screen', () => {
+  const go = readFileSync(new URL('../../cmd/panel/domain_deletion_status.go', import.meta.url), 'utf8');
+  const constant = go.match(/\tdomainDeletionIncompleteEnglish = "([^"\n]*)"\n/);
+  assert.ok(constant, 'domainDeletionIncompleteEnglish is one plain string');
+  assert.equal(constant[1], enScreens['domains.deletionReason.deletion_incomplete']);
 });
 
 // alpha.126 (owner's order): while this server's request runs, the status

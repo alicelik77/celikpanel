@@ -282,7 +282,7 @@ yedeklerini listeler ve önceki sitenin paketini başka bir sitenin yedeği olar
 5. **Dosyaları sitenin belge köküne geri koyun** (örnek yol):
 
    ```sh
-   tar -xzf restore/payload/files.tar.gz -C /var/www/example.com/public_html
+   tar -xzf restore/payload/files.tar.gz -C /var/www/celikpanel/sites/example.com/public_html
    ```
 
    **Program ve uygulama klasörleri** (yalnız sürüm 3): önce programı ya da uygulamayı
@@ -294,7 +294,7 @@ yedeklerini listeler ve önceki sitenin paketini başka bir sitenin yedeği olar
    alır. Örnek yol:
 
    ```sh
-   site=/var/www/celikpanel/subscriptions/3/sites/7
+   site=/var/www/celikpanel/sites/example.com
    tar -xzf restore/payload/home.tar.gz -C "$site"
    owner=$(stat -c %U "$site")
    chown -hR "$owner:" "$site/app"

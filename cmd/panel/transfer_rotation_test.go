@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -26,11 +27,21 @@ type fakeRotationNative struct {
 	calls     []string
 	passwords []string
 	// siteRefusal / mailErr / dbAppConflict make a step fail.
-	siteRefusal   string
-	mailErr       error
-	mailErrOnce   bool
-	dbAppConflict bool
-	vpnSyncs      int
+	siteRefusal string
+	// siteIncomplete: the revocation closed new sign-ins but an open
+	// session could not be ended (D-053, S3).
+	siteIncomplete bool
+	// stateErr: the state read refused (review MINOR 11).
+	stateErr error
+	// stateUnreadable: the server could not read its account list (review
+	// SF4); the state says the account's existence is not known.
+	stateUnreadable bool
+	// siteRefusalDetail: the Agent's own line of a refusal (review SF5).
+	siteRefusalDetail string
+	mailErr           error
+	mailErrOnce       bool
+	dbAppConflict     bool
+	vpnSyncs          int
 }
 
 func (f *fakeRotationNative) record(call string) {
@@ -53,6 +64,13 @@ func (f *fakeRotationNative) count(prefix string) int {
 
 func (f *fakeRotationNative) fileAccessState(_ context.Context, site transport.FileAccessSite) (transport.FileAccessStateResponse, error) {
 	f.record("state " + site.Username)
+	if f.stateErr != nil {
+		return transport.FileAccessStateResponse{}, f.stateErr
+	}
+	if f.stateUnreadable {
+		return transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: site.Username, Unreadable: true},
+			Error: "read the account list: input/output error"}, nil
+	}
 	return transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: site.Username, Exists: true, Enabled: true,
 		Password: "set", Keys: []transport.FileAccessKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:x"}}}}, nil
 }
@@ -63,7 +81,17 @@ func (f *fakeRotationNative) revokeFileAccess(_ context.Context, req transport.A
 		return transport.ApplyFileAccessResponse{}, errors.New("not a revocation")
 	}
 	if f.siteRefusal != "" {
-		return transport.ApplyFileAccessResponse{Refusal: f.siteRefusal, Detail: "the sshd drop-in was changed by hand"}, nil
+		detail := "the sshd drop-in was changed by hand"
+		if f.siteRefusalDetail != "" {
+			detail = f.siteRefusalDetail
+		}
+		return transport.ApplyFileAccessResponse{Refusal: f.siteRefusal, Detail: detail}, nil
+	}
+	if f.siteIncomplete {
+		return transport.ApplyFileAccessResponse{Incomplete: transport.FileAccessIncompleteSessionsOpen, IncompleteClosed: transport.FileAccessClosedCredentials,
+			Detail: "an open sign-in session of the account could not be ended: process 4242 in /var/www/celikpanel/access/" + req.Site.Username,
+			State: transport.FileAccessStateResponse{Account: transport.FileAccessAccount{Username: req.Site.Username, Exists: true, Password: "none",
+				Closing: transport.FileAccessClosedSignIn}}}, nil
 	}
 	return transport.ApplyFileAccessResponse{Applied: true, State: transport.FileAccessStateResponse{
 		Account: transport.FileAccessAccount{Username: req.Site.Username, Exists: true, Password: "none"}}}, nil
@@ -411,6 +439,112 @@ func TestTransferRotationFailureIsShownAndRetried(t *testing.T) {
 	wantStatus(t, f.do(t, 9706, http.MethodPost, retryPath, ""), http.StatusConflict, errCodeTransferRotationNothing)
 	if f.count(t, `SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'subscription.transfer_rotate_retry:%'`) != 1 {
 		t.Fatal("the retry was not audited once")
+	}
+}
+
+// D-053 (14 December 2026, S3): the revocation removed the earlier owner's
+// password and keys and closed new sign-ins, but an open session could not
+// be ended. The step stays to do with a reason that says what is true and
+// who acts, without a command or a path (the new owner reads it too); a
+// retry once the session is gone finishes it.
+func TestTransferRotationSessionThatCouldNotBeEndedIsStillToDo(t *testing.T) {
+	f := newRotationFixture(t)
+	f.native.siteIncomplete = true
+	f.transfer(t, "rotate-0009", "")
+	f.run(t)
+	steps := f.steps(t)
+	if f.opState(t) != "failed" || steps["site_account customer.matrix.test"] != rotationStepFailed {
+		t.Fatalf("operation %s steps %v", f.opState(t), steps)
+	}
+	list := f.do(t, 9706, http.MethodGet, transferRequestsPath, "")
+	wantStatus(t, list, http.StatusOK, "")
+	var body struct {
+		Requests []transferRow `json:"requests"`
+	}
+	if err := json.Unmarshal(list.Body.Bytes(), &body); err != nil || len(body.Requests) != 1 || body.Requests[0].Rotation == nil {
+		t.Fatalf("new owner's view: %s %v", list.Body.String(), err)
+	}
+	g := body.Requests[0].Rotation.Guidance
+	if g.Result != "verified_failure" || !strings.Contains(g.Reason, "no new sign-in can start") || !strings.Contains(g.Reason, "administrator ends it") {
+		t.Fatalf("guidance %+v", g)
+	}
+	for _, word := range []string{"loginctl", "/var/", "process 4242"} {
+		if strings.Contains(list.Body.String(), word) {
+			t.Fatalf("the new owner reads %q: %s", word, list.Body.String())
+		}
+	}
+	f.native.siteIncomplete = false
+	retryPath := transferRequestsPath + "/" + itoa(body.Requests[0].ID) + "/rotation-retry"
+	wantStatus(t, f.do(t, 9706, http.MethodPost, retryPath, ""), http.StatusAccepted, "")
+	f.run(t)
+	if f.opState(t) != "completed" {
+		t.Fatalf("after retry: %v", f.steps(t))
+	}
+}
+
+// Review MINOR 11: the revocation stopped because the site's folder is
+// missing or not proved this site's, at the state read or at the change
+// itself. The step names that case (the earlier owner's sign-in still works;
+// the administrator puts the folder right), not a general mismatch, and
+// without a path; a retry once the folder is right finishes it.
+func TestTransferRotationOfASiteWhoseFolderIsNotProvedNamesTheCase(t *testing.T) {
+	for name, set := range map[string]func(*fakeRotationNative){
+		"state read": func(n *fakeRotationNative) {
+			n.stateErr = fmt.Errorf("SITE_NOT_PROVED(%s): the folder named after \"customer.matrix.test\" is missing at /var/www/celikpanel/sites/customer.matrix.test",
+				transport.SiteNotProvedAbsent)
+		},
+		"change": func(n *fakeRotationNative) { n.siteRefusal = transport.FileAccessRefusedHomeNotProved },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRotationFixture(t)
+			set(f.native)
+			f.transfer(t, "rotate-0010", "")
+			f.run(t)
+			if steps := f.steps(t); f.opState(t) != "failed" || steps["site_account customer.matrix.test"] != rotationStepFailed {
+				t.Fatalf("operation %s steps %v", f.opState(t), steps)
+			}
+			list := f.do(t, 9706, http.MethodGet, transferRequestsPath, "")
+			var body struct {
+				Requests []transferRow `json:"requests"`
+			}
+			if err := json.Unmarshal(list.Body.Bytes(), &body); err != nil || len(body.Requests) != 1 || body.Requests[0].Rotation == nil {
+				t.Fatalf("new owner's view: %s %v", list.Body.String(), err)
+			}
+			g := body.Requests[0].Rotation.Guidance
+			if !strings.Contains(g.Reason, "still work") || !strings.Contains(g.Reason, "mark of this site") ||
+				!strings.Contains(g.Reason, "puts the site's folder right") || strings.Contains(list.Body.String(), "/var/") {
+				t.Fatalf("guidance %+v", g)
+			}
+			f.native.stateErr, f.native.siteRefusal = nil, ""
+			wantStatus(t, f.do(t, 9706, http.MethodPost, transferRequestsPath+"/"+itoa(body.Requests[0].ID)+"/rotation-retry", ""), http.StatusAccepted, "")
+			f.run(t)
+			if f.opState(t) != "completed" {
+				t.Fatalf("after retry: %v", f.steps(t))
+			}
+		})
+	}
+}
+
+// D-053 (review B-B2): the domain is deleted after the transfer and its name
+// added again (a new row, a new id) before the queued steps run. The step of
+// the site account changes nothing on the server and ends as for a site that
+// no longer exists; the database user still gets its new password, and no
+// site's configuration file is named to the Agent.
+func TestTransferRotationStepsOfADeletedSiteNeverReachALaterSiteOfTheName(t *testing.T) {
+	f := newRotationFixture(t)
+	f.transfer(t, "rotate-0006", "")
+	f.exec(t, `DELETE FROM domains WHERE id = 9902`)
+	f.exec(t, `INSERT INTO domains (id, subscription_id, name, status) VALUES (9990, 9802, 'customer.matrix.test', 'active')`)
+	f.run(t)
+	if f.native.count("state ") != 0 || f.native.count("revoke ") != 0 {
+		t.Fatalf("the later site's account was reached: %v", f.native.calls)
+	}
+	if f.native.count("db wp_user app=") != 0 || f.native.count("db wp_user") != 1 {
+		t.Fatalf("the later site's configuration was named: %v", f.native.calls)
+	}
+	steps := f.steps(t)
+	if steps["site_account customer.matrix.test"] != rotationStepDone || steps["database_user 9921:wp_user"] != rotationStepDone || f.opState(t) != "completed" {
+		t.Fatalf("operation %s: %v", f.opState(t), steps)
 	}
 }
 

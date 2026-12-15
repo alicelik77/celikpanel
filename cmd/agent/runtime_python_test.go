@@ -223,7 +223,7 @@ func TestPythonBuildStartsOnceAndCompletesAsTheSiteAccount(t *testing.T) {
 	h.venvs["venv-1"], h.venvs["venv-2"] = true, true
 	// The unit runs venv-2.
 	unitDir := appUnitDirOverride
-	if err := os.WriteFile(filepath.Join(unitDir, "celikrt-12.service"), []byte("ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/venv-2/bin/python -m gunicorn a:b\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(unitDir, "celikrt-12.service"), []byte("ExecStart=/var/www/celikpanel/sites/shop.example.com/app/venv-2/bin/python -m gunicorn a:b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	req := &transport.RuntimeAppBuildRequest{OperationID: "op-python-1", Target: pythonTarget, Spec: pythonSpec()}
@@ -236,7 +236,7 @@ func TestPythonBuildStartsOnceAndCompletesAsTheSiteAccount(t *testing.T) {
 	}
 	run := strings.Join(h.runs[0], "\n")
 	for _, want := range []string{"--unit=celikrtbuild-12.service", "--uid=shop_example_com",
-		"--property=ExecStartPost=/var/www/celikpanel/subscriptions/3/sites/7/app/venv-4.partial/bin/python -m pip check --disable-pip-version-check"} {
+		"--property=ExecStartPost=/var/www/celikpanel/sites/shop.example.com/app/venv-4.partial/bin/python -m pip check --disable-pip-version-check"} {
 		if !strings.Contains(run, want) {
 			t.Fatalf("missing %q\n%s", want, run)
 		}
@@ -244,14 +244,14 @@ func TestPythonBuildStartsOnceAndCompletesAsTheSiteAccount(t *testing.T) {
 	// systemd-run resolves its command on the host before the unit starts:
 	// the command is the system's interpreter creating the environment,
 	// never the environment's own python.
-	if !strings.HasSuffix(run, "\n--\n/usr/bin/python3.13\n-m\nvenv\n/var/www/celikpanel/subscriptions/3/sites/7/app/venv-4.partial") {
+	if !strings.HasSuffix(run, "\n--\n/usr/bin/python3.13\n-m\nvenv\n/var/www/celikpanel/sites/shop.example.com/app/venv-4.partial") {
 		t.Fatalf("the command is not the environment's creation\n%s", run)
 	}
 	if !strings.Contains(h.written["server.txt"], "gunicorn==26.2.0 --hash=sha256:") || h.written["requirements.txt"] != "Django==4.2.16\n" {
 		t.Fatalf("build files %v", h.written)
 	}
 	// The leftover partial was removed and the folders made as the site's account.
-	if !containsArgs(h.asUser, "/bin/rm", "/var/www/celikpanel/subscriptions/3/sites/7/app/venv-3.partial") || !containsArgs(h.asUser, "/bin/mkdir", "/var/www/celikpanel/subscriptions/3/sites/7/app/.pip-cache") {
+	if !containsArgs(h.asUser, "/bin/rm", "/var/www/celikpanel/sites/shop.example.com/app/venv-3.partial") || !containsArgs(h.asUser, "/bin/mkdir", "/var/www/celikpanel/sites/shop.example.com/app/.pip-cache") {
 		t.Fatalf("as user %v", h.asUser)
 	}
 	// A repeat of the same operation starts nothing.
@@ -295,10 +295,10 @@ func TestPythonBuildStartsOnceAndCompletesAsTheSiteAccount(t *testing.T) {
 		t.Fatalf("finished: %+v", resp)
 	}
 	done := h.asUser[before:]
-	if len(done) == 0 || strings.Join(done[0], " ") != "/bin/mv -T -- /var/www/celikpanel/subscriptions/3/sites/7/app/venv-4.partial /var/www/celikpanel/subscriptions/3/sites/7/app/venv-4" {
+	if len(done) == 0 || strings.Join(done[0], " ") != "/bin/mv -T -- /var/www/celikpanel/sites/shop.example.com/app/venv-4.partial /var/www/celikpanel/sites/shop.example.com/app/venv-4" {
 		t.Fatalf("rename %v", done)
 	}
-	if !containsArgs(done, "/bin/rm", "/var/www/celikpanel/subscriptions/3/sites/7/app/venv-1") || containsArgs(done, "/bin/rm", "/var/www/celikpanel/subscriptions/3/sites/7/app/venv-2") {
+	if !containsArgs(done, "/bin/rm", "/var/www/celikpanel/sites/shop.example.com/app/venv-1") || containsArgs(done, "/bin/rm", "/var/www/celikpanel/sites/shop.example.com/app/venv-2") {
 		t.Fatalf("cleanup %v", done)
 	}
 	if _, err := os.Stat(filepath.Join(runtimeAppBuildDir, "12")); !os.IsNotExist(err) {
@@ -329,7 +329,7 @@ func TestPythonBuildFailureNamesThePackageAndKeepsTheRunningApp(t *testing.T) {
 		!strings.Contains(resp.Error, "numpy has no ready-made package") || !strings.Contains(resp.Error, "running app was not changed") {
 		t.Fatalf("failure %+v", resp)
 	}
-	if !containsArgs(h.asUser, "/bin/rm", "/var/www/celikpanel/subscriptions/3/sites/7/app/venv-1.partial") || containsArgs(h.asUser, "/bin/mv") {
+	if !containsArgs(h.asUser, "/bin/rm", "/var/www/celikpanel/sites/shop.example.com/app/venv-1.partial") || containsArgs(h.asUser, "/bin/mv") {
 		t.Fatalf("as user %v", h.asUser)
 	}
 	// A lost build is unknown, never a success.
@@ -386,7 +386,7 @@ func TestPythonRenderNeedsTheBuiltEnvironment(t *testing.T) {
 		t.Fatalf("render %+v %v", resp, err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(appUnitDirOverride, "celikrt-12.service"))
-	if !strings.Contains(string(raw), "ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/venv-4/bin/python -m gunicorn --bind 127.0.0.1:30010 --workers 2 mysite.wsgi:application\n") ||
+	if !strings.Contains(string(raw), "ExecStart=/var/www/celikpanel/sites/shop.example.com/app/venv-4/bin/python -m gunicorn --bind 127.0.0.1:30010 --workers 2 mysite.wsgi:application\n") ||
 		strings.Contains(string(raw), "NoExecPaths") || strings.Contains(string(raw), "MemoryDenyWriteExecute") {
 		t.Fatalf("unit\n%s", raw)
 	}

@@ -6,7 +6,7 @@ import { setupDNSTranslation } from '../i18n/setupDNS';
 import type { TranslationKey } from '../i18n/en';
 import { Link, Navigate } from '../router';
 import { decodeSetupEditorCheckpoint, changeSetupWizardDNSRole, setupJoinPendingDraft, setupDNSNames, setupDetectedIPv4, decodeServerSetup, setupEditorKey, setupExtensionChanges, setupNextPath, normalizeSetupDomain, validSetupDomain, validSetupShortName, setupNameWithin, setupInitialMainDomain, setupWithMainDomain, setupProposedNames, setupApplyProposedNames, setupJoinedMailProposal, setupApplyJoinedMailName, setupJoinedMailTaken, type ServerSetupCheck, type ServerSetupDraft, type ServerSetupSnapshot, type SetupEditorStep, type SetupExtensionChangeKey, type SetupProposedNames } from '../lib/serverSetup';
-import { retryableMailEnrollmentHandoff, continuableMailEnrollment, decodeSetupExecution, decodeSetupMarker, decodeSetupPlan, newSetupRequestID, safeSetupPanelURL, setupMainSiteOutcome, setupMarkerForInstallation, setupStartRefusedBeforeRun, type ServerSetupExecution, type SetupInfrastructureDNSPlan, type ServerSetupPlan, type SetupStartMarker } from '../lib/serverSetupOperation';
+import { retryableMailEnrollmentHandoff, continuableMailEnrollment, decodeSetupExecution, decodeSetupMarker, decodeSetupPlan, newSetupRequestID, safeSetupPanelURL, setupDatabaseToolOutcome, setupMainSiteOutcome, setupMarkerForInstallation, setupStartRefusedBeforeRun, type ServerSetupExecution, type SetupInfrastructureDNSPlan, type ServerSetupPlan, type SetupStartMarker } from '../lib/serverSetupOperation';
 import { ServerSetupShell, useServerSetup } from './ServerSetupGate';
 import { ServerSetupSteps } from './ServerSetupSteps';
 import { ServerSetupDNSConnection } from './ServerSetupDNSConnections';
@@ -272,7 +272,7 @@ const setupChecksPassed = (checks: ServerSetupCheck[]) => checks.some(check => !
 function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const setup = useServerSetup()!;
     const { user } = useAuth();
-    const { t } = useSetupI18n();
+    const { t, locale } = useSetupI18n();
     const { catalog, failed: catalogFailed, reload: reloadCatalog } = useSetupComponentCatalog(!['running', 'waiting', 'ready'].includes(initial.status));
     const [snapshot, setSnapshot] = useState(initial);
     const [restoredEditor] = useState(() => {
@@ -1013,6 +1013,11 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         else if (readySite.certificate === 'pending' || readySite.certificate === 'not_requested') readyTasks.push({ id: 'site', text: t('setup.v7.site.certPending', { domain: readySite.domain, reason }), to: `${domainPage}?tab=ssl`, label: 'setup.v7.action.ssl' });
         else if (readySite.certificate === 'waiting_owner') readyTasks.push({ id: 'site', text: t('setup.v7.site.certWaitingOwner', { domain: readySite.domain }), to: `${domainPage}?tab=ssl`, label: 'setup.v7.action.ssl' });
     }
+    // Slice S4: a new server's database tool. Off is a task with its reason and the way to turn it on; on is one line.
+    const readyTool = completed ? setupDatabaseToolOutcome(execution) : null;
+    // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
+    if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
+    if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);
@@ -1043,6 +1048,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 {task.to && task.label && <Link to={task.to} className="mt-2 inline-flex font-medium text-primary underline underline-offset-4">{t(task.label)}</Link>}
             </li>)}</ol>}
             {readySiteDone && <p className="flex items-start gap-2 text-sm leading-6" data-setup-site="done"><Check className="mt-1 h-4 w-4 shrink-0 text-success" aria-hidden="true" /><span>{t('setup.v7.site.done', { domain: readySite!.domain })}</span></p>}
+            {readyTool?.state === 'on' && <p className="flex items-start gap-2 text-sm leading-6" data-setup-database-tool={readyTool.listening ? 'on' : 'on-not-ready'}><Check className="mt-1 h-4 w-4 shrink-0 text-success" aria-hidden="true" /><span>{t(readyTool.listening ? 'setup.v7.dbtool.on' : 'setup.v7.dbtool.onNotReady')}</span></p>}
             {readyDraft.main_site === 'elsewhere' && readyDomain && !firstSiteWanted && <p className="max-w-2xl text-sm leading-6 text-fg-muted" data-setup-site="elsewhere">{t('setup.v7.site.elsewhere.help', { domain: readyDomain })}</p>}
             {/* The main DNS server keeps the setup link open until the second server finished (P7). */}
             <SetupJoinCard joinPending={false} finished onPending={setReadyPeerPending} />

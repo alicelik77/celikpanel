@@ -138,9 +138,16 @@ assert first<prepare<reloads, 'the first wait does not precede the recovery runt
 # recovery intent and the EXIT trap, and after the preflight binaries are
 # validated.
 flag='local update_preflight_reports_unchanged_stop=1\n'
-assert s.count('update_preflight_reports_unchanged_stop=1')==1, 'the unchanged-stop flag is set elsewhere'
 function=s.index('preflight_host_idle_before_recovery_runtime() {\n')
-assert function<s.index(flag)<s.index('\n}\n',function), 'the flag is not local to the first check'
+assert function<s.index(flag,function)<s.index('\n}\n',function), 'the flag is not local to the first check'
+# D-053: the earlier-layout refusal is the one other check that comes first;
+# it sets the same flag locally and is called once, right before the wait.
+layout_flag='local update_preflight_reports_unchanged_stop=1 entry=\n'
+layout=s.index('preflight_site_layout_before_recovery_runtime() {\n')
+assert layout<s.index(layout_flag,layout)<s.index('\n}\n',layout), 'the flag is not local to the earlier-layout check'
+assert s.count('update_preflight_reports_unchanged_stop=1')==2, 'the unchanged-stop flag is set elsewhere'
+assert s.count('\n    preflight_site_layout_before_recovery_runtime\n')==1
+assert s.index('\n    preflight_site_layout_before_recovery_runtime\n    preflight_host_idle_before_recovery_runtime\n')+1+len('    preflight_site_layout_before_recovery_runtime\n')==first, 'the earlier-layout check is not right before the first wait'
 assert s.count('\n    preflight_host_idle_before_recovery_runtime\n')==1
 assert first<s.index('\n    publish_release_recovery_intent\n')<s.index('\ntrap on_exit EXIT\n')
 assert s.index('\nvalidate_preflight_binary "$PREFLIGHT_AGENT" agent\n')<first, 'the first check runs an unvalidated preflight binary'

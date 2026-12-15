@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/passwordpolicy"
 	"github.com/alicelik/celikpanel/internal/repositories"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -20,7 +23,6 @@ type SiteOrchestrator struct {
 	db                  *sql.DB
 	domainRepo          repositories.DomainRepository
 	agentClient         siteAgentRPCClient
-	basePath            string
 	expectedBuildCommit string
 	release             string
 	// siteServerNames derives the managed host names of a domain with the
@@ -78,11 +80,25 @@ type deleteCreatedSiteRequest struct {
 	Username            string
 	PHPVersion          string
 	SiteHome            string
+	// CreationID is the creation request's identity (D-053): the Agent takes
+	// back only a home whose root-only mark holds it, never a folder of the
+	// same name this request did not make.
+	CreationID string
 }
 
 type deleteCreatedSiteResponse struct {
 	Success bool
 	Error   string
+}
+
+// newCreationID is a creation request's identity: 128 random bits, 32 lower
+// case hexadecimal digits (D-053).
+func newCreationID() (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("draw the creation's identity: %w", err)
+	}
+	return hex.EncodeToString(raw), nil
 }
 
 // SetReleaseLabel names the release that writes site files (ledger column
@@ -111,7 +127,6 @@ func NewSiteOrchestrator(
 		db:                  db,
 		domainRepo:          repositories.NewPostgresDomainRepository(db),
 		agentClient:         agentClient,
-		basePath:            "/var/www/celikpanel",
 		expectedBuildCommit: commit,
 	}
 }
@@ -229,8 +244,14 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 	username := so.generateUsername(req.Domain)
 	password := so.generatePassword()
 
-	siteDir := filepath.Join(so.basePath, "subscriptions", fmt.Sprintf("%d", req.SubscriptionID), "sites", fmt.Sprintf("%d", domain.ID))
-	documentRoot := filepath.Join(siteDir, "public_html")
+	// The site's folder is named after the domain's canonical name as the
+	// repository stored it (domain.Name), never the request's text (D-053).
+	// Sitenin klasörü, alan adının deponun sakladığı kanonik adıyla adlandırılır.
+	documentRoot, err := hostingpath.DocumentRoot(domain.Name)
+	if err != nil {
+		cause := fmt.Errorf("derive the site's folder: %w", err)
+		return nil, errors.Join(cause, so.rollbackCreatedSiteMetadata(domain.ID, 0))
+	}
 
 	tempDomain := ""
 	if req.UseTemporary {
@@ -263,13 +284,22 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 	}
 	site.ID = siteID
 
-	// 4. Call Agent RPC to create site with sudo privileges
+	// 4. Call Agent RPC to create site with sudo privileges. The request
+	// carries its own identity (D-053): the Agent writes it into the home's
+	// mark, and a compensation sends it back, so that only what this request
+	// made is ever taken back. The name is the one the repository stored for
+	// domain.ID (review B-M4).
+	creationID, err := newCreationID()
+	if err != nil {
+		return nil, errors.Join(err, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
+	}
 	agentReq := transport.CreateSiteRequest{
 		ExpectedBuildCommit: so.expectedBuildCommit,
 		SiteID:              siteID,
 		SubscriptionID:      req.SubscriptionID,
 		DomainID:            domain.ID,
-		Domain:              req.Domain,
+		Domain:              domain.Name,
+		CreationID:          creationID,
 		TempDomain:          tempDomain,
 		DocumentRoot:        documentRoot,
 		ProjectType:         req.ProjectType,
@@ -314,6 +344,20 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			// a deletion keyed by that account's name is never asked for.
 			return nil, errors.Join(ErrSiteAccountTaken, so.rollbackCreatedSiteMetadata(domain.ID, siteID))
 		}
+		if agentReply.ErrorCode == transport.SiteFolderExists {
+			// D-053: the folder of an earlier site with this name is still
+			// on the server; refused before anything was made, as above.
+			// The earlier site's files never pass to the new site.
+			return nil, errors.Join(&SiteFolderLeftError{Folder: agentReply.ErrorDetail},
+				so.rollbackCreatedSiteMetadata(domain.ID, siteID))
+		}
+		if agentReply.ErrorCode == transport.SiteAccessLeft {
+			// A file access unit or root of the account's name that the Agent
+			// does not remove (an owner-changed unit, a root with something
+			// attached): refused before anything was made, as above.
+			return nil, errors.Join(&SiteFolderLeftError{Folder: agentReply.ErrorDetail, Access: true},
+				so.rollbackCreatedSiteMetadata(domain.ID, siteID))
+		}
 		if agentReply.ErrorCode == transport.SiteAccountDatabaseRole || agentReply.ErrorCode == transport.SiteAccountDatabaseRolesUnread ||
 			agentReply.ErrorCode == transport.SiteAccountNameKept {
 			// R4a: refused before anything was made, as above; only this
@@ -345,6 +389,20 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 			// R3a: the site's own PHP service. The Agent took back what it
 			// made; the deletion below confirms it, as for any failure.
 			cause = NewSitePHPServiceFailedError(agentReply.ErrorDetail)
+		}
+		if agentReply.ErrorCode == transport.SiteHomeMarkRefused {
+			// D-053: the file system of the sites refused the home's mark; the
+			// Agent took the empty home back, the compensation below confirms.
+			// An empty home the Agent could not take back has no mark, so no
+			// take-back removes it: the records stay, the domain stays listed
+			// and its deletion names the folder to the administrator.
+			cause = ErrSiteHomeMarkRefused
+			if strings.Contains(agentReply.ErrorMessage, "automatic rollback is incomplete") {
+				return nil, errors.Join(cause, fmt.Errorf(
+					"rollback site metadata: retained domain %d and site %d because the empty site folder was not removed",
+					domain.ID, siteID,
+				))
+			}
 		}
 		if agentReply.ErrorCode == transport.WebServerRefusedConfig {
 			cause = &WebServerRefusedConfigError{Detail: agentReply.ErrorDetail}
@@ -420,6 +478,12 @@ func (so *SiteOrchestrator) rollbackCreatedAgentSite(created transport.CreateSit
 		Username:            created.Username,
 		PHPVersion:          created.PHPVersion,
 		SiteHome:            filepath.Dir(created.DocumentRoot),
+		// Never a compensation by name (D-053): a lost answer, a refusal
+		// or a later failure takes back only what this request made.
+		CreationID: created.CreationID,
+	}
+	if created.CreationID == "" {
+		return errors.New("rollback agent site: the creation has no identity; nothing is taken back by name")
 	}
 	var reply deleteCreatedSiteResponse
 	if err := so.agentClient.CallContext(ctx, "Agent.DeleteSite", &req, &reply); err != nil {
@@ -510,8 +574,32 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 }
 
 // ErrSiteAccountTaken: the Agent refused a new site because its system
-// account or its home already exists (transport.SiteIdentityExists).
+// account already exists (transport.SiteIdentityExists).
 var ErrSiteAccountTaken = errors.New("the site's system account already exists")
+
+// SiteFolderLeftError (D-053): the Agent refused a new site because the
+// folder its name gives (<sites>/<domain>) is still on the server, left by an
+// earlier site with the same name (transport.SiteFolderExists). Folder is
+// that path, for the administrator only.
+// SiteFolderLeftError: aynı adlı önceki bir sitenin klasörü hâlâ sunucuda.
+type SiteFolderLeftError struct {
+	Folder string
+	// Access: what is in the way is a file access unit or root of the site's
+	// account name (transport.SiteAccessLeft; reviews A-M2 c, B-M5).
+	Access bool
+}
+
+func (e *SiteFolderLeftError) Error() string {
+	if e.Access {
+		return "a file access unit or folder of an earlier site with this name is still on the server"
+	}
+	return "the folder of an earlier site with this name is still on the server"
+}
+
+// ErrSiteHomeMarkRefused (D-053): the file system of the sites refused the
+// root-only mark on a new site's home (transport.SiteHomeMarkRefused); the
+// site was not created. The administrator reads the Panel's log.
+var ErrSiteHomeMarkRefused = errors.New("the sites' file system refused CelikPanel's mark on the new site's folder (extended attributes in the trusted namespace); the site was not created")
 
 // SiteAccountRoleError (R4a, PostgreSQL peer names): the Agent refused a new
 // site because a PostgreSQL role of this server has the name its system

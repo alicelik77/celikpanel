@@ -197,7 +197,7 @@ func validWordPressSite(site transport.WordPressSite) (string, error) {
 	if site.PHPVersion != "" && !phpVersionText.MatchString(site.PHPVersion) {
 		return "", errors.New("invalid PHP version")
 	}
-	return hostingpath.DocumentRoot(site.SubscriptionID, site.DomainID)
+	return hostingpath.DocumentRoot(site.Domain)
 }
 
 // ensureWordPressToolScript writes one panel-shipped script, root-owned and
@@ -257,6 +257,12 @@ func (a *Agent) WordPressStatusV1(req *transport.WordPressStatusRequest, resp *t
 		resp.Error = "request is required"
 		return nil
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	docRoot, err := validWordPressSite(req.Site)
 	if err != nil {
 		resp.Error = err.Error()
@@ -859,6 +865,12 @@ func (a *Agent) WordPressUpdateV1(req *transport.WordPressUpdateRequest, resp *t
 		resp.Error = "operation identity is required"
 		return nil
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	docRoot, err := validWordPressSite(req.Site)
 	if err != nil {
 		resp.Error = err.Error()
@@ -1254,6 +1266,12 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 		resp.Error = "operation identity is required"
 		return nil
 	}
+	release, err := proveSiteSteps(siteStepSite{req.Source.Domain, req.Source.DomainID}, siteStepSite{req.Target.Domain, req.Target.DomainID})
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	sourceRoot, err := validWordPressSite(req.Source)
 	if err != nil {
 		resp.Error = "source: " + err.Error()
@@ -1285,6 +1303,9 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 		second.Lock()
 		defer second.Unlock()
 	}
+	// F3: the target's public folder is exchanged; a login bound to it is
+	// bound again.
+	defer ftpLoginRefreshAfterExchange(req.Target.Domain)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()

@@ -255,6 +255,12 @@ func visitorStatsFiles(domain string) []string {
 
 // SiteVisitorStatsV1 reads the days from req.Since to today.
 func (a *Agent) SiteVisitorStatsV1(req transport.VisitorStatsRequest, resp *transport.VisitorStatsResponse) error {
+	release, err := proveSiteStep(strings.ToLower(strings.TrimSpace(req.Domain)), req.DomainID)
+	if err != nil {
+		*resp = transport.VisitorStatsResponse{Days: []transport.VisitorStatsDay{}, Error: err.Error()}
+		return nil
+	}
+	defer release()
 	*resp = collectVisitorStats(req)
 	return nil
 }

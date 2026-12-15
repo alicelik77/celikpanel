@@ -57,7 +57,8 @@ test('every waiting reason has one plain why sentence in both languages', () => 
 });
 
 // S3 / W8 (alpha.133 review): every reason, follow-up, role and place. A text
-// that names More → Delete… is read only by someone whose row offers it,
+// that names More → Retry this deletion (the row's item while its deletion
+// waits, alpha.169 lab F20) is read only by someone whose row offers it,
 // enabled for that reason; a text that names Details only by an
 // administrator (who has them, in the banner), and outside the banner it
 // says where they are; no command or private path outside the banner's
@@ -66,9 +67,11 @@ test('each text names only controls its reader has, enabled for its reason', () 
   const now = Date.parse('2026-11-13T09:00:00Z');
   for (const [screens, words, lang] of [[enScreens, en, 'en'], [trScreens, tr, 'tr']]) {
     const t = translate({ ...screens, ...words });
-    const deleteControl = `${screens['kit.rows.more']} → ${screens['domains.action.delete']}`;
+    const deleteControl = `${screens['kit.rows.more']} → ${screens['domains.retryDeletion']}`;
+    const notPendingItem = `${screens['kit.rows.more']} → ${screens['domains.action.delete']}`;
     const details = words['domains.deletionGuide.details'];
     const waitingNotice = lang === 'tr' ? 'bekleme kutusu' : 'waiting notice';
+    let named = 0;
     for (const reason of peerReasons) {
       for (const followUp of [undefined, 'automatic', 'stuck', 'stopped', 'person']) {
         for (const admin of [true, false]) {
@@ -79,6 +82,7 @@ test('each text names only controls its reader has, enabled for its reason', () 
             const text = deletionGuideText(guide);
             assert.ok(!text.includes('domains.deletionGuide.'), `${label}: missing key in ${text}`);
             if (text.includes(deleteControl)) {
+              named++;
               assert.ok(admin, `${label}: sends a non-administrator to ${deleteControl}`);
               assert.ok(!domainDeletionBlocksRetry(reason), `${label}: names ${deleteControl}, which is disabled for this reason`);
             }
@@ -88,11 +92,13 @@ test('each text names only controls its reader has, enabled for its reason', () 
             }
             assert.doesNotMatch(text, /sudo|\/var\/lib|journalctl/, `${label}: a command outside Details`);
             assert.equal(text.includes(words['domains.deletionGuide.who.nobody']), guide.automatic, `${label}: nobody-acts wording`);
-            assert.ok(!text.includes(screens['domains.retryDeletion']), `${label}: names a button that does not exist`);
+            // A waiting deletion's row offers Retry this deletion, not Delete….
+            assert.ok(!text.includes(notPendingItem) && !text.includes(screens['domains.action.delete']), `${label}: names a control the row does not show`);
           }
         }
       }
     }
+    assert.ok(named > 0, `${lang}: no text names ${deleteControl}`);
   }
 });
 

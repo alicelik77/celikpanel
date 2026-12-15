@@ -219,6 +219,11 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		installedSet[id] = true
 	}
 	for _, id := range required {
+		if serverSetupReplacedComponent(id) {
+			// S4: setup never waits for a PHP database tool a saved draft
+			// still names; whether it is installed is the owner's matter.
+			continue
+		}
 		present := false
 		for _, installedID := range installed {
 			if id == installedID {
@@ -371,7 +376,10 @@ func setupFirewallReady(status transport.FirewallStatusResponse, installed []str
 	}
 	for _, id := range installed {
 		managed := core.GetManagedServiceByID(id)
-		if managed == nil {
+		if managed == nil || id == core.DBManagerServiceID {
+			// Slice S4: the database tool's port 1925 follows its door
+			// (dbmDoorCannotUsePort), so a door that cannot listen yet
+			// never holds the setup's check.
 			continue
 		}
 		for _, port := range managed.FirewallPorts {

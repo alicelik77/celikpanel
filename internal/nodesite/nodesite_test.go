@@ -7,7 +7,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
-const docRoot = "/var/www/celikpanel/subscriptions/3/sites/7/public_html"
+const docRoot = "/var/www/celikpanel/sites/shop.example.com/public_html"
 
 var systems = []struct {
 	name string
@@ -158,7 +158,9 @@ func TestRenderUnitRefusals(t *testing.T) {
 	for name, change := range map[string]func(*Params){
 		"unknown systemd":       func(p *Params) { p.Caps = sitesandbox.Caps{} },
 		"folder outside":        func(p *Params) { p.AppDir = "/var/www/html" },
-		"site home itself":      func(p *Params) { p.AppDir = "/var/www/celikpanel/subscriptions/3/sites/7" },
+		"site home itself":      func(p *Params) { p.AppDir = "/var/www/celikpanel/sites/shop.example.com" },
+		"name not canonical":    func(p *Params) { p.AppDir = "/var/www/celikpanel/sites/Shop.example.com/public_html" },
+		"staging folder":        func(p *Params) { p.AppDir = "/var/www/celikpanel/sites/.wordpress-stage-1-x/public_html" },
 		"sub folder":            func(p *Params) { p.AppDir = docRoot + "/dist" },
 		"link-like path":        func(p *Params) { p.AppDir = docRoot + "/../app" },
 		"web account":           func(p *Params) { p.User = "root" },

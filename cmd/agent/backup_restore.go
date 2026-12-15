@@ -61,11 +61,14 @@ func (a *Agent) restoreBackup(req *backupspec.RestoreRequest, resp *backupspec.R
 		return errBackupRestoreInProgress
 	}
 	defer release()
+	// F3: a restore (and its rollback) exchanges the site's folders; a login
+	// bound to one of them is bound again.
+	defer ftpLoginRefreshAfterExchange(scope.DomainName)
 	backupPath, legacy, err := resolveBackup(scope, req.BackupName)
 	if err != nil {
 		return backupFindRefusal(err)
 	}
-	docroot, err := backupDocumentRoot(scope.SubscriptionID, scope.DomainID)
+	docroot, err := backupDocumentRoot(scope.DomainName)
 	if err != nil {
 		return err
 	}
@@ -249,7 +252,7 @@ func (a *Agent) restoreAreaPlan(scope backupScope, targetDir string, manifest ba
 	if manifest.Home == nil {
 		return plan, nil
 	}
-	home, err := backupSiteHome(scope.SubscriptionID, scope.DomainID)
+	home, err := backupSiteHome(scope.DomainName)
 	if err != nil {
 		return plan, err
 	}

@@ -283,7 +283,7 @@ function Refusal({ error }: { error: ApiError | null }) {
 // Each comes from the domain's type and records (ProgramsSection.tsx).
 // goTo (5 Dec 2026): opens another part of the domain's page (Files → FTP,
 // SFTP and SSH, where the SFTP login is); without it the words still name it.
-export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = false, notServing = false, goTo, isAdmin = false }: {
+export function DomainRuntimeApps({ domainId, domainName, offerNew = true, deployRefused = false, notServing = false, goTo, isAdmin = false }: {
     domainId: number; domainName: string; offerNew?: boolean; deployRefused?: boolean; notServing?: boolean; goTo?: (place: Place) => void;
     // alpha.159: paths on the server and the service's unit name are the
     // administrator's; a customer reads what they mean, not where they are.
@@ -378,7 +378,7 @@ export function DomainRuntimeApps({ domainId, offerNew = true, deployRefused = f
             {lost && <Notice tone="info">{t('runtime.lost')}</Notice>}
             <Refusal error={failure} />
             <RemoteGate remote={remote} checking={t('runtime.checking')} failed={t('runtime.unknown')} onRetry={() => void load(true)} busy={reading}>
-                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, goTo, isAdmin }} reread={reread}
+                {(view) => <Body view={view.value} base={base} after={after} offerNew={offerNew} deployRefused={deployRefused} notServing={notServing} upload={{ domainId, domainName, goTo, isAdmin }} reread={reread}
                     following={following} setFollowing={setFollowing} />}
             </RemoteGate>
         </div>
@@ -442,7 +442,7 @@ function blockerOf(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate): 
 // Where the program's files are uploaded: the domain (for the folder as the
 // SFTP program sees it), the way to the part with the SFTP login, and whether
 // the reader is the administrator (who alone reads paths on the server).
-interface UploadPlace { domainId: number; goTo?: (place: Place) => void; isAdmin?: boolean }
+interface UploadPlace { domainId: number; domainName: string; goTo?: (place: Place) => void; isAdmin?: boolean }
 
 // While a notice someone else clears is shown (the administrator offers the
 // kind again, lifts a hold, installs Python; a grantor includes it), the tab
@@ -468,7 +468,7 @@ function waitsOnOthers(view: RuntimeAppsView, kind: RuntimeKindView | undefined,
 // boxes from the view on screen, the progress window's ending from its last
 // read (the same function, so both say the same).
 // Bir kartın sözlerinin dayandığı bilgiler, tek görünümden.
-function cardFacts(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate) {
+function cardFacts(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate, admin: boolean) {
     const app = view.app;
     const python = kind.kind === 'python';
     const vars = {
@@ -486,8 +486,9 @@ function cardFacts(view: RuntimeAppsView, kind: RuntimeKindView, t: Translate) {
         // while the kind is not offered: stale or withdrawn) or the plan leaving
         // the kind out, whose grantor is named (see Guidance).
         grantor: !kind.offered && (kind.refused_by ?? 'administrator') === 'administrator' ? undefined : kind.grantor ?? '',
-        // What the reduced sandbox lacks, in words (the gaps' own sentences).
-        gaps: view.sandbox.gaps.map((gap) => sandboxGapText(gap, t, false)).join(' '),
+        // What the reduced sandbox lacks, in words (the gaps' own sentences): in the
+        // server's terms (systemd, BPF), so to the administrator only (alpha.169 lab, S5).
+        gaps: admin ? view.sandbox.gaps.map((gap) => sandboxGapText(gap, t, false)).join(' ') : '',
     };
 }
 
@@ -511,7 +512,7 @@ const END_OF: Record<string, 'failed' | 'blocked' | 'unknown'> = { verified_fail
 // window's "Turn it on in Settings" where the box offers it.
 // İlerleme penceresinin sonu: kutunun sözleri, satır satır.
 function windowEnd(code: string, head: string, cls: string | undefined, view: RuntimeAppsView, kind: RuntimeKindView, t: Translate, admin: boolean, jit: JitContext): OperationEnd {
-    const facts = cardFacts(view, kind, t);
+    const facts = cardFacts(view, kind, t, admin);
     const visitors = visitorsText(code, view, t);
     const words = guideWords(code, facts.vars, t, { grantor: facts.grantor, startClosed: facts.startClosed, gaps: facts.gaps });
     const lines = words ? guideLines(words, t, admin, visitors) : [[reasonSentence(code, facts.vars, jit, t), visitors].filter(Boolean).join(' ')];
@@ -556,7 +557,7 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload, 
     const kind = kinds.find((k) => k.kind === (app ? app.kind : choice)) ?? kinds[0];
     if (!kind) return <Notice tone="info">{t('runtime.kindUnavailable')}</Notice>;
     const blocker = app ? null : blockerOf(view, kind, t);
-    const { python, vars, states, startClosed, grantor: planGrantor, gaps: gapWords } = cardFacts(view, kind, t);
+    const { python, vars, states, startClosed, grantor: planGrantor, gaps: gapWords } = cardFacts(view, kind, t, !!upload.isAdmin);
     const jit: JitContext = { on: !!app?.jit, applied: app?.jit_applied, granted: !!kind.jit_granted, grantor: kind.jit_grantor, turnOn: () => setJitAsk((n) => n + 1) };
     // B (6 Dec 2026): when the last operation failed for a reason the program's
     // state also names, ONE box says it: the operation's (what stopped, at
@@ -624,19 +625,20 @@ function Body({ view, base, after, offerNew, deployRefused, notServing, upload, 
             ) : null}
             <details className="rounded-xl border border-border bg-surface p-4" open={!app}>
                 <summary className="cursor-pointer text-sm font-medium text-primary">{t('runtime.risk.title')}</summary>
-                <div className="mt-3"><RuntimeAppRisk risk={kind.risk} limits={kind.limits} sandbox={view.sandbox} /></div>
+                <div className="mt-3"><RuntimeAppRisk risk={kind.risk} limits={kind.limits} sandbox={view.sandbox} admin={!!upload.isAdmin} /></div>
             </details>
         </div>
     );
 }
 
-// The folder as the site's SFTP program sees it. An SFTP session is closed
-// into the subscription's sites folder and starts in the site's own folder,
-// "/<domain id>" (fileaccess.StartDir, the start folder the Files section's
-// FTP, SFTP and SSH part shows); app/ lies there next to public_html, which
-// the File manager's top level is.
-// SFTP programının gördüğü klasör: oturum "/<alan adı no>" klasöründe açılır.
-const sftpFolderOf = (domainId: number, dir: string) => `/${domainId}/${dir}`;
+// The folder as the site's SFTP program sees it (13 Dec 2026,
+// docs/FILE-ACCESS-VIEW.md). An SFTP session starts in the account's own
+// root, in the site's folder named after its domain ("/<domain>", the start
+// folder the Files section's FTP, SFTP and SSH part shows); app/ lies there
+// next to public_html, which the File manager's top level is.
+// SFTP programının gördüğü klasör: oturum sitenin alan adını taşıyan
+// klasöründe açılır.
+const sftpFolderOf = (domain: string, dir: string) => (domain ? `/${domain}/${dir}` : dir);
 
 // How the files go up (5 Dec 2026, owner: "açık seçik user friendly"): over
 // SFTP or SSH into the app folder next to public_html, never through the File
@@ -651,14 +653,15 @@ function UploadHelp({ vars, folder, python, upload, jit, titled = true }: { vars
     const { t } = useI18n();
     const prefix = python ? 'runtime.upload.python.' : 'runtime.upload.';
     const dir = String(vars.dir || (python ? 'app/src' : 'app/bin'));
+    const sftpFolder = sftpFolderOf(upload.domainName, dir);
     return (
         <div className="space-y-2 text-sm text-fg-muted">
             {titled && <div className="font-medium text-fg">{t(python ? 'runtime.upload.python.title' : 'runtime.upload.title')}</div>}
             <ol className="list-decimal space-y-1 pl-5">
                 {[1, 2, 3, 4, 5].map((n) => <li key={n}>{t((prefix + 'step' + n) as TranslationKey, vars)}</li>)}
             </ol>
-            <div data-runtime-sftp-folder={sftpFolderOf(upload.domainId, dir)}>
-                <CopyCommand command={sftpFolderOf(upload.domainId, dir)} label={t('runtime.upload.sftpFolder')} />
+            <div data-runtime-sftp-folder={sftpFolder}>
+                <CopyCommand command={sftpFolder} label={t('runtime.upload.sftpFolder')} />
             </div>
             {upload.goTo && (
                 <button type="button" className="text-sm font-medium text-primary underline underline-offset-4" data-runtime-open-access=""

@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
@@ -133,6 +136,8 @@ var dbmCodeKind = map[string]string{
 	sitesandbox.DBMTemplateChanged: transport.DBManagerKindVerified,
 	sitesandbox.DBMReducedByOwner:  transport.DBManagerKindVerified,
 	sitesandbox.DBMOwnerSetting:    transport.DBManagerKindVerified,
+	dbmSettingUnread:               transport.DBManagerKindUnknown,
+	dbmSettingsMore:                transport.DBManagerKindUnknown,
 }
 
 // dbManagerSystem is everything the calls read or run on the host; tests
@@ -585,6 +590,47 @@ func (s *dbManagerSystem) installation(record sitesandbox.DBManagerRecord) dbmIn
 		out.State = dbmStatePartly
 	}
 	return out
+}
+
+// installedForDiscovery is the catalogue's installed question for the tool
+// (core.EvidenceCarried, slice S3): true only when all four files are present
+// and sealed; a partly installed tool is not installed (its door does not
+// bind and its port is not let in). Fix round 1 of S3 (decision 3): a record
+// that cannot be read reads "not installed" here, logged once per change, so
+// the strict scans answer every other service and do not name the tool (its
+// port leaves CelikPanel's firewall; every other rule stays), and the tool's
+// own reading (State) carries DBM_RECORD_UNREADABLE.
+func (s *dbManagerSystem) installedForDiscovery() (bool, error) {
+	record, err := loadDBManagerRecord(s.recordPath)
+	if err != nil {
+		if !dbmDiscoveryUnreadable.Swap(true) {
+			log.Printf("[dbmanager] the database tool's record could not be read, so the component scans read the tool as not installed until it can be read: %v", err)
+		}
+		return false, nil
+	}
+	if dbmDiscoveryUnreadable.Swap(false) {
+		log.Printf("[dbmanager] the database tool's record can be read again")
+	}
+	return s.installation(record).State == dbmStateInstalled, nil
+}
+
+// dbmDiscoveryUnreadable: the scans' last reading of the record failed (the
+// log line is written once per change).
+var dbmDiscoveryUnreadable atomic.Bool
+
+// carriedInstalled answers the strict scans' carried question for one
+// catalogue id; swapped by tests. It is set in init: the production system
+// itself reads installed services (readDBManagerEngines), so a package-level
+// initializer would be an initialization cycle.
+var carriedInstalled func(id string) (bool, error)
+
+func init() {
+	carriedInstalled = func(id string) (bool, error) {
+		if id != core.DBManagerServiceID {
+			return false, fmt.Errorf("%s is not a program the panel carries", id)
+		}
+		return dbManagerSys.installedForDiscovery()
+	}
 }
 
 // refusal answers a state that is not "installed": nil when installed. The
@@ -1372,7 +1418,10 @@ func unitsDifferDetail(f transport.DBManagerFinding, needReload bool, owed bool)
 	case needReload:
 		return what + "; systemd says the unit files changed since it last read them (NeedDaemonReload=yes) and CelikPanel owes no reload, so someone changed them: systemctl daemon-reload makes systemd read them. Nothing was started"
 	}
-	return what + "; systemd shows no pending reload, so the cause is not known. Services shows the difference. Nothing was started"
+	// S3 fix round 1 (decision 7): this difference is read only for one
+	// subscription's instance, at its Open; the tool-wide reading Components
+	// shows does not make it, so the sentence says who looks and how.
+	return what + "; systemd shows no pending reload, so the cause is not known: the server's administrator compares the unit with systemctl cat " + f.Unit + ". Nothing was started"
 }
 
 // dbmEgressKey: the setting is one of the SMTP block's helper lines.
@@ -1726,7 +1775,7 @@ func dbmTemplateFile(unit string) string {
 // owner removed a template while an instance ran (D-022). It is stopped by
 // the tool's Stop or by systemctl stop. A listing that cannot be read is
 // said, never read as "none".
-func (s *dbManagerSystem) runningWithoutTemplate() []transport.DBManagerFinding {
+func (s *dbManagerSystem) runningWithoutTemplate(failed bool) []transport.DBManagerFinding {
 	units, err := s.listUnits(append(append([]string{}, dbManagerPatterns.services...), dbManagerPatterns.sockets...))
 	if err != nil {
 		return []transport.DBManagerFinding{{Code: dbmHostUnreadable, Setting: "systemctl list-units",
@@ -1738,8 +1787,190 @@ func (s *dbManagerSystem) runningWithoutTemplate() []transport.DBManagerFinding 
 			out = append(out, transport.DBManagerFinding{Code: dbmRunsWithoutTemplate, Unit: u.Unit, File: s.path(dbmTemplateFile(u.Unit)),
 				Got: "its unit file is gone and it is " + u.Active, Want: "stopped: the tool's Stop of its subscription, or systemctl stop " + u.Unit})
 		}
+		// S3 fix round 1 (decision 7): the tool-wide reading (no
+		// subscription) names every failed instance from the same list; a
+		// subscription's reading names its own units' (dbmFailedUnitFindings).
+		if failed && u.Active == "failed" {
+			out = append(out, transport.DBManagerFinding{Code: dbmUnitFailed, Unit: u.Unit, Setting: "ActiveState", Got: "failed",
+				Want: "the server's administrator reads why in its log (journalctl -u " + u.Unit + "); the next Open of the database tool for its subscription resets the failed units (systemctl reset-failed) and starts its sockets again; this read changed nothing"})
+		}
 	}
 	return out
+}
+
+// dbmDropInsMax and dbmDropInMaxBytes bound the tool-wide reading of the
+// owner's drop-ins on the template units (decision 7): at most this many
+// files per directory, each read up to this size. dbmDropInNamesMax bounds
+// the listing of one directory itself (fix round 2, decision 5: the names
+// are read up to it, never the whole directory first).
+const (
+	dbmDropInsMax     = 16
+	dbmDropInMaxBytes = 64 << 10
+	dbmDropInNamesMax = 64
+)
+
+// dbmRuntimeUnitDir is systemd's runtime unit directory, where drop-ins of
+// the template units may also be (a variable so tests can point it away).
+var dbmRuntimeUnitDir = "/run/systemd/system"
+
+// dbmControlUnitDirs are where "systemctl set-property" writes its drop-ins
+// (fix round 2 of S3, decision 5): read like the other two places.
+var dbmControlUnitDirs = []string{"/etc/systemd/system.control", "/run/systemd/system.control"}
+
+// The tool-wide reading's findings about drop-ins it did not read (fix round
+// 2 of S3, decision 5): a path where a drop-in may be that is not a real
+// directory or a regular file (a link, a pipe), or one it could not read; a
+// directory that holds more than the reading reads. Both name the path, never
+// any content.
+const (
+	dbmSettingUnread = "DBM_SETTING_UNREAD"
+	dbmSettingsMore  = "DBM_SETTINGS_MORE"
+)
+
+// templateFindings is the tool-wide reading of the template units (S3 fix
+// round 1, decision 7), for the reading with no subscription while the tool
+// is installed: each of CelikPanel's files changed on this server
+// (DBM_TEMPLATE_CHANGED; for a changed template also a key of the fixed
+// lists it changes), and each drop-in of the server owner's on the three
+// template units, in the unit directory and the runtime one, judged by the
+// same rule as an instance's (sitesandbox.AssessDBManagerTemplateFile). It
+// only reads, bounded; a drop-in it cannot read is named as an owner's file.
+// A drop-in of one instance (celikpanel-dbmanager@7.service.d) is the
+// subscription's reading's, as is an effective value that differs.
+func (s *dbManagerSystem) templateFindings(record sitesandbox.DBManagerRecord, files []dbManagerFile) []transport.DBManagerFinding {
+	var out []transport.DBManagerFinding
+	socket := func(name string) bool { return strings.HasSuffix(name, ".socket") }
+	template := func(name string) bool {
+		return strings.HasSuffix(name, "@.service") || strings.HasSuffix(name, "@.socket")
+	}
+	for _, f := range files {
+		if inspectDBManagerFile(record, f).State != "owner" {
+			continue
+		}
+		out = append(out, transport.DBManagerFinding{Code: sitesandbox.DBMTemplateChanged, File: f.Path,
+			Got: "changed on this server: CelikPanel keeps it and does not overwrite it", Want: "the server's owner moves it away, then the tool is turned on again and CelikPanel writes its own text"})
+		name := filepath.Base(f.Path)
+		if f.Body == "" || !template(name) {
+			continue
+		}
+		if text, err := dbmReadUnitFile(f.Path); err == nil {
+			if finding, ok := sitesandbox.AssessDBManagerTemplateFile(f.Path, text, f.Body, true, socket(name)); ok {
+				out = append(out, transport.DBManagerFinding(finding))
+			}
+		}
+	}
+	for _, f := range files {
+		name := filepath.Base(f.Path)
+		// alpha.169 fix round (S3 (b)): the tool's slice too, whose drop-ins
+		// "systemctl set-property" writes in system.control.
+		if !template(name) && name != sitesandbox.DBManagerSlice {
+			continue
+		}
+		dirs := []string{f.Path + ".d", filepath.Join(dbmRuntimeUnitDir, name+".d")}
+		for _, control := range dbmControlUnitDirs {
+			dirs = append(dirs, filepath.Join(control, name+".d"))
+		}
+		for _, dir := range dirs {
+			names, more, err := dbmListDropIns(dir)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				// Not a real directory (a link, a file), or not listed: not
+				// read, and said (fix round 2, decision 5).
+				out = append(out, transport.DBManagerFinding{Code: dbmSettingUnread, File: dir})
+				continue
+			}
+			for _, entry := range names {
+				path := filepath.Join(dir, entry)
+				text, err := dbmReadUnitFile(path)
+				if err != nil {
+					out = append(out, transport.DBManagerFinding{Code: dbmSettingUnread, File: path})
+					continue
+				}
+				if f.Body == "" {
+					out = append(out, transport.DBManagerFinding{Code: sitesandbox.DBMOwnerSetting, File: path})
+					continue
+				}
+				if finding, ok := sitesandbox.AssessDBManagerTemplateFile(path, text, f.Body, false, socket(name)); ok {
+					out = append(out, transport.DBManagerFinding(finding))
+				}
+			}
+			if more {
+				out = append(out, transport.DBManagerFinding{Code: dbmSettingsMore, File: dir})
+			}
+		}
+	}
+	return out
+}
+
+// dbmListDropIns lists a drop-in directory with a bound (fix round 2 of S3,
+// decision 5): the directory itself is opened without following a link and
+// must be a directory; at most dbmDropInNamesMax names are read from it, of
+// which the ".conf" ones are taken in systemd's order, at most dbmDropInsMax.
+// more: the directory holds more names, or more ".conf" files, than were
+// taken. An absent directory answers an error that is fs.ErrNotExist.
+func dbmListDropIns(dir string) (names []string, more bool, err error) {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	if !info.IsDir() {
+		return nil, false, fmt.Errorf("%s is not a directory", dir)
+	}
+	// A link put in its place after Lstat is not followed (ELOOP); a
+	// directory gone meanwhile reads as absent.
+	d, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	defer d.Close()
+	listed, err := d.Readdirnames(dbmDropInNamesMax)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, false, err
+	}
+	if len(listed) == dbmDropInNamesMax {
+		if extra, _ := d.Readdirnames(1); len(extra) > 0 {
+			more = true
+		}
+	}
+	for _, name := range listed {
+		if strings.HasSuffix(name, ".conf") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if len(names) > dbmDropInsMax {
+		names, more = names[:dbmDropInsMax], true
+	}
+	return names, more, nil
+}
+
+// dbmReadUnitFile reads a regular file of at most dbmDropInMaxBytes: it is
+// opened without following a link and without waiting (a pipe never blocks
+// the reading), and read only when the opened file is a regular one (fix
+// round 2 of S3, decision 5); a larger file is not judged on a part of it.
+func dbmReadUnitFile(path string) (string, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", path)
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, dbmDropInMaxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(raw) > dbmDropInMaxBytes {
+		return "", fmt.Errorf("%s is larger than the panel reads", path)
+	}
+	return string(raw), nil
 }
 
 // State only reads: the files and the seal rule (the same rule as the write
@@ -1790,8 +2021,19 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 		st := inspectDBManagerFile(record, f)
 		resp.Files = append(resp.Files, transport.DBManagerFileState{Path: st.Path, State: st.State, Detail: st.Detail})
 	}
-	resp.Findings = s.runningWithoutTemplate()
+	// The tool-wide reading (no subscription, the panel timer's) also names
+	// every failed instance from the same read-only list (S3 fix round 1,
+	// decision 7); a subscription's reading names its own units' below.
+	resp.Findings = s.runningWithoutTemplate(sub == 0)
 	installation := s.installation(record)
+	if installation.State == dbmStatePartly {
+		// An owner's file in the tool's place is named in the partly
+		// state too (decision 7), with DBM_OWNER_FILE's meaning.
+		for _, path := range installation.Foreign {
+			resp.Findings = append(resp.Findings, transport.DBManagerFinding{Code: dbmOwnerFile, File: path,
+				Got: "a file of the server owner's, not CelikPanel's (or not a regular file); turning the tool on writes nothing over it", Want: dbmOwnerFileWay})
+		}
+	}
 	if r := installation.refusal(); r != nil {
 		// Where the tool is off, a file of the server owner's at one of the
 		// four paths makes turning it on refuse (DBM_OWNER_FILE): State says
@@ -1819,6 +2061,9 @@ func (s *dbManagerSystem) State(ctx context.Context, sub int64) transport.DBMana
 	resp.Findings = append(resp.Findings, s.protectionFinding(basis, engines, record)...)
 	resp.Detail = owedNote
 	if sub == 0 {
+		// The tool-wide findings of the template units (decision 7): a
+		// subscription's reading has them from its instance's own read.
+		resp.Findings = append(resp.Findings, s.templateFindings(record, files)...)
 		return resp
 	}
 	read, err := s.read(ctx, sub, carried, engines, record, basis)

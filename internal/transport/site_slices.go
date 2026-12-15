@@ -314,7 +314,12 @@ type MoveSiteSliceRequest struct {
 	Site                SiteSlice `json:"site"`
 	SubscriptionID      int       `json:"subscription_id"`
 	DomainID            int       `json:"domain_id"`
-	Units               []string  `json:"units"`
+	// Domain is the site's canonical domain name, read by the Panel from its
+	// own row of the domain; it names the site's home (<sites>/<domain>,
+	// D-053). The Agent refuses a name that is not canonical, never repairs it.
+	// Domain, sitenin kanonik alan adıdır; sitenin ana klasörünü adlandırır.
+	Domain string   `json:"domain"`
+	Units  []string `json:"units"`
 	// Recover (S4 R2a third fix round, review N2): the administrator's "Try
 	// again" for a move whose put-back did not complete. The Agent runs the
 	// put-back of the kept record now and moves nothing new; only RequestID

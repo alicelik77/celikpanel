@@ -45,3 +45,5 @@ Her adım **Bekliyor**, **Devam ediyor**, **Tamamlandı**, **Başarısız** ya d
 ## Kurulum bitince {#done}
 
 **Sunucunuz hazır** ekranı size kalan işleri, her birinin düğmesiyle listeler. Ardından ilk web sitenizi ekleyin. **Kurulumu genişlet** sonradan yeni görevler ekler; hiçbir şeyi kaldırmaz. DNS'in ayrıntıları: [DNS ve eş sunucular](guide:dns-servers).
+
+Yeni bir sunucunun ilk kurulumu MariaDB ya da PostgreSQL kurduğunda, son adımı olarak veritabanlarını tarayıcıdan yönetmek için veritabanı aracını çalıştırır: araç 1925 portunu dinler ve **Bileşenler**'den kapatılabilir. Çalıştırılamazsa veritabanı motoru yine kurulur; hazır ekranı aracın kapalı olduğunu, nedenini ve **Bileşenler**'de nasıl çalıştırılacağını söyler. Bir güncelleme ya da sonradan yapılan bir genişletme aracı asla kendiliğinden çalıştırmaz.

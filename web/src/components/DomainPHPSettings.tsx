@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Suspense, lazy, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, Save } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { Button, Checking, CouldNotCheck, FormSection, RemoteGate, ResultUnknown, inputClass } from './ui';
@@ -177,6 +177,12 @@ export function DomainPHPSettings({
     const pool = useDraft(poolKnown);
     const resetPool = pool.reset;
     useEffect(() => resetPool(), [domainId, resetPool]);
+    // The "Advanced" fold (owner, 13 Dec 2026): the limits' rarely needed
+    // parts are drawn into it from their own chunk; what they hold and how
+    // many of their changes are not saved is told here.
+    // "Gelişmiş" katlaması: sınırların seyrek gereken kısımları içine çizilir.
+    const [foldBody, setFoldBody] = useState<HTMLDivElement | null>(null);
+    const [limitsFold, setLimitsFold] = useState({ shown: false, changes: 0 });
 
     // R3a: a site whose PHP runs in a service of its own can apply the version
     // it already has again: that service is set up again where a part of it
@@ -310,7 +316,15 @@ export function DomainPHPSettings({
                 return (
                     <div>
                         <ResultUnknown answer={answer} className="mb-4" />
-                        <FormSection title={t('php.version')} description={pending ? t(shown.value.ownService ? 'php.reloadWarningOwn' : 'php.reloadWarning') : undefined}>
+                        {/* The part's own heading says "PHP settings" with one short line
+                            (owner, 13 Dec 2026): the version follows as a labelled field,
+                            not as a second heading.
+                            Parçanın başlığı tektir; sürüm etiketli bir alandır. */}
+                        <div className="space-y-3 border-b border-border pb-5" data-php-version="">
+                            <div>
+                                <label htmlFor={`php-version-${domainId}`} className="block text-sm font-medium text-fg">{t('php.version')}</label>
+                                {pending && <p className="mt-0.5 text-xs text-fg-muted">{t(shown.value.ownService ? 'php.reloadWarningOwn' : 'php.reloadWarning')}</p>}
+                            </div>
                             {/* R3a part 6: a site whose PHP runs in a service of its own; the
                                 problem and its fix (Apply, beside it) together; the service's
                                 name and commands for an administrator only. */}
@@ -319,6 +333,7 @@ export function DomainPHPSettings({
                             )}
                             <div className="flex gap-2">
                                 <select
+                                    id={`php-version-${domainId}`}
                                     value={selectedVersion}
                                     onChange={(e) => setPicked(e.target.value)}
                                     disabled={readOnly || (isAdditionalUser && versions.length === 0)}
@@ -374,13 +389,18 @@ export function DomainPHPSettings({
                                     )}
                                 </div>
                             )}
-                        </FormSection>
+                        </div>
 
                         {!pending && (
                             <Suspense fallback={<Checking label={t('php.checking')} />}>
-                                <SitePHPLimits domainId={domainId} domainName={domainName} readOnly={readOnly} />
+                                <SitePHPLimits domainId={domainId} domainName={domainName} readOnly={readOnly} advanced={foldBody} onAdvanced={setLimitsFold} />
                             </Suspense>
                         )}
+                        <AdvancedFold
+                            hidden={!isAdmin && (pending || !limitsFold.shown)}
+                            changes={(pending ? 0 : limitsFold.changes) + (isAdmin ? pool.count : 0)}
+                        >
+                        <div ref={setFoldBody} />
                         {isAdmin && (
                         <FormSection title={t('limits.php.poolAdmin')} description={`${t('php.poolName')}: ${shown.value.pool_name}`}>
                             {pending ? (
@@ -444,10 +464,54 @@ export function DomainPHPSettings({
                             )}
                         </FormSection>
                         )}
+                        </AdvancedFold>
                     </div>
                 );
             }}
         </RemoteGate>
+    );
+}
+
+// The one "Advanced" line of the PHP part (owner, 13 Dec 2026): closed by
+// default. What it holds stays drawn and is only hidden, so nothing is read
+// again and no change in it is lost. While it holds changes that are not
+// saved it is open, its line says how many and it offers no Close: an
+// unsaved change is never hidden.
+// Tek "Gelişmiş" satırı: varsayılan kapalı; içindekiler çizili kalır, yalnız
+// gizlenir. Kaydedilmemiş değişiklik varken açıktır, satırı kaç tane
+// olduğunu söyler ve kapatılamaz.
+function AdvancedFold({ hidden, changes, children }: { hidden: boolean; changes: number; children: ReactNode }) {
+    const { t } = useI18n();
+    const say = useSaveWords();
+    const [opened, setOpened] = useState(false);
+    const body = useId();
+    const open = opened || changes > 0;
+    return (
+        <section hidden={hidden} className="pt-5" data-php-advanced={open ? 'open' : 'closed'}>
+            <h3 className="text-sm font-semibold text-fg">
+                {changes > 0 ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                        {t('domain.section.advanced')}
+                        <span className="text-xs font-normal text-fg-muted" data-php-advanced-changes={changes}>
+                            {say(changes === 1 ? 'partLostOne' : 'partLost', { n: changes })}
+                        </span>
+                    </span>
+                ) : (
+                    <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={body}
+                        onClick={() => setOpened(!opened)}
+                        className="inline-flex items-center gap-1 rounded text-primary hover:text-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        data-php-advanced-toggle=""
+                    >
+                        {t('domain.section.advanced')}
+                        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    </button>
+                )}
+            </h3>
+            <div id={body} hidden={!open} className="mt-3">{children}</div>
+        </section>
     );
 }
 

@@ -149,6 +149,19 @@ type dbmPass struct {
 	// keeps its instance from the unused stop (part C, design D.5).
 	subscription int64
 	expires      time.Time
+	// language is the panel page's interface language when it asked for the
+	// pass ("en" or "tr"; slice S3, the planner's decision 3): the tool's
+	// pages are registered in it. "" when the page did not send one: enter
+	// then falls back to the browser's Accept-Language.
+	language string
+}
+
+// dbmPassLanguage is the language the tool is registered in for this pass.
+func dbmPassLanguage(pass dbmPass, r *http.Request) string {
+	if pass.language == "en" || pass.language == "tr" {
+		return pass.language
+	}
+	return accountMailLang(r.Header.Get("Accept-Language"))
 }
 
 // dbmSet is a browser's set of windows, named by the door's cookie.
@@ -290,6 +303,25 @@ type dbManagerState struct {
 	// read of the installation that dials finding no instance share
 	// (dbmToolGoneAtDial).
 	atDial dbmInstalledAtDial
+
+	// Slice S3 (13 December 2026): kick asks the door's goroutine for a beat
+	// now (dbmKick, after the tool was turned on or off); turned is the
+	// tool's turning on or off as the card and Components read it
+	// (dbmanager_turning.go); agentState is the Agent's last full answer
+	// about the tool, read by the timer's beat (never by a page load).
+	kickOnce   sync.Once
+	kick       chan struct{}
+	turned     dbmTurned
+	agentState dbmAgentReading
+	// Fix round 1 of S3 (decisions 1 and 5): fwFollow is the door's firewall
+	// sync (port 1925 follows the door); fwSeen is CelikPanel's firewall as
+	// the door's timer last read it (the administrator's note reads only it).
+	fwFollow dbmFirewallFollow
+	fwSeen   dbmFirewallSeen
+
+	// "Enter current password" (13 December 2026, dbmanager_current_password.go):
+	// its limits and the one check at a time per database user.
+	currentPassword dbmCurrentPasswordGuard
 }
 
 // registrationClosed: the door is closing or does not listen, or the tool is
@@ -569,6 +601,24 @@ func (p *Panel) dbmRefuse(w http.ResponseWriter, status int, code dbmCode, minut
 // subscription, when the door knows it (0 otherwise), lets that copy name the
 // real units (fix round 3, D3).
 func (p *Panel) dbmRefuseAs(w http.ResponseWriter, status int, code dbmCode, minutes int, windowID string, asJSON, admin bool, subscription int64) {
+	if !admin && dbmShownCode(code, false) == dbmCodeNotAvailable {
+		// Fix round 2 of S3 (decision 4): a reader who is not the
+		// administrator cannot tell one cause behind the general code from
+		// another by the answer's status, its refusal header or Retry-After
+		// either: one status, the general code, no Retry-After.
+		status = dbmGeneralStatus
+		w.Header().Del("Retry-After")
+		w.Header().Set("X-CelikPanel-Door-Refusal", string(dbmCodeNotAvailable))
+		if windowID != "" {
+			p.dbManager.endWindow(windowID, code, minutes)
+		}
+		if asJSON {
+			writeDBManagerErrorJSON(w, status, code, minutes, admin, subscription)
+			return
+		}
+		writeDBManagerPageAs(w, status, code, minutes, admin, subscription)
+		return
+	}
 	if passing, ok := dbmCodePassing[code]; ok {
 		status = passing
 		if status == http.StatusServiceUnavailable {
@@ -707,25 +757,115 @@ func (p *Panel) dbManagerHandler() http.Handler {
 	})
 }
 
-// dbmWriter remembers whether the answer began, for dbmRecover.
+// dbmWriter is the door's outermost writer: every answer on the door's origin
+// passes through it. It remembers whether the answer began, for dbmRecover,
+// and it is the one place where a hold says whether its request was passed
+// on (dbmMarkSent; the hold's words read the same mark, dbmAnswerWords), so
+// no hold can be written without it.
 type dbmWriter struct {
 	http.ResponseWriter
 	wrote bool
+	// sent is the door's note that this request was, or may have been,
+	// handed to the tool: set by the proxy's client trace (dbmNoteSent) and
+	// by an Open's registration (serveDBManagerEnter, dbmRefuseSeam); never
+	// cleared, never taken from the request or from the tool's answer.
+	sent atomic.Bool
+	// fixed is the note as this answer reads it (sentForAnswer).
+	fixOnce sync.Once
+	fixed   bool
+}
+
+// sentForAnswer is the note read once for the answer being written, at the
+// first of its hold's words (dbmAnswerWords) and its header (dbmMarkSent),
+// and the same value for the other: the words and the header of one hold
+// never disagree (alpha.169 lab, part 3).
+func (w *dbmWriter) sentForAnswer() bool {
+	w.fixOnce.Do(func() { w.fixed = w.sent.Load() })
+	return w.fixed
 }
 
 func (w *dbmWriter) WriteHeader(code int) {
 	if code >= 200 {
+		if !w.wrote {
+			dbmMarkSent(w.ResponseWriter.Header(), code, w.sentForAnswer())
+		}
 		w.wrote = true
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *dbmWriter) Write(body []byte) (int, error) {
-	w.wrote = true
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
 	return w.ResponseWriter.Write(body)
 }
 
 func (w *dbmWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// dbmMarkSent writes the door's X-CelikPanel-Door-Sent (dbmDoorSentHeader) on
+// an answer about to be sent (design B.5, the amendments of 14 December
+// 2026). An answer of the door's own (marked) that the one rule reads as
+// passing, a hold (429, or 503 with Retry-After), carries it with exactly
+// "1" when sent (the request was, or may have been, handed to the tool) and
+// "0" otherwise (it certainly was not). Every other answer carries none: an
+// end, a refusal, the general answer of a reader who is not the
+// administrator, an answer of the tool passed through (never marked).
+func dbmMarkSent(h http.Header, status int, sent bool) {
+	value := dbmHoldMark(h, status, sent)
+	if value == "" {
+		h.Del(dbmDoorSentHeader)
+		return
+	}
+	h.Set(dbmDoorSentHeader, value)
+}
+
+// dbmHoldMark is the one reading of the mark: the value of
+// X-CelikPanel-Door-Sent for an answer of status with headers h, "" (none),
+// "0" or "1" (dbmMarkSent).
+func dbmHoldMark(h http.Header, status int, sent bool) string {
+	if h.Get("X-CelikPanel-Door") != "1" || !dbmStatusPassing(status, h.Get("Retry-After")) {
+		return ""
+	}
+	if sent {
+		return "1"
+	}
+	return "0"
+}
+
+// dbmAnswerMark is the mark the door's writer under w puts on the answer of
+// status it is about to write with w's headers (dbmHoldMark with the note
+// fixed for this answer), "" when w is not the door's.
+func dbmAnswerMark(w http.ResponseWriter, status int) string {
+	door := dbmDoorWriter(w)
+	if door == nil {
+		return ""
+	}
+	return dbmHoldMark(w.Header(), status, door.sentForAnswer())
+}
+
+// dbmDoorWriter is the door's writer under w, or nil.
+func dbmDoorWriter(w http.ResponseWriter) *dbmWriter {
+	for {
+		switch x := w.(type) {
+		case *dbmWriter:
+			return x
+		case interface{ Unwrap() http.ResponseWriter }:
+			w = x.Unwrap()
+		default:
+			return nil
+		}
+	}
+}
+
+// dbmSentNote is the note of the door's writer under w (dbmWriter.sent), or
+// a fresh one that reaches no answer when w is not the door's.
+func dbmSentNote(w http.ResponseWriter) *atomic.Bool {
+	if door := dbmDoorWriter(w); door != nil {
+		return &door.sent
+	}
+	return new(atomic.Bool)
+}
 
 // dbmRecover catches a panic in the door: logged without any value of the
 // request, answered as a passing 503 when nothing was written yet (the
@@ -872,13 +1012,20 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	ctx, cancel := context.WithTimeout(r.Context(), dbmRegisterDeadline)
+	sent := dbmSentNote(w)
 	err = p.dbManager.seams.registration().Register(ctx, dbmRegistration{
 		Target: target, Binding: binding, Origin: dbmOriginOf(host),
 		ReturnLink:       "https://" + net.JoinHostPort(host, strconv.Itoa(originPort)) + "/databases",
 		PanelSessionHash: pass.sessionHash, UserID: pass.userID,
-		Language: accountMailLang(r.Header.Get("Accept-Language")), Idle: idleSeconds, Life: lifeSeconds,
+		Language: dbmPassLanguage(pass, r), Idle: idleSeconds, Life: lifeSeconds,
 		Databases: databases,
-		Connected: func() { p.dbManager.noteConnected(id, target.Subscription, binding) },
+		Connected: func() {
+			// The tool's control socket took the connection: from here the
+			// registration may have reached the tool, and a hold after it
+			// (a caught panic included) says so.
+			sent.Store(true)
+			p.dbManager.noteConnected(id, target.Subscription, binding)
+		},
 	})
 	cancel()
 	if err != nil {
@@ -889,7 +1036,9 @@ func (p *Panel) serveDBManagerEnter(w http.ResponseWriter, r *http.Request) {
 			p.dbManager.forgetWindow(id)
 		} else {
 			// Unknown result: the record ends and its binding goes to the end
-			// seam (design C.3 step 5).
+			// seam (design C.3 step 5). The registration may have reached the
+			// tool, so a hold says "1" (when in doubt, 1).
+			sent.Store(true)
 			p.dbManager.endWindow(id, dbmCodeNotReachable, 0)
 		}
 		p.dbmEnterRefused(w, admitted, pass, target, err)
@@ -961,7 +1110,7 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error, admin bool, subs
 	var unknown *dbmUnknownResult
 	switch {
 	case errors.Is(err, errDBManagerNotBuilt):
-		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", false)
+		p.dbmRefuseAs(w, 0, dbmCodeNotAvailable, 0, "", false, admin, subscription)
 	case errors.As(err, &refusal):
 		status := refusal.Status
 		if status == 0 {
@@ -971,12 +1120,19 @@ func (p *Panel) dbmRefuseSeam(w http.ResponseWriter, err error, admin bool, subs
 		if _, known := dbmWords[code]; !known {
 			code = dbmCodeEnterRefused
 		}
+		if !admin && dbmAdminOnly[dbmCode(refusal.Code)] {
+			// Fix round 2 of S3 (decision 4): the general answer (dbmRefuseAs).
+			code = dbmCodeNotAvailable
+		}
 		w.Header().Set("X-CelikPanel-Door-Refusal", refusal.Code)
 		p.dbmRefuseAs(w, status, code, 0, "", false, admin, subscription)
 	case errors.As(err, &unknown):
 		code := dbmCode(unknown.Code)
 		if _, known := dbmWords[code]; !known {
 			code = dbmCodeNotAnswering
+		}
+		if !admin && dbmAdminOnly[dbmCode(unknown.Code)] {
+			code = dbmCodeNotAvailable
 		}
 		w.Header().Set("X-CelikPanel-Door-Refusal", string(code))
 		p.dbmRefuseAs(w, http.StatusConflict, code, 0, "", false, admin, subscription)
@@ -1650,7 +1806,7 @@ func (p *Panel) serveDBManagerActivity(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	switch {
 	case errors.Is(err, errDBManagerNotBuilt):
-		p.dbmRefuse(w, 0, dbmCodeNotAvailable, 0, "", true)
+		p.dbmRefuseAs(w, 0, dbmCodeNotAvailable, 0, "", true, admitted.window.admin, admitted.window.target.Subscription)
 		return
 	case errors.Is(err, errDBMSignInGone):
 		// The tool holds no sign-in for this window any more (its own end,
@@ -1787,9 +1943,39 @@ func (p *Panel) serveDBManagerEnded(w http.ResponseWriter, r *http.Request) {
 	}
 	minutes := 0
 	if code == dbmCodeIdle {
-		minutes = int(dbmWindowIdle(p.panelAccess(r.Context()).idle) / time.Minute)
+		// Slice S3: the idle the window had (fixed at its enter) where this
+		// browser's set at this address has an idle end on record; the
+		// panel's current setting otherwise.
+		if kept := p.dbManager.idleEndedMinutes(dbmCookieValue(r), dbToolsClientKey(r.RemoteAddr), time.Now()); kept > 0 {
+			minutes = kept
+		} else {
+			minutes = int(dbmWindowIdle(p.panelAccess(r.Context()).idle) / time.Minute)
+		}
 	}
 	writeDBManagerPage(w, http.StatusOK, code, minutes)
+}
+
+// idleEndedMinutes is the minutes of the latest idle end recorded for this
+// browser's set at this address (whyEndedLocked's rule: told only to the
+// set at its address), or 0.
+func (s *dbManagerState) idleEndedMinutes(cookieValue, client string, now time.Time) int {
+	if cookieValue == "" {
+		return 0
+	}
+	want := dbmEndedClient(client, dbToolsHash(cookieValue))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	minutes, latest := 0, time.Time{}
+	for _, ended := range s.ended {
+		if dbmCode(ended.cause) != dbmCodeIdle || now.Sub(ended.at) >= dbToolsEndedLife || ended.minutes <= 0 {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(ended.client), []byte(want)) != 1 || !ended.at.After(latest) {
+			continue
+		}
+		minutes, latest = ended.minutes, ended.at
+	}
+	return minutes
 }
 
 // serveDBManagerScreen serves a screen file of the pinned release, or the
@@ -1915,6 +2101,8 @@ type dbmListenerState struct {
 	stopped      bool
 	reason       string
 	failedLogged bool
+	// stopLogged: the first successful stop was logged (slice S3).
+	stopLogged   bool
 	restartBegun time.Time
 	// listening is state == dbmListenerListening, stored under mu wherever
 	// state enters or leaves listening (bindDBManagerDoor,
@@ -1953,8 +2141,10 @@ func (p *Panel) dbManagerListenerView() dbmListenerView {
 // are present and sealed, design F and D.5); swapped by tests. It answers
 // (true, nil) when installed and (false, nil) only for the Agent's exact
 // "not installed" (DBM_OFF); any other answer is an error: a
-// *dbmInstallStateError for another stable state (partly installed, not
-// carried; the door does not bind, and closes nothing while it listens), any
+// *dbmInstallStateError for another stable state (partly installed, a record
+// that cannot be read, not carried; the door does not bind and keeps that
+// code, and while it listens a partly installed tool or an unreadable record
+// closes it: fix round 1 of S3, decision 2), any
 // other error for a read that failed (fix round 1).
 var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	if p == nil || p.agentClient == nil {
@@ -1963,7 +2153,11 @@ var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var answer transport.DBManagerResponse
-	if err := p.callAgentContext(readCtx, "DBManager.State", &transport.DBManagerRequest{}, &answer); err != nil {
+	err := p.callAgentContext(readCtx, "DBManager.State", &transport.DBManagerRequest{}, &answer)
+	// Slice S3: the full reading is kept for Components (protection,
+	// findings, owed work); logged only when it changes.
+	p.dbManager.agentState.note(answer, err, time.Now())
+	if err != nil {
 		return false, err
 	}
 	switch {
@@ -1982,6 +2176,31 @@ var dbManagerInstalledRead = func(p *Panel, ctx context.Context) (bool, error) {
 type dbmInstallStateError struct{ code string }
 
 func (e *dbmInstallStateError) Error() string { return "the database tool is not ready: " + e.code }
+
+// dbmNotInstalledCode is the door's closed code for a reading that is not
+// "installed" (fix round 1 of S3, decision 2): the Agent's own code for a
+// tool partly installed, a record that cannot be read and no program carried;
+// DBM_OFF for "not installed" and any other stable state.
+func dbmNotInstalledCode(notReady *dbmInstallStateError) string {
+	if notReady != nil {
+		switch dbmCode(notReady.code) {
+		case dbmCodePartlyInstalled, dbmCodeRecordUnread, dbmCodeNotCarried:
+			return notReady.code
+		}
+	}
+	return string(dbmCodeOff)
+}
+
+// dbmDoorClosesOn: the readings that close a door that listens (decision 2):
+// a tool verified partly installed, and a record that cannot be read (the
+// door fails closed). "Not installed" closes it through dbmToolGone.
+func dbmDoorClosesOn(notReady *dbmInstallStateError) bool {
+	if notReady == nil {
+		return false
+	}
+	code := dbmCode(notReady.code)
+	return code == dbmCodePartlyInstalled || code == dbmCodeRecordUnread
+}
 
 // dbmInstalled reads dbManagerInstalledRead with a panic in it caught as a
 // failed read (fix round 1).
@@ -2020,6 +2239,13 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 		l.state, l.code = dbmListenerOff, "DBM_NOT_HTTPS"
 		l.mu.Unlock()
 		log.Printf("[dbmanager] the panel runs without HTTPS, so the database tool's door on port %d is not opened", panellisten.DBManagerPort)
+		// Fix round 2 of S3 (decision 1): no door holds 1925, so a rule an
+		// earlier process left is taken out by the door's narrowed step, at a
+		// beat of its own (the door has no timer here).
+		p.dbManager.fwFollow.mu.Lock()
+		p.dbManager.fwFollow.started = time.Now()
+		p.dbManager.fwFollow.mu.Unlock()
+		go p.dbmRunWithoutDoor()
 		return
 	}
 	l.config = config.Clone()
@@ -2028,6 +2254,11 @@ func (p *Panel) startDBManagerDoor(config *tls.Config, tlsOn bool) {
 	// instance (design C.6): until then it is closed, starting.
 	l.state, l.code = dbmListenerClosed, "DBM_STARTING"
 	l.mu.Unlock()
+	// Fix round 1 of S3 (decision 1): the door's firewall sync counts the
+	// start's quiet from here.
+	p.dbManager.fwFollow.mu.Lock()
+	p.dbManager.fwFollow.started = time.Now()
+	p.dbManager.fwFollow.mu.Unlock()
 	p.dbmFillPartB()
 	p.dbmFillPartC()
 	go p.dbmRunDoor()
@@ -2075,12 +2306,14 @@ func (p *Panel) bindDBManagerDoor() (view dbmListenerView) {
 	var notReady *dbmInstallStateError
 	switch {
 	case errors.As(err, &notReady), err == nil && !installed:
-		// Not installed: the door binds again only after the tool is turned
-		// on and every instance was stopped once more (the timer, dbmRebind).
+		// Not installed (or partly installed, its record unreadable, no
+		// program): the door binds again only after the tool is turned on and
+		// every instance was stopped once more (the timer, dbmRebind). Fix
+		// round 1 of S3 (decision 2): the door keeps the Agent's code.
 		l.mu.Lock()
 		l.stopped = false
 		l.mu.Unlock()
-		return closed("DBM_OFF", "")
+		return closed(dbmNotInstalledCode(notReady), "")
 	case err != nil:
 		return closed("DBM_STATE_UNKNOWN", "")
 	}
@@ -2151,6 +2384,9 @@ func (p *Panel) recordDBManagerEnded(server *http.Server, err error) {
 	// round 2), every one ends, with its end call; the timer binds again.
 	p.dbManager.shut.Store(true)
 	p.dbManager.background(func() { p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeOpenAgain) })
+	// Fix round 1 of S3 (decision 1): the door's timer beats now, so that
+	// CelikPanel's firewall stops letting 1925 in for a door that lost it.
+	p.dbmKick()
 }
 
 // ensureDBManagerDoor binds again when the door does not listen, at most every
@@ -2198,7 +2434,7 @@ func (p *Panel) dbmRebind(now time.Time) dbmListenerView {
 	}
 	switch {
 	case errors.As(err, &notReady), err == nil && !installed:
-		return closed("DBM_OFF")
+		return closed(dbmNotInstalledCode(notReady))
 	case err != nil:
 		return closed("DBM_STATE_UNKNOWN")
 	}
@@ -2223,8 +2459,16 @@ func (p *Panel) dbmRebind(now time.Time) dbmListenerView {
 // round 2: nothing registers from its first step (an enter in flight ends in
 // the door's "open again" answer, never in a live window).
 func (p *Panel) dbmCloseDoorOff() {
+	p.dbmCloseDoorFor(dbmCodeOff, dbmCodeTurnedOff)
+}
+
+// dbmCloseDoorFor is dbmCloseDoorOff with the door's code and the windows'
+// cause (fix round 1 of S3, decision 2: a tool verified partly installed, or
+// a record that cannot be read, closes the door the same way with its own
+// code; its windows end with "open it again", whose press then reads why).
+func (p *Panel) dbmCloseDoorFor(code, cause dbmCode) {
 	p.dbManager.shut.Store(true)
-	p.dbManager.endWhere(dbmFilter{All: true}, dbmCodeTurnedOff)
+	p.dbManager.endWhere(dbmFilter{All: true}, cause)
 	l := &p.dbManager.listener
 	l.mu.Lock()
 	if l.config == nil || l.stopping {
@@ -2235,11 +2479,11 @@ func (p *Panel) dbmCloseDoorOff() {
 	}
 	server := l.server
 	l.server, l.stopped, l.restartBegun = nil, false, time.Time{}
-	l.state, l.code, l.site = dbmListenerClosed, "DBM_OFF", ""
+	l.state, l.code, l.site = dbmListenerClosed, string(code), ""
 	l.listening.Store(false)
 	l.mu.Unlock()
 	if server != nil {
-		log.Printf("[dbmanager] the database tool is not installed, so its door on port %d is closed", panellisten.DBManagerPort)
+		log.Printf("[dbmanager] the database tool reads %s, so its door on port %d is closed", code, panellisten.DBManagerPort)
 		ctx, cancel := context.WithTimeout(context.Background(), dbmDoorCloseBound)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {

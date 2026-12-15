@@ -9,3 +9,5 @@ func killFTPLoginSessions(string) error {
 }
 
 func ftpLoginMountPresent(string) bool { return false }
+
+func ftpLoginBindIsStale(string, string) bool { return false }

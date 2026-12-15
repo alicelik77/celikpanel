@@ -50,7 +50,10 @@ func DBManagerShowProperties() []string {
 	for _, name := range ShowProperties() {
 		switch name {
 		case "Group", "ControlGroup", "BindPaths", "BindReadOnlyPaths", "Requires", "After", "ExecStartPost",
-			"StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths":
+			"StartLimitIntervalUSec", "StartLimitBurst", "EnvironmentFiles", "ReadWritePaths",
+			// 13 December 2026: read for the other kinds' LoginJailsHidden,
+			// which the database tool's kind does not carry.
+			"InaccessiblePaths":
 			continue
 		}
 		out = append(out, name)
@@ -121,10 +124,37 @@ var (
 	DBManagerBreakingSocketKeys = []string{"Service", "Accept", "FileDescriptorName", "RemoveOnStop"}
 	// DBManagerNeutralKeys are template keys that change nothing of an
 	// instance's sandbox, limits, account, command, sockets or stop: its
-	// description, and the order and the other units it starts with. An
-	// owner's file that sets only these is an ordinary owner setting.
+	// description, and the order and the other units it starts with. They are
+	// on DBManagerHarmlessKeys below.
 	DBManagerNeutralKeys = []string{"Description", "Requires", "After"}
+	// DBManagerHarmlessKeys are the ONLY keys an owner's file may set and still
+	// be an ordinary owner setting (alpha.169 fix round, S3 (b)); every other
+	// key it sets is "protection reduced by your settings" (or breaking, above),
+	// whether or not a list here names it, so a key nobody thought of is never
+	// called harmless. Each one changes how the tool is named, ordered or
+	// weighed against other programs, never what it may reach, its account,
+	// its command, its limits or its stop:
+	//   - Description: the name systemctl prints.
+	//   - Requires, After: which units start with it and in what order
+	//     (DBManagerNeutralKeys; CelikPanel's template writes them).
+	//   - Nice: the scheduling priority of its processes; CPUQuota= and the
+	//     slice's limits still bound the time they get.
+	//   - CPUWeight, StartupCPUWeight, IOWeight, StartupIOWeight: its share of
+	//     the processor and the disks against its neighbours in the slice;
+	//     the limits stay the same.
+	DBManagerHarmlessKeys = append(append([]string{}, DBManagerNeutralKeys...),
+		"Nice", "CPUWeight", "StartupCPUWeight", "IOWeight", "StartupIOWeight")
 )
+
+// dbManagerHarmless says whether a key is on DBManagerHarmlessKeys.
+func dbManagerHarmless(key string) bool {
+	for _, harmless := range DBManagerHarmlessKeys {
+		if key == harmless {
+			return true
+		}
+	}
+	return false
+}
 
 // dbManagerKeyCounts says whether a value an owner's file gives a key of the
 // fixed lists counts: InaccessiblePaths= only as a reset, a standard stream
@@ -366,27 +396,58 @@ func ownerSetKeys(text, render string, whole bool) map[string]bool {
 	return out
 }
 
-// ownerFileKey is the first key of the fixed lists an owner's file changes
-// ("" for none), and whether it breaks the tool: the breaking keys are
-// judged first. A key a compared difference already names for this file
+// ownerFileKey is the first key an owner's file changes that is not on
+// DBManagerHarmlessKeys ("" for none), and whether it breaks the tool: the
+// breaking keys are judged first, then every other key in name order
+// (alpha.169 fix round, S3 (b): the harmless keys are the named list, not
+// the rest). A key a compared difference already names for this file
 // (already) is passed over, so another key of the file is still named.
 func ownerFileKey(text, render string, whole, socket bool, already func(string) bool) (string, bool) {
 	set := ownerSetKeys(text, render, whole)
-	breaking, reduced := []string(nil), DBManagerUnreadServiceKeys
+	var breaking []string
 	if socket {
-		breaking, reduced = DBManagerBreakingSocketKeys, DBManagerUnreadSocketKeys
+		breaking = DBManagerBreakingSocketKeys
 	}
 	for _, key := range breaking {
 		if set[key] && !already(key) {
 			return key, true
 		}
 	}
-	for _, key := range reduced {
-		if set[key] && !already(key) {
+	keys := make([]string, 0, len(set))
+	for key := range set {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if !dbManagerHarmless(key) && !already(key) {
 			return key, false
 		}
 	}
 	return "", false
+}
+
+// AssessDBManagerTemplateFile judges one file of the server owner's on one of
+// the tool's template units without an instance (S3 fix round 1, decision 7:
+// the tool-wide reading Components shows): a drop-in of the template (whole
+// false), or CelikPanel's template the owner changed (whole true), against
+// CelikPanel's render of that template. A key the file changes that is not on
+// DBManagerHarmlessKeys is "protection reduced by your settings" (or a
+// breaking setting, which closes Open); any other drop-in is an owner
+// setting; a changed template that changes no such key gives no finding here (its
+// DBM_TEMPLATE_CHANGED says it). The same rule as AssessDBManagerUnit's for
+// an owner's file; nothing is read from the host here.
+func AssessDBManagerTemplateFile(path, text, render string, whole, socket bool) (DBManagerFinding, bool) {
+	if key, breaks := ownerFileKey(text, render, whole, socket, func(string) bool { return false }); key != "" {
+		code := DBMReducedByOwner
+		if breaks {
+			code = DBMBreakingSetting
+		}
+		return DBManagerFinding{Code: code, File: path, Setting: key, Blocking: breaks}, true
+	}
+	if whole {
+		return DBManagerFinding{}, false
+	}
+	return DBManagerFinding{Code: DBMOwnerSetting, File: path}, true
 }
 
 // dbManagerInstanceOf is the instance name of a unit ("7" of
@@ -418,9 +479,9 @@ func looser(property, got, want string) bool {
 
 // AssessDBManagerUnit applies §D.6's one rule to one unit: a breaking value
 // names its file and closes Open; a looser value is "protection reduced by
-// your settings in {file}"; an owner's file that changes a key of the fixed
-// unread list is "protection reduced" too, and one of the breaking socket
-// keys closes Open (fix round 2); every other owner drop-in is
+// your settings in {file}"; an owner's file that changes a key not on
+// DBManagerHarmlessKeys is "protection reduced" too, and one of the breaking
+// socket keys closes Open (fix round 2); every other owner drop-in is
 // shown; a sealed template that matches no seal is "changed" and is never
 // re-sealed. A difference no file of the owner's explains is
 // DBM_UNITS_DIFFER, CelikPanel's own state, never the owner's (fix round 1).

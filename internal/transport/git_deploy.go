@@ -27,10 +27,12 @@ type GitDeployRequest struct {
 	RequestID           string `json:"request_id"`
 	SiteID              int    `json:"site_id"`
 	Domain              string `json:"domain"`
-	WorkDir             string `json:"work_dir"`
-	RunAsUser           string `json:"run_as_user"`
-	RepoURL             string `json:"repo_url"`
-	Branch              string `json:"branch"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID  int    `json:"domain_id"`
+	WorkDir   string `json:"work_dir"`
+	RunAsUser string `json:"run_as_user"`
+	RepoURL   string `json:"repo_url"`
+	Branch    string `json:"branch"`
 	// Build: a Node.js site installs its packages and runs its build script
 	// after the files are in place (NodeVersion is the site's).
 	Build       bool   `json:"build,omitempty"`

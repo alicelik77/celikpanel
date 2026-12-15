@@ -10,7 +10,8 @@ import { domainDeletionBlocksRetry, domainDeletionGuideNeedsPerson, domainDeleti
 // by itself and that can finish the deletion (follow_up "automatic"). A
 // text names a control only where the reader has it: the administrator's
 // commands are in the banner's closed Details (never in the window, which
-// points there), and only an administrator is sent to More → Delete….
+// points there), and only an administrator is sent to More → Retry this
+// deletion (the row's item while a deletion waits).
 //
 // DNS adımını bekleyen silmenin sözcükleri: neden, kim yapar, sonraki adım,
 // nasıl sürer; tek kaynak.

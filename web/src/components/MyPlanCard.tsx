@@ -74,6 +74,14 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
     const { t } = useI18n();
     const disk = sub.usage.disk;
     if (!disk) return null;
+    const missing = Array.isArray(disk.missing_sites) ? disk.missing_sites.filter((site) => typeof site === 'string') : [];
+    // D-053: with a disk limit, a temporary folder too large to count
+    // restricts uploads; without one nothing is restricted and the sentence
+    // says only that the number may be higher. The server's own text of a
+    // partial count is never shown (the lab's F15): a reason the screen does
+    // not know gives the plain sentence alone.
+    const tooLarge = Array.isArray(disk.too_large_sites) ? disk.too_large_sites.filter((site) => typeof site === 'string') : [];
+    const limited = sub.usage.disk_limit_bytes > 0;
     return (
         <div className="text-xs text-fg-subtle sm:col-span-2" data-my-plan-disk={disk.state}>
             {disk.state === 'not_measured_yet' && <p>{t('myPlan.diskNotMeasured')}</p>}
@@ -81,7 +89,12 @@ function DiskFacts({ sub }: { sub: MyPlanSubscription }) {
             {(disk.state === 'measured' || disk.state === 'partial') && (
                 <p>{t('myPlan.diskParts', { web: formatBytes(disk.web_bytes), mail: formatBytes(disk.mail_bytes), db: formatBytes(disk.db_bytes) })}</p>
             )}
-            {disk.state === 'partial' && disk.detail && <p>{t('myPlan.diskPartial', { detail: disk.detail })}</p>}
+            {/* Review A-M5: a missing site folder is named, and who puts it right. */}
+            {disk.state === 'partial' && missing.length > 0 && <p data-my-plan-folder-missing="">{t('myPlan.diskFolderMissing', { sites: missing.join(', ') })}</p>}
+            {disk.state === 'partial' && tooLarge.length > 0 && (
+                <p data-my-plan-too-large="">{t(limited ? 'myPlan.diskAccessTooLarge' : 'myPlan.diskAccessTooLargeNoLimit', { sites: tooLarge.join(', ') })}</p>
+            )}
+            {disk.state === 'partial' && missing.length === 0 && tooLarge.length === 0 && disk.detail && <p>{t('myPlan.diskPartial')}</p>}
         </div>
     );
 }
@@ -130,7 +143,7 @@ function SubscriptionBlock({ sub, interval }: { sub: MyPlanSubscription; interva
             {sub.over_limit.length > 0 && (
                 <div className="mt-2 rounded-md bg-danger/10 p-3 text-sm text-danger">
                     <p className="font-semibold">{t('myPlan.over')}</p>
-                    <ul className="mt-1 list-disc pl-5">{sub.over_limit.map((line) => <li key={line}>{line}</li>)}</ul>
+                    <ul className="mt-1 list-disc pl-5">{sub.over_limit.map((line) => <li key={line}>{overLimitText(line, t)}</li>)}</ul>
                 </div>
             )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -245,7 +258,7 @@ function PoolBlock({ pool, rights }: { pool: NonNullable<MyPlan['pool']>; rights
             <p className="text-base font-semibold text-fg">{t('myPlan.pool')}</p>
             <p className="mt-1 text-xs text-fg-subtle">{l ? t('myPlan.poolHint') : t('myPlan.poolNone')}</p>
             {pool.over_limit.length > 0 && (
-                <ul className="mt-2 list-disc pl-5 text-sm text-danger">{pool.over_limit.map((line) => <li key={line}>{line}</li>)}</ul>
+                <ul className="mt-2 list-disc pl-5 text-sm text-danger">{pool.over_limit.map((line) => <li key={line}>{overLimitText(line, t)}</li>)}</ul>
             )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Meter label={t('myPlan.customers')} used={a.customers} limit={l?.max_customers ?? 0} usedText={String(a.customers)} limitText={String(l?.max_customers ?? 0)} />

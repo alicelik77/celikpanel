@@ -76,13 +76,13 @@ var (
 	catalogSetupTimeout    = 15 * time.Minute
 	catalogDownloadTimeout = 20 * time.Minute
 	// catalogSitePaths derives the document root and the site home from the
-	// immutable identity (a test points it at a temporary tree).
-	catalogSitePaths = func(subscriptionID, domainID int) (string, string, error) {
-		docRoot, err := hostingpath.DocumentRoot(subscriptionID, domainID)
+	// site's canonical domain name (a test points it at a temporary tree).
+	catalogSitePaths = func(domain string) (string, string, error) {
+		docRoot, err := hostingpath.DocumentRoot(domain)
 		if err != nil {
 			return "", "", err
 		}
-		home, err := hostingpath.SiteHome(subscriptionID, domainID)
+		home, err := hostingpath.SiteHome(domain)
 		return docRoot, home, err
 	}
 )
@@ -140,7 +140,7 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 	if username == "" || username != services.SiteUsername(domain) {
 		return catalogSite{}, errors.New("the site user does not belong to this domain")
 	}
-	docRoot, home, err := catalogSitePaths(site.SubscriptionID, site.DomainID)
+	docRoot, home, err := catalogSitePaths(domain)
 	if err != nil {
 		return catalogSite{}, errors.New("invalid hosting identity")
 	}
@@ -162,6 +162,12 @@ func (a *Agent) AppPrerequisitesV1(req *AppPrerequisitesRequest, resp *AppPrereq
 		return errors.New("request and response are required")
 	}
 	*resp = AppPrerequisitesResponse{}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 	site, err := resolveCatalogSiteFor(req.AppID, req.Site, true)
 	if err != nil {
 		resp.Error = err.Error()
@@ -235,7 +241,9 @@ func probePHPExtensions(ctx context.Context, line string, extensions []string) (
 func catalogDocRootState(site catalogSite) string {
 	snapshot, err := inspectInstallableDocumentRoot(site.docRoot, site.domain)
 	if err != nil {
-		if requireCanonicalDirectory(site.docRoot) != nil {
+		// The installer's own refusal decides: the same function, the same
+		// answer as Install gives (13 Dec 2026).
+		if documentRootFailureKind(err) == transport.AppFailUnavailable {
 			return transport.AppDocRootUnavailable
 		}
 		return transport.AppDocRootContent
@@ -261,6 +269,11 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application installation"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	if !validWordPressOperationID(req.OperationID) {
 		return fail(transport.AppFailInternal, "a valid operation id is required")
 	}
@@ -282,9 +295,11 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 	mutationMu := siteMutationMutex(req.Site.SiteID)
 	mutationMu.Lock()
 	defer mutationMu.Unlock()
+	// F3: the public folder is exchanged; a login bound to it is bound again.
+	defer ftpLoginRefreshAfterExchange(site.domain)
 
 	if _, err := inspectInstallableDocumentRoot(site.docRoot, site.domain); err != nil {
-		return fail(transport.AppFailContent, "%s", err.Error())
+		return fail(firstNonEmpty(documentRootFailureKind(err), transport.AppFailContent), "%s", err.Error())
 	}
 	if err := requireCanonicalDirectory(site.sitesDir); err != nil {
 		return fail(transport.AppFailPublish, "invalid hosting layout: %v", err)
@@ -353,7 +368,7 @@ func (a *Agent) InstallCatalogAppV1(req *InstallCatalogAppRequest, resp *Install
 
 	snapshot, err := inspectInstallableDocumentRoot(site.docRoot, site.domain)
 	if err != nil {
-		return fail(transport.AppFailContent, "%s", err.Error())
+		return fail(firstNonEmpty(documentRootFailureKind(err), transport.AppFailContent), "%s", err.Error())
 	}
 	warning, preserveOldRoot, compensationSafe, err := publishWordPressStage(
 		stageDir, site.docRoot, site.sitesDir, site.domain, snapshot,
@@ -477,6 +492,11 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application setup"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	if !validWordPressOperationID(req.OperationID) {
 		return fail(transport.AppFailInternal, "a valid operation id is required")
 	}
@@ -695,6 +715,11 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "application removal"); err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
 	}
+	release, err := proveSiteStep(req.Site.Domain, req.Site.DomainID)
+	if err != nil {
+		return fail(transport.AppFailInternal, "%s", err.Error())
+	}
+	defer release()
 	site, err := resolveCatalogSite(req.AppID, req.Site)
 	if err != nil {
 		return fail(transport.AppFailInternal, "%s", err.Error())
@@ -705,6 +730,9 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 	mutationMu := siteMutationMutex(req.Site.SiteID)
 	mutationMu.Lock()
 	defer mutationMu.Unlock()
+	// F3: the application's folders are removed; a login bound to one of
+	// them is bound again (or says why it cannot sign in).
+	defer ftpLoginRefreshAfterExchange(site.domain)
 
 	nginx := catalogNginx(a)
 	if nginx == nil {

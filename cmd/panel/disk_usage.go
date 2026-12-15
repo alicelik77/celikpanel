@@ -75,10 +75,34 @@ func (p *Panel) requestDiskMeasurement(ctx context.Context, subscriptionID int) 
 	p.kickUsageWorker()
 }
 
-// diskMeasurementRequest builds the Agent request: the subscription's mail
-// domains and its databases.
+// diskMeasurementRequest builds the Agent request: the names of the
+// subscription's sites that have a home (their files are counted in their
+// homes, <sites>/<domain>), its mail domains and its databases. Every name is
+// the stored, canonical one from this database.
 func diskMeasurementRequest(ctx context.Context, q sqlQueryer, subscriptionID int) (transport.SubscriptionDiskUsageRequest, error) {
-	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
+	req := transport.SubscriptionDiskUsageRequest{SubscriptionID: subscriptionID, Sites: []string{}, SiteDomainIDs: []int{},
+		MailDomains: []string{}, Databases: []transport.SubscriptionDiskDatabase{}}
+	siteRows, err := q.QueryContext(ctx, `
+		SELECT d.name, d.id FROM domains d JOIN sites s ON s.domain_id = d.id
+		WHERE d.subscription_id = ? AND COALESCE(s.document_root, '') <> ''
+		ORDER BY d.name`, subscriptionID)
+	if err != nil {
+		return req, err
+	}
+	for siteRows.Next() {
+		var name string
+		var domainID int
+		if err := siteRows.Scan(&name, &domainID); err != nil {
+			siteRows.Close()
+			return req, err
+		}
+		req.Sites = append(req.Sites, name)
+		req.SiteDomainIDs = append(req.SiteDomainIDs, domainID)
+	}
+	siteRows.Close()
+	if err := siteRows.Err(); err != nil {
+		return req, err
+	}
 	rows, err := q.QueryContext(ctx, `
 		SELECT DISTINCT d.name FROM domains d
 		WHERE d.subscription_id = ? AND EXISTS (SELECT 1 FROM email_accounts e WHERE e.domain_id = d.id)
@@ -260,6 +284,9 @@ type diskRow struct {
 	CauseDisk bool
 	Admin     bool
 	Uploads   bool // upload_blocked
+	// Detail: the stored measurement's detail (a partial one names what
+	// could not be counted).
+	Detail string
 }
 
 // evaluateDiskLimits applies the disk rules to the stored measurements:
@@ -272,7 +299,7 @@ func (p *Panel) evaluateDiskLimits(ctx context.Context) error {
 		SELECT s.id, COALESCE(s.disk_quota_mb, 0), u.web_bytes + u.mail_bytes + u.db_bytes, u.state, u.over_since,
 		       COALESCE(ss.cause_disk, 0),
 		       CASE WHEN o.role = 'admin' AND s.plan_id IS NULL AND s.name = 'Admin Subscription' THEN 1 ELSE 0 END,
-		       u.upload_blocked
+		       u.upload_blocked, COALESCE(u.detail, '')
 		FROM subscriptions s
 		JOIN users o ON o.id = s.owner_id
 		JOIN subscription_disk_usage u ON u.subscription_id = s.id
@@ -284,7 +311,7 @@ func (p *Panel) evaluateDiskLimits(ctx context.Context) error {
 	var items []diskRow
 	for rows.Next() {
 		var row diskRow
-		if err := rows.Scan(&row.ID, &row.LimitMB, &row.UsedBytes, &row.State, &row.OverSince, &row.CauseDisk, &row.Admin, &row.Uploads); err != nil {
+		if err := rows.Scan(&row.ID, &row.LimitMB, &row.UsedBytes, &row.State, &row.OverSince, &row.CauseDisk, &row.Admin, &row.Uploads, &row.Detail); err != nil {
 			rows.Close()
 			return err
 		}
@@ -319,6 +346,33 @@ func (p *Panel) evaluateDiskRow(ctx context.Context, row diskRow, now time.Time)
 		return err
 	}
 	over := !row.Admin && limit > 0 && row.UsedBytes >= limit
+	if !over && row.State == "partial" && !row.Admin && limit > 0 && len(accessTooLargeSites(row.Detail)) > 0 {
+		// D-053 (14 December 2026): a start folder's temporary folder held
+		// too many entries to count, so what the account stores there could
+		// be hidden from the count. Fail closed: the subscription is over its
+		// limit for uploads until a whole count succeeds. The number is not
+		// known, so no countdown starts and no notice names a number; nothing
+		// is lifted. It only restricts this subscription.
+		// Sayılamayan geçici klasör: tam sayım başarılı olana dek yükleme
+		// kısıtlı kalır.
+		if !row.Uploads {
+			if _, err := db.ExecContext(ctx, `UPDATE subscription_disk_usage SET upload_blocked = 1 WHERE subscription_id = ?`, row.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if !over && row.State == "partial" && !row.Admin && limit > 0 {
+		// A measurement with a part that could not be counted (a site's home
+		// that was not there, a database that did not answer) is a lower
+		// bound: it can prove a subscription is over its limit, never that it
+		// is under. Nothing is lifted, started or announced on it; the next
+		// whole measurement decides. (Without a limit nothing is measured
+		// against, so a raised limit still lifts at once.)
+		// Eksik bir ölçüm yalnız alt sınırdır: sınırın altında olduğunu
+		// kanıtlayamaz; hiçbir kısıt kaldırılmaz.
+		return nil
+	}
 	if !over {
 		// Under the limit (or unlimited): the episode ends.
 		if row.OverSince.Valid {
@@ -425,6 +479,47 @@ type subscriptionDiskView struct {
 	// retried).
 	UploadsApplied bool   `json:"uploads_applied"`
 	UploadsNote    string `json:"uploads_note,omitempty"`
+	// MissingSites (review A-M5): the subscription's sites whose folder was
+	// not there at the last measurement. While one is missing the measurement
+	// is partial and a disk restriction is not lifted; the screens name the
+	// site and who puts it right.
+	MissingSites []string `json:"missing_sites,omitempty"`
+	// TooLargeSites (D-053, 14 December 2026): the sites whose account's
+	// start folder holds a temporary folder with too many entries to count.
+	// With a disk limit, uploads stay restricted until a whole count
+	// succeeds; the screens name the site and what to do.
+	TooLargeSites []string `json:"too_large_sites,omitempty"`
+}
+
+// missingSiteFolders reads the sites named as missing from a stored partial
+// detail ("not measured: <entry>, <entry>[; <note>]").
+func missingSiteFolders(detail string) []string {
+	return partialDiskSites(detail, transport.DiskUnknownSiteFolderMissing)
+}
+
+// accessTooLargeSites reads the sites whose start folder's temporary folder
+// was too large to count from a stored partial detail.
+func accessTooLargeSites(detail string) []string {
+	return partialDiskSites(detail, transport.DiskUnknownAccessTooLarge)
+}
+
+// partialDiskSites reads the sites of the entries with prefix from a stored
+// partial detail.
+func partialDiskSites(detail, prefix string) []string {
+	rest, ok := strings.CutPrefix(detail, "not measured: ")
+	if !ok {
+		return nil
+	}
+	if cut := strings.Index(rest, "; "); cut >= 0 {
+		rest = rest[:cut]
+	}
+	var sites []string
+	for _, entry := range strings.Split(rest, ", ") {
+		if site, ok := strings.CutPrefix(entry, prefix); ok && site != "" {
+			sites = append(sites, site)
+		}
+	}
+	return sites
 }
 
 func loadSubscriptionDiskView(ctx context.Context, q rowQueryer, subscriptionID int) (subscriptionDiskView, error) {
@@ -447,6 +542,10 @@ func loadSubscriptionDiskView(ctx context.Context, q rowQueryer, subscriptionID 
 		view.State = "unknown"
 	}
 	view.Detail, view.MeasuredAt, view.OverSince = detail.String, measured.String, over.String
+	if view.State == "partial" {
+		view.MissingSites = missingSiteFolders(view.Detail)
+		view.TooLargeSites = accessTooLargeSites(view.Detail)
+	}
 	if t, ok := parseUsageTime(over.String); ok {
 		// A "notify only" plan never suspends for disk (alpha.128 lab: the
 		// account screen named a suspension day the notices did not).

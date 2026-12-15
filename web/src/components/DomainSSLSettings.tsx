@@ -140,6 +140,15 @@ interface SSLProvider {
     needs_eab: boolean;
 }
 
+// The line under the certificate authority, in the reader's language (the
+// lab's S5: the server's own note is English); an authority without a line
+// here shows none.
+const PROVIDER_NOTES: Record<string, TranslationKey> = {
+    letsencrypt: 'ssl.providerNote.letsencrypt',
+    zerossl: 'ssl.providerNote.zerossl',
+    google: 'ssl.providerNote.google',
+};
+
 const HSTS_PRESETS = [
     { seconds: 300, label: 'ssl.hstsMaxAge.fiveMinutes' },
     { seconds: 86400, label: 'ssl.hstsMaxAge.oneDay' },
@@ -1251,7 +1260,7 @@ export function DomainSSLSettings({
                                 />
                             )}
                             {providers.length > 1 && (
-                                <Field label={t('ssl.provider')} hint={providers.find((p) => p.id === provider)?.note}>
+                                <Field label={t('ssl.provider')} hint={PROVIDER_NOTES[provider] ? t(PROVIDER_NOTES[provider]) : undefined}>
                                     <select
                                         value={provider}
                                         onChange={(e) => {

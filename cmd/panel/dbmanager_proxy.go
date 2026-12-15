@@ -9,10 +9,12 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/panellisten"
@@ -63,6 +65,36 @@ type dbmProxyTarget struct {
 	window       string
 	// state counts the window's dials (fix round 1).
 	state *dbManagerState
+	// sent is the door writer's note (dbmSentNote): dbmNoteSent sets it once
+	// the door handed this request's headers to the connection to the
+	// instance; a hold that follows says so with dbmDoorSentHeader.
+	sent *atomic.Bool
+}
+
+// dbmDoorSentHeader is on every hold the door writes (429, or 503 with
+// Retry-After) and on no other answer (amendments of 14 December 2026):
+// "0" when the request was certainly not written to the tool's socket (the
+// door answered before proxying, the dial failed, a limit of the door), "1"
+// when it was or may have been (the tool may have received it, and a change
+// may have run: D-024, an unknown result is not "nothing happened"). One
+// place writes it, dbmMarkSent in the door's writer, from the door's own
+// note; it is never taken from the browser's request or the tool's answer,
+// which both leave it out (dbmForwardedHeaders, dbmKeptAnswerHeaders).
+const dbmDoorSentHeader = "X-CelikPanel-Door-Sent"
+
+// dbmNoteSent puts the standard library's client trace on the outgoing
+// request: once the transport has written the request's headers to a
+// connection to the instance, sent is set. Headers handed to the
+// connection count as written even when the write fails afterwards or the
+// transport tries again elsewhere: the door cannot tell those apart from a
+// request the tool read, so it says "may have been sent".
+func dbmNoteSent(out *http.Request, sent *atomic.Bool) *http.Request {
+	if sent == nil {
+		return out
+	}
+	return out.WithContext(httptrace.WithClientTrace(out.Context(), &httptrace.ClientTrace{
+		WroteHeaders: func() { sent.Store(true) },
+	}))
 }
 
 // dbmDialError is a dial to an instance's HTTP socket that found nothing to
@@ -277,6 +309,7 @@ func (p *Panel) dbManagerProxy() http.Handler {
 				out.Out.Host = net.JoinHostPort(target.host, strconv.Itoa(panellisten.DBManagerPort))
 				out.Out.Header = dbmOutgoingHeader(out.In.Header, target.binding)
 				out.Out.Trailer = nil
+				out.Out = dbmNoteSent(out.Out, target.sent)
 			},
 			Transport:      transport,
 			FlushInterval:  -1,
@@ -313,6 +346,12 @@ func (p *Panel) dbManagerProxy() http.Handler {
 				if errors.Is(err, errDBManagerBadAnswer) || strings.Contains(err.Error(), "response headers exceeded") {
 					code = dbmCodeBadAnswer
 				}
+				// The hold says whether the request may have reached the
+				// tool: the door's writer reads the note dbmNoteSent kept
+				// (dbmMarkSent); status, code and Retry-After stay the same,
+				// and a hold marked "1" says that the answer did not come back
+				// and whether the request was done is not known
+				// (dbmAnswerWords, alpha.169 lab, part 3).
 				p.dbmRefuse(w, 0, code, 0, "", true)
 			},
 		}
@@ -380,7 +419,7 @@ func (p *Panel) serveDBManagerAPI(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ctx = context.WithValue(ctx, dbmProxyTargetKey{}, dbmProxyTarget{
 		subscription: admitted.window.target.Subscription, binding: admitted.window.binding, host: admitted.window.host,
-		window: admitted.window.id, state: &p.dbManager,
+		window: admitted.window.id, state: &p.dbManager, sent: dbmSentNote(w),
 	})
 	// The person's own request goes to the instance: its method, path, query
 	// and body as the door's path rules above admitted them. The admission's

@@ -107,6 +107,9 @@ type serverSetupExecutionStep struct {
 	EnrollmentDispatchAttempted bool   `json:"enrollment_dispatch_attempted,omitempty"`
 	// MainSite (alpha.114) is what the main-domain website step came to.
 	MainSite *serverSetupMainSiteOutcome `json:"main_site,omitempty"`
+	// DatabaseTool (slice S4) is what the database tool's turn-on step came
+	// to (server_setup_database_tool.go). Additive; older pages ignore it.
+	DatabaseTool *serverSetupDatabaseToolOutcome `json:"database_tool,omitempty"`
 	// MailCertificate (2 Nov 2026) is where the mail host certificate step
 	// left the certificate: staged | applied | unknown (serverSetupMailCertificate*).
 	// Additive; older pages ignore it.
@@ -451,7 +454,7 @@ func (p *Panel) serverSetupStepWaitsWithoutChild(ctx context.Context, execution 
 	case "dns":
 		status, err := p.serverSetupDNSOperationStatus(ctx, step.RequestID)
 		return err == nil && status == "missing"
-	case "service", "runtime", "mail_profile":
+	case "service", "runtime", "mail_profile", "database_tool":
 		return p.serverSetupStepChildMissing(ctx, step)
 	}
 	return false
@@ -706,6 +709,14 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 		}
 	}
 	addService := func(id string) {
+		if serverSetupReplacedComponent(id) {
+			// S4: a PHP database tool named by a draft saved before is never
+			// installed by setup; an installed copy is kept as it is.
+			if installed[id] {
+				planned[id] = true
+			}
+			return
+		}
 		// A version the owner chose (alpha.111) is the step's exact package;
 		// a draft without one keeps its empty qualifier and its identity.
 		qualifier := ""
@@ -768,6 +779,10 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 			addBlocker("server_setup_components_required")
 		}
 		for _, id := range resolved {
+			if serverSetupReplacedComponent(id) && !installed[id] {
+				// S4: never listed as something this setup prepares.
+				continue
+			}
 			plan.Components = append(plan.Components, serverSetupPlanComponent{ID: id, Selected: slices.Contains(draft.Customization.Components, id), Required: !slices.Contains(draft.Customization.Components, id), Installed: installed[id]})
 			switch id {
 			case "postfix", "dovecot", "rspamd", "roundcube":
@@ -896,6 +911,12 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 		addService(id)
 	}
 	for id := range planned {
+		if id == core.DBManagerServiceID && p.dbmDoorCannotUsePort(&existingFirewall) {
+			// Slice S4: an installed database tool's port 1925 follows its
+			// door (the rule of S3's fix round 2): a review never lets it in
+			// while the door cannot use it.
+			continue
+		}
 		if service := core.GetManagedServiceByID(id); service != nil {
 			for _, port := range service.FirewallPorts {
 				if port.Proto == "udp" {
@@ -1009,6 +1030,23 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 	}
 	if serverSetupMainSiteStep(draft, link != nil) {
 		addStep("main_site", draft.MainDomain, "")
+	}
+	// Slice S4: on a NEW server whose setup installs MariaDB or PostgreSQL,
+	// the database tool is turned on in the same run, after everything else
+	// (server_setup_database_tool.go). Its port 1925 is not in plan.TCPPorts.
+	// A first setup stopped once and reviewed again finds the engine an
+	// earlier run installed; that run's engine step counts as this plan's
+	// when this draft still has the engine (alpha.169 fix round).
+	plannedAndInstalled := map[string]bool{}
+	for id := range planned {
+		plannedAndInstalled[id] = installed[id]
+	}
+	earlierEngine, err := p.serverSetupEarlierEngineSteps(ctx, plannedAndInstalled)
+	if err != nil {
+		return plan, err
+	}
+	if serverSetupTurnsOnDatabaseTool(state, append(slices.Clone(plan.Steps), earlierEngine...), installed) {
+		addStep("database_tool", core.DBManagerServiceID, "")
 	}
 	addStep("verify", draft.Purpose, "")
 	plan.Steps = serverSetupDNSBootstrapSteps(draft, plan.Steps)
@@ -1731,6 +1769,14 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 				execution.Error = &serviceOperationError{Code: "server_setup_reconciling", Message: "The previous operation is being reconciled. Its saved identity will be checked before continuing."}
 				return false, p.persistServerSetupExecution(ctx, *execution)
 			}
+			if p.serverSetupSoftStep(ctx, step, err) {
+				// Slice S4: the database tool's step records what is known
+				// (on, off with its reason and action, or not known: fix
+				// round of 14 December 2026, B-S1); setup goes on (D-024).
+				err, done = nil, true
+			}
+		}
+		if err != nil {
 			step.Status = "failed"
 			execution.Status = "failed"
 			execution.Error = serverSetupFailureForStep(*step, err)
@@ -1887,6 +1933,8 @@ func (p *Panel) runServerSetupStep(ctx context.Context, plan serverSetupPlan, st
 		return p.runServerSetupMailDNS(ctx, plan, *step)
 	case "main_site":
 		return p.runServerSetupMainSite(ctx, plan, step)
+	case "database_tool":
+		return p.runServerSetupDatabaseTool(ctx, plan, step)
 	case "firewall":
 		return p.runServerSetupFirewall(ctx, plan, *step)
 	case "service", "runtime", "mail_profile", "panel_certificate":
@@ -2075,6 +2123,15 @@ func (p *Panel) ensureServerSetupChild(ctx context.Context, plan serverSetupPlan
 	case "mail_profile":
 		runner = func(ctx context.Context, advance func(string) error) (serviceOperationResult, *serviceOperationFailure) {
 			return p.runMailProfileInstall(context.WithValue(ctx, serverSetupMailHostnameKey{}, plan.Draft.MailHostname), step.Target, advance)
+		}
+	case "database_tool":
+		if step.Target != core.DBManagerServiceID {
+			return serviceOperation{}, errors.New("the database tool step names another component")
+		}
+		runner = func(ctx context.Context, advance func(string) error) (serviceOperationResult, *serviceOperationFailure) {
+			// Slice S4: the administrator's "Turn on" in Components, the
+			// same operation (no distribution packages, so no point updates).
+			return p.runServiceInstall(ctx, serviceInstallRequest{ServiceID: core.DBManagerServiceID, RequestID: step.RequestID}, advance)
 		}
 	default:
 		return serviceOperation{}, errors.New("unknown service setup child")

@@ -21,7 +21,7 @@ import (
 // name alone.
 func TestAChangeOfASitesOwnPHPServiceProvesTheAccountFromTheSitesIdentity(t *testing.T) {
 	h := perSitePHPChangeHost(t, "active")
-	home := perSitePHPFixtureRequest().Home // subscription 3, site 7
+	home := perSitePHPFixtureRequest().Home // sites/shop.example.com
 	serviceAppLookupAccountByName = func(name, want string) (serviceAppAccount, error) {
 		if want != home {
 			return serviceAppAccount{}, errors.New("the account " + name + " does not belong to this site")
@@ -30,12 +30,12 @@ func TestAChangeOfASitesOwnPHPServiceProvesTheAccountFromTheSitesIdentity(t *tes
 	}
 	before, _ := os.ReadFile(h.configFile())
 
-	// Site 13 (subscription 3, domain 8) whose name derives the same account
+	// Site 13 (shop-example.com, domain 8) whose name derives the same account
 	// as site 12: refused, nothing written, nothing called.
 	other := perSitePHPChangeRequest(transport.SitePoolOperationSwitch)
-	other.SiteID, other.DomainID, other.NewPHPVersion = 13, 8, "8.4"
+	other.SiteID, other.DomainID, other.Domain, other.NewPHPVersion = 13, 8, "shop-example.com", "8.4"
 	missing := perSitePHPChangeRequest(transport.SitePoolOperationSave)
-	missing.SubscriptionID, missing.DomainID = 0, 0
+	missing.SubscriptionID, missing.DomainID, missing.Domain = 0, 0, ""
 	missing.Values = &transport.SitePoolValues{PM: "ondemand", PMMaxChildren: 3}
 	for name, request := range map[string]transport.SitePoolRequest{"another site's account": other, "no identity sent": missing} {
 		h.calls, h.order = nil, nil

@@ -84,8 +84,8 @@ func (a *Agent) InstallService(req *InstallServiceRequest, resp *InstallServiceR
 	serviceID := req.ID
 	packageName := req.Package
 	svc := core.GetManagedServiceByID(serviceID)
-	// The database tool's entry is kept out of the catalogue's list until S3;
-	// only its id reaches it here (design §F).
+	// The database tool's entry (design §F; in the catalogue's list since
+	// slice S3) takes no package, version or PHP choice.
 	if serviceID == core.DBManagerServiceID {
 		svc = &core.DBManagerComponent
 		if refusal := carriedSelectionRefusal(req); refusal != "" {
@@ -1051,6 +1051,14 @@ func carriedRemoveAnswer(r transport.DBManagerResponse, resp *UninstallServiceRe
 	if !r.OK {
 		resp.Error, resp.ErrorCode = resp.Detail, r.Code
 	}
+	// S3 fix round 1 (decision 9): the files the removal left with the
+	// server's owner (he changed or replaced them) are named the way every
+	// removal names the owner's files it kept.
+	for _, f := range r.Files {
+		if f.Outcome == "kept" {
+			resp.OwnerFilesKept = append(resp.OwnerFilesKept, f.Path)
+		}
+	}
 }
 
 // UninstallService stops and disables a managed service, then purges its
@@ -1639,6 +1647,15 @@ func (a *Agent) serviceInstalledWithProfile(svc *core.ManagedService, profile ho
 	// bile "kurulu değil" der.
 	if svc.ID == "roundcube" {
 		return roundcubeInstalled()
+	}
+	// Slice S3: a program the panel carries is installed when the Agent's
+	// own record says so. This best-effort reading feeds requirement and
+	// conflict decisions only (nothing requires the database tool); an
+	// unreadable record reads "not installed" here, as in the strict scans
+	// (fix round 1 of S3, decision 3).
+	if svc.Carried() {
+		installed, err := carriedInstalled(svc.ID)
+		return err == nil && installed
 	}
 	if len(svc.SystemNames) > 0 {
 		return a.firstPresentUnitWithProfile(svc, profile) != ""

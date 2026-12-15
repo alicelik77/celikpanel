@@ -169,17 +169,37 @@ func (p *Panel) handleAppCatalog(w http.ResponseWriter, r *http.Request) {
 
 type appRequirementView struct {
 	// State: ok, unmet (a named prerequisite), unknown (could not be read).
-	State          string                          `json:"state"`
-	PHPOK          bool                            `json:"php_ok"`
-	PHPReason      string                          `json:"php_reason,omitempty"`
-	Missing        []transport.AppMissingExtension `json:"missing,omitempty"`
-	DocRoot        string                          `json:"doc_root,omitempty"`
-	DatabaseOK     bool                            `json:"database_ok"`
-	DatabaseReason string                          `json:"database_reason,omitempty"`
-	DiskOK         bool                            `json:"disk_ok"`
-	DiskReason     string                          `json:"disk_reason,omitempty"`
-	Family         string                          `json:"family,omitempty"`
-	PHPLine        string                          `json:"php_line,omitempty"`
+	State      string                          `json:"state"`
+	PHPOK      bool                            `json:"php_ok"`
+	PHPReason  string                          `json:"php_reason,omitempty"`
+	Missing    []transport.AppMissingExtension `json:"missing,omitempty"`
+	DocRoot    string                          `json:"doc_root,omitempty"`
+	DatabaseOK bool                            `json:"database_ok"`
+	// DatabaseReasonCode says why the database is not met in a fixed word
+	// the web says in the reader's language (14 Dec 2026): not_offered
+	// (DatabaseGrantor says who can include it: administrator, reseller with
+	// DatabaseGrantorName, or you, the reseller who reads it) or limit (the
+	// subscription's database count is used up); "" for any other cause.
+	// DatabaseReason, the server's English sentence (which can carry an
+	// error's own text), is sent to the administrator only.
+	// Veritabanının neden karşılanmadığı sabit bir sözcükle; İngilizce cümle
+	// yalnız yöneticiye gider.
+	DatabaseReasonCode  string `json:"database_reason_code,omitempty"`
+	DatabaseGrantor     string `json:"database_grantor,omitempty"`
+	DatabaseGrantorName string `json:"database_grantor_name,omitempty"`
+	DatabaseReason      string `json:"database_reason,omitempty"`
+	DiskOK              bool   `json:"disk_ok"`
+	// DiskReasonCode: subscription (the subscription's disk limit) or server
+	// (not enough room where sites live; FreeMB and NeededMB, the
+	// administrator's only); "" for any other cause. DiskReason as
+	// DatabaseReason: the administrator's only.
+	// Disk nedeni sabit sözcükle; sayılar ve İngilizce cümle yalnız yöneticiye.
+	DiskReasonCode string `json:"disk_reason_code,omitempty"`
+	FreeMB         int64  `json:"free_mb,omitempty"`
+	NeededMB       int64  `json:"needed_mb,omitempty"`
+	DiskReason     string `json:"disk_reason,omitempty"`
+	Family         string `json:"family,omitempty"`
+	PHPLine        string `json:"php_line,omitempty"`
 	// InstallPackage is the Components install (PHP-FPM of the site's PHP
 	// version) whose standard extension packages bring every missing
 	// extension ("" when no single Components install does).
@@ -415,19 +435,39 @@ func appSiteIdentity(target appInstallTarget, domainID int, site appSiteFacts) t
 // appRequirements reads one application's prerequisites (nothing changes).
 func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effectiveRights, app appcatalog.App, target appInstallTarget, site appSiteFacts) *appRequirementView {
 	view := &appRequirementView{State: "ok", DatabaseOK: true, DiskOK: true}
-	if !callerIsAdministrator(r) {
+	administrator := callerIsAdministrator(r)
+	// The English sentences below stay on the server for everyone but the
+	// administrator (14 Dec 2026): the web says each code in the reader's
+	// language. Ingilizce cumleler yalniz yoneticiye gider.
+	defer func() {
+		if !administrator {
+			view.DatabaseReason, view.DiskReason, view.FreeMB, view.NeededMB = "", "", 0, 0
+		}
+	}()
+	if !administrator {
 		if layer := e.anyVersionRefusal("component:mariadb"); layer != "" {
 			view.DatabaseOK = false
 			view.DatabaseReason = "MariaDB is not offered to this subscription; ask " + e.grantor(layer) + " to include it"
+			view.DatabaseReasonCode = "not_offered"
+			view.DatabaseGrantor, view.DatabaseGrantorName = appDatabaseGrantor(e, layer, callerID(currentCaller(r)))
 		}
 	}
 	if err := p.checkSubscriptionQuota(ctx, target.SubscriptionID, quotaDBs); err != nil {
 		view.DatabaseOK = false
 		view.DatabaseReason = err.Error()
+		view.DatabaseReasonCode, view.DatabaseGrantor, view.DatabaseGrantorName = "", "", ""
+		var exceeded *quotaExceededError
+		if errors.As(err, &exceeded) && exceeded.Kind == quotaDBs {
+			view.DatabaseReasonCode = "limit"
+		}
 	}
 	if err := p.appDiskRoom(ctx, target.SubscriptionID, app.MinDiskMB); err != nil {
 		view.DiskOK = false
 		view.DiskReason = err.Error()
+		var exceeded *quotaExceededError
+		if errors.As(err, &exceeded) && exceeded.Kind == quotaDisk {
+			view.DiskReasonCode = "subscription"
+		}
 	}
 	// The Agent's answer is used for 30 s and read again after any change
 	// (display_checks.go, keep < 0: never shown once older). Only an answer
@@ -459,18 +499,17 @@ func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effecti
 		view.PHPOK, view.PHPReason = app.PHPSupported(site.phpVersion)
 		return view
 	}
-	if app.Legacy() {
-		// WordPress's own installer keeps its document-root rules (it keeps
-		// the placeholder page); its PHP and extensions are checked like
-		// every other application's (alpha.118 lab: no mysqli, HTTP 500).
-		resp.DocRoot = ""
-	}
+	// WordPress's public folder is read like every other application's
+	// (13 Dec 2026): its installer refuses the same folders (the same Agent
+	// function), so the card says "ready" only where Install can succeed.
+	// WordPress'in genel klasörü de okunur; kart yalnız kurulabilecek yerde "hazır" der.
 	view.Family, view.PHPOK, view.PHPReason, view.Missing, view.DocRoot = resp.Family, resp.PHPOK, resp.PHPReason, resp.Missing, resp.DocRoot
 	view.PHPLine = resp.PHPLine
 	view.InstallPackage = catalogExtensionsInstallPackage(resp.Family, resp.PHPLine, resp.Missing)
 	if resp.FreeDiskMB > 0 && resp.FreeDiskMB < app.MinDiskMB*2 {
 		view.DiskOK = false
 		view.DiskReason = fmt.Sprintf("the server has %d MB free where sites live; %s needs about %d MB", resp.FreeDiskMB, app.Name, app.MinDiskMB*2)
+		view.DiskReasonCode, view.FreeMB, view.NeededMB = "server", resp.FreeDiskMB, app.MinDiskMB*2
 	}
 	switch {
 	case !resp.PHPOK || len(resp.Missing) > 0 || !view.DatabaseOK || !view.DiskOK ||
@@ -481,6 +520,22 @@ func (p *Panel) appRequirements(ctx context.Context, r *http.Request, e *effecti
 		view.Detail = "the site's PHP could not be asked which extensions it has"
 	}
 	return view
+}
+
+// appDatabaseGrantor names who can include databases in a subscription that
+// lacks them, as a fixed word the web says in the reader's language: what
+// e.grantor(layer) names in English (the same condition) - "reseller" with
+// the reseller's name when the subscription's own set leaves them out under a
+// reseller, else "administrator" - and "you" when the reader is that reseller.
+// Veritabanını kimin ekleyebileceği sabit bir sözcükle.
+func appDatabaseGrantor(e *effectiveRights, layer string, readerID int) (who, name string) {
+	if layer != rightsLayerSubscription || e.ResellerID == 0 || e.OwnerID == e.ResellerID || e.ResellerName == "" {
+		return "administrator", ""
+	}
+	if readerID != 0 && readerID == e.ResellerID {
+		return "you", ""
+	}
+	return "reseller", e.ResellerName
 }
 
 // appPrereqAnswerError carries an Agent answer with an error out of the
@@ -659,8 +714,7 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 
 	databaseName, databaseUser, serverID, err := p.reserveAppDatabaseNames(ctx, target, app)
 	if errors.Is(err, sql.ErrNoRows) {
-		writeCodedError(w, http.StatusConflict, errCodeAppNoDatabaseServer,
-			"no MariaDB server is installed on this server, so "+app.Name+" cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again.", adminInstallAction(r, "mariadb"))
+		writeAppNoDatabaseServer(w, r, app.Name)
 		return
 	}
 	if err != nil {
@@ -762,10 +816,20 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	var filesResponse transport.InstallCatalogAppResponse
-	filesErr := p.callAgent("Agent.InstallCatalogAppV1", &transport.InstallCatalogAppRequest{
+	filesRequest := &transport.InstallCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), OperationID: operationID,
 		AppID: app.ID, Version: app.Version, Site: identity,
-	}, &filesResponse)
+	}
+	var filesErr error
+	// D-053 (14 Dec 2026): a database was made before this step; the site's
+	// row is read again right before the files are sent. A site that changed
+	// meanwhile is refused before anything is written, as a refused install
+	// is (its new database is taken back).
+	if stillErr := p.requestSitesStill(ctx, filesRequest); stillErr != nil {
+		filesResponse = transport.InstallCatalogAppResponse{CompensationSafe: true, ErrorKind: transport.AppFailInternal, Error: stillErr.Error()}
+	} else {
+		filesErr = p.callAgent("Agent.InstallCatalogAppV1", filesRequest, &filesResponse)
+	}
 	if filesErr != nil {
 		_ = p.setCatalogAppStatus(operationID, appOpNeedsReview, transport.AppFailInternal,
 			"the answer to putting the files in place was lost; the files may or may not be on the site. Remove the application to clean up, then install again")
@@ -783,7 +847,15 @@ func (p *Panel) handleCatalogAppInstall(w http.ResponseWriter, r *http.Request, 
 			}
 		}
 		_ = p.setCatalogAppStatus(operationID, status, filesResponse.ErrorKind, filesResponse.Error)
-		writeCatalogAgentFailure(w, app, operationID, filesResponse.ErrorKind, filesResponse.Error)
+		// Only a refusal that left nothing behind says "Nothing was
+		// changed"; one whose database could not be removed again answers
+		// as an install that failed, with what is left in the list.
+		// Geride bir şey kaldıysa "hiçbir şey değişmedi" denmez.
+		kind := filesResponse.ErrorKind
+		if status == appOpNeedsReview {
+			kind = ""
+		}
+		writeCatalogAgentFailure(w, app, operationID, kind, filesResponse.Error)
 		return
 	}
 	if err := p.setCatalogAppStatus(operationID, appOpFilesReady, "", ""); err != nil {
@@ -802,7 +874,9 @@ func (p *Panel) runCatalogAppSetup(w http.ResponseWriter, r *http.Request, opera
 		return
 	}
 	var setup transport.SetupCatalogAppResponse
-	setupErr := p.callAgent("Agent.SetupCatalogAppV1", &transport.SetupCatalogAppRequest{
+	// D-053 (14 Dec 2026): the files were put in place before this step
+	// (a download); the site's row is read again right before the setup.
+	setupErr := p.callSiteAgent(r.Context(), "Agent.SetupCatalogAppV1", &transport.SetupCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), OperationID: operationID, AppID: app.ID,
 		Site: identity, HTTPS: https, DBName: databaseName, DBUser: databaseUser, DBPass: databasePassword,
 		DBHost: "localhost", AdminPass: adminPassword, AdminEmail: p.appAdminEmail(r.Context(), target),
@@ -920,16 +994,17 @@ func (p *Panel) requireAppPrerequisites(w http.ResponseWriter, r *http.Request, 
 			"the site's PHP could not be asked which extensions it has; nothing was changed. Check that PHP "+resp.PHPLine+" is installed and running, then try again.", "")
 		return false
 	}
-	if app.Legacy() {
-		// WordPress's own installer checks its document root and disk room
-		// itself (it keeps the placeholder page); here only PHP and its
-		// extensions, before anything is created.
-		return true
-	}
+	// WordPress too (13 Dec 2026): its public folder and the disk room are
+	// checked here, before its database is created, as the card checks them.
+	// WordPress da: klasör ve disk, veritabanı oluşturulmadan önce denetlenir.
 	switch resp.DocRoot {
-	case transport.AppDocRootContent, transport.AppDocRootUnavailable:
+	case transport.AppDocRootContent:
 		writeCodedError(w, http.StatusConflict, errCodeAppDocRootNotEmpty,
 			"the site's public folder already holds files, and "+app.Name+" is only installed into an empty site so nothing of yours is overwritten. Nothing was changed. Move or delete those files with the file manager (or use a new subdomain), then install again.", "")
+		return false
+	case transport.AppDocRootUnavailable:
+		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootUnavailable, docRootUnavailableSentence(app),
+			"", nil, map[string]string{"app": app.Name})
 		return false
 	}
 	if resp.FreeDiskMB > 0 && resp.FreeDiskMB < app.MinDiskMB*2 {
@@ -947,6 +1022,37 @@ func writeCodedErrorVars(w http.ResponseWriter, status int, code, message, actio
 	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: code, Action: action, Details: details, Vars: vars})
 }
 
+// errCodeAppDocRootUnavailable: the site's public folder could not be read
+// (13 Dec 2026); nothing was installed and nothing was changed.
+const errCodeAppDocRootUnavailable = "APP_DOCROOT_UNAVAILABLE"
+
+// docRootUnavailableSentence is the server's own sentence for a public
+// folder the Agent could not read; the screen shows its own words by code.
+func docRootUnavailableSentence(app appcatalog.App) string {
+	return "the site's public folder could not be read, so " + app.Name + " was not installed and nothing was changed. The server's administrator checks this site's folder; then install again."
+}
+
+// writeAppNoDatabaseServer answers an install that cannot get its database
+// because no database server is installed: an unmet prerequisite (409) on
+// the WordPress and the catalogue path alike. Only the administrator reads
+// the engine's name and where to install it (reason "administrator", with the
+// Components action); a customer or a reseller reads that their provider
+// installs one (13 Dec 2026).
+// Veritabanı sunucusu yok: motorun adını ve kurulacağı yeri yalnız yönetici
+// okur; müşteri ve bayi sağlayıcının kurduğunu okur.
+func writeAppNoDatabaseServer(w http.ResponseWriter, r *http.Request, appName string) {
+	body := apiErrorBody{Code: errCodeAppNoDatabaseServer,
+		Error: "this server has no database server yet, so " + appName + " cannot be installed. Nothing was changed. Your provider installs one; then install again."}
+	if callerIsAdministrator(r) {
+		body.Reason = "administrator"
+		body.Action = adminInstallAction(r, "mariadb")
+		body.Error = "no MariaDB server is installed on this server, so " + appName + " cannot get its database. Nothing was changed. The administrator installs MariaDB in Components; then install again."
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
 // writeCatalogAgentFailure answers a step the server refused, by kind.
 func writeCatalogAgentFailure(w http.ResponseWriter, app appcatalog.App, operationID, kind, message string, details ...string) {
 	vars := map[string]string{"app": app.Name, "operation_id": operationID, "kind": kind}
@@ -962,6 +1068,8 @@ func writeCatalogAgentFailure(w http.ResponseWriter, app appcatalog.App, operati
 		writeCodedErrorVars(w, http.StatusBadGateway, errCodeAppDownload, message, "", details, vars)
 	case transport.AppFailContent:
 		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootNotEmpty, message, "", details, vars)
+	case transport.AppFailUnavailable:
+		writeCodedErrorVars(w, http.StatusConflict, errCodeAppDocRootUnavailable, docRootUnavailableSentence(app), "", details, vars)
 	case transport.AppFailPrerequisite:
 		writeCodedErrorVars(w, http.StatusConflict, errCodeAppPHPUnsupported, message, "", details, vars)
 	case transport.AppFailSetup, transport.AppFailNginx:
@@ -1395,7 +1503,7 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 	}
 	var resp transport.RemoveCatalogAppResponse
 	identity := appSiteIdentity(target, domainID, site)
-	callErr := p.callAgent("Agent.RemoveCatalogAppV1", &transport.RemoveCatalogAppRequest{
+	callErr := p.callSiteAgent(r.Context(), "Agent.RemoveCatalogAppV1", &transport.RemoveCatalogAppRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), AppID: app.ID,
 		Site: identity, RemoveData: req.RemoveData && req.RemoveDatabase,
 	}, &resp)
@@ -1437,9 +1545,19 @@ func (p *Panel) removeCatalogApp(w http.ResponseWriter, r *http.Request, domainI
 	p.auditDetailed(r, "app.remove:"+app.ID, "domain", domainID, map[string]any{
 		"operation_id": op.OperationID, "database_removed": databaseRemoved, "data_removed": resp.DataRemoved, "rules_kept": resp.RulesKept,
 		"kept_entries": len(kept)})
+	// The database that could not be removed is said by a flag the web words
+	// in the reader's language (14 Dec 2026); the server's note carries the
+	// error's own text and goes to the administrator only. The stored status
+	// note and the audit stay as they are.
+	// Silinemeyen veritabanı bir bayrakla söylenir; not yalnız yöneticiye.
+	answerNote := ""
+	if callerIsAdministrator(r) {
+		answerNote = databaseNote
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"success": true, "database_removed": databaseRemoved, "database_kept": !databaseRemoved, "database": op.DatabaseName,
-		"database_note": databaseNote, "data_removed": resp.DataRemoved, "data_kept": resp.DataKept, "rules_kept": resp.RulesKept,
+		"database_remove_failed": databaseNote != "", "database_note": answerNote,
+		"data_removed": resp.DataRemoved, "data_kept": resp.DataKept, "rules_kept": resp.RulesKept,
 		"detail": resp.Detail, "kept_entries": kept,
 	})
 }

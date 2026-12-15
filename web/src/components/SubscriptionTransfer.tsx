@@ -71,7 +71,7 @@ function RotationPreviewList({ rotation }: { rotation: TransferRotationPreview }
                     <li key={line.domain}>{t('transfer.rotate.protected', { domain: line.domain, n: line.users })}</li>
                 ))}
             </ul>
-            <AfterList codes={rotation.after} title={t('transfer.rotate.after')} />
+            <AfterList codes={rotation.after} title={t('transfer.rotate.after')} words="transfer.rotate.after" />
             {rotation.not_covered.length > 0 && (
                 <div className="text-fg-muted">
                     <p>{t('transfer.rotate.notCovered')}</p>
@@ -84,15 +84,17 @@ function RotationPreviewList({ rotation }: { rotation: TransferRotationPreview }
     );
 }
 
-// What the new owner does after the change, from the server's codes.
-function AfterList({ codes, title }: { codes: string[]; title: string }) {
+// What the new owner does after the change, from the server's codes: said of
+// the new owner in the transfer's review, said to the new owner on their own
+// list (words, the lab's F22).
+function AfterList({ codes, title, words }: { codes: string[]; title: string; words: 'transfer.rotate.after' | 'transfer.rotation.yours' }) {
     const { t } = useI18n();
     if (codes.length === 0) return null;
     return (
         <div>
             <p>{title}</p>
             <ul className="list-disc pl-5" data-transfer-after="">
-                {codes.map((code) => <li key={code}>{t(`transfer.rotate.after.${code}` as TranslationKey)}</li>)}
+                {codes.map((code) => <li key={code}>{t(`${words}.${code}` as TranslationKey)}</li>)}
             </ul>
         </div>
     );
@@ -735,7 +737,7 @@ function ReceivedCredentials({ row }: { row: TransferRow }) {
         <span className="mt-1 block">
             {row.rotation && <RotationProgress row={row} rotation={row.rotation} />}
             {preview && preview.after.length > 0 && row.rotation?.state !== 'running' && (
-                <span className="mt-2 block"><AfterList codes={preview.after} title={t('transfer.rotation.setYours')} /></span>
+                <span className="mt-2 block"><AfterList codes={preview.after} title={t('transfer.rotation.setYours')} words="transfer.rotation.yours" /></span>
             )}
             {!preview && !row.rotation && <span className="mt-1 block text-fg-muted">{t('transfer.rotation.notRotated')}</span>}
         </span>

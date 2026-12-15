@@ -27,13 +27,13 @@ func TestFirstStepTakesExistingCrontabsAsTheBaseline(t *testing.T) {
 	oldAccounts := siteCrontabAccounts
 	t.Cleanup(func() { siteCrontabAccounts = oldAccounts })
 	accounts := []passwdEntry{
-		{Name: "blog_example", UID: 1002, Home: "/var/www/celikpanel/subscriptions/1/sites/12"},
-		{Name: "shop_example", UID: 1001, Home: "/var/www/celikpanel/subscriptions/1/sites/11"},
+		{Name: "blog_example", UID: 1002, Home: "/var/www/celikpanel/sites/blog.example"},
+		{Name: "shop_example", UID: 1001, Home: "/var/www/celikpanel/sites/shop.example"},
 	}
 	siteCrontabAccounts = func() ([]passwdEntry, error) { return accounts, nil }
 
 	rows := checkSiteCrontabs()
-	if len(rows) != 1 || rows[0].Account != "blog_example" || rows[0].Outside != 3 || rows[0].SubscriptionID != 1 || rows[0].DomainID != 12 {
+	if len(rows) != 1 || rows[0].Account != "blog_example" || rows[0].Outside != 3 || rows[0].Domain != "blog.example" {
 		t.Fatalf("first step rows %+v: want blog_example with its @reboot, PATH and named-weekday lines", rows)
 	}
 	if !siteCrontabBaselineTaken() {
@@ -42,7 +42,7 @@ func TestFirstStepTakesExistingCrontabsAsTheBaseline(t *testing.T) {
 	// A line planted after the baseline, in a crontab that has a record.
 	fake.content["shop_example"] += "*/2 * * * * /tmp/planted.sh\n"
 	// An account CelikPanel never wrote, appearing later.
-	accounts = append(accounts, passwdEntry{Name: "wiki_example", UID: 1003, Home: "/var/www/celikpanel/subscriptions/2/sites/20"})
+	accounts = append(accounts, passwdEntry{Name: "wiki_example", UID: 1003, Home: "/var/www/celikpanel/sites/wiki.example"})
 	rows = checkSiteCrontabs()
 	got := map[string]int{}
 	for _, row := range rows {
@@ -77,13 +77,13 @@ func TestBaselineClosesWithoutAnUnreadableCrontab(t *testing.T) {
 	t.Cleanup(func() { siteCrontabAccounts = oldAccounts })
 	siteCrontabAccounts = func() ([]passwdEntry, error) {
 		return []passwdEntry{
-			{Name: "blog_example", UID: 1002, Home: "/var/www/celikpanel/subscriptions/1/sites/12"},
-			{Name: "news_example", UID: 1003, Home: "/var/www/celikpanel/subscriptions/1/sites/13"},
-			{Name: "shop_example", UID: 1001, Home: "/var/www/celikpanel/subscriptions/1/sites/11"},
+			{Name: "blog_example", UID: 1002, Home: "/var/www/celikpanel/sites/blog.example"},
+			{Name: "news_example", UID: 1003, Home: "/var/www/celikpanel/sites/news.example"},
+			{Name: "shop_example", UID: 1001, Home: "/var/www/celikpanel/sites/shop.example"},
 		}, nil
 	}
 	rows := checkSiteCrontabs()
-	if len(rows) != 1 || rows[0].Account != "blog_example" || rows[0].Unreadable == "" || rows[0].DomainID != 12 {
+	if len(rows) != 1 || rows[0].Account != "blog_example" || rows[0].Unreadable == "" || rows[0].Domain != "blog.example" {
 		t.Fatalf("rows %+v: the unreadable crontab is named with why", rows)
 	}
 	if !siteCrontabBaselineTaken() {
@@ -113,8 +113,8 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 backupsvc:x:998:998::/var/lib/backupsvc:/usr/sbin/nologin
 alice:x:1000:1000:Alice:/home/alice:/bin/bash
 bob:x:1004:1004::/home/bob:/bin/bash
-shop_example_com:x:1001:1001::/var/www/celikpanel/subscriptions/3/sites/7:/bin/sh
-shop_ftp:x:1005:1001::/var/www/celikpanel/subscriptions/3/sites/7/public_html:/usr/sbin/nologin
+shop_example_com:x:1001:1001::/var/www/celikpanel/sites/shop.example.com:/bin/sh
+shop_ftp:x:1005:1001::/var/www/celikpanel/sites/shop.example.com/public_html:/usr/sbin/nologin
 celikpanel-webmail:x:997:997::/nonexistent:/usr/sbin/nologin
 `
 

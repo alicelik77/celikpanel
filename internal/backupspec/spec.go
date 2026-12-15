@@ -242,8 +242,9 @@ type RestoreRequest struct {
 	Database        DatabaseIdentity   `json:"database,omitempty"`
 	Databases       []DatabaseIdentity `json:"databases,omitempty"`
 
-	// TargetDir is a rollback compatibility field. A v2 agent derives the
-	// document root from SubscriptionID and DomainID and ignores this value.
+	// TargetDir is a rollback compatibility field. The Agent derives the
+	// document root from DomainName (<sites>/<domain>/public_html, D-053) and
+	// ignores this value.
 	TargetDir string `json:"target_dir,omitempty"`
 
 	// Credentials (20 Nov 2026, additive): for each database of the restore,
@@ -326,6 +327,10 @@ const (
 	// logging: stored functions and triggers; PostgreSQL: a database owned
 	// by an administrator role).
 	RestoreCodeNeedsAdministrator = "needs_administrator"
+	// RestoreCodeSiteNotProved (14 December 2026, D-053): the folder named
+	// after the site is not proved to be this domain's site (its root-only
+	// mark); nothing was written, no safety backup was made.
+	RestoreCodeSiteNotProved = "site_not_proved"
 )
 
 // RestoreInProgress is the exact RestoreResponse.Error of a restore refused

@@ -18,7 +18,10 @@ interface DomainGeneralSettingsProps {
 }
 
 interface GeneralSettings {
+    /** The folder on the server: sent to the administrator only (empty otherwise). */
     document_root: string;
+    /** The same folder as the site's FTP, SFTP and SSH logins see it. */
+    site_folder: string;
     web_server: string;
     redirect_www: boolean;
     redirect_www_available: boolean;
@@ -46,6 +49,7 @@ function decodeGeneralSettings(raw: unknown): GeneralSettings {
     }
     return {
         document_root: body.document_root,
+        site_folder: typeof body.site_folder === 'string' ? body.site_folder : '',
         web_server: body.web_server,
         redirect_www: body.redirect_www,
         redirect_www_available: body.redirect_www_available,
@@ -82,8 +86,10 @@ export function DomainGeneralSettings({ domainId, domainName }: DomainGeneralSet
         const res = await answer.send(`/api/v1/domains/${domainId}/general`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            // The folder is fixed to the site; it is sent back only as it was
+            // read (the administrator's), never chosen here.
             body: JSON.stringify({
-                document_root: values.document_root,
+                ...(values.document_root ? { document_root: values.document_root } : {}),
                 web_server: 'nginx',
                 redirect_www: values.redirect_www,
             }),
@@ -236,9 +242,12 @@ export function DomainGeneralSettings({ domainId, domainName }: DomainGeneralSet
                         <ResultUnknown answer={answer} className="mb-4" />
                         <div>
                             <div>
-                                <FormSection title={t('general.docRoot')} description={t('general.docRootHint')}>
+                                {/* D-053: the folder on the server is the administrator's;
+                                    everyone else reads it as the site's logins see it. */}
+                                <FormSection title={t('general.docRoot')}
+                                    description={t(settings.document_root ? 'general.docRootHint' : 'general.docRootSiteHint')}>
                                     <p className="break-all rounded-lg border border-border bg-surface-2 px-3 py-2 font-mono text-sm text-fg">
-                                        {settings.document_root}
+                                        {settings.document_root || settings.site_folder}
                                     </p>
                                 </FormSection>
 

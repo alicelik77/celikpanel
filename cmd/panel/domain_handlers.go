@@ -717,10 +717,20 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimAccountTaken, Name: req.Domain, Other: services.SiteUsername(req.Domain)})
 			return
 		}
+		// D-053: the folder of an earlier site with this name is still on
+		// the server (only the administrator reads the folder).
+		var folderLeft *services.SiteFolderLeftError
+		if errors.As(err, &folderLeft) {
+			writeHostnameClaimRefusal(w, caller, &hostnameClaimRefusal{Reason: hostnameClaimSiteFolderLeft, Name: req.Domain, Other: folderLeft.Folder})
+			return
+		}
 		// R4a: the Agent found the account's name a PostgreSQL user's, or
 		// could not read them (pg_peer_names.go).
 		if refusal, ok := siteAccountRoleRefusal(err, req.Domain); ok {
 			writeHostnameClaimRefusal(w, caller, refusal)
+			return
+		}
+		if writeSiteHomeMarkRefused(w, r, req.Domain, err) {
 			return
 		}
 		if refusal, ok := hostingRootNotTraversable(err); ok {
@@ -923,7 +933,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	installMu := appInstallMutex(domainID)
 	if !installMu.TryLock() {
 		writeCodedErrorVars(w, http.StatusConflict, errCodeDomainDeleteStepRunning,
-			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the site's Applications tab shows it), then delete the domain again.",
+			"Nothing was deleted: an application is being set up or removed on "+domain.Name+" right now. Wait until that ends (the domain's Applications section shows it), then delete the domain again.",
 			"", nil, map[string]string{"domain": domain.Name})
 		return
 	}
@@ -994,11 +1004,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if hasSite && projectType != "dnsonly" {
-		if err := hostingpath.ValidateDocumentRoot(
-			docroot,
-			siteSubscriptionID,
-			domainID,
-		); err != nil {
+		if err := hostingpath.ValidateDocumentRoot(docroot, domain.Name); err != nil {
 			writeServerError(w, fmt.Errorf("stored site identity is inconsistent: %w", err))
 			return
 		}
@@ -1012,6 +1018,16 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	if err := p.requireMatchingAgentBuild(ctx); err != nil {
 		writeClientError(w, http.StatusServiceUnavailable, err.Error())
 		return
+	}
+	// D-053 review S5 (14 December 2026): a site whose folder exists without
+	// CelikPanel's mark, or whose mark cannot be read, is not deleted at all.
+	// The Agent checks it before the deletion marker, the mail stage or any
+	// step of the site, so the refusal changes nothing; the deletion itself
+	// proves it again (cmd/agent/site_rpc.go DeleteSite).
+	if hasSite && projectType != "dnsonly" {
+		if refused := p.checkSiteDeletion(ctx, w, r, siteID, siteSubscriptionID, domainID, domain.Name, phpVersion); refused {
+			return
+		}
 	}
 
 	// Capture agent-generated staged lineages before the cascading domain
@@ -1150,7 +1166,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// haklı olarak reddederdi.
 	step("site_cleanup")
 	if hasSite && projectType != "dnsonly" {
-		siteHome, err := hostingpath.SiteHome(siteSubscriptionID, domainID)
+		siteHome, err := hostingpath.SiteHome(domain.Name)
 		if err != nil {
 			writeServerError(w, fmt.Errorf("derive stored site home: %w", err))
 			return
@@ -1181,6 +1197,30 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				"site": domain.Name, "files": agentResp.SliceFilesAside,
 			})
 		}
+		// D-053 (14 December 2026): a folder at the site's name that is not
+		// proved this site's, and (review B-M1) an owner-changed file access
+		// unit file, stayed on the server. The audit log names them; the
+		// administrator's answer says where and why, a customer's and a
+		// reseller's carry no server path.
+		// A deletion the Agent refused before anything was removed (the
+		// folder lost its mark after the check) keeps nothing to name: the
+		// marker stays and the person's next deletion is checked again.
+		if agentResp.NotDeleted == "" && (agentResp.HomeKept != nil || agentResp.AccessUnitKept != "") {
+			details := map[string]any{"site": domain.Name}
+			if agentResp.HomeKept != nil {
+				details["folder"], details["reason"] = agentResp.HomeKept.Folder, agentResp.HomeKept.Reason
+			}
+			if agentResp.AccessUnitKept != "" {
+				details["access_unit"] = agentResp.AccessUnitKept
+			}
+			p.auditDetailed(r, "site.files_kept:"+domain.Name, "domain", domainID, details)
+			if currentCaller(r).hasAccountRole(roleAdmin) {
+				if agentResp.HomeKept != nil {
+					kept.SiteFolder = &domainDeletionSiteFolderKept{Reason: agentResp.HomeKept.Reason, Path: agentResp.HomeKept.Folder}
+				}
+				kept.AccessUnit = agentResp.AccessUnitKept
+			}
+		}
 		// alpha.135: the domain's backups on this server join the holding
 		// list (30 days); remote backup targets are never touched.
 		if backups := agentResp.KeptBackups; backups != nil {
@@ -1193,6 +1233,21 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 				SubscriptionID: siteSubscriptionID, DomainID: domainID, Domain: domain.Name,
 				Bytes: bytes, Files: backups.Files, Path: backups.Path,
 			})
+		}
+		if !agentResp.Success && agentResp.Incomplete == transport.SiteDeleteIncompleteProcesses {
+			// Review S6: sign-in is closed and the site no longer answers, but
+			// a program of the account could not be ended; typed, so the
+			// administrator reads the account and what to look at.
+			pending(domainDeletionStageSite, p.recordSiteProcessesLeft(ctx, domainID, domain.Name, agentResp.Error))
+			return
+		}
+		if !agentResp.Success && agentResp.NotDeleted == transport.SiteNotDeletedStepRunning {
+			// Review SF6: a step of the site still ran, and the Agent did not
+			// wait behind it; nothing of the website was removed. The marker
+			// stays and the same deletion goes on once the step has ended.
+			pending(domainDeletionStageSite,
+				p.recordSiteStageReason(ctx, domainID, domain.Name, domainDeletionReasonSiteStepRunning, agentResp.Error))
+			return
 		}
 		if !agentResp.Success {
 			// The Agent answered which parts are still there: a verified

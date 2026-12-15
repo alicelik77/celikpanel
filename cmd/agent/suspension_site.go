@@ -175,6 +175,14 @@ func (a *Agent) SetSiteAccountSuspensionV1(
 		resp.Error = "the recorded account expiry is not a day count; nothing was changed"
 		return nil
 	}
+	// D-053 (review MINOR 8): the account named after the site is changed
+	// only for the site proved the request's.
+	release, err := proveSiteStep(req.Account.Domain, req.Account.DomainID)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer release()
 
 	suspensionSiteMutex.Lock()
 	defer suspensionSiteMutex.Unlock()

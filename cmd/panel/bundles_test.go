@@ -13,9 +13,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/dbmanagerpin"
 )
 
 func bundleViewByID(t *testing.T, bundles []BundleResponse, id string) BundleResponse {
@@ -39,6 +41,19 @@ func bundleRunning(id string) serviceObservation {
 	return serviceObservation{ID: id, IsInstalled: true, Status: "active (running)"}
 }
 
+// bundleToolCarried makes this test build carry the database tool, as a
+// published release does (slice S4: the database bundles turn it on). Tests
+// build without the carrying tag, so the default is a build without it.
+func bundleToolCarried(t *testing.T) {
+	t.Helper()
+	pin, screens := dbmCarriedPin, dbManagerScreens
+	dbmCarriedPin = func() (dbmanagerpin.Carried, bool) {
+		return dbmanagerpin.Carried{ProgramSHA256: strings.Repeat("a", 64), MemoryMaxMiB: 256, LargeAnswers: 2}, true
+	}
+	dbManagerScreens = fstest.MapFS{"index.html": {Data: []byte("screens")}}
+	t.Cleanup(func() { dbmCarriedPin, dbManagerScreens = pin, screens })
+}
+
 // The registry is the owner's list (D-034; amendment 2026-10-22), closed and
 // ordered: mail through the three mail profiles, two databases each with its
 // browser tool, and one web bundle. Every component is a catalogue component.
@@ -50,8 +65,9 @@ func TestBundleRegistryIsTheOwnersList(t *testing.T) {
 		{"mail.core", "email", bundleKindMailProfile, "core-mail", []string{"postfix", "dovecot"}, nil, []string{"mail.protected"}},
 		{"mail.webmail", "email", bundleKindMailProfile, "webmail", []string{"postfix", "dovecot", "nginx", "php-fpm", "roundcube"}, nil, []string{"mail.protected"}},
 		{"mail.protected", "email", bundleKindMailProfile, "protected-mail", []string{"postfix", "dovecot", "rspamd"}, nil, nil},
-		{"db.postgresql", "database", bundleKindComponents, "", []string{"postgresql", "nginx", "php-fpm", "phppgadmin"}, []string{"nginx", "php-fpm"}, nil},
-		{"db.mariadb", "database", bundleKindComponents, "", []string{"mariadb", "nginx", "php-fpm", "phpmyadmin"}, []string{"nginx", "php-fpm"}, nil},
+		// Slice S4: the database with the database tool the panel carries.
+		{"db.postgresql", "database", bundleKindComponents, "", []string{"postgresql", core.DBManagerServiceID}, nil, nil},
+		{"db.mariadb", "database", bundleKindComponents, "", []string{"mariadb", core.DBManagerServiceID}, nil, nil},
 		{"web.nginx_php", "web", bundleKindComponents, "", []string{"nginx", "php-fpm"}, nil, nil},
 	}
 	if len(bundleDefinitions) != len(want) {
@@ -137,8 +153,17 @@ func TestBundleRegistryKeepsTheOwnersRule(t *testing.T) {
 		}
 	}
 	for _, code := range bundleTextCodes {
-		if code == "db_postgresql" || code == "db_mariadb" || strings.HasSuffix(string(code), "_admin") {
+		if code == "db_postgresql" || code == "db_mariadb" || strings.HasSuffix(string(code), "_admin") ||
+			strings.HasSuffix(string(code), "_phppgadmin") || strings.HasSuffix(string(code), "_phpmyadmin") {
 			t.Fatalf("retired name code %s is back: a page would name a different bundle by it", code)
+		}
+	}
+	// Slice S4: no bundle installs a PHP database tool any more.
+	for _, definition := range bundleDefinitions {
+		for _, id := range definition.Components {
+			if serverSetupReplacedComponent(id) {
+				t.Fatalf("bundle %s installs %s, which the database tool replaced", definition.ID, id)
+			}
 		}
 	}
 }
@@ -219,6 +244,7 @@ func TestBundlesAreUnknownUntilAFreshScan(t *testing.T) {
 }
 
 func TestBundlesOnAnEmptyServer(t *testing.T) {
+	bundleToolCarried(t)
 	bundles := bundlesFor(nil, "apt", nil, false, true)
 	for _, id := range []string{"mail.core", "mail.webmail", "mail.protected", "db.postgresql", "db.mariadb", "web.nginx_php"} {
 		bundle := bundleViewByID(t, bundles, id)
@@ -237,11 +263,11 @@ func TestBundlesOnAnEmptyServer(t *testing.T) {
 	if mail.ActionRoute != bundleKindMailProfile || mail.ProfileID != "webmail" {
 		t.Fatalf("mail bundle route = %+v", mail)
 	}
-	// A database bundle installs the database with its tool, in order; no
-	// bundle is an add-on any more.
+	// A database bundle installs the database, then turns on the database
+	// tool (slice S4); no bundle is an add-on any more.
 	for id, components := range map[string][]string{
-		"db.postgresql": {"postgresql", "nginx", "php-fpm", "phppgadmin"},
-		"db.mariadb":    {"mariadb", "nginx", "php-fpm", "phpmyadmin"},
+		"db.postgresql": {"postgresql", core.DBManagerServiceID},
+		"db.mariadb":    {"mariadb", core.DBManagerServiceID},
 	} {
 		bundle := bundleViewByID(t, bundles, id)
 		if !reflect.DeepEqual(bundle.MissingComponents, components) || bundle.Parent != "" || len(bundle.Addons) != 0 {
@@ -256,20 +282,20 @@ func TestBundlesOnAnEmptyServer(t *testing.T) {
 // The servers the owner looked at on alpha.100, as shapes.
 // Sahibin alpha.100'de baktığı sunucular, biçim olarak.
 
-// Boston: PostgreSQL and Nginx installed, no PHP-FPM, no phpPgAdmin.
-// "PostgreSQL + phpPgAdmin" is offered (it is not installed and verified);
-// Install installs only PHP-FPM and phpPgAdmin, in order; PostgreSQL and
-// Nginx are kept.
+// Boston: PostgreSQL and Nginx installed, no PHP-FPM, no database tool.
+// "PostgreSQL + database tool" is offered (slice S4); Install turns on only
+// the database tool; PostgreSQL is kept.
 func TestBundlesOnABostonShapedServer(t *testing.T) {
+	bundleToolCarried(t)
 	bundles := bundlesFor([]serviceObservation{bundleRunning("postgresql"), bundleRunning("nginx")}, "apt", nil, false, true)
 	pg := bundleViewByID(t, bundles, "db.postgresql")
 	if pg.Status != bundleStatusAvailable || pg.Action != bundleActionInstall || pg.ActionRoute != bundleKindComponents ||
-		!reflect.DeepEqual(pg.MissingComponents, []string{"php-fpm", "phppgadmin"}) {
-		t.Fatalf("PostgreSQL + phpPgAdmin on Boston = %+v", pg)
+		!reflect.DeepEqual(pg.MissingComponents, []string{core.DBManagerServiceID}) {
+		t.Fatalf("PostgreSQL + database tool on Boston = %+v", pg)
 	}
 	maria := bundleViewByID(t, bundles, "db.mariadb")
-	if maria.Status != bundleStatusAvailable || !reflect.DeepEqual(maria.MissingComponents, []string{"mariadb", "php-fpm", "phpmyadmin"}) {
-		t.Fatalf("MariaDB + phpMyAdmin on Boston = %+v", maria)
+	if maria.Status != bundleStatusAvailable || !reflect.DeepEqual(maria.MissingComponents, []string{"mariadb", core.DBManagerServiceID}) {
+		t.Fatalf("MariaDB + database tool on Boston = %+v", maria)
 	}
 	web := bundleViewByID(t, bundles, "web.nginx_php")
 	if web.Status != bundleStatusAvailable || !reflect.DeepEqual(web.MissingComponents, []string{"php-fpm"}) {
@@ -280,9 +306,10 @@ func TestBundlesOnABostonShapedServer(t *testing.T) {
 // Frankfurt: everything installed and running. Both database bundles are
 // installed and verified, with nothing to do.
 func TestBundlesOnAFrankfurtShapedServer(t *testing.T) {
+	bundleToolCarried(t)
 	everything := []serviceObservation{
 		bundleRunning("postgresql"), bundleRunning("mariadb"), bundleRunning("nginx"), bundleRunning("php-fpm"),
-		{ID: "phppgadmin", IsInstalled: true, Status: "installed"}, {ID: "phpmyadmin", IsInstalled: true, Status: "installed"},
+		{ID: core.DBManagerServiceID, IsInstalled: true, Status: "installed"},
 	}
 	bundles := bundlesFor(everything, "apt", nil, false, true)
 	for _, id := range []string{"db.postgresql", "db.mariadb", "web.nginx_php"} {
@@ -297,16 +324,18 @@ func TestBundlesOnAFrankfurtShapedServer(t *testing.T) {
 	stopped[1] = serviceObservation{ID: "mariadb", IsInstalled: true, Status: "inactive (dead)"}
 	bundles = bundlesFor(stopped, "apt", nil, false, true)
 	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusInstalledUnverified || bundle.Action != bundleActionNone || len(bundle.MissingComponents) != 0 {
-		t.Fatalf("MariaDB + phpMyAdmin with MariaDB stopped = %+v", bundle)
+		t.Fatalf("MariaDB + database tool with MariaDB stopped = %+v", bundle)
 	}
 	if bundle := bundleViewByID(t, bundles, "db.postgresql"); bundle.Status != bundleStatusInstalledVerified {
-		t.Fatalf("PostgreSQL + phpPgAdmin beside a stopped MariaDB = %+v", bundle)
+		t.Fatalf("PostgreSQL + database tool beside a stopped MariaDB = %+v", bundle)
 	}
 	// The database alone is not the bundle: without its tool it is offered,
-	// and Install adds only the tool.
-	bundles = bundlesFor([]serviceObservation{bundleRunning("mariadb"), bundleRunning("nginx"), bundleRunning("php-fpm")}, "apt", nil, false, true)
-	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusAvailable || !reflect.DeepEqual(bundle.MissingComponents, []string{"phpmyadmin"}) {
-		t.Fatalf("MariaDB without phpMyAdmin = %+v", bundle)
+	// and Install adds only the tool. An installed PHP tool changes nothing
+	// of that (slice S4): it is neither the bundle's part nor removed.
+	bundles = bundlesFor([]serviceObservation{bundleRunning("mariadb"), bundleRunning("nginx"), bundleRunning("php-fpm"),
+		{ID: "phpmyadmin", IsInstalled: true, Status: "installed"}}, "apt", nil, false, true)
+	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusAvailable || !reflect.DeepEqual(bundle.MissingComponents, []string{core.DBManagerServiceID}) {
+		t.Fatalf("MariaDB without the database tool = %+v", bundle)
 	}
 }
 
@@ -370,51 +399,90 @@ func TestComponentBundlesInstallOnlyWhatIsMissing(t *testing.T) {
 	}
 }
 
-// Apache already fills the web server role: a database bundle reuses it
-// (Nginx is "not needed"), and the Nginx + PHP-FPM bundle, which names Nginx
-// itself, is blocked beside it.
-// Apache web sunucusu rolünü doldurur: veritabanı paketi onu kullanır.
+// Apache: the database bundles no longer need a web server (slice S4), and
+// the Nginx + PHP-FPM bundle, which names Nginx itself, is blocked beside it.
+// Apache yanında veritabanı paketleri web sunucusu istemez.
 func TestBundlesOnAnApacheShapedServer(t *testing.T) {
+	bundleToolCarried(t)
 	bundles := bundlesFor([]serviceObservation{bundleRunning("mariadb"), bundleRunning("apache"), bundleRunning("php-fpm")}, "apt", nil, false, true)
 	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusAvailable ||
-		!reflect.DeepEqual(bundle.MissingComponents, []string{"phpmyadmin"}) {
-		t.Fatalf("MariaDB + phpMyAdmin under Apache = %+v", bundle)
+		!reflect.DeepEqual(bundle.MissingComponents, []string{core.DBManagerServiceID}) {
+		t.Fatalf("MariaDB + database tool under Apache = %+v", bundle)
 	}
 	if bundle := bundleViewByID(t, bundles, "db.postgresql"); bundle.Status != bundleStatusAvailable ||
-		!reflect.DeepEqual(bundle.MissingComponents, []string{"postgresql", "phppgadmin"}) {
-		t.Fatalf("PostgreSQL + phpPgAdmin under Apache = %+v", bundle)
+		!reflect.DeepEqual(bundle.MissingComponents, []string{"postgresql", core.DBManagerServiceID}) {
+		t.Fatalf("PostgreSQL + database tool under Apache = %+v", bundle)
 	}
 	if bundle := bundleViewByID(t, bundles, "web.nginx_php"); bundle.Status != bundleStatusBlocked || bundle.BlockedCode != mailProfileBlockedConflict {
 		t.Fatalf("Nginx bundle beside Apache = %+v", bundle)
 	}
 	bundles = bundlesFor([]serviceObservation{bundleRunning("mariadb"), bundleRunning("apache"), bundleRunning("php-fpm"),
-		{ID: "phpmyadmin", IsInstalled: true, Status: "installed"}}, "apt", nil, false, true)
+		{ID: core.DBManagerServiceID, IsInstalled: true, Status: "installed"}}, "apt", nil, false, true)
 	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusInstalledVerified || len(bundle.MissingComponents) != 0 {
-		t.Fatalf("MariaDB + phpMyAdmin complete under Apache = %+v", bundle)
-	}
-	// Apache alone: nothing conflicts; Nginx is not needed.
-	bundles = bundlesFor([]serviceObservation{bundleRunning("apache")}, "apt", nil, false, true)
-	if bundle := bundleViewByID(t, bundles, "db.postgresql"); bundle.Status != bundleStatusAvailable ||
-		!reflect.DeepEqual(bundle.MissingComponents, []string{"postgresql", "php-fpm", "phppgadmin"}) {
-		t.Fatalf("PostgreSQL + phpPgAdmin beside Apache only = %+v", bundle)
+		t.Fatalf("MariaDB + database tool complete under Apache = %+v", bundle)
 	}
 }
 
-// Arch: phpPgAdmin has no pacman package. The whole bundle is blocked with
-// the existing typed reason naming phpPgAdmin; a subset is never offered,
-// even where PostgreSQL is installed. MariaDB + phpMyAdmin stays installable.
-// Arch'ta phpPgAdmin paketi yok: paketin tamamı engellidir, alt küme sunulmaz.
+// Arch: the database tool runs on every supported system (design D.3), so
+// both database bundles are offered there (phpPgAdmin's missing pacman
+// package blocked the PostgreSQL bundle until slice S4).
+// Arch'ta iki veritabanı paketi de sunulur.
 func TestBundlesOnAnArchShapedServer(t *testing.T) {
+	bundleToolCarried(t)
 	for _, observations := range [][]serviceObservation{nil, {bundleRunning("postgresql")}, {bundleRunning("postgresql"), bundleRunning("nginx"), bundleRunning("php-fpm")}} {
 		bundles := bundlesFor(observations, "pacman", nil, false, true)
-		pg := bundleViewByID(t, bundles, "db.postgresql")
-		if pg.Status != bundleStatusBlocked || pg.BlockedCode != mailProfileBlockedNotInstallable ||
-			pg.BlockedVars["component"] != "phpPgAdmin" || pg.Action != bundleActionNone {
-			t.Fatalf("PostgreSQL + phpPgAdmin on pacman with %v = %+v", observations, pg)
+		for _, id := range []string{"db.postgresql", "db.mariadb"} {
+			if bundle := bundleViewByID(t, bundles, id); bundle.Status != bundleStatusAvailable || bundle.Action != bundleActionInstall {
+				t.Fatalf("%s on pacman with %v = %+v", id, observations, bundle)
+			}
 		}
-		if maria := bundleViewByID(t, bundles, "db.mariadb"); maria.Status != bundleStatusAvailable || maria.Action != bundleActionInstall {
-			t.Fatalf("MariaDB + phpMyAdmin on pacman with %v = %+v", observations, maria)
+	}
+}
+
+// Slice S4: the engine is the first step and the tool the last, so a tool
+// that cannot be turned on never stops the engine's install. In a build that
+// cannot run the tool, the bundle says so (an unmet prerequisite with its
+// fix, typed database_tool_unavailable) and installs the engine alone; with
+// the engine there it has nothing to install and says the same.
+// Önce motor, sonra araç: araç çalışamasa da motor kurulur ve paket bunu söyler.
+func TestDatabaseBundlesInstallTheEngineBeforeTheTool(t *testing.T) {
+	for _, id := range []string{"db.postgresql", "db.mariadb"} {
+		definition, ok := bundleByID(id)
+		if !ok || len(definition.Components) != 2 || definition.Components[1] != core.DBManagerServiceID ||
+			!slices.Contains([]string{"postgresql", "mariadb"}, definition.Components[0]) || len(definition.Prerequisites) != 0 {
+			t.Fatalf("%s = %+v, want the engine then the database tool", id, definition)
 		}
+	}
+	// A build without the tool's program.
+	pin := dbmCarriedPin
+	dbmCarriedPin = func() (dbmanagerpin.Carried, bool) { return dbmanagerpin.Carried{}, false }
+	t.Cleanup(func() { dbmCarriedPin = pin })
+	if dbmBuildRefusal() == "" {
+		t.Fatal("the build carries the tool")
+	}
+	bundles := bundlesFor(nil, "apt", nil, false, true)
+	for id, engine := range map[string]string{"db.mariadb": "mariadb", "db.postgresql": "postgresql"} {
+		bundle := bundleViewByID(t, bundles, id)
+		if bundle.Status != bundleStatusAvailable || bundle.Action != bundleActionInstall || bundle.WarningCode != mailProfileWarningDatabaseToolUnavailable ||
+			!reflect.DeepEqual(bundle.MissingComponents, []string{engine}) || !reflect.DeepEqual(bundle.Components, []string{engine, core.DBManagerServiceID}) {
+			t.Fatalf("%s without the tool in this build = %+v", id, bundle)
+		}
+	}
+	bundles = bundlesFor([]serviceObservation{bundleRunning("mariadb")}, "apt", nil, false, true)
+	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusBlocked || bundle.Action != bundleActionNone ||
+		bundle.BlockedCode != mailProfileWarningDatabaseToolUnavailable || len(bundle.MissingComponents) != 0 {
+		t.Fatalf("MariaDB installed, the tool unable to run = %+v", bundle)
+	}
+	// Other bundles say nothing of it.
+	if bundle := bundleViewByID(t, bundles, "web.nginx_php"); bundle.WarningCode != "" || bundle.BlockedCode != "" {
+		t.Fatalf("the web bundle = %+v", bundle)
+	}
+	// Carried: the engine, then the tool.
+	bundleToolCarried(t)
+	bundles = bundlesFor(nil, "apt", nil, false, true)
+	if bundle := bundleViewByID(t, bundles, "db.mariadb"); bundle.Status != bundleStatusAvailable || bundle.WarningCode != "" ||
+		!reflect.DeepEqual(bundle.MissingComponents, []string{"mariadb", core.DBManagerServiceID}) {
+		t.Fatalf("MariaDB + database tool on an empty server = %+v", bundle)
 	}
 }
 
@@ -437,8 +505,8 @@ func TestManagedServicesPayloadCarriesBundles(t *testing.T) {
 		}
 	}
 
-	raw, err := json.Marshal(scanCacheDoc{Observations: []serviceObservation{bundleRunning("mariadb"), bundleRunning("nginx"), bundleRunning("php-fpm"),
-		{ID: "phpmyadmin", IsInstalled: true, Status: "installed"}}})
+	raw, err := json.Marshal(scanCacheDoc{Observations: []serviceObservation{bundleRunning("mariadb"),
+		{ID: core.DBManagerServiceID, IsInstalled: true, Status: "installed"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

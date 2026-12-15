@@ -81,7 +81,7 @@ test('every new sentence is in English and Turkish with the same placeholders', 
 // appears without a reload because the access is read again before "done".
 test('installing the tools is confirmed in the panel window and shown step by step', () => {
     const install = source.slice(source.indexOf('const installTools'), source.indexOf('return (', source.indexOf('const installTools')));
-    assert.match(source, /import \{ confirmAction, type OperationEnd, type OperationStep \} from '\.\.\/lib\/confirmAction';/);
+    assert.match(source, /import \{ confirmAction, followOperation, type OperationEnd, type OperationStep \} from '\.\.\/lib\/confirmAction';/);
     assert.match(install, /await confirmAction\(\{/);
     assert.match(install, /progressTitle: t\('adminNext\.access\.progressTitle'/);
     assert.match(install, /report\.steps\(\[installing, checking\]\)/);

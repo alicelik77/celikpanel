@@ -332,7 +332,7 @@ func TestDeletionHeldForTheBackupsZoneListSaysItFinishesByItself(t *testing.T) {
 	if body.Status != domainDeletionPendingStatus || body.Stage != "dns_cleanup" ||
 		body.Reason != transport.DNSPeerPendingCatchingUp ||
 		!strings.Contains(body.Message, "finishes the deletion by itself") ||
-		strings.Contains(body.Message, "Delete the domain again") {
+		strings.Contains(body.Message, "stopped before it finished") {
 		t.Fatalf("status while held for the backup = %+v", body)
 	}
 	syncs, recoveries := f.calls()
@@ -343,7 +343,7 @@ func TestDeletionHeldForTheBackupsZoneListSaysItFinishesByItself(t *testing.T) {
 		t.Fatalf("a second press started Agent work: syncs %d->%d recoveries %d->%d", syncs, s, recoveries, r)
 	}
 
-	// Nothing armed to publish it: the person's next step stays "delete again".
+	// Nothing armed to publish it: the person's next step stays "Retry this deletion".
 	scheduler := f.panel.dnsPendingPublications()
 	scheduler.mu.Lock()
 	scheduler.republishArmed = false
@@ -365,7 +365,7 @@ func TestDeletionHeldForTheBackupsZoneListSaysItFinishesByItself(t *testing.T) {
 	}
 	domainDeletionStatusPublisher = readyPrimary
 	if body := f.pollStatusChangesNothing(t); body.Reason != transport.DNSPeerPendingCatchingUp ||
-		!strings.Contains(body.Message, "finishes the deletion by itself") || strings.Contains(body.Message, "Delete the domain again") {
+		!strings.Contains(body.Message, "finishes the deletion by itself") || strings.Contains(body.Message, "stopped before it finished") {
 		t.Fatalf("status once the backup caught up = %+v", body)
 	}
 	if code, again := f.delete(t); code != http.StatusAccepted || again.Reason != domainDeletionAlreadyRunningReason {

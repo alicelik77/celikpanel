@@ -214,6 +214,41 @@ then remove the four files and `systemctl daemon-reload`; remove the program
 and the record file; remove 1925 from the saved rule set with the firewall's
 own tools.
 
+## File access under the domain name (13 December 2026, D-052)
+
+Source state with component tests; the real-system checks are open
+([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §9). Basic SFTP, FTP and the
+command line keep working with the Panel and the Agent stopped or removed:
+nothing of CelikPanel runs at boot for them.
+
+| What | What it does | Without CelikPanel |
+|---|---|---|
+| `/etc/systemd/system/celikpanel-files-<account>.service`, one per account with file access | At boot, before sshd and vsftpd, binds the site's folder onto `/var/www/celikpanel/access/<account>/<domain>` with util-linux `mount --bind -o nosuid,nodev`; enabled for `multi-user.target` | Keeps attaching the folder at every boot. A unit you change is kept and named on the administrator's screen |
+| `/var/www/celikpanel/access/` (root 0711), `access/<account>/` (root:<the account's group> 0750), the mount point, the command-line jail's folders, a `README` | Each account's closed-in root | Stays as it is |
+| The sshd drop-in's `ChrootDirectory`, `ForceCommand internal-sftp -d /<domain>` and record key `name=<domain>`; vsftpd's per-account `local_root` | Point SFTP, the command line and FTP at the account's root | Stays as last written |
+
+To close one account's file access by hand: remove its `Match User` block and
+its record line from the drop-in, `sshd -t`, reload ssh; remove it from
+vsftpd's user list and its per-account file; then
+`systemctl disable --now celikpanel-files-<account>`, remove the unit file,
+`systemctl daemon-reload`, check with `findmnt` that nothing is attached under
+`access/<account>`, and only then remove that folder. A drop-in you edited is yours: CelikPanel then changes no
+account's access on this server, and its screen says so, until you remove the
+file or put CelikPanel's version back. Leave
+`/var/www/celikpanel/access` out of your own backups of `/var/www`: its
+folders are views of the sites, not copies, and deleting inside them deletes
+the sites' files.
+
+## A site's folder is named after its domain (13 December 2026, D-053)
+
+Each site's files are in `/var/www/celikpanel/sites/<domain>` (`public_html` and
+the site's other folders inside it), in a `sites` folder that is root's, `0711`.
+nginx's `root`, PHP's pool, units and the account's passwd home name that folder
+in plain text, so the folder you find on the server is the one the name service
+publishes. Nothing of CelikPanel is needed to read, back up or serve it. A
+backup of `/var/www/celikpanel/sites` holds every site's files; it does not hold
+the databases, mail or the certificate check folders, which stay where they were.
+
 ## Evidence
 
 [Local validation](validation/native-dns-independence-20260912/README.md) covers

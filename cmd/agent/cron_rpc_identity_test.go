@@ -62,15 +62,15 @@ func TestCronTenantUserRefusesEveryRequestWithoutAProvenTenant(t *testing.T) {
 // derive the SAME system account name. A username alone therefore cannot say
 // which tenant a request belongs to, and trusting one would let a caller reach
 // another customer's crontab. The home directory is the injective half: it is
-// built from the subscription and domain IDs, which are unique by construction.
+// named after the canonical domain, which is unique and never renamed.
 //
 // SiteUsername tek yönlü değildir: hem "." hem "-" karakterini "_" yapar ve 32
 // karakterde keser; bu yüzden farklı müşterilere ait farklı alan adları AYNI
 // sistem hesabı adını türetebilir. Dolayısıyla tek başına bir kullanıcı adı bir
 // isteğin hangi kiracıya ait olduğunu söyleyemez ve ona güvenmek, bir çağıranın
 // başka bir müşterinin crontab'ına ulaşmasına izin verirdi. Ev dizini, tek yönlü
-// olan yarıdır: yapısı gereği benzersiz olan abonelik ve alan adı numaralarından
-// kurulur.
+// olan yarıdır: benzersiz olan ve hiç yeniden adlandırılmayan kanonik alan
+// adıyla adlandırılır.
 func TestDerivedUsernamesCollideAcrossTenantsSoTheHomeCheckIsLoadBearing(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"my-shop.com", "my.shop.com"},
@@ -88,21 +88,28 @@ func TestDerivedUsernamesCollideAcrossTenantsSoTheHomeCheckIsLoadBearing(t *test
 		}
 	}
 
-	// The proof that separates them. Same derived username, different homes.
+	// The proof that separates them. Same derived username, different homes:
+	// a home is named after the whole canonical domain (D-053), which is
+	// unique on the server and never folded or cut.
 	// Onları ayıran kanıt. Aynı türetilmiş kullanıcı adı, farklı ev dizinleri.
-	first, err := hostingpath.SiteHome(11, 22)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := hostingpath.SiteHome(33, 44)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first == second {
-		t.Fatal("site homes must be unique per tenant, or the second proof proves nothing")
-	}
-	if !hostingpath.IsSiteHome(first) || !hostingpath.IsSiteHome(second) {
-		t.Fatalf("SiteHome must produce paths IsSiteHome accepts: %q, %q", first, second)
+	for _, pair := range [][2]string{
+		{"my-shop.com", "my.shop.com"},
+		{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-one.com", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-two.com"},
+	} {
+		first, err := hostingpath.SiteHome(pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := hostingpath.SiteHome(pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == second {
+			t.Fatal("site homes must be unique per domain, or the second proof proves nothing")
+		}
+		if !hostingpath.IsSiteHome(first) || !hostingpath.IsSiteHome(second) {
+			t.Fatalf("SiteHome must produce paths IsSiteHome accepts: %q, %q", first, second)
+		}
 	}
 }
 

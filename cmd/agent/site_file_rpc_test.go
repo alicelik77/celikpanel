@@ -54,7 +54,7 @@ func siteFileTestAgent(t *testing.T) *Agent {
 
 func startupTestVhostRequest(t *testing.T, siteID, domainID int, domain string) ApplyVhostRequest {
 	t.Helper()
-	documentRoot, err := hostingpath.DocumentRoot(1, domainID)
+	documentRoot, err := hostingpath.DocumentRoot(domain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestCreationRenderIsTheStartRender(t *testing.T) {
 func TestCreateSiteKeepsAnExistingOwnerFileAndRefuses(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{
 		home:     home,
 		failures: map[string]error{},
@@ -242,7 +242,7 @@ func TestCreateSiteKeepsAnExistingOwnerFileAndRefuses(t *testing.T) {
 func TestCreateSiteNginxRefusalKeepsItsTypedAnswer(t *testing.T) {
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t)
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{},
 		expectedSocket: services.PHPFPMSocketPath(req.PHPVersion, "site13")}
 	agent := lifecycleTestAgent(t, fake)

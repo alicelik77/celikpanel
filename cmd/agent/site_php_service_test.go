@@ -138,7 +138,7 @@ func fakePerSitePHPHost(t *testing.T) *perSitePHPHost {
 func perSitePHPFixtureRequest() perSitePHPRequest {
 	return perSitePHPRequest{
 		SiteID: 12, Username: "shop_example_com", Version: "8.4",
-		Home:  "/var/www/celikpanel/subscriptions/3/sites/7",
+		Home:  "/var/www/celikpanel/sites/shop.example.com",
 		Slice: &transport.SiteSlice{SiteID: 12, Domain: "shop.example.com", MemoryMB: 1024, Tasks: 256, CPUPercent: 100},
 	}
 }
@@ -265,7 +265,7 @@ func TestAnOwnersFileInTheWayStopsTheWriterAndIsKept(t *testing.T) {
 	// The owner's own edit of this site's unit (R3a third fix round, MINOR-2:
 	// a unit file already there must run the site's account and bind its home).
 	owner := "[Unit]\nDescription=mine\n[Service]\nUser=shop_example_com\n" +
-		"BindPaths=" + sitesandbox.BindSource("celikphp-12.service") + ":/var/www/celikpanel/subscriptions/3/sites/7\n"
+		"BindPaths=" + sitesandbox.BindSource("celikphp-12.service") + ":/var/www/celikpanel/sites/shop.example.com\n"
 	if err := os.WriteFile(h.unitFile(), []byte(owner), 0o644); err != nil {
 		t.Fatal(err)
 	}

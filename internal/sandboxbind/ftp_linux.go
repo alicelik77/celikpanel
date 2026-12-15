@@ -94,7 +94,7 @@ func (h FTPHelper) Bind(req FTPRequest) (err error) {
 			}
 		}
 	}()
-	if err := h.jailDir(h.JailRoot, 0o711, h.RootUID); err != nil {
+	if err := h.jailDir(h.JailRoot, LoginJailRootMode, h.RootUID); err != nil {
 		return err
 	}
 	if err := h.jailDir(h.jail(req.Login), 0o750, site.GID); err != nil {

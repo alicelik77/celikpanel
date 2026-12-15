@@ -22,16 +22,17 @@ func TestRenderValidatedVhostBatchRejectsAmbiguousIdentitySets(t *testing.T) {
 	first.Domain = "first-batch.example"
 	first.TempDomain = ""
 	first.ServerNames = nil
+	first.DocumentRoot, err = hostingpath.DocumentRoot(first.Domain)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	second := first
 	second.SiteID = first.SiteID + 1
 	second.DomainID = first.DomainID + 1
 	second.Domain = "second-batch.example"
 	second.PHPSocket = "/var/run/php/php8.3-fpm-site43.sock"
-	second.DocumentRoot, err = hostingpath.DocumentRoot(
-		second.SubscriptionID,
-		second.DomainID,
-	)
+	second.DocumentRoot, err = hostingpath.DocumentRoot(second.Domain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,15 +45,26 @@ func TestRenderValidatedVhostBatchRejectsAmbiguousIdentitySets(t *testing.T) {
 		{
 			name: "duplicate canonical domain",
 			mutate: func(request *ApplyVhostRequest) {
-				request.Domain = "FIRST-BATCH.EXAMPLE."
+				request.Domain = first.Domain
+				request.DocumentRoot = first.DocumentRoot
 			},
 			want: "duplicate domain",
 		},
 		{
+			// D-053: the domain names the site's folder; a name that is not
+			// already canonical is refused, never repaired.
+			name: "domain not canonical",
+			mutate: func(request *ApplyVhostRequest) {
+				request.Domain = "FIRST-BATCH.EXAMPLE."
+			},
+			want: "a valid canonical domain is required",
+		},
+		{
 			name: "duplicate domain identity",
 			mutate: func(request *ApplyVhostRequest) {
+				// Its own name's document root (D-053), so the batch's
+				// own identity check is what refuses it.
 				request.DomainID = first.DomainID
-				request.DocumentRoot = first.DocumentRoot
 			},
 			want: "duplicate domain identity",
 		},
@@ -188,7 +200,7 @@ func TestNormalizeACMEChallengeNamesRejectsOversizedList(t *testing.T) {
 
 func validApplyVhostRequest(t *testing.T) ApplyVhostRequest {
 	t.Helper()
-	documentRoot, err := hostingpath.DocumentRoot(7, 19)
+	documentRoot, err := hostingpath.DocumentRoot("example.test")
 	if err != nil {
 		t.Fatalf("derive test document root: %v", err)
 	}
@@ -196,7 +208,7 @@ func validApplyVhostRequest(t *testing.T) ApplyVhostRequest {
 		SiteID:         42,
 		SubscriptionID: 7,
 		DomainID:       19,
-		Domain:         "Example.TEST.",
+		Domain:         "example.test",
 		TempDomain:     " Preview.Example.TEST. ",
 		ServerNames: []string{
 			"WWW.Example.TEST.",
@@ -347,6 +359,26 @@ func TestValidatedVhostDataRejectsUnsafeTemplateInputs(t *testing.T) {
 			name: "foreign document root",
 			mutate: func(req *ApplyVhostRequest) {
 				req.DocumentRoot = "/var/www/other/public_html"
+			},
+		},
+		{
+			// D-053: the web folder of another site is refused; the folder
+			// must be the one the request's own domain names.
+			name: "another site's document root",
+			mutate: func(req *ApplyVhostRequest) {
+				req.DocumentRoot = "/var/www/celikpanel/sites/other.test/public_html"
+			},
+		},
+		{
+			name: "domain not canonical",
+			mutate: func(req *ApplyVhostRequest) {
+				req.Domain = "Example.TEST."
+			},
+		},
+		{
+			name: "missing domain identity",
+			mutate: func(req *ApplyVhostRequest) {
+				req.DomainID = 0
 			},
 		},
 		{

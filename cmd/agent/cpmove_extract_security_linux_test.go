@@ -32,8 +32,9 @@ func configureCpmoveTestRoots(t *testing.T) (string, string) {
 	previousSiteHome := cpmoveSiteHome
 	cpmoveArchiveRoot = archiveRoot
 	cpmoveArchiveOwnerUID = uint32(os.Geteuid())
-	cpmoveSiteHome = func(subscriptionID, domainID int) (string, error) {
-		if subscriptionID != 41 || domainID != 73 {
+	// The home is named after the request's domain (D-053).
+	cpmoveSiteHome = func(domain string) (string, error) {
+		if domain != "import.example.com" {
 			return "", os.ErrPermission
 		}
 		return siteHome, nil
@@ -99,6 +100,7 @@ func runCpmoveExtraction(t *testing.T, archivePath string) (*CpmoveExtractRespon
 		Path:           archivePath,
 		SubscriptionID: 41,
 		DomainID:       73,
+		Domain:         "import.example.com",
 	}, response)
 	return response, err
 }

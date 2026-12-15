@@ -19,7 +19,7 @@ func TestImportDoesNotListAPartItDidNotImportAsImported(t *testing.T) {
 	// The answer of set4's import (Debian 13 and Ubuntu 24.04), with the
 	// steps as the handler records them now.
 	steps := []importStep{
-		{Step: "domain", OK: true, Detail: "set4-import.test (id 6, site 6) → /var/www/celikpanel/subscriptions/2/sites/6/public_html"},
+		{Step: "domain", OK: true, Detail: "set4-import.test (id 6, site 6) → /var/www/celikpanel/sites/set4-import.test/public_html"},
 		{Step: "files", OK: true, Detail: "2 files, 59 bytes"},
 		{Step: "mail", OK: true, Detail: "1 accounts imported with original passwords (mailbox CONTENTS are not migrated in v1)"},
 		{Step: "forwarders", OK: true, State: importStateNoneInArchive, Detail: "0 forwarders"},

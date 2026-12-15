@@ -315,6 +315,8 @@ export interface RightsPreview {
     added: string[];
     removed: string[];
     in_use: InUseLine[];
+    /** The quantity limits change (limits_from and limits_to differ; alpha.169 lab F12). */
+    limits_changed?: boolean;
     over_limit: string[];
     outside_grantor: string[];
     installed_unknown?: boolean;
@@ -483,6 +485,7 @@ export function decodePreview(raw: unknown): RightsPreview {
         in_use: inUse.filter(isRecord).map((line) => ({ item: String(line.item ?? ''), count: num(line.count), what: String(line.what ?? '') })),
         over_limit: strings(raw.over_limit),
         outside_grantor: strings(raw.outside_grantor),
+        limits_changed: JSON.stringify(raw.limits_from ?? null) !== JSON.stringify(raw.limits_to ?? null) || undefined,
         installed_unknown: raw.installed_unknown === true || undefined,
         subscriptions: typeof raw.subscriptions === 'number' ? raw.subscriptions : undefined,
         ceilings_lowered: Array.isArray(raw.ceilings_lowered) ? strings(raw.ceilings_lowered) : undefined,

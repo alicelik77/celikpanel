@@ -342,7 +342,7 @@ func TestAnEarlierSitesFileThatCannotBeSetAsideRefusesTheSite(t *testing.T) {
 	// the site is made.
 	withLifecycleTestBuild(t)
 	req := validLifecycleCreateRequest(t) // site 13
-	home, _ := hostingpath.SiteHome(req.SubscriptionID, req.DomainID)
+	home, _ := hostingpath.SiteHome(req.Domain)
 	fake := &fakeSiteLifecycle{home: home, failures: map[string]error{}}
 	agent := lifecycleTestAgent(t, fake)
 	agent.siteOps.setAsideSiteSlice = setAsideEarlierSiteSlice

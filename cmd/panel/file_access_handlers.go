@@ -73,6 +73,9 @@ func (s fileAccessSite) transportSite() transport.FileAccessSite {
 		SubscriptionID: s.SubscriptionID,
 		DomainID:       s.DomainID,
 		Username:       services.SiteUsername(s.Domain),
+		// The name of the site's folder in the account's own root
+		// (docs/FILE-ACCESS-VIEW.md).
+		Domain: s.Domain,
 	}
 }
 
@@ -96,9 +99,53 @@ func (p *Panel) fileAccessReconcileSites(ctx context.Context, site fileAccessSit
 		if err := rows.Scan(&id, &name); err != nil {
 			return nil, err
 		}
-		out = append(out, transport.FileAccessSite{SubscriptionID: site.SubscriptionID, DomainID: id, Username: services.SiteUsername(name)})
+		out = append(out, transport.FileAccessSite{SubscriptionID: site.SubscriptionID, DomainID: id, Username: services.SiteUsername(name), Domain: name})
 	}
 	return out, rows.Err()
+}
+
+// fileAccessOwnAccounts (D-053, 14 December 2026, review S4): the system
+// accounts of one subscription, read from the Panel's own rows (its sites'
+// accounts and its sites' additional FTP logins), never from a name's shape.
+// A caller who is not the administrator reads only the changes that name one
+// of these.
+func (p *Panel) fileAccessOwnAccounts(ctx context.Context, subscriptionID int) (map[string]bool, error) {
+	own := map[string]bool{}
+	rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT d.name FROM domains d JOIN sites si ON si.domain_id = d.id
+		WHERE d.subscription_id = ?`, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		own[services.SiteUsername(name)] = true
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	logins, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT f.login FROM ftp_logins f JOIN domains d ON d.id = f.domain_id
+		WHERE d.subscription_id = ?`, subscriptionID)
+	if err != nil {
+		return nil, err
+	}
+	defer logins.Close()
+	for logins.Next() {
+		var login string
+		if err := logins.Scan(&login); err != nil {
+			return nil, err
+		}
+		own[login] = true
+	}
+	return own, logins.Err()
 }
 
 type fileAccessRights struct {
@@ -169,9 +216,13 @@ func fileAccessConnectionFor(site fileAccessSite, state *transport.FileAccessSta
 	connection := fileAccessConnection{
 		FTPHost: site.Domain, SFTPHost: site.Domain, ServerIP: serverPrimaryIP(),
 		FTPPort: 21, SFTPPort: 22, Username: services.SiteUsername(site.Domain),
-		StartDir: fileaccess.StartDir(site.DomainID), PassiveMin: fileaccess.PassiveMin, PassiveMax: fileaccess.PassiveMax,
+		PassiveMin: fileaccess.PassiveMin, PassiveMax: fileaccess.PassiveMax,
 	}
 	if state != nil {
+		// The start folder is what the host has (13 December 2026): the
+		// site's folder under its domain name in the account's own root.
+		// Without the Agent's answer it is not known and not shown.
+		connection.StartDir = state.Account.StartDir
 		if len(state.Server.SSHPorts) > 0 {
 			connection.SFTPPort = state.Server.SSHPorts[0]
 		}
@@ -239,6 +290,7 @@ func (p *Panel) handleGetFileAccess(w http.ResponseWriter, r *http.Request, site
 				&transport.FileAccessStateRequest{Site: site.transportSite()}, &state); err != nil {
 				view.StateError = "agent_unavailable"
 			} else {
+				state = fileAccessStateFor(state, callerIsAdmin(r))
 				view.State = &state
 			}
 		}
@@ -358,6 +410,18 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	} else {
 		change.ReadOnly = blocked
 	}
+	// A caller who is not the administrator reads each change's sentence and
+	// the refusal's reason, never the Agent's words (file_access_sentences.go).
+	admin := callerIsAdmin(r)
+	// D-053 (review S4): a caller who is not the administrator reads only the
+	// changes of this subscription's own accounts.
+	var own map[string]bool
+	if !admin {
+		if own, err = p.fileAccessOwnAccounts(r.Context(), site.SubscriptionID); err != nil {
+			writeServerError(w, err)
+			return
+		}
+	}
 	var response transport.ApplyFileAccessResponse
 	if preview {
 		change.Password = ""
@@ -366,8 +430,13 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 			writeServerErrorFor(w, r, err)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"preview": true, "refusal": response.Refusal, "detail": response.Detail,
-			"changes": response.Changes, "warnings": response.Warnings, "state": response.State,
+		detail := response.Detail
+		if !admin {
+			detail = ""
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"preview": true, "refusal": response.Refusal, "detail": detail,
+			"changes":  fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin, own),
+			"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
 			"connection": fileAccessConnectionFor(site, &response.State)})
 		return
 	}
@@ -396,8 +465,13 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 		"password_changed": request.Password != "", "keys_added": len(request.AddKeys), "keys_removed": len(request.RemoveKeys),
 	}
 	if response.Refusal != "" {
+		message := response.Detail
+		if !admin {
+			// The screen says why from the reason and who acts.
+			message = "file access was not changed"
+		}
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(apiErrorBody{Error: response.Detail, Code: errCodeFileAccessRefused, Reason: response.Refusal})
+		_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: errCodeFileAccessRefused, Reason: response.Refusal})
 		return
 	}
 	action := "file_access.update"
@@ -407,9 +481,25 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 	case !before.Account.Enabled:
 		action = "file_access.enable"
 	}
+	if response.Incomplete != "" {
+		// D-053 (14 December 2026): new sign-ins are closed, but an open
+		// session could not be ended. Something was changed, so it is
+		// audited; the answer says which closing applies, and the screen
+		// shows access neither as open nor as fully closed.
+		details["incomplete"] = response.Incomplete
+		details["incomplete_closed"] = response.IncompleteClosed
+	}
 	p.auditDetailed(r, action, "domain", site.DomainID, details)
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"success": response.Applied, "changes": response.Changes, "warnings": response.Warnings,
-		"state": response.State, "connection": fileAccessConnectionFor(site, &response.State),
-	})
+	answer := map[string]any{
+		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin, own),
+		"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),
+		"connection": fileAccessConnectionFor(site, &response.State),
+	}
+	if response.Incomplete != "" {
+		answer["incomplete"], answer["incomplete_closed"] = response.Incomplete, response.IncompleteClosed
+		if admin {
+			answer["detail"] = response.Detail
+		}
+	}
+	_ = json.NewEncoder(w).Encode(answer)
 }

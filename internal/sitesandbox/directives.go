@@ -40,15 +40,46 @@ var InaccessiblePaths = []string{
 // of these lies under /run/dbus. The other kinds are unchanged in this round.
 const PHPHiddenBus = "/run/dbus"
 
+// LoginJailsHidden (13 December 2026) is hidden from every kind that runs a
+// site's code or a step with the site's account: the closed-in folders of the
+// sites' additional FTP/SFTP logins (fileaccess.LoginJailRoot, pinned by
+// sandboxbind's TestTheHiddenLoginJailsAreTheLoginsRoot). A login's folder
+// /run/celikpanel-ftp/<login> is root:<site group> 0750 and the folder the
+// site gave the login, the whole site home for "/", is bound onto its "files":
+// without this line a program of the same site, whose unit runs with the
+// site's group, reached that folder there, past the empty hosting tree that
+// shows it only its own folder. Nothing a site's program or step needs lies
+// there: only the sandbox helper (as root, in the host's namespace) makes and
+// removes it, and only sshd and vsftpd read it. It is the last word of the
+// line. The bind step before every start makes the folder (Helper.Start), so
+// the "-" of a missing
+// path never leaves it visible to a unit started before the first login. The
+// database tool's kind does not get it: its list is its own (§D.2), and its
+// instance runs as an account of its own that is in no site's group.
+const LoginJailsHidden = "/run/celikpanel-ftp"
+
+// TaskDirectives are the sandbox lines of a site's scheduled task's unit
+// (celikcron-<site>-<n>.service, sitecron.ServiceText; lab fix round of 15
+// December 2026, P9/F8). A task has no file system sandbox (docs/SITE-SANDBOX.md
+// §9.2: a cron job never had one, and the programs' view would stop tasks that
+// write the site's files), so it reached the logins' closed-in folders with the
+// site's group. It hides them as every other kind does, as the last word of its
+// one InaccessiblePaths= line, and nothing else. No bind step runs before a
+// task: where the folder is missing when a task starts, systemd skips the path
+// (the "-") and a login made while that run still goes would show in its view.
+func TaskDirectives() []string {
+	return []string{"InaccessiblePaths=" + withOptional([]string{LoginJailsHidden})}
+}
+
 // inaccessiblePathsOf is the kind's hidden paths.
 func inaccessiblePathsOf(k Kind) []string {
 	if k == KindPHP {
-		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus)
+		return append(append([]string{}, InaccessiblePaths...), PHPHiddenBus, LoginJailsHidden)
 	}
 	if k == KindDBManager {
 		return dbManagerHiddenPaths()
 	}
-	return InaccessiblePaths
+	return append(append([]string{}, InaccessiblePaths...), LoginJailsHidden)
 }
 
 // DeniedAddresses are never reachable from a sandboxed program: link-local

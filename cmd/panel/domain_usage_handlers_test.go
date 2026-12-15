@@ -62,7 +62,7 @@ func newSiteUsageTestPanel(t *testing.T, agent *siteUsageTestAgent, usageUpdated
 		t.Fatalf("seed domain: %v", err)
 	}
 	if _, err := db.Exec(`INSERT INTO sites (domain_id, document_root, disk_usage_bytes, usage_updated_at)
-		VALUES (7, '/var/www/celikpanel/subscriptions/1/sites/7/public', 1024, ?)`, usageUpdatedAt); err != nil {
+		VALUES (7, '/var/www/celikpanel/sites/usage.test/public_html', 1024, ?)`, usageUpdatedAt); err != nil {
 		t.Fatalf("seed site: %v", err)
 	}
 	return &Panel{agentClient: transport.NewReconnectingClientWithContextConnector(client, connector), db: database}

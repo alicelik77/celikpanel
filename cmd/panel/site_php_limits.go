@@ -498,7 +498,7 @@ func (p *Panel) writeSitePHPValues(ctx context.Context, site siteFileSite, setti
 		timeout = clamped.TimeS + 10
 	}
 	out.nginxErr = p.callAgentContext(ctx, "Agent.ApplySiteSettingsIncludeV1", &transport.SiteSettingsIncludeRequest{
-		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Domain: site.Domain, UploadMB: clamped.UploadMB, TimeoutS: timeout,
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Domain: site.Domain, DomainID: site.DomainID, UploadMB: clamped.UploadMB, TimeoutS: timeout,
 	}, &out.nginx)
 	if out.nginxErr != nil || out.nginx.Outcome == transport.SiteSettingsIncludeRefused {
 		out.refused = true

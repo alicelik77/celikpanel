@@ -38,7 +38,7 @@ const DIFF = [
     '+++ CelikPanel\'s text',
     '@@ -18,9 +18,9 @@',
     '     error_log /var/log/nginx/example.com-error.log;',
-    '     root /var/www/celikpanel/subscriptions/1/sites/1/public_html;',
+    '     root /var/www/celikpanel/sites/example.com/public_html;',
     '-    index owner.html index.php index.html index.htm;',
     '+    index index.php index.html index.htm;',
     ' ',
@@ -262,7 +262,7 @@ export default function batch10(scenarios, { base, ctl, reset, newPage, closePag
         ].join('\n');
         const UNIT_DIFF = [
             `--- ${UNIT} (on this server)`, '+++ CelikPanel\'s text', '@@ -9,6 +9,5 @@',
-            ' WorkingDirectory=/var/www/celikpanel/subscriptions/1/sites/1/public_html', ' Environment=PORT=3101',
+            ' WorkingDirectory=/var/www/celikpanel/sites/example.com/public_html', ' Environment=PORT=3101',
             '-Environment=FEATURE_FLAGS=beta', ' Environment=NODE_ENV=production', '',
         ].join('\n');
         const vhost = view('managed_unchanged');

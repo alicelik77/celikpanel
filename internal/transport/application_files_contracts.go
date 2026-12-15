@@ -4,7 +4,10 @@ import "time"
 
 // Application process and one-click installer RPC contracts.
 type AppApplyRequest struct {
-	SiteID      int    `json:"site_id"`
+	SiteID int `json:"site_id"`
+	// DomainID: the Agent proves the home WorkDir lies in against it first
+	// (cmd/agent/site_step_proof.go).
+	DomainID    int    `json:"domain_id"`
 	Description string `json:"description"`
 	WorkDir     string `json:"work_dir"`
 	Command     string `json:"command"`
@@ -121,10 +124,12 @@ type NodeSiteInstallRequest struct {
 	RequestID           string `json:"request_id"`
 	SiteID              int    `json:"site_id"`
 	Domain              string `json:"domain"`
-	WorkDir             string `json:"work_dir"`
-	RunAsUser           string `json:"run_as_user"`
-	NodeVersion         string `json:"node_version"`
-	Build               bool   `json:"build"`
+	// DomainID: the Agent proves the site's home against it first.
+	DomainID    int    `json:"domain_id"`
+	WorkDir     string `json:"work_dir"`
+	RunAsUser   string `json:"run_as_user"`
+	NodeVersion string `json:"node_version"`
+	Build       bool   `json:"build"`
 	// Script (alpha.128, additive): run only this package.json script
 	// (npm run <script>) in the same sandbox, no install.
 	Script string `json:"script,omitempty"`
@@ -135,6 +140,9 @@ type NodeSiteInstallRequest struct {
 // NodeSiteInstallStatusRequest reads a site's install step (read-only).
 type NodeSiteInstallStatusRequest struct {
 	SiteID int `json:"site_id"`
+	// DomainID: with WorkDir, the Agent proves the site's home against it
+	// before it reads package.json.
+	DomainID int `json:"domain_id,omitempty"`
 	// WorkDir (alpha.128, additive): the site's folder, so the answer can
 	// list package.json's scripts.
 	WorkDir string `json:"work_dir,omitempty"`
@@ -189,6 +197,11 @@ type InstallWordPressResponse struct {
 	CompensationSafe bool   `json:"compensation_safe"`
 	Detail           string `json:"detail,omitempty"`
 	Error            string `json:"error,omitempty"`
+	// ErrorKind (additive, 13 Dec 2026) is one of the AppFail* kinds when
+	// the Agent knows why nothing was installed: AppFailContent (the public
+	// folder holds the site's own files), AppFailUnavailable (it could not be
+	// read) or AppFailDownload. Empty for every other failure.
+	ErrorKind string `json:"error_kind,omitempty"`
 }
 
 // CronNotInstalled is the exact error text every cron RPC returns when the
@@ -411,9 +424,15 @@ type FileInfo struct {
 	ModTime     time.Time `json:"mod_time"`
 }
 
+// The File manager's requests carry the site's canonical domain name
+// (Domain), which the Panel reads from its own row of DomainID after the
+// request's ownership check: the site's home is named after it. The Agent
+// refuses a name that is not already canonical.
+
 type ListFilesRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
@@ -425,6 +444,7 @@ type ListFilesResponse struct {
 type ReadFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
@@ -438,6 +458,7 @@ type ReadFileResponse struct {
 type WriteFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Content        string `json:"content"`
 }
@@ -445,6 +466,7 @@ type WriteFileRequest struct {
 type CreateFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	IsDir          bool   `json:"is_dir"`
 }
@@ -452,12 +474,14 @@ type CreateFileRequest struct {
 type DeleteFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 }
 
 type ChmodFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Permissions    string `json:"permissions"`
 }
@@ -465,6 +489,7 @@ type ChmodFileRequest struct {
 type RenameFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	OldPath        string `json:"old_path"`
 	NewPath        string `json:"new_path"`
 }
@@ -472,6 +497,7 @@ type RenameFileRequest struct {
 type UploadFileRequest struct {
 	SubscriptionID int    `json:"subscription_id"`
 	DomainID       int    `json:"domain_id"`
+	Domain         string `json:"domain"`
 	Path           string `json:"path"`
 	Name           string `json:"name"`
 	Content        string `json:"content"`
@@ -479,9 +505,14 @@ type UploadFileRequest struct {
 
 // Log viewer RPC contracts.
 type GetLogsRequest struct {
-	LogPath string `json:"log_path"`
-	Lines   int    `json:"lines"`
-	Filter  string `json:"filter"`
+	// Domain and DomainID name the site whose log is read; the Agent proves
+	// the site's home against the id and reads only that site's own log
+	// files (cmd/agent/site_step_proof.go).
+	Domain   string `json:"domain"`
+	DomainID int    `json:"domain_id"`
+	LogPath  string `json:"log_path"`
+	Lines    int    `json:"lines"`
+	Filter   string `json:"filter"`
 	// StartTime and EndTime are inclusive RFC3339 bounds with an explicit
 	// timezone. The agent recognizes nginx access timestamps, nginx error
 	// timestamps (server-local time), and bracketed PHP timestamps.
@@ -515,7 +546,10 @@ type GetLogsResponse struct {
 }
 
 type ClearLogsRequest struct {
-	LogPath string `json:"log_path"`
+	// Domain and DomainID: as GetLogsRequest.
+	Domain   string `json:"domain"`
+	DomainID int    `json:"domain_id"`
+	LogPath  string `json:"log_path"`
 }
 
 type ClearLogsResponse struct {
@@ -537,7 +571,11 @@ type DomainLogPathsResponse struct {
 // sitenin kendi kullanıcısına verir ya da geri koyar.
 type AppFilesOwnerRequest struct {
 	ServiceMutationBinding
-	SiteID   int    `json:"site_id"`
+	SiteID int `json:"site_id"`
+	// Domain and DomainID: the Agent proves the site's home against them
+	// first (a move and its putting back).
+	Domain   string `json:"domain"`
+	DomainID int    `json:"domain_id"`
 	WorkDir  string `json:"work_dir"`
 	FromUser string `json:"from_user"`
 	ToUser   string `json:"to_user"`

@@ -13,3 +13,6 @@ func current() (Carried, bool) {
 	}
 	return c, true
 }
+
+// version: the pin's version the carry step wrote beside the values.
+func version() string { return carriedVersion }

@@ -146,7 +146,9 @@ func (u Unit) validate() error {
 // network rules of the site's other programs (the SMTP block, no link-local
 // or metadata addresses, the same address families). It is not given the
 // programs' file system sandbox: a cron job never had one, and it would stop
-// tasks that write the site's files.
+// tasks that write the site's files. It hides only the additional logins'
+// closed-in folders (sitesandbox.TaskDirectives, lab fix round of 15
+// December 2026), as every other kind that runs a site's code does.
 //
 // KillMode=process (S4 R2b fix round): when the task's shell ends, systemd
 // stops only that shell; processes it left running (`nohup worker &`, as a
@@ -220,6 +222,9 @@ func ServiceText(u Unit) (string, error) {
 		b.WriteString("ExecStopPost=-+" + sitesandbox.TaskHelperCommand(sitesandbox.EgressRemoveArgs(unit)) + "\n")
 	}
 	b.WriteString("RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n")
+	for _, line := range sitesandbox.TaskDirectives() {
+		b.WriteString(line + "\n")
+	}
 	b.WriteString("LogRateLimitIntervalSec=30s\n")
 	b.WriteString("LogRateLimitBurst=1000\n")
 	b.WriteString("LimitCORE=0\n")

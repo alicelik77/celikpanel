@@ -20,7 +20,7 @@ export const enSitePHPChangeScreens = {
     // R3a third fix round: Apply found the running service unreachable for the web server and restarted it.
     'php.reappliedRestarted': 'PHP {version} applied again. Its own PHP service was running, but the web server could not reach it, so CelikPanel restarted that service once; the site’s PHP answers now.',
     'php.changedStopped':'PHP {version} chosen for the site. Its own PHP service was not running before and was not started, so the site’s PHP pages still answer with an error. Press Apply beside the version to start it.',
-    'err.DOMAIN_DELETE_STEP_RUNNING': 'Nothing was deleted: an application is being set up or removed on {domain} right now. Wait until that ends (the site’s Applications tab shows it), then delete the domain again.',
+    'err.DOMAIN_DELETE_STEP_RUNNING': 'Nothing was deleted: an application is being set up or removed on {domain} right now. Wait until that ends (the domain’s Applications section shows it), then delete the domain again.',
     // The administrator's line: the site's own PHP service runs from a file kept as changed on the server.
     'pnow.site_php_owner_file.title': 'The PHP of {domain} runs from a file changed on the server',
     'pnow.site_php_owner_file.body': '{domain}’s own PHP service {other} runs from a file that was changed on the server. CelikPanel kept that file, so the site’s limits and protection in it are as the file says. If the change is meant to stay, nothing needs to be done. If not, the administrator opens the site’s configuration files and takes CelikPanel’s text, then presses Apply beside the site’s PHP version; this line goes away at the next reading.',

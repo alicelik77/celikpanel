@@ -24,8 +24,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/alicelik/celikpanel/internal/hostingpath"
 )
 
 // Host paths and names. They are fixed: nothing here comes from tenant text.
@@ -137,14 +135,18 @@ type Entry struct {
 	// uploads are closed: SFTP is read-only (internal-sftp -R) and FTP has
 	// write_enable=NO. A command-line (SSH) account cannot be made read-only.
 	ReadOnly bool
+	// Domain (13 December 2026, docs/FILE-ACCESS-VIEW.md) is the site's
+	// domain name: the account is closed into a root of its own (ViewRoot)
+	// where the site's folder carries this name. It is required.
+	Domain string
 }
 
 // sftpCommand is the ForceCommand of an SFTP-only account.
 func sftpCommand(e Entry) string {
 	if e.ReadOnly {
-		return "internal-sftp -R -d " + StartDir(e.DomainID) + " -u 0027"
+		return "internal-sftp -R -d " + StartDirFor(e) + " -u 0027"
 	}
-	return "internal-sftp -d " + StartDir(e.DomainID) + " -u 0027"
+	return "internal-sftp -d " + StartDirFor(e) + " -u 0027"
 }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_][a-z0-9_.-]{0,31}$`)
@@ -163,24 +165,10 @@ func (e Entry) Validate() error {
 	if e.SubscriptionID <= 0 || e.DomainID <= 0 {
 		return errors.New("subscription and domain identities must be positive")
 	}
+	if !ValidDomainName(e.Domain) {
+		return fmt.Errorf("the domain name %q cannot name a folder", e.Domain)
+	}
 	return nil
-}
-
-// ChrootDir is the root an account sees: its subscription's sites folder.
-// It is root-owned (0751), so sshd and vsftpd accept it, and an account
-// can enter only its own site folder below it.
-func ChrootDir(subscriptionID int) string {
-	return path.Join(hostingpath.SubscriptionsRoot(), strconv.Itoa(subscriptionID), "sites")
-}
-
-// SiteHome is the account's home on the host.
-func SiteHome(subscriptionID, domainID int) string {
-	return path.Join(ChrootDir(subscriptionID), strconv.Itoa(domainID))
-}
-
-// StartDir is the account's own folder as seen inside the chroot.
-func StartDir(domainID int) string {
-	return "/" + strconv.Itoa(domainID)
 }
 
 // ShellFor is the login shell an account must have.
@@ -262,8 +250,7 @@ const entryMarker = "# celikpanel-entry "
 // own record of who has access; the Agent reads them back only from a file
 // whose header verifies. Every caller passes the logins it read: a drop-in
 // rendered without them would drop their blocks (they would then fall into
-// the deny block below: closed, not open). Without logins the text is the
-// alpha.117 text, byte for byte.
+// the deny block below: closed, not open).
 func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 	sorted, err := sortedEntries(entries)
 	if err != nil {
@@ -280,7 +267,8 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("# File access for hosting accounts (SFTP, and SSH with the ssh right).\n")
-	b.WriteString("# Every account below is confined to its subscription's folder; any other\n")
+	b.WriteString("# Every account below is confined to its own root under " + AccessRoot() + ",\n")
+	b.WriteString("# where its site's folder carries the domain's name; any other\n")
 	b.WriteString("# hosting account in group " + SiteGroup + " cannot sign in over SSH.\n")
 	b.WriteString("# CelikPanel rewrites this file only while it is exactly as CelikPanel wrote\n")
 	b.WriteString("# it. Edit it by hand and CelikPanel keeps your version and says so.\n")
@@ -295,9 +283,9 @@ func RenderSSHDropIn(entries []Entry, logins []Login) (string, error) {
 		if e.ReadOnly {
 			readOnly = " readonly=1"
 		}
-		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly)
+		fmt.Fprintf(&b, "\n%suser=%s subscription=%d domain=%d ssh=%d%s name=%s\n", entryMarker, e.Username, e.SubscriptionID, e.DomainID, ssh, readOnly, e.Domain)
 		fmt.Fprintf(&b, "Match User %s\n", e.Username)
-		fmt.Fprintf(&b, "\tChrootDirectory %s\n", ChrootDir(e.SubscriptionID))
+		fmt.Fprintf(&b, "\tChrootDirectory %s\n", ChrootFor(e))
 		fmt.Fprintf(&b, "\tAuthorizedKeysFile %s/%%u\n", KeysDir)
 		if !e.SSH {
 			// internal-sftp runs inside sshd: no shell and no program from
@@ -380,7 +368,10 @@ func parseSSHDropInEntries(body string) ([]Entry, error) {
 			(fields["readonly"] != "" && fields["readonly"] != "1") {
 			return nil, fmt.Errorf("malformed entry %q", line)
 		}
-		entry := Entry{Username: fields["user"], SubscriptionID: subscription, DomainID: domain, SSH: fields["ssh"] == "1", ReadOnly: fields["readonly"] == "1"}
+		// A line without a valid name= is not this version's record: the
+		// whole record is unreadable and nothing is rewritten.
+		entry := Entry{Username: fields["user"], SubscriptionID: subscription, DomainID: domain, SSH: fields["ssh"] == "1", ReadOnly: fields["readonly"] == "1",
+			Domain: fields["name"]}
 		if err := entry.Validate(); err != nil {
 			return nil, err
 		}
@@ -436,7 +427,7 @@ func ExpectedSSHDEffective(e Entry, enabled bool) map[string]string {
 		return map[string]string{"denygroups": SiteGroup}
 	}
 	want := map[string]string{
-		"chrootdirectory":    ChrootDir(e.SubscriptionID),
+		"chrootdirectory":    ChrootFor(e),
 		"authorizedkeysfile": KeysDir + "/%u",
 		"disableforwarding":  "yes",
 		"permittunnel":       "no",

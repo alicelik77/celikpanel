@@ -293,6 +293,12 @@ func (a *Agent) ApplyAppUnit(req *AppApplyRequest, resp *AppApplyResponse) error
 		resp.Error = message
 		return nil
 	}
+	proved, err := proveSiteStepDir("", req.DomainID, req.WorkDir)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	unlock := lockAppUnitMutation(req.SiteID)
 	defer unlock()
 
@@ -479,6 +485,12 @@ func (a *Agent) InspectAppUnit(req *AppApplyRequest, resp *transport.InspectSite
 		resp.Error = message
 		return nil
 	}
+	proved, err := proveSiteStepDir("", req.DomainID, req.WorkDir)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
+	defer proved()
 	unlock := lockAppUnitMutation(req.SiteID)
 	defer unlock()
 	dir, err := unitDir()

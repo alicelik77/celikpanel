@@ -64,7 +64,9 @@ func TestTheJITUnitIsTheOtherUnitMinusOneLinePlusTheComment(t *testing.T) {
 
 // With the switch off the unit is byte for byte what alpha.158 rendered
 // (testdata: RenderUnit of origin/main 6136ab5ec with these parameters, one
-// systemd version per protection level), so the Agent's ledger hash and the
+// systemd version per protection level; its site folder since D-053 is
+// <sites>/shop.example.com and its InaccessiblePaths= line ends with the
+// logins' hidden folder, §2.2, the only changes), so the Agent's ledger hash and the
 // owner-change detection of every existing unit stay as they were. With it
 // on, the same text minus the one line plus the comment and the marker.
 func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
@@ -88,6 +90,12 @@ func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
 				t.Fatalf("%s: the golden unit is not alpha.158's reduced form", name)
 			}
 			golden = []byte(string(raw[:end+1]) + sitesandbox.AddressBlockLine() + "\n" + string(raw[end+1:]))
+		}
+		// The fixtures carry what this release renders on its
+		// InaccessiblePaths= line: the additional logins' closed-in folders
+		// hidden as its last word (13 Dec 2026, docs/SITE-SANDBOX.md §2.2).
+		if !strings.Contains(string(raw), " -"+sitesandbox.LoginJailsHidden+"\n") {
+			t.Fatalf("%s: the golden unit does not hide the logins' folders", name)
 		}
 		p := params(t)
 		p.Caps = caps

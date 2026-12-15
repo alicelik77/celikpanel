@@ -105,18 +105,24 @@ sunucusu ekranı hangi satırın artık izinli olmadığını söyler. Sitenin b
   artık `0644` değil `0640` yazılır (root ve Agent'ın grubu `celikpanel`). nginx'in ve PHP-FPM'in
   ana süreçleri yapılandırmayı root olarak okur. systemd birimleri `0644` kalır: systemd bir
   birimin ayarlarını D-Bus üzerinden her yerel kullanıcıya zaten söyler.
-- **Barındırma kökü.** `/var/www/celikpanel` ve içindeki `subscriptions` klasörü `0711`'dir:
-  her hesap içinden geçer, yalnız root listeler.
+- **Barındırma kökü.** `/var/www/celikpanel` ve içindeki `sites` klasörü `0711`'dir: her hesap
+  içinden geçer, yalnız root listeler. Bir sitenin ev dizini `sites/<alan adı>`'dır (D-053);
+  bu yüzden korumalı alanın dışındaki bir hesap, bir alan adının klasörü var mı diye içine
+  girmeyi deneyerek anlayabilir. Bu, ad hizmetinin zaten yayımladığından (barındırılan her alan
+  adı DNS'te yanıt verir) ve `/etc/passwd`'in zaten listelediğinden (site hesabının adı alan
+  adından yapılır) fazlasını söylemez; ev dizininin kendisi `<site hesabı>:<web grubu> 0750`
+  kalır.
 - **Ek girişler (FTP/SFTP).** Kullanımdaki bir ada, kimde olursa olsun (başka aboneliğin girişi,
   bir sistem hesabı ya da grubu) tek cevap verilir: "the name … cannot be used on this server".
 
 **Var olan sunucular.** Agent güncellemeden sonraki ilk açılışında, hiçbir iş almadan önce kipleri
 bir kez düzeltir: hâlâ `0644` olan CelikPanel'in kendi değişmemiş dosyaları `0640`, `0755` olan
-barındırma kökü ve abonelikler klasörü `0711` olur. Başka her kip sahibin seçimidir ve korunur;
+barındırma kökü `0711` olur. `sites` klasörü her site kurulurken `root:root 0711` yapılır ve hiç
+`0755` olmadı. Başka her kip sahibin seçimidir ve korunur;
 Agent'ın günlüğü bunu yazar (`tenant file modes: kept …`). Bir makbuz
 (`/var/lib/celikpanel-agent-private/tenant-file-modes-v1.done`) düzeltmenin yapıldığını kaydeder;
 sahibin sonradan koyduğu kip asla geri çevrilmez. Eski kipleri isteyen sahip için geri alma:
-dosyalara `chmod 0644`, iki klasöre `chmod 0755`; CelikPanel sonraki her yazmada dosyanın kipini korur.
+dosyalara `chmod 0644`, barındırma köküne `chmod 0755`; CelikPanel sonraki her yazmada dosyanın kipini korur.
 
 **Hâlâ görünenler ve nedeni.** `/etc/passwd` her site hesabını listeler ve hesap adı alan adından
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
@@ -202,6 +208,107 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   --local-infile=0` ile çalışır; böylece bir `LOAD DATA LOCAL INFILE` satırı hesabın okuyabildiği
   bir dosyayı okuyamaz.
 
+## 3b. Bir sitenin klasörü alan adıyla adlandırılır (13 Aralık 2026)
+
+*Kaynakta, bileşen testleriyle; Debian 13 ve Ubuntu 24.04 üzerindeki deneme açık
+([DECISIONS.tr.md](DECISIONS.tr.md) D-053).* Bir sitenin ev dizini artık
+`subscriptions/<abonelik numarası>/sites/<alan adı numarası>` değil,
+`/var/www/celikpanel/sites/<alan adı>`'dır.
+
+- **Ad nereden gelir.** Panel adı, isteğin sahiplik denetiminden geçen alan adı için kendi
+  veritabanı satırından okur; bir isteğin metni hiçbir zaman bir klasörü adlandırmaz. Agent bir
+  adı yalnız kendi kanonik biçimine zaten eşitse kabul eder, ötekini türlü bir cevapla reddeder;
+  bir adı asla düzeltmez. Bir sitenin klasöründe iş yapan ve ad taşımayan istek reddedilir.
+- **Ad neden klasör adı olarak güvenlidir.** Kanonik: küçük harf, sonda nokta yok, yalnız harf,
+  rakam, tire ve nokta; bu yüzden içinde `/`, `..` ya da baştaki nokta olamaz ve WordPress hazırlık
+  klasörleriyle (`.wordpress-stage-*`, root'un, `0700`) karşılaşamaz. Tekil: Panel'in
+  veritabanında her ad için, büyük küçük harf ayrılmadan, tek satır vardır. Hiç yeniden
+  adlandırılmaz: CelikPanel'de bir alan adını yeniden adlandıran hiçbir yol yoktur; başka bir
+  hesaba geçen site klasörünü korur.
+- **Duvarlar.** Bir yolu iki numarayla karşılaştıran her denetim artık onu addan türetilen ev
+  dizinine karşılaştırır ve her birinin, denetim kaldırılınca ya da gevşetilince başarısız olan bir
+  testi vardır: saklanan ya da gönderilen belge kökü `sites/<ad>/public_html`'e eşit olmalıdır; bir
+  hesabın ev dizini tam olarak `sites/<ad>` olmalıdır (site hesap adları bire bir değildir:
+  `my-shop.com` ile `my.shop.com` aynı hesap adını verir, kanıt ev dizinidir); "bu bir sitenin
+  hesabı mı" sorusu tam olarak `sites/<geçerli kanonik ad>`'ı kabul eder, altını ya da yanını
+  değil; korumalı alan yardımcısının yürüyüşü barındırma kökü (root'un) → `sites` (root'un) → ev
+  dizini (sitenin hesabı) biçimindedir ve bağlantı izlemez; dosya erişimi, ek girişlerin
+  klasörleri, Dosya yöneticisinin ve içe aktarmanın kökleri, WordPress klasörleri, sitenin
+  kullanım sayımı ve oluşturmanın var olan ev dizinini reddetmesi aynı ev dizininden başlar.
+- **Root'a ait bir kat eksik.** Eski yolda taban ile ev dizini arasında root'a ait iki klasör vardı
+  (`subscriptions` ve `subscriptions/<n>/sites`); şimdi tek klasör `sites`'tır. `root:root
+  0711`'dir, yürüyüş başka türlüsünü reddeder; hiçbir hesap orada klasör oluşturamaz, adını
+  değiştiremez ya da yerine başkasını koyamaz. İkinci kat kendi başına hiçbir şeyi ayırmıyordu:
+  yürüyüş her adımı kanıtlar ve bir aboneliğin siteleri onu zaten paylaşıyordu.
+- **Numara kullanmaya devam edenler.** Sertifika denetim klasörü, yedek deposu ve kayıtları, birim
+  adları, soketler, trafik günlüğü, veritabanı adları ve dosya erişimi kaydının `subscription=`
+  anahtarı. Hiçbiri bir sitenin ev dizini değildir.
+- **Önceki bir siteden kalan klasör.** Silinip yeniden eklenen bir alan adı aynı klasörle
+  karşılaşır. O klasör ya da sitenin hesabı hâlâ dururken ad eklenemez: yönetici klasörü ve ne
+  yapacağını okur; müşteri ya da bayi, yolu görmeden, bunu hizmet sağlayıcının düzelteceğini okur.
+- **Disk sayımı.** Bir aboneliğin kullanımı, Panel'in adını verdiği sitelerin ev dizinlerinin
+  toplamıdır. Eksik bir ev dizini bildirilir, ölçüm o zaman kısmidir ve sınırın altındaki kısmi bir
+  ölçüm hiçbir şeyi kaldırmaz.
+- **Eski düzendeki sunucular.** Hiçbiri dönüştürülmez: `/var/www/celikpanel/subscriptions` içinde
+  herhangi bir girdi varken güncelleme hiçbir şeyi değiştirmeden durur.
+- **Ev klasörünün işareti (14 Aralık 2026).** Adla anılan bir klasör, bir site için gönderilen
+  isteğin aynı adlı sonraki bir siteye ulaşmasına yol açabilirdi. CreateSite ev klasörünü yaptıktan
+  hemen sonra ona yalnız root'un okuyup yazabildiği `trusted.celikpanel.site` özniteliğini koyar
+  (alan adının kimliği ve oluşturma isteğinin kimliği); ev klasörünün sahibi olan site hesabı
+  işareti okuyamaz, koyamaz, değiştiremez, kaldıramaz (bir deneme, testin bir iş parçacığında hesabı
+  oynar ve "böyle bir öznitelik yok" ile "işleme izin yok" yanıtlarını alır). Ev klasörünü kaldıran
+  her adım işareti kanıtlar: oluşturmanın geri alınması yalnız kendi oluşturma kimliğini taşıyan evi
+  kaldırır, ev yoksa adla bağlı hiçbir şeye dokunmaz; bir kişinin silmesi yalnız alan adının
+  kimliğini taşıyan evi kaldırır. Başka bir site için işaretli ev bırakılır ve yönetici bunu okur.
+  Klasörü işaretsiz olan ya da işareti okunamayan bir sitenin bir kişi tarafından silinmesi, sitenin
+  hiçbir şeyi kapatılmadan ve kaldırılmadan reddedilir: Panel silme başlamadan önce Agent'a
+  denetletir, site yanıt vermeyi sürdürür ve yönetici yeniden silmeden önce hangi klasörü siteler
+  klasörünün dışına taşıyacağını okur (son düzeltme turu).
+  Dosya erişimi ve sıraya alınmış veritabanı parolası değişikliği isteğin alan adı kimliğini
+  işaretle karşılaştırır; Panel bir ad gönderen her sıradaki, yeniden denenen ya da sürdürülen
+  adımdan önce alan adı satırını kimliğiyle yeniden okur. Her denetimin, kaldırıldığında başarısız
+  olan bir testi vardır (D-053, 14 Aralık 2026 eki).
+- **Bir sitenin her adımı işareti kanıtlar (14 Aralık 2026, son düzeltme turu).** Sitenin adıyla
+  gelen ve sitenin ev klasöründe, günlüklerinde ya da hazırlık alanında okuyan veya yazan, ya da
+  sitenin hesabını, hizmetlerini veya zamanlanmış görevlerini değiştiren her Agent adımı önce ev
+  klasörünün isteğin alan adı kimliğinin işaretini taşıdığını kanıtlar; olmayan, işaretsiz,
+  okunamayan ya da başka bir kimlikle işaretli ev, hiçbir şey okunmadan ve yazılmadan türlü bir
+  cevapla reddedilir; kimliği 0 ya da daha küçük olan istek de reddedilir. Aynı sitenin bir adımı
+  ile silinmesi birbirini dışlar (alan adı kimliği başına bir kilit). Silme, süren bir adımın
+  arkasında hiç beklemez: önündeki denetim bir kez dener, silmenin kendisi birkaç saniye; sitenin
+  bir adımı hâlâ sürüyorsa hiçbir şey değişmez ve kişi sitenin başka bir işinin sürdüğünü ve
+  beklemesini okur; başlamış bir silmenin içinde bu, web sitesi aşamasının kendi duruşudur ve “Bu
+  silme işlemini tekrar dene” sürdürür. Sitenin sonraki adımları bekleyen bir silmenin arkasında
+  sıraya girmez. Kanıtlamayan az sayıdaki adım
+  gerekçeleriyle `cmd/agent/site_step_proof_linux_test.go` dosyasında listelenir; bir sitenin yeni
+  bir adımı iki listede de yoksa bir test başarısız olur. Panel böyle bir adımdan hemen önce alan
+  adının satırını kimliğiyle okur; satır işlemin başladığı adı ve aboneliği artık taşımıyorsa
+  hiçbir şey göndermez. Alan adı kimlikleri yeniden kullanılmaz (`domains.id` `AUTOINCREMENT`'tir);
+  bir kimliğin geri gelebileceği tek durum Panel veritabanının daha eski bir kopyadan geri
+  yüklenmesidir ve o zaman da Agent'ın işareti klasörü yapan sitenin kimliğini taşır.
+- **Silme önce girişi kapatır (14 Aralık 2026, son düzeltme turu).** Hesabın hiçbir şeyi
+  kaldırılmadan önce girişi kapatılır (hesap kilitlenir ve süresi dolar, dosya erişimi satırı ve ek
+  girişlerinin parolaları kaldırılır), sonra hesabın her süreci bir tanımlayıcısı üzerinden
+  sonlandırılır ve gittiği kanıtlanır; erişim klasörü, hesap ve ev ancak bundan sonra gider. Hesap
+  kaldırılmadan hemen önce evin üst klasörü root'a verilir ve kapatılır; böylece kalan bir ev, aynı
+  uid'yi alan sonraki bir hesabın erişemeyeceği bir yerdir. Ev yalnız hesap gittiğinde kaldırılır;
+  kaldırılamayan ev root'un ve kapalı kalır. Sonlandırılamayan bir süreç
+  silmeyi kendi nedeniyle durdurur; yönetici hesabı ve hâlâ çalışanı nasıl görüp sonlandıracağını
+  okur. 15 Aralık 2026 laboratuvar düzeltme turundan beri (bir silme başladıktan 0,66 sn sonra yeni
+  bir SFTP oturumu kabul edilmişti) girişin kapanması, site klasörünün kanıtından ve araç adımlarının
+  kapanmasından sonraki ilk adımdır; web sunucusu dosyasından ve daha yavaş her adımdan önce gelir.
+- **Kaldırma ya da sayma hiçbir derinlikte vazgeçmez; bitirilemeyen sayım kısıtlar.** Bir hesabın
+  yazabildiği bir ağacın kaldırılması ya da disk sayımı, içinde bulunduğu klasörlerin doğrulanmış
+  zinciriyle tanımlayıcı üzerinden yürür; bir geçişten büyük bir ağaç birkaç geçişte kaldırılır.
+  Bir başlangıç klasörünün geçici klasörü sitenin disk kullanımıyla birlikte sayılır; sayılamayacak
+  kadar çok girdi tutan geçici klasör, oradaki gereksizler silinene kadar aboneliğin yüklemelerini
+  kısıtlı tutar. Hesap o klasörde dosyaları yer değiştirirken yapılan bir sayım onları kaçırabilir
+  (inceleme SF1, 14 Aralık 2026).
+- **İşareti tutamayan bir dosya sistemi** sitenin oluşturulmasını kendi yanıtıyla reddeder: yönetici
+  siteler klasörünün genişletilmiş öznitelikleri saklayan bir dosya sisteminde (ext4, XFS ya da
+  Btrfs) olması gerektiğini okur; müşteri ya da bayi sunucuyu sağlayıcının düzelteceğini okur.
+  "Hiçbir şey oluşturulmadı" yalnız geri alma doğrulandıktan sonra söylenir.
+
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
@@ -220,7 +327,7 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 1. Güncellemeden önce: A bir zamanlanmış görev ekler:
    `ln -s <B'nin ev dizini>/public_html/<bir dosya> <A'nın belge kökü>/x.txt`;
    `curl https://a.test/x.txt` B'nin dosyasını sunar. `/etc/nginx/sites-available/*.conf`,
-   `/etc/php/*/fpm/pool.d/*.conf`, `/var/www/celikpanel` ve `/var/www/celikpanel/subscriptions`
+   `/etc/php/*/fpm/pool.d/*.conf`, `/var/www/celikpanel` ve `/var/www/celikpanel/sites`
    için `stat -c '%a %n'` çıktısını not edin.
 2. Sahip paneli kendi güncelleme ekranından günceller.
 3. `curl https://a.test/x.txt` reddedilir (404); A'nın hata günlüğünde satır, Günlükler ekranında

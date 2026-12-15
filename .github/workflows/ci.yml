@@ -247,6 +247,9 @@ jobs:
       # upd4 F4/F5/O8: live-probe re-read only for a concurrent write, typed
       # unchanged preflight refusal, snapshot cause, recorded renewal state.
       - run: bash deploy/test-update-preflight-refusal-contract.sh
+      # D-053: a server with websites in the earlier numbered folders refuses
+      # the update, typed and unchanged, before anything is prepared.
+      - run: bash deploy/test-update-site-layout-refusal-contract.sh
       # Keep a restored host firewalled: the unit is re-enabled only when a
       # snapshot was actually restored, and the restore arms the ruleset before
       # the installer returns instead of waiting for a reboot that has already

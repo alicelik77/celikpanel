@@ -129,7 +129,7 @@ func (p *Panel) refreshVisitorStats(ctx context.Context, domainID int, domainNam
 		}
 	}
 	var resp transport.VisitorStatsResponse
-	if err := p.callAgentContext(ctx, "Agent.SiteVisitorStatsV1", transport.VisitorStatsRequest{Domain: domainName, Since: since}, &resp); err != nil || resp.Error != "" {
+	if err := p.callAgentContext(ctx, "Agent.SiteVisitorStatsV1", transport.VisitorStatsRequest{Domain: domainName, DomainID: domainID, Since: since}, &resp); err != nil || resp.Error != "" {
 		entry.failed = true
 		return entry
 	}

@@ -9,12 +9,18 @@ import (
 
 func testLayout(t *testing.T) Layout {
 	t.Helper()
-	l, err := LayoutFor(3, 7)
+	l, err := LayoutFor("shop.example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Root != "/var/www/celikpanel/subscriptions/3/sites/7/app" {
+	if l.Root != "/var/www/celikpanel/sites/shop.example.com/app" {
 		t.Fatalf("root %s", l.Root)
+	}
+	// A name that is not canonical names no folder (D-053).
+	for _, bad := range []string{"", "Shop.example.com", "shop.example.com.", "../x.com", "x"} {
+		if _, err := LayoutFor(bad); err == nil {
+			t.Fatalf("LayoutFor(%q) accepted", bad)
+		}
 	}
 	return l
 }
@@ -215,7 +221,7 @@ func TestUnitTextHasNoShellAndNoExpansion(t *testing.T) {
 			t.Fatalf("%d: %v", version, err)
 		}
 		for _, want := range []string{
-			"User=shop_example_com\n", "ExecStart=/var/www/celikpanel/subscriptions/3/sites/7/app/bin/server --listen 127.0.0.1:30010\n",
+			"User=shop_example_com\n", "ExecStart=/var/www/celikpanel/sites/shop.example.com/app/bin/server --listen 127.0.0.1:30010\n",
 			"Restart=on-failure\n", "StartLimitBurst=5\n", "MemoryDenyWriteExecute=yes\n", "NoExecPaths=/\n", "ProcSubset=pid\n",
 			"EnvironmentFile=-/etc/celikpanel-runtime/celikrt-12.service.env\n", "Environment=PORT=30010\n", "Environment=HOST=127.0.0.1\n",
 			"ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikrt-12.service\n",

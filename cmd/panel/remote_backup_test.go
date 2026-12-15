@@ -112,6 +112,7 @@ type remoteFakeAgent struct {
 	restores  []string
 	aborts    int
 	importErr string
+	inspects  int
 }
 
 func (a *remoteFakeAgent) info() backupspec.Info {
@@ -130,6 +131,7 @@ func (a *remoteFakeAgent) CreateBackup(req *backupspec.CreateRequest, resp *back
 func (a *remoteFakeAgent) InspectBackup(req *backupspec.InspectRequest, resp *backupspec.InspectResponse) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.inspects++
 	if req.BackupName != a.name {
 		resp.Error = "no such backup"
 		return nil

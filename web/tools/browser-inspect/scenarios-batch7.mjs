@@ -65,7 +65,7 @@ const ENTRIES = {
     not_imported: ['member:/etc/set3-escape-absolute.txt', `member:${LONG_ENTRY}`, 'members:44'],
     left_out: ['forwarders', 'dns'],
     steps: [
-        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/subscriptions/3/sites/9/public_html' },
+        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/sites/old.example/public_html' },
         { step: 'files', ok: true, detail: '412 files, 48234496 bytes. 1530 other entries of the archive are outside the site folder (homedir/public_html) and are not copied by this step: homedir/mail (1502), homedir/etc (11), mysql (2), cp (1), homedir (14). The databases, mailboxes, forwarders and DNS records are read from their own entries by their own steps; mailbox contents and the other folders of the home directory are not imported' },
         { step: 'member:/etc/set3-escape-absolute.txt', ok: false, detail: ABSOLUTE },
         { step: `member:${LONG_ENTRY}`, ok: false, detail: ABSOLUTE },
@@ -85,7 +85,7 @@ const LEFT_OUT = {
     domain_id: 9, site_id: 4, domain: 'old.example', status: 'active', domain_status: 'active',
     imported: ['domain', 'files', 'mail', 'database:olduser_shop'], not_imported: [], left_out: ['forwarders', 'dns'],
     steps: [
-        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/subscriptions/3/sites/9/public_html' },
+        { step: 'domain', ok: true, detail: 'old.example (id 9, site 4) → /var/www/celikpanel/sites/old.example/public_html' },
         { step: 'files', ok: true, detail: '412 files, 48234496 bytes' },
         { step: 'mail', ok: true, detail: '1 accounts imported with original passwords (mailbox CONTENTS are not migrated in v1)' },
         { step: 'forwarders', ok: true, state: 'none_in_archive', detail: '0 forwarders' },

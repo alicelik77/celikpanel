@@ -19,7 +19,7 @@ func TestChangingPHPOnASiteWithoutPHPIsATypedRefusal(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO domains (id, subscription_id, name, status) VALUES (9212, 9201, 'static.example', 'active')`,
 		`INSERT INTO sites (id, domain_id, document_root, project_type, php_version, status)
-		VALUES (9213, 9212, '/var/www/celikpanel/subscriptions/9201/sites/9212/public_html', 'static', '', 'active')`,
+		VALUES (9213, 9212, '/var/www/celikpanel/sites/static.example/public_html', 'static', '', 'active')`,
 	} {
 		if _, err := database.GetDB().Exec(statement); err != nil {
 			t.Fatal(err)
@@ -72,7 +72,7 @@ func TestPHPPoolOfASiteWithoutPHPIsATypedRefusal(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO domains (id, subscription_id, name, status) VALUES (9222, 9201, 'plain.example', 'active')`,
 		`INSERT INTO sites (id, domain_id, document_root, project_type, php_version, status)
-		VALUES (9223, 9222, '/var/www/celikpanel/subscriptions/9201/sites/9222/public_html', 'static', NULL, 'active')`,
+		VALUES (9223, 9222, '/var/www/celikpanel/sites/plain.example/public_html', 'static', NULL, 'active')`,
 	} {
 		if _, err := database.GetDB().Exec(statement); err != nil {
 			t.Fatal(err)

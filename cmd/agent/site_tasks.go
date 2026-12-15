@@ -347,8 +347,11 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // address block (IPAddressDeny=) wherever the unified hierarchy is mounted,
 // also where systemd lacks its BPF framework (Ubuntu 22.04 and 24.04, Debian
 // 12). An earlier release reads a record of this form as a changed crontab and
-// renders its own timers once again; nothing else reads it.
-const siteTaskRenderVersion = "2"
+// renders its own timers once again; nothing else reads it. 3 (lab fix round,
+// 15 December 2026): the additional logins' closed-in folders hidden
+// (sitesandbox.TaskDirectives), so a task unit written by an earlier build is
+// rewritten at the next start.
+const siteTaskRenderVersion = "3"
 
 // siteTaskAppliedDigest is what the applied record holds for a crontab whose
 // timers were made with the address block written (addressBlock) or not. The
@@ -1324,10 +1327,13 @@ func siteTaskRuns(tasks []siteTimerTask, kept []string, toEnable map[string]bool
 		// Second fix round: the last start was skipped because the site's
 		// limits file was missing (ConditionPathExists=). systemd marks it
 		// as a success with an unmet condition, never as failed; the screen
-		// says the run was skipped and why.
+		// says the run was skipped and why. A unit whose condition was never
+		// checked (a task that has not run yet) also reads ConditionResult=no,
+		// but without a ConditionTimestamp: it is "no run yet" (the lab's P6).
 		if sp != nil && sp["ConditionResult"] == "no" && run.State != "running" {
-			skipped, _ := unixStamp(sp["ConditionTimestamp"])
-			*run = transport.SiteTaskRun{State: transport.SiteTaskRunSkipped, StartedAt: skipped, NextAt: run.NextAt}
+			if skipped, _ := unixStamp(sp["ConditionTimestamp"]); skipped != "" {
+				*run = transport.SiteTaskRun{State: transport.SiteTaskRunSkipped, StartedAt: skipped, NextAt: run.NextAt}
+			}
 		}
 		runs[task.Unit] = run
 	}

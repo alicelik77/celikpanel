@@ -1902,7 +1902,13 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                 // durum degildir.
                 const fallbackOnly = Boolean(verifiedProfileResult?.fallbackOnly && next.setup_child !== true
                     && !verifiedProfileResult.hostCertificateManaged);
-                if (!fallbackOnly && !hasResultNotes(next.result)) {
+                if (next.service_id === 'dbmanager') {
+                    // The database tool is turned on, not installed (slice S3): its end is its own words.
+                    // Veritabanı aracı çalıştırılır; sonu kendi sözüdür.
+                    void import('../i18n/dbManager')
+                        .then((words) => showToast('success', words.dbManagerTranslation(locale, 'dbm.op.done')))
+                        .catch(() => showToast('success', t('services.installed', { name: installedName })));
+                } else if (!fallbackOnly && !hasResultNotes(next.result)) {
                     showToast('success', t('services.installed', { name: installedName }));
                 } else {
                     // ClamAV waiting for its first signatures, a PHP tool's
@@ -1972,6 +1978,7 @@ export function ComponentOperationProvider({ children }: { children: ReactNode }
                         recovering={recoveringRequest}
                         refreshing={refreshingCatalog}
                         interrupted={connectionInterrupted}
+                        serviceId={recoveryMarkerRef.current?.service_id}
                     />
                 </Suspense>,
                 document.body,

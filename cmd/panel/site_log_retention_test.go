@@ -20,7 +20,7 @@ func TestLogRetentionFollowsTheChainAndAppliesAtOnce(t *testing.T) {
 		sent = append(sent, items)
 		return transport.SiteLogRetentionResponse{Removed: map[string]int{}}, nil
 	}
-	siteLogStatusCall = func(*Panel, context.Context, string) (transport.SiteLogStatusResponse, error) {
+	siteLogStatusCall = func(*Panel, context.Context, string, int) (transport.SiteLogStatusResponse, error) {
 		return transport.SiteLogStatusResponse{System: transport.SiteLogSystemRule{Found: true, Frequency: "daily", Rotate: 14}}, nil
 	}
 	read := func(caller *Caller) logRetentionView {

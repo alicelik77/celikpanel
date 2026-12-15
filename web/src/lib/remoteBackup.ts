@@ -282,6 +282,9 @@ export const REMOTE_GUIDANCE_CODES = [
     'REMOTE_ADDRESS_UNCHECKED',
     // An operation kind the worker does not know.
     'UNKNOWN_OPERATION',
+    // 14 Dec 2026 (D-053): the site was deleted, or its name went to another
+    // site, while the operation waited; its row could not be read.
+    'SITE_CHANGED', 'SITE_UNCHECKED',
 ] as const;
 export type RemoteGuidanceCode = (typeof REMOTE_GUIDANCE_CODES)[number];
 

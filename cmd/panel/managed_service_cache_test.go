@@ -480,6 +480,9 @@ func TestCatalogViewNamesWhichInstallQuestionItAnswered(t *testing.T) {
 		"phpmyadmin": core.EvidencePackage,
 		// Roundcube installs as a web application: neither unit nor package.
 		"roundcube": core.EvidenceApplicationFiles,
+		// Slice S3: the carried database tool is decided from the Agent's
+		// own record of it.
+		"dbmanager": core.EvidenceCarried,
 		// A portable runtime with no package mapping cannot be asked at all.
 		"node": core.EvidenceNone,
 	} {

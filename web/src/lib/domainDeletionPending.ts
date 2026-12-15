@@ -185,10 +185,29 @@ const reviewedStageFailures: Record<string, string> = {
     database_cleanup: 'database_cleanup_failed',
 };
 
+// D-053 review S6: the website's removal stopped at a program of the site's
+// account that could not be ended; the administrator's answer names the
+// account (detail), which the sentence shows.
+export const siteProcessesLeftReason = 'site_processes_left';
+// Review SF6: the website's removal did not start because another task of the
+// site still ran; nothing of the website was removed, and the same deletion
+// goes on once that task has ended.
+export const siteStepRunningReason = 'site_step_running';
+const siteAccountName = /^[a-z][a-z0-9_]{0,31}$/;
+
 function reviewedStageFailure(pending: Record<string, unknown>): string {
+    if (pending.stage === 'site_cleanup' && pending.reason === siteProcessesLeftReason) return siteProcessesLeftReason;
+    if (pending.stage === 'site_cleanup' && pending.reason === siteStepRunningReason) return siteStepRunningReason;
     return typeof pending.stage === 'string' && Object.prototype.hasOwnProperty.call(reviewedStageFailures, pending.stage) &&
         pending.reason === reviewedStageFailures[pending.stage]
         ? pending.reason
+        : '';
+}
+
+/** The account a site_processes_left answer names, when it is an account's name. */
+function reviewedStageDetail(pending: Record<string, unknown>, reason: string): string {
+    return reason === siteProcessesLeftReason && typeof pending.detail === 'string' && siteAccountName.test(pending.detail)
+        ? pending.detail
         : '';
 }
 
@@ -254,6 +273,32 @@ export function domainDeletionBlocksRetry(reason: string): boolean {
     return automaticDeletionReasons.has(reason) && reason !== 'remote_dns_removed_finishing';
 }
 
+// A deletion whose removal from DNS is confirmed and whose last steps
+// (certificates, then the domain's own record) this server finishes by itself
+// (owner, 13 Dec 2026: on a joined server the deletion window ended red,
+// "Not completed", while the server was still finishing it). Waiting is not
+// failing (D-024): the window keeps the step running and says so.
+// - remote_dns_removed_finishing: a joined server; the main DNS server
+//   confirmed the removal (cmd/panel remote_dns_deletion_resume.go).
+// - dns_removal_confirmed: this server's own DNS removal is verified and the
+//   finishing has not failed three times (cmd/panel
+//   domain_deletion_finish_backoff.go); three failures are
+//   deletion_finish_failed, a verified failure that stays one.
+// DNS'ten kaldırma doğrulandı; kalan adımları bu sunucu kendiliğinden bitirir.
+const finishingDeletionReasons = new Set(['remote_dns_removed_finishing', dnsRemovedReason]);
+
+export function domainDeletionFinishesByItself(reason: string): boolean {
+    return finishingDeletionReasons.has(reason);
+}
+
+// How long the deletion window follows the finishing before it ends calmly
+// with "still finishing by itself". The server looks for unfinished
+// joined-server deletions every 10 s and tries again after 15 s, 30 s and
+// 60 s (105 s in all); this server's own finishing runs at its next scan. Two
+// minutes covers those tries; past them the next try may be minutes away, and
+// the list keeps showing the deletion.
+export const DELETION_FINISHING_BOUND_MS = 120_000;
+
 // Reasons whose whole sentence is "nobody needs to do anything": the page
 // says it in one line ("<name> is being deleted. Nothing to do; this page
 // updates by itself."). When the automatic checks end without confirmation the
@@ -275,7 +320,7 @@ export function domainDeletionReasonKey(reason: string): string | null {
     if (ownDeletionReasons.has(reason)) return `domains.deletionReason.${reason}`;
     if (reason === dnsRemovedReason) return 'domains.deletionDNSRemoved';
     if (reason === runningReason) return 'domains.deletionRunning';
-    if (Object.values(reviewedStageFailures).includes(reason)) return `err.DOMAIN_DELETION_FAILED.${reason}`;
+    if (Object.values(reviewedStageFailures).includes(reason) || reason === siteProcessesLeftReason || reason === siteStepRunningReason) return `err.DOMAIN_DELETION_FAILED.${reason}`;
     return `err.DNS_PUBLICATION_FAILED.${reason}`;
 }
 
@@ -295,7 +340,8 @@ async function readPendingBody(response: Response): Promise<{ reason: string; de
         if (!body || typeof body !== 'object' || Array.isArray(body)) return { reason: '', detail: '' };
         const pending = body as Record<string, unknown>;
         if (pending.status === 'deletion_pending' && pending.stage !== 'dns_cleanup') {
-            return { reason: reviewedStageFailure(pending), detail: '' };
+            const reason = reviewedStageFailure(pending);
+            return { reason, detail: reviewedStageDetail(pending, reason) };
         }
         if (pending.status !== 'deletion_pending' || pending.stage !== 'dns_cleanup') return { reason: '', detail: '' };
         if (ownReason(pending)) return { reason: ownReason(pending), detail: '' };
@@ -376,13 +422,19 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     if (pending.status === 'unknown' && pending.stage === 'unknown') return { reason: '', detail: '' };
     // A recorded, verified stage failure: the marker exists and the same
     // deletion can be retried; an unreviewed failure shows the generic text.
-    if (pending.status === 'failed') return { reason: reviewedStageFailure(pending), detail: '' };
+    if (pending.status === 'failed') {
+        const reason = reviewedStageFailure(pending);
+        return { reason, detail: reviewedStageDetail(pending, reason) };
+    }
     if (pending.status !== 'deletion_pending') return null;
     if (pending.stage === dnsRemovedStage && pending.reason === dnsRemovedReason) {
-        return { reason: dnsRemovedReason, detail: '' };
+        return { reason: dnsRemovedReason, detail: '', ...finishRetry(pending) };
     }
     if (pending.stage === runningStage && pending.reason === runningReason) {
         return { reason: runningReason, detail: '' };
+    }
+    if (ownReason(pending) === 'remote_dns_removed_finishing') {
+        return { reason: 'remote_dns_removed_finishing', detail: '', ...finishRetry(pending) };
     }
     if (ownReason(pending)) return { reason: ownReason(pending), detail: '' };
     if (pending.stage !== 'dns_cleanup') return { reason: '', detail: '' };
@@ -392,12 +444,33 @@ function savedDomainDeletionState(pending: Record<string, unknown>): SavedDomain
     return { reason, detail: reviewedDetail(pending, reason), ...(reason ? reviewedFollowUp(pending) : {}) };
 }
 
+// The removal from DNS is confirmed and the last attempt to finish the rest
+// of the deletion did not succeed (13 Dec 2026, review S1): a known failure
+// the server retries by itself, with how many in a row where the server counts
+// them and when it tries next. Never "finishes within a minute" (D-024).
+// Son bitirme denemesi başarısız oldu; sunucu kendiliğinden yeniden dener.
+function finishRetry(pending: Record<string, unknown>): { finishFailed?: true; finishFailures?: number; nextCheckAt?: string } {
+    if (pending.finish_failed !== true) return {};
+    const out: { finishFailed?: true; finishFailures?: number; nextCheckAt?: string } = { finishFailed: true };
+    if (typeof pending.finish_failures === 'number' && Number.isInteger(pending.finish_failures) && pending.finish_failures > 0) {
+        out.finishFailures = pending.finish_failures;
+    }
+    if (typeof pending.next_check_at === 'string' && !Number.isNaN(Date.parse(pending.next_check_at))) {
+        out.nextCheckAt = pending.next_check_at;
+    }
+    return out;
+}
+
 /** A saved deletion marker's reviewed reason, its detail and what happens next. */
 export interface SavedDomainDeletion {
     reason: string;
     detail: string;
     followUp?: DomainDeletionFollowUp;
     nextCheckAt?: string;
+    /** The last attempt to finish the deletion after its DNS removal did not succeed; retried by itself. */
+    finishFailed?: boolean;
+    /** How many finishing attempts failed in a row, where the server counts them. */
+    finishFailures?: number;
     /** alpha.134: the databases choice the deletion was accepted with (its retry repeats it). */
     databases?: 'keep' | 'delete';
 }

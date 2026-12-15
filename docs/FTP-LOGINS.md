@@ -15,12 +15,12 @@ CelikPanel's, FTP over TLS. A login can never open a command line.
 | | |
 |---|---|
 | Account | A local account with the **site account's uid and primary group** (`useradd -o`), the name the owner chose (it must contain a hyphen, so it can never be a site account's name), shell `/usr/sbin/nologin`, home `/run/celikpanel-ftp/<login>/./files`, member of `celikpanel-site`. Locked until the very last step of its creation. |
-| Root | `/run/celikpanel-ftp/<login>` (root:<site group> 0750), inside `/run/celikpanel-ftp` (root:root 0711). |
+| Root | `/run/celikpanel-ftp/<login>` (root:<site group> 0750), inside `/run/celikpanel-ftp` (root:root 0711). Who reaches it: root, and sshd and vsftpd for the login. The site's group opens it, but every sandboxed program of a site (its programs, apps, Node.js site, its own PHP service and their steps) has `/run/celikpanel-ftp` hidden from its view since 13 December 2026, so it cannot reach a login's folder there (docs/SITE-SANDBOX.md §2.2). Before that, a program of the same site could read the folder given to a login there. |
 | Folder | The chosen folder of the site, bound onto `/run/celikpanel-ftp/<login>/files` by the sandbox helper. |
 | Unit | `/etc/systemd/system/celikpanel-ftp-<login>.service` (oneshot, `RemainAfterExit`, `WantedBy=multi-user.target`): `sandbox-helper ftp-bind` at start, `ftp-unbind` at stop. |
 | SFTP | One `Match User <login>` block in `/etc/ssh/sshd_config.d/60-celikpanel-file-access.conf`: `ChrootDirectory /run/celikpanel-ftp/<login>`, `ForceCommand internal-sftp -d /files -u 0027` (`-R` while the subscription's disk is full), `PubkeyAuthentication no`, `PermitTTY no`, `DisableForwarding yes`, `PermitTunnel no`, `PermitUserRC no`. The login is also excluded from the "every other hosting account" deny block. |
 | FTP | The login's name in `/etc/vsftpd/celikpanel-users.list`, its file in `/etc/vsftpd/celikpanel-users/<login>` (`write_enable=NO` while the disk is full), and `passwd_chroot_enable=YES` in `vsftpd.conf` once any login exists: vsftpd chroots at the home's `/./` (the root-owned jail) and starts in `/files`. TLS is required for login and data, as for site accounts. |
-| Record | The drop-in's login lines (`# celikpanel-login login=… site=… subscription=… domain=… folder=… readonly=…`) are the server's record of who has a login. The Panel keeps a row per login (`ftp_logins`, migration 071) for the plan's count; never a password. |
+| Record | The drop-in's login lines (`# celikpanel-login login=… site=… subscription=… domain=… name=<domain> folder=… readonly=…`) are the server's record of who has a login. `name` is the site's domain name, required and validated; the folder on the host is `/var/www/celikpanel/sites/<name>` plus `folder` (D-053), and a line without a valid `name` is not read. The Panel keeps a row per login (`ftp_logins`, migration 071) for the plan's count; never a password. |
 
 ### Why the site's uid, not an account of its own
 
@@ -53,7 +53,8 @@ also replace it with a link at any time. So the folder is never the chroot:
    path, that the login has the site's uid and primary group, its jail home
    and no shell, and that the site's group is private (no other account has
    it as primary group, no other member).
-2. It opens the folder from the hosting root **one folder at a time** with
+2. It opens the folder from the hosting root (`/var/www/celikpanel`, then
+   `sites`, then the site's home named after its domain) **one folder at a time** with
    `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)`,
    `RESOLVE_NO_XDEV` below the site home, checking every owner: root and not
    group/other-writable above the home, the site account from the home down.
@@ -69,6 +70,19 @@ also replace it with a link at any time. So the folder is never the chroot:
 After the mount the folder is held by the mount: renaming it or replacing it
 with a link changes nothing for the login until the next start, which checks
 again.
+
+A step that puts another folder in the place of the login's (alpha.169 fix
+round, F3: a restore, an application's install or removal, a site copy, a
+WordPress copy, a cPanel import) would leave the login on the old folder, or
+on a removed one. The login is then not Ready: its state says
+`jail_repairing` (the mount table marks a removed folder `//deleted`; a moved
+one is another directory than the one at the path) and its line says the
+server is connecting it again. After each of those steps, and in the Agent's
+own round every 30 seconds for every site, the login's open sessions are
+ended and its unit is started again: the unit's start is the one way a login
+is bound, so the next start checks the new folder as at boot
+(`cmd/agent/ftp_logins.go`, refreshStaleFTPLoginBinds). A hosting type change
+puts no folder in the place of another.
 
 ## 3. Changes, in steps
 
@@ -129,6 +143,20 @@ rm /etc/systemd/system/celikpanel-ftp-<login>.service
 userdel -f <login>                             # never -r
 ```
 
+If `/run/celikpanel-ftp` is a file, a link or a folder that is not root's,
+no sandboxed unit of any site starts (fail closed: its view could not hide the
+logins' folders). The journal of its bind unit
+(`systemctl status celikpanel-sandbox@<unit>.service`) says so with
+the code `logins_folder_unsafe` and the action. The administrator removes what
+is in its place; starting a unit again makes the folder. Every unit of every
+site that did not start meanwhile is then started again, not only the one whose
+journal was read:
+
+```sh
+systemctl list-units --failed 'celikpanel-sandbox@*' 'celikpanel-sitebind@*'
+systemctl start <the name after @>.service     # for each one listed
+```
+
 ## 5. Plan quantity
 
 A subscription may have at most the plan's number of logins. The count is
@@ -151,7 +179,9 @@ legacy `scp`, plain FTP; the folder swapped for a link after the mount (the
 login keeps the original folder), before a restart and before a reboot (no
 jail, sign-in refused), a link in a parent folder, a mount inside the folder
 (not visible), another site's account and the web server reaching the jail
-(refused); uploads owned by the site and editable by PHP; read-only,
+(refused); since 13 December 2026 (not run yet), a sandboxed program of the
+same site reaching the jail, also for a login made while it runs (refused:
+the path is hidden from its view); uploads owned by the site and editable by PHP; read-only,
 suspension, transfer, folder change, owner-edited files, removal (no account,
 unit, jail, entry or ownerless file left) and site deletion.
 

@@ -15,6 +15,9 @@ type fakeStrictServiceStateProbe struct {
 	packagesErr    error
 	roundcube      bool
 	roundcubeErr   error
+	carried        bool
+	carriedErr     error
+	carriedCalls   int
 	unitCalls      int
 	canonicalCalls int
 	packageCalls   int
@@ -40,6 +43,11 @@ func (f *fakeStrictServiceStateProbe) InstalledPackages(string) (map[string]stru
 
 func (f *fakeStrictServiceStateProbe) RoundcubeInstalled() (bool, error) {
 	return f.roundcube, f.roundcubeErr
+}
+
+func (f *fakeStrictServiceStateProbe) CarriedInstalled(string) (bool, error) {
+	f.carriedCalls++
+	return f.carried, f.carriedErr
 }
 
 func TestStrictServiceDiscoveryStopsOnSystemdFailure(t *testing.T) {

@@ -80,8 +80,13 @@ func (p *Panel) recordSiteCrontabsOutside(ctx context.Context, checkedAt string,
 	defer siteCrontabsOutsideMu.Unlock()
 	state := siteCrontabsOutside{CheckedAt: checkedAt, Sites: map[string]int{}}
 	for _, row := range rows {
-		if row.DomainID > 0 && row.Outside > 0 {
-			state.Sites[strconv.Itoa(row.DomainID)] = row.Outside
+		// The Agent names the site by its home's name; the domain is found by
+		// that unique, never-renamed name in this database.
+		if row.Domain != "" && row.Outside > 0 {
+			var domainID int
+			if err := p.db.GetDB().QueryRowContext(ctx, `SELECT id FROM domains WHERE name = ?`, row.Domain).Scan(&domainID); err == nil && domainID > 0 {
+				state.Sites[strconv.Itoa(domainID)] = row.Outside
+			}
 		}
 		if row.Unreadable != "" && row.Account != "" && len(state.Unreadable) < 50 {
 			if state.Unreadable == nil {
