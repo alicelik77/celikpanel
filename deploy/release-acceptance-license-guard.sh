@@ -16,6 +16,11 @@
 # When a Go toolchain is available (CELIKPANEL_GUARD_GO, or go on PATH),
 # `go version -m` must agree. Text files that merely mention these strings
 # (documentation, this script, the acceptance driver) are not builds.
+#
+# It also refuses the operator licence signing tool (cmd/operator-licence),
+# which runs only on the key holder's own computer: any ELF or Windows (PE)
+# program that carries the name of its encrypted key file format, whatever the
+# program is called.
 set -euo pipefail
 LC_ALL=C
 export LC_ALL
@@ -24,6 +29,8 @@ tag=acceptance_license
 # Assembled from parts so no text file carries the compiled fixture strings.
 holder="ACCEPTANCE FIXTURE $(printf '\342\200\224') NOT FOR PRODUCTION"
 receipt_format="celikpanel-acceptance-fixture-license""/v1"
+# The signing tool's key file format name, likewise assembled from parts.
+tool_marker="celikpanel-operator-""signing-key"
 tags_line=$(printf '^"?build\t-tags=("?|[^[:space:]]*,)%s(,|"|$)' "$tag")
 
 usage() {
@@ -34,9 +41,16 @@ refuse() {
     printf 'refused: %s\n' "$1" >&2
     refused=1
 }
+refuse_tool() {
+    printf 'refused: %s\n' "$1" >&2
+    refused_tool=1
+}
 
 is_elf() {
     [[ "$(od -An -N4 -tx1 -- "$1" 2>/dev/null | tr -d ' \n')" == 7f454c46 ]]
+}
+is_pe() {
+    [[ "$(od -An -N2 -tx1 -- "$1" 2>/dev/null | tr -d ' \n')" == 4d5a ]]
 }
 
 scan_tree() {
@@ -52,6 +66,11 @@ scan_tree() {
         relative=${file#"$root"/}
         refuse "$label$relative contains the acceptance fixture license"
     done < <(grep -r -l -Z -a -F -e "$holder" -e "$receipt_format" -- "$root" 2>/dev/null || true)
+    while IFS= read -r -d '' file; do
+        is_elf "$file" || is_pe "$file" || continue
+        relative=${file#"$root"/}
+        refuse_tool "$label$relative is the operator licence signing tool"
+    done < <(grep -r -l -Z -a -F -e "$tool_marker" -- "$root" 2>/dev/null || true)
     if [[ -n "$go_tool" ]]; then
         local metadata
         metadata=$(GOTOOLCHAIN=local GOENV=off GOWORK=off "$go_tool" version -m "$root" 2>/dev/null || true)
@@ -95,6 +114,7 @@ if [[ -z "$go_tool" ]]; then
 fi
 [[ -z "$go_tool" || -x "$go_tool" ]] || { echo "CELIKPANEL_GUARD_GO is not executable: $go_tool" >&2; exit 2; }
 refused=0
+refused_tool=0
 workdirs=()
 cleanup() { [[ ${#workdirs[@]} -eq 0 ]] || rm -rf -- "${workdirs[@]}"; }
 trap cleanup EXIT HUP INT TERM
@@ -117,6 +137,12 @@ for target in "$@"; do
         exit 2
     fi
 done
+if [[ "$refused_tool" -ne 0 ]]; then
+    printf '%s\n' \
+        "Why: the operator licence signing tool runs only on the key holder's own computer; a release never carries it." \
+        "Nothing was packaged or signed." \
+        "Next: remove that program from the release tree (make dist never builds it), then package again." >&2
+fi
 if [[ "$refused" -ne 0 ]]; then
     printf '%s\n' \
         "Why: a program above was built with the $tag test tag, which accepts an acceptance fixture license." \
@@ -125,3 +151,4 @@ if [[ "$refused" -ne 0 ]]; then
         "Acceptance archives come only from deploy/e2e/dns-pair-acceptance/scripts/build-dist.sh --acceptance-license." >&2
     exit 1
 fi
+[[ "$refused_tool" -eq 0 ]] || exit 1

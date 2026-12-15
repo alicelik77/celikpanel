@@ -1,0 +1,44 @@
+{
+  "version": "v0.1.0-alpha.170",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:5",
+    "says": "A server can run on a licence file signed for it, never checked online."
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "A server can run on a licence file signed for it, never checked online: while the file is valid, the panel is open and does not contact the licence service. It is meant for CelikPanel’s own servers; customers’ licences do not change.",
+        "tr": "Bir sunucu kendisi için imzalanmış, hiçbir zaman çevrimiçi denetlenmeyen bir lisans dosyasıyla çalışabilir: dosya geçerli olduğu sürece panel açıktır ve lisans hizmetine bağlanmaz. CelikPanel’in kendi sunucuları içindir; müşterilerin lisansları değişmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:5",
+        "says": "A server can run on a licence file signed for it, never checked online."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "The licence page names the file’s holder and end date; thirty days before the end, the licence page and the dashboard ask for a new file. A file that is not accepted opens nothing and closes nothing, and the administrator sees its reason.",
+        "tr": "Lisans sayfası dosyanın sahibini ve bitiş tarihini yazar; bitişten otuz gün önce lisans sayfası ve ana sayfa yeni bir dosya ister. Kabul edilmeyen bir dosya hiçbir şeyi açmaz ve hiçbir şeyi kapatmaz; yönetici nedenini görür."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:41",
+        "says": "A file that is not accepted opens nothing and closes nothing."
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "A licence file is bound to the server’s machine ID: a system installed anew needs a new file.",
+        "tr": "Lisans dosyası sunucunun makine kimliğine bağlıdır: yeniden kurulan bir sistem yeni bir dosya gerektirir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.170.md:86",
+        "says": "A file is bound to the server's machine ID."
+      }
+    }
+  ]
+}

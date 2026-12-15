@@ -129,6 +129,30 @@ geri koyup saati de geri almak ya da programı değiştirmek yerel bir kontrolü
 durdurabileceği şey değildir; bu D-039 öncesindeki sınırın aynısıdır, yalnız süre
 bir dakika yerine yedi gündür.
 
+## Operatör lisansı (CelikPanel'in kendi sunucuları, v0.1.0-alpha.170)
+
+Kaynaklar: [operatör lisansı biçimi](../internal/licensing/operatorlicense/operatorlicense.go),
+[panel tarafı](../internal/licensing/operator.go), [imzalama aracı](../cmd/operator-licence/main.go);
+karar: D-047'nin 15 Aralık 2026 değişikliği.
+
+| Karar | Güncel uygulama |
+|---|---|
+| Nedir | `/etc/celikpanel/operator-license.json`; ikinci bir Ed25519 anahtarıyla (hizmetinki değil) çevrimdışı imzalanır, tek bir sunucu kimliği içindir, bitiş tarihi veriliş tarihinden en çok 366 gün sonradır. Zarf `{"payload","signature"}`, ikisi de tek biçimli (kanonik) base64; bilinmeyen alanlar ve sondaki fazla veri reddedilir, imza çözülmüş yükü kapsar ve iddialara ancak imzadan sonra güvenilir. İddialar `format` (`celikpanel-operator-license-v1`), `product`, `license_id`, `server_id`, `holder`, `issued_at`, `expires_at`, başka hiçbir şey. İmza `celikpanel-operator-license-v1\n` ve ardından gelen yükü kapsar. |
+| Dosya | Bağlantı izlenmeden açılır; root'a ait, grup ya da başkaları tarafından yazılamayan, en çok 8 KiB'lık sıradan bir dosya olmalıdır. Root yerleştirir (`root:celikpanel`, kip `0640`); panel yalnız okur. Yalnız Linux okur. |
+| Anahtar | `PublicKeyHex` yanında `OperatorPublicKeyHex`. Boş, bozuk, tümü sıfır, küçük dereceli ya da hizmetin anahtarına eşitse hiçbir operatör lisansı doğrulanmaz. `make dist` bu durumda sürüm derlemeyi reddeder; sürüm denetimi imzalama aracını taşıyan bir sürüm ağacını reddeder. |
+| Geçerli | `active`, `can_provision`, `kind=operator`; yöneticinin lisans sayfasında sahibi ve bitiş tarihi; etkin son tarih bitiş tarihidir. Bunun için hizmete hiç bağlanılmaz: yenileme yok, ortak uçuş yok, yeniden deneme yok; "Tekrar kontrol et" cevabını dosyadan verir; etkinleştirme tek bir cümleyle reddedilir; `license.json` ne karar için okunur ne de yazılır. |
+| Saat | `issued_at` değerinden 5 dakikadan fazla önceki bir saat ya da panel çalışırken geri alınan saat, `clock_behind` nedeniyle `verification_unavailable` verir. Dosya için `seen_at` tutulmaz. |
+| Bitti | Sunucudaki sıradan lisans paneli açmıyorsa `kind=operator` ile `expired`; lisans anahtarı girilebilir. Bitişten otuz gün önce lisans sayfası ve ana sayfa yeni bir dosya ister. |
+| Kabul edilmedi | Hiçbir şeyi açmaz ve hiçbir şeyi değiştirmez: sıradan lisans dosya yokmuş gibi değerlendirilir. Yöneticiler kapalı bir nedenle (`malformed`, `unknown_format`, `bad_signature`, `other_server`, `no_key`, `not_regular`, `not_root_owned`, `writable`, `too_large`, `unreadable`) tek bir cümle görür; erişim yanıtı ve diğer roller bundan hiçbir şey görmez. |
+| Kaldırıldı | Bir sonraki istek sıradan lisansı önceki gibi değerlendirir. |
+
+Müşterilerin lisansları değişmez: diğer her sunucu yukarıdaki sıradan lisans
+yolunda kalır. İmzalama aracı (`cmd/operator-licence`) anahtar sahibinin kendi
+bilgisayarında çalışır ve bir CelikPanel sunucusunda çalışmayı reddeder. Ağ
+kodu yoktur; Windows'ta kullandığı terminal kitaplığı (`golang.org/x/term`,
+`golang.org/x/sys/windows` üzerinden) Go'nun standart ağ paketini yalnız tek
+bir tür için bağlar ve bir test yalnız o tek içe aktaranı kabul eder.
+
 ## Gereken kurtarma davranışı — henüz tamamen uygulanmadı
 
 [D-025 ve dayanıklılık sözleşmesi](RESILIENCE-CONTRACT.tr.md), türleri açıkça

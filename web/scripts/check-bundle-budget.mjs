@@ -601,6 +601,12 @@ const screenPartBudgets = {
   // part, since "errors" and "sites" are at their budgets; no existing part's budget is
   // raised; set with at least 25% headroom from its Turkish file.
   siteProof: kib(12, 4.5),
+  // The operator licence (15 Dec 2026, D-047's amendment of that date): the
+  // license page's sentences for a licence file signed for this server and for a
+  // file that was not accepted. A new part, since "settings" is at its budget; no
+  // existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file.
+  licenseFile: kib(4.75, 1.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

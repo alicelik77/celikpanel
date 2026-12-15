@@ -325,3 +325,44 @@ func TestLicenseLockedSignedUpdatePreservesLicenseAndTargetChecks(t *testing.T) 
 		})
 	}
 }
+
+// The operator licence's kind, holder and not-accepted reason are for
+// administrators only: the access answer every role reads carries none of
+// them, and the licence endpoint that does refuses every other role.
+// Operatör lisansının türü, sahibi ve kabul edilmeme nedeni yalnız yöneticiye
+// gider: her rolün okuduğu erişim yanıtı bunları taşımaz.
+func TestOperatorLicenceFactsReachAdministratorsOnly(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	for _, status := range []licensing.Status{
+		{State: "active", Observation: "known", Product: "celikpanel", LicenseID: strings.Repeat("1f", 16), ExpiresAt: 1_800_086_400,
+			OfflineUntil: 1_800_086_400, CanProvision: true, OfflineForSeconds: 86_400, Kind: licensing.KindOperator, Holder: "Holder Label 7"},
+		{State: "expired", Observation: "known", ExpiresAt: 1_799_999_000, OfflineUntil: 1_799_999_000, Kind: licensing.KindOperator, Holder: "Holder Label 7"},
+		{State: "missing", Observation: "known", OperatorFile: "bad_signature"},
+	} {
+		body, err := json.Marshal(newLicenseAccessAnswer(status, now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{"kind", "operator", "holder", "Holder Label 7", "operator_file", "bad_signature", "license_id", "1f1f"} {
+			if strings.Contains(string(body), secret) {
+				t.Fatalf("access answer for %s carries %q: %s", status.State, secret, body)
+			}
+		}
+		var fields map[string]any
+		_ = json.Unmarshal(body, &fields)
+		if len(fields) != 5 || fields["state"] != status.State || fields["can_use_panel"] != status.CanProvision {
+			t.Fatalf("access answer fields changed: %s", body)
+		}
+	}
+	for _, role := range []string{"customer", "reseller", "user", ""} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			request := httptest.NewRequest(method, panelLicensePath, strings.NewReader(`{"action":"refresh"}`))
+			request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 1, Role: role}))
+			w := httptest.NewRecorder()
+			(&Panel{}).handleLicense(w, request)
+			if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "kind") || strings.Contains(w.Body.String(), "holder") {
+				t.Fatal(role, method, w.Code, w.Body.String())
+			}
+		}
+	}
+}

@@ -2,12 +2,12 @@ import { BadgeCheck } from 'lucide-react';
 import { Link } from '../router';
 import { useI18n } from '../i18n';
 import { useRemote } from '../lib/remote';
-import { decodeLicenseCheck, licenseCheckGuidance, licenseCheckVars } from '../lib/licenseOffline';
+import { decodeLicenseCheck, decodeOperator, licenseCheckGuidance, licenseCheckVars, operatorEndsSoon } from '../lib/licenseOffline';
 
 const STATES = ['active', 'missing', 'invalid', 'expired', 'verification_unavailable', 'status_unavailable'] as const;
 type LicenseState = (typeof STATES)[number];
 
-type LicenseStatus = { state: LicenseState; can_provision: boolean } & ReturnType<typeof decodeLicenseCheck>;
+type LicenseStatus = { state: LicenseState; can_provision: boolean } & ReturnType<typeof decodeLicenseCheck> & ReturnType<typeof decodeOperator>;
 
 const LICENSE_URL = '/api/v1/panel/license';
 const NO_STORE: RequestInit = { cache: 'no-store' };
@@ -22,7 +22,7 @@ function decodeLicenseStatus(raw: unknown): LicenseStatus {
     const { state, can_provision } = raw as { state?: unknown; can_provision?: unknown };
     if (!STATES.includes(state as LicenseState) || typeof can_provision !== 'boolean') throw new Error('field');
     if (can_provision && state !== 'active') throw new Error('contradiction');
-    return { state: state as LicenseState, can_provision, ...decodeLicenseCheck(raw as Record<string, unknown>) };
+    return { state: state as LicenseState, can_provision, ...decodeLicenseCheck(raw as Record<string, unknown>), ...decodeOperator(raw as Record<string, unknown>) };
 }
 
 /**
@@ -46,10 +46,30 @@ export function LicenseNotice() {
     // last check (D-039): say until when, and in the last 48 hours who acts.
     // Yönetim açık, ama son kontrolde lisans hizmetine ulaşılamadı: ne zamana
     // kadar açık kalacağını, son 48 saatte de kimin ne yapacağını söyler.
-    const guidance = licenseCheckGuidance(license.remote.value);
+    const guidance = license.remote.value.kind === 'operator' ? null : licenseCheckGuidance(license.remote.value);
     if (license.remote.value.can_provision) {
-        if (!guidance) return null;
+        // A licence file signed for this server ends within 30 days: a new file
+        // is placed on the server (D-047, 15 Dec 2026).
+        const ending = operatorEndsSoon(license.remote.value);
+        if (!guidance && !ending) return null;
         const vars = licenseCheckVars(license.remote.value, locale);
+        if (ending) {
+            return (
+                <section className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-warning-mark/60 bg-warning-mark/20 p-4" aria-label={t('license.title')} role="alert">
+                    <div className="flex min-w-0 items-start gap-3">
+                        <BadgeCheck className="mt-1 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
+                        <div className="min-w-0">
+                            <h2 className="font-semibold text-fg">{t('license.operator.soonTitle', vars)}</h2>
+                            <p className="max-w-[75ch] text-sm text-fg-muted">{t('license.operator.soonHelp')}</p>
+                        </div>
+                    </div>
+                    <Link to="/settings?section=license" className="shrink-0 text-sm font-medium text-primary underline underline-offset-4">
+                        {t('license.noticeOpen')}
+                    </Link>
+                </section>
+            );
+        }
+        if (!guidance) return null;
         return (
             <section
                 className={`mb-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 ${guidance.tone === 'warning' ? 'border-warning-mark/60 bg-warning-mark/20' : 'border-border bg-surface'}`}

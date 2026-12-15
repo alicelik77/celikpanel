@@ -29,7 +29,7 @@ DBM_FETCH_BASE ?= https://github.com/alicelik77/celikpanel/releases/download
 # Set only by make dist, after the carry step placed the verified files.
 DBM_BUILD_TAGS :=
 
-.PHONY: all build check-go test vet dbmanager-fetch dbmanager-carry dbmanager-check-built dbmanager-clean dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-assemble dist-sign
+.PHONY: all build check-go test vet operator-pin-check dbmanager-fetch dbmanager-carry dbmanager-check-built dbmanager-clean dns-owner-tools panel agent agent-native-contract schema17-bridge firewall-restore firewall-runtime mail-renewal mail-renewal-runtime recovery recovery-agent-checker recovery-panel-checker recovery-runtime distro-matrix freebsd-cross web release-recovery-contract clean dist dist-assemble dist-sign
 
 all: build
 
@@ -105,6 +105,9 @@ web: ## Build the frontend (web/dist)
 	cd web && PATH="$(NODEDIR):$$PATH" $(NPM) ci --no-audit --no-fund
 	cd web && PATH="$(NODEDIR):$$PATH" $(NPM) run build
 
+operator-pin-check: check-go ## Refuse a release whose panel would carry no usable operator licence key
+	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/operator-pin-check
+
 dbmanager-fetch: check-go ## Download the pinned database tool release into DBM_CACHE and verify it
 	env -i HOME="$$HOME" PATH="$$PATH" LC_ALL=C GOTOOLCHAIN=local GOENV=off GOWORK=off CGO_ENABLED=0 "$(GO)" run ./deploy/dbmanager/carry fetch -cache "$(DBM_CACHE)" -base "$(DBM_FETCH_BASE)"
 
@@ -125,6 +128,12 @@ release-recovery-contract: ## Exercise persistent release recovery and crash bou
 dist: ## Assemble an offline initial-install tarball with verified provenance
 	@printf '%s\n' "$(COMMIT)" | grep -Eq '^[0-9a-f]{40,64}$$'
 	@printf '%s\n' "$(TREE)" | grep -Eq '^[0-9a-f]{40,64}$$'
+	# A release's panel must carry the pinned operator licence key; refuse
+	# before anything is built while it is empty or not usable (D-047,
+	# amendment of 15 December 2026).
+	# Sürümün paneli sabitlenmiş operatör lisansı anahtarını taşımalı; boşken
+	# hiçbir şey derlenmeden reddedilir.
+	$(MAKE) operator-pin-check
 	# The release carries the pinned database tool: verify and place it first
 	# (this stops with one sentence when its files are not there), then build
 	# with the carrying tag and prove the panel and the Agent took it.

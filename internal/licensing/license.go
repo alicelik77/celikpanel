@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +21,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/alicelik/celikpanel/internal/licensing/operatorlicense"
 )
 
 const API = "https://celikpanel.net/account/"
@@ -144,22 +145,26 @@ type Status struct {
 	Check string `json:"check,omitempty"`
 	// Reason explains verification_unavailable (Reason*).
 	Reason string `json:"reason,omitempty"`
+	// Kind is KindOperator when the operator licence decided this status
+	// (operator.go); empty for a licence from the licence service. Holder is
+	// that licence's display label. OperatorFile is the reason code
+	// (operatorlicense.Reason*) of an operator licence file that is present
+	// but was not accepted. All three reach administrators only: the access
+	// answer every role reads (cmd/panel licenseAccessAnswer) carries none.
+	Kind         string `json:"kind,omitempty"`
+	Holder       string `json:"holder,omitempty"`
+	OperatorFile string `json:"operator_file,omitempty"`
 	// Empty in every ordinary build (acceptance_off.go), so the JSON is unchanged.
 	// Only the acceptance_license test build labels its fixture license here.
 	acceptanceStatus
 }
 
+// ServerID is the identity a licence binds: sha256 of a fixed domain and the
+// 16 raw bytes of /etc/machine-id. It is the operator licence format's own
+// function, so the offline signing tool (cmd/operator-licence) and the panel
+// compute the same value.
 func ServerID(machineID []byte) (string, error) {
-	b := bytes.TrimSpace(machineID)
-	if len(b) != 32 {
-		return "", errors.New("invalid machine identity")
-	}
-	raw, err := hex.DecodeString(string(b))
-	if err != nil || bytes.Equal(raw, make([]byte, 16)) {
-		return "", errors.New("invalid machine identity")
-	}
-	sum := sha256.Sum256(append([]byte("celikpanel-license-server-v1:"), raw...))
-	return hex.EncodeToString(sum[:]), nil
+	return operatorlicense.ServerID(machineID)
 }
 
 func Verify(e Envelope, key ed25519.PublicKey, server string, now time.Time) (Claims, error) {
@@ -226,6 +231,13 @@ type Manager struct {
 	// flight is the single shared refresh in progress started by AccessStatus.
 	flightMu sync.Mutex
 	flight   chan struct{}
+	// operatorFile is OperatorLicenseFile, operatorKey the pinned
+	// OperatorPublicKeyHex (nil when this build carries none usable) and
+	// operatorUID the owner the file must have (root). New sets all three
+	// from constants; only this package's tests set others.
+	operatorFile string
+	operatorKey  ed25519.PublicKey
+	operatorUID  uint32
 	// seam is assigned only by NewServer in the acceptance_license test build
 	// (acceptance_fixture.go). Ordinary builds have no implementation and no
 	// assignment, so it is always nil there.
@@ -245,9 +257,11 @@ func New(file string, key ed25519.PublicKey, server string) (*Manager, error) {
 		return nil, errors.New("invalid licensing configuration")
 	}
 	start := time.Now()
+	operatorKey, _ := OperatorKey()
 	return &Manager{file: file, key: append(ed25519.PublicKey(nil), key...), server: server, endpoint: API,
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, clock: time.Now,
-		mono: func() time.Duration { return time.Since(start) }, wait: refreshWait}, nil
+		mono: func() time.Duration { return time.Since(start) }, wait: refreshWait,
+		operatorFile: OperatorLicenseFile, operatorKey: operatorKey}, nil
 }
 func (m *Manager) read() (Envelope, Claims, error) {
 	var e Envelope
@@ -313,7 +327,37 @@ func (m *Manager) Status() Status {
 }
 
 // evaluate is Status with the receipt it judged.
+//
+// The operator licence comes first (operator.go). One that verified for this
+// server and opens the panel decides alone: license.json is not read and the
+// returned receipt is empty, so no caller can start a check of the licence
+// service from it. One that verified but does not open the panel now (ended,
+// or dated after this clock) yields to license.json when that opens the
+// panel, and otherwise gives its own state, with license.json's receipt for
+// the callers as today. A file that is present but not accepted opens
+// nothing and changes nothing: license.json is judged as today and the
+// reason is added for administrators.
 func (m *Manager) evaluate() (Status, Envelope, Claims, error) {
+	operator := m.readOperator()
+	if s, ok := m.operatorStatus(operator); ok {
+		if s.CanProvision {
+			return s, Envelope{}, Claims{}, nil
+		}
+		receipt, e, c, err := m.evaluateReceipt()
+		if receipt.CanProvision {
+			return receipt, e, c, err
+		}
+		return s, e, c, err
+	}
+	s, e, c, err := m.evaluateReceipt()
+	if operator.present {
+		s.OperatorFile = operator.reason
+	}
+	return s, e, c, err
+}
+
+// evaluateReceipt judges license.json alone, as before the operator licence.
+func (m *Manager) evaluateReceipt() (Status, Envelope, Claims, error) {
 	e, c, err := m.read()
 	if err != nil {
 		if m.rejected.Load() || errors.Is(err, errInvalidState) {
@@ -431,6 +475,11 @@ func (m *Manager) request(ctx context.Context, action string, input map[string]s
 	if m.seam != nil {
 		return errors.New("license service is never contacted by this build")
 	}
+	// An operator licence that opens the panel is never checked online, and
+	// while it does nothing else is either.
+	if m.operatorActive() {
+		return errOperatorLicenseActive
+	}
 	body, err := json.Marshal(input)
 	if err != nil {
 		return err
@@ -518,6 +567,9 @@ func (m *Manager) Activate(ctx context.Context, key, hostname string) error {
 	if m.seam != nil {
 		return m.seam.activate(ctx, key, hostname)
 	}
+	if m.operatorActive() {
+		return errOperatorLicenseActive
+	}
 	if !keyPattern.MatchString(key) {
 		return errors.New("invalid license key")
 	}
@@ -554,6 +606,25 @@ func (m *Manager) retryDelay(n int, issued int64) int64 {
 
 func (m *Manager) refreshLocked(ctx context.Context, force bool) error {
 	s, e, c, err := m.evaluate()
+	if force && s.Kind == KindOperator && s.Reason == ReasonClockBehind {
+		// "Check again" after the clock was corrected. No service answer ever
+		// resets the set-back mark for an operator licence, so a mark set while
+		// the clock ran ahead would keep the panel closed until a restart. When
+		// this clock is no longer before the file's issued_at (less the skew),
+		// the mark alone closed it: start the mark again from now. A clock that
+		// is still before issued_at stays clock_behind.
+		now := m.clock().Unix()
+		if o := m.readOperator(); o.verified() && now >= o.claims.IssuedAt-operatorlicense.ClockSkewSeconds {
+			m.resetClock(now)
+			s, e, c, err = m.evaluate()
+		}
+	}
+	if s.Kind == KindOperator && (s.CanProvision || os.IsNotExist(err)) {
+		// "Check again" answers from the operator licence file: also when it
+		// ended or is refused for the clock and there is no license.json, so
+		// the status says which (expired or clock behind) instead of an error.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -609,7 +680,7 @@ func (m *Manager) AccessStatus(ctx context.Context) Status {
 		return m.Status()
 	}
 	s, _, c, err := m.evaluate()
-	if err != nil {
+	if err != nil || s.Kind == KindOperator && s.CanProvision {
 		return s
 	}
 	now := m.clock().Unix()

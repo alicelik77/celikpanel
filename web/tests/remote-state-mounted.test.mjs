@@ -1513,6 +1513,33 @@ test('Dashboard license notice (D-039): an unreachable license service inside th
   }
 });
 
+test('Dashboard license notice (D-047, 15 Dec 2026): an operator licence speaks only in its last 30 days, and never about the licence service', async () => {
+  const day = 86400;
+  for (const [answer, drawn] of [
+    [{ state: 'active', can_provision: true, kind: 'operator', offline_for_seconds: 100 * day }, null],
+    // Never checked online: an operator answer never reads as "the service could not be reached".
+    [{ state: 'active', can_provision: true, kind: 'operator', check: 'unreachable', offline_for_seconds: 31 * day }, null],
+    [{ state: 'active', can_provision: true, kind: 'operator', offline_for_seconds: 30 * day }, ['license.operator.soonTitle', 'license.operator.soonHelp']],
+    [{ state: 'active', can_provision: true, kind: 'operator', check: 'unreachable', offline_for_seconds: day }, ['license.operator.soonTitle', 'license.operator.soonHelp']],
+    // The same window without the operator kind says nothing.
+    [{ state: 'active', can_provision: true, offline_for_seconds: 30 * day }, null],
+  ]) {
+    serve({ '/api/v1/panel/license': json(answer) });
+    try {
+      await mount(LicenseNotice);
+      if (!drawn) {
+        assert.equal(tree.toJSON(), null, `${JSON.stringify(answer)} drew a notice`);
+        continue;
+      }
+      for (const key of drawn) assert.ok(has(key), `${JSON.stringify(answer)} lacks ${key}`);
+      assert.ok(!has('license.offline.') && !has('license.noticeOffline'), 'an operator licence was described as a service check');
+      assert.equal(tree.root.findByProps({ 'aria-label': 'license.title' }).props.role, 'alert');
+    } finally {
+      await cleanup();
+    }
+  }
+});
+
 test('Monitoring: a poll that fails keeps the charts, marked, instead of "no samples yet"', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] });
   let polls = 0;
