@@ -136,7 +136,9 @@ decision: D-047's amendment of 15 December 2026.
 
 Customers' licences are unchanged: every other server keeps the ordinary
 licence path above. The signing tool (`cmd/operator-licence`) runs on the key
-holder's own computer and refuses to run on a CelikPanel server. It has no
+holder's own computer and refuses to run on a CelikPanel server. Without
+`--dir` it uses the folder that holds the program when its key file is there,
+otherwise `celikpanel-operator-licence` in the user's home folder. It has no
 network code; on Windows the terminal library it uses (`golang.org/x/term`,
 through `golang.org/x/sys/windows`) links Go's standard network package for
 one type only, and a test allows exactly that one importer.

@@ -30,12 +30,27 @@ type harness struct {
 	answers, shown      []string
 	asked, visibleAsked int
 	server              bool
+	// home and program, when set, are the home folder and the folder that
+	// holds the running program; unset, neither can be found.
+	home, program string
 }
 
 func (h *harness) env() env {
 	return env{out: &h.out, errOut: &h.errOut, now: func() time.Time { return time.Unix(1_800_000_000, 0) },
-		home: func() (string, error) { return "", errors.New("no home in tests") }, onServer: func() bool { return h.server },
-		kdf: operatorsign.KDFParams{Time: 1, MemoryKiB: 8 * 1024, Threads: 1},
+		home: func() (string, error) {
+			if h.home == "" {
+				return "", errors.New("no home in tests")
+			}
+			return h.home, nil
+		},
+		programDir: func() (string, error) {
+			if h.program == "" {
+				return "", errors.New("no program folder in tests")
+			}
+			return h.program, nil
+		},
+		onServer: func() bool { return h.server },
+		kdf:      operatorsign.KDFParams{Time: 1, MemoryKiB: 8 * 1024, Threads: 1},
 		prompt: func(string) ([]byte, error) {
 			if h.asked >= len(h.answers) {
 				return nil, errors.New("not a terminal")
@@ -181,7 +196,7 @@ func TestNewKeyUsesTheFullKeyCost(t *testing.T) {
 	if operatorsign.DefaultKDF != want {
 		t.Fatalf("DefaultKDF %+v, want %+v", operatorsign.DefaultKDF, want)
 	}
-	if e := defaultEnv(); e.kdf != want || e.onServer == nil {
+	if e := defaultEnv(); e.kdf != want || e.onServer == nil || e.programDir == nil {
 		t.Fatalf("a real run seals with %+v", e.kdf)
 	}
 }
@@ -496,5 +511,126 @@ func TestNewKeyTakesOnlyPrintableASCII(t *testing.T) {
 	}
 	if !operatorsign.ASCIIPassphrase([]byte(" !~Az09 correct horse")) {
 		t.Fatal("printable ASCII refused")
+	}
+}
+
+// makeKey makes a key in dir with --dir and returns its public half.
+func makeKey(t *testing.T, dir string) string {
+	t.Helper()
+	if h, code := runWith(t, []string{testPass, testPass}, "new-key", "--dir", dir); code != 0 {
+		t.Fatalf("new-key --dir %s: %d %s", dir, code, h.errOut.String())
+	}
+	public, err := os.ReadFile(filepath.Join(dir, operatorsign.PublicFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(public)
+}
+
+// keysAtHomeAndBesideTheProgram: one key in the folder under the home, another
+// beside the program.
+func keysAtHomeAndBesideTheProgram(t *testing.T) (h *harness, homeKeys, homePublic, programPublic string) {
+	t.Helper()
+	h = &harness{home: t.TempDir(), program: t.TempDir()}
+	homeKeys = filepath.Join(h.home, DefaultFolderName)
+	homePublic, programPublic = makeKey(t, homeKeys), makeKey(t, h.program)
+	if homePublic == programPublic {
+		t.Fatal("two keys with one public half")
+	}
+	return h, homeKeys, homePublic, programPublic
+}
+
+// Without --dir, a key beside the program is the key: public prints its public
+// half and sign writes the licence beside it.
+func TestNoDirUsesTheKeyBesideTheProgram(t *testing.T) {
+	h, homeKeys, _, programPublic := keysAtHomeAndBesideTheProgram(t)
+	if code := run([]string{"public"}, h.env()); code != 0 || h.out.String() != programPublic {
+		t.Fatalf("public: %d %q, want %q %s", code, h.out.String(), programPublic, h.errOut.String())
+	}
+	homeFiles := listDir(t, homeKeys)
+	s := &harness{answers: []string{testPass}, home: h.home, program: h.program}
+	if code := run([]string{"sign", "--machine-id", testMachine, "--holder", "Frankfurt"}, s.env()); code != 0 ||
+		!strings.Contains(s.out.String(), "Licence file: "+filepath.Join(h.program, "operator-license-e3aac186dfdd.json")) {
+		t.Fatalf("sign: %d %s %s", code, s.out.String(), s.errOut.String())
+	}
+	if _, err := os.Lstat(filepath.Join(h.program, "operator-license-e3aac186dfdd.json")); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(homeFiles, listDir(t, homeKeys)) {
+		t.Fatalf("sign wrote under the home: %v", listDir(t, homeKeys))
+	}
+	// Either key file counts: the public half alone points to the folder too.
+	if err := os.Remove(filepath.Join(h.program, operatorsign.KeyFileName)); err != nil {
+		t.Fatal(err)
+	}
+	p := &harness{home: h.home, program: h.program}
+	if code := run([]string{"public"}, p.env()); code != 1 || !strings.Contains(p.errOut.String(), "No usable key file in "+h.program) {
+		t.Fatalf("public half alone: %d %q %s", code, p.out.String(), p.errOut.String())
+	}
+}
+
+// Without --dir and without a key beside the program, the folder under the home
+// is used as before, new-key included; a folder that only bears a key file's
+// name does not count.
+func TestNoDirWithoutAKeyBesideTheProgramUsesTheHome(t *testing.T) {
+	h := &harness{answers: []string{testPass, testPass}, home: t.TempDir(), program: t.TempDir()}
+	if err := os.Mkdir(filepath.Join(h.program, operatorsign.KeyFileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	homeKeys := filepath.Join(h.home, DefaultFolderName)
+	if code := run([]string{"new-key"}, h.env()); code != 0 ||
+		!strings.Contains(h.out.String(), "Key file (encrypted): "+filepath.Join(homeKeys, operatorsign.KeyFileName)) {
+		t.Fatalf("new-key: %d %s %s", code, h.out.String(), h.errOut.String())
+	}
+	if !slices.Equal(listDir(t, h.program), []string{operatorsign.KeyFileName}) {
+		t.Fatalf("new-key wrote beside the program: %v", listDir(t, h.program))
+	}
+	public, _ := os.ReadFile(filepath.Join(homeKeys, operatorsign.PublicFileName))
+	p := &harness{home: h.home, program: h.program}
+	if code := run([]string{"public"}, p.env()); code != 0 || p.out.String() != string(public) {
+		t.Fatalf("public: %d %q, want %q", code, p.out.String(), public)
+	}
+}
+
+// --dir always wins over a key beside the program.
+func TestDirWinsOverTheKeyBesideTheProgram(t *testing.T) {
+	h, homeKeys, homePublic, _ := keysAtHomeAndBesideTheProgram(t)
+	if code := run([]string{"public", "--dir", homeKeys}, h.env()); code != 0 || h.out.String() != homePublic {
+		t.Fatalf("public --dir: %d %q, want %q", code, h.out.String(), homePublic)
+	}
+	programFiles := listDir(t, h.program)
+	s := &harness{answers: []string{testPass}, home: h.home, program: h.program}
+	if code := run([]string{"sign", "--dir", homeKeys, "--machine-id", testMachine, "--holder", "Boston"}, s.env()); code != 0 ||
+		!strings.Contains(s.out.String(), "Licence file: "+filepath.Join(homeKeys, "operator-license-e3aac186dfdd.json")) ||
+		!slices.Equal(programFiles, listDir(t, h.program)) {
+		t.Fatalf("sign --dir: %d %s %s", code, s.out.String(), s.errOut.String())
+	}
+}
+
+// When the program's own folder cannot be found, the folder under the home is
+// used.
+func TestUnknownProgramFolderUsesTheHome(t *testing.T) {
+	h, _, homePublic, _ := keysAtHomeAndBesideTheProgram(t)
+	h.program = ""
+	if code := run([]string{"public"}, h.env()); code != 0 || h.out.String() != homePublic {
+		t.Fatalf("public: %d %q, want %q %s", code, h.out.String(), homePublic, h.errOut.String())
+	}
+}
+
+// new-key without --dir lands beside the program when a key is there, and so
+// refuses before it asks anything; nothing is overwritten and nothing is made
+// under the home.
+func TestNewKeyRefusesBesideTheProgram(t *testing.T) {
+	h := &harness{answers: []string{testPass, testPass}, home: t.TempDir(), program: t.TempDir()}
+	makeKey(t, h.program)
+	key, _ := os.ReadFile(filepath.Join(h.program, operatorsign.KeyFileName))
+	files := listDir(t, h.program)
+	if code := run([]string{"new-key"}, h.env()); code != 1 || h.asked != 0 ||
+		!strings.Contains(h.errOut.String(), "A key already exists in "+h.program+". new-key never overwrites a key") {
+		t.Fatalf("new-key: %d asked=%d %s", code, h.asked, h.errOut.String())
+	}
+	after, _ := os.ReadFile(filepath.Join(h.program, operatorsign.KeyFileName))
+	if !bytes.Equal(key, after) || !slices.Equal(files, listDir(t, h.program)) || len(listDir(t, h.home)) != 0 {
+		t.Fatalf("new-key changed something: %v %v", listDir(t, h.program), listDir(t, h.home))
 	}
 }
