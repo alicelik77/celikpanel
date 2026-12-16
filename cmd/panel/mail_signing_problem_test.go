@@ -81,3 +81,24 @@ func TestMailSigningUnknownReplacesAnEarlierInPlace(t *testing.T) {
 		}
 	}
 }
+
+// Bag 1 (16 Dec 2026): a kept opendkim.conf that does not listen where Postfix
+// hands mail over is a problem of its own, named by its file, and its alert
+// says mail leaves unsigned, never that it may be signed for another domain.
+func TestMailSigningUnsignedKeptFileIsAProblemOfItsOwn(t *testing.T) {
+	raw, _ := json.Marshal(transport.MailSigningState{State: "conf_kept_unsigned", Detail: "x"})
+	problems := mailSigningProblems(string(raw))
+	if len(problems) != 1 || problems[0].Name != "conf_kept_unsigned" || problems[0].Subject != "/etc/opendkim.conf" || problems[0].Actor != "server_owner" {
+		t.Fatalf("problems %+v", problems)
+	}
+	en, tr := alertLine(pendingAlertMail{kind: "mail_signing", name: "conf_kept_unsigned"})
+	signs, _ := alertLine(pendingAlertMail{kind: "mail_signing", name: "conf_kept"})
+	if en == signs || !strings.Contains(en, "without a DKIM signature") || strings.Contains(en, "another") || !strings.Contains(tr, "imzası olmadan") {
+		t.Fatalf("alert %q / %q", en, tr)
+	}
+	// Correction round (review S2): true also for a file that listens where
+	// Postfix hands mail over but has no keys to sign with.
+	if !strings.Contains(en, "or has no keys to sign with") || !strings.Contains(tr, "ya da imzalayacak anahtarı yok") {
+		t.Fatalf("alert does not cover a file without keys: %q / %q", en, tr)
+	}
+}

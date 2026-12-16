@@ -370,7 +370,9 @@ export function problemVars(
 // as "unknown", never as fine.
 // 22 Nov 2026 (B4): a main.cf filter list CelikPanel cannot read entry by
 // entry has two states of its own, never the hand-changed port-25 words.
-const MAIL_SIGNING_STATES = ['conf_kept', 'port25_kept', 'port25_variable', 'port25_variable_own', 'submit_open', 'unsupported', 'failed', 'unknown'];
+// 16 Dec 2026 (bag 1): a kept opendkim.conf that does not listen where Postfix
+// hands mail over has its own state and title: mail leaves unsigned.
+const MAIL_SIGNING_STATES = ['conf_kept', 'conf_kept_unsigned', 'port25_kept', 'port25_variable', 'port25_variable_own', 'submit_open', 'unsupported', 'failed', 'unknown'];
 
 /** The catalogue key of a problem's body. */
 export function problemBodyKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string }): TranslationKey {
@@ -477,6 +479,7 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
+    if (problem.kind === 'mail_signing' && problem.name === 'conf_kept_unsigned') return 'pnow.mail_signing.conf_kept_unsigned_title' as TranslationKey;
     if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.title_live' as TranslationKey;
     // alpha.149 (lab O3; fix round F9).
     if (problem.kind === 'site_limits_unapplied') return unappliedKey(problem, 'title') as TranslationKey;
