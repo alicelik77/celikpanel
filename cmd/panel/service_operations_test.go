@@ -112,6 +112,7 @@ type ServiceOperationMutationResponse struct {
 type ServiceOperationNodeResponse struct {
 	Installed bool
 	Error     string
+	ErrorCode string
 }
 
 type ServiceOperationInstancesRequest struct {
@@ -198,6 +199,8 @@ type serviceOperationTestAgent struct {
 	// bildirilen seçili unit'in son makine taramasından önce ölmesini taklit eder.
 	dropActiveBeforeGetServices string
 	nodeError                   string
+	nodeErrorCode               string
+	nodeInstallsInstead         string
 	nodeNoop                    bool
 	dnsError                    string
 	dnsV2Requests               []transport.SyncDNSZoneV2Request
@@ -536,7 +539,12 @@ func (a *serviceOperationTestAgent) InstallNodeVersion(
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.nodeError != "" {
-		resp.Error = a.nodeError
+		resp.Error, resp.ErrorCode = a.nodeError, a.nodeErrorCode
+		return nil
+	}
+	if a.nodeInstallsInstead != "" {
+		a.nodeVersions[a.nodeInstallsInstead] = true
+		resp.Installed = true
 		return nil
 	}
 	a.nodeVersions[req.Version] = true
