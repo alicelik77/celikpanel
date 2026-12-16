@@ -81,6 +81,10 @@ test('a working storage is read and written as before', () => {
 const allowedOutsideTry = new Map([
   // The getter is called by takeAutomaticReturn inside its own try block (offline/state.ts).
   ['offline/page.ts', ['takeAutomaticReturn(() => sessionStorage']],
+  // Read inside the update record's async transaction (transactStoredRecord): a throw rejects that transaction,
+  // which the provider already reads as an unread record, never the page's drawing. A storage event never fires
+  // where site data is blocked.
+  ['components/SystemUpdateOperation.tsx', ['legacyStorage: localStorage', 'mirrorStorage: localStorage', 'event.storageArea !== localStorage']],
 ]);
 
 function sourceFiles(dir) {

@@ -61,7 +61,6 @@ import {
 } from '../lib/systemUpdateSteps';
 import { SystemUpdateSteps, systemUpdateStepsAnnouncement } from './SystemUpdateSteps';
 import { BuildCommit } from './BuildCommit';
-import { storageArea } from '../lib/browserStorage';
 
 type Translate = ReturnType<typeof useI18n>['t'];
 
@@ -522,10 +521,9 @@ function canonicalOptions(ownerID: string, allowLegacyBootstrap = true) {
         recordKey: CANONICAL_RECORD_KEY,
         ownerID,
         codec: recordCodec,
-        // Unreachable when the browser blocks site data: the canonical record then has no legacy copy and no mirror.
-        legacyStorage: storageArea('local') ?? undefined,
+        legacyStorage: localStorage,
         legacyKey: SYSTEM_UPDATE_MARKER_KEY,
-        mirrorStorage: storageArea('local') ?? undefined,
+        mirrorStorage: localStorage,
         mirrorKey: SYSTEM_UPDATE_MARKER_KEY,
         allowLegacyBootstrap,
         timeoutMS: CANONICAL_TRANSACTION_TIMEOUT_MS,
@@ -1588,7 +1586,7 @@ export function SystemUpdateOperationProvider({ children }: { children: ReactNod
 
     useEffect(() => {
         const onStorage = (event: StorageEvent) => {
-            if (event.storageArea !== storageArea('local') || event.key !== SYSTEM_UPDATE_MARKER_KEY) return;
+            if (event.storageArea !== localStorage || event.key !== SYSTEM_UPDATE_MARKER_KEY) return;
             markCanonicalPending();
             void reconcileCanonicalRecord();
         };
