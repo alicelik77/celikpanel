@@ -46,25 +46,47 @@ func (p *Panel) handleUsageNotices(w http.ResponseWriter, r *http.Request) {
 	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, usageNoticesPath), "/")
 	if rest == "" && r.Method == http.MethodGet {
 		rows, err := db.QueryContext(r.Context(), `
-			SELECT id, kind, audience, subscription_id, body, created_at FROM usage_notices
+			SELECT id, kind, audience, subscription_id, body, created_at, period FROM usage_notices
 			WHERE user_id = ? AND seen_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 50`, caller.ID)
 		if err != nil {
 			writeServerError(w, err)
 			return
 		}
-		defer rows.Close()
-		views := []usageNoticeView{}
+		type storedView struct {
+			view   usageNoticeView
+			period string
+		}
+		var stored []storedView
 		for rows.Next() {
-			var v usageNoticeView
+			var s storedView
 			var raw string
-			if err := rows.Scan(&v.ID, &v.Kind, &v.Audience, &v.SubscriptionID, &raw, &v.CreatedAt); err != nil {
+			if err := rows.Scan(&s.view.ID, &s.view.Kind, &s.view.Audience, &s.view.SubscriptionID, &raw, &s.view.CreatedAt, &s.period); err != nil {
+				rows.Close()
 				writeServerError(w, err)
 				return
 			}
-			if json.Unmarshal([]byte(raw), &v.Body) != nil {
+			if json.Unmarshal([]byte(raw), &s.view.Body) != nil {
 				continue
 			}
-			views = append(views, v)
+			stored = append(stored, s)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			writeServerError(w, err)
+			return
+		}
+		views := []usageNoticeView{}
+		for _, s := range stored {
+			// A disk notice whose episode ended (the limit lifted or raised,
+			// a measurement under it) is no longer shown.
+			current, err := usageNoticeStillTrue(r.Context(), db, s.view.Kind, s.view.SubscriptionID, s.period)
+			if err != nil {
+				writeServerError(w, err)
+				return
+			}
+			if current {
+				views = append(views, s.view)
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"notices": views})
 		return
