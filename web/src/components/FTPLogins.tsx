@@ -273,7 +273,10 @@ export function FTPLogins({ domainId, isAdmin }: { domainId: number; isAdmin: bo
                 // CelikPanel's; without it no login could sign in, so none is
                 // added. CelikPanel never changes sshd (the owner decides).
                 const sftpBlocked = view.sftpKeysOnly || view.sftpRefused;
-                const ftpUsable = view.ftpInstalled && (view.ftpConfig === 'managed' || view.ftpConfig === 'absent');
+                // 'package': the vsftpd package's untouched file (proved by the
+                // package manager's record), replaced by CelikPanel's at the
+                // next change, as an absent one is (16 Dec 2026).
+                const ftpUsable = view.ftpInstalled && (view.ftpConfig === 'managed' || view.ftpConfig === 'absent' || view.ftpConfig === 'package');
                 const noSignIn = view.sshdPresent === true && sftpBlocked && !ftpUsable;
                 if (noSignIn) {
                     blockers.push(<Notice key="signin" tone="warning">

@@ -129,6 +129,10 @@ var fileAccessCommands = map[string][]string{
 	// names mount and umount, the Agent runs umount when a view goes.
 	"mount":  {"/usr/bin/mount", "/bin/mount"},
 	"umount": {"/usr/bin/umount", "/bin/umount"},
+	// The package manager's record of vsftpd's own files, read only
+	// (file_access_package.go, 16 Dec 2026).
+	"dpkg-query": {"/usr/bin/dpkg-query", "/usr/sbin/dpkg-query"},
+	"pacman":     {"/usr/bin/pacman"},
 }
 
 func fileAccessCommandPath(name string) (string, error) {
@@ -298,6 +302,10 @@ type fileAccessFileWrite struct {
 	before  []byte
 	existed bool
 	remove  bool
+	// packageOriginal: before is the package's proven original
+	// (file_access_package.go), kept once beside the file before it is
+	// replaced.
+	packageOriginal bool
 }
 
 type fileAccessAccountChange struct {
@@ -391,14 +399,20 @@ func planFileWrite(path, content string, mode os.FileMode) (*fileAccessFileWrite
 	if err != nil {
 		return nil, "", err
 	}
+	write, state := planFileWriteOver(path, content, mode, before, exists)
+	return write, state, nil
+}
+
+// planFileWriteOver is planFileWrite for the bytes already read from path.
+func planFileWriteOver(path, content string, mode os.FileMode, before []byte, exists bool) (*fileAccessFileWrite, fileaccess.ManagedState) {
 	state, _ := fileaccess.Classify(before, exists)
 	if state == fileaccess.FileOwner {
-		return nil, state, nil
+		return nil, state
 	}
 	if exists && string(before) == content {
-		return nil, state, nil
+		return nil, state
 	}
-	return &fileAccessFileWrite{path: path, content: content, mode: mode, before: before, existed: exists}, state, nil
+	return &fileAccessFileWrite{path: path, content: content, mode: mode, before: before, existed: exists}, state
 }
 
 func planFileRemove(path string) (*fileAccessFileWrite, error) {
@@ -783,20 +797,23 @@ func mergeFileAccessKeys(current, added []fileaccess.Key, removeFingerprints []s
 }
 
 // planFileAccessFTP manages vsftpd only when its configuration is
-// CelikPanel's (written when CelikPanel installed it) or absent. An owner's
-// vsftpd.conf stays as it is; FTP is then reported, SFTP still works.
+// CelikPanel's (written when CelikPanel installed it), absent, or the vsftpd
+// package's proven original (16 Dec 2026, beta bag: file_access_package.go).
+// An owner's vsftpd.conf stays as it is; FTP is then reported, SFTP still
+// works.
 func planFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 	if !fileAccessCommandPresent("vsftpd") {
 		plan.warn(transport.FileAccessWarnFTPNotInstalled)
 		return
 	}
-	conf, confState, err := renderFileAccessVsftpd(ctx, len(plan.logins) > 0)
+	conf, _, err := renderFileAccessVsftpd(ctx, len(plan.logins) > 0)
 	if err != nil {
 		plan.warn(transport.FileAccessWarnFTPRejected)
 		plan.note("service", "vsftpd", "keep", err.Error())
 		return
 	}
-	if confState == fileaccess.FileOwner {
+	confWrite, confState, confErr := planPackageFileWrite(ctx, fileaccess.VsftpdConfPath, conf, 0o600)
+	if confErr == nil && confState == fileaccess.FileOwner {
 		plan.warn(transport.FileAccessWarnFTPOwnerConfig)
 		return
 	}
@@ -812,10 +829,10 @@ func planFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 		plan.ftpRestart = plan.ftpRestart || restart
 		plan.note("file", write.path, fileWriteAction(write), what)
 	}
-	if write, _, err := planFileWrite(fileaccess.VsftpdConfPath, conf, 0o600); err == nil {
-		add(write, true, "vsftpd: FTP over TLS")
+	if confErr == nil {
+		add(confWrite, true, "vsftpd: FTP over TLS")
 	}
-	if write, state, err := planFileWrite(fileaccess.VsftpdPAMPath, fileaccess.RenderVsftpdPAM(fileAccessFamily()), 0o644); err == nil {
+	if write, state, err := planPackageFileWrite(ctx, fileaccess.VsftpdPAMPath, fileaccess.RenderVsftpdPAM(fileAccessFamily()), 0o644); err == nil {
 		if state == fileaccess.FileOwner {
 			plan.warn(transport.FileAccessWarnFTPOwnerConfig)
 		}
@@ -1263,6 +1280,14 @@ func applyFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 		plan.note("service", "vsftpd", "keep", reason+"; the previous FTP configuration is back")
 	}
 	for _, write := range plan.ftp {
+		if write.packageOriginal {
+			held, err := keepFileAccessPackageOriginal(write.path, write.before, write.mode)
+			if err != nil {
+				rollback(vsftpdPackageOriginalNotKeptNote(write.path, err))
+				return
+			}
+			log.Printf("file access: %s", vsftpdPackageOriginalKeptNote(write.path, held))
+		}
 		if err := writeFileAccessFile(write); err != nil {
 			rollback(fmt.Sprintf("write %s: %v", write.path, err))
 			return
@@ -1485,13 +1510,7 @@ func readFileAccessState(ctx context.Context, site transport.FileAccessSite) tra
 	server.JailPackages, server.JailUnknown = fileaccess.JailPackagesFor(server.PackageFamily, server.JailMissing)
 	server.FTPInstalled = fileAccessCommandPresent("vsftpd")
 	if server.FTPInstalled {
-		before, exists, err := fileAccessReadFile(fileaccess.VsftpdConfPath)
-		if err != nil {
-			server.FTPConfig = transport.FileAccessFileUnreadable
-		} else {
-			state, _ := fileaccess.Classify(before, exists)
-			server.FTPConfig = string(state)
-		}
+		server.FTPConfig = fileAccessFTPConfig(ctx)
 		server.FTPActive = fileAccessUnitActive(ctx, "vsftpd.service")
 		if server.FTPConfig == transport.FileAccessFileManaged {
 			kind, certFile, _ := fileAccessCertificate(false)
@@ -1633,18 +1652,26 @@ func forgetFileAccessAccountLineLocked(username string) error {
 // firewall opens port 21, and a running daemon is restarted with it. The
 // distro file is kept next to it. held: the package start guard keeps the
 // unit masked and stopped, so there is nothing to restart.
+//
+// vsftpd that was there before (16 Dec 2026, beta bag): its configuration is
+// adopted the same way only when the package manager's record proves it is
+// the package's untouched original (file_access_package.go); the original of
+// each file replaced is kept once as <file>.package-original. A file that is
+// not proven stays the owner's: an unproven vsftpd.conf keeps everything as
+// it is (the Access tab says so), an unproven PAM file is kept on its own.
 func prepareInstalledVsftpd(ctx context.Context, freshInstall, held bool) error {
 	before, exists, err := fileAccessReadFile(fileaccess.VsftpdConfPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", fileaccess.VsftpdConfPath, err)
 	}
 	state, _ := fileaccess.Classify(before, exists)
-	if state == fileaccess.FileOwner && !freshInstall {
+	adopting := state == fileaccess.FileOwner && !freshInstall
+	if adopting && !fileAccessPackageOriginal(ctx, fileaccess.VsftpdConfPath, before) {
 		// vsftpd was there before CelikPanel installed anything: the
 		// owner's configuration is kept; the Access tab says so.
 		return nil
 	}
-	if state == fileaccess.FileOwner {
+	if state == fileaccess.FileOwner && freshInstall {
 		backup := fileaccess.VsftpdConfPath + ".distro"
 		if err := fileAccessWriteFile(backup, before, 0o600); err != nil {
 			return fmt.Errorf("keep the distro's vsftpd.conf as %s: %w", backup, err)
@@ -1672,6 +1699,24 @@ func prepareInstalledVsftpd(ctx context.Context, freshInstall, held bool) error 
 		{fileaccess.VsftpdPAMPath, fileaccess.RenderVsftpdPAM(fileAccessFamily()), 0o644},
 		{fileaccess.VsftpdConfPath, conf, 0o600},
 	} {
+		if adopting {
+			plan, planState, err := planPackageFileWrite(ctx, write.path, write.content, write.mode)
+			if err != nil {
+				return fmt.Errorf("read %s: %w", write.path, err)
+			}
+			if planState == fileaccess.FileOwner || plan == nil {
+				// The owner's own file (not proven) stays; one already
+				// CelikPanel's text needs no write.
+				continue
+			}
+			if plan.packageOriginal {
+				kept, err := keepFileAccessPackageOriginal(plan.path, plan.before, plan.mode)
+				if err != nil {
+					return errors.New(vsftpdPackageOriginalNotKeptNote(plan.path, err))
+				}
+				log.Printf("file access: %s", vsftpdPackageOriginalKeptNote(plan.path, kept))
+			}
+		}
 		if err := fileAccessWriteFile(write.path, []byte(write.content), write.mode); err != nil {
 			return fmt.Errorf("write %s: %w", write.path, err)
 		}

@@ -62,13 +62,22 @@ var (
 // path shipped, as the package manager recorded it. false also when that is not
 // known.
 func openDKIMPackageOriginal(run postconfRunner, layout opendkimLayout, content []byte) bool {
+	return packageOriginal(run, layout.family, layout.confPath, content)
+}
+
+// packageOriginal is that proof for any one file (16 Dec 2026, beta bag: also
+// vsftpd's own files, file_access_package.go): content, the bytes read from
+// path, are byte-for-byte what the installed package that owns path shipped, as
+// the package manager of family ("apt" or "pacman") recorded it. false also when
+// that is not known.
+func packageOriginal(run postconfRunner, family, path string, content []byte) bool {
 	var recorded string
 	var known bool
-	switch layout.family {
+	switch family {
 	case "apt":
-		recorded, known = dpkgConffileRecord(run, layout.confPath)
+		recorded, known = dpkgConffileRecord(run, path)
 	case "pacman":
-		recorded, known = pacmanBackupRecord(run, layout.confPath)
+		recorded, known = pacmanBackupRecord(run, path)
 	}
 	if !known {
 		return false
@@ -197,15 +206,24 @@ func isMD5Hex(value string) bool {
 // review L1) says whether the copy beside the file holds these bytes: false
 // when a file of that name with other content was already there.
 func keepOpenDKIMPackageOriginal(path string, content []byte) (held bool, err error) {
+	return keepPackageOriginalCopy(path, content, 0o644, opendkimConfRead, opendkimConfWrite)
+}
+
+// keepPackageOriginalCopy is that keeping for any one file, through the
+// caller's own read (os.ErrNotExist when there is no file) and write: the
+// bytes go to path + ".package-original" with mode only when no file of that
+// name is there.
+func keepPackageOriginalCopy(path string, content []byte, mode os.FileMode,
+	read func(string) ([]byte, error), write func(string, []byte, os.FileMode) error) (held bool, err error) {
 	copyPath := path + opendkimPackageOriginalSuffix
-	existing, err := opendkimConfRead(copyPath)
+	existing, err := read(copyPath)
 	if err == nil {
 		return bytes.Equal(existing, content), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	if err := opendkimConfWrite(copyPath, content, 0o644); err != nil {
+	if err := write(copyPath, content, mode); err != nil {
 		return false, err
 	}
 	return true, nil
