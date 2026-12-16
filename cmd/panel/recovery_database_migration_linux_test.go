@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	paneldb "github.com/alicelik/celikpanel/internal/db"
 	"github.com/alicelik/celikpanel/internal/recoverypublication"
@@ -544,6 +545,70 @@ func TestRecoveryDatabaseMigrationBeforeOnlyAbsenceFinalBoundary(t *testing.T) {
 				f.assertBefore(t)
 			})
 		}
+	}
+}
+// alpha.171 pre-candidate, Ubuntu 26.04: a rolled-back update without a
+// database publication restarted the old panel, and recovery's late
+// before-image proof lost its first attempt to "SQLite sidecar -wal changed
+// after pinning". A write by the running panel during the private copy is
+// read again as a whole new proof; any other refusal stays final at once.
+func TestRecoveryDatabaseMigrationLateBeforeOnlyRereadsOnlyAConcurrentWrite(t *testing.T) {
+	oldAttempts, oldDelay, oldSleep := runningPanelDatabaseReadAttempts, runningPanelDatabaseReadDelay, runningPanelDatabaseReadSleep
+	t.Cleanup(func() {
+		runningPanelDatabaseReadAttempts, runningPanelDatabaseReadDelay, runningPanelDatabaseReadSleep = oldAttempts, oldDelay, oldSleep
+	})
+	runningPanelDatabaseReadAttempts, runningPanelDatabaseReadDelay = 4, time.Millisecond
+	sleeps := 0
+	runningPanelDatabaseReadSleep = func(time.Duration) { sleeps++ }
+	for _, test := range []struct {
+		name      string
+		writes    int
+		journal   bool
+		wantCalls int
+		wantErr   bool
+	}{
+		{"settles-after-two-writes", 2, false, 3, false},
+		{"never-settles", 99, false, 4, true},
+		{"other-refusal-is-final", 0, true, 1, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newMigrationFixture(t)
+			f.Authority.ID.Operation = "rollback"
+			f.Authority.ID.Phase = "scheduler"
+			calls := 0
+			sleeps = 0
+			stamp := time.Now().Add(time.Hour)
+			f.Config.checkpoint = func(point string) {
+				if point != "database_historical_schema_private_copy" {
+					return
+				}
+				calls++
+				if calls <= test.writes {
+					// The running panel commits: same file, new times.
+					stamp = stamp.Add(time.Second)
+					migrationMust(t, os.Chtimes(f.target(), stamp, stamp))
+				}
+				if test.journal && calls == 1 {
+					migrationMust(t, os.WriteFile(f.target()+"-journal", nil, 0600))
+				}
+			}
+			e := verifyRecoveryDatabaseMigrationWith(f.Snapshot, f.Config)
+			if (e != nil) != test.wantErr || calls != test.wantCalls || sleeps != test.wantCalls-1 {
+				t.Fatalf("err=%v calls=%d sleeps=%d", e, calls, sleeps)
+			}
+			switch test.name {
+			case "never-settles":
+				if !errors.Is(e, errServiceOperationsNotIdle) || !strings.Contains(e.Error(), "4 read-only reads") {
+					t.Fatalf("the final refusal does not name the repeated writes: %v", e)
+				}
+			case "other-refusal-is-final":
+				if isConcurrentPanelDatabaseWrite(e) || !strings.Contains(e.Error(), "-journal appeared after pinning") {
+					t.Fatalf("a non-concurrent refusal was not final: %v", e)
+				}
+				migrationMust(t, os.Remove(f.target()+"-journal"))
+				f.assertBefore(t)
+			}
+		})
 	}
 }
 func TestRecoveryDatabaseMigrationSealRefusesLateOwnerChangeBeforeMetadata(t *testing.T) {
