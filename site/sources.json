@@ -1112,7 +1112,7 @@
         "says": "\"version\": \"26.04\", \"codename\":"
       },
       {
-        "cite": "internal/supportdata/os-releases.json:10",
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       },
       {
@@ -1164,13 +1164,13 @@
     ],
     "systems.arch.name": [
       {
-        "cite": "internal/supportdata/os-releases.json:10",
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       }
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1404",
+        "cite": "internal/core/managed_services.go:1421",
         "says": "phpPgAdmin is not offered on Arch Linux: it is not in the official repositories"
       },
       {
@@ -1228,27 +1228,27 @@
         "says": "📮 Exim | apt | Exim"
       },
       {
-        "cite": "internal/supportdata/support-table.json:40",
+        "cite": "internal/supportdata/support-table.json:41",
         "says": "\"debian-13\": { \"8.4\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:42",
+        "cite": "internal/supportdata/support-table.json:43",
         "says": "\"ubuntu-24.04\": { \"8.3\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:60",
+        "cite": "internal/supportdata/support-table.json:62",
         "says": "\"debian-13\": { \"17\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:62",
+        "cite": "internal/supportdata/support-table.json:64",
         "says": "\"ubuntu-24.04\": { \"16\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:44",
+        "cite": "internal/supportdata/support-table.json:45",
         "says": "\"ubuntu-26.04\": { \"8.5\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:64",
+        "cite": "internal/supportdata/support-table.json:66",
         "says": "\"ubuntu-26.04\": { \"18\":"
       }
     ],
@@ -1310,7 +1310,7 @@
     ],
     "systems.list.other": [
       {
-        "cite": "internal/supportdata/os-releases.json:11",
+        "cite": "internal/supportdata/os-releases.json:12",
         "says": "\"version\": \"9\", \"codename\":"
       },
       {
@@ -1334,7 +1334,7 @@
         "says": "development: a rolling release used for development, supported as it is today"
       },
       {
-        "cite": "internal/supportdata/os-releases.json:10",
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       },
       {
