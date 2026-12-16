@@ -676,6 +676,30 @@ func TestNodeReleaseArchiveOverTheLimitInstallsNothing(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("something was left: %v", entries)
 	}
+
+	// A checksum list or a signature larger than Node.js publishes is said
+	// with the same archive sentence, not as a wrong signature, and is not
+	// held for a day.
+	resetNodeRefused(t)
+	big := bytes.Repeat([]byte("x"), nodeSumsMax+1)
+	nodeTestRelease(t, "22.99.0", map[string][]byte{
+		"SHASUMS256.txt":     big,
+		"SHASUMS256.txt.sig": key.sign(big),
+	})
+	err = nodeInstallOnce(context.Background(), "22.99.0", "x64")
+	if nodeReleaseCode(err) != nodeReleaseUnverified || !strings.Contains(err.Error(), "more than Node.js publishes") || nodeRefusedRecently("22.99.0") {
+		t.Fatalf("a checksum list over its limit: %v", err)
+	}
+	nodeTestRelease(t, "22.99.0", map[string][]byte{
+		"SHASUMS256.txt":     sums,
+		"SHASUMS256.txt.sig": bytes.Repeat([]byte("x"), nodeSignatureMax+1),
+	})
+	if err := nodeInstallOnce(context.Background(), "22.99.0", "x64"); nodeReleaseCode(err) != nodeReleaseUnverified {
+		t.Fatalf("a signature over its limit: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was left: %v", entries)
+	}
 }
 
 // The verified document must be a checksum list and nothing else: a validly
