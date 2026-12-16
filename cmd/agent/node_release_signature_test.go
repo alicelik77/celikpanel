@@ -95,7 +95,8 @@ func TestNodeReleaseKeysMatchTheirFingerprints(t *testing.T) {
 	}
 }
 
-// The real files of the newest releases the panel offered on 16 December 2026.
+// The real files of the newest release of every line the panel offered on 16
+// December 2026 (the four newest LTS lines, ListNodeLTS).
 func TestNodeReleaseSumsRealSignatures(t *testing.T) {
 	signers, err := nodeSignersFrom(nodeReleaseKeys)
 	if err != nil {
@@ -103,6 +104,8 @@ func TestNodeReleaseSumsRealSignatures(t *testing.T) {
 	}
 	for version, releaser := range map[string]string{
 		"26.15.0": "Antoine du Hamel",              // EdDSA
+		"24.24.0": "Antoine du Hamel",              // EdDSA
+		"22.24.0": "Antoine du Hamel",              // EdDSA
 		"20.20.2": "Marco Ippolito (previous key)", // RSA 4096
 	} {
 		sums, err := os.ReadFile(filepath.Join("testdata", "node-release", "v"+version+"-SHASUMS256.txt"))
