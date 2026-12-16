@@ -11002,7 +11002,8 @@ until the backup reports ready.
   note says mail stays unsigned until the next panel start tries again.
   The owner gets the package's file back by copying
   `/etc/opendkim.conf.package-original` over `/etc/opendkim.conf`; the
-  next panel start proves it is the package's again and replaces it.
+  next panel start proves it is the package's again and replaces it; to
+  keep it in use he changes it in at least one place, which makes it his.
 - **Evidence.** `cmd/agent/opendkim_package_original_test.go` with the
   real `/etc/opendkim.conf` of Debian 13's `opendkim`
   2.11.0~beta2-9.1+b1 (`cmd/agent/testdata/opendkim/`): replaced and

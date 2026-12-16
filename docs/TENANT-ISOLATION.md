@@ -570,9 +570,10 @@ record in pacman's local database on Arch. It is replaced the same way as
 CelikPanel's earlier text: `opendkim -n`, the owed restart, the rename, and
 a restart that puts the package's file back when OpenDKIM does not run with
 CelikPanel's. Before the rename the package's bytes are copied once to
-`/etc/opendkim.conf.package-original`, which is never overwritten; the owner
-gets the package's file back by copying it over `/etc/opendkim.conf` and
-restarting OpenDKIM. When the package manager cannot say (the query fails,
+`/etc/opendkim.conf.package-original`, which is never overwritten. The owner
+who wants the package's file in use copies it over `/etc/opendkim.conf`,
+changes it in at least one place (an unchanged copy is the package's again
+and the next panel start replaces it) and restarts OpenDKIM. When the package manager cannot say (the query fails,
 there is no record, the file is diverted, the record is obsolete, another
 package manager), the file is kept and reported as before. A pending text
 goes when the file is replaced or already is CelikPanel's text. An owner's

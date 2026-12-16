@@ -518,8 +518,9 @@ taşıyan dosya paketin özgün dosyasıdır: Debian ve Ubuntu'da `dpkg-query -S
 CelikPanel'in önceki metniyle aynı yoldan değiştirilir: `opendkim -n`, borçlu yeniden başlatma, yer
 değiştirme ve OpenDKIM CelikPanel'in metniyle çalışmazsa paketin dosyasını geri koyan bir yeniden
 başlatma. Yer değiştirmeden önce paketin baytları bir kez `/etc/opendkim.conf.package-original`
-dosyasına kopyalanır ve bu kopyanın üzerine asla yazılmaz; sahip paketin dosyasını, onu
-`/etc/opendkim.conf` üzerine kopyalayıp OpenDKIM'i yeniden başlatarak geri alır. Paket yöneticisi
+dosyasına kopyalanır ve bu kopyanın üzerine asla yazılmaz. Paketin dosyasını kullanmak isteyen sahip
+onu `/etc/opendkim.conf` üzerine kopyalar, en az bir yerinde değiştirir (değişmemiş kopya yeniden paketin
+dosyasıdır ve sonraki panel açılışı onu değiştirir) ve OpenDKIM'i yeniden başlatır. Paket yöneticisi
 bir şey söyleyemediğinde (sorgu başarısız olur, kayıt yoktur, dosya başka yere yönlendirilmiştir,
 kayıt eskimiştir, başka bir paket yöneticisi vardır) dosya korunur ve eskisi gibi bildirilir.
 Bekleyen metin, dosya değiştirildiğinde ya da zaten CelikPanel'in metni olduğunda silinir.

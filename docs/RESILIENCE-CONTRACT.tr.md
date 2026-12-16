@@ -10229,7 +10229,8 @@ bağlantıyı tutar.
   postanın imzasız kaldığını söyler. Sahip paketin dosyasını
   `/etc/opendkim.conf.package-original` dosyasını `/etc/opendkim.conf`
   üzerine kopyalayarak geri alır; sonraki panel açılışı onun yeniden
-  paketin dosyası olduğunu kanıtlar ve değiştirir.
+  paketin dosyası olduğunu kanıtlar ve değiştirir; onu kullanımda tutmak
+  için en az bir yerinde değiştirir, böylece dosya onun olur.
 - **Kanıt.** Debian 13'ün `opendkim` 2.11.0~beta2-9.1+b1 paketinin
   gerçek `/etc/opendkim.conf` dosyasıyla (`cmd/agent/testdata/opendkim/`)
   `cmd/agent/opendkim_package_original_test.go`: kopyayla ve bekleyen
