@@ -41,6 +41,16 @@ async function setupFetch(url: string, options?: RequestInit) {
     try { return await fetch(url, { ...options, signal: controller.signal }); }
     finally { window.clearTimeout(timeout); }
 }
+// A plan that could not be made because the server could not be identified
+// (one of its system tools or files was refused) says the server's own reason,
+// that nothing was changed and what to do; any other failure keeps the
+// general sentence (first-day corrections, 16 Dec 2026).
+// Sunucu tanınamadığı için yapılamayan plan, sunucunun nedenini söyler.
+async function setupPlanRefusal(response: Response, t: (key: TranslationKey, values?: Record<string, string | number>) => string): Promise<string> {
+    const problem = await response.clone().json().catch(() => null) as { code?: unknown; details?: unknown } | null;
+    const cause = problem?.code === 'server_setup_host_unidentified' && Array.isArray(problem.details) && typeof problem.details[0] === 'string' ? problem.details[0].trim().slice(0, 300) : '';
+    return cause ? t('setup.hostUnidentified', { cause }) : t('setup.planFailed');
+}
 const editorKey = setupEditorKey;
 const markerKey = setupStartMarkerKey;
 // A mail component this distribution cannot install gets the mail-specific
@@ -488,8 +498,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             // onayini geri yukleme.
             if (!next && restoreReview.current) {
                 restoreReview.current = false;
+                let refusal = t('setup.planFailed');
                 try {
                     const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: restoredSnapshot.current.revision }));
+                    if (!response.ok) refusal = await setupPlanRefusal(response, t);
                     const reviewed = response.ok ? decodeSetupPlan(await response.json(), restoredSnapshot.current.revision) : null;
                     if (!reviewed || (restoredSnapshot.current.draft.dns_mode === 'existing' && reviewed.can_start
                         && reviewed.remote_dns_connection?.id !== restoredSnapshot.current.draft.remote_dns_connection_id)) throw new Error('review unavailable');
@@ -497,7 +509,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     setPlan(reviewed); setAcknowledged(false);
                 } catch {
                     if (!alive.current || epoch !== pollEpoch.current) return;
-                    setStep('dnshome'); setError(t('setup.planFailed'));
+                    setStep('dnshome'); setError(refusal);
                 }
             }
             setExecution(next); setResolving(false); setReconnecting(false);
@@ -642,7 +654,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 return;
             }
             const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: saved.revision }));
-            if (!response.ok) throw new Error(t('setup.planFailed'));
+            if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), saved.revision);
             if (!reviewed || (saved.draft.dns_mode === 'existing' && reviewed.can_start && reviewed.remote_dns_connection?.id !== saved.draft.remote_dns_connection_id)) throw new Error(t('setup.planFailed'));
             if (alive.current) { setPlan(reviewed); setAcknowledged(false); setStep('review'); }
@@ -668,7 +680,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     localStorage.removeItem(markerKey(user.username));
                     markerRef.current = null; setMarker(null); setAcknowledged(false); setStep('review');
                     const again = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
-                    if (!again.ok) throw new Error(t('setup.planFailed'));
+                    if (!again.ok) throw new Error(await setupPlanRefusal(again, t));
                     const reviewed = decodeSetupPlan(await again.json(), snapshot.revision);
                     if (!reviewed) throw new Error(t('setup.planFailed'));
                     if (alive.current) { setPlan(reviewed); setError(t('setup.packageUpdates.changedBeforeStart')); }
@@ -710,7 +722,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         pendingRef.current = true; setBusy(true); setError('');
         try {
             const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
-            if (!response.ok) throw new Error(t('setup.planFailed'));
+            if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), snapshot.revision);
             if (!reviewed) throw new Error(t('setup.planFailed'));
             if (alive.current) { setPlan(reviewed); setAcknowledged(false); }

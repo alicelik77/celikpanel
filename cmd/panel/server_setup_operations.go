@@ -349,7 +349,7 @@ func (p *Panel) handleServerSetupPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := p.buildServerSetupPlan(r.Context(), state, captureServiceOperationActor(r))
 	if err != nil {
-		writeServerError(w, err)
+		writeServerSetupPlanFailure(w, err)
 		return
 	}
 	encoded, err := json.Marshal(plan)
@@ -378,6 +378,55 @@ func (p *Panel) handleServerSetupPlan(w http.ResponseWriter, r *http.Request) {
 	stored.PackageUpdatesDigest = serverSetupPackageUpdatesDigest(stored)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(stored)
+}
+
+// serverSetupHostUnidentifiedCode: the plan could not be made because the
+// Agent's host detection refused a system tool or file (first-day
+// corrections: Ubuntu 26.04's /usr/bin/timeout, a link, answered a bare 500).
+const serverSetupHostUnidentifiedCode = "server_setup_host_unidentified"
+
+// serverSetupHostDetectionCause is the Agent's own reason after "detect host
+// platform: " (which tool or file was refused and why), printable and
+// bounded, or false when the error is not a host detection refusal.
+// Agent'ın makine tanıma reddinin kendi nedeni; değilse false.
+func serverSetupHostDetectionCause(err error) (string, bool) {
+	if err == nil {
+		return "", false
+	}
+	const marker = "detect host platform: "
+	message := err.Error()
+	at := strings.LastIndex(message, marker)
+	if at < 0 {
+		return "", false
+	}
+	cause := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, message[at+len(marker):])
+	cause = strings.TrimSpace(cause)
+	if runes := []rune(cause); len(runes) > 300 {
+		cause = string(runes[:300])
+	}
+	return cause, cause != ""
+}
+
+// writeServerSetupPlanFailure answers a plan that could not be made. A host
+// detection refusal is an unmet prerequisite with its plain cause and nothing
+// changed (D-024); every other failure stays a server error.
+// Plan yapılamadı: makine tanıma reddi nedeniyle söylenir, gerisi sunucu hatası.
+func writeServerSetupPlanFailure(w http.ResponseWriter, err error) {
+	cause, ok := serverSetupHostDetectionCause(err)
+	if !ok {
+		writeServerError(w, err)
+		return
+	}
+	log.Printf("server setup plan: host detection refused: %s", cause)
+	writeCodedErrorDetails(w, http.StatusConflict, serverSetupHostUnidentifiedCode,
+		"The plan could not be made: CelikPanel could not identify this server because its check refused a system tool or file. Reason: "+cause+
+			". Nothing was changed. You, the server's owner: correct this on the server itself, then review the plan again.",
+		"", []string{cause})
 }
 
 func serverSetupAdmin(w http.ResponseWriter, r *http.Request, method string) bool {
