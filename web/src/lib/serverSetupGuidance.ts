@@ -264,21 +264,29 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
 // sentence says it is not known (D-024: failure, prerequisite and unknown stay
 // distinct). Null: not a certificate code.
 // Sertifika neden alinamadi: gercek neden, kim, ne yapar; bilinmeyen bilinmez.
+//
+// proven: the setup's own earlier check (its access_dns step for this name)
+// saw the name point to this server through public DNS. Then "point it here"
+// is never said (correction round, B1): the authority's own lookup differed,
+// so every nameserver of the domain is to be checked instead.
 const certificateUnknownCodes = ['panel_certificate_issue_failed', 'server_setup_panel_certificate_failed'];
 const refusalReasons = ['rate_limited', 'caa', 'rejected_name', 'contact'];
+const dnsFailureReasons = ['caa_lookup', 'dnssec'];
 const sameAddress = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-export function setupCertificateCause(code: string, domain: string, ip4 = '', ip6 = ''): SetupGuidanceText | null {
+export function setupCertificateCause(code: string, domain: string, ip4 = '', ip6 = '', proven = false): SetupGuidanceText | null {
     const [base, ...rest] = code.split(':');
     const detail = rest.join(':');
     const name = domain || '—';
     const ip = ip4 || ip6;
     switch (base) {
         case 'server_setup_certificate_name_unresolved':
-            return text('setup.guide.certificate.unresolved', { domain: name, ip: ip || '—' });
+            return text(proven ? 'setup.guide.certificate.unresolvedProven' : 'setup.guide.certificate.unresolved', { domain: name, ip: ip || '—' });
+        case 'server_setup_certificate_dns_failed':
+            return dnsFailureReasons.includes(detail) ? text(`setup.guide.certificate.dns.${detail}` as TranslationKey, { domain: name }) : text('setup.guide.certificate.unknown', { domain: name });
         case 'server_setup_certificate_challenge_failed': {
             const seen = address(detail) ? detail : '';
             const ours = seen.includes(':') ? ip6 : ip4;
-            if (seen && ours && !sameAddress(seen, ours)) return text('setup.guide.certificate.elsewhere', { domain: name, seen, ip: ours });
+            if (seen && ours && !sameAddress(seen, ours)) return text(proven ? 'setup.guide.certificate.elsewhereProven' : 'setup.guide.certificate.elsewhere', { domain: name, seen, ip: ours });
             if (seen && ours) return text('setup.guide.certificate.port80', { domain: name, ip: ours });
             return text('setup.guide.certificate.challenge', { domain: name });
         }
@@ -289,6 +297,18 @@ export function setupCertificateCause(code: string, domain: string, ip4 = '', ip
     }
     return certificateUnknownCodes.includes(code) ? text('setup.guide.certificate.unknown', { domain: name }) : null;
 }
+
+// The certificate steps' general checks (A/AAAA records, port 80) belong
+// only under the causes they can explain (correction round, S6): an unknown
+// cause, a failed check on port 80 and a name that does not resolve.
+const certificateChecksKeys: readonly string[] = ['setup.guide.certificate.unknown', 'setup.guide.certificate.unresolved', 'setup.guide.certificate.unresolvedProven',
+    'setup.guide.certificate.elsewhere', 'setup.guide.certificate.elsewhereProven', 'setup.guide.certificate.port80', 'setup.guide.certificate.challenge'];
+export const setupCertificateCauseNeedsChecks = (cause: SetupGuidanceText | null) => !!cause && certificateChecksKeys.includes(cause.key);
+
+// Whether this run's own address check for the name succeeded (the
+// access_dns step before each certificate step).
+export const setupCertificateNameProven = (execution: Pick<ServerSetupExecution, 'steps'> | null | undefined, domain: string) =>
+    !!domain && !!execution?.steps.some(step => step.kind === 'access_dns' && step.target === domain && step.status === 'succeeded');
 
 // The step list's name for a step kind. One server keeping its own DNS has no
 // pair to verify, so its readiness step says what it checks (Bag 1).
@@ -445,11 +465,16 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
             // The clock and a busy server say their own reason above; any other
             // stop without a coded cause is said as not known.
             const own = code === 'server_setup_certificate_clock_skew' || code === 'HOST_MUTATION_BUSY';
-            const cause = setupCertificateCause(code, domain, context?.access_dns_ip || context?.local_ip || '', serverIPv6)
+            const cause = setupCertificateCause(code, domain, context?.access_dns_ip || context?.local_ip || '', serverIPv6, setupCertificateNameProven(execution, domain))
                 || (own ? null : text('setup.guide.certificate.unknown', { domain: domain || '—' }));
             if (cause) result.messages.push(cause);
-            result.details.push(text('setup.guide.certificateChecks'));
-        } else if (domain) result.messages.push(text('setup.guide.certificateRequesting', { domain }));
+            if (setupCertificateCauseNeedsChecks(cause)) result.details.push(text('setup.guide.certificateChecks'));
+        } else if (domain && execution.status === 'running') {
+            // Only while the request itself runs (correction round, S5): a step
+            // that waits (a busy server, a licence not verified) keeps the
+            // reason of that wait, said by its own line.
+            result.messages.push(text('setup.guide.certificateRequesting', { domain }));
+        }
     } else if (phase === 'dns' && context?.dns_mode === 'external') {
         const domain = context.panel_domain;
         if (domain) result.messages.push(text('setup.guide.certificateDNS', { domain }));

@@ -13,7 +13,8 @@ import (
 // public IP address" whatever happened. The Agent now reads certbot's report
 // into closed values (cmd/agent certbotIssueCause) and the step carries one
 // of these codes, so the screen names the real cause (D-024): the name does
-// not resolve, or the authority reached an address and the check failed
+// not exist in DNS, the domain's CAA lookup or DNSSEC failed (correction
+// round, B1), or the authority reached an address and the check failed
 // there (the screen compares it with this server's address), the authority
 // could not be reached, or it refused (with its own closed reason). Without
 // a code the cause is not known, and the step keeps its unknown code.
@@ -25,6 +26,7 @@ import (
 // Sertifika neden alinamadi: kapali kodlar; bilinmeyen neden bilinmez kalir.
 const (
 	certificateNameUnresolvedCode       = "server_setup_certificate_name_unresolved"
+	certificateDNSFailedCode            = "server_setup_certificate_dns_failed"
 	certificateChallengeFailedCode      = "server_setup_certificate_challenge_failed"
 	certificateAuthorityUnreachableCode = "server_setup_certificate_authority_unreachable"
 	certificateAuthorityRefusedCode     = "server_setup_certificate_authority_refused"
@@ -34,6 +36,10 @@ var certificateRefusalReasons = []string{
 	transport.CertificateRefusedRateLimited, transport.CertificateRefusedCAA,
 	transport.CertificateRefusedRejectedName, transport.CertificateRefusedContact,
 }
+
+// The DNS failures the authority names for certain (Bag 1 correction round,
+// B1); the code never stands without one of them.
+var certificateDNSFailureReasons = []string{transport.CertificateDNSCAALookup, transport.CertificateDNSDNSSEC}
 
 type certificateIssueCauseError struct {
 	// Code is one of the setup codes above; Detail the closed refusal reason
@@ -49,6 +55,11 @@ func certificateIssueCauseFromAgent(code, reason, address string) *certificateIs
 	switch code {
 	case transport.CertificateNameUnresolvedErrorCode:
 		return &certificateIssueCauseError{Code: certificateNameUnresolvedCode}
+	case transport.CertificateDNSFailedErrorCode:
+		if stringIn(reason, certificateDNSFailureReasons...) {
+			return &certificateIssueCauseError{Code: certificateDNSFailedCode, Detail: reason}
+		}
+		return nil
 	case transport.CertificateAuthorityUnreachableErrorCode:
 		return &certificateIssueCauseError{Code: certificateAuthorityUnreachableCode}
 	case transport.CertificateChallengeFailedErrorCode:
@@ -79,7 +90,12 @@ func (e certificateIssueCauseError) failureCode() string {
 func (e certificateIssueCauseError) message() string {
 	switch e.Code {
 	case certificateNameUnresolvedCode:
-		return "The certificate authority found no public DNS answer for this name, so it could not check it. The DNS records of the name must point to this server; setup asks again when the plan is reviewed again."
+		return "The certificate authority's DNS answer said this name does not exist or has no IP address, so it could not check it. Setup asks again when the plan is reviewed again."
+	case certificateDNSFailedCode:
+		if e.Detail == transport.CertificateDNSDNSSEC {
+			return "The certificate authority could not validate the DNSSEC signatures of this name's domain, so it could not check it."
+		}
+		return "The certificate authority could not read the CAA records of this name's domain (the lookup failed), so it could not check it."
 	case certificateChallengeFailedCode:
 		if e.Detail != "" {
 			return "The certificate authority reached " + e.Detail + " for this name but could not complete its check over HTTP (port 80) there."
@@ -101,6 +117,10 @@ func certificateIssueCauseRecorded(code string) (certificateIssueCauseError, boo
 	case certificateNameUnresolvedCode, certificateAuthorityUnreachableCode:
 		if detail == "" {
 			return certificateIssueCauseError{Code: base}, true
+		}
+	case certificateDNSFailedCode:
+		if stringIn(detail, certificateDNSFailureReasons...) {
+			return certificateIssueCauseError{Code: base, Detail: detail}, true
 		}
 	case certificateChallengeFailedCode:
 		if detail == "" {
