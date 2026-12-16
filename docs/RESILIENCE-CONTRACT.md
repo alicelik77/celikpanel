@@ -10955,3 +10955,82 @@ until the backup reports ready.
   install wrote (no panel route offers it in this slice) are left on a
   return to a release from before the tool, inert. **No P0 item is
   closed.**
+
+### Branch fix/bag1-package-original-is-not-the-owners (a new server signs its mail: the opendkim package's own `/etc/opendkim.conf` is not the owner's change; an owner's file that leaves mail unsigned says so; no schema change; constitution 1 and 3; invariants 1 and 2; D-022; D-024; D-025; 2026-12-16)
+
+- **Why it is here.** It changes how the Agent decides whose a native
+  service's configuration file is (invariant 1: the owner's changes are
+  detected and kept, never overwritten) and what the signing state reports
+  (invariant 2: a file the package manager cannot place is "not known", not
+  the package's).
+- **Defect.** From alpha.143 `openDKIMConfKind` (`cmd/agent/mail_signing_bind.go`)
+  counted every text that was not CelikPanel's as the owner's. A fresh
+  install's mail setup installs OpenDKIM and then sets up signing, so it
+  always met the package's own file, kept it and left mail unsigned. The
+  labs since alpha.143 ran on servers updated from releases that had
+  already written CelikPanel's earlier text, which is recognised.
+- **Contract.** A fourth kind, the package's original, is proved only by
+  the package manager's record: one read of the file, its MD5 compared with
+  the checksum `dpkg-query -W -f '${Conffiles}'` records for the one
+  package `dpkg-query -S` names (no diversion), or with the `%BACKUP%`
+  line of the package `pacman -Qqo` names in pacman's local database.
+  Fixed arguments, no shell. A failed query, no record, an obsolete or not
+  yet installed record, a diversion, two owners or another package manager
+  is "not known" and the file is kept and reported as the owner's. The
+  package's original is replaced on the same path as CelikPanel's earlier
+  text (`opendkim -n`, the owed restart recorded before the rename, the
+  rename, the restart that puts the earlier bytes back when OpenDKIM does
+  not run). Its bytes are first copied once to
+  `/etc/opendkim.conf.package-original` (0644, never overwritten); when the
+  copy cannot be written, nothing is replaced. A `.celikpanel-pending` text
+  is removed when the file is replaced or already is CelikPanel's text,
+  and only when it is CelikPanel's own text. An owner's file read as
+  OpenDKIM reads it that does not listen at `inet:8891@127.0.0.1` (or on
+  all addresses at 8891) with a `KeyTable`, a `SigningTable` and signing
+  mode is the new state `conf_kept_unsigned`: Problems now and monitoring
+  say outgoing mail leaves unsigned, that the server owner adds those
+  settings and restarts OpenDKIM and the panel; a file with `Include`, a
+  host name or anything the reading cannot judge stays `conf_kept`.
+- **Schema / version transition.** No schema, record or version change.
+  `conf_kept_unsigned` is a new value of the signing state the Agent
+  reports and the panel stores as text; a panel from before reads an
+  unknown state as unknown (Problems now's "unknown" words).
+- **Recovery behaviour.** Interrupted between the rename and the restart,
+  the owed-restart record makes the next start restart OpenDKIM, as for
+  CelikPanel's earlier text. When OpenDKIM does not start with CelikPanel's
+  text, the package's bytes are put back, OpenDKIM runs with them and the
+  note says mail stays unsigned until the next panel start tries again.
+  The owner gets the package's file back by copying
+  `/etc/opendkim.conf.package-original` over `/etc/opendkim.conf`; the
+  next panel start proves it is the package's again and replaces it; to
+  keep it in use he changes it in at least one place, which makes it his.
+- **Evidence.** `cmd/agent/opendkim_package_original_test.go` with the
+  real `/etc/opendkim.conf` of Debian 13's `opendkim`
+  2.11.0~beta2-9.1+b1 (`cmd/agent/testdata/opendkim/`): replaced and
+  bound with the copy and no pending text; put back when OpenDKIM does not
+  start (start and signing setup); ten records that prove nothing; one
+  changed byte; a pending text with the wanted file; the owner's unsigned
+  file; pacman's record; the parsers. `cmd/panel/mail_signing_problem_test.go`
+  and `web/tests/mail-signing-unsigned.test.mjs` for the new state.
+- **Open.** Ubuntu 24.04's package file was not fetched (the guest's
+  mirror is Debian's); Arch's record was not read on a real Arch. The
+  combined Debian 13 and Ubuntu 24.04 run before the beta checks a fresh
+  install with mail (`docs/TENANT-ISOLATION.md` §6, bag 1 steps). Other
+  package files judged the owner's are listed in the pull request. **No P0
+  item is closed.**
+- **Correction round after the independent review (16 December 2026).**
+  `conf_kept_unsigned` is given only when Postfix's `smtpd_milters`
+  (`postconf -h`, the list submission uses) names CelikPanel's OpenDKIM at
+  `127.0.0.1:8891`; the owner's own list naming another socket, a list that
+  cannot be read and a `Mode` without `s` are not judged and take the
+  earlier `conf_kept`/`bound` path. The package's original is replaced only
+  while both milter lists are CelikPanel's own (an empty list counts) or
+  name `127.0.0.1:8891`; otherwise it is kept and the note says it is the
+  package's file. The alert and the Problems now words cover a file without
+  keys too. That nothing changes when the copy cannot be written is tested
+  on both paths; a `.package-original` with other content is left as it is
+  and the journal line says so. Evidence: in the same test file
+  `TestOwnersWorkingSetupOnItsOwnSocketIsNotUnsigned`,
+  `TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere`,
+  `TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten` and the
+  bare-path socket row. No schema change.

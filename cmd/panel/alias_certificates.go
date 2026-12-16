@@ -321,6 +321,12 @@ func (p *Panel) issueAliasCertificateSnapshot(
 	if current.SecureMail && !preserveMailSAN {
 		return install, fmt.Errorf("%w (%s)", errAliasReissueMailName, mailName)
 	}
+	// An earlier certificate that carries the server's own mail name keeps it
+	// only while mail serves it for that name; otherwise this request leaves
+	// it out (the server's own certificate answers it, 16 Dec 2026).
+	if preserveMailSAN && !current.SecureMail && p.serverCertificateNames(ctx)[coverageNormal(mailName)] {
+		preserveMailSAN = false
+	}
 
 	requestedNames := append([]string(nil), desiredNames...)
 	challengeNames := append([]string(nil), extraChallengeNames...)

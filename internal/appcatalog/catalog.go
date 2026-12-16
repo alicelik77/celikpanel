@@ -57,7 +57,7 @@ type Archive struct {
 	URL    string
 	SHA256 string
 	Format string
-	// StripPrefix is the archive's top directory ("drupal-11.4.11"); every
+	// StripPrefix is the archive's top directory ("drupal-11.5.0"); every
 	// entry must be inside it. Empty: the files are at the archive's root.
 	StripPrefix string
 	// Inner names a zip inside the archive that holds the application

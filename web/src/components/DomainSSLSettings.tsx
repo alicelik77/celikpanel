@@ -280,7 +280,12 @@ export function DomainSSLSettings({
     const mailReach = reach.remote.state === 'known'
         ? reach.remote.value.certificate_names.find((check) => check.kind === 'mail') ?? null
         : null;
-    const mailCanBeIncluded = mailAvailable === true && (mailReach === null || mailReach.state !== 'elsewhere');
+    // The server's own mail name has its own certificate: a site's certificate
+    // never carries it, so the form says so instead of offering it.
+    // Sunucunun kendi posta adının kendi sertifikası var; site sertifikasına girmez.
+    const mailIsServerName = coverage.remote.state === 'known' && coverage.remote.value.server_mail_name !== '' &&
+        normaliseDNSName(coverage.remote.value.server_mail_name) === `mail.${normaliseDNSName(domainName)}`;
+    const mailCanBeIncluded = mailAvailable === true && !mailIsServerName && (mailReach === null || mailReach.state !== 'elsewhere');
     const mailIncluded = mailCanBeIncluded && !excludeMail;
     const gate: CertificateReachGate = !reachWanted
         ? { kind: 'open' }
@@ -1336,9 +1341,11 @@ export function DomainSSLSettings({
                                     <p className="flex items-start gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 text-xs text-fg-muted" data-ssl-mail-name="left-out">
                                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
                                         <span>
-                                            {mailReach && mailReach.ips.length > 0
-                                                ? t('certcover.form.mailElsewhere', { name: mailName, ips: mailReach.ips.join(', ') })
-                                                : t('certcover.form.mailNoAddress', { name: mailName })}
+                                            {mailIsServerName
+                                                ? t('certcover.form.mailIsServer', { name: mailName })
+                                                : mailReach && mailReach.ips.length > 0
+                                                  ? t('certcover.form.mailElsewhere', { name: mailName, ips: mailReach.ips.join(', ') })
+                                                  : t('certcover.form.mailNoAddress', { name: mailName })}
                                         </span>
                                     </p>
                                 )

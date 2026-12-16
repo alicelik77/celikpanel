@@ -399,7 +399,7 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	}
 	// Refused by the check: nothing changes, no restart is owed.
 	h.refuseNew = true
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err == nil || !strings.Contains(err.Error(), "was not changed") {
+	if _, err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err == nil || !strings.Contains(err.Error(), "was not changed") {
 		t.Fatalf("refusal: %v", err)
 	}
 	if content, _ := os.ReadFile(layout.confPath); string(content) != earlier || openDKIMRestartIsOwed() {
@@ -414,13 +414,13 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 		content, _ := os.ReadFile(layout.confPath)
 		return string(content) == earlier
 	}
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err != nil {
+	if _, err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !openDKIMRestartIsOwed() {
 		t.Fatal("the owed restart was not recorded before the file was put in place")
 	}
-	err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true)
+	err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true, false)
 	if err == nil || !strings.Contains(err.Error(), "put back") {
 		t.Fatalf("put back: %v", err)
 	}
@@ -429,10 +429,10 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	}
 	// Accepted and running: the restart owed is cleared.
 	h.startsWith = func(string) bool { return true }
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err != nil {
+	if _, err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true); err != nil || openDKIMRestartIsOwed() {
+	if err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true, false); err != nil || openDKIMRestartIsOwed() {
 		t.Fatalf("restart: %v owed %v", err, openDKIMRestartIsOwed())
 	}
 	if content, _ := os.ReadFile(layout.confPath); string(content) != string(next) {
@@ -449,8 +449,8 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	body := text[start:]
 	body = body[:strings.Index(body, "\n}\n")]
 	tables := strings.Index(body, "writeDKIMTables(ctx, domains, layout.confPath, nil)")
-	check := strings.Index(body, "installCheckedOpenDKIMConf(run, layout.confPath, conf)")
-	restart := strings.Index(body, "restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed)")
+	check := strings.Index(body, "installCheckedOpenDKIMConf(run, layout.confPath, conf, packageOriginal)")
+	restart := strings.Index(body, "restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed, packageOriginal != nil)")
 	if tables < 0 || check < tables || restart < check || strings.Contains(body, `"systemctl", "restart", "opendkim"`) {
 		t.Fatalf("ConfigureDKIMSigning order: tables %d check %d restart %d", tables, check, restart)
 	}
@@ -518,24 +518,32 @@ type opendkimHost struct {
 	// status overrides the answer of `systemctl is-active` while active.
 	status        string
 	defaultAction string
+	// main.cf's milter lists as `postconf -h` prints them (16 Dec 2026,
+	// correction round); milterUnread: postconf cannot read them.
+	smtpdMilters, nonSMTPDMilters string
+	milterUnread                  bool
 }
 
 func installOpenDKIMHost(t *testing.T, layout opendkimLayout) (*opendkimHost, opendkimLayout) {
 	t.Helper()
 	dir := t.TempDir()
 	layout.confPath = filepath.Join(dir, "opendkim.conf")
-	saved := []any{opendkimConfRead, opendkimConfWrite, opendkimProbeDir, opendkimRestartOwedPath}
+	saved := []any{opendkimConfRead, opendkimConfWrite, opendkimProbeDir, opendkimRestartOwedPath, panelSpamMilterEndpoint}
 	t.Cleanup(func() {
 		opendkimConfRead = saved[0].(func(string) ([]byte, error))
 		opendkimConfWrite = saved[1].(func(string, []byte, os.FileMode) error)
 		opendkimProbeDir = saved[2].(func() string)
 		opendkimRestartOwedPath = saved[3].(string)
+		panelSpamMilterEndpoint = saved[4].(func() string)
 	})
 	opendkimConfRead = os.ReadFile
 	opendkimConfWrite = os.WriteFile
 	opendkimProbeDir = func() string { return dir }
 	opendkimRestartOwedPath = filepath.Join(dir, "private", "opendkim-restart-owed")
-	h := &opendkimHost{supported: true, active: true, startsWith: func(string) bool { return true }, defaultAction: "accept"}
+	panelSpamMilterEndpoint = func() string { return "" }
+	// The lists CelikPanel composes on a server with OpenDKIM and Rspamd.
+	h := &opendkimHost{supported: true, active: true, startsWith: func(string) bool { return true }, defaultAction: "accept",
+		smtpdMilters: opendkimMilter + ", " + rspamdMilter, nonSMTPDMilters: opendkimMilter + ", " + rspamdMilter}
 	return h, layout
 }
 
@@ -569,6 +577,14 @@ func (h *opendkimHost) run(name string, args ...string) ([]byte, error) {
 		}
 	case call == "postconf -h milter_default_action":
 		return []byte(h.defaultAction + "\n"), nil
+	case call == "postconf -h smtpd_milters" || call == "postconf -h non_smtpd_milters":
+		if h.milterUnread {
+			return []byte("postconf: fatal: open /etc/postfix/main.cf: Permission denied\n"), errors.New("exit status 1")
+		}
+		if call == "postconf -h smtpd_milters" {
+			return []byte(h.smtpdMilters + "\n"), nil
+		}
+		return []byte(h.nonSMTPDMilters + "\n"), nil
 	}
 	return nil, nil
 }

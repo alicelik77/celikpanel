@@ -115,6 +115,18 @@
     ],
     "download.wizard.own.text": [
       {
+        "cite": "docs/DISTRO-SUPPORT.md:83",
+        "says": "🌐 BIND | Service | `bind9`"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:762",
+        "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.111.md:50",
         "says": "each. *Standalone*: one server keeps its"
       }
@@ -946,7 +958,7 @@
     ],
     "sep.dbtool": [
       {
-        "cite": "internal/core/managed_services.go:1483",
+        "cite": "internal/core/managed_services.go:1500",
         "says": "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new."
       },
       {
@@ -954,7 +966,7 @@
         "says": "new server's first setup that installs MariaDB or PostgreSQL turns it on"
       },
       {
-        "cite": "internal/core/managed_services.go:1483",
+        "cite": "internal/core/managed_services.go:1500",
         "says": "the server administrator removes it in Components when it is no longer used"
       }
     ],
@@ -1054,6 +1066,10 @@
     ],
     "spec.dns.v_html": [
       {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/DISTRO-SUPPORT.md:83",
         "says": "🌐 BIND | Service | `bind9`"
       },
@@ -1129,6 +1145,10 @@
       },
       {
         "cite": "internal/supportdata/os-releases.json:10",
+        "says": "\"version\": \"26.04\", \"codename\":"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       },
       {
@@ -1180,13 +1200,13 @@
     ],
     "systems.arch.name": [
       {
-        "cite": "internal/supportdata/os-releases.json:10",
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       }
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1483",
+        "cite": "internal/core/managed_services.go:1500",
         "says": "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new."
       },
       {
@@ -1208,7 +1228,7 @@
     ],
     "systems.arch.notoffered.5": [
       {
-        "cite": "install.sh:2655",
+        "cite": "install.sh:2692",
         "says": "warn \"Arch has no security-only updates"
       }
     ],
@@ -1236,6 +1256,26 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
+        "cite": "internal/core/managed_services.go:665",
+        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:807",
+        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1382",
+        "says": "// Not read for Ubuntu 26.04: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1344",
+        "says": "// Debian/Ubuntu ship NO netdata package at all"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/DISTRO-SUPPORT.md:125",
         "says": "🪶 Apache | apt | Apache"
       },
@@ -1244,23 +1284,43 @@
         "says": "📮 Exim | apt | Exim"
       },
       {
-        "cite": "internal/supportdata/support-table.json:40",
+        "cite": "internal/supportdata/support-table.json:41",
         "says": "\"debian-13\": { \"8.4\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:42",
+        "cite": "internal/supportdata/support-table.json:43",
         "says": "\"ubuntu-24.04\": { \"8.3\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:60",
+        "cite": "internal/supportdata/support-table.json:62",
         "says": "\"debian-13\": { \"17\":"
       },
       {
-        "cite": "internal/supportdata/support-table.json:62",
+        "cite": "internal/supportdata/support-table.json:64",
         "says": "\"ubuntu-24.04\": { \"16\":"
+      },
+      {
+        "cite": "internal/supportdata/support-table.json:45",
+        "says": "\"ubuntu-26.04\": { \"8.5\":"
+      },
+      {
+        "cite": "internal/supportdata/support-table.json:66",
+        "says": "\"ubuntu-26.04\": { \"18\":"
       }
     ],
     "systems.deb.offered.text_html": [
+      {
+        "cite": "internal/core/managed_services.go:665",
+        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:807",
+        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
       {
         "cite": "docs/DISTRO-SUPPORT.md:33",
         "says": "🐘 PHP-FPM | Runtime | `php-fpm`"
@@ -1318,7 +1378,7 @@
     ],
     "systems.list.other": [
       {
-        "cite": "internal/supportdata/os-releases.json:11",
+        "cite": "internal/supportdata/os-releases.json:12",
         "says": "\"version\": \"9\", \"codename\":"
       },
       {
@@ -1342,7 +1402,7 @@
         "says": "development: a rolling release used for development, supported as it is today"
       },
       {
-        "cite": "internal/supportdata/os-releases.json:10",
+        "cite": "internal/supportdata/os-releases.json:11",
         "says": "\"level\": \"development\""
       },
       {
@@ -1382,6 +1442,12 @@
       {
         "cite": "internal/supportdata/os-releases.json:7",
         "says": "\"version\": \"24.04\", \"codename\":"
+      }
+    ],
+    "systems.ubuntu2604.name": [
+      {
+        "cite": "internal/supportdata/os-releases.json:10",
+        "says": "\"version\": \"26.04\", \"codename\":"
       }
     ],
     "systems.ubuntu2404.until": [

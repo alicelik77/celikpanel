@@ -55,6 +55,7 @@ export const trCertCoverageScreens: Record<CertCoverageScreenKey, string> = {
     'certcover.form.mailHint': '{name} adına bağlanan programlar (MX kaydı ve elle yazılan ayarlar) bu ada ait sertifikayı görür. Posta programlarına söylenen ad değişmez.',
     'certcover.form.mailElsewhere': '{name} bu sunucuyu değil {ips} adresini gösteriyor; sertifikaya eklenmez.',
     'certcover.form.mailNoAddress': '{name} adının DNS’te adresi yok; sertifikaya eklenmez.',
+    'certcover.form.mailIsServer': '{name} bu sunucunun kendi posta adıdır ve kendi sertifikası vardır; bu yüzden bu alan adının sertifikasına eklenmez.',
     'certcover.form.mailUnknown': '{name} adının bu sunucuyu gösterip göstermediği denetlenemedi; istek, ad bu sunucuyu gösteriyorsa onu ekler.',
     'certcover.mailHost.unknown': 'Bu adı güvenilir bir sertifikanın koruyup korumadığı şu an denetlenemedi.',
     'certcover.mailHost.protected.server_mail_certificate': 'Bu adı güvenilir bir sertifika koruyor (sunucunun posta sertifikası, {date} tarihine kadar).',
