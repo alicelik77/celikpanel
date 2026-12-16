@@ -14,7 +14,26 @@ apt)
     printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
     chmod 0755 /usr/sbin/policy-rc.d
     printf 'postfix postfix/main_mailer_type select Internet Site\npostfix postfix/mailname string matrix.example.test\n' | debconf-set-selections
-    apt-get update -qq
+    # A distribution's mirrors are inconsistent for a short while when a
+    # publication is being synchronised: an index names a package file that is
+    # not there yet (404), or an index does not match its checksum. Seen twice
+    # on 16 Dec 2026 (Ubuntu 22.04/24.04, then 26.04). That is the mirror's
+    # state at that minute, not a finding about this repository, so the index
+    # refresh and the install are tried again a few times, with a fresh index
+    # each time, before the run is called failed. Nothing else is retried.
+    apt_get_with_fresh_index() {
+        local attempt
+        for attempt in 1 2 3 4 5; do
+            if apt-get update -qq -o APT::Update::Error-Mode=any >/var/log/matrix-index.log 2>&1 && "$@"; then
+                return 0
+            fi
+            echo "provision: package index or download failed (attempt $attempt of 5)" >&2
+            tail -5 /var/log/matrix-index.log >&2 || true
+            [ "$attempt" -lt 5 ] && sleep 120
+        done
+        return 1
+    }
+    apt_get_with_fresh_index true
     # Validators and the programs the panel configures. Recommends are left
     # out so only the named packages and their dependencies are measured.
     packages=(
@@ -43,7 +62,10 @@ apt)
     for p in "${packages[@]}"; do
         if apt-cache show -- "$p" >/dev/null 2>&1; then available+=("$p"); else echo "provision: $p is not packaged on this release" >&2; fi
     done
-    apt-get install -y -qq --no-install-recommends "${available[@]}" >/var/log/matrix-provision.log 2>&1 \
+    install_available() {
+        apt-get install -y -qq --no-install-recommends "${available[@]}" >/var/log/matrix-provision.log 2>&1
+    }
+    apt_get_with_fresh_index install_available \
         || { tail -40 /var/log/matrix-provision.log >&2; exit 1; }
     ;;
 pacman)
