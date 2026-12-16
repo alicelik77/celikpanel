@@ -11613,3 +11613,31 @@ Code: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
 `cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
 Tests: `cmd/panel/postgresql_clusters_handlers_test.go`,
 `cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.
+
+### A new server's webmail is the newest signed release (16 December 2026)
+
+- **What a fresh install takes.** Installing webmail (Roundcube) takes the
+  newest stable release on the line CelikPanel pins (today 1.6), chosen by
+  the same rule as the update offer and accepted only when its signature
+  verifies with Roundcube's signing key, the same check as an update. It
+  never takes a draft, a pre-release or another line, and never anything
+  older than the pinned release (1.6.22). With the network reachable, the
+  update check right after the install has nothing to offer.
+- **When the newer release cannot be used.** If Roundcube's release list,
+  the newer archive or its signature cannot be fetched, or the signature
+  does not verify, the pinned release is installed instead, accepted only
+  with its pinned checksum; nothing else from the network is used. The
+  reason is in the Agent's log (`journalctl -u celikpanel-agent`, lines
+  starting `roundcube install:`; a refused signature reads `REFUSED
+  Roundcube <version>: …`). Who acts: nobody for the install itself; it
+  finished. Next action: when the Roundcube page later says a newer release
+  is available, update from there; a `REFUSED` line repeated on a server
+  whose clock and network are right is worth reporting to CelikPanel.
+- An already installed webmail is not changed by this; it is updated, as
+  before, only when the administrator confirms **Update to …**.
+
+Code: `cmd/agent/roundcube_install_source.go`
+(`fetchRoundcubeInstallArchive`), `cmd/agent/webmail_rpc.go`
+(`installRoundcubeWith`, `roundcubeVersion`). Tests:
+`cmd/agent/roundcube_install_source_linux_test.go`,
+`web/tests/mail-profile-ui-contract.test.mjs`.

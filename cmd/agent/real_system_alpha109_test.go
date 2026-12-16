@@ -88,9 +88,7 @@ func TestRealSystemA109WebmailUpdateFromAnOlderConfiguration(t *testing.T) {
 		t.Fatalf("Roundcube %s's signature: %v", older, err)
 	}
 	sum := sha256.Sum256(archive)
-	previousVersion, previousSHA := roundcubeVersion, roundcubeSHA256
-	roundcubeVersion, roundcubeSHA256 = older, hex.EncodeToString(sum[:])
-	t.Cleanup(func() { roundcubeVersion, roundcubeSHA256 = previousVersion, previousSHA })
+	installOnlyThePinnedRoundcube(t, older, hex.EncodeToString(sum[:]))
 	var installed InstallRoundcubeResponse
 	a.installRoundcubeWith(ctx, &installed)
 	logJSON(t, "install "+older, installed)
