@@ -344,6 +344,27 @@ test('the request form: a mail name that points elsewhere is not offered, with w
   } finally { await unmount(); }
 });
 
+// 16 Dec 2026: the main domain's mail.<domain> is the server's own mail name,
+// which has its own certificate; the form says so instead of offering it.
+test('the request form: the server\'s own mail name is not offered, and the form says why', async () => {
+  sslServer({ hasCertificate: false, coverage: { mail_name: 'mail.example.com', server_mail_name: 'mail.example.com', lines: [] }, reach: reachWithMail('here', ['192.0.2.10']) });
+  await mount(ssl());
+  try {
+    assert.equal(mailTick(), undefined, 'the server\'s own mail name is offered');
+    assert.ok(text().includes('certcover.form.mailIsServer{"name":"mail.example.com"}'));
+    assert.ok(!text().includes('certcover.form.mailNoAddress'));
+    await typeEmail();
+    await press(button('ssl.issue'));
+    assert.equal('include_mail' in sent[0].body, false);
+  } finally { await unmount(); }
+  // Another server mail name: offered as before.
+  sslServer({ hasCertificate: false, coverage: { mail_name: 'mail.example.com', server_mail_name: 'mail.server.example', lines: [] }, reach: reachWithMail('here', ['192.0.2.10']) });
+  await mount(ssl());
+  try {
+    assert.equal(mailTick().props.checked, true);
+  } finally { await unmount(); }
+});
+
 // --- The decoder and the shared words ---------------------------------------------------
 test('a line is believed only when it is the contract', () => {
   assert.equal(lines.decodeCoverageLine({ kind: 'site', name: 'a', state: 'protected', by: 'domain_certificate' }).state, 'unknown', 'protected without an end');

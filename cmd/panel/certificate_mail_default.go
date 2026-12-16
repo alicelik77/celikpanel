@@ -57,10 +57,55 @@ func (p *Panel) defaultMailCertificateName(ctx context.Context, domain string) s
 	if err != nil {
 		return ""
 	}
+	// The server's own mail name already has its own certificate.
+	if p.serverCertificateNames(ctx)[coverageNormal(name)] {
+		return ""
+	}
 	if defaultMailNameState(ctx, name) != certificateNameHere {
 		return ""
 	}
 	return name
+}
+
+// serverCertificateNames are the names another certificate of this server is
+// responsible for: the server's own mail name (the mail host certificate,
+// validated from the panel's own challenge folder), the name the panel is
+// reached at and web mail's own address. nginx answers their port-80
+// challenges from the panel's folder, never from a site's, so a site's
+// certificate that carried one could not be validated (16 Dec 2026, a one-
+// server setup whose mail name is mail.<main domain>). Read from what the
+// server saved, never from the spelling of a name. Lower-case, no final dot.
+//
+// Sunucunun başka bir sertifikasının sorumlu olduğu adlar: sunucunun posta
+// adı, panelin adı ve web postasının adresi. Bunlar bir sitenin sertifikasına
+// konmaz; nginx bu adların doğrulamasını panelin klasöründen yanıtlar.
+func (p *Panel) serverCertificateNames(ctx context.Context) map[string]bool {
+	names := map[string]bool{}
+	add := func(raw string) {
+		if name := coverageNormal(raw); name != "" {
+			names[name] = true
+		}
+	}
+	if mailHost, err := p.mailTLSHostname(ctx); err == nil {
+		add(mailHost)
+	}
+	add(panelCertificateHostname())
+	if webmail, ok := p.webmailAddress(ctx); ok {
+		add(webmail.Host)
+	}
+	return names
+}
+
+// withoutServerCertificateNames leaves out of names every name another
+// certificate of this server is responsible for.
+func withoutServerCertificateNames(names []string, server map[string]bool) []string {
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		if !server[coverageNormal(name)] {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func removeCertificateName(names []string, name string) []string {

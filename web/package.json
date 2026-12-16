@@ -9,8 +9,8 @@
     "design": "npx --yes impeccable detect src",
     "design:live": "npx --yes impeccable detect http://localhost:4173 --viewport 1440x900",
     "guide": "node scripts/build-guide.mjs",
-    "test": "node --test tests/*.test.mjs",
-    "test:router": "node --test tests/router-core.test.mjs tests/provider-router-contract.test.mjs tests/api-error.test.mjs tests/service-availability-contract.test.mjs",
+    "test": "node --import ./tests/console-line-guard.mjs --test tests/*.test.mjs",
+    "test:router": "node --import ./tests/console-line-guard.mjs --test tests/router-core.test.mjs tests/provider-router-contract.test.mjs tests/api-error.test.mjs tests/service-availability-contract.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

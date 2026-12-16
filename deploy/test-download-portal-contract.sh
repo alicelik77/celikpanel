@@ -76,12 +76,15 @@ grep -Fq "/releases/$version/$archive" "$tmp/site/releases.html" || fail "releas
 # system, what Arch does not offer and how updates work, in both languages;
 # the other pages link to it.
 for needle in 'Debian 13 <span class="code-name">trixie' 'Debian 12 <span class="code-name">bookworm' \
-  'Ubuntu 24.04 LTS <span class="code-name">noble' 'Ubuntu 22.04 LTS <span class="code-name">jammy' 'Arch Linux' \
+  'Ubuntu 24.04 LTS <span class="code-name">noble' 'Ubuntu 26.04 LTS <span class="code-name">resolute' \
+  'Ubuntu 22.04 LTS <span class="code-name">jammy' 'Arch Linux' \
   'sudo pacman -Syu' 'archlinux.org/news' 'phpPgAdmin' 'SpamAssassin' 'Valkey' 'unattended-upgrades' \
-  'Supported operating systems' 'How updates work' 'is a separate program and not an update'; do
+  'Supported operating systems' 'How updates work' 'is a separate program and not an update' \
+  'on every apt system except Ubuntu 26.04' 'and a server that keeps its own DNS uses BIND'; do
   grep -Fq -- "$needle" "$tmp/site/systems.html" || fail "systems page lacks: $needle"
 done
-for needle in 'Desteklenen işletim sistemleri' 'Güncellemeler nasıl işler' 'ayrı bir programdır, güncelleme değildir' 'sudo pacman -Syu'; do
+for needle in 'Desteklenen işletim sistemleri' 'Güncellemeler nasıl işler' 'ayrı bir programdır, güncelleme değildir' 'sudo pacman -Syu' \
+  'Ubuntu 26.04 dışındaki her apt sisteminde' 'kendi DNS’ini tutan bir sunucu BIND kullanır'; do
   grep -Fq -- "$needle" "$tmp/site/tr/sistemler.html" || fail "Turkish systems page lacks: $needle"
 done
 for page in index.html pricing.html download.html releases.html; do

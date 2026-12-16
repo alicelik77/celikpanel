@@ -52,6 +52,41 @@ var fileAccessMu sync.Mutex
 
 const fileAccessTimeout = 3 * time.Minute
 
+// fileAccessSSHDir is /etc/ssh: every file the Agent writes below it (the
+// sshd drop-in, the accounts' key files) is published root:root, like every
+// file sshd reads. The unit runs the Agent as User=root Group=celikpanel, so
+// a file written without an owner took the group celikpanel, and the pinned
+// reader of the SSH settings (security_audit_linux.go) rightly refuses a
+// file whose group is not root: the Security page could no longer say
+// whether passwords can sign in once a site's file access was opened (16 Dec
+// 2026). A rewrite also puts an earlier file's group right. Tests point it
+// elsewhere.
+//
+// /etc/ssh altına yazılan her dosya root:root olur; Agent'ın grubu
+// devralınmaz, okuyucu grubu root olmayan dosyayı reddeder.
+var fileAccessSSHDir = "/etc/ssh"
+
+// fileAccessRootOwned reports whether path is below fileAccessSSHDir.
+func fileAccessRootOwned(path string) bool {
+	return strings.HasPrefix(filepath.Clean(path), filepath.Clean(fileAccessSSHDir)+string(filepath.Separator))
+}
+
+// writeFileAccessFileOnDisk is fileAccessWriteFile in production.
+func writeFileAccessFileOnDisk(path string, content []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if filepath.Dir(path) == fileaccess.KeysDir {
+		if err := prepareFileAccessKeysDir(fileaccess.KeysDir); err != nil {
+			return err
+		}
+	}
+	if fileAccessRootOwned(path) {
+		return secureWriteConfigOwnedBy(path, content, mode, 0, 0)
+	}
+	return secureWriteConfig(path, content, mode)
+}
+
 // Seams: production values, replaced by component tests.
 var (
 	fileAccessReadFile = func(path string) ([]byte, bool, error) {
@@ -64,17 +99,7 @@ var (
 		}
 		return content, true, nil
 	}
-	fileAccessWriteFile = func(path string, content []byte, mode os.FileMode) error {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		if filepath.Dir(path) == fileaccess.KeysDir {
-			if err := prepareFileAccessKeysDir(fileaccess.KeysDir); err != nil {
-				return err
-			}
-		}
-		return secureWriteConfig(path, content, mode)
-	}
+	fileAccessWriteFile  = writeFileAccessFileOnDisk
 	fileAccessRemoveFile = func(path string) error {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
