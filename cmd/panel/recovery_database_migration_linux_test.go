@@ -547,6 +547,7 @@ func TestRecoveryDatabaseMigrationBeforeOnlyAbsenceFinalBoundary(t *testing.T) {
 		}
 	}
 }
+
 // alpha.171 pre-candidate, Ubuntu 26.04: a rolled-back update without a
 // database publication restarted the old panel, and recovery's late
 // before-image proof lost its first attempt to "SQLite sidecar -wal changed
