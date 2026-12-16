@@ -50,11 +50,10 @@ export const AddressLink=props=>React.createElement('a',{href:props.href},props.
 // The plan's problems and the start reason (components/SetupPlanProblems.tsx) have their own test.
 export const SetupPlanProblems = () => null, SetupStartReason = () => null, setupStartBlock = () => null;
 export const SetupFirstSite=props=>React.createElement('first-site',props);
+export const CopyCommand=props=>React.createElement('copy-command',props);
 `);
 const stepsURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupSteps.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${stub}'`));
 const choiceURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupChoice.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/serverSetup') ? setupURL : stub}'`));
-const componentUIURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupComponents.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/componentName') ? componentNameURL : path.endsWith('/serverSetupComponents') ? componentLibURL : stub}'`));
-const { ServerSetupComponents: ComponentPicker } = await import(componentUIURL);
 const apiErrorURL = dataURL(compile('../src/lib/apiError.ts'));
 const remoteLibURL = dataURL(compile('../src/lib/remote.ts').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : apiErrorURL}'`));
 const dateFormatURL = dataURL(compile('../src/lib/dateFormat.ts'));
@@ -62,6 +61,8 @@ const dateFormatURL = dataURL(compile('../src/lib/dateFormat.ts'));
 const guidanceBlockURL = kitModules(stub, stub).guidance;
 const wizardStepsURL = dataURL(`import React from '${reactURL}';
 ` + compile('../src/components/ServerSetupWizardSteps.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/kit/rows/Guidance') ? guidanceBlockURL : path.endsWith('/componentName') ? componentNameURL : path.endsWith('/serverSetupComponents') ? componentLibURL : path.endsWith('/setupDNS') ? dnsCopyURL : path.endsWith('/lib/remote') ? remoteLibURL : path.endsWith('/serverSetup') ? setupURL : path.endsWith('/dateFormat') ? dateFormatURL : stub}'`));
+const componentUIURL = dataURL(`import React from '${reactURL}';\n` + compile('../src/components/ServerSetupComponents.tsx').replace(/from ['"]([^'"]+)['"]/g, (_, path) => `from '${path === 'react' ? reactURL : path.endsWith('/componentName') ? componentNameURL : path.endsWith('/serverSetupComponents') ? componentLibURL : path.endsWith('/ServerSetupWizardSteps') ? wizardStepsURL : stub}'`));
+const { ServerSetupComponents: ComponentPicker } = await import(componentUIURL);
 async function loadComponent(name, exported = name) {
     const source = compile(`../src/components/${name}.tsx`).replace(/from ['"]([^'"]+)['"]/g, (_, path) => {
         const url = path === 'react' ? reactURL : path.endsWith('/ServerSetupSteps') ? stepsURL : path.endsWith('/remoteDNS') ? remoteURL : path.endsWith('/ServerSetupComponents') ? componentUIURL : path.endsWith('/ServerSetupWizardSteps') ? wizardStepsURL : path.endsWith('/componentName') ? componentNameURL : path.endsWith('/serverSetupComponents') ? componentLibURL : path.endsWith('/ServerSetupChoice') ? choiceURL : path.endsWith('/setupDNS') ? dnsCopyURL : path.endsWith('/visibleReads') ? visibleReadsURL : path.endsWith('/panelHandover') ? handoverURL : path.endsWith('/serverSetupGuidance') ? guidanceURL : path.endsWith('/serverSetupOperation') ? operationURL : path.endsWith('/apiError') ? apiErrorURL : path.endsWith('/serverSetup') ? setupURL : stub;
@@ -2219,5 +2220,79 @@ test('step list: it does not gain a Components step while the catalog is read ag
         globalThis.fetch = async (url, options) => url === '/api/v1/setup/components' ? new Promise(() => {}) : read(url, options);
         await mount(); await settleReads();
         assert.equal(stepCount(), before, 'the same steps while the catalog is unread');
+    } finally { await cleanup(); }
+});
+
+// Bag 1: an installed Exim kept Email from being set up and the wizard only
+// said it "stays installed". The catalogue's conflict data now names what it
+// blocks and the owner's own command; the page notices its removal by itself.
+const seatBlockedCatalog = () => {
+    const catalog = setupCatalogFixture();
+    catalog.components.push({ id: 'exim', name: 'Exim', category: 'email', dependencies: [], conflicts: ['postfix'], supported: false, installed: true, wizard: 'unavailable',
+        reason: 'server_setup_service_integration:exim', blocks: ['postfix', 'roundcube', 'rspamd'], remove_command: 'apt-get purge exim4-base exim4-config exim4-daemon-light' });
+    catalog.components.find(row => row.id === 'postfix').conflicts = ['exim'];
+    for (const id of ['postfix', 'roundcube', 'rspamd']) Object.assign(catalog.components.find(row => row.id === id), { supported: false, reason: 'server_setup_service_conflict:postfix:Exim' });
+    return catalog;
+};
+
+test('bag 1: an installed program that blocks Email is named with the owner\'s command, and the page notices its removal by itself', async () => {
+    init();
+    const base = globalThis.fetch;
+    let blocked = true;
+    globalThis.fetch = async (url, options) => {
+        if (url !== '/api/v1/setup/components') return base(url, options);
+        calls.push({ url, options });
+        return Response.json(blocked ? seatBlockedCatalog() : setupCatalogFixture());
+    };
+    // The watch waits 15 seconds; the test runs that wait by hand.
+    const watches = [];
+    const live = () => watches.filter(Boolean).length;
+    globalThis.window.setTimeout = (fn, ms) => { if (ms === 15000) { watches.push(fn); return 1000 + watches.length; } return setTimeout(fn, ms); };
+    globalThis.window.clearTimeout = id => { if (typeof id === 'number' && id > 1000) watches[id - 1001] = null; else clearTimeout(id); };
+    const reads = () => calls.filter(call => call.url === '/api/v1/setup/components').length;
+    const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    try {
+        await mount(); await flush();
+        assert.equal(live(), 0, 'no watch on a step that does not show the block');
+        await type('setup-main_domain', 'example.com'); await submit(); await submit(); await submit();
+        await flush();
+        assert.equal(tree.root.findAllByProps({ 'data-setup-blocker': 'exim' }).length, 1, 'one block at the top of the roles step');
+        assert.ok(textOf().includes('setup.seat.mail') && textOf().includes('setup.seat.owner') && textOf().includes('setup.seat.resume'));
+        assert.equal(textOf().includes('setup.seat.web'), false, 'websites are not blocked by Exim');
+        assert.deepEqual(tree.root.findAllByType('copy-command').map(node => node.props.command), ['apt-get purge exim4-base exim4-config exim4-daemon-light']);
+        assert.equal(radio('setup-role', 'mail').props.disabled, true, 'Email cannot be chosen while Exim is installed');
+        assert.equal(radio('setup-role', 'web').props.disabled, false);
+        assert.equal(tree.root.findAllByProps({ 'data-setup-role-blocked': 'mail' }).length, 1);
+        assert.equal(tree.root.findAllByType('button').some(button => /seat|remove/i.test(String(button.props.children))), false, 'no button removes it');
+        assert.equal(live(), 1, 'the step watches for the removal');
+        const before = reads();
+        blocked = false;
+        await act(async () => { const index = watches.findIndex(Boolean); const run = watches[index]; watches[index] = null; run(); });
+        await flush();
+        assert.equal(reads(), before + 1, 'one read, no second request');
+        assert.equal(tree.root.findAllByProps({ 'data-setup-blockers': '' }).length, 0, 'the block goes away by itself');
+        assert.equal(radio('setup-role', 'mail').props.disabled, false, 'Email can be chosen again without a reload');
+        assert.equal(live(), 0, 'nothing is watched once nothing blocks');
+        assert.equal(calls.some(call => call.url === '/api/v1/setup/components' && call.options?.method && call.options.method !== 'GET'), false);
+    } finally { await cleanup(); }
+});
+
+test('bag 1: the components step says the same at its top, on the blocking row and on what it blocks', async () => {
+    init();
+    try {
+        await mountPicker(seatBlockedCatalog(), ['nginx']);
+        assert.equal(tree.root.findAllByProps({ 'data-setup-blocker': 'exim' }).length, 1);
+        assert.deepEqual(tree.root.findAllByType('copy-command').map(node => node.props.command), ['apt-get purge exim4-base exim4-config exim4-daemon-light']);
+        const rowText = id => JSON.stringify(tree.root.findByProps({ 'data-component-row': id }).findAll(() => true).map(node => node.children.filter(child => typeof child === 'string')));
+        assert.ok(rowText('exim').includes('setup.seat.row'), 'the Exim row says what it blocks, not only that it stays');
+        assert.equal(rowText('exim').includes('setup.components.installedKeep'), false);
+        assert.ok(rowText('postfix').includes('setup.seat.blocked'), 'Postfix says why it cannot be chosen');
+        assert.equal(component('postfix').props.disabled, true);
+        assert.equal(calls.length, 0, 'nothing is removed or installed');
+    } finally { await cleanup(); }
+    init();
+    try {
+        await mountPicker(setupCatalogFixture(), ['nginx']);
+        assert.equal(tree.root.findAllByProps({ 'data-setup-blockers': '' }).length, 0, 'no block when nothing blocks');
     } finally { await cleanup(); }
 });

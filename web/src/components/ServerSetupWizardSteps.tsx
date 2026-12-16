@@ -4,9 +4,10 @@ import { formatDateTime, formatTime } from '../lib/dateFormat';
 import { setupDNSTranslation } from '../i18n/setupDNS';
 import type { TranslationKey } from '../i18n/en';
 import { componentName } from '../lib/componentName';
-import { setupComponentClosure, setupRolePreset, type SetupComponentCatalog, type SetupDNSEngineChoice, type SetupRoles } from '../lib/serverSetupComponents';
+import { setupBlockers, setupComponentClosure, setupRoleBlockers, setupRolePreset, type SetupComponentCatalog, type SetupDNSEngineChoice, type SetupRoles } from '../lib/serverSetupComponents';
 import { mergeSetupSPF, setupDNSNames, setupStandaloneDNS, setupImportedDMARC, setupImportedMX, setupImportedSPF, setupJoinedMailTaken, setupNameWithin, type ServerSetupDraft, type SetupImportedRecord, type SetupJoinedNames } from '../lib/serverSetup';
 import { useRefreshEvery, useRemote } from '../lib/remote';
+import { CopyCommand } from './CopyCommand';
 import { Button, inputClass, KeepWords, type FieldSize } from './ui';
 import { Guidance } from './kit/rows/Guidance';
 
@@ -93,6 +94,35 @@ export function SetupNameStep({ value, suggestion, mainDomain, onChange, invalid
     </section>;
 }
 
+// One block for each installed program that keeps a choice from being set up
+// (bag 1). It says what cannot be set up, why, that the server's owner
+// removes the program on the server (the panel never does, D-022), his exact
+// command, and that the page notices by itself. Built from the catalogue's
+// shared conflict data, never from one program's name.
+// Bir secimi engelleyen her kurulu program icin tek blok.
+export function SetupBlockers({ catalog }: { catalog: SetupComponentCatalog }) {
+    const { t } = useI18n();
+    const blockers = setupBlockers(catalog);
+    if (blockers.length === 0) return null;
+    const lookup = new Map(catalog.components.map(row => [row.id, row]));
+    const name = (id: string) => componentName(lookup.get(id) ?? id, t);
+    return <div role="alert" data-setup-blockers="" className="space-y-4 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm leading-6 text-fg">
+        {blockers.map(row => {
+            const program = componentName(row, t);
+            const roles = (['mail', 'web'] as const).filter(role => setupRoleBlockers(role, catalog).includes(row));
+            return <div key={row.id} className="space-y-1" data-setup-blocker={row.id}>
+                {roles.length > 0
+                    ? roles.map(role => <p key={role} className="font-semibold">{t(role === 'mail' ? 'setup.seat.mail' : 'setup.seat.web', { program })}</p>)
+                    : <p className="font-semibold">{t('setup.seat.other', { program, blocked: (row.blocks || []).map(name).join(', ') })}</p>}
+                {row.conflicts.length > 0 && <p>{t('setup.seat.why', { program, needed: row.conflicts.map(name).join(', ') })}</p>}
+                <p>{t('setup.seat.owner')}</p>
+                {row.remove_command ? <CopyCommand command={row.remove_command} /> : <p>{t('setup.seat.noCommand')}</p>}
+                <p className="text-fg-muted">{t('setup.seat.resume')}</p>
+            </div>;
+        })}
+    </div>;
+}
+
 export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, customized, onCustomize, onReset, disabled }: {
     roles: SetupRoles; onRoles: (roles: SetupRoles) => void; catalog: SetupComponentCatalog | null; server: string; serverCount: 1 | 2;
     customized: boolean; onCustomize: () => void; onReset: () => void; disabled: boolean;
@@ -106,12 +136,21 @@ export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, c
         { role: 'mail', title: 'setup.v2.role.mail', help: 'setup.v2.role.mail.help', brings: installs('mail') },
         { role: 'dns', title: 'setup.v2.role.dns', help: serverCount === 2 ? 'setup.v2.role.dns.helpTwo' : 'setup.v5.dns.standalone.help', brings: t('setup.v2.role.dnsInstalls') },
     ];
+    // An installed program that holds a place a role needs (bag 1: Exim and
+    // Email) closes that role until the owner removes it; the block above the
+    // cards says how. A role already chosen can still be unticked.
+    const blockedBy = (role: keyof SetupRoles) => role === 'dns' ? [] : setupRoleBlockers(role, catalog);
     return <fieldset className="space-y-4" disabled={disabled}>
         <legend className="text-xl font-semibold">{t('setup.v2.roles.title', { server: titleServer })}</legend>
+        {catalog && setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} /></div>}
         <p className="max-w-2xl pt-2 text-sm leading-6 text-fg-muted">{t('setup.v2.roles.help')}</p>
-        <div className="grid gap-3">{cards.map(card => <Choice key={card.role} type="checkbox" name="setup-role" value={card.role} checked={roles[card.role]} disabled={!catalog && card.role !== 'dns'}
-            onChange={() => onRoles({ ...roles, [card.role]: !roles[card.role] })} title={t(card.title)} help={t(card.help)}
-            extra={<span className="mt-2 block text-sm leading-6"><span className="font-medium">{t('setup.v2.role.installs')}</span> {card.brings}</span>} />)}</div>
+        <div className="grid gap-3">{cards.map(card => {
+            const held = blockedBy(card.role);
+            return <Choice key={card.role} type="checkbox" name="setup-role" value={card.role} checked={roles[card.role]} disabled={(!catalog && card.role !== 'dns') || (held.length > 0 && !roles[card.role])}
+                onChange={() => onRoles({ ...roles, [card.role]: !roles[card.role] })} title={t(card.title)} help={t(card.help)}
+                extra={<>{held.length > 0 && <span className="mt-2 block text-sm font-medium leading-6 text-fg" data-setup-role-blocked={card.role}>{t('setup.seat.blocked', { program: held.map(row => componentName(row, t)).join(', ') })}</span>}
+                    <span className="mt-2 block text-sm leading-6"><span className="font-medium">{t('setup.v2.role.installs')}</span> {card.brings}</span></>} />;
+        })}</div>
         {customized
             ? <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"><span>{t('setup.v2.roles.customized')}</span><Button type="button" variant="secondary" onClick={onCustomize}>{t('setup.v2.roles.seeComponents')}</Button><button type="button" className="font-medium text-primary underline underline-offset-4" onClick={onReset}>{t('setup.v2.roles.reset')}</button></p>
             : <p className="flex flex-wrap items-center gap-x-4 gap-y-2"><Button type="button" variant="secondary" disabled={!catalog} onClick={onCustomize}>{t('setup.components.customize')}</Button><span className="text-sm text-fg-muted">{t('setup.v2.roles.customizeHelp')}</span></p>}

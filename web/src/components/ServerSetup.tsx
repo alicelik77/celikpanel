@@ -273,12 +273,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const setup = useServerSetup()!;
     const { user } = useAuth();
     const { t, locale } = useSetupI18n();
-    const { catalog, failed: catalogFailed, reload: reloadCatalog } = useSetupComponentCatalog(!['running', 'waiting', 'ready'].includes(initial.status));
     const [snapshot, setSnapshot] = useState(initial);
     const [restoredEditor] = useState(() => {
         try { return decodeSetupEditorCheckpoint(sessionStorage.getItem(editorKey(user.username)), initial); }
         catch { return null; }
     });
+    const [step, setStep] = useState<Step>(restoredEditor?.step || (initial.status === 'new' || initial.status === 'legacy' || (initial.extension && initial.status === 'draft') || !initial.draft.main_domain ? 'domain' : 'dnshome'));
+    // The steps that show what blocks a choice watch for its removal (bag 1).
+    const { catalog, failed: catalogFailed, reload: reloadCatalog } = useSetupComponentCatalog(!['running', 'waiting', 'ready'].includes(initial.status), step === 'roles' || step === 'components');
     // The wizard's own answers start from the saved draft: the main domain (or
     // the zone an earlier setup prepared), two servers (recommended) and the
     // host name's suggestion for the short name. / Ilk degerler.
@@ -331,7 +333,6 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const readyPeer = useSetupPeerLink(initial.status === 'ready');
     const joinedHere = !!joinedLink || readyPeer.role === 'second';
     const peerKnown = initial.status === 'ready' ? readyPeer.known : peer.known;
-    const [step, setStep] = useState<Step>(restoredEditor?.step || (initial.status === 'new' || initial.status === 'legacy' || (initial.extension && initial.status === 'draft') || !initial.draft.main_domain ? 'domain' : 'dnshome'));
     const [plan, setPlan] = useState<ServerSetupPlan | null>(null);
     const [execution, setExecution] = useState<ServerSetupExecution | null>(null);
     // The identity of this panel installation, kept from the first answer that

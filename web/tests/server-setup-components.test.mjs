@@ -78,3 +78,36 @@ test('completion destinations use the prepared services and preserve untouched p
     assert.equal(setup.setupNextPath('application'), '/domains');
     assert.equal(setup.setupNextPath('dns'), '/dns-infrastructure');
 });
+
+// Bag 1: what blocks a choice, and the owner's command, come only from the
+// catalogue's contract; anything else is dropped, never shown.
+test('bag 1: a blocking program keeps its command only inside the contract, and blocks the role it holds', () => {
+    const blocked = (extra = {}) => {
+        const catalog = setupCatalogFixture();
+        catalog.components.push({ id: 'exim', name: 'Exim', category: 'email', dependencies: [], conflicts: ['postfix'], supported: false, installed: true, wizard: 'unavailable',
+            blocks: ['postfix', 'roundcube', 'rspamd'], remove_command: 'apt-get purge exim4-base exim4-config exim4-daemon-light', ...extra });
+        return catalog;
+    };
+    const exim = catalog => catalog.components.find(row => row.id === 'exim');
+    const good = helpers.decodeSetupComponentCatalog(blocked());
+    assert.deepEqual(exim(good).blocks, ['postfix', 'roundcube', 'rspamd']);
+    assert.equal(exim(good).remove_command, 'apt-get purge exim4-base exim4-config exim4-daemon-light');
+    assert.deepEqual(helpers.setupRoleBlockers('mail', good).map(row => row.id), ['exim']);
+    assert.deepEqual(helpers.setupRoleBlockers('web', good), []);
+    assert.equal(exim(helpers.decodeSetupComponentCatalog(blocked({ remove_command: 'pacman -R exim' }))).remove_command, 'pacman -R exim');
+    for (const command of ['apt-get purge exim4-base; rm -rf /', 'apt-get -y purge exim4-base', 'rm -rf /var/spool/exim4', 'apt-get purge $(cat x)', 'pacman -Rns --noconfirm exim', 42]) {
+        const decoded = helpers.decodeSetupComponentCatalog(blocked({ remove_command: command }));
+        assert.ok(decoded, 'the catalogue still reads');
+        assert.equal(exim(decoded).remove_command, undefined, `${command} is not shown`);
+    }
+    for (const extra of [{ installed: false }, { blocks: ['missing-provider'] }, { blocks: [] }, { blocks: 'postfix' }]) {
+        const decoded = helpers.decodeSetupComponentCatalog(blocked(extra));
+        assert.ok(decoded);
+        assert.equal(exim(decoded).blocks, undefined);
+        assert.equal(exim(decoded).remove_command, undefined);
+        assert.deepEqual(helpers.setupRoleBlockers('mail', decoded), []);
+    }
+    const unknown = helpers.decodeSetupComponentCatalog(blocked());
+    unknown.inventory_state = 'unknown';
+    assert.deepEqual(helpers.setupBlockers(unknown), [], 'an unread inventory blocks nothing');
+});

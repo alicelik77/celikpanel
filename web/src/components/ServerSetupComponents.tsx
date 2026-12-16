@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
 import { componentName } from '../lib/componentName';
-import { decodeSetupComponentCatalog, setupComponentClosure, setupComponentGroups, type SetupComponent, type SetupComponentCatalog } from '../lib/serverSetupComponents';
+import { decodeSetupComponentCatalog, setupBlockers, setupComponentClosure, setupComponentGroups, type SetupComponent, type SetupComponentCatalog } from '../lib/serverSetupComponents';
+import { SetupBlockers } from './ServerSetupWizardSteps';
 import { Button, KeepWords } from './ui';
 
 // The last catalog this page read. The wizard remounts when the language
@@ -11,26 +12,44 @@ import { Button, KeepWords } from './ui';
 // replaces it. / Dil degisince sihirbaz yeniden kurulur; son katalog korunur.
 let rememberedCatalog: SetupComponentCatalog | null = null;
 
-export function useSetupComponentCatalog(enabled: boolean) {
+// While watch is on (a step that shows the block is open) and an installed
+// program blocks a choice (bag 1: Exim and mail), the catalog is read again
+// 15 seconds after each answer, so the page notices by itself when the owner
+// has removed it (no manual reload). It only reads, never two at once, and a
+// failed watch read keeps the last answer.
+// Engel varken katalog her yanittan 15 sn sonra yeniden okunur; yalniz okur.
+export function useSetupComponentCatalog(enabled: boolean, watch = false) {
     const [catalog, setCatalog] = useState<SetupComponentCatalog | null>(rememberedCatalog);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const reload = useCallback(() => setAttempt(value => value + 1), []);
+    const [settled, setSettled] = useState(0);
+    const quiet = useRef(false);
+    const reload = useCallback(() => { quiet.current = false; setAttempt(value => value + 1); }, []);
     useEffect(() => {
         if (!enabled) return;
         let alive = true;
+        const background = quiet.current;
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 20000);
-        setFailed(false);
+        if (!background) setFailed(false);
         void fetch('/api/v1/setup/components', { cache: 'no-store', signal: controller.signal }).then(async response => {
             if (!response.ok) throw new Error('catalog unavailable');
             const next = decodeSetupComponentCatalog(await response.json());
             if (!next) throw new Error('catalog invalid');
             rememberedCatalog = next;
-            if (alive) setCatalog(next);
-        }).catch(() => { if (alive) setFailed(true); }).finally(() => window.clearTimeout(timeout));
+            if (alive) { setCatalog(next); setFailed(false); }
+        }).catch(() => { if (alive && !background) setFailed(true); }).finally(() => {
+            window.clearTimeout(timeout);
+            if (alive) setSettled(value => value + 1);
+        });
         return () => { alive = false; controller.abort(); window.clearTimeout(timeout); };
     }, [enabled, attempt]);
+    const blocked = !!catalog && setupBlockers(catalog).length > 0;
+    useEffect(() => {
+        if (!enabled || !watch || !blocked || settled === 0) return;
+        const timer = window.setTimeout(() => { quiet.current = true; setAttempt(value => value + 1); }, 15000);
+        return () => window.clearTimeout(timer);
+    }, [enabled, watch, blocked, settled]);
     return { catalog, failed, reload };
 }
 
@@ -95,6 +114,7 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
     };
     return <fieldset disabled={disabled} className="space-y-4">
         <legend className="text-xl font-semibold">{t('setup.components.title')}</legend>
+        {setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} /></div>}
         <p className="pt-2 text-sm leading-6 text-fg-muted">{t('setup.components.help')}</p>
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm" data-setup-components-summary="">
             <span>{t('setup.components.summary', { count: toInstall.length })}</span>
@@ -120,7 +140,9 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
                     const label = group.map(row => componentName(row, t)).join(' + ');
                     const rowID = `setup-component-${group[0].id}`;
                     const versioned = group.length === 1 && checked && !installed && (group[0].versions?.length || 0) > 0 ? group[0] : null;
+                    const blockedBy = setupBlockers(catalog, groupIDs);
                     const detail = installed ? t('setup.components.installedKeep')
+                        : blockedBy.length > 0 ? t('setup.seat.blocked', { program: blockedBy.map(row => componentName(row, t)).join(', ') })
                         : neededBy.length > 0 ? t('setup.components.requiredBy', { names: neededBy.map(name).join(', ') })
                         : unavailable ? t('setup.components.unavailable')
                             : conflicts.length > 0 ? t('setup.components.conflicts', { names: conflicts.map(row => componentName(row, t)).join(', ') })
@@ -173,7 +195,8 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
                             <span className="min-w-0 flex-1">
                                 <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"><span className="font-medium">{componentName(row, t)}</span>
                                     {installed && <span className="text-xs text-fg-muted">{row.installed_version ? t('setup.components.installedVersion', { version: row.installed_version }) : t('setup.components.installed')}</span>}</span>
-                                <span className="mt-1 block text-sm leading-6 text-fg-muted"><KeepWords text={installed && row.wizard !== 'automatic' ? t('setup.components.installedKeep') : reason ? t(reason) : t('setup.components.unavailable')} /></span>
+                                <span className="mt-1 block text-sm leading-6 text-fg-muted"><KeepWords text={installed && row.blocks?.length ? t('setup.seat.row', { blocked: row.blocks.map(name).join(', ') })
+                                    : installed && row.wizard !== 'automatic' ? t('setup.components.installedKeep') : reason ? t(reason) : t('setup.components.unavailable')} /></span>
                             </span>
                         </div>
                     </div>;

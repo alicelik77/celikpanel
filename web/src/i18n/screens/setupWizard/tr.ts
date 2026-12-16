@@ -205,4 +205,13 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.v3.mail.joinedTitle": "Bu sunucudaki posta",
     "setup.v3.mail.joinedMain": "{domain} postası {server} ({first}) üzerinde kalır. Bu kurulum onun MX, SPF, DMARC ve DKIM kayıtlarını değiştirmez.",
     "setup.v3.mail.joinedOwn": "Bu sunucu kendi posta adını ({host}) alır ve adresi ana DNS sunucusunda yayımlanır. Bu sunucuda açacağınız her alan adı kendi posta kayıtlarını (MX, SPF, DKIM ve DMARC) alır; bunlar ana DNS sunucusunda kendiliğinden yayımlanır.",
+    "setup.seat.mail": "{program} bu sunucuda kurulu olduğu sürece e-posta kurulamaz.",
+    "setup.seat.web": "{program} bu sunucuda kurulu olduğu sürece web siteleri kurulamaz.",
+    "setup.seat.other": "{program} bu sunucuda kurulu olduğu sürece {blocked} kurulamaz.",
+    "setup.seat.why": "{program}, bu kurulumun kullandığı {needed} ile aynı işi yapar ve bir sunucuda bunlardan yalnız biri çalışabilir.",
+    "setup.seat.owner": "Sunucunun sahibi olarak onu sunucuda kendiniz kaldırırsınız; kurulum onu kaldırmaz.",
+    "setup.seat.noCommand": "Onu bu sunucunun paket yöneticisiyle kaldırın.",
+    "setup.seat.resume": "Kaldırıldığında bu sayfa bunu kendiliğinden fark eder; sayfayı yenilemeniz gerekmez.",
+    "setup.seat.blocked": "{program} kurulu olduğu sürece kurulamaz; yukarıdaki nota bakın.",
+    "setup.seat.row": "Kurulu. Kurulu kaldığı sürece {blocked} kurulamaz; yukarıdaki nota bakın.",
 };

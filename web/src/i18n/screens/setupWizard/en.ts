@@ -1,5 +1,6 @@
 // SCREEN catalogue part "setupWizard": the setup wizard v2 steps and guidance
-// cards (v0.1.0-alpha.111/112; prefixes setup.v2., setup.v3.), split out of
+// cards (v0.1.0-alpha.111/112; prefixes setup.v2., setup.v3., and setup.seat.
+// since bag 1), split out of
 // "setup", which had no headroom left.
 // "setupWizard" ekran parcasi: kurulum sihirbazi v2 adimlari ve kartlari.
 
@@ -206,6 +207,16 @@ export const enSetupWizardScreens = {
     "setup.v3.mail.joinedTitle": "Mail on this server",
     "setup.v3.mail.joinedMain": "{domain}’s mail stays with {server} ({first}). This setup does not change its MX, SPF, DMARC or DKIM records.",
     "setup.v3.mail.joinedOwn": "This server gets its own mail name, {host}, and its address is published on the main DNS server. Each domain you add on this server gets its own mail records (MX, SPF, DKIM and DMARC), published on the main DNS server by itself.",
+    // Bag 1: an installed program that holds the place a choice needs (Exim and Email).
+    "setup.seat.mail": "Email cannot be set up while {program} is installed on this server.",
+    "setup.seat.web": "Websites cannot be set up while {program} is installed on this server.",
+    "setup.seat.other": "{blocked} cannot be set up while {program} is installed on this server.",
+    "setup.seat.why": "{program} does the same work as {needed}, which this setup uses, and only one of them can run on a server.",
+    "setup.seat.owner": "You, the server’s owner, remove it on the server yourself; setup does not remove it.",
+    "setup.seat.noCommand": "Remove it with this server’s package manager.",
+    "setup.seat.resume": "This page notices by itself when it is gone; you do not need to reload it.",
+    "setup.seat.blocked": "Cannot be set up while {program} is installed; see the note above.",
+    "setup.seat.row": "Installed. While it stays installed, {blocked} cannot be set up; see the note above.",
 } as const;
 
 export type SetupWizardScreenKey = keyof typeof enSetupWizardScreens;
