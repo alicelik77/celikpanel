@@ -463,6 +463,26 @@ func a107Fetch(t *testing.T, url string) []byte {
 	return body
 }
 
+// installOnlyThePinnedRoundcube makes the install take exactly this older
+// release, verified before its digest is trusted: from bag 1 a fresh install
+// takes the newest signed release on the line unless the release list cannot
+// be read (roundcube_install_source.go).
+func installOnlyThePinnedRoundcube(t *testing.T, version, sha string) {
+	t.Helper()
+	previousVersion, previousSHA, previousSource := roundcubeVersion, roundcubeSHA256, roundcubeInstallSource
+	roundcubeVersion, roundcubeSHA256 = version, sha
+	roundcubeInstallSource = func() roundcubeInstallOps {
+		ops := hostRoundcubeInstallOps()
+		ops.releases = func(context.Context) ([]byte, error) {
+			return nil, errors.New("this run installs the pinned older release first")
+		}
+		return ops
+	}
+	t.Cleanup(func() {
+		roundcubeVersion, roundcubeSHA256, roundcubeInstallSource = previousVersion, previousSHA, previousSource
+	})
+}
+
 func TestRealSystemA107WebmailUpdateRollsBackThenUpdates(t *testing.T) {
 	requireRealSystemA107(t)
 	if a107Version("php8.4-fpm") == "" {
@@ -480,9 +500,7 @@ func TestRealSystemA107WebmailUpdateRollsBackThenUpdates(t *testing.T) {
 		t.Fatalf("Roundcube %s's signature: %v", older, err)
 	}
 	sum := sha256.Sum256(archive)
-	previousVersion, previousSHA := roundcubeVersion, roundcubeSHA256
-	roundcubeVersion, roundcubeSHA256 = older, hex.EncodeToString(sum[:])
-	t.Cleanup(func() { roundcubeVersion, roundcubeSHA256 = previousVersion, previousSHA })
+	installOnlyThePinnedRoundcube(t, older, hex.EncodeToString(sum[:]))
 	var installed InstallRoundcubeResponse
 	a.installRoundcubeWith(ctx, &installed)
 	logJSON(t, "install "+older, installed)

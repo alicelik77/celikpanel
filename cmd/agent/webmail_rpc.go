@@ -3,13 +3,10 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
@@ -17,7 +14,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -39,16 +35,22 @@ import (
 // dağıtıma özgü paket (apt roundcube / pacman roundcubemail, farklı yerleşim)
 // tam da bunun kaçındığı D-004 tuzağıdır. Sürüm yükseltmek burada iki satır +
 // canlı yeniden-hash; Node ile aynı disiplin.
-// alpha.107: a fresh install is 1.6.20, the newest release on the 1.6 line
-// (2026-10-19). Its SHA-256 equals the digest GitHub records for the asset,
-// and its detached signature verifies with Roundcube's signing key
-// (roundcube_update.go). An installed tree is updated through
-// UpdateRoundcubeV1. Variables only so the disposable-VM evidence can install
-// an older release first.
-// Yeni kurulum 1.6 hattının en yenisi 1.6.20'dir.
+// Bag 1 (16 December 2026): this pin is the FLOOR and the FALLBACK of a fresh
+// install, not what it always installs. A fresh install takes the newest
+// stable release on the pin's line whose signature verifies with Roundcube's
+// signing key (roundcube_install_source.go); it installs this pinned release,
+// accepted only with this SHA-256, when that newer release cannot be fetched
+// or is refused. 1.6.22 (23 November 2026) is the newest 1.6 release on 16
+// December 2026: its detached signature verified with the pinned key (Go's
+// verifier and gpg), and this digest was computed from the verified archive.
+// An installed tree is updated through UpdateRoundcubeV1. Variables only so
+// the disposable-VM evidence can install an older release first.
+// Bu sabit sürüm yeni kurulumun ALT SINIRI ve YEDEK YOLUDUR: kurulum, imzası
+// Roundcube'un anahtarıyla doğrulanan hattın en yeni kararlı yayınını alır;
+// o alınamaz ya da reddedilirse bu sürümü yalnız bu SHA-256 ile kurar.
 var (
-	roundcubeVersion = "1.6.20"
-	roundcubeSHA256  = "46919c70c85609b57038903c4ecc4e1d7fa4e14c535fe5b14192d778dcd4a1ee"
+	roundcubeVersion = "1.6.22"
+	roundcubeSHA256  = "09bb4c7f0cf24039e28c73f349d5eb99a1297a423c886230fd8d4e32b091b1c2"
 )
 
 const roundcubeMaxSize = 100 << 20
@@ -145,7 +147,6 @@ func (a *Agent) InstallRoundcube(req *WebmailMutationRequest, resp *InstallRound
 // step (alpha.104 review: the disposable-VM evidence calls it directly).
 // installRoundcubeWith, InstallRoundcube'un tutulan adım altındaki işidir.
 func (a *Agent) installRoundcubeWith(ctx context.Context, resp *InstallRoundcubeResponse) {
-	resp.Version = roundcubeVersion
 	if err := ensureRoundcubeLifecycleSupported(); err != nil {
 		resp.Error = err.Error()
 		return
@@ -192,12 +193,9 @@ func (a *Agent) installRoundcubeWith(ctx context.Context, resp *InstallRoundcube
 	}
 	if installed {
 		resp.Installed = true
+		resp.Version = roundcubeInstalledVersion()
 		return
 	}
-
-	url := fmt.Sprintf("https://github.com/roundcube/roundcubemail/releases/download/%s/roundcubemail-%s-complete.tar.gz",
-		roundcubeVersion, roundcubeVersion)
-	client := &http.Client{Timeout: 5 * time.Minute}
 
 	stage, err := createRoundcubeInstallStage(webmailBaseDir)
 	if err != nil {
@@ -224,37 +222,13 @@ func (a *Agent) installRoundcubeWith(ctx context.Context, resp *InstallRoundcube
 		}
 	}()
 
-	downloadReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	// Bag 1 (16 December 2026): the newest signed release on the pin's line,
+	// or the pinned release with its pinned checksum
+	// (roundcube_install_source.go). Hattın imzalı en yeni yayını ya da
+	// sabitlenmiş özetiyle sabitlenmiş yayın.
+	version, err := fetchRoundcubeInstallArchive(ctx, roundcubeInstallSource(), tmp)
 	if err != nil {
-		resp.Error = fmt.Sprintf("download request failed: %v", err)
-		return
-	}
-	dl, err := client.Do(downloadReq)
-	if err != nil {
-		resp.Error = fmt.Sprintf("download failed: %v", err)
-		return
-	}
-	defer func() {
-		if err := dl.Body.Close(); err != nil {
-			appendRoundcubeInstallError(resp, fmt.Errorf("close Roundcube download response: %w", err))
-		}
-	}()
-	if dl.StatusCode != http.StatusOK {
-		resp.Error = fmt.Sprintf("download failed: HTTP %d", dl.StatusCode)
-		return
-	}
-	h := sha256.New()
-	written, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(dl.Body, roundcubeMaxSize+1))
-	if err != nil {
-		resp.Error = fmt.Sprintf("download failed: %v", err)
-		return
-	}
-	if written > roundcubeMaxSize {
-		resp.Error = "download exceeded the maximum allowed Roundcube archive size"
-		return
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != roundcubeSHA256 {
-		resp.Error = "checksum mismatch — download discarded"
+		resp.Error = err.Error()
 		return
 	}
 
@@ -280,6 +254,14 @@ func (a *Agent) installRoundcubeWith(ctx context.Context, resp *InstallRoundcube
 		resp.Error = fmt.Sprintf("remove verified Roundcube download: %v", err)
 		return
 	}
+	// The unpacked tree must say it is the release that was verified; the
+	// version reported is the tree's own. Açılan ağaç doğrulanan yayın
+	// olduğunu söylemeli; bildirilen sürüm ağacın kendi cevabıdır.
+	if got := roundcubeTreeVersion(stage); got != version {
+		resp.Error = fmt.Sprintf("the unpacked Roundcube says it is %q, not %s; nothing was installed", got, version)
+		return
+	}
+	resp.Version = version
 
 	if err := writeRoundcubeConfig(stage, phpVer); err != nil {
 		resp.Error = err.Error()

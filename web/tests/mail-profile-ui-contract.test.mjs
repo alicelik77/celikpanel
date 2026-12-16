@@ -290,3 +290,16 @@ test('mail profile terminal errors preserve the safe code for the shared localiz
   assert.match(operationSource, /<OperationOverlay\s+failure=\{failure\}/);
   assert.match(operationOverlaySource, /<ErrorBanner error=\{props\.failure\}/);
 });
+
+// Bag 1 (16 December 2026): a fresh webmail install takes the newest signed
+// release on the pinned line, so the plan names no fixed Roundcube version.
+test('the mail plan names no fixed Roundcube version', () => {
+  const start = serviceSource.indexOf('const componentVersion = (service: ManagedService) => {');
+  const end = serviceSource.indexOf('return (', start);
+  assert.ok(start >= 0 && end > start);
+  const plan = serviceSource.slice(start, end);
+  assert.doesNotMatch(plan, /\d+\.\d+\.\d+/);
+  assert.match(plan, /if \(service\.id === 'roundcube'\) return t\('services\.mailProfiles\.plan\.roundcubeNewest'\);/);
+  assert.match(enSource, /'services\.mailProfiles\.plan\.roundcubeNewest': 'Newest signed 1\.6 release',/);
+  assert.match(trSource, /'services\.mailProfiles\.plan\.roundcubeNewest': '1\.6 hattının imzalı en yeni sürümü',/);
+});
