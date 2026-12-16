@@ -1209,12 +1209,12 @@ require_supported_platform() {
     local os_release=$1 name
     parse_bootstrap_os_release "$os_release"
     case "$BOOTSTRAP_DISTRO_ID:$BOOTSTRAP_DISTRO_VERSION_ID" in
-        debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) return 0 ;;
+        debian:12|debian:13|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04) return 0 ;;
         arch:*) return 0 ;;
     esac
     name=$(bootstrap_platform_display_name "$os_release")
-    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04 and 24.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
-        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04 ve 24.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
+    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
+        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
 }
 
 preflight_bootstrap_platform() {

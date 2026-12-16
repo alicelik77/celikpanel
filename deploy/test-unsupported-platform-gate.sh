@@ -1,6 +1,6 @@
 #!/bin/bash
 # Supported-system gate: only the systems on https://celikpanel.net/systems.html
-# may continue (Debian 12/13, Ubuntu 22.04/24.04, Arch Linux). Anything else is
+# may continue (Debian 12/13, Ubuntu 22.04/24.04/26.04, Arch Linux). Anything else is
 # refused with a clear English/Turkish message before anything is changed.
 # Desteklenen sistem kapısı: yalnız systems.html listesindeki sistemler devam
 # eder; diğerleri bir şey değiştirilmeden açık iki dilli iletiyle reddedilir.
@@ -61,6 +61,10 @@ write_release() {
         debian13) printf '%s\n' 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"' 'NAME="Debian GNU/Linux"' 'VERSION_ID="13"' 'ID=debian' ;;
         ubuntu2204) printf '%s\n' 'PRETTY_NAME="Ubuntu 22.04.5 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="22.04"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
         ubuntu2404) printf '%s\n' 'PRETTY_NAME="Ubuntu 24.04.1 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="24.04"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        # Ubuntu 26.04 keeps VERSION_ID 26.04 on its point releases (26.04.1 ...).
+        ubuntu2604) printf '%s\n' 'PRETTY_NAME="Ubuntu 26.04.1 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="26.04"' 'VERSION_CODENAME=resolute' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        ubuntu2510) printf '%s\n' 'PRETTY_NAME="Ubuntu 25.10"' 'VERSION_ID="25.10"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        ubuntu2610) printf '%s\n' 'PRETTY_NAME="Ubuntu 26.10"' 'VERSION_ID="26.10"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
         arch) printf '%s\n' 'NAME="Arch Linux"' 'PRETTY_NAME="Arch Linux"' 'ID=arch' 'BUILD_ID=rolling' ;;
         kali) printf '%s\n' 'PRETTY_NAME="Kali GNU/Linux Rolling"' 'NAME="Kali GNU/Linux"' 'VERSION_ID="2025.3"' 'ID=kali' 'ID_LIKE=debian' ;;
         debian11) printf '%s\n' 'PRETTY_NAME="Debian GNU/Linux 11 (bullseye)"' 'VERSION_ID="11"' 'ID=debian' ;;
@@ -79,8 +83,8 @@ write_release() {
     esac
 }
 
-passing="debian12 debian13 ubuntu2204 ubuntu2404 arch"
-refused="kali debian11 ubuntu2004 ubuntu2410 opensuse sles rocky9 fedora mint escape noname"
+passing="debian12 debian13 ubuntu2204 ubuntu2404 ubuntu2604 arch"
+refused="kali debian11 ubuntu2004 ubuntu2410 ubuntu2510 ubuntu2610 opensuse sles rocky9 fedora mint escape noname"
 
 # Run one gate in a fresh shell inside an empty directory. stdout+stderr go to
 # $tmp/out; the exit status is returned.
@@ -118,7 +122,7 @@ check_message() {
         || die "$label message does not say nothing was changed ($fixture)"
     grep -Fq 'Bu sunucuda hiçbir şey değiştirilmedi.' <<< "$output" \
         || die "$label Turkish message does not say nothing was changed ($fixture)"
-    grep -Fq 'Debian 12 and 13, Ubuntu 22.04 and 24.04, and Arch Linux' <<< "$output" \
+    grep -Fq 'Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux' <<< "$output" \
         || die "$label message does not list the supported systems ($fixture)"
     grep -Fq 'https://celikpanel.net/systems.html' <<< "$output" \
         || die "$label message has no link to the supported list ($fixture)"
