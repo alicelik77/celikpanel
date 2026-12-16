@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -666,6 +667,44 @@ func TestNodeReleaseArchiveOverTheLimitInstallsNothing(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("something was left: %v", entries)
 	}
+
+	// The download stops at the limit: an origin that keeps sending is cut off
+	// instead of being read to its end (64 MiB here, against a 1 KiB limit).
+	var served atomic.Int64
+	streaming := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v22.99.0/SHASUMS256.txt":
+			w.Write(sums)
+		case "/v22.99.0/SHASUMS256.txt.sig":
+			w.Write(key.sign(sums))
+		case "/v22.99.0/node-v22.99.0-linux-x64.tar.xz":
+			chunk := bytes.Repeat([]byte("n"), 32<<10)
+			for i := 0; i < 2048; i++ {
+				n, err := w.Write(chunk)
+				served.Add(int64(n))
+				if err != nil {
+					return
+				}
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	previousBase := nodeDistBase
+	nodeDistBase = streaming.URL
+	err = installNodeRelease(context.Background(), "22.99.0", "x64")
+	nodeDistBase = previousBase
+	streaming.Close() // waits for the handler
+	if nodeReleaseCode(err) != nodeReleaseUnverified || !strings.Contains(err.Error(), "is larger than 1024 bytes") {
+		t.Fatalf("an endless archive: %v", err)
+	}
+	if served.Load() >= 32<<20 {
+		t.Fatalf("the download was read on to %d bytes after the limit", served.Load())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was left: %v", entries)
+	}
+
 	// At the limit it passes the size and the hash (unpacking then fails: the
 	// bytes are not an archive): the limit is not off by one.
 	nodeArchiveMax = 1025

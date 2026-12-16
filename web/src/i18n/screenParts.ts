@@ -128,8 +128,8 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/fileAccessView/en'),
         () => import('./screens/siteProof/en'),
         () => import('./screens/licenseFile/en'),
-        () => import('./screens/nodeSignature/en'),
         () => import('./screens/mailSigningUnsigned/en'),
+        () => import('./screens/nodeSignature/en'),
     ],
     tr: [
         () => import('./screens/setup/tr'),
@@ -234,7 +234,7 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/fileAccessView/tr'),
         () => import('./screens/siteProof/tr'),
         () => import('./screens/licenseFile/tr'),
-        () => import('./screens/nodeSignature/tr'),
         () => import('./screens/mailSigningUnsigned/tr'),
+        () => import('./screens/nodeSignature/tr'),
     ],
 };
