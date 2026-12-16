@@ -62,6 +62,7 @@ export const enCertCoverageScreens = {
     'certcover.form.mailHint': 'Programs that connect to {name} (the MX record and hand-typed settings) then get a certificate for that name. The name mail programs are told does not change.',
     'certcover.form.mailElsewhere': '{name} points to {ips}, not to this server, so it is left out.',
     'certcover.form.mailNoAddress': '{name} has no address in DNS, so it is left out.',
+    'certcover.form.mailIsServer': '{name} is this server’s own mail name and has its own certificate, so this domain’s certificate does not include it.',
     'certcover.form.mailUnknown': 'Whether {name} points to this server could not be checked; the request includes it only if it does.',
     'certcover.mailHost.unknown': 'Whether a trusted certificate protects this name could not be checked right now.',
     'certcover.mailHost.protected.server_mail_certificate': 'A trusted certificate protects this name (the server’s mail certificate, until {date}).',

@@ -169,6 +169,9 @@ type coverageInput struct {
 	DNS map[string]certificateNameCheck
 	// DNSHere: the domain's zone is on this server.
 	DNSHere bool
+	// ServerNames: names another certificate of this server is responsible
+	// for (serverCertificateNames); a site's certificate never carries them.
+	ServerNames map[string]bool
 }
 
 func coverageNormal(name string) string {
@@ -295,6 +298,24 @@ func (in coverageInput) mailProgramsLine() coverageLine {
 // not say); a domain without the name has no line for it.
 func (in coverageInput) mailNameLine(mailName string) (coverageLine, bool) {
 	line := coverageLine{Kind: coverageKindMailName, Name: mailName}
+	// The server's own mail name is answered by the server's mail
+	// certificate and never put in a site's (16 Dec 2026): the line says
+	// that certificate's state, never "not in the certificate". Another name
+	// of the server (the panel's, web mail's own) has no line here.
+	if mailName == coverageNormal(in.ServerMailHost) {
+		switch in.ServerMail.State {
+		case "ready":
+			line.State, line.By, line.Until = coverageProtected, coverageByServerMail, coverageTime(in.ServerMail.ExpiresAt)
+		case "pending":
+			line.State, line.Reason = coverageNotProtected, coverageReasonServerMailNotReady
+		default:
+			line.State, line.Reason = coverageUnknown, coverageReasonNotChecked
+		}
+		return line, true
+	}
+	if in.ServerNames[mailName] {
+		return line, false
+	}
 	check, known := in.DNS[mailName]
 	covered := in.CertificateKnown && in.Certificate != nil && certificateCoversHostname(in.Certificate.Names, mailName)
 	if !covered && known && check.State == certificateNameElsewhere && len(check.IPs) == 0 {
@@ -485,8 +506,9 @@ func (p *Panel) gatherCertificateCoverage(ctx context.Context, domainID int) (co
 	}
 	names := append([]string(nil), in.SiteNames...)
 	if in.MailHere {
+		in.ServerNames = p.serverCertificateNames(ctx)
 		if plan, err := p.mailAutoconfigFor(ctx, domainID); err == nil && plan.available {
-			in.SetupNames = plan.names
+			in.SetupNames = withoutServerCertificateNames(plan.names, in.ServerNames)
 		}
 		names = append(names, "mail."+in.Domain)
 		names = append(names, in.SetupNames...)
@@ -538,6 +560,10 @@ func (p *Panel) handleCertificateCoverage(w http.ResponseWriter, r *http.Request
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"lines":     certificateCoverage(in),
 		"mail_name": "mail." + in.Domain,
+		// server_mail_name: the server's own mail name ("" when not known).
+		// When it is mail_name, the request form says the site's certificate
+		// does not carry it instead of offering it.
+		"server_mail_name": coverageNormal(in.ServerMailHost),
 		// server_ip: the address a name must point to, for the next step of
 		// a name that points elsewhere ("" when it is not known).
 		"server_ip":  coverageServerIPv4(certificateServerAddresses()),
