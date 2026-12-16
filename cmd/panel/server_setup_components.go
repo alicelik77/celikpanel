@@ -51,10 +51,13 @@ type serverSetupComponentChoice struct {
 	// Additive (bag 1). Blocks: on an installed component that holds the
 	// seat a setup choice needs (Exim for Postfix), the choices it keeps
 	// from being set up. RemoveCommand: the command the server's owner runs
-	// on this server to remove it; the panel never runs it (D-022).
+	// on this server to remove it, only where it was checked; the panel
+	// never runs it (D-022). RemoveDeletes: the settings directory that
+	// command also deletes (correction round, S2).
 	// Blocks: bu kurulu bilesenin kurulmasini engelledigi secimler.
 	Blocks        []string `json:"blocks,omitempty"`
 	RemoveCommand string   `json:"remove_command,omitempty"`
+	RemoveDeletes string   `json:"remove_deletes,omitempty"`
 }
 
 // serverSetupComponentRepo is the vendor repository a component can take
@@ -700,7 +703,9 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 		row := &catalog.Components[index]
 		if blocked := blocks[row.ID]; len(blocked) > 0 && row.Installed {
 			row.Blocks = blocked
-			row.RemoveCommand = core.OwnerRemovalCommand(core.GetManagedServiceByID(row.ID), host.PackageFamily)
+			managed := core.GetManagedServiceByID(row.ID)
+			row.RemoveCommand = core.OwnerRemovalCommand(managed, host.PackageFamily)
+			row.RemoveDeletes = core.OwnerRemovalDeletes(managed, host.PackageFamily)
 		}
 	}
 	catalog.DNSEngines = serverSetupDNSEngineChoices(inputs)

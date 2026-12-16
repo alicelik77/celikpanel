@@ -32,6 +32,8 @@ export interface SetupComponent {
     // runs to remove it. The panel never runs it.
     blocks?: string[];
     remove_command?: string;
+    // The settings directory that command also deletes (correction round, S2).
+    remove_deletes?: string;
 }
 export interface SetupDNSEngineChoice {
     id: 'bind' | 'pdns';
@@ -81,6 +83,8 @@ export function decodeSetupComponentCatalog(value: unknown): SetupComponentCatal
         if (item.blocks !== undefined && (!ids(item.blocks) || item.blocks.length === 0 || item.installed !== true)) delete item.blocks;
         if (item.remove_command !== undefined && (typeof item.remove_command !== 'string' || !item.blocks
             || !/^(apt-get (purge|remove)|pacman -R|dnf remove)( [a-z0-9][a-z0-9.+-]{0,63}){1,8}$/.test(item.remove_command))) delete item.remove_command;
+        if (item.remove_deletes !== undefined && (typeof item.remove_deletes !== 'string' || !item.remove_command
+            || !/^\/[a-z0-9][a-z0-9_-]{0,31}(\/[a-z0-9][a-z0-9_.-]{0,31}){0,3}$/.test(item.remove_deletes))) delete item.remove_deletes;
     }
     if (value.dns_engines !== undefined && (!Array.isArray(value.dns_engines) || value.dns_engines.length > 8 || value.dns_engines.some(engine => !isRecord(engine)
         || !['bind', 'pdns'].includes(String(engine.id)) || !['main', 'backup'].includes(String(engine.role)) || typeof engine.offered !== 'boolean'
@@ -88,7 +92,7 @@ export function decodeSetupComponentCatalog(value: unknown): SetupComponentCatal
     const rows = value.components as SetupComponent[];
     const known = new Set(rows.map(row => row.id));
     if (known.size !== rows.length || value.required_components.some(id => !known.has(id))) return null;
-    for (const row of rows) if (row.blocks && row.blocks.some(id => !known.has(id))) { delete row.blocks; delete row.remove_command; }
+    for (const row of rows) if (row.blocks && row.blocks.some(id => !known.has(id))) { delete row.blocks; delete row.remove_command; delete row.remove_deletes; }
     if (rows.some(row => row.dependencies.some(id => !known.has(id)))) return null;
     // Rows written before alpha.111 carry no wizard role: a required one is
     // required, every other one was a choice.

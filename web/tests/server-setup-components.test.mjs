@@ -111,3 +111,22 @@ test('bag 1: a blocking program keeps its command only inside the contract, and 
     unknown.inventory_state = 'unknown';
     assert.deepEqual(helpers.setupBlockers(unknown), [], 'an unread inventory blocks nothing');
 });
+
+// Correction round, S2: what the removal command also deletes is kept only with a command and
+// only as a plain absolute directory; it never stands alone.
+test('bag 1 fix: what the removal command also deletes is kept only with a command and as a plain directory', () => {
+    const blocked = (extra = {}) => {
+        const catalog = setupCatalogFixture();
+        catalog.components.push({ id: 'exim', name: 'Exim', category: 'email', dependencies: [], conflicts: ['postfix'], supported: false, installed: true, wizard: 'unavailable',
+            blocks: ['postfix'], remove_command: 'apt-get purge exim4-base exim4-config exim4-daemon-light', remove_deletes: '/etc/exim4', ...extra });
+        return catalog;
+    };
+    const exim = catalog => catalog.components.find(row => row.id === 'exim');
+    assert.equal(exim(helpers.decodeSetupComponentCatalog(blocked())).remove_deletes, '/etc/exim4');
+    for (const extra of [{ remove_command: undefined }, { remove_command: 'apt-get -y purge exim4-base' }, { remove_deletes: '/etc/../root' }, { remove_deletes: 'etc/exim4' },
+        { remove_deletes: '/etc/exim4; rm -rf /' }, { remove_deletes: '/etc/exim4 /var' }, { remove_deletes: 7 }, { blocks: ['missing-provider'] }]) {
+        const decoded = helpers.decodeSetupComponentCatalog(blocked(extra));
+        assert.ok(decoded, JSON.stringify(extra));
+        assert.equal(exim(decoded).remove_deletes, undefined, JSON.stringify(extra));
+    }
+});

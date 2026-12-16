@@ -2296,3 +2296,128 @@ test('bag 1: the components step says the same at its top, on the blocking row a
         assert.equal(tree.root.findAllByProps({ 'data-setup-blockers': '' }).length, 0, 'no block when nothing blocks');
     } finally { await cleanup(); }
 });
+
+// Bag 1 correction round: the watch keeps reading by itself but never shows a
+// failed background read, rests while the tab is hidden, and a block without a
+// checked command offers no command.
+async function toRolesWithWatch(read) {
+    const base = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+        if (url !== '/api/v1/setup/components') return base(url, options);
+        calls.push({ url, options });
+        return read();
+    };
+    const watches = [];
+    globalThis.window.setTimeout = (fn, ms) => { if (ms === 15000) { watches.push(fn); return 1000 + watches.length; } return setTimeout(fn, ms); };
+    globalThis.window.clearTimeout = id => { if (typeof id === 'number' && id > 1000) watches[id - 1001] = null; else clearTimeout(id); };
+    const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    await mount(); await flush();
+    await type('setup-main_domain', 'example.com'); await submit(); await submit(); await submit();
+    await flush();
+    return {
+        flush,
+        live: () => watches.filter(Boolean).length,
+        reads: () => calls.filter(call => call.url === '/api/v1/setup/components').length,
+        fire: () => act(async () => { const index = watches.findIndex(Boolean); const run = watches[index]; watches[index] = null; run(); }),
+    };
+}
+
+test('bag 1 fix: a failed background re-read keeps the last answer and shows no error', async () => {
+    init();
+    let answer = () => Response.json(seatBlockedCatalog());
+    try {
+        const watch = await toRolesWithWatch(() => answer());
+        assert.equal(tree.root.findAllByProps({ 'data-setup-blocker': 'exim' }).length, 1);
+        assert.equal(watch.live(), 1);
+        for (const failing of [() => Response.json({}, { status: 503 }), () => Response.json({ version: 'broken' }), () => { throw new Error('offline'); }]) {
+            answer = failing;
+            const before = watch.reads();
+            await watch.fire(); await watch.flush();
+            assert.equal(watch.reads(), before + 1, 'the watch read once');
+            assert.equal(tree.root.findAllByProps({ 'data-setup-blocker': 'exim' }).length, 1, 'the last answer stays on screen');
+            assert.equal(radio('setup-role', 'mail').props.disabled, true);
+            assert.equal(textOf().includes('setup.components.loadFailed'), false, 'a background read shows no error');
+            assert.equal(watch.live(), 1, 'the watch goes on');
+        }
+    } finally { await cleanup(); }
+});
+
+test('bag 1 fix: the re-read rests while the tab is hidden and reads at once when it is shown', async () => {
+    init();
+    const listeners = new Set();
+    globalThis.document = { visibilityState: 'visible', addEventListener: (type, fn) => { if (type === 'visibilitychange') listeners.add(fn); }, removeEventListener: (type, fn) => listeners.delete(fn) };
+    const turn = state => act(async () => { globalThis.document.visibilityState = state; for (const fn of [...listeners]) fn(); });
+    try {
+        const watch = await toRolesWithWatch(() => Response.json(seatBlockedCatalog()));
+        assert.equal(watch.live(), 1, 'shown: the watch waits its 15 seconds');
+        const before = watch.reads();
+        await turn('hidden'); await watch.flush();
+        assert.equal(watch.live(), 0, 'hidden: no watch is armed');
+        await watch.flush(); await watch.flush();
+        assert.equal(watch.reads(), before, 'hidden: nothing is read');
+        await turn('visible'); await watch.flush(); await watch.flush();
+        assert.equal(watch.reads(), before + 1, 'shown again: one read at once');
+        assert.equal(watch.live(), 1, 'then the 15-second watch again');
+    } finally { delete globalThis.document; await cleanup(); }
+});
+
+test('bag 1 fix: a blocking program without a checked command gets no command; the purge says what it also deletes', async () => {
+    init();
+    const catalog = setupCatalogFixture();
+    catalog.components.push(
+        { id: 'apache', name: 'Apache', category: 'web', dependencies: [], conflicts: ['nginx'], supported: false, installed: true, wizard: 'unavailable', reason: 'server_setup_service_integration:apache', blocks: ['nginx'] },
+        { id: 'keydb', name: 'KeyDB', category: 'cache', dependencies: [], conflicts: ['redis'], supported: false, installed: true, wizard: 'unavailable', reason: 'server_setup_service_integration:keydb', blocks: ['redis'] });
+    try {
+        await mountPicker(catalog, ['nginx']);
+        const block = id => JSON.stringify(tree.root.findByProps({ 'data-setup-blocker': id }).findAll(() => true).map(node => node.children.filter(child => typeof child === 'string')));
+        assert.ok(block('apache').includes('setup.seat.web'), 'websites are named as what Apache blocks');
+        assert.ok(block('keydb').includes('setup.seat.other'), 'a choice outside the roles is named');
+        for (const id of ['apache', 'keydb']) {
+            assert.ok(block(id).includes('setup.seat.owner') && block(id).includes('setup.seat.noCommand') && block(id).includes('setup.seat.resume'), id);
+            assert.equal(block(id).includes('setup.seat.deletes'), false, id);
+        }
+        assert.equal(tree.root.findAllByType('copy-command').length, 0, 'no command and no copy button without a checked command');
+    } finally { await cleanup(); }
+    init();
+    const purge = seatBlockedCatalog();
+    purge.components.find(row => row.id === 'exim').remove_deletes = '/etc/exim4';
+    try {
+        await mountPicker(purge, ['nginx']);
+        const deletes = tree.root.findAllByProps({ 'data-setup-blocker-deletes': '' });
+        assert.equal(deletes.length, 1, 'the purge says what it also deletes');
+        assert.equal(tree.root.findAllByType('copy-command').length, 1);
+    } finally { await cleanup(); }
+});
+
+test('bag 1 fix: a one-server DNS publication wait names no secondary and no unknown blocker; a pair keeps its own sentence', async () => {
+    const one = { dns_mode: 'local', dns_role: 'primary', dns_engine: 'bind', local_nameserver: 'ns1.example.com', local_ip: '192.0.2.10', peer_nameserver: '', peer_ip: '', panel_domain: 'panel.example.com', mail_hostname: '', dns_hosting_management: '', dns_topology: 'standalone', second_nameserver: 'ns2.example.com' };
+    const pair = { ...one, peer_nameserver: 'ns2.example.com', peer_ip: '192.0.2.20' };
+    delete pair.dns_topology; delete pair.second_nameserver;
+    for (const [context, key] of [[one, 'setup.guide.infrastructureDNSWaitingStandalone'], [pair, 'setup.guide.infrastructureDNSWaiting']]) {
+        init('admin', { status: 'waiting' });
+        const current = { ...execution({ plan_id: 'a'.repeat(32), request_id: 'b'.repeat(32) }, 'waiting'), phase: 'infrastructure_dns', steps: [{ id: 'infra', kind: 'infrastructure_dns', target: 'example.com', status: 'running' }],
+            error: { code: 'server_setup_infrastructure_dns_required', message: 'server text' }, context };
+        const base = fetch; globalThis.fetch = async (url, options) => url.includes('/setup/operation') ? Response.json(current) : base(url, options);
+        try {
+            await mount(); await settleReads();
+            const text = textOf();
+            assert.equal(text.split(`"${key}"`).length - 1, 1, `${key} is said once: ${text}`);
+            assert.equal(text.includes('setup.blocker.unknown'), false, 'the wait has its sentence');
+            if (context === one) assert.equal(/infrastructureDNSPeer|"setup\.guide\.infrastructureDNSWaiting"/.test(text), false, 'no pair sentence for one server');
+        } finally { await cleanup(); }
+    }
+});
+
+test('bag 1 fix: the review of one server says the domain answers from this server, not from "these servers"', async () => {
+    const here = [{ name: 'ns1.example.com', addresses: ['203.0.113.10'], server: 'this' }, { name: 'ns2.example.com', addresses: ['203.0.113.10'], server: 'this' }];
+    init(); withDelegation([], { state: 'here', nameservers: here });
+    try {
+        await mount();
+        await type('setup-main_domain', 'example.com'); await submit();
+        await pick('setup-server_count', '1'); await submit(); await submit(); await submit(); await submit();
+        await type('setup-local_ip', '203.0.113.10'); await submit(); await settleReads();
+        await submit(); await settleReads();
+        const item = tree.root.findByProps({ 'data-setup-registrar': 'here' });
+        assert.ok(JSON.stringify(item.props.children).includes('setup.v2.review.registrarHereStandalone'), JSON.stringify(item.props.children));
+    } finally { await cleanup(); }
+});

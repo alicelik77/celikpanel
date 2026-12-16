@@ -211,6 +211,7 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.seat.other": "{program} bu sunucuda kurulu olduğu sürece {blocked} kurulamaz.",
     "setup.seat.why": "{program}, bu kurulumun kullandığı {needed} ile aynı işi yapar ve bir sunucuda bunlardan yalnız biri çalışabilir.",
     "setup.seat.owner": "Sunucunun sahibi olarak onu sunucuda kendiniz kaldırırsınız; kurulum onu kaldırmaz.",
+    "setup.seat.deletes": "Bu komut {program} programıyla birlikte onun {path} içindeki kendi ayarlarını ve bu sunucuda kendisinin sakladıklarını da siler.",
     "setup.seat.noCommand": "Onu bu sunucunun paket yöneticisiyle kaldırın.",
     "setup.seat.resume": "Kaldırıldığında bu sayfa bunu kendiliğinden fark eder; sayfayı yenilemeniz gerekmez.",
     "setup.seat.blocked": "{program} kurulu olduğu sürece kurulamaz; yukarıdaki nota bakın.",

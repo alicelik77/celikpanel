@@ -16,13 +16,22 @@ let rememberedCatalog: SetupComponentCatalog | null = null;
 // program blocks a choice (bag 1: Exim and mail), the catalog is read again
 // 15 seconds after each answer, so the page notices by itself when the owner
 // has removed it (no manual reload). It only reads, never two at once, and a
-// failed watch read keeps the last answer.
+// failed watch read keeps the last answer. While the tab is hidden the watch
+// rests; when it is shown again it reads at once, then every 15 seconds again
+// (correction round; the rule of lib/visibleReads.ts). Without a document the
+// page counts as shown.
 // Engel varken katalog her yanittan 15 sn sonra yeniden okunur; yalniz okur.
+// Sekme gizliyken okuma yok; yeniden gorununce hemen bir okuma.
+const pageShown = () => {
+    try { return typeof document === 'undefined' || !document || document.visibilityState !== 'hidden'; } catch { return true; }
+};
 export function useSetupComponentCatalog(enabled: boolean, watch = false) {
     const [catalog, setCatalog] = useState<SetupComponentCatalog | null>(rememberedCatalog);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
     const [settled, setSettled] = useState(0);
+    const [shown, setShown] = useState(pageShown);
+    const rested = useRef(false);
     const quiet = useRef(false);
     const reload = useCallback(() => { quiet.current = false; setAttempt(value => value + 1); }, []);
     useEffect(() => {
@@ -46,10 +55,19 @@ export function useSetupComponentCatalog(enabled: boolean, watch = false) {
     }, [enabled, attempt]);
     const blocked = !!catalog && setupBlockers(catalog).length > 0;
     useEffect(() => {
+        if (!watch || typeof document === 'undefined' || !document || typeof document.addEventListener !== 'function') return;
+        const onChange = () => setShown(pageShown());
+        document.addEventListener('visibilitychange', onChange);
+        return () => document.removeEventListener('visibilitychange', onChange);
+    }, [watch]);
+    useEffect(() => {
         if (!enabled || !watch || !blocked || settled === 0) return;
-        const timer = window.setTimeout(() => { quiet.current = true; setAttempt(value => value + 1); }, 15000);
+        if (!shown) { rested.current = true; return; }
+        const delay = rested.current ? 0 : 15000;
+        rested.current = false;
+        const timer = window.setTimeout(() => { quiet.current = true; setAttempt(value => value + 1); }, delay);
         return () => window.clearTimeout(timer);
-    }, [enabled, watch, blocked, settled]);
+    }, [enabled, watch, blocked, settled, shown]);
     return { catalog, failed, reload };
 }
 

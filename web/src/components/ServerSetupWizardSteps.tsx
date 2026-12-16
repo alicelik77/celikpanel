@@ -116,6 +116,9 @@ export function SetupBlockers({ catalog }: { catalog: SetupComponentCatalog }) {
                     : <p className="font-semibold">{t('setup.seat.other', { program, blocked: (row.blocks || []).map(name).join(', ') })}</p>}
                 {row.conflicts.length > 0 && <p>{t('setup.seat.why', { program, needed: row.conflicts.map(name).join(', ') })}</p>}
                 <p>{t('setup.seat.owner')}</p>
+                {/* What the command deletes besides the program, said before it is copied (correction round, S2).
+                    A command is sent only where it was checked; otherwise no command and no copy button (S3). */}
+                {row.remove_command && row.remove_deletes && <p data-setup-blocker-deletes="">{t('setup.seat.deletes', { program, path: row.remove_deletes })}</p>}
                 {row.remove_command ? <CopyCommand command={row.remove_command} /> : <p>{t('setup.seat.noCommand')}</p>}
                 <p className="text-fg-muted">{t('setup.seat.resume')}</p>
             </div>;

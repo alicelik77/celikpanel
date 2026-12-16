@@ -214,6 +214,7 @@ export const enSetupWizardScreens = {
     "setup.seat.other": "{blocked} cannot be set up while {program} is installed on this server.",
     "setup.seat.why": "{program} does the same work as {needed}, which this setup uses, and only one of them can run on a server.",
     "setup.seat.owner": "You, the server’s owner, remove it on the server yourself; setup does not remove it.",
+    "setup.seat.deletes": "Besides {program} itself, this command deletes its own settings in {path} and what {program} itself stored on this server.",
     "setup.seat.noCommand": "Remove it with this server’s package manager.",
     "setup.seat.resume": "This page notices by itself when it is gone; you do not need to reload it.",
     "setup.seat.blocked": "Cannot be set up while {program} is installed; see the note above.",
