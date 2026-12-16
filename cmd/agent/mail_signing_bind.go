@@ -48,6 +48,11 @@ import (
 //     when main.cf's list has no OpenDKIM (OpenDKIM removed). main.cf keeps
 //     OpenDKIM, so submission and smtps are signed as before.
 //
+// 16 Dec 2026 (bag 1): the opendkim package's own untouched file, proven by the
+// package manager's record, is not the owner's change; it is replaced as an
+// earlier text is (opendkim_package_original.go). A kept file that does not
+// listen where Postfix hands mail over signs nothing, and says so.
+//
 // An opendkim.conf or a port-25 milter setting the owner changed is kept as he
 // wrote it (D-022) and reported where the administrator sees problems
 // (Monitoring → Problems now), with the concrete step. A new configuration is
@@ -84,6 +89,12 @@ const (
 	// still in force: nothing arriving is signed, but filters added to
 	// main.cf since do not see mail on port 25.
 	mailSigningPort25VariableOwn = "port25_variable_own"
+	// mailSigningConfKeptUnsigned (16 Dec 2026, bag 1): an opendkim.conf that
+	// is not CelikPanel's was kept, and read as OpenDKIM reads it, it does not
+	// listen where Postfix hands it mail with a key and signing table, so
+	// outgoing mail leaves unsigned (never "may still be signed for another
+	// customer's domain").
+	mailSigningConfKeptUnsigned = "conf_kept_unsigned"
 )
 
 // opendkimPendingSuffix names CelikPanel's text held beside an owner's file.
@@ -166,6 +177,30 @@ func openDKIMConfKind(content []byte, exists bool, layout opendkimLayout, want [
 		}
 	}
 	return "owner"
+}
+
+// openDKIMConfKindOnHost is openDKIMConfKind with the package manager asked
+// about a text that is none of CelikPanel's (16 Dec 2026, bag 1): "package"
+// when the bytes are the installed package's own original, proven by its
+// record (opendkim_package_original.go); "owner" otherwise, also when that is
+// not known.
+func openDKIMConfKindOnHost(run postconfRunner, layout opendkimLayout, content []byte, exists bool, want []byte) string {
+	kind := openDKIMConfKind(content, exists, layout, want)
+	if kind == "owner" && openDKIMPackageOriginal(run, layout, content) {
+		return "package"
+	}
+	return kind
+}
+
+// dropOpenDKIMPending removes CelikPanel's text held beside the file once the
+// file is not the owner's (16 Dec 2026, bag 1): it was put there only for an
+// owner's file. A text there that is not one of CelikPanel's stays.
+func dropOpenDKIMPending(path string, layout opendkimLayout) {
+	pending := path + opendkimPendingSuffix
+	current, exists, err := readOpenDKIMConf(pending)
+	if err == nil && exists && openDKIMConfKind(current, true, layout, nil) != "owner" {
+		_ = opendkimConfRemove(pending)
+	}
 }
 
 // readOpenDKIMConf reads the file; exists=false when it is not there.
@@ -281,7 +316,15 @@ func reconcileOpenDKIMConf(run postconfRunner, layout opendkimLayout) (string, s
 	if !supported {
 		state, note = mailSigningUnsupported, unsupportedNote()
 	}
-	switch openDKIMConfKind(content, exists, layout, want) {
+	// "package" (16 Dec 2026, bag 1): the package's own original takes the
+	// path of an earlier text; CelikPanel's text beside a file that is not the
+	// owner's has no use and goes (the owner's own copy of it over the file
+	// left exactly that on a real server).
+	kind := openDKIMConfKindOnHost(run, layout, content, exists, want)
+	if kind != "owner" {
+		dropOpenDKIMPending(path, layout)
+	}
+	switch kind {
 	case "current":
 		if openDKIMRestartIsOwed() {
 			return finishOwedOpenDKIMRestart(run, path, state, note)
@@ -289,10 +332,21 @@ func reconcileOpenDKIMConf(run postconfRunner, layout opendkimLayout) (string, s
 		return state, note
 	case "owner":
 		clearOpenDKIMRestartOwed()
-		return holdOpenDKIMPending(path, layout, supported)
+		return holdOpenDKIMPending(path, content, layout, supported)
+	}
+	packageNote := ""
+	if kind == "package" {
+		packageNote = packageOriginalNote(path, content)
 	}
 	if refusal := checkOpenDKIMCandidate(run, path, want); refusal != "" {
-		return mailSigningFailed, refusal
+		return mailSigningFailed, joinNotes(refusal, packageNote)
+	}
+	if kind == "package" {
+		if err := keepOpenDKIMPackageOriginal(path, content); err != nil {
+			_ = opendkimConfRemove(path + opendkimCandidateSuffix)
+			return mailSigningFailed, joinNotes(packageOriginalNotKeptNote(path, err), packageNote)
+		}
+		note = joinNotes(packageOriginalReplacedNote(path), note)
 	}
 	if err := markOpenDKIMRestartOwed(path); err != nil {
 		_ = opendkimConfRemove(path + opendkimCandidateSuffix)
@@ -318,6 +372,9 @@ func reconcileOpenDKIMConf(run postconfRunner, layout opendkimLayout) (string, s
 	restoreErr := opendkimConfWrite(path, content, 0o644)
 	if restoreErr == nil && openDKIMRestarted(run) {
 		clearOpenDKIMRestartOwed()
+		if kind == "package" {
+			return mailSigningFailed, fmt.Sprintf("OpenDKIM did not start with CelikPanel's new %s, so the opendkim package's own file was put back and OpenDKIM runs with it; %s", path, packageNote)
+		}
 		return mailSigningFailed, fmt.Sprintf("OpenDKIM did not start with CelikPanel's new %s, so the earlier file was put back and OpenDKIM runs with it; mail is signed as before", path)
 	}
 	// The record stays: the next start tries again.
@@ -355,8 +412,13 @@ func observeOpenDKIMConf(run postconfRunner, layout opendkimLayout) (string, str
 	if !known {
 		return mailSigningUnknown, "whether the installed OpenDKIM knows SenderMacro could not be checked (opendkim -n did not run)"
 	}
-	switch openDKIMConfKind(content, exists, layout, desiredOpenDKIMConf(layout, supported)) {
+	switch openDKIMConfKindOnHost(run, layout, content, exists, desiredOpenDKIMConf(layout, supported)) {
 	case "owner":
+		// 16 Dec 2026 (bag 1): a kept file that does not serve Postfix signs
+		// nothing; that is said before anything about the login.
+		if serves, judged := ownerOpenDKIMConfServesPostfix(content); judged && !serves {
+			return mailSigningConfKeptUnsigned, ownerUnsignedNote(layout.confPath)
+		}
 		if !supported {
 			return mailSigningUnsupported, unsupportedNote()
 		}
@@ -366,6 +428,8 @@ func observeOpenDKIMConf(run postconfRunner, layout opendkimLayout) (string, str
 		return mailSigningConfKept, ownerOpenDKIMNote(layout.confPath)
 	case "earlier":
 		return mailSigningUnknown, layout.confPath + " is an earlier release's text; the next panel start puts this release's in place"
+	case "package":
+		return mailSigningUnknown, packageOriginalNote(layout.confPath, content)
 	}
 	if openDKIMRestartIsOwed() {
 		return mailSigningFailed, "OpenDKIM has not been confirmed restarted with " + layout.confPath + "; the next panel start restarts it"
@@ -400,10 +464,18 @@ func checkOpenDKIMCandidate(run postconfRunner, path string, next []byte) string
 // ConfigureDKIMSigning): written beside the file and checked with
 // `opendkim -n` first (a refusal changes nothing), the owed restart recorded,
 // then renamed over the file. The caller restarts OpenDKIM with
-// restartOpenDKIMOrPutBack.
-func installCheckedOpenDKIMConf(run postconfRunner, path string, next []byte) error {
+// restartOpenDKIMOrPutBack. packageOriginal (16 Dec 2026, bag 1): the bytes of
+// the package's own original the text replaces, kept once beside the file
+// after the check and before anything else; nil when the file is not that.
+func installCheckedOpenDKIMConf(run postconfRunner, path string, next, packageOriginal []byte) error {
 	if refusal := checkOpenDKIMCandidate(run, path, next); refusal != "" {
 		return errors.New(refusal)
+	}
+	if packageOriginal != nil {
+		if err := keepOpenDKIMPackageOriginal(path, packageOriginal); err != nil {
+			_ = opendkimConfRemove(path + opendkimCandidateSuffix)
+			return errors.New(joinNotes(packageOriginalNotKeptNote(path, err), packageOriginalNote(path, packageOriginal)))
+		}
 	}
 	if err := markOpenDKIMRestartOwed(path); err != nil {
 		_ = opendkimConfRemove(path + opendkimCandidateSuffix)
@@ -421,7 +493,10 @@ func installCheckedOpenDKIMConf(run postconfRunner, path string, next []byte) er
 // does not and the text was just changed, the earlier text is put back
 // exactly (or, where there was no file, the new one removed) and OpenDKIM
 // restarted with it. nil: OpenDKIM runs with the file in place.
-func restartOpenDKIMOrPutBack(run postconfRunner, path string, earlier []byte, existed, changed bool) error {
+// earlierIsPackage (16 Dec 2026, bag 1): earlier is the package's own
+// original, which does not sign as CelikPanel's text does; the put-back says
+// so instead of "signed as before".
+func restartOpenDKIMOrPutBack(run postconfRunner, path string, earlier []byte, existed, changed, earlierIsPackage bool) error {
 	if openDKIMRestarted(run) {
 		clearOpenDKIMRestartOwed()
 		return nil
@@ -440,6 +515,9 @@ func restartOpenDKIMOrPutBack(run postconfRunner, path string, earlier []byte, e
 	restoreErr := opendkimConfWrite(path, earlier, 0o644)
 	if restoreErr == nil && openDKIMRestarted(run) {
 		clearOpenDKIMRestartOwed()
+		if earlierIsPackage {
+			return fmt.Errorf("OpenDKIM did not start with CelikPanel's new %s, so the opendkim package's own file was put back and OpenDKIM runs with it; %s", path, packageOriginalNote(path, earlier))
+		}
 		return fmt.Errorf("OpenDKIM did not start with CelikPanel's new %s, so the earlier file was put back and OpenDKIM runs with it; mail is signed as before", path)
 	}
 	// The record stays: the next start tries again.
@@ -493,6 +571,108 @@ func ownerOpenDKIMConfBindsLogin(content []byte) bool {
 	return found
 }
 
+// ownerOpenDKIMConfServesPostfix judges a kept opendkim.conf the way OpenDKIM
+// reads it (16 Dec 2026, bag 1): serves is true when it has OpenDKIM listen
+// where CelikPanel's Postfix lists hand it mail (opendkimMilter,
+// 127.0.0.1:8891), with a KeyTable and a SigningTable, and does not turn
+// signing off with Mode. judged is false where the file alone cannot say: an
+// Include, Socket lines that disagree or that this reading does not resolve
+// (inet6, a host name other than localhost, a service name instead of the
+// port), a KeyFile without the tables (one domain signed by its own key).
+// Not read: a socket given on OpenDKIM's command line (-p in a systemd
+// override); the packages' own units give none.
+func ownerOpenDKIMConfServesPostfix(content []byte) (serves bool, judged bool) {
+	var sockets []string
+	keyTable, signingTable, keyFile := false, false, false
+	signs := true
+	for _, line := range strings.Split(string(content), "\n") {
+		if at := strings.IndexByte(line, '#'); at >= 0 {
+			line = line[:at]
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		switch name := fields[0]; {
+		case strings.EqualFold(name, "Include"):
+			return false, false
+		case strings.EqualFold(name, "Socket"):
+			if len(fields) != 2 {
+				return false, false
+			}
+			sockets = append(sockets, fields[1])
+		case strings.EqualFold(name, "KeyTable"):
+			keyTable = len(fields) >= 2
+		case strings.EqualFold(name, "SigningTable"):
+			signingTable = len(fields) >= 2
+		case strings.EqualFold(name, "KeyFile"):
+			keyFile = true
+		case strings.EqualFold(name, "Mode"):
+			signs = len(fields) >= 2 && strings.ContainsAny(fields[1], "sS")
+		}
+	}
+	tables := keyTable && signingTable
+	if keyFile && !tables {
+		return false, false
+	}
+	listens, known := openDKIMSocketsServePostfix(sockets)
+	if !known {
+		return false, false
+	}
+	return listens && tables && signs, true
+}
+
+// openDKIMSocketsServePostfix reads the Socket values of a file (libmilter's
+// forms, opendkim.conf(5) "Socket"): "inet:port@host", "inet:port" (every
+// address), "local:" or "unix:" paths. No Socket line: OpenDKIM started by the
+// package's unit has no socket to listen on.
+func openDKIMSocketsServePostfix(sockets []string) (listens bool, known bool) {
+	if len(sockets) == 0 {
+		return false, true
+	}
+	for _, other := range sockets[1:] {
+		if other != sockets[0] {
+			return false, false
+		}
+	}
+	value := sockets[0]
+	lower := strings.ToLower(value)
+	switch {
+	case strings.HasPrefix(lower, "local:") || strings.HasPrefix(lower, "unix:") || strings.HasPrefix(value, "/"):
+		return false, true
+	case !strings.HasPrefix(lower, "inet:"):
+		return false, false
+	}
+	port, host, _ := strings.Cut(value[len("inet:"):], "@")
+	if port == "" || strings.Trim(port, "0123456789") != "" {
+		return false, false
+	}
+	if strings.TrimLeft(port, "0") != "8891" {
+		return false, true
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	switch {
+	case host == "" || strings.EqualFold(host, "localhost"):
+		return true, true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || ip.To4() == nil {
+		return false, false
+	}
+	return ip.To4().Equal(net.IPv4(127, 0, 0, 1).To4()) || ip.To4().Equal(net.IPv4zero.To4()), true
+}
+
+// ownerUnsignedNote is the note for a kept file that does not serve Postfix
+// (16 Dec 2026, bag 1). It does not say who changed the file: where the
+// package manager's record could not be read, the package's own file is kept
+// too.
+func ownerUnsignedNote(path string) string {
+	return fmt.Sprintf("%s is not CelikPanel's text and was kept as it is. Read as OpenDKIM reads it, it does not have OpenDKIM listen at %s, where Postfix hands it mail, "+
+		"with a KeyTable and a SigningTable, so outgoing mail leaves without a DKIM signature. The server owner adds those settings to it "+
+		"(CelikPanel's whole text is beside it in %s%s), restarts OpenDKIM and restarts the panel",
+		path, opendkimSocket, path, opendkimPendingSuffix)
+}
+
 // ownerBindsLoginNote is the note for an owner's file that is in place.
 func ownerBindsLoginNote(path string) string {
 	return path + " was changed by the server owner and is kept as it is; it has \"SenderMacro " + openDKIMSenderMacro + "\", so mail is signed by the mailbox login"
@@ -507,11 +687,26 @@ func ownerBindsLoginNote(path string) string {
 // login (ownerOpenDKIMConfBindsLogin; alpha.143 lab, 22 Nov 2026) is in
 // place: the state is bound, and CelikPanel's text beside it, no longer
 // needed, is removed. The owner's file itself is never written.
-func holdOpenDKIMPending(path string, layout opendkimLayout, supported bool) (string, string) {
+// 16 Dec 2026 (bag 1): owner is the file's content as read once by the
+// caller. A file that does not serve Postfix (ownerOpenDKIMConfServesPostfix)
+// signs nothing: conf_kept_unsigned, with the text this OpenDKIM accepts put
+// beside it, on a build without SenderMacro too.
+func holdOpenDKIMPending(path string, owner []byte, layout opendkimLayout, supported bool) (string, string) {
 	pending := path + opendkimPendingSuffix
 	current, exists, err := readOpenDKIMConf(pending)
+	if serves, judged := ownerOpenDKIMConfServesPostfix(owner); judged && !serves {
+		next := desiredOpenDKIMConf(layout, supported)
+		if err != nil || !exists || !bytes.Equal(current, next) {
+			if writeErr := opendkimConfWrite(pending, next, 0o644); writeErr != nil {
+				return mailSigningConfKeptUnsigned, fmt.Sprintf("%s is not CelikPanel's text and was kept as it is. Read as OpenDKIM reads it, it does not have OpenDKIM listen at %s, where Postfix hands it mail, "+
+					"with a KeyTable and a SigningTable, so outgoing mail leaves without a DKIM signature; CelikPanel's text could not be put beside it (%v). "+
+					"The server owner adds those settings to it, restarts OpenDKIM and restarts the panel", path, opendkimSocket, writeErr)
+			}
+		}
+		return mailSigningConfKeptUnsigned, ownerUnsignedNote(path)
+	}
 	if supported {
-		if owner, ownerExists, ownerErr := readOpenDKIMConf(path); ownerErr == nil && ownerExists && ownerOpenDKIMConfBindsLogin(owner) {
+		if ownerOpenDKIMConfBindsLogin(owner) {
 			if err == nil && exists && openDKIMConfKind(current, true, layout, nil) != "owner" {
 				_ = opendkimConfRemove(pending)
 			}
@@ -911,8 +1106,8 @@ func decideMailSigning(in mailSigningInputs) *transport.MailSigningState {
 		return &transport.MailSigningState{State: mailSigningFailed, Detail: in.milterErr.Error()}
 	case in.confState == mailSigningFailed || in.confState == mailSigningUnknown:
 		return &transport.MailSigningState{State: in.confState, Detail: in.confNote}
-	case in.confState == mailSigningConfKept:
-		return &transport.MailSigningState{State: mailSigningConfKept, Detail: in.confNote, Subject: in.confPath}
+	case in.confState == mailSigningConfKept || in.confState == mailSigningConfKeptUnsigned:
+		return &transport.MailSigningState{State: in.confState, Detail: in.confNote, Subject: in.confPath}
 	case len(in.port25.owner) > 0:
 		subject := strings.SplitN(in.port25.owner[0], " ", 2)[0]
 		return &transport.MailSigningState{State: mailSigningPort25Kept, Detail: port25KeptNote(in.port25), Subject: subject}

@@ -399,7 +399,7 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	}
 	// Refused by the check: nothing changes, no restart is owed.
 	h.refuseNew = true
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err == nil || !strings.Contains(err.Error(), "was not changed") {
+	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err == nil || !strings.Contains(err.Error(), "was not changed") {
 		t.Fatalf("refusal: %v", err)
 	}
 	if content, _ := os.ReadFile(layout.confPath); string(content) != earlier || openDKIMRestartIsOwed() {
@@ -414,13 +414,13 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 		content, _ := os.ReadFile(layout.confPath)
 		return string(content) == earlier
 	}
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err != nil {
+	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !openDKIMRestartIsOwed() {
 		t.Fatal("the owed restart was not recorded before the file was put in place")
 	}
-	err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true)
+	err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true, false)
 	if err == nil || !strings.Contains(err.Error(), "put back") {
 		t.Fatalf("put back: %v", err)
 	}
@@ -429,10 +429,10 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	}
 	// Accepted and running: the restart owed is cleared.
 	h.startsWith = func(string) bool { return true }
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next); err != nil {
+	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true); err != nil || openDKIMRestartIsOwed() {
+	if err := restartOpenDKIMOrPutBack(h.run, layout.confPath, []byte(earlier), true, true, false); err != nil || openDKIMRestartIsOwed() {
 		t.Fatalf("restart: %v owed %v", err, openDKIMRestartIsOwed())
 	}
 	if content, _ := os.ReadFile(layout.confPath); string(content) != string(next) {
@@ -449,8 +449,8 @@ func TestMailSigningConfigureDKIMSigningChecksAndPutsBack(t *testing.T) {
 	body := text[start:]
 	body = body[:strings.Index(body, "\n}\n")]
 	tables := strings.Index(body, "writeDKIMTables(ctx, domains, layout.confPath, nil)")
-	check := strings.Index(body, "installCheckedOpenDKIMConf(run, layout.confPath, conf)")
-	restart := strings.Index(body, "restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed)")
+	check := strings.Index(body, "installCheckedOpenDKIMConf(run, layout.confPath, conf, packageOriginal)")
+	restart := strings.Index(body, "restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed, packageOriginal != nil)")
 	if tables < 0 || check < tables || restart < check || strings.Contains(body, `"systemctl", "restart", "opendkim"`) {
 		t.Fatalf("ConfigureDKIMSigning order: tables %d check %d restart %d", tables, check, restart)
 	}

@@ -70,6 +70,9 @@ type opendkimLayout struct {
 	confPath    string
 	packages    []string
 	trustAnchor string
+	// family is the package manager whose record proves a file is the
+	// package's own original (16 Dec 2026, opendkim_package_original.go).
+	family string
 }
 
 func opendkimLayoutFor(family string) (opendkimLayout, bool) {
@@ -79,11 +82,13 @@ func opendkimLayoutFor(family string) (opendkimLayout, bool) {
 			confPath:    opendkimAPTConfPath,
 			packages:    []string{"opendkim", "opendkim-tools"},
 			trustAnchor: "/usr/share/dns/root.key",
+			family:      "apt",
 		}, true
 	case "pacman":
 		return opendkimLayout{
 			confPath: opendkimPacmanConfPath,
 			packages: []string{"opendkim"},
+			family:   "pacman",
 		}, true
 	default:
 		return opendkimLayout{}, false
@@ -240,10 +245,23 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 		return nil
 	}
 	want := desiredOpenDKIMConf(layout, supported)
-	if openDKIMConfKind(current, exists, layout, want) == "owner" {
-		_, confNote = holdOpenDKIMPending(layout.confPath, layout, supported)
+	// 16 Dec 2026 (bag 1): the opendkim package's own untouched file (proven
+	// by the package manager's record) is replaced like an earlier text, its
+	// bytes kept once beside it; CelikPanel's text beside a file that is not
+	// the owner's goes. A fresh install reaches this step with exactly that
+	// file: the package was just installed above.
+	kind := openDKIMConfKindOnHost(run, layout, current, exists, want)
+	var packageOriginal []byte
+	if kind == "owner" {
+		_, confNote = holdOpenDKIMPending(layout.confPath, current, layout, supported)
 	} else {
 		conf = want
+		if exists {
+			dropOpenDKIMPending(layout.confPath, layout)
+		}
+		if kind == "package" {
+			packageOriginal = current
+		}
 		if !supported {
 			confNote = unsupportedNote()
 		}
@@ -263,10 +281,13 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 		return nil
 	}
 	if changed {
-		if err := installCheckedOpenDKIMConf(run, layout.confPath, conf); err != nil {
+		if err := installCheckedOpenDKIMConf(run, layout.confPath, conf, packageOriginal); err != nil {
 			resp.Error = err.Error()
 			resp.Signing = &transport.MailSigningState{State: mailSigningFailed, Detail: err.Error()}
 			return nil
+		}
+		if packageOriginal != nil {
+			confNote = joinNotes(packageOriginalReplacedNote(layout.confPath), confNote)
 		}
 	}
 
@@ -282,7 +303,7 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 	// The restart window (review finding 7): said when the server owner's
 	// milter_default_action is not accept.
 	windowNote := milterDefaultActionNote(run)
-	if err := restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed); err != nil {
+	if err := restartOpenDKIMOrPutBack(run, layout.confPath, current, exists, changed, packageOriginal != nil); err != nil {
 		resp.Error = err.Error()
 		resp.Signing = &transport.MailSigningState{State: mailSigningFailed, Detail: err.Error()}
 		return nil
