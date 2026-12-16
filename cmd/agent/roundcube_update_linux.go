@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,28 +54,8 @@ func hostRoundcubeUpdateOps() roundcubeUpdateOps {
 		check: func(ctx context.Context) transport.RoundcubeUpdateCheckResponse {
 			return roundcubeUpdateCheck(ctx, true)
 		},
-		download: func(ctx context.Context, url string, limit int64, w io.Writer) error {
-			request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			if err != nil {
-				return err
-			}
-			response, err := (&http.Client{Timeout: 5 * time.Minute}).Do(request)
-			if err != nil {
-				return err
-			}
-			defer response.Body.Close()
-			if response.StatusCode != http.StatusOK {
-				return fmt.Errorf("HTTP %d", response.StatusCode)
-			}
-			written, err := io.Copy(w, io.LimitReader(response.Body, limit+1))
-			if err == nil && written > limit {
-				err = fmt.Errorf("larger than %d bytes", limit)
-			}
-			return err
-		},
-		verify: func(archive io.Reader, signature []byte) error {
-			return verifyRoundcubeSignature(archive, signature, roundcubeSigningKey, roundcubeSigningPrimary)
-		},
+		download: roundcubeDownload,
+		verify:   verifyRoundcubeRelease,
 		extract: func(ctx context.Context, archive, dir string) error {
 			if out, err := serviceMutationCommand(ctx, "tar", "-xzf", archive, "-C", dir, "--strip-components=1").CombinedOutput(); err != nil {
 				return fmt.Errorf("%v: %s", err, firstLine(string(out)))

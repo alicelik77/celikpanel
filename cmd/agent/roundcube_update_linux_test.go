@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -75,29 +77,42 @@ func TestTheEmbeddedSigningKeyIsThePinnedOneAndAnotherKeysSignatureIsRefused(t *
 	}
 }
 
-// The real 1.6.20 archive and signature, when a copy is given (the disposable
-// VM run and a developer's check; the files are not in the repository).
-func TestTheReal1620ArchiveVerifiesWithThePinnedKey(t *testing.T) {
+// The real archive and signature of the pinned release, when a copy is given
+// (the disposable VM run and a developer's check; the files are not in the
+// repository): the signature verifies with the pinned key, the pinned digest
+// is the verified archive's, and the archive says it is the pinned release.
+// Bag 1 (16 December 2026): the check that raised the pin to 1.6.22.
+func TestTheRealPinnedArchiveVerifiesWithThePinnedKey(t *testing.T) {
 	dir := os.Getenv("CELIKPANEL_RC_RELEASE_DIR")
+	name := "roundcubemail-" + roundcubeVersion + "-complete.tar.gz"
 	if dir == "" {
-		t.Skip("CELIKPANEL_RC_RELEASE_DIR names a directory with rc1620.tar.gz and rc1620.asc")
+		t.Skip("CELIKPANEL_RC_RELEASE_DIR names a directory with " + name + " and " + name + ".asc")
 	}
-	archive, err := os.Open(filepath.Join(dir, "rc1620.tar.gz"))
+	archive, err := os.Open(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer archive.Close()
-	signature, err := os.ReadFile(filepath.Join(dir, "rc1620.asc"))
+	signature, err := os.ReadFile(filepath.Join(dir, name+".asc"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyRoundcubeSignature(archive, signature, roundcubeSigningKey, roundcubeSigningPrimary); err != nil {
+	if err := verifyRoundcubeRelease(archive, signature); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
+	if got, err := roundcubeArchiveVersion(archive); err != nil || got != roundcubeVersion {
+		t.Fatalf("the archive says %q (%v), not %s", got, err, roundcubeVersion)
+	}
+	if _, err := archive.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
 	tampered, _ := io.ReadAll(archive)
+	if sum := sha256.Sum256(tampered); hex.EncodeToString(sum[:]) != roundcubeSHA256 {
+		t.Fatalf("the pinned digest is not the verified archive's: %x", sum)
+	}
 	tampered[len(tampered)/2] ^= 0xff
 	if err := verifyRoundcubeSignature(bytes.NewReader(tampered), signature, roundcubeSigningKey, roundcubeSigningPrimary); err == nil {
 		t.Fatal("a changed archive verified")

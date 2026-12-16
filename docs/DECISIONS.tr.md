@@ -1648,6 +1648,25 @@ imajdan atılabilir bir Debian 13 sanal makinesinde bir gerçek sistem denemesi
 ([deploy/e2e/d038/alpha108-debian13-20261025](../deploy/e2e/d038/alpha108-debian13-20261025/README.md)).
 Kurulu bir sunucuda ölçülmedi. Bu değişiklik hiçbir P0 işini kapatmaz.
 
+### Değişiklik (16 Aralık 2026): yeni bir web postası kurulumu sabitlenmiş hattın imzalı en yeni yayınını alır
+
+15 Aralık 2026'da yeni kurulan bir sunucu sabitlenmiş Roundcube 1.6.20'yi kurdu
+ve aynı dakika "1.6.22 sürümüne güncelle" önerdi; sahip bunu saçma buldu ve
+Roundcube'un ara sürümleri çoğunlukla güvenlik düzeltmesidir. Madde 9 artık ilk
+kurulumu da kapsar: yeni bir kurulum sabitlenmiş hattın en yeni kararlı yayınını
+alır; yayın güncellemenin kuralıyla seçilir (taslak, ön sürüm ve başka hat yok)
+ve güncellemenin sabitlenmiş anahtarla yaptığı imza denetiminin aynısıyla
+doğrulanır. Sabitlenmiş yayın (artık 1.6.22) alt sınır ve tek yedek yoldur: liste,
+yeni arşiv ya da imzası alınamazsa veya imza doğrulanmazsa sabitlenmiş arşiv
+sabitlenmiş sağlama değeriyle kurulur ve neden Ajan'ın günlüğüne yazılır;
+güncelleme bildirimi sonra daha yeni bir yayın olduğunu söyler. Kurulu bir web
+postası değişmez. Şema, sürüm ya da sıra değişikliği yok. *Kalan:* CelikPanel'in
+dağıtım paketleri dışından kurduğu öteki şeyler aynı turda incelendi; onlara ne
+gerektiği planlayıcının kararıdır. Kanıt: yayın listesi ve arşivlerin testlerin
+kendi sahte sunucusundan geldiği bileşen testleri, her güvenlik denetimi denetim
+kaldırılınca başarısız olurken görüldü; gerçek 1.6.22 arşivi sabitlenmiş
+anahtarla doğrulandı. Gerçek bir sunucuda çalıştırılmadı.
+
 ## D-037 · Her sayfa adının söylediği yerdedir: Ayarlar ayarları tutar; araçlar, güvenlik ve bakım Sunucu altındadır; kişinin kendi hesabı kişisel menüdedir
 
 *22 Ekim 2026 (saat tarihi) · Sahibin 21 Ekim 2026 tarihli isteği ve 22 Ekim 2026 tarihli onayı; v0.1.0-alpha.98 adayı için kaynakta, 22 Ekim 2026'da yayımlandı; 22 Ekim 2026'da sahibin kendi güncellemesinden sonra sahibin ekranları yeni menüyü iki kurulu sunucuda da gösterdi · 22 Ekim 2026'da değiştirildi: kişinin kendi e-postasını değiştirmesi, v0.1.0-alpha.99 adayı için kaynakta; değişikliğin hiçbir parçası kurulu bir sunucuda ölçülmedi · 22 Ekim 2026'da yeniden değiştirildi: Sunucu kurulumu Sunucu altına taşınır, kaldırma penceresi neyin etkileneceğini söyler, ilk ziyaret Kurulu görünümü açar; v0.1.0-alpha.100 adayı için kaynakta · 23 Ekim 2026'da yeniden değiştirildi: bir kaldırma adını söylemediği hiçbir şeyi kaldırmaz ve her PHP aracı sahibin seçtiği PHP sürümünde çalışır; v0.1.0-alpha.104 adayı için kaynakta; kurulu bir sunucuda hiçbir şey ölçülmedi*

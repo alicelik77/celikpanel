@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:3805",
+        "cite": "docs/DECISIONS.md:3825",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -1182,7 +1182,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4024",
+        "cite": "docs/DECISIONS.md:4044",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
