@@ -85,23 +85,9 @@ export const enSettingsScreens = {
     'panelUpdate.notice.dashboard': 'A new CelikPanel version is available: {version}',
     'panelUpdate.notice.review': 'Review and update',
     'panelUpdate.notice.later': 'Remind me later',
-    // The update card's reasons, "Before you update" list and switch (D-035), kept
-    // here because the server screen catalogue is at its size ceiling.
-    'panelUpdate.discoveryReason.release_unverified': 'could not get a verified answer from the release server (celikpanel.net)',
-    'panelUpdate.discoveryReason.timeout': 'the check did not finish in time, so its result is not known',
-    'panelUpdate.discoveryReason.not_supported': 'this panel and its Agent cannot use signed updates as they are installed',
-    'panelUpdate.discoveryReason.identity_mismatch': 'the Agent reported a different running version than the panel',
-    'panelUpdate.discoveryReason.invalid_answer': 'the answer was not a valid signed release for this server',
-    'panelUpdate.discoveryReason.agent_unavailable': "the panel's Agent did not answer",
-    'panelUpdate.discoveryReason.release_name_unresolved': 'this server could not look up the name of the release server (celikpanel.net); check its name resolution (DNS)',
-    'panelUpdate.discoveryReason.release_unreachable': 'this server could not reach the release server (celikpanel.net); check its network connection',
-    'panelUpdate.discoveryReason.release_tls_failed': 'the secure connection to the release server (celikpanel.net) failed; check the server’s date and time',
-    'panelUpdate.discoveryReason.release_server_error': 'the release server (celikpanel.net) answered with an error; nothing needs to be done on this server',
-    'panelUpdate.discoveryReason.update_active': 'an update was in progress',
-    'panelUpdate.discoveryReason.server_busy': 'another change was in progress on the server',
-    'panelUpdate.discoveryReason.setup_running': 'server setup was changing the server',
-    'panelUpdate.discoveryReason.state_unverified': "the server's change state could not be read",
-    'panelUpdate.discoveryReason.unknown': 'the result is not known',
+    // The update card's "Before you update" list and switch (D-035), kept here because
+    // the server screen catalogue is at its size ceiling; its check's reasons
+    // (panelUpdate.discoveryReason.) are in "updateRefusals" since the beta bag.
     'panelUpdate.before.title': 'Before you update',
     'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {seconds} seconds.',
     'panelUpdate.before.services': 'Hosted websites, mail, DNS and databases keep running during the update.',

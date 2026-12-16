@@ -1,7 +1,8 @@
 // SCREEN catalogue part "updateRefusals" (alpha.150 fourth fix round, split out of "errors" when
 // its Turkish file filled it): the words of the panel update's own refusals and unknown results
 // that the update card and the update tracker show once the screens are loaded
-// (err.PANEL_UPDATE_*; the codes the shell must show before any screen loads stay in ../../en.ts).
+// (err.PANEL_UPDATE_*; the codes the shell must show before any screen loads stay in ../../en.ts),
+// and since the beta bag the reasons of the update check's last result (panelUpdate.discoveryReason.).
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived. apiErrorText
 // never shows a key it cannot resolve: until this part is here it says the
@@ -46,6 +47,23 @@ export const enUpdateRefusalsScreens = {
     'err.PANEL_UPDATE_RELEASE_UNREACHABLE.unreachable': 'This server could not reach the release server (celikpanel.net): the connection was refused or no answer came in time. It is not known whether a newer version exists; nothing was changed. Check the server’s network connection and any firewall in front of it; the check runs again by itself, or press Check for updates.',
     'err.PANEL_UPDATE_RELEASE_UNREACHABLE.tls_failed': 'This server reached the release server (celikpanel.net), but the secure connection to it failed, so no answer was used. Nothing was changed. Check that the server’s date and time are right and that nothing on its network intercepts secure connections; the check runs again by itself, or press Check for updates.',
     'err.PANEL_UPDATE_RELEASE_UNREACHABLE.server_error': 'The release server (celikpanel.net) answered with an error or without a usable release, so it is not known whether a newer version exists. Nothing was changed, and nothing needs to be done on this server: the check runs again by itself, or press Check for updates later.',
+    // The reasons of the update check's last result, shown on the update card (D-035). Moved here
+    // whole from "settings" in the beta bag, when the release server's own causes filled that part.
+    'panelUpdate.discoveryReason.release_unverified': 'could not get a verified answer from the release server (celikpanel.net)',
+    'panelUpdate.discoveryReason.timeout': 'the check did not finish in time, so its result is not known',
+    'panelUpdate.discoveryReason.not_supported': 'this panel and its Agent cannot use signed updates as they are installed',
+    'panelUpdate.discoveryReason.identity_mismatch': 'the Agent reported a different running version than the panel',
+    'panelUpdate.discoveryReason.invalid_answer': 'the answer was not a valid signed release for this server',
+    'panelUpdate.discoveryReason.agent_unavailable': "the panel's Agent did not answer",
+    'panelUpdate.discoveryReason.release_name_unresolved': 'this server could not look up the name of the release server (celikpanel.net); check its name resolution (DNS)',
+    'panelUpdate.discoveryReason.release_unreachable': 'this server could not reach the release server (celikpanel.net); check its network connection',
+    'panelUpdate.discoveryReason.release_tls_failed': 'the secure connection to the release server (celikpanel.net) failed; check the server’s date and time',
+    'panelUpdate.discoveryReason.release_server_error': 'the release server (celikpanel.net) answered with an error; nothing needs to be done on this server',
+    'panelUpdate.discoveryReason.update_active': 'an update was in progress',
+    'panelUpdate.discoveryReason.server_busy': 'another change was in progress on the server',
+    'panelUpdate.discoveryReason.setup_running': 'server setup was changing the server',
+    'panelUpdate.discoveryReason.state_unverified': "the server's change state could not be read",
+    'panelUpdate.discoveryReason.unknown': 'the result is not known',
 } as const;
 
 export type UpdateRefusalsScreenKey = keyof typeof enUpdateRefusalsScreens;
