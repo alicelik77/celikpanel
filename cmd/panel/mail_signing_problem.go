@@ -64,6 +64,9 @@ var mailSigningProblemStates = map[string]bool{
 	// through a variable or a { } group; port 25 follows it, or CelikPanel's
 	// own earlier value is still in force.
 	"port25_variable": true, "port25_variable_own": true,
+	// 16 Dec 2026 (bag 1): a kept opendkim.conf that does not listen where
+	// Postfix hands mail over: outgoing mail leaves unsigned.
+	"conf_kept_unsigned": true,
 }
 
 // mailSigningProblems turns the recorded state into Problems now. Name is the
@@ -94,7 +97,7 @@ func mailSigningSubject(state transport.MailSigningState) string {
 		return state.Subject
 	}
 	switch state.State {
-	case "conf_kept":
+	case "conf_kept", "conf_kept_unsigned":
 		return "/etc/opendkim.conf"
 	case "port25_kept":
 		return "smtp/inet"
