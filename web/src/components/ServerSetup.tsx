@@ -18,7 +18,7 @@ import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
-import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
+import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
 import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRolesPreset } from '../lib/serverSetupComponents';
 import { componentName } from '../lib/componentName';
 import { handoverAddress, handoverSettled, plannedHandoverDrop, setupHandover, setupStartMarkerKey } from '../lib/panelHandover';
@@ -402,8 +402,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         if (hostingRoot) return t('setup.blocker.hostingRoot', hostingRoot);
         // Why a certificate was not issued, said exactly as the run's guidance says it (Bag 1).
         const context = execution?.context;
-        const certificate = setupCertificateCause(code, (execution?.phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain) || '', context?.access_dns_ip || context?.local_ip || '', snapshot.server_ipv6 || '');
+        const certificateName = (execution?.phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain) || '';
+        const certificate = setupCertificateCause(code, certificateName, context?.access_dns_ip || context?.local_ip || '', snapshot.server_ipv6 || '', setupCertificateNameProven(execution, certificateName));
         if (certificate) return say(certificate);
+        // The DNS publication wait, in the sentence the run's guidance uses for
+        // this topology (correction round, B2): one server names no secondary.
+        if (code === 'server_setup_infrastructure_dns_required') {
+            return t(context?.dns_mode === 'local' && context.dns_topology === 'standalone' ? 'setup.guide.infrastructureDNSWaitingStandalone' : 'setup.guide.infrastructureDNSWaiting');
+        }
         const busy = setupHostBusyGuidance({ code, message, reason });
         if (busy) return `${t(busy.title)}. ${t(busy.body)}`;
         return t(code === 'mail_enrollment_restored' ? 'setup.guide.mailEnrollmentFailed' : mailServiceUnsupported(code) ? 'setup.blocker.mailUnsupported' : codeKey[code.split(':')[0]] || 'setup.blocker.unknown');
@@ -1223,7 +1229,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                         <div className="mt-5 rounded-lg border border-border bg-surface p-4 text-sm leading-6" data-setup-untouched="">
                             <h3 className="font-semibold">{t('setup.v2.review.untouched')}</h3>
                             <ul className="mt-2 list-disc space-y-1 pl-5 text-fg-muted">
-                                {localPrimary && mainDomain && <li data-setup-registrar={delegation.state}>{delegation.state === 'here' ? t('setup.v2.review.registrarHere', { domain: mainDomain, servers: delegation.servers }) : t('setup.v2.review.registrar', { domain: mainDomain })}</li>}
+                                {localPrimary && mainDomain && <li data-setup-registrar={delegation.state}>{delegation.state === 'here' ? t(setupStandaloneDNS(draft) ? 'setup.v2.review.registrarHereStandalone' : 'setup.v2.review.registrarHere', { domain: mainDomain, servers: delegation.servers }) : t('setup.v2.review.registrar', { domain: mainDomain })}</li>}
                                 {joinFlow && !joinedLink && <li>{t('setup.v5.review.second')}</li>}
                                 {joinedLink && <li>{t('setup.v5.review.joined', { server: joinedLink.first.short_name || t('setup.v5.joined.firstServer'), ip: joinedLink.first.ipv4 })}</li>}
                                 {draft.dns_mode === 'external' && <li>{t('setup.v2.review.provider')}</li>}

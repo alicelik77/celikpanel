@@ -135,6 +135,7 @@ export const enSetupWizardScreens = {
     "setup.v2.review.untouched": "What will not be touched",
     "setup.v2.review.registrar": "The setting at your registrar: until you change it, {domain} keeps working from where it is.",
     "setup.v2.review.registrarHere": "The setting at your registrar: {domain} already points to these servers ({servers}), so there is nothing to change there. Once setup has installed DNS, {domain} answers from these servers.",
+    "setup.v2.review.registrarHereStandalone": "The setting at your registrar: {domain} already uses these nameservers ({servers}), so there is nothing to change there. Once setup has installed DNS, {domain} answers from this server.",
     "setup.v2.review.provider": "The records at your DNS provider: the panel does not touch them.",
     "setup.v2.review.site": "{domain} and www.{domain}: no record of them was imported. Import them in Existing records, or add them on the Domains page before the nameserver change, or they stop working once it spreads.",
     "setup.v2.review.installed": "Installed components and their data, your SSH access and existing firewall rules (only added to).",

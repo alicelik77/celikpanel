@@ -133,6 +133,7 @@ export const trSetupWizardScreens: Record<SetupWizardScreenKey, string> = {
     "setup.v2.review.untouched": "Dokunulmayacaklar",
     "setup.v2.review.registrar": "Alan adı firmanızdaki ayar: siz değiştirene kadar {domain} eski yerinden çalışır.",
     "setup.v2.review.registrarHere": "Alan adı firmanızdaki ayar: {domain} zaten bu sunucuları gösteriyor ({servers}); orada değiştirmeniz gereken bir şey yok. Kurulum DNS’i kurunca {domain} bu sunuculardan yanıt verir.",
+    "setup.v2.review.registrarHereStandalone": "Alan adı firmanızdaki ayar: {domain} zaten bu ad sunucularını kullanıyor ({servers}); orada değiştirmeniz gereken bir şey yok. Kurulum DNS’i kurunca {domain} bu sunucudan yanıt verir.",
     "setup.v2.review.provider": "DNS sağlayıcınızdaki kayıtlar: panel onlara dokunmaz.",
     "setup.v2.review.site": "{domain} ve www.{domain}: kayıtları aktarılmadı. Mevcut kayıtlar adımında aktarın ya da ad sunucusu değişikliğinden önce Alan adları sayfasından ekleyin; yoksa değişiklik yayılınca çalışmazlar.",
     "setup.v2.review.installed": "Kurulu bileşenler ve verileri, SSH erişiminiz ve mevcut güvenlik duvarı kurallarınız (yalnız eklenir).",
