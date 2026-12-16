@@ -162,6 +162,29 @@ InternalHosts		%s/trustedhosts
 
 type ConfigureDKIMSigningResponse = transport.ConfigureDKIMSigningResponse
 
+// planOpenDKIMConfForSigning decides what a domain's signing setup does with
+// opendkim.conf (16 Dec 2026, bag 1): an owner's file is kept with
+// CelikPanel's text beside it (conf nil); otherwise conf is CelikPanel's text,
+// a pending text beside the file goes, and packageOriginal holds the bytes of
+// the opendkim package's own file the text replaces (nil for any other file).
+func planOpenDKIMConfForSigning(run postconfRunner, layout opendkimLayout, current []byte, exists bool, want []byte, supported bool) (conf, packageOriginal []byte, confNote string) {
+	kind := openDKIMConfKindOnHost(run, layout, current, exists, want)
+	if kind == "owner" {
+		_, confNote = holdOpenDKIMPending(layout.confPath, current, layout, supported)
+		return nil, nil, confNote
+	}
+	if exists {
+		dropOpenDKIMPending(layout.confPath, layout)
+	}
+	if kind == "package" {
+		packageOriginal = current
+	}
+	if !supported {
+		confNote = unsupportedNote()
+	}
+	return want, packageOriginal, confNote
+}
+
 // ConfigureDKIMSigning installs OpenDKIM if needed, regenerates the tables
 // from the key directory and wires the milter into Postfix. Idempotent —
 // also the resync path whenever a new domain key is created.
@@ -229,8 +252,6 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 	run := func(name string, args ...string) ([]byte, error) {
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
 	}
-	confNote := ""
-	var conf []byte
 	current, exists, err := readOpenDKIMConf(layout.confPath)
 	if err != nil {
 		resp.Error = fmt.Sprintf("read %s: %v", layout.confPath, err)
@@ -250,22 +271,7 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 	// bytes kept once beside it; CelikPanel's text beside a file that is not
 	// the owner's goes. A fresh install reaches this step with exactly that
 	// file: the package was just installed above.
-	kind := openDKIMConfKindOnHost(run, layout, current, exists, want)
-	var packageOriginal []byte
-	if kind == "owner" {
-		_, confNote = holdOpenDKIMPending(layout.confPath, current, layout, supported)
-	} else {
-		conf = want
-		if exists {
-			dropOpenDKIMPending(layout.confPath, layout)
-		}
-		if kind == "package" {
-			packageOriginal = current
-		}
-		if !supported {
-			confNote = unsupportedNote()
-		}
-	}
+	conf, packageOriginal, confNote := planOpenDKIMConfForSigning(run, layout, current, exists, want, supported)
 	// 22 Nov 2026 (second review of alpha.143, B9): the same order as the
 	// start's reconcileOpenDKIMConf, so that "checked before it is used, and
 	// put back when OpenDKIM does not run with it" holds here too. The tables

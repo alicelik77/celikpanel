@@ -409,6 +409,8 @@ func TestPackageOriginalProvenByPacmansBackupRecord(t *testing.T) {
 		"%FILES%\n" + relative + "\n\n%BACKUP%\netc/other.conf\t" + md5Hex(original) + "\n",
 		"%BACKUP%\n" + relative + "\t0123456789abcdef0123456789abcdef\n",
 		"%BACKUP%\n" + relative + "\t" + strings.ToUpper(md5Hex(original)) + "\n",
+		// A path and hash under another section is not the backup record.
+		"%MTREE%\n" + relative + "\t" + md5Hex(original) + "\n\n%BACKUP%\n",
 	} {
 		files = record
 		if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
@@ -470,5 +472,32 @@ func TestObservedPackageOriginalIsNotInPlace(t *testing.T) {
 	}
 	if readOrEmpty(layout.confPath) != string(original) || fileThere(layout.confPath+opendkimPendingSuffix) || h.restarts() != 0 {
 		t.Fatal("reading changed something")
+	}
+}
+
+// A domain's signing setup (ConfigureDKIMSigning) decides the same way as the
+// start: the package's original is replaced and handed on to be kept beside
+// the file, a pending text goes; an owner's file is kept with the text beside
+// it; an absent file is written with nothing kept.
+func TestSigningSetupPlansThePackageOriginalLikeTheStart(t *testing.T) {
+	h, layout := installOpenDKIMHost(t, aptLayout(t))
+	original := debian13OpenDKIMConf(t)
+	want := []byte(renderOpenDKIMConf(layout))
+	if err := os.WriteFile(layout.confPath+opendkimPendingSuffix, want, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &packageRecordHost{opendkimHost: h, answers: dpkgRecord(layout.confPath, debian13OpenDKIMConfMD5)}
+	conf, kept, note := planOpenDKIMConfForSigning(p.run, layout, original, true, want, true)
+	if string(conf) != string(want) || string(kept) != string(original) || note != "" || fileThere(layout.confPath+opendkimPendingSuffix) {
+		t.Fatalf("package original: conf %v kept %v note %q pending %v", conf != nil, kept != nil, note, fileThere(layout.confPath+opendkimPendingSuffix))
+	}
+	// Without the record it is kept, with CelikPanel's text beside it.
+	conf, kept, note = planOpenDKIMConfForSigning(h.run, layout, original, true, want, true)
+	if conf != nil || kept != nil || !strings.Contains(note, "without a DKIM signature") || readOrEmpty(layout.confPath+opendkimPendingSuffix) != string(want) {
+		t.Fatalf("not proven: conf %v kept %v note %q", conf != nil, kept != nil, note)
+	}
+	// An absent file is written; nothing is kept.
+	if conf, kept, _ = planOpenDKIMConfForSigning(p.run, layout, nil, false, want, true); string(conf) != string(want) || kept != nil {
+		t.Fatalf("absent: conf %v kept %v", conf != nil, kept != nil)
 	}
 }
