@@ -16,7 +16,8 @@ import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
-import { WEBMAIL_ADDRESS_URL, webmailAddressMissing } from '../lib/webmailAddress';
+import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress } from '../lib/webmailAddress';
+import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
@@ -866,19 +867,9 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Webmail installed by this setup with no address yet is a thing left (it does not open
     // until it has one): read once from the server when the ready screen shows.
     const readyWebmailInstalled = completed && (setupEffectiveComponents(snapshot.draft, catalog).has('roundcube') || !!execution?.steps.some(item => item.kind === 'mail_profile' && item.target === 'webmail' && item.status === 'succeeded'));
-    const [readyWebmailNoAddress, setReadyWebmailNoAddress] = useState(false);
-    useEffect(() => {
-        if (!readyWebmailInstalled) {
-            setReadyWebmailNoAddress(false);
-            return undefined;
-        }
-        let alive = true;
-        void fetch(WEBMAIL_ADDRESS_URL, { cache: 'no-store' })
-            .then(response => (response.ok ? response.json() : null))
-            .then(raw => { if (alive) setReadyWebmailNoAddress(raw !== null && webmailAddressMissing(raw)); })
-            .catch(() => { if (alive) setReadyWebmailNoAddress(false); });
-        return () => { alive = false; };
-    }, [readyWebmailInstalled]);
+    // An answer that cannot be read claims nothing.
+    const readyWebmailAddress = useRemote(readyWebmailInstalled ? WEBMAIL_ADDRESS_URL : null, decodeWebmailAddress, { init: { cache: 'no-store' } });
+    const readyWebmailNoAddress = readyWebmailInstalled && readyWebmailAddress.remote.state === 'known' && readyWebmailAddress.remote.value.address === null;
     const extending = snapshot.extension === true;
     const extensionChanges = extending ? setupExtensionChanges(snapshot.extension_base, draft) : [];
     const extensionValue = (key: SetupExtensionChangeKey, value: string) => !value ? t('setup.extend.none')

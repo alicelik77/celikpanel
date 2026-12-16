@@ -15,18 +15,19 @@ const webmail = await import(dataURL(compile('../src/lib/webmailAddress.ts')));
 const wizard = read('../src/components/ServerSetup.tsx');
 
 test('only a plain "no address" from the server makes it a thing left', () => {
-  assert.equal(webmail.webmailAddressMissing({ address: null, expected: ['192.0.2.10'], suggestion: 'mail.example.test', last_operation: null, status: { present: false } }), true);
-  assert.equal(webmail.webmailAddressMissing({ address: { host: 'mail.example.test', url: 'https://mail.example.test/', enabled_at: '' }, expected: [], last_operation: null, status: { present: true } }), false);
-  // Unreadable answers claim nothing.
-  for (const raw of [null, {}, [], 'x', { address: null }, { address: { host: 'x' }, expected: [] }]) {
-    assert.equal(webmail.webmailAddressMissing(raw), false, JSON.stringify(raw));
+  // The screen reads the address through lib/remote with this decoder: a known answer with no address is the task.
+  assert.equal(webmail.decodeWebmailAddress({ address: null, expected: ['192.0.2.10'], suggestion: 'mail.example.test', last_operation: null, status: { present: false } }).address, null);
+  assert.notEqual(webmail.decodeWebmailAddress({ address: { host: 'mail.example.test', url: 'https://mail.example.test/', enabled_at: '' }, expected: [], last_operation: null, status: { present: true } }).address, null);
+  // Unreadable answers are refused by the decoder, so the read is not known and claims nothing.
+  for (const raw of [null, {}, [], 'x', { address: { host: 'x' }, expected: [] }]) {
+    assert.throws(() => webmail.decodeWebmailAddress(raw), undefined, JSON.stringify(raw));
   }
 });
 
 test('the ready screen asks the server only when this setup installed webmail, and links to the existing settings', () => {
   assert.match(wizard, /const readyWebmailInstalled = completed && \(setupEffectiveComponents\(snapshot\.draft, catalog\)\.has\('roundcube'\) \|\| !!execution\?\.steps\.some\(item => item\.kind === 'mail_profile' && item\.target === 'webmail' && item\.status === 'succeeded'\)\);/);
-  assert.match(wizard, /fetch\(WEBMAIL_ADDRESS_URL, \{ cache: 'no-store' \}\)/);
-  assert.match(wizard, /setReadyWebmailNoAddress\(raw !== null && webmailAddressMissing\(raw\)\)/);
+  assert.match(wizard, /const readyWebmailAddress = useRemote\(readyWebmailInstalled \? WEBMAIL_ADDRESS_URL : null, decodeWebmailAddress, \{ init: \{ cache: 'no-store' \} \}\);/);
+  assert.match(wizard, /const readyWebmailNoAddress = readyWebmailInstalled && readyWebmailAddress\.remote\.state === 'known' && readyWebmailAddress\.remote\.value\.address === null;/);
   assert.match(wizard, /if \(readyWebmailNoAddress\) readyTasks\.push\(\{ id: 'webmail-address', text: t\('setup\.v7\.task\.webmailAddress'\), to: '\/components\/roundcube', label: 'mail\.webmail\.setAddress' \}\);/);
   // It is counted with the others in the headline (readyCount reads readyTasks).
   assert.match(wizard, /const readyCount = readyTasks\.length \+/);

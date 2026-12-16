@@ -146,18 +146,6 @@ export function decodeWebmailAddress(raw: unknown): WebmailAddressRead {
     return { address, suggestion, expected, statusUnknown: statusUnknown || (address !== null && status === null), status, lastOperation };
 }
 
-// The ready screen of server setup names "give webmail its address" as a thing
-// left only when the server says plainly that webmail has none; an answer that
-// cannot be read claims nothing.
-// Kurulumun hazır ekranı, adres yoksa bunu kalan iş olarak adlandırır.
-export function webmailAddressMissing(raw: unknown): boolean {
-    try {
-        return decodeWebmailAddress(raw).address === null;
-    } catch {
-        return false;
-    }
-}
-
 // --- POST /api/v1/service/roundcube/address/check ---
 
 export type WebmailCheckState = 'ready' | 'not_found' | 'elsewhere' | 'unknown' | 'refused';
