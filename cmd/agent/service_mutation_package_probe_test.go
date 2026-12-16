@@ -98,6 +98,13 @@ func TestMain(m *testing.M) {
 	// (site_account_view_test.go and site_tasks_r4b_test.go set their own).
 	accountViewRoot = filepath.Join(sandboxDir, "celikpanel-passwd")
 	siteTaskSocketBind = func() bool { return false }
+	// Where the tests do not run as root (CI), nothing can be given to root:
+	// the account files keep the test's own owner and the private mail maps
+	// get only their mode (the tests that check root's ownership run as root).
+	if os.Geteuid() != 0 {
+		accountViewChown = func(string, int, int) error { return nil }
+		privateMailMapOwner = func() *secureConfigOwner { return nil }
+	}
 	code := m.Run()
 	_ = os.RemoveAll(sandboxDir)
 	os.Exit(code)

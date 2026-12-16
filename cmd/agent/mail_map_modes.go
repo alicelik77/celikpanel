@@ -76,13 +76,20 @@ func privateMailMapGID() int {
 	return 0
 }
 
+// privateMailMapOwner is the owner the three maps are given: root and
+// privateMailMapGID. A seam: the component tests that do not run as root
+// (CI) cannot give a file to root and set it to nil, so only the mode is set
+// and checked there.
+var privateMailMapOwner = func() *secureConfigOwner {
+	return &secureConfigOwner{uid: 0, gid: uint32(privateMailMapGID())}
+}
+
 // writeMailMutationFile is mailMutationWrite: the three maps are published
 // root:postfix 0640 from their first byte, every other mail file as before
 // (an existing file's mode kept).
 func writeMailMutationFile(path string, content []byte, mode os.FileMode) error {
 	if privateMailMap(path) {
-		return secureWriteConfigExactMode(path, content, privateMailMapMode,
-			&secureConfigOwner{uid: 0, gid: uint32(privateMailMapGID())})
+		return secureWriteConfigExactMode(path, content, privateMailMapMode, privateMailMapOwner())
 	}
 	return secureWriteConfig(path, content, mode)
 }
@@ -92,7 +99,11 @@ func writeMailMutationFile(path string, content []byte, mode os.FileMode) error 
 // before.
 func readableMailMapMetadata(source, file string) error {
 	if privateMailMap(source) {
-		return secureSetMailFileMetadata(file, privateMailMapMode, 0, privateMailMapGID())
+		owner := privateMailMapOwner()
+		if owner == nil {
+			return secureChmodMailFile(file, privateMailMapMode)
+		}
+		return secureSetMailFileMetadata(file, privateMailMapMode, int(owner.uid), int(owner.gid))
 	}
 	return secureChmodMailFile(file, 0o644)
 }
