@@ -169,6 +169,17 @@ type ManagedRepo struct {
 	// yalnız sınırlama ve otomatik güncellemeyle birlikte tek onaylı işlemle
 	// açılır.
 	ReleaseOrigin string
+	// NotCheckedCodenames are distribution codenames for which CelikPanel has
+	// not yet read the vendor's own index, so it is not known that the
+	// repository publishes packages for them (Ubuntu 26.04 "resolute", 16 Dec
+	// 2026). The Agent refuses to render the source there before any key,
+	// file or apt run, instead of adding a repository that may not exist; the
+	// distribution's own packages stay available. A codename leaves the list
+	// once the vendor's index for it has been read.
+	// NotCheckedCodenames: üreticinin bu kod adı için paket yayımladığı henüz
+	// okunmadı; Agent kaynağı hiçbir şey yazmadan reddeder, dağıtımın kendi
+	// paketleri kalır.
+	NotCheckedCodenames []string
 }
 
 // Kind answers "how is this row drawn and operated?" — the single question
@@ -581,6 +592,8 @@ var ManagedServices = []ManagedService{
 			MovingPackagePattern: `^php(-(fpm|cli|cgi|mysql|pgsql|sqlite3|curl|xml|mbstring|gd|zip|intl|bcmath|opcache|readline|soap|ldap|imap|redis|imagick|igbinary|apcu|memcached|dev))?$`,
 			SharedPackages:       []string{"php-common"},
 			ReleaseOrigin:        "deb.sury.org",
+			// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release
+			NotCheckedCodenames: []string{"resolute"},
 			// A bare php8.x-fpm runs no real site: no database driver, no
 			// mbstring, no curl. These are the extensions WordPress, Laravel and
 			// WooCommerce need before their first request.
@@ -721,6 +734,8 @@ var ManagedServices = []ManagedService{
 			SharedPackages:       []string{"libpq5"},
 			SharedWhenNeeded:     []string{"postgresql-common", "postgresql-client-common"},
 			ReleaseOrigin:        "apt.postgresql.org",
+			// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release
+			NotCheckedCodenames: []string{"resolute"},
 		},
 	},
 	{
@@ -1291,6 +1306,8 @@ var ManagedServices = []ManagedService{
 				"ubuntu": "deb https://repository.netdata.cloud/repos/stable/ubuntu/ {codename}/",
 			},
 			Required: true,
+			// Not read for Ubuntu 26.04: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release
+			NotCheckedCodenames: []string{"resolute"},
 			// No PackagePattern: the repo serves one current netdata, not a
 			// menu of versions. Version choice is a PHP/PostgreSQL affair.
 			// PackagePattern yok: depo sürüm menüsü değil, tek güncel netdata
