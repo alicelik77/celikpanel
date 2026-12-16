@@ -59,3 +59,7 @@ download-portal/guide/** text eol=lf
 download-portal/site.sha256 text eol=lf
 download-portal/assets/shots/*.webp binary
 deploy/dbmanager/PIN text eol=lf
+
+# Node.js release files signed by their publisher: the signature covers the
+# exact bytes, and a detached signature is binary (D-054).
+cmd/agent/testdata/node-release/*.sig binary

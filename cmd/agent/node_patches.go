@@ -17,8 +17,10 @@ import (
 // from its official releases, so the operating system never updates it: for
 // every installed version, this reads the official release index (kept six
 // hours) and says the newest release on the same line. Installing it is the
-// existing verified install (SHASUMS256); moving a site to it is the
-// administrator's request, one site at a time, with proof.
+// existing verified install (SHASUMS256.txt, signed by a pinned Node.js
+// releaser key, D-054); a release whose signature was refused in the last day
+// is not said. Moving a site to it is the administrator's request, one site
+// at a time, with proof.
 // Node.js yama bildirimleri: kurulu her sürüm için aynı hattın en yenisi.
 
 const nodeIndexCache = 6 * time.Hour
@@ -80,7 +82,9 @@ func nodePatchesFrom(index []byte, installed []string) ([]transport.NodePatch, e
 		if line == "" || !nodeVersionRe.MatchString(version) {
 			continue
 		}
-		if _, seen := newest[line]; !seen {
+		// A release whose signature was refused in the last day is not called
+		// available (D-054): the newest one before it is.
+		if _, seen := newest[line]; !seen && !nodeRefusedRecently(version) {
 			newest[line] = version
 		}
 		var name string

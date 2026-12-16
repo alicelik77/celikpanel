@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,14 +24,17 @@ import (
 // Node.js runtime management — roadmap 3A. Official tarballs are installed
 // side by side under runtimesBaseDir so every project picks its own version
 // (no nvm, no external tooling — single-binary constitution). Downloads are
-// verified against the official SHASUMS256.txt before extraction; an
-// unverifiable download is discarded, never installed.
+// verified against the official SHASUMS256.txt before extraction, and that
+// list is used only when its publisher's signature verifies against a Node.js
+// releaser key pinned in this program (D-054); an unverifiable download is
+// discarded, never installed.
 //
 // Node.js runtime yönetimi — yol haritası 3A. Resmi tarball'lar
 // runtimesBaseDir altında yan yana kurulur; her proje kendi sürümünü seçer
 // (nvm yok, dış araç yok — tek-binary anayasası). İndirmeler açılmadan önce
-// resmi SHASUMS256.txt ile doğrulanır; doğrulanamayan indirme kurulmaz,
-// atılır.
+// resmi SHASUMS256.txt ile doğrulanır; o liste de yalnız yayımcısının imzası
+// programa sabitlenmiş bir Node.js yayımcı anahtarıyla doğrulanınca kullanılır
+// (D-054); doğrulanamayan indirme kurulmaz, atılır.
 
 var runtimesBaseDir = func() string {
 	if d := os.Getenv("CELIKPANEL_RUNTIMES_DIR"); d != "" {
@@ -47,20 +50,7 @@ type NodeVersionsResponse = transport.NodeVersionsResponse
 // ListNodeVersions reports what is actually on disk — never a wish list.
 // ListNodeVersions, gerçekten diskte olanı bildirir — asla bir dilek listesi değil.
 func (a *Agent) ListNodeVersions(_ *transport.Empty, resp *NodeVersionsResponse) error {
-	resp.Installed = []string{}
-
-	entries, err := os.ReadDir(filepath.Join(runtimesBaseDir, "node"))
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() && nodeVersionRe.MatchString(e.Name()) {
-				// Only count versions whose binary is really there.
-				// Yalnızca ikili dosyası gerçekten var olan sürümleri say.
-				if _, err := os.Stat(nodeBinPath(e.Name())); err == nil {
-					resp.Installed = append(resp.Installed, e.Name())
-				}
-			}
-		}
-	}
+	resp.Installed = installedNodeVersions()
 	// Numeric, newest first. sort.Strings was a real bug here: lexically
 	// "24.18.0" < "9.9.9", so the version pickers listed a two-digit major
 	// below a single-digit one.
@@ -75,6 +65,24 @@ func (a *Agent) ListNodeVersions(_ *transport.Empty, resp *NodeVersionsResponse)
 		resp.SystemVersion = strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
 	}
 	return nil
+}
+
+// installedNodeVersions lists the versions whose binary is really on disk.
+func installedNodeVersions() []string {
+	installed := []string{}
+	entries, err := os.ReadDir(filepath.Join(runtimesBaseDir, "node"))
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() && nodeVersionRe.MatchString(e.Name()) {
+				// Only count versions whose binary is really there.
+				// Yalnızca ikili dosyası gerçekten var olan sürümleri say.
+				if _, err := os.Stat(nodeBinPath(e.Name())); err == nil {
+					installed = append(installed, e.Name())
+				}
+			}
+		}
+	}
+	return installed
 }
 
 type NodeInstallRequest = transport.NodeInstallRequest
@@ -106,7 +114,7 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 	}
 	defer finishStep()
 	if _, err := os.Stat(nodeBinPath(version)); err == nil {
-		resp.Installed = true
+		resp.Installed, resp.Version = true, version
 		return nil
 	}
 
@@ -115,58 +123,157 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 		resp.Error = "unsupported architecture: " + runtime.GOARCH
 		return nil
 	}
+	*resp = installNodeVerified(ctx, version, arch)
+	return nil
+}
 
-	base := fmt.Sprintf("https://nodejs.org/dist/v%s", version)
+// nodeDistBase is where Node.js publishes its releases; tests point it at a
+// local server.
+var nodeDistBase = "https://nodejs.org/dist"
+
+// installNodeVerified installs one release. When the release's signature is
+// refused (a wrong signature or a key this panel does not know), it installs
+// the next older release of the same line instead, at most two steps down and
+// never below what is installed, and says which (D-054). A release that could
+// not be fetched, or whose archive does not match its signed list, is never
+// replaced by another.
+// Bir sürümü kurar; imzası reddedilirse aynı hattın bir önceki sürümüne, en çok
+// iki adım ve kurulu olanın altına inmeden geçer ve bunu söyler.
+func installNodeVerified(ctx context.Context, version, arch string) NodeInstallResponse {
+	err := nodeInstallOnce(ctx, version, arch)
+	if err == nil {
+		return NodeInstallResponse{Installed: true, Version: version}
+	}
+	code := nodeReleaseCode(err)
+	if code == nodeReleaseRefused {
+		if older := nodeStepDown(ctx, version, arch); older != "" {
+			return NodeInstallResponse{Installed: true, Version: older, Refused: version}
+		}
+	}
+	return NodeInstallResponse{Error: err.Error(), ErrorCode: code}
+}
+
+// nodeInstallOnce installs one release, unless its signature was refused less
+// than a day ago: then it is not downloaded again.
+func nodeInstallOnce(ctx context.Context, version, arch string) error {
+	if nodeRefusedRecently(version) {
+		return nodeReleaseFailure(nodeReleaseRefused, "the signature of Node.js %s was refused less than a day ago, so it was not downloaded again", version)
+	}
+	err := installNodeRelease(ctx, version, arch)
+	if nodeReleaseCode(err) == nodeReleaseRefused {
+		noteNodeRefused(version)
+	}
+	return err
+}
+
+// nodeStepDown installs the newest older release of the refused release's line
+// that verifies, and returns it; "" when none does within two steps.
+func nodeStepDown(ctx context.Context, refused, arch string) string {
+	index, _, err := fetchNodeIndex(ctx)
+	if err != nil {
+		return ""
+	}
+	candidates, stays := nodeStepDownCandidates(index, refused, installedNodeVersions())
+	for _, candidate := range candidates {
+		err := nodeInstallOnce(ctx, candidate, arch)
+		if err == nil {
+			return candidate
+		}
+		if nodeReleaseCode(err) != nodeReleaseRefused {
+			return ""
+		}
+	}
+	return stays
+}
+
+// nodeStepDownCandidates lists, newest first, the releases of the refused
+// release's line that may be installed in its place: the next two older ones,
+// stopping at what is installed. When an installed release is reached within
+// those two steps it is returned as stays: it already serves the line.
+func nodeStepDownCandidates(index []byte, refused string, installed []string) (candidates []string, stays string) {
+	var releases []struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(index, &releases) != nil {
+		return nil, ""
+	}
+	line := nodeLine(refused)
+	newestInstalled := ""
+	for _, version := range installed {
+		if nodeLine(version) == line && (newestInstalled == "" || nodeVersionLess(newestInstalled, version)) {
+			newestInstalled = version
+		}
+	}
+	var older []string
+	for _, release := range releases {
+		version := strings.TrimPrefix(release.Version, "v")
+		if nodeVersionRe.MatchString(version) && nodeLine(version) == line && nodeVersionLess(version, refused) && !slices.Contains(older, version) {
+			older = append(older, version)
+		}
+	}
+	sort.SliceStable(older, func(i, j int) bool { return nodeVersionLess(older[j], older[i]) })
+	for step, version := range older {
+		if step == 2 {
+			break
+		}
+		if slices.Contains(installed, version) {
+			return candidates, version
+		}
+		if newestInstalled != "" && nodeVersionLess(version, newestInstalled) {
+			break
+		}
+		candidates = append(candidates, version)
+	}
+	return candidates, ""
+}
+
+// installNodeRelease downloads one release, checks it against the checksum
+// list its publisher signed and unpacks it into place. Tests replace it.
+var installNodeRelease = func(ctx context.Context, version, arch string) error {
+	base := nodeDistBase + "/v" + version
 	tarName := fmt.Sprintf("node-v%s-linux-%s.tar.xz", version, arch)
 
 	client := &http.Client{Timeout: 5 * time.Minute}
 
-	// 1. Official checksums first — they decide whether anything is trusted.
-	// 1. Önce resmi sağlama toplamları — neye güvenileceğine onlar karar verir.
-	wantSum, err := fetchNodeChecksum(ctx, client, base+"/SHASUMS256.txt", tarName)
+	// 1. The checksum list, used only when its publisher's signature verifies:
+	// it decides whether anything is trusted.
+	// 1. Sağlama listesi, yalnız yayımcısının imzası doğrulanırsa kullanılır.
+	wantSum, _, err := nodeVerifiedSum(ctx, client, base, tarName)
 	if err != nil {
-		resp.Error = fmt.Sprintf("cannot fetch checksums: %v", err)
-		return nil
+		return err
 	}
 
 	// 2. Download the tarball to a temp file, hashing as we go.
 	// 2. Tarball'ı geçici dosyaya indir, indirirken özetle.
 	if err := os.MkdirAll(runtimesBaseDir, 0o755); err != nil {
-		resp.Error = err.Error()
-		return nil
+		return err
 	}
 	tmp, err := os.CreateTemp(runtimesBaseDir, "node-dl-*")
 	if err != nil {
-		resp.Error = err.Error()
-		return nil
+		return err
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 
 	dlRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+tarName, nil)
 	if err != nil {
-		resp.Error = fmt.Sprintf("download request failed: %v", err)
-		return nil
+		return fmt.Errorf("download request failed: %v", err)
 	}
 	dl, err := client.Do(dlRequest)
 	if err != nil {
-		resp.Error = fmt.Sprintf("download failed: %v", err)
-		return nil
+		return nodeReleaseFailure(nodeReleaseUnreachable, "download failed: %v", err)
 	}
 	defer dl.Body.Close()
 	if dl.StatusCode != http.StatusOK {
-		resp.Error = fmt.Sprintf("download failed: HTTP %d (does the version exist?)", dl.StatusCode)
-		return nil
+		return nodeReleaseFailure(nodeReleaseUnreachable, "download failed: HTTP %d", dl.StatusCode)
 	}
 
 	h := sha256.New()
 	if _, err := io.Copy(io.MultiWriter(tmp, h), dl.Body); err != nil {
-		resp.Error = fmt.Sprintf("download failed: %v", err)
-		return nil
+		return nodeReleaseFailure(nodeReleaseUnreachable, "download failed: %v", err)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != wantSum {
-		resp.Error = "checksum mismatch — download discarded"
-		return nil
+		return nodeReleaseFailure(nodeReleaseUnverified, "%s does not match the checksum Node.js signed; the download was discarded", tarName)
 	}
 
 	// 3. Extract into a staging dir, then move into place atomically-ish so a
@@ -175,20 +282,17 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 	// kurulu görünmesin.
 	stage, err := os.MkdirTemp(runtimesBaseDir, "node-stage-*")
 	if err != nil {
-		resp.Error = err.Error()
-		return nil
+		return err
 	}
 	defer os.RemoveAll(stage)
 
 	if out, err := runServiceMutationCombinedOutput(ctx, "tar", "-xJf", tmp.Name(), "-C", stage, "--strip-components=1"); err != nil {
-		resp.Error = fmt.Sprintf("extract failed: %v: %s", err, string(out))
-		return nil
+		return fmt.Errorf("extract failed: %v: %s", err, string(out))
 	}
 
 	dest := filepath.Join(runtimesBaseDir, "node", version)
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		resp.Error = err.Error()
-		return nil
+		return err
 	}
 	// Site applications run node as their site user, so the product-owned
 	// runtime tree must be 0755. MkdirAll is filtered by the unit's
@@ -199,49 +303,14 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 	// ile süzülür, MkdirTemp 0700 oluşturur; ikisi de açıkça ayarlanır.
 	for _, dir := range []string{filepath.Dir(dest), stage} {
 		if err := os.Chmod(dir, 0o755); err != nil {
-			resp.Error = err.Error()
-			return nil
+			return err
 		}
 	}
-	if err := os.Rename(stage, dest); err != nil {
-		resp.Error = err.Error()
-		return nil
-	}
-
-	resp.Installed = true
-	return nil
+	return os.Rename(stage, dest)
 }
 
 func nodeBinPath(version string) string {
 	return filepath.Join(runtimesBaseDir, "node", version, "bin", "node")
-}
-
-// fetchNodeChecksum pulls the expected SHA-256 for one file out of the
-// official SHASUMS256.txt.
-// fetchNodeChecksum, resmi SHASUMS256.txt'ten tek dosyanın beklenen
-// SHA-256'sını çeker.
-func fetchNodeChecksum(ctx context.Context, client *http.Client, url, fileName string) (string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", err
-	}
-	res, err := client.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d", res.StatusCode)
-	}
-
-	scanner := bufio.NewScanner(res.Body)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) == 2 && fields[1] == fileName {
-			return fields[0], nil
-		}
-	}
-	return "", fmt.Errorf("no checksum entry for %s", fileName)
 }
 
 // --- B3d: per-version removal + upstream LTS list ---
