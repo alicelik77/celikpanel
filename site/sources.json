@@ -115,6 +115,18 @@
     ],
     "download.wizard.own.text": [
       {
+        "cite": "docs/DISTRO-SUPPORT.md:83",
+        "says": "🌐 BIND | Service | `bind9`"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:762",
+        "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.111.md:50",
         "says": "each. *Standalone*: one server keeps its"
       }
@@ -1220,6 +1232,26 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
+        "cite": "internal/core/managed_services.go:665",
+        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:807",
+        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1382",
+        "says": "// Not read for Ubuntu 26.04: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1344",
+        "says": "// Debian/Ubuntu ship NO netdata package at all"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/DISTRO-SUPPORT.md:125",
         "says": "🪶 Apache | apt | Apache"
       },
@@ -1253,6 +1285,18 @@
       }
     ],
     "systems.deb.offered.text_html": [
+      {
+        "cite": "internal/core/managed_services.go:665",
+        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:807",
+        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+      },
+      {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
       {
         "cite": "docs/DISTRO-SUPPORT.md:33",
         "says": "🐘 PHP-FPM | Runtime | `php-fpm`"
