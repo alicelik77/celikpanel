@@ -112,3 +112,28 @@ func TestTheSiteViewStepsLinesSayWhoActs(t *testing.T) {
 		t.Fatalf("the hourly scope kept the earlier answer: %+v", merged.SiteView)
 	}
 }
+
+// TestARootThatIsNotPrivateIsTheAdministratorsLine (R4c, 17 December 2026): a
+// root below which sites' folders are bound that the Agent could not make a
+// private mount point of its own becomes one warning line of the
+// administrator's, naming the roots; the hourly check runs again while it is
+// named; a whole answer without it has no line.
+func TestARootThatIsNotPrivateIsTheAdministratorsLine(t *testing.T) {
+	view := &transport.SideDoorsSiteView{Written: 1, MountTable: []string{"/run/celikpanel-sandbox", "/run/celikpanel-ftp"}}
+	if !siteViewDue(view) {
+		t.Fatal("a root that is not private must bring the hourly check back")
+	}
+	got := siteViewProblems(view, "2026-12-17T01:00:00Z")
+	if len(got) != 1 {
+		t.Fatalf("lines %+v", got)
+	}
+	p := got[0]
+	if p.Key != "site_view:mount_table" || p.Kind != "site_view" || p.Reason != "mount_table" || p.Severity != "warning" ||
+		p.Actor != "administrator" || p.Subject != "/run/celikpanel-sandbox, /run/celikpanel-ftp" || p.Value != 2 {
+		t.Fatalf("line %+v", p)
+	}
+	view.MountTable = nil
+	if siteViewDue(view) || len(siteViewProblems(view, "")) != 0 {
+		t.Fatal("a whole answer must have no line")
+	}
+}

@@ -157,6 +157,18 @@ task sees only its own account's processes
 sessions and a site's PHP in the shared pool of earlier releases are not
 such units and keep the view described above.
 
+**The mount table (R4c, 17 December 2026).** The folders below which sites'
+folders are bound (`/run/celikpanel-sandbox`, one bind per running site unit;
+`/run/celikpanel-ftp`, the logins' jails; `/var/www/celikpanel/access`, the
+file-access views) are each a mount point of its own with private
+propagation, made so by the sandbox helper before every bind and by the
+Agent, and every unit above hides all three. A site's unit therefore reads
+from the kernel's mount table (`/proc/self/mountinfo`) its own folder and no
+other site's folder name (domain), neither of a site whose program or PHP
+started before it nor of one that started after; the owner's own mounts and
+unmounts still reach every unit ([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a,
+§2.3).
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and
@@ -336,13 +348,11 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 
 ## 4. Open (proposals, not built)
 
-- A site's programs can read the folder names (the domains) of the sites
-  whose programs or PHP are running, from the kernel's mount table; nothing
-  of their files, accounts, mailboxes or processes. A file-access view or a
-  login switched on after a unit started shows there too (SITE-SANDBOX.md
-  §2.3). Hiding the bind folder with `TemporaryFileSystem=` hides only the
-  binds made before a unit's start, so it was not built (R4b correction
-  round, 16 December 2026).
+- The database tool's instance keeps its own hidden-paths list: it shows
+  in its mount table the site binds that existed at its start (not later
+  ones, R4c). A site unit written by alpha.170 that the site view step has
+  not brought to this release's form yet, or one the owner changed, shows
+  the binds that existed at its start (SITE-SANDBOX.md §2.3).
 - A scheduled task's `/dev/shm` is the server's shared one (SITE-SANDBOX.md
   §9.2).
 

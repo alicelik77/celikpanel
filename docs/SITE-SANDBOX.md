@@ -162,6 +162,44 @@ included). Before the sandboxed unit starts, the helper:
    mount point shows that very folder. `/run/celikpanel-sandbox` and each
    unit's folder are root's, mode 0700.
 
+**The private root (R4c, 17 December 2026).** Before step 4 the helper takes
+the lock of `/run/celikpanel-sandbox` (a `flock` of the folder) and makes the
+folder a mount point of its own with **private** propagation
+(`sandboxbind.EnsurePrivateRoot`); it holds the lock until its bind is made.
+A unit's mount namespace is a copy of the host's and keeps receiving the
+host's later mounts and unmounts (systemd's default, unchanged: the owner's
+disks still come and go in every unit, D-022). A mount made below a private
+mount point is not passed on to any other namespace, so the bind of a unit
+that starts later never reaches a unit that already runs; and every site unit
+hides `/run/celikpanel-sandbox` (§2.3), which removes from its own view, at
+its start, the binds that existed then. Its own `BindPaths=` source lies below
+that folder and still works: systemd resolves a bind's source on the host's
+tree, not in the view it builds. How the folder becomes a mount point:
+
+- nothing mounted below it (every boot: `/run` is empty): it is bound onto
+  itself and made private;
+- binds below it (a running server updated from alpha.170): it is bound onto
+  itself **recursively**, so each bind is at its own path on the new layer at
+  once, the new layer is made private, and each old bind, which the new layer
+  now hides, is detached through a descriptor of the folder opened before.
+  Nothing is hidden, nothing is left behind, and a unit's stop still finds its
+  bind. (Measured: a `tmpfs` over the folder, or a bind onto itself that is
+  not recursive, hides the existing binds and leaves them behind; a recursive
+  bind alone leaves the old ones hidden; `--make-private` of a folder that is
+  no mount point fails.)
+- already a private mount point: nothing is done; a mount point of its own
+  that is shared or a slave is made private.
+
+The same is done, by the same helper, for the logins' jails' root
+`/run/celikpanel-ftp` (before every unit's bind and every `ftp-bind`) and for
+the file-access views' root `/var/www/celikpanel/access` when it exists
+(before every unit's bind; the Agent also does it before it mounts a view and
+at its site view check, §2.3). It needs no part of CelikPanel but the helper,
+a native file (§4). Where the kernel refuses (an unusual kernel or a
+container), the unit starts exactly as before, the journal says so in two
+languages with the command that shows it (`findmnt -o TARGET,PROPAGATION
+<folder>`), and the panel's Problems now has one line for it (§2.3).
+
 The helper reads no environment file. A unit's values come only from root's
 own file outside the hosting tree, which the Agent writes without following
 links: `/etc/celikpanel-svcapps/celiksvc-<id>.env` for a service app (the
@@ -467,7 +505,9 @@ check of 14 December 2026), so its unit hides them too (below).
   missing when a run starts (neither a login's unit nor a sandboxed unit has
   started since the server did), a login
   made while that run, or a process it left running, still goes shows in its
-  view.
+  view. Since R4c (17 December 2026) that holds no longer: the folder is a
+  private mount point of its own (§1a), made before the first login's jail,
+  so a jail made while a run goes never reaches it.
 - systemd skips a hidden path that is missing when it builds a unit's view
   (the `-`), and a login made later would then show in that unit. So the bind
   step that runs before every start of these units (§1a) makes
@@ -589,6 +629,12 @@ the server takes back while it restarts.
     (`/run/celikpanel-ftp`). Measured in the correction round:
     `TemporaryFileSystem=` removes them too, but makes a missing folder (and
     its parents) on the server's real file system and has no `-` form.
+  - `/run/celikpanel-sandbox` (R4c, 17 December 2026): the sandbox helper's
+    folder, one bind per running site unit whose source is that site's
+    folder, so its domain (§1a). Hidden the same way; a unit's own
+    `BindPaths=` source lies below it and keeps working (systemd resolves a
+    bind's source on the host's tree: measured on systemd 257, read in
+    systemd 249's `namespace.c`).
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`,
     `/etc/at.allow`: the sign-in and job rules, which name accounts; the
     servers that read them (sshd, vsftpd, cron, at) are not site units. An
@@ -651,20 +697,33 @@ the server takes back while it restarts.
 - **The mail maps** `vmailbox`, `virtual` and `vmailbox_domains` and their
   index are root:postfix `0640` (TENANT-ISOLATION.md §3).
 
-**What a site can still read (the correction round).** A site's programs can
-read the folder names (the domains) of the sites whose programs or PHP are
-running, from the kernel's mount table; nothing of their files, accounts,
-mailboxes or processes. Each such unit binds its own folder from
-`/run/celikpanel-sandbox/<unit>/`, and the server's mounts reach every unit
-(`/` is shared on Debian and Ubuntu). For the same reason a file-access view
-or a login switched on after a unit started appears in that unit's table with
-its domain: a task starts afresh at each run and sees only those made during
-the run; a program or a site's own PHP service sees those made after its
-start. Hiding the bind folder (`TemporaryFileSystem=/run/celikpanel-sandbox:ro`
-beside the unchanged `BindPaths=`) was measured: it hides the binds that
-exist at a unit's start and keeps the unit's own bind working, but every site
-whose program or PHP starts later still appears, so it was not built
-(TENANT-ISOLATION.md §4).
+**The mount table (R4c, 17 December 2026).** Every site unit binds its own
+folder from `/run/celikpanel-sandbox/<unit>/`, a file-access view is a bind
+below `/var/www/celikpanel/access` and a login's jail one below
+`/run/celikpanel-ftp`, and the server's mounts reach every unit (`/` is shared
+on Debian and Ubuntu, and systemd passes the host's later mounts on to a unit,
+which this release keeps so the owner's disks come and go in every unit). Up
+to R4b a site's programs could therefore read the folder names (the domains)
+of the sites whose programs or PHP were running from the kernel's mount table
+(`/proc/self/mountinfo`), and a view or a login switched on after a unit
+started appeared in that unit's table. Now each of the three folders is a
+private mount point of its own (§1a), so nothing bound below it after a unit
+started reaches that unit, and every site unit hides all three in its one
+list, which removes, at its start, what was bound below them before. A site's
+program, PHP, task or step sees in its table its own folder and none of
+another site's, neither one started before it nor one started after.
+What is left: a unit written by alpha.170 that the site view step has not yet
+brought to this form, or one whose file the owner changed, still shows the
+binds that existed at its start (not later ones); the database tool's
+instance has a list of its own and shows the binds that existed at its start;
+where the kernel refuses a private mount point, Problems now says so and the
+old visibility stays for that folder. Measured in the R4c2 experiment: making
+the unit's own propagation `private` (the first attempt) was refused, because
+a running unit then keeps every disk of the owner that was mounted at its
+start busy after the owner unmounts it; with the folders private and the
+units' propagation unchanged, the owner's disks mounted before and after a
+unit started leave its table at the unmount and the device is free while the
+unit runs.
 
 **On a server updated from an earlier release.** No button. At the Agent's
 start the filtered files are written for the accounts that have them and the
@@ -721,7 +780,11 @@ ax` in a task shows only its own processes, a task cannot listen on a port
 (where enforced). The correction round adds: the `@reboot` task does not run
 a second time at the update; the mount table (`/proc/self/mountinfo`) of a
 PHP site, a program and a task shows no line below
-`/var/www/celikpanel/access` and `/run/celikpanel-ftp`; a task's `/tmp` is
+`/var/www/celikpanel/access` and `/run/celikpanel-ftp`, and (R4c) no line
+below `/run/celikpanel-sandbox` and no other site's folder, whether that
+site started before or after it, also after the update from alpha.170
+without a reboot and after a reboot, and an owner's disk mounted and
+unmounted while sites run is released; a task's `/tmp` is
 its own and is gone after the run; on systemd older than 257 (Debian 12: 252,
 Ubuntu 22.04: 249, Ubuntu 24.04: 255) one command shows the hiding of a
 folder with a mount below it, for example
@@ -1999,7 +2062,8 @@ tasks that write the site's files. PHP and the file system view join in R3. Its 
 sandbox line is `InaccessiblePaths=-/run/celikpanel-ftp`, the additional logins' closed-in
 folders (§2.2, lab fix round of 15 December 2026); the render version 3 writes every
 existing task's unit again at the Agent's next start. Since R4b it hides the one list and
-sees only its own processes and account (§2.3).
+sees only its own processes and account (§2.3); since R4c that list names the sandbox
+helper's folder too, so a task's mount table names no other site's folder (§1a).
 
 **A task's temporary folders (R4b correction round).** The service has `PrivateTmp=yes`
 (render version 4), as every other kind that runs a site's code: a task's `/tmp` and

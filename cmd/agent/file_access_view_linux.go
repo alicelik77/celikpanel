@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -36,6 +37,15 @@ func prepareFileAccessViewRoot(e fileaccess.Entry, gid int) error {
 	}
 	if err := ensureFileAccessRootDir(fileaccess.AccessRoot(), 0, 0o711); err != nil {
 		return err
+	}
+	// R4c: the views' root is a private mount point of its own before a view
+	// is mounted below it, so the view never reaches a site unit's mount
+	// table. A failure leaves the view working as before; the site view check
+	// names the root in Problems now.
+	if step, err := fileAccessEnsureRoot(fileaccess.AccessRoot()); err != nil {
+		log.Printf("file access: %s could not be made a mount point of its own; the view is made as before: %v", fileaccess.AccessRoot(), err)
+	} else if step != sandboxbind.RootAlreadyPrivate {
+		log.Printf("file access: %s: %s", fileaccess.AccessRoot(), step)
 	}
 	readme := fileaccess.AccessReadmePath()
 	content := fileaccess.RenderAccessReadme()

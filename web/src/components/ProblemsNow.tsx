@@ -273,7 +273,7 @@ const KINDS: readonly ProblemKind[] = [
     // by reason: kept as the owner changed them, not changed now, the step not run, not yet read).
     'site_address_block',
     // R4b: site units not given the protection that hides other customers' processes and accounts, or one restarted with it
-    // that does not run (worded by group: start_failed, waits, failed, owner, older, unknown).
+    // that does not run (worded by group: start_failed, waits, failed, owner, older, mount_table, unknown).
     'site_view',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
@@ -465,7 +465,7 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     }
     // R4b: the site view's line by its group; a group this page does not know reads as not given now.
     if (problem.kind === 'site_view') {
-        const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'unknown'];
+        const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'mount_table', 'unknown'];
         return `pnow.site_view.body_${known.includes(problem.reason ?? '') ? problem.reason : 'unknown'}` as TranslationKey;
     }
     return `pnow.${problem.kind}.body` as TranslationKey;
@@ -499,6 +499,8 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // could not be taken out yet.
     if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
     if (problem.kind === 'site_view' && problem.reason === 'start_failed') return 'pnow.site_view.title_start_failed' as TranslationKey;
+    // R4c: a root below which sites' folders are bound is not a private mount point of its own.
+    if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;

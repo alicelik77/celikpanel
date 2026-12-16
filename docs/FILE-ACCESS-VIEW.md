@@ -70,6 +70,15 @@ never overwritten.
 `nodev`, and it must be the site's home (same device and inode). A unit that
 stays active after its mount was taken away by hand is restarted once.
 
+**The access folder is a mount point of its own (R4c, 17 December 2026).**
+`/var/www/celikpanel/access` is bound onto itself with private propagation
+(by the Agent before it mounts a view, and by the sandbox helper before a
+site's unit starts; docs/SITE-SANDBOX.md §1a), so a view mounted while a
+site's program, PHP or task runs never reaches that unit's mount table. sshd
+and vsftpd, which run in the server's own namespace, see every view as
+before. `findmnt /var/www/celikpanel/access` shows it; a `umount /var/www`
+by the owner meets it as it meets the views below it.
+
 ## 3. The record
 
 The sshd drop-in's record line names the domain:

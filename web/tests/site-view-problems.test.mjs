@@ -69,9 +69,9 @@ test('the tasks page says what holds for a task, and that its tasks were not mad
     assert.match(tr['stasks.viewPending'], /Önce kimsenin bir şey yapması gerekmiyor/);
 });
 
-// R4b correction round: with a site's programs still able to read the folder names of the sites
-// whose programs or PHP run (the kernel's mount table), no sentence claims a site sees no other
-// customer: each names what is hidden, other customers' processes and accounts.
+// R4b correction round: no sentence claims a site sees no other customer: each names what is
+// hidden, other customers' processes and accounts. (R4c, 17 Dec 2026, closed the folder names in
+// the kernel's mount table; the rule stays, as other ways a customer is known are not all listed.)
 test('no sentence claims that a site sees no other customer', () => {
     for (const words of [en, tr]) {
         for (const [key, text] of Object.entries(words)) {
@@ -99,4 +99,32 @@ test('a failure says what is tried again by itself and what needs the administra
     assert.match(en['pnow.site_view.body_failed'], /always for a unit whose form CelikPanel does not recognise, which retrying does not change/);
     assert.match(tr['pnow.site_view.body_failed'], /kendiliğinden yeniden dener/);
     assert.match(tr['pnow.site_view.body_failed'], /tanımadığı bir biçimdeki bir birim için her zaman, çünkü yeniden denemek böyle bir birimi değiştirmez/);
+});
+
+// R4c (17 Dec 2026): a folder below which sites' folders are bound that the Agent could not make a
+// mount point of its own is one line of the administrator's, its own title, naming the folders,
+// saying that sites run as before and how it goes on; the tasks page says a task sees no other
+// site's folder nor its name.
+test('a folder that could not be made a mount point of its own is the administrator’s line', () => {
+    const screen = read('../src/components/ProblemsNow.tsx');
+    const panel = read('../../cmd/panel/site_view_problems.go');
+    assert.ok(screen.includes(`'mount_table'`), 'the screen does not know mount_table');
+    assert.ok(panel.includes('"mount_table"'), 'the panel sends no group mount_table');
+    assert.match(screen, /problem\.kind === 'site_view' && problem\.reason === 'mount_table'\) return 'pnow\.site_view\.title_mount_table'/);
+    for (const [words, who, runs, again] of [
+        [en, /Who acts: the administrator/, /Sites run as before/, /tries again at each check and at each start of a site’s program; this line goes by itself once it holds/],
+        [tr, /Kim işlem yapar: yönetici/, /Siteler eskisi gibi çalışır/, /her denetimde ve bir site programının her başlangıcında yeniden dener; tuttuğunda bu satır kendiliğinden kalkar/],
+    ]) {
+        assert.ok(words['pnow.site_view.title_mount_table'], 'no title');
+        const body = words['pnow.site_view.body_mount_table'];
+        assert.ok(body.includes('{domain}'), 'the folders are not named');
+        assert.match(body, who);
+        assert.match(body, runs);
+        assert.match(body, again);
+        assert.match(body, /findmnt -o TARGET,PROPAGATION/);
+        // D-024 order: the reason comes before who acts, who acts before the next action
+        assert.ok(body.indexOf('{domain}') < body.search(who), 'the reason is not first');
+    }
+    assert.match(en['stasks.view'], /none of the other sites’ folders nor their names/);
+    assert.match(tr['stasks.view'], /diğer sitelerin klasörlerini ve adlarını/);
 });

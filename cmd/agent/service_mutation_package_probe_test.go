@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -69,6 +70,11 @@ func TestMain(m *testing.M) {
 	if !nativeV3 && os.Getenv("CELIKPANEL_DISPOSABLE_MAIL_VM") != "debian13-20260911" {
 		blockRealCertificateAuthority()
 	}
+	// R4c: no test makes a root of the machine (or a test folder) a private
+	// mount point; site_view_private_roots_test.go tests the step's use of it
+	// with its own seam, and sandboxbind tests the mounts themselves.
+	siteViewEnsureRoot = func(string) (sandboxbind.RootStep, error) { return sandboxbind.RootAlreadyPrivate, nil }
+	fileAccessEnsureRoot = siteViewEnsureRoot
 	// The site sandbox's native files (the helper copy, the egress table)
 	// go to a throwaway folder, never /usr/lib/celikpanel-sandbox, and the
 	// app-folder walk, which reads the real hosting tree, passes unless a

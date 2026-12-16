@@ -46,7 +46,17 @@ type Helper struct {
 	// builds the unit's view: a hidden path that is missing at that moment is
 	// skipped ("-"), and a login made later would then show in that unit.
 	LoginJailRoot string
-	Mounter       Mounter
+	// AccessRoot is fileaccess.AccessRoot() in production ("" leaves it
+	// alone): the file-access views' root, made a private mount point of its
+	// own before each bind when it exists (R4c, privateroot.go).
+	AccessRoot string
+	// GuardRoot is GuardPrivateRoot in production (nil: never called, the
+	// component tests): it takes a root's lock and makes the root a private
+	// mount point of its own, so that what is bound below it reaches no
+	// other unit's mount table (R4c, 17 December 2026). A failure is said in
+	// the journal and the unit starts as before.
+	GuardRoot func(root string) (unlock func(), err error)
+	Mounter   Mounter
 	// LookupUser resolves the unit's account.
 	LookupUser func(name string) (Account, error)
 	// UnitInfo reads the sandboxed unit's settings from systemd.
@@ -145,6 +155,17 @@ func (h Helper) Start(req StartRequest) error {
 	if err := h.loginJailRootDir(); err != nil {
 		return err
 	}
+	// R4c: the logins' and the views' roots, then this root under its lock
+	// until the bind below is made (privateroot.go).
+	if h.LoginJailRoot != "" {
+		h.guardRoot(h.LoginJailRoot, req.Unit)()
+	}
+	if h.AccessRoot != "" {
+		if fi, err := os.Lstat(h.AccessRoot); err == nil && fi.IsDir() {
+			h.guardRoot(h.AccessRoot, req.Unit)()
+		}
+	}
+	defer h.guardRoot(h.MountRoot, req.Unit)()
 	if err := h.rootDir(h.unitDir(req.Unit)); err != nil {
 		return err
 	}
@@ -159,6 +180,24 @@ func (h Helper) Start(req StartRequest) error {
 		return fmt.Errorf("the app folder could not be bound onto %s: %v", target, err)
 	}
 	return nil
+}
+
+// guardRoot runs GuardRoot for root and says a failure in the journal; the
+// returned unlock is never nil.
+func (h Helper) guardRoot(root, unit string) (unlock func()) {
+	if h.GuardRoot == nil {
+		return func() {}
+	}
+	unlock, err := h.GuardRoot(root)
+	if unlock == nil {
+		unlock = func() {}
+	}
+	if err != nil {
+		for _, line := range privateRootFailure("celikpanel-sandbox", root, unit, err) {
+			h.logf("%s", line)
+		}
+	}
+	return unlock
 }
 
 // Stop removes the mount (the bind unit's stop).

@@ -28,7 +28,12 @@ type FTPHelper struct {
 	// GroupPrivate proves that only accounts with uid may use gid: no other
 	// account has it as primary group, and it has no other member.
 	GroupPrivate func(gid, uid uint32) error
-	Log          io.Writer
+	// GuardRoot is GuardPrivateRoot in production (nil: never called): the
+	// jails' root becomes a private mount point of its own, so a login's jail
+	// made while a site's unit runs never reaches that unit's mount table
+	// (R4c, privateroot.go). A failure is said and the jail is made as before.
+	GuardRoot func(root string) (unlock func(), err error)
+	Log       io.Writer
 }
 
 func (h FTPHelper) jail(login string) string  { return h.JailRoot + "/" + login }
@@ -96,6 +101,17 @@ func (h FTPHelper) Bind(req FTPRequest) (err error) {
 	}()
 	if err := h.jailDir(h.JailRoot, LoginJailRootMode, h.RootUID); err != nil {
 		return err
+	}
+	if h.GuardRoot != nil {
+		unlock, gerr := h.GuardRoot(h.JailRoot)
+		if unlock != nil {
+			defer unlock()
+		}
+		if gerr != nil && h.Log != nil {
+			for _, line := range privateRootFailure("celikpanel-ftp", h.JailRoot, fileaccess.LoginUnit(req.Login), gerr) {
+				fmt.Fprintln(h.Log, line)
+			}
+		}
 	}
 	if err := h.jailDir(h.jail(req.Login), 0o750, site.GID); err != nil {
 		return err
@@ -280,7 +296,7 @@ func LocalGroupPrivate(gid, uid uint32) error {
 // ProductionFTPHelper is the helper as the login units run it.
 func ProductionFTPHelper(log io.Writer) FTPHelper {
 	return FTPHelper{
-		JailRoot: fileaccess.LoginJailRoot, RootUID: 0, Mounter: KernelMounter{},
+		JailRoot: fileaccess.LoginJailRoot, RootUID: 0, Mounter: KernelMounter{}, GuardRoot: GuardPrivateRoot,
 		Plan: PlanForLoginFolder, LookupAccount: LookupLocalAccount, GroupPrivate: LocalGroupPrivate, Log: log,
 	}
 }

@@ -137,6 +137,16 @@ gizlidir; zamanlanmış görev yalnız kendi hesabının süreçlerini görür
 ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.3). Sitenin SSH, SFTP ve FTP oturumları ve önceki
 sürümlerin ortak havuzundaki bir sitenin PHP'si böyle birimler değildir; yukarıdaki görünümü korur.
 
+**Bağlama tablosu (R4c, 17 Aralık 2026).** Altına sitelerin klasörleri bağlanan klasörlerin
+(`/run/celikpanel-sandbox`, çalışan her site birimi için bir bağlama; `/run/celikpanel-ftp`, girişlerin
+hapisleri; `/var/www/celikpanel/access`, dosya erişimi görünümleri) her biri yayılımı özel olan kendi
+bağlama noktasıdır (korumalı alan yardımcısı bunu her bağlamadan önce, ajan da kendi denetiminde yapar)
+ve yukarıdaki her birim üçünü de gizler. Bu yüzden bir sitenin birimi çekirdeğin bağlama tablosundan
+(`/proc/self/mountinfo`) kendi klasörünü okur, başka hiçbir sitenin klasör adını (alan adını) okumaz;
+programı ya da PHP'si ondan önce başlamış bir sitenin de, sonra başlayan bir sitenin de; sahibin kendi
+bağlamaları ve ayırmaları her birime ulaşmaya devam eder ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
+§1a, §2.3).
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
@@ -321,12 +331,10 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
-- Bir sitenin programları, programları ya da PHP'si çalışan sitelerin klasör adlarını (alan
-  adlarını) çekirdeğin bağlama tablosundan okuyabilir; onların dosyalarından, hesaplarından, posta
-  kutularından ya da süreçlerinden hiçbir şeyi okuyamaz. Bir birim başladıktan sonra açılan bir dosya
-  erişimi görünümü ya da giriş de orada görünür (SITE-SANDBOX.tr.md §2.3). Bağlama klasörünü
-  `TemporaryFileSystem=` ile gizlemek yalnız birimin başlangıcından önce yapılan bağlamaları gizler; bu
-  yüzden yapılmadı (R4b düzeltme turu, 16 Aralık 2026).
+- Veritabanı aracının örneği kendi gizli yollar listesini korur: bağlama tablosunda, başladığı anda
+  var olan site bağlamalarını gösterir (sonrakileri değil, R4c). alpha.170'in yazdığı ve site görünümü
+  adımının henüz bu sürümün biçimine getirmediği bir site birimi ya da sahibin değiştirdiği bir birim,
+  başladığı anda var olan bağlamaları gösterir (SITE-SANDBOX.tr.md §2.3).
 - Zamanlanmış bir görevin `/dev/shm` klasörü sunucunun paylaşılan klasörüdür (SITE-SANDBOX.tr.md
   §9.2).
 

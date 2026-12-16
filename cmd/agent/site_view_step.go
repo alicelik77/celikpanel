@@ -42,6 +42,14 @@ package main
 //     says whether it started), and when the unit was switched off since (an
 //     operation's stop disables it) (the lifecycle review's 2).
 //
+// R4c (17 December 2026): the step first makes the roots below which sites'
+// folders are bound private mount points of their own (siteViewPrivateRoots),
+// and the one hidden-paths list it writes names the sandbox helper's root, so a
+// unit it restarts sees no other site's bind in its mount table, neither one
+// made before its start nor one made after. Only alpha.170's lines and this
+// release's line exist (the R4b forms of this branch were never published), so
+// sitesandbox.earlierHiddenLines is unchanged.
+//
 // Going back (D-025): an earlier release renders its own text for a unit at
 // its next operation on it, and its own address block step leaves a unit in
 // this form as it is (it changes only its one line). The filtered files stay
@@ -59,6 +67,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/fileaccess"
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/serviceapps"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -78,7 +88,46 @@ var (
 	// siteViewWrite writes a unit file (a seam: a test looks at the record at
 	// the moment of the write).
 	siteViewWrite = writeUnitBytes
+	// siteViewRoots are the roots below which sites' folders are bound (R4c):
+	// the sandbox helper's, the logins' jails' and the file-access views'.
+	siteViewRoots = func() []string {
+		return []string{sitesandbox.MountRoot, fileaccess.LoginJailRoot, fileaccess.AccessRoot()}
+	}
+	// siteViewEnsureRoot makes one of them a private mount point of its own
+	// under its lock (a seam).
+	siteViewEnsureRoot = sandboxbind.EnsurePrivateRoot
+	// fileAccessEnsureRoot makes the views' root a private mount point before
+	// a view is mounted below it (file_access_view_linux.go; a seam).
+	fileAccessEnsureRoot = sandboxbind.EnsurePrivateRoot
 )
+
+// siteViewPrivateRoots (R4c, 17 December 2026) makes every root of
+// siteViewRoots that exists a private mount point of its own, before the step
+// restarts any unit: a running server updated from alpha.170 gets it here
+// without a reboot (its binds are kept, at their paths, on the new layer), and
+// each unit the step restarts then starts with the view that hides every other
+// site's bind (sitesandbox.SiteHiddenPaths names MountRoot). The helper does
+// the same before each bind, so a server without CelikPanel keeps it (D-022).
+// The roots that could not be made private are returned; the Panel's Problems
+// now line names them (sites run as before).
+func siteViewPrivateRoots() []string {
+	var open []string
+	for _, root := range siteViewRoots() {
+		if fi, err := os.Lstat(root); err != nil || !fi.IsDir() {
+			continue // nothing is bound below a root that does not exist
+		}
+		step, err := siteViewEnsureRoot(root)
+		if err != nil {
+			log.Printf("site view: %s could not be made a mount point of its own, so what is bound below it can show by name in other site units' mount tables; sites run as before: %v", root, err)
+			open = append(open, root)
+			continue
+		}
+		if step != sandboxbind.RootAlreadyPrivate {
+			log.Printf("site view: %s: %s", root, step)
+		}
+	}
+	return open
+}
 
 // siteViewRestartRecordPath keeps the units this step owes a restart, has
 // restarted and not yet seen running at a later check, or left not running
@@ -117,6 +166,7 @@ const (
 // bringSiteViewToUnits is the step.
 func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	out := &transport.SideDoorsSiteView{CheckedAt: sideDoorsNow()}
+	out.MountTable = siteViewPrivateRoots()
 	release, refusal := claimAddressBlockStep()
 	if release == nil {
 		out.Run = addressBlockClaimReason(refusal)
@@ -240,9 +290,9 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 		}
 	}
 	writeSiteViewRecord(record)
-	if out.Written > 0 || len(out.Units) > 0 || out.ReloadFailed != "" || len(out.Restarted) > 0 {
-		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d to look at again, %d named",
-			out.Written, out.Already, len(out.Restarted), len(out.Pending), len(out.Units))
+	if out.Written > 0 || len(out.Units) > 0 || out.ReloadFailed != "" || len(out.Restarted) > 0 || len(out.MountTable) > 0 {
+		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d to look at again, %d named, %d roots not private",
+			out.Written, out.Already, len(out.Restarted), len(out.Pending), len(out.Units), len(out.MountTable))
 	}
 	return out
 }
