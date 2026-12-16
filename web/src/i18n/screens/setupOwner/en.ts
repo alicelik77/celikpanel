@@ -85,6 +85,19 @@ export const enSetupOwnerScreens = {
     'svc.mailSetup.close': 'Close',
     "svc.mailSetup.checkAgain": "Check again",
     'setup.v8.names.mailHelpOwn': 'Mail needs a name of its own, made from this server’s panel name (for example mail.boston.{domain} for the panel boston.{domain}).',
+    // Bag 1: why a certificate was not issued (lib/serverSetupGuidance setupCertificateCause).
+    "setup.guide.certificateRequesting": "Requesting the certificate for {domain}. Nobody needs to act; this takes up to a few minutes.",
+    "setup.guide.certificate.unresolved": "The certificate authority found no public DNS answer for {domain}. You, the owner: make {domain} point to this server ({ip}) where the domain’s DNS is kept, wait until it resolves, then choose Review a revised plan.",
+    "setup.guide.certificate.elsewhere": "{domain} points to {seen}, not to this server ({ip}), so the certificate authority checked another server. You, the owner: change the record of {domain} to {ip} where the domain’s DNS is kept, wait until it resolves, then choose Review a revised plan.",
+    "setup.guide.certificate.port80": "The certificate authority reached this server ({ip}) for {domain} but could not complete its check on port 80. You, the owner: make sure nothing between the internet and this server blocks port 80, such as your server provider’s firewall, then choose Review a revised plan.",
+    "setup.guide.certificate.challenge": "The certificate authority reached an address for {domain} but could not complete its check on port 80 there: the name points to another server, or port 80 is blocked on the way. You, the owner: check both, then choose Review a revised plan.",
+    "setup.guide.certificate.unreachable": "This server could not reach the certificate authority, so nothing about {domain} was checked. You, the administrator: check that this server can open HTTPS connections to the internet and resolve names, then choose Review a revised plan.",
+    "setup.guide.certificate.refused.rate_limited": "The certificate authority refuses {domain} for now: too many certificates or failed attempts for it recently (its rate limit). Nothing is wrong with the name. You, the owner: wait, the limit clears by itself within an hour to a week, then choose Review a revised plan.",
+    "setup.guide.certificate.refused.caa": "The certificate authority refused {domain}: a CAA record of the domain does not allow it. You, the owner: where the domain’s DNS is kept, remove that CAA record or allow letsencrypt.org in it, then choose Review a revised plan.",
+    "setup.guide.certificate.refused.rejected_name": "The certificate authority does not issue certificates for {domain}. You, the owner: give it a name under a public domain in a revised plan.",
+    "setup.guide.certificate.refused.contact": "The certificate authority refused the contact e-mail address, which is your administrator account’s address. You, the owner: change it to a working address, then choose Review a revised plan.",
+    "setup.guide.certificate.refused.other": "The certificate authority refused the certificate for {domain} for a reason setup does not recognise. You, the administrator: read the end of /var/log/letsencrypt/letsencrypt.log on this server, then choose Review a revised plan.",
+    "setup.guide.certificate.unknown": "Setup could not tell why the certificate for {domain} was not issued; nothing is known to be wrong with the name. You, the administrator: read the end of /var/log/letsencrypt/letsencrypt.log on this server for the authority’s answer, then choose Review a revised plan.",
 } as const;
 
 export type SetupOwnerScreenKey = keyof typeof enSetupOwnerScreens;

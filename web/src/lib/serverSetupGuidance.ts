@@ -254,6 +254,42 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
     return messages;
 }
 
+// Why a certificate the setup asked for was not issued (Bag 1, cmd/panel
+// certificate_issue_cause.go): the step's code carries the cause the Agent read
+// from certbot's report. The sentence says the real cause, who acts and what to
+// do; "point this name to this server" only where the name really does not
+// reach this server. An address the authority reached is compared with this
+// server's addresses; when it cannot be compared (an IPv6 address and no IPv6
+// known here) the sentence names both possibilities. Without a cause the
+// sentence says it is not known (D-024: failure, prerequisite and unknown stay
+// distinct). Null: not a certificate code.
+// Sertifika neden alinamadi: gercek neden, kim, ne yapar; bilinmeyen bilinmez.
+const certificateUnknownCodes = ['panel_certificate_issue_failed', 'server_setup_panel_certificate_failed'];
+const refusalReasons = ['rate_limited', 'caa', 'rejected_name', 'contact'];
+const sameAddress = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+export function setupCertificateCause(code: string, domain: string, ip4 = '', ip6 = ''): SetupGuidanceText | null {
+    const [base, ...rest] = code.split(':');
+    const detail = rest.join(':');
+    const name = domain || '—';
+    const ip = ip4 || ip6;
+    switch (base) {
+        case 'server_setup_certificate_name_unresolved':
+            return text('setup.guide.certificate.unresolved', { domain: name, ip: ip || '—' });
+        case 'server_setup_certificate_challenge_failed': {
+            const seen = address(detail) ? detail : '';
+            const ours = seen.includes(':') ? ip6 : ip4;
+            if (seen && ours && !sameAddress(seen, ours)) return text('setup.guide.certificate.elsewhere', { domain: name, seen, ip: ours });
+            if (seen && ours) return text('setup.guide.certificate.port80', { domain: name, ip: ours });
+            return text('setup.guide.certificate.challenge', { domain: name });
+        }
+        case 'server_setup_certificate_authority_unreachable':
+            return text('setup.guide.certificate.unreachable', { domain: name });
+        case 'server_setup_certificate_authority_refused':
+            return text(`setup.guide.certificate.refused.${refusalReasons.includes(detail) ? detail : 'other'}` as TranslationKey, { domain: name });
+    }
+    return certificateUnknownCodes.includes(code) ? text('setup.guide.certificate.unknown', { domain: name }) : null;
+}
+
 // The step list's name for a step kind. One server keeping its own DNS has no
 // pair to verify, so its readiness step says what it checks (Bag 1).
 // Adim adi: tek sunucunun dogrulanacak cifti yoktur.
@@ -265,7 +301,9 @@ export function setupStepKindKey(kind: string, standalone: boolean): Translation
 // does not establish that the peer is offline, and a lost response is not failure.
 // Incelenen amac ile gozlenen sonuc ayridir. Eksik es kaniti esin kapali oldugunu,
 // kayip cevap ise islemin basarisiz oldugunu gostermez.
-export function setupExecutionGuidance(execution: ServerSetupExecution, componentName: SetupComponentNamer = setupComponentName): SetupExecutionGuidance | null {
+// serverIPv6: this server's IPv6 address when known, to compare with an IPv6
+// address the certificate authority reached (Bag 1).
+export function setupExecutionGuidance(execution: ServerSetupExecution, componentName: SetupComponentNamer = setupComponentName, serverIPv6 = ''): SetupExecutionGuidance | null {
     if (execution.status === 'succeeded') return null;
     const context = execution.context;
     // One server keeping its own DNS (Bag 1): the server says so, and then
@@ -398,8 +436,22 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
         result.messages.push(text('setup.guide.publisher'));
     } else if (phase === 'dns' && context?.dns_mode === 'existing') {
         result.messages.push(text('setup.guide.existingDNS'));
-    } else if ((phase === 'dns' && context?.dns_mode === 'external') || ['panel_certificate', 'mail_certificate'].includes(phase)) {
-        const domain = phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain;
+    } else if (['panel_certificate', 'mail_certificate'].includes(phase)) {
+        // The real cause, never a guessed one (Bag 1). A stop without a known
+        // cause says so; a running request names no prerequisite at all.
+        const domain = (phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain) || '';
+        const code = execution.error?.code || '';
+        if (execution.status === 'failed') {
+            // The clock and a busy server say their own reason above; any other
+            // stop without a coded cause is said as not known.
+            const own = code === 'server_setup_certificate_clock_skew' || code === 'HOST_MUTATION_BUSY';
+            const cause = setupCertificateCause(code, domain, context?.access_dns_ip || context?.local_ip || '', serverIPv6)
+                || (own ? null : text('setup.guide.certificate.unknown', { domain: domain || '—' }));
+            if (cause) result.messages.push(cause);
+            result.details.push(text('setup.guide.certificateChecks'));
+        } else if (domain) result.messages.push(text('setup.guide.certificateRequesting', { domain }));
+    } else if (phase === 'dns' && context?.dns_mode === 'external') {
+        const domain = context.panel_domain;
         if (domain) result.messages.push(text('setup.guide.certificateDNS', { domain }));
         result.details.push(text('setup.guide.certificateChecks'));
     } else if (phase === 'mail_enrollment') {

@@ -18,7 +18,7 @@ import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
-import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
+import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
 import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRolesPreset } from '../lib/serverSetupComponents';
 import { componentName } from '../lib/componentName';
 import { handoverAddress, handoverSettled, plannedHandoverDrop, setupHandover, setupStartMarkerKey } from '../lib/panelHandover';
@@ -399,6 +399,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         }
         const hostingRoot = setupHostingRootBlockerValues(code);
         if (hostingRoot) return t('setup.blocker.hostingRoot', hostingRoot);
+        // Why a certificate was not issued, said exactly as the run's guidance says it (Bag 1).
+        const context = execution?.context;
+        const certificate = setupCertificateCause(code, (execution?.phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain) || '', context?.access_dns_ip || context?.local_ip || '', snapshot.server_ipv6 || '');
+        if (certificate) return say(certificate);
         const busy = setupHostBusyGuidance({ code, message, reason });
         if (busy) return `${t(busy.title)}. ${t(busy.body)}`;
         return t(code === 'mail_enrollment_restored' ? 'setup.guide.mailEnrollmentFailed' : mailServiceUnsupported(code) ? 'setup.blocker.mailUnsupported' : codeKey[code.split(':')[0]] || 'setup.blocker.unknown');
@@ -969,7 +973,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const observingMailEnrollment = progressCurrentStep?.kind === 'mail_enrollment' && execution?.status === 'running' && ['running', 'rollback', 'unknown', 'not_recorded', 'handoff', 'host_busy'].some(reason => execution.error?.code === `server_setup_mail_enrollment_${reason}`);
     const mailEnrollmentToRetry = !reconnecting && retryableMailEnrollmentHandoff(execution);
     const mailEnrollmentToContinue = !reconnecting && continuableMailEnrollment(execution);
-    const guidance = execution && !reconnecting && !finishing ? setupExecutionGuidance(execution, componentLabel) : null;
+    const guidance = execution && !reconnecting && !finishing ? setupExecutionGuidance(execution, componentLabel, snapshot.server_ipv6 || '') : null;
     // A refusal the guidance box already says in full is not said a second time below it.
     const failureAlreadySaid = !!execution?.error && !!guidance && guidance.messages.some(message => say(message) === failureText(execution.error!.code, execution.error!.message, execution.error!.reason));
     // A server that was busy is a typed wait, not a failure: its reason leads the
