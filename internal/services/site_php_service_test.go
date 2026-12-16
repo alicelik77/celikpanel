@@ -103,7 +103,7 @@ UMask=0022
 TemporaryFileSystem=/var/www/celikpanel:ro
 BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/sites/shop.example.com
 BindReadOnlyPaths=/etc/celikpanel-passwd/shop_example_com/passwd:/etc/passwd /etc/celikpanel-passwd/shop_example_com/group:/etc/group
-InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail -/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns -/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd -/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid -/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim -/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd -/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports -/var/lib/celikpanel-webmail -/run/celikpanel-ftp
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail -/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns -/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd -/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid -/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim -/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd -/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports -/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp -/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-ftp
 IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
 LogRateLimitIntervalSec=30s
 LogRateLimitBurst=1000
@@ -155,7 +155,7 @@ func TestThePerSitePHPUnitTextIsPinned(t *testing.T) {
 	// R4b: the bus is in the one list of every kind, which ends with them.
 	for _, want := range []string{
 		"ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf\nExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12\n",
-		"Requires=celikpanel-sitebind@celikphp-12.service\n", " -/run/dbus ", " -/var/lib/celikpanel-webmail -/run/celikpanel-ftp\n",
+		"Requires=celikpanel-sitebind@celikphp-12.service\n", " -/run/dbus ", " -/var/www/celikpanel/access -/run/celikpanel-ftp\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q", want)

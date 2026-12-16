@@ -211,7 +211,7 @@ var perSiteReferences = map[string]string{
 	// restart left not running; it accepts only a unit name of the site units
 	// (a read of the name, no form written; the unit itself is brought to the
 	// view in place through addressBlockUnits' list).
-	"cmd/agent/site_view_step.go:readSiteViewNotRunning": "accepts a recorded name only if it is a site unit's, a per-site PHP unit's among them (read of the name; no form is written)",
+	"cmd/agent/site_view_step.go:readSiteViewRecord": "accepts a recorded name only if it is a site unit's, a per-site PHP unit's among them (read of the name; no form is written)",
 	// R3a part 6: the site's PHP page names the site's own service (its unit
 	// to the administrator only) and says when it does not run.
 	"cmd/panel/domain_php_handlers.go:withOwnService": "names the site's own service on its PHP page (read; the unit to the administrator only)",
