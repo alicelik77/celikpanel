@@ -22,8 +22,9 @@ const reasons = ['owner_changed', 'reload', 'reload_off', ...waits, ...verified,
 
 test('the address block line is a known kind, worded by each reason code the panel sends', () => {
     const screen = read('../src/components/ProblemsNow.tsx');
-    assert.match(screen, /\| 'site_address_block';/);
-    assert.match(screen, /'site_address_block',\n\];/);
+    // R4b (16 Dec 2026): the site view's kind follows it.
+    assert.match(screen, /\| 'site_address_block'\n/);
+    assert.match(screen, /'site_address_block',\n/);
     for (const reason of reasons) {
         assert.ok(screen.includes(`'${reason}'`), `the screen does not know ${reason}`);
     }

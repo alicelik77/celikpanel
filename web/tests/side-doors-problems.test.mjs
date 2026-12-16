@@ -35,8 +35,11 @@ import { enSiteTasksProblemsScreens as enSiteTasksSplit } from '../src/i18n/scre
 // 11 Dec 2026: the address block's lines moved from siteTasksProblems to their own part.
 import { enAddressBlockScreens } from '../src/i18n/screens/addressBlock/en.ts';
 import { trAddressBlockScreens } from '../src/i18n/screens/addressBlock/tr.ts';
+// R4b (16 Dec 2026): the site view step's lines, in their own part siteView.
+import { enSiteViewScreens } from '../src/i18n/screens/siteView/en.ts';
+import { trSiteViewScreens } from '../src/i18n/screens/siteView/tr.ts';
 // alpha.150: the part siteTasksProblems holds the words split out of this part.
-const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit, ...enAddressBlockScreens };
+const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit, ...enAddressBlockScreens, ...enSiteViewScreens };
 import { trSiteTasksScreens as trSiteTasksPart } from '../src/i18n/screens/siteTasks/tr.ts';
 import { trSiteTasksProblemsScreens as trSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/tr.ts';
 // alpha.151: the line of the remote database filter's timer the server's owner changed, in the security part.
@@ -72,7 +75,7 @@ import { trReachWordsScreens } from '../src/i18n/screens/reachWords/tr.ts';
 // 8 Dec 2026: the VPN's filter lines, in the vpnFilterLines part since its fix round.
 import { enVpnFilterLinesScreens } from '../src/i18n/screens/vpnFilterLines/en.ts';
 import { trVpnFilterLinesScreens } from '../src/i18n/screens/vpnFilterLines/tr.ts';
-const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit, ...trAddressBlockScreens };
+const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit, ...trAddressBlockScreens, ...trSiteViewScreens };
 
 const kinds = ['tool_account_failed', 'tool_account_owner_config', 'stock_pool_in_use', 'stock_pool_owner_changed'];
 

@@ -1,0 +1,16 @@
+// The Turkish half of the screen catalogue part "siteView"; ./en.ts defines its keys.
+// "siteView" ekran parçasının Türkçe yarısı; anahtarlarını ./en.ts tanımlar.
+import type { SiteViewScreenKey } from './en';
+
+export const trSiteViewScreens: Record<SiteViewScreenKey, string> = {
+    'pnow.site_view.title': 'Bazı site programları sunucunun diğer müşterilerini henüz gizlemiyor',
+    'pnow.site_view.title_start_failed': 'Bir site programı diğer müşterileri gizleyen korumayı aldıktan sonra yeniden çalışmadı',
+    'pnow.site_view.body_start_failed': 'CelikPanel bu site programlarını sunucunun diğer müşterilerini artık görmesinler diye bir kez yeniden başlattı ve şu an çalışmıyorlar: {domain}. Kim işlem yapar: yönetici. Sonraki adım: sitenin programını açıp Başlat’a basın; yine durursa sunucuda sudo systemctl status <birim> ve sudo journalctl -u <birim> nedenini söyler. Program çalışınca bu satır bir sonraki denetimde, en geç yaklaşık bir saat içinde kendiliğinden kalkar.',
+    'pnow.site_view.body_waits': 'Bu programlarda ya da sitelerinde bir işlem, bir sitenin sınırlarına taşınması ya da panelin güncellemesi sürüyordu; bu yüzden CelikPanel onları şimdi değiştirmedi: {domain}. Kimsenin bir şey yapması gerekmiyor: CelikPanel bir sonraki denetiminde, en geç yaklaşık bir saat içinde yeniden dener.',
+    'pnow.site_view.body_failed': 'CelikPanel bu site programlarına sunucunun diğer müşterilerini gizleyen korumayı veremedi; her biri olduğu gibi kaldı ve çalışmaya devam ediyor: {domain}. Kim işlem yapar: yönetici. Sonraki adım: nedeni ajanın günlüğündedir (sudo journalctl -u celikpanel-agent); CelikPanel bir sonraki denetiminde, en geç yaklaşık bir saat içinde yeniden dener.',
+    'pnow.site_view.body_owner': 'Bu birim dosyaları sunucuda değiştirilmiş (ya da CelikPanel başlığı yok); bu yüzden CelikPanel onları olduğu gibi tutuyor ve sunucunun diğer müşterilerini gizleyen korumayı vermedi: {domain}. Kim işlem yapar: sunucu sahibi. Sonraki adım: programı sitenin sayfasından CelikPanel’e yeniden yazdırın ya da bu sürümün bir programının taşıdığı iki satırı birime kendiniz ekleyin (site hesabının /etc/celikpanel-passwd altındaki dosyalarının BindReadOnlyPaths= satırı ve CelikPanel’in InaccessiblePaths= satırı).',
+    'pnow.site_view.body_older': 'Bu birimler site korumasının daha önceki bir biçimiyle yazıldı; bu yüzden CelikPanel onları kendiliğinden değiştirmez: {domain}. Kim işlem yapar: yönetici. Sonraki adım: onlara bugünkü biçimi verin (yapay zekâ ve otomasyon uygulamalarına Mağaza → Katalog yönetimi altındaki “Yeni korumayı … uygulamaya uygula” ile, Node.js sitelerine Bileşenler → Node.js altındaki “… siteyi korumaya taşı” ile).',
+    'pnow.site_view.body_unknown': 'Bu site programlarına sunucunun diğer müşterilerini gizleyen koruma şimdi verilemedi: {domain}. Ayrıntı ajanın günlüğündedir (sudo journalctl -u celikpanel-agent); CelikPanel onlara bir sonraki denetiminde, en geç yaklaşık bir saat içinde yeniden bakar.',
+    'pnow.site_view.action': 'İzleme’yi aç',
+    'stasks.view': 'Bir görev sunucunun başka hiçbir müşterisini görmez: yalnız kendi süreçlerini, hesaplar arasında yalnız kendi hesabını görür; sunucunun posta, web ve ad sunucusu ayarlarını ve günlüklerini görmez; sunucunun systemd’si uygulayabiliyorsa hiçbir portta dinleyemez.',
+} as const;

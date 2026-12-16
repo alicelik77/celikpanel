@@ -612,6 +612,11 @@ const screenPartBudgets = {
   // "mailDatabases" are at their budgets; no existing part's budget is raised;
   // set with at least 25% headroom from its Turkish file.
   mailSigningUnsigned: kib(1.25, 1),
+  // R4b (16 Dec 2026): the Problems now lines of the step that gives site units written before
+  // R4b the protection that hides the server's other customers, and restarts each running one
+  // once. A new part, so no existing part's budget is raised; set with at least 25% headroom
+  // from its Turkish file.
+  siteView: kib(6, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

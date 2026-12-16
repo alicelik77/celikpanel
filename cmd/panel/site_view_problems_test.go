@@ -1,0 +1,101 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/alicelik/celikpanel/internal/transport"
+)
+
+// TestTheSiteViewStepsLinesSayWhoActs (R4b, 16 Dec 2026): the site view
+// step's answer becomes Problems now lines of one kind, site_view, one line
+// per group of reason codes, each with its own actor; a unit restarted with
+// the view that does not run is critical (it becomes an alert) and the only
+// critical line; a code from a newer Agent is its own plain line. A whole step
+// has no line, the Panel's hourly check runs the step again while the answer
+// names something, and a read of the address block scope keeps the view's
+// answer of that run.
+func TestTheSiteViewStepsLinesSayWhoActs(t *testing.T) {
+	if got := siteViewProblems(nil, ""); len(got) != 0 {
+		t.Fatalf("no answer gave %v", got)
+	}
+	whole := &transport.SideDoorsSiteView{Written: 3, Already: 2, Restarted: []string{"celikrt-5.service"}}
+	if got := siteViewProblems(whole, ""); len(got) != 0 || siteViewDue(whole) {
+		t.Fatalf("a whole step gave %v (due %v)", got, siteViewDue(whole))
+	}
+	view := &transport.SideDoorsSiteView{
+		CheckedAt: "2026-12-16T01:00:00.000Z",
+		Units: []transport.SideDoorsAddressBlockUnit{
+			{Unit: "celikrt-5.service", Reason: transport.SiteViewStartFailed},
+			{Unit: "celikapp-7.service", Reason: transport.AddressBlockBusy},
+			{Unit: "celikrt-8.service", Reason: transport.SiteViewAccountViewFailed},
+			{Unit: "celiksvc-4.service", Reason: transport.SiteViewOwnerChanged},
+			{Unit: "celikrt-9.service", Reason: transport.AddressBlockNoHeader},
+			{Unit: "celikapp-3.service", Reason: transport.AddressBlockOlder},
+			{Unit: "celikrt-10.service", Reason: "from_a_newer_agent"},
+		},
+		ReloadFailed: "systemctl daemon-reload: exit status 1",
+	}
+	if !siteViewDue(view) {
+		t.Fatal("an answer that names units is not due again")
+	}
+	raw, err := json.Marshal(transport.SideDoorsState{CheckedAt: "2026-12-15T20:00:00.000Z", SiteView: view})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byGroup := map[string]monitoringProblem{}
+	for _, line := range sideDoorsProblems(string(raw)) {
+		if line.Kind == "site_view" {
+			byGroup[line.Reason] = line
+		}
+	}
+	want := map[string]struct{ severity, actor, subject string }{
+		"start_failed": {"critical", "administrator", "celikrt-5.service"},
+		"waits":        {"warning", "administrator", "celikapp-7.service"},
+		"failed":       {"warning", "administrator", "celikrt-8.service, systemctl daemon-reload"},
+		"owner":        {"warning", "server_owner", "celiksvc-4.service, celikrt-9.service"},
+		"older":        {"warning", "administrator", "celikapp-3.service"},
+		"unknown":      {"warning", "administrator", "celikrt-10.service"},
+	}
+	if len(byGroup) != len(want) {
+		t.Fatalf("lines %v, want one per group %v", byGroup, want)
+	}
+	for group, w := range want {
+		line, ok := byGroup[group]
+		if !ok {
+			t.Fatalf("no line for %s", group)
+		}
+		if line.Severity != w.severity || line.Actor != w.actor || line.Subject != w.subject || line.Key != "site_view:"+group {
+			t.Fatalf("%s: %+v, want %+v", group, line, w)
+		}
+		if line.ObservedAt != view.CheckedAt || line.Action.To != "/monitoring" {
+			t.Fatalf("%s: observed %q action %+v", group, line.ObservedAt, line.Action)
+		}
+		if strings.Contains(line.Subject, "exit status") {
+			t.Fatalf("%s carries the Agent's English detail: %q", group, line.Subject)
+		}
+	}
+	if _, ok := problemKindOrder["site_view"]; !ok {
+		t.Fatal("the kind has no place in the list")
+	}
+	// The critical line is an alert with its own sentence in both languages.
+	en, tr := alertLine(pendingAlertMail{kind: "site_view", severity: "critical", subject: "celikrt-5.service"})
+	generic, _ := alertLine(pendingAlertMail{kind: "no_such_kind"})
+	if en == generic || !strings.Contains(en, "celikrt-5.service") || !strings.Contains(tr, "celikrt-5.service") || !strings.Contains(tr, "çalışmıyor") {
+		t.Fatalf("the alert line: %q / %q", en, tr)
+	}
+	// The run that did not happen is due again and is one line.
+	run := &transport.SideDoorsSiteView{Run: transport.AddressBlockUpdateRunning}
+	if lines := siteViewProblems(run, "2026-12-16T02:00:00.000Z"); !siteViewDue(run) || len(lines) != 1 || lines[0].Reason != "waits" || lines[0].Value != 1 {
+		t.Fatalf("a run that waits: due %v lines %+v", siteViewDue(run), lines)
+	}
+	// The hourly scope replaces the view's answer and keeps the rest.
+	merged := mergeSideDoorsState(
+		transport.SideDoorsState{CheckedAt: "2026-12-15T20:00:00.000Z", SiteView: view},
+		transport.SideDoorsState{Scope: transport.SideDoorsScopeAddressBlock, CheckedAt: "2026-12-16T03:00:00.000Z", SiteView: whole},
+	)
+	if merged.SiteView != whole {
+		t.Fatalf("the hourly scope kept the earlier answer: %+v", merged.SiteView)
+	}
+}
