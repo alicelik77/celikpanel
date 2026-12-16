@@ -604,6 +604,8 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 			}
 		}
 	}
+	// ClamAV's daily definition one-shot beside the daemon (clamav_definition_timer.go).
+	clamAVDefinitionTimerAfterInstall(ctx, req.ID, systemctl)
 
 	// alpha.108: a PostgreSQL major runs as its own cluster on its own port;
 	// the install proves that cluster answers and names its port.
