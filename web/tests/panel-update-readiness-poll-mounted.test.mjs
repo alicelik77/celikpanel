@@ -268,8 +268,9 @@ test('after 5 minutes the busy card names the holder; the stop command only for 
 });
 
 test('the holder sentences exist in both languages, name the unit, and only the list refresh says who stops it', async () => {
-    const { enSettingsScreens } = await import(compileURL('../src/i18n/screens/settings/en.ts'));
-    const { trSettingsScreens } = await import(compileURL('../src/i18n/screens/settings/tr.ts', [[/import type[^;]+;/g, '']]));
+    // The holder sentences live in the part waitingWords (settings is at its budget).
+    const { enWaitingWordsScreens: enSettingsScreens } = await import(compileURL('../src/i18n/screens/waitingWords/en.ts'));
+    const { trWaitingWordsScreens: trSettingsScreens } = await import(compileURL('../src/i18n/screens/waitingWords/tr.ts', [[/import type[^;]+;/g, '']]));
     for (const screens of [enSettingsScreens, trSettingsScreens]) {
         for (const kind of ['list_refresh', 'automatic_upgrade', 'packagekit', 'command']) {
             const text = screens[`panelUpdate.holder.${kind}`];

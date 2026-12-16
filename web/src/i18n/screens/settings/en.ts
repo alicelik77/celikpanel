@@ -456,10 +456,6 @@ export const enSettingsScreens = {
     'panelUpdate.start': 'Update to {version}',
     // alpha.96 (D-035): the update card reads the Panel's stored check and says
     // it on one line; the button is the only call to the release server.
-    'panelUpdate.holder.list_refresh': 'The operating system\'s periodic package list refresh (apt-daily.service) has been running for {minutes} minutes. It only refreshes the package lists and installs nothing; it can hang on a package mirror that does not answer. Who acts: you, if it keeps running. Run the command below on this server: it stops only this refresh, which runs again at its next scheduled time. CelikPanel never stops it itself; this screen sees the server free within seconds.',
-    'panelUpdate.holder.automatic_upgrade': 'The operating system\'s automatic upgrade (apt-daily-upgrade.service) has been installing or updating packages for {minutes} minutes. Do not stop it: an interrupted installation can leave packages half installed. Nobody needs to do anything: wait until it finishes.',
-    'panelUpdate.holder.packagekit': 'PackageKit (packagekit.service) has been installing or updating packages for {minutes} minutes. Do not stop it: an interrupted installation can leave packages half installed. Nobody needs to do anything: wait until it finishes.',
-    'panelUpdate.holder.command': 'A package command ({command}) has been running on this server for {minutes} minutes. Do not stop it while it installs or updates packages. If someone on this server started it, that person lets it finish or answers its question; otherwise wait until it finishes.',
     'panelUpdate.ready': 'The server is ready for the update.',
     'panelUpdate.installed': 'Installed:',
     'panelUpdate.targetCommit': 'Target commit',
