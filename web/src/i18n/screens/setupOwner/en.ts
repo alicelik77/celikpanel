@@ -38,6 +38,7 @@ export const enSetupOwnerScreens = {
     'setup.v7.site.dnsOnly': '{domain} already exists here without a website, so setup left it as it was. Open the domain to add hosting.',
     'setup.v7.site.reasonUnknown': 'no reason was given.',
     'setup.v7.task.registrar': 'Point {domain} to your nameservers at the company where you registered it: {servers}. Until then, {domain} and its names do not open from these servers.',
+    'setup.v7.task.webmailAddress': 'Webmail is installed but has no address of its own yet, so mailboxes cannot open it in a browser. Give it one in the webmail settings, which suggest a name; mail apps work meanwhile.',
     'setup.v7.action.ssl': 'Open SSL/TLS',
     'setup.v7.action.domain': 'Open the domain',
     'setup.v7.action.dns': 'Open the DNS page',

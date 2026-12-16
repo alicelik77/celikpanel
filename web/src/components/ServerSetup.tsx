@@ -16,6 +16,7 @@ import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
+import { WEBMAIL_ADDRESS_URL, webmailAddressMissing } from '../lib/webmailAddress';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
@@ -862,6 +863,22 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Whether the joined server's own setup is still open: reported by the card
     // that shows it, so the headline counts exactly the items on screen.
     const [readyPeerPending, setReadyPeerPending] = useState(false);
+    // Webmail installed by this setup with no address yet is a thing left (it does not open
+    // until it has one): read once from the server when the ready screen shows.
+    const readyWebmailInstalled = completed && (setupEffectiveComponents(snapshot.draft, catalog).has('roundcube') || !!execution?.steps.some(item => item.kind === 'mail_profile' && item.target === 'webmail' && item.status === 'succeeded'));
+    const [readyWebmailNoAddress, setReadyWebmailNoAddress] = useState(false);
+    useEffect(() => {
+        if (!readyWebmailInstalled) {
+            setReadyWebmailNoAddress(false);
+            return undefined;
+        }
+        let alive = true;
+        void fetch(WEBMAIL_ADDRESS_URL, { cache: 'no-store' })
+            .then(response => (response.ok ? response.json() : null))
+            .then(raw => { if (alive) setReadyWebmailNoAddress(raw !== null && webmailAddressMissing(raw)); })
+            .catch(() => { if (alive) setReadyWebmailNoAddress(false); });
+        return () => { alive = false; };
+    }, [readyWebmailInstalled]);
     const extending = snapshot.extension === true;
     const extensionChanges = extending ? setupExtensionChanges(snapshot.extension_base, draft) : [];
     const extensionValue = (key: SetupExtensionChangeKey, value: string) => !value ? t('setup.extend.none')
@@ -1032,6 +1049,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
     if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
+    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: 'mail.webmail.setAddress' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);
