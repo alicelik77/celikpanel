@@ -136,6 +136,12 @@ type SideDoorsSiteView struct {
 	Written   int      `json:"written"`
 	Already   int      `json:"already"`
 	Restarted []string `json:"restarted,omitempty"`
+	// Pending (R4b correction round): units restarted with the view that a
+	// later check must still see running (or that are still starting), and
+	// units whose restart is owed while systemd has not read their files
+	// again. Nobody acts; they are no Problems now line, but the Panel's
+	// hourly check runs again while any is left.
+	Pending []string `json:"pending,omitempty"`
 	// Units: units not in the view (or not running again), each with its
 	// reason code (the AddressBlock* codes, SiteViewStartFailed,
 	// SiteViewAccountViewFailed, SiteViewOwnerChanged).

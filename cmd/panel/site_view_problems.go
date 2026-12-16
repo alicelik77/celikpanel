@@ -7,10 +7,13 @@ import (
 )
 
 // siteViewDue (R4b): the kept answer of the site view part still names a unit
-// or a whole run that did not happen, so the Panel's hourly check runs the
-// address block scope (which runs the site view part too) again.
+// or a whole run that did not happen, or has units a later check must look at
+// again (Pending: restarted and not yet seen running at a later check, still
+// starting, or owed a restart; the correction round), so the Panel's hourly
+// check runs the address block scope (which runs the site view part too)
+// again.
 func siteViewDue(kept *transport.SideDoorsSiteView) bool {
-	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "")
+	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "" || len(kept.Pending) > 0)
 }
 
 // siteViewProblems are the Problems now lines of the site view step (R4b,

@@ -45,11 +45,16 @@ type siteViewHost struct {
 	*addressBlockHost
 	active map[string]bool
 	views  []string
+	// state overrides a unit's ActiveState (activating, for example); load
+	// its LoadState ("loaded" when unset); fileState its UnitFileState
+	// ("enabled" when unset).
+	state, load, fileState map[string]string
 }
 
 func newSiteViewHost(t *testing.T) *siteViewHost {
 	t.Helper()
-	h := &siteViewHost{addressBlockHost: newAddressBlockHost(t), active: map[string]bool{}}
+	h := &siteViewHost{addressBlockHost: newAddressBlockHost(t), active: map[string]bool{},
+		state: map[string]string{}, load: map[string]string{}, fileState: map[string]string{}}
 	inner := appUnitSystemctl
 	oldView, oldSleep := siteViewAccountView, siteViewSleep
 	t.Cleanup(func() { siteViewAccountView, siteViewSleep = oldView, oldSleep })
@@ -59,12 +64,24 @@ func newSiteViewHost(t *testing.T) *siteViewHost {
 		return nil
 	}
 	appUnitSystemctl = func(args ...string) ([]byte, error) {
-		if len(args) == 3 && args[0] == "show" && args[2] == "--property=ActiveState" {
+		if len(args) == 3 && args[0] == "show" && args[2] == "--property=ActiveState,LoadState,UnitFileState" {
 			h.calls = append(h.calls, strings.Join(args, " "))
-			if h.active[args[1]] {
-				return []byte("ActiveState=active\n"), nil
+			unit := args[1]
+			active := "failed"
+			if h.active[unit] {
+				active = "active"
 			}
-			return []byte("ActiveState=failed\n"), nil
+			if st := h.state[unit]; st != "" {
+				active = st
+			}
+			load, file := "loaded", "enabled"
+			if v := h.load[unit]; v != "" {
+				load = v
+			}
+			if v := h.fileState[unit]; v != "" {
+				file = v
+			}
+			return []byte("ActiveState=" + active + "\nLoadState=" + load + "\nUnitFileState=" + file + "\n"), nil
 		}
 		return inner(args...)
 	}
@@ -144,8 +161,8 @@ func TestTheSiteViewStepBringsUnitsWrittenBeforeR4bAndRestartsEachRunningOneOnce
 	if len(restarts) != 2 || restarts[0] != "try-restart "+phpUnit || restarts[1] != "try-restart celikrt-5.service" {
 		t.Fatalf("restarts = %v (want the two running units, once each)", restarts)
 	}
-	if len(got.Restarted) != 2 {
-		t.Fatalf("restarted = %v", got.Restarted)
+	if len(got.Restarted) != 2 || len(got.Pending) != 2 {
+		t.Fatalf("restarted = %v, to look at again = %v (both restarted now; a later check confirms them)", got.Restarted, got.Pending)
 	}
 	for _, call := range h.calls {
 		if verb := strings.Fields(call)[0]; verb == "start" || verb == "stop" || verb == "restart" || verb == "reload" {
@@ -165,8 +182,11 @@ func TestTheSiteViewStepBringsUnitsWrittenBeforeR4bAndRestartsEachRunningOneOnce
 	h.calls = nil
 	before := readAddressBlockUnit(t, program)
 	again := bringSiteViewToUnits()
-	if again.Written != 0 || again.Already != 3 || len(again.Restarted) != 0 || len(again.Units) != 2 {
+	if again.Written != 0 || again.Already != 3 || len(again.Restarted) != 0 || len(again.Units) != 2 || len(again.Pending) != 0 {
 		t.Fatalf("second run = %+v", again)
+	}
+	if _, err := os.Stat(siteViewRestartRecordPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the record stayed after the later check saw both running: %v", err)
 	}
 	if readAddressBlockUnit(t, program) != before || len(h.verbs("daemon-reload")) != 0 || len(h.verbs("try-restart")) != 0 {
 		t.Fatalf("the second run changed something: %v", h.calls)

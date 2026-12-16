@@ -26,9 +26,21 @@ package main
 //     restarted ONCE (systemctl try-restart: a stopped program stays stopped),
 //     since the view holds only from a unit's start. A unit is written once,
 //     so it is restarted at most once by this step;
-//   - a restarted unit that is not running a few seconds later is named
-//     (start_failed) at this and every later check until it runs, so it never
-//     stays down silently; the Panel's Problems now line names it.
+//   - the restart is owed before the write (the correction round, the
+//     lifecycle review's 3): a running unit is recorded "owed" in
+//     site-view-restarts.json beside the sandbox ledger before its file is
+//     written, so an Agent stop between the write and the restart, or a
+//     daemon-reload systemd refused, is finished by the next check (reload,
+//     then the restart of what is still running and owed);
+//   - a restarted unit stays in the record until a LATER check still sees it
+//     running (the lifecycle review's 5): one still starting is looked at
+//     again and not named; one that is not running (or died after the first
+//     look) is named start_failed at each check until it runs, so it never
+//     stays down silently; the Panel's Problems now line names it;
+//   - an entry leaves the record when its unit's file is gone or systemd does
+//     not know the unit, when an operation wrote the file again (its own flow
+//     says whether it started), and when the unit was switched off since (an
+//     operation's stop disables it) (the lifecycle review's 2).
 //
 // Going back (D-025): an earlier release renders its own text for a unit at
 // its next operation on it, and its own address block step leaves a unit in
@@ -63,12 +75,36 @@ var (
 	siteViewSettle = 3 * time.Second
 	// siteViewSleep waits (a seam).
 	siteViewSleep = time.Sleep
+	// siteViewWrite writes a unit file (a seam: a test looks at the record at
+	// the moment of the write).
+	siteViewWrite = writeUnitBytes
 )
 
-// siteViewRestartRecordPath keeps the units a restart of this step left not
-// running, so they stay named until they run (beside the sandbox ledger).
+// siteViewRestartRecordPath keeps the units this step owes a restart, has
+// restarted and not yet seen running at a later check, or left not running
+// (beside the sandbox ledger).
 func siteViewRestartRecordPath() string {
-	return filepath.Join(filepath.Dir(sandboxLedgerPath), "site-view-not-running.json")
+	return filepath.Join(filepath.Dir(sandboxLedgerPath), "site-view-restarts.json")
+}
+
+// States of a unit in the record.
+const (
+	// siteViewOwed: written while it ran; restarted at this or the next check.
+	siteViewOwed = "owed"
+	// siteViewRestarted: restarted; a later check that sees it running clears it.
+	siteViewRestarted = "restarted"
+	// siteViewNotRunning: restarted and not running; named until it runs.
+	siteViewNotRunning = "not_running"
+)
+
+// siteViewEntry is one unit in the record: its state, the digest of the file
+// this step wrote (another text means an operation wrote it again) and its
+// UnitFileState when it was written (a unit switched off since was stopped
+// on purpose).
+type siteViewEntry struct {
+	State     string `json:"state"`
+	File      string `json:"file_sha256,omitempty"`
+	FileState string `json:"unit_file_state,omitempty"`
 }
 
 // Outcomes of one unit.
@@ -88,9 +124,14 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 		return out
 	}
 	units, err := addressBlockUnits()
+	listed := err == nil
 	if err != nil {
 		out.Run = transport.AddressBlockFolderUnreadable
 		log.Printf("site view: the unit folder could not be read: %v", err)
+	}
+	files := map[string]string{}
+	for _, u := range units {
+		files[u.unit] = u.file
 	}
 	inMove := map[string]bool{}
 	if journal, err := readSiteMoveJournal(); err == nil {
@@ -106,59 +147,102 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	name := func(unit, reason string) {
 		out.Units = append(out.Units, transport.SideDoorsAddressBlockUnit{Unit: unit, Reason: reason})
 	}
-	var written []string
+	record := readSiteViewRecord()
 	for _, u := range units {
 		if inMove[u.unit] {
 			name(u.unit, transport.AddressBlockInMove)
 			continue
 		}
-		outcome, reason := bringSiteView(u)
+		outcome, reason := bringSiteView(u, record)
 		switch outcome {
 		case siteViewWritten:
 			out.Written++
-			written = append(written, u.unit)
 		case siteViewAlready:
 			out.Already++
 		default:
 			name(u.unit, reason)
 		}
 	}
-	if len(written) > 0 {
+	owed := false
+	for _, entry := range record {
+		owed = owed || entry.State == siteViewOwed
+	}
+	if out.Written > 0 || owed {
 		if err := siteSliceDaemonReload(); err != nil {
 			out.ReloadFailed = boundedDetail(err.Error(), nil)
 			log.Printf("site view: systemd did not read the changed unit files again: %v", err)
 		}
 	}
 	release()
-	notRunning := readSiteViewNotRunning()
-	if out.ReloadFailed == "" {
-		for _, unit := range written {
-			if siteViewUnitActive(unit) {
-				if _, err := appUnitSystemctl(systemctlArgs("try-restart", unit)...); err != nil {
-					log.Printf("site view: %s did not restart with the view: %v", unit, err)
-				}
-				out.Restarted = append(out.Restarted, unit)
-				notRunning[unit] = true
-			}
-		}
-	}
-	if len(out.Restarted) > 0 {
-		siteViewSleep(siteViewSettle)
-	}
-	// A unit a restart of this step (now or at an earlier check) left not
-	// running stays named until it runs.
-	for _, unit := range sortedKeys(notRunning) {
-		if siteViewUnitActive(unit) {
-			delete(notRunning, unit)
+	// The record: entries that are no longer this step's to follow leave it;
+	// what is owed is restarted (once systemd read the files again).
+	restartedNow := map[string]bool{}
+	for _, unit := range sortedRecordUnits(record) {
+		entry := record[unit]
+		st := siteViewStatus(unit)
+		switch {
+		case listed && files[unit] == "", st.Load == "not-found":
+			delete(record, unit)
+			continue
+		case entry.File != "" && files[unit] != "" && siteViewFileDigest(files[unit]) != entry.File:
+			log.Printf("site view: %s was written again by an operation; its own step says whether it runs", unit)
+			delete(record, unit)
+			continue
+		case entry.FileState != "disabled" && st.FileState == "disabled":
+			delete(record, unit)
 			continue
 		}
-		name(unit, transport.SiteViewStartFailed)
-		log.Printf("site view: %s was restarted with the view and is not running; systemctl status %s and journalctl -u %s say why", unit, unit, unit)
+		if entry.State != siteViewOwed {
+			continue
+		}
+		if out.ReloadFailed != "" {
+			out.Pending = append(out.Pending, unit)
+			continue
+		}
+		if !siteViewRunning(st.Active) {
+			// Stopped meanwhile: it gets the view at its next start.
+			delete(record, unit)
+			continue
+		}
+		if _, err := appUnitSystemctl(systemctlArgs("try-restart", unit)...); err != nil {
+			log.Printf("site view: %s did not restart with the view: %v", unit, err)
+		}
+		out.Restarted = append(out.Restarted, unit)
+		restartedNow[unit] = true
+		entry.State = siteViewRestarted
+		record[unit] = entry
 	}
-	writeSiteViewNotRunning(notRunning)
-	if out.Written > 0 || len(out.Units) > 0 || out.ReloadFailed != "" {
-		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d named",
-			out.Written, out.Already, len(out.Restarted), len(out.Units))
+	writeSiteViewRecord(record)
+	if len(restartedNow) > 0 {
+		siteViewSleep(siteViewSettle)
+	}
+	// A restarted unit is looked at: one restarted now that runs, and one
+	// still starting, wait for a later check; one restarted earlier that runs
+	// leaves the record; one not running is named until it runs.
+	for _, unit := range sortedRecordUnits(record) {
+		entry := record[unit]
+		if entry.State == siteViewOwed {
+			continue
+		}
+		active := siteViewStatus(unit).Active
+		switch {
+		case siteViewRunning(active) && active != "activating" && !restartedNow[unit]:
+			delete(record, unit)
+		case siteViewRunning(active):
+			entry.State = siteViewRestarted
+			record[unit] = entry
+			out.Pending = append(out.Pending, unit)
+		default:
+			entry.State = siteViewNotRunning
+			record[unit] = entry
+			name(unit, transport.SiteViewStartFailed)
+			log.Printf("site view: %s was restarted with the view and is not running; systemctl status %s and journalctl -u %s say why", unit, unit, unit)
+		}
+	}
+	writeSiteViewRecord(record)
+	if out.Written > 0 || len(out.Units) > 0 || out.ReloadFailed != "" || len(out.Restarted) > 0 {
+		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d to look at again, %d named",
+			out.Written, out.Already, len(out.Restarted), len(out.Pending), len(out.Units))
 	}
 	return out
 }
@@ -167,7 +251,7 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 // replaced whole through the durable writer; just before the write it is
 // read again and compared byte for byte with the text inspected under the
 // lock (an owner's edit meanwhile is kept, D-022).
-func bringSiteView(u addressBlockUnit) (outcome, reason string) {
+func bringSiteView(u addressBlockUnit, record map[string]siteViewEntry) (outcome, reason string) {
 	if u.lock == nil {
 		return siteViewNamed, transport.AddressBlockUnexpectedForm
 	}
@@ -223,8 +307,24 @@ func bringSiteView(u addressBlockUnit) (outcome, reason string) {
 		log.Printf("site view: %s changed on the server while the step read it; it is left as it is", u.file)
 		return siteViewNamed, transport.SiteViewOwnerChanged
 	}
-	if err := writeUnitBytes(u.file, siteUnitSeal(u.unit, next), info.Mode().Perm()); err != nil {
+	sealed := siteUnitSeal(u.unit, next)
+	// A running unit's restart is owed before its file changes (the record is
+	// written first): an Agent stop right after the write leaves it owed, and
+	// the next check restarts it.
+	if st := siteViewStatus(u.unit); siteViewRunning(st.Active) {
+		record[u.unit] = siteViewEntry{State: siteViewOwed, File: sha256Text(sealed), FileState: st.FileState}
+		if err := writeSiteViewRecordErr(record); err != nil {
+			delete(record, u.unit)
+			log.Printf("site view: the restart %s will need could not be recorded, so it is left as it was: %v", u.unit, err)
+			return siteViewNamed, transport.AddressBlockWriteFailed
+		}
+	}
+	if err := siteViewWrite(u.file, sealed, info.Mode().Perm()); err != nil {
 		log.Printf("site view: %s could not be written; it is left as it was: %v", u.file, err)
+		if _, ok := record[u.unit]; ok {
+			delete(record, u.unit)
+			writeSiteViewRecord(record)
+		}
 		return siteViewNamed, transport.AddressBlockWriteFailed
 	}
 	if err := updateSandboxLedger(func(l map[string]sandboxLedgerEntry) bool {
@@ -268,49 +368,90 @@ func siteUnitFileCarriesAccountView(path string) (carries, known bool) {
 	return false, true
 }
 
-// siteViewUnitActive: systemd says the unit runs (active or reloading).
-func siteViewUnitActive(unit string) bool {
-	raw, _ := appUnitSystemctl(systemctlArgs("show", unit, "--property=ActiveState")...)
-	state := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(raw)), "ActiveState="))
-	return state == "active" || state == "reloading"
+// siteViewUnitStatus is what systemd says of a unit.
+type siteViewUnitStatus struct {
+	Active, Load, FileState string
 }
 
-func readSiteViewNotRunning() map[string]bool {
-	out := map[string]bool{}
+// siteViewStatus reads a unit's ActiveState, LoadState and UnitFileState.
+func siteViewStatus(unit string) siteViewUnitStatus {
+	raw, _ := appUnitSystemctl(systemctlArgs("show", unit, "--property=ActiveState,LoadState,UnitFileState")...)
+	var st siteViewUnitStatus
+	for _, line := range strings.Split(string(raw), "\n") {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+		switch key {
+		case "ActiveState":
+			st.Active = value
+		case "LoadState":
+			st.Load = value
+		case "UnitFileState":
+			st.FileState = value
+		}
+	}
+	return st
+}
+
+// siteViewRunning: the unit runs or is starting (active, reloading,
+// activating; a unit waiting to be started again after a crash is
+// "activating" too, until its start limit stops it).
+func siteViewRunning(active string) bool {
+	return active == "active" || active == "reloading" || active == "activating"
+}
+
+// siteViewFileDigest is the digest of a unit file as it is now ("" when it
+// cannot be read).
+func siteViewFileDigest(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return sha256Text(string(raw))
+}
+
+func readSiteViewRecord() map[string]siteViewEntry {
+	out := map[string]siteViewEntry{}
 	raw, err := os.ReadFile(siteViewRestartRecordPath())
 	if err != nil {
 		return out
 	}
-	var units []string
-	if json.Unmarshal(raw, &units) != nil {
+	var all map[string]siteViewEntry
+	if json.Unmarshal(raw, &all) != nil {
 		return out
 	}
-	for _, u := range units {
-		if siteSliceUnitPattern.MatchString(u) || perSitePHPUnit(u) {
-			out[u] = true
+	for unit, entry := range all {
+		if siteSliceUnitPattern.MatchString(unit) || perSitePHPUnit(unit) {
+			out[unit] = entry
 		}
 	}
 	return out
 }
 
-func writeSiteViewNotRunning(units map[string]bool) {
+// writeSiteViewRecordErr writes the record (removes it when empty).
+func writeSiteViewRecordErr(record map[string]siteViewEntry) error {
 	path := siteViewRestartRecordPath()
-	if len(units) == 0 {
+	if len(record) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("site view: %s: %v", path, err)
+			return err
 		}
-		return
+		return nil
 	}
-	raw, _ := json.Marshal(sortedKeys(units))
-	if err := writePrivateFile(path, raw); err != nil {
-		log.Printf("site view: the record of units not running could not be written: %v", err)
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	return writePrivateFile(path, raw)
+}
+
+func writeSiteViewRecord(record map[string]siteViewEntry) {
+	if err := writeSiteViewRecordErr(record); err != nil {
+		log.Printf("site view: the record of the units it restarts could not be written: %v", err)
 	}
 }
 
-func sortedKeys(m map[string]bool) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+func sortedRecordUnits(record map[string]siteViewEntry) []string {
+	out := make([]string, 0, len(record))
+	for unit := range record {
+		out = append(out, unit)
 	}
 	sort.Strings(out)
 	return out

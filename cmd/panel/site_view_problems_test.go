@@ -90,6 +90,19 @@ func TestTheSiteViewStepsLinesSayWhoActs(t *testing.T) {
 	if lines := siteViewProblems(run, "2026-12-16T02:00:00.000Z"); !siteViewDue(run) || len(lines) != 1 || lines[0].Reason != "waits" || lines[0].Value != 1 {
 		t.Fatalf("a run that waits: due %v lines %+v", siteViewDue(run), lines)
 	}
+	// R4b correction round: units a later check must look at (restarted and
+	// not yet seen running, still starting, owed a restart) keep the hourly
+	// check coming, and are no Problems now line (nobody acts).
+	pending := &transport.SideDoorsSiteView{Written: 1, Pending: []string{"celikrt-5.service"}}
+	if lines := siteViewProblems(pending, ""); !siteViewDue(pending) || len(lines) != 0 {
+		t.Fatalf("units to look at again: due %v lines %+v", siteViewDue(pending), lines)
+	}
+	// A site whose tasks could not be written again is a "failed" line, the
+	// administrator's, and keeps the hourly check coming.
+	tasks := &transport.SideDoorsSiteView{Units: []transport.SideDoorsAddressBlockUnit{{Unit: "celikcron-7-*", Reason: transport.SiteViewAccountViewFailed}}}
+	if lines := siteViewProblems(tasks, ""); !siteViewDue(tasks) || len(lines) != 1 || lines[0].Reason != "failed" || lines[0].Actor != "administrator" || lines[0].Subject != "celikcron-7-*" {
+		t.Fatalf("a site's tasks not written again: due %v lines %+v", siteViewDue(tasks), lines)
+	}
 	// The hourly scope replaces the view's answer and keeps the rest.
 	merged := mergeSideDoorsState(
 		transport.SideDoorsState{CheckedAt: "2026-12-15T20:00:00.000Z", SiteView: view},
