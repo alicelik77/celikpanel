@@ -202,4 +202,48 @@ for file_function in "$INSTALL:require_supported_platform" "$GET:require_support
         || die "${file_function%%:*} gate must not use ID_LIKE"
 done
 
+# Ubuntu 26.04: where a pinned core tool is a link (to the uutils multicall
+# program) and gnu<tool> is a regular file, install.sh and rollback.sh pin
+# the GNU build; every other shape keeps the fixed path, which
+# validate_vendor_tool then judges as before.
+for script in "$INSTALL" "$ROOT/rollback.sh"; do
+    pin_defs=$tmp/pin-defs.sh
+    extract_function_source "$script" pin_gnu_coreutil > "$pin_defs" \
+        || die "$script has no complete function: pin_gnu_coreutil"
+    bin=$tmp/pin/usr/bin
+    rm -rf -- "$tmp/pin"
+    mkdir -p "$bin" "$tmp/pin/usr/lib/cargo"
+    : > "$tmp/pin/usr/lib/cargo/coreutils"
+    : > "$bin/plain"; : > "$bin/gnuplain"                                   # GNU system: keep
+    ln -s ../lib/cargo/coreutils "$bin/linked"; : > "$bin/gnulinked"        # 26.04: pin GNU
+    ln -s ../lib/cargo/coreutils "$bin/alone"                               # no GNU build: keep
+    ln -s ../lib/cargo/coreutils "$bin/twice"; ln -s twice "$bin/gnutwice"  # GNU name is a link: keep
+    mkdir "$bin/gnudir"; ln -s ../lib/cargo/coreutils "$bin/dir"            # GNU name is a directory: keep
+    [[ -L "$bin/linked" ]] || die "this part needs real symbolic links (run it on Linux)"
+    for case in plain:plain linked:gnulinked alone:alone twice:twice dir:dir; do
+        got=$(bash -c '. "$1"; pin_gnu_coreutil "$2"' pin "$pin_defs" "$bin/${case%%:*}")
+        [[ "$got" == "$bin/${case##*:}" ]] \
+            || die "$script pins ${case%%:*} as $got, want $bin/${case##*:}"
+    done
+    tools="TIMEOUT_BIN UNAME_BIN VENDOR_READLINK_BIN VENDOR_STAT_BIN VENDOR_DIRNAME_BIN"
+    [[ "$script" == "$INSTALL" ]] && tools="$tools VENDOR_DD_BIN"
+    for variable in $tools; do
+        pin_line=$(grep -n "^$variable=\$(pin_gnu_coreutil \"\$$variable\")\$" "$script" | cut -d: -f1)
+        readonly_line=$(grep -n '^readonly SELINUX_OS_RELEASE ' "$script" | cut -d: -f1)
+        [[ -n "$pin_line" && -n "$readonly_line" && "$pin_line" -lt "$readonly_line" ]] \
+            || die "$script does not pin $variable before making it read-only"
+    done
+    # uutils' install -d makes missing parents 0700 under umask 077 where GNU
+    # makes them 0755: where /usr/bin/install is that link, every install
+    # command must run the GNU build, and nowhere else.
+    wrapper='INSTALL_BIN=$(pin_gnu_coreutil /usr/bin/install)
+readonly INSTALL_BIN
+if [[ "$INSTALL_BIN" != /usr/bin/install ]]; then
+    install() { "$INSTALL_BIN" "$@"; }
+fi
+readonly SELINUX_OS_RELEASE '
+    grep -qzF -- "$wrapper" "$script" \
+        || die "$script does not run the GNU install where install is a link"
+done
+
 echo "unsupported platform gate test passed"
