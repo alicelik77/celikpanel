@@ -242,7 +242,8 @@ if [[ "$INSTALL_BIN" != /usr/bin/install ]]; then
     install() { "$INSTALL_BIN" "$@"; }
 fi
 readonly SELINUX_OS_RELEASE '
-    grep -qzF -- "$wrapper" "$script" \
+    script_text=$(<"$script")
+    [[ "$script_text" == *"$wrapper"* ]] \
         || die "$script does not run the GNU install where install is a link"
 done
 
