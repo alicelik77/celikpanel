@@ -59,6 +59,7 @@ import { followRemovalOperation, newRemovalRequestID, removalPhaseText } from '.
 import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
 import { confirmAction } from '../lib/confirmAction';
 import { answerBody, decodePHPToolMoveFailure, phpToolForService, readPHPTools, PHP_TOOL_SERVICE_ID, type PHPToolMoveFailure, type PHPToolsInfo, phpToolCauseText } from '../lib/phpTools';
+import { storageArea } from '../lib/browserStorage';
 
 // One installed copy of a runtime (B3b): php8.3-fpm is an instance, a Node
 // tree under /opt/celikpanel/runtimes is an instance. `unit` empty means the
@@ -338,9 +339,11 @@ function parseHostMutationReadiness(value: unknown): HostMutationReadiness | nul
 
 function readServiceVerificationState(): ServiceVerificationState {
     const verified: ServiceVerificationState = { unverified: false, baselineScannedAt: null, cause: unverifiedByAction };
-    if (typeof sessionStorage === 'undefined') return verified;
+    // typeof sessionStorage throws, too, when the browser blocks site data.
+    const session = storageArea('session');
+    if (!session) return verified;
     try {
-        const value = JSON.parse(sessionStorage.getItem(serviceVerificationStorageKey) ?? 'null') as Record<string, unknown> | null;
+        const value = JSON.parse(session.getItem(serviceVerificationStorageKey) ?? 'null') as Record<string, unknown> | null;
         if (!value || value.unverified !== true) return verified;
         return {
             unverified: true,
@@ -356,14 +359,15 @@ function readServiceVerificationState(): ServiceVerificationState {
 }
 
 function persistServiceVerificationState(value: ServiceVerificationState) {
-    if (typeof sessionStorage === 'undefined') return;
+    const session = storageArea('session');
+    if (!session) return;
     try {
         // Only the kind of cause is kept across a reload, not the answer.
         // Yeniden yüklemede yalnız nedenin türü saklanır, yanıt değil.
-        if (value.unverified) sessionStorage.setItem(serviceVerificationStorageKey, JSON.stringify({
+        if (value.unverified) session.setItem(serviceVerificationStorageKey, JSON.stringify({
             unverified: true, baselineScannedAt: value.baselineScannedAt, cause: value.cause.kind,
         }));
-        else sessionStorage.removeItem(serviceVerificationStorageKey);
+        else session.removeItem(serviceVerificationStorageKey);
     } catch {
         // Restricted storage must not bypass the in-memory safety lock.
         // Kısıtlı depolama, bellek içindeki güvenlik kilidini aşmamalıdır.

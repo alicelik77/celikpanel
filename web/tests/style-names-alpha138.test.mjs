@@ -15,7 +15,9 @@ import { en as english } from '../src/i18n/en.ts';
 import { tr as turkish } from '../src/i18n/tr.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const theme = await import(compileSource('theme/ThemeProvider.tsx', (specifier) => { throw new Error(`ThemeProvider imports ${specifier}`); }));
+// The one guarded way to the browser's storage (lib/browserStorage.ts) is the shipped module.
+const browserStorageURL = compileSource('lib/browserStorage.ts', (specifier) => { throw new Error(`browserStorage imports ${specifier}`); });
+const theme = await import(compileSource('theme/ThemeProvider.tsx', (specifier) => { if (specifier === '../lib/browserStorage') return browserStorageURL; throw new Error(`ThemeProvider imports ${specifier}`); }));
 
 // A browser's storage, as the styles see it.
 function storage({ value = null, throws = false } = {}) {
