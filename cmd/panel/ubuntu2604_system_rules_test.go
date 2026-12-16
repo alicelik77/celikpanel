@@ -18,7 +18,7 @@ func TestPowerDNSIsRefusedOnUbuntu2604AndOthersKeepTheirRule(t *testing.T) {
 			family = "pacman"
 		}
 		return core.ManagedServiceHostProfile{
-			DistroFamily: map[string]string{"debian": "debian", "ubuntu": "debian", "arch": "arch"}[id],
+			DistroFamily:  map[string]string{"debian": "debian", "ubuntu": "debian", "arch": "arch"}[id],
 			PackageFamily: family, ServiceManager: "systemd",
 			DistroID: id, VersionID: version, Architecture: "amd64",
 		}
