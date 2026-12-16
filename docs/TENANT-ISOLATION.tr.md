@@ -507,6 +507,26 @@ imzalama) imza durumunu kaydeder; gelmeyen bir yanıt "bilinmiyor" olarak kayded
 sorunlar dosyayı ya da ayarı ve sunucu sahibinin somut adımını söyler; sonraki bir adım her şeyi
 yerinde bulunca satır kalkar.
 
+**Paketin kendi dosyası sahibin değişikliği değildir (torba 1, 16 Aralık 2026).** Yeni kurulan bir
+sunucu OpenDKIM'i dağıtımdan alır ve paket kendi `/etc/opendkim.conf` dosyasını getirir.
+alpha.143'ten beri bu dosya sahibin değişikliği sayılıp korunuyordu; bu yüzden yeni bir sunucunun
+postası imzasız çıkıyordu: Debian 13'te paketin dosyası OpenDKIM'i Postfix'in postayı verdiği yerde
+değil yerel bir sokette dinletir ve hiçbir anahtar adlandırmaz. CelikPanel artık paket yöneticisine
+sorar. Baytları, paket yöneticisinin dosyanın sahibi olan paket için kaydettiği sağlama toplamını
+taşıyan dosya paketin özgün dosyasıdır: Debian ve Ubuntu'da `dpkg-query -S` ve o paketin
+`Conffiles` kaydı, Arch'ta pacman'ın yerel veritabanındaki paketin `%BACKUP%` kaydı. Bu dosya
+CelikPanel'in önceki metniyle aynı yoldan değiştirilir: `opendkim -n`, borçlu yeniden başlatma, yer
+değiştirme ve OpenDKIM CelikPanel'in metniyle çalışmazsa paketin dosyasını geri koyan bir yeniden
+başlatma. Yer değiştirmeden önce paketin baytları bir kez `/etc/opendkim.conf.package-original`
+dosyasına kopyalanır ve bu kopyanın üzerine asla yazılmaz; sahip paketin dosyasını, onu
+`/etc/opendkim.conf` üzerine kopyalayıp OpenDKIM'i yeniden başlatarak geri alır. Paket yöneticisi
+bir şey söyleyemediğinde (sorgu başarısız olur, kayıt yoktur, dosya başka yere yönlendirilmiştir,
+kayıt eskimiştir, başka bir paket yöneticisi vardır) dosya korunur ve eskisi gibi bildirilir.
+Bekleyen metin, dosya değiştirildiğinde ya da zaten CelikPanel'in metni olduğunda silinir.
+OpenDKIM'i `inet:8891@127.0.0.1` adresinde bir `KeyTable` ve bir `SigningTable` ile dinletmeyen bir
+sahip dosyası, posta başka bir müşterinin alan adıyla hâlâ imzalanabilir diye değil, posta imzasız
+çıkıyor diye ve sunucu sahibinin adımıyla bildirilir.
+
 **Laboratuvar adımları** (ikilinin ana sunucusu postayı barındırır, Debian 13'te ve Ubuntu
 24.04'te; laboratuvardaki bir alıcı her iletinin `From:` ve `DKIM-Signature: d=` değerini
 gösterir):
@@ -587,6 +607,22 @@ gösterir):
     `python3 -m http.server 8891 --bind 127.0.0.1`) ve DKIM anahtarı alan bir alan adı eklenir:
     alan adının imza adımı OpenDKIM'in çalışmadığını söyler, `sha256sum` değişmez, Şu anki sorunlar
     imza hatası satırını gösterir. Program durdurulur, panel yeniden başlatılır: satır kalkar.
+
+16 Aralık 2026'da eklendi (torba 1), her sistemde postayı barındıran yeni kurulmuş bir sunucuda:
+
+- `/etc/opendkim.conf` `SenderMacro {auth_authen}` satırını içerir; `md5sum
+  /etc/opendkim.conf.package-original`, `dpkg-query -W -f '${Conffiles}' opendkim` komutunun
+  `/etc/opendkim.conf` için verdiği sağlama toplamına eşittir; `/etc/opendkim.conf.celikpanel-pending`
+  yoktur; `ss -ltn` `127.0.0.1:8891` gösterir; barındırılan bir alan adının posta kutusundan giden
+  ileti alıcıya o alan adının `DKIM-Signature: d=` değeriyle ulaşır; Şu anki sorunlar imza satırı
+  göstermez.
+- `cp /etc/opendkim.conf.package-original /etc/opendkim.conf`, panel yeniden başlatılır: dosya
+  yeniden CelikPanel'in metnidir ve kopya değişmemiştir (`sha256sum`).
+- `/etc/opendkim.conf` paketin dosyası ile sahibin bir satırından (örneğin `LogWhy yes`) oluşan bir
+  dosyayla değiştirilir, OpenDKIM ve panel yeniden başlatılır: dosya değişmez, bekleyen metin
+  yanındadır, Şu anki sorunlar sahibin adımıyla "Giden posta DKIM imzası olmadan çıkıyor" gösterir.
+  Bekleyen metin dosyanın üzerine kopyalanır, OpenDKIM ve panel yeniden başlatılır: satır kalkar ve
+  `opendkim.conf.celikpanel-pending` silinmiştir.
 
 alpha.141'den önce açılan PostgreSQL veritabanları (`docs/DATABASE-USERS.md`, düzeltme turunun
 ikinci incelemesi), aynı sunucularda, A müşterisinin alpha.140 ya da öncesiyle açılmış ve bir gün

@@ -10176,3 +10176,72 @@ bağlantıyı tutar.
   sahibin aynı adlı dosyası. Doğrudan bir Ajan kurulumunun yazdığı birim dosyaları (bu
   dilimde hiçbir panel yolu bunu sunmaz) araçtan önceki bir sürüme geri
   dönüşte etkisiz olarak kalır. **Hiçbir P0 maddesi kapanmadı.**
+
+### Dal fix/bag1-package-original-is-not-the-owners (yeni bir sunucu postasını imzalar: opendkim paketinin kendi `/etc/opendkim.conf` dosyası sahibin değişikliği değildir; postayı imzasız bırakan bir sahip dosyası bunu söyler; şema değişikliği yok; anayasa 1 ve 3; değişmezler 1 ve 2; D-022; D-024; D-025; 2026-12-16)
+
+- **Neden burada.** Ajanın, yerel bir hizmetin yapılandırma dosyasının
+  kime ait olduğuna nasıl karar verdiğini (değişmez 1: sahibin
+  değişiklikleri fark edilir ve korunur, üzerine asla yazılmaz) ve imza
+  durumunun ne bildirdiğini (değişmez 2: paket yöneticisinin
+  yerleştiremediği bir dosya paketin değil, "bilinmiyor"dur) değiştirir.
+- **Kusur.** alpha.143'ten beri `openDKIMConfKind`
+  (`cmd/agent/mail_signing_bind.go`) CelikPanel'in olmayan her metni
+  sahibin sayıyordu. İlk kurulumun posta adımı OpenDKIM'i kurar ve sonra
+  imzayı ayarlar; bu yüzden hep paketin kendi dosyasıyla karşılaştı, onu
+  korudu ve postayı imzasız bıraktı. alpha.143'ten beri laboratuvarlar,
+  CelikPanel'in önceki metnini zaten yazmış sürümlerden güncellenen
+  sunucularda yapıldı; o metin tanınır.
+- **Sözleşme.** Dördüncü tür olan paketin özgün dosyası yalnız paket
+  yöneticisinin kaydıyla kanıtlanır: dosya bir kez okunur, MD5'i
+  `dpkg-query -S`'in adlandırdığı tek paket (yönlendirme yok) için
+  `dpkg-query -W -f '${Conffiles}'` kaydındaki sağlama toplamıyla ya da
+  `pacman -Qqo`'nun adlandırdığı paketin pacman yerel veritabanındaki
+  `%BACKUP%` satırıyla karşılaştırılır. Sabit bağımsız değişkenler, kabuk
+  yok. Başarısız sorgu, kayıt yokluğu, eskimiş ya da henüz kurulmamış
+  kayıt, yönlendirme, iki sahip ya da başka bir paket yöneticisi
+  "bilinmiyor"dur; dosya korunur ve sahibinki olarak bildirilir. Paketin
+  özgün dosyası CelikPanel'in önceki metniyle aynı yoldan değiştirilir
+  (`opendkim -n`, yer değiştirmeden önce kaydedilen borçlu yeniden
+  başlatma, yer değiştirme, OpenDKIM çalışmazsa önceki baytları geri koyan
+  yeniden başlatma). Baytları önce bir kez
+  `/etc/opendkim.conf.package-original` dosyasına kopyalanır (0644,
+  üzerine asla yazılmaz); kopya yazılamazsa hiçbir şey değiştirilmez.
+  `.celikpanel-pending` metni, dosya değiştirildiğinde ya da zaten
+  CelikPanel'in metni olduğunda ve yalnız CelikPanel'in kendi metniyse
+  silinir. OpenDKIM'in okuduğu gibi okunduğunda `inet:8891@127.0.0.1`
+  adresinde (ya da 8891'de bütün adreslerde) bir `KeyTable`, bir
+  `SigningTable` ve imzalama kipiyle dinlemeyen bir sahip dosyası yeni
+  `conf_kept_unsigned` durumudur: Şu anki sorunlar ve izleme giden
+  postanın imzasız çıktığını, sunucu sahibinin bu ayarları ekleyip
+  OpenDKIM'i ve paneli yeniden başlattığını söyler; `Include`, bir makine
+  adı ya da okumanın yargılayamadığı bir şey içeren dosya `conf_kept`
+  kalır.
+- **Şema / sürüm geçişi.** Şema, kayıt ya da sürüm değişikliği yok.
+  `conf_kept_unsigned`, Ajanın bildirdiği ve panelin metin olarak
+  sakladığı imza durumunun yeni bir değeridir; önceki bir panel
+  bilinmeyen bir durumu bilinmiyor olarak okur (Şu anki sorunların
+  "bilinmiyor" sözleri).
+- **Kurtarma davranışı.** Yer değiştirmeyle yeniden başlatma arasında
+  kesilirse borçlu yeniden başlatma kaydı, CelikPanel'in önceki metninde
+  olduğu gibi, sonraki açılışta OpenDKIM'i yeniden başlatır. OpenDKIM
+  CelikPanel'in metniyle başlamazsa paketin baytları geri konur, OpenDKIM
+  onlarla çalışır ve not, sonraki panel açılışı yeniden deneyene kadar
+  postanın imzasız kaldığını söyler. Sahip paketin dosyasını
+  `/etc/opendkim.conf.package-original` dosyasını `/etc/opendkim.conf`
+  üzerine kopyalayarak geri alır; sonraki panel açılışı onun yeniden
+  paketin dosyası olduğunu kanıtlar ve değiştirir.
+- **Kanıt.** Debian 13'ün `opendkim` 2.11.0~beta2-9.1+b1 paketinin
+  gerçek `/etc/opendkim.conf` dosyasıyla (`cmd/agent/testdata/opendkim/`)
+  `cmd/agent/opendkim_package_original_test.go`: kopyayla ve bekleyen
+  metin olmadan değiştirilir ve bağlanır; OpenDKIM başlamazsa geri konur
+  (açılış ve imza ayarı); hiçbir şey kanıtlamayan on kayıt; değişmiş tek
+  bayt; istenen dosyayla bekleyen metin; sahibin imzasız dosyası;
+  pacman'ın kaydı; ayrıştırıcılar. Yeni durum için
+  `cmd/panel/mail_signing_problem_test.go` ve
+  `web/tests/mail-signing-unsigned.test.mjs`.
+- **Açık.** Ubuntu 24.04'ün paket dosyası indirilmedi (konuğun deposu
+  Debian'ındır); Arch'ın kaydı gerçek bir Arch'ta okunmadı. Betadan önceki
+  birleşik Debian 13 ve Ubuntu 24.04 turu postalı bir ilk kurulumu denetler
+  (`docs/TENANT-ISOLATION.tr.md` §6, torba 1 adımları). Sahibin sayılan
+  öteki paket dosyaları çekme isteğinde listelenir. **Hiçbir P0 maddesi
+  kapanmadı.**
