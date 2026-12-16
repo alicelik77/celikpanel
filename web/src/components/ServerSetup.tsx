@@ -47,8 +47,8 @@ async function setupFetch(url: string, options?: RequestInit) {
 // general sentence (first-day corrections, 16 Dec 2026).
 // Sunucu tanınamadığı için yapılamayan plan, sunucunun nedenini söyler.
 async function setupPlanRefusal(response: Response, t: (key: TranslationKey, values?: Record<string, string | number>) => string): Promise<string> {
-    const problem = await response.clone().json().catch(() => null) as { code?: unknown; details?: unknown } | null;
-    const cause = problem?.code === 'server_setup_host_unidentified' && Array.isArray(problem.details) && typeof problem.details[0] === 'string' ? problem.details[0].trim().slice(0, 300) : '';
+    const problem = await readApiError(response.clone());
+    const cause = problem.code === 'server_setup_host_unidentified' ? (problem.details?.[0] ?? '').trim().slice(0, 300) : '';
     return cause ? t('setup.hostUnidentified', { cause }) : t('setup.planFailed');
 }
 const editorKey = setupEditorKey;
