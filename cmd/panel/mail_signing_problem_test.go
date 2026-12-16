@@ -96,4 +96,9 @@ func TestMailSigningUnsignedKeptFileIsAProblemOfItsOwn(t *testing.T) {
 	if en == signs || !strings.Contains(en, "without a DKIM signature") || strings.Contains(en, "another") || !strings.Contains(tr, "imzası olmadan") {
 		t.Fatalf("alert %q / %q", en, tr)
 	}
+	// Correction round (review S2): true also for a file that listens where
+	// Postfix hands mail over but has no keys to sign with.
+	if !strings.Contains(en, "or has no keys to sign with") || !strings.Contains(tr, "ya da imzalayacak anahtarı yok") {
+		t.Fatalf("alert does not cover a file without keys: %q / %q", en, tr)
+	}
 }

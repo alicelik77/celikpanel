@@ -31,6 +31,11 @@ test('the unsigned kept file has its own title and words in both languages', () 
     assert.doesNotMatch(en, /another customer|changed by hand|\blog\b/i);
     assert.match(tr, /imzasız/);
     assert.match(tr, /inet:8891@127\.0\.0\.1/);
+    // Correction round (review S2): true also for a file that listens there
+    // but has no tables to sign with.
+    assert.match(en, /Postfix hands mail to OpenDKIM at inet:8891@127\.0\.0\.1/);
+    assert.match(en, /or does not give it both a key table and a signing table to sign with/);
+    assert.match(tr, /ya da ona imzalamak için hem anahtar tablosu hem imza tablosu vermiyor/);
     assert.doesNotMatch(tr, /başka bir müşteri|elle değiştir/i);
     assert.match(enMailSigningUnsignedScreens['pnow.mail_signing.conf_kept_unsigned_title'], /without a DKIM signature/);
 });
