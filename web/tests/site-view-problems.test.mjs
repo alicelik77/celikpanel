@@ -58,11 +58,11 @@ test('the tasks page says what holds for a task, and that its tasks were not mad
     // again by this release (a render that failed or has not run yet) the sentence that says so.
     assert.match(page, /\{t\('stasks\.differences'\)\} \{t\(timers\.viewPending \? 'stasks\.viewPending' : 'stasks\.view'\)\}/);
     assert.match(page, /viewPending: next\.value\.view_pending === true/);
-    assert.match(en['stasks.view'], /^A task sees only its own processes, only its own account among the server’s accounts/);
+    assert.match(en['stasks.view'], /^A task sees only its own processes, only its own account among the customers’ accounts/);
     assert.match(en['stasks.view'], /Where the server’s systemd can enforce it, a task cannot listen on any port, nor bind a local port for its own outgoing connections/);
     assert.match(en['stasks.view'], /a program that must keep running or listen belongs under the site’s Programs/);
     assert.match(en['stasks.view'], /\/tmp and \/var\/tmp are its own/);
-    assert.match(tr['stasks.view'], /^Bir görev yalnız kendi süreçlerini, sunucunun hesapları arasında yalnız kendi hesabını görür/);
+    assert.match(tr['stasks.view'], /^Bir görev yalnız kendi süreçlerini, müşteri hesapları arasında yalnız kendi hesabını görür/);
     assert.match(tr['stasks.view'], /uygulayabiliyorsa bir görev hiçbir portta dinleyemez, kendi dış bağlantıları için de yerel bir porta bağlanamaz/);
     assert.match(tr['stasks.view'], /sitenin Programlar bölümüne aittir/);
     assert.match(en['stasks.viewPending'], /Nobody needs to act at first/);

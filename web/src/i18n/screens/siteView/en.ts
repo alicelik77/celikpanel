@@ -23,7 +23,7 @@ export const enSiteViewScreens = {
     // R4b correction round: shown instead of stasks.view while the site's tasks were not made again by
     // this release (a render that failed or has not run yet).
     'stasks.viewPending': 'This site’s tasks were not made again by this release yet, so they may still run as an earlier release made them, without the protection described here. Nobody needs to act at first: CelikPanel tries again at each check, within about an hour, and saving the tasks makes them again too; if Problems now names this site’s tasks, the administrator follows that line.',
-    'stasks.view': 'A task sees only its own processes, only its own account among the server’s accounts, and none of the server’s mail, web or name server settings and logs. Its /tmp and /var/tmp are its own and are emptied when a run ends: keep what must last until the next run in the site’s folder. Where the server’s systemd can enforce it, a task cannot listen on any port, nor bind a local port for its own outgoing connections; a program that must keep running or listen belongs under the site’s Programs.',
+    'stasks.view': 'A task sees only its own processes, only its own account among the customers’ accounts, and none of the server’s mail, web or name server settings and logs. Its /tmp and /var/tmp are its own and are emptied when a run ends: keep what must last until the next run in the site’s folder. Where the server’s systemd can enforce it, a task cannot listen on any port, nor bind a local port for its own outgoing connections; a program that must keep running or listen belongs under the site’s Programs.',
 } as const;
 
 export type SiteViewScreenKey = keyof typeof enSiteViewScreens;
