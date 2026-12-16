@@ -254,13 +254,81 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
     return messages;
 }
 
+// Why a certificate the setup asked for was not issued (Bag 1, cmd/panel
+// certificate_issue_cause.go): the step's code carries the cause the Agent read
+// from certbot's report. The sentence says the real cause, who acts and what to
+// do; "point this name to this server" only where the name really does not
+// reach this server. An address the authority reached is compared with this
+// server's addresses; when it cannot be compared (an IPv6 address and no IPv6
+// known here) the sentence names both possibilities. Without a cause the
+// sentence says it is not known (D-024: failure, prerequisite and unknown stay
+// distinct). Null: not a certificate code.
+// Sertifika neden alinamadi: gercek neden, kim, ne yapar; bilinmeyen bilinmez.
+//
+// proven: the setup's own earlier check (its access_dns step for this name)
+// saw the name point to this server through public DNS. Then "point it here"
+// is never said (correction round, B1): the authority's own lookup differed,
+// so every nameserver of the domain is to be checked instead.
+const certificateUnknownCodes = ['panel_certificate_issue_failed', 'server_setup_panel_certificate_failed'];
+const refusalReasons = ['rate_limited', 'caa', 'rejected_name', 'contact'];
+const dnsFailureReasons = ['caa_lookup', 'dnssec'];
+const sameAddress = (a: string, b: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+export function setupCertificateCause(code: string, domain: string, ip4 = '', ip6 = '', proven = false): SetupGuidanceText | null {
+    const [base, ...rest] = code.split(':');
+    const detail = rest.join(':');
+    const name = domain || '—';
+    const ip = ip4 || ip6;
+    switch (base) {
+        case 'server_setup_certificate_name_unresolved':
+            return text(proven ? 'setup.guide.certificate.unresolvedProven' : 'setup.guide.certificate.unresolved', { domain: name, ip: ip || '—' });
+        case 'server_setup_certificate_dns_failed':
+            return dnsFailureReasons.includes(detail) ? text(`setup.guide.certificate.dns.${detail}` as TranslationKey, { domain: name }) : text('setup.guide.certificate.unknown', { domain: name });
+        case 'server_setup_certificate_challenge_failed': {
+            const seen = address(detail) ? detail : '';
+            const ours = seen.includes(':') ? ip6 : ip4;
+            if (seen && ours && !sameAddress(seen, ours)) return text(proven ? 'setup.guide.certificate.elsewhereProven' : 'setup.guide.certificate.elsewhere', { domain: name, seen, ip: ours });
+            if (seen && ours) return text('setup.guide.certificate.port80', { domain: name, ip: ours });
+            return text('setup.guide.certificate.challenge', { domain: name });
+        }
+        case 'server_setup_certificate_authority_unreachable':
+            return text('setup.guide.certificate.unreachable', { domain: name });
+        case 'server_setup_certificate_authority_refused':
+            return text(`setup.guide.certificate.refused.${refusalReasons.includes(detail) ? detail : 'other'}` as TranslationKey, { domain: name });
+    }
+    return certificateUnknownCodes.includes(code) ? text('setup.guide.certificate.unknown', { domain: name }) : null;
+}
+
+// The certificate steps' general checks (A/AAAA records, port 80) belong
+// only under the causes they can explain (correction round, S6): an unknown
+// cause, a failed check on port 80 and a name that does not resolve.
+const certificateChecksKeys: readonly string[] = ['setup.guide.certificate.unknown', 'setup.guide.certificate.unresolved', 'setup.guide.certificate.unresolvedProven',
+    'setup.guide.certificate.elsewhere', 'setup.guide.certificate.elsewhereProven', 'setup.guide.certificate.port80', 'setup.guide.certificate.challenge'];
+export const setupCertificateCauseNeedsChecks = (cause: SetupGuidanceText | null) => !!cause && certificateChecksKeys.includes(cause.key);
+
+// Whether this run's own address check for the name succeeded (the
+// access_dns step before each certificate step).
+export const setupCertificateNameProven = (execution: Pick<ServerSetupExecution, 'steps'> | null | undefined, domain: string) =>
+    !!domain && !!execution?.steps.some(step => step.kind === 'access_dns' && step.target === domain && step.status === 'succeeded');
+
+// The step list's name for a step kind. One server keeping its own DNS has no
+// pair to verify, so its readiness step says what it checks (Bag 1).
+// Adim adi: tek sunucunun dogrulanacak cifti yoktur.
+export function setupStepKindKey(kind: string, standalone: boolean): TranslationKey {
+    return (standalone && kind === 'dns_readiness' ? 'setup.kind.dns_readiness.standalone' : `setup.kind.${kind}`) as TranslationKey;
+}
+
 // Present reviewed intent separately from observed results. A pending pair proof
 // does not establish that the peer is offline, and a lost response is not failure.
 // Incelenen amac ile gozlenen sonuc ayridir. Eksik es kaniti esin kapali oldugunu,
 // kayip cevap ise islemin basarisiz oldugunu gostermez.
-export function setupExecutionGuidance(execution: ServerSetupExecution, componentName: SetupComponentNamer = setupComponentName): SetupExecutionGuidance | null {
+// serverIPv6: this server's IPv6 address when known, to compare with an IPv6
+// address the certificate authority reached (Bag 1).
+export function setupExecutionGuidance(execution: ServerSetupExecution, componentName: SetupComponentNamer = setupComponentName, serverIPv6 = ''): SetupExecutionGuidance | null {
     if (execution.status === 'succeeded') return null;
     const context = execution.context;
+    // One server keeping its own DNS (Bag 1): the server says so, and then
+    // no sentence names a paired or backup DNS server.
+    const standalone = context?.dns_mode === 'local' && context.dns_topology === 'standalone';
     const current = execution.steps.find(step => step.status === 'failed')
         || execution.steps.find(step => step.status === 'running');
     const phase = ['license', 'verification', 'dns_readiness', 'dns_publisher', 'primary_dns', 'infrastructure_dns', 'access_dns'].includes(execution.phase)
@@ -350,22 +418,32 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
             }
             if (outcome?.status !== 'applied') result.messages.push(text('setup.guide.accessDNSSecondary', { primary: context.peer_nameserver, primaryIP: context.peer_ip }));
             if (domain === context.panel_domain) result.details.push(text('setup.guide.accessDNSPeerPanel'));
+        } else if (context?.infrastructure_dns && standalone) {
+            result.messages.push(text('setup.guide.accessDNSPreparedStandalone', { zone: context.infrastructure_dns.zone, first: context.local_nameserver, second: context.second_nameserver || '', ip: context.local_ip }));
         } else if (context?.infrastructure_dns) {
             result.messages.push(text('setup.guide.accessDNSPrepared', { zone: context.infrastructure_dns.zone, primary: context.local_nameserver, secondary: context.peer_nameserver }));
         } else result.messages.push(text('setup.guide.accessDNSProvider'));
-        result.details.push(text(context?.dns_mode === 'local' ? 'setup.guide.accessDNSChecks' : 'setup.guide.accessDNSExternalChecks'));
+        result.details.push(text(standalone ? 'setup.guide.standaloneChecks' : context?.dns_mode === 'local' ? 'setup.guide.accessDNSChecks' : 'setup.guide.accessDNSExternalChecks'));
         if (execution.status === 'waiting') result.messages.push(text('setup.guide.accessDNSResume'));
     } else if (phase === 'infrastructure_dns') {
         if (context?.infrastructure_dns) result.messages.push(text('setup.guide.infrastructureDNS', { zone: context.infrastructure_dns.zone }));
         if (execution.error?.code === 'server_setup_infrastructure_dns_unknown') result.messages.push(text('setup.infrastructure.unknown'));
         else if (execution.status === 'waiting') {
-            result.messages.push(text('setup.guide.infrastructureDNSWaiting'));
+            result.messages.push(text(standalone ? 'setup.guide.infrastructureDNSWaitingStandalone' : 'setup.guide.infrastructureDNSWaiting'));
             if (context?.peer_nameserver && context.peer_ip) result.messages.push(text('setup.guide.infrastructureDNSPeer', { peer: context.peer_nameserver, peerIP: context.peer_ip }));
         }
     } else if (phase === 'primary_dns' && context?.dns_mode === 'local') {
         result.messages.push(text('setup.guide.primaryDNSWaiting', { primary: context.peer_nameserver, primaryIP: context.peer_ip }));
         result.details.push(text('setup.guide.nativeDNS'));
         if (execution.status === 'waiting') result.messages.push(text('setup.guide.accessDNSResume'));
+    } else if (['dns', 'dns_readiness'].includes(phase) && context?.dns_mode === 'local' && standalone) {
+        // One server keeps its own DNS: no pair to verify and nothing to start
+        // on another server; the owner's action is at the registrar.
+        // Tek sunucu: dogrulanacak cift yok; sahibin isi kayit firmasindadir.
+        const values = { local: context.local_nameserver, second: context.second_nameserver || '', localIP: context.local_ip };
+        result.messages.push(text('setup.guide.standalone', values), text('setup.guide.standaloneRegistrar', values));
+        if (phase === 'dns_readiness') result.messages.push(text('setup.guide.standaloneUnverified'));
+        result.details.push(text('setup.guide.standaloneChecks'));
     } else if (['dns', 'dns_readiness'].includes(phase) && context?.dns_mode === 'local') {
         const values = { local: context.local_nameserver, localIP: context.local_ip, peer: context.peer_nameserver, peerIP: context.peer_ip };
         result.messages.push(text(context.dns_role === 'primary' ? 'setup.guide.primary' : 'setup.guide.secondary', values));
@@ -378,8 +456,27 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
         result.messages.push(text('setup.guide.publisher'));
     } else if (phase === 'dns' && context?.dns_mode === 'existing') {
         result.messages.push(text('setup.guide.existingDNS'));
-    } else if ((phase === 'dns' && context?.dns_mode === 'external') || ['panel_certificate', 'mail_certificate'].includes(phase)) {
-        const domain = phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain;
+    } else if (['panel_certificate', 'mail_certificate'].includes(phase)) {
+        // The real cause, never a guessed one (Bag 1). A stop without a known
+        // cause says so; a running request names no prerequisite at all.
+        const domain = (phase === 'mail_certificate' ? context?.mail_hostname : context?.panel_domain) || '';
+        const code = execution.error?.code || '';
+        if (execution.status === 'failed') {
+            // The clock and a busy server say their own reason above; any other
+            // stop without a coded cause is said as not known.
+            const own = code === 'server_setup_certificate_clock_skew' || code === 'HOST_MUTATION_BUSY';
+            const cause = setupCertificateCause(code, domain, context?.access_dns_ip || context?.local_ip || '', serverIPv6, setupCertificateNameProven(execution, domain))
+                || (own ? null : text('setup.guide.certificate.unknown', { domain: domain || '—' }));
+            if (cause) result.messages.push(cause);
+            if (setupCertificateCauseNeedsChecks(cause)) result.details.push(text('setup.guide.certificateChecks'));
+        } else if (domain && execution.status === 'running') {
+            // Only while the request itself runs (correction round, S5): a step
+            // that waits (a busy server, a licence not verified) keeps the
+            // reason of that wait, said by its own line.
+            result.messages.push(text('setup.guide.certificateRequesting', { domain }));
+        }
+    } else if (phase === 'dns' && context?.dns_mode === 'external') {
+        const domain = context.panel_domain;
         if (domain) result.messages.push(text('setup.guide.certificateDNS', { domain }));
         result.details.push(text('setup.guide.certificateChecks'));
     } else if (phase === 'mail_enrollment') {
@@ -413,7 +510,7 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
         const codes = new Set<string>();
         for (const check of open) {
             if (setupCheckReasonText(check)) continue;
-            const key: TranslationKey = check.id === 'dns' ? 'setup.guide.pairChecks'
+            const key: TranslationKey = check.id === 'dns' ? (standalone ? 'setup.guide.standaloneChecks' : 'setup.guide.pairChecks')
                 : check.id === 'mail_identity' || check.id === 'mail_identity_ipv6' ? 'setup.guide.mailIdentity'
                     : check.id === 'mail_delivery' ? 'setup.guide.mailDelivery'
                         : ['panel_https', 'panel_renewal', 'mail_tls'].includes(check.id) ? 'setup.guide.certificateChecks'

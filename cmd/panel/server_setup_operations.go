@@ -2513,6 +2513,9 @@ func (p *Panel) runServerSetupMailCertificate(ctx context.Context, plan serverSe
 		if skew, ok := certificateClockSkewRecorded(job.ErrorCode, job.ErrorMessage); ok {
 			return false, &serverSetupChildFailure{Code: certificateClockSkewCode, Message: skew.message()}
 		}
+		if cause, ok := certificateIssueCauseRecorded(job.ErrorCode); ok {
+			return false, &serverSetupChildFailure{Code: cause.failureCode(), Message: cause.message()}
+		}
 		return false, errors.New("mail host certificate operation failed; review a new attempt")
 	}
 	if err := p.requireServerSetupAdmission(ctx); err != nil {
@@ -2611,6 +2614,10 @@ func serverSetupMailCertificateResponseError(response transport.IssueMailHostCer
 	if response.ErrorCode == transport.CertificateClockSkewErrorCode && response.ClockSkewSeconds > 0 {
 		skew := certificateClockSkewError{Seconds: response.ClockSkewSeconds}
 		return &serverSetupChildFailure{Code: certificateClockSkewCode, Message: skew.message()}
+	}
+	// Why certbot could not obtain it, as for the panel certificate (Bag 1).
+	if cause := certificateIssueCauseFromAgent(response.ErrorCode, response.ErrorReason, response.ChallengeAddress); cause != nil && response.Error != "" {
+		return &serverSetupChildFailure{Code: cause.failureCode(), Message: cause.message()}
 	}
 	if response.Error != "" || !response.Issued {
 		return errors.New("mail host certificate publication was not verified")

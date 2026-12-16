@@ -78,6 +78,10 @@ export interface SetupExecutionContext {
     /** On a DNS secondary whose public DNS check waits (2026-10-16): whether this
      *  server can ask the primary for the record, and what that request got. */
     peer_host_record?: SetupPeerHostRecord;
+    /** Bag 1: 'standalone' when one server keeps its own DNS; then there is no peer and
+     *  second_nameserver (ns2) also points to this server. */
+    dns_topology?: 'standalone';
+    second_nameserver?: string;
 }
 export interface SetupPeerHostRecord {
     channel: boolean;
@@ -185,6 +189,14 @@ export function decodeSetupExecution(value: unknown, marker?: SetupStartMarker |
         const peer = decodePeerHostRecord(context.peer_host_record);
         const { peer_host_record: _peer, ...rest } = context;
         value = { ...value, context: peer ? { ...rest, peer_host_record: peer } : rest };
+    }
+    // The one-server topology is additive: a value outside the contract is dropped
+    // with its name, so the pair sentences stay. Tek sunucu bilgisi ektir.
+    const decoded = isRecord(value) ? value.context : undefined;
+    if (isRecord(value) && isRecord(decoded) && (decoded.dns_topology !== undefined || decoded.second_nameserver !== undefined)
+        && (decoded.dns_topology !== 'standalone' || typeof decoded.second_nameserver !== 'string' || decoded.second_nameserver.length === 0 || decoded.second_nameserver.length > 253)) {
+        const { dns_topology: _topology, second_nameserver: _second, ...rest } = decoded;
+        value = { ...value, context: rest };
     }
     return value as unknown as ServerSetupExecution;
 }

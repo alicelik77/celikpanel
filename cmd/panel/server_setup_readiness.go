@@ -37,6 +37,17 @@ const (
 	setupDNSReasonNameserversNotPublic = "dns_nameservers_not_public"
 )
 
+// setupDNSPublisherReason is what an unready DNS publisher waits for. One
+// server keeping its own DNS has no pair, so it waits for its own DNS
+// software, never for a backup DNS server (Bag 1).
+// Tek sunucunun cifti yoktur: kendi DNS yazilimini bekler.
+func setupDNSPublisherReason(draft serverSetupDraft) string {
+	if serverSetupStandaloneDNS(draft) {
+		return setupDNSReasonEngineNotReady
+	}
+	return setupDNSReasonPairNotReady
+}
+
 // setupDNSCheck is the final DNS check with its typed reason and the names
 // the sentence needs (no secret, only reviewed names and addresses). A
 // publishing connection that could not be proven now is "unknown", not an
@@ -141,7 +152,7 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 	}
 	if dnsReady && mode == setupDNSModeLocal && serverSetupNeedsDNSPublisher(draft) && !serverSetupSecondaryHosting(draft) {
 		_, dnsReady, modeErr = p.activeDNSPublisher(ctx)
-		dnsReason = setupDNSReasonPairNotReady
+		dnsReason = setupDNSPublisherReason(draft)
 	}
 	if dnsReady && mode == setupDNSModeLocal && !serverSetupSecondaryHosting(draft) {
 		dnsReady, modeErr = p.setupDNSNameserverReadiness(ctx)

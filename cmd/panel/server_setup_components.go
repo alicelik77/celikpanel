@@ -48,6 +48,16 @@ type serverSetupComponentChoice struct {
 	CandidateVersion string                        `json:"candidate_version,omitempty"`
 	Repo             *serverSetupComponentRepo     `json:"repo,omitempty"`
 	Versions         []serverSetupComponentVersion `json:"versions,omitempty"`
+	// Additive (bag 1). Blocks: on an installed component that holds the
+	// seat a setup choice needs (Exim for Postfix), the choices it keeps
+	// from being set up. RemoveCommand: the command the server's owner runs
+	// on this server to remove it, only where it was checked; the panel
+	// never runs it (D-022). RemoveDeletes: the settings directory that
+	// command also deletes (correction round, S2).
+	// Blocks: bu kurulu bilesenin kurulmasini engelledigi secimler.
+	Blocks        []string `json:"blocks,omitempty"`
+	RemoveCommand string   `json:"remove_command,omitempty"`
+	RemoveDeletes string   `json:"remove_deletes,omitempty"`
 }
 
 // serverSetupComponentRepo is the vendor repository a component can take
@@ -616,6 +626,8 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 			installed[installedID] = true
 		}
 	}
+	// The installed seat holder of each choice it blocks (filled below).
+	blocks := map[string][]string{}
 	for index := range core.ManagedServices {
 		managed := &core.ManagedServices[index]
 		if managed.AdminOnly {
@@ -661,8 +673,11 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 			}
 			for _, dependency := range resolved {
 				managedDependency := core.GetManagedServiceByID(dependency)
-				if occupied := core.SeatTakenBy(managedDependency, installed); occupied != "" {
-					choice.Supported, choice.Reason = false, "server_setup_service_conflict:"+dependency+":"+occupied
+				if holder := core.SeatHolder(managedDependency, installed); holder != nil {
+					choice.Supported, choice.Reason = false, "server_setup_service_conflict:"+dependency+":"+holder.Name
+					if role == "choice" && !slices.Contains(blocks[holder.ID], id) {
+						blocks[holder.ID] = append(blocks[holder.ID], id)
+					}
 					break
 				}
 				if _, reason := core.ManagedServiceInstallBlockForHost(managedDependency, host); reason != "" {
@@ -679,6 +694,19 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 			choice.InstalledVersion = ""
 		}
 		catalog.Components = append(catalog.Components, choice)
+	}
+	// An installed component that keeps a choice from being set up says so,
+	// with the owner's own command to remove it (bag 1: an installed Exim
+	// blocked mail and the wizard only said it "stays installed").
+	// Bir secimi engelleyen kurulu bilesen bunu ve sahibin komutunu soyler.
+	for index := range catalog.Components {
+		row := &catalog.Components[index]
+		if blocked := blocks[row.ID]; len(blocked) > 0 && row.Installed {
+			row.Blocks = blocked
+			managed := core.GetManagedServiceByID(row.ID)
+			row.RemoveCommand = core.OwnerRemovalCommand(managed, host.PackageFamily)
+			row.RemoveDeletes = core.OwnerRemovalDeletes(managed, host.PackageFamily)
+		}
 	}
 	catalog.DNSEngines = serverSetupDNSEngineChoices(inputs)
 	return catalog

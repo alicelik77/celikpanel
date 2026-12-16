@@ -37,6 +37,12 @@ export const enSetupRegistrarScreens = {
     "setup.v4.trNote": ".tr and .com.tr registries accept a nameserver change only when both nameservers already answer for {domain}.",
     "setup.v4.seenTitle": "Seen from the internet",
     "setup.v4.checkedAt": "Last checked at {time}; checked again about every minute.",
+    "setup.v4.item.answersThis": "This server ({ip}) answers for the domain",
+    "setup.v4.standalone.laterTitle": "Your registrar: once this server answers",
+    "setup.v4.standalone.laterWhy": "Enter both nameserver names at your registrar once this server answers for {domain} from the internet; “Seen from the internet” below shows it. Both names point to this server’s address, and two names with one address are allowed. Until then {domain} keeps working from where it is.",
+    "setup.v4.standalone.alreadyWhy": "{domain} already uses these nameservers and the required IP records at the registrar are right. Setup only waits for this server to answer for the domain.",
+    "setup.v4.standalone.doneWhy": "The registry hands out your nameservers and this server answers for the domain from the internet.",
+    "setup.v4.standalone.nsHelp": "In “Nameservers”, choose custom nameservers, enter these two names and remove the old ones. Both names point to this server’s address; two names with one address are allowed. The records you imported keep working; skipped ones stop working once the change spreads.",
 } as const;
 
 export type SetupRegistrarScreenKey = keyof typeof enSetupRegistrarScreens;

@@ -260,6 +260,28 @@ func TestServerSetupDraftWizardAnswersCanonical(t *testing.T) {
 	}
 }
 
+// One server keeping its own DNS never keeps a paired server's address or
+// name, with or without a main domain (Bag 1: a resumed one-server setup
+// showed the paired-server name check with its Continue disabled).
+func TestServerSetupDraftOneServerKeepsNoPeer(t *testing.T) {
+	for _, mainDomain := range []string{"example.test", ""} {
+		draft := serverSetupDraft{Purpose: "web", DNSMode: "local", DNSRole: "secondary", MainDomain: mainDomain, ServerCount: 1, MainDNSServer: "peer",
+			NS1: "ns1.example.test", NS2: "ns2.example.test", LocalIP: "192.0.2.10", PeerIP: "192.0.2.20", PeerNS: "ns2.example.test",
+			InfrastructureDNS: &serverSetupInfrastructureDNSDraft{Zone: "example.test", PeerPanelDomain: "boston.example.test", PeerMailHostname: "mail.boston.example.test"}}
+		got, err := canonicalServerSetupDraft(draft)
+		if err != nil {
+			t.Fatalf("main domain %q: %v", mainDomain, err)
+		}
+		if got.PeerIP != "" || got.PeerNS != "" || got.DNSRole != "primary" || got.MainDNSServer != "this" ||
+			got.InfrastructureDNS == nil || got.InfrastructureDNS.PeerPanelDomain != "" || got.InfrastructureDNS.PeerMailHostname != "" {
+			t.Fatalf("main domain %q: one server kept a peer: %+v %+v", mainDomain, got, got.InfrastructureDNS)
+		}
+		if !serverSetupStandaloneDNS(got) || got.NS1 != "ns1.example.test" || got.NS2 != "ns2.example.test" {
+			t.Fatalf("main domain %q: both names must stay with this one server: %+v", mainDomain, got)
+		}
+	}
+}
+
 func TestServerSetupBuildWizardVersionsAndRefusals(t *testing.T) {
 	f, state := setupOperationFixture(t)
 	state.Draft.Purpose = "custom"

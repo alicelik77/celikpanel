@@ -581,6 +581,11 @@ func (p *Panel) executePanelCertificateIssue(
 			return &certificateClockSkewError{Seconds: response.ClockSkewSeconds}
 		}
 		if response.Error != "" {
+			// A cause read from certbot's report reaches the step (Bag 1);
+			// the Agent's text stays in the process log only.
+			if cause := certificateIssueCauseFromAgent(response.ErrorCode, response.ErrorReason, response.ChallengeAddress); cause != nil {
+				return errors.Join(cause, errors.New(response.Error))
+			}
 			return errors.New(response.Error)
 		}
 		if !response.Issued {
@@ -602,6 +607,10 @@ func panelCertificateSagaFailure(cause error) (string, string) {
 	// panel-authored sentence with a bounded number (N2).
 	if skew, ok := certificateClockSkewFrom(cause); ok {
 		return certificateClockSkewCode, skew.message()
+	}
+	// Why certbot could not obtain it, in closed values (Bag 1).
+	if issue, ok := certificateIssueCauseFrom(cause); ok {
+		return issue.failureCode(), issue.message()
 	}
 	return "panel_certificate_issue_failed", "The panel certificate could not be issued and verified."
 }

@@ -196,3 +196,22 @@ func TestServerSetupAccessDNSRejectsAddressDriftBeforePublicProbe(t *testing.T) 
 		t.Fatalf("drift: %v %v", ready, err)
 	}
 }
+
+// Bag 1 correction round, B2: a one-server setup waiting for its DNS
+// publication read "Prepare the secondary  ()" with empty names. One server
+// has its own message, with no secondary, pair or empty name; a pair keeps
+// its message with the peer's name and address.
+func TestServerSetupDNSWaitMessageOneServerNamesNoSecondary(t *testing.T) {
+	step := serverSetupExecutionStep{serverSetupPlanStep: serverSetupPlanStep{Kind: "infrastructure_dns", Target: "example.test"}}
+	one := serverSetupPlan{Draft: serverSetupDraft{DNSMode: setupDNSModeLocal, ServerCount: 1, DNSRole: transport.DNSPairRolePrimary}}
+	got := serverSetupDNSWaitMessage(one, step, errServerSetupInfrastructureDNSWaiting)
+	lower := strings.ToLower(got.Message)
+	if got.Code != "server_setup_infrastructure_dns_required" || strings.Contains(lower, "secondary") || strings.Contains(lower, "pair") ||
+		strings.Contains(got.Message, "()") || strings.Contains(got.Message, "  ") || !strings.Contains(got.Message, "this server") {
+		t.Fatalf("one server: %+v", got)
+	}
+	pair := serverSetupPlan{Draft: serverSetupDraft{DNSMode: setupDNSModeLocal, ServerCount: 2, DNSRole: transport.DNSPairRolePrimary, PeerNS: "ns2.example.test", PeerIP: "198.51.100.2"}}
+	if got := serverSetupDNSWaitMessage(pair, step, errServerSetupInfrastructureDNSWaiting); got.Code != "server_setup_infrastructure_dns_required" || !strings.Contains(got.Message, "ns2.example.test (198.51.100.2)") {
+		t.Fatalf("a pair: %+v", got)
+	}
+}
