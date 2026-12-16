@@ -1166,7 +1166,7 @@
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1461",
+        "cite": "internal/core/managed_services.go:1477",
         "says": "phpPgAdmin is not offered on Arch Linux: it is not in the official repositories"
       },
       {
