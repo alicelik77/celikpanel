@@ -986,13 +986,7 @@ func readFTPLoginsState(ctx context.Context, site transport.FTPLoginSite) transp
 	}
 	resp.FTPInstalled = fileAccessCommandPresent("vsftpd")
 	if resp.FTPInstalled {
-		before, exists, err := fileAccessReadFile(fileaccess.VsftpdConfPath)
-		if err != nil {
-			resp.FTPConfig = transport.FileAccessFileUnreadable
-		} else {
-			state, _ := fileaccess.Classify(before, exists)
-			resp.FTPConfig = string(state)
-		}
+		resp.FTPConfig = fileAccessFTPConfig(ctx)
 	}
 	site.Username = strings.TrimSpace(site.Username)
 	siteAccount, siteErr := fileAccessLookupAccount(site.Username)

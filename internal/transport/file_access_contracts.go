@@ -104,6 +104,12 @@ const (
 	FileAccessFileManaged    = "managed"
 	FileAccessFileOwner      = "owner"
 	FileAccessFileUnreadable = "unreadable"
+	// FileAccessFilePackage (16 Dec 2026, beta bag; vsftpd.conf only): the
+	// file is not CelikPanel's, but the package manager's record proves it is
+	// the installed package's untouched original. It is not the owner's: the
+	// next change of file access puts CelikPanel's configuration in place and
+	// keeps the original once beside it as <file>.package-original.
+	FileAccessFilePackage = "package"
 )
 
 // FTP certificate sources.
@@ -123,7 +129,7 @@ type FileAccessServer struct {
 	// account: "yes", "no" or "unknown". With "no" only keys work.
 	PasswordAuthentication string `json:"password_authentication"`
 	FTPInstalled           bool   `json:"ftp_installed"`
-	// FTPConfig: absent, managed, owner or unreadable.
+	// FTPConfig: absent, managed, owner, package or unreadable.
 	FTPConfig            string `json:"ftp_config"`
 	FTPActive            bool   `json:"ftp_active"`
 	FTPCertificate       string `json:"ftp_certificate"`
