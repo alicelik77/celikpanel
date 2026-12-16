@@ -1132,7 +1132,7 @@ require_supported_platform() {
   platform_id=$(os_release_value "$1" ID)
   platform_version=$(os_release_value "$1" VERSION_ID)
   case "$platform_id:$platform_version" in
-    debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) return 0 ;;
+    debian:12|debian:13|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04) return 0 ;;
     arch:*) return 0 ;;
   esac
   # Display only: reduced to plain characters and cut to 60.
@@ -1142,8 +1142,8 @@ require_supported_platform() {
     | tr -cd '[:alnum:] ._/()+:-' | awk '{ $1 = $1; print substr($0, 1, 60) }')
   [ -n "$platform_name" ] || platform_name=unknown
   fail \
-    "This system is not supported: $platform_name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04 and 24.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
-    "Bu sistem desteklenmiyor: $platform_name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04 ve 24.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
+    "This system is not supported: $platform_name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
+    "Bu sistem desteklenmiyor: $platform_name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
 }
 
 marker_state=absent

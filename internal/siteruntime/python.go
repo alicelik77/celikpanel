@@ -178,13 +178,15 @@ type DistroPython struct {
 // DistroPythons is the distribution Python of every supported system,
 // verified against the distributions' package indexes on 2026-11-04
 // (python3-defaults: bookworm 3.11.2, trixie 3.13.5; Ubuntu jammy 3.10,
-// noble 3.12; Arch core/python 3.14.9). Only these are used: no
+// noble 3.12; Arch core/python 3.14.9), and Ubuntu 26.04 (resolute) against
+// its own index on 2026-12-16 (python3 3.14.3-0ubuntu2). Only these are used: no
 // deadsnakes, no pyenv, no python.org builds (security before freedom).
 var DistroPythons = []DistroPython{
 	{OSID: "debian", VersionID: "12", Minor: "3.11"},
 	{OSID: "debian", VersionID: "13", Minor: "3.13"},
 	{OSID: "ubuntu", VersionID: "22.04", Minor: "3.10"},
 	{OSID: "ubuntu", VersionID: "24.04", Minor: "3.12"},
+	{OSID: "ubuntu", VersionID: "26.04", Minor: "3.14"},
 	{OSID: "arch", VersionID: "", Minor: "3.14"},
 }
 

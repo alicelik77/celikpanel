@@ -123,6 +123,9 @@ type validationRestoreAgent struct {
 	// mail.<domain>; renewedDropsMail: the renewed one does not.
 	mailInCertificate bool
 	renewedDropsMail  bool
+	// movedDropsMail: a certificate in the operating system's store (the
+	// one a move to its renewal issued) does not carry mail.<domain>.
+	movedDropsMail bool
 
 	applyCalls  []ValidationRestoreApplyRequest
 	deleteCalls []ValidationRestoreDeleteRequest
@@ -336,7 +339,8 @@ func (a *validationRestoreAgent) InspectInstalledCertificate(
 	if renewed && a.renewMode != "exact" {
 		names = []string{a.domain} // Deliberately missing www.
 	}
-	if a.mailInCertificate && !(renewed && a.renewedDropsMail) {
+	moved := strings.HasPrefix(req.CertPath, transport.NativeSiteCertbotConfigDir+"/live/")
+	if a.mailInCertificate && !(renewed && a.renewedDropsMail) && !(moved && a.movedDropsMail) {
 		names = append(names, "mail."+a.domain)
 	}
 	*resp = ValidationRestoreInspectResponse{

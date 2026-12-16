@@ -207,6 +207,12 @@ func (p *Panel) moveLegacySiteCertificate(ctx context.Context, certID, domainID 
 	// The same names as the certificate it replaces: the site's names and,
 	// when it covered it, the mail name.
 	preserveMail := certificateCoversHostname(currentInfo.DNSNames, mailName)
+	// The server's own mail name stays only while mail serves this
+	// certificate for it; otherwise the move leaves it out, because the
+	// server's own certificate answers it (16 Dec 2026).
+	if preserveMail && !current.SecureMail && p.serverCertificateNames(ctx)[coverageNormal(mailName)] {
+		preserveMail = false
+	}
 	aliases := append([]string(nil), managedNames[1:]...)
 	var challengeNames []string
 	if preserveMail {

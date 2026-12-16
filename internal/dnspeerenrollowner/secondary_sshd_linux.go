@@ -290,10 +290,20 @@ func (p *profile) checkSSHDAt(config, primaryIP string) error {
 	if err != nil {
 		return fmt.Errorf("effective sshd policy unavailable: %w", err)
 	}
-	got := parseSSHDSettings(out)
+	keyLookupOff, err := keyLookupOffCommand()
+	if err != nil {
+		return err
+	}
+	return p.checkRestrictedSSHDSettings(parseSSHDSettings(out), keyLookupOff)
+}
+
+// checkRestrictedSSHDSettings compares sshd's effective settings for the
+// dedicated account with what renderFilesWith wrote for the same
+// AuthorizedKeysCommand program.
+func (p *profile) checkRestrictedSSHDSettings(got map[string]string, keyLookupOff string) error {
 	for key, want := range map[string]string{
 		"authenticationmethods": "publickey", "pubkeyauthentication": "yes", "passwordauthentication": "no",
-		"kbdinteractiveauthentication": "no", "authorizedkeysfile": p.authorized, "authorizedkeyscommand": "/usr/bin/false", "authorizedkeyscommanduser": "nobody", "pubkeyacceptedalgorithms": "ssh-ed25519", "forcecommand": p.wrapper,
+		"kbdinteractiveauthentication": "no", "authorizedkeysfile": p.authorized, "authorizedkeyscommand": keyLookupOff, "authorizedkeyscommanduser": "nobody", "pubkeyacceptedalgorithms": "ssh-ed25519", "forcecommand": p.wrapper,
 		"disableforwarding": "yes", "permittty": "no", "permituserrc": "no",
 	} {
 		if got[key] != want {

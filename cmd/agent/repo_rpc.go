@@ -708,6 +708,11 @@ func renderRepoSource(repo *core.ManagedRepo, distroID, codename string) (string
 	if !validRepoOSReleaseToken.MatchString(codename) {
 		return "", fmt.Errorf("could not determine a safe distribution codename (/etc/os-release)")
 	}
+	for _, unchecked := range repo.NotCheckedCodenames {
+		if codename == unchecked {
+			return "", fmt.Errorf("%s is not offered on this release (%s): CelikPanel has not yet checked that the repository publishes packages for it, so nothing was changed; the distribution's own packages stay available", repo.Name, codename)
+		}
+	}
 	template := repo.SourceTemplate
 	if len(repo.SourceTemplates) > 0 {
 		if !validRepoOSReleaseToken.MatchString(distroID) {

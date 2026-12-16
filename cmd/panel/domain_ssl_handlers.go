@@ -664,6 +664,13 @@ func (p *Panel) handleIssueLetsEncrypt(w http.ResponseWriter, r *http.Request) {
 				"the domain cannot have a valid mail certificate hostname")
 			return
 		}
+		if p.serverCertificateNames(ctx)[coverageNormal(mailName)] {
+			// Asked for by name, so refused rather than left out: the server's
+			// own certificate for it answers that name (16 Dec 2026).
+			writeClientError(w, http.StatusConflict, mailName+
+				" is this server's own name and has its own certificate, so it is not put in a site's certificate. Request the certificate without it.")
+			return
+		}
 		aliases = append(aliases, mailName)
 	}
 
@@ -757,6 +764,8 @@ func (p *Panel) handleIssueLetsEncrypt(w http.ResponseWriter, r *http.Request) {
 	// the certificate only where the public DNS shows them here; the others
 	// are left out with a note and never stop the request.
 	autoconfigNames, autoconfigNote := p.mailAutoconfigCertificateNames(ctx, domainID)
+	// A name another certificate of this server answers is never a site's.
+	autoconfigNames = withoutServerCertificateNames(autoconfigNames, p.serverCertificateNames(ctx))
 
 	// Publish every requested name on port 80 before asking the CA to validate
 	// it. The HTTP vhost keeps the ACME challenge path reachable even when
