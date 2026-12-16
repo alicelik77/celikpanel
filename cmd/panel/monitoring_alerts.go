@@ -634,6 +634,12 @@ func alertLine(item pendingAlertMail) (string, string) {
 			return "Mail that arrives on port 25 passes CelikPanel's earlier filter list, not the filters added to main.cf since. Monitoring says what the server owner does.",
 				"25. kapıya gelen posta, main.cf'e sonradan eklenen filtrelerden değil, CelikPanel'in önceki filtre listesinden geçiyor. İzleme sunucu sahibinin ne yapacağını söyler."
 		}
+		if item.name == "conf_kept_unsigned" {
+			// 16 Dec 2026 (bag 1): nothing is signed for another domain;
+			// nothing is signed at all.
+			return "Outgoing mail leaves this server without a DKIM signature: OpenDKIM's configuration does not listen where Postfix hands it mail. Monitoring says what the server owner does.",
+				"Giden posta bu sunucudan DKIM imzası olmadan çıkıyor: OpenDKIM'in yapılandırması Postfix'in postayı verdiği yerde dinlemiyor. İzleme sunucu sahibinin ne yapacağını söyler."
+		}
 		return "This server may still sign mail for a hosted domain other than the sender's own. Monitoring says which setting and what the server owner does.",
 			"Bu sunucu postayı hâlâ göndericininkinden başka bir alan adı adına imzalayabilir. İzleme hangi ayar olduğunu ve sunucu sahibinin ne yapacağını söyler."
 	case "webmail_address_kept":
