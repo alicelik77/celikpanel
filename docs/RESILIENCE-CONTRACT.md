@@ -11018,3 +11018,19 @@ until the backup reports ready.
   install with mail (`docs/TENANT-ISOLATION.md` §6, bag 1 steps). Other
   package files judged the owner's are listed in the pull request. **No P0
   item is closed.**
+- **Correction round after the independent review (16 December 2026).**
+  `conf_kept_unsigned` is given only when Postfix's `smtpd_milters`
+  (`postconf -h`, the list submission uses) names CelikPanel's OpenDKIM at
+  `127.0.0.1:8891`; the owner's own list naming another socket, a list that
+  cannot be read and a `Mode` without `s` are not judged and take the
+  earlier `conf_kept`/`bound` path. The package's original is replaced only
+  while both milter lists are CelikPanel's own (an empty list counts) or
+  name `127.0.0.1:8891`; otherwise it is kept and the note says it is the
+  package's file. The alert and the Problems now words cover a file without
+  keys too. That nothing changes when the copy cannot be written is tested
+  on both paths; a `.package-original` with other content is left as it is
+  and the journal line says so. Evidence: in the same test file
+  `TestOwnersWorkingSetupOnItsOwnSocketIsNotUnsigned`,
+  `TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere`,
+  `TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten` and the
+  bare-path socket row. No schema change.

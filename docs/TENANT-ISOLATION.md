@@ -582,6 +582,18 @@ file that does not have OpenDKIM listen at `inet:8891@127.0.0.1` with a
 the server owner's step, not as mail that may still be signed for another
 customer's domain.
 
+Correction round after the independent review (16 December 2026): "mail
+leaves unsigned" is said only when Postfix's `smtpd_milters`, the list
+submission uses, names CelikPanel's OpenDKIM at `127.0.0.1:8891`. An owner who
+runs OpenDKIM on his own socket with his own milter list naming it, or whose
+lists cannot be read, keeps the earlier words, and a file with a `Mode`
+without `s` is not judged. The package's file is replaced only while both
+milter lists are CelikPanel's own (an empty list counts) or name
+`127.0.0.1:8891`; when one is the owner's own and points elsewhere, the file is
+kept and the note says it is the package's file. When a file named
+`/etc/opendkim.conf.package-original` with other content is already there, it
+is left as it is and the journal line says so.
+
 **Lab steps** (the pair's main server hosts mail, on Debian 13 and on Ubuntu
 24.04; a receiver inside the lab shows the `From:` and `DKIM-Signature: d=` of
 each message):
@@ -694,6 +706,13 @@ that hosts mail:
   "Outgoing mail leaves without a DKIM signature" with the owner's step.
   Copy the pending text over the file, restart OpenDKIM and the panel: the
   line goes and `opendkim.conf.celikpanel-pending` is gone.
+- Added in the correction round: the owner's own setup, OpenDKIM on
+  `Socket local:/var/spool/postfix/opendkim/opendkim.sock` with CelikPanel's
+  tables and `SenderMacro {auth_authen}`, and `postconf -e
+  smtpd_milters=unix:opendkim/opendkim.sock
+  non_smtpd_milters=unix:opendkim/opendkim.sock`; restart OpenDKIM, Postfix
+  and the panel: a message from a mailbox arrives signed, Problems now shows
+  no "Outgoing mail leaves without a DKIM signature" line.
 
 The PostgreSQL databases made before alpha.141 (`docs/DATABASE-USERS.md`,
 second review of the fix round), on the same servers, with customer A's

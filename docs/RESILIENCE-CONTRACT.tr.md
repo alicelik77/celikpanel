@@ -10246,3 +10246,21 @@ bağlantıyı tutar.
   (`docs/TENANT-ISOLATION.tr.md` §6, torba 1 adımları). Sahibin sayılan
   öteki paket dosyaları çekme isteğinde listelenir. **Hiçbir P0 maddesi
   kapanmadı.**
+- **Bağımsız incelemeden sonraki düzeltme turu (16 Aralık 2026).**
+  `conf_kept_unsigned` yalnız Postfix'in `smtpd_milters` listesi
+  (`postconf -h`, gönderimin kullandığı liste) CelikPanel'in
+  `127.0.0.1:8891` adresindeki OpenDKIM'ini adlandırdığında verilir;
+  sahibin başka bir soketi adlandıran kendi listesi, okunamayan bir liste
+  ve `s` içermeyen bir `Mode` yargılanmaz ve önceki `conf_kept`/`bound`
+  yolunu izler. Paketin özgün dosyası yalnız iki milter listesi de
+  CelikPanel'in kendi listesiyken (boş liste sayılır) ya da
+  `127.0.0.1:8891` adresini adlandırırken değiştirilir; aksi halde
+  korunur ve not onun paketin dosyası olduğunu söyler. Uyarı ve Şu anki
+  sorunlar sözleri anahtarı olmayan bir dosyayı da kapsar. Kopya
+  yazılamazsa hiçbir şeyin değişmediği iki yolda da sınanır; başka
+  içerikli bir `.package-original` olduğu gibi bırakılır ve günlük satırı
+  bunu söyler. Kanıt: aynı test dosyasındaki
+  `TestOwnersWorkingSetupOnItsOwnSocketIsNotUnsigned`,
+  `TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere`,
+  `TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten` ve çıplak
+  yol soket satırı. Şema değişikliği yok.
