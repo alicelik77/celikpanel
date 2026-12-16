@@ -1109,6 +1109,10 @@
       },
       {
         "cite": "internal/supportdata/os-releases.json:10",
+        "says": "\"version\": \"26.04\", \"codename\":"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:10",
         "says": "\"level\": \"development\""
       },
       {
@@ -1238,6 +1242,14 @@
       {
         "cite": "internal/supportdata/support-table.json:62",
         "says": "\"ubuntu-24.04\": { \"16\":"
+      },
+      {
+        "cite": "internal/supportdata/support-table.json:44",
+        "says": "\"ubuntu-26.04\": { \"8.5\":"
+      },
+      {
+        "cite": "internal/supportdata/support-table.json:64",
+        "says": "\"ubuntu-26.04\": { \"18\":"
       }
     ],
     "systems.deb.offered.text_html": [
@@ -1362,6 +1374,12 @@
       {
         "cite": "internal/supportdata/os-releases.json:7",
         "says": "\"version\": \"24.04\", \"codename\":"
+      }
+    ],
+    "systems.ubuntu2604.name": [
+      {
+        "cite": "internal/supportdata/os-releases.json:10",
+        "says": "\"version\": \"26.04\", \"codename\":"
       }
     ],
     "systems.ubuntu2404.until": [

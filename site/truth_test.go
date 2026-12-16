@@ -215,7 +215,7 @@ func TestPagesCarryWhatTheDeployContractChecks(t *testing.T) {
 		"pricing.html":      {"from version 1.0", `href="systems.html"`, `href="guide/en/"`},
 		"tr/fiyat.html":     {"1.0 sürümünden itibaren"},
 		"releases.html":     {`href="systems.html"`, `href="guide/en/"`},
-		"systems.html":      {`Debian 13 <span class="code-name">trixie`, `Debian 12 <span class="code-name">bookworm`, `Ubuntu 24.04 LTS <span class="code-name">noble`, `Ubuntu 22.04 LTS <span class="code-name">jammy`, "Arch Linux", "sudo pacman -Syu", "archlinux.org/news", "phpPgAdmin", "SpamAssassin", "Valkey", "unattended-upgrades", "Supported operating systems", "How updates work", "is a separate program and not an update", `href="guide/en/"`},
+		"systems.html":      {`Debian 13 <span class="code-name">trixie`, `Debian 12 <span class="code-name">bookworm`, `Ubuntu 24.04 LTS <span class="code-name">noble`, `Ubuntu 26.04 LTS <span class="code-name">resolute`, `Ubuntu 22.04 LTS <span class="code-name">jammy`, "Arch Linux", "sudo pacman -Syu", "archlinux.org/news", "phpPgAdmin", "SpamAssassin", "Valkey", "unattended-upgrades", "Supported operating systems", "How updates work", "is a separate program and not an update", `href="guide/en/"`},
 		"tr/sistemler.html": {"Desteklenen işletim sistemleri", "Güncellemeler nasıl işler", "ayrı bir programdır, güncelleme değildir", "sudo pacman -Syu"},
 	}
 	for page, needles := range want {

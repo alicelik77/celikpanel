@@ -76,7 +76,8 @@ grep -Fq "/releases/$version/$archive" "$tmp/site/releases.html" || fail "releas
 # system, what Arch does not offer and how updates work, in both languages;
 # the other pages link to it.
 for needle in 'Debian 13 <span class="code-name">trixie' 'Debian 12 <span class="code-name">bookworm' \
-  'Ubuntu 24.04 LTS <span class="code-name">noble' 'Ubuntu 22.04 LTS <span class="code-name">jammy' 'Arch Linux' \
+  'Ubuntu 24.04 LTS <span class="code-name">noble' 'Ubuntu 26.04 LTS <span class="code-name">resolute' \
+  'Ubuntu 22.04 LTS <span class="code-name">jammy' 'Arch Linux' \
   'sudo pacman -Syu' 'archlinux.org/news' 'phpPgAdmin' 'SpamAssassin' 'Valkey' 'unattended-upgrades' \
   'Supported operating systems' 'How updates work' 'is a separate program and not an update'; do
   grep -Fq -- "$needle" "$tmp/site/systems.html" || fail "systems page lacks: $needle"
