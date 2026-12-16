@@ -114,7 +114,8 @@ func (a *Agent) ConfigureMailStack(req *ConfigureMailStackRequest, resp *Configu
 				return nil
 			}
 			if !exists {
-				if err := secureWriteConfig(p, []byte(""), 0o644); err != nil {
+				// R4b: created root:postfix 0640 (mail_map_modes.go).
+				if err := writeMailMutationFile(p, []byte(""), privateMailMapMode); err != nil {
 					resp.Error = fmt.Sprintf("create postfix map %s: %v", p, err)
 					return nil
 				}
@@ -1235,7 +1236,10 @@ func ensurePostfixDomain(ctx context.Context, domain string) error {
 // without this the .db lands 0640 root:celikpanel and the postfix delivery
 // process (not in the celikpanel group) gets "Permission denied" — mail
 // defers as a "mail system configuration error". These maps hold
-// address→path aliases, not secrets, so 0644 is correct.
+// address→path aliases, not secrets, so 0644 is correct. Since R4b
+// (16 December 2026) the three maps that list every customer's addresses are
+// root:postfix 0640 instead (Postfix's group reads them; no site's account
+// does), every other map 0644 (mail_map_modes.go).
 // postmapReadable, bir postfix haritasını yeniden kurar ve hem kaynağı hem
 // üretilen .db'yi dünya-okunur yapar. Root agent UMask=0027 ile çalışır;
 // bu olmadan .db 0640 root:celikpanel olur ve postfix teslim süreci
@@ -1250,27 +1254,30 @@ func postmapReadableContext(ctx context.Context, path string) error {
 	if _, err := secureReadConfig(path); err != nil {
 		return fmt.Errorf("read postfix map source %s: %w", path, err)
 	}
+	// R4b: the three maps that list every customer's addresses (vmailbox,
+	// virtual, vmailbox_domains) are left root:postfix 0640, source and index;
+	// any other map 0644 as before (readableMailMapMetadata, mail_map_modes.go).
 	t := postfixMapTypeContext(ctx)
 	if t == "texthash" {
 		// texthash needs no index at all — postfix reads the plain file.
 		// texthash hiç dizin istemez — postfix düz dosyayı okur.
-		return secureChmodMailFile(path, 0o644)
+		return readableMailMapMetadata(path, path)
 	}
 	// An index already built from this source (postfix's own rule: the
 	// index is not older than its source) is kept, so a reconcile or an
 	// update does not re-hash unchanged maps (alpha.128 lab: every .db of
 	// the server changed its digest at an update while no source changed).
 	if postfixIndexCurrent(path, t) {
-		if err := secureChmodMailFile(path, 0o644); err != nil {
+		if err := readableMailMapMetadata(path, path); err != nil {
 			return err
 		}
-		return secureChmodMailFile(path+postfixIndexExt(t), 0o644)
+		return readableMailMapMetadata(path, path+postfixIndexExt(t))
 	}
 	out, err := serviceMutationCommand(ctx, "postmap", t+":"+path).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("postmap %s failed: %s", path, firstLine(string(out)))
 	}
-	if err := secureChmodMailFile(path, 0o644); err != nil {
+	if err := readableMailMapMetadata(path, path); err != nil {
 		return err
 	}
 	indexed := false
@@ -1283,7 +1290,7 @@ func postmapReadableContext(ctx context.Context, path string) error {
 			continue
 		}
 		indexed = true
-		if err := secureChmodMailFile(path+ext, 0o644); err != nil {
+		if err := readableMailMapMetadata(path, path+ext); err != nil {
 			return err
 		}
 	}

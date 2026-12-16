@@ -100,7 +100,7 @@ func (host *nodeTestHost) show(unit string) string {
 	for name, e := range sitesandbox.Expected(p.Profile(), host.caps, unit) {
 		value := e.Value
 		if e.Contains {
-			value = "{ argv[]=" + e.Value + " ; }"
+			value = "{ argv[]=" + strings.Join(append([]string{e.Value}, e.Also...), " ") + " ; }"
 		}
 		if host.proofBroken && name == "NoNewPrivileges" {
 			value = "no"

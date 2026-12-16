@@ -172,10 +172,30 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 			}
 			return false, err
 		},
-		mkdirAll:         os.MkdirAll,
-		lookupUser:       user.Lookup,
-		createUser:       a.userManager.CreateUser,
-		deleteUser:       a.userManager.DeleteUser,
+		mkdirAll:   os.MkdirAll,
+		lookupUser: user.Lookup,
+		// R4b: the account's filtered /etc/passwd and /etc/group follow it
+		// (site_account_view.go): written once it exists, removed once it is
+		// gone. A failure here is logged; the first unit of the site that needs
+		// them writes them again or refuses plainly.
+		createUser: func(username, home, password string) (bool, error) {
+			made, err := a.userManager.CreateUser(username, home, password)
+			if err == nil {
+				if verr := prepareSiteAccountView(username); verr != nil {
+					log.Printf("site account view of %s: %v", username, verr)
+				}
+			}
+			return made, err
+		},
+		deleteUser: func(username string) error {
+			if err := a.userManager.DeleteUser(username); err != nil {
+				return err
+			}
+			if verr := removeSiteAccountView(username); verr != nil {
+				log.Printf("site account view of %s: %v", username, verr)
+			}
+			return nil
+		},
 		setOwnership:     a.userManager.SetOwnership,
 		createPool:       a.phpManager.CreatePool,
 		createPoolWithin: a.phpManager.CreatePoolWithin,

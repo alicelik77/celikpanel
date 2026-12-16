@@ -124,6 +124,18 @@ var (
 		c := sandboxCaps(ctx)
 		return c.EgressEnforced(), c.AddressBlockEnforced()
 	}
+	// siteTaskSocketBind says whether systemd enforces SocketBindDeny= here
+	// (R4b: sitesandbox.Caps.SocketBindEnforced, its BPF framework on the
+	// unified hierarchy). Where it does not, the line is not written: systemd
+	// would accept it and enforce nothing (the gap bpf_missing says so).
+	siteTaskSocketBind = func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return sandboxCaps(ctx).SocketBindEnforced()
+	}
+	// siteTaskAccountView writes or confirms the filtered /etc/passwd and
+	// /etc/group a task binds (R4b, site_account_view.go); a seam for tests.
+	siteTaskAccountView = prepareSiteAccountView
 )
 
 // siteTaskTarget is a proved site account with what its timers need.
@@ -350,8 +362,13 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // renders its own timers once again; nothing else reads it. 3 (lab fix round,
 // 15 December 2026): the additional logins' closed-in folders hidden
 // (sitesandbox.TaskDirectives), so a task unit written by an earlier build is
-// rewritten at the next start.
-const siteTaskRenderVersion = "3"
+// rewritten at the next start. 4 (R4b, 16 December 2026): a task sees no other
+// customer (only its own processes, the filtered account files, the one
+// hidden-paths list), holds no port where systemd enforces SocketBindDeny=, and
+// its Description names the site's number instead of its domain. An earlier
+// release reads a record of this form as a changed crontab and renders its own
+// timers once again (going back).
+const siteTaskRenderVersion = "4"
 
 // siteTaskAppliedDigest is what the applied record holds for a crontab whose
 // timers were made with the address block written (addressBlock) or not. The
@@ -780,6 +797,17 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 		}
 	}
 	egress, addressBlock := siteTaskCaps()
+	socketBind := false
+	if len(jobs) > 0 {
+		socketBind = siteTaskSocketBind()
+		// R4b: every task unit binds the account's filtered /etc/passwd and
+		// /etc/group (no "-": a missing file fails the start rather than show
+		// the real one). They are written first; when they cannot be, no
+		// timer is written and the save says why.
+		if err := siteTaskAccountView(t.Account); err != nil {
+			return result, fmt.Errorf("account_view_unwritten: the filtered account files of %s could not be written, so its tasks' timers were not written: %w", t.Account, err)
+		}
+	}
 	// A task's ExecStartPre runs the sandbox helper, which loads the SMTP
 	// block's file: both must be in place before a unit names them, or the
 	// task would never start (a server where no program ran yet).
@@ -807,7 +835,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 		}
 		u := sitecron.Unit{SiteID: t.SiteID, N: task.N, TaskID: task.Key, Domain: t.Domain, Account: t.Account, Group: t.Group, Home: t.Home,
 			Shell: c.Shell, HasEnv: hasEnv, HasInput: task.Entry.HasInput, Spec: task.Entry.Spec, Line: task.Entry.Line, Egress: egress, AddressBlock: addressBlock,
-			SliceFile: sliceFile}
+			SocketBind: socketBind, SliceFile: sliceFile}
 		service, err := sitecron.ServiceText(u)
 		if err != nil {
 			return result, fmt.Errorf("task on line %d: %w", task.Entry.Line, err)

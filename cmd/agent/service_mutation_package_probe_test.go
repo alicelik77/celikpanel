@@ -93,6 +93,11 @@ func TestMain(m *testing.M) {
 	sandboxDaemonReload = func() error { return nil }
 	// A faked systemctl never unloads a unit: do not wait for it.
 	transientUnloadWait = 0
+	// R4b: the filtered account files go to the throwaway folder, never
+	// /etc/celikpanel-passwd; no task test reads the machine's BPF support
+	// (site_account_view_test.go and site_tasks_r4b_test.go set their own).
+	accountViewRoot = filepath.Join(sandboxDir, "celikpanel-passwd")
+	siteTaskSocketBind = func() bool { return false }
 	code := m.Run()
 	_ = os.RemoveAll(sandboxDir)
 	os.Exit(code)

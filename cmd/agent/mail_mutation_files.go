@@ -24,7 +24,9 @@ type mailFileSnapshot struct {
 }
 
 var (
-	mailMutationWrite   = secureWriteConfig
+	// R4b: the three private Postfix maps are published root:postfix 0640
+	// (mail_map_modes.go); every other mail file is written as before.
+	mailMutationWrite   = writeMailMutationFile
 	mailMutationPostmap = postmapReadableContext
 )
 
