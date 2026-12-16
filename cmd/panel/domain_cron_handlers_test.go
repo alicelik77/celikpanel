@@ -30,6 +30,8 @@ type cronMutationTestAgent struct {
 	calls           int
 	receivedVersion string
 	listVersion     string
+	// listJobs is what the list answers (none when nil).
+	listJobs []transport.CronJob
 }
 
 func (a *cronMutationTestAgent) AddCronJob(req *transport.AddCronJobRequest, reply *bool) error {
