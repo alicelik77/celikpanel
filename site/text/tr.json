@@ -89,7 +89,7 @@
   "spec.mail": "E-posta",
   "spec.mail.v_html": "Postfix, Dovecot, Rspamd; Roundcube web posta",
   "spec.dns": "DNS",
-  "spec.dns.v_html": "Bu sunucuda BIND ya da PowerDNS, ya da dış bir sağlayıcı; DNS’in kopyasını tutan ikinci sunucu isteğe bağlıdır",
+  "spec.dns.v_html": "Bu sunucuda BIND (bazı sistemlerde PowerDNS de), ya da dış bir sağlayıcı; DNS’in kopyasını tutan ikinci sunucu isteğe bağlıdır",
   "spec.databases": "Veritabanı",
   "spec.databases.v_html": "MariaDB, PostgreSQL",
   "spec.backups": "Yedek",

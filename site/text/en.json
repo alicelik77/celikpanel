@@ -89,7 +89,7 @@
   "spec.mail": "Mail",
   "spec.mail.v_html": "Postfix, Dovecot, Rspamd; Roundcube webmail",
   "spec.dns": "DNS",
-  "spec.dns.v_html": "BIND or PowerDNS on this server, or an outside provider; a second server with a copy of the DNS is optional",
+  "spec.dns.v_html": "BIND on this server (on some systems also PowerDNS), or an outside provider; a second server with a copy of the DNS is optional",
   "spec.databases": "Databases",
   "spec.databases.v_html": "MariaDB, PostgreSQL",
   "spec.backups": "Backups",

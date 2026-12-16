@@ -1046,6 +1046,10 @@
     ],
     "spec.dns.v_html": [
       {
+        "cite": "cmd/panel/server_setup_components.go:776",
+        "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
+      },
+      {
         "cite": "docs/DISTRO-SUPPORT.md:83",
         "says": "🌐 BIND | Service | `bind9`"
       },
