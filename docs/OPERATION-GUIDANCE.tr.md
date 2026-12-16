@@ -11513,3 +11513,32 @@ Kod: `cmd/agent/roundcube_install_source.go`
 (`installRoundcubeWith`, `roundcubeVersion`). Testler:
 `cmd/agent/roundcube_install_source_linux_test.go`,
 `web/tests/mail-profile-ui-contract.test.mjs`.
+
+### Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur (D-054, 16 Aralık 2026)
+
+- **Her Node.js kurulumunun denetlediği.** Çalışma ortamı çekmecesinden bir
+  Node.js hattı kurmak, kurulu bir hattın daha yeni yamasını kurmak ya da kurulum
+  sihirbazının seçtiği sürümü kurmak aynı yoldan geçer: CelikPanel sürümün
+  `SHASUMS256.txt` dosyasını ve imzası `SHASUMS256.txt.sig` dosyasını nodejs.org'dan
+  alır, listeyi yalnız imza bu panele yerleşik bir Node.js yayımcı anahtarıyla
+  doğrulanınca kullanır ve arşivi bu imzalı listeyle denetler. İmzasız listeye geri
+  dönüş yoktur. Her ret ne olduğunu, hiçbir şeyin değiştirilmediğini ve ne
+  yapılacağını söyler; üçü birbirinden ayrılır: *alınamadı* (ağ sorunu: sunucunun
+  nodejs.org'a ulaştığını denetleyin, sonra yeniden deneyin); *imza yanlış ya da bu
+  panelin tanımadığı bir anahtarla atılmış* (Node.js'i başka bir kaynaktan kurmayın;
+  Node.js yeni bir yayımcı eklediyse yeni anahtarı bir CelikPanel güncellemesi
+  getirir); *arşiv imzalı listeyle uyuşmuyor ya da listede yok* (daha sonra yeniden
+  deneyin; asla başka bir kaynaktan değil). Kim yapar: yönetici, Bileşenler'den.
+- **Daha yeni bir yama imzası yüzünden reddedilince.** CelikPanel bunun yerine aynı
+  hattın bir önceki sürümünü kurar; en çok iki sürüm aşağı iner ve kurulu olanın
+  altına hiç inmez. Ekran hangi sürümün kurulduğunu ve yenisinin neden kurulmadığını
+  söyler. Böyle reddedilen bir sürüm bir gün boyunca yeniden indirilmez ve çekmece
+  onu yeni diye göstermez; panel güncellemesi bunu sıfırlar. Nasıl sürer: Node.js
+  sonraki sürümü yayımlayınca ya da yeni bir yayımcının anahtarını getiren bir panel
+  güncellemesinden sonra çekmece daha yeni yamayı yeniden önerir.
+
+Kod: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
+`nodeVerifiedSum`), `cmd/agent/node_release_keys.go`, `cmd/agent/runtime_rpc.go`
+(`installNodeVerified`, `nodeStepDownCandidates`), `cmd/panel/service_operations.go`
+(`runNodeInstall`). Testler: `cmd/agent/node_release_signature_test.go`,
+`cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.

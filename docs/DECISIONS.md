@@ -19,6 +19,59 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-054 · A Node.js download is installed only when the publisher's signature verifies
+
+*2026-12-16 · Security lane before the first beta (the owner's rule: no known security hole) · in source with component tests; the real-system check is open; no installed panel changed*
+
+**Context.** The Agent installed Node.js from `nodejs.org/dist/` and checked the archive only
+against `SHASUMS256.txt` fetched from the same origin over TLS. Whoever could serve that origin
+(a compromised mirror, an intercepted TLS session) could serve both the archive and the sum.
+
+**Decision.** `SHASUMS256.txt` is used only when its detached signature, `SHASUMS256.txt.sig`
+from the same folder, verifies against a Node.js releaser's public key pinned in
+`cmd/agent/node_release_keys.go`; the archive is then checked against that signed list. Every
+Node.js install goes through this one verifier: a first install, another line, a newer patch and
+the setup wizard's choice. The detached binary signature was chosen over the clear-signed
+`SHASUMS256.txt.asc` because it covers the file's exact bytes and needs no clear-text
+canonicalisation. The webmail's verifier could not be reused: `golang.org/x/crypto/openpgp`
+cannot read EdDSA keys, and most current releasers sign with Ed25519. The new verifier reads only
+what Node.js uses (version 4 keys and signatures, RSA of at least 2048 bits and Ed25519,
+SHA-256/384/512, a binary-document signature) on x/crypto's packet framing; no new dependency.
+
+**What is pinned.** The eight current releasers the README of `nodejs/node` lists on 16 December
+2026 (Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau, Ruy
+Adorno, Stewart X Addison, Ulises Gascón, the last with his signing subkey), and one retired key,
+Marco Ippolito's previous key `CC68…215F`, because v20.20.2, the newest release of line 20 the
+panel still offers, is signed with it. Each key is the file `nodejs/release-keys` publishes, with
+the releaser's name, the full fingerprint written beside it, its source and the date; a test
+fails when the material does not give that fingerprint. Marco Ippolito's new key came from that
+repository's open pull request #61, its fingerprint checked against the README.
+
+**How a releaser change reaches servers.** Nothing is fetched at run time. A releaser Node.js adds
+or retires reaches servers with a CelikPanel release that changes the pinned list, installed by
+the server's owner from the panel's own update screen. Key expiry and revocation are not read at
+run time either: the pinned list is the trust decision.
+
+**What is refused.** A signature that cannot be fetched, does not verify, is not a version 4
+binary-document signature with a creation time and an accepted hash, carries an unknown critical
+subpacket, has expired, or was made by a key that is not pinned; a list that does not name the
+archive or names it twice differently; an archive that differs from the signed sum. Nothing is
+installed, and the screen tells three cases apart: could not be fetched (try again); wrong
+signature or unknown key (never from another source; a panel update brings new keys); archive
+not matching the signed list. Only for a refused signature, the Agent installs the next older
+release of the same line instead, at most two steps down and never below what is installed, and
+says which; a refused release is not downloaded again, and the runtime drawer does not call it
+available, for a day (held in memory; a panel update clears it).
+
+**Not in this decision.** WordPress, the catalogue applications and Python wheels have their own
+download paths; they are separate work. `install.sh` builds with a Node.js archive whose checksum
+is pinned in the script itself and is not affected.
+
+**Evidence.** `cmd/agent/node_release_signature_test.go` (the real signatures of v26.15.0 and
+v20.20.2, keys made in the test for every refusal, the step-down rule and the day's hold),
+`cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`. A real install
+of one Node.js line and a refused one on a real system are still open.
+
 ## D-053 · A site's folder is named after its domain: `/var/www/celikpanel/sites/<domain>`
 
 *2026-12-13 · Owner's order of 13 December 2026 · in source with component tests; the real-system checks are open; no installed panel changed*

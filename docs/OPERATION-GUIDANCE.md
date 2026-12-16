@@ -11641,3 +11641,34 @@ Code: `cmd/agent/roundcube_install_source.go`
 (`installRoundcubeWith`, `roundcubeVersion`). Tests:
 `cmd/agent/roundcube_install_source_linux_test.go`,
 `web/tests/mail-profile-ui-contract.test.mjs`.
+
+### A Node.js download is installed only when the publisher's signature verifies (D-054, 16 December 2026)
+
+- **What every Node.js install checks.** Installing a Node.js line from the
+  runtime drawer, a newer patch of an installed line, or the version the setup
+  wizard chose all take the same path: CelikPanel fetches the release's
+  `SHASUMS256.txt` and its signature `SHASUMS256.txt.sig` from nodejs.org, uses
+  the list only when the signature verifies with a Node.js releaser's key built
+  into this panel, and then checks the archive against that signed list. There
+  is no fallback to an unsigned list. Each refusal says what happened, that
+  nothing was changed and what to do, and the three are told apart:
+  *could not be fetched* (a network problem: check that the server reaches
+  nodejs.org, then try again); *the signature is wrong or was made by a key
+  this panel does not know* (do not install Node.js from another source; if
+  Node.js has added a releaser, a CelikPanel update brings the new key); *the
+  archive does not match the signed list or is not on it* (try again later;
+  never from another source). Who acts: the administrator, in Components.
+- **When a newer patch is refused for its signature.** CelikPanel installs the
+  next older release of the same line instead, at most two releases down and
+  never below what is already installed, and the screen says which release is
+  installed and why the newer one was not. A release refused this way is not
+  downloaded again, and the drawer does not call it available, for one day;
+  updating the panel clears that. How work resumes: when Node.js publishes the
+  next release, or after a panel update that brings a new releaser's key, the
+  drawer offers the newer patch again.
+
+Code: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
+`nodeVerifiedSum`), `cmd/agent/node_release_keys.go`, `cmd/agent/runtime_rpc.go`
+(`installNodeVerified`, `nodeStepDownCandidates`), `cmd/panel/service_operations.go`
+(`runNodeInstall`). Tests: `cmd/agent/node_release_signature_test.go`,
+`cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.

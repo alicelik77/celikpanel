@@ -19,6 +19,58 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-054 · Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur
+
+*2026-12-16 · İlk betadan önce güvenlik işi (sahibin kuralı: bilinen güvenlik açığı yok) · kaynakta, bileşen testleriyle; gerçek sistem denemesi açık; hiçbir kurulu panel değişmedi*
+
+**Bağlam.** Ajan Node.js'i `nodejs.org/dist/` adresinden kuruyor ve arşivi yalnız aynı
+kaynaktan TLS ile alınan `SHASUMS256.txt` ile denetliyordu. O kaynağı sunabilen biri (ele
+geçirilmiş bir ayna, araya girilmiş bir TLS oturumu) hem arşivi hem toplamı sunabilirdi.
+
+**Karar.** `SHASUMS256.txt` yalnız aynı klasördeki ayrık imzası `SHASUMS256.txt.sig`,
+`cmd/agent/node_release_keys.go` dosyasına sabitlenmiş bir Node.js yayımcısının açık
+anahtarıyla doğrulanınca kullanılır; arşiv bu imzalı listeyle denetlenir. Her Node.js kurulumu
+bu tek doğrulayıcıdan geçer: ilk kurulum, başka bir hat, daha yeni bir yama ve kurulum
+sihirbazının seçimi. Açık metin imzalı `SHASUMS256.txt.asc` yerine ayrık ikili imza seçildi:
+dosyanın baytlarını aynen kapsar, açık metin kurallarının yeniden yazılması gerekmez. Web
+postasının doğrulayıcısı kullanılamadı: `golang.org/x/crypto/openpgp` EdDSA anahtarlarını
+okuyamaz ve güncel yayımcıların çoğu Ed25519 ile imzalar. Yeni doğrulayıcı yalnız Node.js'in
+kullandığını okur (sürüm 4 anahtar ve imzalar, en az 2048 bit RSA ve Ed25519, SHA-256/384/512,
+ikili belge imzası) ve x/crypto'nun paket çerçevesini kullanır; yeni bağımlılık yoktur.
+
+**Ne sabitlendi.** `nodejs/node` README'sinin 16 Aralık 2026'da listelediği sekiz güncel yayımcı
+(Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau, Ruy Adorno,
+Stewart X Addison, Ulises Gascón, sonuncusu imza alt anahtarıyla) ve emekli bir anahtar: Marco
+Ippolito'nun önceki anahtarı `CC68…215F`, çünkü panelin hâlâ sunduğu 20 hattının en yeni sürümü
+v20.20.2 onunla imzalı. Her anahtar `nodejs/release-keys` deposunun yayımladığı dosyadır; yanında
+yayımcının adı, tam parmak izi, kaynağı ve tarihi yazar; malzeme o parmak izini vermezse bir test
+başarısız olur. Marco Ippolito'nun yeni anahtarı o deponun açık #61 numaralı çekme isteğinden
+alındı, parmak izi README ile denetlendi.
+
+**Yayımcı değişikliği sunuculara nasıl ulaşır.** Çalışırken hiçbir şey indirilmez. Node.js'in
+eklediği ya da emekliye ayırdığı bir yayımcı, sabit listeyi değiştiren bir CelikPanel sürümüyle
+sunuculara ulaşır; onu sunucunun sahibi panelin kendi güncelleme ekranından kurar. Anahtar süresi
+ve iptali de çalışırken okunmaz: güven kararı sabit listedir.
+
+**Ne reddedilir.** Alınamayan, doğrulanmayan, oluşturma zamanı ve kabul edilen bir özeti olan
+sürüm 4 ikili belge imzası olmayan, bilinmeyen kritik bir alt paket taşıyan, süresi geçmiş ya da
+sabitlenmemiş bir anahtarla atılmış imza; arşivi içermeyen ya da iki farklı değerle içeren liste;
+imzalı toplamdan farklı arşiv. Hiçbir şey kurulmaz ve ekran üç durumu ayırır: alınamadı (yeniden
+deneyin); yanlış imza ya da tanınmayan anahtar (asla başka bir kaynaktan değil; yeni anahtarları
+panel güncellemesi getirir); imzalı listeyle uyuşmayan arşiv. Yalnız reddedilen imzada Ajan bunun
+yerine aynı hattın bir önceki sürümünü kurar; en çok iki adım iner, kurulu olanın altına inmez ve
+hangisini kurduğunu söyler. Reddedilen sürüm bir gün yeniden indirilmez ve çalışma ortamı
+çekmecesi onu yeni diye göstermez (bellekte tutulur; panel güncellemesi sıfırlar).
+
+**Bu kararda olmayan.** WordPress, katalog uygulamaları ve Python paketlerinin kendi indirme
+yolları vardır; ayrı iştir. `install.sh` derlemede, sağlama toplamı betiğin içinde sabit olan bir
+Node.js arşivi kullanır ve etkilenmez.
+
+**Kanıt.** `cmd/agent/node_release_signature_test.go` (v26.15.0 ve v20.20.2'nin gerçek imzaları,
+her ret için testte yapılan anahtarlar, aşağı inme kuralı ve bir günlük bekleme),
+`cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`. Gerçek bir
+sistemde bir Node.js hattının kurulması ve bir reddin görülmesi hâlâ açıktır.
+
 ## D-053 · Bir sitenin klasörü alan adıyla adlandırılır: `/var/www/celikpanel/sites/<alan adı>`
 
 *2026-12-13 · Sahibin 13 Aralık 2026 tarihli emri · bileşen testleriyle kaynakta; gerçek sistem denetimleri açık; kurulu hiçbir panel değiştirilmedi*
