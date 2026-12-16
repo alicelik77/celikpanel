@@ -26,6 +26,7 @@ const VISIBLE_REREAD_MS = 30 * 60 * 1000;
 
 export const discoveryReasons = [
     'release_unverified', 'timeout', 'not_supported', 'identity_mismatch', 'invalid_answer', 'agent_unavailable',
+    'release_name_unresolved', 'release_unreachable', 'release_tls_failed', 'release_server_error',
     'update_active', 'server_busy', 'setup_running', 'state_unverified',
 ] as const;
 export type DiscoveryReason = typeof discoveryReasons[number];
