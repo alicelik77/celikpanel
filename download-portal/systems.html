@@ -89,7 +89,7 @@
 <tbody>
 <tr><th scope="row">What is offered</th><td>The server roles with official Arch packages: web, PHP, MariaDB, PostgreSQL, mail, certificates, the firewall and backups. Valkey is offered where other systems offer Redis.</td></tr>
 <tr><th scope="row">What is not offered, and why</th><td><ul class="plain">
-<li>phpPgAdmin is not in Arch’s official repositories, and neither is SpamAssassin’s Postfix bridge (both only in the AUR, which CelikPanel does not use). Manage PostgreSQL with psql, and use Rspamd as the spam filter.</li>
+<li>SpamAssassin’s Postfix bridge is not in Arch’s official repositories (only in the AUR, which CelikPanel does not use), so use Rspamd as the spam filter. phpMyAdmin and phpPgAdmin are no longer installed on any system: the database tool that comes with CelikPanel manages MariaDB and PostgreSQL.</li>
 <li>Redis: Arch ships the compatible Valkey instead, so Valkey is offered.</li>
 <li>Apache and Exim: not offered on any system; CelikPanel uses Nginx and Postfix.</li>
 <li>Switching an existing DNS server to PowerDNS: on Arch, PowerDNS is installed only on a server with no DNS software.</li>

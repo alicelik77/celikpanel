@@ -241,7 +241,7 @@ Arch Linux experimental says plainly what is tried and what is not, without remo
 
 ## D-050 · CelikDBManager replaces phpMyAdmin and phpPgAdmin, inside the first beta
 
-*2026-12-06 · Owner's decision of 5 December 2026 · design only ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md)); nothing in source, no release carries it; no installed panel changed*
+*2026-12-06 · Owner's decision of 5 December 2026 · design in [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md); released in v0.1.0-alpha.169 (status of 16 December 2026): every release carries the database tool, a new server's first setup that installs MariaDB or PostgreSQL turns it on, phpMyAdmin and phpPgAdmin are no longer installed new, and on a server that has one of them its removal is offered in Components and never done silently; the combined check of the first beta on real systems is open; no installed panel changed*
 
 **Context.** CelikPanel offers two PHP programs for working with databases in the browser,
 phpMyAdmin for MariaDB and phpPgAdmin for PostgreSQL, behind its own door on port 1924. The
