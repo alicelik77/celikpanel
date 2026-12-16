@@ -1192,7 +1192,7 @@
     ],
     "systems.arch.notoffered.5": [
       {
-        "cite": "install.sh:2655",
+        "cite": "install.sh:2692",
         "says": "warn \"Arch has no security-only updates"
       }
     ],
