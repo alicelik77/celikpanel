@@ -1096,6 +1096,33 @@ systemctl() { "$SYSTEMCTL_BIN" "$@"; }
 if [[ -f $RECOVERY_EXEC_ROOT/deploy/panel-tls-snapshot.sh && ! -L $RECOVERY_EXEC_ROOT/deploy/panel-tls-snapshot.sh ]]; then
     source "$RECOVERY_EXEC_ROOT/deploy/panel-tls-snapshot.sh"
 fi
+# After a rollback this runner verified and recorded durably (the recovered
+# observation is synced before this is called), the stopped update's own
+# transient worker unit is the only thing still saying "failed": systemd
+# keeps it under systemctl --failed and the server reads as degraded
+# (alpha.171 pre-candidate, Ubuntu 26.04). Exactly that one unit is cleared,
+# named from the bound request id, and only while systemd reports it failed;
+# its journal and the update's own record are kept. A unit that is running,
+# gone or anything else is left alone, and a refusal changes no result.
+# Doğrulanıp kalıcı kaydedilen geri almadan sonra yalnız durdurulan
+# güncellemenin kendi işçi biriminin hata işareti temizlenir.
+clear_rolled_back_worker_unit() {
+    local request=$1 unit state
+    [[ $request =~ ^[0-9a-f]{32}$ ]] || return 0
+    unit=celikpanel-self-update-$request.service
+    state=$("$SYSTEMCTL_BIN" show --property=ActiveState --value "$unit" 2>/dev/null) || return 0
+    [[ $state == failed ]] || return 0
+    if "$SYSTEMCTL_BIN" reset-failed "$unit" >/dev/null 2>&1; then
+        printf '%s\n' \
+            "==> The stopped update's worker unit $unit no longer shows as failed; the update's record and its journal are kept" \
+            "==> Durdurulan güncellemenin işçi birimi $unit artık hatalı görünmüyor; güncellemenin kaydı ve günlüğü korunuyor"
+    else
+        printf '%s\n' \
+            "CelikPanel could not clear the failed mark of the stopped update's worker unit $unit; the rollback is verified and recorded, and systemctl --failed lists that unit until the next successful update" \
+            "CelikPanel durdurulan güncellemenin işçi birimi $unit için hata işaretini temizleyemedi; geri alma doğrulandı ve kaydedildi, systemctl --failed bu birimi bir sonraki başarılı güncellemeye kadar listeler" >&2
+    fi
+    return 0
+}
 # Only the exact retained release may provide this optional, non-authorizing
 # observer. Historical releases without a request binding remain unavailable.
 RECOVERY_OBSERVATION_REQUEST=
@@ -1276,11 +1303,15 @@ if [[ $TRANSACTION_PHASE == none ]]; then
     # its last marker still exists. A failed proof must leave that marker and a
     # nonzero child result; a marker-gated proof cannot be deferred to this point.
     # This records completion at those checks, not continuous runtime health.
+    rolled_back_request=
     if [[ -n $RECOVERY_OBSERVATION_REQUEST ]]; then
         if [[ $RECOVERY_RESULT_ACTION == rollback ]]; then
-            release_observation_publish "$RECOVERY_OBSERVATION_REQUEST" \
-                "$RECOVERY_OBSERVATION_COMMIT" recovered rollback_verified rollback_verified ||
+            if release_observation_publish "$RECOVERY_OBSERVATION_REQUEST" \
+                "$RECOVERY_OBSERVATION_COMMIT" recovered rollback_verified rollback_verified; then
+                rolled_back_request=$RECOVERY_OBSERVATION_REQUEST
+            else
                 printf '%s\n' 'CelikPanel recovery observation is unavailable' >&2
+            fi
         else
             release_observation_publish "$RECOVERY_OBSERVATION_REQUEST" \
                 "$RECOVERY_OBSERVATION_COMMIT" succeeded update_verified update_verified ||
@@ -1288,6 +1319,7 @@ if [[ $TRANSACTION_PHASE == none ]]; then
         fi
     fi
     release_transaction_lock
+    [[ -z $rolled_back_request ]] || clear_rolled_back_worker_unit "$rolled_back_request"
     exit 0
 fi
 release_transaction_lock

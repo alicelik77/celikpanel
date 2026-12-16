@@ -104,6 +104,12 @@ const (
 	panelUpdateReasonIdentityMismatch  = "identity_mismatch"  // the Agent reported a different running build
 	panelUpdateReasonInvalidAnswer     = "invalid_answer"     // the answer was not a valid signed release
 	panelUpdateReasonAgentUnavailable  = "agent_unavailable"  // the Agent did not answer (skipped when automatic)
+	// The release server could not be read (beta bag, alpha.171
+	// pre-candidate): the Agent named the cause. Not a trust problem.
+	panelUpdateReasonReleaseNameUnresolved = "release_name_unresolved" // its name did not resolve
+	panelUpdateReasonReleaseUnreachable    = "release_unreachable"     // it could not be reached in time
+	panelUpdateReasonReleaseTLSFailed      = "release_tls_failed"      // the secure connection failed
+	panelUpdateReasonReleaseServerError    = "release_server_error"    // it answered with an error
 	// skipped
 	panelUpdateReasonUpdateActive    = "update_active"
 	panelUpdateReasonServerBusy      = "server_busy"
@@ -115,11 +121,24 @@ var panelUpdateDiscoveryReasons = map[string]bool{
 	panelUpdateReasonReleaseUnverified: true, panelUpdateReasonTimeout: true,
 	panelUpdateReasonNotSupported: true, panelUpdateReasonIdentityMismatch: true,
 	panelUpdateReasonInvalidAnswer: true, panelUpdateReasonAgentUnavailable: true,
+	panelUpdateReasonReleaseNameUnresolved: true, panelUpdateReasonReleaseUnreachable: true,
+	panelUpdateReasonReleaseTLSFailed: true, panelUpdateReasonReleaseServerError: true,
 	panelUpdateReasonUpdateActive: true, panelUpdateReasonServerBusy: true,
 	panelUpdateReasonSetupRunning: true, panelUpdateReasonStateUnverified: true,
 }
 
 var errPanelUpdateAgentUnreachable = errors.New("update agent did not answer")
+
+// panelUpdateReleaseReadReasons maps the Agent's closed cause of a release
+// read that never got a usable answer to the stored reason. The trust cause,
+// a cause this Panel does not know and an older Agent's empty cause keep
+// release_unverified and the trust words.
+var panelUpdateReleaseReadReasons = map[string]string{
+	transport.SystemUpdateCheckReasonNameNotResolved: panelUpdateReasonReleaseNameUnresolved,
+	transport.SystemUpdateCheckReasonUnreachable:     panelUpdateReasonReleaseUnreachable,
+	transport.SystemUpdateCheckReasonTLSFailed:       panelUpdateReasonReleaseTLSFailed,
+	transport.SystemUpdateCheckReasonServerError:     panelUpdateReasonReleaseServerError,
+}
 
 // panelUpdateDiscoveryFailure is a check that did not give a result. kind
 // selects the HTTP answer the button's handler has always written.
@@ -134,6 +153,10 @@ type panelUpdateDiscoveryFailure struct {
 	// choose the refusal's words; the stored reason stays not_supported.
 	starting  bool
 	bootCycle []string
+	// releaseRead is the Agent's closed cause when the release server could
+	// not be read (a key of panelUpdateReleaseReadReasons); it selects the
+	// button's PANEL_UPDATE_RELEASE_UNREACHABLE answer.
+	releaseRead string
 }
 
 // discoverPanelUpdate is the one discovery path, shared by the button's
@@ -177,6 +200,12 @@ func (p *Panel) discoverPanelUpdate(ctx context.Context) (panelUpdateCheckRespon
 		}
 	}
 	if strings.TrimSpace(reply.Error) != "" {
+		if reason, ok := panelUpdateReleaseReadReasons[reply.ErrorReason]; ok {
+			log.Printf("[panel-update] the release server could not be read (%s): %s", reply.ErrorReason, sanitizePanelUpdateSummary(reply.Error))
+			return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{
+				reason: reason, releaseRead: reply.ErrorReason, err: errors.New("agent could not read the release server"),
+			}
+		}
 		log.Printf("[panel-update] discovery refused: %s", sanitizePanelUpdateSummary(reply.Error))
 		return panelUpdateCheckResponse{}, &panelUpdateDiscoveryFailure{
 			reason: panelUpdateReasonReleaseUnverified, err: errors.New("agent reported update discovery failure"),

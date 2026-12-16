@@ -156,9 +156,18 @@ case \$1 in
                     *) exit 1 ;;
                 esac
                 [[ ! -f "\$dropins" ]] || cat "\$dropins" ;;
-            --property=ActiveState) printf '%s\n' active ;;
+            --property=ActiveState)
+                case \${!#} in
+                    celikpanel-self-update-*.service)
+                        if [[ -f "\$root/worker-unit-state" ]]; then cat "\$root/worker-unit-state"; else printf '%s\n' inactive; fi ;;
+                    *) printf '%s\n' active ;;
+                esac ;;
             *) exit 1 ;;
         esac ;;
+    reset-failed)
+        # Records which unit was cleared and the durable observation phase at that moment.
+        printf 'reset-failed %s %s\n' "\$2" "\$(grep -h '^phase=' "\$root"/var/lib/celikpanel-recovery-observations/*.status 2>/dev/null | tr '\n' ' ')" >>"\$root/reset-failed.trace"
+        exit 0 ;;
     is-enabled) printf '%s\n' enabled ;;
     is-active) exit 0 ;;
     daemon-reload|enable|start) exit 0 ;;
@@ -725,11 +734,21 @@ run_recovery >"$TEST_ROOT/budget-after-owner.log" 2>&1
 CONTRACT_OWNER_RETRY=1
 printf '%s\n' success >"$TEST_ROOT/child-mode"
 printf 'PASS: durable three-attempt budget, interrupted runner, preserved failure and explicit owner retry\n'
+# alpha.171 pre-candidate: no failed attempt so far cleared any unit.
+[[ ! -e $TEST_ROOT/reset-failed.trace ]] || fail 'a failed recovery attempt cleared a unit'
+printf '%s\n' failed >"$TEST_ROOT/worker-unit-state"
 # Ready dispatch resumes the same marker and request without a new mutation.
-run_recovery
+run_recovery >"$TEST_ROOT/rolled-back.log" 2>&1 || { cat "$TEST_ROOT/rolled-back.log" >&2; fail 'ready rollback dispatch failed'; }
 _release_observation_read "$OBSERVATION_TEST_REQUEST" 0
 [[ $OBSERVATION_PHASE == recovered && $OBSERVATION_PROOF == rollback_verified &&
    $OBSERVATION_PREVIOUS == recovery_failed ]] || fail 'runner terminal proof or prior failure was lost'
+# Only the stopped update's own worker unit is cleared, once, after the
+# verified rollback is durably recorded, and the runner says so in both languages.
+[[ $(cat "$TEST_ROOT/reset-failed.trace") == "reset-failed celikpanel-self-update-$OBSERVATION_TEST_REQUEST.service phase=recovered " ]] ||
+    fail "rolled-back worker unit not cleared exactly once after the durable record: $(cat "$TEST_ROOT/reset-failed.trace" 2>/dev/null)"
+grep -F "==> The stopped update's worker unit celikpanel-self-update-$OBSERVATION_TEST_REQUEST.service no longer shows as failed" \
+    "$TEST_ROOT/rolled-back.log" >/dev/null && grep -F '==> Durdurulan güncellemenin işçi birimi' "$TEST_ROOT/rolled-back.log" >/dev/null ||
+    fail 'the cleared worker unit is not announced'
 [[ $(sha256sum "$RELEASE_OBSERVATION_BINDINGS/$SNAPSHOT.binding") == "$observation_binding_before" ]] || fail 'runner altered immutable request binding'
 
 printf '%s\n' leave-active >"$TEST_ROOT/child-mode"
@@ -755,6 +774,10 @@ expect_failure child-nonzero run_recovery
 grep -F 'release recovery child failed with status 23' \
     "$TEST_ROOT/child-nonzero.stderr" >/dev/null ||
     fail 'nonzero child was not reported after reproof'
+# Failed attempts never clear a unit, even one systemd still reports failed.
+[[ $(wc -l <"$TEST_ROOT/reset-failed.trace") == 1 ]] || fail 'a failed recovery attempt cleared the worker unit'
+# A unit that is not failed (running, gone) is left alone.
+printf '%s\n' active >"$TEST_ROOT/worker-unit-state"
 
 RELEASE_TWO=$RELEASES_ROOT/${TARGET_COMMIT:0:12}-bbbbbbbbbbbbbbbbbbbbbbbb
 cp -a -- "$RELEASE_ONE" "$RELEASE_TWO"
@@ -1122,5 +1145,6 @@ read -r _ _ stamp_uptime _ <"$IDLE_STAMP"
 rm -rf -- "${TEST_ROOT:?}/run"
 printf 'PASS: idle fast path only for exact idle states with a fresh full verification\n'
 
+[[ $(wc -l <"$TEST_ROOT/reset-failed.trace") == 1 ]] || fail 'a worker unit that was not failed was cleared'
 bash "$REPO_ROOT/deploy/test-release-recovery-rollback-handoff.sh"
 printf 'release recovery unit/foundation/final-proof contract: PASS\n'

@@ -37,7 +37,13 @@ import (
 // hiçbir şey oluşturmaz, taşımaz, onarmaz. Hata tek, ürünün yazdığı bir satırdır.
 const startupReadinessFlag = "--check-startup-readiness"
 
-type startupReadinessFailure struct{ code, text string }
+// detail, when set, is one closed "token: fixed sentence" pair naming which
+// part refused; it is printed on its own line after the reason line, so the
+// reason line older readers parse is unchanged.
+// detail, ayrı satırda hangi bölümün reddettiğini kapalı bir değerle söyler.
+type startupReadinessFailure struct{ code, text, detail string }
+
+const startupReadinessDetailPrefix = "panel startup check detail: "
 
 func (failure *startupReadinessFailure) Error() string {
 	return "panel startup check failed: " + failure.code + ": " + failure.text
@@ -54,11 +60,14 @@ type startupReadinessReport struct {
 	scheme      string
 	pins        []string
 	wouldCreate []string
+	// databaseRereads counts the read-only database reads that were taken
+	// again because the database changed while it was being read.
+	databaseRereads int
 }
 
 // Test seams only; production always uses defaultStartupReadinessDeps.
 type startupReadinessDeps struct {
-	database func(path string) error
+	database func(path string) (rereads int, err error)
 	license  func(file string) error
 }
 
@@ -95,6 +104,9 @@ func runStartupReadinessEntry(args []string, stdout, stderr io.Writer) (bool, in
 			failure = &startupReadinessFailure{code: "unclassified", text: "the startup readiness check stopped for an unclassified reason"}
 		}
 		fmt.Fprintln(stderr, failure.Error())
+		if failure.detail != "" {
+			fmt.Fprintln(stderr, startupReadinessDetailPrefix+failure.detail)
+		}
 		return true, 1
 	}
 	writeStartupReadinessReport(stdout, report)
@@ -108,6 +120,9 @@ func writeStartupReadinessReport(w io.Writer, report startupReadinessReport) {
 	}
 	for _, item := range report.wouldCreate {
 		fmt.Fprintf(w, "would_create=%s\n", item)
+	}
+	if report.databaseRereads > 0 {
+		fmt.Fprintf(w, "database_rereads=%d\n", report.databaseRereads)
 	}
 	fmt.Fprintln(w, "ready")
 }
@@ -147,7 +162,9 @@ func checkStartupReadiness(deps startupReadinessDeps) (startupReadinessReport, e
 	if deps.database == nil {
 		return report, startupFail("database_unverified", "the panel database check is unavailable")
 	}
-	if err := deps.database(database); err != nil {
+	rereads, err := deps.database(database)
+	report.databaseRereads = rereads
+	if err != nil {
 		var failure *startupReadinessFailure
 		if errors.As(err, &failure) {
 			return report, failure
@@ -285,29 +302,101 @@ func servedPanelPublicKeyPins(config *tls.Config) ([]string, error) {
 	return pins, nil
 }
 
+// A read that saw the database change while it was being read (the typed
+// concurrent-write refusal, nothing else) is taken again, each time as a
+// complete new proof, at most this many times in all and this far apart. The
+// panel is stopped here; alpha.171 pre-candidate, Ubuntu 26.04: one of three
+// updates was rolled back by this check with an empty detail. Every other
+// refusal is final on the first read, and a database that keeps changing is
+// still refused after the last read.
+// Okunurken değişen veritabanı en çok bu kadar kez, her seferinde baştan
+// okunur; başka her ret ilk okumada kesindir.
+var (
+	startupDatabaseReadAttempts = 3
+	startupDatabaseReadDelay    = 2 * time.Second
+	startupDatabaseReadSleep    = time.Sleep
+	// Test seam only; production always uses the pinned private-copy proof.
+	startupDatabaseProof = checkWALAwareServiceOperationsIdleWith
+)
+
 // checkStartupDatabaseReadOnly never opens the canonical database or its
 // sidecars through SQLite. It reuses the pinned private WAL-aware copy that the
 // updater's idle and independent completion checks already trust (created
 // under the fixed /tmp workspace and removed before return), then requires the
 // exact embedded schema and migration history, an idle queue and a user.
-func checkStartupDatabaseReadOnly(databasePath string) error {
-	users := -1
-	err := checkWALAwareServiceOperationsIdleWith(databasePath, func(snapshotPath string) error {
-		if err := checkCompletedUpdateDatabase(snapshotPath); err != nil {
-			return err
+func checkStartupDatabaseReadOnly(databasePath string) (int, error) {
+	var (
+		err     error
+		users   int
+		rereads int
+	)
+	for attempt := 1; ; attempt++ {
+		users = -1
+		err = startupDatabaseProof(databasePath, func(snapshotPath string) error {
+			if err := checkCompletedUpdateDatabase(snapshotPath); err != nil {
+				return err
+			}
+			count, err := countStartupUsers(snapshotPath)
+			if err != nil {
+				return refusePanelDatabasePart(panelDatabasePartUnreadable, err)
+			}
+			users = count
+			return nil
+		})
+		if err == nil || !isConcurrentPanelDatabaseWrite(err) || attempt >= startupDatabaseReadAttempts {
+			break
 		}
-		count, err := countStartupUsers(snapshotPath)
-		users = count
-		return err
-	})
+		rereads++
+		startupDatabaseReadSleep(startupDatabaseReadDelay)
+	}
 	if err != nil {
-		return startupFail("database_unverified", "the panel database does not match this release's schema, migration history and idle operation queue")
+		return rereads, &startupReadinessFailure{
+			code:   "database_unverified",
+			text:   "the panel database does not match this release's schema, migration history and idle operation queue",
+			detail: startupDatabaseRefusalDetail(err),
+		}
 	}
 	if users < 1 {
 		// The normal start exits when no user exists.
-		return startupFail("no_users", "the panel database has no user account; the normal start refuses to run without one")
+		return rereads, startupFail("no_users", "the panel database has no user account; the normal start refuses to run without one")
 	}
-	return nil
+	return rereads, nil
+}
+
+var startupOperationKindPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
+
+// startupDatabaseRefusalDetail names the refusing part with a closed token and
+// a fixed sentence: no path, host, identifier or library text. A time limit is
+// named before the part it interrupted, because the part itself was not
+// refused. Bölümü kapalı bir değer ve sabit bir cümleyle adlandırır.
+func startupDatabaseRefusalDetail(err error) string {
+	if isConcurrentPanelDatabaseWrite(err) {
+		return fmt.Sprintf("database_changed_while_read: the database changed while it was being read, on each of %d read-only reads about %d seconds apart",
+			startupDatabaseReadAttempts, int(startupDatabaseReadDelay/time.Second))
+	}
+	if strings.Contains(err.Error(), context.DeadlineExceeded.Error()) {
+		return "timed_out: a read-only database read did not finish within its time limit"
+	}
+	var refusal *panelDatabaseRefusal
+	if errors.As(err, &refusal) {
+		switch refusal.part {
+		case panelDatabasePartSchema:
+			return "schema: the database schema does not match this release"
+		case panelDatabasePartMigrationHistory:
+			return "migration_history: the database migration history does not match this release"
+		case panelDatabasePartIntegrity:
+			return "integrity: the database integrity check did not pass"
+		case panelDatabasePartOperationActive:
+			kind := refusal.kind
+			if !startupOperationKindPattern.MatchString(kind) {
+				kind = "unknown"
+			}
+			return "operation_active: a panel operation of kind " + kind + " is still queued or running"
+		case panelDatabasePartUnreadable:
+			return "unreadable: the database or its private read-only copy could not be read"
+		}
+	}
+	return "unverified: the database files or their private read-only copy could not be verified (file identity, owner or mode, an unexpected SQLite file, or a copy error)"
 }
 
 func countStartupUsers(snapshotPath string) (int, error) {

@@ -671,6 +671,7 @@ func (v *recoveryDatabaseMigration) historicalSchema() error {
 		return e
 	}
 	return checkWALAwareServiceOperationsIdleWith(filepath.Join(v.c.parent, databaseMigrationDB), func(path string) error {
+		v.point("database_historical_schema_private_copy")
 		// Only this disposable WAL-consistent copy may normalize the historically
 		// emitted two-column ledger. The source DB/WAL/SHM are never opened by SQLite.
 		// The same helper produced the snapshot ledger and preserves applied_at.
@@ -970,7 +971,14 @@ func (v *recoveryDatabaseMigration) verifyBeforeOnly(late bool) error {
 	if !databaseMigrationStableFile(now, v.before) {
 		return fmt.Errorf("restored unchanged database identity changed")
 	}
-	if e = v.historicalSchema(); e != nil {
+	// The rolled-back panel is running here (rollback restarted it before
+	// this proof): a commit or checkpoint during the private copy is read
+	// again as a whole new proof, as in the publication path above; every
+	// other refusal stays final on the first read (alpha.171 pre-candidate,
+	// Ubuntu 26.04: recovery attempt 1 lost to "SQLite sidecar -wal changed
+	// after pinning"). Geri alınan panel çalışıyor; yalnız eşzamanlı yazım
+	// yeniden okunur, başka her ret ilk okumada kesindir.
+	if e = settleRunningPanelDatabaseReads(v.historicalSchema); e != nil {
 		return e
 	}
 	v.point("database_verify_before_final_proof")
