@@ -256,8 +256,9 @@ func canonicalServerSetupDraft(d serverSetupDraft) (serverSetupDraft, error) {
 var serverSetupShortNamePattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 // canonicalServerSetupWizardAnswers checks the wizard v2 answers. A draft
-// without a main domain (every draft saved before alpha.111) is left exactly
-// as it is. With one, the main domain is the infrastructure zone whenever this
+// without a main domain (every draft saved before alpha.111) is left as it
+// is, except that one server keeping its own DNS never keeps a peer. With
+// one, the main domain is the infrastructure zone whenever this
 // server is the main DNS server with local DNS: the owner named it as the
 // first question, so the zone is no longer an unticked option on another
 // screen. A backup DNS server or another DNS home prepares no zone here.
@@ -287,18 +288,22 @@ func canonicalServerSetupWizardAnswers(d *serverSetupDraft) error {
 	if !stringIn(d.MainSite, "", serverSetupMainSiteHere, serverSetupMainSiteElsewhere) {
 		return errors.New("invalid main domain website choice")
 	}
-	if d.MainDomain == "" {
-		return nil
-	}
 	// One server keeping its own DNS is standalone: no peer, both names here.
-	// With two servers the main DNS server is this one or the second one
-	// (alpha.114, Option A): ns1 is always the main, ns2 the backup.
+	// This holds with or without a main domain, so no saved one-server draft
+	// carries a paired server's address or name back to the screen (Bag 1:
+	// a resumed one-server setup showed the paired-server name check).
+	// Tek sunucu kendi DNS'ini tutar: es sunucu yok, ana alan adi olmasa da.
 	if d.DNSMode == setupDNSModeLocal && d.ServerCount == 1 {
 		d.DNSRole, d.PeerIP, d.PeerNS, d.MainDNSServer = transport.DNSPairRolePrimary, "", "", "this"
 		if d.InfrastructureDNS != nil {
 			d.InfrastructureDNS.PeerPanelDomain, d.InfrastructureDNS.PeerMailHostname = "", ""
 		}
 	}
+	if d.MainDomain == "" {
+		return nil
+	}
+	// With two servers the main DNS server is this one or the second one
+	// (alpha.114, Option A): ns1 is always the main, ns2 the backup.
 	if d.DNSMode == setupDNSModeLocal && d.ServerCount == 2 && d.MainDNSServer == "peer" {
 		d.DNSRole = transport.DNSPairRoleSecondary
 	}

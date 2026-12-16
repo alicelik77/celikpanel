@@ -153,6 +153,40 @@ func TestServerSetupExecutionContextMapsDNSRolesAndLegacyManagement(t *testing.T
 	}
 }
 
+// One server keeping its own DNS is said as such (Bag 1): the context names
+// the one-server topology and both names, and never an empty peer.
+func TestServerSetupExecutionContextOneServerNamesBothNamesAndNoPeer(t *testing.T) {
+	draft := secondaryHostingDraft()
+	draft.ServerCount, draft.DNSRole, draft.MainDNSServer = 1, "primary", "this"
+	draft.PeerIP, draft.PeerNS, draft.DNSHostingManagement, draft.DNSPublisherEndpoint = "", "", "", ""
+	f, _, execution := setupExecutionContextFixture(t, draft)
+	got := f.panel.serverSetupOperationResponse(context.Background(), &execution).Context
+	if got == nil || got.DNSTopology != "standalone" || got.LocalNameserver != draft.NS1 || got.SecondNameserver != draft.NS2 ||
+		got.PeerNameserver != "" || got.PeerIP != "" || got.LocalIP != draft.LocalIP {
+		t.Fatalf("one-server context: %+v", got)
+	}
+	paired := secondaryHostingDraft()
+	paired.DNSRole, paired.PeerNS = "primary", paired.NS2
+	f, _, execution = setupExecutionContextFixture(t, paired)
+	if got := f.panel.serverSetupOperationResponse(context.Background(), &execution).Context; got == nil || got.DNSTopology != "" || got.SecondNameserver != "" || got.PeerNameserver != paired.NS2 {
+		t.Fatalf("a pair was said as one server: %+v", got)
+	}
+}
+
+// An unready DNS publisher on one server waits for its own DNS software,
+// never for a backup DNS server (Bag 1).
+func TestServerSetupDNSPublisherReasonFollowsTopology(t *testing.T) {
+	one := serverSetupDraft{DNSMode: setupDNSModeLocal, ServerCount: 1}
+	if got := setupDNSPublisherReason(one); got != setupDNSReasonEngineNotReady {
+		t.Fatalf("one server: %q", got)
+	}
+	for _, count := range []int{0, 2} {
+		if got := setupDNSPublisherReason(serverSetupDraft{DNSMode: setupDNSModeLocal, ServerCount: count}); got != setupDNSReasonPairNotReady {
+			t.Fatalf("%d servers: %q", count, got)
+		}
+	}
+}
+
 func TestServerSetupExecutionContextMissingOrChangedPlanPreservesResponse(t *testing.T) {
 	for _, corruption := range []string{"missing", "identity", "child"} {
 		t.Run(corruption, func(t *testing.T) {

@@ -187,6 +187,61 @@ func TestServerSetupCustomizationCatalogueUsesHostAndConflicts(t *testing.T) {
 	}
 }
 
+// Bag 1: an installed Exim kept mail from being set up and the wizard only
+// said it "stays installed". The installed seat holder now names the choices
+// it blocks and the owner's own command to remove it, from the shared
+// conflict data; the panel never runs that command.
+func TestServerSetupCatalogNamesWhatBlocksAChoiceAndTheOwnersCommand(t *testing.T) {
+	row := func(catalog serverSetupComponentCatalog, id string) serverSetupComponentChoice {
+		t.Helper()
+		for _, choice := range catalog.Components {
+			if choice.ID == id {
+				return choice
+			}
+		}
+		t.Fatalf("no row %s", id)
+		return serverSetupComponentChoice{}
+	}
+	// Correction round, S3: a command is shown only where it was checked
+	// (Exim on apt and pacman); Apache's plain remove leaves its init script,
+	// so it gets no command. S2: the purge says what it also deletes.
+	for _, test := range []struct {
+		family, holder, blocked, command, deletes string
+	}{
+		{"apt", "exim", "postfix", "apt-get purge exim4-base exim4-config exim4-daemon-light", "/etc/exim4"},
+		{"pacman", "exim", "postfix", "pacman -R exim", ""},
+		{"apt", "apache", "nginx", "", ""},
+		{"pacman", "apache", "nginx", "", ""},
+	} {
+		catalog := buildServerSetupComponentCatalog(core.ManagedServiceHostProfile{PackageFamily: test.family}, []string{test.holder}, true)
+		holder := row(catalog, test.holder)
+		if !slices.Contains(holder.Blocks, test.blocked) || holder.RemoveCommand != test.command || holder.RemoveDeletes != test.deletes {
+			t.Fatalf("%s on %s: blocks %v, command %q, deletes %q; want %s, %q and %q", test.holder, test.family, holder.Blocks, holder.RemoveCommand, holder.RemoveDeletes, test.blocked, test.command, test.deletes)
+		}
+		for _, id := range holder.Blocks {
+			if blocked := row(catalog, id); blocked.Supported || !strings.HasPrefix(blocked.Reason, "server_setup_service_conflict:") || blocked.Wizard != "choice" {
+				t.Fatalf("%s listed as blocked by %s but reads %+v", id, test.holder, blocked)
+			}
+		}
+	}
+	// Nothing installed, or an unread inventory: nothing blocks, no command.
+	for _, catalog := range []serverSetupComponentCatalog{
+		buildServerSetupComponentCatalog(core.ManagedServiceHostProfile{PackageFamily: "apt"}, nil, true),
+		buildServerSetupComponentCatalog(core.ManagedServiceHostProfile{PackageFamily: "apt"}, []string{"exim"}, false),
+	} {
+		for _, choice := range catalog.Components {
+			if len(choice.Blocks) > 0 || choice.RemoveCommand != "" || choice.RemoveDeletes != "" {
+				t.Fatalf("blocker without an installed holder: %+v", choice)
+			}
+		}
+	}
+	// Postfix itself installed blocks nothing the wizard offers (Exim is no choice).
+	catalog := buildServerSetupComponentCatalog(core.ManagedServiceHostProfile{PackageFamily: "apt"}, []string{"postfix"}, true)
+	if postfix := row(catalog, "postfix"); len(postfix.Blocks) > 0 || postfix.RemoveCommand != "" {
+		t.Fatalf("installed Postfix offered for removal: %+v", postfix)
+	}
+}
+
 func TestServerSetupCustomizationDependenciesAndNoDeselectionRemoval(t *testing.T) {
 	f, state := setupOperationFixture(t)
 	seedInstalledServices(f.agent, "nginx", "postfix", "dovecot", "mariadb")

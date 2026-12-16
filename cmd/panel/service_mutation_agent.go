@@ -577,6 +577,10 @@ func standaloneAgentMutationFailure(
 	if failure, ok := certificateClockSkewOperationFailure(callErr); ok {
 		return failure
 	}
+	// So does one that failed with a known certbot cause (Bag 1).
+	if failure, ok := certificateIssueCauseOperationFailure(callErr); ok {
+		return failure
+	}
 	message := "The privileged host operation did not complete."
 	if named := namedHostOperationSentence(callErr); named != "" {
 		message = named

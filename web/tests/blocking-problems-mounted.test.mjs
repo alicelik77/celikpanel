@@ -61,6 +61,7 @@ export const ServerSetupDNSConnection = props => React.createElement('remote-con
 export const inputClass = '';
 export const AddressLink = props => React.createElement('a', { href: props.href }, props.address);
 export const SetupFirstSite = props => React.createElement('first-site', props);
+export const CopyCommand = props => React.createElement('copy-command', props);
 `);
 const mapped = (path, extra = {}) => path === 'react' ? reactURL : extra[path.split('/').pop()] ?? stub;
 const load = (path, extra) => dataURL(`import React from '${reactURL}';\n` + compile(path).replace(/from ['"]([^'"]+)['"]/g, (_, from) => `from '${mapped(from, extra)}'`));
@@ -70,7 +71,7 @@ const { BlockingProblems, BlockedReason } = await import(blockingURL);
 // alpha.132: the setup leads are the shared guidance block (components/kit/rows/Guidance.tsx).
 const libs = { Guidance: kitModules(stub, stub).guidance, dateFormat: dataURL(compile('../src/lib/dateFormat.ts')), remoteDNS: remoteURL, componentName: componentNameURL, serverSetupComponents: componentLibURL, setupDNS: dnsCopyURL, visibleReads: visibleReadsURL, panelHandover: handoverURL, serverSetupGuidance: guidanceURL, serverSetupOperation: operationURL, serverSetup: setupURL, setupProblems: problemsLibURL, SetupPlanProblems: planProblemsURL, BlockingProblems: blockingURL };
 const wizardStepsURL = load('../src/components/ServerSetupWizardSteps.tsx', { ...libs, remote: dataURL(compile('../src/lib/remote.ts').replace(/from ['"]([^'"]+)['"]/g, (_, from) => `from '${from === 'react' ? reactURL : dataURL(compile('../src/lib/apiError.ts'))}'`)) });
-const componentUIURL = load('../src/components/ServerSetupComponents.tsx', libs);
+const componentUIURL = load('../src/components/ServerSetupComponents.tsx', { ...libs, ServerSetupWizardSteps: wizardStepsURL });
 const stepsURL = load('../src/components/ServerSetupSteps.tsx');
 const choiceURL = load('../src/components/ServerSetupChoice.tsx', libs);
 const { ServerSetup: Wizard } = await import(load('../src/components/ServerSetup.tsx', { ...libs, ServerSetupWizardSteps: wizardStepsURL, ServerSetupComponents: componentUIURL, ServerSetupSteps: stepsURL, ServerSetupChoice: choiceURL, apiError: dataURL(compile('../src/lib/apiError.ts')) }));
