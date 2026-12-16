@@ -56,6 +56,7 @@ func TestDetectWithSupportedDistributionFixtures(t *testing.T) {
 	}{
 		{"debian", "ID=debian\nVERSION_ID=13\nVERSION_CODENAME=trixie\n", DistroFamilyDebian, PackageManagerAPT, []string{"apt-get", "apt-cache", "dpkg-query", "systemctl"}},
 		{"ubuntu", "ID=ubuntu\nID_LIKE=debian\nVERSION_ID=24.04\nVERSION_CODENAME=noble\n", DistroFamilyDebian, PackageManagerAPT, []string{"apt-get", "apt-cache", "dpkg-query", "systemctl"}},
+		{"ubuntu-26.04", "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"26.04\"\nVERSION_CODENAME=resolute\n", DistroFamilyDebian, PackageManagerAPT, []string{"apt-get", "apt-cache", "dpkg-query", "systemctl"}},
 		{"rhel", "ID=rhel\nID_LIKE=\"fedora\"\nVERSION_ID=10.0\n", DistroFamilyRHEL, PackageManagerDNF, []string{"dnf", "rpm", "systemctl"}},
 		{"alma", "ID=almalinux\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=10.0\n", DistroFamilyRHEL, PackageManagerDNF, []string{"dnf", "rpm", "systemctl"}},
 		{"rocky", "ID=rocky\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=9.6\n", DistroFamilyRHEL, PackageManagerDNF, []string{"dnf", "rpm", "systemctl"}},

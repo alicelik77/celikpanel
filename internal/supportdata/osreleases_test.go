@@ -20,7 +20,7 @@ func TestTheSupportedReleasesAreReadAndFound(t *testing.T) {
 	}
 	for _, c := range []struct{ id, version, level string }{
 		{"debian", "13", LevelTested}, {"debian", "13.1", LevelTested}, {"ubuntu", "24.04", LevelTested},
-		{"debian", "12", LevelAccepted}, {"ubuntu", "22.04", LevelAccepted},
+		{"debian", "12", LevelAccepted}, {"ubuntu", "22.04", LevelAccepted}, {"ubuntu", "26.04", LevelAccepted},
 		{"arch", "", LevelDevelopment}, {"rocky", "9.4", LevelPreview},
 	} {
 		release, ok := list.Find(c.id, c.version)
@@ -28,7 +28,7 @@ func TestTheSupportedReleasesAreReadAndFound(t *testing.T) {
 			t.Fatalf("%s %s = %+v %v", c.id, c.version, release, ok)
 		}
 	}
-	for _, c := range [][2]string{{"debian", "14"}, {"ubuntu", "24.10"}, {"fedora", "41"}} {
+	for _, c := range [][2]string{{"debian", "14"}, {"ubuntu", "24.10"}, {"ubuntu", "25.10"}, {"ubuntu", "26.10"}, {"fedora", "41"}} {
 		if release, ok := list.Find(c[0], c[1]); ok {
 			t.Fatalf("%v should not be listed: %+v", c, release)
 		}

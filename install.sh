@@ -141,6 +141,43 @@ SYSTEMD_PRIVATE_SOCKET=/run/systemd/private
 VENDOR_TRUST_ANCHOR=/
 VENDOR_EXPECTED_UID=0
 VENDOR_EXPECTED_GID=0
+# Ubuntu 26.04 links most core commands (timeout, uname, readlink, stat,
+# dirname, dd ...) to one Rust (uutils) multicall program with more than a
+# hundred hard links, which validate_vendor_tool rightly refuses. The GNU
+# builds stay installed there as single-link files named gnu<tool> from
+# gnu-coreutils, which that release marks Essential. Where the fixed path is a
+# link and its gnu<tool> neighbour is a regular file, that GNU build is pinned
+# instead and is validated exactly like any other vendor tool. Shell tests
+# only, before any external command; every other system keeps its path.
+# Ubuntu 26.04'te bu araclar uutils'e baglantidir; GNU yapilari gnu<arac>
+# adiyla tek baglantili dosya olarak kalir ve onlar sabitlenir.
+pin_gnu_coreutil() {
+    local path=$1 gnu
+    gnu=${path%/*}/gnu${path##*/}
+    if [[ -L "$path" && -f "$gnu" && ! -L "$gnu" ]]; then
+        printf '%s\n' "$gnu"
+    else
+        printf '%s\n' "$path"
+    fi
+}
+TIMEOUT_BIN=$(pin_gnu_coreutil "$TIMEOUT_BIN")
+UNAME_BIN=$(pin_gnu_coreutil "$UNAME_BIN")
+VENDOR_READLINK_BIN=$(pin_gnu_coreutil "$VENDOR_READLINK_BIN")
+VENDOR_STAT_BIN=$(pin_gnu_coreutil "$VENDOR_STAT_BIN")
+VENDOR_DIRNAME_BIN=$(pin_gnu_coreutil "$VENDOR_DIRNAME_BIN")
+VENDOR_DD_BIN=$(pin_gnu_coreutil "$VENDOR_DD_BIN")
+# uutils' install -d makes missing parent directories with the caller's umask
+# (0700 under the umask 077 that get.sh and rollback.sh set; seen on Ubuntu
+# 26.04), where GNU makes them 0755, so the service user could not pass
+# through them. Where /usr/bin/install is such a link, every install command
+# runs the GNU build.
+# uutils install -d eksik ust dizinleri umask ile (0700) yapar, GNU 0755 yapar;
+# orada her install komutu GNU yapisini calistirir.
+INSTALL_BIN=$(pin_gnu_coreutil /usr/bin/install)
+readonly INSTALL_BIN
+if [[ "$INSTALL_BIN" != /usr/bin/install ]]; then
+    install() { "$INSTALL_BIN" "$@"; }
+fi
 readonly SELINUX_OS_RELEASE SELINUX_ENFORCE_FILE RHEL_DNF_BIN \
     RHEL_DNF_CANONICAL_ALT RHEL_RPM_BIN APT_GET_BIN APT_CACHE_BIN \
     DPKG_QUERY_BIN PACMAN_BIN TIMEOUT_BIN SETPRIV_BIN SELINUX_RESTORECON_BIN \
@@ -1209,12 +1246,12 @@ require_supported_platform() {
     local os_release=$1 name
     parse_bootstrap_os_release "$os_release"
     case "$BOOTSTRAP_DISTRO_ID:$BOOTSTRAP_DISTRO_VERSION_ID" in
-        debian:12|debian:13|ubuntu:22.04|ubuntu:24.04) return 0 ;;
+        debian:12|debian:13|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04) return 0 ;;
         arch:*) return 0 ;;
     esac
     name=$(bootstrap_platform_display_name "$os_release")
-    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04 and 24.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
-        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04 ve 24.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
+    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
+        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
 }
 
 preflight_bootstrap_platform() {

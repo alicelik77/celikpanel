@@ -19,7 +19,7 @@ func TestFixedExecutableContractsMatchBootstrap(t *testing.T) {
 		"dnf":          {path: "/usr/bin/dnf", allowedSymlinkTarget: "/usr/bin/dnf-3"},
 		"rpm":          {path: "/usr/bin/rpm"},
 		"systemctl":    {path: "/usr/bin/systemctl"},
-		"timeout":      {path: "/usr/bin/timeout"},
+		"timeout":      {path: "/usr/bin/timeout", gnuBuild: "/usr/bin/gnutimeout"},
 		"restorecon":   {path: "/usr/sbin/restorecon"},
 		"matchpathcon": {path: "/usr/sbin/matchpathcon"},
 		"getenforce":   {path: "/usr/sbin/getenforce"},
@@ -31,6 +31,179 @@ func TestFixedExecutableContractsMatchBootstrap(t *testing.T) {
 		if actual, ok := fixedExecutableContracts[role]; !ok || actual != expected {
 			t.Fatalf("fixed contract %q = %#v, %v; want %#v", role, actual, ok, expected)
 		}
+	}
+}
+
+// Ubuntu 26.04 links /usr/bin/timeout to the uutils multicall program (one
+// file with more than a hundred hard links) and keeps GNU's single-link build
+// as /usr/bin/gnutimeout. The GNU build is chosen only when the fixed path is
+// a link and the GNU build is a regular file; every other shape keeps the
+// fixed path and its contract, as on every other system.
+func TestGNUBuildStandsInOnlyForALinkedFixedPath(t *testing.T) {
+	root := t.TempDir()
+	write := func(name string) string {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	link := func(name, target string) string {
+		path := filepath.Join(root, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	multicall := write("coreutils")
+	tests := []struct {
+		name     string
+		contract fixedExecutableContract
+		want     string
+	}{
+		{
+			name: "linked path and regular GNU build",
+			contract: fixedExecutableContract{
+				path: link("timeout-linked", multicall), gnuBuild: write("gnutimeout-regular"),
+			},
+			want: filepath.Join(root, "gnutimeout-regular"),
+		},
+		{
+			name: "regular path keeps itself",
+			contract: fixedExecutableContract{
+				path: write("timeout-regular"), gnuBuild: write("gnutimeout-beside-regular"),
+			},
+		},
+		{
+			name: "linked path and linked GNU build",
+			contract: fixedExecutableContract{
+				path:     link("timeout-linked-2", multicall),
+				gnuBuild: link("gnutimeout-linked", multicall),
+			},
+		},
+		{
+			name: "linked path and no GNU build",
+			contract: fixedExecutableContract{
+				path: link("timeout-linked-3", multicall), gnuBuild: filepath.Join(root, "absent"),
+			},
+		},
+		{
+			name: "linked path and a directory named as the GNU build",
+			contract: fixedExecutableContract{
+				path: link("timeout-linked-4", multicall), gnuBuild: root,
+			},
+		},
+		{
+			name:     "no GNU build in the contract",
+			contract: fixedExecutableContract{path: link("timeout-linked-5", multicall)},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := gnuBuildInsteadOfLink(test.contract)
+			if test.want == "" {
+				if ok {
+					t.Fatalf("GNU build %q chosen, want the fixed path kept", got)
+				}
+				return
+			}
+			if !ok || got != test.want {
+				t.Fatalf("GNU build = %q, %v; want %q", got, ok, test.want)
+			}
+		})
+	}
+}
+
+// validateFixedExecutable accepts the GNU build's path only where the fixed
+// path is a link; elsewhere it is an arbitrary caller path and is refused.
+func TestValidateFixedExecutableAcceptsTheGNUBuildOnlyBesideALink(t *testing.T) {
+	root := t.TempDir()
+	regular := filepath.Join(root, "timeout")
+	gnu := filepath.Join(root, "gnutimeout")
+	for _, path := range []string{regular, gnu} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saved := fixedExecutableContracts["timeout"]
+	t.Cleanup(func() { fixedExecutableContracts["timeout"] = saved })
+
+	fixedExecutableContracts["timeout"] = fixedExecutableContract{path: regular, gnuBuild: gnu}
+	err := validateFixedExecutable("timeout", gnu)
+	if err == nil || !strings.Contains(err.Error(), "only where") {
+		t.Fatalf("GNU build beside a regular fixed path: error = %v, want refusal", err)
+	}
+
+	linked := filepath.Join(root, "timeout-linked")
+	if err := os.Symlink(regular, linked); err != nil {
+		t.Fatal(err)
+	}
+	fixedExecutableContracts["timeout"] = fixedExecutableContract{path: linked, gnuBuild: gnu}
+	err = validateFixedExecutable("timeout", gnu)
+	// The temporary folder is not a root-owned chain, so the GNU build is
+	// refused by the ordinary fixed-path contract, never by the gate above.
+	if err == nil || strings.Contains(err.Error(), "only where") ||
+		strings.Contains(err.Error(), "must use fixed executable path") {
+		t.Fatalf("GNU build beside a link: error = %v, want only the ordinary contract's refusal", err)
+	}
+	err = validateFixedExecutable("timeout", filepath.Join(root, "elsewhere"))
+	if err == nil || !strings.Contains(err.Error(), "must use fixed executable path") {
+		t.Fatalf("arbitrary path: error = %v, want refusal", err)
+	}
+}
+
+// Beside a link, the GNU build passes only the plain path's own contract: a
+// root-owned chain and file with exactly one hard link. This needs root: the
+// contract requires root-owned files and directories, which only root can
+// create, so without root every case would be refused for the owner alone.
+func TestGNUBuildBesideALinkIsHeldToTheFixedPathContract(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("root-owned fixture: only root can create root-owned files and directories")
+	}
+	root, err := os.MkdirTemp("/root", "gnu-contract-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	multicall := filepath.Join(root, "coreutils")
+	gnu := filepath.Join(root, "gnutimeout")
+	for _, path := range []string{multicall, gnu} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(root, "timeout")
+	if err := os.Symlink(multicall, linked); err != nil {
+		t.Fatal(err)
+	}
+	saved := fixedExecutableContracts["timeout"]
+	t.Cleanup(func() { fixedExecutableContracts["timeout"] = saved })
+	fixedExecutableContracts["timeout"] = fixedExecutableContract{path: linked, gnuBuild: gnu}
+
+	if err := validateFixedExecutable("timeout", gnu); err != nil {
+		t.Fatalf("root-owned single-link GNU build beside a link refused: %v", err)
+	}
+	second := filepath.Join(root, "second-name")
+	if err := os.Link(gnu, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateFixedExecutable("timeout", gnu); err == nil || !strings.Contains(err.Error(), "exactly one hard link") {
+		t.Fatalf("GNU build with two hard links: error = %v, want the hard-link refusal", err)
+	}
+	if err := os.Remove(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(gnu, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateFixedExecutable("timeout", gnu); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Fatalf("GNU build not owned by root: error = %v, want the owner refusal", err)
 	}
 }
 

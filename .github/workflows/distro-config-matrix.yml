@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [debian-12, debian-13, ubuntu-22.04, ubuntu-24.04, arch]
+        release: [debian-12, debian-13, ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, arch]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

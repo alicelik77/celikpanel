@@ -28,9 +28,14 @@ on Debian, Ubuntu and Arch is proven in the release's lab round; until then the 
   install it by hand. Composer, npm or any other fetch at install time is never used: every
   pinned archive already contains its `vendor` folder.
 - Where the upstream publishes a checksum, the pinned digest was checked against it (Nextcloud
-  `.sha256`, phpBB `.sha256`, GitHub's asset digest for Joomla, drupal.org's MD5 for Drupal).
-  PrestaShop and MediaWiki publish none (MediaWiki publishes a GPG signature); their digest is
-  the one of the official download taken on 2026-11-03. Each entry's `Upstream` field says which.
+  `.sha256`, phpBB `.sha256`, GitHub's asset digest for Joomla, the SHA-256 on drupal.org's
+  release page for Drupal). Where the upstream signs the release, the signature was verified
+  once with its published key before the digest was trusted (Nextcloud `.asc`, MediaWiki
+  `.sig`). PrestaShop and MediaWiki publish no checksum; their digest is the one of the official
+  download taken on 2026-12-16. Each entry's `Upstream` field says which, and the comment above
+  each entry in `pinned.go` records the release date, the key and the requirements checked.
+- On 2026-12-16 every pin was raised to the newest stable release of its line, so that a fresh
+  install does not put a release that already has a published security fix.
 
 ### Adding or updating an application
 
@@ -166,12 +171,12 @@ nginx is checked before each change and the file is put back when nginx refuses 
 
 | Application | Version | PHP | Notes |
 |---|---|---|---|
-| PrestaShop | 9.2.0 (Classic 9.2.0-6.0) | 8.1–8.5 | The Classic edition bundles PrestaShop SA modules that connect to PrestaShop's services once enabled. The admin folder is renamed to `admin<random>`; the install folder is removed. No demo products. Friendly URLs are off (they need image rewrite rules this release does not write). |
-| Nextcloud | 35.0.2 | 8.3–8.5 | Data in `<site home>/nextcloud-data`, outside the document root. Trusted domains: the domain and www. Background jobs stay on AJAX until the owner adds a cron job. |
-| Drupal | 11.4.11 | 8.3+ | Standard profile; `trusted_host_patterns` set to the domain. |
-| Joomla | 5.4.10 | 8.1+ | Joomla 6 needs PHP 8.3 and would not run on Debian 12; 5.4 is supported. |
-| MediaWiki | 1.43.11 (LTS) | 8.1+ | The web installer (`mw-config`) is denied after setup. Anyone may edit until the owner changes `$wgGroupPermissions`. |
-| phpBB | 3.3.19 | 7.2+ | The install folder is removed after setup. |
+| PrestaShop | 9.2.1 (Classic 9.2.1-6.1) | 8.1–8.5 | The Classic edition bundles PrestaShop SA modules that connect to PrestaShop's services once enabled. The admin folder is renamed to `admin<random>`; the install folder is removed. No demo products. Friendly URLs are off (they need image rewrite rules this release does not write). |
+| Nextcloud | 35.0.4 | 8.3–8.5 | Data in `<site home>/nextcloud-data`, outside the document root. Trusted domains: the domain and www. Background jobs stay on AJAX until the owner adds a cron job. |
+| Drupal | 11.5.0 | 8.3+ | Standard profile; `trusted_host_patterns` set to the domain. |
+| Joomla | 5.4.12 | 8.1+ | Joomla 6 needs PHP 8.3 and would not run on Debian 12; 5.4 is supported. |
+| MediaWiki | 1.43.14 (LTS) | 8.1+ | The web installer (`mw-config`) is denied after setup. Anyone may edit until the owner changes `$wgGroupPermissions`. |
+| phpBB | 3.3.20 | 7.2+ | The install folder is removed after setup. |
 | WordPress | latest | 7.4+ | Unchanged installer (newest release, SHA-1 from WordPress.org); finished in its own setup page. |
 
 Not in this release: **Matomo** (no supported command-line installer in its core; a web
