@@ -670,15 +670,23 @@ func writeMilterChainUndoable(ctx context.Context) (string, milterChainUndo, por
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
 	}
 
-	spam := ""
-	switch {
-	case unitExists("rspamd"):
-		spam = rspamdMilter
-	case unitExists("spamass-milter"):
-		spam = spamassMilterEndpoint()
-	}
+	spam := panelSpamMilterEndpoint()
 	hasDKIM := unitExists("opendkim") && fileExistsAgent(opendkimConfPath())
 	return composeAndWriteMilterChain(run, hasDKIM, spam)
+}
+
+// panelSpamMilterEndpoint is the spam filter's milter endpoint the chain
+// composes on this host ("" when there is none). A variable so that the
+// OpenDKIM decision that reads the same lists (16 Dec 2026, bag 1,
+// mail_signing_bind.go) can be tested without the host's units.
+var panelSpamMilterEndpoint = func() string {
+	switch {
+	case unitExists("rspamd"):
+		return rspamdMilter
+	case unitExists("spamass-milter"):
+		return spamassMilterEndpoint()
+	}
+	return ""
 }
 
 // composeAndWriteMilterChain is the system-call part of

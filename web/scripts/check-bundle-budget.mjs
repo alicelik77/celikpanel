@@ -614,6 +614,11 @@ const screenPartBudgets = {
   // existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file (measured 1.31 / 0.55 KiB).
   nodeSignature: kib(2.5, 1.25),
+  // A kept opendkim.conf that leaves outgoing mail unsigned (16 Dec 2026, bag
+  // 1): its Problems now title and body. A new part, since "problemsNow" and
+  // "mailDatabases" are at their budgets; no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file.
+  mailSigningUnsigned: kib(1.25, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

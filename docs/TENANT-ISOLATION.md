@@ -557,6 +557,43 @@ answer that did not arrive is recorded as unknown. Problems now names the
 file or setting and the server owner's concrete step; the line goes away when
 a later step finds everything in place.
 
+**The package's own file is not the owner's (bag 1, 16 December 2026).** A
+newly installed server gets OpenDKIM from the distribution, and the package
+ships its own `/etc/opendkim.conf`. From alpha.143 that file counted as the
+owner's change and was kept, so a new server's mail left unsigned: on Debian
+13 the package's file has OpenDKIM listen on a local socket, not where
+Postfix hands it mail, and names no key. CelikPanel now asks the package
+manager. A file whose bytes have the checksum the package manager recorded
+for the package that owns it is the package's original: `dpkg-query -S` and
+that package's `Conffiles` on Debian and Ubuntu, the package's `%BACKUP%`
+record in pacman's local database on Arch. It is replaced the same way as
+CelikPanel's earlier text: `opendkim -n`, the owed restart, the rename, and
+a restart that puts the package's file back when OpenDKIM does not run with
+CelikPanel's. Before the rename the package's bytes are copied once to
+`/etc/opendkim.conf.package-original`, which is never overwritten. The owner
+who wants the package's file in use copies it over `/etc/opendkim.conf`,
+changes it in at least one place (an unchanged copy is the package's again
+and the next panel start replaces it) and restarts OpenDKIM. When the package manager cannot say (the query fails,
+there is no record, the file is diverted, the record is obsolete, another
+package manager), the file is kept and reported as before. A pending text
+goes when the file is replaced or already is CelikPanel's text. An owner's
+file that does not have OpenDKIM listen at `inet:8891@127.0.0.1` with a
+`KeyTable` and a `SigningTable` is reported as mail leaving unsigned, with
+the server owner's step, not as mail that may still be signed for another
+customer's domain.
+
+Correction round after the independent review (16 December 2026): "mail
+leaves unsigned" is said only when Postfix's `smtpd_milters`, the list
+submission uses, names CelikPanel's OpenDKIM at `127.0.0.1:8891`. An owner who
+runs OpenDKIM on his own socket with his own milter list naming it, or whose
+lists cannot be read, keeps the earlier words, and a file with a `Mode`
+without `s` is not judged. The package's file is replaced only while both
+milter lists are CelikPanel's own (an empty list counts) or name
+`127.0.0.1:8891`; when one is the owner's own and points elsewhere, the file is
+kept and the note says it is the package's file. When a file named
+`/etc/opendkim.conf.package-original` with other content is already there, it
+is left as it is and the journal line says so.
+
 **Lab steps** (the pair's main server hosts mail, on Debian 13 and on Ubuntu
 24.04; a receiver inside the lab shows the `From:` and `DKIM-Signature: d=` of
 each message):
@@ -649,6 +686,33 @@ Added 22 November 2026 (second review of alpha.143):
     that gets a DKIM key: the domain's signing step reports OpenDKIM not
     running, `sha256sum` is unchanged, Problems now shows the signing
     failure line. Stop the program and restart the panel: the line goes.
+
+Added 16 December 2026 (bag 1), on a newly installed server of each system
+that hosts mail:
+
+- `/etc/opendkim.conf` has `SenderMacro {auth_authen}`; `md5sum
+  /etc/opendkim.conf.package-original` equals the checksum that `dpkg-query
+  -W -f '${Conffiles}' opendkim` gives for `/etc/opendkim.conf`;
+  `/etc/opendkim.conf.celikpanel-pending` does not exist; `ss -ltn` shows
+  `127.0.0.1:8891`; a message from a mailbox of a hosted domain reaches the
+  receiver with `DKIM-Signature: d=` of that domain; Problems now shows no
+  signing line.
+- `cp /etc/opendkim.conf.package-original /etc/opendkim.conf`, restart the
+  panel: the file is CelikPanel's text again and the copy is unchanged
+  (`sha256sum`).
+- Replace `/etc/opendkim.conf` with the package's file plus one line of the
+  owner's (for example `LogWhy yes`), restart OpenDKIM and the panel:
+  the file is unchanged, the pending text is beside it, Problems now shows
+  "Outgoing mail leaves without a DKIM signature" with the owner's step.
+  Copy the pending text over the file, restart OpenDKIM and the panel: the
+  line goes and `opendkim.conf.celikpanel-pending` is gone.
+- Added in the correction round: the owner's own setup, OpenDKIM on
+  `Socket local:/var/spool/postfix/opendkim/opendkim.sock` with CelikPanel's
+  tables and `SenderMacro {auth_authen}`, and `postconf -e
+  smtpd_milters=unix:opendkim/opendkim.sock
+  non_smtpd_milters=unix:opendkim/opendkim.sock`; restart OpenDKIM, Postfix
+  and the panel: a message from a mailbox arrives signed, Problems now shows
+  no "Outgoing mail leaves without a DKIM signature" line.
 
 The PostgreSQL databases made before alpha.141 (`docs/DATABASE-USERS.md`,
 second review of the fix round), on the same servers, with customer A's
