@@ -152,3 +152,24 @@ func TestParseOSReleaseValueFailsClosedOnDuplicateOrMalformedData(t *testing.T) 
 		}
 	}
 }
+
+// Ubuntu 26.04 (resolute): no vendor repository is rendered until its own
+// index for that codename has been read; every other release keeps its source.
+func TestRenderVendorSourceRefusesAnUncheckedCodename(t *testing.T) {
+	for _, id := range []string{"sury", "pgdg", "netdata"} {
+		repo := repoFromCatalogue(id)
+		if repo == nil {
+			t.Fatalf("%s repository is missing from the catalogue", id)
+		}
+		_, err := renderRepoSource(repo, "ubuntu", "resolute")
+		if err == nil || !strings.Contains(err.Error(), "not offered on this release (resolute)") ||
+			!strings.Contains(err.Error(), "nothing was changed") {
+			t.Fatalf("%s on resolute: error = %v, want a plain refusal", id, err)
+		}
+		for _, release := range [][2]string{{"ubuntu", "noble"}, {"ubuntu", "jammy"}, {"debian", "trixie"}, {"debian", "bookworm"}} {
+			if _, err := renderRepoSource(repo, release[0], release[1]); err != nil {
+				t.Fatalf("%s on %s %s: %v", id, release[0], release[1], err)
+			}
+		}
+	}
+}

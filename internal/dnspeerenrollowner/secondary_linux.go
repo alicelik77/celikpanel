@@ -128,7 +128,14 @@ func renderFiles(o SecondaryOptions, key ssh.PublicKey) (policy, wrapper, sudoer
 	return bindProfile.renderFiles(o, key)
 }
 
+// renderFiles renders the channel with the plain /usr/bin/false, the bytes
+// every system other than Ubuntu 26.04 gets; the enrollment and its status
+// render with the program keyLookupOffCommand chose on this host.
 func (p *profile) renderFiles(o SecondaryOptions, key ssh.PublicKey) (policy, wrapper, sudoers, sshd, authorized []byte) {
+	return p.renderFilesWith(o, key, keyLookupOffPath)
+}
+
+func (p *profile) renderFilesWith(o SecondaryOptions, key ssh.PublicKey, keyLookupOff string) (policy, wrapper, sudoers, sshd, authorized []byte) {
 	policy = p.renderPolicy(o)
 	wrapper = []byte("#!/bin/sh\n[ \"${SSH_ORIGINAL_COMMAND-}\" = \"" + p.fixedCommand + "\" ] || exit 1\nunset SSH_ORIGINAL_COMMAND\nexec /usr/bin/sudo -n -- " + p.inspector + "\n")
 	sudoers = []byte(p.account + " ALL=(root) NOPASSWD: " + p.inspector + " \"\"\n")
@@ -136,7 +143,7 @@ func (p *profile) renderFiles(o SecondaryOptions, key ssh.PublicKey) (policy, wr
 		"    AuthenticationMethods publickey\n    PubkeyAuthentication yes\n" +
 		"    PasswordAuthentication no\n    KbdInteractiveAuthentication no\n" +
 		"    AuthorizedKeysFile " + p.authorized + "\n" +
-		"    AuthorizedKeysCommand /usr/bin/false\n    AuthorizedKeysCommandUser nobody\n    PubkeyAcceptedAlgorithms ssh-ed25519\n" +
+		"    AuthorizedKeysCommand " + keyLookupOff + "\n    AuthorizedKeysCommandUser nobody\n    PubkeyAcceptedAlgorithms ssh-ed25519\n" +
 		"    ForceCommand " + p.wrapper + "\n" +
 		"    DisableForwarding yes\n    PermitTTY no\n    PermitUserRC no\n")
 	authorized = []byte("restrict,from=\"" + o.PrimaryIP + "\",command=\"" + p.wrapper + "\" " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + "\n")
@@ -169,7 +176,13 @@ func (p *profile) enrollSecondary(o SecondaryOptions, resume bool) error {
 	if err := p.refuseOtherEngine(); err != nil {
 		return err
 	}
-	policy, wrapper, sudoers, sshd, authorized := p.renderFiles(o, key)
+	// Chosen before any file is compared or written: the staged sshd text
+	// carries the path.
+	keyLookupOff, err := keyLookupOffCommand()
+	if err != nil {
+		return err
+	}
+	policy, wrapper, sudoers, sshd, authorized := p.renderFilesWith(o, key, keyLookupOff)
 	keyPresent := false
 	if resume {
 		staged, err := readManagedFile(p.policyPath, 4096, 0600)
@@ -245,9 +258,6 @@ func (p *profile) enrollSecondary(o SecondaryOptions, resume bool) error {
 	}
 	if _, err := os.Stat("/usr/bin/sudo"); err != nil {
 		return errors.New("/usr/bin/sudo is required")
-	}
-	if _, err := readTrustedFile("/usr/bin/false", 1<<20, true); err != nil {
-		return errors.New("root-owned /usr/bin/false is required to disable alternate key lookup")
 	}
 	if _, err := run("getent", "passwd", "nobody"); err != nil {
 		return errors.New("nobody account is required for disabled alternate key lookup")
@@ -452,7 +462,8 @@ func (p *profile) secondaryStatus() (Status, error) {
 	if err := p.checkHome(); err != nil {
 		return result, nil
 	}
-	if _, err := readTrustedFile("/usr/bin/false", 1<<20, true); err != nil {
+	keyLookupOff, err := keyLookupOffCommand()
+	if err != nil {
 		return result, nil
 	}
 	if _, err := run("getent", "passwd", "nobody"); err != nil {
@@ -465,7 +476,7 @@ func (p *profile) secondaryStatus() (Status, error) {
 	if err != nil {
 		return result, nil
 	}
-	_, wrapper, sudoers, sshd, _ := p.renderFiles(SecondaryOptions{PrimaryIP: policy.PrimaryIP, PeerIP: policy.PeerIP, CatalogName: policy.CatalogName, CatalogAccount: policy.CatalogAccount}, key)
+	_, wrapper, sudoers, sshd, _ := p.renderFilesWith(SecondaryOptions{PrimaryIP: policy.PrimaryIP, PeerIP: policy.PeerIP, CatalogName: policy.CatalogName, CatalogAccount: policy.CatalogAccount}, key, keyLookupOff)
 	if !bytes.Equal(managed[p.wrapper], wrapper) || !bytes.Equal(managed[p.sudoers], sudoers) || !bytes.Equal(managed[p.sshdConfig], sshd) || !bytes.HasPrefix(managed[p.inspector], []byte{0x7f, 'E', 'L', 'F'}) {
 		return result, nil
 	}
@@ -610,6 +621,79 @@ func ensureDir(name string, mode os.FileMode) error {
 		return fmt.Errorf("unsafe existing owner directory %s", name)
 	}
 	return nil
+}
+
+// sshd runs AuthorizedKeysCommand for the dedicated account; the channel
+// points it at a program that only fails, so no source other than the one
+// reviewed key file can authorize a key. That program is held to the rule of
+// every trusted file here (readTrustedFile): a root-owned regular executable
+// with exactly one hard link, in root-owned directories, opened without
+// following a link. On Ubuntu 26.04 /usr/bin/false is a symbolic link to the
+// multi-call uutils program (116 hard links) and GNU false is installed beside
+// it as the regular file /usr/bin/gnufalse (gnu-coreutils, Essential there).
+// Only where /usr/bin/false is a link is the GNU file used, under exactly the
+// same rule; every other system keeps /usr/bin/false, byte for byte.
+// sshd'nin anahtar arama komutu yalnız başarısız olan bir programdır;
+// /usr/bin/false bağlantıysa (Ubuntu 26.04) aynı kurala tabi /usr/bin/gnufalse.
+const (
+	keyLookupOffPath    = "/usr/bin/false"
+	keyLookupOffGNUPath = "/usr/bin/gnufalse"
+)
+
+func keyLookupOffCommand() (string, error) {
+	return chooseKeyLookupOff(keyLookupOffPath, keyLookupOffGNUPath)
+}
+
+// chooseKeyLookupOff returns plain, or gnu where plain is a symbolic link and
+// gnu is a regular file, after holding the choice to readTrustedFile's rule.
+// The refusal names the real reason in a plain sentence. It never contains
+// the words the Agent's refusal classifier reads as another cause (see
+// dnsPeerInspectionInstallReason): its text goes to the Agent log, which the
+// owner is sent to read.
+func chooseKeyLookupOff(plain, gnu string) (string, error) {
+	entry, err := os.Lstat(plain)
+	if err != nil {
+		return "", fmt.Errorf("%s is missing or unreadable; the peer channel needs a program that only fails to switch off every other way of finding SSH keys for its account", plain)
+	}
+	candidate := plain
+	if entry.Mode()&os.ModeSymlink != 0 {
+		if g, err := os.Lstat(gnu); err != nil || !g.Mode().IsRegular() {
+			return "", fmt.Errorf("%s is a symbolic link and %s is not a regular file; the peer channel uses only a program that is not a link to switch off every other way of finding SSH keys. Install the GNU build (package gnu-coreutils), then try again", plain, gnu)
+		}
+		candidate = gnu
+	}
+	if _, err := readTrustedFile(candidate, 1<<20, true); err != nil {
+		return "", fmt.Errorf("%s cannot be trusted to switch off every other way of finding SSH keys: %s", candidate, untrustedProgramReason(candidate))
+	}
+	return candidate, nil
+}
+
+// untrustedProgramReason names which part of readTrustedFile's rule a
+// program fails, in the order that rule checks it.
+func untrustedProgramReason(name string) string {
+	if err := secureComponents(name); err != nil {
+		return "a directory above it is a link, is not owned by root, or can be written by group or others"
+	}
+	st, err := os.Lstat(name)
+	if err != nil {
+		return "it cannot be read"
+	}
+	stat, ok := st.Sys().(*syscall.Stat_t)
+	switch {
+	case st.Mode()&os.ModeSymlink != 0:
+		return "it is a symbolic link"
+	case !st.Mode().IsRegular() || !ok:
+		return "it is not a regular file"
+	case stat.Uid != 0:
+		return "it is not owned by root"
+	case stat.Nlink != 1:
+		return fmt.Sprintf("it has %d hard links and exactly one is required", stat.Nlink)
+	case st.Mode().Perm()&0022 != 0:
+		return "group or others can write to it"
+	case st.Mode().Perm()&0100 == 0:
+		return "it is not executable"
+	}
+	return "it is empty, larger than 1 MiB, or was replaced while it was read"
 }
 
 func readTrustedFile(name string, max int, executable bool) ([]byte, error) {
