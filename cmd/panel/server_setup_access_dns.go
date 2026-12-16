@@ -90,6 +90,11 @@ func serverSetupDNSWaitMessage(plan serverSetupPlan, step serverSetupExecutionSt
 	switch {
 	case errors.Is(cause, errServerSetupPrimaryDNSRequired):
 		return &serviceOperationError{Code: "server_setup_primary_dns_required", Message: fmt.Sprintf("The primary DNS server %s (%s) has not provided its authoritative catalog yet. Start its DNS setup and check TCP port 53. This setup checks again automatically; no primary panel connection is required.", plan.Draft.PeerNS, plan.Draft.PeerIP)}
+	case errors.Is(cause, errServerSetupInfrastructureDNSWaiting) && serverSetupStandaloneDNS(plan.Draft):
+		// One server keeping its own DNS has no secondary and no peer name
+		// to fill in (Bag 1 correction round, B2).
+		// Tek sunucunun ikincisi yoktur: kendi DNS yazilimini bekler.
+		return &serviceOperationError{Code: "server_setup_infrastructure_dns_required", Message: "The reviewed DNS records are waiting for this server's DNS software to be ready to publish them. If this lasts, check on this server that its DNS software runs and answers on TCP/UDP port 53. This setup checks the same operation automatically."}
 	case errors.Is(cause, errServerSetupInfrastructureDNSWaiting):
 		return &serviceOperationError{Code: "server_setup_infrastructure_dns_required", Message: fmt.Sprintf("The reviewed DNS records are waiting for the native DNS pair or its exact zone transfer. Prepare the secondary %s (%s) and check TCP/UDP port 53. This setup checks the same operation automatically.", plan.Draft.PeerNS, plan.Draft.PeerIP)}
 	default:

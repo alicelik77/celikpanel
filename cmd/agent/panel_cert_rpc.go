@@ -249,6 +249,8 @@ func (a *Agent) IssuePanelCertificateV2(
 			panelCertCommandError("certbot issue", out, issueErr),
 			cleanupErr,
 		).Error()
+		// Why, in closed values only, so the step names its real cause (Bag 1).
+		resp.ErrorCode, resp.ErrorReason, resp.ChallengeAddress = certbotIssueCause(string(out))
 		return nil
 	}
 

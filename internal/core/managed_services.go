@@ -1,5 +1,7 @@
 package core
 
+import "strings"
+
 // FirewallPort is one inbound port a service needs open, with its protocol.
 // FirewallPort, bir servisin açık olmasını istediği bir gelen port ve protokolü.
 type FirewallPort struct {
@@ -294,6 +296,25 @@ type ManagedService struct {
 	// kesin olduğu VE paketin dağıtıma özgü init adımı istemediği yerde dolu —
 	// boş girdi, dürüst "bu dağıtımda henüz desteklenmiyor"u korur.
 	Packages map[string][]string
+	// RemovalPackages, when set for a family, are the packages the server's
+	// owner removes so that this service is gone as the inventory sees it
+	// (its unit, not only its daemon). Only a family listed here has a
+	// command: one that has not been checked is never shown (Bag 1
+	// correction round, S3: a plain remove of Apache leaves its init script,
+	// a configuration file, so the page would never notice the removal).
+	// RemovalPurge makes the apt command a purge: needed where the unit
+	// comes from a configuration file (Exim's /etc/init.d/exim4 belongs to
+	// exim4-base and stays after a plain remove, so Exim would still read as
+	// installed). RemovalDeletes names, per family, the settings directory
+	// the command also deletes, as the package manager documents it (a purge
+	// deletes the packages' configuration files), so the owner is told before
+	// he runs it. The panel never runs any of this: OwnerRemovalCommand only
+	// writes the command the owner runs himself (D-022).
+	// RemovalPackages: sahibin hizmeti tamamen kaldirmak icin kaldirdigi
+	// paketler; panel bunlari calistirmaz, yalniz komutu yazar.
+	RemovalPackages map[string][]string
+	RemovalPurge    bool
+	RemovalDeletes  map[string]string
 	// LifecycleInstallFamilies, when non-nil, narrows the package ecosystems
 	// in which CelikPanel has a complete install/configure/activate/rollback
 	// lifecycle for this service. Packages remains the observation map: an
@@ -520,8 +541,17 @@ func UninstallPurgesAllVersions(svc *ManagedService, family string) bool {
 // sonucunun ta kendisi. Arayüz bir nezakettir; atlatılamayan uygulayıcı
 // agent'tır — gereksinimlerde zaten geçerli olan aynı kural.
 func SeatTakenBy(svc *ManagedService, installed map[string]bool) string {
+	if holder := SeatHolder(svc, installed); holder != nil {
+		return holder.Name
+	}
+	return ""
+}
+
+// SeatHolder is the installed component that holds svc's seat, or nil.
+// SeatHolder: svc'nin koltugunu tutan kurulu bilesen, yoksa nil.
+func SeatHolder(svc *ManagedService, installed map[string]bool) *ManagedService {
 	if svc == nil || svc.ConflictGroup == "" {
-		return ""
+		return nil
 	}
 	for i := range ManagedServices {
 		other := &ManagedServices[i]
@@ -529,10 +559,50 @@ func SeatTakenBy(svc *ManagedService, installed map[string]bool) string {
 			continue
 		}
 		if installed[other.ID] {
-			return other.Name
+			return other
 		}
 	}
+	return nil
+}
+
+// OwnerRemovalCommand is the command the server's owner runs to remove svc
+// from this package family, or "" when the catalogue has no checked removal
+// packages for it (RemovalPackages; never a fallback to Packages). The panel
+// only shows it; it never runs it (D-022). Package names come from this fixed
+// catalogue, never from the host. Every command asks before it removes
+// anything (no -y, --noconfirm or --assumeyes).
+// OwnerRemovalCommand: sahibin kendi calistirdigi kaldirma komutu; panel
+// yalniz gosterir.
+func OwnerRemovalCommand(svc *ManagedService, family string) string {
+	if svc == nil {
+		return ""
+	}
+	packages := svc.RemovalPackages[family]
+	if len(packages) == 0 {
+		return ""
+	}
+	switch family {
+	case "apt":
+		if svc.RemovalPurge {
+			return "apt-get purge " + strings.Join(packages, " ")
+		}
+		return "apt-get remove " + strings.Join(packages, " ")
+	case "pacman":
+		return "pacman -R " + strings.Join(packages, " ")
+	case "dnf":
+		return "dnf remove " + strings.Join(packages, " ")
+	}
 	return ""
+}
+
+// OwnerRemovalDeletes is the settings directory OwnerRemovalCommand also
+// deletes on this family, or "" (no command, or nothing documented).
+// OwnerRemovalDeletes: kaldirma komutunun ayrica sildigi ayar dizini.
+func OwnerRemovalDeletes(svc *ManagedService, family string) string {
+	if OwnerRemovalCommand(svc, family) == "" {
+		return ""
+	}
+	return svc.RemovalDeletes[family]
 }
 
 // ManagedServices is the list of services CelikPanel manages
@@ -820,6 +890,9 @@ var ManagedServices = []ManagedService{
 		Kind:                  KindService,
 		SystemNames:           []string{"exim4", "exim"}, // Debian unit exim4, Arch exim
 		Packages:              map[string][]string{"apt": {"exim4-daemon-light"}, "pacman": {"exim"}},
+		RemovalPackages:       map[string][]string{"apt": {"exim4-base", "exim4-config", "exim4-daemon-light"}, "pacman": {"exim"}}, // Debian's exim4 unit is exim4-base's init script, a configuration file: only a purge of all three removes it
+		RemovalPurge:          true,
+		RemovalDeletes:        map[string]string{"apt": "/etc/exim4"}, // a purge deletes the packages' configuration files (dpkg); pacman -R keeps changed ones as .pacsave
 		InstallDisabledReason: "Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix.",
 		FirewallPorts:         []FirewallPort{{25, "tcp"}, {587, "tcp"}, {465, "tcp"}},
 	},

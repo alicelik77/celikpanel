@@ -96,6 +96,8 @@ func (a *Agent) IssueMailHostCertificateV1(req *transport.IssueMailHostCertifica
 	out, err := panelCertRunMutationCommand(ctx, panelCertIssueTimeout, "certbot", args...)
 	if err != nil {
 		resp.Error = panelCertCommandError("issue mail host certificate", out, err).Error()
+		// Why, in closed values only, as for the panel certificate (Bag 1).
+		resp.ErrorCode, resp.ErrorReason, resp.ChallengeAddress = certbotIssueCause(string(out))
 		return nil
 	}
 	if err = panelCertEnsureRenewal(ctx); err != nil {

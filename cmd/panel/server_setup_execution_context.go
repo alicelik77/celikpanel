@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // Execution context is presentation only. It is derived from the accepted plan
@@ -21,6 +23,13 @@ type serverSetupExecutionContext struct {
 	PanelDomain          string                            `json:"panel_domain"`
 	MailHostname         string                            `json:"mail_hostname"`
 	DNSHostingManagement string                            `json:"dns_hosting_management"`
+	// DNSTopology and SecondNameserver are additive (Bag 1): "standalone" when
+	// one server keeps its own DNS. Then there is no peer, and the second
+	// nameserver name (ns2) also points to this server, so the screen chooses
+	// one-server sentences and names both names, never an empty peer.
+	// Tek sunucu kendi DNS'ini tutar: es yok, ikinci ad da bu sunucuyu gosterir.
+	DNSTopology      string `json:"dns_topology,omitempty"`
+	SecondNameserver string `json:"second_nameserver,omitempty"`
 	// DNSPublisherHost is additive (alpha.114 lab E1/E8): the main DNS
 	// server's panel name this server publishes its domains' records to,
 	// so a wait for it names it.
@@ -77,6 +86,11 @@ func (p *Panel) serverSetupOperationResponse(ctx context.Context, execution *ser
 		response.Context.LocalIP = draft.LocalIP
 		response.Context.PeerNameserver = draft.PeerNS
 		response.Context.PeerIP = draft.PeerIP
+		if serverSetupStandaloneDNS(draft) {
+			response.Context.DNSTopology = transport.DNSTopologyStandalone
+			response.Context.SecondNameserver = draft.NS2
+			response.Context.PeerNameserver, response.Context.PeerIP = "", ""
+		}
 		if draft.DNSPublisherEndpoint != "" {
 			response.Context.DNSPublisherHost = serverSetupPublisherHost(draft.DNSPublisherEndpoint)
 		}

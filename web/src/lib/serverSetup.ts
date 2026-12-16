@@ -186,12 +186,20 @@ export function chooseSetupPurpose(draft: ServerSetupDraft, purpose: SetupPurpos
     };
 }
 
+// One server keeping its own DNS (the server's serverSetupStandaloneDNS): both
+// names point here and there is no paired server. Tek sunucu kendi DNS'ini tutar.
+export function setupStandaloneDNS(draft: Pick<ServerSetupDraft, 'dns_mode' | 'server_count'>) {
+    return draft.dns_mode === 'local' && draft.server_count === 1;
+}
+
 // Slot names are the setup protocol's primary/secondary order, not hostname prefixes.
+// One server has no paired server, so its saved peer name is empty by design and is
+// never compared (Bag 1: a resumed one-server setup was blocked by this check).
 export function setupDNSNames(draft: ServerSetupDraft) {
     const localKey = draft.dns_role === 'primary' ? 'ns1' : 'ns2';
     const peerKey = localKey === 'ns1' ? 'ns2' : 'ns1';
     const canonical = (value: string) => value.trim().toLowerCase().replace(/\.$/, '');
-    return { localKey, peerKey, mismatch: canonical(draft.peer_ns) !== canonical(draft[peerKey]) } as const;
+    return { localKey, peerKey, mismatch: !setupStandaloneDNS(draft) && canonical(draft.peer_ns) !== canonical(draft[peerKey]) } as const;
 }
 export function changeSetupDNSRole(draft: ServerSetupDraft, role: ServerSetupDraft['dns_role']): ServerSetupDraft {
     // Changing roles keeps the name and IP attached to the same physical server.

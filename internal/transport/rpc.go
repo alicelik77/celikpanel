@@ -725,7 +725,11 @@ type IssuePanelCertificateResponse struct {
 	Detail    string    `json:"detail,omitempty"`
 	ErrorCode string    `json:"error_code,omitempty"`
 	// ClockSkewSeconds goes with CertificateClockSkewErrorCode (additive).
-	ClockSkewSeconds int    `json:"clock_skew_seconds,omitempty"`
+	ClockSkewSeconds int `json:"clock_skew_seconds,omitempty"`
+	// ErrorReason / ChallengeAddress go with the certificate issue causes
+	// (Certificate*ErrorCode in mail_host_certificate.go; additive, Bag 1).
+	ErrorReason      string `json:"error_reason,omitempty"`
+	ChallengeAddress string `json:"challenge_address,omitempty"`
 	Error            string `json:"error,omitempty"`
 }
 
