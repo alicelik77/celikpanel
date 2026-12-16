@@ -23,6 +23,13 @@ func (a *Agent) ServiceMutationReadiness(
 		*response = transport.HostMutationReadinessResponse{
 			Code: transport.HostMutationBusy, Reason: reason,
 		}
+		if reason == transport.HostMutationReasonPackageManager {
+			// What holds it, in closed values (package_manager_holder_linux.go);
+			// read only, best effort: nil when it cannot be named.
+			if holder := packageManagerHolderProbe(); transport.ValidPackageManagerHolder(holder) {
+				response.Holder = holder
+			}
+		}
 		return nil
 	}
 	if errors.Is(err, errServiceMutationNotIdle) {

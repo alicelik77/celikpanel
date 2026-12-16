@@ -212,3 +212,76 @@ test('the quiet reads stop when the card leaves the busy state and when it unmou
         assert.equal(starts, 0);
     } finally { await unmount(); globalThis.fetch = originalFetch; }
 });
+
+// 16 Dec 2026 (Boston, 29 Nov: a hung apt-daily.service list refresh held the
+// update screen at "wait" for 100 minutes). After 5 minutes the card names
+// who holds the package system and for how long; the owner's own stop command
+// appears only for the periodic list refresh, never for an install or an
+// upgrade; a value outside the closed lists is not shown; nothing is sent.
+test('after 5 minutes the busy card names the holder; the stop command only for a list refresh', async () => {
+    const originalFetch = globalThis.fetch;
+    const holderLine = () => renderer.root.findAll(node => typeof node.props?.['data-readiness-holder'] === 'string');
+    const commandLine = () => renderer.root.findAllByProps({ 'data-readiness-holder-command': '' });
+    try {
+        await mountBusy();
+        assert.equal(holderLine().length, 0, 'no holder named without one');
+        const busyWith = holder => () => Response.json({ ...BUSY, holder });
+
+        readiness = [busyWith({ kind: 'list_refresh', unit: 'apt-daily.service', command: 'apt-get', running_seconds: 299 })];
+        await firePoll();
+        assert.equal(holderLine().length, 0, 'not before 5 minutes');
+
+        readiness = [busyWith({ kind: 'list_refresh', unit: 'apt-daily.service', command: 'apt-get', running_seconds: 6000 })];
+        await firePoll();
+        assert.equal(holderLine().length, 1);
+        assert.equal(holderLine()[0].props['data-readiness-holder'], 'list_refresh');
+        assert.ok(page().includes('panelUpdate.holder.list_refresh {\\"minutes\\":\\"100\\"'), page());
+        assert.equal(commandLine().length, 1);
+        assert.equal(textIn(commandLine()[0]), 'sudo systemctl stop apt-daily.service');
+
+        for (const holder of [
+            { kind: 'automatic_upgrade', unit: 'apt-daily-upgrade.service', command: 'apt.systemd.dai', running_seconds: 900 },
+            { kind: 'packagekit', unit: 'packagekit.service', command: 'packagekit', running_seconds: 900 },
+            { kind: 'command', command: 'dpkg', running_seconds: 900 },
+        ]) {
+            readiness = [busyWith(holder)];
+            await firePoll();
+            assert.equal(holderLine().length, 1, holder.kind);
+            assert.equal(holderLine()[0].props['data-readiness-holder'], holder.kind);
+            assert.equal(commandLine().length, 0, `${holder.kind}: never a stop command`);
+            assert.doesNotMatch(page(), /systemctl stop/);
+        }
+
+        for (const holder of [
+            { kind: 'list_refresh', unit: 'apt-daily-upgrade.service', running_seconds: 900 },
+            { kind: 'command', command: 'rm -rf /', running_seconds: 900 },
+            { kind: 'list_refresh', running_seconds: 900 },
+            { kind: 'list_refresh', unit: 'apt-daily.service', running_seconds: -1 },
+        ]) {
+            readiness = [busyWith(holder)];
+            await firePoll();
+            assert.equal(holderLine().length, 0, `not closed: ${JSON.stringify(holder)}`);
+        }
+        assert.ok(calls.every(call => call.method === 'GET'), 'only reads');
+        assert.equal(starts, 0);
+    } finally { await unmount(); globalThis.fetch = originalFetch; }
+});
+
+test('the holder sentences exist in both languages, name the unit, and only the list refresh says who stops it', async () => {
+    const { enSettingsScreens } = await import(compileURL('../src/i18n/screens/settings/en.ts'));
+    const { trSettingsScreens } = await import(compileURL('../src/i18n/screens/settings/tr.ts', [[/import type[^;]+;/g, '']]));
+    for (const screens of [enSettingsScreens, trSettingsScreens]) {
+        for (const kind of ['list_refresh', 'automatic_upgrade', 'packagekit', 'command']) {
+            const text = screens[`panelUpdate.holder.${kind}`];
+            assert.ok(text && text.includes('{minutes}'), kind);
+            assert.doesNotMatch(text, /systemctl/, 'the command is shown on its own line');
+        }
+        assert.ok(screens['panelUpdate.holder.command'].includes('{command}'));
+        assert.ok(screens['panelUpdate.holder.list_refresh'].includes('apt-daily.service'));
+        assert.ok(screens['panelUpdate.holder.automatic_upgrade'].includes('apt-daily-upgrade.service'));
+    }
+    assert.match(enSettingsScreens['panelUpdate.holder.automatic_upgrade'], /Do not stop it/);
+    assert.match(trSettingsScreens['panelUpdate.holder.automatic_upgrade'], /durdurmayın/);
+    assert.match(enSettingsScreens['panelUpdate.holder.list_refresh'], /CelikPanel never stops it itself/);
+    assert.match(trSettingsScreens['panelUpdate.holder.list_refresh'], /CelikPanel onu asla kendisi durdurmaz/);
+});
