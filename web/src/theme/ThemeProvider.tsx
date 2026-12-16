@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { TranslationKey } from '../i18n/en';
+import { storageGet, storageSet } from '../lib/browserStorage';
 
 // The user picks light, dark, or "system" (follow the OS). The choice is
 // persisted; "system" also reacts live to OS changes. Default is "system",
@@ -56,25 +57,18 @@ function systemPrefersDark(): boolean {
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-function readStoredPreference(): ThemePreference {
-    const stored = localStorage.getItem(STORAGE_KEY);
+// A browser that blocks site data reads as "system" (lib/browserStorage.ts).
+export function readStoredPreference(): ThemePreference {
+    const stored = storageGet('local', STORAGE_KEY);
     return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
 }
 
 export function readStoredSkin(): SkinId {
-    let stored: string | null = null;
-    try {
-        stored = localStorage.getItem(SKIN_STORAGE_KEY);
-    } catch {
-        return 'celik';
-    }
+    const stored = storageGet('local', SKIN_STORAGE_KEY);
     if (stored && Object.prototype.hasOwnProperty.call(EARLIER_SKIN_IDS, stored)) {
         const renamed = EARLIER_SKIN_IDS[stored];
-        try {
-            localStorage.setItem(SKIN_STORAGE_KEY, renamed);
-        } catch {
-            // Kept for this visit; asked again at the next one.
-        }
+        // Kept for this visit when it cannot be written; asked again at the next one.
+        storageSet('local', SKIN_STORAGE_KEY, renamed);
         return renamed;
     }
     return SKINS.some((sk) => sk.id === stored) ? (stored as SkinId) : 'celik';
@@ -107,7 +101,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }, [preference]);
 
     const setPreference = (p: ThemePreference) => {
-        localStorage.setItem(STORAGE_KEY, p);
+        storageSet('local', STORAGE_KEY, p);
         setPreferenceState(p);
     };
 
@@ -119,7 +113,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         else document.documentElement.dataset.theme = skin;
     }, [skin]);
     const setSkin = (sk: SkinId) => {
-        localStorage.setItem(SKIN_STORAGE_KEY, sk);
+        storageSet('local', SKIN_STORAGE_KEY, sk);
         setSkinState(sk);
     };
 

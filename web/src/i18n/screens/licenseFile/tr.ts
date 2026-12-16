@@ -5,6 +5,8 @@ import type { LicenseFileScreenKey } from './en';
 export const trLicenseFileScreens: Record<LicenseFileScreenKey, string> = {
     "license.operator.title": "Bu sunucu kendisi için imzalanmış bir lisansla çalışıyor",
     "license.operator.help": "Sahibi: {holder}. {until} tarihine kadar geçerli. Bu lisans sunucuya yerleştirilmiş bir dosyadır; çevrimiçi denetlenmez ve geçerli olduğu sürece panel lisans hizmetine bağlanmaz.",
+    // A license file is never checked online: its clock is compared with the date the file was signed.
+    "license.clockBehind.operatorHelp": "Bu sunucunun saati lisans dosyasının imzalandığı tarihten daha erken ya da geri alınmış, bu yüzden lisans doğrulanamıyor. Siteler, e-posta, DNS ve zamanlanmış görevler çalışmaya devam eder. Sunucu yöneticisi saat eşitlemesini açmalı (örneğin: timedatectl set-ntp true) ya da saati düzeltmeli, sonra Tekrar kontrol et düğmesine basmalıdır.",
     "license.operator.soonTitle": "Bu sunucunun lisans dosyası {until} tarihinde bitiyor",
     "license.operator.soonHelp": "Bu tarihten önce sunucunun sahibi operator-licence aracıyla bu sunucu için yeni bir lisans dosyası imzalar ve root olarak sunucuya yerleştirir. Panel yeni dosyayı bir sonraki istekte okur; başka hiçbir şey değişmez.",
     "license.operator.expiredHelp": "Bu sunucunun lisans dosyasının süresi bitti. Sunucunun sahibi bu sunucu için imzalanmış yeni bir lisans dosyası yerleştirir ya da aşağıya bir lisans anahtarı girebilirsiniz. Biri geçerli olur olmaz panel yeniden açılır. Siteler, posta, DNS ve zamanlanmış görevler çalışmaya devam eder.",

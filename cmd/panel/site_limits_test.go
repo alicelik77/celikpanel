@@ -410,13 +410,17 @@ func TestSitesOutsideTheirLimitsAreNoToDo(t *testing.T) {
 // system has no project quota; nothing before a measurement said so, and
 // nothing where it has one.
 func TestDiskLimitsCountedLine(t *testing.T) {
-	if diskEnforcementProblems("") != nil {
+	if diskEnforcementProblems("", true) != nil {
 		t.Fatal("a line before any measurement")
 	}
-	if diskEnforcementProblems(`{"mounted":true,"observed_at":"2026-11-21T10:00:00Z"}`) != nil {
+	if diskEnforcementProblems(`{"mounted":true,"observed_at":"2026-11-21T10:00:00Z"}`, true) != nil {
 		t.Fatal("a line with project quotas")
 	}
-	lines := diskEnforcementProblems(`{"mounted":false,"observed_at":"2026-11-21T10:00:00Z"}`)
+	// First-day corrections (16 December 2026): no disk limit set, no line.
+	if diskEnforcementProblems(`{"mounted":false,"observed_at":"2026-11-21T10:00:00Z"}`, false) != nil {
+		t.Fatal("a line although no disk limit is set")
+	}
+	lines := diskEnforcementProblems(`{"mounted":false,"observed_at":"2026-11-21T10:00:00Z"}`, true)
 	if len(lines) != 1 || lines[0].Kind != "disk_limits_counted" || lines[0].Actor != "server_owner" || lines[0].Key != "disk_limits_counted" {
 		t.Fatalf("lines = %+v", lines)
 	}
@@ -427,5 +431,48 @@ func TestDiskLimitsCountedLine(t *testing.T) {
 		if en, _ := alertLine(pendingAlertMail{kind: kind, subject: "shop.example.com", name: "memory", value: 2}); strings.HasPrefix(en, "A monitored problem") {
 			t.Errorf("%s has no alert line", kind)
 		}
+	}
+}
+
+// First-day corrections (16 December 2026): on a fresh server with no project
+// quota, "Disk limits are counted, not enforced" stood under Problems now and in
+// the alert count although no disk limit was set anywhere. It is a problem only
+// when a subscription other than the administrator's own workspace has a disk
+// limit; then it stays, with what to do.
+func TestDiskLimitsCountedOnlyWhenALimitIsSet(t *testing.T) {
+	f := newAccountsFixture(t)
+	ctx := context.Background()
+	db := f.panel.db.GetDB()
+	f.exec(t, `UPDATE subscriptions SET disk_quota_mb = 0`)
+	f.exec(t, `INSERT INTO subscriptions (id, owner_id, name, max_domains, disk_quota_mb, status) VALUES (9810, 9701, 'Admin Subscription', 999, 10240, 'active')`)
+	if diskLimitSet(ctx, db) {
+		t.Fatal("the administrator's own workspace, never metered, counts as a disk limit")
+	}
+	if err := f.panel.setSetting(ctx, settingHostingProjectQuota, `{"mounted":false,"observed_at":"2026-12-16T10:00:00Z"}`); err != nil {
+		t.Fatal(err)
+	}
+	kinds := func() []string {
+		var out []string
+		for _, line := range diskEnforcementProblems(f.panel.setting(ctx, settingHostingProjectQuota), diskLimitSet(ctx, db)) {
+			out = append(out, line.Kind)
+		}
+		return out
+	}
+	if got := kinds(); len(got) != 0 {
+		t.Fatalf("no disk limit set: lines %v", got)
+	}
+	f.exec(t, `UPDATE subscriptions SET disk_quota_mb = 2048 WHERE id = 9803`)
+	if !diskLimitSet(ctx, db) {
+		t.Fatal("a customer's disk limit is not seen")
+	}
+	if got := kinds(); len(got) != 1 || got[0] != "disk_limits_counted" {
+		t.Fatalf("a disk limit set: lines %v", got)
+	}
+	// An administrator's subscription with a plan is metered like any other.
+	f.exec(t, `UPDATE subscriptions SET disk_quota_mb = 0 WHERE id = 9803`)
+	f.exec(t, `INSERT INTO service_plans (id, owner_id, name, max_domains) VALUES (9820, 9701, 'tiny', 1)`)
+	f.exec(t, `UPDATE subscriptions SET plan_id = 9820 WHERE id = 9810`)
+	if !diskLimitSet(ctx, db) {
+		t.Fatal("an administrator's planned subscription with a disk limit is not seen")
 	}
 }

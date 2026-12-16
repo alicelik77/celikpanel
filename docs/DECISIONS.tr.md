@@ -238,7 +238,7 @@ kaldırmadan açıkça söyler.
 
 ## D-050 · CelikDBManager, ilk betanın içinde phpMyAdmin ve phpPgAdmin'in yerini alır
 
-*2026-12-06 · Sahibin 5 Aralık 2026 tarihli kararı · yalnız tasarım ([DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md), İngilizce); kaynakta yok, hiçbir sürüm taşımıyor; kurulu hiçbir panel değiştirilmedi*
+*2026-12-06 · Sahibin 5 Aralık 2026 tarihli kararı · tasarım [DBMANAGER-JOIN-DESIGN.md](DBMANAGER-JOIN-DESIGN.md) dosyasında (İngilizce); v0.1.0-alpha.169 ile yayımlandı (16 Aralık 2026 durumu): her sürüm veritabanı aracını taşır, yeni bir sunucunun MariaDB ya da PostgreSQL kuran ilk kurulumu onu çalıştırır, phpMyAdmin ve phpPgAdmin artık yeni kurulmaz, bunlardan biri kurulu olan sunucuda kaldırılması Bileşenler’de önerilir ve hiçbir zaman sessizce yapılmaz; ilk betanın gerçek sistemlerdeki ortak denemesi açıktır; kurulu hiçbir panel değiştirilmedi*
 
 **Bugünkü durum.** CelikPanel veritabanlarıyla tarayıcıda çalışmak için iki PHP programı sunar:
 MariaDB için phpMyAdmin, PostgreSQL için phpPgAdmin; ikisi de 1924 portundaki kendi kapısının

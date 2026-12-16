@@ -31,6 +31,8 @@ const setup = await import(setupURL);
 const operations = await import(operationURL);
 const stub = dataURL(`
 import React from '${reactURL}';
+// First-day corrections: the ready screen reads webmail's address through lib/remote (read idle here).
+export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw;
 export const useAuth = () => globalThis.setupFixture.auth;
 export const useI18n = () => ({ locale:globalThis.setupFixture.locale, t:(key, vars)=>globalThis.setupFixture.translations?.[key]??(globalThis.setupFixture.showVars&&vars?key+' '+Object.values(vars).join(' | '):key), screensReady:true, screensFailed:false });
 export const useLocation = () => ({ pathname:globalThis.setupFixture.path });
@@ -141,6 +143,25 @@ test('opening the wizard performs only read requests; purpose and plan are persi
 test('a blocked plan cannot run, and changing material inputs requires a new review',async()=>{
     init();const read=fetch;globalThis.fetch=async(url,options)=>url==='/api/v1/setup/plan'?Response.json(plan({blockers:['server_setup_dns_mode_unsupported'],can_start:false})):read(url,options);
     try{await mount();await toReview();assert.equal(findButton('setup.start').props.disabled,true);assert.equal(tree.root.findAllByProps({type:'checkbox'}).length,0);await act(async()=>findButton('setup.back').props.onClick());assert.equal(findButton('setup.start'),undefined);assert.equal(tree.root.findByProps({name:'setup-dns',value:'external'}).props.checked,true);}finally{await cleanup();}
+});
+// First-day corrections (16 Dec 2026): on Ubuntu 26.04 the plan request answered a bare 500 when host detection
+// refused /usr/bin/timeout (a link). The page now says the server's own reason in its error place.
+test('a plan refused because the server could not be identified says the server\'s reason, nothing changed and what to do',async()=>{
+    init();fixture.showVars=true;const read=fetch;
+    const cause='inspect bounded-command executable: untrusted present timeout executable: timeout fixed executable must not be symbolic: /usr/bin/timeout';
+    globalThis.fetch=async(url,options)=>url==='/api/v1/setup/plan'?Response.json({error:'The plan could not be made',code:'server_setup_host_unidentified',details:[cause]},{status:409}):read(url,options);
+    try{
+        await mount();await toReview();
+        assert.equal(findButton('setup.start'),undefined,'no plan, no start');
+        const text=JSON.stringify(tree.toJSON());
+        assert.ok(text.includes('setup.hostUnidentified')&&text.includes('/usr/bin/timeout'),text);
+        assert.equal(text.includes('setup.planFailed'),false);
+        assert.equal(calls.some(call=>call.url==='/api/v1/setup/start'),false);
+    }finally{await cleanup();}
+    // Any other failure keeps the general sentence.
+    init();const again=fetch;
+    globalThis.fetch=async(url,options)=>url==='/api/v1/setup/plan'?Response.json({error:'internal server error',code:'INTERNAL'},{status:500}):again(url,options);
+    try{await mount();await toReview();assert.ok(JSON.stringify(tree.toJSON()).includes('setup.planFailed'));}finally{await cleanup();}
 });
 test('a lost start response reconciles exact request identity and never starts twice',async()=>{
     init();let stored;const read=fetch;
