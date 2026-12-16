@@ -138,6 +138,8 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		if state.AddressBlock == nil {
 			state.AddressBlock = &transport.SideDoorsAddressBlock{CheckedAt: state.CheckedAt}
 		}
+		// R4b (site_view_step.go): the site view part runs with it.
+		state.SiteView = bringSiteViewToUnits()
 		slices := map[int]*transport.SiteSlice{}
 		for i := range req.Slices {
 			if s := req.Slices[i]; s.SiteID > 0 {
@@ -151,6 +153,10 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// is as short as the side doors step's wait. The line is added in
 		// place to CelikPanel's own unchanged units; nothing is restarted.
 		state.AddressBlock = addAddressBlockToSiteUnits(sandboxCaps(ctx))
+		// R4b (site_view_step.go): the site units written before R4b get the
+		// one hidden-paths list and the account's filtered /etc/passwd and
+		// /etc/group in place, and each running one is restarted once.
+		state.SiteView = bringSiteViewToUnits()
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
 		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
 		// only the panel's key, after the tools' own moves above.
