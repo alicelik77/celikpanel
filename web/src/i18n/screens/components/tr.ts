@@ -507,6 +507,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.mailProfiles.plan.version': 'Sürüm',
     'services.mailProfiles.plan.installed': 'Kurulu',
     'services.mailProfiles.plan.repositoryCandidate': 'Başlangıçtaki depo adayı',
+    'services.mailProfiles.plan.roundcubeNewest': '1.6 hattının imzalı en yeni sürümü',
     'services.mailProfiles.plan.serviceImpact': 'Servis etkisi',
     'services.mailProfiles.plan.restarts': 'Bu servisler yeniden başlayabilir veya yeniden yüklenebilir: {services}.',
     'services.mailProfiles.plan.noRestarts': 'Daemon yeniden başlatması beklenmiyor.',

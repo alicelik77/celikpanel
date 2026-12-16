@@ -527,6 +527,7 @@ export const enComponentsScreens = {
     'services.mailProfiles.plan.version': 'Version',
     'services.mailProfiles.plan.installed': 'Installed',
     'services.mailProfiles.plan.repositoryCandidate': 'Repository candidate at start',
+    'services.mailProfiles.plan.roundcubeNewest': 'Newest signed 1.6 release',
     'services.mailProfiles.plan.serviceImpact': 'Service impact',
     'services.mailProfiles.plan.restarts': 'These services may restart or reload: {services}.',
     'services.mailProfiles.plan.noRestarts': 'No daemon restart is expected.',

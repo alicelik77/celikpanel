@@ -2901,13 +2901,13 @@ function MailProfileInstallDialog({
                 ? service.versions.join(', ')
                 : t('services.mailProfiles.plan.installed');
         }
-        if (service.id === 'roundcube') return '1.6.20';
+        if (service.id === 'roundcube') return t('services.mailProfiles.plan.roundcubeNewest');
         if (candidatesLoading) return '…';
         return candidateVersions[service.id] || t('services.mailProfiles.plan.repositoryCandidate');
     };
     const componentPackages = (service: ManagedService) => {
         if ((service.packages?.length ?? 0) > 0) return service.packages!.join(', ');
-        if (service.id === 'roundcube') return 'Roundcube 1.6.20';
+        if (service.id === 'roundcube') return 'Roundcube';
         return service.id;
     };
 
