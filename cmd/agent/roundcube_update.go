@@ -213,6 +213,38 @@ func verifyRoundcubeSignature(archive io.Reader, signature []byte, armoredKey, p
 	return nil
 }
 
+// verifyRoundcubeRelease is the one verifier of a Roundcube archive taken
+// from the network: the update and a fresh install both call it (bag 1,
+// December 2026). Bir ağdan alınan Roundcube arşivinin tek doğrulayıcısıdır:
+// güncelleme de yeni kurulum da bunu çağırır.
+func verifyRoundcubeRelease(archive io.Reader, signature []byte) error {
+	return verifyRoundcubeSignature(archive, signature, roundcubeSigningKey, roundcubeSigningPrimary)
+}
+
+// roundcubeDownload fetches one of Roundcube's release files into w, at most
+// limit bytes; the update and a fresh install both use it.
+// Roundcube'un bir yayın dosyasını en çok limit bayt olarak indirir;
+// güncelleme de yeni kurulum da bunu kullanır.
+func roundcubeDownload(ctx context.Context, url string, limit int64, w io.Writer) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	response, err := (&http.Client{Timeout: 5 * time.Minute}).Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d", response.StatusCode)
+	}
+	written, err := io.Copy(w, io.LimitReader(response.Body, limit+1))
+	if err == nil && written > limit {
+		err = fmt.Errorf("larger than %d bytes", limit)
+	}
+	return err
+}
+
 // UpdateRoundcubeV1 updates Roundcube to the newest release on its line at
 // the administrator's confirmation (alpha.107).
 func (a *Agent) UpdateRoundcubeV1(req *transport.RoundcubeUpdateRequest, resp *transport.RoundcubeUpdateResponse) error {
