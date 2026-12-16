@@ -91,8 +91,11 @@ type Unit struct {
 	// Egress: the host holds the SMTP block (the unit adds itself to it);
 	// AddressBlock: systemd enforces IPAddressDeny= on this host
 	// (sitesandbox.Caps.AddressBlockEnforced: the unified hierarchy, with or
-	// without systemd's BPF framework).
-	Egress, AddressBlock bool
+	// without systemd's BPF framework); SocketBind (R4b): systemd enforces
+	// SocketBindDeny= on this host (sitesandbox.Caps.SocketBindEnforced: its
+	// BPF framework on the unified hierarchy), so the task may not hold any
+	// listening port, also not one a service of the server is restarting on.
+	Egress, AddressBlock, SocketBind bool
 	// SliceFile is the site's slice file (its limits): the service runs only
 	// while it exists (ConditionPathExists=), also after a reboot and
 	// without the panel (second fix round).
@@ -146,9 +149,12 @@ func (u Unit) validate() error {
 // network rules of the site's other programs (the SMTP block, no link-local
 // or metadata addresses, the same address families). It is not given the
 // programs' file system sandbox: a cron job never had one, and it would stop
-// tasks that write the site's files. It hides only the additional logins'
-// closed-in folders (sitesandbox.TaskDirectives, lab fix round of 15
-// December 2026), as every other kind that runs a site's code does.
+// tasks that write the site's files. Since R4b (16 December 2026) it gets what
+// keeps other customers out of view (sitesandbox.TaskDirectives): only its own
+// processes, the filtered account files, and the one hidden-paths list every
+// kind that runs a site's code has; and no listening port where systemd
+// enforces SocketBindDeny=. Its Description names the site's number, never
+// its domain (systemd shows descriptions to every local account).
 //
 // KillMode=process (S4 R2b fix round): when the task's shell ends, systemd
 // stops only that shell; processes it left running (`nohup worker &`, as a
@@ -187,14 +193,14 @@ func ServiceText(u Unit) (string, error) {
 	}
 	unit := UnitBase(u.SiteID, u.N) + ".service"
 	var b strings.Builder
-	b.WriteString("# CelikPanel scheduled task " + strconv.Itoa(u.N) + " of " + u.Domain + " (docs/SITE-SANDBOX.md section 9).\n")
+	b.WriteString("# CelikPanel scheduled task " + strconv.Itoa(u.N) + " of site " + strconv.Itoa(u.SiteID) + " (docs/SITE-SANDBOX.md section 9).\n")
 	b.WriteString(TaskMarker + u.TaskID + "\n")
 	b.WriteString("# Made from line " + strconv.Itoa(u.Line) + " of " + SourcePath(u.SiteID) + ": change the task there (or on the\n")
 	b.WriteString("# site's Scheduled tasks screen), not here. It runs without CelikPanel:\n")
 	b.WriteString("#   systemctl status " + unit + " ; journalctl -u " + unit + "\n")
 	b.WriteString("#\n# CelikPanel zamanlanmis gorevi: sitenin kendi sinirlari icinde calisir.\n")
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=CelikPanel task " + strconv.Itoa(u.N) + " of " + u.Domain + "\n")
+	b.WriteString("Description=" + TaskDescription(u.SiteID, u.N) + "\n")
 	b.WriteString("ConditionPathExists=" + u.SliceFile + "\n")
 	b.WriteString("\n[Service]\n")
 	b.WriteString("Type=oneshot\n")
@@ -222,7 +228,7 @@ func ServiceText(u Unit) (string, error) {
 		b.WriteString("ExecStopPost=-+" + sitesandbox.TaskHelperCommand(sitesandbox.EgressRemoveArgs(unit)) + "\n")
 	}
 	b.WriteString("RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n")
-	for _, line := range sitesandbox.TaskDirectives() {
+	for _, line := range sitesandbox.TaskDirectives(u.Account, u.SocketBind) {
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("LogRateLimitIntervalSec=30s\n")
@@ -240,11 +246,11 @@ func TimerText(u Unit) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString("# CelikPanel scheduled task " + strconv.Itoa(u.N) + " of " + u.Domain + ": when it runs (docs/SITE-SANDBOX.md section 9).\n")
+	b.WriteString("# CelikPanel scheduled task " + strconv.Itoa(u.N) + " of site " + strconv.Itoa(u.SiteID) + ": when it runs (docs/SITE-SANDBOX.md section 9).\n")
 	b.WriteString("# A run that is still going when its next time comes is not started a second time;\n")
 	b.WriteString("# it starts once more right after it ends. Change the time in " + SourcePath(u.SiteID) + ".\n")
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=CelikPanel task " + strconv.Itoa(u.N) + " of " + u.Domain + ": timer\n")
+	b.WriteString("Description=" + TaskDescription(u.SiteID, u.N) + ": timer\n")
 	b.WriteString("\n[Timer]\n")
 	if u.Spec.Reboot {
 		b.WriteString("OnBootSec=1min\n")
@@ -257,6 +263,13 @@ func TimerText(u Unit) (string, error) {
 	b.WriteString("\n[Install]\n")
 	b.WriteString("WantedBy=timers.target\n")
 	return b.String(), nil
+}
+
+// TaskDescription is the one-line Description of task n of a site (R4b): the
+// site's number and the task's, never the domain, since systemd shows every
+// unit's description to every local account (systemctl list-units).
+func TaskDescription(siteID, n int) string {
+	return "CelikPanel task " + strconv.Itoa(n) + " of site " + strconv.Itoa(siteID)
 }
 
 // ScriptText is task n's command file: a comment, then the command exactly

@@ -11,10 +11,14 @@ import (
 // site's scheduled task listed its additional logins' closed-in folders and
 // the files in them): every task's service, whatever it carries, has exactly
 // one InaccessiblePaths= line, the sandbox's line for a task, which ends with
-// the logins' folders.
+// the logins' folders. Since R4b that line is the one list of every site kind.
 func TestATaskHidesTheLoginsFolders(t *testing.T) {
-	want := "InaccessiblePaths=-" + sitesandbox.LoginJailsHidden
-	if got := sitesandbox.TaskDirectives(); len(got) != 1 || got[0] != want {
+	want := sitesandbox.SiteHiddenPathsLine()
+	if !strings.HasSuffix(want, " -"+sitesandbox.LoginJailsHidden) {
+		t.Fatalf("the one list does not end with the logins' folders: %q", want)
+	}
+	got := sitesandbox.TaskDirectives("shop_example_test", false)
+	if len(got) != 3 || got[2] != want {
 		t.Fatalf("the sandbox's lines for a task: %q", got)
 	}
 	for _, egress := range []bool{false, true} {

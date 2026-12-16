@@ -253,7 +253,9 @@ func RenderUnit(p Params) (string, error) {
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
 	fmt.Fprintf(&b, "%s%s\n", Marker, p.NodeVersion)
 	b.WriteString("[Unit]\n")
-	fmt.Fprintf(&b, "Description=CelikPanel app: %s\n", p.Domain)
+	// R4b: the site's number, never its domain (systemd shows a unit's
+	// description to every local account).
+	fmt.Fprintf(&b, "Description=CelikPanel app of site %d\n", p.SiteID)
 	b.WriteString("After=network-online.target\nWants=network-online.target\n")
 	for _, line := range append(sitesandbox.UnitDirectives(), unitLines...) {
 		b.WriteString(line + "\n")

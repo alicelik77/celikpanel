@@ -207,6 +207,11 @@ var perSiteReferences = map[string]string{
 	// Fix round 1 (11 Dec 2026): the step takes a site's own PHP service's
 	// lock as the PHP writers do (the site's), by the unit's name; read only.
 	"cmd/agent/site_address_block.go:addressBlockUnitLock": "maps a site's own PHP service's unit name to its site's lock, the one the PHP writers take (read; no form is written)",
+	// R4b (16 Dec 2026): the site view step keeps the names of units its
+	// restart left not running; it accepts only a unit name of the site units
+	// (a read of the name, no form written; the unit itself is brought to the
+	// view in place through addressBlockUnits' list).
+	"cmd/agent/site_view_step.go:readSiteViewNotRunning": "accepts a recorded name only if it is a site unit's, a per-site PHP unit's among them (read of the name; no form is written)",
 	// R3a part 6: the site's PHP page names the site's own service (its unit
 	// to the administrator only) and says when it does not run.
 	"cmd/panel/domain_php_handlers.go:withOwnService": "names the site's own service on its PHP page (read; the unit to the administrator only)",

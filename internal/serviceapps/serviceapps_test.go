@@ -425,7 +425,7 @@ func TestUnitClosesTheAlpha118Gaps(t *testing.T) {
 		"# celikpanel-sandbox-generation: 3\n",
 		"StartLimitBurst=5\n",
 		"InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm ",
-		"-/var/spool/postfix -/run/celikpanel-ftp\n",
+		"-/var/spool/postfix -/etc/nginx ", " -/run/celikpanel-ftp\n",
 		"IPAddressDeny=169.254.0.0/16 fe80::/10",
 		"SocketBindAllow=tcp:21010\n", "SocketBindAllow=tcp:21011\n", "SocketBindDeny=any\n",
 		"LogRateLimitIntervalSec=30s\n", "LogRateLimitBurst=1000\n",

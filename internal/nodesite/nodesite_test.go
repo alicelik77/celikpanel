@@ -97,7 +97,7 @@ func TestRenderUnitOnEverySystem(t *testing.T) {
 		for _, want := range []string{
 			"# celikpanel-sandbox-generation: 3\n",
 			Marker + "22.11.0\n",
-			"Description=CelikPanel app: shop.example.com\n",
+			"Description=CelikPanel app of site 12\n",
 			"Requires=celikpanel-sandbox@celikapp-12.service\n",
 			"After=celikpanel-sandbox@celikapp-12.service\n",
 			"StartLimitBurst=5\n",

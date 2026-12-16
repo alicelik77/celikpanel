@@ -254,7 +254,10 @@ func RenderUnit(p UnitParams) (string, error) {
 	fmt.Fprintf(&b, "# Kendi ayarlarınız %s/*.conf içine; CelikPanel onlara dokunmaz. Bu dosyadaki bir değişiklik korunur.\n", p.DropInDir)
 	fmt.Fprintf(&b, "%s%d\n", sitesandbox.GenerationMarker, sitesandbox.Generation)
 	b.WriteString("[Unit]\n")
-	fmt.Fprintf(&b, "Description=CelikPanel service app %s for %s\n", p.App.Name, p.Domain)
+	// R4b: the unit's own name, never the site's domain (systemd shows a
+	// unit's description to every local account). Not the site's number: a
+	// site identity alone does not change the text (slice_keep_test.go).
+	fmt.Fprintf(&b, "Description=CelikPanel service app %s (%s)\n", p.App.Name, strings.TrimSuffix(name, ".service"))
 	b.WriteString("After=network-online.target\nWants=network-online.target\n")
 	for _, line := range append(sitesandbox.UnitDirectives(), unitLines...) {
 		b.WriteString(line + "\n")
