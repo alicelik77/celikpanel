@@ -11485,3 +11485,31 @@ Kod: `cmd/panel/postgresql_clusters_handlers.go` (`handlePGCopy`),
 `cmd/agent/pg_move.go` (`CopyPostgreSQLDatabaseV1`, `pgSourceUnchanged`).
 Testler: `cmd/panel/postgresql_clusters_handlers_test.go`,
 `cmd/agent/pg_move_closed_test.go`, `web/tests/pg-clusters-alpha108.test.mjs`.
+
+### Yeni bir sunucunun web postası imzalı en yeni yayındır (16 Aralık 2026)
+
+- **Yeni kurulum neyi alır.** Web postasını (Roundcube) kurmak, CelikPanel'in
+  sabitlediği hattın (bugün 1.6) en yeni kararlı yayınını alır; yayın,
+  güncelleme önerisiyle aynı kuralla seçilir ve yalnız imzası Roundcube'un
+  imza anahtarıyla doğrulanırsa, bir güncellemedeki denetimin aynısıyla,
+  kabul edilir. Asla taslak, ön sürüm ya da başka bir hat almaz; sabitlenmiş
+  yayından (1.6.22) eskisini de asla almaz. Ağa ulaşılabiliyorsa kurulumdan
+  hemen sonraki güncelleme denetiminin önereceği bir şey yoktur.
+- **Yeni yayın kullanılamadığında.** Roundcube'un yayın listesi, yeni arşiv ya
+  da imzası alınamazsa veya imza doğrulanmazsa onun yerine sabitlenmiş yayın
+  kurulur ve yalnız sabitlenmiş sağlama değeriyle kabul edilir; ağdan başka
+  hiçbir şey kullanılmaz. Neden Ajan'ın günlüğündedir (`journalctl -u
+  celikpanel-agent`, `roundcube install:` ile başlayan satırlar; reddedilen
+  bir imza `REFUSED Roundcube <sürüm>: …` diye yazılır). Kim yapar: kurulumun
+  kendisi için kimse; kurulum bitti. Sonraki adım: Roundcube sayfası daha
+  sonra daha yeni bir yayın olduğunu söylediğinde oradan güncelleyin; saati ve
+  ağı doğru olan bir sunucuda tekrarlanan bir `REFUSED` satırını CelikPanel'e
+  bildirmeye değer.
+- Kurulu bir web postası bundan etkilenmez; önceden olduğu gibi yalnız
+  yönetici **… sürümüne güncelle** düğmesini onayladığında güncellenir.
+
+Kod: `cmd/agent/roundcube_install_source.go`
+(`fetchRoundcubeInstallArchive`), `cmd/agent/webmail_rpc.go`
+(`installRoundcubeWith`, `roundcubeVersion`). Testler:
+`cmd/agent/roundcube_install_source_linux_test.go`,
+`web/tests/mail-profile-ui-contract.test.mjs`.

@@ -1816,6 +1816,26 @@ on a disposable Debian 13 virtual machine from the kept base image
 ([deploy/e2e/d038/alpha108-debian13-20261025](../deploy/e2e/d038/alpha108-debian13-20261025/README.md)).
 Not measured on an installed server. This amendment closes no P0 item.
 
+### Amendment (16 December 2026): a fresh webmail install takes the newest signed release on the pinned line
+
+On 15 December 2026 a newly installed server installed the pinned Roundcube
+1.6.20 and offered "Update to 1.6.22" the same minute; the owner called it
+nonsense, and Roundcube's point releases are mostly security fixes. Point 9
+now covers the first install as well: a fresh install takes the newest stable
+release on the pinned line, chosen by the update's rule (no draft, no
+pre-release, no other line) and verified by the update's own signature check
+with the pinned key. The pinned release (now 1.6.22) is the floor and the only
+fallback: when the list, the newer archive or its signature cannot be fetched,
+or the signature does not verify, the pinned archive is installed with its
+pinned checksum and the reason goes to the Agent's log; the update notice then
+says that a newer release exists. An installed webmail is unchanged. No schema,
+version or sequence change. *Remains:* the other things CelikPanel installs
+from outside the distribution's packages were studied in the same round; what
+they need is the planner's decision. Evidence: component tests with the release
+list and archives served by the tests' own fake, each security check seen
+failing with the check removed; the real 1.6.22 archive verified with the
+pinned key. Not run on a real server.
+
 ## D-037 · Every page is where its name says it is: Settings holds settings; tools, security and maintenance live under Server; the person's own account lives in the personal menu
 
 *October 22, 2026 (clock date) · Owner request of 2026-10-21 and approval of 2026-10-22; in source for the v0.1.0-alpha.98 candidate, published 2026-10-22; on 2026-10-22 the owner's screens showed the new menu on both installed servers after the owner's own update · Amended 2026-10-22: changing one's own email, in source for the v0.1.0-alpha.99 candidate; nothing of the amendment measured on an installed server · Amended again 2026-10-22: Server setup moves under Server, the removal dialog says what is affected, the first visit opens the installed view; in source for the v0.1.0-alpha.100 candidate · Amended 2026-10-23: a removal never removes anything it did not name, and each PHP tool runs on a PHP version the owner chooses; in source for the v0.1.0-alpha.104 candidate; nothing measured on an installed server*
