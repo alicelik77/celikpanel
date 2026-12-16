@@ -783,6 +783,13 @@ func main() {
 	// sandbox change (sandbox_helper.go); an owner's file is kept.
 	refreshSandboxHelpersAtStartup()
 	startClock.step("site sandbox helper")
+	// 16 Dec 2026: the file access sshd drop-in written root:celikpanel
+	// before is made root:root (the group only; sshd is not reloaded), so
+	// the Security page can read SSH's settings again (file_access_owner_linux.go).
+	if line := reconcileFileAccessDropInOwnerAtStartup(); line != "" {
+		log.Printf("[file access] %s", line)
+	}
+	startClock.step("file access drop-in owner")
 	// S4 R2a: a move of a site's programs into its limits, or a limit
 	// pushed to running slices, that an Agent stop interrupted is finished
 	// or put back from its record before any request is served
