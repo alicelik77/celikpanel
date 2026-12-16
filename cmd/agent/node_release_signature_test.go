@@ -30,8 +30,7 @@ import (
 // key exists to use.
 
 // The README of nodejs/node ("Release keys", 16 December 2026) lists these
-// current releasers; CC68… is Marco Ippolito's previous key, still pinned
-// because v20.20.2 is signed with it.
+// current releasers, and only these are pinned.
 var nodeReadmeFingerprints = map[string]string{
 	"5BE8A3F6C8A5C01D106C0AD820B1A390B168D356": "Antoine du Hamel",
 	"DD792F5973C6DE52C432CBDAC77ABFA00DDBF2B7": "Juan José Arboleda",
@@ -41,7 +40,16 @@ var nodeReadmeFingerprints = map[string]string{
 	"108F52B48DB57BB0CC439B2997B01419BD92F80A": "Ruy Adorno",
 	"655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD": "Stewart X Addison",
 	"A363A499291CBBC940DD62E41F10027AF002F8B0": "Ulises Gascón",
-	"CC68F5A3106FF448322E48ED27F5E38D5B0A215F": "Marco Ippolito (previous key)",
+}
+
+// Keys Node.js has reported revoked or compromised: never pinned, whatever
+// release they signed. CC68… is Marco Ippolito's previous key, revoked on
+// 9 December 2026 as compromised (nodejs/node commit ad642ad,
+// nodejs/release-keys pull request #60); 1C05…9DFA is Danielle Adams's key
+// revoked in 2024 (nodejs/release-keys pull request #28).
+var nodeRevokedFingerprints = []string{
+	"CC68F5A3106FF448322E48ED27F5E38D5B0A215F",
+	"1C050899334244A8AF75E53792EF661D867B9DFA",
 }
 
 func TestNodeReleaseKeysMatchTheirFingerprints(t *testing.T) {
@@ -55,8 +63,8 @@ func TestNodeReleaseKeysMatchTheirFingerprints(t *testing.T) {
 		if pin.Source == "" || pin.Fetched == "" {
 			t.Errorf("%s: no source or date", pin.Releaser)
 		}
-		if (pin.Retired != "") != strings.Contains(pin.Releaser, "previous key") {
-			t.Errorf("%s: retired keys must say why they are pinned", pin.Releaser)
+		if slices.Contains(nodeRevokedFingerprints, pin.Fingerprint) {
+			t.Errorf("%s %s is a key Node.js revoked", pin.Releaser, pin.Fingerprint)
 		}
 		keys, err := nodeReadArmoredKeys(pin.Armored)
 		if err != nil {
@@ -75,6 +83,11 @@ func TestNodeReleaseKeysMatchTheirFingerprints(t *testing.T) {
 		return s.Fingerprint == "C2B25D9B4272DB29565BA87F3C7824F39A895758" && s.Releaser == "Ulises Gascón"
 	}) {
 		t.Fatal("Ulises Gascón's signing subkey is not a signer")
+	}
+	for _, signer := range signers {
+		if slices.Contains(nodeRevokedFingerprints, signer.Fingerprint) {
+			t.Errorf("a key Node.js revoked signs: %s", signer.Fingerprint)
+		}
 	}
 
 	// A fingerprint that is not the material's refuses the whole list.
@@ -95,18 +108,17 @@ func TestNodeReleaseKeysMatchTheirFingerprints(t *testing.T) {
 	}
 }
 
-// The real files of the newest release of every line the panel offered on 16
-// December 2026 (the four newest LTS lines, ListNodeLTS).
+// The real files of the newest release of every line the panel offers on 16
+// December 2026 (the three newest LTS lines, ListNodeLTS).
 func TestNodeReleaseSumsRealSignatures(t *testing.T) {
 	signers, err := nodeSignersFrom(nodeReleaseKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for version, releaser := range map[string]string{
-		"26.15.0": "Antoine du Hamel",              // EdDSA
-		"24.24.0": "Antoine du Hamel",              // EdDSA
-		"22.24.0": "Antoine du Hamel",              // EdDSA
-		"20.20.2": "Marco Ippolito (previous key)", // RSA 4096
+		"26.15.0": "Antoine du Hamel", // EdDSA
+		"24.24.0": "Antoine du Hamel", // EdDSA
+		"22.24.0": "Antoine du Hamel", // EdDSA
 	} {
 		sums, err := os.ReadFile(filepath.Join("testdata", "node-release", "v"+version+"-SHASUMS256.txt"))
 		if err != nil {
@@ -131,6 +143,45 @@ func TestNodeReleaseSumsRealSignatures(t *testing.T) {
 		if _, err := verifyNodeReleaseSums(sums, signature, without, time.Now()); nodeReleaseCode(err) != nodeReleaseRefused {
 			t.Fatalf("%s: a signer that is not pinned was accepted: %v", version, err)
 		}
+	}
+}
+
+// v20.20.2, the newest release of line 20, is signed only with Marco Ippolito's
+// previous key CC68…215F, which Node.js revoked on 9 December 2026 as
+// compromised. The real files, byte for byte nodejs.org's, are now refused,
+// and installing them installs nothing.
+func TestNodeReleaseSignedWithTheRevokedKeyIsRefused(t *testing.T) {
+	signers, err := nodeSignersFrom(nodeReleaseKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sums, err := os.ReadFile(filepath.Join("testdata", "node-release", "v20.20.2-SHASUMS256.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := os.ReadFile(filepath.Join("testdata", "node-release", "v20.20.2-SHASUMS256.txt.sig"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = verifyNodeReleaseSums(sums, signature, signers, time.Now())
+	if nodeReleaseCode(err) != nodeReleaseRefused || !strings.Contains(err.Error(), "27F5E38D5B0A215F") {
+		t.Fatalf("v20.20.2 signed with the revoked key: %v", err)
+	}
+
+	dir := nodeTestRuntimes(t)
+	resetNodeRefused(t)
+	nodeTestTrust(t, signers)
+	nodeTestRelease(t, "20.20.2", map[string][]byte{
+		"SHASUMS256.txt":                 sums,
+		"SHASUMS256.txt.sig":             signature,
+		"node-v20.20.2-linux-x64.tar.xz": []byte("never fetched"),
+	})
+	got := installNodeVerified(context.Background(), "20.20.2", "x64")
+	if got.Installed || got.ErrorCode != nodeReleaseRefused {
+		t.Fatalf("install of v20.20.2: %+v", got)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was written: %v", entries)
 	}
 }
 
@@ -256,7 +307,12 @@ func newNodeEd25519TestKey(t *testing.T, name string, options nodeSigOptions) no
 // independent of the verifier.
 func newNodeRSATestKey(t *testing.T, name string) nodeTestKey {
 	t.Helper()
-	config := &packet.Config{RSABits: 2048, DefaultHash: 0}
+	return newNodeRSATestKeyOfSize(t, name, 2048)
+}
+
+func newNodeRSATestKeyOfSize(t *testing.T, name string, bits int) nodeTestKey {
+	t.Helper()
+	config := &packet.Config{RSABits: bits, DefaultHash: 0}
 	entity, err := openpgp.NewEntity(name, "", name+"@example.test", config)
 	if err != nil {
 		t.Fatal(err)
@@ -522,35 +578,6 @@ func TestNodeReleaseSignedByAnUnknownKeyIsNotFetchedAgainForADay(t *testing.T) {
 	}
 }
 
-// The step-down rule: only for a refused signature, the next older release of
-// the same line, at most two steps, never below what is installed.
-func TestNodeStepDownCandidates(t *testing.T) {
-	index := []byte(`[
-		{"version":"v24.24.0"},{"version":"v22.24.0"},{"version":"v22.23.1"},
-		{"version":"v22.23.0"},{"version":"v22.22.0"},{"version":"v22.21.0"},{"version":"v20.20.2"}
-	]`)
-	for _, c := range []struct {
-		refused    string
-		installed  []string
-		candidates []string
-		stays      string
-	}{
-		{"22.24.0", nil, []string{"22.23.1", "22.23.0"}, ""},
-		{"22.24.0", []string{"24.24.0", "20.20.2"}, []string{"22.23.1", "22.23.0"}, ""},
-		{"22.24.0", []string{"22.23.0"}, []string{"22.23.1"}, "22.23.0"},
-		{"22.24.0", []string{"22.23.1"}, nil, "22.23.1"},
-		{"22.24.0", []string{"22.22.0"}, []string{"22.23.1", "22.23.0"}, ""},
-		{"22.24.0", []string{"22.24.0"}, nil, ""},
-		{"22.23.1", []string{"22.24.0"}, nil, ""},
-		{"20.20.2", nil, nil, ""},
-	} {
-		candidates, stays := nodeStepDownCandidates(index, c.refused, c.installed)
-		if !slices.Equal(candidates, c.candidates) || stays != c.stays {
-			t.Errorf("%s with %v installed: %v / %q, want %v / %q", c.refused, c.installed, candidates, stays, c.candidates, c.stays)
-		}
-	}
-}
-
 func nodeTestInstall(t *testing.T, outcomes map[string]error) *[]string {
 	t.Helper()
 	dir := nodeTestRuntimes(t)
@@ -569,6 +596,8 @@ func nodeTestInstall(t *testing.T, outcomes map[string]error) *[]string {
 		return os.WriteFile(filepath.Join(bin, "node"), nil, 0o755)
 	}
 	t.Cleanup(func() { installNodeRelease = previous })
+	// The release index lists older releases of the same line: none of them
+	// may be tried in place of a refused one.
 	previousIndex := fetchNodeIndex
 	fetchNodeIndex = func(context.Context) ([]byte, time.Time, error) {
 		return []byte(`[{"version":"v22.24.0"},{"version":"v22.23.1"},{"version":"v22.23.0"},{"version":"v22.22.0"}]`), time.Now(), nil
@@ -577,57 +606,138 @@ func nodeTestInstall(t *testing.T, outcomes map[string]error) *[]string {
 	return &tried
 }
 
-func TestNodeInstallStepsDownOnlyForARefusedSignature(t *testing.T) {
-	refused := func(v string) error { return nodeReleaseFailure(nodeReleaseRefused, "refused %s", v) }
-
-	tried := nodeTestInstall(t, map[string]error{"22.24.0": refused("22.24.0")})
-	got := installNodeVerified(context.Background(), "22.24.0", "x64")
-	if !got.Installed || got.Version != "22.23.1" || got.Refused != "22.24.0" || got.Error != "" {
-		t.Fatalf("one step: %+v", got)
-	}
-	if !slices.Equal(*tried, []string{"22.24.0", "22.23.1"}) {
-		t.Fatalf("tried %v", *tried)
-	}
-
-	tried = nodeTestInstall(t, map[string]error{"22.24.0": refused("22.24.0"), "22.23.1": refused("22.23.1")})
-	got = installNodeVerified(context.Background(), "22.24.0", "x64")
-	if got.Version != "22.23.0" || got.Refused != "22.24.0" {
-		t.Fatalf("two steps: %+v", got)
-	}
-
-	tried = nodeTestInstall(t, map[string]error{"22.24.0": refused("22.24.0"), "22.23.1": refused("22.23.1"), "22.23.0": refused("22.23.0")})
-	got = installNodeVerified(context.Background(), "22.24.0", "x64")
-	if got.Installed || got.ErrorCode != nodeReleaseRefused || !strings.Contains(got.Error, "22.24.0") {
-		t.Fatalf("no third step: %+v", got)
-	}
-	if slices.Contains(*tried, "22.22.0") {
-		t.Fatalf("went three steps down: %v", *tried)
-	}
-
-	// A release that could not be fetched, or whose archive differs, is never
-	// replaced by another.
-	for _, code := range []string{nodeReleaseUnreachable, nodeReleaseUnverified} {
-		tried = nodeTestInstall(t, map[string]error{"22.24.0": nodeReleaseFailure(code, "failed")})
-		got = installNodeVerified(context.Background(), "22.24.0", "x64")
-		if got.Installed || got.ErrorCode != code || len(*tried) != 1 {
+// A refused download installs nothing: no other release is tried in its place,
+// whatever the release index lists and whatever is installed (D-054).
+func TestNodeInstallRefusedInstallsNothingElse(t *testing.T) {
+	for _, code := range []string{nodeReleaseRefused, nodeReleaseUnreachable, nodeReleaseUnverified} {
+		tried := nodeTestInstall(t, map[string]error{"22.24.0": nodeReleaseFailure(code, "failed 22.24.0")})
+		got := installNodeVerified(context.Background(), "22.24.0", "x64")
+		if got.Installed || got.ErrorCode != code || !strings.Contains(got.Error, "22.24.0") || !slices.Equal(*tried, []string{"22.24.0"}) {
 			t.Fatalf("%s: %+v after %v", code, got, *tried)
 		}
+		if entries, _ := os.ReadDir(runtimesBaseDir); len(entries) != 0 {
+			t.Fatalf("%s: something was installed: %v", code, entries)
+		}
+	}
+	// With an older release of the line already installed, it stays as it is
+	// and the answer is still the refusal.
+	tried := nodeTestInstall(t, map[string]error{"22.24.0": nodeReleaseFailure(nodeReleaseRefused, "refused")})
+	if err := os.MkdirAll(filepath.Join(runtimesBaseDir, "node", "22.23.1", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(runtimesBaseDir, "node", "22.23.1", "bin", "node"), nil, 0o755)
+	got := installNodeVerified(context.Background(), "22.24.0", "x64")
+	if got.Installed || got.ErrorCode != nodeReleaseRefused || !slices.Equal(*tried, []string{"22.24.0"}) {
+		t.Fatalf("with 22.23.1 installed: %+v after %v", got, *tried)
 	}
 	tried = nodeTestInstall(t, map[string]error{"22.24.0": errors.New("extract failed")})
 	got = installNodeVerified(context.Background(), "22.24.0", "x64")
 	if got.Installed || got.ErrorCode != "" || len(*tried) != 1 {
 		t.Fatalf("other failure: %+v", got)
 	}
-
-	// Never below what is installed: the installed release serves the line.
-	tried = nodeTestInstall(t, map[string]error{"22.24.0": refused("22.24.0")})
-	if err := os.MkdirAll(filepath.Join(runtimesBaseDir, "node", "22.23.1", "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(runtimesBaseDir, "node", "22.23.1", "bin", "node"), nil, 0o755)
+	tried = nodeTestInstall(t, nil)
 	got = installNodeVerified(context.Background(), "22.24.0", "x64")
-	if got.Version != "22.23.1" || got.Refused != "22.24.0" || !slices.Equal(*tried, []string{"22.24.0"}) {
-		t.Fatalf("installed one stays: %+v after %v", got, *tried)
+	if !got.Installed || got.Error != "" || !slices.Equal(*tried, []string{"22.24.0"}) {
+		t.Fatalf("a verified release: %+v after %v", got, *tried)
+	}
+}
+
+// An archive larger than nodeArchiveMax is refused as unverified while it is
+// downloaded, and nothing is left on disk, even when it would match the sum.
+func TestNodeReleaseArchiveOverTheLimitInstallsNothing(t *testing.T) {
+	dir := nodeTestRuntimes(t)
+	key := newNodeEd25519TestKey(t, "Releaser", nodeSigOptions{})
+	nodeTestTrust(t, nodeTestSigners(t, key))
+	previous := nodeArchiveMax
+	nodeArchiveMax = 1024
+	t.Cleanup(func() { nodeArchiveMax = previous })
+	archive := bytes.Repeat([]byte("n"), 1025)
+	sum := sha256.Sum256(archive)
+	sums := []byte(hex.EncodeToString(sum[:]) + "  node-v22.99.0-linux-x64.tar.xz\n")
+	nodeTestRelease(t, "22.99.0", map[string][]byte{
+		"SHASUMS256.txt":                 sums,
+		"SHASUMS256.txt.sig":             key.sign(sums),
+		"node-v22.99.0-linux-x64.tar.xz": archive,
+	})
+	err := installNodeRelease(context.Background(), "22.99.0", "x64")
+	if nodeReleaseCode(err) != nodeReleaseUnverified || !strings.Contains(err.Error(), "is larger than 1024 bytes") {
+		t.Fatalf("an archive over the limit: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was left: %v", entries)
+	}
+	// At the limit it passes the size and the hash (unpacking then fails: the
+	// bytes are not an archive): the limit is not off by one.
+	nodeArchiveMax = 1025
+	err = installNodeRelease(context.Background(), "22.99.0", "x64")
+	if err == nil || nodeReleaseCode(err) != "" {
+		t.Fatalf("an archive at the limit: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was left: %v", entries)
+	}
+}
+
+// The verified document must be a checksum list and nothing else: a validly
+// signed document that holds a matching line among other text is refused as a
+// signature refusal before the name is looked up (D-054).
+func TestNodeReleaseSignedDocumentThatIsNotAChecksumListIsRefused(t *testing.T) {
+	dir := nodeTestRuntimes(t)
+	resetNodeRefused(t)
+	key := newNodeEd25519TestKey(t, "Releaser", nodeSigOptions{})
+	nodeTestTrust(t, nodeTestSigners(t, key))
+	archive := []byte("archive bytes")
+	sum := sha256.Sum256(archive)
+	line := hex.EncodeToString(sum[:]) + "  node-v22.99.0-linux-x64.tar.xz"
+	// Shaped like a git commit whose message holds the line.
+	document := []byte("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@example.test> 1765000000 +0000\n\n" + line + "\n")
+	nodeTestRelease(t, "22.99.0", map[string][]byte{
+		"SHASUMS256.txt":                 document,
+		"SHASUMS256.txt.sig":             key.sign(document),
+		"node-v22.99.0-linux-x64.tar.xz": archive,
+	})
+	if _, err := verifyNodeReleaseSums(document, key.sign(document), nodeTestSigners(t, key), time.Now()); err != nil {
+		t.Fatalf("the document's signature itself is valid: %v", err)
+	}
+	err := nodeInstallOnce(context.Background(), "22.99.0", "x64")
+	if nodeReleaseCode(err) != nodeReleaseRefused || !strings.Contains(err.Error(), "not a Node.js checksum list") {
+		t.Fatalf("a signed document that is not a checksum list: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("something was written: %v", entries)
+	}
+	if !nodeRefusedRecently("22.99.0") {
+		t.Fatal("a refused document was not held for a day")
+	}
+
+	good := line + "\n"
+	for name, sums := range map[string]string{
+		"a line of other text":   "# " + good,
+		"an empty line":          good + "\n" + good,
+		"a Windows line end":     line + "\r\n",
+		"upper-case hex":         strings.ToUpper(line[:64]) + line[64:] + "\n",
+		"one space":              line[:64] + " " + line[66:] + "\n",
+		"a star before the name": line[:66] + "*" + line[66:] + "\n",
+		"no newline at the end":  line,
+		"empty":                  "",
+	} {
+		if _, err := nodeSumFor([]byte(sums), "node-v22.99.0-linux-x64.tar.xz"); nodeReleaseCode(err) != nodeReleaseRefused {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got, err := nodeSumFor([]byte(good+good), "node-v22.99.0-linux-x64.tar.xz"); err != nil || got != line[:64] {
+		t.Fatalf("a list naming the archive twice with one sum: %q %v", got, err)
+	}
+}
+
+// An RSA key below 2048 bits is refused when the pinned list is read.
+func TestNodeReleaseRSAKeyBelow2048BitsIsRefused(t *testing.T) {
+	small := newNodeRSATestKeyOfSize(t, "Small RSA releaser", 1024)
+	if _, err := nodeSignersFrom([]nodeReleaseKey{small.pin}); err == nil || !strings.Contains(err.Error(), "unacceptable RSA key") {
+		t.Fatalf("a 1024-bit RSA key: %v", err)
+	}
+	if _, err := nodeSignersFrom([]nodeReleaseKey{newNodeRSATestKey(t, "RSA releaser").pin}); err != nil {
+		t.Fatalf("a 2048-bit RSA key: %v", err)
 	}
 }
 

@@ -1,9 +1,8 @@
 // What a finished component operation says beyond "installed" (alpha.124,
 // P0 of the boot path): the notes a PHP tool's proof or another tool's
 // problem leave in the result, a refused install's notable packages, ClamAV
-// waiting for its first signatures, a mail profile served the default
-// certificate and a Node.js release installed in place of one whose signature
-// was refused (D-054). The global operation provider boots with the shell, but these
+// waiting for its first signatures and a mail profile served the default
+// certificate. The global operation provider boots with the shell, but these
 // notes are read only when an operation ends, so they are fetched then
 // (ComponentOperation.tsx, loadOperationNotes) and their words live in the
 // screen copy, which every route has loaded by then. A word that is not
@@ -181,16 +180,7 @@ export function installedNotes({ result, name, fallbackOnly, t }: { result: unkn
     const waiting = (result as { waiting?: unknown } | null | undefined)?.waiting === 'first_signatures'
         ? said(t, 'services.installedWaitingSignatures', { name })
         : '';
-    // D-054: a Node.js release whose signature was refused; an older release
-    // of the same line was installed in its place, and that is what is said.
-    const node = result as { signature_refused?: unknown; installed_version?: unknown } | null | undefined;
-    const semver = (value: unknown): value is string => typeof value === 'string' && /^\d+\.\d+\.\d+$/.test(value);
-    const stepped = semver(node?.signature_refused) && semver(node?.installed_version)
-        ? said(t, 'services.nodeSignature.steppedDown', { version: node.signature_refused, installed: node.installed_version })
-        : '';
     if (fallback) notes.push({ kind: 'warning', text: fallback });
-    else if (stepped) notes.push({ kind: 'warning', text: stepped });
-    else if (semver(node?.installed_version)) notes.push({ kind: 'success', text: t('services.installed', { name: `Node.js ${node.installed_version}` }) });
     else if (waiting) notes.push({ kind: 'info', text: waiting });
     else notes.push({ kind: 'success', text: t('services.installed', { name }) });
     // The tool just installed: moved to another version, or Not ready; the

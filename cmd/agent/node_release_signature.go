@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto"
@@ -17,6 +16,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -56,8 +56,19 @@ const (
 	// screen tell them apart (D-024).
 	nodeReleaseUnreachable = "node_signature_unreachable" // a file could not be fetched: try again
 	nodeReleaseRefused     = "node_signature_refused"     // wrong signature or a key the panel does not know
-	nodeReleaseUnverified  = "node_archive_unverified"    // the signed list does not name the archive or the archive differs
+	nodeReleaseUnverified  = "node_archive_unverified"    // the signed list does not name the archive, the archive differs, or a file is too large
 )
+
+// nodeArchiveMax bounds a release archive's download: a Node.js archive is
+// about 30 MB, so an origin that sends more is refused before it fills the
+// disk. A variable so a test can lower it.
+var nodeArchiveMax int64 = 256 << 20
+
+// nodeSumsLine is the only form a line of a verified SHASUMS256.txt may have
+// (D-054): a lower-case SHA-256, two spaces and a file name of the characters
+// Node.js's lists use. A signed document with any other line is not a
+// checksum list, whoever signed it.
+var nodeSumsLine = regexp.MustCompile(`^[0-9a-f]{64}  [A-Za-z0-9._/-]+$`)
 
 // nodeReleaseError is a Node.js download that was not installed, with the one
 // of the three codes above that says why.
@@ -492,20 +503,27 @@ func verifyNodeReleaseSums(sums, signature []byte, signers []nodeSigner, now tim
 
 // nodeSumFor returns the SHA-256 the signed list gives for one file. A file the
 // list does not name, or names twice with different sums, has none.
+//
+// Every line must be a checksum line (nodeSumsLine), the last one ended by a
+// newline; a document with any other line is refused as a signature refusal
+// before a name is looked up, so a releaser's signature over some other text
+// that happens to hold such a line is not taken for a release.
 func nodeSumFor(sums []byte, fileName string) (string, error) {
+	body, ended := bytes.CutSuffix(sums, []byte("\n"))
+	if !ended || len(body) == 0 {
+		return "", nodeReleaseFailure(nodeReleaseRefused, "the signed document is not a Node.js checksum list")
+	}
+	lines := strings.Split(string(body), "\n")
+	for _, line := range lines {
+		if !nodeSumsLine.MatchString(line) {
+			return "", nodeReleaseFailure(nodeReleaseRefused, "the signed document is not a Node.js checksum list: it holds a line that is not a checksum")
+		}
+	}
 	found := ""
-	scanner := bufio.NewScanner(bytes.NewReader(sums))
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) != 2 || fields[1] != fileName {
+	for _, line := range lines {
+		sum, name, _ := strings.Cut(line, "  ")
+		if name != fileName {
 			continue
-		}
-		sum := strings.ToLower(fields[0])
-		if len(sum) != 64 {
-			return "", nodeReleaseFailure(nodeReleaseUnverified, "the signed Node.js checksum list names %s with a malformed checksum", fileName)
-		}
-		if _, err := hex.DecodeString(sum); err != nil {
-			return "", nodeReleaseFailure(nodeReleaseUnverified, "the signed Node.js checksum list names %s with a malformed checksum", fileName)
 		}
 		if found != "" && found != sum {
 			return "", nodeReleaseFailure(nodeReleaseUnverified, "the signed Node.js checksum list names %s twice with different checksums", fileName)
@@ -520,7 +538,7 @@ func nodeSumFor(sums []byte, fileName string) (string, error) {
 
 // nodeFetch reads one release file, at most limit bytes. A transport failure
 // or an HTTP status other than 200 is nodeReleaseUnreachable; a larger file is
-// not what Node.js publishes and is refused.
+// not what Node.js publishes and is nodeReleaseUnverified.
 func nodeFetch(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -539,7 +557,7 @@ func nodeFetch(ctx context.Context, client *http.Client, url string, limit int64
 		return nil, nodeReleaseFailure(nodeReleaseUnreachable, "%s could not be fetched: %v", url, err)
 	}
 	if int64(len(body)) > limit {
-		return nil, nodeReleaseFailure(nodeReleaseRefused, "%s is larger than %d bytes", url, limit)
+		return nil, nodeReleaseFailure(nodeReleaseUnverified, "%s is larger than %d bytes, more than Node.js publishes", url, limit)
 	}
 	return body, nil
 }

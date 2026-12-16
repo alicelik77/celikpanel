@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -50,7 +49,20 @@ type NodeVersionsResponse = transport.NodeVersionsResponse
 // ListNodeVersions reports what is actually on disk — never a wish list.
 // ListNodeVersions, gerçekten diskte olanı bildirir — asla bir dilek listesi değil.
 func (a *Agent) ListNodeVersions(_ *transport.Empty, resp *NodeVersionsResponse) error {
-	resp.Installed = installedNodeVersions()
+	resp.Installed = []string{}
+
+	entries, err := os.ReadDir(filepath.Join(runtimesBaseDir, "node"))
+	if err == nil {
+		for _, e := range entries {
+			if e.IsDir() && nodeVersionRe.MatchString(e.Name()) {
+				// Only count versions whose binary is really there.
+				// Yalnızca ikili dosyası gerçekten var olan sürümleri say.
+				if _, err := os.Stat(nodeBinPath(e.Name())); err == nil {
+					resp.Installed = append(resp.Installed, e.Name())
+				}
+			}
+		}
+	}
 	// Numeric, newest first. sort.Strings was a real bug here: lexically
 	// "24.18.0" < "9.9.9", so the version pickers listed a two-digit major
 	// below a single-digit one.
@@ -65,24 +77,6 @@ func (a *Agent) ListNodeVersions(_ *transport.Empty, resp *NodeVersionsResponse)
 		resp.SystemVersion = strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
 	}
 	return nil
-}
-
-// installedNodeVersions lists the versions whose binary is really on disk.
-func installedNodeVersions() []string {
-	installed := []string{}
-	entries, err := os.ReadDir(filepath.Join(runtimesBaseDir, "node"))
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() && nodeVersionRe.MatchString(e.Name()) {
-				// Only count versions whose binary is really there.
-				// Yalnızca ikili dosyası gerçekten var olan sürümleri say.
-				if _, err := os.Stat(nodeBinPath(e.Name())); err == nil {
-					installed = append(installed, e.Name())
-				}
-			}
-		}
-	}
-	return installed
 }
 
 type NodeInstallRequest = transport.NodeInstallRequest
@@ -114,7 +108,7 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 	}
 	defer finishStep()
 	if _, err := os.Stat(nodeBinPath(version)); err == nil {
-		resp.Installed, resp.Version = true, version
+		resp.Installed = true
 		return nil
 	}
 
@@ -131,26 +125,17 @@ func (a *Agent) InstallNodeVersion(req *NodeInstallRequest, resp *NodeInstallRes
 // local server.
 var nodeDistBase = "https://nodejs.org/dist"
 
-// installNodeVerified installs one release. When the release's signature is
-// refused (a wrong signature or a key this panel does not know), it installs
-// the next older release of the same line instead, at most two steps down and
-// never below what is installed, and says which (D-054). A release that could
-// not be fetched, or whose archive does not match its signed list, is never
-// replaced by another.
-// Bir sürümü kurar; imzası reddedilirse aynı hattın bir önceki sürümüne, en çok
-// iki adım ve kurulu olanın altına inmeden geçer ve bunu söyler.
+// installNodeVerified installs exactly the requested release. When its
+// download cannot be fetched, its signature is refused or its archive does not
+// match the signed list, nothing is installed: no other release is tried in its
+// place (D-054).
+// Yalnız istenen sürümü kurar; doğrulanamazsa hiçbir şey kurulmaz, başka bir
+// sürüm denenmez.
 func installNodeVerified(ctx context.Context, version, arch string) NodeInstallResponse {
-	err := nodeInstallOnce(ctx, version, arch)
-	if err == nil {
-		return NodeInstallResponse{Installed: true, Version: version}
+	if err := nodeInstallOnce(ctx, version, arch); err != nil {
+		return NodeInstallResponse{Error: err.Error(), ErrorCode: nodeReleaseCode(err)}
 	}
-	code := nodeReleaseCode(err)
-	if code == nodeReleaseRefused {
-		if older := nodeStepDown(ctx, version, arch); older != "" {
-			return NodeInstallResponse{Installed: true, Version: older, Refused: version}
-		}
-	}
-	return NodeInstallResponse{Error: err.Error(), ErrorCode: code}
+	return NodeInstallResponse{Installed: true}
 }
 
 // nodeInstallOnce installs one release, unless its signature was refused less
@@ -164,67 +149,6 @@ func nodeInstallOnce(ctx context.Context, version, arch string) error {
 		noteNodeRefused(version)
 	}
 	return err
-}
-
-// nodeStepDown installs the newest older release of the refused release's line
-// that verifies, and returns it; "" when none does within two steps.
-func nodeStepDown(ctx context.Context, refused, arch string) string {
-	index, _, err := fetchNodeIndex(ctx)
-	if err != nil {
-		return ""
-	}
-	candidates, stays := nodeStepDownCandidates(index, refused, installedNodeVersions())
-	for _, candidate := range candidates {
-		err := nodeInstallOnce(ctx, candidate, arch)
-		if err == nil {
-			return candidate
-		}
-		if nodeReleaseCode(err) != nodeReleaseRefused {
-			return ""
-		}
-	}
-	return stays
-}
-
-// nodeStepDownCandidates lists, newest first, the releases of the refused
-// release's line that may be installed in its place: the next two older ones,
-// stopping at what is installed. When an installed release is reached within
-// those two steps it is returned as stays: it already serves the line.
-func nodeStepDownCandidates(index []byte, refused string, installed []string) (candidates []string, stays string) {
-	var releases []struct {
-		Version string `json:"version"`
-	}
-	if json.Unmarshal(index, &releases) != nil {
-		return nil, ""
-	}
-	line := nodeLine(refused)
-	newestInstalled := ""
-	for _, version := range installed {
-		if nodeLine(version) == line && (newestInstalled == "" || nodeVersionLess(newestInstalled, version)) {
-			newestInstalled = version
-		}
-	}
-	var older []string
-	for _, release := range releases {
-		version := strings.TrimPrefix(release.Version, "v")
-		if nodeVersionRe.MatchString(version) && nodeLine(version) == line && nodeVersionLess(version, refused) && !slices.Contains(older, version) {
-			older = append(older, version)
-		}
-	}
-	sort.SliceStable(older, func(i, j int) bool { return nodeVersionLess(older[j], older[i]) })
-	for step, version := range older {
-		if step == 2 {
-			break
-		}
-		if slices.Contains(installed, version) {
-			return candidates, version
-		}
-		if newestInstalled != "" && nodeVersionLess(version, newestInstalled) {
-			break
-		}
-		candidates = append(candidates, version)
-	}
-	return candidates, ""
 }
 
 // installNodeRelease downloads one release, checks it against the checksum
@@ -268,9 +192,16 @@ var installNodeRelease = func(ctx context.Context, version, arch string) error {
 		return nodeReleaseFailure(nodeReleaseUnreachable, "download failed: HTTP %d", dl.StatusCode)
 	}
 
+	// At most nodeArchiveMax bytes are written: an origin that sends more is
+	// refused before it can fill the disk, and the partial file is removed.
+	// En çok nodeArchiveMax bayt yazılır; fazlası reddedilir, yarım dosya silinir.
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, h), dl.Body); err != nil {
+	written, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(dl.Body, nodeArchiveMax+1))
+	if err != nil {
 		return nodeReleaseFailure(nodeReleaseUnreachable, "download failed: %v", err)
+	}
+	if written > nodeArchiveMax {
+		return nodeReleaseFailure(nodeReleaseUnverified, "%s is larger than %d bytes, more than any Node.js archive; the download was discarded", tarName, nodeArchiveMax)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != wantSum {
 		return nodeReleaseFailure(nodeReleaseUnverified, "%s does not match the checksum Node.js signed; the download was discarded", tarName)
@@ -439,11 +370,21 @@ func (a *Agent) ListNodeLTS(_ *transport.Empty, resp *NodeLTSResponse) error {
 // parseNodeLTS: index entries carry lts as EITHER false OR a codename string
 // — a deliberately mixed-type JSON field, hence json.RawMessage. The index
 // is newest-first per line, so the first entry seen for a major is its
-// newest build. Capped at 4 lines: the drawer offers choices, not an archive.
+// newest build. Capped at nodeOfferedLines: the drawer offers choices, not an
+// archive.
 // parseNodeLTS: dizin kayıtlarında lts alanı YA false YA kod adı dizesidir —
 // bilerek karışık tipli bir JSON alanı, bu yüzden json.RawMessage. Dizin hat
 // başına en-yeni-önce sıralıdır; bir major için görülen ilk kayıt en yeni
-// yapımıdır. 4 hatla sınırlı: çekmece arşiv değil seçenek sunar.
+// yapımıdır. nodeOfferedLines hatla sınırlı: çekmece arşiv değil seçenek sunar.
+// nodeOfferedLines is how many LTS lines the panel offers: the three newest
+// (16 December 2026, D-054). Line 20 left the offer then: it has been past its
+// end of life since 30 April 2026 and its newest release is signed only with a
+// key Node.js revoked as compromised. An installed release of a line no longer
+// offered keeps running and is shown as it is; it is offered no newer patch.
+// Panel en yeni üç LTS hattını sunar; sunulmayan hattın kurulu sürümü çalışmayı
+// sürdürür, ona yeni yama önerilmez.
+const nodeOfferedLines = 3
+
 func parseNodeLTS(body []byte) ([]NodeLTSRelease, error) {
 	var raw []struct {
 		Version string          `json:"version"` // "v24.18.0"
@@ -469,7 +410,7 @@ func parseNodeLTS(body []byte) ([]NodeLTSRelease, error) {
 		}
 		seen[major] = true
 		out = append(out, NodeLTSRelease{Version: v, Name: name})
-		if len(out) == 4 {
+		if len(out) == nodeOfferedLines {
 			break
 		}
 	}
