@@ -1,0 +1,251 @@
+//go:build linux
+
+package sandboxbind
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"sort"
+	"strings"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/alicelik/celikpanel/internal/fileaccess"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
+)
+
+// RunAsSiteRoots are the three roots the step empties: the site binds', the
+// logins' jails' and the file-access views'.
+func RunAsSiteRoots() []string {
+	return []string{sitesandbox.MountRoot, fileaccess.LoginJailRoot, fileaccess.AccessRoot()}
+}
+
+// RunAsSiteMain is the step's command line (the words after its name) with
+// the server's three roots. It returns only when nothing was run or the
+// command could not be started; otherwise the process is the command.
+func RunAsSiteMain(args []string, stderr io.Writer) int {
+	return RunAsSiteWithRoots(args, stderr, RunAsSiteRoots())
+}
+
+// RunAsSiteWithRoots is RunAsSiteMain with other roots (the tests' own
+// folders; nil for none).
+func RunAsSiteWithRoots(args []string, stderr io.Writer, roots []string) int {
+	return runAsSite(args, stderr, roots, kernelRunAsSiteOps())
+}
+
+// runAsSiteOps is everything the step does to the process and the kernel
+// (tests replace it).
+type runAsSiteOps struct {
+	euid func() int
+	ppid func() int
+	// lockThread keeps the step on one thread: the namespace, the folder
+	// and the exec are that thread's.
+	lockThread func()
+	// rootState says whether a root exists as a folder (a link or a file is
+	// an error).
+	rootState func(root string) (bool, error)
+	// ensure makes a root a private mount point of its own in the host's
+	// namespace (EnsurePrivateRoot).
+	ensure func(root string) (RootStep, error)
+	// unshare gives the thread a mount namespace of its own; slave makes
+	// every mount in it a slave.
+	unshare func() error
+	slave   func() error
+	// table reads the thread's own mount table.
+	table func() ([]MountLine, error)
+	// detach is umount2(path, MNT_DETACH | UMOUNT_NOFOLLOW).
+	detach func(path string) error
+	// drop changes to the account; dropped reads back what the thread is.
+	drop    func(uid, gid uint32) error
+	dropped func(uid, gid uint32) error
+	// armParentDeath sets SIGKILL as the thread's parent-death signal.
+	armParentDeath func() error
+	chdir          func(dir string) error
+	environ        func() []string
+	exec           func(program string, argv, env []string) error
+}
+
+func kernelRunAsSiteOps() runAsSiteOps {
+	return runAsSiteOps{
+		euid:       os.Geteuid,
+		ppid:       os.Getppid,
+		lockThread: runtime.LockOSThread,
+		rootState: func(root string) (bool, error) {
+			fi, err := os.Lstat(root)
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				return false, nil
+			case err != nil:
+				return false, err
+			case !fi.IsDir():
+				return false, fmt.Errorf("%s is not a folder", root)
+			}
+			return true, nil
+		},
+		ensure:  EnsurePrivateRoot,
+		unshare: func() error { return unix.Unshare(unix.CLONE_NEWNS) },
+		slave:   func() error { return unix.Mount("", "/", "", unix.MS_SLAVE|unix.MS_REC, "") },
+		table: func() ([]MountLine, error) {
+			// thread-self: the namespace is this thread's, not the process
+			// leader's (/proc/self is the leader).
+			raw, err := os.ReadFile("/proc/thread-self/mountinfo")
+			if err != nil {
+				return nil, err
+			}
+			return ParseMountLines(string(raw)), nil
+		},
+		detach: func(path string) error { return unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW) },
+		drop: func(uid, gid uint32) error {
+			// Every thread changes (Go's setgroups/setresgid/setresuid), so
+			// no thread of this process keeps root.
+			if err := syscall.Setgroups([]int{}); err != nil {
+				return fmt.Errorf("setgroups: %w", err)
+			}
+			if err := syscall.Setresgid(int(gid), int(gid), int(gid)); err != nil {
+				return fmt.Errorf("setresgid: %w", err)
+			}
+			if err := syscall.Setresuid(int(uid), int(uid), int(uid)); err != nil {
+				return fmt.Errorf("setresuid: %w", err)
+			}
+			return nil
+		},
+		dropped: func(uid, gid uint32) error {
+			ruid, euid, suid := unix.Getresuid()
+			rgid, egid, sgid := unix.Getresgid()
+			groups, err := unix.Getgroups()
+			if err != nil {
+				return err
+			}
+			if ruid != int(uid) || euid != int(uid) || suid != int(uid) || rgid != int(gid) || egid != int(gid) || sgid != int(gid) || len(groups) != 0 {
+				return fmt.Errorf("the process is uid %d/%d/%d gid %d/%d/%d with %d supplementary groups", ruid, euid, suid, rgid, egid, sgid, len(groups))
+			}
+			return nil
+		},
+		armParentDeath: func() error { return unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0) },
+		chdir:          unix.Chdir,
+		environ:        os.Environ,
+		exec:           syscall.Exec,
+	}
+}
+
+// runAsSiteRefusal is the one line the step writes when it runs nothing: the
+// reason, who acts and what comes next (D-024).
+func runAsSiteRefusal(stderr io.Writer, reason, action string) int {
+	fmt.Fprintf(stderr, "celikpanel-sandbox: nothing was run as the site's account: %s. %s\n", reason, action)
+	return RunAsSiteRefused
+}
+
+const runAsSiteAgain = "The operation can be started again from the panel once that is corrected."
+
+func runAsSite(args []string, stderr io.Writer, roots []string, ops runAsSiteOps) int {
+	req, err := ParseRunAsSite(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "celikpanel-sandbox: %v\n%s\n", err, runAsSiteUsage)
+		return 2
+	}
+	if ops.euid() != 0 {
+		return runAsSiteRefusal(stderr, "the helper runs as root", "The Agent starts it; "+runAsSiteAgain)
+	}
+	// The Agent started this process with SIGKILL as its parent-death
+	// signal, so while this thread is still root the Agent is alive: its pid
+	// is the parent's now.
+	agent := ops.ppid()
+	ops.lockThread()
+
+	// 1. In the host's namespace: each root a private mount point of its own,
+	// so that a bind made below it later reaches no other namespace.
+	for _, root := range roots {
+		present, err := ops.rootState(root)
+		if err != nil {
+			return runAsSiteRefusal(stderr, fmt.Sprintf("%s could not be checked (%v)", root, err),
+				"The server's administrator looks with: ls -ld "+root+" ; it must be root's folder. "+runAsSiteAgain)
+		}
+		if !present {
+			// Nothing is mounted below a folder that does not exist; whoever
+			// makes it makes it private before the first bind below it.
+			continue
+		}
+		if _, err := ops.ensure(root); err != nil {
+			return runAsSiteRefusal(stderr, fmt.Sprintf("%s could not be made a mount point of its own (%v), so the folders bound below it would show by name in the command's mount table", root, err),
+				"The server's administrator looks with: findmnt -o TARGET,PROPAGATION "+root+" ; "+runAsSiteAgain)
+		}
+	}
+
+	// 2. A namespace of its own whose mounts are slaves.
+	if err := ops.unshare(); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("this system does not let the command have a mount table of its own (%v), so the other sites' folders would show in it", err),
+			"The server's administrator gives the system the right to make mount namespaces (a container: CAP_SYS_ADMIN, the same right the sites' own units need) or runs the step on the server itself. "+runAsSiteAgain)
+	}
+	if err := ops.slave(); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the command's mount table could not be made to follow the server's (%v)", err),
+			"The server's administrator reads the kernel's log (journalctl -k). "+runAsSiteAgain)
+	}
+
+	// 3. The three roots detached there, then the table read again.
+	if err := detachRunAsSiteRoots(ops, roots); err != nil {
+		return runAsSiteRefusal(stderr, err.Error(), "The server's administrator looks with: findmnt -R <that folder> ; "+runAsSiteAgain)
+	}
+	table, err := ops.table()
+	if err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the command's own mount table could not be read (%v)", err), "The server's administrator checks that /proc is mounted. "+runAsSiteAgain)
+	}
+	if left := MountsAtOrBelow(table, roots); len(left) > 0 {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("%d mounts stay at or below the hidden folders in the command's own mount table (the first: %s)", len(left), left[0].MountPoint),
+			"The server's administrator looks with: findmnt -R "+left[0].MountPoint+" ; "+runAsSiteAgain)
+	}
+
+	// 4. The site's account, as before; the parent-death signal again.
+	if err := ops.drop(req.UID, req.GID); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the change to the site's account failed (%v)", err), runAsSiteAgain)
+	}
+	if err := ops.dropped(req.UID, req.GID); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the change to the site's account did not hold (%v)", err), runAsSiteAgain)
+	}
+	if err := ops.armParentDeath(); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the parent-death signal could not be set (%v)", err), runAsSiteAgain)
+	}
+	if ops.ppid() != agent {
+		return runAsSiteRefusal(stderr, "the Agent that started the command has ended", "The Agent starts again by itself; "+runAsSiteAgain)
+	}
+
+	// 5. The folder as the account, then the command in this process.
+	if err := ops.chdir(req.Dir); err != nil {
+		return runAsSiteRefusal(stderr, fmt.Sprintf("the site's account cannot enter %s (%v)", req.Dir, err), runAsSiteAgain)
+	}
+	err = ops.exec(req.Program, req.Argv, ops.environ())
+	fmt.Fprintf(stderr, "celikpanel-sandbox: %s could not be started as the site's account: %v\n", req.Program, err)
+	if errors.Is(err, unix.ENOENT) {
+		return RunAsSiteNotFound
+	}
+	return RunAsSiteCannotRun
+}
+
+// detachRunAsSiteRoots detaches, in the step's own namespace, every mount at
+// or below a root: the shallowest first (a detach takes what hangs on it
+// along), then again for what a detached layer hid. Whatever is left after
+// the rounds is named by the caller's check.
+func detachRunAsSiteRoots(ops runAsSiteOps, roots []string) error {
+	for round := 0; round < 8; round++ {
+		table, err := ops.table()
+		if err != nil {
+			return fmt.Errorf("the command's own mount table could not be read (%v)", err)
+		}
+		left := MountsAtOrBelow(table, roots)
+		if len(left) == 0 {
+			return nil
+		}
+		sort.SliceStable(left, func(i, j int) bool {
+			return strings.Count(left[i].MountPoint, "/") < strings.Count(left[j].MountPoint, "/")
+		})
+		for _, m := range left {
+			if err := ops.detach(m.MountPoint); err != nil && !errors.Is(err, unix.EINVAL) && !errors.Is(err, unix.ENOENT) {
+				return fmt.Errorf("%s could not be detached from the command's own mount table (%v)", m.MountPoint, err)
+			}
+		}
+	}
+	return nil
+}

@@ -353,6 +353,15 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   otomatik yanıtlayıcısı olan posta kutularını adlandırır; yeni kiplerle teslim, yönlendirme ve oturum
   açma SITE-SANDBOX.tr.md §2.3'teki gerçek sistem denetimini bekler.
 
+R4c3 ile kapandı (17 Aralık 2026): CelikPanel'in kendisinin bir sitenin hesabıyla bir birimin dışında
+çalıştırdıkları (bir veritabanı yüklemesi, bir uygulamanın kurulum adımları, bir uygulama klasörünün
+mkdir, rm ve mv işlemleri, bir hizmet uygulamasının kabuk adımları, önceki PHP biçimindeki bir sitenin
+WordPress aracı), `/run/celikpanel-sandbox`, `/run/celikpanel-ftp` ve `/var/www/celikpanel/access`
+klasörlerinin boş olduğu kendine ait bir bağlama ad alanında çalışır; böylece böyle bir sürecin bağlama
+tablosunu okuyan bir sitenin PHP'si ya da görevi orada başka bir site bulmaz, ne komut başlamadan önce
+yapılmış bir bağlamayı ne de komut çalışırken yapılanı; çekirdeğin bu ad alanına izin vermediği yerde
+hiçbir şey çalıştırılmaz (SITE-SANDBOX.tr.md §2.3).
+
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 
 1. Güncellemeden önce: A bir zamanlanmış görev ekler:
