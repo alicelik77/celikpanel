@@ -180,6 +180,12 @@ var perSitePHPStateProof = func(siteID int, user, group string) (string, bool) {
 	if carries, known := siteUnitFileCarriesAddressBlock(perSitePHPUnitFile(siteID)); caps.AddressBlockEnforced() && known && !carries {
 		caps.UnitWithoutAddressBlock = true
 	}
+	// R4b: the same for the site account's filtered account files (a file
+	// written before R4b, until the site view step gives it the bind, or kept
+	// as the owner changed it, which that step names).
+	if carries, known := siteUnitFileCarriesAccountView(perSitePHPUnitFile(siteID)); known && !carries {
+		caps.UnitWithoutAccountView = true
+	}
 	service := services.PerSitePHPService{SiteID: siteID, User: user, Group: group, Home: homes[0], Caps: caps}
 	if proof := perSitePHPProve(ctx, service.Profile(), caps); !proof.OK {
 		return proof.Code + ": " + proof.Detail, false

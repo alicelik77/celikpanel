@@ -64,7 +64,7 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 // InaccessiblePaths: the places where a site's account could read the names of
 // the server's other customers (their domains, accounts, mailboxes, forwarding
 // targets and units). Nothing a site's program, task, PHP service or step needs
-// lies there; docs/SITE-SANDBOX.md §1b says, path by path, why. Each carries the
+// lies there; docs/SITE-SANDBOX.md §2.3 says, path by path, why. Each carries the
 // "-" of a path that may be missing on a system (BIND or PowerDNS, Debian or
 // Arch), so a missing one never fails a unit.
 //

@@ -241,6 +241,33 @@ func bringSiteView(u addressBlockUnit) (outcome, reason string) {
 	return siteViewWritten, ""
 }
 
+// siteUnitFileCarriesAccountView says whether a unit file binds its
+// account's filtered account files (the line this release writes); known is
+// false when the file cannot be read as a unit of one account. A reader that
+// proves a running unit uses it so a file of the earlier form is not proven
+// against a line it does not carry (sitesandbox.Caps.UnitWithoutAccountView).
+func siteUnitFileCarriesAccountView(path string) (carries, known bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > addressBlockUnitReadCap {
+		return false, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	account, err := sitesandbox.SiteViewAccount(string(raw))
+	if err != nil {
+		return false, false
+	}
+	view := sitesandbox.AccountViewLine(account)
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.TrimRight(line, "\r") == view {
+			return true, true
+		}
+	}
+	return false, true
+}
+
 // siteViewUnitActive: systemd says the unit runs (active or reloading).
 func siteViewUnitActive(unit string) bool {
 	raw, _ := appUnitSystemctl(systemctlArgs("show", unit, "--property=ActiveState")...)

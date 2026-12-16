@@ -45,6 +45,13 @@ type Caps struct {
 	// something else, such as the owner's drop-ins. The step's own record
 	// names a unit it could not give the line.
 	UnitWithoutAddressBlock bool `json:"-"`
+	// UnitWithoutAccountView (R4b) is the same for the site account's
+	// filtered account files: a reader that proves ONE running unit whose
+	// file does not bind them yet (written before R4b and not yet reached by
+	// the site view step, or kept as the owner changed it) sets it, so the
+	// proof does not blame something else for the missing bind. The site view
+	// step names a unit it could not give the view.
+	UnitWithoutAccountView bool `json:"-"`
 	// NFTCheckUnanswered is never sent (fix round 1 of the database tool's
 	// part D, 11 December 2026): the nft --check of the SMTP block's table
 	// gave no answer (it could not be run, was killed or ran out of time),

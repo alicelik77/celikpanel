@@ -93,8 +93,20 @@ func TestTheOneListIsEachPathOnceWithItsDash(t *testing.T) {
 			t.Fatalf("%s is hidden, but a site's code or task needs it", needed)
 		}
 	}
-	if len(NameHiddenPaths) < 40 {
-		t.Fatalf("the names' list is shorter than the reviewed one: %d", len(NameHiddenPaths))
+	// The reviewed places where a site's account could read other customers'
+	// names, written out here (not read from the list under test).
+	for _, hidden := range []string{"/etc/nginx", "/var/log", "/etc/postfix", "/etc/postfwd", "/etc/dovecot",
+		"/etc/opendkim", "/var/mail", "/etc/letsencrypt", "/etc/bind", "/var/cache/bind", "/etc/named.conf",
+		"/var/named", "/etc/powerdns", "/var/lib/powerdns", "/etc/systemd/system", "/run/systemd/transient",
+		"/run/systemd/userdb", "/run/dbus", "/etc/ssh/sshd_config.d", "/etc/vsftpd", "/etc/cron.allow",
+		"/etc/at.allow", "/etc/passwd-", "/etc/group-", "/var/backups", "/etc/subuid", "/etc/subuid-", "/etc/subgid",
+		"/etc/subgid-", "/etc/celikpanel-reach", "/run/celikpanel-reach", "/var/cache/celikpanel",
+		"/var/lib/celikpanel-dkim", "/var/lib/celikpanel-site-certificates", "/var/lib/celikpanel-acme",
+		"/var/lib/celikpanel-postfwd", "/var/lib/celikpanel-quota-warning", "/var/lib/celikpanel-mail-renewal",
+		"/var/lib/celikpanel-imports", "/var/lib/celikpanel-webmail", "/var/spool/postfix", "/run/celikpanel-ftp"} {
+		if !seen["-"+hidden] {
+			t.Errorf("%s is not hidden from a site's units", hidden)
+		}
 	}
 }
 

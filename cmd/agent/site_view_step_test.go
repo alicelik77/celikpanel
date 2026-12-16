@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -223,5 +224,44 @@ func TestTheSiteViewStepLeavesAUnitWhoseAccountFilesCannotBeWritten(t *testing.T
 	}
 	if readAddressBlockUnit(t, path) != text || len(h.verbs("try-restart")) != 0 || len(h.verbs("daemon-reload")) != 0 {
 		t.Fatalf("the unit was changed or restarted: %v", h.calls)
+	}
+}
+
+// TestThePHPStateReadDoesNotBlameDropInsForAMissingAccountView (R4b): a
+// running site PHP service whose file was written before R4b (or kept as the
+// owner changed it) is proven without the bind of its account files; once the
+// file carries the bind, the proof expects it again.
+func TestThePHPStateReadDoesNotBlameDropInsForAMissingAccountView(t *testing.T) {
+	h := newSiteViewHost(t)
+	unit := services.PerSitePHPUnit(12)
+	body := alpha170UnitBody(unit, "site_test", true, sitesandbox.Generation)
+	path := writeAddressBlockUnit(t, h.php, unit, siteUnitSeal(unit, body))
+	oldCaps, oldProve := perSitePHPCaps, perSitePHPProve
+	t.Cleanup(func() { perSitePHPCaps, perSitePHPProve = oldCaps, oldProve })
+	perSitePHPCaps = func(context.Context) sitesandbox.Caps { return cgroupCaps() }
+	var seen []bool
+	perSitePHPProve = func(_ context.Context, p sitesandbox.Profile, c sitesandbox.Caps) sitesandbox.ProofResult {
+		seen = append(seen, c.UnitWithoutAccountView)
+		bind, expected := sitesandbox.Expected(p, c, unit)["BindReadOnlyPaths"]
+		if expected == c.UnitWithoutAccountView || (expected && !strings.Contains(bind.Value, "/etc/celikpanel-passwd/site_test/passwd")) {
+			t.Fatalf("the proof's expectation does not follow the file (expected %v: %+v)", expected, bind)
+		}
+		return sitesandbox.ProofResult{OK: true, Code: sitesandbox.ProofOK}
+	}
+	if why, ok := perSitePHPStateProof(12, "site_test", "site_test"); !ok {
+		t.Fatalf("not confirmed: %s", why)
+	}
+	next, changed, err := sitesandbox.SiteViewForm(body)
+	if err != nil || !changed {
+		t.Fatalf("the view form: changed %v, %v", changed, err)
+	}
+	if err := os.WriteFile(path, []byte(siteUnitSeal(unit, next)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := perSitePHPStateProof(12, "site_test", "site_test"); !ok {
+		t.Fatal("not confirmed after the bind")
+	}
+	if len(seen) != 2 || !seen[0] || seen[1] {
+		t.Fatalf("UnitWithoutAccountView per read = %v, want [true false]", seen)
 	}
 }
