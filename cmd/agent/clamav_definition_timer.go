@@ -13,9 +13,12 @@ import (
 // The distributions' clamav-freshclam package can refresh the virus
 // definitions two ways: the daemon clamav-freshclam.service, and a daily
 // one-shot clamav-freshclam-once.service started by
-// clamav-freshclam-once.timer (Debian 12 and 13, Ubuntu 26.04 and Arch ship
-// both; Ubuntu 22.04 and 24.04 ship the daemon alone; Debian's preset enables
-// the timer). CelikPanel's ClamAV install runs the daemon (HelperUnits). The
+// clamav-freshclam-once.timer (Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04
+// with their updates, and Arch ship both; the 22.04 and 24.04 release pockets
+// ship the daemon alone). Debian's clamav-freshclam 1.4.6+dfsg-1~deb13u1
+// enables the timer; Debian's next upload stops that for new installs only
+// (#1134489) and tells administrators of 1.4.6 to disable it themselves.
+// CelikPanel's ClamAV install runs the daemon (HelperUnits). The
 // daemon holds /var/log/clamav/freshclam.log, so the one-shot cannot lock it,
 // exits non-zero every day, and the server stays "degraded" with a failed
 // unit nobody can explain, while the daemon keeps the definitions fresh.

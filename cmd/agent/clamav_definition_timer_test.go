@@ -82,7 +82,8 @@ func clamAVDefinitionDebian() map[string]clamAVDefinitionUnit {
 	}
 }
 
-// Ubuntu 22.04 and 24.04 ship the daemon alone: nothing is done, nothing is said.
+// Ubuntu 22.04 and 24.04 without their updates ship the daemon alone:
+// nothing is done, nothing is said.
 func TestClamAVDefinitionTimerAbsentDoesNothing(t *testing.T) {
 	units := clamAVDefinitionDebian()
 	delete(units, clamAVFreshclamOnceTimer)
