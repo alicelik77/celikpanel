@@ -46,6 +46,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alicelik/celikpanel/internal/fileaccess"
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
@@ -86,7 +88,10 @@ func writeSiteAccountViewLocked(account string) error {
 		return fmt.Errorf("read %s: %w", accountViewGroupSrc, err)
 	}
 	uidMin, gidMin := readLoginDefsMinimums(accountViewLoginDefs)
-	fp, fg := filterAccountView(passwd, group, account, uidMin, gidMin)
+	fp, fg, own := filterAccountView(passwd, group, account, uidMin, gidMin)
+	if !own {
+		return fmt.Errorf("%s: %w", account, errAccountViewNoOwnLine)
+	}
 	if err := ensureAccountViewFolder(accountViewRoot); err != nil {
 		return err
 	}
@@ -277,12 +282,59 @@ func accountLines(data []byte) [][]string {
 // nobodyID is the overflow account and group every system has.
 const nobodyID = 65534
 
+// accountViewSitesRoots are the folders a site account's home lies under (the
+// sites' homes and the file-access views' roots); accountViewSiteGroup is the
+// group every site account is a member of. A seam for the tests.
+var (
+	accountViewSitesRoots = []string{hostingpath.SitesRoot(), fileaccess.AccessRoot()}
+	accountViewSiteGroup  = fileaccess.SiteGroup
+)
+
+// errAccountViewNoOwnLine: the account has no line in /etc/passwd (an account
+// from another source of accounts): its units would run nameless, so no file
+// is written and the unit is refused plainly.
+var errAccountViewNoOwnLine = errors.New("the account has no line in /etc/passwd")
+
 // filterAccountView is the pure filter: the system's accounts (uid below
 // uidMin, or nobody) and the site's own account; the system's groups (gid
 // below gidMin, or nogroup), the account's own primary group and any group
 // that names it, with every member list cut down to the accounts kept.
-func filterAccountView(passwd, group []byte, account string, uidMin, gidMin int) ([]byte, []byte) {
-	kept := map[string]bool{}
+//
+// R4b correction round (the security review's S5): whatever its id, an
+// account other than the site's own is left out when it is a site's (a member
+// of the sites' group, by its primary group or the group's list, or its home
+// under the sites' or the access views' root), and so is a group of the same
+// name as an account left out: a customer's account made below UID_MIN (by
+// hand, an import, a changed login.defs) or its group below GID_MIN is not
+// kept as a "system" one. ownFound is false when the account itself has no
+// line.
+func filterAccountView(passwd, group []byte, account string, uidMin, gidMin int) (fp, fg []byte, ownFound bool) {
+	groups := accountLines(group)
+	siteGID, siteMembers := -1, map[string]bool{}
+	for _, f := range groups {
+		if len(f) == 4 && f[0] == accountViewSiteGroup {
+			if gid, err := strconv.Atoi(f[2]); err == nil {
+				siteGID = gid
+			}
+			for _, m := range strings.Split(f[3], ",") {
+				if m != "" {
+					siteMembers[m] = true
+				}
+			}
+		}
+	}
+	siteAccount := func(name string, gid int, home string) bool {
+		if siteMembers[name] || (siteGID >= 0 && gid == siteGID) {
+			return true
+		}
+		for _, root := range accountViewSitesRoots {
+			if root != "" && (home == root || strings.HasPrefix(home, strings.TrimSuffix(root, "/")+"/")) {
+				return true
+			}
+		}
+		return false
+	}
+	kept, dropped := map[string]bool{}, map[string]bool{}
 	ownGID := -1
 	var p bytes.Buffer
 	for _, f := range accountLines(passwd) {
@@ -295,17 +347,19 @@ func filterAccountView(passwd, group []byte, account string, uidMin, gidMin int)
 			continue
 		}
 		own := f[0] == account
-		if !own && uid >= uidMin && uid != nobodyID {
+		if !own && ((uid >= uidMin && uid != nobodyID) || siteAccount(f[0], gid, f[5])) {
+			dropped[f[0]] = true
 			continue
 		}
 		if own {
 			ownGID = gid
+			ownFound = true
 		}
 		kept[f[0]] = true
 		p.WriteString(strings.Join(f, ":") + "\n")
 	}
 	var g bytes.Buffer
-	for _, f := range accountLines(group) {
+	for _, f := range groups {
 		if len(f) != 4 {
 			continue
 		}
@@ -326,10 +380,10 @@ func filterAccountView(passwd, group []byte, account string, uidMin, gidMin int)
 				members = append(members, m)
 			}
 		}
-		if gid >= gidMin && gid != nobodyID && gid != ownGID && !named {
+		if gid != ownGID && !named && (dropped[f[0]] || (gid >= gidMin && gid != nobodyID)) {
 			continue
 		}
 		g.WriteString(f[0] + ":" + f[1] + ":" + f[2] + ":" + strings.Join(members, ",") + "\n")
 	}
-	return p.Bytes(), g.Bytes()
+	return p.Bytes(), g.Bytes(), ownFound
 }

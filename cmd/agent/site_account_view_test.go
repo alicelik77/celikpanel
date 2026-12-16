@@ -235,3 +235,55 @@ func TestAUnitWhoseAccountFilesCannotBeWrittenIsRefusedPlainly(t *testing.T) {
 		t.Fatalf("the render did not write the files first: %v", err)
 	}
 }
+
+// TestTheFilterLeavesOutACustomerWhateverItsIDAndRefusesAMissingOwnLine (the
+// R4b correction round, the security review's S5): a customer's account made
+// below UID_MIN (by hand, an import, a changed login.defs), whose home is a
+// site's or a file-access view's, or that is a member of the sites' group, and
+// a customer's group below GID_MIN of the same name, are left out of every
+// other site's files as they would be above it; the system's accounts and the
+// site's own stay. An account without its own line in /etc/passwd gets no
+// files: the render is refused plainly instead of a unit that runs nameless.
+func TestTheFilterLeavesOutACustomerWhateverItsIDAndRefusesAMissingOwnLine(t *testing.T) {
+	root := accountViewTestHost(t)
+	low := accountViewTestPasswd +
+		"old_example_org:x:900:900::/var/www/celikpanel/sites/old.example.org:/usr/sbin/nologin\n" +
+		"view_example_org:x:901:901::/var/www/celikpanel/access/view_example_org:/usr/sbin/nologin\n" +
+		"member_example_org:x:902:902::/srv/elsewhere:/usr/sbin/nologin\n" +
+		"primary_example_org:x:903:998::/srv/elsewhere2:/usr/sbin/nologin\n"
+	lowGroups := strings.Replace(accountViewTestGroup, "celikpanel-site:x:998:shop_example_com,other_example_net",
+		"celikpanel-site:x:998:shop_example_com,other_example_net,member_example_org", 1) +
+		"old_example_org:x:900:\nview_example_org:x:901:\nmember_example_org:x:902:\nother_team:x:950:old_example_org,shop_example_com\n"
+	if err := os.WriteFile(accountViewPasswdSrc, []byte(low), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(accountViewGroupSrc, []byte(lowGroups), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareSiteAccountView("shop_example_com"); err != nil {
+		t.Fatal(err)
+	}
+	passwd, _ := os.ReadFile(filepath.Join(root, "shop_example_com", "passwd"))
+	group, _ := os.ReadFile(filepath.Join(root, "shop_example_com", "group"))
+	for _, other := range []string{"old_example_org", "view_example_org", "member_example_org", "primary_example_org", "other_example_net"} {
+		if strings.Contains(string(passwd)+string(group), other) {
+			t.Fatalf("%s is in the filtered files:\n%s\n%s", other, passwd, group)
+		}
+	}
+	for _, kept := range []string{"root:x:0:0:", "www-data:x:33:", "postfix:x:107:", "nobody:x:65534:", "shop_example_com:x:1001:"} {
+		if !strings.Contains(string(passwd), kept) {
+			t.Fatalf("%s is missing:\n%s", kept, passwd)
+		}
+	}
+	if !strings.Contains(string(group), "\nother_team:x:950:shop_example_com\n") || !strings.Contains(string(group), "\ncelikpanel-site:x:998:shop_example_com\n") {
+		t.Fatalf("a kept group's members:\n%s", group)
+	}
+	// An account without its own line: refused, nothing written for it.
+	err := prepareSiteAccountView("ldap_only_account")
+	if !errors.Is(err, errAccountViewNoOwnLine) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "ldap_only_account")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("files were written for it: %v", err)
+	}
+}
