@@ -11656,19 +11656,26 @@ Code: `cmd/agent/roundcube_install_source.go`
   nodejs.org, then try again); *the signature is wrong or was made by a key
   this panel does not know* (do not install Node.js from another source; if
   Node.js has added a releaser, a CelikPanel update brings the new key); *the
-  archive does not match the signed list or is not on it* (try again later;
-  never from another source). Who acts: the administrator, in Components.
-- **When a newer patch is refused for its signature.** CelikPanel installs the
-  next older release of the same line instead, at most two releases down and
-  never below what is already installed, and the screen says which release is
-  installed and why the newer one was not. A release refused this way is not
-  downloaded again, and the drawer does not call it available, for one day;
-  updating the panel clears that. How work resumes: when Node.js publishes the
-  next release, or after a panel update that brings a new releaser's key, the
-  drawer offers the newer patch again.
+  archive does not match the signed list, is not on it, or a downloaded file is
+  larger than any file Node.js publishes* (try again later; never from another
+  source). Who acts: the administrator, in Components.
+- **When a release is refused.** Nothing is installed: no other release is
+  tried in its place, and what was installed before stays as it is. A release
+  refused for its signature is not downloaded again, and the drawer does not
+  call it available, for one day; updating the panel clears that. How work
+  resumes: when Node.js publishes the next release, or after a panel update
+  that brings a new releaser's key, the drawer offers the newer patch again.
+- **Which lines are offered.** The three newest LTS lines (26, 24 and 22 on
+  16 December 2026). Line 20 is no longer offered: it has been past its end of
+  life since 30 April 2026, and its newest release is signed only with a key
+  Node.js revoked as compromised on 9 December 2026, which this panel does not
+  trust. A Node.js 20 runtime already installed is shown as before and keeps
+  running; it is offered no newer patch. Who acts: the administrator, when
+  convenient, moves its sites to an offered line.
 
 Code: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
 `nodeVerifiedSum`), `cmd/agent/node_release_keys.go`, `cmd/agent/runtime_rpc.go`
-(`installNodeVerified`, `nodeStepDownCandidates`), `cmd/panel/service_operations.go`
-(`runNodeInstall`). Tests: `cmd/agent/node_release_signature_test.go`,
+(`installNodeVerified`, `parseNodeLTS`), `cmd/agent/node_patches.go`,
+`cmd/panel/service_operations.go` (`runNodeInstall`). Tests:
+`cmd/agent/node_release_signature_test.go`, `cmd/agent/node_patches_test.go`,
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.

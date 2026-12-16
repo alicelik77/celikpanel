@@ -11527,18 +11527,25 @@ Kod: `cmd/agent/roundcube_install_source.go`
   nodejs.org'a ulaştığını denetleyin, sonra yeniden deneyin); *imza yanlış ya da bu
   panelin tanımadığı bir anahtarla atılmış* (Node.js'i başka bir kaynaktan kurmayın;
   Node.js yeni bir yayımcı eklediyse yeni anahtarı bir CelikPanel güncellemesi
-  getirir); *arşiv imzalı listeyle uyuşmuyor ya da listede yok* (daha sonra yeniden
-  deneyin; asla başka bir kaynaktan değil). Kim yapar: yönetici, Bileşenler'den.
-- **Daha yeni bir yama imzası yüzünden reddedilince.** CelikPanel bunun yerine aynı
-  hattın bir önceki sürümünü kurar; en çok iki sürüm aşağı iner ve kurulu olanın
-  altına hiç inmez. Ekran hangi sürümün kurulduğunu ve yenisinin neden kurulmadığını
-  söyler. Böyle reddedilen bir sürüm bir gün boyunca yeniden indirilmez ve çekmece
-  onu yeni diye göstermez; panel güncellemesi bunu sıfırlar. Nasıl sürer: Node.js
-  sonraki sürümü yayımlayınca ya da yeni bir yayımcının anahtarını getiren bir panel
-  güncellemesinden sonra çekmece daha yeni yamayı yeniden önerir.
+  getirir); *arşiv imzalı listeyle uyuşmuyor, listede yok ya da indirilen bir dosya
+  Node.js'in yayımladığı her dosyadan büyük* (daha sonra yeniden deneyin; asla başka
+  bir kaynaktan değil). Kim yapar: yönetici, Bileşenler'den.
+- **Bir sürüm reddedilince.** Hiçbir şey kurulmaz: yerine başka bir sürüm denenmez
+  ve önceden kurulu olan olduğu gibi kalır. İmzası yüzünden reddedilen bir sürüm bir
+  gün boyunca yeniden indirilmez ve çekmece onu yeni diye göstermez; panel
+  güncellemesi bunu sıfırlar. Nasıl sürer: Node.js sonraki sürümü yayımlayınca ya da
+  yeni bir yayımcının anahtarını getiren bir panel güncellemesinden sonra çekmece
+  daha yeni yamayı yeniden önerir.
+- **Hangi hatlar sunulur.** En yeni üç LTS hattı (16 Aralık 2026'da 26, 24 ve 22).
+  20 hattı artık sunulmaz: destek süresi 30 Nisan 2026'da bitti ve en yeni sürümü
+  yalnız Node.js'in 9 Aralık 2026'da ele geçirilmiş sayarak iptal ettiği, bu panelin
+  güvenmediği bir anahtarla imzalı. Zaten kurulu bir Node.js 20 eskisi gibi
+  gösterilir ve çalışmayı sürdürür; ona daha yeni bir yama önerilmez. Kim yapar:
+  yönetici, uygun bir zamanda sitelerini sunulan bir hatta taşır.
 
 Kod: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
 `nodeVerifiedSum`), `cmd/agent/node_release_keys.go`, `cmd/agent/runtime_rpc.go`
-(`installNodeVerified`, `nodeStepDownCandidates`), `cmd/panel/service_operations.go`
-(`runNodeInstall`). Testler: `cmd/agent/node_release_signature_test.go`,
+(`installNodeVerified`, `parseNodeLTS`), `cmd/agent/node_patches.go`,
+`cmd/panel/service_operations.go` (`runNodeInstall`). Testler:
+`cmd/agent/node_release_signature_test.go`, `cmd/agent/node_patches_test.go`,
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.

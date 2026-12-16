@@ -38,19 +38,27 @@ cannot read EdDSA keys, and most current releasers sign with Ed25519. The new ve
 what Node.js uses (version 4 keys and signatures, RSA of at least 2048 bits and Ed25519,
 SHA-256/384/512, a binary-document signature) on x/crypto's packet framing; no new dependency.
 
-**What is pinned.** The eight current releasers the README of `nodejs/node` lists on 16 December
-2026 (Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau, Ruy
-Adorno, Stewart X Addison, Ulises Gascón, the last with his signing subkey), and one retired key,
-Marco Ippolito's previous key `CC68…215F`, because v20.20.2, the newest release of line 20 the
-panel still offers, is signed with it. Each key is the file `nodejs/release-keys` publishes, with
-the releaser's name, the full fingerprint written beside it, its source and the date; a test
-fails when the material does not give that fingerprint. Marco Ippolito's new key came from that
-repository's open pull request #61, its fingerprint checked against the README.
+**What is pinned.** Only the eight current releasers the README of `nodejs/node` lists on 16
+December 2026 (Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau,
+Ruy Adorno, Stewart X Addison, Ulises Gascón, the last with his signing subkey). Each key is the
+file `nodejs/release-keys` publishes, with the releaser's name, the full fingerprint written
+beside it, its source and the date; a test fails when the material does not give that
+fingerprint, or when a key Node.js reported revoked is pinned. Marco Ippolito's new key came from
+that repository's open pull request #61, its fingerprint checked against the README. His previous
+key `CC68F5A3106FF448322E48ED27F5E38D5B0A215F` is not pinned: its private key was on a machine
+where malware ran on 9 December 2026 and Node.js revoked it as compromised (`nodejs/node` commit
+ad642ad, `nodejs/release-keys` pull request #60). Line 20 is therefore no longer installable: its
+newest release, v20.20.2 (signed on 24 March 2026), is signed only with that key, and the line has
+been past its end of life since 30 April 2026. The panel offers the three newest LTS lines (26, 24
+and 22 on 16 December 2026, each newest release signed by Antoine du Hamel); a Node.js 20 runtime
+already installed on a server is shown as before and keeps running, and it is offered no newer
+patch.
 
-**How a releaser change reaches servers.** Nothing is fetched at run time. A releaser Node.js adds
-or retires reaches servers with a CelikPanel release that changes the pinned list, installed by
-the server's owner from the panel's own update screen. Key expiry and revocation are not read at
-run time either: the pinned list is the trust decision.
+**How a releaser change reaches servers.** Nothing is fetched at run time. The pinned list is the
+panel's own trust decision: a key enters it and leaves it only by a CelikPanel release that
+changes the list, installed by the server's owner from the panel's own update screen. Key expiry
+and revocation are not read at run time, and the published key files cannot be relied on for
+them: the file of `CC68…215F` still carried no revocation when Node.js had revoked it.
 
 **What is refused.** A signature that cannot be fetched, does not verify, is not a version 4
 binary-document signature with a creation time and an accepted hash, carries an unknown critical
@@ -58,17 +66,24 @@ subpacket, has expired, or was made by a key that is not pinned; a list that doe
 archive or names it twice differently; an archive that differs from the signed sum. Nothing is
 installed, and the screen tells three cases apart: could not be fetched (try again); wrong
 signature or unknown key (never from another source; a panel update brings new keys); archive
-not matching the signed list. Only for a refused signature, the Agent installs the next older
-release of the same line instead, at most two steps down and never below what is installed, and
-says which; a refused release is not downloaded again, and the runtime drawer does not call it
-available, for a day (held in memory; a panel update clears it).
+not matching the signed list. A refused download installs nothing: no other release is tried in
+its place, so the release the D-043 withdrawal list was checked for is always the one installed.
+The signed document must consist of checksum lines only (a lower-case SHA-256, two spaces, a file
+name); any other line refuses it as a wrong signature, so a releaser's signature over some other
+text cannot pass for a release. The archive download stops at 256 MiB (the checksum list at
+64 KiB, the signature at 16 KiB); a larger file is refused with the archive sentence and nothing
+is left on disk. A release whose signature was refused is not downloaded again, and the runtime
+drawer does not call it available, for a day (held in memory; a panel update clears it).
 
 **Not in this decision.** WordPress, the catalogue applications and Python wheels have their own
 download paths; they are separate work. `install.sh` builds with a Node.js archive whose checksum
 is pinned in the script itself and is not affected.
 
-**Evidence.** `cmd/agent/node_release_signature_test.go` (the real signatures of v26.15.0 and
-v20.20.2, keys made in the test for every refusal, the step-down rule and the day's hold),
+**Evidence.** `cmd/agent/node_release_signature_test.go` (the real signatures of v26.15.0,
+v24.24.0 and v22.24.0 verify; the real v20.20.2 signature by the revoked key is refused; keys made
+in the test for every refusal; nothing else is tried after a refusal; the archive limit; a signed
+document that is not a checksum list; an RSA key below 2048 bits; the day's hold),
+`cmd/agent/node_patches_test.go` (a line no longer offered is offered no newer patch),
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`. A real install
 of one Node.js line and a refused one on a real system are still open.
 

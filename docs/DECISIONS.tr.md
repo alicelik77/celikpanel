@@ -38,36 +38,51 @@ okuyamaz ve güncel yayımcıların çoğu Ed25519 ile imzalar. Yeni doğrulayı
 kullandığını okur (sürüm 4 anahtar ve imzalar, en az 2048 bit RSA ve Ed25519, SHA-256/384/512,
 ikili belge imzası) ve x/crypto'nun paket çerçevesini kullanır; yeni bağımlılık yoktur.
 
-**Ne sabitlendi.** `nodejs/node` README'sinin 16 Aralık 2026'da listelediği sekiz güncel yayımcı
-(Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau, Ruy Adorno,
-Stewart X Addison, Ulises Gascón, sonuncusu imza alt anahtarıyla) ve emekli bir anahtar: Marco
-Ippolito'nun önceki anahtarı `CC68…215F`, çünkü panelin hâlâ sunduğu 20 hattının en yeni sürümü
-v20.20.2 onunla imzalı. Her anahtar `nodejs/release-keys` deposunun yayımladığı dosyadır; yanında
-yayımcının adı, tam parmak izi, kaynağı ve tarihi yazar; malzeme o parmak izini vermezse bir test
-başarısız olur. Marco Ippolito'nun yeni anahtarı o deponun açık #61 numaralı çekme isteğinden
-alındı, parmak izi README ile denetlendi.
+**Ne sabitlendi.** Yalnız `nodejs/node` README'sinin 16 Aralık 2026'da listelediği sekiz güncel
+yayımcı (Antoine du Hamel, Juan José Arboleda, Marco Ippolito, Rafael Gonzaga, Richard Lau, Ruy
+Adorno, Stewart X Addison, Ulises Gascón, sonuncusu imza alt anahtarıyla). Her anahtar
+`nodejs/release-keys` deposunun yayımladığı dosyadır; yanında yayımcının adı, tam parmak izi,
+kaynağı ve tarihi yazar; malzeme o parmak izini vermezse ya da Node.js'in iptal ettiğini bildirdiği
+bir anahtar sabitlenirse bir test başarısız olur. Marco Ippolito'nun yeni anahtarı o deponun açık
+#61 numaralı çekme isteğinden alındı, parmak izi README ile denetlendi. Önceki anahtarı
+`CC68F5A3106FF448322E48ED27F5E38D5B0A215F` sabitlenmez: gizli anahtarı, 9 Aralık 2026'da kötü
+amaçlı yazılım çalışan bir makinedeydi ve Node.js onu ele geçirilmiş sayarak iptal etti
+(`nodejs/node` kaydı ad642ad, `nodejs/release-keys` çekme isteği #60). Bu yüzden 20 hattı artık
+kurulamaz: en yeni sürümü v20.20.2 (24 Mart 2026'da imzalandı) yalnız o anahtarla imzalı ve hattın
+destek süresi 30 Nisan 2026'da bitti. Panel en yeni üç LTS hattını sunar (16 Aralık 2026'da 26, 24
+ve 22; her birinin en yeni sürümünü Antoine du Hamel imzaladı); bir sunucuda zaten kurulu olan
+Node.js 20 eskisi gibi gösterilir ve çalışmayı sürdürür, ona daha yeni bir yama önerilmez.
 
-**Yayımcı değişikliği sunuculara nasıl ulaşır.** Çalışırken hiçbir şey indirilmez. Node.js'in
-eklediği ya da emekliye ayırdığı bir yayımcı, sabit listeyi değiştiren bir CelikPanel sürümüyle
-sunuculara ulaşır; onu sunucunun sahibi panelin kendi güncelleme ekranından kurar. Anahtar süresi
-ve iptali de çalışırken okunmaz: güven kararı sabit listedir.
+**Yayımcı değişikliği sunuculara nasıl ulaşır.** Çalışırken hiçbir şey indirilmez. Sabit liste
+panelin kendi güven kararıdır: bir anahtar listeye ancak listeyi değiştiren bir CelikPanel
+sürümüyle girer ve ondan çıkar; o sürümü sunucunun sahibi panelin kendi güncelleme ekranından
+kurar. Anahtar süresi ve iptali çalışırken okunmaz ve yayımlanan anahtar dosyalarına bunun için
+güvenilemez: Node.js `CC68…215F` anahtarını iptal ettiğinde dosyası hâlâ hiçbir iptal
+taşımıyordu.
 
 **Ne reddedilir.** Alınamayan, doğrulanmayan, oluşturma zamanı ve kabul edilen bir özeti olan
 sürüm 4 ikili belge imzası olmayan, bilinmeyen kritik bir alt paket taşıyan, süresi geçmiş ya da
 sabitlenmemiş bir anahtarla atılmış imza; arşivi içermeyen ya da iki farklı değerle içeren liste;
 imzalı toplamdan farklı arşiv. Hiçbir şey kurulmaz ve ekran üç durumu ayırır: alınamadı (yeniden
 deneyin); yanlış imza ya da tanınmayan anahtar (asla başka bir kaynaktan değil; yeni anahtarları
-panel güncellemesi getirir); imzalı listeyle uyuşmayan arşiv. Yalnız reddedilen imzada Ajan bunun
-yerine aynı hattın bir önceki sürümünü kurar; en çok iki adım iner, kurulu olanın altına inmez ve
-hangisini kurduğunu söyler. Reddedilen sürüm bir gün yeniden indirilmez ve çalışma ortamı
+panel güncellemesi getirir); imzalı listeyle uyuşmayan arşiv. Reddedilen bir indirme hiçbir şey
+kurmaz: yerine başka bir sürüm denenmez; böylece D-043 geri çekme listesinin denetlendiği sürüm
+her zaman kurulan sürümdür. İmzalı belge yalnız sağlama satırlarından oluşmalıdır (küçük harfli bir
+SHA-256, iki boşluk, bir dosya adı); başka bir satır onu yanlış imza olarak reddettirir, böylece bir
+yayımcının başka bir metne attığı imza bir sürüm yerine geçemez. Arşiv indirmesi 256 MiB'de durur
+(sağlama listesi 64 KiB'de, imza 16 KiB'de); daha büyük bir dosya arşiv cümlesiyle reddedilir ve
+diskte hiçbir şey kalmaz. İmzası reddedilen sürüm bir gün yeniden indirilmez ve çalışma ortamı
 çekmecesi onu yeni diye göstermez (bellekte tutulur; panel güncellemesi sıfırlar).
 
 **Bu kararda olmayan.** WordPress, katalog uygulamaları ve Python paketlerinin kendi indirme
 yolları vardır; ayrı iştir. `install.sh` derlemede, sağlama toplamı betiğin içinde sabit olan bir
 Node.js arşivi kullanır ve etkilenmez.
 
-**Kanıt.** `cmd/agent/node_release_signature_test.go` (v26.15.0 ve v20.20.2'nin gerçek imzaları,
-her ret için testte yapılan anahtarlar, aşağı inme kuralı ve bir günlük bekleme),
+**Kanıt.** `cmd/agent/node_release_signature_test.go` (v26.15.0, v24.24.0 ve v22.24.0'ın gerçek
+imzaları doğrulanır; iptal edilen anahtarla atılmış gerçek v20.20.2 imzası reddedilir; her ret için
+testte yapılan anahtarlar; retten sonra başka bir şey denenmez; arşiv sınırı; sağlama listesi
+olmayan imzalı belge; 2048 bitten küçük RSA anahtarı; bir günlük bekleme),
+`cmd/agent/node_patches_test.go` (artık sunulmayan bir hatta yeni yama önerilmez),
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`. Gerçek bir
 sistemde bir Node.js hattının kurulması ve bir reddin görülmesi hâlâ açıktır.
 
