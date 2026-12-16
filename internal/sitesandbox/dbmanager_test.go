@@ -201,6 +201,7 @@ var dbmNamedDifferences = []struct {
 	{"program", "TemporaryFileSystem=/var/www/celikpanel:ro", false, "D.2: no folder of its own; the hosting base is hidden instead"},
 	{"program", "BindPaths=", true, "D.2: no folder of its own"},
 	{"program", "InaccessiblePaths=", true, "D.2: the family's hidden paths, which the kind extends"},
+	{"program", "BindReadOnlyPaths=/etc/celikpanel-passwd/", true, "R4b: a site account's filtered account files; the tool's dynamic account is no site's"},
 	{"dbmanager", dbmHidden, false, "D.2 adds: the family's paths plus /var/backups/celikpanel, the hosting base and /run/dbus"},
 	{"program", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2/D.3: MariaDB without PostgreSQL has a private network, which no address reaches"},
 	{"dbmanager", "IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32", false, "D.2 keeps the metadata deny; with the rules the probe proved, also where the program kind's address block is not written (D.3)"},
@@ -481,7 +482,7 @@ func TestFamilyRenderUnchangedByTheKind(t *testing.T) {
 		"ProtectProc", "PrivateIPC", "RestrictSUIDSGID", "RestrictRealtime", "RestrictNamespaces", "LockPersonality",
 		"RemoveIPC", "CapabilityBoundingSet", "AmbientCapabilities", "SystemCallArchitectures", "SystemCallFilter",
 		"SystemCallFilter", "SystemCallErrorNumber", "RestrictAddressFamilies", "UMask", "TemporaryFileSystem",
-		"BindPaths", "InaccessiblePaths", "IPAddressDeny", "LogRateLimitIntervalSec", "LogRateLimitBurst", "MemoryMax",
+		"BindPaths", "BindReadOnlyPaths", "InaccessiblePaths", "IPAddressDeny", "LogRateLimitIntervalSec", "LogRateLimitBurst", "MemoryMax",
 		"MemorySwapMax", "CPUQuota", "TasksMax", "LimitNOFILE", "LimitCORE", "ProcSubset", "SocketBindAllow",
 		"SocketBindDeny", "MemoryDenyWriteExecute", "NoExecPaths", "ExecPaths", "PrivatePIDs", "ProtectControlGroups"}
 	if !reflect.DeepEqual(names, want) {

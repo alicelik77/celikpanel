@@ -78,7 +78,9 @@ func TestNodeDirectivesOnEverySystem(t *testing.T) {
 		}
 		// The proof expects what was rendered.
 		e := Expected(p, sys.caps, p.Unit)
-		if e["BindReadOnlyPaths"].Value != p.RuntimeDir || e["ProcSubset"].Value != "" {
+		// R4b: the filtered account files and, on the same property, the runtime.
+		view := e["BindReadOnlyPaths"]
+		if view.Value != AccountViewPasswd(p.User)+":/etc/passwd" || len(view.Also) != 1 || view.Also[0] != p.RuntimeDir || e["ProcSubset"].Value != "" {
 			t.Errorf("%s: proof expectation %+v", sys.name, e)
 		}
 	}

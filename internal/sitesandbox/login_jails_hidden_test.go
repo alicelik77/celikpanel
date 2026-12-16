@@ -81,9 +81,10 @@ func TestEveryKindThatRunsASiteHidesTheLoginsFolders(t *testing.T) {
 			}
 		}
 	}
-	// The PHP kind's line is the family's, the bus, then the logins' folders.
+	// The PHP kind's line is the one list of every site kind (R4b): the
+	// family's, the names' places (the bus among them), then the logins' folders.
 	lines, _ := Directives(phpKindProfile(), fullCaps(257))
-	if got := hiddenLine(t, "php", lines); got != "InaccessiblePaths="+withOptional(InaccessiblePaths)+" -"+PHPHiddenBus+want {
+	if got := hiddenLine(t, "php", lines); got != "InaccessiblePaths="+withOptional(InaccessiblePaths)+" "+withOptional(NameHiddenPaths)+want {
 		t.Errorf("php: %q", got)
 	}
 	// The family's list itself is unchanged: the database tool's list is
@@ -186,7 +187,7 @@ func TestEveryUnitFamilyThatRunsASitesCodeHidesTheLoginsFolders(t *testing.T) {
 						var err error
 						switch {
 						case r.task:
-							lines = TaskDirectives()
+							lines = TaskDirectives("shop_example_test", bpf && cgroup)
 						case r.tool:
 							lines, err = ToolDirectives(toolStepFor(c), c)
 						default:

@@ -176,6 +176,12 @@ func Assess(c Caps) Assessment {
 // systemd's BPF framework on the unified hierarchy.
 func (c Caps) socketBindEnforced() bool { return c.BPFFramework && c.CgroupV2 }
 
+// SocketBindEnforced is socketBindEnforced for the units rendered outside this
+// package (a site's scheduled task, R4b): where it is false a SocketBind line
+// would be accepted and silently not enforced, so it is not written, and the
+// gap bpf_missing says so.
+func (c Caps) SocketBindEnforced() bool { return c.socketBindEnforced() }
+
 // AddressBlockEnforced: IPAddressDeny= (the address block, DeniedAddresses)
 // takes effect wherever the unified cgroup hierarchy is mounted, with or
 // without systemd's BPF framework; it is written only where no name server

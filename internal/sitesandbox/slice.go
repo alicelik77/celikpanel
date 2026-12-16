@@ -111,7 +111,9 @@ func SliceUnitText(siteID int, domain, unitDir string, l SliceLimits) (string, e
 	b.WriteString("# Bu sitenin bütün programları bu dilimde çalışır ve aşağıdaki sınırları birlikte aşamaz.\n")
 	fmt.Fprintf(&b, "# Kendi ayarlarınız %s/*.conf içine; CelikPanel onlara dokunmaz.\n", dropIns)
 	b.WriteString("[Unit]\n")
-	fmt.Fprintf(&b, "Description=CelikPanel site limits: %s\n", label)
+	// R4b: the site's number, never its domain (systemd shows a unit's
+	// description to every local account); the comment above keeps the label.
+	fmt.Fprintf(&b, "Description=CelikPanel site limits: site %d\n", siteID)
 	b.WriteString("Before=slices.target\n")
 	b.WriteString("\n[Slice]\n")
 	fmt.Fprintf(&b, "MemoryMax=%dM\n", l.MemoryMB)
