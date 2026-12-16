@@ -338,6 +338,11 @@ type ListCronJobsResponse struct {
 	// Source "crontab_again", the site's timer files the server owner
 	// removes (the tasks run from the crontab).
 	LeftUnits []string `json:"left_units,omitempty"`
+	// ViewPending (R4b correction round): the site has tasks whose timers were
+	// not made from its task file by this release (a render that failed or has
+	// not run yet), so the screen does not say what a task sees under this
+	// release; a failed render is named on Problems now.
+	ViewPending bool `json:"view_pending,omitempty"`
 }
 
 // CronTenant identifies WHOSE crontab an operation targets. It carries the

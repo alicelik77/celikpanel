@@ -147,6 +147,9 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 			}
 		}
 		_, state.TasksHeld = reconcileSiteTimersFor(slices, true)
+		// R4b correction round: a site whose tasks could not be rendered again
+		// is named with the site view's lines (site_tasks.go).
+		state.SiteView = addSiteTaskRenderFailures(state.SiteView)
 	default:
 		// 10 Dec 2026 (site_address_block.go): first, so the time a unit
 		// written before the address block runs without it after the update
@@ -192,6 +195,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 			log.Printf("side doors: the timers of %d sites follow their task files again", n)
 		}
 		state.TasksHeld = held
+		state.SiteView = addSiteTaskRenderFailures(state.SiteView)
 		// The SMTP block's submission exception follows the mail services.
 		refreshSandboxEgressIfPresent(ctx)
 		// 6 Dec 2026 (pg_local_auth.go): on Arch, a PostgreSQL cluster whose

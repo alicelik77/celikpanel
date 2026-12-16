@@ -406,12 +406,36 @@ func reconcileSiteTimers(slices map[int]*transport.SiteSlice) (rendered int, hel
 // reconcileSiteTimersFor is the reconcile; onlyBlockFlip (the Panel's hourly
 // check of the address block, 11 Dec 2026) renders only the sites whose
 // timers were made under the other address block condition from the same
-// task file, and touches no other site.
+// task file, and the sites whose render failed at an earlier check (the R4b
+// correction round), and touches no other site.
 func reconcileSiteTimersFor(slices map[int]*transport.SiteSlice, onlyBlockFlip bool) (rendered int, held []transport.SideDoorsTasksHeld) {
 	ids, _ := movedSiteTaskSites()
 	ledger := readSandboxLedger()
 	wasHeld := readHeldSiteTimers()
 	block := siteTaskAddressBlockNow()
+	// R4b correction round (the lifecycle review's 4): a site whose render
+	// failed at an earlier check is rendered again also by the hourly check;
+	// one whose task file is gone (the site removed or its tasks moved back)
+	// leaves the record.
+	failed := readSiteTaskRenderFailed()
+	if len(failed) > 0 {
+		siteTaskRenderFailedMu.Lock()
+		all, changed := readSiteTaskRenderFailed(), false
+		for key := range all {
+			id, err := strconv.Atoi(key)
+			if err == nil && id > 0 {
+				if _, err = os.Lstat(sitecron.SourcePath(id)); !errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+			}
+			delete(all, key)
+			changed = true
+		}
+		if changed {
+			writeSiteTaskRenderFailed(all)
+		}
+		siteTaskRenderFailedMu.Unlock()
+	}
 	for _, id := range ids {
 		path := sitecron.SourcePath(id)
 		raw, err := os.ReadFile(path)
@@ -419,7 +443,7 @@ func reconcileSiteTimersFor(slices map[int]*transport.SiteSlice, onlyBlockFlip b
 			continue
 		}
 		crontab, _ := splitSiteTaskSource(raw)
-		if onlyBlockFlip && ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab, !block) {
+		if onlyBlockFlip && failed[strconv.Itoa(id)] == "" && ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab, !block) {
 			continue
 		}
 		domain, account := parseSiteTaskIntro(raw)
@@ -448,6 +472,7 @@ func reconcileSiteTimersFor(slices map[int]*transport.SiteSlice, onlyBlockFlip b
 		if ledger[siteTaskAppliedKey(id)].RenderSHA256 != siteTaskAppliedDigest(crontab, block) {
 			if _, err := applySiteTimers(t, crontab); err != nil {
 				log.Printf("site tasks: the timers of site %d could not all be written: %v", id, err)
+				noteSiteTaskRender(id, err)
 			} else {
 				rendered++
 			}
@@ -853,6 +878,20 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 	reload := false
 	newTimers, changedTimers := map[string]bool{}, map[string]bool{}
 	for _, f := range files {
+		// R4b correction round (the lifecycle review's 1): a timer is
+		// restarted only when its [Timer] section, its schedule, changed. A
+		// rewrite that changes only its comment or Description (render version
+		// 4 names the site's number instead of its domain) is read by systemd
+		// at the daemon-reload below, and the running timer keeps its schedule:
+		// a try-restart would start an @reboot task's elapsed timer again,
+		// which runs the task a second time.
+		var timerBefore string
+		timerRead := false
+		if f.kind == siteTaskTimerKind {
+			if raw, err := os.ReadFile(f.path); err == nil {
+				timerBefore, timerRead = timerSection(string(raw)), true
+			}
+		}
 		outcome, existed, err := applyTaskFile(f, t.GID)
 		if err != nil {
 			return result, err
@@ -865,10 +904,10 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 				reload = true
 				result.Written = append(result.Written, f.path)
 				if f.kind == siteTaskTimerKind {
-					if existed {
-						changedTimers[filepath.Base(f.path)] = true
-					} else {
+					if !existed {
 						newTimers[filepath.Base(f.path)] = true
+					} else if !timerRead || timerBefore != timerSection(f.body) {
+						changedTimers[filepath.Base(f.path)] = true
 					}
 				}
 			}
@@ -947,8 +986,10 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 		task := &result.Tasks[i]
 		timer := task.Unit + ".timer"
 		if changedTimers[timer] && !newTimers[timer] {
-			// Only a running timer is restarted: one the owner stopped or
-			// disabled stays so.
+			// Only a running timer whose schedule changed is restarted: one
+			// the owner stopped or disabled stays so, and one whose comment or
+			// Description alone changed keeps running as it is (systemd shows
+			// the new text from the daemon-reload above).
 			if out, err := siteTaskSystemctl("try-restart", timer); err != nil {
 				log.Printf("site tasks: %s could not be restarted with its new time: %v: %s", timer, err, strings.TrimSpace(string(out)))
 			}
@@ -965,7 +1006,110 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 	if err := setSandboxLedgerEntry(siteTaskAppliedKey(t.SiteID), siteTaskAppliedKind, siteTaskAppliedDigest(crontab, addressBlock)); err != nil {
 		log.Printf("site tasks: record what site %d's timers were made from: %v", t.SiteID, err)
 	}
+	noteSiteTaskRender(t.SiteID, nil)
 	return result, nil
+}
+
+// siteTaskRenderFailedPath (R4b correction round, the lifecycle review's 4)
+// records the sites whose tasks could not be rendered again at a check (site
+// -> the site view's reason code): the update renders every site's tasks
+// again (render version 4) to give them the view, and one that fails keeps
+// its earlier units, without the view. Such a site is named on Problems now
+// (the site_view lines, siteTaskRenderFailureUnits), the Panel's hourly check
+// renders it again (reconcileSiteTimersFor), and its tasks page does not say
+// the view holds for it (ListCronJobsResponse.ViewPending). It leaves at its
+// next successful render, by any path.
+var siteTaskRenderFailedPath = filepath.Join(hostingpath.ServiceMutationStateRoot(), "sandbox", "site-task-render-failed.json")
+
+var siteTaskRenderFailedMu sync.Mutex
+
+func readSiteTaskRenderFailed() map[string]string {
+	out := map[string]string{}
+	if raw, err := os.ReadFile(siteTaskRenderFailedPath); err == nil {
+		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// siteTaskRenderReason is the site view's reason code of a failed render.
+func siteTaskRenderReason(err error) string {
+	if strings.Contains(err.Error(), "account_view_unwritten") {
+		return transport.SiteViewAccountViewFailed
+	}
+	return transport.AddressBlockWriteFailed
+}
+
+// noteSiteTaskRender records a site's failed render (err) or takes the site
+// out of the record (nil); the file is written only when it changes.
+func noteSiteTaskRender(siteID int, err error) {
+	siteTaskRenderFailedMu.Lock()
+	defer siteTaskRenderFailedMu.Unlock()
+	all := readSiteTaskRenderFailed()
+	key := strconv.Itoa(siteID)
+	if err == nil {
+		if _, ok := all[key]; !ok {
+			return
+		}
+		delete(all, key)
+	} else {
+		reason := siteTaskRenderReason(err)
+		if all[key] == reason {
+			return
+		}
+		all[key] = reason
+	}
+	writeSiteTaskRenderFailed(all)
+}
+
+// writeSiteTaskRenderFailed writes the record (removes it when empty); the
+// caller holds siteTaskRenderFailedMu.
+func writeSiteTaskRenderFailed(all map[string]string) {
+	if len(all) == 0 {
+		if err := os.Remove(siteTaskRenderFailedPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("site tasks: remove the record of failed renders: %v", err)
+		}
+		return
+	}
+	raw, err := json.Marshal(all)
+	if err == nil {
+		err = writePrivateFile(siteTaskRenderFailedPath, raw)
+	}
+	if err != nil {
+		log.Printf("site tasks: record the failed renders: %v", err)
+	}
+}
+
+// siteTaskRenderFailureUnits are the site_view lines of the sites whose tasks'
+// render failed: one per site, named celikcron-<site>-*.
+func siteTaskRenderFailureUnits() []transport.SideDoorsAddressBlockUnit {
+	siteTaskRenderFailedMu.Lock()
+	all := readSiteTaskRenderFailed()
+	siteTaskRenderFailedMu.Unlock()
+	ids := make([]int, 0, len(all))
+	for key := range all {
+		if id, err := strconv.Atoi(key); err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Ints(ids)
+	var out []transport.SideDoorsAddressBlockUnit
+	for _, id := range ids {
+		out = append(out, transport.SideDoorsAddressBlockUnit{Unit: sitecron.UnitPrefix + strconv.Itoa(id) + "-*", Reason: all[strconv.Itoa(id)]})
+	}
+	return out
+}
+
+// addSiteTaskRenderFailures appends those lines to the site view's answer.
+func addSiteTaskRenderFailures(view *transport.SideDoorsSiteView) *transport.SideDoorsSiteView {
+	units := siteTaskRenderFailureUnits()
+	if len(units) == 0 {
+		return view
+	}
+	if view == nil {
+		view = &transport.SideDoorsSiteView{CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	}
+	view.Units = append(view.Units, units...)
+	return view
 }
 
 // siteTimersToEnablePath records, per site, the timers CelikPanel wrote but
@@ -1072,6 +1216,25 @@ func applyTaskFile(f managedTaskFile, gid int) (outcome string, existed bool, er
 		}
 	}
 	return result.Outcome, existed, nil
+}
+
+// timerSection is the [Timer] section of a timer file's text: its lines from
+// "[Timer]" up to the next section, the part systemd takes a timer's schedule
+// from. Comments, the [Unit] section's Description and [Install] are not in it.
+func timerSection(text string) string {
+	var b strings.Builder
+	in := false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "[") {
+			in = line == "[Timer]"
+			continue
+		}
+		if in && strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, ";") {
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
 }
 
 func taskDigest(body string) string {
@@ -1482,6 +1645,14 @@ func listSiteTasks(t siteTaskTarget, resp *ListCronJobsResponse) error {
 		resp.NotRun = append(resp.NotRun, transport.SiteTaskLine{Line: bad.Line, Text: bad.Raw, Reason: bad.Reason, Detail: bad.Detail})
 	}
 	jobs := c.Jobs()
+	if len(jobs) > 0 {
+		// R4b correction round (the lifecycle review's 4): the timers were made
+		// from this task file by this release (either address block condition)
+		// and no render of the site failed since.
+		applied := readSandboxLedger()[siteTaskAppliedKey(t.SiteID)].RenderSHA256
+		_, failed := readSiteTaskRenderFailed()[strconv.Itoa(t.SiteID)]
+		resp.ViewPending = failed || (applied != siteTaskAppliedDigest(source.Crontab, true) && applied != siteTaskAppliedDigest(source.Crontab, false))
+	}
 	keys := siteTaskKeys(jobs)
 	existing, _ := siteTaskUnits(t.SiteID)
 	byKey := map[string]int{}

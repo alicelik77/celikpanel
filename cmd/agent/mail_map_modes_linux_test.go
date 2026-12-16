@@ -131,3 +131,37 @@ func TestTheAgentsStartCorrectsTheMailMapsOfAnEarlierRelease(t *testing.T) {
 		t.Fatalf("second start corrected %d, %v", again, err)
 	}
 }
+
+// TestAFreshPostmapIndexOfAPrivateMapIsLeft0640 (the security review's M3):
+// with no index yet, postmap builds a new one (here a stand-in postmap that
+// leaves it 0644, as a postmap run with a wide umask would); the source and
+// that new index are left root:postfix 0640, never readable by other
+// accounts. Run as an ordinary account the owner is the test's own (the
+// TestMain seam) and the mode is checked.
+func TestAFreshPostmapIndexOfAPrivateMapIsLeft0640(t *testing.T) {
+	configureMailMutationTest(t)
+	gid := mailMapTestGroup(t)
+	bin := t.TempDir()
+	script := "#!/bin/sh\nset -e\nmap=\"${1#*:}\"\nprintf index > \"$map.db\"\nchmod 0644 \"$map.db\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "postmap"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	withMapTypeProbe(t, func(context.Context) ([]byte, error) { return []byte("hash\ntexthash\n"), nil }, map[string]bool{"hash": true})
+	writeMailTestFile(t, postfixVBoxPath, "box@example.test example.test/box/\n", 0o644)
+	if _, err := os.Lstat(postfixVBoxPath + ".db"); !os.IsNotExist(err) {
+		t.Fatalf("an index is already there: %v", err)
+	}
+	if err := postmapReadableContext(context.Background(), postfixVBoxPath); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{postfixVBoxPath, postfixVBoxPath + ".db"} {
+		mode, uid, g := mailMapOwner(t, path)
+		if mode != 0o640 {
+			t.Fatalf("%s after a fresh postmap: %v, want 0640", path, mode)
+		}
+		if os.Geteuid() == 0 && (uid != 0 || g != gid) {
+			t.Fatalf("%s after a fresh postmap: %d:%d, want 0:%d", path, uid, g, gid)
+		}
+	}
+}

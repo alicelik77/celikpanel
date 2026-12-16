@@ -95,9 +95,16 @@ func TestMain(m *testing.M) {
 	transientUnloadWait = 0
 	// R4b: the filtered account files go to the throwaway folder, never
 	// /etc/celikpanel-passwd; no task test reads the machine's BPF support
-	// (site_account_view_test.go and site_tasks_r4b_test.go set their own).
+	// (site_account_view_test.go and site_tasks_r4b_fix_test.go set their own).
 	accountViewRoot = filepath.Join(sandboxDir, "celikpanel-passwd")
 	siteTaskSocketBind = func() bool { return false }
+	// The test accounts are not in the machine's /etc/passwd, which the
+	// filter refuses (the correction round's S5): a task or the site view step
+	// writes no account files unless a test sets its own
+	// (site_account_view_test.go, site_tasks_r4b_fix_test.go, site_view_step_test.go).
+	siteTaskAccountView = func(string) error { return nil }
+	siteViewAccountView = func(string) error { return nil }
+	siteTaskRenderFailedPath = filepath.Join(sandboxDir, "site-task-render-failed.json")
 	// Where the tests do not run as root (CI), nothing can be given to root:
 	// the account files keep the test's own owner and the private mail maps
 	// get only their mode (the tests that check root's ownership run as root).
