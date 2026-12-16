@@ -27,9 +27,14 @@ sunucuda henüz kanıtlanmadı" durumundadır.
   Kurulum sırasında composer, npm ya da başka bir indirme kullanılmaz: sabitlenen her arşiv
   `vendor` klasörünü zaten içerir.
 - Üretici sağlama toplamı yayımlıyorsa sabitlenen özet onunla karşılaştırıldı (Nextcloud ve
-  phpBB `.sha256`, Joomla için GitHub'ın varlık özeti, Drupal için drupal.org'un MD5'i).
-  PrestaShop ve MediaWiki yayımlamaz (MediaWiki GPG imzası yayımlar); özetleri 3 Kasım 2026'da
-  resmi indirmeden alındı. Her girişin `Upstream` alanı hangisi olduğunu söyler.
+  phpBB `.sha256`, Joomla için GitHub'ın varlık özeti, Drupal için drupal.org'un sürüm
+  sayfasındaki SHA-256). Üretici sürümü imzalıyorsa, özete güvenmeden önce imza bir kez
+  üreticinin yayımladığı anahtarla doğrulandı (Nextcloud `.asc`, MediaWiki `.sig`). PrestaShop
+  ve MediaWiki sağlama toplamı yayımlamaz; özetleri 16 Aralık 2026'da resmi indirmeden alındı.
+  Her girişin `Upstream` alanı hangisi olduğunu söyler; `pinned.go`'da her girişin üstündeki
+  açıklama sürüm tarihini, anahtarı ve denetlenen gereksinimleri kaydeder.
+- 16 Aralık 2026'da bütün sabitlemeler kendi çizgisinin en yeni kararlı sürümüne yükseltildi;
+  böylece yeni bir kurulum, güvenlik düzeltmesi zaten yayımlanmış bir sürümü kurmaz.
 
 ### Uygulama eklemek ya da güncellemek
 
@@ -135,12 +140,12 @@ PHP konumuna iç yeniden yazım; yalnız düzenli ifade ya da tam eşleşme konu
 
 | Uygulama | Sürüm | PHP | Not |
 |---|---|---|---|
-| PrestaShop | 9.2.0 (Classic 9.2.0-6.0) | 8.1–8.5 | Classic sürüm, açıldığında PrestaShop hizmetlerine bağlanan PrestaShop SA modülleri içerir. Yönetim klasörü `admin<rastgele>` olur; install klasörü silinir. Örnek ürün yok. Dostça adresler kapalı (bu sürümün yazmadığı görsel yeniden yazım kuralları gerekir). |
-| Nextcloud | 35.0.2 | 8.3–8.5 | Veri `<site evi>/nextcloud-data` içinde, belge kökü dışında. Arka plan işleri sahip cron ekleyene kadar AJAX'ta. |
-| Drupal | 11.4.11 | 8.3+ | Standart profil; `trusted_host_patterns` alan adına ayarlanır. |
-| Joomla | 5.4.10 | 8.1+ | Joomla 6 PHP 8.3 ister, Debian 12'de çalışmaz; 5.4 desteklenir. |
-| MediaWiki | 1.43.11 (LTS) | 8.1+ | Kurulumdan sonra web kurucusu (`mw-config`) kapalıdır. Sahip `$wgGroupPermissions`'ı değiştirene kadar herkes düzenleyebilir. |
-| phpBB | 3.3.19 | 7.2+ | Kurulumdan sonra install klasörü silinir. |
+| PrestaShop | 9.2.1 (Classic 9.2.1-6.1) | 8.1–8.5 | Classic sürüm, açıldığında PrestaShop hizmetlerine bağlanan PrestaShop SA modülleri içerir. Yönetim klasörü `admin<rastgele>` olur; install klasörü silinir. Örnek ürün yok. Dostça adresler kapalı (bu sürümün yazmadığı görsel yeniden yazım kuralları gerekir). |
+| Nextcloud | 35.0.4 | 8.3–8.5 | Veri `<site evi>/nextcloud-data` içinde, belge kökü dışında. Arka plan işleri sahip cron ekleyene kadar AJAX'ta. |
+| Drupal | 11.5.0 | 8.3+ | Standart profil; `trusted_host_patterns` alan adına ayarlanır. |
+| Joomla | 5.4.12 | 8.1+ | Joomla 6 PHP 8.3 ister, Debian 12'de çalışmaz; 5.4 desteklenir. |
+| MediaWiki | 1.43.14 (LTS) | 8.1+ | Kurulumdan sonra web kurucusu (`mw-config`) kapalıdır. Sahip `$wgGroupPermissions`'ı değiştirene kadar herkes düzenleyebilir. |
+| phpBB | 3.3.20 | 7.2+ | Kurulumdan sonra install klasörü silinir. |
 | WordPress | en yeni | 7.4+ | Kurucu değişmedi. |
 
 Bu sürümde yok: **Matomo** (çekirdeğinde desteklenen komut satırı kurucusu yok; web kurucusu

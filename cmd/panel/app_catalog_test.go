@@ -136,7 +136,7 @@ func TestCatalogInstallRunsEachStepOnceAndShowsThePasswordOnce(t *testing.T) {
 	}
 	setup := agent.setupCalls[0]
 	if setup.DBPass != creates[0].Password || setup.AdminPass != password || setup.DBName != creates[0].Name ||
-		agent.filesCalls[0].Version != "11.4.11" || agent.filesCalls[0].Site.PHPVersion != "8.3" {
+		agent.filesCalls[0].Version != "11.5.0" || agent.filesCalls[0].Site.PHPVersion != "8.3" {
 		t.Fatalf("the steps disagree: create=%+v files=%+v setup=%+v", creates[0], agent.filesCalls[0], setup)
 	}
 	op, status := latestCatalogOperation(t, f)
@@ -175,7 +175,7 @@ func TestCatalogInstallIsNeverStartedTwiceOnADomain(t *testing.T) {
 	// The database refuses a second live operation on the domain too.
 	_, err := f.panel.db.GetDB().Exec(`INSERT INTO app_catalog_operations (operation_id, app_id, app_version, domain_id, subscription_id, site_id,
 		database_server_id, database_name, database_user, cleanup_token_encrypted, status)
-		VALUES (?, 'joomla', '5.4.10', 7803, 7802, 7804, 7805, 'x', 'x', 'x', 'reserved')`, strings.Repeat("e", 32))
+		VALUES (?, 'joomla', '5.4.12', 7803, 7802, 7804, 7805, 'x', 'x', 'x', 'reserved')`, strings.Repeat("e", 32))
 	if err == nil {
 		t.Fatal("a second live application row was accepted on the same domain")
 	}
@@ -242,7 +242,7 @@ func TestCatalogPrerequisitesWithoutAnswerSayWhy(t *testing.T) {
 func TestCatalogInstallVerificationFailureLeavesNothingBehind(t *testing.T) {
 	f, agent := newCatalogFixture(t)
 	agent.files = transport.InstallCatalogAppResponse{CompensationSafe: true, ErrorKind: transport.AppFailVerification,
-		Error: "the downloaded Joomla 5.4.10 release is not the file CelikPanel pinned"}
+		Error: "the downloaded Joomla 5.4.12 release is not the file CelikPanel pinned"}
 	recorder := installCatalogApp(t, f, "joomla")
 	if recorder.Code != http.StatusBadGateway || !strings.Contains(recorder.Body.String(), errCodeAppVerification) {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
@@ -371,7 +371,7 @@ func TestCatalogRecoveryAfterRestartNeverGuesses(t *testing.T) {
 	insert := func(id, domainStatus string) {
 		t.Helper()
 		if _, err := db.Exec(`INSERT INTO app_catalog_operations (operation_id, app_id, app_version, domain_id, subscription_id, site_id,
-			database_server_id, database_name, database_user, cleanup_token_encrypted, status) VALUES (?, 'drupal', '11.4.11', 7803, 7802, 7804, 7805, ?, ?, 'x', ?)`,
+			database_server_id, database_name, database_user, cleanup_token_encrypted, status) VALUES (?, 'drupal', '11.5.0', 7803, 7802, 7804, 7805, ?, ?, 'x', ?)`,
 			id, id[:6], id[:6], domainStatus); err != nil {
 			t.Fatal(err)
 		}
