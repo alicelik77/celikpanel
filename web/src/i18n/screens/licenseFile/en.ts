@@ -12,6 +12,8 @@
 export const enLicenseFileScreens = {
     "license.operator.title": "This server runs on a license signed for it",
     "license.operator.help": "Holder: {holder}. Valid until {until}. This license is a file placed on this server; it is not checked online, and the panel does not contact the license service while it is valid.",
+    // A license file is never checked online: its clock is compared with the date the file was signed.
+    "license.clockBehind.operatorHelp": "This server's clock is earlier than the date its license file was signed, or was set back, so the license cannot be confirmed. Sites, mail, DNS and scheduled tasks keep running. The server administrator should turn on time synchronisation (for example: timedatectl set-ntp true) or correct the clock, then press Check again.",
     "license.operator.soonTitle": "This server's license file ends on {until}",
     "license.operator.soonHelp": "Before that date the server's owner signs a new license file for this server with the operator-licence tool and places it on the server as root. The panel reads the new file at its next request; nothing else changes.",
     "license.operator.expiredHelp": "This server's license file has ended. The server's owner places a new license file signed for this server, or you can enter a license key below. The panel opens again as soon as either is valid. Sites, mail, DNS and scheduled tasks keep running.",
