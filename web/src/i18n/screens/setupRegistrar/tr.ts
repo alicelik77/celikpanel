@@ -37,4 +37,10 @@ export const trSetupRegistrarScreens: Record<SetupRegistrarScreenKey, string> = 
     "setup.v4.trNote": ".tr ve .com.tr kayıt kuruluşu ad sunucusu değişikliğini ancak iki ad sunucusu da {domain} için zaten yanıt veriyorsa kabul eder.",
     "setup.v4.seenTitle": "İnternetten bakınca",
     "setup.v4.checkedAt": "Son kontrol: {time}; yaklaşık dakikada bir yeniden bakılır.",
+    "setup.v4.item.answersThis": "Bu sunucu ({ip}) alan adı için yanıt veriyor",
+    "setup.v4.standalone.laterTitle": "Alan adı firmanız: bu sunucu yanıt verince",
+    "setup.v4.standalone.laterWhy": "Bu sunucu internetten {domain} için yanıt verince iki ad sunucusu adını da alan adı firmanızda girin; aşağıdaki “İnternetten bakınca” bölümü bunu gösterir. İki ad da bu sunucunun adresini gösterir; iki adın tek adresi olması kabul edilir. O zamana kadar {domain} eski yerinden çalışır.",
+    "setup.v4.standalone.alreadyWhy": "{domain} zaten bu ad sunucularını kullanıyor ve gereken IP kayıtları firmada doğru. Kurulum yalnız bu sunucunun alan adı için yanıt vermesini bekliyor.",
+    "setup.v4.standalone.doneWhy": "Kayıt kuruluşu ad sunucularınızı veriyor ve bu sunucu internetten alan adı için yanıt veriyor.",
+    "setup.v4.standalone.nsHelp": "“Ad sunucuları / Nameservers” bölümünde özel ad sunucularını seçip bu iki adı yazın; eskileri silin. İki ad da bu sunucunun adresini gösterir; iki adın tek adresi olması kabul edilir. Aktardığınız kayıtlar çalışmaya devam eder; atladıklarınız değişiklik yayılınca çalışmayı bırakır.",
 };

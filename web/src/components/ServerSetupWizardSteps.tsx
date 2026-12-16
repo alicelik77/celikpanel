@@ -5,7 +5,7 @@ import { setupDNSTranslation } from '../i18n/setupDNS';
 import type { TranslationKey } from '../i18n/en';
 import { componentName } from '../lib/componentName';
 import { setupComponentClosure, setupRolePreset, type SetupComponentCatalog, type SetupDNSEngineChoice, type SetupRoles } from '../lib/serverSetupComponents';
-import { mergeSetupSPF, setupDNSNames, setupImportedDMARC, setupImportedMX, setupImportedSPF, setupJoinedMailTaken, setupNameWithin, type ServerSetupDraft, type SetupImportedRecord, type SetupJoinedNames } from '../lib/serverSetup';
+import { mergeSetupSPF, setupDNSNames, setupStandaloneDNS, setupImportedDMARC, setupImportedMX, setupImportedSPF, setupJoinedMailTaken, setupNameWithin, type ServerSetupDraft, type SetupImportedRecord, type SetupJoinedNames } from '../lib/serverSetup';
 import { useRefreshEvery, useRemote } from '../lib/remote';
 import { Button, inputClass, KeepWords, type FieldSize } from './ui';
 import { Guidance } from './kit/rows/Guidance';
@@ -247,7 +247,7 @@ export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serve
             {software}
         </div> : <>
         <div className="grid gap-3">
-            <Choice name="setup-dns" value="local" checked={draft.dns_mode === 'local'} onChange={() => onMode('local')} title={t('setup.v2.dns.local')} help={t(oneServer ? 'setup.v5.dns.standalone.help' : 'setup.v2.dns.local.help')} />
+            <Choice name="setup-dns" value="local" checked={draft.dns_mode === 'local'} onChange={() => onMode('local')} title={t(oneServer ? 'setup.v5.dns.standalone.choice' : 'setup.v2.dns.local')} help={t(oneServer ? 'setup.v5.dns.standalone.help' : 'setup.v2.dns.local.help')} />
             <Choice name="setup-dns" value="external" checked={draft.dns_mode === 'external'} onChange={() => onMode('external')} title={t('setup.v2.dns.external')} help={t('setup.v2.dns.external.help')} />
             <Choice name="setup-dns" value="existing" checked={draft.dns_mode === 'existing'} onChange={() => onMode('existing')} title={t('setup.v2.dns.existing')} help={t('setup.v2.dns.existing.help')} />
         </div>
@@ -259,8 +259,9 @@ export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serve
                 <legend className="font-semibold">{t('setup.v5.dns.standalone.title')}</legend>
                 <p className="text-sm leading-6 text-fg-muted">{t('setup.v5.dns.standalone.help')}</p>
                 <div className="grid gap-4 lg:grid-cols-2">
-                    <SetupWizardInput name="ns1" label={slotLabel('ns1')} value={draft.ns1} onChange={value => set('ns1', value)} placeholder={`ns1.${mainDomain || 'example.com'}`} required />
-                    <SetupWizardInput name="ns2" label={slotLabel('ns2')} value={draft.ns2} onChange={value => set('ns2', value)} placeholder={`ns2.${mainDomain || 'example.com'}`} required />
+                    {/* One server has no main and backup: both names are this server's (Bag 1). */}
+                    <SetupWizardInput name="ns1" label={t('setup.v5.dns.standalone.ns1')} value={draft.ns1} onChange={value => set('ns1', value)} placeholder={`ns1.${mainDomain || 'example.com'}`} required />
+                    <SetupWizardInput name="ns2" label={t('setup.v5.dns.standalone.ns2')} value={draft.ns2} onChange={value => set('ns2', value)} placeholder={`ns2.${mainDomain || 'example.com'}`} required />
                 </div>
                 {localIP}
             </fieldset>
@@ -634,7 +635,12 @@ export function SetupRegistrarCard({ draft, mainDomain, now }: { draft: ServerSe
     ];
     const glue = rows.filter(row => row.glue);
     const backupReady = live?.items.some(item => item.id === 'answers_backup' && item.state === 'ok') ?? false;
-    const ready = now || backupReady;
+    // One server keeping its own DNS (Bag 1): no backup to wait for; the
+    // registrar step is ready once this server answers for the domain.
+    // Tek sunucu: beklenecek yedek yok; bu sunucu yanit verince hazirdir.
+    const standalone = setupStandaloneDNS(draft);
+    const mainReady = live?.items.some(item => item.id === 'answers_main' && item.state === 'ok') ?? false;
+    const ready = now || (standalone ? mainReady : backupReady);
     const shown = ready || (early && !!live?.now_allowed);
     const done = !!live && live.items.length > 0 && live.items.every(item => item.state === 'ok' || (item.state !== 'unknown' && item.vars?.optional === 'true'));
     // The registrar already lists these nameservers (and every required glue
@@ -649,7 +655,7 @@ export function SetupRegistrarCard({ draft, mainDomain, now }: { draft: ServerSe
         const vars = item.vars || {};
         if (item.id.startsWith('glue_v4:') || item.id.startsWith('glue_v6:')) return t(item.id.startsWith('glue_v6:') ? 'setup.v4.item.glue6' : 'setup.v4.item.glue4', { name: vars.name || '', ip: vars.ip || '' });
         if (item.id === 'nameservers') return t('setup.v4.item.nameservers', { domain, names: vars.expected || '' });
-        if (item.id === 'answers_main' || item.id === 'answers_backup') return t(item.id === 'answers_main' ? 'setup.v4.item.answersMain' : 'setup.v4.item.answersBackup', { ip: vars.ip || '' });
+        if (item.id === 'answers_main' || item.id === 'answers_backup') return t(item.id === 'answers_backup' ? 'setup.v4.item.answersBackup' : standalone ? 'setup.v4.item.answersThis' : 'setup.v4.item.answersMain', { ip: vars.ip || '' });
         if (item.id === 'imported') return t('setup.v4.item.imported', { matched: vars.matched || '0', total: vars.total || '0' });
         if (item.id === 'check_running') return t('setup.v4.item.checkRunning');
         return item.id;
@@ -664,12 +670,13 @@ export function SetupRegistrarCard({ draft, mainDomain, now }: { draft: ServerSe
         return '';
     };
     return <section aria-labelledby="setup-registrar-title" className="mt-5 space-y-4" data-setup-registrar={shown ? 'now' : 'later'}>
-        {done ? <Guidance tone="success" titleAs="h3" title={t('setup.v4.doneTitle')} why={t('setup.v4.doneWhy')} who={t('setup.v2.provider.whoNone')} next={t('setup.v4.doneNext')} then={t('setup.v2.registrar.then')} />
-            : registrarDone ? <Guidance tone="neutral" titleAs="h3" title={t('setup.v2.registrar.alreadyTitle')} why={t('setup.v2.registrar.alreadyWhy', { domain: domain || '—' })} who={t('setup.v2.provider.whoNone')} next={t('setup.v2.registrar.alreadyNext')} then={t('setup.v2.registrar.then')} />
-            : <Guidance tone="neutral" titleAs="h3" title={t(shown ? 'setup.v2.registrar.nowTitle' : 'setup.v2.registrar.laterTitle')}
-                why={t(shown ? 'setup.v2.registrar.nowWhy' : 'setup.v2.registrar.laterWhy', { domain: domain || '—', name: draft.panel_domain || '—' })}
+        {done ? <Guidance tone="success" titleAs="h3" title={t('setup.v4.doneTitle')} why={t(standalone ? 'setup.v4.standalone.doneWhy' : 'setup.v4.doneWhy')} who={t('setup.v2.provider.whoNone')} next={t('setup.v4.doneNext')} then={t('setup.v2.registrar.then')} />
+            : registrarDone ? <Guidance tone="neutral" titleAs="h3" title={t('setup.v2.registrar.alreadyTitle')} why={t(standalone ? 'setup.v4.standalone.alreadyWhy' : 'setup.v2.registrar.alreadyWhy', { domain: domain || '—' })} who={t('setup.v2.provider.whoNone')} next={t('setup.v2.registrar.alreadyNext')} then={t('setup.v2.registrar.then')} />
+            : <Guidance tone="neutral" titleAs="h3" title={t(shown ? 'setup.v2.registrar.nowTitle' : standalone ? 'setup.v4.standalone.laterTitle' : 'setup.v2.registrar.laterTitle')}
+                why={t(shown ? 'setup.v2.registrar.nowWhy' : standalone ? 'setup.v4.standalone.laterWhy' : 'setup.v2.registrar.laterWhy', { domain: domain || '—', name: draft.panel_domain || '—' })}
                 who={t('setup.v2.registrar.who')} next={t(glue.length ? 'setup.v2.registrar.nextGlue' : 'setup.v2.registrar.next')} then={t('setup.v2.registrar.then')} />}
-        {!ready && !registrarDone && <div className="space-y-2 text-sm leading-6">
+        {/* "Do it now anyway" is the two-server path: with one server there is no backup to wait for. */}
+        {!ready && !registrarDone && !standalone && <div className="space-y-2 text-sm leading-6">
             {!early && <Button type="button" variant="secondary" onClick={() => setEarly(true)}>{t('setup.v4.early')}</Button>}
             {early && live && !live.now_allowed && <p role="status" className="text-fg-muted" data-setup-registrar-refused="">{t('setup.v4.earlyRefused')}</p>}
             {early && !live && <p role="status" className="text-fg-muted">{t('setup.v4.reading')}</p>}
@@ -687,7 +694,7 @@ export function SetupRegistrarCard({ draft, mainDomain, now }: { draft: ServerSe
             </div> : <p className="text-sm leading-6 text-fg-muted">{t('setup.v2.registrar.noGlue')}</p>}
             <div className="space-y-2">
                 <h4 className="text-sm font-semibold">{t(glue.length ? 'setup.v2.registrar.nsTitle' : 'setup.v2.registrar.nsTitleOnly')}</h4>
-                <p className="text-sm leading-6 text-fg-muted">{t('setup.v2.registrar.nsHelp')}</p>
+                <p className="text-sm leading-6 text-fg-muted">{t(standalone ? 'setup.v4.standalone.nsHelp' : 'setup.v2.registrar.nsHelp')}</p>
                 <div className="grid gap-2 sm:grid-cols-2"><SetupCopyRow label={t('setup.v2.registrar.ns1')} value={rows[0].name} /><SetupCopyRow label={t('setup.v2.registrar.ns2')} value={rows[1].name} /></div>
             </div>
             {/\.tr$/.test(domain) && <p className="text-sm leading-6 text-fg-muted">{t('setup.v4.trNote', { domain })}</p>}

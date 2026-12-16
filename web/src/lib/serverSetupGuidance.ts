@@ -254,6 +254,13 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
     return messages;
 }
 
+// The step list's name for a step kind. One server keeping its own DNS has no
+// pair to verify, so its readiness step says what it checks (Bag 1).
+// Adim adi: tek sunucunun dogrulanacak cifti yoktur.
+export function setupStepKindKey(kind: string, standalone: boolean): TranslationKey {
+    return (standalone && kind === 'dns_readiness' ? 'setup.kind.dns_readiness.standalone' : `setup.kind.${kind}`) as TranslationKey;
+}
+
 // Present reviewed intent separately from observed results. A pending pair proof
 // does not establish that the peer is offline, and a lost response is not failure.
 // Incelenen amac ile gozlenen sonuc ayridir. Eksik es kaniti esin kapali oldugunu,
@@ -261,6 +268,9 @@ function installFailureMessages(execution: ServerSetupExecution, componentName: 
 export function setupExecutionGuidance(execution: ServerSetupExecution, componentName: SetupComponentNamer = setupComponentName): SetupExecutionGuidance | null {
     if (execution.status === 'succeeded') return null;
     const context = execution.context;
+    // One server keeping its own DNS (Bag 1): the server says so, and then
+    // no sentence names a paired or backup DNS server.
+    const standalone = context?.dns_mode === 'local' && context.dns_topology === 'standalone';
     const current = execution.steps.find(step => step.status === 'failed')
         || execution.steps.find(step => step.status === 'running');
     const phase = ['license', 'verification', 'dns_readiness', 'dns_publisher', 'primary_dns', 'infrastructure_dns', 'access_dns'].includes(execution.phase)
@@ -350,22 +360,32 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
             }
             if (outcome?.status !== 'applied') result.messages.push(text('setup.guide.accessDNSSecondary', { primary: context.peer_nameserver, primaryIP: context.peer_ip }));
             if (domain === context.panel_domain) result.details.push(text('setup.guide.accessDNSPeerPanel'));
+        } else if (context?.infrastructure_dns && standalone) {
+            result.messages.push(text('setup.guide.accessDNSPreparedStandalone', { zone: context.infrastructure_dns.zone, first: context.local_nameserver, second: context.second_nameserver || '', ip: context.local_ip }));
         } else if (context?.infrastructure_dns) {
             result.messages.push(text('setup.guide.accessDNSPrepared', { zone: context.infrastructure_dns.zone, primary: context.local_nameserver, secondary: context.peer_nameserver }));
         } else result.messages.push(text('setup.guide.accessDNSProvider'));
-        result.details.push(text(context?.dns_mode === 'local' ? 'setup.guide.accessDNSChecks' : 'setup.guide.accessDNSExternalChecks'));
+        result.details.push(text(standalone ? 'setup.guide.standaloneChecks' : context?.dns_mode === 'local' ? 'setup.guide.accessDNSChecks' : 'setup.guide.accessDNSExternalChecks'));
         if (execution.status === 'waiting') result.messages.push(text('setup.guide.accessDNSResume'));
     } else if (phase === 'infrastructure_dns') {
         if (context?.infrastructure_dns) result.messages.push(text('setup.guide.infrastructureDNS', { zone: context.infrastructure_dns.zone }));
         if (execution.error?.code === 'server_setup_infrastructure_dns_unknown') result.messages.push(text('setup.infrastructure.unknown'));
         else if (execution.status === 'waiting') {
-            result.messages.push(text('setup.guide.infrastructureDNSWaiting'));
+            result.messages.push(text(standalone ? 'setup.guide.infrastructureDNSWaitingStandalone' : 'setup.guide.infrastructureDNSWaiting'));
             if (context?.peer_nameserver && context.peer_ip) result.messages.push(text('setup.guide.infrastructureDNSPeer', { peer: context.peer_nameserver, peerIP: context.peer_ip }));
         }
     } else if (phase === 'primary_dns' && context?.dns_mode === 'local') {
         result.messages.push(text('setup.guide.primaryDNSWaiting', { primary: context.peer_nameserver, primaryIP: context.peer_ip }));
         result.details.push(text('setup.guide.nativeDNS'));
         if (execution.status === 'waiting') result.messages.push(text('setup.guide.accessDNSResume'));
+    } else if (['dns', 'dns_readiness'].includes(phase) && context?.dns_mode === 'local' && standalone) {
+        // One server keeps its own DNS: no pair to verify and nothing to start
+        // on another server; the owner's action is at the registrar.
+        // Tek sunucu: dogrulanacak cift yok; sahibin isi kayit firmasindadir.
+        const values = { local: context.local_nameserver, second: context.second_nameserver || '', localIP: context.local_ip };
+        result.messages.push(text('setup.guide.standalone', values), text('setup.guide.standaloneRegistrar', values));
+        if (phase === 'dns_readiness') result.messages.push(text('setup.guide.standaloneUnverified'));
+        result.details.push(text('setup.guide.standaloneChecks'));
     } else if (['dns', 'dns_readiness'].includes(phase) && context?.dns_mode === 'local') {
         const values = { local: context.local_nameserver, localIP: context.local_ip, peer: context.peer_nameserver, peerIP: context.peer_ip };
         result.messages.push(text(context.dns_role === 'primary' ? 'setup.guide.primary' : 'setup.guide.secondary', values));
@@ -413,7 +433,7 @@ export function setupExecutionGuidance(execution: ServerSetupExecution, componen
         const codes = new Set<string>();
         for (const check of open) {
             if (setupCheckReasonText(check)) continue;
-            const key: TranslationKey = check.id === 'dns' ? 'setup.guide.pairChecks'
+            const key: TranslationKey = check.id === 'dns' ? (standalone ? 'setup.guide.standaloneChecks' : 'setup.guide.pairChecks')
                 : check.id === 'mail_identity' || check.id === 'mail_identity_ipv6' ? 'setup.guide.mailIdentity'
                     : check.id === 'mail_delivery' ? 'setup.guide.mailDelivery'
                         : ['panel_https', 'panel_renewal', 'mail_tls'].includes(check.id) ? 'setup.guide.certificateChecks'

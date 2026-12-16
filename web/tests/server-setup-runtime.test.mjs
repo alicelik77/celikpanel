@@ -1558,6 +1558,30 @@ test('wizard v2: the registrar card reads the live check, waits for the backup a
     }
 });
 
+// Bag 1: one server keeping its own DNS has no backup to wait for. The card opens once
+// this server answers, never offers the two-server "do it now anyway", and says that
+// both names point to this one address.
+test('wizard v2: the registrar card of one server waits only for this server and names no backup', async () => {
+    const one = { dns_mode: 'local', dns_role: 'primary', server_count: 1, main_domain: 'example.com', panel_domain: 'panel.example.com', ns1: 'ns1.example.com', ns2: 'ns2.example.com', peer_ns: '', local_ip: '203.0.113.10', peer_ip: '' };
+    const delegation = (mainAnswers, state = 'not_yet') => ({ zone: 'example.com', checked_at: new Date().toISOString(), now_allowed: mainAnswers,
+        expected_ns: [{ name: 'ns1.example.com', server: 'main', ipv4: '203.0.113.10', glue_needed: true }, { name: 'ns2.example.com', server: 'main', ipv4: '203.0.113.10', glue_needed: true }],
+        items: [{ id: 'answers_main', state: mainAnswers ? 'ok' : 'unknown', vars: { ip: '203.0.113.10' } }, { id: 'nameservers', state, vars: { expected: 'ns1.example.com, ns2.example.com', seen: 'ns1.old.example' } }] });
+    for (const [mainAnswers, nameservers] of [[false, 'not_yet'], [true, 'not_yet'], [true, 'ok']]) {
+        waitingFixture(one, 'infrastructure_dns', url => url.startsWith('/api/v1/setup/delegation') ? Response.json(delegation(mainAnswers, nameservers)) : null);
+        try {
+            await mount(); await settleReads();
+            const text = textOf();
+            assert.equal(tree.root.findAllByProps({ 'data-setup-registrar': mainAnswers ? 'now' : 'later' }).length, 1, `this server answers: ${mainAnswers}`);
+            assert.equal(text.includes('setup.v4.early'), false, 'no "do it now anyway" on one server');
+            for (const pair of ['setup.v2.registrar.laterTitle', 'setup.v2.registrar.laterWhy', 'setup.v2.registrar.alreadyWhy', 'setup.v4.doneWhy', 'setup.v2.registrar.nsHelp', 'setup.v4.item.answersMain']) assert.equal(text.includes(pair), false, pair);
+            assert.ok(text.includes('setup.v4.standalone.nsHelp') && text.includes('setup.v4.item.answersThis'));
+            if (!mainAnswers) assert.ok(text.includes('setup.v4.standalone.laterTitle') && text.includes('setup.v4.standalone.laterWhy'));
+            if (nameservers === 'ok') assert.ok(text.includes('setup.v4.doneTitle') && text.includes('setup.v4.standalone.doneWhy'));
+            assert.equal(writes().length, 0, 'the card only reads');
+        } finally { await cleanup(); }
+    }
+});
+
 
 test('wizard v2: a domain already delegated to this pair asks nothing at the registrar while the backup is awaited', async () => {
     const local = { dns_mode: 'local', dns_role: 'primary', main_domain: 'example.com', panel_domain: 'panel.example.com', ns1: 'ns1.example.com', ns2: 'ns2.example.com', peer_ns: 'ns2.example.com', local_ip: '203.0.113.10', peer_ip: '198.51.100.20' };
