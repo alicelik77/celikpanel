@@ -2772,19 +2772,6 @@ func (p *Panel) runNodeInstall(
 		}
 		return result, nodeInstallFailure(cause)
 	}
-	// D-054: when the requested release's signature was refused, the Agent may
-	// have installed an older release of the same line instead; the result says
-	// which, and the scan must find that one.
-	installed := version
-	if response.Version != "" && response.Version != version {
-		if response.Refused != version || !nodeSemverRe.MatchString(response.Version) ||
-			nodeMajor(response.Version) != nodeMajor(version) {
-			return result, nodeInstallFailure(fmt.Errorf("the Agent answered Node.js %q for a request of %s", response.Version, version))
-		}
-		installed = response.Version
-		result["installed_version"] = installed
-		result["signature_refused"] = version
-	}
 	result["installed"] = response.Installed
 	if err := advance("scanning"); err != nil {
 		return result, operationAdvanceFailure(err)
@@ -2793,7 +2780,9 @@ func (p *Panel) runNodeInstall(
 	if err != nil {
 		return result, nodeInstallFailure(fmt.Errorf("post-install scan: %w", err))
 	}
-	if !verifyNodeVersionInstalled(services, installed) {
+	// D-054: the Agent installs exactly the requested release or nothing, so
+	// the release the D-043 check above passed is the one the scan must find.
+	if !verifyNodeVersionInstalled(services, version) {
 		return result, nodeInstallFailure(errors.New("post-install scan did not find the requested Node.js version"))
 	}
 	result["success"], result["installed"] = true, true
@@ -2807,7 +2796,7 @@ func (p *Panel) runNodeInstall(
 var nodeReleaseFailureMessages = map[string]string{
 	"node_signature_unreachable": "Node.js was not installed: its download or the signature that proves it could not be fetched from nodejs.org, so nothing was changed. This is usually a network problem: check that this server can reach nodejs.org, then try again.",
 	"node_signature_refused":     "Node.js was not installed: the signature on its checksum list is wrong or was made by a key this panel does not know, so nothing was changed. Do not install Node.js from another source. If Node.js has added a new releaser, a CelikPanel update brings the new key.",
-	"node_archive_unverified":    "Node.js was not installed: the downloaded archive does not match the checksum list Node.js signed, or that list does not name it, so nothing was changed. Try again later; if it happens again, do not install Node.js from another source.",
+	"node_archive_unverified":    "Node.js was not installed: the downloaded archive does not match the checksum list Node.js signed, that list does not name it, or a downloaded file is larger than any file Node.js publishes, so nothing was changed. Try again later; if it happens again, do not install Node.js from another source.",
 }
 
 func nodeReleaseFailure(code string, cause error) *serviceOperationFailure {
@@ -2816,9 +2805,4 @@ func nodeReleaseFailure(code string, cause error) *serviceOperationFailure {
 		return nil
 	}
 	return operationFailure(code, message, cause)
-}
-
-func nodeMajor(version string) string {
-	major, _, _ := strings.Cut(strings.TrimPrefix(version, "v"), ".")
-	return major
 }

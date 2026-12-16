@@ -634,14 +634,8 @@ type NodeInstallRequest struct {
 }
 
 type NodeInstallResponse struct {
-	Installed bool `json:"installed"`
-	// Version is the release that is installed. It differs from the request
-	// only when the requested release's signature was refused and an older
-	// release of the same line was installed in its place; Refused then names
-	// the requested release (D-054).
-	Version string `json:"version,omitempty"`
-	Refused string `json:"refused,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Installed bool   `json:"installed"`
+	Error     string `json:"error,omitempty"`
 	// ErrorCode says why a download was not installed: node_signature_unreachable,
 	// node_signature_refused or node_archive_unverified; empty for any other
 	// failure (D-054).

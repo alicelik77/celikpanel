@@ -42,26 +42,26 @@ func TestNodeInstallRefusalsKeepTheirOwnSentence(t *testing.T) {
 	}
 }
 
-// An older release of the same line installed in place of a refused one is
-// verified as installed and said in the result.
-func TestNodeInstallSteppedDownIsVerifiedAndSaid(t *testing.T) {
+// D-054: the Agent installs exactly the requested release or nothing. An
+// answer of "installed" is accepted only when the scan finds the requested
+// release, the one the D-043 withdrawal check passed; another release of the
+// same line is never taken for it.
+func TestNodeInstallOnlyTheRequestedReleaseCounts(t *testing.T) {
 	fixture := newServiceOperationTestFixture(t)
 	seedInstalledServices(fixture.agent, "nginx")
-	fixture.agent.nodeStepDownTo = "22.23.1"
+	fixture.agent.nodeInstallsInstead = "22.23.1"
 	result, failure := fixture.panel.runNodeInstall(serviceOperationBoundContext(), "22.24.0", func(string) error { return nil })
-	if failure != nil || result["success"] != true {
-		t.Fatalf("result=%v failure=%+v", result, failure)
+	if failure == nil || failure.Code != "node_runtime_install_failed" || result["success"] != false {
+		t.Fatalf("another release: result=%v failure=%+v", result, failure)
 	}
-	if result["installed_version"] != "22.23.1" || result["signature_refused"] != "22.24.0" || result["version"] != "22.24.0" {
-		t.Fatalf("result=%v", result)
+	if _, ok := result["installed_version"]; ok {
+		t.Fatalf("the result names another release: %v", result)
 	}
 
-	// Another line is never accepted as the answer.
 	fixture = newServiceOperationTestFixture(t)
 	seedInstalledServices(fixture.agent, "nginx")
-	fixture.agent.nodeStepDownTo = "20.20.2"
 	result, failure = fixture.panel.runNodeInstall(serviceOperationBoundContext(), "22.24.0", func(string) error { return nil })
-	if failure == nil || failure.Code != "node_runtime_install_failed" || result["success"] != false {
-		t.Fatalf("another line: result=%v failure=%+v", result, failure)
+	if failure != nil || result["success"] != true || result["version"] != "22.24.0" {
+		t.Fatalf("the requested release: result=%v failure=%+v", result, failure)
 	}
 }

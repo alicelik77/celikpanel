@@ -111,8 +111,6 @@ type ServiceOperationMutationResponse struct {
 
 type ServiceOperationNodeResponse struct {
 	Installed bool
-	Version   string
-	Refused   string
 	Error     string
 	ErrorCode string
 }
@@ -202,7 +200,7 @@ type serviceOperationTestAgent struct {
 	dropActiveBeforeGetServices string
 	nodeError                   string
 	nodeErrorCode               string
-	nodeStepDownTo              string
+	nodeInstallsInstead         string
 	nodeNoop                    bool
 	dnsError                    string
 	dnsV2Requests               []transport.SyncDNSZoneV2Request
@@ -544,9 +542,9 @@ func (a *serviceOperationTestAgent) InstallNodeVersion(
 		resp.Error, resp.ErrorCode = a.nodeError, a.nodeErrorCode
 		return nil
 	}
-	if a.nodeStepDownTo != "" {
-		a.nodeVersions[a.nodeStepDownTo] = true
-		resp.Installed, resp.Version, resp.Refused = true, a.nodeStepDownTo, req.Version
+	if a.nodeInstallsInstead != "" {
+		a.nodeVersions[a.nodeInstallsInstead] = true
+		resp.Installed = true
 		return nil
 	}
 	a.nodeVersions[req.Version] = true
