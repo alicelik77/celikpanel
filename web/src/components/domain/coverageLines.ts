@@ -29,6 +29,8 @@ export interface CoverageLine {
 export interface Coverage {
     lines: CoverageLine[];
     mail_name: string;
+    /** The server's own mail name ("" when not known); a site's certificate never carries it. */
+    server_mail_name: string;
     /** The address a name must point to ("" when the server does not know it). */
     server_ip: string;
 }
@@ -77,6 +79,7 @@ export function decodeCoverage(raw: unknown): Coverage {
     return {
         lines: body.lines.map(decodeCoverageLine).filter((line): line is CoverageLine => line !== null),
         mail_name: body.mail_name,
+        server_mail_name: typeof body.server_mail_name === 'string' ? body.server_mail_name : '',
         server_ip: typeof body.server_ip === 'string' ? body.server_ip : '',
     };
 }
