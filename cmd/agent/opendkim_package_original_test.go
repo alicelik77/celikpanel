@@ -100,7 +100,7 @@ func TestPackageOriginalOpenDKIMConfIsReplacedAndBound(t *testing.T) {
 		return os.Rename(from, to)
 	}
 	state, note := reconcileOpenDKIMConf(p.run, layout)
-	if state != mailSigningBound {
+	if state != mailSigningBound || !strings.Contains(note, "the package's file is kept in "+layout.confPath+opendkimPackageOriginalSuffix) {
 		t.Fatalf("state %s note %q", state, note)
 	}
 	if got := readOrEmpty(layout.confPath); got != renderOpenDKIMConf(layout) {
@@ -142,11 +142,24 @@ func TestPackageOriginalOpenDKIMConfIsReplacedAndBound(t *testing.T) {
 	if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if state, _ := reconcileOpenDKIMConf(p.run, layout); state != mailSigningBound {
-		t.Fatalf("third run %s", state)
+	// Correction round (review L1): the line does not say the package's file
+	// is kept in a file that holds something else.
+	if state, note := reconcileOpenDKIMConf(p.run, layout); state != mailSigningBound ||
+		!strings.Contains(note, "was already there and was left as it is") || strings.Contains(note, "is kept in") {
+		t.Fatalf("third run %s %q", state, note)
 	}
 	if got := readOrEmpty(layout.confPath + opendkimPackageOriginalSuffix); got != "kept by the owner\n" {
 		t.Fatal("a copy already beside the file was overwritten")
+	}
+	// A copy that already holds the package's bytes: it is kept in it.
+	if err := os.WriteFile(layout.confPath+opendkimPackageOriginalSuffix, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state, note := reconcileOpenDKIMConf(p.run, layout); state != mailSigningBound || !strings.Contains(note, "the package's file is kept in") {
+		t.Fatalf("fourth run %s %q", state, note)
 	}
 }
 
@@ -176,12 +189,12 @@ func TestPackageOriginalIsPutBackWhenOpenDKIMDoesNotStart(t *testing.T) {
 	if err := os.Remove(layout.confPath + opendkimPackageOriginalSuffix); err != nil {
 		t.Fatal(err)
 	}
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, original); err == nil || fileThere(layout.confPath+opendkimPackageOriginalSuffix) {
+	if _, err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, original); err == nil || fileThere(layout.confPath+opendkimPackageOriginalSuffix) {
 		t.Fatalf("a refused text changed something: %v, copy %v", err, fileThere(layout.confPath+opendkimPackageOriginalSuffix))
 	}
 	h.refuseNew = false
-	if err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, original); err != nil {
-		t.Fatal(err)
+	if held, err := installCheckedOpenDKIMConf(h.run, layout.confPath, next, original); err != nil || !held {
+		t.Fatalf("held %v err %v", held, err)
 	}
 	if readOrEmpty(layout.confPath+opendkimPackageOriginalSuffix) != string(original) || readOrEmpty(layout.confPath) != string(next) {
 		t.Fatal("the original was not kept, or the new text is not in place")
@@ -341,19 +354,24 @@ func TestOwnersOpenDKIMConfServesPostfixReading(t *testing.T) {
 		text           string
 		serves, judged bool
 	}{
-		"package original":      {string(debian13OpenDKIMConf(t)), false, true},
-		"panel text":            {renderOpenDKIMConf(opendkimLayout{trustAnchor: "/usr/share/dns/root.key"}), true, true},
-		"all addresses":         {"Socket inet:8891\n" + tables, true, true},
-		"localhost":             {"socket   INET:8891@LocalHost  # the panel's port\n" + tables, true, true},
-		"bracketed":             {"Socket inet:08891@[127.0.0.1]\n" + tables, true, true},
-		"every IPv4":            {"Socket inet:8891@0.0.0.0\n" + tables, true, true},
-		"another port":          {"Socket inet:8892@127.0.0.1\n" + tables, false, true},
-		"another address":       {"Socket inet:8891@192.0.2.1\n" + tables, false, true},
-		"unix socket":           {"Socket local:/run/opendkim/opendkim.sock\n" + tables, false, true},
-		"no socket":             {tables, false, true},
-		"no tables":             {"Socket inet:8891@127.0.0.1\n", false, true},
-		"verify only":           {"Socket inet:8891@127.0.0.1\nMode v\n" + tables, false, true},
+		"package original": {string(debian13OpenDKIMConf(t)), false, true},
+		"panel text":       {renderOpenDKIMConf(opendkimLayout{trustAnchor: "/usr/share/dns/root.key"}), true, true},
+		"all addresses":    {"Socket inet:8891\n" + tables, true, true},
+		"localhost":        {"socket   INET:8891@LocalHost  # the panel's port\n" + tables, true, true},
+		"bracketed":        {"Socket inet:08891@[127.0.0.1]\n" + tables, true, true},
+		"every IPv4":       {"Socket inet:8891@0.0.0.0\n" + tables, true, true},
+		"another port":     {"Socket inet:8892@127.0.0.1\n" + tables, false, true},
+		"another address":  {"Socket inet:8891@192.0.2.1\n" + tables, false, true},
+		"unix socket":      {"Socket local:/run/opendkim/opendkim.sock\n" + tables, false, true},
+		"no socket":        {tables, false, true},
+		"no tables":        {"Socket inet:8891@127.0.0.1\n", false, true},
+		// Correction round (review S2): a Mode without "s" is not judged.
+		"verify only":           {"Socket inet:8891@127.0.0.1\nMode v\n" + tables, false, false},
+		"verify only elsewhere": {"Socket local:/run/x.sock\nmode V\n" + tables, false, false},
+		"signs and verifies":    {"Socket inet:8891@127.0.0.1\nMode sv\n" + tables, true, true},
 		"commented socket":      {"#Socket inet:8891@127.0.0.1\nSocket local:/run/x.sock\n" + tables, false, true},
+		// Correction round (review L5): libmilter's bare-path form is a unix socket.
+		"bare path":             {"Socket /run/x.sock\n" + tables, false, true},
 		"include":               {"Include /etc/opendkim.d/x.conf\n", false, false},
 		"inet6":                 {"Socket inet6:8891@[::1]\n" + tables, false, false},
 		"host name":             {"Socket inet:8891@mail.example\n" + tables, false, false},
@@ -500,4 +518,171 @@ func TestSigningSetupPlansThePackageOriginalLikeTheStart(t *testing.T) {
 	if conf, kept, _ = planOpenDKIMConfForSigning(p.run, layout, nil, false, want, true); string(conf) != string(want) || kept != nil {
 		t.Fatalf("absent: conf %v kept %v", conf != nil, kept != nil)
 	}
+}
+
+// Correction round (16 Dec 2026, review B1): an owner's working OpenDKIM on
+// his own socket, with his own Postfix milter list naming that socket, is never
+// "mail leaves unsigned"; the judgement is made against the list Postfix
+// really uses. The real server's case (the package's file kept while Postfix
+// asks CelikPanel's endpoint) is.
+func TestOwnersWorkingSetupOnItsOwnSocketIsNotUnsigned(t *testing.T) {
+	tables := "KeyTable\t/etc/opendkim/key.table\nSigningTable\trefile:/etc/opendkim/signing.table\n"
+	for name, c := range map[string]struct{ socket, list string }{
+		// The chroot form Debian's own package file recommends in its comments.
+		"chroot unix socket": {"local:/var/spool/postfix/opendkim/opendkim.sock", "unix:opendkim/opendkim.sock"},
+		"tutorial port":      {"inet:12301@localhost", "inet:localhost:12301"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, layout := installOpenDKIMHost(t, aptLayout(t))
+			h.smtpdMilters, h.nonSMTPDMilters = c.list, c.list
+			owner := "Socket\t\t" + c.socket + "\n" + tables + "SenderMacro\t\t{auth_authen}\n"
+			if err := os.WriteFile(layout.confPath, []byte(owner), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			state, note := reconcileOpenDKIMConf(h.run, layout)
+			if state != mailSigningBound || strings.Contains(note, "without a DKIM signature") {
+				t.Fatalf("state %s note %q", state, note)
+			}
+			if observed, note := observeOpenDKIMConf(h.run, layout); observed != mailSigningBound {
+				t.Fatalf("observed %s %q", observed, note)
+			}
+			if readOrEmpty(layout.confPath) != owner || h.restarts() != 0 {
+				t.Fatal("the owner's file was changed or OpenDKIM restarted")
+			}
+			// Without the login line it keeps the earlier words, never "unsigned".
+			if err := os.WriteFile(layout.confPath, []byte("Socket\t\t"+c.socket+"\n"+tables), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if state, note := reconcileOpenDKIMConf(h.run, layout); state != mailSigningConfKept {
+				t.Fatalf("without the line: %s %q", state, note)
+			}
+		})
+	}
+	h, layout := installOpenDKIMHost(t, aptLayout(t))
+	original := debian13OpenDKIMConf(t)
+	if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The package's file not proven (no record), Postfix asks CelikPanel's endpoint.
+	state, note := reconcileOpenDKIMConf(h.run, layout)
+	if state != mailSigningConfKeptUnsigned || !strings.Contains(note, "Postfix hands mail to OpenDKIM at "+opendkimSocket) {
+		t.Fatalf("the real server's case: %s %q", state, note)
+	}
+	// The same with another spelling of the endpoint in the list Postfix uses.
+	h.smtpdMilters = "inet:localhost:8891"
+	if observed, _ := observeOpenDKIMConf(h.run, layout); observed != mailSigningConfKeptUnsigned {
+		t.Fatalf("localhost spelling: %s", observed)
+	}
+	// Lists that cannot be read, or a submission list without the endpoint:
+	// not judged, the earlier conf_kept path.
+	for _, setup := range []func(){
+		func() { h.milterUnread = true },
+		func() {
+			h.milterUnread, h.smtpdMilters, h.nonSMTPDMilters = false, "unix:opendkim/opendkim.sock", opendkimMilter
+		},
+		func() { h.smtpdMilters = "$dkim_milters" },
+	} {
+		setup()
+		if state, note := reconcileOpenDKIMConf(h.run, layout); state != mailSigningConfKept {
+			t.Fatalf("not judged: %s %q (smtpd %q, unread %v)", state, note, h.smtpdMilters, h.milterUnread)
+		}
+		if observed, _ := observeOpenDKIMConf(h.run, layout); observed != mailSigningConfKept {
+			t.Fatalf("observed, not judged: %s (smtpd %q)", observed, h.smtpdMilters)
+		}
+	}
+}
+
+// Correction round (16 Dec 2026, review S1): the package's original is
+// replaced only while both of Postfix's milter lists are CelikPanel's own (an
+// empty one counts) or name its OpenDKIM endpoint. Where the owner's list
+// points elsewhere, or cannot be read, the file is kept as before and the note
+// says it is the package's own file, not one the owner changed.
+func TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere(t *testing.T) {
+	original := debian13OpenDKIMConf(t)
+	for name, c := range map[string]struct {
+		smtpd, nonSMTPD string
+		unread          bool
+		want            string // the state; bound means replaced
+	}{
+		"owner's unix socket":            {"unix:opendkim/opendkim.sock", "unix:opendkim/opendkim.sock", false, mailSigningConfKept},
+		"lists cannot be read":           {"", "", true, mailSigningConfKept},
+		"owner's list for local mail":    {opendkimMilter, "unix:opendkim/opendkim.sock", false, mailSigningConfKeptUnsigned},
+		"new server, empty lists":        {"", "", false, mailSigningBound},
+		"CelikPanel's lists":             {opendkimMilter + ", " + rspamdMilter, opendkimMilter, false, mailSigningBound},
+		"owner's filter beside OpenDKIM": {"inet:127.0.0.1:8891, inet:127.0.0.1:9999", "inet:localhost:8891", false, mailSigningBound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, layout := installOpenDKIMHost(t, aptLayout(t))
+			h.smtpdMilters, h.nonSMTPDMilters, h.milterUnread = c.smtpd, c.nonSMTPD, c.unread
+			if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			p := &packageRecordHost{opendkimHost: h, answers: dpkgRecord(layout.confPath, debian13OpenDKIMConfMD5)}
+			want := []byte(renderOpenDKIMConf(layout))
+			conf, kept, planNote := planOpenDKIMConfForSigning(p.run, layout, original, true, want, true)
+			state, note := reconcileOpenDKIMConf(p.run, layout)
+			if state != c.want {
+				t.Fatalf("state %s, want %s; note %q", state, c.want, note)
+			}
+			if c.want == mailSigningBound {
+				if readOrEmpty(layout.confPath) != string(want) || readOrEmpty(layout.confPath+opendkimPackageOriginalSuffix) != string(original) ||
+					string(conf) != string(want) || string(kept) != string(original) {
+					t.Fatal("the package's file was not replaced, or not by the signing setup's plan")
+				}
+				return
+			}
+			if readOrEmpty(layout.confPath) != string(original) || h.restarts() != 0 || fileThere(layout.confPath+opendkimPackageOriginalSuffix) || conf != nil || kept != nil {
+				t.Fatalf("the package's file was not kept (restarts %d, plan %v)", h.restarts(), conf != nil)
+			}
+			for _, said := range []string{note, planNote} {
+				if strings.Contains(said, "changed by") {
+					t.Fatalf("the note says the owner changed the package's file: %q", said)
+				}
+				if state == mailSigningConfKept && (!strings.Contains(said, "opendkim package's own file") || !strings.Contains(said, "postconf -X smtpd_milters non_smtpd_milters")) {
+					t.Fatalf("the note does not say what the file is and what the owner does: %q", said)
+				}
+			}
+			if observed, observedNote := observeOpenDKIMConf(p.run, layout); observed != c.want || strings.Contains(observedNote, "changed by") {
+				t.Fatalf("observed %s %q", observed, observedNote)
+			}
+		})
+	}
+}
+
+// Correction round (16 Dec 2026, review S3): when the copy of the package's
+// file cannot be written, nothing changes, on the start's path and on the
+// signing setup's: the file is as it was, no candidate is left, no restart is
+// owed or made.
+func TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten(t *testing.T) {
+	h, layout := installOpenDKIMHost(t, aptLayout(t))
+	original := debian13OpenDKIMConf(t)
+	if err := os.WriteFile(layout.confPath, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	copyPath := layout.confPath + opendkimPackageOriginalSuffix
+	opendkimConfWrite = func(path string, data []byte, mode os.FileMode) error {
+		if path == copyPath {
+			return errors.New("read-only file system")
+		}
+		return os.WriteFile(path, data, mode)
+	}
+	unchanged := func(step string) {
+		t.Helper()
+		if readOrEmpty(layout.confPath) != string(original) || fileThere(layout.confPath+opendkimCandidateSuffix) || fileThere(copyPath) ||
+			openDKIMRestartIsOwed() || h.restarts() != 0 {
+			t.Fatalf("%s changed something: candidate %v copy %v owed %v restarts %d", step,
+				fileThere(layout.confPath+opendkimCandidateSuffix), fileThere(copyPath), openDKIMRestartIsOwed(), h.restarts())
+		}
+	}
+	p := &packageRecordHost{opendkimHost: h, answers: dpkgRecord(layout.confPath, debian13OpenDKIMConfMD5)}
+	state, note := reconcileOpenDKIMConf(p.run, layout)
+	if state != mailSigningFailed || !strings.Contains(note, "could not keep") || !strings.Contains(note, "was not changed") {
+		t.Fatalf("start: %s %q", state, note)
+	}
+	unchanged("the start")
+	held, err := installCheckedOpenDKIMConf(p.run, layout.confPath, []byte(renderOpenDKIMConf(layout)), original)
+	if err == nil || held || !strings.Contains(err.Error(), "could not keep") {
+		t.Fatalf("signing setup: held %v err %v", held, err)
+	}
+	unchanged("the signing setup")
 }

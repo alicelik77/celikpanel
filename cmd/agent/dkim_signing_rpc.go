@@ -168,9 +168,9 @@ type ConfigureDKIMSigningResponse = transport.ConfigureDKIMSigningResponse
 // a pending text beside the file goes, and packageOriginal holds the bytes of
 // the opendkim package's own file the text replaces (nil for any other file).
 func planOpenDKIMConfForSigning(run postconfRunner, layout opendkimLayout, current []byte, exists bool, want []byte, supported bool) (conf, packageOriginal []byte, confNote string) {
-	kind := openDKIMConfKindOnHost(run, layout, current, exists, want)
+	kind, packageFile := openDKIMConfKindOnHost(run, layout, current, exists, want)
 	if kind == "owner" {
-		_, confNote = holdOpenDKIMPending(layout.confPath, current, layout, supported)
+		_, confNote = holdOpenDKIMPending(run, layout.confPath, current, layout, supported, packageFile)
 		return nil, nil, confNote
 	}
 	if exists {
@@ -287,13 +287,14 @@ func (a *Agent) ConfigureDKIMSigning(req *ServiceMutationRequest, resp *Configur
 		return nil
 	}
 	if changed {
-		if err := installCheckedOpenDKIMConf(run, layout.confPath, conf, packageOriginal); err != nil {
+		held, err := installCheckedOpenDKIMConf(run, layout.confPath, conf, packageOriginal)
+		if err != nil {
 			resp.Error = err.Error()
 			resp.Signing = &transport.MailSigningState{State: mailSigningFailed, Detail: err.Error()}
 			return nil
 		}
 		if packageOriginal != nil {
-			confNote = joinNotes(packageOriginalReplacedNote(layout.confPath), confNote)
+			confNote = joinNotes(packageOriginalReplacedNote(layout.confPath, held), confNote)
 		}
 	}
 

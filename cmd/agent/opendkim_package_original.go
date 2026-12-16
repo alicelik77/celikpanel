@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/md5" //nolint:gosec // dpkg and pacman record configuration files by MD5; this only compares with it.
 	"encoding/hex"
 	"errors"
@@ -192,17 +193,22 @@ func isMD5Hex(value string) bool {
 
 // keepOpenDKIMPackageOriginal keeps the package's original bytes beside the
 // file before CelikPanel's text replaces it: once, never overwritten (a copy
-// that is already there, whatever it holds, stays).
-func keepOpenDKIMPackageOriginal(path string, content []byte) error {
+// that is already there, whatever it holds, stays). held (correction round,
+// review L1) says whether the copy beside the file holds these bytes: false
+// when a file of that name with other content was already there.
+func keepOpenDKIMPackageOriginal(path string, content []byte) (held bool, err error) {
 	copyPath := path + opendkimPackageOriginalSuffix
-	_, err := opendkimConfRead(copyPath)
+	existing, err := opendkimConfRead(copyPath)
 	if err == nil {
-		return nil
+		return bytes.Equal(existing, content), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
-	return opendkimConfWrite(copyPath, content, 0o644)
+	if err := opendkimConfWrite(copyPath, content, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // packageOriginalNote says what the package's own file in place means for
@@ -216,8 +222,15 @@ func packageOriginalNote(path string, content []byte) string {
 }
 
 // packageOriginalReplacedNote is the journal line after the package's file was
-// replaced.
-func packageOriginalReplacedNote(path string) string {
+// replaced; held is keepOpenDKIMPackageOriginal's answer (review L1: a copy
+// of that name that holds something else is not said to hold the package's
+// file).
+func packageOriginalReplacedNote(path string, held bool) string {
+	if !held {
+		return fmt.Sprintf("CelikPanel's text replaced the opendkim package's own %s (proved by the package manager's record); "+
+			"a file named %s%s was already there and was left as it is, so it does not hold the file just replaced",
+			path, path, opendkimPackageOriginalSuffix)
+	}
 	return fmt.Sprintf("CelikPanel's text replaced the opendkim package's own %s (proved by the package manager's record); the package's file is kept in %s%s",
 		path, path, opendkimPackageOriginalSuffix)
 }
