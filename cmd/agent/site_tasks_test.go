@@ -357,16 +357,18 @@ func TestSiteTimersRenderOnlyWhatChangedAndKeepNumbers(t *testing.T) {
 		t.Fatalf("units %v", got)
 	}
 	service := readTaskFile(t, filepath.Join(host.unitDir, "celikcron-7-2.service"))
+	// "%" is an ordinary character (16 December 2026): the whole command is
+	// the script and the task has no standard input.
 	if strings.Contains(service, "od -c") || strings.Contains(service, "secret") || !strings.Contains(service, "ExecStart=/bin/sh "+sitecron.ScriptPath(7, 2)) ||
-		!strings.Contains(service, "StandardInput=file:"+sitecron.InputPath(7, 2)) || !strings.Contains(service, "EnvironmentFile="+sitecron.EnvPath(7)) ||
+		strings.Contains(service, "StandardInput=") || !strings.Contains(service, "EnvironmentFile="+sitecron.EnvPath(7)) ||
 		!strings.Contains(service, "KillMode=process\n") || !strings.Contains(service, "LimitCORE=0\n") {
 		t.Fatalf("service:\n%s", service)
 	}
-	if script := readTaskFile(t, sitecron.ScriptPath(7, 2)); !strings.HasSuffix(script, "\nod -c > out\n") {
+	if script := readTaskFile(t, sitecron.ScriptPath(7, 2)); !strings.HasSuffix(script, "\nod -c > out%secret input\n") {
 		t.Fatalf("script %q", script)
 	}
-	if input := readTaskFile(t, sitecron.InputPath(7, 2)); input != "secret input\n" {
-		t.Fatalf("input %q", input)
+	if _, err := os.Stat(sitecron.InputPath(7, 2)); !os.IsNotExist(err) {
+		t.Fatalf("an input file was written: %v", err)
 	}
 	if host.count("prepare") == 0 {
 		t.Fatal("the helper and the SMTP block were not put in place before the units named them")

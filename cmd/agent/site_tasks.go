@@ -802,11 +802,10 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 	for _, task := range result.Tasks {
 		files = append(files, managedTaskFile{kind: siteTaskScriptKind, path: sitecron.ScriptPath(t.SiteID, task.N),
 			body: sitecron.ScriptText(task.N, task.Entry.Line, task.Entry.Command), header: true, group: true})
-		if task.Entry.HasInput {
-			files = append(files, managedTaskFile{kind: siteTaskInputKind, path: sitecron.InputPath(t.SiteID, task.N), body: task.Entry.Input, group: true})
-		}
+		// "%" is an ordinary character of the command (16 December 2026), so a
+		// task has no standard input file.
 		u := sitecron.Unit{SiteID: t.SiteID, N: task.N, TaskID: task.Key, Domain: t.Domain, Account: t.Account, Group: t.Group, Home: t.Home,
-			Shell: c.Shell, HasEnv: hasEnv, HasInput: task.Entry.HasInput, Spec: task.Entry.Spec, Line: task.Entry.Line, Egress: egress, AddressBlock: addressBlock,
+			Shell: c.Shell, HasEnv: hasEnv, Spec: task.Entry.Spec, Line: task.Entry.Line, Egress: egress, AddressBlock: addressBlock,
 			SliceFile: sliceFile}
 		service, err := sitecron.ServiceText(u)
 		if err != nil {
@@ -880,10 +879,9 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 			}
 		}
 	}
+	// An input file an earlier version wrote (cron's reading of "%") goes.
 	for _, task := range result.Tasks {
-		if !task.Entry.HasInput {
-			_, _ = removeTaskFile(siteTaskInputKind, sitecron.InputPath(t.SiteID, task.N), false)
-		}
+		_, _ = removeTaskFile(siteTaskInputKind, sitecron.InputPath(t.SiteID, task.N), false)
 	}
 	if reload {
 		if err := siteSliceDaemonReload(); err != nil {

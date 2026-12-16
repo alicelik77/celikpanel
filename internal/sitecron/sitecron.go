@@ -13,9 +13,12 @@
 //     accepted two lines and listed both next times.
 //   - A timer's default AccuracySec= is one minute: AccuracySec=1s keeps
 //     cron's minute. Persistent= stays off, as cron catches nothing up.
-//   - "%" in a command ends it; the rest, every further "%" a newline, is the
-//     job's standard input, with a final newline (od -c gave the same bytes
-//     for cron and the timer). "\%" is a literal "%".
+//   - cron ends a command at its first "%" and hands the rest to the job as
+//     standard input. A task here is a timer, not a cron line, so "%" is an
+//     ordinary character: the command is run exactly as written (16 December
+//     2026, lab of 15 December: "date +%F > file" became "date +" with the
+//     input "F > file"). "\%" stays as written too; the shell reads an
+//     unquoted "\%" as "%".
 //   - A timer never starts its service while the service still runs; a time
 //     that passed meanwhile starts it once right after it ends (both
 //     Type=oneshot and Type=simple, both systems). cron starts a second copy.
@@ -166,12 +169,10 @@ type Entry struct {
 	Kind Kind
 	// Env lines.
 	Name, Value string
-	// Job and disabled lines: the schedule as written, the command cron hands
-	// to the shell and the standard input it writes (HasInput).
+	// Job and disabled lines: the schedule as written and the command, run
+	// exactly as written ("%" is an ordinary character).
 	Schedule string
 	Command  string
-	Input    string
-	HasInput bool
 	Spec     Spec
 	// Text is the task text as the Scheduled tasks screen identifies it
 	// (schedule and command as written, without "# DISABLED: ").
@@ -480,81 +481,11 @@ func parseJob(n int, raw, text string) Entry {
 		return e
 	}
 	e.Kind, e.Schedule, e.Spec = KindJob, schedule, spec
-	e.Command, e.Input, e.HasInput = SplitCommand(rest)
+	e.Command = rest
 	// The task's identity (the screen's ID) is its text without trailing
 	// blanks, as the screen reads the line; the command keeps them.
 	e.Text = strings.TrimRight(text, " \t")
 	return e
-}
-
-// SplitCommand is cron's reading of the command part: the first "%" that is
-// not "\%" ends the command; the rest is standard input with every further
-// unescaped "%" a newline and a newline at the end; "\%" stands for "%" in
-// both parts; every other backslash stays (cron 3.0pl1 do_command.c).
-//
-// The two loops follow cron's own (do_command.c, child_process): in the
-// command a backslash escapes the next byte for this scan only and is
-// dropped before "%"; in the input "%" is a newline, "\%" a "%", any other
-// backslash is kept, and a newline is added unless the input ends with one.
-// An empty input writes nothing (cron then gives the job an empty stdin, a
-// timer /dev/null: the same end of input).
-func SplitCommand(rest string) (command, input string, hasInput bool) {
-	var cmd strings.Builder
-	escaped := false
-	tail := ""
-	cut := false
-	for i := 0; i < len(rest); i++ {
-		ch := rest[i]
-		if escaped {
-			if ch == '%' {
-				// "\%": the backslash already written goes, the "%" stays.
-				s := cmd.String()
-				cmd.Reset()
-				cmd.WriteString(s[:len(s)-1])
-			}
-			cmd.WriteByte(ch)
-			escaped = false
-			continue
-		}
-		if ch == '\\' {
-			escaped = true
-			cmd.WriteByte(ch)
-			continue
-		}
-		if ch == '%' {
-			tail, cut = rest[i+1:], true
-			break
-		}
-		cmd.WriteByte(ch)
-	}
-	if !cut || tail == "" {
-		return cmd.String(), "", false
-	}
-	var in strings.Builder
-	escaped = false
-	needNewline := false
-	for i := 0; i < len(tail); i++ {
-		ch := tail[i]
-		if escaped {
-			if ch != '%' {
-				in.WriteByte('\\')
-			}
-		} else if ch == '%' {
-			ch = '\n'
-		}
-		escaped = ch == '\\'
-		if !escaped {
-			in.WriteByte(ch)
-		}
-		needNewline = ch != '\n'
-	}
-	if escaped {
-		in.WriteByte('\\')
-	}
-	if needNewline {
-		in.WriteByte('\n')
-	}
-	return cmd.String(), in.String(), true
 }
 
 // field is one schedule field's range.
