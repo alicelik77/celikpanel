@@ -2766,7 +2766,24 @@ func (p *Panel) runNodeInstall(
 		return result, nodeInstallFailure(err)
 	}
 	if response.Error != "" {
-		return result, nodeInstallFailure(fmt.Errorf("agent refused Node.js install: %s", response.Error))
+		cause := fmt.Errorf("agent refused Node.js install: %s", response.Error)
+		if failure := nodeReleaseFailure(response.ErrorCode, cause); failure != nil {
+			return result, failure
+		}
+		return result, nodeInstallFailure(cause)
+	}
+	// D-054: when the requested release's signature was refused, the Agent may
+	// have installed an older release of the same line instead; the result says
+	// which, and the scan must find that one.
+	installed := version
+	if response.Version != "" && response.Version != version {
+		if response.Refused != version || !nodeSemverRe.MatchString(response.Version) ||
+			nodeMajor(response.Version) != nodeMajor(version) {
+			return result, nodeInstallFailure(fmt.Errorf("the Agent answered Node.js %q for a request of %s", response.Version, version))
+		}
+		installed = response.Version
+		result["installed_version"] = installed
+		result["signature_refused"] = version
 	}
 	result["installed"] = response.Installed
 	if err := advance("scanning"); err != nil {
@@ -2776,9 +2793,32 @@ func (p *Panel) runNodeInstall(
 	if err != nil {
 		return result, nodeInstallFailure(fmt.Errorf("post-install scan: %w", err))
 	}
-	if !verifyNodeVersionInstalled(services, version) {
+	if !verifyNodeVersionInstalled(services, installed) {
 		return result, nodeInstallFailure(errors.New("post-install scan did not find the requested Node.js version"))
 	}
 	result["success"], result["installed"] = true, true
 	return result, nil
+}
+
+// The three ways a Node.js download is not installed (D-054), each with its own
+// code and sentence: the screen tells them apart.
+// Bir Node.js indirmesinin kurulmamasının üç yolu; her birinin kendi kodu ve
+// cümlesi vardır.
+var nodeReleaseFailureMessages = map[string]string{
+	"node_signature_unreachable": "Node.js was not installed: its download or the signature that proves it could not be fetched from nodejs.org, so nothing was changed. This is usually a network problem: check that this server can reach nodejs.org, then try again.",
+	"node_signature_refused":     "Node.js was not installed: the signature on its checksum list is wrong or was made by a key this panel does not know, so nothing was changed. Do not install Node.js from another source. If Node.js has added a new releaser, a CelikPanel update brings the new key.",
+	"node_archive_unverified":    "Node.js was not installed: the downloaded archive does not match the checksum list Node.js signed, or that list does not name it, so nothing was changed. Try again later; if it happens again, do not install Node.js from another source.",
+}
+
+func nodeReleaseFailure(code string, cause error) *serviceOperationFailure {
+	message, ok := nodeReleaseFailureMessages[code]
+	if !ok {
+		return nil
+	}
+	return operationFailure(code, message, cause)
+}
+
+func nodeMajor(version string) string {
+	major, _, _ := strings.Cut(strings.TrimPrefix(version, "v"), ".")
+	return major
 }
