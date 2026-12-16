@@ -152,6 +152,61 @@ func TestValidateFixedExecutableAcceptsTheGNUBuildOnlyBesideALink(t *testing.T) 
 	}
 }
 
+// Beside a link, the GNU build passes only the plain path's own contract: a
+// root-owned chain and file with exactly one hard link. This needs root: the
+// contract requires root-owned files and directories, which only root can
+// create, so without root every case would be refused for the owner alone.
+func TestGNUBuildBesideALinkIsHeldToTheFixedPathContract(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("root-owned fixture: only root can create root-owned files and directories")
+	}
+	root, err := os.MkdirTemp("/root", "gnu-contract-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	multicall := filepath.Join(root, "coreutils")
+	gnu := filepath.Join(root, "gnutimeout")
+	for _, path := range []string{multicall, gnu} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(root, "timeout")
+	if err := os.Symlink(multicall, linked); err != nil {
+		t.Fatal(err)
+	}
+	saved := fixedExecutableContracts["timeout"]
+	t.Cleanup(func() { fixedExecutableContracts["timeout"] = saved })
+	fixedExecutableContracts["timeout"] = fixedExecutableContract{path: linked, gnuBuild: gnu}
+
+	if err := validateFixedExecutable("timeout", gnu); err != nil {
+		t.Fatalf("root-owned single-link GNU build beside a link refused: %v", err)
+	}
+	second := filepath.Join(root, "second-name")
+	if err := os.Link(gnu, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateFixedExecutable("timeout", gnu); err == nil || !strings.Contains(err.Error(), "exactly one hard link") {
+		t.Fatalf("GNU build with two hard links: error = %v, want the hard-link refusal", err)
+	}
+	if err := os.Remove(second); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(gnu, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateFixedExecutable("timeout", gnu); err == nil || !strings.Contains(err.Error(), "not owned by root") {
+		t.Fatalf("GNU build not owned by root: error = %v, want the owner refusal", err)
+	}
+}
+
 func TestSystemdReadinessTimeoutMatchesLifecycleScripts(t *testing.T) {
 	if systemdReadinessTimeout != 3*time.Second {
 		t.Fatalf("systemd readiness timeout = %s, want 3s", systemdReadinessTimeout)
