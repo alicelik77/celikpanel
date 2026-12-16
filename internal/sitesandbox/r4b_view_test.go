@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/fileaccess"
 )
 
 // TestEveryKindThatRunsASiteHidesTheOneListAndBindsItsAccountFiles (R4b, a
@@ -103,7 +105,12 @@ func TestTheOneListIsEachPathOnceWithItsDash(t *testing.T) {
 		"/etc/subgid-", "/etc/celikpanel-reach", "/run/celikpanel-reach", "/var/cache/celikpanel",
 		"/var/lib/celikpanel-dkim", "/var/lib/celikpanel-site-certificates", "/var/lib/celikpanel-acme",
 		"/var/lib/celikpanel-postfwd", "/var/lib/celikpanel-quota-warning", "/var/lib/celikpanel-mail-renewal",
-		"/var/lib/celikpanel-imports", "/var/lib/celikpanel-webmail", "/var/spool/postfix", "/run/celikpanel-ftp"} {
+		"/var/lib/celikpanel-imports", "/var/lib/celikpanel-webmail", "/var/spool/postfix", "/run/celikpanel-ftp",
+		// The correction round (the reviews' B1(i), B2, S1, L4): systemd's lists
+		// of started units and signed-in customers, the certificate copies per
+		// domain, the file-access views' root (its mounts name domains).
+		"/run/systemd/units", "/run/systemd/sessions", "/run/systemd/users", "/run/utmp", "/etc/ssl/celikpanel",
+		fileaccess.AccessRoot()} {
 		if !seen["-"+hidden] {
 			t.Errorf("%s is not hidden from a site's units", hidden)
 		}

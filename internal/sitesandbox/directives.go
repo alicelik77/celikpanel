@@ -90,7 +90,21 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 //     Agent or a mail service reads: the reach table's files (/etc/celikpanel-reach,
 //     /run/celikpanel-reach), /var/cache/celikpanel, and /var/lib/celikpanel-dkim,
 //     -site-certificates, -acme, -postfwd, -quota-warning, -mail-renewal,
-//     -imports and -webmail.
+//     -imports and -webmail;
+//   - (R4b correction round, 16 December 2026) systemd's run-time lists that
+//     name accounts: /run/systemd/units (one entry per started unit, the file
+//     access and logins' units named by account), /run/systemd/sessions,
+//     /run/systemd/users and /run/utmp (the customers signed in by SSH or SFTP);
+//     only systemd, journald and logind read them, outside every site unit;
+//   - the copies of custom and mail certificates, one folder per domain
+//     (/etc/ssl/celikpanel): nginx, Postfix, Dovecot and vsftpd read them as
+//     root, and no renderer gives a site's unit a path there;
+//   - the file-access views' root (fileaccess.AccessRoot, /var/www/celikpanel/access):
+//     one mount per account with file access, its mount point named after the
+//     domain. Hiding it unmounts those mounts in the unit's own namespace, so a
+//     task's mount table no longer lists them (programs and PHP already have the
+//     empty hosting tree there). A view mounted while a unit runs still reaches
+//     its table; docs/SITE-SANDBOX.md §2.3 says so.
 //
 // Not in it, on purpose: /etc/celikpanel-cron (a task's own shell reads its
 // script there, inside the task's view; the folder names sites only by number
@@ -109,6 +123,9 @@ var NameHiddenPaths = []string{
 	"/var/lib/celikpanel-dkim", "/var/lib/celikpanel-site-certificates", "/var/lib/celikpanel-acme",
 	"/var/lib/celikpanel-postfwd", "/var/lib/celikpanel-quota-warning", "/var/lib/celikpanel-mail-renewal",
 	"/var/lib/celikpanel-imports", "/var/lib/celikpanel-webmail",
+	"/run/systemd/units", "/run/systemd/sessions", "/run/systemd/users", "/run/utmp",
+	"/etc/ssl/celikpanel",
+	hostingpath.HostingBase() + "/access",
 }
 
 // SiteHiddenPaths is the ONE hidden-paths list of every kind that runs a site's
@@ -179,13 +196,23 @@ var PrepareAccountView func(account string) error
 //     at all: SocketBindDeny=any. A task has no port of its own (its unit is
 //     like a step that listens on nothing), so it gets no SocketBindAllow=; a
 //     server's or CelikPanel's port can then never be held by a task while
-//     that service restarts.
+//     that service restarts. It also refuses an explicit bind of a local port
+//     for an outgoing connection (port 0 included); a Unix socket is not a
+//     port and stays allowed;
+//   - PrivateTmp=yes (R4b correction round, the security review's S4): a
+//     /tmp and /var/tmp of its own for each run, as every other kind that
+//     runs a site's code has (render), so no other customer's task reads what
+//     a task leaves there (UMask=0002). systemd removes them when the run
+//     ends; a program a task leaves running loses them then (a program that
+//     must keep running belongs under the site's Programs). /dev/shm stays
+//     shared (docs/SITE-SANDBOX.md §9).
 //
-// None of these changes what a task may write: no ProtectSystem=, no hosting
-// tree of its own. No bind step runs before a task: where the logins' folder
-// is missing when a task starts, systemd skips the path (the "-").
+// None of these changes what a task may write in the site's folder: no
+// ProtectSystem=, no hosting tree of its own. No bind step runs before a task:
+// where the logins' folder is missing when a task starts, systemd skips the
+// path (the "-").
 func TaskDirectives(account string, socketBind bool) []string {
-	lines := []string{"ProtectProc=invisible", AccountViewLine(account), SiteHiddenPathsLine()}
+	lines := []string{"PrivateTmp=yes", "ProtectProc=invisible", AccountViewLine(account), SiteHiddenPathsLine()}
 	if socketBind {
 		lines = append(lines, "SocketBindDeny=any")
 	}

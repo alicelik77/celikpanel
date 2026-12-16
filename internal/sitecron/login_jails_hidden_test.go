@@ -18,7 +18,7 @@ func TestATaskHidesTheLoginsFolders(t *testing.T) {
 		t.Fatalf("the one list does not end with the logins' folders: %q", want)
 	}
 	got := sitesandbox.TaskDirectives("shop_example_test", false)
-	if len(got) != 3 || got[2] != want {
+	if len(got) != 4 || got[3] != want {
 		t.Fatalf("the sandbox's lines for a task: %q", got)
 	}
 	for _, egress := range []bool{false, true} {

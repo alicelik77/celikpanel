@@ -14,12 +14,14 @@ func r4bTaskUnit(socketBind bool) Unit {
 		SocketBind: socketBind, SliceFile: "/etc/systemd/system/celiksite_7.slice"}
 }
 
-// TestATaskSeesNoOtherCustomer (R4b, c): a task's service shows only its own
+// TestATaskHidesTheOneListAndHasItsOwnTemporaryFolders (R4b, c): a task's service shows only its own
 // processes (ProtectProc=invisible), binds the account's filtered account
 // files, and hides the one list every site kind hides, the logins' folders
-// last; it gets no file system view of the programs' kind (no ProtectSystem=,
-// no hosting tree of its own), so what it may write is unchanged.
-func TestATaskSeesNoOtherCustomer(t *testing.T) {
+// last; since the correction round it has a /tmp and /var/tmp of its own
+// (PrivateTmp=yes, as every other kind that runs a site's code). It gets no
+// file system view of the programs' kind (no ProtectSystem=, no hosting tree of
+// its own), so what it may write in the site's folder is unchanged.
+func TestATaskHidesTheOneListAndHasItsOwnTemporaryFolders(t *testing.T) {
 	for _, socketBind := range []bool{false, true} {
 		service, err := ServiceText(r4bTaskUnit(socketBind))
 		if err != nil {
@@ -28,6 +30,7 @@ func TestATaskSeesNoOtherCustomer(t *testing.T) {
 		section := service[strings.Index(service, "\n[Service]\n"):]
 		for _, want := range []string{
 			"\nProtectProc=invisible\n",
+			"\nPrivateTmp=yes\n",
 			"\n" + sitesandbox.AccountViewLine("shop_example_test") + "\n" + sitesandbox.SiteHiddenPathsLine() + "\n",
 		} {
 			if !strings.Contains(section, want) {
@@ -35,12 +38,13 @@ func TestATaskSeesNoOtherCustomer(t *testing.T) {
 			}
 		}
 		for _, path := range []string{"/etc/postfix", "/var/mail", "/etc/nginx", "/var/log", "/etc/systemd/system", "/run/dbus",
-			"/etc/passwd-", "/etc/vsftpd", "/etc/cron.allow", "/var/cache/bind", "/run/systemd/userdb"} {
+			"/etc/passwd-", "/etc/vsftpd", "/etc/cron.allow", "/var/cache/bind", "/run/systemd/userdb",
+			"/run/systemd/units", "/run/systemd/sessions", "/run/utmp", "/etc/ssl/celikpanel", "/var/www/celikpanel/access"} {
 			if !strings.Contains(sitesandbox.SiteHiddenPathsLine()+" ", " -"+path+" ") {
 				t.Errorf("the one list does not hide %s", path)
 			}
 		}
-		for _, refused := range []string{"ProtectSystem=", "TemporaryFileSystem=", "ProtectHome=", "ReadOnlyPaths=", "PrivateTmp="} {
+		for _, refused := range []string{"ProtectSystem=", "TemporaryFileSystem=", "ProtectHome=", "ReadOnlyPaths="} {
 			if strings.Contains(service, "\n"+refused) {
 				t.Errorf("socketBind=%v: a task carries %s, which would change what it may write", socketBind, refused)
 			}
