@@ -38,6 +38,9 @@ docs/validation/** -text -whitespace
 # Historical native configuration fixtures are compared byte-for-byte.
 internal/mailtlsconfig/testdata/*.conf text eol=lf
 internal/mailtlsconfig/testdata/*.map text eol=lf
+# A distribution package's own configuration file, compared with the MD5 its
+# package manager records (bag 1, 16 Dec 2026).
+cmd/agent/testdata/opendkim/** -text -whitespace
 
 # Retained native-trial evidence must keep its recorded byte hashes.
 deploy/e2e/dns-kill-matrix/evidence/** -text -whitespace

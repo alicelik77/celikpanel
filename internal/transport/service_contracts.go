@@ -605,10 +605,13 @@ type WireMailFiltersResponse struct {
 // is not known), and since 22 Nov 2026 port25_variable (main.cf's
 // smtpd_milters cannot be read entry by entry and port 25 follows it) and
 // port25_variable_own (the same list, with CelikPanel's own earlier port-25
-// value still in force). Detail is the Agent's English sentence for the log
+// value still in force), and since 16 Dec 2026 conf_kept_unsigned (an
+// opendkim.conf that is not CelikPanel's was kept and does not listen where
+// Postfix hands mail over with a key and signing table, so outgoing mail
+// leaves unsigned). Detail is the Agent's English sentence for the log
 // and the administrator. Subject (additive) names the file or master.cf entry
-// the administrator's step is about (conf_kept, port25_kept,
-// port25_variable_own).
+// the administrator's step is about (conf_kept, conf_kept_unsigned,
+// port25_kept, port25_variable_own).
 type MailSigningState struct {
 	State   string `json:"state"`
 	Detail  string `json:"detail,omitempty"`

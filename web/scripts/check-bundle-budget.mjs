@@ -607,6 +607,11 @@ const screenPartBudgets = {
   // existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file.
   licenseFile: kib(4.75, 1.5),
+  // A kept opendkim.conf that leaves outgoing mail unsigned (16 Dec 2026, bag
+  // 1): its Problems now title and body. A new part, since "problemsNow" and
+  // "mailDatabases" are at their budgets; no existing part's budget is raised;
+  // set with at least 25% headroom from its Turkish file.
+  mailSigningUnsigned: kib(1.25, 1),
   // Waiting operations (16 Dec 2026, the beta's corrections): a domain's deletion
   // waiting for a busy server or reading its result, who holds the package system
   // on the update card, and how a scheduled task differs from cron (moved from
