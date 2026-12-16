@@ -607,6 +607,13 @@ const screenPartBudgets = {
   // existing part's budget is raised; set with at least 25% headroom from its
   // Turkish file.
   licenseFile: kib(4.75, 1.5),
+  // 16 Dec 2026, D-054: why a Node.js download was not installed (could not be
+  // fetched; wrong signature or a key this panel does not know; the archive does
+  // not match the signed list) and the note of an older release installed in
+  // place of a refused one. A new part, since "errors" is at its budget; no
+  // existing part's budget is raised; set with at least 25% headroom from its
+  // Turkish file (measured 1.31 / 0.55 KiB).
+  nodeSignature: kib(2.5, 1.25),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -132,6 +132,7 @@ import type { VpnGuardLinesScreenKey } from './screens/vpnGuardLines/en';
 import type { FileAccessViewScreenKey } from './screens/fileAccessView/en';
 import type { SiteProofScreenKey } from './screens/siteProof/en';
 import type { LicenseFileScreenKey } from './screens/licenseFile/en';
+import type { NodeSignatureScreenKey } from './screens/nodeSignature/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -691,5 +692,6 @@ export type ScreenKey =
     | VpnGuardLinesScreenKey
     | FileAccessViewScreenKey
     | SiteProofScreenKey
-    | LicenseFileScreenKey;
+    | LicenseFileScreenKey
+    | NodeSignatureScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

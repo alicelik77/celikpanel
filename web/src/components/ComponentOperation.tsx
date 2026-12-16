@@ -104,7 +104,7 @@ const MAIL_HOSTNAME_SOURCES: ReadonlySet<string> = new Set([
 // the screen copy (alpha.124, boot path). Without them the plain words stay.
 // Biten işlemin notları işlem bitince getirilir.
 const loadOperationNotes = () => import('../lib/componentOperationNotes');
-const RESULT_NOTE_FIELDS = ['php_tool_proof', 'php_tool_problems', 'php_tool_bind', 'waiting'];
+const RESULT_NOTE_FIELDS = ['php_tool_proof', 'php_tool_problems', 'php_tool_bind', 'waiting', 'signature_refused'];
 const hasResultNotes = (result: unknown) => Boolean(result && typeof result === 'object'
     && RESULT_NOTE_FIELDS.some((field) => (result as Record<string, unknown>)[field] !== undefined));
 
@@ -524,8 +524,12 @@ function snapshotConfirmsTerminalOperation(
     if (!service || service.is_installed !== true) return false;
     if (operation.kind !== 'runtime_install') return operation.kind === 'service_install' || operation.kind === 'service_install_together';
 
-    const expectedVersion = operation.package_name || '';
-    if (!expectedVersion) return false;
+    const requested = operation.package_name || '';
+    if (!requested) return false;
+    // D-054: an older release of the same line installed in place of one whose
+    // signature was refused is the one the scan must show.
+    const older = (operation.result as { installed_version?: unknown } | undefined)?.installed_version;
+    const expectedVersion = typeof older === 'string' && /^\d+\.\d+\.\d+$/.test(older) && older.split('.')[0] === requested.split('.')[0] ? older : requested;
     const versions = Array.isArray(service.versions) ? service.versions : [];
     const instances = Array.isArray(service.instances) ? service.instances : [];
     return versions.includes(expectedVersion)
