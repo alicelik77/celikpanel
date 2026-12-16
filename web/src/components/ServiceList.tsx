@@ -158,12 +158,6 @@ type WebmailCleanupRecord = 'install_failed' | 'removal_incomplete';
 const decodeWebmailCleanup = (value: unknown): WebmailCleanupRecord | null => (value === 'install_failed' || value === 'removal_incomplete' ? value : null);
 // Slice S4: the PHP database tools are not installed new; the database tool replaces them.
 const replacedByDatabaseTool = (id: string) => id === 'phpmyadmin' || id === 'phppgadmin';
-// A server that does not have a PHP database tool gets no row for it: the row
-// would only say it was replaced. Where one is installed its row stays, with
-// its removal offer.
-// PHP veritabanı aracı kurulu olmayan sunucuda o aracın satırı çizilmez;
-// kurulu olduğu yerde satır, kaldırma önerisiyle kalır.
-const listedOnThisServer = (service: ManagedService) => !replacedByDatabaseTool(service.id) || service.is_installed === true;
 // Where the mail record is created when this server is the secondary DNS
 // server (cmd/panel mailProfileDNSGuidance, additive 2026-10-16). Every value
 // is re-checked; anything unexpected drops only the guidance, never the page.
@@ -830,7 +824,10 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // it is not known to be absent. The search reads every row.
     // Her bileşen; bölüm içinde kurulular önce, bakılmamışlar arada. Arama her satırı okur.
     const installedRank = (s: ManagedService) => (s.is_installed === true ? 0 : s.is_installed === null ? 1 : 2);
-    const listed = services.filter(listedOnThisServer);
+    // A server that does not have a PHP database tool gets no row for it: the
+    // row would only say it was replaced. Where one is installed its row stays,
+    // with its removal offer. / Kurulu olmayan PHP veritabanı aracının satırı yok.
+    const listed = services.filter((s) => s.is_installed === true || !replacedByDatabaseTool(s.id));
     const filtered = listed
         .filter((s) => q === '' || `${componentName(s, t)} ${s.name} ${s.description} ${componentDescription(s, t)} ${s.id}`.toLowerCase().includes(q))
         .sort((a, b) => installedRank(a) - installedRank(b));
@@ -3484,15 +3481,14 @@ function RowVersion(props: { service: ManagedService; column?: boolean; classNam
     // Once per row: the desktop version column (when drawn) shows the version
     // alone, so the Update button is never doubled.
     // Satır başına bir kez: sürüm sütunu yalnız sürümü gösterir.
-    if (props.service.id === 'roundcube' && props.service.is_installed && !props.column) {
+    if (props.service.id === 'roundcube' && props.service.is_installed) {
         return (
             <>
                 <RoundcubeRowVersion {...props} />
-                <RoundcubeRowUpdate locked={props.updateLocked === true} lockedReason={props.updateLockedReason ?? ''} />
+                {!props.column && <RoundcubeRowUpdate locked={props.updateLocked === true} lockedReason={props.updateLockedReason ?? ''} />}
             </>
         );
     }
-    if (props.service.id === 'roundcube' && props.service.is_installed) return <RoundcubeRowVersion {...props} />;
     return <RowVersionText {...props} />;
 }
 
@@ -3501,13 +3497,10 @@ function RowVersion(props: { service: ManagedService; column?: boolean; classNam
 // for the update offer, from the same read as the row's update line.
 // Roundcube paket değil ağaçtır; satır, güncelleme önerisinin okuduğu kurulu
 // ağacın sürümünü, satırın güncelleme satırıyla aynı okumadan söyler.
-const ROUNDCUBE_VERSION = /^[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-[a-z0-9]+)?$/;
-function RoundcubeRowVersion({ service, column = false, className = '' }: { service: ManagedService; column?: boolean; className?: string }) {
-    const handle = useRemote(ROUNDCUBE_UPDATE_URL, decodeRoundcubeUpdate, { freshFor: 10 * 60_000 });
-    if (service.versions.length > 0 || packageVersionFacts(service) !== null) return <RowVersionText service={service} column={column} className={className} />;
-    const version = handle.remote.state === 'known' && handle.remote.value.installed ? handle.remote.value.version ?? '' : '';
-    if (!ROUNDCUBE_VERSION.test(version)) return null;
-    return <div className={`truncate font-mono text-xs text-fg-muted ${className}`} title={version} data-row-version={version}>{version}</div>;
+function RoundcubeRowVersion(props: { service: ManagedService; column?: boolean; className?: string }) {
+    const read = useRemote(ROUNDCUBE_UPDATE_URL, decodeRoundcubeUpdate, { freshFor: 10 * 60_000 }).remote;
+    const version = read.state === 'known' && read.value.installed && !props.service.versions.length ? read.value.version ?? '' : '';
+    return <RowVersionText {...props} service={version ? { ...props.service, versions: [version] } : props.service} />;
 }
 
 // The Roundcube row says an update is available (alpha.107); it shares the

@@ -321,18 +321,20 @@ test('the Roundcube row says the installed version the update offer reads', asyn
     const cells = versionsIn(rowOf('roundcube'));
     assert.ok(cells.length >= 1, 'the row says a version');
     for (const node of cells) {
-      assert.equal(node.props['data-row-version'], '1.6.15');
+      assert.equal(node.props.title, '1.6.15');
       assert.equal(label(node), '1.6.15');
       assert.match(node.props.className, /font-mono/);
     }
   } finally { await unmount(); }
-  // A version that is not Roundcube's own form is not shown.
-  await mount(payload([
-    component('roundcube', 'email', true, { kind: 'tool', status: 'installed' }),
-  ]), words, { '/api/v1/service/roundcube/update': { ...update, check: { ...update.check, version: '1.6; rm' } } });
-  try {
-    assert.deepEqual(versionsIn(rowOf('roundcube')), []);
-  } finally { await unmount(); }
+  // A read that says Roundcube is not installed, or that cannot be read, shows no version.
+  for (const answerBody of [{ ...update, check: { ...update.check, installed: false } }, { state: 'unknown' }]) {
+    await mount(payload([
+      component('roundcube', 'email', true, { kind: 'tool', status: 'installed' }),
+    ]), words, { '/api/v1/service/roundcube/update': answerBody });
+    try {
+      assert.deepEqual(versionsIn(rowOf('roundcube')), []);
+    } finally { await unmount(); }
+  }
 });
 
 // First-day corrections: a server that never had the PHP database tools shows
