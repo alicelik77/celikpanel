@@ -170,7 +170,7 @@ func TestDistributionPythonPerSystem(t *testing.T) {
 		rolling            bool
 	}{
 		{"debian", "12", "3.11", false}, {"debian", "13", "3.13", false},
-		{"ubuntu", "22.04", "3.10", false}, {"ubuntu", "24.04", "3.12", false}, {"arch", "", "3.14", true},
+		{"ubuntu", "22.04", "3.10", false}, {"ubuntu", "24.04", "3.12", false}, {"ubuntu", "26.04", "3.14", false}, {"arch", "", "3.14", true},
 	}
 	for _, c := range cases {
 		minor, rolling, ok := ExpectedPython(c.id, c.version)

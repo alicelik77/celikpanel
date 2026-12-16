@@ -44,7 +44,7 @@
 <dl class="spec" aria-label="The release this page installs">
 <div><dt>Release</dt><dd><a class="mono" href="releases.html">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_EN@@</time>; signed with Ed25519</dd></div>
 <div><dt>Package</dt><dd>One archive for Linux amd64, with its SHA-256 and a signed manifest</dd></div>
-<div><dt>Systems</dt><dd>Debian 13, Ubuntu 24.04 <small>(tried on every release candidate)</small><br>Debian 12, Ubuntu 22.04 <small>(supported)</small><br>Arch Linux <small>(experimental, not tried on release candidates)</small><br>amd64</dd></div>
+<div><dt>Systems</dt><dd>Debian 13, Ubuntu 24.04 <small>(tried on every release candidate)</small><br>Ubuntu 26.04, Debian 12, Ubuntu 22.04 <small>(supported)</small><br>Arch Linux <small>(experimental, not tried on release candidates)</small><br>amd64</dd></div>
 <div><dt>Status</dt><dd>Alpha: for test servers; not ready for production</dd></div>
 </dl>
 </div>
@@ -85,6 +85,7 @@ sh celikpanel-install.sh</code></pre>
 <tbody>
 <tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Status"><span class="tag ok">Tested</span></td><td class="v" data-k="Patched by the distribution until">2030-06-30</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Status"><span class="tag ok">Tested</span></td><td class="v" data-k="Patched by the distribution until">2029-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">See ubuntu.com/about/release-cycle</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2028-06-30</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2027-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
 <tr><th scope="row">Arch Linux <span class="code-name">rolling release</span></th><td data-k="Status"><span class="tag no">Experimental</span></td><td data-k="Patched by the distribution until">No end date</td><td data-k="System updates">By hand, as a full upgrade</td></tr>
@@ -103,7 +104,7 @@ sh celikpanel-install.sh</code></pre>
 <caption>Table 3 · Where DNS lives</caption>
 <thead><tr><th scope="col">Choice</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><th scope="row">This server</th><td data-k="What happens">The server keeps its own DNS, with BIND or PowerDNS. One server is enough.</td></tr>
+<tr><th scope="row">This server</th><td data-k="What happens">The server keeps its own DNS with BIND; on some systems the wizard also offers PowerDNS. One server is enough.</td></tr>
 <tr><th scope="row">An outside DNS provider</th><td data-k="What happens">No DNS software is installed. The panel shows the records to add at your provider and what the internet answers for each; it does not write to the provider.</td></tr>
 <tr><th scope="row">Two servers (optional)</th><td data-k="What happens">The second server keeps a copy of the DNS. It joins with a code that is shown once and is valid for 24 hours. Each server has its own licence.</td></tr>
 </tbody>

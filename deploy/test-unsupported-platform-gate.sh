@@ -1,6 +1,6 @@
 #!/bin/bash
 # Supported-system gate: only the systems on https://celikpanel.net/systems.html
-# may continue (Debian 12/13, Ubuntu 22.04/24.04, Arch Linux). Anything else is
+# may continue (Debian 12/13, Ubuntu 22.04/24.04/26.04, Arch Linux). Anything else is
 # refused with a clear English/Turkish message before anything is changed.
 # Desteklenen sistem kapısı: yalnız systems.html listesindeki sistemler devam
 # eder; diğerleri bir şey değiştirilmeden açık iki dilli iletiyle reddedilir.
@@ -61,6 +61,10 @@ write_release() {
         debian13) printf '%s\n' 'PRETTY_NAME="Debian GNU/Linux 13 (trixie)"' 'NAME="Debian GNU/Linux"' 'VERSION_ID="13"' 'ID=debian' ;;
         ubuntu2204) printf '%s\n' 'PRETTY_NAME="Ubuntu 22.04.5 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="22.04"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
         ubuntu2404) printf '%s\n' 'PRETTY_NAME="Ubuntu 24.04.1 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="24.04"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        # Ubuntu 26.04 keeps VERSION_ID 26.04 on its point releases (26.04.1 ...).
+        ubuntu2604) printf '%s\n' 'PRETTY_NAME="Ubuntu 26.04.1 LTS"' 'NAME="Ubuntu"' 'VERSION_ID="26.04"' 'VERSION_CODENAME=resolute' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        ubuntu2510) printf '%s\n' 'PRETTY_NAME="Ubuntu 25.10"' 'VERSION_ID="25.10"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
+        ubuntu2610) printf '%s\n' 'PRETTY_NAME="Ubuntu 26.10"' 'VERSION_ID="26.10"' 'ID=ubuntu' 'ID_LIKE=debian' ;;
         arch) printf '%s\n' 'NAME="Arch Linux"' 'PRETTY_NAME="Arch Linux"' 'ID=arch' 'BUILD_ID=rolling' ;;
         kali) printf '%s\n' 'PRETTY_NAME="Kali GNU/Linux Rolling"' 'NAME="Kali GNU/Linux"' 'VERSION_ID="2025.3"' 'ID=kali' 'ID_LIKE=debian' ;;
         debian11) printf '%s\n' 'PRETTY_NAME="Debian GNU/Linux 11 (bullseye)"' 'VERSION_ID="11"' 'ID=debian' ;;
@@ -79,8 +83,8 @@ write_release() {
     esac
 }
 
-passing="debian12 debian13 ubuntu2204 ubuntu2404 arch"
-refused="kali debian11 ubuntu2004 ubuntu2410 opensuse sles rocky9 fedora mint escape noname"
+passing="debian12 debian13 ubuntu2204 ubuntu2404 ubuntu2604 arch"
+refused="kali debian11 ubuntu2004 ubuntu2410 ubuntu2510 ubuntu2610 opensuse sles rocky9 fedora mint escape noname"
 
 # Run one gate in a fresh shell inside an empty directory. stdout+stderr go to
 # $tmp/out; the exit status is returned.
@@ -118,7 +122,7 @@ check_message() {
         || die "$label message does not say nothing was changed ($fixture)"
     grep -Fq 'Bu sunucuda hiçbir şey değiştirilmedi.' <<< "$output" \
         || die "$label Turkish message does not say nothing was changed ($fixture)"
-    grep -Fq 'Debian 12 and 13, Ubuntu 22.04 and 24.04, and Arch Linux' <<< "$output" \
+    grep -Fq 'Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux' <<< "$output" \
         || die "$label message does not list the supported systems ($fixture)"
     grep -Fq 'https://celikpanel.net/systems.html' <<< "$output" \
         || die "$label message has no link to the supported list ($fixture)"
@@ -196,6 +200,51 @@ for file_function in "$INSTALL:require_supported_platform" "$GET:require_support
     function_body "${file_function%%:*}" "${file_function##*:}" > "$tmp/gate-body.txt"
     ! grep -q 'ID_LIKE' "$tmp/gate-body.txt" \
         || die "${file_function%%:*} gate must not use ID_LIKE"
+done
+
+# Ubuntu 26.04: where a pinned core tool is a link (to the uutils multicall
+# program) and gnu<tool> is a regular file, install.sh and rollback.sh pin
+# the GNU build; every other shape keeps the fixed path, which
+# validate_vendor_tool then judges as before.
+for script in "$INSTALL" "$ROOT/rollback.sh"; do
+    pin_defs=$tmp/pin-defs.sh
+    extract_function_source "$script" pin_gnu_coreutil > "$pin_defs" \
+        || die "$script has no complete function: pin_gnu_coreutil"
+    bin=$tmp/pin/usr/bin
+    rm -rf -- "$tmp/pin"
+    mkdir -p "$bin" "$tmp/pin/usr/lib/cargo"
+    : > "$tmp/pin/usr/lib/cargo/coreutils"
+    : > "$bin/plain"; : > "$bin/gnuplain"                                   # GNU system: keep
+    ln -s ../lib/cargo/coreutils "$bin/linked"; : > "$bin/gnulinked"        # 26.04: pin GNU
+    ln -s ../lib/cargo/coreutils "$bin/alone"                               # no GNU build: keep
+    ln -s ../lib/cargo/coreutils "$bin/twice"; ln -s twice "$bin/gnutwice"  # GNU name is a link: keep
+    mkdir "$bin/gnudir"; ln -s ../lib/cargo/coreutils "$bin/dir"            # GNU name is a directory: keep
+    [[ -L "$bin/linked" ]] || die "this part needs real symbolic links (run it on Linux)"
+    for case in plain:plain linked:gnulinked alone:alone twice:twice dir:dir; do
+        got=$(bash -c '. "$1"; pin_gnu_coreutil "$2"' pin "$pin_defs" "$bin/${case%%:*}")
+        [[ "$got" == "$bin/${case##*:}" ]] \
+            || die "$script pins ${case%%:*} as $got, want $bin/${case##*:}"
+    done
+    tools="TIMEOUT_BIN UNAME_BIN VENDOR_READLINK_BIN VENDOR_STAT_BIN VENDOR_DIRNAME_BIN"
+    [[ "$script" == "$INSTALL" ]] && tools="$tools VENDOR_DD_BIN"
+    for variable in $tools; do
+        pin_line=$(grep -n "^$variable=\$(pin_gnu_coreutil \"\$$variable\")\$" "$script" | cut -d: -f1)
+        readonly_line=$(grep -n '^readonly SELINUX_OS_RELEASE ' "$script" | cut -d: -f1)
+        [[ -n "$pin_line" && -n "$readonly_line" && "$pin_line" -lt "$readonly_line" ]] \
+            || die "$script does not pin $variable before making it read-only"
+    done
+    # uutils' install -d makes missing parents 0700 under umask 077 where GNU
+    # makes them 0755: where /usr/bin/install is that link, every install
+    # command must run the GNU build, and nowhere else.
+    wrapper='INSTALL_BIN=$(pin_gnu_coreutil /usr/bin/install)
+readonly INSTALL_BIN
+if [[ "$INSTALL_BIN" != /usr/bin/install ]]; then
+    install() { "$INSTALL_BIN" "$@"; }
+fi
+readonly SELINUX_OS_RELEASE '
+    script_text=$(<"$script")
+    [[ "$script_text" == *"$wrapper"* ]] \
+        || die "$script does not run the GNU install where install is a link"
 done
 
 echo "unsupported platform gate test passed"

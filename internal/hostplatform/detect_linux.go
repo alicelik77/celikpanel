@@ -18,6 +18,16 @@ import (
 type fixedExecutableContract struct {
 	path                 string
 	allowedSymlinkTarget string
+	// gnuBuild is the GNU build of a core command, installed beside it as
+	// gnu<name>. Ubuntu 26.04 links /usr/bin/timeout to the Rust (uutils)
+	// multicall program, a file with more than a hundred hard links that this
+	// contract refuses; its gnu-coreutils (Essential there) keeps a
+	// single-link /usr/bin/gnutimeout. Only when the fixed path is a link and
+	// gnuBuild is not one is gnuBuild the executable, and it is then held to
+	// the same contract as any fixed path, without a symlink allowance.
+	// Ubuntu 26.04'te timeout uutils'e baglantidir; o zaman GNU yapisi
+	// (gnutimeout) ayni sozlesmeyle kullanilir.
+	gnuBuild string
 }
 
 var fixedExecutableContracts = map[string]fixedExecutableContract{
@@ -28,7 +38,7 @@ var fixedExecutableContracts = map[string]fixedExecutableContract{
 	"dnf":          {path: "/usr/bin/dnf", allowedSymlinkTarget: "/usr/bin/dnf-3"},
 	"rpm":          {path: "/usr/bin/rpm"},
 	"systemctl":    {path: "/usr/bin/systemctl"},
-	"timeout":      {path: "/usr/bin/timeout"},
+	"timeout":      {path: "/usr/bin/timeout", gnuBuild: "/usr/bin/gnutimeout"},
 	"restorecon":   {path: "/usr/sbin/restorecon"},
 	"matchpathcon": {path: "/usr/sbin/matchpathcon"},
 	"getenforce":   {path: "/usr/sbin/getenforce"},
@@ -208,13 +218,42 @@ func fixedExecutablePath(name string) (string, error) {
 	if !present {
 		return "", fmt.Errorf("fixed executable is absent: %s", contract.path)
 	}
+	if gnu, ok := gnuBuildInsteadOfLink(contract); ok {
+		return gnu, nil
+	}
 	return contract.path, nil
+}
+
+// gnuBuildInsteadOfLink reports the contract's GNU build when the fixed path
+// is a symbolic link and the GNU build exists and is not one. Anything else
+// keeps the fixed path, which validateFixedExecutable then judges as before.
+func gnuBuildInsteadOfLink(contract fixedExecutableContract) (string, bool) {
+	if contract.gnuBuild == "" {
+		return "", false
+	}
+	entry, err := os.Lstat(contract.path)
+	if err != nil || entry.Mode()&os.ModeSymlink == 0 {
+		return "", false
+	}
+	gnu, err := os.Lstat(contract.gnuBuild)
+	if err != nil || !gnu.Mode().IsRegular() {
+		return "", false
+	}
+	return contract.gnuBuild, true
 }
 
 func validateFixedExecutable(name, path string) error {
 	contract, ok := fixedExecutableContracts[name]
 	if !ok {
 		return fmt.Errorf("unknown fixed executable role %q", name)
+	}
+	if contract.gnuBuild != "" && path == contract.gnuBuild {
+		// The GNU build stands in only for a fixed path that is a link, and
+		// is itself held to a fixed path's contract with no symlink allowance.
+		if gnu, ok := gnuBuildInsteadOfLink(contract); !ok || gnu != path {
+			return fmt.Errorf("%s may use %s only where %s is a link", name, contract.gnuBuild, contract.path)
+		}
+		contract = fixedExecutableContract{path: contract.gnuBuild}
 	}
 	if path != contract.path {
 		return fmt.Errorf("%s must use fixed executable path %s, got %s", name, contract.path, path)
