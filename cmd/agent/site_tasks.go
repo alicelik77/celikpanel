@@ -362,9 +362,10 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // renders its own timers once again; nothing else reads it. 3 (lab fix round,
 // 15 December 2026): the additional logins' closed-in folders hidden
 // (sitesandbox.TaskDirectives), so a task unit written by an earlier build is
-// rewritten at the next start. 4 (R4b, 16 December 2026): a task sees no other
-// customer (only its own processes, the filtered account files, the one
-// hidden-paths list), holds no port where systemd enforces SocketBindDeny=, and
+// rewritten at the next start. 4 (R4b, 16 December 2026): a task sees only its
+// own processes and its own account (the filtered account files) and not what
+// the one hidden-paths list hides, has its own /tmp (the correction round),
+// holds no port where systemd enforces SocketBindDeny=, and
 // its Description names the site's number instead of its domain. An earlier
 // release reads a record of this form as a changed crontab and renders its own
 // timers once again (going back).

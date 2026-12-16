@@ -336,6 +336,16 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 
 ## 4. Open (proposals, not built)
 
+- A site's programs can read the folder names (the domains) of the sites
+  whose programs or PHP are running, from the kernel's mount table; nothing
+  of their files, accounts, mailboxes or processes. A file-access view or a
+  login switched on after a unit started shows there too (SITE-SANDBOX.md
+  §2.3). Hiding the bind folder with `TemporaryFileSystem=` hides only the
+  binds made before a unit's start, so it was not built (R4b correction
+  round, 16 December 2026).
+- A scheduled task's `/dev/shm` is the server's shared one (SITE-SANDBOX.md
+  §9.2).
+
 - One group per site for nginx instead of the web server's group on every
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
@@ -346,8 +356,10 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 - Site accounts named by id rather than by domain.
 - Postfix's maps `vmailbox`, `virtual` and `vmailbox_domains` and their
   index are `root:postfix 0640` since R4b (16 December 2026): the Agent
-  writes them so and corrects existing ones at its start; Postfix's lookups
-  run as `postfix` and read them through the group. Still open: the
+  writes them so and corrects existing ones at its start; Postfix's
+  processes open them when they start (before they give up root) and start
+  over to open a changed one; the group `postfix` reads them either way.
+  Still open: the
   autoresponder's transport map (`/etc/postfix/celikpanel_transport`) stays
   `0644` and names the mailboxes with an autoresponder; delivery,
   forwarding and sign-in with the new modes need the real-system check of

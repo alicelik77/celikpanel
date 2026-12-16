@@ -760,8 +760,8 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "site_view":
 		// R4b (site_view_problems.go): only its critical line (a unit restarted
 		// with the view that does not run) becomes an alert.
-		return fmt.Sprintf("A site program was restarted with this release's protection that hides other customers and does not run now (%s). Monitoring says what to do.", subject),
-			fmt.Sprintf("Bir site programı diğer müşterileri gizleyen bu sürümün korumasıyla yeniden başlatıldı ve şu an çalışmıyor (%s). Ne yapılacağı İzleme'de.", subject)
+		return fmt.Sprintf("A site program was restarted with this release's protection that hides other customers' processes and accounts and does not run now (%s). Monitoring says what to do.", subject),
+			fmt.Sprintf("Bir site programı diğer müşterilerin süreçlerini ve hesaplarını gizleyen bu sürümün korumasıyla yeniden başlatıldı ve şu an çalışmıyor (%s). Ne yapılacağı İzleme'de.", subject)
 	case "site_user_manager_open":
 		return fmt.Sprintf("Site accounts can still start their own service manager by signing in with SFTP, outside their limits (%s). Monitoring gives the command that closes it.", subject),
 			fmt.Sprintf("Site hesapları SFTP ile girince kendi hizmet yöneticilerini hâlâ sınırlarının dışında başlatabiliyor (%s). Bunu kapatan komut İzleme'de.", subject)

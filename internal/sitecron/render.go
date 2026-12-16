@@ -150,9 +150,10 @@ func (u Unit) validate() error {
 // or metadata addresses, the same address families). It is not given the
 // programs' file system sandbox: a cron job never had one, and it would stop
 // tasks that write the site's files. Since R4b (16 December 2026) it gets what
-// keeps other customers out of view (sitesandbox.TaskDirectives): only its own
-// processes, the filtered account files, and the one hidden-paths list every
-// kind that runs a site's code has; and no listening port where systemd
+// hides other customers' processes and accounts (sitesandbox.TaskDirectives):
+// only its own processes, the filtered account files, the one hidden-paths
+// list every kind that runs a site's code has and its own /tmp; and no
+// listening port where systemd
 // enforces SocketBindDeny=. Its Description names the site's number, never
 // its domain (systemd shows descriptions to every local account).
 //

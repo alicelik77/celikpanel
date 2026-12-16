@@ -52,11 +52,51 @@ test('each group says who acts and how it resumes; a program that does not run i
     }
 });
 
-test('the tasks page says, after what differs from cron, that a task sees no other customer and where it holds no port', () => {
+test('the tasks page says what holds for a task, and that its tasks were not made again while so', () => {
     const page = read('../src/components/DomainCronManager.tsx');
-    assert.match(page, /\{t\('stasks\.differences'\)\} \{t\('stasks\.view'\)\}/);
-    assert.match(en['stasks.view'], /sees no other customer/);
-    assert.match(en['stasks.view'], /where the server’s systemd can enforce it, it cannot listen on any port/);
-    assert.match(tr['stasks.view'], /başka hiçbir müşterisini görmez/);
-    assert.match(tr['stasks.view'], /uygulayabiliyorsa hiçbir portta dinleyemez/);
+    // R4b correction round: the sentence of what holds, or while the site's tasks were not made
+    // again by this release (a render that failed or has not run yet) the sentence that says so.
+    assert.match(page, /\{t\('stasks\.differences'\)\} \{t\(timers\.viewPending \? 'stasks\.viewPending' : 'stasks\.view'\)\}/);
+    assert.match(page, /viewPending: next\.value\.view_pending === true/);
+    assert.match(en['stasks.view'], /^A task sees only its own processes, only its own account among the server’s accounts/);
+    assert.match(en['stasks.view'], /Where the server’s systemd can enforce it, a task cannot listen on any port, nor bind a local port for its own outgoing connections/);
+    assert.match(en['stasks.view'], /a program that must keep running or listen belongs under the site’s Programs/);
+    assert.match(en['stasks.view'], /\/tmp and \/var\/tmp are its own/);
+    assert.match(tr['stasks.view'], /^Bir görev yalnız kendi süreçlerini, sunucunun hesapları arasında yalnız kendi hesabını görür/);
+    assert.match(tr['stasks.view'], /uygulayabiliyorsa bir görev hiçbir portta dinleyemez, kendi dış bağlantıları için de yerel bir porta bağlanamaz/);
+    assert.match(tr['stasks.view'], /sitenin Programlar bölümüne aittir/);
+    assert.match(en['stasks.viewPending'], /Nobody needs to act at first/);
+    assert.match(tr['stasks.viewPending'], /Önce kimsenin bir şey yapması gerekmiyor/);
+});
+
+// R4b correction round: with a site's programs still able to read the folder names of the sites
+// whose programs or PHP run (the kernel's mount table), no sentence claims a site sees no other
+// customer: each names what is hidden, other customers' processes and accounts.
+test('no sentence claims that a site sees no other customer', () => {
+    for (const words of [en, tr]) {
+        for (const [key, text] of Object.entries(words)) {
+            assert.doesNotMatch(text, /no other customer|the server’s other customers|başka hiçbir müşteri|sunucunun diğer müşterilerini/, key);
+        }
+    }
+    for (const key of ['title', 'title_start_failed', 'body_start_failed', 'body_failed', 'body_owner', 'body_unknown']) {
+        assert.match(en[`pnow.site_view.${key}`], /other customers’ processes and accounts/, key);
+        assert.match(tr[`pnow.site_view.${key}`], /diğer müşterilerin süreçlerini ve hesaplarını/, key);
+    }
+});
+
+test('a program that does not run again: its unit’s status and journal, then written again, a PHP applied again', () => {
+    assert.doesNotMatch(en['pnow.site_view.body_start_failed'], /press Start/);
+    assert.doesNotMatch(tr['pnow.site_view.body_start_failed'], /Başlat’a basın/);
+    assert.match(en['pnow.site_view.body_start_failed'], /sudo systemctl status <unit> and sudo journalctl -u <unit> say why; once the cause is dealt with, write the program again from its page/);
+    assert.match(en['pnow.site_view.body_start_failed'], /open its PHP settings and press Apply beside its PHP version/);
+    assert.match(tr['pnow.site_view.body_start_failed'], /sudo systemctl status <birim> ve sudo journalctl -u <birim> nedenini söyler; neden giderilince programı sayfasından yeniden yazdırıp/);
+    assert.match(tr['pnow.site_view.body_start_failed'], /PHP sürümünün yanındaki Uygula’ya basın/);
+});
+
+test('a failure says what is tried again by itself and what needs the administrator', () => {
+    assert.match(en['pnow.site_view.body_failed'], /tries again by itself at its next check/);
+    assert.match(en['pnow.site_view.body_failed'], /a site’s tasks \(celikcron-<site>-\*\)/);
+    assert.match(en['pnow.site_view.body_failed'], /always for a unit whose form CelikPanel does not recognise, which retrying does not change/);
+    assert.match(tr['pnow.site_view.body_failed'], /kendiliğinden yeniden dener/);
+    assert.match(tr['pnow.site_view.body_failed'], /tanımadığı bir biçimdeki bir birim için her zaman, çünkü yeniden denemek böyle bir birimi değiştirmez/);
 });

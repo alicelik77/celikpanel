@@ -201,8 +201,8 @@ var PrepareAccountView func(account string) error
 //     port and stays allowed;
 //   - PrivateTmp=yes (R4b correction round, the security review's S4): a
 //     /tmp and /var/tmp of its own for each run, as every other kind that
-//     runs a site's code has (render), so no other customer's task reads what
-//     a task leaves there (UMask=0002). systemd removes them when the run
+//     runs a site's code has (render), so another site's task does not read
+//     what a task leaves there (UMask=0002). systemd removes them when the run
 //     ends; a program a task leaves running loses them then (a program that
 //     must keep running belongs under the site's Programs). /dev/shm stays
 //     shared (docs/SITE-SANDBOX.md §9).

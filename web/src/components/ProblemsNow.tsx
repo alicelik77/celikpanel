@@ -272,7 +272,7 @@ const KINDS: readonly ProblemKind[] = [
     // 10 Dec 2026: site units without the address block after the step after the start (worded
     // by reason: kept as the owner changed them, not changed now, the step not run, not yet read).
     'site_address_block',
-    // R4b: site units not given the protection that hides other customers, or one restarted with it
+    // R4b: site units not given the protection that hides other customers' processes and accounts, or one restarted with it
     // that does not run (worded by group: start_failed, waits, failed, owner, older, unknown).
     'site_view',
 ];

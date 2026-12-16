@@ -523,7 +523,7 @@ and Ubuntu, `/run/celikpanel-ftp` is not reachable while a login with folder
 removed while a program runs; the login still signs in by SFTP and FTP; after
 a reboot with logins, every unit hides the folder whatever the start order.
 
-### 2.3 Other customers are not visible from a site (R4b, 16 December 2026)
+### 2.3 What a site sees of other customers (R4b, 16 December 2026)
 
 **What was open.** A site's code could read the names of the server's other
 customers in places outside the hosting tree: `/etc/passwd` and `/etc/group`
@@ -570,6 +570,25 @@ the server takes back while it restarts.
     the system bus, through which every account and every unit's description
     can be listed. Account lookups fall back to `/etc/passwd` (the filtered
     copy below); start readiness uses `/run/systemd/notify`, which stays.
+  - `/run/systemd/units`, `/run/systemd/sessions`, `/run/systemd/users`,
+    `/run/utmp` (the correction round): systemd's records of the units it
+    started and of the signed-in sessions and accounts, which name site units
+    and accounts. Nothing a site runs needs them; `who` and `w` inside a
+    site's unit show no one.
+  - `/etc/ssl/celikpanel` (the correction round): the certificate copies per
+    domain. nginx, Postfix, Dovecot and vsftpd read them as root and the Agent
+    writes them; no unit CelikPanel renders for a site (programs, Python apps,
+    service apps, Node.js sites, a site's own PHP, tasks and their steps)
+    names a certificate path. The rest of `/etc/ssl` stays: a site's code
+    checks the certificates of the servers it calls with `/etc/ssl/certs`.
+  - `/var/www/celikpanel/access` (the correction round): the file-access
+    views' root, whose bind mounts name domains in the kernel's mount table
+    (`/proc/self/mountinfo`). `InaccessiblePaths=` unmounts, in the unit's
+    own view at its start, every mount below a hidden folder, so the unit's
+    table keeps one line for it, as for the logins' folders
+    (`/run/celikpanel-ftp`). Measured in the correction round:
+    `TemporaryFileSystem=` removes them too, but makes a missing folder (and
+    its parents) on the server's real file system and has no `-` form.
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`,
     `/etc/at.allow`: the sign-in and job rules, which name accounts; the
     servers that read them (sshd, vsftpd, cron, at) are not site units. An
@@ -594,8 +613,14 @@ the server takes back while it restarts.
   accounts. Every unit of the site binds them read-only over `/etc/passwd`
   and `/etc/group` (`BindReadOnlyPaths=`, no `-`: a missing file stops the
   start instead of showing the real file). So `getent passwd`, `id` of another
-  account, `ls -l` of a shared folder show no other customer; an owner that is
-  not in the copy shows as a number. The Agent writes them before any unit
+  account, `ls -l` of a shared folder show no other site's account; an owner
+  that is not in the copy shows as a number. Since the correction round the
+  copy leaves out every account of a site but the unit's own whatever its id
+  (a member of `celikpanel-site`, by its primary group or the member list, or
+  a home under the sites' or the access views' root), so a customer's account
+  made below `UID_MIN` is not kept as a system one, nor a group of the same
+  name as an account left out; an account with no line in `/etc/passwd` (one
+  from another source of accounts) gets no files, and its unit is refused. The Agent writes them before any unit
   that binds them is written (a write that fails refuses the unit with
   `account_view_unwritten`), when it creates a site account (removed when it
   deletes one), and at each start (kept ones written again, those of gone
@@ -604,9 +629,13 @@ the server takes back while it restarts.
 - **A scheduled task** gets `ProtectProc=invisible` (only its own account's
   processes), the filtered account files and the one list, and where systemd
   enforces it (`Caps.SocketBindEnforced`: its BPF framework on the unified
-  hierarchy) `SocketBindDeny=any`: a task listens on no port. It still has no
-  file system sandbox of the programs' kind (§9.2): no `ProtectSystem=`, no
-  hosting tree of its own, so what it may write is unchanged.
+  hierarchy) `SocketBindDeny=any`: a task listens on no port, nor binds a
+  local port for its own outgoing connections. Since the correction round it
+  also has `PrivateTmp=yes`, as every other kind that runs a site's code: its
+  `/tmp` and `/var/tmp` are its own and are removed when a run ends (§9.2).
+  It still has no file system sandbox of the programs' kind (§9.2): no
+  `ProtectSystem=`, no hosting tree of its own, so what it may write in the
+  site's folder is unchanged.
 - **A site's own PHP service** already carried `SocketBindDeny=any` (it
   listens on its socket only) where systemd enforces it; on a server without
   the BPF framework the line is not written for any kind, the existing port
@@ -616,9 +645,26 @@ the server takes back while it restarts.
 - **Descriptions.** A unit CelikPanel writes from this release names the site
   by its number or the unit by its name, never the domain, in its one
   `Description=` line (a task, its timer, a Node.js site, a program, a Python
-  app, a service app, a site's slice).
+  app, a service app, a site's slice), and since the correction round so do
+  the transient steps (a Git deploy and a Node.js install name the site by
+  number, a Python build its unit).
 - **The mail maps** `vmailbox`, `virtual` and `vmailbox_domains` and their
   index are root:postfix `0640` (TENANT-ISOLATION.md §3).
+
+**What a site can still read (the correction round).** A site's programs can
+read the folder names (the domains) of the sites whose programs or PHP are
+running, from the kernel's mount table; nothing of their files, accounts,
+mailboxes or processes. Each such unit binds its own folder from
+`/run/celikpanel-sandbox/<unit>/`, and the server's mounts reach every unit
+(`/` is shared on Debian and Ubuntu). For the same reason a file-access view
+or a login switched on after a unit started appears in that unit's table with
+its domain: a task starts afresh at each run and sees only those made during
+the run; a program or a site's own PHP service sees those made after its
+start. Hiding the bind folder (`TemporaryFileSystem=/run/celikpanel-sandbox:ro`
+beside the unchanged `BindPaths=`) was measured: it hides the binds that
+exist at a unit's start and keeps the unit's own bind working, but every site
+whose program or PHP starts later still appears, so it was not built
+(TENANT-ISOLATION.md §4).
 
 **On a server updated from an earlier release.** No button. At the Agent's
 start the filtered files are written for the accounts that have them and the
@@ -629,15 +675,29 @@ the current generation (programs, Python apps, service apps, Node.js sites, a
 site's own PHP service) it writes the account's files, then places the bind
 line and replaces the one hidden-paths line in place, sealed again, with one
 `daemon-reload`, and restarts each such unit that was running once
-(`systemctl try-restart`; a stopped one stays stopped). The Description
+(`systemctl try-restart`; a stopped one stays stopped). The restart is
+recorded as owed before the file is written (`site-view-restarts.json` beside
+the sandbox ledger), so an Agent stopped between the write and the restart
+leaves it owed and the next check restarts it. A restarted unit is confirmed
+running only by a later check; one still starting is looked at again and is
+named nowhere. An entry leaves the record when the unit file is gone or
+unknown to systemd, when an operation wrote it again (its digest differs) or
+switched it off, or when the unit was stopped meanwhile. The Description
 keeps the domain until the unit is next written by an operation on it. The
 scheduled tasks are written again by the reconcile in the same step (render
-version 4); a running task keeps its view until its next run. A unit the
-owner changed, one without CelikPanel's header and one of an earlier
-generation are left as they are and named in Problems now (`site_view`); a
-restarted unit that does not run a few seconds later is named critical
-(`start_failed`) at every check until it runs. The Panel's hourly check runs
-the step again while its answer names something. The state read of a site's
+version 4); a running task keeps its view until its next run. A task's timer
+is restarted only when its schedule (its `[Timer]` section) changed: one whose
+comment or Description alone changed is read again at the `daemon-reload` and
+keeps its schedule, so an `@reboot` task does not run a second time. A site
+whose tasks cannot be written again keeps its earlier units, is named with the
+same lines (`celikcron-<site>-*`), is tried again at every hourly check, and
+its tasks page says that its tasks were not made again yet instead of what
+holds. A unit the owner changed, one without CelikPanel's header and one of an
+earlier generation are left as they are and named in Problems now
+(`site_view`); a restarted unit that does not run at a later check is named
+critical (`start_failed`) at every check until it runs. The Panel's hourly
+check runs the step again while its answer names something or a unit waits
+for a later check. The state read of a site's
 own PHP service proves a file without the bind without that line
 (`Caps.UnitWithoutAccountView`, as for the address block); a program's status
 proof reports the missing bind as what it is.
@@ -647,6 +707,9 @@ it never reads `/etc/celikpanel-passwd` (the files stay, unused once its own
 render writes a unit again), its own address block step changes only its one
 line and keeps a unit in this form running, and its task reconcile reads the
 render version 4 record as a changed crontab and writes its own task units.
+alpha.170's reconcile restarts every running timer whose file it writes
+again, so an `@reboot` task runs once more when a server goes back to it;
+that release cannot be corrected.
 The mail maps stay `0640` until its next write of a map, after which its
 postmap makes them `0644` again; Postfix reads both.
 
@@ -655,7 +718,15 @@ scheduled task, mail delivery and forwarding and certificate renewal, each
 before and after the update; from inside each kind's unit: `getent passwd`
 shows no other site's account, `/etc/postfix/vmailbox` is not readable, `ps
 ax` in a task shows only its own processes, a task cannot listen on a port
-(where enforced).
+(where enforced). The correction round adds: the `@reboot` task does not run
+a second time at the update; the mount table (`/proc/self/mountinfo`) of a
+PHP site, a program and a task shows no line below
+`/var/www/celikpanel/access` and `/run/celikpanel-ftp`; a task's `/tmp` is
+its own and is gone after the run; on systemd older than 257 (Debian 12: 252,
+Ubuntu 22.04: 249, Ubuntu 24.04: 255) one command shows the hiding of a
+folder with a mount below it, for example
+`systemd-run --wait --pipe -p InaccessiblePaths=-/var/www/celikpanel/access cat /proc/self/mountinfo`
+(no line below that folder).
 
 ## 3. The SMTP egress block
 
@@ -1927,7 +1998,17 @@ get the programs' file system sandbox (§1): a cron job never had one, and it wo
 tasks that write the site's files. PHP and the file system view join in R3. Its one
 sandbox line is `InaccessiblePaths=-/run/celikpanel-ftp`, the additional logins' closed-in
 folders (§2.2, lab fix round of 15 December 2026); the render version 3 writes every
-existing task's unit again at the Agent's next start.
+existing task's unit again at the Agent's next start. Since R4b it hides the one list and
+sees only its own processes and account (§2.3).
+
+**A task's temporary folders (R4b correction round).** The service has `PrivateTmp=yes`
+(render version 4), as every other kind that runs a site's code: a task's `/tmp` and
+`/var/tmp` are its own, empty at each run's start and removed when the run ends. What must
+last from one run to the next belongs in the site's folder. A process the task leaves
+running (below) keeps the run's view, in which those folders are removed after the run.
+**Open:** `/dev/shm` stays the server's shared one for tasks (no private `/dev/shm`), so a
+task can list the names of the shared-memory files other accounts' processes leave there,
+and read those their modes allow.
 
 **No extra rights inside a task (second fix round).** `NoNewPrivileges=yes` is set, as for
 the site's programs. Measured on systemd 257 and 255: `RestrictAddressFamilies=` with `User=`

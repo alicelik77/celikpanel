@@ -321,6 +321,15 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
+- Bir sitenin programları, programları ya da PHP'si çalışan sitelerin klasör adlarını (alan
+  adlarını) çekirdeğin bağlama tablosundan okuyabilir; onların dosyalarından, hesaplarından, posta
+  kutularından ya da süreçlerinden hiçbir şeyi okuyamaz. Bir birim başladıktan sonra açılan bir dosya
+  erişimi görünümü ya da giriş de orada görünür (SITE-SANDBOX.tr.md §2.3). Bağlama klasörünü
+  `TemporaryFileSystem=` ile gizlemek yalnız birimin başlangıcından önce yapılan bağlamaları gizler; bu
+  yüzden yapılmadı (R4b düzeltme turu, 16 Aralık 2026).
+- Zamanlanmış bir görevin `/dev/shm` klasörü sunucunun paylaşılan klasörüdür (SITE-SANDBOX.tr.md
+  §9.2).
+
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
@@ -330,7 +339,8 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
 - Postfix tabloları `vmailbox`, `virtual` ve `vmailbox_domains` ve dizinleri R4b'den (16 Aralık
   2026) beri `root:postfix 0640`: ajan onları böyle yazar ve var olanları başlarken düzeltir;
-  Postfix'in sorguları `postfix` hesabıyla çalışır ve onları grup üzerinden okur. Hâlâ açık:
+  Postfix'in süreçleri onları başlarken (root yetkisini bırakmadan önce) açar ve değişmiş birini açmak
+  için yeniden başlar; `postfix` grubu onları her iki durumda da okur. Hâlâ açık:
   otomatik yanıtlayıcının iletim tablosu (`/etc/postfix/celikpanel_transport`) `0644` kalır ve
   otomatik yanıtlayıcısı olan posta kutularını adlandırır; yeni kiplerle teslim, yönlendirme ve oturum
   açma SITE-SANDBOX.tr.md §2.3'teki gerçek sistem denetimini bekler.
