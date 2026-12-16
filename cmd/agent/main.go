@@ -828,6 +828,10 @@ func main() {
 		log.Printf("postgresql leftovers: removed expired archives %v", pruned)
 	}
 	startClock.step("PostgreSQL leftover archives")
+	// ClamAV's daily definition one-shot that fails beside the updater daemon
+	// is turned off once its daemon runs (clamav_definition_timer.go).
+	settleClamAVDefinitionTimerAtStartup()
+	startClock.step("ClamAV definition timer")
 
 	go runMailHostCertificateRenewalWorker()
 	// alpha.118 (D-044): read the per-site traffic logs every minute.
