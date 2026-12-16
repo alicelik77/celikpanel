@@ -47,12 +47,16 @@ func TestTheTableIsReadAndEveryDateIsADate(t *testing.T) {
 		}
 	}
 	for key, distro := range table.Distros {
-		_, err := time.Parse("2006-01-02", distro.PatchedUntil)
-		if err != nil {
-			// A month, where the source gives only the month.
-			_, err = time.Parse("2006-01", distro.PatchedUntil)
+		var err error
+		// Empty: not yet read from the source, so unknown (never guessed).
+		if distro.PatchedUntil != "" {
+			_, err = time.Parse("2006-01-02", distro.PatchedUntil)
+			if err != nil {
+				// A month, where the source gives only the month.
+				_, err = time.Parse("2006-01", distro.PatchedUntil)
+			}
 		}
-		if err != nil || table.Sources[distro.Source] == "" {
+		if err != nil || table.Sources[distro.Source] == "" || distro.Name == "" {
 			t.Fatalf("%s: %v", key, err)
 		}
 	}
@@ -95,12 +99,21 @@ func TestWhatIsNotKnownStaysUnknown(t *testing.T) {
 		{"mariadb", "10.11", "ubuntu-24.04"}, // universe: not standard security maintenance
 		{"redis", "7.2", "debian-13"},        // not in the table
 		{"php", "", "debian-13"},
+		// Ubuntu 26.04: its end of standard maintenance is not entered yet,
+		// so even the main component's PostgreSQL 18 is unknown, and PHP 8.5
+		// is in universe there.
+		{"postgresql", "18", "ubuntu-26.04"},
+		{"php", "8.5", "ubuntu-26.04"},
+		{"mariadb", "11.8", "ubuntu-26.04"},
 	} {
 		if got := table.Status(c.component, c.version, c.distro, now); got.Status != StatusUnknown {
 			t.Fatalf("%+v = %+v", c, got)
 		}
 	}
-	if DistroKey("debian", "13") != "debian-13" || DistroKey("ubuntu", "24.04") != "ubuntu-24.04" || DistroKey("", "1") != "" {
+	if got := table.Status("postgresql", "18", "ubuntu-26.04", now); got.Provider != "distribution" {
+		t.Fatalf("ubuntu 26.04 postgresql 18 = %+v", got)
+	}
+	if DistroKey("debian", "13") != "debian-13" || DistroKey("ubuntu", "24.04") != "ubuntu-24.04" || DistroKey("ubuntu", "26.04") != "ubuntu-26.04" || DistroKey("", "1") != "" {
 		t.Fatal("distro keys")
 	}
 }
