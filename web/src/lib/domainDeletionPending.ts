@@ -240,6 +240,13 @@ const ownDeletionReasons = new Set([
     // (published by itself afterwards), or it failed (the owner's retry).
     'dns_removal_waiting',
     'dns_removal_failed',
+    // 16 Dec 2026 (lab of 15 Dec, item 9): the removal is saved and waits for
+    // the server to be free (its package manager, or another change), or its
+    // exact result is read by CelikPanel after its answer was lost; both go
+    // on by themselves.
+    'dns_removal_waits_for_packages',
+    'dns_removal_waits_for_server',
+    'dns_removal_result_reading',
     // The DNS removal is confirmed but finishing the deletion failed three
     // times in a row: the error line and the owner's retry are shown.
     'deletion_finish_failed',
@@ -256,6 +263,9 @@ const automaticDeletionReasons = new Set([
     'deletion_state_changing',
     'deletion_already_running',
     'dns_removal_waiting',
+    'dns_removal_waits_for_packages',
+    'dns_removal_waits_for_server',
+    'dns_removal_result_reading',
 ]);
 
 export function domainDeletionReasonAutomatic(reason: string): boolean {

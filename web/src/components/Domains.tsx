@@ -579,6 +579,11 @@ export function Domains() {
             // by CelikPanel itself. Waiting, not failed.
             dns_peer_proof_timeout: t('domains.step.note.verifying'),
             dns_peer_journal_unknown: t('domains.step.note.verifying'),
+            // 16 Dec 2026: saved, waiting for the server to be free; or ended
+            // on the server and its result read by CelikPanel. Waiting.
+            dns_removal_waits_for_packages: t('domains.step.note.serverBusy'),
+            dns_removal_waits_for_server: t('domains.step.note.serverBusy'),
+            dns_removal_result_reading: t('domains.step.note.resultReading'),
         };
         // 'deleted': every step is done and says so (alpha.134: the last one
         // read "finishing" after the deletion had finished). A removal from
@@ -795,7 +800,11 @@ export function Domains() {
             return deletedEnd(name, result.note);
         }
         if (result.kind === 'failed') return { state: 'failed', reason: result.text };
-        if (result.kind === 'unknown') return { state: 'unknown', reason: t('common.resultUnknown') };
+        // The answer was lost (16 Dec 2026, lab of 15 Dec, item 9): the
+        // deletion's saved state is read instead, so the window ends with its
+        // real result (deleted, waiting, or what stopped it). Reads only;
+        // nothing is sent again.
+        if (result.kind === 'unknown') return followDeletion(id, name, report, startedAt);
         if (!domainDeletionBlocksRetry(result.reason) ||
             (domainDeletionGuideReason(result.reason) !== null && !continuesByItself(result.reason, result.followUp))) {
             const end = pendingEnd(name, report, result.stage, result.reason, result.detail, Date.now(), result);

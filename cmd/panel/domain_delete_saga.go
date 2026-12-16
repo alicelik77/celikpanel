@@ -255,7 +255,18 @@ func (p *Panel) writeDomainDeletionPendingKept(
 			// This server's own DNS step: its guidance and, when CelikPanel
 			// completes it by itself, that the deletion then finishes by
 			// itself too (domain_deletion_pending_dns.go).
-			domainDeletionDNSPendingAnswer(response, cause)
+			if !domainDeletionDNSPendingAnswer(response, cause) {
+				// 16 December 2026 (lab of 15 December, item 9): a removal
+				// the Agent refused because the server was busy, or whose
+				// exact result is read by the reconciler, answered with no
+				// reason and the window said "The result is not known". It
+				// says what the status read says. Read only.
+				if answer, ok := p.localDomainDeletionDNSWaitAnswer(r.Context(), domainID); ok {
+					response["reason"] = answer.Reason
+					response["message"] = answer.Message
+					response["follow_up"] = answer.FollowUp
+				}
+			}
 			// What happens next, as the status read says it (alpha.133
 			// review: the deletion window must not assume CelikPanel
 			// re-checks by itself). Read only.

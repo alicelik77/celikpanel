@@ -40,6 +40,10 @@ type domainDeletionStatusSnapshot struct {
 	// dnsHeldAlone: the removal is saved and held with no other publication
 	// pending (the backup's zone-list wait; domainDeletionPairWaitStatus).
 	dnsHeldAlone bool
+	// dnsHostBusy: the removal is saved; the Agent refused its publication
+	// because the server was busy (its package manager or another change),
+	// and no other publication is pending (domainDeletionHostBusyStatus).
+	dnsHostBusy bool
 	// remote: a joined server's deletion (the zone is on the main DNS
 	// server); remoteDNS is what its saved records say.
 	remote    bool
@@ -157,7 +161,7 @@ func (p *Panel) readDomainDeletionStatusSnapshot(ctx context.Context, domainID i
 		// The saved removal's state (alpha.140): which exact generation the
 		// held-zone reconciler would publish.
 		snapshot.state = state
-		snapshot.dnsWaiting, snapshot.dnsHeldAlone, snapshot.dnsFailed, err = domainDeletionDNSWithoutLease(ctx, tx, state)
+		snapshot.dnsWaiting, snapshot.dnsHeldAlone, snapshot.dnsHostBusy, snapshot.dnsFailed, err = domainDeletionDNSWithoutLease(ctx, tx, state)
 		return snapshot, err
 	}
 	if err != nil {
@@ -323,6 +327,12 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
+	if snapshot.dnsHostBusy {
+		if result, waiting := p.domainDeletionHostBusyStatus(snapshot.state); waiting {
+			encode(result)
+			return
+		}
+	}
 	// No running request, no recorded failure and no DNS step waiting on
 	// its own: the deletion stopped before it finished (D-024: never an
 	// untyped answer; the next action is the same deletion again).
@@ -377,6 +387,24 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 				result.Detail = detail
 				result.Message = p.domainDeletionDNSMessage(snapshot.lease, dnsZoneV3PendingCodeFromJob(job), message)
 				result.FollowUp, result.NextCheckAt = p.domainDeletionDNSFollowUp(snapshot.lease, dnsZoneV3PendingCodeFromJob(job))
+			}
+		} else if statusErr == nil && p.domainDeletionDNSResultIsReadByItself(snapshot.lease, job) {
+			// 16 December 2026 (lab of 15 December, item 9): the exact DNS
+			// removal has ended on the Agent, but its answer never reached
+			// the request that sent it (a lost reply, a restart), so its
+			// publication lease is still held. The reconciler reads that
+			// exact operation's result at its next pass and records it (a
+			// success finishes the deletion by itself; a failure is kept and
+			// said with its retry). This read starts nothing; it said
+			// "stopped ... nothing more happens by itself" before.
+			result = domainDeletionStatusResponse{
+				Status: domainDeletionPendingStatus, Stage: "dns_cleanup",
+				Reason: domainDeletionDNSResultReadingReason, Message: domainDeletionDNSResultReadingEnglish,
+				FollowUp: domainDeletionFollowUpAutomatic,
+			}
+			after, rereadErr := p.readDomainDeletionStatusSnapshot(r.Context(), domainID)
+			if rereadErr != nil || !sameDomainDeletionStatusSnapshot(snapshot, after) {
+				result = domainDeletionChangingStatus()
 			}
 		}
 	}
@@ -433,6 +461,33 @@ const (
 	domainDeletionMarkerInconsistentReason  = "deletion_marker_inconsistent"
 	domainDeletionMarkerInconsistentEnglish = "The saved deletion of this domain and the domain's own saved state disagree, so CelikPanel does not continue it by itself. Nothing was removed by this check and the domain's services keep running. The server administrator contacts CelikPanel support with this domain's name before deleting it again."
 )
+
+// The exact DNS removal ended on the Agent and its result is read and
+// recorded by the reconciler (domainDeletionDNSResultIsReadByItself).
+const (
+	domainDeletionDNSResultReadingReason  = "dns_removal_result_reading"
+	domainDeletionDNSResultReadingEnglish = "The removal of this domain from DNS has ended on the server, but its answer did not reach the request that sent it. CelikPanel reads its result by itself at its next check, within a few minutes, and sends nothing again: if it succeeded, the deletion then finishes by itself; if it failed, this page says why and what to do. Nobody needs to do anything now; this page updates by itself."
+)
+
+// domainDeletionDNSResultIsReadByItself: the exact job of the removal's own
+// lease has ended (succeeded or failed) and the pending-publication
+// reconciler records its result by itself: its due pass reconciles a lease
+// whose exact job succeeded, and one whose job failed while its re-checks are
+// automatic (reconcilePendingDNSPublicationsOnce). Memory and the job already
+// read; it starts nothing.
+func (p *Panel) domainDeletionDNSResultIsReadByItself(lease dnsZoneEngineLease, job *agentMutationJob) bool {
+	if job == nil || validateAgentMutationIdentity(job, lease.identity()) != nil {
+		return false
+	}
+	switch job.Status {
+	case agentMutationSucceeded:
+		return true
+	case agentMutationFailed:
+		entry, ok := p.dnsPendingPublications().entry(lease.RequestID)
+		return !ok || entry.Lease != lease || entry.Automatic
+	}
+	return false
+}
 
 func domainDeletionIncompleteStatus() domainDeletionStatusResponse {
 	return domainDeletionStatusResponse{
