@@ -46,6 +46,34 @@ func isConcurrentPanelDatabaseWrite(err error) bool {
 	return ok
 }
 
+// panelDatabaseRefusal names, from a closed set, which part of a read-only
+// database proof refused. Its text and its errors.Is chain are the wrapped
+// refusal's, unchanged, so every existing reader means what it meant; the
+// startup check reports the part (and, for a busy queue, the operation kind)
+// so a stopped update says which part refused.
+// Salt-okur veritabanı kanıtının hangi bölümünün reddettiğini kapalı bir
+// kümeden adlandırır; metin ve errors.Is zinciri değişmez.
+type panelDatabaseRefusal struct {
+	part string
+	kind string
+	err  error
+}
+
+func (r *panelDatabaseRefusal) Error() string { return r.err.Error() }
+func (r *panelDatabaseRefusal) Unwrap() error { return r.err }
+
+const (
+	panelDatabasePartIntegrity        = "integrity"
+	panelDatabasePartMigrationHistory = "migration_history"
+	panelDatabasePartSchema           = "schema"
+	panelDatabasePartOperationActive  = "operation_active"
+	panelDatabasePartUnreadable       = "unreadable"
+)
+
+func refusePanelDatabasePart(part string, err error) error {
+	return &panelDatabaseRefusal{part: part, err: err}
+}
+
 // serviceOperationIdleExitCode maps an idle-check refusal to its exit status.
 func serviceOperationIdleExitCode(err error) int {
 	if isConcurrentPanelDatabaseWrite(err) {
@@ -206,7 +234,7 @@ func checkServiceOperationsIdle(databasePath string) error {
 	uri.RawQuery = query.Encode()
 	database, err := sql.Open("sqlite", uri.String())
 	if err != nil {
-		return fmt.Errorf("%w: open panel database read-only: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartUnreadable, fmt.Errorf("%w: open panel database read-only: %v", errServiceOperationsNotIdle, err))
 	}
 	defer database.Close()
 	database.SetMaxOpenConns(1)
@@ -215,42 +243,42 @@ func checkServiceOperationsIdle(databasePath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := database.PingContext(ctx); err != nil {
-		return fmt.Errorf("%w: read panel database: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartUnreadable, fmt.Errorf("%w: read panel database: %v", errServiceOperationsNotIdle, err))
 	}
 	if err := pinnedDatabase.verifyPath(); err != nil {
 		return err
 	}
 	var quickCheck string
 	if err := database.QueryRowContext(ctx, `PRAGMA quick_check`).Scan(&quickCheck); err != nil {
-		return fmt.Errorf("%w: run panel database quick check: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartIntegrity, fmt.Errorf("%w: run panel database quick check: %v", errServiceOperationsNotIdle, err))
 	}
 	if quickCheck != "ok" {
-		return fmt.Errorf("%w: panel database quick check returned %q", errServiceOperationsNotIdle, quickCheck)
+		return refusePanelDatabasePart(panelDatabasePartIntegrity, fmt.Errorf("%w: panel database quick check returned %q", errServiceOperationsNotIdle, quickCheck))
 	}
 
 	migrationRows, err := database.QueryContext(ctx, `SELECT version FROM schema_migrations ORDER BY version ASC`)
 	if err != nil {
-		return fmt.Errorf("%w: inspect migration history: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("%w: inspect migration history: %v", errServiceOperationsNotIdle, err))
 	}
 	expectedVersion := 1
 	for migrationRows.Next() {
 		var version int
 		if err := migrationRows.Scan(&version); err != nil {
 			migrationRows.Close()
-			return fmt.Errorf("%w: read migration history: %v", errServiceOperationsNotIdle, err)
+			return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("%w: read migration history: %v", errServiceOperationsNotIdle, err))
 		}
 		if version != expectedVersion {
 			migrationRows.Close()
-			return fmt.Errorf("%w: migration history is not contiguous", errServiceOperationsNotIdle)
+			return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("%w: migration history is not contiguous", errServiceOperationsNotIdle))
 		}
 		expectedVersion++
 	}
 	if err := migrationRows.Err(); err != nil {
 		migrationRows.Close()
-		return fmt.Errorf("%w: iterate migration history: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("%w: iterate migration history: %v", errServiceOperationsNotIdle, err))
 	}
 	if err := migrationRows.Close(); err != nil {
-		return fmt.Errorf("%w: close migration history: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("%w: close migration history: %v", errServiceOperationsNotIdle, err))
 	}
 	schemaVersion := expectedVersion - 1
 	requiredTableSQL := requiredServiceOperationTableSQL
@@ -260,7 +288,7 @@ func checkServiceOperationsIdle(databasePath string) error {
 		requiredColumnCount--
 	}
 	if schemaVersion < durableServiceOperationSchemaVersion {
-		return fmt.Errorf("%w: expected schema version %d or newer", errServiceOperationsNotIdle, durableServiceOperationSchemaVersion)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: expected schema version %d or newer", errServiceOperationsNotIdle, durableServiceOperationSchemaVersion))
 	}
 
 	var tableCount int
@@ -268,20 +296,20 @@ func checkServiceOperationsIdle(databasePath string) error {
 		ctx,
 		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='service_operations'`,
 	).Scan(&tableCount); err != nil {
-		return fmt.Errorf("%w: inspect service operation schema: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: inspect service operation schema: %v", errServiceOperationsNotIdle, err))
 	}
 	if tableCount != 1 {
-		return fmt.Errorf("%w: service operation schema is unavailable", errServiceOperationsNotIdle)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: service operation schema is unavailable", errServiceOperationsNotIdle))
 	}
 	if err := validateServiceOperationTableSQL(ctx, database, requiredTableSQL); err != nil {
-		return fmt.Errorf("%w: inspect service operation table SQL: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: inspect service operation table SQL: %v", errServiceOperationsNotIdle, err))
 	}
 	columns, err := readServiceOperationColumns(ctx, database)
 	if err != nil {
-		return fmt.Errorf("%w: inspect service operation columns: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: inspect service operation columns: %v", errServiceOperationsNotIdle, err))
 	}
 	if len(columns) != requiredColumnCount {
-		return fmt.Errorf("%w: service operation column count has an invalid contract", errServiceOperationsNotIdle)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: service operation column count has an invalid contract", errServiceOperationsNotIdle))
 	}
 	for requiredColumn, requiredContract := range requiredServiceOperationColumns {
 		if requiredColumn == "operation_data" && schemaVersion < serviceOperationDataSchemaVersion {
@@ -289,35 +317,39 @@ func checkServiceOperationsIdle(databasePath string) error {
 		}
 		contract, ok := columns[requiredColumn]
 		if !ok {
-			return fmt.Errorf("%w: service operation column %s is unavailable", errServiceOperationsNotIdle, requiredColumn)
+			return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: service operation column %s is unavailable", errServiceOperationsNotIdle, requiredColumn))
 		}
 		if contract != requiredContract {
-			return fmt.Errorf("%w: service operation column %s has an invalid contract", errServiceOperationsNotIdle, requiredColumn)
+			return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: service operation column %s has an invalid contract", errServiceOperationsNotIdle, requiredColumn))
 		}
 	}
 
 	for requiredIndex, requiredContract := range requiredServiceOperationIndexes {
 		if err := validateServiceOperationIndex(ctx, database, requiredIndex, requiredContract); err != nil {
-			return fmt.Errorf("%w: service operation index %s: %v", errServiceOperationsNotIdle, requiredIndex, err)
+			return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("%w: service operation index %s: %v", errServiceOperationsNotIdle, requiredIndex, err))
 		}
 	}
 
-	var id, status string
+	var id, status, kind string
 	err = database.QueryRowContext(
 		ctx,
-		`SELECT id, status FROM service_operations
+		`SELECT id, status, kind FROM service_operations
 		 WHERE status IN (?, ?)
 		 ORDER BY created_at ASC LIMIT 1`,
 		serviceOperationQueued,
 		serviceOperationRunning,
-	).Scan(&id, &status)
+	).Scan(&id, &status, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pinnedDatabase.verifyPath()
 	}
 	if err != nil {
-		return fmt.Errorf("%w: inspect active service operations: %v", errServiceOperationsNotIdle, err)
+		return refusePanelDatabasePart(panelDatabasePartUnreadable, fmt.Errorf("%w: inspect active service operations: %v", errServiceOperationsNotIdle, err))
 	}
-	return fmt.Errorf("%w: operation %s is %s", errServiceOperationsNotIdle, id, status)
+	return &panelDatabaseRefusal{
+		part: panelDatabasePartOperationActive,
+		kind: kind,
+		err:  fmt.Errorf("%w: operation %s is %s", errServiceOperationsNotIdle, id, status),
+	}
 }
 
 func readServiceOperationColumns(
