@@ -146,6 +146,17 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
+**From a site's own units (R4b, 16 December 2026).** Inside every unit that
+runs a site's code (programs, Python apps, service apps, Node.js sites, a
+site's own PHP service, their build, install and tool steps, and scheduled
+tasks) `/etc/passwd` and `/etc/group` are a filtered copy with the system's
+accounts and the site's own only, and nginx's files, the logs, the mail maps,
+the zone files, the unit files and the system bus are hidden; a scheduled
+task sees only its own account's processes
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.3). The site's SSH, SFTP and FTP
+sessions and a site's PHP in the shared pool of earlier releases are not
+such units and keep the view described above.
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and
@@ -194,8 +205,9 @@ own port included (the reach table, "What a site may reach on its own server" be
 addresses too (mail through an outside provider on 587 or 465 included). Not this server's own ports 465
 and 587: traffic to an address configured on one of this server's interfaces leaves through the loopback
 interface, where those two ports are refused to a site's code unless the exception for CelikPanel's own
-mail submission services is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in
-`/etc/nginx` and `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
+mail submission services is written (the mail rule of SITE-SANDBOX.md §3). Since R4b its `/etc/passwd` and
+`/etc/group` hold only the system's accounts and its own, and `/etc/nginx` and `/var/log` are hidden from it
+(section 3); other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
 
 **The panel's own steps for such a site** (2 December 2026, tested as components only): an application
 catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
@@ -332,9 +344,14 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   the shared PHP-FPM pool. Scheduled tasks have it
   since S4 R2b.
 - Site accounts named by id rather than by domain.
-- Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:
-  they list every mailbox and forwarding address. Postfix's readers and the
-  map type differ per release; this needs its own lab proof.
+- Postfix's maps `vmailbox`, `virtual` and `vmailbox_domains` and their
+  index are `root:postfix 0640` since R4b (16 December 2026): the Agent
+  writes them so and corrects existing ones at its start; Postfix's lookups
+  run as `postfix` and read them through the group. Still open: the
+  autoresponder's transport map (`/etc/postfix/celikpanel_transport`) stays
+  `0644` and names the mailboxes with an autoresponder; delivery,
+  forwarding and sign-in with the new modes need the real-system check of
+  SITE-SANDBOX.md §2.3.
 
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 

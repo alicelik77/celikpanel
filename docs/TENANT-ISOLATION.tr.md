@@ -128,6 +128,15 @@ dosyalara `chmod 0644`, barındırma köküne `chmod 0755`; CelikPanel sonraki h
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
+**Sitenin kendi birimlerinden (R4b, 16 Aralık 2026).** Sitenin kodunu çalıştıran her birimin
+(programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti,
+bunların derleme, kurulum ve araç adımları ve zamanlanmış görevler) içinde `/etc/passwd` ve
+`/etc/group` yalnız sistemin hesaplarını ve sitenin kendi hesabını tutan süzülmüş bir kopyadır;
+nginx'in dosyaları, günlükler, posta eşlemeleri, bölge dosyaları, birim dosyaları ve sistem veri yolu
+gizlidir; zamanlanmış görev yalnız kendi hesabının süreçlerini görür
+([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.3). Sitenin SSH, SFTP ve FTP oturumları ve önceki
+sürümlerin ortak havuzundaki bir sitenin PHP'si böyle birimler değildir; yukarıdaki görünümü korur.
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
@@ -179,8 +188,9 @@ ulaşabildikleri"). Dış adreslere de bağlanır (587 ya da 465 üzerinden dı�
 dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun arayüzlerinden birinde
 yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve orada bu iki port,
 CelikPanel'in kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
-(SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
-adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
+(SITE-SANDBOX.tr.md §3'teki posta kuralı). R4b'den beri `/etc/passwd` ve `/etc/group` dosyaları
+yalnız sistemin hesaplarını ve kendi hesabını tutar, `/etc/nginx` ve `/var/log` ondan gizlidir
+(bölüm 3); başka hesapların süreçleri ondan gizlidir
 (`ProtectProc=invisible`, systemd 247 ve sonrası).
 
 **Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
@@ -318,9 +328,12 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   siteleri bunu 2 Aralık 2026'dan beri alır (bölüm 3a); var olan siteler ortak PHP-FPM
   havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
-- Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
-  yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi
-  laboratuvar kanıtı gerekir.
+- Postfix tabloları `vmailbox`, `virtual` ve `vmailbox_domains` ve dizinleri R4b'den (16 Aralık
+  2026) beri `root:postfix 0640`: ajan onları böyle yazar ve var olanları başlarken düzeltir;
+  Postfix'in sorguları `postfix` hesabıyla çalışır ve onları grup üzerinden okur. Hâlâ açık:
+  otomatik yanıtlayıcının iletim tablosu (`/etc/postfix/celikpanel_transport`) `0644` kalır ve
+  otomatik yanıtlayıcısı olan posta kutularını adlandırır; yeni kiplerle teslim, yönlendirme ve oturum
+  açma SITE-SANDBOX.tr.md §2.3'teki gerçek sistem denetimini bekler.
 
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 

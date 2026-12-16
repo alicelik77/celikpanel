@@ -355,9 +355,9 @@ listeliyordu (14 Aralık 2026 gerçek sistem denemesi), bu yüzden onun birimi d
   (`sitesandbox.LoginJailsHidden`); birim dosyasında da geçici biçimde de (derleme, kurulum, araç
   adımı). Veritabanı aracının türü gizlemez: örneği kendine ait, hiçbir sitenin grubunda olmayan
   dinamik bir hesapla çalışır ve listesi kendisinindir (DBMANAGER-JOIN-DESIGN.md §D.2).
-- Sitenin zamanlanmış görevi (`celikcron-<site>-<n>.service`) tek bir korumalı alan satırı taşır,
-  `InaccessiblePaths=-/run/celikpanel-ftp` (`sitesandbox.TaskDirectives`); programların görünümünden
-  başka bir şey almaz (§9.2). Bu sürümün daha önceki bir derlemesinin yazdığı görev birimini ajanın
+- Sitenin zamanlanmış görevi (`celikcron-<site>-<n>.service`) onları tek `InaccessiblePaths=`
+  satırının son sözcüğü olarak gizler (`sitesandbox.TaskDirectives`; R4b'den beri §2.3'teki tek
+  liste); programların dosya sistemi görünümünden başka bir şey almaz (§9.2). Bu sürümün daha önceki bir derlemesinin yazdığı görev birimini ajanın
   başlangıç adımı yeniden yazar (§9.2, çizim sürümü); düğme gerekmez. Sitenin kodunu çalıştıran her
   birim ailesini adlandıran test aileleri korumalı alanın kendi birim adları listesinden okur; orada
   eksik kalan bir aile testi düşürür. Bir görevden önce bağlama adımı çalışmaz: bir çalışma başlarken
@@ -410,6 +410,120 @@ olan bir giriş varken `/run/celikpanel-ftp` yoluna ulaşılamaz; birim başlad�
 giriş için de; bir program çalışırken yapılan ve kaldırılan giriş; giriş SFTP ve FTP ile hâlâ oturum
 açar; girişler varken sunucu yeniden açıldıktan sonra her birim, başlama sırası ne olursa olsun,
 klasörü gizler.
+
+### 2.3 Bir siteden öteki müşteriler görünmez (R4b, 16 Aralık 2026)
+
+**Ne açıktı.** Bir sitenin kodu, sunucunun öteki müşterilerinin adlarını barındırma ağacının dışındaki
+yerlerde okuyabiliyordu: `/etc/passwd` ve `/etc/group` (her site hesabı ve `celikpanel-site`
+grubunun üye listesi), posta eşlemeleri (`/etc/postfix/vmailbox`, `virtual`, `vmailbox_domains`: her
+posta kutusu ve yönlendirme adresi, 0644), nginx'in ve ad sunucusunun dosyaları, günlükler,
+`/etc/systemd/system` altındaki birim dosyaları ve her birimin açıklamasının listelenebildiği veri
+yolu. Zamanlanmış görev ayrıca sunucunun bütün süreçlerini (`/proc`) görüyordu ve boştaki her portu,
+sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyebiliyordu.
+
+**Artık ne geçerli.**
+
+- **Tek gizli yollar listesi** (`sitesandbox.SiteHiddenPaths`: `InaccessiblePaths`, ardından
+  `NameHiddenPaths`, son sözcük olarak girişlerin klasörleri); sitenin kodunu ya da sitenin hesabıyla
+  bir adımı çalıştıran her tür için: programlar, Python uygulamaları, hizmet uygulamaları, Node.js
+  siteleri, sitenin kendi PHP hizmeti, bunların derleme, kurulum ve araç adımları ve zamanlanmış
+  görevler. Her yol `-` taşır; bir sistemde olmayan bir yol (BIND ya da PowerDNS, Debian ya da Arch)
+  hiçbir birimi düşürmez. Veritabanı aracının türü kendi listesini korur (DBMANAGER-JOIN-DESIGN.md
+  §D.2).
+- **Yol yol ve bir sitenin ihtiyaç duyduğu hiçbir şeyin neden orada olmadığı.** Bir sitenin kodu
+  sunucunun hizmetlerine dosyalarıyla değil, ağ ya da soketleri üzerinden ulaşır:
+  - `/etc/nginx` (her sitenin sunucu bloğu alan adını söyler): nginx'in ana süreci onu root olarak
+    okur; sitenin PHP'sine ve programlarına nginx üzerinden ulaşılır, onlar bu dosyaları okumaz.
+  - `/var/log` (alan adı başına web günlükleri, posta günlüğü): korumalı birimler günlüklerini
+    `/run/systemd/journal` üzerinden yazar, o kalır; sitenin kendi PHP'si `error_log = syslog` ile
+    yazar.
+  - `/etc/postfix`, `/etc/postfwd`, `/etc/dovecot`, `/etc/opendkim`, `/var/mail`: posta hizmetleri
+    onları root ya da kendi hesaplarıyla okur. Site postayı bir posta kutusunun girişiyle SMTP üzerinden
+    gönderir; sunucunun `sendmail` programı bir site biriminin içinde zaten bir şey kazanmıyordu
+    (`NoNewPrivileges`; `/var/spool/postfix` R4b'den önce de gizliydi).
+  - `/etc/letsencrypt`: sertifikaları nginx ve posta hizmetleri root olarak okur; sitenin kodu TLS'i
+    hiçbir zaman kendisi sunmadı.
+  - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`, `/etc/powerdns`,
+    `/var/lib/powerdns`: alan adı başına bir bölge dosyası. Ad çözümleme `/etc/resolv.conf` dosyasını
+    okur ve ağ üzerinden sorar.
+  - `/etc/systemd/system`, `/run/systemd/transient`: birim dosyaları; onları systemd (PID 1) her
+    birimin görünümünün dışında okur.
+  - `/run/systemd/userdb`, `/run/dbus`: systemd'nin hesap sorgulama hizmeti ve sistem veri yolu; ikisi
+    üzerinden her hesap ve her birimin açıklaması listelenebilir. Hesap sorgulaması `/etc/passwd`
+    dosyasına (aşağıdaki süzülmüş kopyaya) düşer; başlama bildirimi kalan `/run/systemd/notify`
+    yolunu kullanır.
+  - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`, `/etc/at.allow`: hesapları adlandıran
+    giriş ve iş kuralları; onları okuyan sunucular (sshd, vsftpd, cron, at) site birimi değildir. Bir
+    görevdeki SSH istemcisi kalan `/etc/ssh/ssh_config` dosyasını okur.
+  - `/etc/passwd-`, `/etc/group-`, `/var/backups`, `/etc/subuid`, `/etc/subgid` ve yedekleri:
+    hesapların kopyaları ve listeleri.
+  - CelikPanel'in alan adlarını ya da posta kutularını adlandıran ve yalnız ajanın ya da bir posta
+    hizmetinin okuduğu kendi depoları: `/etc/celikpanel-reach`, `/run/celikpanel-reach`,
+    `/var/cache/celikpanel` ve `/var/lib/celikpanel-dkim`, `-site-certificates`, `-acme`, `-postfwd`,
+    `-quota-warning`, `-mail-renewal`, `-imports`, `-webmail`.
+  - Bilerek gizlenmeyenler: `/etc/celikpanel-cron` (görevin kendi kabuğu betiğini görevin görünümünde
+    oradan okur) ve `/etc/celikpanel-php` (sitenin kendi PHP ana süreci yapılandırmasını oradan sitenin
+    hesabıyla okur). İkisi de siteleri yalnız numarasıyla adlandırır ve her sitenin klasörü ya da
+    dosyası grubuyla ötekilere kapalıdır.
+- **Süzülmüş hesap dosyaları.** Her site hesabı için root `/etc/celikpanel-passwd/<hesap>/passwd` ve
+  `group` dosyalarını tutar (klasör ve üst klasör root'un `0700`, dosyalar root:root `0644`): sistemin
+  hesapları ve grupları (`/etc/login.defs` içindeki `UID_MIN`/`GID_MIN` değerinin altında bir
+  numarası olanlar ve `nobody`/`nogroup`), sitenin kendi hesabı ve grupları; her üye listesi bu
+  hesaplara indirilir. Sitenin her birimi onları `/etc/passwd` ve `/etc/group` üzerine salt-okur bağlar
+  (`BindReadOnlyPaths=`, `-` olmadan: eksik bir dosya gerçek dosyayı göstermek yerine başlamayı
+  durdurur). Böylece `getent passwd`, başka bir hesabın `id` çıktısı, paylaşılan bir klasörün `ls -l`
+  çıktısı hiçbir öteki müşteriyi göstermez; kopyada olmayan bir sahip numara olarak görünür. Ajan
+  onları, onları bağlayan bir birimi yazmadan önce yazar (yazılamazsa birim `account_view_unwritten`
+  ile reddedilir), bir site hesabı açtığında yazar (hesabı sildiğinde kaldırır) ve her başlangıçta
+  yeniden yazar (kalanlar yeniden yazılır, gidenlerinki kaldırılır). Başka bir hesabın açılması ya da
+  silinmesi hiçbir öteki sitenin dosyalarını değiştirmez: onlarda yalnız sistemin hesapları ve sitenin
+  kendi hesabı vardır.
+- **Zamanlanmış görev** `ProtectProc=invisible` (yalnız kendi hesabının süreçleri), süzülmüş hesap
+  dosyaları ve tek listeyi alır; systemd'nin uyguladığı yerde (`Caps.SocketBindEnforced`: birleşik
+  hiyerarşide BPF çerçevesi) `SocketBindDeny=any` alır: görev hiçbir portu dinlemez. Programların
+  türünden bir dosya sistemi korumalı alanı hâlâ yoktur (§9.2): `ProtectSystem=` yok, kendine ait
+  barındırma ağacı yok; yazabildikleri değişmez.
+- **Sitenin kendi PHP hizmeti** systemd'nin uyguladığı yerde zaten `SocketBindDeny=any` taşıyordu
+  (yalnız kendi soketini dinler); BPF çerçevesi olmayan bir sunucuda satır hiçbir tür için yazılmaz,
+  var olan port koruması ve onun "port tutuluyor" adlandırması kalır; `bpf_missing` açığı orada bir
+  sitenin programlarının, görevlerinin ve PHP'sinin, sunucunun bir hizmeti yeniden başlarken onun
+  portunu alabileceğini söyler.
+- **Açıklamalar.** Bu sürümden itibaren CelikPanel'in yazdığı bir birim, tek `Description=` satırında
+  siteyi numarasıyla ya da birimi adıyla anar, alan adıyla asla (görev, zamanlayıcısı, Node.js sitesi,
+  program, Python uygulaması, hizmet uygulaması, sitenin dilimi).
+- **Posta eşlemeleri** `vmailbox`, `virtual` ve `vmailbox_domains` ve dizinleri root:postfix
+  `0640`'tır (TENANT-ISOLATION.tr.md §3).
+
+**Önceki bir sürümden güncellenen sunucuda.** Düğme yok. Ajan başlarken süzülmüş dosyalar onlara sahip
+hesaplar için yazılır ve posta eşlemeleri kiplerini alır. Panel başladıktan yaklaşık üç dakika sonra
+yan kapılar adımı, adres engeli adımının hemen ardından site görünümü adımını
+(`cmd/agent/site_view_step.go`) çalıştırır: CelikPanel'in güncel kuşaktan, değiştirilmemiş kendi
+birimlerinde (programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP
+hizmeti) hesabın dosyalarını yazar, ardından bağlama satırını koyar ve tek gizli yollar satırını yerinde
+değiştirir, birimi yeniden mühürler; tek bir `daemon-reload` yapar ve çalışan her böyle birimi bir kez
+yeniden başlatır (`systemctl try-restart`; durmuş olan durmuş kalır). Açıklama, birim üzerindeki bir
+işlemle yeniden yazılana kadar alan adını korur. Zamanlanmış görevleri aynı adımdaki uzlaştırma yeniden
+yazar (çizim sürümü 4); çalışan bir görev görünümünü bir sonraki çalışmasına kadar korur. Sahibin
+değiştirdiği bir birim, CelikPanel başlığı olmayan bir birim ve önceki kuşaktan bir birim olduğu gibi
+bırakılır ve Şu anki sorunlar'da (`site_view`) adlandırılır; yeniden başlatılıp birkaç saniye sonra
+çalışmayan bir birim, çalışana kadar her denetimde kritik (`start_failed`) olarak adlandırılır. Panelin
+saatlik denetimi, adımın cevabı bir şey adlandırdığı sürece adımı yeniden çalıştırır. Sitenin kendi
+PHP hizmetinin durum okuması, bağlamayı taşımayan bir dosyayı o satır olmadan kanıtlar
+(`Caps.UnitWithoutAccountView`, adres engelinde olduğu gibi); bir programın durum kanıtı ise eksik
+bağlamayı olduğu gibi bildirir.
+
+**Geri dönüş (D-025).** Önceki bir sürüm bu sürümün bıraktıklarıyla başlar: `/etc/celikpanel-passwd`
+klasörünü hiç okumaz (dosyalar kalır; kendi çizimi bir birimi yeniden yazınca kullanılmaz olur), kendi
+adres engeli adımı yalnız kendi satırını değiştirir ve bu biçimdeki birimi çalışır tutar, görev
+uzlaştırması çizim sürümü 4 kaydını değişmiş bir crontab olarak okur ve kendi görev birimlerini yazar.
+Posta eşlemeleri, o sürümün bir eşlemeyi bir sonraki yazışına kadar `0640` kalır; sonrasında onun
+postmap adımı onları yeniden `0644` yapar; Postfix ikisini de okur.
+
+**Gerçek sistemlerde ölçülecekler.** Bir PHP sitesi, bir Node.js programı, bir zamanlanmış görev,
+posta teslimi ve yönlendirme ile sertifika yenileme, her biri güncellemeden önce ve sonra; her türün
+biriminin içinden: `getent passwd` başka bir sitenin hesabını göstermez, `/etc/postfix/vmailbox`
+okunamaz, bir görevdeki `ps ax` yalnız kendi süreçlerini gösterir, görev bir portu dinleyemez
+(uygulanan yerde).
 
 ## 3. SMTP çıkış engeli
 

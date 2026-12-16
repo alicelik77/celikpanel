@@ -456,10 +456,10 @@ check of 14 December 2026), so its unit hides them too (below).
   (a build, an install, a tool step). The database tool's kind does not: its
   instance runs as a dynamic account of its own that is in no site's group,
   and its list is its own (DBMANAGER-JOIN-DESIGN.md §D.2).
-- A site's scheduled task (`celikcron-<site>-<n>.service`) carries one
-  sandbox line, `InaccessiblePaths=-/run/celikpanel-ftp`
-  (`sitesandbox.TaskDirectives`), and nothing else of the programs' view
-  (§9.2). A task unit written by an earlier build of this version is written
+- A site's scheduled task (`celikcron-<site>-<n>.service`) hides them as
+  the last word of its one `InaccessiblePaths=` line
+  (`sitesandbox.TaskDirectives`; since R4b the one list of §2.3), and gets
+  nothing else of the programs' file system view (§9.2). A task unit written by an earlier build of this version is written
   again by the Agent's start-up step (§9.2, the render version), with no
   button. The test that names every family of units that runs a site's code
   reads the families from the sandbox's own list of unit names, so a family
@@ -522,6 +522,140 @@ and Ubuntu, `/run/celikpanel-ftp` is not reachable while a login with folder
 `/` exists, also for a login made after the unit started; a login made and
 removed while a program runs; the login still signs in by SFTP and FTP; after
 a reboot with logins, every unit hides the folder whatever the start order.
+
+### 2.3 Other customers are not visible from a site (R4b, 16 December 2026)
+
+**What was open.** A site's code could read the names of the server's other
+customers in places outside the hosting tree: `/etc/passwd` and `/etc/group`
+(every site account, and the member list of `celikpanel-site`), the mail maps
+(`/etc/postfix/vmailbox`, `virtual`, `vmailbox_domains`: every mailbox and
+forwarding address, 0644), nginx's and the name server's files, the logs,
+the unit files under `/etc/systemd/system` and the bus through which every
+unit's description can be listed. A scheduled task also saw every process of
+the server (`/proc`) and could listen on any free port, also one a service of
+the server takes back while it restarts.
+
+**What holds now.**
+
+- **One hidden-paths list** (`sitesandbox.SiteHiddenPaths`:
+  `InaccessiblePaths`, then `NameHiddenPaths`, then the logins' folders as
+  the last word) for every kind that runs a site's code or a step with the
+  site's account: programs, Python apps, service apps, Node.js sites, a site's
+  own PHP service, their builds, installs and tool steps, and scheduled tasks.
+  Every path carries the `-`, so a path missing on a system (BIND or PowerDNS,
+  Debian or Arch) never fails a unit. The database tool's kind keeps its own
+  list (DBMANAGER-JOIN-DESIGN.md §D.2).
+- **Path by path, and why nothing a site needs lies there.** A site's code
+  reaches the server's services over the network or their sockets, never by
+  their files:
+  - `/etc/nginx` (every site's server block names its domain): nginx's master
+    reads it as root; a site's PHP and programs are reached through nginx and
+    never read its files.
+  - `/var/log` (per-domain web logs, the mail log): sandboxed units log to the
+    journal through `/run/systemd/journal`, which stays; a site's own PHP
+    logs with `error_log = syslog`.
+  - `/etc/postfix`, `/etc/postfwd`, `/etc/dovecot`, `/etc/opendkim`,
+    `/var/mail`: the mail services read them as root or as their own
+    accounts. A site sends mail by SMTP with a mailbox's login; the server's
+    `sendmail` already gained nothing inside a site unit (`NoNewPrivileges`,
+    and `/var/spool/postfix` was hidden before R4b).
+  - `/etc/letsencrypt`: nginx and the mail services read certificates as
+    root; a site's code never served TLS itself.
+  - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`,
+    `/etc/powerdns`, `/var/lib/powerdns`: the zone files, one per domain.
+    Name lookups read `/etc/resolv.conf` and ask over the network.
+  - `/etc/systemd/system`, `/run/systemd/transient`: unit files; systemd
+    (PID 1) reads them outside every unit's view.
+  - `/run/systemd/userdb`, `/run/dbus`: systemd's account lookup service and
+    the system bus, through which every account and every unit's description
+    can be listed. Account lookups fall back to `/etc/passwd` (the filtered
+    copy below); start readiness uses `/run/systemd/notify`, which stays.
+  - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`,
+    `/etc/at.allow`: the sign-in and job rules, which name accounts; the
+    servers that read them (sshd, vsftpd, cron, at) are not site units. An
+    SSH client in a task reads `/etc/ssh/ssh_config`, which stays.
+  - `/etc/passwd-`, `/etc/group-`, `/var/backups`, `/etc/subuid`,
+    `/etc/subgid` and their backups: copies and lists of the accounts.
+  - CelikPanel's own stores that name domains or mailboxes and that only the
+    Agent or a mail service reads: `/etc/celikpanel-reach`,
+    `/run/celikpanel-reach`, `/var/cache/celikpanel` and
+    `/var/lib/celikpanel-dkim`, `-site-certificates`, `-acme`, `-postfwd`,
+    `-quota-warning`, `-mail-renewal`, `-imports`, `-webmail`.
+  - Not hidden, on purpose: `/etc/celikpanel-cron` (a task's own shell reads
+    its script there inside the task's view) and `/etc/celikpanel-php` (a
+    site's own PHP master reads its configuration there as the site's
+    account). Both name sites by number only, and each site's folder or file
+    is closed to the others by its group.
+- **The filtered account files.** For each site account root keeps
+  `/etc/celikpanel-passwd/<account>/passwd` and `group` (folder and parent
+  root's `0700`, files root:root `0644`): the system's accounts and groups (an
+  id below `UID_MIN`/`GID_MIN` of `/etc/login.defs`, and `nobody`/`nogroup`),
+  the site's own account and its groups, every member list cut down to these
+  accounts. Every unit of the site binds them read-only over `/etc/passwd`
+  and `/etc/group` (`BindReadOnlyPaths=`, no `-`: a missing file stops the
+  start instead of showing the real file). So `getent passwd`, `id` of another
+  account, `ls -l` of a shared folder show no other customer; an owner that is
+  not in the copy shows as a number. The Agent writes them before any unit
+  that binds them is written (a write that fails refuses the unit with
+  `account_view_unwritten`), when it creates a site account (removed when it
+  deletes one), and at each start (kept ones written again, those of gone
+  accounts removed). Another account's creation or deletion changes no other
+  site's files: they hold only the system's accounts and the site's own.
+- **A scheduled task** gets `ProtectProc=invisible` (only its own account's
+  processes), the filtered account files and the one list, and where systemd
+  enforces it (`Caps.SocketBindEnforced`: its BPF framework on the unified
+  hierarchy) `SocketBindDeny=any`: a task listens on no port. It still has no
+  file system sandbox of the programs' kind (§9.2): no `ProtectSystem=`, no
+  hosting tree of its own, so what it may write is unchanged.
+- **A site's own PHP service** already carried `SocketBindDeny=any` (it
+  listens on its socket only) where systemd enforces it; on a server without
+  the BPF framework the line is not written for any kind, the existing port
+  guard and its "port held" naming stay, and the gap `bpf_missing` says that
+  there a site's programs, tasks and PHP can take a server's port while its
+  service restarts.
+- **Descriptions.** A unit CelikPanel writes from this release names the site
+  by its number or the unit by its name, never the domain, in its one
+  `Description=` line (a task, its timer, a Node.js site, a program, a Python
+  app, a service app, a site's slice).
+- **The mail maps** `vmailbox`, `virtual` and `vmailbox_domains` and their
+  index are root:postfix `0640` (TENANT-ISOLATION.md §3).
+
+**On a server updated from an earlier release.** No button. At the Agent's
+start the filtered files are written for the accounts that have them and the
+mail maps get their mode. About three minutes after the Panel's start the
+side doors step runs the site view step (`cmd/agent/site_view_step.go`)
+right after the address block step: in CelikPanel's own unchanged units of
+the current generation (programs, Python apps, service apps, Node.js sites, a
+site's own PHP service) it writes the account's files, then places the bind
+line and replaces the one hidden-paths line in place, sealed again, with one
+`daemon-reload`, and restarts each such unit that was running once
+(`systemctl try-restart`; a stopped one stays stopped). The Description
+keeps the domain until the unit is next written by an operation on it. The
+scheduled tasks are written again by the reconcile in the same step (render
+version 4); a running task keeps its view until its next run. A unit the
+owner changed, one without CelikPanel's header and one of an earlier
+generation are left as they are and named in Problems now (`site_view`); a
+restarted unit that does not run a few seconds later is named critical
+(`start_failed`) at every check until it runs. The Panel's hourly check runs
+the step again while its answer names something. The state read of a site's
+own PHP service proves a file without the bind without that line
+(`Caps.UnitWithoutAccountView`, as for the address block); a program's status
+proof reports the missing bind as what it is.
+
+**Going back (D-025).** An earlier release starts with what this one leaves:
+it never reads `/etc/celikpanel-passwd` (the files stay, unused once its own
+render writes a unit again), its own address block step changes only its one
+line and keeps a unit in this form running, and its task reconcile reads the
+render version 4 record as a changed crontab and writes its own task units.
+The mail maps stay `0640` until its next write of a map, after which its
+postmap makes them `0644` again; Postfix reads both.
+
+**Still to measure on real systems.** A PHP site, a Node.js program, a
+scheduled task, mail delivery and forwarding and certificate renewal, each
+before and after the update; from inside each kind's unit: `getent passwd`
+shows no other site's account, `/etc/postfix/vmailbox` is not readable, `ps
+ax` in a task shows only its own processes, a task cannot listen on a port
+(where enforced).
 
 ## 3. The SMTP egress block
 
