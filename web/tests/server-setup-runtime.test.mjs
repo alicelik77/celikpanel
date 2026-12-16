@@ -483,6 +483,24 @@ test('DNS role changes preserve physical server names, addresses and unrelated d
     assert.equal(setup.setupDNSNames({...draft, peer_ns:' NS1.Example.COM. '}).mismatch, false);
 });
 
+// Bag 1: one server keeps its own DNS and has no paired server. The server saves its
+// peer name empty, so a resumed plan must not compare it with the second name.
+test('a resumed one-server setup never shows the paired-server name check and can continue', async () => {
+    const oneServer = {...fresh().draft, main_domain:'example.com', short_name:'alpha', server_count:1, ns1:'ns1.example.com', ns2:'ns2.example.com', local_ip:'192.0.2.10', peer_ns:'', peer_ip:''};
+    assert.equal(setup.setupStandaloneDNS(oneServer), true);
+    assert.equal(setup.setupDNSNames(oneServer).mismatch, false);
+    assert.equal(setup.setupDNSNames({...oneServer, server_count:2}).mismatch, true, 'two servers still compare the saved peer name');
+    init('admin', { status:'draft', required:true, draft:oneServer });
+    try {
+        await mount();
+        const page = JSON.stringify(tree.toJSON());
+        assert.ok(page.includes('setup.v5.dns.standalone.title'), 'the DNS step is the one-server step');
+        assert.ok(!page.includes('setup.dnsMappingMismatch') && !page.includes('setup.savedPeerName'), 'no paired-server content');
+        const proceed = tree.root.findAllByType('button').find(button => button.props.type === 'submit');
+        assert.equal(proceed.props.disabled, false, 'Continue works');
+    } finally { await cleanup(); }
+});
+
 test('only a usable server-reported IPv4 is offered for prefilling', () => {
     for (const value of [undefined, '', '10.0.0.1', '127.0.0.1', '169.254.2.1', '172.16.0.2', '192.168.1.3', '100.64.1.1', '224.0.0.1', '0.1.2.3', '256.1.1.1', '1.2.3', '01.2.3.4', '2001:db8::1']) assert.equal(setup.setupDetectedIPv4(value), '');
     assert.equal(setup.setupDetectedIPv4('72.62.38.15'), '72.62.38.15');
