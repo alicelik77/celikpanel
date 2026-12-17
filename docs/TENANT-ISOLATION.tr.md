@@ -156,9 +156,15 @@ her site biriminden kaldırıyordu: o andan bir sonraki başlangıcına kadar bi
 hesap adını ve klasörünü yeniden okuyordu. Artık ajan çalışan her birimin kopyasını o birimin içine
 salt-okur olarak geri bağlar ve geri okur: kendi hesap ve paket komutlarından hemen sonra, işlem yanıt
 vermeden önce; `/etc` üzerindeki izlemesi dosyaların herhangi biri tarafından değiştirildiğini
-gördüğünde; başlangıcında ve on dakikada bir. Kalan, yeniden adlandırma ile onarım arasındaki andır
-(izlemeyle onlarca milisaniye, ölçüldü); ajan dururken de çalışan bir birim bir sonraki başlangıcına dek
-gerçek dosyaları okur ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.4).
+gördüğünde; başlangıcında ve on dakikada bir. Sunucunun kendi bağlama ad alanına asla girmez (bir birimin
+root yardımcıları birim başlarken ya da dururken orada çalışır); böylece sunucunun kendi dosyaları asla
+örtülmez. Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
+dört site hesabıyla ölçüldü; her görünüm değiştiğinde site sayısıyla büyür, çünkü her geçiş önce
+görünümleri yeniden yazar. Seyrek bir kaza değildir: bir sitenin kendi panel kullanıcısı onu istediği an
+doğurabilir (FTP ya da SFTP girişleri ekleyip kaldırarak, SSH'yi açıp kapatarak) ve o sitenin döngüde
+okuyan bir süreci bu anda gerçek `/etc/passwd` dosyasının tamamını okuyabilir (her hesabın adı, uid'i ve
+ev klasörü; dosyaları asla). Ajan dururken de çalışan bir birim bir sonraki başlangıcına dek gerçek
+dosyaları okur ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.4).
 
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 

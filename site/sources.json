@@ -242,7 +242,7 @@
     ],
     "home.sep.note": [
       {
-        "cite": "docs/TENANT-ISOLATION.md:364",
+        "cite": "docs/TENANT-ISOLATION.md:372",
         "says": "4. Open (proposals, not built)"
       }
     ],
@@ -388,7 +388,7 @@
     ],
     "limits.4": [
       {
-        "cite": "docs/TENANT-ISOLATION.md:378",
+        "cite": "docs/TENANT-ISOLATION.md:386",
         "says": "Each existing site's PHP in the same systemd sandbox"
       }
     ],
@@ -768,7 +768,7 @@
     ],
     "sep.limits": [
       {
-        "cite": "docs/TENANT-ISOLATION.md:378",
+        "cite": "docs/TENANT-ISOLATION.md:386",
         "says": "Each existing site's PHP in the same systemd sandbox"
       },
       {
@@ -858,7 +858,7 @@
     ],
     "sep.php": [
       {
-        "cite": "docs/TENANT-ISOLATION.md:378",
+        "cite": "docs/TENANT-ISOLATION.md:386",
         "says": "Each existing site's PHP in the same systemd sandbox"
       }
     ],

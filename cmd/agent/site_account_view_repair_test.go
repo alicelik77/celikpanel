@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,6 +26,12 @@ type fakeAccountViewProcess struct {
 	ended   bool
 	fail    error
 	rebound [][]sitesandbox.StepBind
+	// server: the process runs in the server's own mount namespace (a
+	// unit's + helper, systemd's own process before the unit's namespace).
+	server bool
+	// parent and start are its identity (a step's).
+	parent int
+	start  uint64
 }
 
 func (p *fakeAccountViewProcess) ControlGroup() (string, error) {
@@ -30,6 +39,23 @@ func (p *fakeAccountViewProcess) ControlGroup() (string, error) {
 		return "", sandboxbind.ErrProcessEnded
 	}
 	return p.cgroup, nil
+}
+
+func (p *fakeAccountViewProcess) OutsideServerNamespace() error {
+	switch {
+	case p.ended:
+		return sandboxbind.ErrProcessEnded
+	case p.server:
+		return sandboxbind.ErrHostNamespace
+	}
+	return nil
+}
+
+func (p *fakeAccountViewProcess) Identity() (int, uint64, error) {
+	if p.ended {
+		return 0, 0, sandboxbind.ErrProcessEnded
+	}
+	return p.parent, p.start, nil
 }
 
 func (p *fakeAccountViewProcess) MountTable() ([]sandboxbind.MountLine, error) {
@@ -177,7 +203,7 @@ func TestTheRepairPassBindsWhatIsGoneAndOnlyThat(t *testing.T) {
 		13: {cgroup: "/system.slice/celiktool-4.service", table: viewRootLine},
 		14: {ended: true},
 		15: {cgroup: "/user.slice/other.service", table: viewRootLine},
-		16: {cgroup: "/system.slice/celikrt-5.service", table: viewRootLine, fail: errors.New("move_mount: operation not permitted")},
+		16: {cgroup: "/system.slice/celikrt-5.service", table: viewRootLine, fail: fmt.Errorf("move_mount: %w", syscall.EPERM)},
 		17: {table: viewRootLine},
 	}
 	targets := []accountViewTarget{
@@ -260,7 +286,7 @@ func TestTheRepairPassGoesOnWithoutSystemd(t *testing.T) {
 // TestAccountViewBindsReadSystemdsOwnValue: the words of systemd's
 // BindReadOnlyPaths= that put an account view over the two files.
 func TestAccountViewBindsReadSystemdsOwnValue(t *testing.T) {
-	got := accountViewBinds("/etc/celikpanel-passwd/shop/passwd:/etc/passwd:rbind -/etc/celikpanel-passwd/shop/group:/etc/group:rbind /etc/ssl:/etc/ssl:rbind /etc/other/passwd:/etc/passwd /etc/celikpanel-passwd/../shadow:/etc/passwd")
+	got := accountViewBinds("/etc/celikpanel-passwd/shop/passwd:/etc/passwd:rbind -/etc/celikpanel-passwd/shop/group:/etc/group:rbind /etc/ssl:/etc/ssl:rbind /etc/other/passwd:/etc/passwd /etc/celikpanel-passwd/../shadow:/etc/passwd /etc/celikpanel-passwd/shop/..:/etc/passwd /etc/celikpanel-passwd/shop//passwd:/etc/passwd")
 	want := []sitesandbox.StepBind{{Source: "/etc/celikpanel-passwd/shop/passwd", Target: "/etc/passwd"}, {Source: "/etc/celikpanel-passwd/shop/group", Target: "/etc/group"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("binds = %v, want %v", got, want)
@@ -274,7 +300,7 @@ func TestAccountViewBindsReadSystemdsOwnValue(t *testing.T) {
 // program, an app, a Node.js site, a site's PHP, a tool step, an install, a
 // task), a running unit whose settings bind the view is a target; one that
 // does not, or does not run, is not; a unit whose main process is not set
-// yet is looked at in its first process.
+// yet keeps 0 (the pass chooses one of its processes by namespace).
 func TestEveryRunningKindThatCarriesTheLineIsLookedAt(t *testing.T) {
 	block := func(id, active, pid, cg, binds string) string {
 		return "Id=" + id + "\nActiveState=" + active + "\nMainPID=" + pid + "\nControlGroup=" + cg + "\nUnitFileState=static\nBindReadOnlyPaths=" + binds + "\n"
@@ -289,20 +315,17 @@ func TestEveryRunningKindThatCarriesTheLineIsLookedAt(t *testing.T) {
 		block("celikapp-8.service", "inactive", "0", "", line),
 		block("celikpanel-agent.service", "active", "99", "/system.slice/celikpanel-agent.service", ""),
 		block("celikcron-9-1.service", "activating", "0", "/system.slice/celikcron-9-1.service", line))
-	got := parseAccountViewUnits(strings.Join(blocks, "\n"), func(cg string) []int {
-		if cg == "/system.slice/celikcron-9-1.service" {
-			return []int{4242, 4243}
-		}
-		return nil
-	})
+	got := parseAccountViewUnits(strings.Join(blocks, "\n"))
 	var names []string
 	for _, u := range got {
 		names = append(names, u.Name)
-		if len(u.Binds) != 2 || u.PID <= 1 || u.ControlGroup == "" {
+		if len(u.Binds) != 2 || u.ControlGroup == "" {
 			t.Fatalf("%s: %+v", u.Name, u)
 		}
-		if u.Name == "celikcron-9-1.service" && u.PID != 4242 {
-			t.Fatalf("a task still starting is looked at in its first process, got %d", u.PID)
+		// A unit still starting has no main process yet: the pass chooses
+		// one of its control group's processes by namespace, not here.
+		if (u.Name == "celikcron-9-1.service") != (u.PID == 0) {
+			t.Fatalf("%s: main process %d", u.Name, u.PID)
 		}
 	}
 	want := append(append([]string{}, kinds...), "celikcron-9-1.service")
@@ -483,7 +506,7 @@ func TestAHiddenSingleFileIsCoveredAgain(t *testing.T) {
 	accountViewHiddenFile = func(path string) bool { return files[path] }
 	line := sitesandbox.AccountViewLine("shop")[len("BindReadOnlyPaths="):]
 	show := "Id=celikapp-1.service\nActiveState=active\nMainPID=50\nControlGroup=/x\nBindReadOnlyPaths=" + line + "\n" + sitesandbox.SiteHiddenPathsLine() + "\n"
-	got := parseAccountViewUnits(show, nil)
+	got := parseAccountViewUnits(show)
 	if len(got) != 1 {
 		t.Fatalf("targets = %+v", got)
 	}
@@ -497,7 +520,259 @@ func TestAHiddenSingleFileIsCoveredAgain(t *testing.T) {
 		t.Fatalf("hidden files = %v, want the three that exist, in the line's order", hidden)
 	}
 	// A unit without the account view is no site's: nothing of it is touched.
-	if got := parseAccountViewUnits("Id=other.service\nActiveState=active\nMainPID=50\nControlGroup=/x\n"+sitesandbox.SiteHiddenPathsLine()+"\n", nil); len(got) != 0 {
+	if got := parseAccountViewUnits("Id=other.service\nActiveState=active\nMainPID=50\nControlGroup=/x\n" + sitesandbox.SiteHiddenPathsLine() + "\n"); len(got) != 0 {
 		t.Fatalf("a unit without the view: %+v", got)
+	}
+}
+
+// fakeProcs opens the fakes of a map (a number not in it has ended).
+func fakeProcs(procs map[int]*fakeAccountViewProcess) func(int) (accountViewProcess, error) {
+	return func(pid int) (accountViewProcess, error) {
+		p := procs[pid]
+		if p == nil {
+			return nil, sandboxbind.ErrProcessEnded
+		}
+		return p, nil
+	}
+}
+
+// TestThePassChoosesAProcessOutsideTheServersNamespace (R7 fix round, B1): a
+// unit's control group also holds its ExecStartPre=+ and ExecStopPost=+
+// helpers, root processes in the SERVER's own mount namespace, and systemd's
+// own process before it built the unit's namespace. The pass never takes one
+// of them by its place: a control group whose first process is in the
+// server's namespace and whose second is in the unit's is repaired in the
+// second (also when systemd names the first as the main process); a control
+// group with only processes in the server's namespace is starting or
+// stopping: nothing is bound, nothing is owed, it is no failure.
+func TestThePassChoosesAProcessOutsideTheServersNamespace(t *testing.T) {
+	forgetKnownAccountViewUnits(t)
+	noRepairPause(t)
+	const cgA, cgB, cgC = "/system.slice/celikcron-1-1.service", "/system.slice/celikapp-2.service", "/system.slice/celikphp-3.service"
+	procs := map[int]*fakeAccountViewProcess{
+		20: {cgroup: cgA, table: viewRootLine, server: true}, // the start-pre helper
+		21: {cgroup: cgA, table: viewRootLine},               // the task's own process
+		30: {cgroup: cgB, table: viewRootLine, server: true}, // systemd's process before the namespace
+		31: {cgroup: cgB, table: viewRootLine},
+		40: {cgroup: cgC, table: viewRootLine, server: true}, // the stop-post helper, alone
+	}
+	cgroups := map[string][]int{cgA: {20, 21}, cgB: {30, 31}, cgC: {40}}
+	var owed []string
+	ops := accountViewRepairOps{
+		units: func(context.Context) ([]accountViewTarget, error) {
+			return []accountViewTarget{
+				{Name: "celikcron-1-1.service", PID: 0, ControlGroup: cgA, Binds: viewBinds("a")},
+				{Name: "celikapp-2.service", PID: 30, ControlGroup: cgB, Binds: viewBinds("b")},
+				{Name: "celikphp-3.service", PID: 0, ControlGroup: cgC, Binds: viewBinds("c")},
+			}, nil
+		},
+		open:  fakeProcs(procs),
+		procs: func(cg string) []int { return cgroups[cg] },
+		owe:   func(t accountViewTarget, _ error) { owed = append(owed, t.Name) },
+	}
+	res := repairAccountViewsWith(ops, "test")
+	for _, pid := range []int{20, 30, 40} {
+		if len(procs[pid].rebound) != 0 {
+			t.Fatalf("process %d in the server's own namespace was given a site's files: %v", pid, procs[pid].rebound)
+		}
+	}
+	if len(procs[21].rebound) != 1 || len(procs[31].rebound) != 1 {
+		t.Fatalf("the units' own processes were rebound %d and %d times, want once each", len(procs[21].rebound), len(procs[31].rebound))
+	}
+	if res.Repaired != 2 || res.NotYet != 1 || res.Failed != 0 || len(owed) != 0 {
+		t.Fatalf("pass = %+v, owed %v; want 2 repaired, 1 starting or stopping, nothing failed or owed", res, owed)
+	}
+	// The main process is taken when it qualifies; the group is not needed.
+	procs[50] = &fakeAccountViewProcess{cgroup: cgB, table: viewRootLine}
+	asked := 0
+	ops.units = func(context.Context) ([]accountViewTarget, error) {
+		return []accountViewTarget{{Name: "celikapp-2.service", PID: 50, ControlGroup: cgB, Binds: viewBinds("b")}}, nil
+	}
+	ops.procs = func(cg string) []int { asked++; return cgroups[cg] }
+	forgetKnownAccountViewUnits(t)
+	if res := repairAccountViewsWith(ops, "test"); res.Repaired != 1 || len(procs[50].rebound) != 1 || len(procs[31].rebound) != 1 {
+		t.Fatalf("pass = %+v; the qualifying main process was not the one repaired", res)
+	}
+}
+
+// TestAStepIsRepairedOnlyWhileItIsTheSameProcess (R7 fix round, B1): a
+// run-as-site step is repaired only while the held process is still the
+// Agent's child with the start time it was listed with, outside the server's
+// namespace; a number reused by any other process is never entered. No step
+// is remembered from one pass to the next.
+func TestAStepIsRepairedOnlyWhileItIsTheSameProcess(t *testing.T) {
+	forgetKnownAccountViewUnits(t)
+	noRepairPause(t)
+	listed := accountViewTarget{Name: "run-as-site step 60 of a", PID: 60, Binds: viewBinds("a"), Step: true, Parent: 100, Start: 5550}
+	for _, c := range []struct {
+		name   string
+		now    *fakeAccountViewProcess
+		repair bool
+	}{
+		{"the same step", &fakeAccountViewProcess{table: viewRootLine, parent: 100, start: 5550}, true},
+		{"another process of the Agent's with the number", &fakeAccountViewProcess{table: viewRootLine, parent: 100, start: 9990}, false},
+		{"a process of the server's with the number", &fakeAccountViewProcess{table: viewRootLine, parent: 1, start: 5550}, false},
+		{"the step back in the server's namespace", &fakeAccountViewProcess{table: viewRootLine, parent: 100, start: 5550, server: true}, false},
+	} {
+		var owed int
+		res := repairAccountViewsWith(accountViewRepairOps{
+			steps: func() []accountViewTarget { return []accountViewTarget{listed} },
+			open:  fakeProcs(map[int]*fakeAccountViewProcess{60: c.now}),
+			owe:   func(accountViewTarget, error) { owed++ },
+		}, "test")
+		if got := len(c.now.rebound) == 1; got != c.repair || owed != 0 || res.Failed != 0 {
+			t.Fatalf("%s: rebound %d times, owed %d, pass %+v; want repaired %v", c.name, len(c.now.rebound), owed, res, c.repair)
+		}
+	}
+	for _, k := range accountViewKnown {
+		if k.Step {
+			t.Fatalf("a step was remembered for the next pass: %+v", k)
+		}
+	}
+	// A step a pass no longer lists is not looked at again by its number.
+	stale := &fakeAccountViewProcess{table: viewRootLine, parent: 100, start: 5550}
+	accountViewKnown = []accountViewTarget{listed}
+	repairAccountViewsWith(accountViewRepairOps{open: fakeProcs(map[int]*fakeAccountViewProcess{60: stale})}, "test")
+	if len(stale.rebound) != 0 {
+		t.Fatal("a step remembered from an earlier pass was repaired by its number")
+	}
+}
+
+// TestOnlyAStructuralFailureIsOwedARestart (R7 fix round, S2): a file
+// replaced again during the repair (a customer can cause that from their own
+// panel) is never a reason to restart a unit; the kernel's refusal, a
+// namespace of another user namespace and a mount that is not the checked
+// copy are.
+func TestOnlyAStructuralFailureIsOwedARestart(t *testing.T) {
+	notOwed := []error{
+		fmt.Errorf("move_mount over /etc/group: %w", sandboxbind.ErrTargetReplacedAgain),
+		fmt.Errorf("/etc/passwd is not bound in the unit's table: %w", sandboxbind.ErrTargetReplacedAgain),
+		sandboxbind.ErrHostNamespace, sandboxbind.ErrProcessEnded,
+		fmt.Errorf("/etc/celikpanel-passwd/a/passwd: %v", syscall.ENOENT),
+		errors.New("something unknown"),
+	}
+	owedErrs := []error{
+		fmt.Errorf("move_mount over /etc/passwd: %w", syscall.EPERM),
+		fmt.Errorf("mount_setattr: %w", syscall.EINVAL),
+		fmt.Errorf("open_tree: %w", syscall.ENOSYS),
+		sandboxbind.ErrForeignUserNamespace,
+		fmt.Errorf("/etc/passwd in the unit is not the copy: %w", sandboxbind.ErrNotTheSource),
+		fmt.Errorf("/etc/passwd: %w", sandboxbind.ErrTargetNotAFile),
+	}
+	for _, err := range notOwed {
+		if accountViewRestartCures(err) {
+			t.Fatalf("%v is owed a restart", err)
+		}
+	}
+	for _, err := range owedErrs {
+		if !accountViewRestartCures(err) {
+			t.Fatalf("%v is not owed a restart", err)
+		}
+	}
+	// Through the pass: three tries that each meet a file replaced again
+	// owe nothing; three that meet the kernel's refusal owe one restart.
+	forgetKnownAccountViewUnits(t)
+	noRepairPause(t)
+	procs := map[int]*fakeAccountViewProcess{
+		70: {cgroup: "/a", table: viewRootLine, fail: fmt.Errorf("move_mount: %w", sandboxbind.ErrTargetReplacedAgain)},
+		71: {cgroup: "/b", table: viewRootLine, fail: fmt.Errorf("move_mount: %w", syscall.EPERM)},
+	}
+	var owed []string
+	res := repairAccountViewsWith(accountViewRepairOps{
+		units: func(context.Context) ([]accountViewTarget, error) {
+			return []accountViewTarget{
+				{Name: "celikapp-70.service", PID: 70, ControlGroup: "/a", Binds: viewBinds("a")},
+				{Name: "celikapp-71.service", PID: 71, ControlGroup: "/b", Binds: viewBinds("b")},
+			}, nil
+		},
+		open: fakeProcs(procs),
+		owe:  func(t accountViewTarget, _ error) { owed = append(owed, t.Name) },
+	}, "test")
+	if !reflect.DeepEqual(owed, []string{"celikapp-71.service"}) || res.Failed != 2 || res.Owed != 1 {
+		t.Fatalf("owed %v, pass %+v; want only the refused unit owed", owed, res)
+	}
+}
+
+// TestTheOwedRestartWaitsForNothing (R7 fix round, S1): what a pass owes is
+// handed on only after the pass's lock is released; the host's owe returns at
+// once even while the site view step holds the record; the restart only
+// queues the job with systemd (--no-block) and its call has a time limit.
+func TestTheOwedRestartWaitsForNothing(t *testing.T) {
+	forgetKnownAccountViewUnits(t)
+	noRepairPause(t)
+	underLock := true
+	repairAccountViewsWith(accountViewRepairOps{
+		units: func(context.Context) ([]accountViewTarget, error) {
+			return []accountViewTarget{{Name: "celikapp-80.service", PID: 80, ControlGroup: "/a", Binds: viewBinds("a")}}, nil
+		},
+		open: fakeProcs(map[int]*fakeAccountViewProcess{80: {cgroup: "/a", table: viewRootLine, fail: fmt.Errorf("x: %w", syscall.EPERM)}}),
+		owe: func(accountViewTarget, error) {
+			if accountViewRepairMu.TryLock() {
+				underLock = false
+				accountViewRepairMu.Unlock()
+			}
+		},
+	}, "test")
+	if underLock {
+		t.Fatal("the restart was owed while the pass still held its lock")
+	}
+
+	dir := t.TempDir()
+	oldLedger, oldRestart := sandboxLedgerPath, accountViewRestart
+	t.Cleanup(func() { sandboxLedgerPath, accountViewRestart = oldLedger, oldRestart })
+	sandboxLedgerPath = filepath.Join(dir, "native-files.json")
+	restarted := make(chan string, 1)
+	accountViewRestart = func(unit string) error { restarted <- unit; return nil }
+	siteViewRecordMu.Lock()
+	began := time.Now()
+	queueAccountViewOwed(accountViewTarget{Name: "celikapp-81.service"}, syscall.EPERM)
+	queueAccountViewOwed(accountViewTarget{Name: "celikapp-81.service"}, syscall.EPERM)
+	waited := time.Since(began)
+	siteViewRecordMu.Unlock()
+	if waited > time.Second {
+		t.Fatalf("the owe waited %s for the site view step's record", waited)
+	}
+	select {
+	case u := <-restarted:
+		if u != "celikapp-81.service" {
+			t.Fatalf("restarted %s", u)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the owed restart was never asked for")
+	}
+	select {
+	case u := <-restarted:
+		t.Fatalf("a unit owed twice at once was restarted twice (%s)", u)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+	// The call itself: --no-block, and a systemctl that never answers is
+	// cut at the time limit.
+	accountViewRestart = oldRestart
+	bin := t.TempDir()
+	argsFile := filepath.Join(bin, "args")
+	script := "#!/bin/sh\necho \"$@\" > " + argsFile + "\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	oldTimeout := accountViewRestartTimeout
+	t.Cleanup(func() { accountViewRestartTimeout = oldTimeout })
+	accountViewRestartTimeout = 300 * time.Millisecond
+	var wg sync.WaitGroup
+	wg.Add(1)
+	var callErr error
+	began = time.Now()
+	go func() { defer wg.Done(); callErr = accountViewRestart("celikapp-82.service") }()
+	wg.Wait()
+	if took := time.Since(began); callErr == nil || took > 10*time.Second {
+		t.Fatalf("a systemctl that never answers: %v after %s", callErr, took)
+	}
+	raw, _ := os.ReadFile(argsFile)
+	if !strings.Contains(string(raw), "--no-block try-restart celikapp-82.service") {
+		t.Fatalf("systemctl was asked %q, want --no-block try-restart", raw)
 	}
 }

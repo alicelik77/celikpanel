@@ -11,7 +11,6 @@ import (
 	"errors"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
@@ -39,13 +39,19 @@ func hostAccountViewRepairOps() accountViewRepairOps {
 			}
 			return p, nil
 		},
-		owe: oweAccountView,
+		procs: accountViewCgroupProcs,
+		owe:   queueAccountViewOwed,
 	}
 }
 
-// accountViewSystemctl asks systemd (its standard output only; a seam).
+// accountViewSystemctl asks systemd (its standard output only; a seam),
+// through the Agent's one launcher, under the pass's time limit.
 var accountViewSystemctl = func(ctx context.Context, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "systemctl", systemctlArgs(args...)...).Output()
+	out, err := serviceMutationCommand(ctx, "systemctl", systemctlArgs(args...)...).Output()
+	if err != nil {
+		return nil, hostcmd.Fail("systemd's list of site units could not be read", out, err, nil)
+	}
+	return out, nil
 }
 
 // listAccountViewUnits: CelikPanel's running units (celik*), then their
@@ -69,23 +75,16 @@ func listAccountViewUnits(ctx context.Context) ([]accountViewTarget, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseAccountViewUnits(string(show), accountViewCgroupProcs), nil
+	return parseAccountViewUnits(string(show)), nil
 }
 
 // listAccountViewSteps: the Agent's own children in a mount namespace of
-// their own that already run as an account with a view folder (the
+// their own (not the server's) that already run as a site's account (the
 // run-as-site step after its drop; before it, the step is root and still
-// builds its view, which it reads back itself).
+// builds its view, which it reads back itself). Each is listed with its
+// parent and start time, read through its held /proc folder; the pass proves
+// both again before it repairs the step.
 func listAccountViewSteps() []accountViewTarget {
-	self, err := sandboxbind.OpenProcess(os.Getpid())
-	if err != nil {
-		return nil
-	}
-	ownNS, err := self.MountNamespace()
-	self.Close()
-	if err != nil {
-		return nil
-	}
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil
@@ -101,25 +100,25 @@ func listAccountViewSteps() []accountViewTarget {
 		if err != nil {
 			continue
 		}
-		ns, nerr := p.MountNamespace()
+		parent, start, ierr := p.Identity()
+		outside := p.OutsideServerNamespace()
 		uid, uerr := p.UID()
 		p.Close()
-		if nerr != nil || uerr != nil || ns == ownNS || uid <= 0 {
+		if ierr != nil || parent != me || outside != nil || uerr != nil || uid <= 0 {
 			continue
 		}
-		account := accountViewAccountOf(uid)
+		account, why := accountViewAccountOf(uid)
 		if account == "" {
-			continue
-		}
-		if fi, err := os.Lstat(sitesandbox.AccountViewDir(account)); err != nil || !fi.IsDir() {
+			log.Printf("site account views: the run-as-site step %d (uid %d) is not looked at: %s", pid, uid, why)
 			continue
 		}
 		view, err := sitesandbox.TaskStepView(account)
 		if err != nil || len(view.ReadOnlyBinds) == 0 {
+			log.Printf("site account views: the run-as-site step %d of %s is not looked at: its view could not be built: %v", pid, account, err)
 			continue
 		}
 		binds := append(append([]sitesandbox.StepBind{}, view.ReadOnlyBinds...), accountViewHiddenBinds(view.Hidden)...)
-		out = append(out, accountViewTarget{Name: "run-as-site step " + strconv.Itoa(pid) + " of " + account, PID: pid, Binds: binds, Step: true})
+		out = append(out, accountViewTarget{Name: "run-as-site step " + strconv.Itoa(pid) + " of " + account, PID: pid, Binds: binds, Step: true, Parent: me, Start: start})
 	}
 	return out
 }
@@ -144,19 +143,40 @@ func accountViewParent(pid int) int {
 	return ppid
 }
 
-// accountViewAccountOf is the name of uid in /etc/passwd ("" when none).
-func accountViewAccountOf(uid int) string {
+// accountViewAccountOf is the site account a step's uid belongs to, or why
+// there is none. Additional FTP and SFTP logins share the site's uid
+// (useradd -o -u, ftp_logins.go), so the first /etc/passwd line with the uid
+// need not be the site's: the site's account is the one of those names the
+// product keeps a view folder for (site_account_view.go writes one for each
+// site account and none for a login).
+func accountViewAccountOf(uid int) (string, string) {
 	raw, err := os.ReadFile(accountViewPasswdSrc)
 	if err != nil {
-		return ""
+		return "", "the server's account list could not be read: " + err.Error()
 	}
 	want := strconv.Itoa(uid)
+	var names, sites []string
 	for _, f := range accountLines(raw) {
-		if len(f) == 7 && f[2] == want {
-			return f[0]
+		if len(f) != 7 || f[2] != want {
+			continue
+		}
+		names = append(names, f[0])
+		if !accountViewNamePattern.MatchString(f[0]) || f[0] == "root" {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(accountViewRoot, f[0])); err == nil && fi.IsDir() {
+			sites = append(sites, f[0])
 		}
 	}
-	return ""
+	switch {
+	case len(sites) == 1:
+		return sites[0], ""
+	case len(names) == 0:
+		return "", "no account has that uid"
+	case len(sites) == 0:
+		return "", "none of its accounts (" + strings.Join(names, ", ") + ") is a site account with a view folder"
+	}
+	return "", "more than one of its accounts has a view folder (" + strings.Join(sites, ", ") + "); which site it is cannot be told"
 }
 
 // The watcher's bounds.

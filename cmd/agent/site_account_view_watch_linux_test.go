@@ -145,3 +145,40 @@ func TestTheUnitListAsksSystemdForEveryCelikPanelUnit(t *testing.T) {
 		t.Fatalf("targets = %+v, want the three that carry the view", got)
 	}
 }
+
+// TestAStepsAccountIsTheSiteAccountNotTheFirstLineWithItsUid (R7 fix round,
+// L3): additional FTP and SFTP logins share the site's uid (useradd -o -u),
+// and such a line can come before the site's own; the step's account is the
+// one the product keeps a view folder for. When none or more than one is,
+// the answer says why (the step is never left out without a word).
+func TestAStepsAccountIsTheSiteAccountNotTheFirstLineWithItsUid(t *testing.T) {
+	base := t.TempDir()
+	oldRoot, oldSrc := accountViewRoot, accountViewPasswdSrc
+	t.Cleanup(func() { accountViewRoot, accountViewPasswdSrc = oldRoot, oldSrc })
+	accountViewRoot = filepath.Join(base, "views")
+	accountViewPasswdSrc = filepath.Join(base, "passwd")
+	if err := os.WriteFile(accountViewPasswdSrc, []byte("root:x:0:0:root:/root:/bin/bash\n"+
+		"shopftp1:x:5001:5001::/var/www/shop:/usr/sbin/nologin\n"+
+		"shop:x:5001:5001::/var/www/shop:/bin/sh\n"+
+		"other:x:5002:5002::/var/www/other:/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(accountViewRoot, "shop"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, why := accountViewAccountOf(5001); got != "shop" {
+		t.Fatalf("uid 5001 is %q (%s), want the site's account shop, not the login on the first line", got, why)
+	}
+	if got, why := accountViewAccountOf(5002); got != "" || !strings.Contains(why, "other") {
+		t.Fatalf("an account without a view folder: %q, %q", got, why)
+	}
+	if got, why := accountViewAccountOf(5009); got != "" || why == "" {
+		t.Fatalf("a uid nobody has: %q, %q", got, why)
+	}
+	if err := os.MkdirAll(filepath.Join(accountViewRoot, "shopftp1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, why := accountViewAccountOf(5001); got != "" || !strings.Contains(why, "more than one") {
+		t.Fatalf("two view folders for one uid: %q, %q", got, why)
+	}
+}

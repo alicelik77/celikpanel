@@ -179,10 +179,18 @@ start a site's code read every customer's account name and folder again.
 Now the Agent binds each running unit's copy back inside that unit, read-only,
 and reads it back: at once after its own account and package commands,
 before the operation answers; when its watch on `/etc` sees the files
-replaced by anyone; and at its start and every ten minutes. What remains is
-the instant between the rename and the repair (tens of milliseconds with the
-watch, measured), and, while the Agent is stopped, a running unit reads the
-real files until its next start ([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.4).
+replaced by anyone; and at its start and every ten minutes. It never enters
+the server's own mount namespace (a unit's root helpers run there while it
+starts or stops), so the server's own files are never covered. What remains
+is the instant between the rename and the repair: tens of milliseconds with
+the watch, measured with one to four site accounts; it grows with the
+number of sites when every view changes, because each pass first writes the
+views again. It is not a rare accident: a site's own panel user can cause
+it at will (FTP or SFTP logins added and removed, SSH switched on and off),
+and a process of that site reading in a loop can read the whole real
+`/etc/passwd` during it (every account's name, uid and home folder, never
+their files). While the Agent is stopped, a running unit reads the real
+files until its next start ([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.4).
 
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 

@@ -24,18 +24,38 @@ package main
 //     PHP service, a tool step, an install, a scheduled task; read from
 //     systemd's own BindReadOnlyPaths=, so no kind can be left out), and every
 //     run-as-site step the Agent is running (its own child in a mount
-//     namespace of its own, already the site's account), is looked at in its
-//     main process's /proc/<pid>/mountinfo; where the mount on /etc/passwd or
-//     /etc/group is gone, the account's current file is bound there again,
-//     read-only, inside that process's mount namespace, and read back. Every
-//     process of a unit shares that namespace, so one repair serves them all
-//     (a site's units refuse new namespaces, RestrictNamespaces=yes; a
-//     scheduled task and what a run-as-site step runs do not: a namespace
-//     such a process made of its own, with a user namespace of its own where
-//     the kernel allows one, loses the binds at a replacement like every
-//     other and is not repaired, and it could undo a repair there anyway, so
-//     a process in it reads the real file until it ends, with the task's run
-//     or the step);
+//     namespace of its own, already the site's account), is looked at in one
+//     process of its, in that process's /proc/<pid>/mountinfo; where the
+//     mount on /etc/passwd or /etc/group is gone, the account's current file
+//     is bound there again, read-only, inside that process's mount namespace,
+//     and read back;
+//   - the process is chosen by its namespace, never by its place in a list
+//     (R7 fix round, B1): a unit's control group also holds, while the unit
+//     starts or stops, its ExecStartPre=+, ExecStartPost=+ and
+//     ExecStopPost=+ helpers, which run as root in the SERVER's own mount
+//     namespace, and systemd's own process of the unit is there until it has
+//     built the unit's namespace. A process qualifies only when it is in the
+//     unit's control group and its mount namespace is not the server's (the
+//     Agent's or PID 1's): the unit's main process when it qualifies,
+//     otherwise the first of its control group's processes (at most
+//     accountViewCandidates of them) that does. A unit with none is
+//     "starting or stopping": neither repaired nor owed a restart, named once
+//     in the pass's journal line, and looked at again by the next pass (one
+//     still starting binds the view file at its namespace's set-up anyway).
+//     internal/sandboxbind refuses the server's namespace a second time
+//     itself (ErrHostNamespace), whatever the caller asks;
+//   - the processes of a unit outside the server's namespace share the
+//     unit's one namespace (a site's units refuse new namespaces,
+//     RestrictNamespaces=yes), so one repair serves them all. A scheduled
+//     task and what a run-as-site step runs do not refuse them: a namespace
+//     such a process made of its own (with a user namespace of its own where
+//     the kernel allows one) is never entered; what reaches it is
+//     docs/SITE-SANDBOX.md §2.4's;
+//   - a run-as-site step is never repaired by a number alone: it is listed
+//     afresh by every pass (no step is remembered from one pass to the next)
+//     with its parent and start time, and before it is repaired the held
+//     process must still be the Agent's child with that start time, outside
+//     the server's namespace;
 //   - the same holds for a single file the unit hides (InaccessiblePaths=):
 //     useradd replaces /etc/subuid and /etc/subgid too, and the real ones
 //     list every account that has a range, sites included; where such a hide
@@ -44,16 +64,23 @@ package main
 //   - a unit that holds its view is left as it is (nothing stacks): a view
 //     file rewritten while the unit kept its mount reaches it at its next
 //     start or at its next repair;
-//   - where the repair cannot be done (the kernel refuses, the namespace
-//     cannot be entered, the read-back does not hold), a unit of the site
-//     view step's kinds is recorded "owed" in the step's record
-//     (site-view-restarts.json) and restarted once at once when no operation
-//     holds it (otherwise the step's next check restarts it); the step's later
-//     check sees it running or names it start_failed in Problems now. A tool
-//     step, an install, a scheduled task's run and a run-as-site step are not
-//     restarted (that would break the work they do): the journal names each
-//     one and it runs without its view until it ends; its next start has it.
-//     The journal says why in every case.
+//   - where the repair fails for a reason the next pass cannot cure
+//     (accountViewRestartCures: the kernel refuses, a namespace of another
+//     user namespace, a mount there that is not the checked copy), a unit of
+//     the site view step's kinds is recorded "owed" in the step's record
+//     (site-view-restarts.json) and restarted once when no operation holds
+//     it (otherwise the step's next check restarts it); the step's later
+//     check sees it running or names it start_failed in Problems now. That is
+//     done after the pass's lock is released, in the background, and the
+//     restart is only queued with systemd (--no-block) under a time limit
+//     (S1): no operation's answer and no later pass waits for a unit's stop
+//     and start. A file replaced again during the repair (a rename still
+//     going on; a site's own panel user can cause such renames at will) is
+//     never a reason to restart anything: that rename has already woken the
+//     next pass (S2). A tool step, an install, a scheduled task's run and a
+//     run-as-site step are not restarted (that would break the work they
+//     do): the journal names each one and it runs without its view until it
+//     ends; its next start has it. The journal says why in every case.
 //
 // When (never from a status read or a page's polling, D-024):
 //   - synchronously, before an operation of the Agent answers, after each
@@ -90,8 +117,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/hostcmd"
 	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
@@ -100,6 +129,11 @@ import (
 // sandboxbind.Process on Linux, a fake in the tests).
 type accountViewProcess interface {
 	ControlGroup() (string, error)
+	// OutsideServerNamespace is nil only when the process's mount namespace
+	// is not the server's own (sandboxbind.ErrHostNamespace otherwise).
+	OutsideServerNamespace() error
+	// Identity is the process's parent and start time.
+	Identity() (parent int, start uint64, err error)
 	MountTable() ([]sandboxbind.MountLine, error)
 	Rebind(binds []sitesandbox.StepBind) error
 	Close()
@@ -109,15 +143,21 @@ type accountViewProcess interface {
 type accountViewTarget struct {
 	// Name is the unit, or "run-as-site step <pid>".
 	Name string
-	PID  int
+	// PID is a unit's main process as systemd named it (0 while it has none),
+	// or the step's process.
+	PID int
 	// ControlGroup is the unit's; the process must still be in it ("" for a
 	// step, which the Agent itself started).
 	ControlGroup string
 	Binds        []sitesandbox.StepBind
 	// FileState is the unit's UnitFileState (the site view step's record).
 	FileState string
-	// Step: a run-as-site step, not a unit.
-	Step bool
+	// Step: a run-as-site step, not a unit. Parent and Start are its
+	// identity when it was listed (the Agent's own process and the step's
+	// start time), proved again before it is repaired.
+	Step   bool
+	Parent int
+	Start  uint64
 }
 
 // accountViewRepairOps are the pass's seams.
@@ -126,32 +166,46 @@ type accountViewRepairOps struct {
 	units   func(ctx context.Context) ([]accountViewTarget, error)
 	steps   func() []accountViewTarget
 	open    func(pid int) (accountViewProcess, error)
-	owe     func(t accountViewTarget, reason error)
+	// procs lists a control group's processes.
+	procs func(cgroup string) []int
+	// owe is called after the pass's lock is released.
+	owe func(t accountViewTarget, reason error)
 }
 
 // accountViewRepairResult counts one pass.
 type accountViewRepairResult struct {
-	Checked, Held, Repaired, Failed, Ended int
-	Repairs                                []string
+	Checked, Held, Repaired, Failed, Ended, NotYet int
+	// Owed are the failures accountViewRestartCures owes a restart.
+	Owed    int
+	Repairs []string
 }
 
 var (
 	// accountViewRepairMu: one pass at a time.
 	accountViewRepairMu sync.Mutex
-	// accountViewKnown are the units and steps the last pass listed (under
-	// the pass's lock).
+	// accountViewKnown are the units the last pass listed (under the pass's
+	// lock). Never a step: a step is listed afresh by every pass.
 	accountViewKnown []accountViewTarget
 	// accountViewRepairOn is set in main: the sync trigger and the watcher
 	// run nothing before (component tests run no pass of their own unless
 	// they ask for it).
 	accountViewRepairOn bool
-	// accountViewRepairWith is the pass with the host's seams (a seam).
+	// accountViewRepairWith is the pass with the host's seams (a seam; set in
+	// init: the pass runs commands through the one launcher, which runs the
+	// pass after an account command).
+	accountViewRepairWith func(trigger string) accountViewRepairResult
+	// accountViewRepairTimeout bounds systemd's answers in one pass.
+	accountViewRepairTimeout = 20 * time.Second
+	// accountViewCandidates bounds the processes of one control group looked
+	// at for one that runs in the unit's namespace.
+	accountViewCandidates = 64
+)
+
+func init() {
 	accountViewRepairWith = func(trigger string) accountViewRepairResult {
 		return repairAccountViewsWith(hostAccountViewRepairOps(), trigger)
 	}
-	// accountViewRepairTimeout bounds systemd's answers in one pass.
-	accountViewRepairTimeout = 20 * time.Second
-)
+}
 
 // repairAccountViews runs one pass (see the file's comment) when the Agent
 // turned the repair on.
@@ -211,11 +265,30 @@ func afterAccountFilesCommand(name string, args []string) {
 	}
 }
 
-// repairAccountViewsWith is the pass.
+// accountViewOwedTarget is one failure the pass owes a restart for.
+type accountViewOwedTarget struct {
+	target accountViewTarget
+	reason error
+}
+
+// repairAccountViewsWith is the pass. What it owes is handed to ops.owe only
+// after its lock is released (S1).
 func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountViewRepairResult {
+	res, owed := passAccountViews(ops, trigger)
+	if ops.owe != nil {
+		for _, o := range owed {
+			ops.owe(o.target, o.reason)
+		}
+	}
+	return res
+}
+
+// passAccountViews is the pass under its lock.
+func passAccountViews(ops accountViewRepairOps, trigger string) (accountViewRepairResult, []accountViewOwedTarget) {
 	accountViewRepairMu.Lock()
 	defer accountViewRepairMu.Unlock()
 	var res accountViewRepairResult
+	var owed []accountViewOwedTarget
 	if ops.refresh != nil {
 		if err := ops.refresh(); err != nil {
 			log.Printf("site account views (%s): not all could be written again; each unit is given the file it has: %v", trigger, err)
@@ -223,13 +296,16 @@ func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountVie
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), accountViewRepairTimeout)
 	defer cancel()
-	// First the units and steps the last pass found, before systemd is asked (the
-	// list takes it tens of milliseconds, during which a site reads the
-	// real file): each one still running is repaired now; one that ended or
-	// was started again is found by the list below, with the units started
-	// since. A failure here is tried again there.
+	// First the units the last pass found, before systemd is asked (the list
+	// takes it tens of milliseconds, during which a site reads the real
+	// file): each one still running is repaired now; one that ended or was
+	// started again is found by the list below, with the units started since.
+	// A failure here is tried again there.
 	early := map[string]bool{}
 	for _, t := range accountViewKnown {
+		if t.Step {
+			continue // never remembered (the list below has them afresh)
+		}
 		if outcome, _ := repairAccountViewTarget(ops, t); outcome == accountViewRepaired {
 			early[t.Name] = true
 		}
@@ -238,14 +314,21 @@ func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountVie
 	if ops.steps != nil {
 		targets = append(targets, ops.steps()...)
 	}
+	var units []accountViewTarget
 	if ops.units != nil {
-		units, err := ops.units(ctx)
+		listed, err := ops.units(ctx)
 		if err != nil {
 			log.Printf("site account views (%s): systemd's list of running site units could not be read, so they were not looked at; the next pass looks again: %v", trigger, err)
 		}
+		for _, u := range listed {
+			if !u.Step {
+				units = append(units, u)
+			}
+		}
 		targets = append(targets, units...)
 	}
-	accountViewKnown = targets
+	accountViewKnown = units
+	var notYet []string
 	for _, t := range targets {
 		outcome, err := repairAccountViewTarget(ops, t)
 		if outcome == accountViewHeld && early[t.Name] {
@@ -260,19 +343,29 @@ func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountVie
 			res.Repairs = append(res.Repairs, t.Name)
 		case accountViewEnded:
 			res.Ended++
+		case accountViewNotYet:
+			res.NotYet++
+			notYet = append(notYet, t.Name)
 		default:
 			res.Failed++
-			log.Printf("site account views (%s): %s (process %d) reads the server's real /etc/passwd or /etc/group, and its own copy could not be bound there again: %v", trigger, t.Name, t.PID, err)
-			if ops.owe != nil {
-				ops.owe(t, err)
+			if accountViewRestartCures(err) {
+				res.Owed++
+				log.Printf("site account views (%s): %s (process %d) reads the server's real /etc/passwd or /etc/group, and its own copy could not be bound there again: %v", trigger, t.Name, t.PID, err)
+				owed = append(owed, accountViewOwedTarget{target: t, reason: err})
+			} else {
+				log.Printf("site account views (%s): %s (process %d) did not get its own /etc/passwd and /etc/group back in this pass: %v; it is no reason to restart it: the next pass binds them (a rename wakes it, the backstop runs every ten minutes)", trigger, t.Name, t.PID, err)
 			}
 		}
 	}
-	if res.Repaired > 0 || res.Failed > 0 {
-		log.Printf("site account views (%s): %d running site units and steps looked at, %d given their own /etc/passwd and /etc/group again (%s), %d could not be, %d held them",
-			trigger, res.Checked, res.Repaired, strings.Join(res.Repairs, ", "), res.Failed, res.Held)
+	if len(notYet) > 0 {
+		log.Printf("site account views (%s): starting or stopping, left as they are: %s (only processes in the server's own namespace run in them now, their root helpers or systemd's own; a start binds the view file itself); nothing was bound there, nothing is owed, and the next pass looks again",
+			trigger, strings.Join(notYet, ", "))
 	}
-	return res
+	if res.Repaired > 0 || res.Failed > 0 {
+		log.Printf("site account views (%s): %d running site units and steps looked at, %d given their own /etc/passwd and /etc/group again (%s), %d could not be (%d owed a restart), %d held them",
+			trigger, res.Checked, res.Repaired, strings.Join(res.Repairs, ", "), res.Failed, res.Owed, res.Held)
+	}
+	return res, owed
 }
 
 // Outcomes of one target.
@@ -281,31 +374,131 @@ const (
 	accountViewRepaired = "repaired"
 	accountViewEnded    = "ended"
 	accountViewFailed   = "failed"
+	// accountViewNotYet: a unit starting or stopping (nothing of it runs in
+	// its own namespace now), or a step not yet in its own.
+	accountViewNotYet = "starting or stopping"
 )
+
+// accountViewRestartCures is the one place that says which failed repair is
+// owed a restart (S2): only a failure the next pass cannot cure, because the
+// kernel refuses it or the unit's namespace is not as the repair needs it:
+// the kernel's refusals (EPERM, EACCES, EINVAL, ENOSYS, EOPNOTSUPP), a
+// namespace of another user namespace, a mount on the target that is not the
+// checked read-only copy, a target that is not a file. Everything else is
+// not: a file replaced again during the repair (ENOENT under the move, no
+// mount there when read back), which a site's own panel user can cause at
+// will (FTP logins added and removed, SSH switched on and off) and which has
+// already woken the next pass; the server's own namespace (a unit starting
+// or stopping); an ended process; a view file that could not be opened (the
+// next pass writes the views again first, and a restart would not bind a
+// missing file either); and anything unknown, which the journal names.
+func accountViewRestartCures(err error) bool {
+	switch {
+	case err == nil,
+		errors.Is(err, sandboxbind.ErrTargetReplacedAgain),
+		errors.Is(err, sandboxbind.ErrHostNamespace),
+		errors.Is(err, sandboxbind.ErrProcessEnded):
+		return false
+	case errors.Is(err, sandboxbind.ErrForeignUserNamespace),
+		errors.Is(err, sandboxbind.ErrNotTheSource),
+		errors.Is(err, sandboxbind.ErrTargetNotAFile):
+		return true
+	}
+	for _, structural := range []syscall.Errno{syscall.EPERM, syscall.EACCES, syscall.EINVAL, syscall.ENOSYS, syscall.EOPNOTSUPP} {
+		if errors.Is(err, structural) {
+			return true
+		}
+	}
+	return false
+}
+
+// openAccountViewTarget holds the process a target is repaired in, or says
+// why there is none: a step only when it is still the very process that was
+// listed; a unit only in a process of its control group outside the server's
+// own namespace (the main process when it qualifies, else the first of the
+// group's processes that does).
+func openAccountViewTarget(ops accountViewRepairOps, t accountViewTarget) (accountViewProcess, string, error) {
+	if t.Step {
+		p, err := ops.open(t.PID)
+		if errors.Is(err, sandboxbind.ErrProcessEnded) {
+			return nil, accountViewEnded, nil
+		}
+		if err != nil {
+			return nil, accountViewFailed, err
+		}
+		parent, start, err := p.Identity()
+		if err != nil || parent != t.Parent || start != t.Start {
+			// Ended, or the number now names another process.
+			p.Close()
+			return nil, accountViewEnded, nil
+		}
+		if err := p.OutsideServerNamespace(); err != nil {
+			p.Close()
+			if errors.Is(err, sandboxbind.ErrProcessEnded) {
+				return nil, accountViewEnded, nil
+			}
+			return nil, accountViewNotYet, nil
+		}
+		return p, "", nil
+	}
+	candidates := []int{}
+	if t.PID > 1 {
+		candidates = append(candidates, t.PID)
+	}
+	if ops.procs != nil && t.ControlGroup != "" {
+		for _, pid := range ops.procs(t.ControlGroup) {
+			if pid > 1 && pid != t.PID {
+				candidates = append(candidates, pid)
+			}
+		}
+	}
+	if len(candidates) > accountViewCandidates {
+		candidates = candidates[:accountViewCandidates]
+	}
+	inServer := false
+	var lastErr error
+	for _, pid := range candidates {
+		p, err := ops.open(pid)
+		if errors.Is(err, sandboxbind.ErrProcessEnded) {
+			continue
+		}
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if t.ControlGroup != "" {
+			cg, err := p.ControlGroup()
+			if err != nil || (cg != t.ControlGroup && !strings.HasPrefix(cg, strings.TrimSuffix(t.ControlGroup, "/")+"/")) {
+				// Ended, or the number now names another unit's process.
+				p.Close()
+				continue
+			}
+		}
+		if err := p.OutsideServerNamespace(); err != nil {
+			p.Close()
+			if !errors.Is(err, sandboxbind.ErrProcessEnded) {
+				inServer = true
+			}
+			continue
+		}
+		return p, "", nil
+	}
+	switch {
+	case inServer:
+		return nil, accountViewNotYet, nil
+	case lastErr != nil:
+		return nil, accountViewFailed, lastErr
+	}
+	return nil, accountViewEnded, nil
+}
 
 // repairAccountViewTarget looks at one target and repairs what is gone.
 func repairAccountViewTarget(ops accountViewRepairOps, t accountViewTarget) (string, error) {
-	p, err := ops.open(t.PID)
-	if errors.Is(err, sandboxbind.ErrProcessEnded) {
-		return accountViewEnded, nil
-	}
-	if err != nil {
-		return accountViewFailed, err
+	p, outcome, err := openAccountViewTarget(ops, t)
+	if p == nil {
+		return outcome, err
 	}
 	defer p.Close()
-	if t.ControlGroup != "" {
-		cg, err := p.ControlGroup()
-		if errors.Is(err, sandboxbind.ErrProcessEnded) {
-			return accountViewEnded, nil
-		}
-		if err != nil {
-			return accountViewFailed, err
-		}
-		if cg != t.ControlGroup && !strings.HasPrefix(cg, strings.TrimSuffix(t.ControlGroup, "/")+"/") {
-			// The number now names another process: the unit's ended.
-			return accountViewEnded, nil
-		}
-	}
 	// A replacement still going on (the tool renames passwd, then group,
 	// subuid, subgid) can take a target away under the move (ENOENT): the
 	// table is read again and what is still gone is bound again, at most
@@ -335,14 +528,16 @@ func repairAccountViewTarget(ops accountViewRepairOps, t accountViewTarget) (str
 			return accountViewRepaired, nil
 		}
 		last = p.Rebind(lost)
-		if errors.Is(last, sandboxbind.ErrProcessEnded) {
+		switch {
+		case errors.Is(last, sandboxbind.ErrProcessEnded):
 			return accountViewEnded, nil
-		}
-		if last == nil {
+		case last == nil:
 			return accountViewRepaired, nil
-		}
-		if errors.Is(last, sandboxbind.ErrForeignUserNamespace) {
-			break // never entered; trying again changes nothing
+		case errors.Is(last, sandboxbind.ErrHostNamespace):
+			// The wall below the pass: never entered, nothing owed.
+			return accountViewNotYet, nil
+		case errors.Is(last, sandboxbind.ErrForeignUserNamespace):
+			return accountViewFailed, last // never entered; trying again changes nothing
 		}
 	}
 	return accountViewFailed, last
@@ -367,7 +562,7 @@ func accountViewBinds(value string) []sitesandbox.StepBind {
 			continue
 		}
 		source, target := parts[0], parts[1]
-		if (target == "/etc/passwd" || target == "/etc/group") && strings.HasPrefix(source, sitesandbox.AccountViewRoot+"/") && !strings.Contains(source, "/../") {
+		if (target == "/etc/passwd" || target == "/etc/group") && strings.HasPrefix(source, sitesandbox.AccountViewRoot+"/") && filepath.Clean(source) == source {
 			out = append(out, sitesandbox.StepBind{Source: source, Target: target})
 		}
 	}
@@ -397,8 +592,10 @@ func accountViewHiddenBinds(words []string) []sitesandbox.StepBind {
 }
 
 // parseAccountViewUnits reads `systemctl show` of several units (blocks
-// separated by a blank line) into the running ones that carry the view.
-func parseAccountViewUnits(show string, readProcs func(cgroup string) []int) []accountViewTarget {
+// separated by a blank line) into the running ones that carry the view. The
+// main process is kept as systemd names it (0 while there is none); the pass
+// chooses the process to look at (openAccountViewTarget).
+func parseAccountViewUnits(show string) []accountViewTarget {
 	var out []accountViewTarget
 	for _, block := range strings.Split(strings.ReplaceAll(show, "\r", ""), "\n\n") {
 		props := map[string]string{}
@@ -417,13 +614,11 @@ func parseAccountViewUnits(show string, readProcs func(cgroup string) []int) []a
 		binds = append(binds, accountViewHiddenBinds(strings.Fields(props["InaccessiblePaths"]))...)
 		pid, _ := strconv.Atoi(props["MainPID"])
 		cg := props["ControlGroup"]
-		if pid <= 0 && cg != "" && readProcs != nil {
-			if procs := readProcs(cg); len(procs) > 0 {
-				pid = procs[0]
-			}
-		}
-		if pid <= 1 || cg == "" {
+		if cg == "" {
 			continue // nothing runs in it yet
+		}
+		if pid < 0 {
+			pid = 0
 		}
 		out = append(out, accountViewTarget{Name: props["Id"], PID: pid, ControlGroup: cg, Binds: binds, FileState: props["UnitFileState"]})
 	}
@@ -442,15 +637,47 @@ var (
 	// siteViewRecordMu: the site view step and the repair's owed entries
 	// change the step's record one at a time.
 	siteViewRecordMu sync.Mutex
-	// accountViewRestart restarts a running unit once (a seam).
+	// accountViewRestartTimeout bounds the restart's call: systemctl only
+	// queues the job (--no-block) and returns at once.
+	accountViewRestartTimeout = 15 * time.Second
+	// accountViewRestart asks systemd to restart a running unit once,
+	// without waiting for its stop and start (a seam).
 	accountViewRestart = func(unit string) error {
-		_, err := appUnitSystemctl(systemctlArgs("try-restart", unit)...)
-		return err
+		ctx, cancel := context.WithTimeout(context.Background(), accountViewRestartTimeout)
+		defer cancel()
+		out, err := serviceMutationCommand(ctx, "systemctl", systemctlArgs("--no-block", "try-restart", unit)...).CombinedOutput()
+		return hostcmd.Fail("systemd did not take the restart of "+unit, out, err, nil)
 	}
+	// accountViewOwing are the units whose owed restart is being handled
+	// (one at a time per unit: a burst of passes owes it once).
+	accountViewOwing   = map[string]bool{}
+	accountViewOwingMu sync.Mutex
 )
 
-// oweAccountView is the pass's answer to a repair that could not be done (see
-// the file's comment).
+// queueAccountViewOwed is the host's owe: the record and the restart run in
+// the background, so neither the operation that ran the pass nor the next
+// pass waits for them (S1), and a unit already being handled is not handed
+// on again.
+func queueAccountViewOwed(t accountViewTarget, reason error) {
+	accountViewOwingMu.Lock()
+	if accountViewOwing[t.Name] {
+		accountViewOwingMu.Unlock()
+		return
+	}
+	accountViewOwing[t.Name] = true
+	accountViewOwingMu.Unlock()
+	go func() {
+		defer func() {
+			accountViewOwingMu.Lock()
+			delete(accountViewOwing, t.Name)
+			accountViewOwingMu.Unlock()
+		}()
+		oweAccountView(t, reason)
+	}()
+}
+
+// oweAccountView is the answer to a repair that could not be done for a
+// reason the next pass cannot cure (see the file's comment).
 func oweAccountView(t accountViewTarget, reason error) {
 	if t.Step || !accountViewRecordedKind(t.Name) {
 		log.Printf("site account views: %s is not restarted (that would break the work it does); it runs without its own /etc/passwd and /etc/group until it ends, and its next start has them", t.Name)
@@ -469,14 +696,15 @@ func oweAccountView(t accountViewTarget, reason error) {
 		log.Printf("site account views: an operation on %s is running; it stays owed a restart, which the site view step's next check makes", t.Name)
 		return
 	}
+	rerr := accountViewRestart(t.Name)
 	if lock != nil {
-		defer lock.Unlock()
+		lock.Unlock()
 	}
-	if rerr := accountViewRestart(t.Name); rerr != nil {
-		log.Printf("site account views: %s did not restart with its view: %v; it stays owed a restart", t.Name, rerr)
+	if rerr != nil {
+		log.Printf("site account views: %s was not restarted with its view: %v; it stays owed a restart, which the site view step's next check makes", t.Name, rerr)
 		return
 	}
-	log.Printf("site account views: %s was restarted once so that it starts with its own /etc/passwd and /etc/group; the site view step's next check sees it running or names it", t.Name)
+	log.Printf("site account views: systemd was asked to restart %s once so that it starts with its own /etc/passwd and /etc/group; the site view step's next check sees it running or names it", t.Name)
 	siteViewRecordMu.Lock()
 	defer siteViewRecordMu.Unlock()
 	record = readSiteViewRecord()

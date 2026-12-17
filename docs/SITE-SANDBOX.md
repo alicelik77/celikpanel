@@ -1073,10 +1073,18 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
 - **How.** It opens the account's view file (root's, a regular file that
   neither the group nor others may write, below `/etc/celikpanel-passwd`,
   never through a link), makes a read-only copy of that mount (no set-id,
-  no devices, no programs run from it), enters the unit's own mount
-  namespace on a thread of its own (the thread ends afterwards and never
-  serves anything else), checks that `/etc/passwd` there is a regular file
-  and not a link, and moves the mount onto it. It then reads the unit's
+  no devices, no programs run from it; private, so it joins no peer group of
+  the server's and nothing mounted on it later reaches the server), enters
+  the unit's own mount namespace on a thread of its own (the thread ends
+  afterwards and never serves anything else), checks that `/etc/passwd`
+  there is a regular file and not a link, and moves the mount onto it. It
+  never enters the server's own mount namespace: before anything is moved,
+  and again on the thread that enters, the namespace it holds is compared
+  (device and inode) with the Agent's own and PID 1's, and the repair is
+  refused when it is either of them or when that cannot be told (a fix of
+  17 December 2026: a unit's root helpers run in the server's namespace, see
+  "Which"; a repair there would have bound one site's copy over the server's
+  own `/etc/passwd` and `/etc/group`). It then reads the unit's
   table back (`/proc/<pid>/mountinfo`): the top mount on the file is
   read-only and is the view file itself (same device and inode), otherwise
   the repair counts as failed. A hidden single file of the unit's own list
@@ -1091,12 +1099,32 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   reports them for the running unit (`systemctl show`, `BindReadOnlyPaths`
   and `InaccessiblePaths`), bind an account view over `/etc/passwd` or
   `/etc/group`: programs, Python apps, service apps, Node.js sites, a site's
-  own PHP service, tool, install and build steps and scheduled tasks (one
-  still starting: its first process). Every process of a unit shares that
-  namespace, so one repair serves them all. And CelikPanel's run-as-site
-  steps (§2.3): the Agent's own children that already run as a site's
-  account in a namespace of their own get the step's view (the account's two
-  files and the hidden single files).
+  own PHP service, tool, install and build steps and scheduled tasks. Not
+  every process of a unit is in the unit's namespace: while a unit starts or
+  stops, its `ExecStartPre=+`, `ExecStartPost=+` and `ExecStopPost=+`
+  helpers run as root in the server's own namespace inside the unit's
+  control group, and systemd's own process of the unit is there until it has
+  built the unit's namespace. So the process is chosen by its namespace: one
+  of the unit's control group whose mount namespace is not the server's (the
+  main process when it is such a one, otherwise the first such process of
+  the group, at most 64 looked at). The main process of every kind runs as
+  the site's account (`User=` or `systemd-run --uid`; the PHP service's
+  master too), never as root. A unit in which no such process runs is
+  starting or stopping: it is left as it is, owes nothing, is named once in
+  the pass's journal line, and the next pass looks again (a unit still
+  starting binds the view file itself when its namespace is built). The
+  processes outside the server's namespace share the unit's one namespace,
+  so one repair serves them all. And CelikPanel's run-as-site steps (§2.3):
+  the Agent's own children that already run as a site's account in a
+  namespace of their own, not the server's, get the step's view (the
+  account's two files and the hidden single files). The site's account is
+  the one of the uid's names that has a view folder (additional FTP and
+  SFTP logins share the site's uid; a step whose account cannot be told is
+  named in the journal). A step is never repaired by its process number
+  alone: every pass lists the steps afresh (none is remembered from one pass
+  to the next), with the step's parent and start time, and proves both again,
+  and that it is outside the server's namespace, on the held process right
+  before the repair.
 - **When.** (a) At once after the Agent's own commands that replace the
   files, before the operation answers: a site's account made or removed, and
   every account tool or package install, removal or upgrade the Agent runs.
@@ -1112,20 +1140,34 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   polling (D-024). A pass first repairs the units the last pass found, then
   asks systemd for the units started since (its list takes tens of
   milliseconds).
-- **When a repair cannot be done** (the kernel refuses, the namespace cannot
-  be entered, the read-back does not hold, after three tries 20 ms apart),
-  the journal says which unit, which process and why. A program, Python app,
-  service app, Node.js site or a site's own PHP service is recorded owed a
-  restart in the site view step's record (`site-view-restarts.json`, §2.3)
-  and restarted once (`systemctl try-restart`) when no operation holds it,
-  so it starts with its own files; one an operation holds stays owed, the
-  Agent's answer to the Panel says so, and the Panel's hourly check runs the
-  step, which restarts it. A restarted unit that does not run is named in
-  Problems now as critical, with the step's own words (`site_view`,
-  `start_failed`), until it runs. A tool, install or build step, a
-  scheduled task's run and a run-as-site step are not restarted (that would
-  break the work they do): the journal names each one; it reads the real
-  file until it ends, and its next start has its own.
+- **When a repair cannot be done** (after three tries 20 ms apart), the
+  journal says which unit, which process and why. A restart is owed only
+  for a reason the next pass cannot cure (`accountViewRestartCures`, the one
+  place that says so): the kernel refuses (`EPERM`, `EACCES`, `EINVAL`,
+  `ENOSYS`, `EOPNOTSUPP`), the namespace belongs to another user namespace,
+  the read-back finds a mount there that is not the checked read-only copy,
+  or the target is not a file. A file replaced again during the repair (the
+  file missing for a moment under the move, or no mount on it any more when
+  the table is read back) is never such a reason: that rename has already
+  woken the next pass, and a site's own panel user can cause such renames
+  whenever they like (FTP and SFTP logins added and removed, SSH switched on
+  and off), so it must not restart another customer's unit. A view file that
+  cannot be opened, an ended process and anything unknown owe nothing either;
+  the journal names them. A program, Python app, service app, Node.js site or
+  a site's own PHP service that is owed is recorded owed in the site view
+  step's record (`site-view-restarts.json`, §2.3) and restarted once when no
+  operation holds it, so it starts with its own files. That happens after
+  the pass has released its lock, in the background, and systemd is only
+  asked to queue the restart (`systemctl --no-block try-restart`, a call cut
+  after 15 s): no operation's answer and no later pass waits for a unit's
+  stop and start. One an operation holds stays owed, the Agent's answer to
+  the Panel says so, and the Panel's hourly check runs the step, which
+  restarts it. A restarted unit that does not run is named in Problems now as
+  critical, with the step's own words (`site_view`, `start_failed`), until
+  it runs. A tool, install or build step, a scheduled task's run and a
+  run-as-site step are not restarted (that would break the work they do):
+  the journal names each one, and nothing of it reaches Problems now; it
+  reads the real file until it ends, and its next start has its own.
 
 **The instant that remains (measured in the guest, Debian 13, kernel 6.18,
 systemd 257, 17 December 2026).** Between the rename and the repair a site's
@@ -1150,6 +1192,19 @@ while an account was made and removed 20 times; a pass took 40 to 90 ms.
   way out answered "invalid argument" and was counted a failure, which this
   release counts as ended (the kernel gives that answer only for a process
   that has already let its namespaces go).
+- These numbers were measured with one to four site accounts. Every pass
+  first writes every account's view again (one write and rename for each
+  view that changed) and only then repairs; a change that alters every view
+  (a system account added, as a package does) makes the instant grow with
+  the number of sites on the server. How much with many sites is not
+  measured.
+
+The instant is not a rare accident a customer must wait for: a site's own
+panel user can cause it whenever they like (adding and removing an FTP or
+SFTP login runs `useradd` and `userdel`, switching SSH on and off runs
+`usermod`), and a process of that site that reads `/etc/passwd` in a loop
+can read the whole real file during it: every account's name, uid and home
+folder, never their files.
 
 Closing that instant is not built. It would need either holding every
 site's processes still (systemd's freeze of each site unit) from before the
@@ -1172,14 +1227,32 @@ scheduled task and what a run-as-site step runs do not refuse new
 namespaces (every other kind has `RestrictNamespaces=yes`): a process there
 may make a mount namespace of its own, with a user namespace of its own
 where the kernel allows that (Debian does; Ubuntu 24.04 and newer restrict
-it). Such a namespace loses the binds at a replacement like every other and
-is not repaired: the Agent never enters a mount namespace that belongs to
-another user namespace than its own (its mounts are the site's code's to
-make, a file system that never answers among them, and the process could
-undo a repair there); the journal names it. A process in it reads the real
-file until it ends, with the task's run or the step.
-Closing that would mean refusing new namespaces to tasks and steps too,
-which changes what a site's own scheduled jobs and install scripts may run.
+it). Such a namespace loses the binds at a replacement like every other. The
+Agent never enters it (a mount namespace that belongs to another user
+namespace than its own: its mounts are the site's code's to make, a file
+system that never answers among them, and the process could undo a repair
+there). What reaches it depends on how the site's code made it (measured in
+the guest's stand-in, with this release's private copy, 17 December 2026):
+one made with its mounts left as the kernel copies them (the `unshare`
+system call alone, or `unshare -Urm --propagation unchanged`) keeps them as
+slaves of the unit's, and the repair in the unit arrives there by
+propagation: after it, a process there read only the system's accounts and
+its own. One made with private mounts (`unshare -Urm`, whose default is
+private) receives nothing and reads the real file until its process ends,
+with the task's run or the step. The journal names such a namespace only
+when a unit's main process itself is in it (the repair is then refused and
+said); one a child process made is not seen and not named. Closing that
+would mean refusing new namespaces to tasks and steps too, which changes
+what a site's own scheduled jobs and install scripts may run.
+
+**Not covered in this release.** A repair that fails for a tool, install or
+build step, a scheduled task's run or a run-as-site step is only in the
+journal; nothing of it reaches Problems now, and such a long task reads
+every account's name until it ends. The repair needs `mount_setattr`
+(Linux 5.12 or newer) and has no fallback without it: on an older kernel
+every repair fails with the kernel's refusal and every program and PHP
+service is restarted at each account change. Every system the beta supports
+has a newer kernel.
 
 **Other single files a site's unit mounts.** Looked at one by one for this
 release: the account views (repaired); the hidden single files of the one
@@ -1209,7 +1282,17 @@ two sites, a program and the PHP of site 1 running: a third site added from
 the panel, a package that adds a system account installed by the owner, and
 a reboot; after each, inside site 1's program and PHP, `getent passwd` shows
 only the system's accounts and site 1's own, and `/proc/self/mountinfo` shows
-the mounts on `/etc/passwd` and `/etc/group`.
+the mounts on `/etc/passwd` and `/etc/group`. Not measured on real units
+(systemd did not answer in the guest on 17 December 2026; only stand-ins
+were used): that a unit in its `ExecStartPre=+` or `ExecStopPost=+` step and
+systemd's process before the unit's namespace are skipped and the server's
+own `/etc/passwd`, `/etc/group`, `/etc/subuid`, `/etc/subgid`,
+`/etc/cron.allow` and `/etc/at.allow` never get a mount (`/proc/1/mountinfo`
+after a boot with several sites and during repeated restarts while accounts
+are added and removed); that renames a site's panel user causes, under disk
+load, restart no other site's unit; that an operation's answer does not wait
+for an owed restart; the instant with many sites; and what a site-made
+namespace reads in a real scheduled task.
 
 ## 3. The SMTP egress block
 

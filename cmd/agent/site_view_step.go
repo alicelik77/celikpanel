@@ -190,7 +190,10 @@ const (
 func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	// R7 (site_account_view_repair.go): a running unit whose account files
 	// were detached by a replaced /etc/passwd or /etc/group gets them back
-	// first (one that cannot is owed a restart in the record read below).
+	// first. One that cannot, for a reason the next pass cannot cure, is owed
+	// a restart in the background after the pass (S1): it waits for this
+	// step's lock on the record, then records it owed and asks systemd for
+	// the restart without waiting for it; this step's next check sees it.
 	repairAccountViews("site view step")
 	siteViewRecordMu.Lock()
 	defer siteViewRecordMu.Unlock()
