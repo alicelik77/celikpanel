@@ -74,6 +74,12 @@ type SideDoorsResponse struct {
 	// without a unified hierarchy. When it differs from the kept answer the
 	// Panel's hourly check runs the address block part again.
 	AddressBlockOn *bool `json:"address_block_on,omitempty"`
+	// SiteViewOwed (a read, R7, 17 December 2026): the site view step's
+	// record holds a unit owed or restarted for its account view (the
+	// Agent's repair of a replaced /etc/passwd could not be done in it), so
+	// the Panel's hourly check runs the address block part, and with it the
+	// site view step, again.
+	SiteViewOwed bool `json:"site_view_owed,omitempty"`
 }
 
 // SideDoorsReadRequest is Agent.ReadSideDoorsV1's request (S4 R1, second

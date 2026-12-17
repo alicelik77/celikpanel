@@ -289,6 +289,39 @@ func TestTheHourlyRetryAsksOnlyWhenDueAndKeepsTheOtherParts(t *testing.T) {
 	}
 }
 
+// TestTheHourlyRetryRunsWhileTheAgentOwesAnAccountView (R7): with nothing
+// due in the kept answer, the hourly check still runs the part (and with it
+// the site view step) while the Agent's read says its site view record owes a
+// unit its account view.
+func TestTheHourlyRetryRunsWhileTheAgentOwesAnAccountView(t *testing.T) {
+	panel, _, _, _ := newServiceStateAtomicPanel(t)
+	saved, savedQuiet := closeSideDoorsThroughAgent, backgroundHostQuiet
+	t.Cleanup(func() { closeSideDoorsThroughAgent, backgroundHostQuiet = saved, savedQuiet })
+	backgroundHostQuiet = func(*Panel, context.Context) bool { return true }
+	var asked []string
+	closeSideDoorsThroughAgent = func(_ *Panel, _ context.Context, reclose, version string) (transport.SideDoorsResponse, error) {
+		asked = append(asked, reclose)
+		return transport.SideDoorsResponse{State: &transport.SideDoorsState{
+			Scope: transport.SideDoorsScopeAddressBlock, CheckedAt: "2026-12-17T02:00:00.000Z",
+			AddressBlock: &transport.SideDoorsAddressBlock{CheckedAt: "2026-12-17T02:00:00.000Z"},
+		}}, nil
+	}
+	ctx := context.Background()
+	kept := transport.SideDoorsState{CheckedAt: "2026-12-17T00:00:00.000Z", AddressBlock: &transport.SideDoorsAddressBlock{Added: 3}}
+	if !panel.recordSideDoorsState(ctx, &kept) {
+		t.Fatal("the kept state was not recorded")
+	}
+	on := true
+	panel.retryAddressBlockOrSiteViewIfDue(&on, false)
+	if len(asked) != 0 {
+		t.Fatalf("asked = %q while nothing was due", asked)
+	}
+	panel.retryAddressBlockOrSiteViewIfDue(&on, true)
+	if strings.Join(asked, "|") != transport.SideDoorsReCloseAddressBlockAuto {
+		t.Fatalf("asked = %q, want one run while a unit is owed its account view", asked)
+	}
+}
+
 // TestTheHourlyCheckRunsTheAddressBlockPartOnlyWhenDue (fix round 1, decision
 // 2): due while the kept answer names something or the host's condition is
 // not the one it was decided under; the check replaces only that part of the

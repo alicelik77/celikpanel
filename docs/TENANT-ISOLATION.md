@@ -172,6 +172,18 @@ unit, and a site's bind leaves every other service when the site stops
 ([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a, §2.3). A scheduled task cannot list
 or read the other sites' folders, as before (the sites' folder is `0711`).
 
+**After an account change (R7, 17 December 2026).** Making or removing any
+account replaces `/etc/passwd` and `/etc/group` by rename, which took the
+filtered copy away from every running site unit: from then until its next
+start a site's code read every customer's account name and folder again.
+Now the Agent binds each running unit's copy back inside that unit, read-only,
+and reads it back: at once after its own account and package commands,
+before the operation answers; when its watch on `/etc` sees the files
+replaced by anyone; and at its start and every ten minutes. What remains is
+the instant between the rename and the repair (tens of milliseconds with the
+watch, measured), and, while the Agent is stopped, a running unit reads the
+real files until its next start ([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.4).
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and

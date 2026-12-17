@@ -150,6 +150,16 @@ bağlamaları ve ayırmaları her birime ulaşmaya devam eder ve bir sitenin ba�
 her hizmetten çıkar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a, §2.3). Zamanlanmış bir görev diğer
 sitelerin klasörlerini eskisi gibi listeleyemez, okuyamaz (sitelerin klasörü `0711`'dir).
 
+**Bir hesap değişikliğinden sonra (R7, 17 Aralık 2026).** Herhangi bir hesabı açmak ya da silmek
+`/etc/passwd` ve `/etc/group` dosyalarını yeniden adlandırarak değiştirir; bu, süzülmüş kopyayı çalışan
+her site biriminden kaldırıyordu: o andan bir sonraki başlangıcına kadar bir sitenin kodu her müşterinin
+hesap adını ve klasörünü yeniden okuyordu. Artık ajan çalışan her birimin kopyasını o birimin içine
+salt-okur olarak geri bağlar ve geri okur: kendi hesap ve paket komutlarından hemen sonra, işlem yanıt
+vermeden önce; `/etc` üzerindeki izlemesi dosyaların herhangi biri tarafından değiştirildiğini
+gördüğünde; başlangıcında ve on dakikada bir. Kalan, yeniden adlandırma ile onarım arasındaki andır
+(izlemeyle onlarca milisaniye, ölçüldü); ajan dururken de çalışan bir birim bir sonraki başlangıcına dek
+gerçek dosyaları okur ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.4).
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu

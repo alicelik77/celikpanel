@@ -1049,6 +1049,168 @@ still work without IP network (a `wp-config.php` naming `127.0.0.1` as its
 database host would not); a step cannot bind a port on Ubuntu 22.04
 (systemd 249, the first with `SocketBindDeny=`).
 
+### 2.4 The account files after a rename (R7, 17 December 2026)
+
+**What was open.** A bind of one file sits on the file's name in its folder.
+The tools that change accounts (`useradd`, `userdel`, `usermod`, `groupadd`,
+`groupdel`, `gpasswd`, `chsh`, `chfn`, a package that adds a system account,
+and CelikPanel's own creation and deletion of a site's account) write a new
+`/etc/passwd` and `/etc/group` under a temporary name and rename it over the
+old one. The kernel then takes the bind on the old name away in every mount
+namespace, so from that moment a running program, PHP service, task or step
+of a site read the server's real file: every other customer's account name
+and folder (measured on Ubuntu 26.04 with beta.1, and on Debian 13: one mount
+on each file before `useradd`, none after, in every kind of unit), until its
+next start. `useradd` replaces `/etc/subuid` and `/etc/subgid` the same way,
+which the one hidden-paths list covers with an empty node of their own: after
+it they were readable and listed every account with a range, the sites'
+included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
+`/etc/subgid-` are written in place and kept their cover (measured).
+
+**What holds now.** The Agent puts the files back inside each running unit
+(`cmd/agent/site_account_view_repair.go`, `internal/sandboxbind/accountview_repair_linux.go`):
+
+- **How.** It opens the account's view file (root's, a regular file that
+  neither the group nor others may write, below `/etc/celikpanel-passwd`,
+  never through a link), makes a read-only copy of that mount (no set-id,
+  no devices, no programs run from it), enters the unit's own mount
+  namespace on a thread of its own (the thread ends afterwards and never
+  serves anything else), checks that `/etc/passwd` there is a regular file
+  and not a link, and moves the mount onto it. It then reads the unit's
+  table back (`/proc/<pid>/mountinfo`): the top mount on the file is
+  read-only and is the view file itself (same device and inode), otherwise
+  the repair counts as failed. A hidden single file of the unit's own list
+  (`/etc/subuid`, `/etc/subgid`, `/etc/cron.allow`, `/etc/at.allow`, ...)
+  whose cover is gone gets systemd's own empty node
+  (`/run/systemd/inaccessible/reg`, mode 0) the same way. A unit that still
+  holds its mounts is left as it is: nothing is stacked. Each repair binds
+  the view file written last, and every pass writes the views again first,
+  so a system account a package added shows in the site's copy at once (up
+  to R4b it reached a running unit only at its next start).
+- **Which.** Every running unit named `celik*` whose own settings, as systemd
+  reports them for the running unit (`systemctl show`, `BindReadOnlyPaths`
+  and `InaccessiblePaths`), bind an account view over `/etc/passwd` or
+  `/etc/group`: programs, Python apps, service apps, Node.js sites, a site's
+  own PHP service, tool, install and build steps and scheduled tasks (one
+  still starting: its first process). Every process of a unit shares that
+  namespace, so one repair serves them all. And CelikPanel's run-as-site
+  steps (§2.3): the Agent's own children that already run as a site's
+  account in a namespace of their own get the step's view (the account's two
+  files and the hidden single files).
+- **When.** (a) At once after the Agent's own commands that replace the
+  files, before the operation answers: a site's account made or removed, and
+  every account tool or package install, removal or upgrade the Agent runs.
+  (b) When the watch on `/etc` (inotify on the folder itself: a name made,
+  moved in or removed) sees `passwd`, `group` or one of the hidden single
+  files there replaced by anyone (the owner, a package, a script): one pass
+  at once; what comes during a pass waits as one more pass, so a burst of
+  renames makes one or two passes, never one per event. The pass writes only
+  below `/etc/celikpanel-passwd`, which the watch does not see, so it never
+  wakes itself. (c) At the Agent's start, at the start of the site view
+  step (§2.3) and every ten minutes, as the backstop for a lost watch or a
+  rename while the Agent was stopped. Never from a status read or a page's
+  polling (D-024). A pass first repairs the units the last pass found, then
+  asks systemd for the units started since (its list takes tens of
+  milliseconds).
+- **When a repair cannot be done** (the kernel refuses, the namespace cannot
+  be entered, the read-back does not hold, after three tries 20 ms apart),
+  the journal says which unit, which process and why. A program, Python app,
+  service app, Node.js site or a site's own PHP service is recorded owed a
+  restart in the site view step's record (`site-view-restarts.json`, §2.3)
+  and restarted once (`systemctl try-restart`) when no operation holds it,
+  so it starts with its own files; one an operation holds stays owed, the
+  Agent's answer to the Panel says so, and the Panel's hourly check runs the
+  step, which restarts it. A restarted unit that does not run is named in
+  Problems now as critical, with the step's own words (`site_view`,
+  `start_failed`), until it runs. A tool, install or build step, a
+  scheduled task's run and a run-as-site step are not restarted (that would
+  break the work they do): the journal names each one; it reads the real
+  file until it ends, and its next start has its own.
+
+**The instant that remains (measured in the guest, Debian 13, kernel 6.18,
+systemd 257, 17 December 2026).** Between the rename and the repair a site's
+process that reads the file in that instant reads the real one. Four readers
+(a program-like unit with its own process IDs, a PHP-like unit, a task-like
+unit and a run-as-site step) read `/etc/passwd` and `/etc/group` in a loop
+while an account was made and removed 20 times; a pass took 40 to 90 ms.
+
+- With the watch, for any process's rename (as on a server, where the watch
+  sees the Agent's own commands too): in two runs the real file was read for
+  at most 16 to 50 ms at once and 55 to 155 ms in all over the 20
+  replacements (3 to 8 ms on average per replacement); in a third run, on
+  the same guest shared with other work, at most 64 to 99 ms at once and
+  305 to 483 ms in all (15 to 24 ms each).
+- With only the pass after the Agent's own command (the watch off): at most
+  104 to 208 ms at once, 0.58 to 1.35 s in all (29 to 67 ms each): the rest
+  of `useradd`'s or `userdel`'s own run after its rename, then the pass.
+  That pass is there so that the operation answers only when every unit has
+  its files back.
+- Units that ended while the passes ran (10 short units per run) were
+  counted as ended and named nowhere; in one run the table of a unit on its
+  way out answered "invalid argument" and was counted a failure, which this
+  release counts as ended (the kernel gives that answer only for a process
+  that has already let its namespaces go).
+
+Closing that instant is not built. It would need either holding every
+site's processes still (systemd's freeze of each site unit) from before the
+Agent's own command until the repair, which stops every site for the length
+of the command (100 to 200 ms for one `useradd` here) and still leaves a
+rename by the owner or a package open, or giving each unit an `/etc` of its
+own instead of binds over single files (an overlay or a copy of `/etc`),
+which changes how every later change of the owner's to `/etc` reaches a
+running site.
+
+**When the Agent is stopped or removed (D-022).** Nothing repairs: a rename
+then leaves every running site unit reading the real files until its next
+start (a restart or a reboot) or until the Agent runs again (its start
+makes a pass). Each start binds the view file as it was last written; the
+files stay where they are while the panel is away.
+
+**What a repair does not reach.** A file a site's process opened in that
+instant stays open on the real file for as long as the process keeps it. A
+scheduled task and what a run-as-site step runs do not refuse new
+namespaces (every other kind has `RestrictNamespaces=yes`): a process there
+may make a mount namespace of its own, with a user namespace of its own
+where the kernel allows that (Debian does; Ubuntu 24.04 and newer restrict
+it). Such a namespace loses the binds at a replacement like every other and
+is not repaired: the Agent never enters a mount namespace that belongs to
+another user namespace than its own (its mounts are the site's code's to
+make, a file system that never answers among them, and the process could
+undo a repair there); the journal names it. A process in it reads the real
+file until it ends, with the task's run or the step.
+Closing that would mean refusing new namespaces to tasks and steps too,
+which changes what a site's own scheduled jobs and install scripts may run.
+
+**Other single files a site's unit mounts.** Looked at one by one for this
+release: the account views (repaired); the hidden single files of the one
+list, `/etc/subuid` and `/etc/subgid` (replaced by `useradd`, repaired),
+`/etc/cron.allow` and `/etc/at.allow` (written by rename by the Agent's
+side doors step and by the owner's tools; they name accounts, repaired the
+same way), `/etc/named.conf` (a file only where the name server keeps its
+configuration there, as on Arch; CelikPanel's name server steps write it;
+repaired the same way), `/etc/passwd-`, `/etc/group-`, `/etc/subuid-`, `/etc/subgid-`
+(written in place, measured; repaired should a tool rename them) and
+`/run/utmp` (written in place); every other path of the list is a folder,
+whose cover a rename of a file inside does not touch. The binds inside a
+unit's own temporary file system (a tool's own program files, the runtime
+folder) do not lie on the server's folders and a rename on the server does
+not reach them. A site's own folder bound into its unit is a folder. A
+run-as-site step's own nodes, `/tmp`, `/var/tmp` and `/proc` are folders or
+its own file systems; its account files and hidden files are repaired as
+above.
+
+**Going back (D-025).** Nothing to undo: an earlier release makes no pass,
+and its units bind the files as before. The record's "owed" entries are the
+form the site view step already wrote; an earlier release's step reads
+them as its own.
+
+**Still to measure on real systems.** On Debian 13 and Ubuntu 26.04, with
+two sites, a program and the PHP of site 1 running: a third site added from
+the panel, a package that adds a system account installed by the owner, and
+a reboot; after each, inside site 1's program and PHP, `getent passwd` shows
+only the system's accounts and site 1's own, and `/proc/self/mountinfo` shows
+the mounts on `/etc/passwd` and `/etc/group`.
+
 ## 3. The SMTP egress block
 
 Postfix relays mail from 127.0.0.1 without a password (`permit_mynetworks`).

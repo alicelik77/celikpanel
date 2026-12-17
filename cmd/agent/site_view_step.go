@@ -188,6 +188,12 @@ const (
 
 // bringSiteViewToUnits is the step.
 func bringSiteViewToUnits() *transport.SideDoorsSiteView {
+	// R7 (site_account_view_repair.go): a running unit whose account files
+	// were detached by a replaced /etc/passwd or /etc/group gets them back
+	// first (one that cannot is owed a restart in the record read below).
+	repairAccountViews("site view step")
+	siteViewRecordMu.Lock()
+	defer siteViewRecordMu.Unlock()
 	out := &transport.SideDoorsSiteView{CheckedAt: sideDoorsNow()}
 	out.MountTable = siteViewRootMounts()
 	release, refusal := claimAddressBlockStep()
