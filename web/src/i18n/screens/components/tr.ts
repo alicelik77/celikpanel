@@ -333,6 +333,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.installPreview.whyMany': 'Neden: {selected} yalnız {repo} deposunda var ve bu paketlerin o depodaki sürümlerine ihtiyaç duyuyor.',
     'services.installPreview.afterOne': 'Sonrası: Bu paketin güncellemeleri artık {distroFrom} değil {repo} deposundan gelir.',
     'services.installPreview.afterMany': 'Sonrası: Bu paketlerin güncellemeleri artık {distroFrom} değil {repo} deposundan gelir.',
+    'services.installPreview.systemLibrary': '{package}, buradaki başka programların da kullandığı bir sistem kitaplığıdır; artık {repo} deposundan güncellenir.',
     'services.installPreview.additionalTitle': 'Bununla birlikte gelenler',
     'services.installPreview.note.new_php_version': 'Burada zaten olan PHP’ye ek olarak kurulur ve sistemle birlikte güncellenir.',
     'services.installPreview.note.apache': 'CelikPanel Nginx ile sunar; Apache 80 numaralı bağlantı noktasını kullanmaya çalışabilir.',

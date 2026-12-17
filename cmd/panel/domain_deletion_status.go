@@ -136,7 +136,12 @@ func (p *Panel) readDomainDeletionStatusSnapshot(ctx context.Context, domainID i
 		snapshot.remoteDNS, err = readRemoteDomainDeletionDNS(ctx, tx, domainID, snapshot.domain)
 		return snapshot, err
 	}
-	if mode != setupDNSModeLocal || parent.Valid {
+	if mode == setupDNSModeLocal && parent.Valid {
+		// A subdomain's records live in its parent's zone (beta lab A.11).
+		err = readLocalSubdomainDeletionDNS(ctx, tx, &snapshot, domainID, parent.Int64)
+		return snapshot, err
+	}
+	if mode != setupDNSModeLocal {
 		return snapshot, nil
 	}
 

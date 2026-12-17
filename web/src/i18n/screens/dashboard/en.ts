@@ -480,6 +480,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.server_setup_mail_enrollment_requested': 'requested mail certificate renewal during setup',
     'dashboard.audit.action.service.install': 'installed {target}',
     'dashboard.audit.action.service.install.failed': 'could not install {target}',
+    'dashboard.audit.action.service.install.confirmation': 'asked to install {target}; it waits for the administrator to confirm what it also brings',
     'dashboard.audit.action.service.install.recovered': 'finished installing {target} after an interruption',
     'dashboard.audit.action.service.install.recovered.failed': 'could not finish installing {target} after an interruption',
     'dashboard.audit.action.service.reload': 'reloaded {target}',

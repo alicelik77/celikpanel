@@ -91,7 +91,18 @@ const domainDeletionDNSWaitsForServerEnglish = "This domain's removal from DNS i
 // decides whether the reconciler publishes it by itself), or failed (the
 // removal ended with an error that is not a hold). Read only.
 func domainDeletionDNSWithoutLease(ctx context.Context, tx *sql.Tx, state dnsZoneSyncState) (waiting, heldAlone, hostBusy, failed bool, err error) {
-	if state.DesiredAction != "delete" || state.SourceDomainID.Valid || state.DesiredGeneration <= state.AppliedGeneration {
+	if state.DesiredAction != "delete" || state.SourceDomainID.Valid {
+		return false, false, false, false, nil
+	}
+	return dnsSavedChangeWithoutLease(ctx, tx, state)
+}
+
+// dnsSavedChangeWithoutLease classifies a zone's saved change that is not
+// published yet and has no publication lease of its own, as above, whatever
+// the change is (a zone's removal, or a subdomain's records taken out of its
+// parent zone: domain_deletion_parent_zone.go). Read only.
+func dnsSavedChangeWithoutLease(ctx context.Context, tx *sql.Tx, state dnsZoneSyncState) (waiting, heldAlone, hostBusy, failed bool, err error) {
+	if state.DesiredGeneration <= state.AppliedGeneration {
 		return false, false, false, false, nil
 	}
 	held := state.Status == "pending"

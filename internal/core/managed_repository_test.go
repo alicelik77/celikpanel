@@ -30,3 +30,30 @@ func TestInstallRequiresManagedRepository(t *testing.T) {
 		})
 	}
 }
+
+// Beta-1 lab, 17 Dec 2026: a system library a vendor may install is one of
+// the repository's closed shared lists, and only Sury's libpcre2-8-0 is one.
+func TestAVendorsSystemLibrariesAreItsSharedPackages(t *testing.T) {
+	for _, service := range ManagedServices {
+		if service.Repo == nil {
+			continue
+		}
+		shared := map[string]bool{}
+		for _, name := range append(append([]string{}, service.Repo.SharedPackages...), service.Repo.SharedWhenNeeded...) {
+			shared[name] = true
+		}
+		for _, name := range service.Repo.SystemLibraries {
+			if !shared[name] {
+				t.Fatalf("%s names system library %s outside its shared packages", service.Repo.ID, name)
+			}
+		}
+	}
+	if !RepoSystemLibrary("sury", "libpcre2-8-0") {
+		t.Fatal("Sury's libpcre2-8-0 is not said as a system library")
+	}
+	for _, c := range [][2]string{{"sury", "php-common"}, {"pgdg", "libpq5"}, {"pgdg", "libpcre2-8-0"}, {"", "libpcre2-8-0"}} {
+		if RepoSystemLibrary(c[0], c[1]) {
+			t.Fatalf("%s %s said as a system library", c[0], c[1])
+		}
+	}
+}

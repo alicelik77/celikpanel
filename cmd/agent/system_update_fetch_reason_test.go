@@ -2,9 +2,16 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
+	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -112,6 +119,50 @@ func TestSystemUpdateCheckNamesWhyTheReleaseReadFailed(t *testing.T) {
 				return &httpSystemUpdateManifestFetcher{origin: server.URL, client: &http.Client{Timeout: time.Second},
 					loadKey: func() (ed25519.PublicKey, error) { return publicKey, nil }}
 			}},
+		// Beta lab B.5 c: a server that refuses the handshake with an alert
+		// (a web server that does not carry the release server's name) is a
+		// failed secure connection, not an unreachable server.
+		{"server-sent-unrecognized-name-alert", transport.SystemUpdateCheckReasonTLSFailed, "remote error: tls: unrecognized name",
+			func(t *testing.T) *httpSystemUpdateManifestFetcher {
+				return alertingSystemUpdateFetcher(t, publicKey)
+			}},
+		{"tls-server-refused-the-handshake", transport.SystemUpdateCheckReasonTLSFailed, "remote error: tls:",
+			func(t *testing.T) *httpSystemUpdateManifestFetcher {
+				// A real crypto/tls server with no certificate for the name:
+				// it answers the ClientHello with an internal_error alert.
+				// (httptest would add its own certificate, so a bare listener.)
+				ln, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = ln.Close() })
+				tlsLn := tls.NewListener(ln, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+					return nil, errors.New("no certificate for this name")
+				}})
+				go func() {
+					for {
+						conn, err := tlsLn.Accept()
+						if err != nil {
+							return
+						}
+						go func() {
+							_ = conn.(*tls.Conn).Handshake()
+							_ = conn.Close()
+						}()
+					}
+				}()
+				return &httpSystemUpdateManifestFetcher{origin: "https://" + ln.Addr().String(), client: &http.Client{Timeout: time.Second},
+					loadKey: func() (ed25519.PublicKey, error) { return publicKey, nil }}
+			}},
+		{"self-signed-certificate", transport.SystemUpdateCheckReasonTLSFailed, "certificate",
+			func(t *testing.T) *httpSystemUpdateManifestFetcher {
+				server := httptest.NewUnstartedServer(http.NotFoundHandler())
+				server.TLS = &tls.Config{Certificates: []tls.Certificate{selfSignedSystemUpdateCertificate(t)}}
+				server.StartTLS()
+				t.Cleanup(server.Close)
+				return &httpSystemUpdateManifestFetcher{origin: server.URL, client: &http.Client{Timeout: time.Second},
+					loadKey: func() (ed25519.PublicKey, error) { return publicKey, nil }}
+			}},
 		{"server-answered-an-error", transport.SystemUpdateCheckReasonServerError, "update origin returned HTTP 503",
 			func(t *testing.T) *httpSystemUpdateManifestFetcher {
 				server := serve("", http.StatusServiceUnavailable, nil)
@@ -170,3 +221,68 @@ func TestSystemUpdateCheckNamesWhyTheReleaseReadFailed(t *testing.T) {
 }
 
 var errFakeFloor = errors.New("fixture floor unreadable")
+
+// alertingSystemUpdateFetcher points the fetcher at a local TCP server that
+// reads the ClientHello and answers with one fatal TLS alert record,
+// unrecognized_name (112), as nginx does for a name it does not carry.
+func alertingSystemUpdateFetcher(t *testing.T, publicKey ed25519.PublicKey) *httpSystemUpdateManifestFetcher {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				conn.SetDeadline(time.Now().Add(2 * time.Second))
+				header := make([]byte, 5)
+				if _, err := io.ReadFull(conn, header); err != nil {
+					return
+				}
+				body := make([]byte, int(header[3])<<8|int(header[4]))
+				if _, err := io.ReadFull(conn, body); err != nil {
+					return
+				}
+				conn.Write([]byte{0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 112})
+			}(conn)
+		}
+	}()
+	t.Cleanup(func() {
+		listener.Close()
+		<-done
+	})
+	return &httpSystemUpdateManifestFetcher{origin: "https://" + listener.Addr().String(),
+		client: &http.Client{Timeout: time.Second}, loadKey: func() (ed25519.PublicKey, error) { return publicKey, nil }}
+}
+
+// selfSignedSystemUpdateCertificate is a certificate signed by its own key for
+// 127.0.0.1, trusted by nobody.
+func selfSignedSystemUpdateCertificate(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "celikpanel.net"},
+		DNSNames:     []string{"celikpanel.net"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}

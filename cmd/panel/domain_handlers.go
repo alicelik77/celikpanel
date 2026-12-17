@@ -1268,10 +1268,13 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	step("dns_cleanup")
-	if domain.DNSManagement == setupDNSModeExisting {
+	if domain.DNSManagement == setupDNSModeExisting || localSubdomainDeletion(domain.DNSManagement, parentDomainName) {
 		// The site and mail are gone: from here the joined server carries the
 		// removal on the main DNS server to its end by itself, even when this
-		// request stops waiting (remote_dns_deletion_resume.go).
+		// request stops waiting (remote_dns_deletion_resume.go). A local
+		// subdomain's deletion keeps the same record: it finishes by itself
+		// once its parent zone's saved change is published
+		// (domain_deletion_parent_zone.go).
 		if err := p.recordRemoteDNSDeletionStage(ctx, domainID, domain.Name); err != nil {
 			pending("dns_cleanup", err)
 			return
@@ -1309,7 +1312,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	if err := p.clearDomainDeletionFailure(ctx, domainID); err != nil {
 		log.Printf("domain deletion for %s completed; %v", domain.Name, err)
 	}
-	if domain.DNSManagement == setupDNSModeExisting {
+	if domain.DNSManagement == setupDNSModeExisting || localSubdomainDeletion(domain.DNSManagement, parentDomainName) {
 		p.clearRemoteDNSDeletionStage(ctx, domainID)
 		p.remoteDNSDeletions().forget(domainID)
 	}

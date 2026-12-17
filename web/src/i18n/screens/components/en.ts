@@ -345,6 +345,7 @@ export const enComponentsScreens = {
     'services.installPreview.whyMany': 'Why: {selected} is only in the {repo} repository and needs that repository’s version of these packages.',
     'services.installPreview.afterOne': 'Afterwards: this package’s updates come from the {repo} repository, not from {distro}.',
     'services.installPreview.afterMany': 'Afterwards: these packages’ updates come from the {repo} repository, not from {distro}.',
+    'services.installPreview.systemLibrary': '{package} is a system library other programs here use too; from now on it is updated from the {repo} repository.',
     'services.installPreview.additionalTitle': 'It also brings',
     'services.installPreview.note.new_php_version': 'It is installed in addition to any PHP already here and is updated with the system.',
     'services.installPreview.note.apache': 'CelikPanel serves through Nginx; Apache may try to use port 80.',

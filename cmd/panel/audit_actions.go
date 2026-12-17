@@ -369,6 +369,7 @@ var auditActionNames = []string{
 	"server_setup_mail_certificate_requested",
 	"server_setup_mail_enrollment_requested",
 	"service.install",
+	"service.install.confirmation",
 	"service.install.failed",
 	"service.install.recovered",
 	"service.install.recovered.failed",

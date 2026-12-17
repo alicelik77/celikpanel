@@ -175,6 +175,10 @@ export function InstallPreviewNotes({
                                     </ul>
                                     <p className="mt-1 text-fg-muted">{t(many ? 'services.installPreview.whyMany' : 'services.installPreview.whyOne', { selected: chosen, repo })}</p>
                                     <p className="text-fg-muted">{t(many ? 'services.installPreview.afterMany' : 'services.installPreview.afterOne', { ...distro, repo })}</p>
+                                    {/* Beta-1 lab: a system library other programs use too (Sury's libpcre2-8-0 on Ubuntu 26.04) is said as one. */}
+                                    {group.items.filter((item) => item.system_library).map((item) => (
+                                        <p key={item.package} className="text-fg-muted">{t('services.installPreview.systemLibrary', { package: item.package, repo })}</p>
+                                    ))}
                                 </div>
                             );
                         })}

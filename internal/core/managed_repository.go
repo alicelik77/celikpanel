@@ -30,6 +30,23 @@ func InstallRequiresManagedRepository(service *ManagedService, selectedPackage s
 	return match == selectedPackage, nil
 }
 
+// RepoSystemLibrary: pkg is one of the system libraries (SystemLibraries)
+// the managed repository repoID may install as a shared package.
+// RepoSystemLibrary: paket, deponun sistem kitaplıklarından biri mi.
+func RepoSystemLibrary(repoID, pkg string) bool {
+	for _, service := range ManagedServices {
+		if service.Repo == nil || service.Repo.ID != repoID {
+			continue
+		}
+		for _, name := range service.Repo.SystemLibraries {
+			if name == pkg {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // distributionPHPLines is the PHP version each supported Debian and Ubuntu
 // release ships in its own archive (with its security support). Arch Linux
 // ships one moving PHP and has no versioned packages. Ubuntu 26.04's 8.5 is

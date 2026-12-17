@@ -54,6 +54,7 @@ export const trFileAccessScreens: Record<FileAccessScreenKey, string> = {
     'fileAccess.warn.ftp_owner_config': 'FTP bu sunucuda elle ayarlanmış, CelikPanel değiştirmedi; SFTP çalışıyor.',
     'fileAccess.warn.ftp_rejected': 'FTP güncellenemedi; önceki FTP ayarları geri kondu. SFTP çalışıyor. Sunucu yöneticisi vsftpd’yi denetler.',
     'fileAccess.warn.ftp_self_signed': 'FTP sunucunun kendi sertifikasını kullanıyor; FileZilla bir kez güvenip güvenmeyeceğinizi sorar.',
+    'fileAccess.warn.ftp_firewall_closed': 'FTP ayarlandı, ancak portları sunucunun güvenlik duvarında açılamadı; bu yüzden FTP’ye dışarıdan ulaşılamayabilir. SFTP çalışıyor. Sunucu yöneticisi FTP sunucusunu Bileşenler’de yeniden kurar (ayarları korunur); bu, portları açar.',
     'fileAccess.warn.fail2ban_missing': 'Fail2ban kurulu değil; art arda yanlış parolalar engellenmiyor.',
     'fileAccess.warn.fail2ban_failed': 'FTP engelleme kuralı Fail2ban’a eklenemedi; erişim çalışıyor.',
     'fileAccess.warn.fail2ban_owner_config': 'Fail2ban’ın FTP kuralı elle değiştirilmiş; CelikPanel onu korudu.',

@@ -307,8 +307,17 @@ func runAptSimulation(ctx context.Context, run packageSimulationRunner, aptGet s
 	out, err := run(simCtx, packageCommandEnv(), aptGet, aptSimulateArgs(args)...)
 	if err != nil {
 		code, packages := classifyAptFailure(string(out), simCtx.Err() != nil)
+		message := fmt.Sprintf("APT simulation failed: %v: %s", err, firstLine(lastLines(string(out), 3)))
+		// Beta-1 lab (17 Dec 2026): apt's last line ("held broken packages")
+		// names nothing; the packages it could not meet are said too, so an
+		// install refused over a vendor library not on the repository's list
+		// names that library.
+		// Karşılanamayan bağımlılıklar da adıyla söylenir.
+		if code == aptFailureUnmetDependencies && len(packages) > 0 {
+			message += " Unmet dependencies: " + strings.Join(packages, ", ") + "."
+		}
 		return aptSimulation{}, &aptSimulationError{
-			message:  fmt.Sprintf("APT simulation failed: %v: %s", err, firstLine(lastLines(string(out), 3))),
+			message:  message,
 			Code:     code,
 			Packages: packages,
 		}

@@ -1177,11 +1177,18 @@ func (p *Panel) siteAutoMoveProblems(ctx context.Context, names map[string]strin
 		_ = json.Unmarshal([]byte(raw), &kept)
 	}
 	domains := map[string]int{}
-	if rows, err := p.db.GetDB().QueryContext(ctx, `SELECT s.id, d.id FROM sites s JOIN domains d ON d.id = s.domain_id`); err == nil {
+	// Beta lab A.11: a site whose domain is being deleted is outside its
+	// limits because its account is already gone; it is no to-do.
+	deleting := map[string]bool{}
+	if rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT s.id, d.id, EXISTS (SELECT 1 FROM domain_deletion_operations op WHERE op.domain_id = d.id)
+		FROM sites s JOIN domains d ON d.id = s.domain_id`); err == nil {
 		for rows.Next() {
 			var siteID, domainID int
-			if rows.Scan(&siteID, &domainID) == nil {
+			var marked bool
+			if rows.Scan(&siteID, &domainID, &marked) == nil {
 				domains[strconv.Itoa(siteID)] = domainID
+				deleting[strconv.Itoa(siteID)] = marked
 			}
 		}
 		rows.Close()
@@ -1198,6 +1205,9 @@ func (p *Panel) siteAutoMoveProblems(ctx context.Context, names map[string]strin
 			continue
 		}
 		if _, ok := putBack[key]; ok {
+			continue
+		}
+		if deleting[key] {
 			continue
 		}
 		mark, marked := marks.Sites[key]
