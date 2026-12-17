@@ -150,6 +150,9 @@ var perSiteReferences = map[string]string{
 	"internal/services/site_pool_file.go:perSitePHPWriteRefused":  "the Agent's refusal of every write for such a site",
 	"internal/services/site_pool_file.go:validateSitePoolRequest": "accepts the per-site form's wire value",
 	"internal/transport/site_files.go:<package>":                  "defines the per-site form's wire value",
+	// The account-file repair: which running units' view step follows the
+	// unit in its record.
+	"cmd/agent/site_account_view_repair.go:accountViewRecordedKind": "recognises a per-site unit's name (a name check; no file, unit or database is written)",
 	// R3a part 1: the pure renders of a site's own PHP service (no write).
 	"internal/services/site_php_service.go:Profile":              "the unit's sandbox profile (render)",
 	"internal/services/site_php_service.go:RenderPerSitePHPUnit": "renders the unit's text (no write)",
