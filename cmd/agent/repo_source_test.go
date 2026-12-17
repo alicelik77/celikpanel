@@ -153,21 +153,58 @@ func TestParseOSReleaseValueFailsClosedOnDuplicateOrMalformedData(t *testing.T) 
 	}
 }
 
-// Ubuntu 26.04 (resolute): no vendor repository is rendered until its own
-// index for that codename has been read; every other release keeps its source.
-func TestRenderVendorSourceRefusesAnUncheckedCodename(t *testing.T) {
-	for _, id := range []string{"sury", "pgdg", "netdata"} {
+// Ubuntu 26.04 (resolute): the three vendors' indexes for it were read on
+// 17 Dec 2026, so each source renders there in the same form as on noble.
+// Ubuntu 26.04: üç üreticinin dizini 17 Ara 2026'da okundu; kaynak noble ile
+// aynı biçimde yazılır.
+func TestRenderVendorSourceOnUbuntu2604HasNobleForm(t *testing.T) {
+	want := map[string]string{
+		"sury":    "deb https://packages.sury.org/php/ resolute main",
+		"pgdg":    "deb https://apt.postgresql.org/pub/repos/apt resolute-pgdg main",
+		"netdata": "deb https://repository.netdata.cloud/repos/stable/ubuntu/ resolute/",
+	}
+	for id, wantSource := range want {
 		repo := repoFromCatalogue(id)
 		if repo == nil {
 			t.Fatalf("%s repository is missing from the catalogue", id)
 		}
-		_, err := renderRepoSource(repo, "ubuntu", "resolute")
-		if err == nil || !strings.Contains(err.Error(), "not offered on this release (resolute)") ||
-			!strings.Contains(err.Error(), "nothing was changed") {
-			t.Fatalf("%s on resolute: error = %v, want a plain refusal", id, err)
+		got, err := renderRepoSource(repo, "ubuntu", "resolute")
+		if err != nil {
+			t.Fatalf("%s on resolute: %v", id, err)
 		}
-		for _, release := range [][2]string{{"ubuntu", "noble"}, {"ubuntu", "jammy"}, {"debian", "trixie"}, {"debian", "bookworm"}} {
-			if _, err := renderRepoSource(repo, release[0], release[1]); err != nil {
+		if got != wantSource {
+			t.Fatalf("%s on resolute: source = %q, want %q", id, got, wantSource)
+		}
+		noble, err := renderRepoSource(repo, "ubuntu", "noble")
+		if err != nil {
+			t.Fatalf("%s on noble: %v", id, err)
+		}
+		if strings.ReplaceAll(noble, "noble", "resolute") != got {
+			t.Fatalf("%s: resolute %q does not have noble's form %q", id, got, noble)
+		}
+	}
+}
+
+// A release whose vendor index has not been read is still refused before any
+// key, file or apt run; a made-up codename keeps that mechanism alive while no
+// real release is listed.
+// Dizini okunmamış bir sürüm hâlâ hiçbir şey yazılmadan reddedilir.
+func TestRenderVendorSourceRefusesAnUncheckedCodename(t *testing.T) {
+	const unread = "zzunreadcodename"
+	for _, id := range []string{"sury", "pgdg", "netdata"} {
+		catalogued := repoFromCatalogue(id)
+		if catalogued == nil {
+			t.Fatalf("%s repository is missing from the catalogue", id)
+		}
+		repo := *catalogued
+		repo.NotCheckedCodenames = []string{unread}
+		_, err := renderRepoSource(&repo, "ubuntu", unread)
+		if err == nil || !strings.Contains(err.Error(), "not offered on this release ("+unread+")") ||
+			!strings.Contains(err.Error(), "nothing was changed") {
+			t.Fatalf("%s on %s: error = %v, want a plain refusal", id, unread, err)
+		}
+		for _, release := range [][2]string{{"ubuntu", "resolute"}, {"ubuntu", "noble"}, {"ubuntu", "jammy"}, {"debian", "trixie"}, {"debian", "bookworm"}} {
+			if _, err := renderRepoSource(&repo, release[0], release[1]); err != nil {
 				t.Fatalf("%s on %s %s: %v", id, release[0], release[1], err)
 			}
 		}

@@ -18,7 +18,10 @@ func TestDistributionShipsSelectedPackage(t *testing.T) {
 		{"debian", "13", "php8.3-fpm", false}, // Sury's
 		{"debian", "13", "php8.4-cli", false},
 		{"debian", "13", "", false},
-		{"ubuntu", "26.04", "php8.4-fpm", false}, // unknown release: the repository rule stays
+		{"ubuntu", "26.04", "php8.5-fpm", true},  // the distribution's own (universe)
+		{"ubuntu", "26.04", "php8.4-fpm", false}, // Sury's
+		{"ubuntu", "26.04", "php8.3-fpm", false}, // Sury's
+		{"ubuntu", "26.10", "php8.5-fpm", false}, // unknown release: the repository rule stays
 		{"arch", "", "php8.4-fpm", false},
 	}
 	for _, c := range cases {

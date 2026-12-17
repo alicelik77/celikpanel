@@ -173,14 +173,18 @@ type ManagedRepo struct {
 	ReleaseOrigin string
 	// NotCheckedCodenames are distribution codenames for which CelikPanel has
 	// not yet read the vendor's own index, so it is not known that the
-	// repository publishes packages for them (Ubuntu 26.04 "resolute", 16 Dec
-	// 2026). The Agent refuses to render the source there before any key,
-	// file or apt run, instead of adding a repository that may not exist; the
-	// distribution's own packages stay available. A codename leaves the list
-	// once the vendor's index for it has been read.
+	// repository publishes packages for them. The Agent refuses to render the
+	// source there before any key, file or apt run, instead of adding a
+	// repository that may not exist; the distribution's own packages stay
+	// available. A codename leaves the list once the vendor's index for it has
+	// been read: Ubuntu 26.04 "resolute" was listed on 16 Dec 2026 and left on
+	// 17 Dec 2026, when the three vendors' indexes for it were read. The list
+	// is empty today and stays for a future release that has not been read.
 	// NotCheckedCodenames: üreticinin bu kod adı için paket yayımladığı henüz
 	// okunmadı; Agent kaynağı hiçbir şey yazmadan reddeder, dağıtımın kendi
-	// paketleri kalır.
+	// paketleri kalır. Ubuntu 26.04 "resolute" 16 Ara 2026'da eklendi, üç
+	// üreticinin dizini okununca 17 Ara 2026'da çıktı; liste bugün boştur ve
+	// henüz okunmamış gelecek bir sürüm için durur.
 	NotCheckedCodenames []string
 }
 
@@ -662,8 +666,13 @@ var ManagedServices = []ManagedService{
 			MovingPackagePattern: `^php(-(fpm|cli|cgi|mysql|pgsql|sqlite3|curl|xml|mbstring|gd|zip|intl|bcmath|opcache|readline|soap|ldap|imap|redis|imagick|igbinary|apcu|memcached|dev))?$`,
 			SharedPackages:       []string{"php-common"},
 			ReleaseOrigin:        "deb.sury.org",
-			// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release
-			NotCheckedCodenames: []string{"resolute"},
+			// Read for Ubuntu 26.04 on 17 Dec 2026: https://packages.sury.org/php/dists/resolute/Release
+			// answers Origin deb.sury.org, Codename resolute, component main,
+			// amd64 arm64 armhf; its main/binary-amd64 index lists php5.6-fpm and
+			// php7.0-fpm to php8.6-fpm, so resolute is not in NotCheckedCodenames.
+			// Ubuntu 26.04 için 17 Ara 2026'da okundu: Origin deb.sury.org,
+			// Codename resolute, main; dizin php5.6-fpm ile php7.0–8.6-fpm'yi
+			// listeler, bu yüzden resolute NotCheckedCodenames'te değildir.
 			// A bare php8.x-fpm runs no real site: no database driver, no
 			// mbstring, no curl. These are the extensions WordPress, Laravel and
 			// WooCommerce need before their first request.
@@ -804,8 +813,14 @@ var ManagedServices = []ManagedService{
 			SharedPackages:       []string{"libpq5"},
 			SharedWhenNeeded:     []string{"postgresql-common", "postgresql-client-common"},
 			ReleaseOrigin:        "apt.postgresql.org",
-			// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release
-			NotCheckedCodenames: []string{"resolute"},
+			// Read for Ubuntu 26.04 on 17 Dec 2026: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release
+			// answers Origin apt.postgresql.org, Codename resolute-pgdg,
+			// component main, amd64 arm64 ppc64el; its main/binary-amd64 index
+			// lists postgresql-10 to postgresql-19, so resolute is not in
+			// NotCheckedCodenames.
+			// Ubuntu 26.04 için 17 Ara 2026'da okundu: Origin apt.postgresql.org,
+			// Codename resolute-pgdg, main; dizin postgresql-10 ile
+			// postgresql-19 arasını listeler, bu yüzden resolute listede değildir.
 		},
 	},
 	{
@@ -1379,8 +1394,13 @@ var ManagedServices = []ManagedService{
 				"ubuntu": "deb https://repository.netdata.cloud/repos/stable/ubuntu/ {codename}/",
 			},
 			Required: true,
-			// Not read for Ubuntu 26.04: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release
-			NotCheckedCodenames: []string{"resolute"},
+			// Read for Ubuntu 26.04 on 17 Dec 2026: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release
+			// answers Origin Netdata, Codename resolute, amd64 armhf arm64, and
+			// its flat Packages index carries netdata 2.13.0, so resolute is not
+			// in NotCheckedCodenames.
+			// Ubuntu 26.04 için 17 Ara 2026'da okundu: Origin Netdata, Codename
+			// resolute; düz Packages dizini netdata 2.13.0 taşır, bu yüzden
+			// resolute listede değildir.
 			// No PackagePattern: the repo serves one current netdata, not a
 			// menu of versions. Version choice is a PHP/PostgreSQL affair.
 			// PackagePattern yok: depo sürüm menüsü değil, tek güncel netdata

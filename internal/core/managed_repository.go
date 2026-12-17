@@ -32,12 +32,18 @@ func InstallRequiresManagedRepository(service *ManagedService, selectedPackage s
 
 // distributionPHPLines is the PHP version each supported Debian and Ubuntu
 // release ships in its own archive (with its security support). Arch Linux
-// ships one moving PHP and has no versioned packages.
+// ships one moving PHP and has no versioned packages. Ubuntu 26.04's 8.5 is
+// the row internal/supportdata/support-table.json read from its own archive
+// (universe) on 16 Dec 2026; it joined this table on 17 Dec 2026 with the
+// vendor repositories, so 26.04 follows the rule of 24.04 and Debian 13.
+// Ubuntu 26.04'ün 8.5'i kendi arşivinden okunan satırdır; 17 Ara 2026'da
+// eklendi, 26.04 de 24.04 ve Debian 13 ile aynı kurala uyar.
 var distributionPHPLines = map[string]string{
 	"debian 12":    "8.2",
 	"debian 13":    "8.4",
 	"ubuntu 22.04": "8.1",
 	"ubuntu 24.04": "8.3",
+	"ubuntu 26.04": "8.5",
 }
 
 // DistributionPHPLine is the PHP major.minor the distribution release itself
