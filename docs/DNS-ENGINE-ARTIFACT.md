@@ -2232,8 +2232,18 @@ of two shapes and refuses anything else:
   (`launch=gsqlite3`, `gsqlite3-dnssec=yes`, `gsqlite3-database`,
   `gsqlite3-pragma-journal-mode=DELETE` since 17 December 2026,
   `local-address`, `zone-cache-refresh-interval=0`, `webserver=no`,
-  `api=no`); `celikpanel-cluster.conf` must be the secondary-role directional
-  rendering for this peer and the policy's primary (`primary=yes`,
+  `api=no`), or the same rendering without the journal-mode line, which is
+  what the published v0.1.0-alpha.170 wrote and what such a server keeps
+  until an operation writes the drop-in again (nothing rewrites it at an
+  update). Exactly these two forms are managed, here and in the Agent's
+  validator: the journal key, when present, is `DELETE` exactly once.
+  Under alpha.170's form PowerDNS keeps its WAL default, so its side files
+  sit beside the database while it runs and the switch to BIND is refused
+  for them as in alpha.170, now with a sentence naming the repair that
+  writes this release's drop-in (Components > PowerDNS > Run auto-repair)
+  or, where that repair is refused, saying the engine change is not
+  possible there in this release. `celikpanel-cluster.conf` must be the
+  secondary-role directional rendering for this peer and the policy's primary (`primary=yes`,
   `secondary=yes`, `allow-axfr-ips=<primary>`), or the same rendering from
   v0.1.0-alpha.29 to alpha.38, which also carried `autosecondary=yes`. The
   undirected legacy pair rendering (`also-notify`) is not accepted: it never

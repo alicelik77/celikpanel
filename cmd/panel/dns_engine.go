@@ -3898,6 +3898,42 @@ const dnsEnginePDNSDatabaseSideFileSentence = "PowerDNS's database has SQLite si
 
 const dnsEngineReasonPDNSDatabaseSideFile = "pdns_database_side_file"
 
+// The Agent's two sentences for the same side files on a server whose
+// PowerDNS settings the published alpha.170 wrote (no journal-mode line):
+// PowerDNS keeps those files while it runs, so the restart above does not
+// help. The first names Components > PowerDNS > Run auto-repair, offered when
+// that repair's own Agent gate passes; the second says the engine change is
+// not possible there in this release. Wire contract with cmd/agent
+// (pdnsEarlierSettingsRepairSentence, pdnsEarlierSettingsNoRepairSentence):
+// change them together.
+//
+// alpha.170'in yazdığı PowerDNS ayarlarıyla aynı yan dosyalar için Agent'ın
+// iki cümlesi; ekran ikisini de okurun dilinde söyler.
+const (
+	dnsEnginePDNSEarlierSettingsPrefix = "PowerDNS's database has side files " +
+		"(pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; " +
+		"nothing was changed and PowerDNS keeps answering. " +
+		"Its settings on this server, written by an earlier CelikPanel release, " +
+		"keep those files while it runs. "
+	dnsEnginePDNSEarlierSettingsRepairSentence = dnsEnginePDNSEarlierSettingsPrefix +
+		"The server owner runs Components > PowerDNS > Run auto-repair, which rewrites them " +
+		"and restarts PowerDNS, then starts the change again."
+	dnsEnginePDNSEarlierSettingsNoRepairSentence = dnsEnginePDNSEarlierSettingsPrefix +
+		"The switch to BIND or another DNS engine change is not possible on this server " +
+		"in this release; everything else keeps working."
+
+	dnsEngineReasonPDNSEarlierSettingsRepair   = "pdns_database_side_file_earlier_settings"
+	dnsEngineReasonPDNSEarlierSettingsNoRepair = "pdns_database_side_file_earlier_settings_no_repair"
+)
+
+// dnsEngineHostSentenceReasons maps each Agent sentence the screen has words
+// for to its reason (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>).
+var dnsEngineHostSentenceReasons = map[string]string{
+	dnsEnginePDNSDatabaseSideFileSentence:        dnsEngineReasonPDNSDatabaseSideFile,
+	dnsEnginePDNSEarlierSettingsRepairSentence:   dnsEngineReasonPDNSEarlierSettingsRepair,
+	dnsEnginePDNSEarlierSettingsNoRepairSentence: dnsEngineReasonPDNSEarlierSettingsNoRepair,
+}
+
 func (err *dnsEngineAgentRejectedError) Error() string {
 	return "agent rejected DNS engine switch"
 }
@@ -3930,9 +3966,7 @@ func newDNSEngineAgentRejectedError(detail string) *dnsEngineAgentRejectedError 
 			if sentence = boundedOperatorSentence(sentence); sentence != "" {
 				rejected.diagnosticCode = "backend_switch_failed_named"
 				rejected.hostSentence = sentence
-				if sentence == dnsEnginePDNSDatabaseSideFileSentence {
-					rejected.reason = dnsEngineReasonPDNSDatabaseSideFile
-				}
+				rejected.reason = dnsEngineHostSentenceReasons[sentence]
 			}
 		}
 	case "DNS engine switch did not return the exact verified target receipt":

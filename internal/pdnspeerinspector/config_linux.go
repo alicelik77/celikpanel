@@ -396,8 +396,23 @@ func reviewedManagedSecondaryDropIns(includes map[string][]byte, p OwnerPolicyV1
 	for _, address := range addresses {
 		peerListed = peerListed || address == p.PeerIP
 	}
-	rendered, err := pdnsmanagedconf.Standalone(DatabasePath, addresses)
-	if !peerListed || err != nil || !sameDirectives(managed, string(rendered)) {
+	if !peerListed {
+		return false
+	}
+	// Exactly two managed forms: this release's and the published alpha.170's,
+	// which lacks the journal-mode line and stays on a server until an
+	// operation writes the drop-in again.
+	backendManaged := false
+	for _, render := range []func(string, []string) ([]byte, error){
+		pdnsmanagedconf.Standalone,
+		pdnsmanagedconf.StandaloneWithoutJournalMode,
+	} {
+		rendered, err := render(DatabasePath, addresses)
+		if err == nil && sameDirectives(managed, string(rendered)) {
+			backendManaged = true
+		}
+	}
+	if !backendManaged {
 		return false
 	}
 	cluster, ok := parseStrictDirectives(string(clusterRaw))

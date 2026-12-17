@@ -714,7 +714,9 @@ func provePDNSPairSecondaryReconfigureRollbackWithOps(
 	if ops.resolve == nil || ops.capture == nil {
 		return false, errors.New("PowerDNS reconfiguration rollback config proof is incomplete")
 	}
-	expectedManagedConfig, err := managedPowerDNSStandaloneConfig(ctx)
+	// The preimage is this release's managed drop-in or, on a server whose
+	// PowerDNS the published alpha.170 installed, that release's form.
+	expectedManagedConfig, earlierManagedConfig, err := managedPowerDNSStandaloneConfigForms(ctx)
 	if err != nil {
 		return false, fmt.Errorf(
 			"discover managed PowerDNS rollback listen addresses: %w", err,
@@ -741,7 +743,8 @@ func provePDNSPairSecondaryReconfigureRollbackWithOps(
 		return false, err
 	}
 	if !managed.Exists ||
-		!bytes.Equal(managed.Data, expectedManagedConfig) ||
+		(!bytes.Equal(managed.Data, expectedManagedConfig) &&
+			!bytes.Equal(managed.Data, earlierManagedConfig)) ||
 		cluster.Exists {
 		return false, errors.New("PowerDNS reconfiguration rollback config preimage is not exact standalone state")
 	}

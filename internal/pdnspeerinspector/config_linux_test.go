@@ -189,6 +189,22 @@ func TestManagedSecondaryShapeAccepted(t *testing.T) {
 	if _, ok := reviewedConfigTree(single, p); !ok {
 		t.Fatal("single-address managed drop-in refused")
 	}
+	// The published alpha.170 wrote the backend drop-in without the
+	// journal-mode line, and nothing rewrites it at an update: that form is
+	// the product's own too. The bytes are the tag's render (git show
+	// v0.1.0-alpha.170:internal/pdnsmanagedconf/render.go) for this peer.
+	alpha170 := cloneTree(tree)
+	alpha170.includes[pdnsmanagedconf.ManagedFile] = []byte("# Managed by CelikPanel; do not edit by hand.\n" +
+		"launch=gsqlite3\n" +
+		"gsqlite3-dnssec=yes\n" +
+		"gsqlite3-database=/var/lib/powerdns/pdns.sqlite3\n" +
+		"local-address=10.0.2.15," + p.PeerIP + "\n" +
+		"zone-cache-refresh-interval=0\n" +
+		"webserver=no\n" +
+		"api=no\n")
+	if shape, ok := reviewedConfigTree(alpha170, p); !ok || shape != shapeManagedSecondary {
+		t.Fatal("alpha.170's managed backend drop-in refused")
+	}
 }
 
 func TestManagedSecondaryShapeRefusesOneAddedChangedOrRemovedKey(t *testing.T) {
@@ -212,8 +228,12 @@ func TestManagedSecondaryShapeRefusesOneAddedChangedOrRemovedKey(t *testing.T) {
 		{pdnsmanagedconf.ManagedFile, "", "api-key=x"},
 		{pdnsmanagedconf.ManagedFile, "gsqlite3-dnssec=yes", "gsqlite3-dnssec=no"},
 		{pdnsmanagedconf.ManagedFile, "gsqlite3-database=" + DatabasePath, "gsqlite3-database=/tmp/pdns.sqlite3"},
-		{pdnsmanagedconf.ManagedFile, "gsqlite3-pragma-journal-mode=DELETE", ""},
+		// Without the journal line the drop-in is alpha.170's form and accepted
+		// (TestManagedSecondaryShapeAccepted); any other journal value, an
+		// empty one or a second line is no managed form.
 		{pdnsmanagedconf.ManagedFile, "gsqlite3-pragma-journal-mode=DELETE", "gsqlite3-pragma-journal-mode=WAL"},
+		{pdnsmanagedconf.ManagedFile, "gsqlite3-pragma-journal-mode=DELETE", "gsqlite3-pragma-journal-mode="},
+		{pdnsmanagedconf.ManagedFile, "", "gsqlite3-pragma-journal-mode=DELETE"},
 		{pdnsmanagedconf.ManagedFile, "local-address=10.0.2.15," + p.PeerIP, "local-address=10.0.2.15"},
 		{pdnsmanagedconf.ManagedFile, "local-address=10.0.2.15," + p.PeerIP, "local-address=127.0.0.1," + p.PeerIP},
 		{pdnsmanagedconf.ManagedFile, "webserver=no", ""},
@@ -242,6 +262,27 @@ func TestManagedSecondaryShapeRefusesOneAddedChangedOrRemovedKey(t *testing.T) {
 		}
 		if _, ok := reviewedConfigTree(tree, p); ok {
 			t.Fatalf("managed edit %+v accepted", e)
+		}
+	}
+	// alpha.170's form (no journal line) is no looser: a WAL or empty journal
+	// line added to it, or any other changed key, is refused.
+	withoutJournal := cloneTree(base)
+	withoutJournal.includes[pdnsmanagedconf.ManagedFile] = editDirective(
+		base.includes[pdnsmanagedconf.ManagedFile], "gsqlite3-pragma-journal-mode=DELETE", "",
+	)
+	if _, ok := reviewedConfigTree(withoutJournal, p); !ok {
+		t.Fatal("test premise: alpha.170's form refused")
+	}
+	for _, e := range [][2]string{
+		{"", "gsqlite3-pragma-journal-mode=WAL"},
+		{"", "gsqlite3-pragma-journal-mode="},
+		{"webserver=no", ""},
+		{"gsqlite3-dnssec=yes", "gsqlite3-dnssec=no"},
+	} {
+		tree := cloneTree(withoutJournal)
+		tree.includes[pdnsmanagedconf.ManagedFile] = editDirective(tree.includes[pdnsmanagedconf.ManagedFile], e[0], e[1])
+		if _, ok := reviewedConfigTree(tree, p); ok {
+			t.Fatalf("edit %q of alpha.170's form accepted", e)
 		}
 	}
 	// Missing, extra and unreviewed drop-ins.

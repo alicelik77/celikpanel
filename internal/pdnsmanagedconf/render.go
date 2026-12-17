@@ -39,11 +39,32 @@ const (
 	// DELETE günlüğü. PowerDNS'in WAL varsayılanında yan dosyalar PowerDNS
 	// çalıştıkça durur ve PowerDNS'ten BIND'a geçiş her sistemde reddediliyordu.
 	JournalMode = "DELETE"
+	// JournalModeKey is the directive that carries JournalMode.
+	JournalModeKey = "gsqlite3-pragma-journal-mode"
 )
 
 // Standalone is the managed backend drop-in (IncludeDir/ManagedFile) for the
 // given SQLite database and canonical public listen addresses.
 func Standalone(databasePath string, addresses []string) ([]byte, error) {
+	return standalone(databasePath, addresses, true)
+}
+
+// StandaloneWithoutJournalMode is the earlier rendering of the same drop-in,
+// as the published v0.1.0-alpha.170 wrote it: every directive of Standalone
+// except the journal-mode line. The Agent never writes it again, and nothing
+// rewrites the file at an update, so a server whose PowerDNS alpha.170
+// installed keeps it until an operation writes the drop-in again. It exists
+// only so the Agent's validator and the owner's inspector recognise this
+// product's own earlier output as managed; exactly these two forms are.
+//
+// alpha.170'in yazdığı biçim: günlük kipi satırı dışında aynı yönergeler.
+// Agent onu bir daha yazmaz; yalnız ürünün kendi eski çıktısı yönetilen
+// sayılsın diye vardır.
+func StandaloneWithoutJournalMode(databasePath string, addresses []string) ([]byte, error) {
+	return standalone(databasePath, addresses, false)
+}
+
+func standalone(databasePath string, addresses []string, journalMode bool) ([]byte, error) {
 	if len(addresses) == 0 {
 		return nil, errors.New("managed PowerDNS requires at least one listen address")
 	}
@@ -59,16 +80,19 @@ func Standalone(databasePath string, addresses []string) ([]byte, error) {
 		}
 		seen[address] = struct{}{}
 	}
+	journal := ``
+	if journalMode {
+		journal = JournalModeKey + `=` + JournalMode + string('\n')
+	}
 	return []byte(fmt.Sprintf(`# Managed by CelikPanel; do not edit by hand.
 launch=gsqlite3
 gsqlite3-dnssec=yes
 gsqlite3-database=%s
-gsqlite3-pragma-journal-mode=%s
-local-address=%s
+%slocal-address=%s
 zone-cache-refresh-interval=0
 webserver=no
 api=no
-`, databasePath, JournalMode, strings.Join(addresses, ","))), nil
+`, databasePath, journal, strings.Join(addresses, ","))), nil
 }
 
 // DirectionalCluster is the directional pair drop-in (IncludeDir/ClusterFile)

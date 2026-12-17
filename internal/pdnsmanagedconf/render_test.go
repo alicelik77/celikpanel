@@ -3,6 +3,7 @@ package pdnsmanagedconf
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -60,6 +61,46 @@ func TestStandaloneSetsDeleteJournalMode(t *testing.T) {
 		"api=no\n"
 	if string(managed) != want {
 		t.Fatalf("backend drop-in differs:\n%s", managed)
+	}
+}
+
+// alpha170StandaloneTemplate is the backend drop-in's format string exactly as
+// the published tag renders it (git show
+// v0.1.0-alpha.170:internal/pdnsmanagedconf/render.go, func Standalone):
+// database path, then the comma-joined listen addresses.
+const alpha170StandaloneTemplate = `# Managed by CelikPanel; do not edit by hand.
+launch=gsqlite3
+gsqlite3-dnssec=yes
+gsqlite3-database=%s
+local-address=%s
+zone-cache-refresh-interval=0
+webserver=no
+api=no
+`
+
+// A server whose PowerDNS the published alpha.170 installed keeps that
+// release's drop-in after the update: the earlier rendering must be those
+// bytes, and differ from this release's by the journal line alone.
+func TestStandaloneWithoutJournalModeIsTheAlpha170Bytes(t *testing.T) {
+	for _, addresses := range [][]string{{"192.0.2.10"}, {"10.0.2.15", "192.0.2.10"}} {
+		earlier, err := StandaloneWithoutJournalMode("/var/lib/powerdns/pdns.sqlite3", addresses)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf(alpha170StandaloneTemplate, "/var/lib/powerdns/pdns.sqlite3", strings.Join(addresses, ","))
+		if string(earlier) != want {
+			t.Fatalf("earlier rendering differs from alpha.170:\n%s", earlier)
+		}
+		current, err := Standalone("/var/lib/powerdns/pdns.sqlite3", addresses)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Replace(string(current), JournalModeKey+"="+JournalMode+"\n", "", 1) != want {
+			t.Fatalf("the two forms differ by more than the journal line:\n%s", current)
+		}
+	}
+	if _, err := StandaloneWithoutJournalMode("/var/lib/powerdns/pdns.sqlite3", []string{"127.0.0.1"}); err == nil {
+		t.Fatal("earlier rendering accepted a loopback listen address")
 	}
 }
 

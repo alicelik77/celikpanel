@@ -100,3 +100,54 @@ func TestDNSEngineSideFileRefusalCarriesItsReason(t *testing.T) {
 		t.Fatalf("side-file refusal status=%d body=%s", commit.Code, commit.Body.String())
 	}
 }
+
+// The Agent's two sentences for the same side files on a server whose PowerDNS
+// settings the published alpha.170 wrote; the Agent's test (cmd/agent
+// dns_pdns_alpha170_settings_test.go) pins the same text.
+var pdnsEarlierSettingsWire = map[string]string{
+	dnsEngineReasonPDNSEarlierSettingsRepair:   "PowerDNS's database has side files (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. Its settings on this server, written by an earlier CelikPanel release, keep those files while it runs. The server owner runs Components > PowerDNS > Run auto-repair, which rewrites them and restarts PowerDNS, then starts the change again.",
+	dnsEngineReasonPDNSEarlierSettingsNoRepair: "PowerDNS's database has side files (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. Its settings on this server, written by an earlier CelikPanel release, keep those files while it runs. The switch to BIND or another DNS engine change is not possible on this server in this release; everything else keeps working.",
+}
+
+// Under alpha.170's settings the side-file refusal names a different next
+// action; the screen shows each in the reader's language by its own reason.
+func TestDNSEngineEarlierSettingsSideFileRefusalsCarryTheirReasons(t *testing.T) {
+	if dnsEnginePDNSEarlierSettingsRepairSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSEarlierSettingsRepair] ||
+		dnsEnginePDNSEarlierSettingsNoRepairSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSEarlierSettingsNoRepair] {
+		t.Fatal("panel sentences drifted from the Agent's wire text")
+	}
+	for reason, sentence := range pdnsEarlierSettingsWire {
+		if boundedOperatorSentence(sentence) != sentence {
+			t.Fatalf("%s: the sentence does not survive the panel's bound", reason)
+		}
+		classified := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + sentence)
+		if classified.hostSentence != sentence || classified.reason != reason {
+			t.Fatalf("%s classified as %+v", reason, classified)
+		}
+
+		panel := newDNSPanelForTest(t)
+		setDNSIdentityForTest(t, panel, "standalone")
+		agent := newDNSEngineTestAgent()
+		agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + sentence
+		attachDNSEngineTestAgent(t, panel, agent)
+		preview, recorder := requestDNSEnginePreview(t, panel, transport.DNSEngineBIND, nil, 0)
+		if recorder.Code != http.StatusOK || len(preview.Blockers) != 0 {
+			t.Fatalf("preview status=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+		commit := commitDNSEngineSwitch(
+			t, panel, strings.Repeat("e", 32), transport.DNSEngineBIND, nil, 0, preview.PreviewToken, false,
+		)
+		var body apiErrorBody
+		if commit.Code != http.StatusConflict ||
+			json.Unmarshal(commit.Body.Bytes(), &body) != nil ||
+			body.Code != errCodeDNSEngineChangeNotCommitted ||
+			body.Reason != reason ||
+			len(body.Details) != 1 || body.Details[0] != sentence {
+			t.Fatalf("%s refusal status=%d body=%s", reason, commit.Code, commit.Body.String())
+		}
+	}
+	// The general side-file sentence keeps its own reason.
+	if got := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + pdnsSideFileSentenceWire); got.reason != dnsEngineReasonPDNSDatabaseSideFile {
+		t.Fatalf("general side-file reason = %q", got.reason)
+	}
+}

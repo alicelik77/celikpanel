@@ -282,6 +282,12 @@ export const enDnsOverviewScreens = {
     "dnsov.site.keptThen": "The site answers on these names once they point here; the other names already do.",
     "dnsov.site.openDNS": "Open the DNS page",
     "dnsov.checkTool.ownerChanged": "The DNS check tool on this server was changed by hand, so CelikPanel kept it and does not replace it. Deletions on the main DNS server wait until it is CelikPanel's again. To use this version's check tool, the server administrator runs this command once on this server:",
+    // Two reasons of err.DNS_ENGINE_CHANGE_NOT_COMMITTED (part "errors"), placed
+    // here by size only: "errors" has no room left. PowerDNS's side files on a
+    // server whose PowerDNS settings the published alpha.170 wrote (cmd/panel
+    // dns_engine.go). Boyut nedeniyle burada; "errors" parçasında yer yok.
+    'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file_earlier_settings': 'Nothing was changed and PowerDNS keeps answering: its database has side files beside it (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones. This server’s PowerDNS settings were written by an earlier CelikPanel release and keep those files while PowerDNS runs. The server’s administrator opens Components, PowerDNS and presses Run auto-repair, which writes this release’s settings and restarts PowerDNS, then starts the same change again.',
+    'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file_earlier_settings_no_repair': 'Nothing was changed and PowerDNS keeps answering: its database has side files beside it (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones. This server’s PowerDNS settings were written by an earlier CelikPanel release and keep those files while PowerDNS runs. On this server the switch to BIND and other DNS engine changes are not possible in this release; everything else keeps working.',
 } as const;
 
 export type DnsOverviewScreenKey = keyof typeof enDnsOverviewScreens;

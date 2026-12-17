@@ -484,14 +484,9 @@ func TestManagedPowerDNSConfigRejectsParserAmbiguity(t *testing.T) {
 		name   string
 		config string
 	}{
-		// 17 Dec 2026: without the journal mode PowerDNS keeps its database
-		// in WAL mode and the engine switch's one-file proof refuses it.
-		{
-			name: "journal mode missing (PowerDNS's WAL default)",
-			config: strings.Replace(
-				baseline, "gsqlite3-pragma-journal-mode=DELETE\n", "", 1,
-			),
-		},
+		// 17 Dec 2026: the journal mode, when present, is DELETE exactly once.
+		// Without the line the drop-in is the published alpha.170's form,
+		// which stays managed (dns_pdns_alpha170_settings_test.go).
 		{
 			name: "journal mode WAL",
 			config: strings.Replace(
@@ -634,12 +629,26 @@ func TestManagedPowerDNSConfigRejectsParserAmbiguity(t *testing.T) {
 			),
 		},
 	}
+	const journalLine = "gsqlite3-pragma-journal-mode=DELETE\n"
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			if validManagedPowerDNSConfig(test.config, databasePath) {
 				t.Fatal("ambiguous managed PowerDNS configuration was accepted")
 			}
+			// The same deviation from alpha.170's managed form (the baseline
+			// without its one journal line) is refused for the same reason.
+			if strings.Count(test.config, "gsqlite3-pragma-journal-mode") != 1 ||
+				!strings.Contains(test.config, journalLine) {
+				return
+			}
+			earlier := strings.Replace(test.config, journalLine, "", 1)
+			if validManagedPowerDNSConfig(earlier, databasePath) {
+				t.Fatal("the same deviation from alpha.170's form was accepted")
+			}
 		})
+	}
+	if !validManagedPowerDNSConfig(strings.Replace(baseline, journalLine, "", 1), databasePath) {
+		t.Fatal("alpha.170's managed form was rejected")
 	}
 }
 
