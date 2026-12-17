@@ -1220,7 +1220,11 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   its file system and root are those of systemd's node for hidden files
   (`/run/systemd/inaccessible/reg`); a root the kernel shows with
   `//deleted` (a view written again since) counts the same. A mount that
-  cannot be told so is not the repair's. A mount of the repair's on one of
+  cannot be told so is not the repair's. The test has one other side: a
+  bind of systemd's node for hidden files, or of a file from inside the
+  views' folder, that someone else made on one of those files is taken for
+  the repair's and taken off, whoever made it (the node is systemd's shared
+  one, not a file of CelikPanel's own). A mount of the repair's on one of
   those files is taken off in the Agent's own namespace, the server's
   (`umount2` with `MNT_DETACH`, never inside a unit): the uppermost mount on
   the file is named again from the tables just before each detach, and the
@@ -1229,8 +1233,10 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   most 16 times per file. Any other mount on those files, above the
   repair's, below it or alone (the owner's bind, one the owner's editor
   changed by replacing its source), is never touched: the repair stays on,
-  nothing is critical, and the journal names it once per mount ("a mount
-  that is not CelikPanel's ... is left as it is"), not at every pass. When
+  nothing is critical, and the journal names it once per mount in each of
+  the server's two tables ("a mount that is not CelikPanel's ... is left as
+  it is"; two lines on a server, where the Agent and PID 1 share one mount
+  namespace), not at every pass. When
   the repair's mount was found, the pass stops, and the repair switches
   itself off for the rest of the Agent's life: no later pass enters any
   namespace (the views are still written for every unit's next start). The
@@ -1355,7 +1361,14 @@ the top group of that chain, and a unit's mount in that group would pass
 the check (the product builds no such chain: units are slaves of the
 server's mounts). While a mount lies on the server's own `/etc/passwd`, a
 running unit that had lost its view to a rename reads that one site's copy
-(another site's account list) until the net takes it off.
+(another site's account list) until the net takes it off. Between the
+net's last check of the uppermost mount (`statx`) and its `umount2` by path
+there is an instant in which the kernel can give a freed mount id to a new
+mount: a mount root made on that file in that instant, while the repair's
+mount lay there, would be detached in its place. A leftover of the repair
+on a hidden single file that no running unit hides any more is not looked
+at: the net watches the account files and the hidden files of the units it
+sees.
 
 **Other single files a site's unit mounts.** Looked at one by one for this
 release: the account views (repaired); the hidden single files of the one

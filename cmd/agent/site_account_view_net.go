@@ -40,7 +40,12 @@ package main
 //
 // Any other mount on those files is the owner's (or the owner's tools'): it
 // is left as it is, the repair stays on, and the journal names it once per
-// mount, not once per pass (a site's own panel user can cause passes at will).
+// mount in each of the two tables (two lines on a server, where the Agent
+// and PID 1 share one mount namespace), not once per pass (a site's own
+// panel user can cause passes at will). The one exception is what the marks
+// cannot tell apart: a bind of systemd's hidden-file node, or of a file from
+// inside the views' folder, that someone else made on one of those files is
+// taken for the repair's and taken off, whoever made it.
 //
 // Taking the repair's mount off in the server's namespace takes the same
 // mount off the units' namespaces too (the kernel propagates the umount to

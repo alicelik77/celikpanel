@@ -972,15 +972,19 @@ sitelerinkiler dahil, listeliyorlardı. Yedekleri `/etc/passwd-`, `/etc/group-`,
   sistemidir ve kökü o klasörün altındadır; ya da dosya sistemi ve kökü systemd'nin gizli dosyalar için
   düğümününkidir (`/run/systemd/inaccessible/reg`); çekirdeğin `//deleted` ekleyerek gösterdiği bir kök
   (o zamandan beri yeniden yazılmış bir görünüm) aynı sayılır. Böyle tanınamayan bir bağlama onarımın
-  değildir. Bu dosyalardan biri üzerindeki onarımın bir bağlaması ajanın kendi ad alanında, yani
+  değildir. Bu tanımanın öteki yüzü de vardır: systemd'nin gizli dosyalar düğümünün ya da görünüm
+  klasörünün içindeki bir dosyanın, bu dosyalardan biri üzerine başkasınca yapılmış bir bağlaması
+  onarımınki sayılır ve kim yapmış olursa olsun kaldırılır (düğüm systemd'nin ortak düğümüdür,
+  CelikPanel'in kendi dosyası değildir). Bu dosyalardan biri üzerindeki onarımın bir bağlaması ajanın kendi ad alanında, yani
   sunucununkinde (`MNT_DETACH` ile `umount2`, asla bir birimin içinde) kaldırılır: dosyadaki en üstteki
   bağlama her kaldırmadan hemen önce tablolardan yeniden adlandırılır ve kaldırma yalnız o en üstteki
   bağlama onarımınkiyken ve hâlâ adlandırılan bağlamayken yapılır (bağlama numarası `statx` ile bir kez
   daha denetlenir); dosya başına en çok 16 kez. Bu dosyalardaki başka her bağlamaya, onarımınkinin
   üstünde, altında ya da tek başına olsun (sahibin bağlaması, sahibin düzenleyicisinin kaynağını
   değiştirerek değiştirdiği bir bağlama), asla dokunulmaz: onarım açık kalır, hiçbir şey kritik
-  sayılmaz ve günlük onu her geçişte değil, bağlama başına bir kez adlandırır ("a mount that is not
-  CelikPanel's ... is left as it is"). Onarımın bağlaması bulunduğunda geçiş durur ve onarım ajanın
+  sayılmaz ve günlük onu her geçişte değil, sunucunun iki tablosunun her birinde bağlama başına bir kez
+  adlandırır ("a mount that is not CelikPanel's ... is left as it is"; ajan ile PID 1'in tek bir bağlama
+  ad alanını paylaştığı bir sunucuda iki satır). Onarımın bağlaması bulunduğunda geçiş durur ve onarım ajanın
   ömrünün geri kalanı için kendini kapatır: sonraki hiçbir geçiş hiçbir ad alanına girmez (görünümler
   her birimin bir sonraki başlangıcı için yine yazılır). Günlük bunu tek satırda söyler ve Şu anki
   sorunlar onu kritik olarak adlandırır (`site_view`): düzeltildiyse yöneticinin işi (destek günlüğü
@@ -1077,7 +1081,12 @@ kökü, grupları bu tablolarda hiç üyesi olmayan bir köle bağlamalar zincir
 zincirin en üst grubunu göstermez ve bir birimin o gruptaki bir bağlaması denetimden geçer (ürün böyle
 bir zincir kurmaz: birimler sunucunun bağlamalarının köleleridir). Sunucunun kendi `/etc/passwd`
 dosyası üzerinde bir bağlama durdukça, görünümünü bir yeniden adlandırmayla kaybetmiş çalışan bir birim
-ağ onu kaldırana dek o tek sitenin kopyasını (başka bir sitenin hesap listesini) okur.
+ağ onu kaldırana dek o tek sitenin kopyasını (başka bir sitenin hesap listesini) okur. Ağın en üstteki
+bağlamayı son denetlemesi (`statx`) ile yola göre `umount2` çağrısı arasında, çekirdeğin boşalan bir
+bağlama numarasını yeni bir bağlamaya verebildiği bir an vardır: onarımın bağlaması oradayken, tam o anda
+root'un o dosya üzerine yaptığı bir bağlama onun yerine kaldırılır. Çalışan hiçbir birimin artık
+gizlemediği bir gizli tek dosya üzerindeki onarım kalıntısına bakılmaz: ağ hesap dosyalarını ve gördüğü
+birimlerin gizli dosyalarını izler.
 
 **Bir site biriminin bağladığı öteki tek dosyalar.** Bu sürüm için tek tek incelendi: hesap görünümleri
 (onarılır); tek listenin gizli tek dosyaları, `/etc/subuid` ve `/etc/subgid` (`useradd` değiştirir,
