@@ -785,6 +785,10 @@ func main() {
 	// are written again from today's files and those of gone accounts removed.
 	sitesandbox.PrepareAccountView = prepareSiteAccountView
 	startSiteAccountViews()
+	// R4c8 (17 December 2026): what is left in the scopes of steps run with a
+	// site's account by an earlier Agent is ended before any request is
+	// served (site_account_scope_linux.go).
+	cleanLeftStepScopes()
 	// R4b: the mailbox, forwarding and mail-domain maps of Postfix become
 	// root:postfix 0640 (mail_map_modes.go), so no site's account reads
 	// another customer's addresses.

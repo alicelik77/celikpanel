@@ -32,11 +32,21 @@ import (
 // undid the prelude's SET ROLE, giving the file the engine's superuser).
 //
 // The one mechanism, used by every such load:
-//   - MariaDB: the client with --no-defaults --sandbox (it refuses \!,
-//     system, source, tee and pager, so the file cannot reach a shell or a
-//     local file), signed in as the database's own user, run under the
-//     site's own system account (never root). A client without sandbox mode
-//     is refused, never replaced by an unsandboxed one. DEFINER clauses of the
+//   - MariaDB: the client with --no-defaults --sandbox, signed in as the
+//     database's own user, run under the site's own system account (never
+//     root). --sandbox refuses \!, system, source, tee and pager <program>,
+//     but not edit ("\e"): that writes the statement to a temporary file and
+//     starts $EDITOR, $VISUAL or vi, and the rest of the file is typed into
+//     it. So the client's environment has no folder for that file and no
+//     editor (TMPDIR=/nonexistent, EDITOR and VISUAL /bin/false: "\e" ends
+//     with an error and starts nothing; databaseClientEnv, R4c8), and the
+//     step runs in a scope with no IP network (connect <db> <host> would
+//     otherwise reach port 3306 of any host) inside the site's limits
+//     (site_account_scope_linux.go). On a server that cannot hold a site's
+//     limits the step has no scope and connect can reach another host's
+//     port 3306 as the account (docs/SITE-SANDBOX.md §2.3). A client
+//     without sandbox mode is refused, never replaced by an unsandboxed
+//     one. DEFINER clauses of the
 //     dump's views, triggers and routines are written as CURRENT_USER (the
 //     database's own user may not create objects for another account).
 //   - PostgreSQL: no psql at all. The Agent signs in as the database's own
@@ -48,7 +58,9 @@ import (
 // itself, never a statement taken from a file.
 //
 // Dosyadan gelen SQL yalnız veritabanının kendi hesabının haklarıyla çalışır:
-// MariaDB'de sandbox kipindeki istemci, sitenin kendi hesabıyla; PostgreSQL'de
+// MariaDB'de sandbox kipindeki istemci, sitenin kendi hesabıyla, düzenleyici
+// başlatamayan bir ortamda ve IP ağı olmayan, sitenin sınırları içindeki bir
+// kapsamda (sınırları tutamayan sunucularda kapsam yok); PostgreSQL'de
 // psql değil, veritabanının kendi rolüyle protokol üzerinden. Yönetici yalnız
 // CelikPanel'in kendi yazdığı sabit ifadeleri çalıştırır.
 
@@ -311,8 +323,9 @@ func pgLoadErrorText(err error) error {
 // the system could undo the sandbox), sandbox mode, LOAD DATA LOCAL INFILE
 // off, the database's own user.
 //
-// R3a fix round (A-M2): --sandbox refuses the client's own commands that
-// reach the system, but a `LOAD DATA LOCAL INFILE` statement in the file is
+// R3a fix round (A-M2): --sandbox refuses most of the client's own commands
+// that reach the system (edit is not one of them: the header above), and a
+// `LOAD DATA LOCAL INFILE` statement in the file is
 // SQL, not such a command: the client would read a local file the account
 // can read and send it to the server. The client (MariaDB 10.11 and 11.8,
 // client/mysql.cc) sets the connection's local-infile option only when

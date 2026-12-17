@@ -56,6 +56,7 @@ func runAsSiteUser(ctx context.Context, username, dir string, argv []string, std
 	out := &tailBuffer{limit: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
 	err = cmd.Run()
+	siteAccountEnd(cmd) // R4c8: nothing of the step is left
 	text := strings.TrimSpace(out.String())
 	// R4c6: a refused step ran nothing (siteAccountRefused).
 	if refusal := siteAccountRefused(cmd, err, text); refusal != nil {

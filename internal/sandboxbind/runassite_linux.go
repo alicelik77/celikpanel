@@ -94,6 +94,12 @@ type runAsSiteOps struct {
 	procKernel func() error
 	sources    func(v sitesandbox.StepView, req RunAsSiteRequest) ([]stepSource, error)
 	build      func(v sitesandbox.StepView, sources []stepSource) error
+	// joinScope (R4c8) asks systemd for the request's scope with this
+	// process in it and proves it from /proc/self/cgroup and the limits
+	// (runassite_scope_linux.go); noNewPrivs sets NoNewPrivileges and reads
+	// it back.
+	joinScope  func(req RunAsSiteRequest) error
+	noNewPrivs func() error
 	// drop changes to the account; dropped reads back what the thread is.
 	drop    func(uid, gid uint32) error
 	dropped func(uid, gid uint32) error
@@ -139,6 +145,8 @@ func kernelRunAsSiteOps() runAsSiteOps {
 		procKernel: procOptionsPerMount,
 		sources:    checkStepSources,
 		build:      buildStepView,
+		joinScope:  joinStepScope,
+		noNewPrivs: setNoNewPrivs,
 		drop: func(uid, gid uint32) error {
 			// Every thread changes (Go's setgroups/setresgid/setresuid), so
 			// no thread of this process keeps root.
@@ -201,6 +209,16 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 	// is the parent's now.
 	agent := ops.ppid()
 	ops.lockThread()
+
+	// 0'. (R4c8) Before anything else: the step's own scope, in the site's
+	// slice or the fixed one, joined and proved. A step whose scope cannot
+	// be proved runs nothing.
+	if req.Scope != "" {
+		if err := ops.joinScope(req); err != nil {
+			return refuse(fmt.Sprintf("the step could not be placed inside the site's limits and network rules (%v)", err),
+				"The server's administrator looks with: systemctl status "+StepScopeSlice(req.Slice)+" ; journalctl -b _PID=1 | grep "+StepScopePrefix+" ; "+runAsSiteAgain)
+		}
+	}
 
 	// 0. (R4c6) The view a scheduled task of the site has, from the one
 	// source (sitesandbox.TaskStepView), checked as far as it can be before
@@ -284,7 +302,11 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 			"The server's administrator reads the kernel's log (journalctl -k) and looks with: findmnt -R /proc /tmp /var/tmp ; "+runAsSiteAgain)
 	}
 
-	// 4. The site's account, as before; the parent-death signal again.
+	// 4. (R4c8) NoNewPrivileges, as a task has it, read back; then the
+	// site's account, as before; the parent-death signal again.
+	if err := ops.noNewPrivs(); err != nil {
+		return refuse(fmt.Sprintf("NoNewPrivileges could not be set for the command (%v)", err), runAsSiteAgain)
+	}
 	if err := ops.drop(req.UID, req.GID); err != nil {
 		return refuse(fmt.Sprintf("the change to the site's account failed (%v)", err), runAsSiteAgain)
 	}

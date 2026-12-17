@@ -35,6 +35,7 @@ func runServiceAppAsUser(account serviceAppAccount, stdin io.Reader, script stri
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + account.Home, "LC_ALL=C"}
 	cmd.Stdin = stdin
 	out, err := cmd.CombinedOutput()
+	siteAccountEnd(cmd) // R4c8: nothing of the step is left
 	// R4c6: a refused step ran nothing (siteAccountRefused).
 	if refusal := siteAccountRefused(cmd, err, string(out)); refusal != nil {
 		return nil, refusal

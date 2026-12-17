@@ -14,7 +14,8 @@ import (
 // app's folder steps, a WordPress tool of a site in the earlier PHP form) runs
 // in it, so the site's own PHP or task that follows that process's
 // /proc/<pid>/root or /proc/<pid>/cwd reaches nothing a task of the same site
-// could not already reach.
+// could not already reach, and whatever the step's command starts sees what a
+// scheduled task of the site sees.
 //
 // It is read from TaskDirectives, the one source of a task's rules, never
 // written a second time: TaskStepView refuses a line it cannot build, so a rule
@@ -44,11 +45,16 @@ type StepBind struct {
 
 // StepViewNotAView names the task's rules that are no file-system view and so
 // no part of a StepView (TestTheStepViewIsTheTasksView): SocketBindDeny=any
-// keeps a task from holding a port. A step's command is CelikPanel's own (a
-// database client, PHP's configuration check, an application's installer,
-// mkdir/rm/mv, cp) with the customer's files as its input; it can bind a port
-// while it runs, as alpha.170's did, and that reaches no other site's file,
-// process or account (docs/SITE-SANDBOX.md §2.3).
+// keeps a task from holding a port. The step holds it another way (R4c8,
+// 17 December 2026): on a server that holds a site's limits it joins a
+// transient scope of its own, in the site's slice, whose SocketBindDeny=any
+// (where systemd enforces it, as for a task) and IPAddressDeny=any systemd
+// sets before the step's process is in it (internal/sandboxbind/
+// runassite_scope_linux.go). What a step runs is not only CelikPanel's own
+// command: the customer's file is its input, and a file can make a program
+// start (a database client's "\e" started an editor before R4c8), so the
+// step's rules are written for whatever runs inside it
+// (docs/SITE-SANDBOX.md §2.3).
 var StepViewNotAView = []string{"SocketBindDeny"}
 
 // TaskStepView is the step's view of account: TaskDirectives(account, true)

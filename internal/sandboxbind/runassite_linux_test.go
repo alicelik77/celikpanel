@@ -55,6 +55,7 @@ type fakeRunAsSite struct {
 	ensureErr, unshareErr, detachErr, dropErr, execErr error
 	chdirErr, rootErr, droppedErr                      error
 	viewErr, kernelErr, sourcesErr, buildErr           error
+	scopeErr, nnpErr                                   error
 	ppidAfterDrop                                      int
 	dropped                                            bool
 	// unwanted are the roots RootWanted says no for.
@@ -117,6 +118,11 @@ func (f *fakeRunAsSite) ops() runAsSiteOps {
 			return nil, f.sourcesErr
 		},
 		build: func(sitesandbox.StepView, []stepSource) error { f.calls = append(f.calls, "build"); return f.buildErr },
+		joinScope: func(r RunAsSiteRequest) error {
+			f.calls = append(f.calls, "scope "+r.Scope+" "+r.Slice+" "+strconv.FormatBool(r.DenyPorts))
+			return f.scopeErr
+		},
+		noNewPrivs: func() error { f.calls = append(f.calls, "nnp"); return f.nnpErr },
 		drop: func(uid, gid uint32) error {
 			f.calls = append(f.calls, "drop "+strconv.Itoa(int(uid))+":"+strconv.Itoa(int(gid)))
 			f.dropped = f.dropErr == nil
@@ -133,7 +139,13 @@ func (f *fakeRunAsSite) ops() runAsSiteOps {
 	}
 }
 
-var runAsSiteWords = []string{"--uid=1005", "--gid=1006", "--account=shop", "--dir=/srv/site", "--program=/usr/bin/mariadb", "--mark=" + testMark, "--", "mariadb", "--", "db"}
+var runAsSiteWords = []string{"--uid=1005", "--gid=1006", "--account=shop", "--dir=/srv/site", "--program=/usr/bin/mariadb", "--mark=" + testMark,
+	"--scope=none", "--slice=none", "--ports=open", "--", "mariadb", "--", "db"}
+
+// runAsSiteScopedWords are runAsSiteWords with a scope in a site's slice
+// (R4c8).
+var runAsSiteScopedWords = []string{"--uid=1005", "--gid=1006", "--account=shop", "--dir=/srv/site", "--program=/usr/bin/mariadb", "--mark=" + testMark,
+	"--scope=" + testScope, "--slice=celiksite_7.slice", "--ports=deny", "--", "mariadb", "--", "db"}
 
 // The order: the account's task view read and checked (the kernel, the bind
 // sources) before anything changes, the roots made mount points of their own
@@ -150,9 +162,16 @@ func TestRunAsSiteDoesItsStepsInOrder(t *testing.T) {
 	roots := append(plainRoots("/r1", "/missing", "/r2"), RunAsSiteRoot{Path: "/views", OnlyWhenWanted: true})
 	code := runAsSite(runAsSiteWords, &out, roots, f.ops())
 	want := []string{"lock", "view shop", "kernel", "sources", "ensure /r1", "ensure /r2", "wanted /views", "ensure /views", "unshare", "slave", "detach /r1", "detach /r1/u2/app",
-		"build", "drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
+		"build", "nnp", "drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
 	if strings.Join(f.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls\n%q\nwant\n%q", f.calls, want)
+	}
+	// R4c8: with a scope, the step joins it before anything else, the
+	// account's view included.
+	f = &fakeRunAsSite{tables: [][]MountLine{{{ID: 1, MountPoint: "/"}}}}
+	runAsSite(runAsSiteScopedWords, &out, plainRoots("/r1"), f.ops())
+	if len(f.calls) < 3 || f.calls[0] != "lock" || f.calls[1] != "scope "+testScope+" celiksite_7.slice true" || f.calls[2] != "view shop" {
+		t.Fatalf("the scope is not the first step: %q", f.calls)
 	}
 	// The fake exec returned: the step says so and gives the status.
 	if code != RunAsSiteCannotRun || !strings.Contains(out.String(), "could not be started") {
@@ -195,7 +214,7 @@ func TestRunAsSiteLeavesTheViewsRootAloneWhenNotWanted(t *testing.T) {
 		{{ID: 1, MountPoint: "/"}},
 	}}
 	runAsSite(runAsSiteWords, &out, roots, f.ops())
-	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|build|drop ") {
+	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|build|nnp|drop ") {
 		t.Fatalf("calls %q", f.calls)
 	}
 }
@@ -218,6 +237,7 @@ func TestRunAsSiteFailsClosed(t *testing.T) {
 		"proc not per mount":     {kernelErr: errors.New("kernel 5.4.0 is older than 5.8")},
 		"account files not made": {sourcesErr: errors.New("/run/celikpanel-passwd/shop/passwd: no such file")},
 		"view not built":         {buildErr: errors.New("/tmp is not empty")},
+		"no new privileges":      {nnpErr: errors.New("EINVAL")},
 	} {
 		var out bytes.Buffer
 		code := runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())
@@ -270,6 +290,25 @@ func TestRunAsSiteFailsClosed(t *testing.T) {
 		code := runAsSite(runAsSiteWords, &out, []RunAsSiteRoot{{Path: "/views", OnlyWhenWanted: true}}, f.ops())
 		if code != RunAsSiteRefused || !strings.Contains(out.String(), "/views could not be made a mount point of its own") || strings.Contains(strings.Join(f.calls, "|"), "unshare") {
 			t.Errorf("the views' root: %d %q %q", code, out.String(), f.calls)
+		}
+	}
+	// R4c8: a scope that cannot be joined and proved runs nothing and
+	// changes nothing else: no view read, no root, no namespace.
+	if f := (&fakeRunAsSite{scopeErr: errors.New("the process is in \"0::/init.scope\"")}); true {
+		var out bytes.Buffer
+		code := runAsSite(runAsSiteScopedWords, &out, plainRoots("/r1"), f.ops())
+		line, ok := RunAsSiteRefusalLine(out.String(), testMark)
+		if code != RunAsSiteRefused || !ok || !strings.Contains(line, "inside the site's limits") || !strings.Contains(line, "systemctl status celiksite_7.slice") ||
+			strings.Join(f.calls, "|") != "lock|scope "+testScope+" celiksite_7.slice true" {
+			t.Errorf("the scope: %d %q %q", code, out.String(), f.calls)
+		}
+	}
+	// NoNewPrivileges comes before the account changes.
+	if f := (&fakeRunAsSite{nnpErr: errors.New("x"), tables: [][]MountLine{{{ID: 1, MountPoint: "/"}}}}); true {
+		var out bytes.Buffer
+		runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())
+		if got := strings.Join(f.calls, "|"); strings.Contains(got, "drop ") || !strings.HasSuffix(got, "build|nnp") {
+			t.Errorf("no new privileges: %q", f.calls)
 		}
 	}
 	f := &fakeRunAsSite{}
@@ -770,6 +809,9 @@ func TestRunAsSiteRefusesAViewItCannotHold(t *testing.T) {
 			_ = os.Symlink("/etc/group", v.ReadOnlyBinds[1].Source)
 		},
 		"missing": func(v sitesandbox.StepView) { _ = os.Remove(v.ReadOnlyBinds[0].Source) },
+		// R4c8 (the re-read's M3): a file another account owns, though no one
+		// but its owner can write it.
+		"another account's file": func(v sitesandbox.StepView) { _ = os.Chown(v.ReadOnlyBinds[0].Source, 61099, 61099) },
 	} {
 		dir := base + "/" + strings.ReplaceAll(name, " ", "-")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -850,6 +892,29 @@ func TestTheStepViewsReadBackRefusesWhatIsNotTheView(t *testing.T) {
 		if err := checkStepView(table, v, nil, hidden, nodes, 3); err == nil {
 			t.Errorf("%s: taken", name)
 		}
+	}
+	// R4c8 (the re-read's M4): a private folder must be empty: a memory file
+	// system that already holds a file is not the step's own.
+	if os.Geteuid() != 0 {
+		return
+	}
+	tmp := filepath.Join(t.TempDir(), "tmp")
+	if err := os.Mkdir(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(tmp, 0o777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	pv := sitesandbox.StepView{PrivateTmp: []string{tmp}}
+	withTmp := []MountLine{good[0], line(5, 1, "0:60", "/", tmp, "rw,nosuid,nodev", "tmpfs", "rw,mode=1777")}
+	if err := checkStepView(withTmp, pv, nil, nil, nodes, 3); err != nil {
+		t.Fatalf("an empty private folder: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "left"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkStepView(withTmp, pv, nil, nil, nodes, 3); err == nil || !strings.Contains(err.Error(), "is not empty") {
+		t.Fatalf("a private folder that holds a file: %v", err)
 	}
 }
 

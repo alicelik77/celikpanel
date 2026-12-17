@@ -393,8 +393,9 @@ the command started nor one made while it runs; where the kernel refuses
 that namespace, or a folder cannot be made a mount point of its own, nothing
 is run (SITE-SANDBOX.md §2.3).
 
-Closed by R4c6 (17 December 2026): such a step's view is never wider than a
-scheduled task's view of the same site. A site's PHP or task runs with the
+Closed by R4c6 (17 December 2026): such a step's view of the files is never
+wider than a scheduled task's view of the same site (its limits, network and
+ports were, until R4c8: below). A site's PHP or task runs with the
 same account and could follow `/proc/<pid>/root` of the step's command out of
 its own sandbox (the server's `/proc/1/mountinfo`, the whole `/etc/passwd`,
 what its unit hides, a write into the server's `/var/tmp`; the R4c5
@@ -412,6 +413,25 @@ application installs and removals; new sites whose PHP runs in a service of
 their own; a site's PHP settings and the PHP version switch; a WordPress tool
 of a site in the earlier PHP form. Sites that run keep running and nothing
 is changed.
+
+Closed by R4c8 (17 December 2026): a file loaded into a database starts no
+program, and a step is never more than a task in limits and network either.
+The R4c7 re-read found that MariaDB's `--sandbox` still allows `edit`
+(`\e`), which started an editor that read the rest of the customer's file as
+keystrokes (`:!<command>` ran as the site's account). The client's
+environment now always has `TMPDIR=/nonexistent`, `EDITOR=/bin/false` and
+`VISUAL=/bin/false`, so `\e` ends with an error (every client command
+measured with the Debian 13 client: no other starts a program or writes a
+file; `connect <db> <host>` opens a connection to port 3306 of a host). On a
+server that holds a site's limits every step runs in a transient scope of its
+own that the step joins and proves itself: in the site's slice (its memory,
+CPU and process limits), or for an account without one in a fixed scope with
+limits of its own, with no IP network and, where systemd enforces it, no
+port, NoNewPrivileges set, and nothing left behind after the step
+(SITE-SANDBOX.md §2.3). On a server that cannot hold a site's limits the
+step runs without a scope, as before. Still open: such a server; the other
+doors the R4c7 re-read named (F4, F5, F8) and a load that a site's small
+memory limit now stops, which needs the real-system check.
 
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 

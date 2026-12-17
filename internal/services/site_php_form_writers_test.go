@@ -132,6 +132,7 @@ var perSiteReferences = map[string]string{
 	// The Agent's reads of the new form.
 	"cmd/agent/php_advanced_rpc.go:GetPHPPoolConfig":              "reads the pool section of the site's own configuration for the pool page",
 	"cmd/agent/restart_needs.go:restartInterruption":              "counts a celikphp-<id> unit as PHP (read)",
+	"cmd/agent/site_account_scope_linux.go:<package>":             "recognises a per-site unit's name among the units that run as a site's account, to read its slice (read)",
 	"cmd/agent/security_emergency.go:emergencyPHPUnits":           "names the version's per-site units for the emergency (read of their unit files)",
 	"cmd/agent/security_emergency.go:emergencyLockedStateOf":      "the state a lock leaves a per-site unit in (not masked)",
 	"cmd/agent/security_emergency.go:SetEmergencyUnitLockV1":      "the intended exception (intendedWriters)",

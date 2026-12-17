@@ -88,6 +88,7 @@ func init() {
 // parent-death signal always, the process group and its kill when asked; no
 // Credential (the step changes the account), no Dir (the step enters it).
 func TestSiteAccountCommandWords(t *testing.T) {
+	stepScopeSeams(t, true, true, nil, nil)
 	argv := []string{"/bin/sh", "-c", `umask 027; exec "$@"`, "sh", "--uid=0", "--", "--program=/x", "$(id)"}
 	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1006, "/var/www/celikpanel/sites/shop.example.com", argv, true)
 	if cmd.Err != nil {
@@ -98,8 +99,12 @@ func TestSiteAccountCommandWords(t *testing.T) {
 		t.Fatalf("no mark: %q", cmd.Args)
 	}
 	mark := cmd.Args[7]
+	// R4c8: a scope of its own, never named after the mark.
+	if len(cmd.Args) < 9 || !regexp.MustCompile(`^--scope=celikstep-[0-9a-f]{16}\.scope$`).MatchString(cmd.Args[8]) || strings.Contains(cmd.Args[8], strings.TrimPrefix(mark, "--mark=")[:16]) {
+		t.Fatalf("no scope: %q", cmd.Args)
+	}
 	want := append([]string{sitesandbox.HelperName, sandboxbind.RunAsSiteCommand, "--uid=1005", "--gid=1006", "--account=shop",
-		"--dir=/var/www/celikpanel/sites/shop.example.com", "--program=/bin/sh", mark, "--"}, argv...)
+		"--dir=/var/www/celikpanel/sites/shop.example.com", "--program=/bin/sh", mark, cmd.Args[8], "--slice=fixed", "--ports=deny", "--"}, argv...)
 	if !reflect.DeepEqual(cmd.Args, want) || cmd.Path != "/proc/self/exe" || cmd.Dir != "" {
 		t.Fatalf("path %s dir %q args %q", cmd.Path, cmd.Dir, cmd.Args)
 	}
@@ -111,7 +116,7 @@ func TestSiteAccountCommandWords(t *testing.T) {
 		t.Fatalf("process attributes %+v cancel %v delay %v", a, cmd.Cancel != nil, cmd.WaitDelay)
 	}
 	plain := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"/bin/mkdir", "-p", "--", "/x"}, false)
-	if plain.Err != nil || plain.SysProcAttr.Setpgid || plain.SysProcAttr.Pdeathsig != syscall.SIGKILL || plain.SysProcAttr.Credential != nil || plain.WaitDelay != 0 {
+	if plain.Err != nil || plain.SysProcAttr.Setpgid || plain.SysProcAttr.Pdeathsig != syscall.SIGKILL || plain.SysProcAttr.Credential != nil || plain.WaitDelay != 5*time.Second {
 		t.Fatalf("without the group: %+v %v", plain.SysProcAttr, plain.Err)
 	}
 }
@@ -119,6 +124,7 @@ func TestSiteAccountCommandWords(t *testing.T) {
 // The program is the Agent's own running binary, never a helper copy on
 // disk: an earlier or an owner's helper is never asked (the old-helper case).
 func TestSiteAccountCommandIsTheAgentsOwnProgram(t *testing.T) {
+	stepScopeSeams(t, false, false, nil, nil)
 	if siteAccountHelperProgram != "/proc/self/exe" {
 		t.Fatalf("the step's program is %s", siteAccountHelperProgram)
 	}
@@ -131,6 +137,7 @@ func TestSiteAccountCommandIsTheAgentsOwnProgram(t *testing.T) {
 // A bare name is looked up in the Agent's PATH as exec.Command does, with
 // the same error; a request that can never be a site's never starts.
 func TestSiteAccountCommandLooksUpAndRefuses(t *testing.T) {
+	stepScopeSeams(t, false, false, nil, nil)
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh")
@@ -194,6 +201,10 @@ func TestNoSiteAccountCredentialOutsideTheStep(t *testing.T) {
 		if !strings.Contains(string(raw), "siteAccountCommand(") {
 			t.Errorf("%s does not use siteAccountCommand", f)
 		}
+		// R4c8: and ends the step's scope once the command ended.
+		if strings.Count(string(raw), "siteAccountCommand(") != strings.Count(string(raw), "siteAccountEnd(cmd)") {
+			t.Errorf("%s does not end every step it starts with siteAccountEnd", f)
+		}
 	}
 }
 
@@ -237,6 +248,7 @@ func writeSiteAccountTestView(t *testing.T, uid int) {
 // start's mark (another start's, or one the command printed) and any other
 // status are not.
 func TestSiteAccountRefusedIsTheStepsMarkedLine(t *testing.T) {
+	stepScopeSeams(t, false, false, nil, nil)
 	run := func(script string) (string, error) {
 		out, err := exec.Command("/bin/sh", "-c", script).CombinedOutput()
 		return string(out), err
@@ -280,6 +292,7 @@ func TestSiteAccountRefusedIsTheStepsMarkedLine(t *testing.T) {
 // R4c6 (N3): an Agent that cannot write the account's own copy refuses
 // before anything starts, with the same typed refusal.
 func TestSiteAccountCommandRefusesWithoutTheAccountView(t *testing.T) {
+	stepScopeSeams(t, false, false, nil, nil)
 	old := sitesandbox.PrepareAccountView
 	t.Cleanup(func() { sitesandbox.PrepareAccountView = old })
 	sitesandbox.PrepareAccountView = func(string) error { return errors.New("read-only file system") }

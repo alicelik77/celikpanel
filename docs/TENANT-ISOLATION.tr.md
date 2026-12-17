@@ -369,8 +369,8 @@ başlamadan önce yapılmış bir bağlamayı ne de komut çalışırken yapıla
 vermediği ya da bir klasörün kendi bağlama noktası yapılamadığı yerde hiçbir şey çalıştırılmaz
 (SITE-SANDBOX.tr.md §2.3).
 
-R4c6 ile kapandı (17 Aralık 2026): böyle bir adımın görünümü, aynı sitenin zamanlanmış bir görevinin
-görünümünden asla geniş değildir. Bir sitenin PHP'si ya da görevi aynı hesapla çalışır ve adımın
+R4c6 ile kapandı (17 Aralık 2026): böyle bir adımın dosyalara bakışı, aynı sitenin zamanlanmış bir
+görevininkinden asla geniş değildir (sınırları, ağı ve portları R4c8'e dek genişti: aşağıda). Bir sitenin PHP'si ya da görevi aynı hesapla çalışır ve adımın
 komutunun `/proc/<pid>/root` yolunu izleyerek kendi korumalı alanının dışına çıkabiliyordu (sunucunun
 `/proc/1/mountinfo` dosyası, bütün `/etc/passwd`, biriminin gizledikleri, sunucunun `/var/tmp`
 klasörüne bir yazma; R4c5 yeniden okumasının N1 ve N2 bulguları, N2 alpha.170'te de vardı). Artık adım,
@@ -383,6 +383,21 @@ bütünüyle yöneticinin önkoşulu olarak İngilizce ve Türkçe söylenerek d
 yükleme ve taşıma; uygulama kurma ve kaldırma; PHP'si kendine ait bir hizmette çalışan yeni siteler; bir
 sitenin PHP ayarları ve PHP sürümü değişimi; önceki PHP biçimindeki bir sitenin WordPress aracı. Çalışan
 siteler çalışmayı sürdürür ve hiçbir şey değişmez.
+
+R4c8 ile kapandı (17 Aralık 2026): bir veritabanına yüklenen dosya hiçbir program başlatmaz ve bir adım
+sınırda ve ağda da bir görevden fazlası değildir. R4c7 yeniden okuması, MariaDB'nin `--sandbox` kipinin
+`edit` (`\e`) komutuna hâlâ izin verdiğini buldu; bu komut, müşterinin dosyasının geri kalanını tuş
+vuruşu olarak okuyan bir düzenleyici başlatıyordu (`:!<komut>` sitenin hesabıyla çalışıyordu).
+İstemcinin ortamı artık her zaman `TMPDIR=/nonexistent`, `EDITOR=/bin/false` ve `VISUAL=/bin/false`
+taşır, bu yüzden `\e` bir hatayla biter (her istemci komutu Debian 13 istemcisiyle ölçüldü: başka hiçbiri
+program başlatmaz ya da dosya yazmaz; `connect <db> <host>` bir makinenin 3306 portuna bağlanır). Bir
+sitenin sınırlarını tutabilen sunucuda her adım, kendisinin katılıp kanıtladığı kendine ait geçici bir
+kapsamda çalışır: sitenin diliminde (bellek, işlemci ve süreç sınırları) ya da dilimi olmayan bir hesap
+için kendi sınırları olan sabit bir kapsamda; IP ağı yok, systemd'nin uyguladığı yerde port yok,
+NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr.md §2.3). Bir sitenin
+sınırlarını tutamayan sunucuda adım önceki gibi kapsamsız çalışır. Açık kalanlar: böyle bir sunucu;
+R4c7 yeniden okumasının adlandırdığı öteki kapılar (F4, F5, F8) ve sitenin küçük bellek sınırının artık
+durdurduğu bir yükleme; bunlar gerçek sistem denemesini bekler.
 
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 

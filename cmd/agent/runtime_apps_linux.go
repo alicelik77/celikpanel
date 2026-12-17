@@ -101,6 +101,7 @@ func runRuntimeAppAsUser(account serviceAppAccount, program string, args ...stri
 	cmd := siteAccountCommand(ctx, account.Name, account.UID, account.GID, "/", append([]string{program}, args...), false)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + account.Home, "LC_ALL=C"}
 	out, err := cmd.CombinedOutput()
+	siteAccountEnd(cmd) // R4c8: nothing of the step is left
 	// R4c6: a refused step ran nothing (siteAccountRefused).
 	if refusal := siteAccountRefused(cmd, err, string(out)); refusal != nil {
 		return nil, refusal

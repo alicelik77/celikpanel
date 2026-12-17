@@ -10,10 +10,13 @@ const testMark = "0123456789abcdef0123456789abcdef"
 
 func validRunAsSite() RunAsSiteRequest {
 	return RunAsSiteRequest{UID: 1005, GID: 1005, Account: "shop", Dir: "/var/www/celikpanel/sites/shop.example.com/app", Program: "/usr/bin/mariadb",
-		Mark: testMark, Argv: []string{"mariadb", "--user=shop", "shop_db"}}
+		Mark: testMark, Argv: []string{"mariadb", "--user=shop", "shop_db"}, Scope: testScope, Slice: "celiksite_7.slice", DenyPorts: true}
 }
 
-// The words are the step, the six settings, "--" and the command as it is;
+// testScope is a step scope's name (R4c8).
+const testScope = "celikstep-0123456789abcdef.scope"
+
+// The words are the step, the nine settings, "--" and the command as it is;
 // reading them back gives the same request.
 func TestRunAsSiteWordsReadBack(t *testing.T) {
 	r := validRunAsSite()
@@ -22,13 +25,29 @@ func TestRunAsSiteWordsReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"run-as-site", "--uid=1005", "--gid=1005", "--account=shop", "--dir=/var/www/celikpanel/sites/shop.example.com/app",
-		"--program=/usr/bin/mariadb", "--mark=" + testMark, "--", "mariadb", "--user=shop", "shop_db"}
+		"--program=/usr/bin/mariadb", "--mark=" + testMark, "--scope=" + testScope, "--slice=celiksite_7.slice", "--ports=deny",
+		"--", "mariadb", "--user=shop", "shop_db"}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("words %q", args)
 	}
 	back, err := ParseRunAsSite(args[1:])
 	if err != nil || !reflect.DeepEqual(back, r) {
 		t.Fatalf("read back %+v, %v", back, err)
+	}
+	// R4c8: the fixed scope and no scope read back the same way.
+	for _, edit := range []func(*RunAsSiteRequest){
+		func(r *RunAsSiteRequest) { r.Slice, r.DenyPorts = StepFixedSlice, false },
+		func(r *RunAsSiteRequest) { r.Scope, r.Slice, r.DenyPorts = "", "", false },
+	} {
+		r := validRunAsSite()
+		edit(&r)
+		args, err := RunAsSiteArgs(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if back, err := ParseRunAsSite(args[1:]); err != nil || !reflect.DeepEqual(back, r) {
+			t.Fatalf("read back %+v, %v (%q)", back, err, args)
+		}
 	}
 }
 
@@ -55,7 +74,8 @@ func TestRunAsSiteHostileWordsStayTheCommands(t *testing.T) {
 // runAsSiteWordsWith is the plain form with name's value replaced ("" leaves
 // the setting out).
 func runAsSiteWordsWith(name, value string) []string {
-	settings := [][2]string{{"uid", "1005"}, {"gid", "1005"}, {"account", "shop"}, {"dir", "/"}, {"program", "/bin/true"}, {"mark", testMark}}
+	settings := [][2]string{{"uid", "1005"}, {"gid", "1005"}, {"account", "shop"}, {"dir", "/"}, {"program", "/bin/true"}, {"mark", testMark},
+		{"scope", testScope}, {"slice", "celiksite_7.slice"}, {"ports", "deny"}}
 	var out []string
 	for _, s := range settings {
 		v := s[1]
@@ -79,8 +99,8 @@ func TestRunAsSiteRefusesEveryOtherForm(t *testing.T) {
 	plain := func(edit func([]string) []string) []string { return edit(append([]string{}, ok...)) }
 	for name, args := range map[string][]string{
 		"nothing":             nil,
-		"no --":               plain(func(w []string) []string { return append(w[:6], "true") }),
-		"no command":          plain(func(w []string) []string { return w[:7] }),
+		"no --":               plain(func(w []string) []string { return append(w[:9], "true") }),
+		"no command":          plain(func(w []string) []string { return w[:10] }),
 		"missing --program":   runAsSiteWordsWith("program", ""),
 		"missing --uid":       runAsSiteWordsWith("uid", ""),
 		"missing --account":   runAsSiteWordsWith("account", ""),
@@ -111,6 +131,24 @@ func TestRunAsSiteRefusesEveryOtherForm(t *testing.T) {
 		"NUL in a word":       append(ok, "a\x00b"),
 		"NUL in the folder":   runAsSiteWordsWith("dir", "/a\x00b"),
 		"a setting without =": plain(func(w []string) []string { w[4] = "--program"; return w }),
+		// R4c8: the scope's three settings, each required and strict.
+		"missing --scope":         runAsSiteWordsWith("scope", ""),
+		"missing --slice":         runAsSiteWordsWith("slice", ""),
+		"missing --ports":         runAsSiteWordsWith("ports", ""),
+		"empty --scope":           plain(func(w []string) []string { w[6] = "--scope="; return w }),
+		"a scope of another name": runAsSiteWordsWith("scope", "celiktool-7.service"),
+		"a scope with the mark":   runAsSiteWordsWith("scope", "celikstep-"+testMark+".scope"),
+		"a scope with a slash":    runAsSiteWordsWith("scope", "../celikstep-0123456789abcdef.scope"),
+		"the system slice":        runAsSiteWordsWith("slice", "system.slice"),
+		"a slice of a dash":       runAsSiteWordsWith("slice", "celiksite-7.slice"),
+		"site 0's slice":          runAsSiteWordsWith("slice", "celiksite_0.slice"),
+		"a scope without a slice": runAsSiteWordsWith("slice", "none"),
+		"a slice without a scope": runAsSiteWordsWith("scope", "none"),
+		"ports neither":           runAsSiteWordsWith("ports", "yes"),
+		"ports without a scope": plain(func(w []string) []string {
+			w[6], w[7] = "--scope=none", "--slice=none"
+			return w
+		}),
 	} {
 		if r, err := ParseRunAsSite(args); err == nil {
 			t.Errorf("%s: accepted %+v", name, r)

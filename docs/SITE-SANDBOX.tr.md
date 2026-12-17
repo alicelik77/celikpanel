@@ -714,26 +714,71 @@ bir rettir, asla sunucunun dosyası değil), `/tmp` ve `/var/tmp` kendisinin ve 
 `hidepid=invisible` ile kendisinindir (yalnız hesabın kendi süreçleri; çekirdek 5.8 ve sonrasının bağlama
 başına seçeneği: Debian 12 ve 13 ile Ubuntu 22.04 ve 24.04'te vardır, daha eski bir çekirdek rettir).
 Hepsini hesaba geçmeden önce kendi tablosundan yeniden okur ve bir parçası eksikse hiçbir şey
-çalıştırmaz. Bir sitenin PHP'si ya da görevi adımın süreçleri üzerinden, kendi biriminin ona
-gösterdiğini görür, fazlasını görmez: `/proc/1/mountinfo` yoktur, `/etc/passwd` hesabın kopyasıdır, her
+çalıştırmaz. Bir sitenin PHP'si ya da görevi adımın süreçleri üzerinden, sitenin zamanlanmış bir
+görevinin gördüğünü görür, fazlasını görmez: `/proc/1/mountinfo` yoktur, `/etc/passwd` hesabın kopyasıdır, her
 gizli yol kapalıdır, yalnız hesabın süreçleri görünür ve adımın `/tmp` ya da `/var/tmp` klasörüne
 yazdığı dosya adımla birlikte gider (konukta göreve ve PHP'ye benzeyen birimlerle ölçüldü: R4c6 devir
 notu). Komut başlamadan önce adım birimin `/proc` klasöründe hiç görünmez: hesaba geçene dek root'undur,
 hesaba geçtikten sonra komut onun yerini alana dek çekirdek onu dökülemez (not dumpable) sayar; bu onu
 `hidepid=invisible`'dan gizler ve `/proc/<pid>/root` yolunu kapatır (her aşamada, adım orada
-durdurularak ölçüldü). `SocketBindDeny=` görünümün parçası değildir ve adım onu kopyalamaz: bir adım,
-önceden olduğu gibi ve sunucunun systemd'sinin o satırı uygulayamadığı yerde bir görevin yaptığı gibi
-bir port bağlayabilir. Komutları CelikPanel'in kendi komutlarıdır (bir veritabanı istemcisi, PHP'nin
-kendi denetimi, mkdir, rm ve mv, müşterinin dosyalarını girdi olarak alan bir kurulum betiği); bağladıkları
-bir port, hesabın zaten okuyabileceğinden başka bir şey sunmaz, bu yüzden başka bir siteye ya da sunucuya
-kapı değildir. Port komut bitince serbest kalır; komutun arka planda çalışır bıraktığı bir program portunu
-ve adımın görünümünü ajan yeniden başlayana dek korur (ajanın birimi bütün grubunu durdurur).
+durdurularak ölçüldü). `SocketBindDeny=` görünümün parçası değildir; R4c8'den beri adım onu ve sitenin
+sınırlarını başka bir yoldan tutar (sonraki paragraf).
+
+**Bir adım sınırda ve ağda da bir görevden fazlası değildir (R4c8, 17 Aralık 2026).** R4c7 yeniden
+okuması, bir adımın çalıştırdığının yalnız CelikPanel'in kendi komutu olmadığını gösterdi. MariaDB'nin
+`--sandbox` kipi `\!`, `system`, `source`, `tee` ve `pager <program>` komutlarını reddeder ama `edit`
+(`\e`) komutunu reddetmez: o, ifadeyi geçici bir dosyaya yazar ve `$EDITOR`, `$VISUAL` ya da `vi`
+başlatır; vi yüklenen dosyanın geri kalanını tuş vuruşu olarak okuyordu, bu yüzden müşteri dosyasındaki
+bir `:!<komut>` satırı o komutu sitenin hesabıyla, sitenin sınırları dışında, ağla ve her portla
+çalıştırıyordu. Artık:
+
+- Veritabanı istemcisinin ortamında o geçici dosya için klasör ve düzenleyici yoktur:
+  `TMPDIR=/nonexistent`, `EDITOR=/bin/false` ve `VISUAL=/bin/false`, her zaman, çağıranın ne verdiğinden
+  bağımsız (`databaseClientEnv`). `\e` bir hatayla biter ve hiçbir şey başlatmaz. Debian 13 istemcisiyle
+  (11.8) her istemci komutu, uzun ve ters eğik çizgili biçimiyle, satır başında ve satır ortasında
+  ölçüldü: başka hiçbir komut program başlatmaz ya da dosya yazmaz, istemci toplu kipte sayfalayıcı
+  başlatmaz, seçenek dosyası okumaz ve geçmiş yazmaz. Dışarıya uzanan tek komut `connect <db> <host>`
+  kalır: adı verilen makinenin 3306 portuna bağlanır ve orada veritabanının kullanıcısıyla oturum açar
+  (sınırların tutulduğu yerde sonraki madde bunu kapatır).
+- Bir sitenin sınırlarını tutabilen sunucuda (görevlerin ve sitenin kendi PHP hizmetinin kullandığı aynı
+  sınama: memory, pids ve cpu denetleyicileriyle cgroup v2, sistemin systemd'si) her adım kendine ait
+  geçici bir kapsamda çalışır: `celikstep-<16 onaltılık rakam>.scope`. Adım onu, görünümünü kurmadan
+  önce, systemd'nin özel soketi üzerinden ve kendi süreç numarasıyla kendisi ister: hesabın birimleri
+  sitenin `celiksite_<id>.slice` diliminde çalışıyorsa o dilimde (sitenin bellek, işlemci ve süreç
+  sınırları adım için de bir görevdeki gibi geçerli olur), `IPAddressDeny=any` ile (127.0.0.1 dahil
+  hiçbir IP bağlantısı yok; veritabanı istemcisi soketi kullanır) ve systemd'nin uyguladığı yerde
+  (`Caps.SocketBindEnforced`, bir görevdeki gibi) `SocketBindDeny=any` ile. systemd bunları süreci
+  kapsama taşımadan önce ayarlar. Adım istemeden önce sitenin dilim dosyasının yerinde olduğunu denetler
+  (bir görevin kanıtı: o dosyadaki `ConditionPathExists=`; sahibin kendi ek dosyasıyla kaldırdığı bir
+  sınır bir görev için de kalkmıştır, bu yüzden ret nedeni değildir); sonra `/proc/self/cgroup`
+  satırını yeniden okur, sabit kapsamda kendi sınırlarını da. Bunlardan biri tutmazsa hiçbir şey
+  çalıştırmaz (çıkış durumu 125, tek satır, `SITE_STEP_REFUSED`). Hesaba geçmeden önce NoNewPrivileges'ı
+  ayarlar ve yeniden okur.
+- Geride hiçbir şey kalmaz. Komut bittiğinde (başarı, hata, iptal ya da süre sınırı) ajan adımın
+  kapsamında kalan her şeyi, kendi oturumunda bırakılan bir program dahil, öldürür ve systemd boş
+  kapsamı kaldırır; başlarken ajan, önceki bir ajanın çalıştırdığı adımların kapsamlarında kalanı
+  öldürür. Bir adımın kendi `/tmp` ve `/var/tmp` klasörleri en çok 64 MiB tutar (R4c8'den önce:
+  belleğin dörtte biri).
+
+Katılacak bir site dilimi olmadığında sıradan bir işlem bu yüzden asla reddedilmez. Hiçbir birimi bir
+site diliminde çalışmayan bir hesap (barındırması olmayan bir alan adı için `nobody`; yeni bir PHP
+sitesinin oturum klasörü ve yapılandırma denetimi, sitenin ilk birimi yazılmadan önce çalışırlar; hiç
+program çalıştırmamış bir site) `system.slice` içindeki sabit kapsamda, aynı ağ kurallarıyla ve kendi
+sınırlarıyla çalışır: takas olmadan 2304 MiB bellek (istemcinin en büyük ifadesi, 1 GiB'lik
+`--max-allowed-packet`, okunup gönderilirken, payıyla) ve 32 süreç. Programları kendi diliminde çalışan
+ama dilim dosyası eksik olan bir site (systemd sınırsız boş bir dilim yapardı) ve birimleri iki sitenin
+diliminde çalışan bir hesap, kimin ne yapacağını söyleyen tek satırla reddedilir. Bir sitenin
+sınırlarını tutamayan sunucuda (cgroup v1, o denetleyicileri olmayan bir kapsayıcı, systemd'nin
+kullanıcı kipindeki bir ajan) adım R4c8'den önceki gibi kapsamsız çalışır: orada kendi sınırı yoktur,
+ağı kullanabilir (`connect` başka bir makinenin 3306 portuna veritabanının kullanıcısıyla ulaşabilir)
+ve port bağlayabilir; çalışır bıraktığı bir program ajanın birimi durana dek çalışır.
 
 **Sunucunun adımı reddettiği yerde.** Sunucu adıma bu görünümü ya da kendi bağlama tablosunu
 veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altında örtülü bağlamalar, üç
 klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
-ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası) adım
-hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
+ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası;
+R4c8'den beri ayrıca systemd'nin reddettiği ya da kanıtlanamayan bir adım kapsamı, dosyası eksik bir
+site dilimi ve ayarlanamayan NoNewPrivileges) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
 İngilizce ve Türkçe söylenerek durur: bir sitenin veritabanına içe aktarma, geri yükleme ve taşıma;
 uygulama kurma ve kaldırma (her site için çalışma ortamı ve hizmet uygulamaları, PHP'si önceki biçimde
 olan bir site için kataloğunkiler); PHP'si kendine ait bir hizmette çalışan yeni siteler; bir sitenin
@@ -771,7 +816,14 @@ klasörü kendisinindir ve çalışmadan sonra kalmaz; 257'den eski systemd'de (
 sürümü değişimi ve bir uygulama kurulumu sürerken 1. sitenin PHP'si ve bir görevi
 `/proc/*/root/proc/1/mountinfo` (yok) ve `/proc/*/root/etc/passwd` (hesabın kopyası) okur ve
 `/proc/*/root/var/tmp/x` yazar (sunucuda yok); kataloğun her uygulaması hâlâ kurulur; içe aktarma,
-geri yükleme ve taşıma Debian'da ve Ubuntu'da hâlâ çalışır.
+geri yükleme ve taşıma Debian'da ve Ubuntu'da hâlâ çalışır. R4c8 ekler, Debian'da ve Ubuntu'da: 1.
+siteye bir içe aktarma sürerken `systemd-cgls` adımın `celikstep-` kapsamını `celiksite_1.slice`
+altında gösterir, aktarmadan sonra ondan hiçbir şey göstermez; küçük bellek sınırlı bir siteye 1 GiB'e
+yakın bir ifadeyle içe aktarma (sitenin sınırı artık yükleme için de geçerlidir: önceden çalıştığı
+yerde durur mu, iletisi açık mı); barındırması olmayan bir alan adı ve yeni bir PHP sitesi (sabit
+kapsam); kataloğun her uygulaması ve önceki PHP biçiminin bir WordPress aracı IP ağı olmadan hâlâ çalışır
+(veritabanı makinesi olarak `127.0.0.1` yazan bir `wp-config.php` çalışmaz); Ubuntu 22.04'te (systemd
+249, `SocketBindDeny=` olan ilk sürüm) bir adım port bağlayamaz.
 
 ## 3. SMTP çıkış engeli
 

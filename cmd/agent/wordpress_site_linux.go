@@ -102,7 +102,9 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	stdout := &limitedBuffer{left: 8 << 20}
 	stderr := &limitedBuffer{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Run(); err != nil {
+	err = cmd.Run()
+	siteAccountEnd(cmd) // R4c8: nothing of the step is left
+	if err != nil {
 		// R4c6: a refused step ran nothing; its line, whole, is the answer.
 		if refusal := siteAccountRefused(cmd, err, stderr.buffer.String()); refusal != nil {
 			return nil, refusal

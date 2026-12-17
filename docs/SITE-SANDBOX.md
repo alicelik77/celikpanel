@@ -885,8 +885,8 @@ the account's own processes; the per-mount option of kernel 5.8 and newer:
 Debian 12 and 13 and Ubuntu 22.04 and 24.04 have it, an older kernel is a
 refusal). It reads all of that back from its own table before the account
 change and runs nothing where a part is missing. Through the step's
-processes a site's PHP or task sees what its own unit shows it and nothing
-more: no `/proc/1/mountinfo`, the account's copy of `/etc/passwd`, every
+processes a site's PHP or task sees what a scheduled task of the site sees
+and nothing more: no `/proc/1/mountinfo`, the account's copy of `/etc/passwd`, every
 hidden path closed, only the account's processes, and a file it writes into
 the step's `/tmp` or `/var/tmp` goes with the step (measured in the guest
 with task-like and PHP-like units: the R4c6 hand-back). Before the command
@@ -894,22 +894,80 @@ starts the step is not in the unit's `/proc` at all: until the account change
 it is root's, and from the account change until the command replaces it the
 kernel treats it as not dumpable, which hides it from `hidepid=invisible`
 and closes `/proc/<pid>/root` (measured at each stage, the step stopped
-there). `SocketBindDeny=` is no part of a view and the step does not copy it:
-a step may bind a port, as before and as a task does where the server's
-systemd cannot enforce that line. Its commands are CelikPanel's own (a
-database client, PHP's own check, mkdir, rm and mv, an installer's script
-with the customer's files as input); a port they bind serves nothing the
-account could not read anyway, so it is no door into another site or the
-server. A port is freed when the command ends; a program the
-command leaves running in the background keeps its port and the step's view
-until the Agent restarts (the Agent's unit stops its whole group).
+there). `SocketBindDeny=` is no part of a view; since R4c8 the step holds it,
+and the site's limits, another way (the next paragraph).
+
+**A step is never more than a task, in limits and network too (R4c8,
+17 December 2026).** The R4c7 re-read showed that what a step runs is not
+only CelikPanel's own command. MariaDB's `--sandbox` refuses `\!`, `system`,
+`source`, `tee` and `pager <program>`, but not `edit` (`\e`): that writes the
+statement to a temporary file and starts `$EDITOR`, `$VISUAL` or `vi`, and vi
+read the rest of the loaded file as keystrokes, so a line `:!<command>` in a
+customer's file ran that command with the site's account, outside the site's
+limits, with the network and any port. Now:
+
+- The database client's environment has no folder for that temporary file
+  and no editor: `TMPDIR=/nonexistent`, `EDITOR=/bin/false` and
+  `VISUAL=/bin/false`, always, whatever the caller gives
+  (`databaseClientEnv`). `\e` ends with an error and starts nothing.
+  Measured with the Debian 13 client (11.8) for every client command, in its
+  long and its backslash form, at a line's start and mid-line: no other
+  command starts a program or writes a file, the client starts no pager in
+  its batch mode, and it reads no option file and writes no history.
+  `connect <db> <host>` is the one command left that reaches out: it opens a
+  connection to port 3306 of the named host and signs in there as the
+  database's user (the next point closes it where limits hold).
+- On a server that holds a site's limits (the same test the tasks and a
+  site's own PHP service use: cgroup v2 with the memory, pids and cpu
+  controllers, systemd of the system), every step runs in a transient scope
+  of its own, `celikstep-<16 hex digits>.scope`. The step asks systemd for it
+  itself, over systemd's private socket and with its own process ID, before
+  it builds its view: in the site's slice `celiksite_<id>.slice` when the
+  account's units run in that slice (the site's memory, CPU and process
+  limits then hold for the step as for a task), with `IPAddressDeny=any` (no
+  IP connection, 127.0.0.1 included; the database client uses the socket)
+  and, where systemd enforces it (`Caps.SocketBindEnforced`, as for a task),
+  `SocketBindDeny=any`. systemd sets these before it moves the process into
+  the scope. Before it asks, the step checks that the site's slice file is
+  there (the proof a task has: its `ConditionPathExists=` on that file; a
+  limit the owner lifted with a drop-in of his own is lifted for a task too,
+  so it is no refusal); after, it reads `/proc/self/cgroup` back, and for the
+  fixed scope reads its own limits back. It runs nothing (exit status 125,
+  one line, `SITE_STEP_REFUSED`) where any of that fails. Before it
+  changes to the account it sets NoNewPrivileges and reads it back.
+- Nothing is left. When the command ended (success, failure, cancel or time
+  limit) the Agent kills whatever is still in the step's scope, a program
+  left behind in a session of its own included, and systemd removes the
+  empty scope; at its start the Agent kills what is left in the scopes of
+  steps an earlier Agent ran. A step's own `/tmp` and `/var/tmp` hold at most
+  64 MiB each (before R4c8: a quarter of the memory).
+
+Where there is no site's slice to join, an ordinary operation is never
+refused for it. An account none of whose units runs in a site's slice
+(`nobody` for a domain without hosting; a new PHP site's sessions folder and
+configuration check, which run before the site's first unit is written; a
+site that never ran a program) runs in the fixed scope in `system.slice`,
+with the same network rules and limits of its own: 2304 MiB of memory and no
+swap (the client's largest statement, `--max-allowed-packet` of 1 GiB, read
+and sent, with room) and 32 processes. A site whose programs run in its
+slice but whose slice file is missing (systemd would make an empty slice
+without limits), and an account whose units run in two sites' slices, are
+refused with one line that says who acts. On a server that cannot hold a
+site's limits (cgroup v1, a container without those controllers, an Agent in
+systemd's user mode) the step runs as before R4c8, without a scope: there it
+has no limits of its own, may use the network (`connect` can reach port
+3306 of another host as the database's user) and may bind a port, and a
+program it leaves running keeps running until the Agent's unit stops.
 
 **Where a server refuses the step.** A step runs nothing where the server
 cannot give it this view or its own mount table (a folder that cannot be a
 mount point of its own, binds hidden below one, a mount of the owner's own at
 one of the three folders that would have to be changed for it, which is left
 as it is (§1a), a container without the right to a mount namespace, a kernel
-older than 5.8, a missing copy of the account files). Then, on that server,
+older than 5.8, a missing copy of the account files; since R4c8 also a step
+scope systemd refuses or that cannot be proved, a site's slice whose file is
+missing, and NoNewPrivileges that cannot be set).
+Then, on that server,
 these stop with the server's line, whole, as the administrator's
 prerequisite, in English and Turkish: database imports, restores and moves
 into a site's database; application installs and removals (the runtime and
@@ -959,7 +1017,16 @@ task of site 1 read `/proc/*/root/proc/1/mountinfo` (not there) and
 `/proc/*/root/etc/passwd` (the account's copy) and write
 `/proc/*/root/var/tmp/x` (not on the server); every application of the
 catalogue still installs; an import, a restore and a move still work, on
-Debian and Ubuntu.
+Debian and Ubuntu. R4c8 adds, on Debian and Ubuntu: during an import into
+site 1, `systemd-cgls` shows the step's `celikstep-` scope below
+`celiksite_1.slice` and nothing of it after the import; an import with a
+statement near 1 GiB into a site with a small memory limit (the site's limit
+now holds for the load: does it stop where it ran before, and is its message
+plain); a domain without hosting and a new PHP site (the fixed scope); every
+application of the catalogue and a WordPress tool of the earlier PHP form
+still work without IP network (a `wp-config.php` naming `127.0.0.1` as its
+database host would not); a step cannot bind a port on Ubuntu 22.04
+(systemd 249, the first with `SocketBindDeny=`).
 
 ## 3. The SMTP egress block
 

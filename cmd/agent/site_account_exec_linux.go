@@ -66,6 +66,11 @@ var siteAccountHelperProgram = "/proc/self/exe"
 // mark is the step's refusal (siteAccountRefused); a command cannot print it,
 // because the mark is no word of the command's and the step is root's until
 // the command replaces it.
+//
+// R4c8 (17 December 2026): the step first joins a transient scope of its own
+// in the site's slice, or a fixed one, with no IP network and no port
+// (siteAccountScope, site_account_scope_linux.go). Every caller calls
+// siteAccountEnd(cmd) once the command ended: nothing of the step is left.
 func siteAccountCommand(ctx context.Context, account string, uid, gid int, dir string, argv []string, killGroup bool) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, siteAccountHelperProgram)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
@@ -81,8 +86,11 @@ func siteAccountCommand(ctx context.Context, account string, uid, gid int, dir s
 			}
 			return err
 		}
-		cmd.WaitDelay = 5 * time.Second
 	}
+	// R4c8: Wait gives up 5 seconds after the time ran out, and 5 seconds
+	// after the command ended while a program it left behind still holds its
+	// output open (siteAccountEnd then kills that program).
+	cmd.WaitDelay = 5 * time.Second
 	if len(argv) == 0 {
 		cmd.Err = errors.New("empty command")
 		return cmd
@@ -105,8 +113,16 @@ func siteAccountCommand(ctx context.Context, account string, uid, gid int, dir s
 		cmd.Err = err
 		return cmd
 	}
+	// R4c8: the scope the step joins first (site_account_scope_linux.go); a
+	// site whose limits should hold and cannot is refused here.
+	scope, slice, denyPorts, err := siteAccountScope(account)
+	if err != nil {
+		cmd.Err = err
+		return cmd
+	}
 	args, err := sandboxbind.RunAsSiteArgs(sandboxbind.RunAsSiteRequest{
 		UID: uint32(uid), GID: uint32(gid), Account: account, Dir: dir, Program: filepath.Clean(program), Argv: argv, Mark: mark,
+		Scope: scope, Slice: slice, DenyPorts: denyPorts,
 	})
 	if err != nil {
 		cmd.Err = err

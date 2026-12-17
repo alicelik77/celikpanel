@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
 // The run-as-site step (R4c3, 17 December 2026; docs/SITE-SANDBOX.md §2.3).
@@ -25,6 +27,17 @@ import (
 // The Agent therefore starts its own program under the helper's name with
 // this step (cmd/agent/site_account_exec_linux.go), and the helper:
 //
+//  0. (R4c8, 17 December 2026) before anything else, where the server holds
+//     a site's limits, asks systemd for a transient scope of its own with its
+//     own process in it (--scope, runassite_scope_linux.go): in the site's
+//     slice, so the site's memory, CPU and process limits hold for the step
+//     and everything it starts, or, for an account without a site's slice, a
+//     fixed scope of its own with a memory and a process limit; either way no
+//     IP network (IPAddressDeny=any) and, where systemd enforces it, no port
+//     (SocketBindDeny=any). A site's slice must have its file before systemd
+//     is asked (a task's proof); it then reads its own /proc/self/cgroup
+//     back and, in the fixed scope, its limits; anything else is a refusal. The
+//     Agent stops what is left in the scope when the command ends;
 //  1. as root in the host's namespace, makes each of the three roots that
 //     exists a mount point of its own, shared in a peer group of its own,
 //     under the root's lock (EnsureRootMount, as every bind step does; the
@@ -57,7 +70,9 @@ import (
 //     that does not hold refuses. A site's PHP or task of the same account
 //     that follows the command's /proc/<pid>/root or /proc/<pid>/cwd then
 //     reaches only what its own task could;
-//  4. drops to the site's account exactly as before (its uid, its primary
+//  4. sets NoNewPrivileges for itself and reads it back (R4c8: a set-uid
+//     or file-capability program gains nothing, as in a task), then drops to
+//     the site's account exactly as before (its uid, its primary
 //     group, no supplementary groups, so no capability is left), arms the
 //     parent-death signal again (the change of account clears it) and checks
 //     that the Agent still lives;
@@ -108,9 +123,52 @@ type RunAsSiteRequest struct {
 	Mark string
 	// Argv is the command's argument vector; Argv[0] is its own name.
 	Argv []string
+	// Scope (R4c8) is the transient scope the step asks systemd for, with
+	// its own process in it, before anything else: StepScopePattern, or ""
+	// (the word "none") where the server cannot hold a site's limits.
+	Scope string
+	// Slice is where that scope runs: the site's slice
+	// (sitesandbox.SliceName), or StepFixedSlice for the fixed scope of an
+	// account without a site's slice; "" (the word "none") without a scope.
+	Slice string
+	// DenyPorts: the scope gets SocketBindDeny=any (systemd enforces it on
+	// this server, sitesandbox.Caps.SocketBindEnforced).
+	DenyPorts bool
 }
 
-const runAsSiteUsage = "usage: sandbox-helper run-as-site --uid=<site account> --gid=<its group> --account=<its name> --dir=<folder> --program=<absolute path> --mark=<32 hex digits> -- <name> [<argument> ...]"
+// The step's scope (R4c8, 17 December 2026; runassite_scope_linux.go).
+const (
+	// StepScopePrefix begins every step scope's name.
+	StepScopePrefix = "celikstep-"
+	// StepFixedSlice is the --slice word of the fixed scope: it runs in the
+	// system slice with StepFixedMemoryMax and StepFixedTasksMax of its own.
+	StepFixedSlice = "fixed"
+	// StepFixedMemoryMax: the MariaDB client loads one statement of up to
+	// --max-allowed-packet (1 GiB) and may hold it twice while its buffer
+	// grows; the step's two memory folders hold 64 MiB each; the rest is the
+	// program itself.
+	StepFixedMemoryMax = 2304 << 20
+	// StepFixedTasksMax: a step is one program, or a shell with a few
+	// programs after it (a catalogue step's sh, find and rm).
+	StepFixedTasksMax = 32
+	// stepNone is the word for no scope and no slice.
+	stepNone = "none"
+)
+
+// StepScopePattern is a step scope's name: the prefix and 16 random hex
+// digits, never the start's mark (a unit's name is every account's to read).
+var StepScopePattern = regexp.MustCompile(`^celikstep-[0-9a-f]{16}\.scope$`)
+
+// StepScopeSlice is the slice the scope of r runs in: the site's slice, or
+// the system slice for the fixed scope.
+func StepScopeSlice(slice string) string {
+	if slice == StepFixedSlice {
+		return "system.slice"
+	}
+	return slice
+}
+
+const runAsSiteUsage = "usage: sandbox-helper run-as-site --uid=<site account> --gid=<its group> --account=<its name> --dir=<folder> --program=<absolute path> --mark=<32 hex digits> --scope=<celikstep-<16 hex>.scope|none> --slice=<celiksite_<id>.slice|fixed|none> --ports=<deny|open> -- <name> [<argument> ...]"
 
 // nobodyID and noID are never a site's account or group. NobodyAccount is the
 // one account the step runs that is no site's: the MariaDB client of a domain
@@ -145,6 +203,12 @@ func (r RunAsSiteRequest) Validate() error {
 		return errors.New("the program is not a clean absolute path")
 	case len(r.Argv) == 0:
 		return errors.New("the command is empty")
+	case r.Scope == "" && (r.Slice != "" || r.DenyPorts):
+		return errors.New("a slice or a port rule without a scope")
+	case r.Scope != "" && !StepScopePattern.MatchString(r.Scope):
+		return errors.New("the scope is not a step scope's name")
+	case r.Scope != "" && r.Slice != StepFixedSlice && !validSiteSlice(r.Slice):
+		return errors.New("the slice is neither a site's slice nor the fixed scope's")
 	}
 	for _, word := range r.Argv {
 		if strings.IndexByte(word, 0) >= 0 {
@@ -152,6 +216,20 @@ func (r RunAsSiteRequest) Validate() error {
 		}
 	}
 	return nil
+}
+
+// validSiteSlice reports whether slice is a site's slice name.
+func validSiteSlice(slice string) bool {
+	_, ok := sitesandbox.ParseSliceName(slice)
+	return ok
+}
+
+// wordOrNone is a setting's word: the value, or "none" for "".
+func wordOrNone(value string) string {
+	if value == "" {
+		return stepNone
+	}
+	return value
 }
 
 func cleanAbsolute(p string) bool {
@@ -172,6 +250,9 @@ func RunAsSiteArgs(r RunAsSiteRequest) ([]string, error) {
 		"--dir=" + r.Dir,
 		"--program=" + r.Program,
 		"--mark=" + r.Mark,
+		"--scope=" + wordOrNone(r.Scope),
+		"--slice=" + wordOrNone(r.Slice),
+		"--ports=" + map[bool]string{true: "deny", false: "open"}[r.DenyPorts],
 		"--",
 	}
 	return append(args, r.Argv...), nil
@@ -212,7 +293,7 @@ func ParseRunAsSite(args []string) (RunAsSiteRequest, error) {
 	for i, word := range args {
 		if word == "--" {
 			r.Argv = append([]string{}, args[i+1:]...)
-			for _, name := range []string{"uid", "gid", "account", "dir", "program", "mark"} {
+			for _, name := range []string{"uid", "gid", "account", "dir", "program", "mark", "scope", "slice", "ports"} {
 				if !seen[name] {
 					return RunAsSiteRequest{}, errors.New("--" + name + " is missing")
 				}
@@ -243,6 +324,26 @@ func ParseRunAsSite(args []string) (RunAsSiteRequest, error) {
 			r.Program = value
 		case "mark":
 			r.Mark = value
+		case "scope", "slice":
+			if value == "" {
+				return RunAsSiteRequest{}, errors.New("--" + name + " is empty")
+			}
+			if value == stepNone {
+				value = ""
+			}
+			if name == "scope" {
+				r.Scope = value
+			} else {
+				r.Slice = value
+			}
+		case "ports":
+			switch value {
+			case "deny":
+				r.DenyPorts = true
+			case "open":
+			default:
+				return RunAsSiteRequest{}, errors.New("--ports is neither deny nor open")
+			}
 		default:
 			return RunAsSiteRequest{}, errors.New("unknown setting " + strconv.Quote(word))
 		}

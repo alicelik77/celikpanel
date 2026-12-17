@@ -129,6 +129,11 @@ const (
 	stepTmpName   = "celikpanel-step-tmp"
 	stepNodeDir   = "d"
 	stepNodeFile  = "f"
+	// stepTmpSize bounds each of the step's two memory folders (R4c8; it was
+	// a quarter of the server's memory). No step's command writes there:
+	// the database client cannot (TMPDIR=/nonexistent), PHP's check and the
+	// folder steps write into the site's own folder.
+	stepTmpSize = "64m"
 )
 
 // stepThreadTable reads the calling thread's own mount table.
@@ -182,6 +187,26 @@ type hiddenStepPath struct {
 	real, node string
 }
 
+// stepHiddenOnce leaves out of paths each one already covered: the same real
+// path a second time, or one at or below another path covered by dirNode (a
+// folder), whatever the list's order.
+func stepHiddenOnce(paths []hiddenStepPath, dirNode string) []hiddenStepPath {
+	var out []hiddenStepPath
+	for i, p := range paths {
+		covered := false
+		for j, q := range paths {
+			if (q.real == p.real && j < i) || (q.node == dirNode && q.real != p.real && strings.HasPrefix(p.real, strings.TrimSuffix(q.real, "/")+"/")) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // buildStepView builds v in the calling thread's mount namespace (a slave of
 // the server's, the roots already detached) and reads it back. The order:
 //  1. a small memory file system of root's (mode 0700) on the first private
@@ -192,7 +217,7 @@ type hiddenStepPath struct {
 //  3. each bind's source bound read-only over its target;
 //  4. the nodes' own mount detached (the binds keep it), then each private
 //     folder emptied of its mounts and given a memory file system of its own
-//     (mode 1777, a quarter of the memory at most);
+//     (mode 1777, stepTmpSize at most);
 //  5. /proc detached with everything below it and a new instance mounted
 //     with hidepid= (the per-mount options of kernel 5.8 and newer);
 //  6. the read-back: from the new /proc, the thread's own table.
@@ -211,6 +236,15 @@ func buildStepView(v sitesandbox.StepView, sources []stepSource) error {
 	if err := unix.Stat(nodes, &nodesStat); err != nil {
 		return err
 	}
+	// R4c8: the nodes' file system is kept until the read-back, also where
+	// no hidden path exists here (no bind keeps it then): a freed device
+	// number is given to the next memory file system, a private folder's,
+	// and the read-back would take that folder for the nodes' own.
+	keep, err := unix.Open(nodes, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("the nodes' file system: %v", err)
+	}
+	defer unix.Close(keep)
 	dirNode, fileNode := filepath.Join(nodes, stepNodeDir), filepath.Join(nodes, stepNodeFile)
 	if err := unix.Mkdir(dirNode, 0); err != nil {
 		return fmt.Errorf("the folder node: %v", err)
@@ -224,7 +258,11 @@ func buildStepView(v sitesandbox.StepView, sources []stepSource) error {
 		return err
 	}
 
-	var hidden []hiddenStepPath
+	// Every path is resolved first (R4c8, the R4c7 re-read's F7): a path
+	// whose real path lies below another hidden folder is covered by that
+	// folder's node, so it is not covered a second time (the folder's detach
+	// would remove that cover and the read-back would refuse the step).
+	var resolved []hiddenStepPath
 	for _, p := range v.Hidden {
 		real, err := filepath.EvalSymlinks(p)
 		if errors.Is(err, os.ErrNotExist) {
@@ -240,17 +278,21 @@ func buildStepView(v sitesandbox.StepView, sources []stepSource) error {
 			}
 			return fmt.Errorf("%s: %v", real, err)
 		}
-		if err := detachAtOrBelow(real); err != nil {
-			return err
-		}
 		node := fileNode
 		if st.Mode&unix.S_IFMT == unix.S_IFDIR {
 			node = dirNode
 		}
-		if err := bindReadOnly(node, real); err != nil {
+		resolved = append(resolved, hiddenStepPath{real: real, node: node})
+	}
+	var hidden []hiddenStepPath
+	for _, h := range stepHiddenOnce(resolved, dirNode) {
+		if err := detachAtOrBelow(h.real); err != nil {
 			return err
 		}
-		hidden = append(hidden, hiddenStepPath{real: real, node: node})
+		if err := bindReadOnly(h.node, h.real); err != nil {
+			return err
+		}
+		hidden = append(hidden, h)
 	}
 
 	for _, s := range sources {
@@ -266,7 +308,9 @@ func buildStepView(v sitesandbox.StepView, sources []stepSource) error {
 		if err := detachAtOrBelow(p); err != nil {
 			return err
 		}
-		if err := unix.Mount(stepTmpName, p, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=1777,size=25%"); err != nil {
+		// R4c8: a small fixed size; what is written there is charged to the
+		// step's scope, so to the site's memory limit, all the same.
+		if err := unix.Mount(stepTmpName, p, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=1777,size="+stepTmpSize); err != nil {
 			return fmt.Errorf("a private %s: %v", p, err)
 		}
 	}
