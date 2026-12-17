@@ -13,7 +13,7 @@ import (
 // check runs the address block scope (which runs the site view part too)
 // again.
 func siteViewDue(kept *transport.SideDoorsSiteView) bool {
-	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "" || len(kept.Pending) > 0 || len(kept.MountTable) > 0)
+	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "" || len(kept.Pending) > 0 || len(kept.MountTable) > 0 || kept.ServerAccountFiles != nil)
 }
 
 // siteViewProblems are the Problems now lines of the site view step (R4b,
@@ -26,7 +26,12 @@ func siteViewDue(kept *transport.SideDoorsSiteView) bool {
 // a unit the server's owner changed (or without CelikPanel's header) is the
 // owner's; a unit of an earlier generation is named for what it is; a root
 // that is not a mount point of its own in a group of its own, or below which
-// binds stay hidden (R4c), is the administrator's. A code
+// binds stay hidden (R4c), is the administrator's. A unit whose own account
+// files the Agent could not bind again for longer than ten minutes (R7 second
+// fix round, L7) is the administrator's. The Agent's net finding a mount on
+// the server's own account files (B2.3) is critical: put right, the
+// administrator's (the repair is off until the Agent starts again); not put
+// right, the server owner's (a restart of the server). A code
 // this Panel does not know is one plain line, never dropped.
 func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []monitoringProblem {
 	if view == nil {
@@ -64,6 +69,18 @@ func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []mon
 		add("mount_table", root)
 	}
 	var out []monitoringProblem
+	// R7 second fix round, B2.3: first, one critical line of its own.
+	if files := view.ServerAccountFiles; files != nil {
+		group, actor := "server_files_put_right", "administrator"
+		if !files.PutRight {
+			group, actor = "server_files_covered", "server_owner"
+		}
+		out = append(out, monitoringProblem{
+			Key: "site_view:" + group, Kind: "site_view", Severity: "critical", Actor: actor,
+			Reason: group, Name: group, Subject: strings.Join(files.Files, ", "), Value: float64(max(len(files.Files), 1)),
+			Since: files.At, ObservedAt: checkedAt, Action: action,
+		})
+	}
 	for _, group := range order {
 		units := byGroup[group]
 		severity, actor := "warning", "administrator"
@@ -97,6 +114,8 @@ func siteViewGroup(reason string) string {
 		return "owner"
 	case transport.AddressBlockOlder:
 		return "older"
+	case transport.SiteViewAccountViewRepairFailed:
+		return "repair_failed"
 	}
 	return "unknown"
 }

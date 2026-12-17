@@ -150,6 +150,32 @@ bağlamaları ve ayırmaları her birime ulaşmaya devam eder ve bir sitenin ba�
 her hizmetten çıkar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a, §2.3). Zamanlanmış bir görev diğer
 sitelerin klasörlerini eskisi gibi listeleyemez, okuyamaz (sitelerin klasörü `0711`'dir).
 
+**Bir hesap değişikliğinden sonra (R7, 17 Aralık 2026).** Herhangi bir hesabı açmak ya da silmek
+`/etc/passwd` ve `/etc/group` dosyalarını yeniden adlandırarak değiştirir; bu, süzülmüş kopyayı çalışan
+her site biriminden kaldırıyordu: o andan bir sonraki başlangıcına kadar bir sitenin kodu her müşterinin
+hesap adını ve klasörünü yeniden okuyordu. Artık ajan çalışan her birimin kopyasını o birimin içine
+salt-okur olarak geri bağlar ve geri okur: kendi hesap ve paket komutlarından hemen sonra, işlem yanıt
+vermeden önce; `/etc` üzerindeki izlemesi dosyaların herhangi biri tarafından değiştirildiğini
+gördüğünde; başlangıcında ve on dakikada bir. Sunucunun kendi bağlama ad alanına asla girmez (bir birimin
+root yardımcıları birim başlarken ya da dururken orada çalışır), hâlâ root olarak çalışan bir sürece ve
+dosyanın üzerinde durduğu bağlamanın hâlâ sunucununkilerin eşi olduğu bir ad alanına da girmez; böylece
+onarım sunucunun kendi dosyalarına bağlama yayılımıyla da ulaşamaz; bunlardan biri anlaşılamıyorsa onarım
+reddedilir. Yine de sunucunun kendi dosyaları üzerinde onarımın kendi bağlaması durursa (ne zaman
+belirdiğiyle değil, dosya sistemi ve görünüm klasörünün altındaki kaynağıyla ya da systemd'nin gizli
+dosyalar düğümü olmasıyla tanınır) ajan onu bir
+geçiş baktığı anda kaldırır: bir onarım sırasında hemen, ya da bir onarımdan sonraki denetim
+yapılamadığında veya ajan yeniden başladığında bir sonraki geçişin başında; sonra onarımı kapatır ve
+Şu anki sorunlar'da kritik olarak adlandırır. CelikPanel'in olmayan bir bağlama (sahibinki), onarımınkinin
+üstündeki de, asla kaldırılmaz; günlük onu sunucunun iki bağlama tablosunun her birinde bir kez adlandırır.
+systemd'nin gizli dosyalar düğümünün ya da görünüm klasörünün içindeki bir dosyanın bu dosyalardan biri
+üzerindeki bağlaması, kim yapmış olursa olsun, onarımınki sayılır (bkz. SITE-SANDBOX.tr.md §2.4). Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
+dört site hesabıyla ölçüldü; her görünüm değiştiğinde site sayısıyla büyür, çünkü her geçiş önce
+görünümleri yeniden yazar. Seyrek bir kaza değildir: bir sitenin kendi panel kullanıcısı onu istediği an
+doğurabilir (FTP ya da SFTP girişleri ekleyip kaldırarak, SSH'yi açıp kapatarak) ve o sitenin döngüde
+okuyan bir süreci bu anda gerçek `/etc/passwd` dosyasının tamamını okuyabilir (her hesabın adı, uid'i ve
+ev klasörü; dosyaları asla). Ajan dururken de çalışan bir birim bir sonraki başlangıcına dek gerçek
+dosyaları okur ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.4).
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu

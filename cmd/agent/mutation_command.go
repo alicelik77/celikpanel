@@ -44,6 +44,10 @@ func (c *serviceMutationCmd) execute(combined bool, outputLimit int) ([]byte, er
 	if err := configureCertbotProcessIdentity(cmd); err != nil {
 		return nil, err
 	}
+	// R7 (site_account_view_repair.go): after a command that can replace
+	// /etc/passwd or /etc/group, the running site units get their own copies
+	// back before the operation answers.
+	defer afterAccountFilesCommand(c.name, c.args)
 	if combined {
 		return runTrackedServiceMutationCommandLimited(c.ctx, cmd, c.name, outputLimit)
 	}

@@ -188,8 +188,24 @@ const (
 
 // bringSiteViewToUnits is the step.
 func bringSiteViewToUnits() *transport.SideDoorsSiteView {
+	// R7 (site_account_view_repair.go): a running unit whose account files
+	// were detached by a replaced /etc/passwd or /etc/group gets them back
+	// first. One that cannot, for a reason the next pass cannot cure, is owed
+	// a restart in the background after the pass (S1): it waits for this
+	// step's lock on the record, then records it owed and asks systemd for
+	// the restart without waiting for it; this step's next check sees it.
+	repairAccountViews("site view step")
+	siteViewRecordMu.Lock()
+	defer siteViewRecordMu.Unlock()
 	out := &transport.SideDoorsSiteView{CheckedAt: sideDoorsNow()}
 	out.MountTable = siteViewRootMounts()
+	// R7 second fix round: what the account-file repair has to say, in every
+	// answer of the step (also one that stops early): units whose repair
+	// failed for longer than a window (L7), and the net's finding (B2.3).
+	for _, unit := range accountViewFailingUnits() {
+		out.Units = append(out.Units, transport.SideDoorsAddressBlockUnit{Unit: unit, Reason: transport.SiteViewAccountViewRepairFailed})
+	}
+	out.ServerAccountFiles = accountViewOffReport()
 	release, refusal := claimAddressBlockStep()
 	if release == nil {
 		out.Run = addressBlockClaimReason(refusal)

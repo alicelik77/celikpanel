@@ -172,6 +172,40 @@ unit, and a site's bind leaves every other service when the site stops
 ([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a, §2.3). A scheduled task cannot list
 or read the other sites' folders, as before (the sites' folder is `0711`).
 
+**After an account change (R7, 17 December 2026).** Making or removing any
+account replaces `/etc/passwd` and `/etc/group` by rename, which took the
+filtered copy away from every running site unit: from then until its next
+start a site's code read every customer's account name and folder again.
+Now the Agent binds each running unit's copy back inside that unit, read-only,
+and reads it back: at once after its own account and package commands,
+before the operation answers; when its watch on `/etc` sees the files
+replaced by anyone; and at its start and every ten minutes. It never enters
+the server's own mount namespace (a unit's root helpers run there while it
+starts or stops), never a process still running as root, and never a
+namespace where the mount the file lies on is still a peer of the
+server's, so that the repair cannot reach the server's own files by mount
+propagation either; a repair is refused when any of this cannot be told.
+Should a mount of the repair's own ever lie on the server's own files all
+the same (told by its file system and its source below the views' folder,
+or by being systemd's node for hidden files, not by when it appeared), the Agent takes it off as soon as a pass looks:
+at once during a repair, or at the next pass's start when a check after a
+repair could not be made or the Agent started again; it then switches the
+repair off and names it as critical in Problems now. A mount that is not
+CelikPanel's (the owner's) is never taken off, also not one above the
+repair's; the journal names it once in each of the server's two mount
+tables. A bind of systemd's hidden-file node, or of a file from inside the
+views' folder, on one of those files is taken for the repair's, whoever
+made it (see SITE-SANDBOX.md §2.4). What remains
+is the instant between the rename and the repair: tens of milliseconds with
+the watch, measured with one to four site accounts; it grows with the
+number of sites when every view changes, because each pass first writes the
+views again. It is not a rare accident: a site's own panel user can cause
+it at will (FTP or SFTP logins added and removed, SSH switched on and off),
+and a process of that site reading in a loop can read the whole real
+`/etc/passwd` during it (every account's name, uid and home folder, never
+their files). While the Agent is stopped, a running unit reads the real
+files until its next start ([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.4).
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and

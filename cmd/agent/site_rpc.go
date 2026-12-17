@@ -189,10 +189,17 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 					log.Printf("site account view of %s: %v", username, verr)
 				}
 			}
+			// R7: useradd replaced /etc/passwd and /etc/group (also when it
+			// failed late): every running site unit gets its own copies back
+			// before the site's creation answers (site_account_view_repair.go).
+			repairAccountViews("site account created")
 			return made, err
 		},
 		deleteUser: func(username string) error {
-			if err := a.userManager.DeleteUser(username); err != nil {
+			err := a.userManager.DeleteUser(username)
+			// R7: the same after userdel.
+			defer repairAccountViews("site account deleted")
+			if err != nil {
 				return err
 			}
 			if verr := removeSiteAccountView(username); verr != nil {

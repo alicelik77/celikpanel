@@ -92,7 +92,9 @@ func (p *Panel) startSideDoorsClose() {
 			// 11 Dec 2026: the address block part again, while its kept answer
 			// names something or the host's condition changed, so a line whose
 			// cause is gone leaves at this check.
-			p.retryAddressBlockIfDue(response.AddressBlockOn)
+			// R7: also while the Agent's site view record owes a unit its
+			// account view.
+			p.retryAddressBlockOrSiteViewIfDue(response.AddressBlockOn, response.SiteViewOwed)
 		}
 	}()
 }
@@ -113,14 +115,19 @@ func addressBlockDue(kept *transport.SideDoorsAddressBlock, on *bool) bool {
 // in its own job, only when the server is quiet (otherwise the next hour),
 // as a background change like the step after a start; only that part of the
 // kept state is replaced. A page load or a poll never starts it.
-func (p *Panel) retryAddressBlockIfDue(on *bool) {
+func (p *Panel) retryAddressBlockIfDue(on *bool) { p.retryAddressBlockOrSiteViewIfDue(on, false) }
+
+// retryAddressBlockOrSiteViewIfDue is retryAddressBlockIfDue that also runs
+// while the Agent's site view record owes a unit its account view (R7, the
+// hourly read's SiteViewOwed).
+func (p *Panel) retryAddressBlockOrSiteViewIfDue(on *bool, siteViewOwed bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentRPCDeploymentTimeout+2*time.Minute)
 	defer cancel()
 	var kept transport.SideDoorsState
 	if raw := p.setting(ctx, settingSideDoorsState); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &kept)
 	}
-	if !addressBlockDue(kept.AddressBlock, on) && !siteViewDue(kept.SiteView) {
+	if !addressBlockDue(kept.AddressBlock, on) && !siteViewDue(kept.SiteView) && !siteViewOwed {
 		return
 	}
 	release, ok := p.tryBackgroundServiceMutation(ctx)

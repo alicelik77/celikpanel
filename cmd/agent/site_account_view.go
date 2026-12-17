@@ -29,9 +29,20 @@ package main
 // Another account's creation or deletion changes no other site's files: they
 // hold only the system's accounts and their own.
 //
-// A unit that runs binds the file it found at its start; a later rewrite
-// (rename) reaches it at its next start. Going back (D-025): a release before
-// R4b neither reads nor removes the folder; its units bind nothing from it.
+// A unit that runs binds the file it found at its start. A bind of one file
+// sits on that file, so a rename over /etc/passwd or /etc/group (useradd,
+// userdel, usermod, groupadd, chsh, a package that adds a system account, the
+// Agent's own account creation) takes it away in every running unit, and the
+// unit would read the real file again. R7 (site_account_view_repair.go) binds
+// it again inside each running unit's own mount namespace, read-only, and reads
+// the mount back: at once after the Agent's own commands that replace the
+// files, when the watch on /etc sees them replaced by anyone, and at the
+// Agent's start and every ten minutes as a backstop. A repair binds today's
+// view file, so a rewrite reaches a running unit with it. Between the rename
+// and the repair (tens of milliseconds when the watch sees it, measured in
+// docs/SITE-SANDBOX.md §2.4) a unit reads the real file. Going back (D-025): a
+// release before R4b neither reads nor removes the folder; its units bind
+// nothing from it.
 
 import (
 	"bufio"

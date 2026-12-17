@@ -785,6 +785,14 @@ func main() {
 	// are written again from today's files and those of gone accounts removed.
 	sitesandbox.PrepareAccountView = prepareSiteAccountView
 	startSiteAccountViews()
+	// R7 (17 December 2026, site_account_view_repair.go): a running site unit
+	// whose bind on /etc/passwd or /etc/group was detached by a replaced file
+	// (useradd and the like while the Agent was stopped) gets it back now;
+	// from here on after the Agent's own account and package commands, on
+	// the watch of /etc and every ten minutes.
+	accountViewRepairOn = true
+	repairAccountViews("start")
+	_ = startAccountViewWatcher() // it runs for the Agent's whole life
 	// R4c8 (17 December 2026): what is left in the scopes of steps run with a
 	// site's account by an earlier Agent is ended before any request is
 	// served (site_account_scope_linux.go).

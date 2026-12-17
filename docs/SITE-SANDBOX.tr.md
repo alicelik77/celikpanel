@@ -863,6 +863,289 @@ kapsam); kataloğun her uygulaması ve önceki PHP biçiminin bir WordPress arac
 (veritabanı makinesi olarak `127.0.0.1` yazan bir `wp-config.php` çalışmaz); Ubuntu 22.04'te (systemd
 249, `SocketBindDeny=` olan ilk sürüm) bir adım port bağlayamaz.
 
+### 2.4 Yeniden adlandırmadan sonra hesap dosyaları (R7, 17 Aralık 2026)
+
+**Açık olan.** Tek bir dosyanın bağlaması, dosyanın klasöründeki adının üzerinde durur. Hesapları
+değiştiren araçlar (`useradd`, `userdel`, `usermod`, `groupadd`, `groupdel`, `gpasswd`, `chsh`, `chfn`,
+sistem hesabı ekleyen bir paket ve CelikPanel'in bir sitenin hesabını açması ve silmesi) yeni bir
+`/etc/passwd` ve `/etc/group` dosyasını geçici bir adla yazıp eskisinin üzerine yeniden adlandırır.
+Çekirdek bunun üzerine eski addaki bağlamayı her bağlama ad alanından kaldırır; o andan sitenin bir
+sonraki başlangıcına kadar çalışan bir programı, PHP hizmeti, görevi ya da adımı sunucunun gerçek
+dosyasını okuyordu: öteki her müşterinin hesap adını ve klasörünü (Ubuntu 26.04'te beta.1 ile ve
+Debian 13'te ölçüldü: her türün biriminde `useradd` öncesinde her dosyada bir bağlama, sonrasında hiç).
+`useradd`, tek gizli yollar listesinin kendi boş düğümüyle örttüğü `/etc/subuid` ve `/etc/subgid`
+dosyalarını da aynı biçimde değiştirir: ondan sonra okunabiliyorlardı ve aralığı olan her hesabı,
+sitelerinkiler dahil, listeliyorlardı. Yedekleri `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` ve
+`/etc/subgid-` yerinde yazılır ve örtülerini korudu (ölçüldü).
+
+**Artık geçerli olan.** Ajan dosyaları çalışan her birimin içine geri koyar
+(`cmd/agent/site_account_view_repair.go`, `internal/sandboxbind/accountview_repair_linux.go`):
+
+- **Nasıl.** Hesabın görünüm dosyasını açar (root'un, ne grubun ne başkalarının yazabildiği, bir bağ
+  üzerinden asla açılmayan, `/etc/celikpanel-passwd` altındaki sıradan bir dosya), o bağlamanın
+  salt-okur bir kopyasını yapar (set-id yok, aygıt yok, içinden program çalışmaz; özeldir, kopyanın
+  kendisi sunucunun hiçbir eş grubuna katılmaz ve sonradan üzerine bağlanan hiçbir şey sunucuya ulaşmaz), kendine ait bir
+  iş parçacığında birimin kendi bağlama ad alanına girer (iş parçacığı sonra biter ve başka hiçbir işe
+  hizmet etmez), oradaki `/etc/passwd`'nin bağ değil sıradan bir dosya olduğunu denetler ve bağlamayı
+  onun üzerine taşır. Sunucunun kendi bağlama ad alanına asla girmez: hiçbir şey taşınmadan önce ve
+  giren iş parçacığında bir kez daha, tuttuğu ad alanı (aygıt ve düğüm) ajanınkiyle ve PID 1'inkiyle
+  karşılaştırılır; ikisinden biriyse ya da bu anlaşılamıyorsa onarım reddedilir (17 Aralık 2026
+  düzeltmesi: bir birimin root yardımcıları sunucunun ad alanında çalışır, bkz. "Hangileri"; orada bir
+  onarım bir sitenin kopyasını sunucunun kendi `/etc/passwd` ve `/etc/group` dosyalarının üzerine
+  bağlardı). Bu tek başına yetmez: bir bağlama, hangi ad alanında bağlanırsa bağlansın, üzerine
+  bağlandığı bağlamanın her eşine bağlama yayılımıyla kopyalanır ve systemd'nin bir birim için yeni
+  yaptığı ad alanı (`unshare(CLONE_NEWNS)`) systemd onları köle yapana dek sunucunun bağlamalarını eş
+  olarak tutar (ikinci düzeltme turunun düzeltmesi, 17 Aralık 2026: o anda yapılan bir onarım yayılımla
+  sunucunun kendi dosyalarını örttü; vekil ortamda ölçüldü). Bu yüzden iş parçacığı girmeden önce
+  sunucunun kendi iki tablosunun (`/proc/1/mountinfo` ve ajanınki) her eş grubunu okur: `shared:N` ve bir
+  sunucu bağlamasının aldığı gruplar, `master:N` ve `propagate_from:N`; girdikten sonra çekirdeğe her
+  hedefin orada hangi bağlamanın üzerinde durduğunu sorar (`statx`'in bağlama kimliği), o bağlamayı
+  girilen ad alanının kendi tablosunda bulur ve o bağlama bu gruplardan birindeyse ya da bunlardan biri
+  okunamıyor ya da bulunamıyorsa, hiçbir şey taşınmadan bütün onarımı reddeder. Bir birimin bağlamaları
+  systemd'nin bıraktığı haliyle sunucununkilerin köleleridir (`master:N`): sunucudan alır, geri hiçbir şey
+  göndermez; bu yüzden onarım birimin kendi grubuna düşer (ölçüldü: birimin `/etc`'si `shared:652
+  master:615`, onarılan dosya `shared:653`, sunucunun tablosu değişmedi). Bir bağlama sonradan var olan
+  bir eş grubuna asla katılmaz, bu yüzden yanıt taşımadan önce eskimez. Yalnız artık root olarak
+  çalışmayan bir sürece girilir: systemd birimin `User=` hesabına ancak ad alanını kurup köle yaptıktan
+  sonra geçer ve görünümü taşıyan her tür sitenin hesabıyla çalışır; uid, ad alanı tutulduktan sonra
+  tutulan `/proc` klasörü üzerinden okunur. Sonra birimin tablosunu geri okur (`/proc/<pid>/mountinfo`): dosyanın üzerindeki
+  en üst bağlama salt-okurdur ve görünüm dosyasının kendisidir (aynı aygıt ve düğüm); değilse onarım
+  başarısız sayılır. Birimin kendi listesindeki gizli tek bir dosyanın (`/etc/subuid`, `/etc/subgid`,
+  `/etc/cron.allow`, `/etc/at.allow`, ...) örtüsü gittiyse aynı yolla systemd'nin kendi boş düğümünü
+  (`/run/systemd/inaccessible/reg`, kip 0) alır. Bağlamalarını hâlâ tutan bir birime dokunulmaz: hiçbir
+  şey üst üste yığılmaz. Her onarım en son yazılan görünüm dosyasını bağlar ve her geçiş önce
+  görünümleri yeniden yazar; böylece bir paketin eklediği sistem hesabı sitenin kopyasında hemen
+  görünür (R4b'ye kadar çalışan bir birime ancak bir sonraki başlangıcında ulaşıyordu).
+- **Hangileri.** Adı `celik*` olan ve systemd'nin çalışan birim için bildirdiği kendi ayarları
+  (`systemctl show`, `BindReadOnlyPaths` ve `InaccessiblePaths`) `/etc/passwd` ya da `/etc/group`
+  üzerine bir hesap görünümü bağlayan her çalışan birim: programlar, Python uygulamaları, hizmet
+  uygulamaları, Node.js siteleri, bir sitenin kendi PHP hizmeti, araç, kurulum ve derleme adımları ve
+  zamanlanmış görevler. Bir birimin her süreci birimin ad alanında değildir: birim başlarken ya da
+  dururken `ExecStartPre=+`, `ExecStartPost=+` ve `ExecStopPost=+` yardımcıları birimin denetim grubu
+  içinde, sunucunun kendi ad alanında root olarak çalışır; systemd'nin birime ait kendi süreci de birimin
+  ad alanını kurup birimin hesabına geçene dek oradadır. Bu yüzden süreç ad alanına ve hesabına göre
+  seçilir: birimin denetim grubundan, bağlama ad alanı sunucununki olmayan ve artık root olarak
+  çalışmayan biri (ana süreç böyleyse o, değilse grubun böyle ilk süreci; en
+  çok 64'üne bakılır). Her türün ana süreci sitenin hesabıyla çalışır (`User=` ya da `systemd-run
+  --uid`; PHP hizmetinin ana süreci de), asla root olarak değil. İçinde böyle bir süreç çalışmayan birim
+  başlamakta ya da durmaktadır: olduğu gibi bırakılır, hiçbir şey borçlanmaz, geçişin günlük satırında bir
+  kez adlandırılır ve bir sonraki geçiş yeniden bakar (hâlâ başlayan bir birim ad alanı kurulurken
+  görünüm dosyasını zaten kendisi bağlar). Geçiş bakarken her adayı biten bir birim durmuştur: bitmiş
+  sayılır, hiçbir yerde adlandırılmaz ve bir sonraki başlangıcı görünümü bağlar. Sunucunun ad alanı dışındaki süreçler birimin tek ad alanını
+  paylaşır, bu yüzden tek onarım hepsine yeter. Bir de CelikPanel'in sitenin hesabıyla çalıştırdığı
+  adımlar (§2.3): ajanın kendine ait, sunucununki olmayan bir ad alanında zaten bir sitenin hesabıyla
+  çalışan kendi çocukları adımın görünümünü alır (hesabın iki dosyası ve gizli tek dosyalar). Sitenin
+  hesabı, uid'in adlarından görünüm klasörü olanıdır (ek FTP ve SFTP girişleri sitenin uid'ini paylaşır;
+  hesabı anlaşılamayan bir adım günlükte adlandırılır). Bir adım asla yalnız süreç numarasıyla onarılmaz:
+  her geçiş adımları baştan listeler (hiçbiri bir geçişten ötekine hatırlanmaz), adımın üst sürecini ve
+  başlangıç zamanını alır ve onarımdan hemen önce tutulan süreçte ikisini ve sunucunun ad alanı dışında
+  olduğunu yeniden kanıtlar.
+- **Ne zaman.** (a) Ajanın dosyaları değiştiren kendi komutlarından hemen sonra, işlem yanıt vermeden
+  önce: bir sitenin hesabının açılması ya da silinmesi ve ajanın çalıştırdığı her hesap aracı ya da paket
+  kurma, kaldırma veya yükseltme. (b) `/etc` üzerindeki izleme (klasörün kendisinde inotify: bir ad
+  yapıldı, içeri taşındı ya da kaldırıldı) `passwd`, `group` ya da oradaki gizli tek dosyalardan birinin
+  herhangi biri tarafından (sahip, bir paket, bir betik) değiştirildiğini gördüğünde: hemen bir geçiş;
+  bir geçiş sürerken gelen olaylar tek bir geçiş daha olarak bekler, böylece art arda yeniden
+  adlandırmalar bir ya da iki geçiş yapar, asla olay başına bir geçiş yapmaz. Geçiş yalnız izlemenin
+  görmediği `/etc/celikpanel-passwd` altına yazar, bu yüzden kendini asla uyandırmaz. (c) Ajanın
+  başlangıcında, site görünümü adımının başında (§2.3) ve on dakikada bir; kaybolmuş bir izleme ya da
+  ajan dururken olmuş bir yeniden adlandırma için yedek olarak. Durum okumasından ya da bir sayfanın
+  yoklamasından asla (D-024). Bir geçiş önce önceki geçişin bulduğu birimleri onarır, sonra systemd'ye o
+  zamandan beri başlayan birimleri sorar (listesi onlarca milisaniye sürer).
+- **Onarım yapılamadığında** (20 ms arayla üç denemeden sonra) günlük hangi birimi, hangi süreci ve
+  nedenini söyler. Yeniden başlatma yalnız bir sonraki geçişin gideremeyeceği bir neden için borçlanır
+  (`accountViewRestartCures`, bunu söyleyen tek yer): çekirdek reddeder (`EPERM`, `EACCES`, `EINVAL`,
+  `ENOSYS`, `EOPNOTSUPP`), ad alanı başka bir kullanıcı ad alanına aittir, geri okuma orada denetlenmiş
+  salt-okur kopya olmayan bir bağlama bulur ya da hedef bir dosya değildir. Onarım sırasında yeniden
+  değiştirilen bir dosya (taşıma sırasında bir an yok olan dosya ya da tablo geri okunduğunda üzerinde
+  artık bağlama olmaması) asla böyle bir neden değildir: o yeniden adlandırma bir sonraki geçişi zaten
+  uyandırmıştır ve bir sitenin kendi panel kullanıcısı böyle yeniden adlandırmaları istediği an doğurabilir
+  (FTP ve SFTP girişleri ekleyip kaldırarak, SSH'yi açıp kapatarak); bu, başka bir müşterinin birimini
+  yeniden başlatmamalıdır. Açılamayan bir görünüm dosyası, bitmiş bir süreç ve bilinmeyen her şey de
+  hiçbir şey borçlandırmaz; günlük onları adlandırır. Borçlu olan bir program, Python uygulaması, hizmet
+  uygulaması, Node.js sitesi ya da bir sitenin kendi PHP hizmeti, site görünümü adımının kaydına
+  (`site-view-restarts.json`, §2.3) borçlu olarak yazılır ve hiçbir işlem onu tutmuyorsa bir kez yeniden
+  başlatılır, böylece kendi dosyalarıyla başlar. Bu, geçiş kilidini bıraktıktan sonra arka planda olur ve
+  systemd'den yalnız yeniden başlatmayı sıraya koyması istenir (`systemctl --no-block try-restart`, 15 sn
+  sonra kesilen bir çağrı): hiçbir işlemin yanıtı ve sonraki hiçbir geçiş bir birimin durup başlamasını
+  beklemez. Bir birim bunun için, geçişler onu ne sıklıkta borçlandırırsa borçlandırsın, on dakikada en
+  çok bir kez yeniden başlatılır (yedek geçişin temposu): bir sitenin kendi panel kullanıcısı istediği an
+  geçiş doğurabilir, bu yüzden başka bir müşterinin birimindeki bir hata onu tekrar tekrar yeniden
+  başlatmamalıdır. O on dakika içinde geri gelen bir hata her seferinde günlükte söylenir ve yeniden
+  başlatılmaz; ilk hatasından itibaren, yeniden başlatmaya rağmen on dakikadan uzun süren biri Şu anki
+  sorunlar'da bir kez adlandırılır (`site_view`, `repair_failed`, yöneticinin işi) ve bir geçiş birimi
+  onarana ya da onu görünümünü tutarken bulana, birim durana ya da ajan yeniden başlayana dek
+  adlandırılmış kalır (onu görünümünü tutarken bulan bir geçiş o on dakikayı bitirir, böylece sonraki
+  bir hata yeni bir on dakika başlatır; yeniden başlatmalarının sınırı kalır). Bir işlemin tuttuğu birim
+  borçlu kalır, ajanın panele yanıtı bunu söyler ve panelin saatlik
+  denetimi adımı çalıştırır, adım da onu yeniden başlatır. Yeniden başlatılıp çalışmayan bir birim,
+  çalışana dek Şu anki sorunlar'da adımın kendi sözleriyle (`site_view`, `start_failed`) kritik olarak
+  adlandırılır. Bir araç, kurulum ya da derleme adımı, zamanlanmış bir görevin çalışması ve sitenin
+  hesabıyla çalışan bir adım yeniden başlatılmaz (yaptığı işi bozardı): günlük her birini adlandırır ve
+  hiçbiri Şu anki sorunlar'a ulaşmaz; bitene dek gerçek dosyayı okur, bir sonraki başlangıcında
+  kendininkini alır.
+- **Hepsinin altındaki güvenlik ağı** (ikinci ve üçüncü düzeltme turları). Neden ne olursa olsun, bir
+  onarım sunucunun kendi `/etc/passwd`, `/etc/group` ya da gizli tek bir dosyası üzerinde asla bir
+  bağlama bırakmamalıdır. Geçiş sunucunun kendi iki bağlama tablosunu (ajanınki ve PID 1'inki) okur:
+  başlarken, hiçbir şey bağlamadan önce (ajanın başlangıç geçişi de); gizli dosyalarını henüz izlemediği
+  bir birimden önce; onardığı ya da onaramadığı her birimden sonra; ve sonunda. Ağ yalnız onarımın kendi
+  bağlamasını kaldırır; onu ne zaman belirdiğiyle değil, ne olduğuyla tanır: dosya sistemi (bağlama
+  tablosundaki major:minor) görünüm klasörü `/etc/celikpanel-passwd`'nin üzerinde durduğu dosya
+  sistemidir ve kökü o klasörün altındadır; ya da dosya sistemi ve kökü systemd'nin gizli dosyalar için
+  düğümününkidir (`/run/systemd/inaccessible/reg`); çekirdeğin `//deleted` ekleyerek gösterdiği bir kök
+  (o zamandan beri yeniden yazılmış bir görünüm) aynı sayılır. Böyle tanınamayan bir bağlama onarımın
+  değildir. Bu tanımanın öteki yüzü de vardır: systemd'nin gizli dosyalar düğümünün ya da görünüm
+  klasörünün içindeki bir dosyanın, bu dosyalardan biri üzerine başkasınca yapılmış bir bağlaması
+  onarımınki sayılır ve kim yapmış olursa olsun kaldırılır (düğüm systemd'nin ortak düğümüdür,
+  CelikPanel'in kendi dosyası değildir). Bu dosyalardan biri üzerindeki onarımın bir bağlaması ajanın kendi ad alanında, yani
+  sunucununkinde (`MNT_DETACH` ile `umount2`, asla bir birimin içinde) kaldırılır: dosyadaki en üstteki
+  bağlama her kaldırmadan hemen önce tablolardan yeniden adlandırılır ve kaldırma yalnız o en üstteki
+  bağlama onarımınkiyken ve hâlâ adlandırılan bağlamayken yapılır (bağlama numarası `statx` ile bir kez
+  daha denetlenir); dosya başına en çok 16 kez. Bu dosyalardaki başka her bağlamaya, onarımınkinin
+  üstünde, altında ya da tek başına olsun (sahibin bağlaması, sahibin düzenleyicisinin kaynağını
+  değiştirerek değiştirdiği bir bağlama), asla dokunulmaz: onarım açık kalır, hiçbir şey kritik
+  sayılmaz ve günlük onu her geçişte değil, sunucunun iki tablosunun her birinde bağlama başına bir kez
+  adlandırır ("a mount that is not CelikPanel's ... is left as it is"; ajan ile PID 1'in tek bir bağlama
+  ad alanını paylaştığı bir sunucuda iki satır). Onarımın bağlaması bulunduğunda geçiş durur ve onarım ajanın
+  ömrünün geri kalanı için kendini kapatır: sonraki hiçbir geçiş hiçbir ad alanına girmez (görünümler
+  her birimin bir sonraki başlangıcı için yine yazılır). Günlük bunu tek satırda söyler ve Şu anki
+  sorunlar onu kritik olarak adlandırır (`site_view`): düzeltildiyse yöneticinin işi (destek günlüğü
+  gördükten sonra ajanı yeniden başlat), düzeltilemediyse sunucu sahibinin işi (sunucuyu yeniden başlat:
+  o zamana dek bir sitenin hesapları dışındaki hesaplar bulunamayabilir ve hesap eklemek ya da silmek
+  başarısız olabilir); CelikPanel'in olmayan bir bağlama onarımınkinin üstünde durduğunda ve ağ ikisini
+  de bıraktığında da böyledir. Onarımdan kalan bir bağlama (bir onarımdan hemen sonraki okuma başarısız
+  olduğunda ya da ajan, düzeltemediği bir bulgudan sonra yeniden başladığında) bir sonraki geçişin ilk
+  bakışında, hiçbir şey bağlanmadan önce aynı yolla bulunur: onun için bir durum saklanmaz, kanıt
+  bağlamanın kendisidir. Bağlamayı sunucunun ad alanında kaldırmak aynı bağlamayı birimlerin ad
+  alanlarından da kaldırır (çekirdek kaldırmayı sunucu bağlamasının kölelerine yayar; vekil ortamda
+  ölçüldü); bu yüzden çalışan siteler bir sonraki hesap değişikliğinden sonra, yeniden başlatılana ya da
+  ajan yeniden başlayana dek her hesabın adını okur; satır bunu söyler. Sunucunun tablolarını başlarken
+  (ya da gizli dosyaları henüz izlenmeyen bir birimden önce) okuması başarısız olan bir geçiş hiçbir şey
+  (daha) bağlamaz.
+
+**Kalan an (konukta ölçüldü, Debian 13, çekirdek 6.18, systemd 257, 17 Aralık 2026).** Yeniden
+adlandırma ile onarım arasında dosyayı tam o anda okuyan bir sitenin süreci gerçeğini okur. Dört
+okuyucu (kendi süreç numaraları olan program benzeri bir birim, PHP benzeri bir birim, görev benzeri
+bir birim ve sitenin hesabıyla çalışan bir adım) bir hesap 20 kez açılıp silinirken `/etc/passwd` ve
+`/etc/group` dosyalarını döngüde okudu; bir geçiş 40 ile 90 ms sürdü.
+
+- İzleme açıkken, herhangi bir sürecin yeniden adlandırması için (bir sunucudaki gibi; orada izleme
+  ajanın kendi komutlarını da görür): iki çalıştırmada gerçek dosya bir seferde en çok 16 ile 50 ms,
+  20 değişiklik boyunca toplam 55 ile 155 ms okundu (değişiklik başına ortalama 3 ile 8 ms); başka
+  işlerle paylaşılan aynı konukta üçüncü bir çalıştırmada bir seferde en çok 64 ile 99 ms, toplam 305
+  ile 483 ms (her biri 15 ile 24 ms).
+- Yalnız ajanın kendi komutundan sonraki geçişle (izleme kapalı): bir seferde en çok 104 ile 208 ms,
+  toplam 0,58 ile 1,35 s (her biri 29 ile 67 ms): `useradd` ya da `userdel` komutunun yeniden
+  adlandırmadan sonraki kendi çalışması, sonra geçiş. Bu geçiş, işlemin ancak her birim dosyalarını geri
+  aldığında yanıt vermesi içindir.
+- Geçişler sürerken biten birimler (her çalıştırmada 10 kısa birim) bitmiş sayıldı ve hiçbir yerde
+  adlandırılmadı; bir çalıştırmada çıkmakta olan bir birimin tablosu "invalid argument" yanıtı verdi ve
+  hata sayıldı; bu sürüm onu bitmiş sayar (çekirdek bu yanıtı yalnız ad alanlarını çoktan bırakmış bir
+  sürece verir).
+- Bu sayılar bir ile dört site hesabıyla ölçüldü. Her geçiş önce her hesabın görünümünü yeniden yazar
+  (değişen her görünüm için bir yazma ve bir yeniden adlandırma) ve ancak sonra onarır; her görünümü
+  değiştiren bir değişiklik (bir paketin yaptığı gibi bir sistem hesabı eklenmesi) anı sunucudaki site
+  sayısıyla büyütür. Çok sayıda siteyle ne kadar olduğu ölçülmedi.
+
+Bu an bir müşterinin beklemesi gereken seyrek bir kaza değildir: bir sitenin kendi panel kullanıcısı onu
+istediği an doğurabilir (bir FTP ya da SFTP girişi ekleyip kaldırmak `useradd` ve `userdel`, SSH'yi açıp
+kapatmak `usermod` çalıştırır) ve o sitenin `/etc/passwd` dosyasını döngüde okuyan bir süreci bu anda
+gerçek dosyanın tamamını okuyabilir: her hesabın adı, uid'i ve ev klasörü; dosyaları asla.
+
+O anı kapatmak yapılmadı. Bunun için ya ajanın kendi komutundan önce onarıma kadar her sitenin
+süreçlerini durdurmak (her site biriminin systemd ile dondurulması) gerekirdi; bu, komut süresince her
+siteyi durdurur (burada tek bir `useradd` için 100 ile 200 ms) ve sahibin ya da bir paketin yeniden
+adlandırmasını yine açık bırakır; ya da her birime tek dosyalar üzerine bağlamalar yerine kendine ait bir
+`/etc` vermek (bir katman ya da `/etc` kopyası); bu, sahibin `/etc` üzerindeki her sonraki
+değişikliğinin çalışan bir siteye nasıl ulaştığını değiştirir.
+
+**Ajan durdurulduğunda ya da kaldırıldığında (D-022).** Hiçbir şey onarmaz: o sırada bir yeniden
+adlandırma, çalışan her site birimini bir sonraki başlangıcına (yeniden başlatma ya da sunucunun yeniden
+açılması) ya da ajan yeniden çalışana dek (başlangıcı bir geçiş yapar) gerçek dosyaları okur bırakır. Her
+başlangıç görünüm dosyasını en son yazıldığı haliyle bağlar; panel yokken dosyalar yerinde kalır.
+
+**Onarımın ulaşmadığı yer.** Bir sitenin sürecinin o anda açtığı dosya, süreç onu tuttukça gerçek dosya
+üzerinde açık kalır. Zamanlanmış bir görev ve sitenin hesabıyla çalışan bir adımın çalıştırdığı şey yeni
+ad alanlarını reddetmez (öteki her türde `RestrictNamespaces=yes` vardır): oradaki bir süreç kendine ait
+bir bağlama ad alanı yapabilir, çekirdeğin izin verdiği yerde kendine ait bir kullanıcı ad alanıyla
+birlikte (Debian izin verir; Ubuntu 24.04 ve sonrası kısıtlar). Böyle bir ad alanı bir değişiklikte
+bağlamaları öteki her ad alanı gibi kaybeder. Ajan oraya asla girmez (kendi kullanıcı ad alanından başka
+bir kullanıcı ad alanına ait bir bağlama ad alanı: oradaki bağlamaları sitenin kodu yapar, aralarında hiç
+yanıt vermeyen bir dosya sistemi de olabilir; süreç orada yapılan bir onarımı geri de alabilirdi). Oraya
+neyin ulaştığı, sitenin kodunun onu nasıl yaptığına bağlıdır (konuğun vekil ortamında, bu sürümün özel
+kopyasıyla ölçüldü, 17 Aralık 2026): bağlamalarını çekirdeğin kopyaladığı gibi bırakarak yapılan biri
+(yalnız `unshare` sistem çağrısı ya da `unshare -Urm --propagation unchanged`) onları birimin
+bağlamalarının köleleri olarak tutar ve birimdeki onarım oraya yayılarak ulaşır: ondan sonra oradaki bir
+süreç yalnız sistemin hesaplarını ve kendi hesabını okudu. Özel bağlamalarla yapılan biri (`unshare -Urm`,
+varsayılanı özeldir) hiçbir şey almaz ve süreci bitene dek, görevin çalışması ya da adımla, gerçek dosyayı
+okur. Günlük böyle bir ad alanını yalnız bir birimin ana sürecinin kendisi oradaysa adlandırır (onarım o
+zaman reddedilir ve söylenir); bir çocuk sürecin yaptığı görülmez ve adlandırılmaz. Bunu kapatmak yeni ad
+alanlarını görevlere ve adımlara da kapatmak demektir; bu, bir sitenin kendi zamanlanmış işlerinin ve
+kurulum betiklerinin neyi çalıştırabileceğini değiştirir.
+
+**Bu sürümde kapsanmayanlar.** Bir araç, kurulum ya da derleme adımı, zamanlanmış bir görevin
+çalışması ya da sitenin hesabıyla çalışan bir adım için başarısız olan bir onarım yalnız günlüktedir;
+hiçbiri Şu anki sorunlar'a ulaşmaz ve böyle uzun bir görev bitene dek her hesabın adını okur. Onarım
+`mount_setattr` ister (Linux 5.12 ya da sonrası) ve onsuz bir yedek yolu yoktur: daha eski bir çekirdekte
+her onarım çekirdeğin reddiyle başarısız olur ve her hesap değişikliğinde her program ve PHP hizmeti
+yeniden başlatılır (her biri on dakikada en çok bir kez). Betanın desteklediği her sistemin çekirdeği
+daha yenidir. Yeniden başlatma borçlanmayan bir nedenle başarısız olan bir onarım (çekirdeğin bağlama
+sınırında `move_mount`'un `ENOSPC` yanıtı, ad alanının sahibinden `ENOTTY`, okunamayan bir tablo) her
+geçişte günlükte "the next pass binds them" diye söylenir ve ne kadar sürerse sürsün Şu anki
+sorunlar'a asla ulaşmaz. Duvar da özellik denetimi de PID 1'in ad alanını ve tablosunu sunucununki
+olarak okur: ajanın kendi birimi bir gün kendine ait bir PID ad alanında çalışırsa `/proc/1` ajanın
+kendisi olur ve her denetimin o yarısı yine ajanla karşılaştırır (ajanın kendi ad alanı ve tablosu yine
+karşılaştırılır). Yapılamayan bir ad alanı karşılaştırması her birimi başlamakta ya da durmakta sayar
+ve neden o satırda yalnız duvarın döndürdüğü hatayla görünür. Yan kapılar okuması (`ReadSideDoorsV1`),
+bu sürümden önceki gibi, site görünümü adımı kendisi çalışırken (kendi yeniden başlatmaları) o adımın
+kayıt kilidini yine bekler. Özellik denetimi sunucunun eş gruplarını sunucunun iki tablosundan okur:
+kökü, grupları bu tablolarda hiç üyesi olmayan bir köle bağlamalar zinciri kurmuş bir sunucu o
+zincirin en üst grubunu göstermez ve bir birimin o gruptaki bir bağlaması denetimden geçer (ürün böyle
+bir zincir kurmaz: birimler sunucunun bağlamalarının köleleridir). Sunucunun kendi `/etc/passwd`
+dosyası üzerinde bir bağlama durdukça, görünümünü bir yeniden adlandırmayla kaybetmiş çalışan bir birim
+ağ onu kaldırana dek o tek sitenin kopyasını (başka bir sitenin hesap listesini) okur. Ağın en üstteki
+bağlamayı son denetlemesi (`statx`) ile yola göre `umount2` çağrısı arasında, çekirdeğin boşalan bir
+bağlama numarasını yeni bir bağlamaya verebildiği bir an vardır: onarımın bağlaması oradayken, tam o anda
+root'un o dosya üzerine yaptığı bir bağlama onun yerine kaldırılır. Çalışan hiçbir birimin artık
+gizlemediği bir gizli tek dosya üzerindeki onarım kalıntısına bakılmaz: ağ hesap dosyalarını ve gördüğü
+birimlerin gizli dosyalarını izler.
+
+**Bir site biriminin bağladığı öteki tek dosyalar.** Bu sürüm için tek tek incelendi: hesap görünümleri
+(onarılır); tek listenin gizli tek dosyaları, `/etc/subuid` ve `/etc/subgid` (`useradd` değiştirir,
+onarılır), `/etc/cron.allow` ve `/etc/at.allow` (ajanın yan kapılar adımı ve sahibin araçları yeniden
+adlandırarak yazar; hesapları adlandırırlar; aynı biçimde onarılır), `/etc/named.conf` (yalnız ad
+sunucusunun yapılandırmasını orada tuttuğu yerde, Arch'taki gibi, bir dosyadır; CelikPanel'in ad sunucusu
+adımları onu yazar; aynı biçimde onarılır), `/etc/passwd-`, `/etc/group-`, `/etc/subuid-`, `/etc/subgid-`
+(yerinde yazılır, ölçüldü; bir araç yeniden adlandırırsa onarılır) ve `/run/utmp` (yerinde yazılır);
+listenin öteki her yolu bir klasördür ve içindeki bir dosyanın yeniden adlandırılması örtüsüne
+dokunmaz. Birimin kendi geçici dosya sistemi içindeki bağlamalar (bir aracın kendi program dosyaları,
+çalışma klasörü) sunucunun klasörlerinde durmaz ve sunucudaki bir yeniden adlandırma onlara ulaşmaz.
+Sitenin birimine bağlanan kendi klasörü bir klasördür. Sitenin hesabıyla çalışan bir adımın kendi
+düğümleri, `/tmp`, `/var/tmp` ve `/proc` klasörler ya da kendi dosya sistemleridir; hesap dosyaları ve
+gizli dosyaları yukarıdaki gibi onarılır.
+
+**Geri dönüş (D-025).** Geri alınacak bir şey yok: önceki bir sürüm geçiş yapmaz ve birimleri dosyaları
+eskisi gibi bağlar. Kayıttaki "owed" girdileri site görünümü adımının zaten yazdığı biçimdir; önceki bir
+sürümün adımı onları kendi girdileri olarak okur.
+
+**Gerçek sistemlerde ölçülecekler.** Debian 13'te ve Ubuntu 26.04'te, iki site, 1. sitenin bir
+programı ve PHP'si çalışırken: panelden eklenen üçüncü bir site, sahibin kurduğu ve sistem hesabı ekleyen
+bir paket ve bir yeniden başlatma; her birinden sonra 1. sitenin programı ve PHP'si içinde `getent passwd`
+yalnız sistemin hesaplarını ve 1. sitenin kendi hesabını gösterir, `/proc/self/mountinfo` `/etc/passwd`
+ve `/etc/group` üzerindeki bağlamaları gösterir. Gerçek birimlerde ölçülmedi (17 Aralık 2026'da konukta
+systemd yanıt vermiyordu; yalnız vekil ortamlar kullanıldı): `ExecStartPre=+` ya da `ExecStopPost=+`
+adımındaki bir birimin ve systemd'nin birimin ad alanından önceki sürecinin atlandığı ve sunucunun kendi
+`/etc/passwd`, `/etc/group`, `/etc/subuid`, `/etc/subgid`, `/etc/cron.allow` ve `/etc/at.allow`
+dosyalarının üzerine asla bağlama gelmediği (birkaç siteyle bir açılıştan sonra ve hesaplar eklenip
+silinirken art arda yeniden başlatmalar sırasında `/proc/1/mountinfo`), birkaç milisaniyede bir yeniden
+başlayan bir birim (`Restart=always`, `RestartSec=10ms`, hemen çıkan bir program) tam işlemci yükü
+altında 2000 `useradd` ve `userdel` döngüsünün yanında çalışırken de; ondan sonra `/proc/1/mountinfo`
+bu dosyalar üzerinde bağlama göstermez, `getent passwd` öncekiyle aynı sayar ve ajanın günlüğü geçiş o
+ana her denk geldiğinde retleri gösterir ("a peer group of the server's", "still runs as root"); bir sitenin panel kullanıcısının
+doğurduğu yeniden adlandırmaların disk yükü altında başka hiçbir sitenin birimini yeniden başlatmadığı;
+bir işlemin yanıtının borçlu bir yeniden başlatmayı beklemediği; çok sayıda siteyle an; gerçek bir
+zamanlanmış görevde sitenin yaptığı bir ad alanının ne okuduğu.
+
 ## 3. SMTP çıkış engeli
 
 Postfix, 127.0.0.1'den gelen postayı parola istemeden iletir. Engel olmasaydı sunucudaki her

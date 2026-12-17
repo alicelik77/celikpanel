@@ -297,6 +297,8 @@ const isPort = (n: unknown): n is number => Number.isInteger(n) && (n as number)
 const isPorts = (v: unknown): v is number[] => Array.isArray(v) && v.every(isPort);
 // The VPN's filter: the parts an owner's change is about and the steps a
 // failure can name; anything else reads as "unknown", never as fine.
+// R7 second fix round: the groups of the repair of the sites' own account files.
+const ACCOUNT_FILES = ['server_files_put_right', 'server_files_covered', 'repair_failed'];
 const VPN_FORWARD_PARTS = ['config', 'table'];
 const VPN_FORWARD_REASONS = ['read', 'interface', 'table', 'apply', 'verify', 'write', 'record'];
 
@@ -465,7 +467,7 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     }
     // R4b: the site view's line by its group; a group this page does not know reads as not given now.
     if (problem.kind === 'site_view') {
-        const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'mount_table', 'unknown'];
+        const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'mount_table', ...ACCOUNT_FILES, 'unknown'];
         return `pnow.site_view.body_${known.includes(problem.reason ?? '') ? problem.reason : 'unknown'}` as TranslationKey;
     }
     return `pnow.${problem.kind}.body` as TranslationKey;
@@ -501,6 +503,9 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'site_view' && problem.reason === 'start_failed') return 'pnow.site_view.title_start_failed' as TranslationKey;
     // R4c: a root below which sites' folders are bound is not a mount point of its own, or binds stay hidden below it.
     if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
+    // R7 second fix round: the account files' repair (an alert carries the group as its name).
+    const group = problem.reason ?? problem.name ?? '';
+    if (problem.kind === 'site_view' && ACCOUNT_FILES.includes(group)) return `pnow.site_view.title_${group}` as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;
