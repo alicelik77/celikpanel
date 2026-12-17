@@ -753,7 +753,12 @@ bir `:!<komut>` satırı o komutu sitenin hesabıyla, sitenin sınırları dış
   sınır bir görev için de kalkmıştır, bu yüzden ret nedeni değildir); sonra `/proc/self/cgroup`
   satırını yeniden okur, sabit kapsamda kendi sınırlarını da. Bunlardan biri tutmazsa hiçbir şey
   çalıştırmaz (çıkış durumu 125, tek satır, `SITE_STEP_REFUSED`). Hesaba geçmeden önce NoNewPrivileges'ı
-  ayarlar ve yeniden okur.
+  ayarlar ve yeniden okur. R4c10'dan beri, her sunucuda, kapsamla ya da kapsamsız, ardından komuta bir
+  zamanlanmış görevin adres ailesi kuralını bir sistem çağrısı süzgeci olarak verir; liste, görevin
+  biriminin yazıldığı tek listedir (`sitesandbox.TaskAddressFamilies`), ve `Seccomp: 2` satırını yeniden
+  okur: `AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki her ailenin (`AF_ALG` ve `AF_VSOCK`
+  dahil) soketi bir görevde olduğu gibi "Address family not supported" ile başarısız olur (0'dan 46'ya her
+  aile ölçüldü); systemd'nin bir görevdeki kendi kuralı gibi 32 bitlik bir x86 çağrısını denetlemez.
 - Geride hiçbir şey kalmaz. Komut bittiğinde (başarı, hata, iptal ya da süre sınırı) ajan adımın
   kapsamında kalan her şeyi, kendi oturumunda bırakılan bir program dahil, öldürür ve systemd boş
   kapsamı kaldırır; başlarken ajan, önceki bir ajanın çalıştırdığı adımların kapsamlarında kalanı
@@ -778,7 +783,8 @@ veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altın
 klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
 ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası;
 R4c8'den beri ayrıca systemd'nin reddettiği ya da kanıtlanamayan bir adım kapsamı, dosyası eksik bir
-site dilimi ve ayarlanamayan NoNewPrivileges) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
+site dilimi ve ayarlanamayan NoNewPrivileges; R4c10'dan beri ayrıca ayarlanamayan ya da yeniden
+okunamayan bir adres ailesi kuralı) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
 İngilizce ve Türkçe söylenerek durur: bir sitenin veritabanına içe aktarma, geri yükleme ve taşıma;
 uygulama kurma ve kaldırma (her site için çalışma ortamı ve hizmet uygulamaları, PHP'si önceki biçimde
 olan bir site için kataloğunkiler); PHP'si kendine ait bir hizmette çalışan yeni siteler; bir sitenin

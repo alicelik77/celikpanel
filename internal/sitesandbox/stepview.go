@@ -43,6 +43,13 @@ type StepBind struct {
 	Source, Target string
 }
 
+// TaskAddressFamilies is a scheduled task's RestrictAddressFamilies=
+// (internal/sitecron writes it in the task's unit) and the one list the
+// run-as-site step's command may open a socket of (R4c10, 17 December 2026;
+// internal/sandboxbind/runassite_families_linux.go): one list for both, so
+// the step is never wider than a task.
+const TaskAddressFamilies = "AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+
 // StepViewNotAView names the task's rules that are no file-system view and so
 // no part of a StepView (TestTheStepViewIsTheTasksView): SocketBindDeny=any
 // keeps a task from holding a port. The step holds it another way (R4c8,

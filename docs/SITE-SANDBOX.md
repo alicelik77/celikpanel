@@ -935,6 +935,14 @@ limits, with the network and any port. Now:
   fixed scope reads its own limits back. It runs nothing (exit status 125,
   one line, `SITE_STEP_REFUSED`) where any of that fails. Before it
   changes to the account it sets NoNewPrivileges and reads it back.
+  Since R4c10, on every server, with a scope or without, it then gives the
+  command a scheduled task's address-family rule as a system-call filter,
+  read from the one list a task's unit is written from
+  (`sitesandbox.TaskAddressFamilies`), and reads `Seccomp: 2` back: a socket
+  of any family but `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` (so
+  `AF_ALG` and `AF_VSOCK` too) fails with "Address family not supported" as in
+  a task (measured for every family from 0 to 46), and, like systemd's own
+  rule in a task, a 32-bit x86 call is not checked.
 - Nothing is left. When the command ended (success, failure, cancel or time
   limit) the Agent kills whatever is still in the step's scope, a program
   left behind in a session of its own included, and systemd removes the
@@ -966,7 +974,8 @@ one of the three folders that would have to be changed for it, which is left
 as it is (§1a), a container without the right to a mount namespace, a kernel
 older than 5.8, a missing copy of the account files; since R4c8 also a step
 scope systemd refuses or that cannot be proved, a site's slice whose file is
-missing, and NoNewPrivileges that cannot be set).
+missing, and NoNewPrivileges that cannot be set; since R4c10 also an
+address-family rule that cannot be set or read back).
 Then, on that server,
 these stop with the server's line, whole, as the administrator's
 prerequisite, in English and Turkish: database imports, restores and moves

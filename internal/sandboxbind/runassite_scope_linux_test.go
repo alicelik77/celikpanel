@@ -53,39 +53,73 @@ func TestStepScopeMessageIsOneStartTransientUnit(t *testing.T) {
 	}
 }
 
-// systemd's answers: an error with its name and text, a return; another
-// message before them is skipped by the caller (its reply serial).
-func TestStepScopeReadsSystemdsAnswer(t *testing.T) {
-	answer := func(kind byte, errorName, text string) []byte {
-		var body dbusWriter
-		if text != "" {
-			body.str(text)
+// testDBusAnswer is a message as systemd sends one: kind, an error name
+// (none: ""), the serial it replies to (0: no such field) and a body text
+// (none: ""; else signature "s").
+func testDBusAnswer(kind byte, errorName string, replySerial uint32, text string) []byte {
+	var body dbusWriter
+	if text != "" {
+		body.str(text)
+	}
+	var h dbusWriter
+	h.b = append(h.b, 'l', kind, 1, 1)
+	h.u32(uint32(len(body.b)))
+	h.u32(7)
+	h.array(8, func() {
+		if errorName != "" {
+			h.align(8)
+			h.b = append(h.b, 4)
+			h.sig("s")
+			h.str(errorName)
 		}
-		var h dbusWriter
-		h.b = append(h.b, 'l', kind, 1, 1)
-		h.u32(uint32(len(body.b)))
-		h.u32(7)
-		h.array(8, func() {
-			if errorName != "" {
-				h.align(8)
-				h.b = append(h.b, 4)
-				h.sig("s")
-				h.str(errorName)
-			}
+		if replySerial != 0 {
 			h.align(8)
 			h.b = append(h.b, 5)
 			h.sig("u")
-			h.u32(1)
-			if text != "" {
-				h.align(8)
-				h.b = append(h.b, 8)
-				h.sig("g")
-				h.sig("s")
-			}
-		})
+			h.u32(replySerial)
+		}
+		if text != "" {
+			h.align(8)
+			h.b = append(h.b, 8)
+			h.sig("g")
+			h.sig("s")
+		}
+	})
+	h.align(8)
+	return append(h.b, body.b...)
+}
+
+// testDBusSignal is a signal (systemd sends JobNew, UnitNew and the like
+// before its reply) with a path, an interface, a member and size bytes of
+// body.
+func testDBusSignal(size int) []byte {
+	var h dbusWriter
+	h.b = append(h.b, 'l', 4, 1, 1)
+	h.u32(uint32(size))
+	h.u32(9)
+	h.array(8, func() {
+		for _, f := range []struct {
+			code      byte
+			sig, text string
+		}{{1, "o", "/org/freedesktop/systemd1"}, {2, "s", "org.freedesktop.systemd1.Manager"}, {3, "s", "JobNew"}} {
+			h.align(8)
+			h.b = append(h.b, f.code)
+			h.sig(f.sig)
+			h.str(f.text)
+		}
 		h.align(8)
-		return append(h.b, body.b...)
-	}
+		h.b = append(h.b, 8)
+		h.sig("g")
+		h.sig("ay")
+	})
+	h.align(8)
+	return append(h.b, make([]byte, size)...)
+}
+
+// systemd's answers: an error with its name and text, a return; another
+// message before them is skipped by the caller (its reply serial).
+func TestStepScopeReadsSystemdsAnswer(t *testing.T) {
+	answer := func(kind byte, errorName, text string) []byte { return testDBusAnswer(kind, errorName, 1, text) }
 	m, err := readDBusMessage(bufio.NewReader(bytes.NewReader(answer(dbusError, "org.freedesktop.systemd1.UnitExists", "Unit celikstep-x.scope already exists."))))
 	if err != nil || m.kind != dbusError || m.replySerial != 1 || m.errorName != "org.freedesktop.systemd1.UnitExists" || m.errorText != "Unit celikstep-x.scope already exists." {
 		t.Fatalf("%+v %v", m, err)

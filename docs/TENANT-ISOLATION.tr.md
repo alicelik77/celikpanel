@@ -394,7 +394,11 @@ program başlatmaz ya da dosya yazmaz; `connect <db> <host>` bir makinenin 3306 
 sitenin sınırlarını tutabilen sunucuda her adım, kendisinin katılıp kanıtladığı kendine ait geçici bir
 kapsamda çalışır: sitenin diliminde (bellek, işlemci ve süreç sınırları) ya da dilimi olmayan bir hesap
 için kendi sınırları olan sabit bir kapsamda; IP ağı yok, systemd'nin uyguladığı yerde port yok,
-NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr.md §2.3). Bir sitenin
+NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr.md §2.3). R4c10'dan
+(17 Aralık 2026) beri adımın komutu her sunucuda bir zamanlanmış görevin adres ailesi kuralını da taşır
+(`AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki bir ailenin soketi bir görevde olduğu gibi
+başarısız olur; R4c9 yeniden okumasının N1 bulgusu), bu yüzden adım açabildiği soket türlerinde de artık
+bir görevden geniş değildir. Bir sitenin
 sınırlarını tutamayan sunucuda adım önceki gibi kapsamsız çalışır. Açık kalanlar: böyle bir sunucu;
 R4c7 yeniden okumasının adlandırdığı öteki kapılar (F4, F5, F8) ve sitenin küçük bellek sınırının artık
 durdurduğu bir yükleme; bunlar gerçek sistem denemesini bekler.

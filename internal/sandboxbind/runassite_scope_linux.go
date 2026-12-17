@@ -424,7 +424,13 @@ func readDBusMessage(r *bufio.Reader) (dbusMessage, error) {
 			}
 			at += 4 + n + 1
 		case "g":
+			if at+1 > headerEnd {
+				return m, errors.New("a header field cut short")
+			}
 			n := int(msg[at])
+			if at+1+n+1 > headerEnd {
+				return m, errors.New("a header field cut short")
+			}
 			if code == 8 {
 				signature = string(msg[at+1 : at+1+n])
 			}

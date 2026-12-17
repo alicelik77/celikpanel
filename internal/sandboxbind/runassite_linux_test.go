@@ -45,6 +45,9 @@ func TestMain(m *testing.M) {
 			return view, viewErr
 		}}))
 	}
+	if len(os.Args) > 1 && os.Args[1] == stepFamilyProbeWord {
+		os.Exit(stepFamilyProbe(os.Stdout))
+	}
 	os.Exit(m.Run())
 }
 
@@ -55,7 +58,7 @@ type fakeRunAsSite struct {
 	ensureErr, unshareErr, detachErr, dropErr, execErr error
 	chdirErr, rootErr, droppedErr                      error
 	viewErr, kernelErr, sourcesErr, buildErr           error
-	scopeErr, nnpErr                                   error
+	scopeErr, nnpErr, familiesErr                      error
 	ppidAfterDrop                                      int
 	dropped                                            bool
 	// unwanted are the roots RootWanted says no for.
@@ -123,6 +126,10 @@ func (f *fakeRunAsSite) ops() runAsSiteOps {
 			return f.scopeErr
 		},
 		noNewPrivs: func() error { f.calls = append(f.calls, "nnp"); return f.nnpErr },
+		addressFamilies: func() error {
+			f.calls = append(f.calls, "families")
+			return f.familiesErr
+		},
 		drop: func(uid, gid uint32) error {
 			f.calls = append(f.calls, "drop "+strconv.Itoa(int(uid))+":"+strconv.Itoa(int(gid)))
 			f.dropped = f.dropErr == nil
@@ -162,7 +169,7 @@ func TestRunAsSiteDoesItsStepsInOrder(t *testing.T) {
 	roots := append(plainRoots("/r1", "/missing", "/r2"), RunAsSiteRoot{Path: "/views", OnlyWhenWanted: true})
 	code := runAsSite(runAsSiteWords, &out, roots, f.ops())
 	want := []string{"lock", "view shop", "kernel", "sources", "ensure /r1", "ensure /r2", "wanted /views", "ensure /views", "unshare", "slave", "detach /r1", "detach /r1/u2/app",
-		"build", "nnp", "drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
+		"build", "nnp", "families", "drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
 	if strings.Join(f.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls\n%q\nwant\n%q", f.calls, want)
 	}
@@ -214,7 +221,7 @@ func TestRunAsSiteLeavesTheViewsRootAloneWhenNotWanted(t *testing.T) {
 		{{ID: 1, MountPoint: "/"}},
 	}}
 	runAsSite(runAsSiteWords, &out, roots, f.ops())
-	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|build|nnp|drop ") {
+	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|build|nnp|families|drop ") {
 		t.Fatalf("calls %q", f.calls)
 	}
 }
@@ -238,6 +245,7 @@ func TestRunAsSiteFailsClosed(t *testing.T) {
 		"account files not made": {sourcesErr: errors.New("/run/celikpanel-passwd/shop/passwd: no such file")},
 		"view not built":         {buildErr: errors.New("/tmp is not empty")},
 		"no new privileges":      {nnpErr: errors.New("EINVAL")},
+		"no address-family rule": {familiesErr: errors.New("this build (riscv64) has no address-family filter")},
 	} {
 		var out bytes.Buffer
 		code := runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())

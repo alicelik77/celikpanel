@@ -228,7 +228,7 @@ func ServiceText(u Unit) (string, error) {
 	if u.Egress {
 		b.WriteString("ExecStopPost=-+" + sitesandbox.TaskHelperCommand(sitesandbox.EgressRemoveArgs(unit)) + "\n")
 	}
-	b.WriteString("RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n")
+	b.WriteString("RestrictAddressFamilies=" + sitesandbox.TaskAddressFamilies + "\n")
 	for _, line := range sitesandbox.TaskDirectives(u.Account, u.SocketBind) {
 		b.WriteString(line + "\n")
 	}
