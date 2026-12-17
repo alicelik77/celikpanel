@@ -125,6 +125,7 @@ const (
 	errCodeDNSEngineStateUnverified       = "DNS_ENGINE_STATE_UNVERIFIED"
 	errCodeDNSEngineMutationsHeld         = "DNS_ENGINE_MUTATIONS_HELD"
 	errCodeDNSEngineChangeAppliedRefresh  = "DNS_ENGINE_CHANGE_APPLIED_REFRESH_REQUIRED"
+	errCodeDNSEngineFollowUpPending       = "DNS_ENGINE_FOLLOW_UP_PENDING"
 	errCodeDNSSECEngineUnsupported        = "DNSSEC_ENGINE_UNSUPPORTED"
 	errCodeDNSSECStatusUnavailable        = "DNSSEC_STATUS_UNAVAILABLE"
 	errCodeWebServerRequired              = "WEB_SERVER_REQUIRED"
