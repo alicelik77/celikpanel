@@ -29,16 +29,24 @@ func verifiedAgentMutationReadiness(
 ) transport.HostMutationReadinessResponse {
 	if response.Ready {
 		if response.Code == "" && response.Reason == "" {
-			return response
+			return transport.HostMutationReadinessResponse{Ready: true}
 		}
 		return hostMutationUnavailable()
 	}
+	// The holder is passed on only with the package-manager reason and only
+	// when every value is closed (transport.ValidPackageManagerHolder).
+	holder := response.Holder
+	response.Holder = nil
 	switch response.Code {
 	case transport.HostMutationBusy:
 		switch response.Reason {
+		case transport.HostMutationReasonPackageManager:
+			if transport.ValidPackageManagerHolder(holder) {
+				response.Holder = holder
+			}
+			return response
 		case transport.HostMutationReasonAgentMutation,
-			transport.HostMutationReasonHostLock,
-			transport.HostMutationReasonPackageManager:
+			transport.HostMutationReasonHostLock:
 			return response
 		}
 	case transport.HostMutationUnavailable:

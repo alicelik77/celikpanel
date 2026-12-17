@@ -291,3 +291,35 @@ func TestNoUndecidedTalk(t *testing.T) {
 		}
 	}
 }
+
+// First-day corrections (16 December 2026): the pages said that phpMyAdmin and
+// phpPgAdmin run under their own accounts and that PostgreSQL is managed with
+// psql on Arch Linux, while a new server installs neither tool and carries the
+// database tool. The pages say what a new server gets today.
+func TestPagesSayTheDatabaseToolReplacedThePHPTools(t *testing.T) {
+	files, _ := rendered(t)
+	for page, gone := range map[string][]string{
+		"index.html":        {"phpMyAdmin, phpPgAdmin and webmail run under their own"},
+		"tr/index.html":     {"phpMyAdmin, phpPgAdmin ve web postası"},
+		"systems.html":      {"Manage PostgreSQL with psql"},
+		"tr/sistemler.html": {"PostgreSQL’i psql ile yönetin"},
+	} {
+		for _, needle := range gone {
+			if strings.Contains(string(files[page]), needle) {
+				t.Errorf("%s still says %q", page, needle)
+			}
+		}
+	}
+	for page, want := range map[string][]string{
+		"index.html":        {"phpMyAdmin and phpPgAdmin are no longer installed: the database tool that comes with CelikPanel takes their place", "its removal is offered in Components and never done silently", "alpha.169"},
+		"tr/index.html":     {"phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen veritabanı aracı alır", "hiçbir zaman sessizce yapılmaz"},
+		"systems.html":      {"phpMyAdmin and phpPgAdmin are no longer installed on any system: the database tool that comes with CelikPanel manages MariaDB and PostgreSQL."},
+		"tr/sistemler.html": {"phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen veritabanı aracı yönetir."},
+	} {
+		for _, needle := range want {
+			if !strings.Contains(string(files[page]), needle) {
+				t.Errorf("%s lacks %q", page, needle)
+			}
+		}
+	}
+}

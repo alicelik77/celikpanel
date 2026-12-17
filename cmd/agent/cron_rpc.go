@@ -413,7 +413,14 @@ func updateCronJobIn(store cronStore, username string, req *UpdateCronJobRequest
 	// edited or enabled, whoever asks (the screen offers neither): editing
 	// it would make it CelikPanel's. The administrator keeps it first
 	// (KeepCronLineV1); anyone may delete it.
-	if cronLineOutsideAt(username, existing, lines, index) {
+	//
+	// Only a crontab is read against that record. A moved site's task file
+	// is CelikPanel's own managed file: a hand edit of it is seen by its own
+	// check (SiteTasksSourceOwner), and the crontab record never learns the
+	// lines written to it. Reading it against the record refused every task
+	// added after the move as "not made in CelikPanel" (16 December 2026,
+	// lab of 15 December: the task "date +%F ..." could not be edited).
+	if store.crontab && cronLineOutsideAt(username, existing, lines, index) {
 		return errors.New(transport.CronJobOutsidePanel)
 	}
 	wanted := strings.Join(strings.Fields(req.Schedule+" "+req.Command), " ")

@@ -5,7 +5,9 @@ import { useI18n } from '../i18n';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import {
     fetchHostMutationReadiness,
+    PACKAGE_HOLDER_NAMED_AFTER_SECONDS,
     runHostMutationAdmission,
+    sameHostMutationReadiness,
     unverifiedHostMutationReadiness,
     type HostMutationReadiness,
 } from '../lib/panelUpdateAdmission';
@@ -63,6 +65,15 @@ type PanelBuild = {
     version: string;
     commit: string;
 };
+
+/**
+ * The owner's own command when the periodic package list refresh holds the
+ * package system (Debian 13, Ubuntu 22.04, 24.04 and 26.04 run it as
+ * apt-daily.service: apt.systemd.daily update, which installs nothing).
+ * Stopping it ends only that refresh; it runs again at its next timer. Never
+ * offered for an install or an upgrade, and never run by the panel.
+ */
+export const LIST_REFRESH_STOP_COMMAND = 'sudo systemctl stop apt-daily.service';
 
 export const PANEL_UPDATE_CHECK_TIMEOUT_MS = 8000;
 // While the card says the server is busy it reads readiness again by itself,
@@ -371,8 +382,7 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
             if (controller === own) controller = null;
             if (stopped || own.signal.aborted || lifecycleGeneration.current !== generation) return;
             if (next.ready || next.reason !== 'state_unverified') {
-                setReadiness(current => current && current.ready === next.ready
-                    && (current.ready || (!next.ready && current.reason === next.reason)) ? current : next);
+                setReadiness(current => current && sameHostMutationReadiness(current, next) ? current : next);
             }
             schedule();
         };
@@ -894,6 +904,23 @@ export function PanelUpdateCard({ activation = false }: { activation?: boolean }
                                 <div>
                                     <p className="font-semibold text-fg">{readinessTitle}</p>
                                     {!readinessChecking && readinessReason && <p className="mt-1 text-fg-muted">{readinessReason}</p>}
+                                    {!readinessChecking && readiness?.ready === false && readiness.holder
+                                        && readiness.holder.runningSeconds >= PACKAGE_HOLDER_NAMED_AFTER_SECONDS && (
+                                        // 16 Dec 2026: who holds the package system, for how long,
+                                        // and the owner's own command only for a list refresh. The
+                                        // panel never stops it itself.
+                                        <div className="mt-1 text-fg-muted" data-readiness-holder={readiness.holder.kind}>
+                                            <p>{t(`panelUpdate.holder.${readiness.holder.kind}`, {
+                                                minutes: String(Math.floor(readiness.holder.runningSeconds / 60)),
+                                                command: readiness.holder.command ?? '',
+                                            })}</p>
+                                            {readiness.holder.kind === 'list_refresh' && (
+                                                <code className="mt-2 block break-words rounded-lg border border-border bg-surface-2 px-3 py-2 text-left font-mono text-xs text-fg" data-readiness-holder-command="">
+                                                    {LIST_REFRESH_STOP_COMMAND}
+                                                </code>
+                                            )}
+                                        </div>
+                                    )}
                                     {!readinessChecking && readiness?.ready === false && (
                                         <p className="mt-1 text-fg-muted" data-readiness-auto-resume="">{t('services.mutationReadiness.autoResume')}</p>
                                     )}

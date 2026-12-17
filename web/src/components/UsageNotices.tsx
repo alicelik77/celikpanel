@@ -9,7 +9,7 @@ import { refusalText } from '../lib/apiError';
 import { invalidate, useRemote } from '../lib/remote';
 import { useNavigate } from '../router';
 import { sendRights } from '../lib/rights';
-import { USAGE_NOTICES_URL, USAGE_STATUS_URL, decodeUsageNotices, decodeUsageStatus, formatBytes, usageStatusProblems, type UsageNotice, type UsageStatus } from '../lib/usage';
+import { USAGE_NOTICES_URL, USAGE_STATUS_URL, decodeUsageNotices, decodeUsageStatus, formatBytes, usageNoticeSubject, usageStatusProblems, type UsageNotice, type UsageStatus } from '../lib/usage';
 
 // Traffic and disk notices (alpha.118, D-044): what happened, what keeps
 // working, who acts and how it resumes, before anything else. A notice stays
@@ -24,8 +24,9 @@ type Say = (key: TranslationKey, vars?: Record<string, string | number>) => stri
 /** One notice in words: the reason first, then the next step. */
 export function usageNoticeText(notice: UsageNotice, t: Say): { title: string; body: string } {
     const b = notice.body;
+    const subject = usageNoticeSubject(notice);
     const vars = {
-        what: b.subscription ?? '',
+        what: subject.kind === 'name' ? subject.name : t(subject.key, { owner: subject.owner }),
         owner: b.owner ?? '',
         reseller: b.reseller ?? '',
         used: formatBytes(b.used_bytes),

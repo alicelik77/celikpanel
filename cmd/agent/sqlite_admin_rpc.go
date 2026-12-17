@@ -73,21 +73,43 @@ func systemSQLiteDefinitions() []systemsqlite.Definition {
 	}
 }
 
+// systemSQLiteWriterAccounts are the accounts that may write the Roundcube SQLite database, in order:
+// webmail's own account first (webmail runs under it since alpha.147; its database is that account's,
+// 0660 in a 0700 folder), then the web server's account of a server where webmail runs in the web
+// server's pool. Webmail's own account exists only while webmail runs under it: a failed move puts
+// back the account it created, and removing webmail removes the account.
+// Roundcube veritabanına yazabilecek hesaplar, sırayla: önce web postasının kendi hesabı, sonra web
+// sunucusunun hesabı.
+func systemSQLiteWriterAccounts() []string {
+	return []string{phpToolAccount(phpToolWebmail), "www-data", "nginx", "http"}
+}
+
+// systemSQLiteLookupIdentity is the account and same-named group lookup; tests replace it.
+var systemSQLiteLookupIdentity = func(name string) (uint64, uint64, bool) {
+	account, err := user.Lookup(name)
+	if err != nil {
+		return 0, 0, false
+	}
+	group, err := user.LookupGroup(name)
+	if err != nil {
+		return 0, 0, false
+	}
+	uid, uidErr := strconv.ParseUint(account.Uid, 10, 32)
+	gid, gidErr := strconv.ParseUint(group.Gid, 10, 32)
+	if uidErr != nil || gidErr != nil {
+		return 0, 0, false
+	}
+	return uid, gid, true
+}
+
 // systemSQLiteWebWriterIdentity resolves the non-root account that writes the Roundcube SQLite database.
+// It is resolved again at every use (systemSQLiteCurrentOperations): webmail's own account is created by
+// the first setup, after the Agent started.
 // systemSQLiteWebWriterIdentity, Roundcube SQLite veritabanına yazan root olmayan hesabı çözümler.
 func systemSQLiteWebWriterIdentity() (uint32, uint32, bool) {
-	for _, name := range []string{"www-data", "nginx", "http"} {
-		account, err := user.Lookup(name)
-		if err != nil {
-			continue
-		}
-		group, err := user.LookupGroup(name)
-		if err != nil {
-			continue
-		}
-		uid, uidErr := strconv.ParseUint(account.Uid, 10, 32)
-		gid, gidErr := strconv.ParseUint(group.Gid, 10, 32)
-		if uidErr != nil || gidErr != nil || uid == 0 || gid == 0 {
+	for _, name := range systemSQLiteWriterAccounts() {
+		uid, gid, found := systemSQLiteLookupIdentity(name)
+		if !found || uid == 0 || gid == 0 || uid > 1<<32-1 || gid > 1<<32-1 {
 			continue
 		}
 		return uint32(uid), uint32(gid), true
@@ -95,15 +117,95 @@ func systemSQLiteWebWriterIdentity() (uint32, uint32, bool) {
 	return 0, 0, false
 }
 
+// newSystemSQLiteOwnerOperations builds the owner-isolated operations; tests replace it.
+var newSystemSQLiteOwnerOperations = systemsqlite.NewOwnerProcessMutableOperations
+
+// systemSQLiteCurrentOperations runs every owner-isolated operation with the writer identity of
+// this moment, not the one of the Agent's start: on a new server the Agent starts before the first
+// setup installs webmail under its own account, and the page would otherwise call webmail's
+// database unsafe until the Agent restarts. Only the writer identity is taken afresh; the path and
+// every other field stay the Manager's, and every check of the file and of the worker is unchanged
+// (the worker resolves the same identity itself and refuses any other).
+// Sahip ayrımlı her işlem, yazan hesabı ajanın açılışındaki değil o anki haliyle çalıştırır.
+type systemSQLiteCurrentOperations struct {
+	workspaceRoot string
+}
+
+func (operations systemSQLiteCurrentOperations) current(
+	definition systemsqlite.Definition,
+) (systemsqlite.MutableOperations, systemsqlite.Definition, error) {
+	for _, fresh := range systemSQLiteDefinitions() {
+		if fresh.ID == definition.ID {
+			definition.WriterUID = fresh.WriterUID
+			definition.WriterGID = fresh.WriterGID
+			definition.WriterIdentitySet = fresh.WriterIdentitySet
+		}
+	}
+	inner, err := newSystemSQLiteOwnerOperations([]systemsqlite.Definition{definition}, operations.workspaceRoot)
+	if err != nil {
+		return nil, definition, err
+	}
+	return inner, definition, nil
+}
+
+func (operations systemSQLiteCurrentOperations) Inspect(
+	ctx context.Context,
+	definition systemsqlite.Definition,
+) (systemsqlite.MutableInspection, error) {
+	inner, definition, err := operations.current(definition)
+	if err != nil {
+		return systemsqlite.MutableInspection{}, err
+	}
+	return inner.Inspect(ctx, definition)
+}
+
+func (operations systemSQLiteCurrentOperations) Check(
+	ctx context.Context,
+	definition systemsqlite.Definition,
+) (systemsqlite.CheckResult, error) {
+	inner, definition, err := operations.current(definition)
+	if err != nil {
+		return systemsqlite.CheckResult{}, err
+	}
+	return inner.Check(ctx, definition)
+}
+
+func (operations systemSQLiteCurrentOperations) Snapshot(
+	ctx context.Context,
+	definition systemsqlite.Definition,
+	destination *os.File,
+	limits systemsqlite.SnapshotLimits,
+) error {
+	inner, definition, err := operations.current(definition)
+	if err != nil {
+		return err
+	}
+	return inner.Snapshot(ctx, definition, destination, limits)
+}
+
+func (operations systemSQLiteCurrentOperations) Optimize(
+	ctx context.Context,
+	definition systemsqlite.Definition,
+) error {
+	inner, definition, err := operations.current(definition)
+	if err != nil {
+		return err
+	}
+	return inner.Optimize(ctx, definition)
+}
+
 func newSystemSQLiteManager() (*systemsqlite.Manager, error) {
 	definitions := systemSQLiteDefinitions()
 	snapshotRoot := systemSQLiteSnapshotDirectory()
 	// Inventory remains visible when the platform cannot provide the Linux owner-UID boundary; mutable actions then fail closed.
 	// Platform Linux sahip-UID sınırını sağlayamazsa envanter görünür kalır; değiştirilebilir işlemler güvenli biçimde reddedilir.
-	mutableOperations, _ := systemsqlite.NewOwnerProcessMutableOperations(
+	mutableOperations, err := newSystemSQLiteOwnerOperations(
 		definitions,
 		systemSQLiteOwnerWorkspaceRoot(),
 	)
+	if err == nil {
+		mutableOperations = systemSQLiteCurrentOperations{workspaceRoot: systemSQLiteOwnerWorkspaceRoot()}
+	}
 	return systemsqlite.NewManager(definitions, systemsqlite.Options{
 		SnapshotRoot:      snapshotRoot,
 		MutableOperations: mutableOperations,

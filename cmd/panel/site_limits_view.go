@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -1607,12 +1608,15 @@ func (p *Panel) noteHostingProjectQuota(ctx context.Context, mounted bool) {
 }
 
 // diskEnforcementProblems: one line for the server when the hosting file
-// system has no project quota: a subscription's disk limit is measured and
-// acted on by the panel (uploads stop, the overuse policy), but the file
-// system itself does not refuse a write. Nothing is said before a
-// measurement read the answer.
-func diskEnforcementProblems(raw string) []monitoringProblem {
-	if raw == "" {
+// system has no project quota AND a subscription has a disk limit: that
+// limit is measured and acted on by the panel (uploads stop, the overuse
+// policy), but the file system itself does not refuse a write. Without any
+// disk limit set the missing project quota is a fact of the file system that
+// nobody can act on today, not a problem: no line and no alert (first-day
+// corrections, 16 December 2026; every fresh cloud server showed it).
+// Nothing is said before a measurement read the answer.
+func diskEnforcementProblems(raw string, diskLimitSet bool) []monitoringProblem {
+	if raw == "" || !diskLimitSet {
 		return nil
 	}
 	var fact hostingProjectQuota
@@ -1624,4 +1628,22 @@ func diskEnforcementProblems(raw string) []monitoringProblem {
 		Subject: "/var/www/celikpanel", ObservedAt: fact.ObservedAt,
 		Action: monitoringProblemAction{Kind: "open", To: "/plans"},
 	}}
+}
+
+// diskLimitSet says whether any subscription has a disk limit the panel
+// enforces: a limit above zero, on any subscription but the administrator's
+// own workspace (which is never metered, evaluateDiskLimits). A database
+// that cannot be read says yes, so a limit the owner set is never hidden.
+func diskLimitSet(ctx context.Context, db *sql.DB) bool {
+	var set bool
+	err := db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM subscriptions s JOIN users o ON o.id = s.owner_id
+			WHERE COALESCE(s.disk_quota_mb, 0) > 0
+			  AND NOT (o.role = 'admin' AND s.plan_id IS NULL AND s.name = 'Admin Subscription'))`).Scan(&set)
+	if err != nil {
+		log.Printf("disk limits: whether one is set could not be read: %v", err)
+		return true
+	}
+	return set
 }

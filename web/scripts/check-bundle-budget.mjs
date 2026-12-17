@@ -612,6 +612,20 @@ const screenPartBudgets = {
   // "mailDatabases" are at their budgets; no existing part's budget is raised;
   // set with at least 25% headroom from its Turkish file.
   mailSigningUnsigned: kib(1.25, 1),
+  // 16 Dec 2026, D-054: why a Node.js download was not installed (could not be
+  // fetched; wrong signature or a key this panel does not know; the archive does
+  // not match the signed list, or a file is too large). A new part, since
+  // "errors" is at its budget; no existing part's budget is raised; set with at
+  // least 25% headroom from its Turkish file (measured 1.31 / 0.55 KiB with the
+  // step-down note, which the correction round removed).
+  nodeSignature: kib(2.5, 1.25),
+  // Waiting operations (16 Dec 2026, the beta's corrections): a domain's deletion
+  // waiting for a busy server or reading its result, who holds the package system
+  // on the update card, and how a scheduled task differs from cron (moved from
+  // "siteTasks"). A new part, since "sites", "settings" and "siteTasks" are at
+  // their budgets; no existing part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  waitingWords: kib(6, 2),
   // R4b (16 Dec 2026): the Problems now lines of the step that gives site units written before
   // R4b the protection that hides other customers' processes and accounts, and restarts each running one
   // once. A new part, so no existing part's budget is raised; set with at least 25% headroom

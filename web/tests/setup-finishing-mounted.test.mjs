@@ -41,6 +41,8 @@ const visibleReadsURL = dataURL(compile('../src/lib/visibleReads.ts'));
 const catalogues = { en: { ...en, ...enScreens, ...enServerScreens }, tr: { ...tr, ...trScreens, ...trServerScreens } };
 const stub = dataURL(`
 import React from '${reactURL}';
+// First-day corrections: the ready screen reads webmail's address through lib/remote (read idle here).
+export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw;
 const fill = (text, vars) => String(text).replace(/\\{(\\w+)\\}/g, (all, name) => vars && vars[name] !== undefined ? String(vars[name]) : all);
 export const useAuth = () => ({ role: 'admin', user: { username: 'admin' }, logout() {} });
 export const useI18n = () => ({ locale: globalThis.finishing.locale, t: (key, vars) => fill(globalThis.finishing.catalogue[key] ?? key, vars), screensReady: true, screensFailed: false });

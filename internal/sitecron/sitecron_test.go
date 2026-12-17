@@ -92,26 +92,20 @@ func TestTranslateTable(t *testing.T) {
 	}
 }
 
-// TestSplitCommandLikeCron: "%" ends the command, the rest is standard input
-// with a final newline; "\%" is "%" in both parts (the bytes measured with
-// od -c on both systems for "od -c%line one%line two\%literal").
-func TestSplitCommandLikeCron(t *testing.T) {
-	cases := []struct {
-		rest, command, input string
-		has                  bool
-	}{
-		{`od -c > $HOME/x%line one%line two\%literal`, `od -c > $HOME/x`, "line one\nline two%literal\n", true},
-		{`date +\%T >> log`, `date +%T >> log`, "", false},
-		{`echo a\\%b`, `echo a\\`, "b\n", true},
-		{`cat%`, `cat`, "", false},
-		{`cat%x%`, `cat`, "x\n", true},
-		{`cat%a\b`, `cat`, "a\\b\n", true},
-		{`printf '\%s|\%s\n' "a b" 'c"d'`, `printf '%s|%s\n' "a b" 'c"d'`, "", false},
-	}
-	for _, c := range cases {
-		command, input, has := SplitCommand(c.rest)
-		if command != c.command || input != c.input || has != c.has {
-			t.Errorf("%q: got %q %q %v, want %q %q %v", c.rest, command, input, has, c.command, c.input, c.has)
+// TestPercentIsAnOrdinaryCharacter (16 December 2026, lab of 15 December):
+// a task is a timer, so "%" does not end the command as it does in cron; the
+// command is run exactly as written, "\%" included, with no standard input.
+func TestPercentIsAnOrdinaryCharacter(t *testing.T) {
+	for _, command := range []string{
+		`date +%F > out.txt`,
+		`od -c > $HOME/x%line one%line two\%literal`,
+		`date +\%T >> log`,
+		`cat%`,
+		`printf '%s|%s\n' "a b" 'c"d'`,
+	} {
+		e := Parse("17 3 * * * " + command).Entries[0]
+		if e.Kind != KindJob || e.Command != command || e.Text != "17 3 * * * "+command {
+			t.Errorf("%q: %+v", command, e)
 		}
 	}
 }
@@ -193,7 +187,7 @@ func TestParseLinesLikeCron3(t *testing.T) {
 	type want struct {
 		kind           Kind
 		reason         string
-		command, input string
+		command        string
 		name, value    string
 		schedule, text string
 	}
@@ -208,9 +202,9 @@ func TestParseLinesLikeCron3(t *testing.T) {
 		{"* * * *\u2003* echo hi", want{kind: KindInvalid, reason: ReasonSchedule}},
 		{"*\t*\t*\t*\t*\techo\u00a0hi", want{kind: KindJob, schedule: "* * * * *", command: "echo\u00a0hi", text: "*\t*\t*\t*\t*\techo\u00a0hi"}},
 		{"\u00a0", want{kind: KindInvalid, reason: ReasonSchedule}},
-		// Trailing blanks stay in the command and its input.
+		// Trailing blanks stay in the command.
 		{"* * * * * echo foo\\ ", want{kind: KindJob, schedule: "* * * * *", command: "echo foo\\ ", text: "* * * * * echo foo\\"}},
-		{"* * * * * cat%abc   ", want{kind: KindJob, schedule: "* * * * *", command: "cat", input: "abc   \n", text: "* * * * * cat%abc"}},
+		{"* * * * * cat%abc   ", want{kind: KindJob, schedule: "* * * * *", command: "cat%abc   ", text: "* * * * * cat%abc"}},
 		{"@daily  run.sh\t", want{kind: KindJob, schedule: "@daily", command: "run.sh\t", text: "@daily  run.sh"}},
 		// The command limit.
 		{"* * * * * " + long, want{kind: KindJob, schedule: "* * * * *", command: long, text: "* * * * * " + long}},
@@ -247,8 +241,8 @@ func TestParseLinesLikeCron3(t *testing.T) {
 		}
 		switch w.kind {
 		case KindJob:
-			if got.Schedule != w.schedule || got.Command != w.command || got.Input != w.input || got.Text != w.text {
-				t.Errorf("%q: schedule %q command %q input %q text %q", c.line, got.Schedule, got.Command, got.Input, got.Text)
+			if got.Schedule != w.schedule || got.Command != w.command || got.Text != w.text {
+				t.Errorf("%q: schedule %q command %q text %q", c.line, got.Schedule, got.Command, got.Text)
 			}
 		case KindEnv:
 			if got.Name != w.name || got.Value != w.value {

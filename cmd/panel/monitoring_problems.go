@@ -408,7 +408,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(p.serviceOperationUnsettledProblems(ctx), nil)
 	// S4 R2a: the sites' limits and the disk's (site_limits_view.go).
 	add(p.siteLimitProblems(ctx, now), nil)
-	add(diskEnforcementProblems(p.setting(ctx, settingHostingProjectQuota)), nil)
+	add(diskEnforcementProblems(p.setting(ctx, settingHostingProjectQuota), diskLimitSet(ctx, db)), nil)
 	// alpha.149: database users a plan's database limits did not reach
 	// (database_limits_problems.go).
 	add(p.databaseLimitsProblems(ctx), nil)

@@ -176,30 +176,46 @@ func (p *Panel) readNotifications(r *http.Request, caller *Caller) (notification
 		return report, err
 	}
 	rows, err = db.QueryContext(ctx, `
-		SELECT id, kind, audience, subscription_id, body, created_at FROM usage_notices
+		SELECT id, kind, audience, subscription_id, body, created_at, period FROM usage_notices
 		WHERE user_id = ? AND seen_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?`, caller.ID, notificationsListLimit)
 	if err != nil {
 		return report, err
 	}
+	type storedUsage struct {
+		item   notificationItem
+		period string
+	}
+	var usage []storedUsage
 	for rows.Next() {
-		var item notificationItem
+		var s storedUsage
 		var raw string
 		var body usageNoticeBody
-		if err := rows.Scan(&item.ID, &item.Kind, &item.Audience, &item.SubscriptionID, &raw, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&s.item.ID, &s.item.Kind, &s.item.Audience, &s.item.SubscriptionID, &raw, &s.item.CreatedAt, &s.period); err != nil {
 			rows.Close()
 			return report, err
 		}
 		if json.Unmarshal([]byte(raw), &body) != nil {
 			continue
 		}
-		item.Source, item.Usage = "usage", &body
-		item.NeedsAction = usageNoticeNeedsAction(item.Kind, item.Audience)
-		item.FixPath = usageNoticeFixPath(item.Kind, item.Audience, body)
-		report.Items = append(report.Items, item)
+		s.item.Source, s.item.Usage = "usage", &body
+		s.item.NeedsAction = usageNoticeNeedsAction(s.item.Kind, s.item.Audience)
+		s.item.FixPath = usageNoticeFixPath(s.item.Kind, s.item.Audience, body)
+		usage = append(usage, s)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return report, err
+	}
+	for _, s := range usage {
+		// A disk notice whose episode ended is no longer listed (the same
+		// reading as /usage-notices).
+		current, err := usageNoticeStillTrue(ctx, db, s.item.Kind, s.item.SubscriptionID, s.period)
+		if err != nil {
+			return report, err
+		}
+		if current {
+			report.Items = append(report.Items, s.item)
+		}
 	}
 	if err := p.readSiteLimitNotifications(r, caller, &report); err != nil {
 		return report, err

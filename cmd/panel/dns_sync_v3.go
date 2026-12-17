@@ -271,7 +271,7 @@ func (p *Panel) syncZoneToDNSV3Locked(
 				// Meşgul reddi: kayıtlı değişiklik, sunucu boşalınca kendiliğinden yayımlanır.
 				log.Printf("dns V3 sync %s generation %d: %v (%s); the saved change is published by itself once the host is free",
 					domain, plan.Commitment.DesiredGeneration, callErr, hostMutationBusyLogDetail(callErr))
-				p.dnsPendingPublications().armRepublish()
+				p.dnsPendingPublications().noteBusyRefusal(domain, hostMutationBusyReason(callErr))
 				return &dnsAgentPublicationError{Err: callErr}
 			}
 			log.Printf("dns V3 sync %s generation %d: %v",

@@ -119,6 +119,17 @@ test('pam_shells (Arch) and FTP configured by hand: the reason is the system rul
   }
 });
 
+test('the vsftpd package’s own file (16 Dec 2026): not “configured by hand”; CelikPanel’s FTP takes over at the next change, so a login can be added', async () => {
+  await mount(view({ warnings: ['sftp_password_off'], ftpInstalled: true, ftpConfig: 'package', logins: ['anna-up'] }), 'admin');
+  try {
+    assert.ok(!text().includes('ftpLogins.noSignIn'), text());
+    assert.ok(!text().includes('ftpOwner'), text());
+    assert.ok(buttonWith('ftpLogins.add'), 'a login can be added');
+  } finally {
+    await cleanup();
+  }
+});
+
 test('keys only with CelikPanel’s FTP over TLS: logins connect with it (host, port), SFTP is not offered, adding works', async () => {
   await mount(view({ warnings: ['sftp_password_off'], ftpInstalled: true, ftpConfig: 'managed', logins: ['anna-up'] }), 'admin');
   try {

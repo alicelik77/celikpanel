@@ -1975,7 +1975,7 @@ and started on demand) and Ubuntu 24.04.4 (kernel 6.8.0-138, systemd 255.4, cron
 | File | What |
 |---|---|
 | `/etc/celikpanel-cron/<site id>.crontab` | the site's tasks in crontab form, the one source (0640 root:root in a 0711 folder; CelikPanel's render header and a six-line `#|` intro) |
-| `/etc/celikpanel-cron/<site id>.d/<n>.sh`, `<n>.in` | task n's command exactly as cron hands it to the shell, and its standard input (`%`); 0640 root with the site's group, in a 0750 folder of that group |
+| `/etc/celikpanel-cron/<site id>.d/<n>.sh` | task n's command exactly as written (since 16 December 2026 a `%` is an ordinary character, not cron's start of standard input; an `<n>.in` an earlier version wrote is removed at the next render); 0640 root with the site's group, in a 0750 folder of that group |
 | `/etc/celikpanel-cron/<site id>.d/env` | the crontab's `NAME=value` settings (an environment file systemd reads as root) |
 | `/etc/systemd/system/celikcron-<site id>-<n>.service`, `.timer` | the units, under the D-031 rule |
 
@@ -1988,7 +1988,7 @@ only. A task keeps its number while its text stays the same (its service names i
 `ConditionPathExists=` the site's slice file (below), `User=` and `Group=` the site's
 account, `Slice=` the site's slice, `WorkingDirectory=` its home, `UMask=0002`,
 `Environment=PATH=/usr/bin:/bin SHELL=/bin/sh`, then `EnvironmentFile=-/etc/environment`,
-`-/etc/default/locale` and the site's own settings file (a later file wins), `StandardInput=file:<n>.in` where the task has input,
+`-/etc/default/locale` and the site's own settings file (a later file wins) (no `StandardInput=`: since 16 December 2026 a `%` is an ordinary character of the command),
 `ExecStart=<the crontab's SHELL> <n>.sh`, the SMTP block's helper lines (§3, through the
 tasks' own copy of the helper, `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4),
 `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, the programs' log rate limit
@@ -2119,7 +2119,7 @@ settings file; a task that needs one sets it in its command (`GOGC=off ./job`).
 | `$0` | `/bin/sh` | the task's file (`<n>.sh`) |
 | extra environment | — | `USER`, `INVOCATION_ID`, `JOURNAL_STREAM`, `MEMORY_PRESSURE_*`, `SYSTEMD_EXEC_PID`, `TRIGGER_*` |
 | login id (audit) | set by PAM | not set |
-| standard input without `%` | an empty pipe | `/dev/null` (both end at once) |
+| standard input | an empty pipe, or the text after a `%` | `/dev/null` (both end at once); a `%` is an ordinary character of the command (16 December 2026) |
 | output | not mailed (`MAILTO=""` since alpha.125) | kept in the journal with the run |
 | open files hard limit (Ubuntu) | 1048576 | 524288 |
 | still running when its time comes | a second copy starts | not started again; starts once more right after it ends |

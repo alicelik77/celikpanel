@@ -140,9 +140,10 @@ function payload(services) {
 const originalFetch = globalThis.fetch;
 let tree;
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-function serve(managed) {
+function serve(managed, more = {}) {
   globalThis.fetch = async (input) => {
     const path = String(input).split('?')[0];
+    if (more[path] !== undefined) return answer(more[path]);
     if (path === '/api/v1/managed-services' || path === '/api/v1/managed-services/scan') return answer(managed);
     if (path === '/api/v1/host-mutation-readiness') return answer({ ready: true });
     if (path === '/api/v1/firewall') return answer({ enabled: true, engine_available: true, tcp_ports: [22, 80, 443], udp_ports: [], ssh_ports: [22], persistence_state: 'ready' });
@@ -150,13 +151,13 @@ function serve(managed) {
   };
 }
 async function settle() { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); }); }
-async function mount(managed, catalogue = words) {
+async function mount(managed, catalogue = words, more = {}) {
   globalThis.bundleWords = catalogue;
   globalThis.bundleToasts = [];
   globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null, body: { style: {} } };
   globalThis.bundleTracker.calls.length = 0;
   globalThis.bundleTracker.set({ operation: null, failure: null, catalogSnapshot: null, locked: false });
-  serve(managed);
+  serve(managed, more);
   await act(async () => { tree = Renderer.create(React.createElement(ServiceList, {})); });
   for (let i = 0; i < 3; i += 1) await settle();
 }
@@ -304,4 +305,63 @@ test('the new version texts exist in English and Turkish, in the components part
     assert.equal(typeof trComponents[key], 'string', key);
     assert.notEqual(trComponents[key], enComponents[key], key);
   }
+});
+
+// First-day corrections: Roundcube is a tree, not a package, so the scan has no
+// version for it; its row says the version the installed tree says it is, the
+// one the update offer reads.
+// Roundcube satırı, güncelleme önerisinin okuduğu kurulu ağaç sürümünü söyler.
+test('the Roundcube row says the installed version the update offer reads', async () => {
+  const update = { state: 'read', check: { installed: true, version: '1.6.15', line: '1.6', latest_on_line: '1.6.15', update_available: false } };
+  await mount(payload([
+    component('nginx', 'web', true, nginxVersion),
+    component('roundcube', 'email', true, { kind: 'tool', status: 'installed' }),
+  ]), words, { '/api/v1/service/roundcube/update': update });
+  try {
+    const cells = versionsIn(rowOf('roundcube'));
+    assert.ok(cells.length >= 1, 'the row says a version');
+    for (const node of cells) {
+      assert.equal(node.props.title, '1.6.15');
+      assert.equal(label(node), '1.6.15');
+      assert.match(node.props.className, /font-mono/);
+    }
+  } finally { await unmount(); }
+  // A read that says Roundcube is not installed, or that cannot be read, shows no version.
+  for (const answerBody of [{ ...update, check: { ...update.check, installed: false } }, { state: 'unknown' }]) {
+    await mount(payload([
+      component('roundcube', 'email', true, { kind: 'tool', status: 'installed' }),
+    ]), words, { '/api/v1/service/roundcube/update': answerBody });
+    try {
+      assert.deepEqual(versionsIn(rowOf('roundcube')), []);
+    } finally { await unmount(); }
+  }
+});
+
+// First-day corrections: a server that never had the PHP database tools shows
+// no row for them; where one is installed its row stays with its removal offer.
+// PHP veritabanı araçları kurulu değilse satırları yok; kuruluysa satır kalır.
+test('the PHP database tool rows are drawn only where the tool is installed', async () => {
+  const replaced = { kind: 'tool', not_offered: true, not_offered_reason: 'replaced' };
+  await mount(payload([
+    component('nginx', 'web', true, nginxVersion),
+    component('phpmyadmin', 'database', false, replaced),
+    component('phppgadmin', 'database', false, replaced),
+    component('mariadb', 'database', true, mariadbVersion),
+  ]));
+  try {
+    assert.equal(rowOf('phpmyadmin'), undefined, 'no phpMyAdmin row on a server that never had it');
+    assert.equal(rowOf('phppgadmin'), undefined, 'no phpPgAdmin row on a server that never had it');
+    assert.ok(rowOf('mariadb'), 'the other database rows stay');
+    assert.equal(tree.root.findAll((node) => node.props && node.props['data-replaced'] !== undefined).length, 0);
+    const count = tree.root.findAll((node) => node.props && node.props['data-component-count'] !== undefined)[0];
+    assert.equal(label(count), say('services.countInstalled', { total: 3, installed: 2 }), 'the count leaves the hidden rows out');
+  } finally { await unmount(); }
+  await mount(payload([
+    component('phpmyadmin', 'database', true, { kind: 'tool', status: 'installed' }),
+    component('phppgadmin', 'database', false, replaced),
+  ]));
+  try {
+    assert.ok(rowOf('phpmyadmin'), 'an installed PHP tool keeps its row');
+    assert.equal(rowOf('phppgadmin'), undefined);
+  } finally { await unmount(); }
 });

@@ -755,6 +755,20 @@ test('a valid operator licence shows its holder and end, and offers no key, no c
   assert.ok(text().includes('license.operator.soonTitle')&&text().includes('license.operator.soonHelp'));
  }finally{await cleanup()}
 });
+// First-day corrections (16 Dec 2026): a license file is never checked online, so its clock lapse says the date
+// the file was signed, not "its last license check".
+test('a clock lapse of an operator licence names the date its file was signed, not a last check',async()=>{
+ try{
+  await mountLicense({state:'verification_unavailable',can_provision:false,reason:'clock_behind',kind:'operator',holder:'x'});
+  await flush();
+  assert.ok(text().includes('license.clockBehind.title')&&text().includes('license.clockBehind.operatorHelp'),text());
+  assert.ok(!text().includes('"license.clockBehind.help"'),'the online check sentence is not said');
+  assert.ok(!!button('license.refresh'),'Check again stays available');
+ }finally{await cleanup()}
+ const offline=await import(offlineURL);
+ assert.equal(offline.licenseCheckGuidance({state:'verification_unavailable',can_provision:false,reason:'clock_behind',kind:'operator'}).help,'license.clockBehind.operatorHelp');
+ assert.equal(offline.licenseCheckGuidance({state:'verification_unavailable',can_provision:false,reason:'clock_behind'}).help,'license.clockBehind.help');
+});
 test('an ended operator licence lets a key be entered, without the account link',async()=>{
  try {
   await mountLicense({state:'expired',can_provision:false,kind:'operator',holder:'x',expires_at:Math.floor(Date.now()/1000)-1});

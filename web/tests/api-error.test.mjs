@@ -252,3 +252,28 @@ test('AGENT_UNREACHABLE shows its own sentence in EN and TR', () => {
   assert.notEqual(en['err.AGENT_UNREACHABLE'], en['err.INTERNAL']);
   assert.notEqual(tr['err.AGENT_UNREACHABLE'], tr['err.INTERNAL']);
 });
+
+// Lab of 15 December 2026: "cron.min_interval_minutes is below the minimum 5"
+// reached the Scheduled tasks screen. A task's limit refusal carries a reason;
+// the screen says it in words, in the reader's language, never by the key.
+test('a scheduled task limit refusal is said in words in both languages', async () => {
+  const fill = (catalogue) => (key, vars) => {
+    const text = catalogue[key];
+    if (text === undefined) return key;
+    return String(text).replace(/\{(\w+)\}/g, (all, name) => (vars && vars[name] !== undefined ? String(vars[name]) : all));
+  };
+  const answer = (reason, vars) => new Response(JSON.stringify({
+    error: 'Nothing was saved: (the server\'s own sentence)', code: 'SETTING_ABOVE_LIMIT', reason,
+    details: ['cron.min_interval_minutes: 1 (limit 5, set by the server administrator)'], vars,
+  }), { status: 409, headers: { 'content-type': 'application/json' } });
+  const interval = await readApiError(answer('cron_min_interval', { key: 'cron.min_interval_minutes', value: '1', limit: '5', set_by: 'server' }));
+  const jobs = await readApiError(answer('cron_max_jobs', { key: 'cron.max_jobs', value: '4', limit: '3', set_by: 'server' }));
+  for (const [locale, catalogue, words] of [['en', en, /at least 5 minutes apart/], ['tr', tr, /en az 5 dakika olmalıdır/]]) {
+    const text = apiErrorText(interval, fill(catalogue));
+    assert.match(text, words, locale);
+    assert.ok(!/cron\.|min_interval|\{/.test(text), `${locale}: ${text}`);
+    const jobsText = apiErrorText(jobs, fill(catalogue));
+    assert.match(jobsText, locale === 'en' ? /at most 3 scheduled tasks/ : /en çok 3 zamanlanmış görev/);
+    assert.ok(!/cron\.|max_jobs|\{/.test(jobsText), `${locale}: ${jobsText}`);
+  }
+});

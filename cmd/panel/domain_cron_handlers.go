@@ -112,6 +112,17 @@ func (p *Panel) handleListCronJobs(w http.ResponseWriter, r *http.Request, tenan
 	if caller := currentCaller(r); caller == nil || !caller.hasAccountRole(roleAdmin) {
 		resp.Reappeared = nil
 		resp.LeftUnits = nil
+		// The shell names the task's script on the server in front of its
+		// own errors ("/etc/celikpanel-cron/3.d/1.sh: 1: ..."). The screen
+		// already read such lines without it; the answer itself now carries
+		// no server path for a customer or a reseller (lab of 15 December
+		// 2026). The administrator's answer keeps the line as written: the
+		// script is where the administrator reads what ran.
+		for i := range resp.Jobs {
+			if run := resp.Jobs[i].Run; run != nil {
+				run.Output = taskOutputWithoutScriptPath(run.Output)
+			}
+		}
 	}
 
 	json.NewEncoder(w).Encode(resp)

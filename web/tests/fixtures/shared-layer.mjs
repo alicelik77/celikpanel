@@ -141,6 +141,8 @@ const componentCensusURL = compileSource('lib/componentCensus.ts', unexpected('l
 const visibleReadsURL = compileSource('lib/visibleReads.ts', unexpected('lib/visibleReads.ts'));
 // The installed package version reader (alpha.97) has no imports of its own.
 export const packageVersionURL = compileSource('lib/packageVersion.ts', unexpected('lib/packageVersion.ts'));
+// The guarded browser storage reads (first-day corrections): no imports.
+export const browserStorageURL = compileSource('lib/browserStorage.ts', unexpected('lib/browserStorage.ts'));
 // One running rule for every screen that reads a component's status (alpha.98).
 export const serviceStatusURL = compileSource('lib/serviceStatus.ts', unexpected('lib/serviceStatus.ts'));
 // Whether this host holds the sites' mail block and whose file it is (the
@@ -332,6 +334,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/componentCensus': componentCensusURL,
     '/visibleReads': visibleReadsURL,
     '/lib/packageVersion': packageVersionURL,
+    '/lib/browserStorage': browserStorageURL,
     '/lib/serviceStatus': serviceStatusURL,
     '/lib/mailBlock': mailBlockURL,
     '/lib/phpTools': phpToolsURL,

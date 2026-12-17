@@ -123,6 +123,108 @@ func TestSystemSQLiteDefinitionsHonorPanelDataDirectoryAndOverrides(t *testing.T
 	}
 }
 
+type recordingSystemSQLiteOperations struct {
+	built  [][]systemsqlite.Definition
+	passed []systemsqlite.Definition
+}
+
+func (r *recordingSystemSQLiteOperations) Inspect(_ context.Context, d systemsqlite.Definition) (systemsqlite.MutableInspection, error) {
+	r.passed = append(r.passed, d)
+	return systemsqlite.MutableInspection{JournalMode: "wal"}, nil
+}
+func (r *recordingSystemSQLiteOperations) Check(_ context.Context, d systemsqlite.Definition) (systemsqlite.CheckResult, error) {
+	r.passed = append(r.passed, d)
+	return systemsqlite.CheckResult{}, nil
+}
+func (r *recordingSystemSQLiteOperations) Snapshot(_ context.Context, d systemsqlite.Definition, _ *os.File, _ systemsqlite.SnapshotLimits) error {
+	r.passed = append(r.passed, d)
+	return nil
+}
+func (r *recordingSystemSQLiteOperations) Optimize(_ context.Context, d systemsqlite.Definition) error {
+	r.passed = append(r.passed, d)
+	return nil
+}
+
+// Webmail runs under its own account since alpha.147 (database celikpanel-webmail 0660 in a 0700
+// folder): the System SQLite page showed "could not be inspected safely" because the writer was
+// looked up as the web server's account, and only once, when the Agent started (before the first
+// setup made webmail's account). The writer is now webmail's own account when it exists, resolved
+// at every use; the web server's account stays the writer where webmail's account does not exist.
+func TestSystemSQLiteRoundcubeWriterIsWebmailsOwnAccountResolvedAtUse(t *testing.T) {
+	accounts := map[string][2]uint64{"www-data": {33, 33}}
+	previousLookup := systemSQLiteLookupIdentity
+	systemSQLiteLookupIdentity = func(name string) (uint64, uint64, bool) {
+		ids, found := accounts[name]
+		return ids[0], ids[1], found
+	}
+	t.Cleanup(func() { systemSQLiteLookupIdentity = previousLookup })
+	recorder := &recordingSystemSQLiteOperations{}
+	previousOperations := newSystemSQLiteOwnerOperations
+	newSystemSQLiteOwnerOperations = func(definitions []systemsqlite.Definition, _ string) (systemsqlite.MutableOperations, error) {
+		recorder.built = append(recorder.built, definitions)
+		return recorder, nil
+	}
+	t.Cleanup(func() { newSystemSQLiteOwnerOperations = previousOperations })
+
+	roundcubeAtStart := func() systemsqlite.Definition {
+		for _, definition := range systemSQLiteDefinitions() {
+			if definition.ID == systemsqlite.DatabaseRoundcube {
+				return definition
+			}
+		}
+		t.Fatal("no Roundcube definition")
+		return systemsqlite.Definition{}
+	}
+	// The Agent starts on a new server: webmail is not installed yet, the web server's account writes.
+	atStart := roundcubeAtStart()
+	if !atStart.WriterIdentitySet || atStart.WriterUID != 33 || atStart.WriterGID != 33 {
+		t.Fatalf("writer before webmail's account = %+v", atStart)
+	}
+	// The first setup installs webmail under its own account while the Agent runs.
+	accounts["celikpanel-webmail"] = [2]uint64{991, 992}
+	operations := systemSQLiteCurrentOperations{workspaceRoot: "/tmp"}
+	ctx := context.Background()
+	if _, err := operations.Inspect(ctx, atStart); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := operations.Check(ctx, atStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := operations.Snapshot(ctx, atStart, nil, systemsqlite.SnapshotLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := operations.Optimize(ctx, atStart); err != nil {
+		t.Fatal(err)
+	}
+	if len(recorder.passed) != 4 || len(recorder.built) != 4 {
+		t.Fatalf("calls = %d, built = %d", len(recorder.passed), len(recorder.built))
+	}
+	for i, passed := range recorder.passed {
+		if !passed.WriterIdentitySet || passed.WriterUID != 991 || passed.WriterGID != 992 {
+			t.Fatalf("call %d ran with writer %d:%d (set %v), want webmail's own account 991:992", i, passed.WriterUID, passed.WriterGID, passed.WriterIdentitySet)
+		}
+		if passed.Path != atStart.Path || passed.ID != atStart.ID || passed.Mutable != atStart.Mutable {
+			t.Fatalf("call %d changed more than the writer: %+v", i, passed)
+		}
+		if len(recorder.built[i]) != 1 || recorder.built[i][0] != passed {
+			t.Fatalf("call %d: operations built for %+v, passed %+v", i, recorder.built[i], passed)
+		}
+	}
+	if fresh := roundcubeAtStart(); fresh.WriterUID != 991 || fresh.WriterGID != 992 {
+		t.Fatalf("the worker's own definition = %+v, want webmail's own account", fresh)
+	}
+	// Webmail removed: its account goes, the web server's account is the writer again.
+	delete(accounts, "celikpanel-webmail")
+	if fresh := roundcubeAtStart(); fresh.WriterUID != 33 {
+		t.Fatalf("writer after webmail's account is gone = %+v", fresh)
+	}
+	// No account at all: no writer identity (mutable operations then refuse).
+	delete(accounts, "www-data")
+	if fresh := roundcubeAtStart(); fresh.WriterIdentitySet {
+		t.Fatalf("writer without any account = %+v", fresh)
+	}
+}
+
 func TestSystemSQLiteRPCValidatesEveryRequestAndProtocol(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "panel.sqlite3")
 	createAgentSQLiteTestDatabase(t, databasePath)

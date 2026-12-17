@@ -434,6 +434,58 @@ func TestPanelUpdateManualCheckWritesTheSameRecord(t *testing.T) {
 	}
 }
 
+// alpha.171 pre-candidate: with the release server unreachable the button
+// answered PANEL_UPDATE_UNAVAILABLE, whose words say signed-update trust is
+// unavailable. A release read the Agent names as not reaching the server
+// answers PANEL_UPDATE_RELEASE_UNREACHABLE with that cause and is stored with
+// its own reason; the trust cause, an unknown cause and an older Agent's empty
+// cause keep the earlier answer and reason.
+func TestPanelUpdateCheckSaysTheReleaseServerCouldNotBeReached(t *testing.T) {
+	for _, test := range []struct {
+		agentReason, code, reason, stored string
+	}{
+		{transport.SystemUpdateCheckReasonNameNotResolved, "PANEL_UPDATE_RELEASE_UNREACHABLE", "name_not_resolved", panelUpdateReasonReleaseNameUnresolved},
+		{transport.SystemUpdateCheckReasonUnreachable, "PANEL_UPDATE_RELEASE_UNREACHABLE", "unreachable", panelUpdateReasonReleaseUnreachable},
+		{transport.SystemUpdateCheckReasonTLSFailed, "PANEL_UPDATE_RELEASE_UNREACHABLE", "tls_failed", panelUpdateReasonReleaseTLSFailed},
+		{transport.SystemUpdateCheckReasonServerError, "PANEL_UPDATE_RELEASE_UNREACHABLE", "server_error", panelUpdateReasonReleaseServerError},
+		{transport.SystemUpdateCheckReasonTrustFailed, "PANEL_UPDATE_UNAVAILABLE", "", panelUpdateReasonReleaseUnverified},
+		{"", "PANEL_UPDATE_UNAVAILABLE", "", panelUpdateReasonReleaseUnverified},
+		{"a_cause_this_panel_does_not_know", "PANEL_UPDATE_UNAVAILABLE", "", panelUpdateReasonReleaseUnverified},
+	} {
+		t.Run("agent-reason="+test.agentReason, func(t *testing.T) {
+			withSystemUpdateBuild(t)
+			withDiscoveryClock(t, discoveryTestNow)
+			fixture := newSystemUpdateTestFixture(t)
+			fixture.agent.mu.Lock()
+			fixture.agent.check = transport.SystemUpdateCheckResponse{
+				Supported: true, CurrentVersion: updateTestCurrentVersion, CurrentCommit: updateTestCurrentCommit,
+				Error: "discover latest release: dial tcp: lookup celikpanel.net: no such host", ErrorReason: test.agentReason,
+			}
+			fixture.agent.mu.Unlock()
+			recorder := httptest.NewRecorder()
+			fixture.panel.handlePanelUpdateCheck(recorder, systemUpdateRequest(http.MethodGet, panelUpdateCheckPath, "", roleAdmin))
+			var body map[string]any
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			wantReason := any(nil)
+			if test.reason != "" {
+				wantReason = test.reason
+			}
+			if recorder.Code != http.StatusServiceUnavailable || body["code"] != test.code || body["reason"] != wantReason {
+				t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+			}
+			if strings.Contains(recorder.Body.String(), "celikpanel.net: no such host") || strings.Contains(recorder.Body.String(), "lookup") {
+				t.Fatalf("the Agent's raw error reached the browser: %s", recorder.Body.String())
+			}
+			record, ok := discoveryRecordOf(t, fixture)
+			if !ok || record.Outcome != panelUpdateOutcomeFailed || record.ReasonCode != test.stored || !validPanelUpdateDiscoveryRecord(record) {
+				t.Fatalf("record=%+v ok=%v", record, ok)
+			}
+		})
+	}
+}
+
 func TestPanelUpdateDiscoveryRecordIsClearedWhenTheBuildReachesTheTarget(t *testing.T) {
 	withSystemUpdateBuild(t)
 	fixture := newSystemUpdateTestFixture(t)

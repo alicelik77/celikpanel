@@ -231,3 +231,31 @@ test('the failed-attempt sentences say the failure, that it is retried, and who 
   assert.match(local, /deletion of %s: the DNS removal is confirmed; finishing the deletion failed/);
   assert.match(local, /joined-server deletion of %s: the DNS removal is confirmed; finishing the deletion did not succeed yet/);
 });
+
+// 16 Dec 2026 (lab of 15 Dec, item 9): a removal saved while the server's
+// package run held it, or one whose answer was lost and whose result CelikPanel
+// reads, is a wait CelikPanel carries on by itself: the DNS step waits with its
+// own note (never "the result is not known"), and once the server deletes it
+// the window ends completed. Reads only.
+test('a removal waiting for a busy server, or whose result is read, waits by itself and ends completed', async () => {
+  for (const reason of ['dns_removal_waits_for_packages', 'dns_removal_waits_for_server', 'dns_removal_result_reading']) {
+    const waiting = { status: 'deletion_pending', stage: 'dns_cleanup', reason, follow_up: 'automatic', message: 'x' };
+    const { end, steps, requests } = await follow([running, waiting, waiting, 404]);
+    const shown = steps.find((list) => stepOf(list, 'dns')?.state === 'waiting');
+    assert.ok(shown, `${reason}: the DNS step waited`);
+    assert.equal(stepOf(shown, 'dns').note, reason === 'dns_removal_result_reading' ? '#domains.step.note.resultReading' : '#domains.step.note.serverBusy');
+    assert.ok(!steps.flat().some((step) => step.state === 'failed'), `${reason}: nothing failed`);
+    assert.equal(end.state, 'done', reason);
+    onlyReads(requests);
+  }
+  for (const screens of [enScreens, trScreens]) {
+    for (const reason of ['dns_removal_waits_for_packages', 'dns_removal_waits_for_server', 'dns_removal_result_reading']) {
+      const text = screens[`domains.deletionReason.${reason}`];
+      assert.ok(text, reason);
+      assert.doesNotMatch(text, /nothing more happens by itself|kendiliğinden başka bir şey olmayacak|Retry this deletion|tekrar dene/);
+    }
+    assert.ok(screens['domains.step.note.serverBusy'] && screens['domains.step.note.resultReading']);
+  }
+  assert.match(enScreens['domains.deletionReason.dns_removal_waits_for_packages'], /installing or updating packages.*by itself once the server is free/);
+  assert.match(trScreens['domains.deletionReason.dns_removal_waits_for_packages'], /paket kuruyor ya da güncelliyor.*sunucu boşalınca/);
+});

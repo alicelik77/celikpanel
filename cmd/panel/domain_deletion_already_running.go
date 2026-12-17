@@ -40,6 +40,58 @@ func writeDomainDeletionAlreadyRunning(w http.ResponseWriter, domainID int, doma
 	})
 }
 
+// writeDomainDeletionContinuing answers a press for a deletion that continues
+// by itself. When its DNS step waits for the server to be free, the answer
+// says that (16 December 2026, lab of 15 December, item 9: the retry's window
+// ended "The result is not known"); otherwise the generic sentence. It starts
+// nothing.
+func (p *Panel) writeDomainDeletionContinuing(w http.ResponseWriter, ctx context.Context, domainID int, domain string) {
+	if answer, ok := p.localDomainDeletionDNSWaitAnswer(ctx, domainID); ok {
+		writeDomainDeletionWaitAnswer(w, domainID, domain, answer)
+		return
+	}
+	writeDomainDeletionAlreadyRunning(w, domainID, domain)
+}
+
+// localDomainDeletionDNSWaitAnswer is the status answer of a local deletion
+// whose DNS step waits for the server to be free, or whose exact removal's
+// result the reconciler reads by itself. Read only.
+func (p *Panel) localDomainDeletionDNSWaitAnswer(ctx context.Context, domainID int) (domainDeletionStatusResponse, bool) {
+	snapshot, err := p.readDomainDeletionStatusSnapshot(ctx, domainID)
+	if err != nil || !snapshot.marked || snapshot.inconsistent || snapshot.failed || snapshot.remote {
+		return domainDeletionStatusResponse{}, false
+	}
+	if snapshot.dnsHostBusy {
+		return p.domainDeletionHostBusyStatus(snapshot.state)
+	}
+	if snapshot.candidate {
+		statusCtx, cancel := context.WithTimeout(ctx, panelMutationFinishTimeout)
+		job, err := p.statusAgentMutation(statusCtx, snapshot.lease.RequestID)
+		cancel()
+		if err == nil && p.domainDeletionDNSResultIsReadByItself(snapshot.lease, job) {
+			return domainDeletionStatusResponse{
+				Status: domainDeletionPendingStatus, Stage: "dns_cleanup",
+				Reason: domainDeletionDNSResultReadingReason, Message: domainDeletionDNSResultReadingEnglish,
+				FollowUp: domainDeletionFollowUpAutomatic,
+			}, true
+		}
+	}
+	return domainDeletionStatusResponse{}, false
+}
+
+func writeDomainDeletionWaitAnswer(w http.ResponseWriter, domainID int, domain string, answer domainDeletionStatusResponse) {
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status":     domainDeletionPendingStatus,
+		"domain":     domain,
+		"stage":      answer.Stage,
+		"reason":     answer.Reason,
+		"message":    answer.Message,
+		"follow_up":  answer.FollowUp,
+		"status_url": domainDeletionStatusURL(domainID),
+	})
+}
+
 // domainDeletionContinuesByItself reports whether a joined server's
 // deletion of this domain reached its DNS stage and waits only for the main
 // DNS server, which this server asks again by itself. It only reads. The

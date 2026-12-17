@@ -10,10 +10,13 @@ import test from 'node:test';
 import { enSiteTasksScreens as enSiteTasksPart } from '../src/i18n/screens/siteTasks/en.ts';
 import { enSiteTasksProblemsScreens as enSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/en.ts';
 // alpha.150: the part siteTasksProblems holds the words split out of this part.
-const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit };
+import { enWaitingWordsScreens } from '../src/i18n/screens/waitingWords/en.ts';
+// 16 Dec 2026: stasks.differences moved to the part waitingWords (siteTasks is at its budget).
+const enSiteTasksScreens = { ...enSiteTasksPart, ...enSiteTasksSplit, 'stasks.differences': enWaitingWordsScreens['stasks.differences'] };
 import { trSiteTasksScreens as trSiteTasksPart } from '../src/i18n/screens/siteTasks/tr.ts';
 import { trSiteTasksProblemsScreens as trSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/tr.ts';
-const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit };
+import { trWaitingWordsScreens } from '../src/i18n/screens/waitingWords/tr.ts';
+const trSiteTasksScreens = { ...trSiteTasksPart, ...trSiteTasksSplit, 'stasks.differences': trWaitingWordsScreens['stasks.differences'] };
 import { enProblemsNowScreens } from '../src/i18n/screens/problemsNow/en.ts';
 import { trProblemsNowScreens } from '../src/i18n/screens/problemsNow/tr.ts';
 import {

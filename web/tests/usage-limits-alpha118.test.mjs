@@ -103,3 +103,27 @@ test('screens: My plan shows traffic, the page state, the disk countdown and the
   assert.ok(source('components/RightsNotices.tsx').includes('<UsageStatusCard />'), 'the administrator does not see the measurement status');
   assert.ok(source('lib/suspension.ts').includes("causes.disk ? (['disk'] as const)"), 'the disk cause is not named');
 });
+
+// The lab of 15 December 2026: "Unlimited: disk doldu" on the Turkish screen.
+// A built-in subscription name is not shown; the notice says whose it is, in
+// the reader's language. A name the operator gave stays as it is.
+test('a notice names a built-in subscription in words, in both languages', () => {
+  const notice = (audience, body) => ({ id: 1, kind: 'disk_100', audience, created_at: 't', body: { used_bytes: 3, limit_bytes: 2, period: 'p', ...body } });
+  const words = (subject, locale) => (subject.kind === 'name' ? subject.name : say(locale)(subject.key, { owner: subject.owner }));
+  const cases = [
+    [notice('customer', { subscription: 'Unlimited', owner: 'ayse' }), 'Your subscription', 'Aboneliğiniz'],
+    [notice('administrator', { subscription: 'Unlimited', owner: 'ayse' }), 'Subscription of ayse', 'ayse hesabının aboneliği'],
+    [notice('reseller', { subscription: 'Unlimited reseller', owner: 'bayi' }), 'Subscription of bayi', 'bayi hesabının aboneliği'],
+    [notice('administrator', { subscription: 'Admin Subscription' }), 'A subscription', 'Bir abonelik'],
+    [notice('customer', { subscription: 'Gold web', owner: 'ayse' }), 'Gold web', 'Gold web'],
+  ];
+  for (const [n, en, tr] of cases) {
+    const subject = usage.usageNoticeSubject(n);
+    assert.equal(words(subject, 'en'), en);
+    assert.equal(words(subject, 'tr'), tr);
+    assert.ok(!/Unlimited/.test(words(subject, 'tr')), words(subject, 'tr'));
+  }
+  // The screen and the notification list both word the title from it.
+  assert.match(source('components/UsageNotices.tsx'), /const subject = usageNoticeSubject\(notice\);/);
+  assert.match(source('components/UsageNotices.tsx'), /what: subject\.kind === 'name' \? subject\.name : t\(subject\.key, \{ owner: subject\.owner \}\)/);
+});

@@ -28,6 +28,7 @@ export const trSetupOwnerScreens: Record<SetupOwnerScreenKey, string> = {
     'setup.v7.site.dnsOnly': '{domain} burada web sitesi olmadan zaten var; kurulum ona dokunmadı. Barındırma eklemek için alan adını açın.',
     'setup.v7.site.reasonUnknown': 'neden bildirilmedi.',
     'setup.v7.task.registrar': '{domain} adını, kaydettiğiniz firmada ad sunucularınıza yönlendirin: {servers}. O zamana dek {domain} ve adları bu sunuculardan açılmaz.',
+    'setup.v7.task.webmailAddress': 'Web postası kurulu ama henüz kendi adresi yok, bu yüzden posta kutuları onu tarayıcıda açamıyor. Web postası ayarlarında ona bir adres verin, ayarlar bir ad önerir; posta uygulamaları bu arada çalışır.',
     'setup.v7.action.ssl': 'SSL/TLS’i aç',
     'setup.v7.action.domain': 'Alan adını aç',
     'setup.v7.action.dns': 'DNS sayfasını aç',

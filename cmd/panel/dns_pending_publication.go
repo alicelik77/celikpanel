@@ -128,15 +128,22 @@ type dnsPendingPublicationScheduler struct {
 	// non-publication error at the desired generation that failed, so a
 	// deterministic error is not repeated until the zone changes.
 	republishSkipped map[string]int64
-	now              func() time.Time
-	jitter           func(time.Duration) time.Duration
-	wake             chan struct{}
+	// busyReasons keeps, by zone, the Agent's typed reason of the last
+	// publication it refused because the host was busy (for example
+	// package_manager_active), so a deletion waiting for it names what it
+	// waits for. Memory only: after a restart the reason is not known and
+	// the waiting is said without it.
+	busyReasons map[string]string
+	now         func() time.Time
+	jitter      func(time.Duration) time.Duration
+	wake        chan struct{}
 }
 
 func newDNSPendingPublicationScheduler() *dnsPendingPublicationScheduler {
 	return &dnsPendingPublicationScheduler{
 		entries:          make(map[string]*dnsPendingPublicationEntry),
 		republishSkipped: make(map[string]int64),
+		busyReasons:      make(map[string]string),
 		now:              time.Now,
 		jitter: func(d time.Duration) time.Duration {
 			// ±20 % so several panels (or zones) do not re-check in step.
@@ -184,6 +191,31 @@ func (s *dnsPendingPublicationScheduler) armRepublish() {
 	s.mu.Lock()
 	s.republishArmed = true
 	s.mu.Unlock()
+}
+
+// noteBusyRefusal arms the republication of a zone whose publication the
+// Agent refused because the host was busy, and keeps the typed reason.
+func (s *dnsPendingPublicationScheduler) noteBusyRefusal(zone, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.republishArmed = true
+	if s.busyReasons == nil {
+		s.busyReasons = make(map[string]string)
+	}
+	s.busyReasons[zone] = reason
+}
+
+// busyReason is the typed reason of the zone's last busy refusal, or "".
+func (s *dnsPendingPublicationScheduler) busyReason(zone string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.busyReasons[zone]
+}
+
+func (s *dnsPendingPublicationScheduler) forgetBusyRefusal(zone string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.busyReasons, zone)
 }
 
 // syncLeases makes the entries exactly the durable leases. A lease that
@@ -793,7 +825,8 @@ func (p *Panel) republishHeldDNSZones(ctx context.Context) {
 		err := p.syncZoneToDNSLocked(publishCtx, state.ZoneName, state.DesiredAction == "delete")
 		cancel()
 		if err == nil {
-			log.Printf("held DNS change for %s published after the earlier publication completed", state.ZoneName)
+			scheduler.forgetBusyRefusal(state.ZoneName)
+			log.Printf("held DNS change for %s published after the earlier publication completed or the server became free", state.ZoneName)
 			// alpha.145 (alpha.144 lab O1): the alias records it carried
 			// stop waiting now.
 			p.clearAliasZoneWait(ctx, state.ZoneName)
@@ -840,13 +873,26 @@ func (p *Panel) dnsBusyRefusedZonesRemain(ctx context.Context) bool {
 	return err == nil && count > 0
 }
 
+// recentlyChangedPendingDNSZones reports a held zone (the same rows
+// heldDNSZonesForRepublish lists) that changed within the settle wait, so the
+// reconciler stays armed until it is old enough to be published.
+//
+// 16 December 2026 (lab of 15 December, item 9): this counted only zones
+// whose status is 'pending'. A publication the Agent refused because the host
+// was busy is recorded as 'error' with the busy refusal's text, so the pass
+// that ran a few seconds after the refusal found nothing old enough, nothing
+// "recent", and disarmed the reconciler: the saved removal of a deleted
+// domain was then never published by itself (it stayed "Deletion pending"
+// for 47 minutes after the system's package run had ended).
 func (p *Panel) recentlyChangedPendingDNSZones(ctx context.Context) (bool, error) {
 	settle := int(dnsPendingPublicationRepublishWait / time.Second)
 	var count int
 	err := p.db.GetDB().QueryRowContext(ctx, `
 		SELECT count(*) FROM dns_zone_sync_state
-		WHERE status = 'pending' AND updated_at > datetime('now', ?)`,
-		fmt.Sprintf("-%d seconds", settle),
+		WHERE (status = 'pending'
+		       OR (status = 'error' AND lease_request_id IS NULL AND (last_error LIKE ? OR last_error = ?)))
+		  AND updated_at > datetime('now', ?)`,
+		"%"+dnsAgentPendingRecoveryRefusal+"%", errHostMutationBusy.Error(), fmt.Sprintf("-%d seconds", settle),
 	).Scan(&count)
 	return count > 0, err
 }
