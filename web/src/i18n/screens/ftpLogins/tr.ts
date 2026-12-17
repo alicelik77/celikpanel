@@ -81,6 +81,7 @@ export const trFtpLoginsScreens: Record<FtpLoginsScreenKey, string> = {
     'ftpLogins.warn.ftp_not_installed': 'Bu sunucuda FTP kurulu değil; giriş SFTP kullanır.',
     'ftpLogins.warn.ftp_owner_config': 'FTP bu sunucuda elle yapılandırılmış, bu yüzden giriş ona eklenmedi; SFTP kullanır.',
     'ftpLogins.warn.ftp_rejected': 'FTP güncellenemedi; önceki FTP ayarları geri kondu ve giriş SFTP kullanır. Sunucu yöneticisi vsftpd’yi denetler.',
+    'ftpLogins.warn.ftp_firewall_closed': 'FTP ayarlandı, ancak portları sunucunun güvenlik duvarında açılamadı; bu yüzden FTP’ye dışarıdan ulaşılamayabilir. SFTP çalışıyor. Sunucu yöneticisi FTP sunucusunu Bileşenler’de yeniden kurar (ayarları korunur); bu, portları açar.',
 
     'err.FTP_LOGIN_INVALID': 'Bu giriş kaydedilemedi ve hiçbir şey değiştirilmedi.',
     'err.FTP_LOGIN_NAME_TAKEN': 'Bu ad sunucuda kullanılıyor. Başka bir giriş adı seçin; hiçbir şey değiştirilmedi.',

@@ -97,6 +97,8 @@ type ApplyFTPLoginResponse struct {
 	Steps    []FTPLoginStep         `json:"steps,omitempty"`
 	Warnings []string               `json:"warnings,omitempty"`
 	State    FTPLoginsStateResponse `json:"state"`
+	// FTPTakenOver: as ApplyFileAccessResponse's.
+	FTPTakenOver bool `json:"ftp_taken_over,omitempty"`
 }
 
 // FTPLoginsStateRequest reads the logins of one site (read only).

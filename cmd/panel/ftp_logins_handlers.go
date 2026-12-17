@@ -276,6 +276,9 @@ func (p *Panel) callFTPLoginAgent(ctx context.Context, change transport.ApplyFTP
 	change.ExpectedBuildCommit = strings.TrimSpace(buildCommit)
 	var response transport.ApplyFTPLoginResponse
 	err := p.callAgentContext(ctx, "Agent.ApplyFTPLoginV1", &change, &response)
+	if warning := p.openFTPPortsAfterTakeOver(ctx, err == nil && response.FTPTakenOver); warning != "" {
+		response.Warnings = append(response.Warnings, warning)
+	}
 	return response, err
 }
 

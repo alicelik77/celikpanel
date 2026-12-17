@@ -104,7 +104,7 @@ func readLocalSubdomainDeletionDNS(ctx context.Context, tx *sql.Tx, snapshot *do
 		snapshot.dnsRemoved = true
 		return nil
 	}
-	snapshot.state = state
+	snapshot.state, snapshot.parentZone = state, true
 	snapshot.dnsWaiting, snapshot.dnsHeldAlone, snapshot.dnsHostBusy, snapshot.dnsFailed, err = dnsSavedChangeWithoutLease(ctx, tx, state)
 	return err
 }

@@ -279,6 +279,7 @@ func (a *Agent) ApplyFileAccessV1(req *transport.ApplyFileAccessRequest, resp *t
 	if plan != nil {
 		resp.Changes = plan.changes
 		resp.Warnings = plan.warnings
+		resp.FTPTakenOver = plan.ftpTakenOver
 	}
 	resp.State = readFileAccessState(ctx, req.Site)
 	return nil
@@ -381,9 +382,14 @@ type fileAccessPlan struct {
 	ftpRestart bool
 	ftpManaged bool
 	ftpFailed  bool
-	fail2ban   *fileAccessFileWrite
-	changes    []transport.FileAccessChange
-	warnings   []string
+	// ftpTakenOver: this change replaced the vsftpd package's own
+	// vsftpd.conf and vsftpd answers with CelikPanel's; the Panel then opens
+	// FTP's ports (cmd/panel/file_access_ftp_firewall.go), whichever path
+	// made the change.
+	ftpTakenOver bool
+	fail2ban     *fileAccessFileWrite
+	changes      []transport.FileAccessChange
+	warnings     []string
 	// incomplete, incompleteClosed and incompleteDetail: new sign-ins were
 	// closed but an open session could not be ended (transport's
 	// FileAccessIncomplete* and FileAccessClosed*).
@@ -1293,6 +1299,7 @@ func applyFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 	_ = fileAccessEnsureDir(fileaccess.VsftpdUserConfDir, 0o755)
 	fileAccessEnsureLogFile()
 	var written []*fileAccessFileWrite
+	takesOver := false
 	rollback := func(reason string) {
 		plan.ftpFailed = true
 		for i := len(written) - 1; i >= 0; i-- {
@@ -1314,6 +1321,7 @@ func applyFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 				return
 			}
 			log.Printf("file access: %s", vsftpdPackageOriginalKeptNote(write.path, held))
+			takesOver = takesOver || write.path == fileaccess.VsftpdConfPath
 		}
 		if err := writeFileAccessFile(write); err != nil {
 			rollback(fmt.Sprintf("write %s: %v", write.path, err))
@@ -1336,6 +1344,7 @@ func applyFileAccessFTP(ctx context.Context, plan *fileAccessPlan) {
 		return
 	}
 	plan.note("service", "vsftpd.service", "restart", "answers FTP over TLS")
+	plan.ftpTakenOver = takesOver
 }
 
 func applyFileAccessFail2ban(ctx context.Context, plan *fileAccessPlan) {
@@ -1897,7 +1906,7 @@ func (a *Agent) SetFileAccessReadOnlyV1(req *transport.SetFileAccessReadOnlyRequ
 	}
 	planFileAccessFTP(ctx, plan)
 	applyFileAccessFTP(ctx, plan)
-	resp.Warnings = plan.warnings
+	resp.Warnings, resp.FTPTakenOver = plan.warnings, plan.ftpTakenOver
 	if plan.ftpFailed {
 		resp.Changed = true
 		resp.Error = "SFTP is changed, but the FTP configuration could not be changed; the previous FTP configuration is back"

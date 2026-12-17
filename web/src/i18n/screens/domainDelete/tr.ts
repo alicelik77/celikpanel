@@ -49,4 +49,6 @@ export const trDomainDeleteScreens: Record<DomainDeleteScreenKey, string> = {
     'err.DOMAIN_DELETION_PLAN_FIXED': 'Bu silme işlemi alan adının veritabanları için öteki seçimle sürüyor; bu yüzden hiçbir şey değişmedi. “Bu silme işlemini tekrar dene” düğmesini bu seçimi değiştirmeden kullanın; silme başladığı gibi sürer.',
     // alpha.135: kalanlar listesindeki yerinde kalan posta listesi kısaltıldığında.
     'holding.left.more': 'Yerinde kalan posta klasörü bir listede gösterilebilenden fazla; burada yalnız bir kısmı var. Bunları 30 gün saklamaya aldıkça kalanlar burada görünür.',
+    // 17 Ara 2026: alt alan adının DNS adımı başarısız; ana bölgenin sonraki yayını yine bitirir.
+    'domains.deletionReason.dns_removal_failed_parent': 'Bu alt alan adının ana alan adının DNS bölgesinden kaldırılması başarılı olmadı, bu yüzden silme bu adımda durdu. Web sitesi ve posta ayarları önceden kaldırıldı. CelikPanel bunu kendiliğinden yeniden denemez; ancak ana alan adının bölgesi bir sonraki kez başarıyla yayımlandığında (örneğin DNS kayıtları değişince) bu alt alan adı da çıkar ve silme kendiliğinden biter. Hemen bitirmek için sunucu yöneticisi Sunucu → DNS ve eş sunucular sayfasına bakar, sonra “Bu silme işlemini tekrar dene” düğmesini kullanır.',
 };

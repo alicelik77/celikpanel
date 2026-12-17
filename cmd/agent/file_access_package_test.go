@@ -221,7 +221,7 @@ func TestVsftpdPackageFilesAreAdoptedByTheAccessSave(t *testing.T) {
 	host.probe = errors.New("no greeting")
 	response := fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
 	if !response.Applied || !strings.Contains(strings.Join(response.Warnings, ","), transport.FileAccessWarnFTPRejected) ||
-		strings.Contains(strings.Join(response.Warnings, ","), transport.FileAccessWarnFTPOwnerConfig) {
+		strings.Contains(strings.Join(response.Warnings, ","), transport.FileAccessWarnFTPOwnerConfig) || response.FTPTakenOver {
 		t.Fatalf("response %+v", response)
 	}
 	if host.files[fileaccess.VsftpdConfPath] != vsftpdPackageConf || host.files[fileaccess.VsftpdPAMPath] != vsftpdPackagePAM {
@@ -235,7 +235,9 @@ func TestVsftpdPackageFilesAreAdoptedByTheAccessSave(t *testing.T) {
 	host.commands = nil
 	response = fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true})
 	warnings := strings.Join(response.Warnings, ",")
-	if !response.Applied || strings.Contains(warnings, transport.FileAccessWarnFTPOwnerConfig) || strings.Contains(warnings, transport.FileAccessWarnFTPRejected) {
+	// The answer says vsftpd was taken over, so the Panel opens FTP's ports.
+	if !response.Applied || strings.Contains(warnings, transport.FileAccessWarnFTPOwnerConfig) || strings.Contains(warnings, transport.FileAccessWarnFTPRejected) ||
+		!response.FTPTakenOver {
 		t.Fatalf("response %+v", response)
 	}
 	if !strings.Contains(host.files[fileaccess.VsftpdConfPath], "force_local_logins_ssl=YES") || host.index("systemctl restart vsftpd.service") < 0 {
@@ -249,6 +251,10 @@ func TestVsftpdPackageFilesAreAdoptedByTheAccessSave(t *testing.T) {
 	}
 	if state := fileAccessState(t); state.Server.FTPConfig != transport.FileAccessFileManaged {
 		t.Fatalf("FTP card after the save %q", state.Server.FTPConfig)
+	}
+	// vsftpd is CelikPanel's already: the next save takes nothing over.
+	if response = fileAccessApply(t, transport.ApplyFileAccessRequest{Site: exampleSite, Enabled: true}); !response.Applied || response.FTPTakenOver {
+		t.Fatalf("second save %+v", response)
 	}
 }
 
@@ -329,5 +335,24 @@ func TestVsftpdPackageFileProvenByPacmansBackupRecord(t *testing.T) {
 	}
 	if _, ok := fileAccessKeptCopy(host, fileaccess.VsftpdPAMPath); ok {
 		t.Fatal("a copy was kept of a PAM file that stays")
+	}
+}
+
+// An FTP login's save can be what takes the package's vsftpd over (17
+// December 2026): its answer says so as the Access tab's does, so the Panel
+// opens FTP's ports on that path too; the next login takes nothing over.
+func TestAnFTPLoginsSaveSaysItTookThePackagesVsftpdOver(t *testing.T) {
+	host := vsftpdPackageHost(t)
+	installFTPLoginSeams(t, host)
+	answerPackageRecord(t, vsftpdDpkgRecord(md5Hex([]byte(vsftpdPackageConf)), md5Hex([]byte(vsftpdPackagePAM))))
+	response := ftpLoginApply(t, transport.ApplyFTPLoginRequest{Site: exampleSite, Action: transport.FTPLoginAdd,
+		Login: "anna-up", Folder: "public_html/uploads", Password: "a long secret"})
+	if !response.Applied || !response.FTPTakenOver || !strings.Contains(host.files[fileaccess.VsftpdConfPath], "force_local_logins_ssl=YES") {
+		t.Fatalf("first login %+v", response)
+	}
+	response = ftpLoginApply(t, transport.ApplyFTPLoginRequest{Site: exampleSite, Action: transport.FTPLoginAdd,
+		Login: "bert-up", Folder: "public_html", Password: "another long secret"})
+	if !response.Applied || response.FTPTakenOver {
+		t.Fatalf("second login %+v", response)
 	}
 }

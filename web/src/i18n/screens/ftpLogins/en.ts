@@ -87,6 +87,7 @@ export const enFtpLoginsScreens = {
     'ftpLogins.warn.ftp_not_installed': 'FTP is not installed on this server; the login uses SFTP.',
     'ftpLogins.warn.ftp_owner_config': 'FTP is configured by hand on this server, so the login was not added to it; it uses SFTP.',
     'ftpLogins.warn.ftp_rejected': 'FTP could not be updated; the previous FTP settings are back and the login uses SFTP. The server administrator checks vsftpd.',
+    'ftpLogins.warn.ftp_firewall_closed': 'FTP is set up, but its ports could not be opened in the server’s firewall, so FTP may not be reachable from outside; SFTP works. The server administrator installs the FTP server again in Components (its settings are kept), which opens them.',
 
     'err.FTP_LOGIN_INVALID': 'This login could not be saved, and nothing was changed.',
     'err.FTP_LOGIN_NAME_TAKEN': 'This name is taken on the server. Choose another login name; nothing was changed.',

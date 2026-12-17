@@ -54,11 +54,18 @@ const (
 	domainDeletionDNSRemovalWaitingReason = "dns_removal_waiting"
 	// The removal ended failed on this server: nothing more by itself.
 	domainDeletionDNSRemovalFailedReason = "dns_removal_failed"
+	// A subdomain's removal from its parent's zone ended failed: CelikPanel
+	// does not try it again, but the next publication of the parent's zone
+	// that is applied takes the records out too, and the deletion then
+	// finishes by itself (domain_deletion_parent_zone.go).
+	domainDeletionDNSParentRemovalFailedReason = "dns_removal_failed_parent"
 )
 
 const domainDeletionDNSRemovalWaitingEnglish = "This domain's removal from DNS is saved and waits for an earlier DNS change to complete: DNS changes are published one at a time, and the earlier one is waiting for the backup DNS server. Nobody needs to do anything: CelikPanel publishes the removal by itself once the earlier change completes, then finishes the deletion by itself. Server → DNS and peer servers shows the next check."
 
 const domainDeletionDNSRemovalFailedEnglish = "Removing this domain from DNS did not succeed, so the deletion stopped at this step. Its website and mail settings were removed before it; the domain stays in the list until its DNS removal succeeds, and nothing more happens by itself. The server administrator checks Server → DNS and peer servers (it shows whether this server's DNS service and the backup DNS server answer), then uses “Retry this deletion”."
+
+const domainDeletionDNSParentRemovalFailedEnglish = "Removing this subdomain from its parent domain's DNS zone did not succeed, so the deletion stopped at this step. Its website and mail settings were removed before it. CelikPanel does not try this again by itself, but the next successful publication of the parent domain's zone (for example after a change to its DNS records) takes this subdomain's records out too, and the deletion then finishes by itself. To finish it now, the server administrator checks Server → DNS and peer servers, then uses “Retry this deletion”."
 
 // domainDeletionDNSFinishRetryEnglish: the removal is confirmed, but the
 // last attempt to finish the rest of the deletion did not succeed.

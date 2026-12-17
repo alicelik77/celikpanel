@@ -240,6 +240,8 @@ const ownDeletionReasons = new Set([
     // (published by itself afterwards), or it failed (the owner's retry).
     'dns_removal_waiting',
     'dns_removal_failed',
+    // 17 Dec 2026: a subdomain's: a later publication of its parent's zone still finishes it.
+    'dns_removal_failed_parent',
     // 16 Dec 2026 (lab of 15 Dec, item 9): the removal is saved and waits for
     // the server to be free (its package manager, or another change), or its
     // exact result is read by CelikPanel after its answer was lost; both go
