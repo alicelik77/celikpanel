@@ -48,8 +48,11 @@ const (
 )
 
 // Ubuntu 24.04 and Debian 13 ship the same hardened pdns.service contract.
-// Ubuntu omits only the obsolete mysql.service ordering alias. Select between
-// these reviewed package artifacts by exact bytes, never by os-release name.
+// Ubuntu 24.04 omits only the obsolete mysql.service ordering alias. Ubuntu
+// 26.04's pdns-server 5.0.2-1build1 ships Debian 13's unit byte for byte
+// (sha256 60de4d7e...dea4, measured 17 Dec 2026; testdata fixture), so it is
+// accepted as that unit. Select between these reviewed package artifacts by
+// exact bytes, never by os-release name.
 var CertifiedUbuntu2404Unit = strings.Replace(
 	CertifiedDebian13Unit,
 	CertifiedDebianAfter,
