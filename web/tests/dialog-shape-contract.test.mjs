@@ -202,7 +202,9 @@ test('every dialogue in the product is the shared one', () => {
     'PostgreSQLClusters.tsx': 3,
     // alpha.98: the firewall's confirmation moved with the box to FirewallPanel.tsx.
     'FirewallPanel.tsx': 1,
-    'ServiceList.tsx': 7,
+    'ServiceList.tsx': 6,
+    // 17 Dec 2026: the direct mail install plan, moved out of ServiceList.tsx and fetched when it opens.
+    'MailProfileInstallDialog.tsx': 1,
     'ServiceShell.tsx': 1,
     // alpha.117: transferring a subscription and rejecting a transfer request.
     'SubscriptionTransfer.tsx': 2,

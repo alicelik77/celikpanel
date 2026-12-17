@@ -289,6 +289,23 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 			effectivePackage = exact
 		}
 	}
+	// Beta-1 lab (17 Dec 2026): PHP-FPM installed without a picked version
+	// (the first setup, or the default from Components) on a server with no
+	// PHP yet brings the distribution's own version's companions, the
+	// database drivers among them, as a picked version does.
+	// Sürümü seçilmeden kurulan PHP de eşlik eden paketleri getirir.
+	if req.Package == "" && family == "apt" && svc.ID == "php-fpm" {
+		aptCache, err := executableForProfile(profile, family, "apt-cache")
+		if err != nil {
+			resp.Error = err.Error()
+			return nil
+		}
+		offered, notOffered := defaultVersionCompanions(svc, profile.ID, profile.Version, alreadyPresent, phpVersionPresent, func(name string) bool {
+			return packageAvailableWithExecutable(name, aptCache)
+		})
+		pkgs = append(append([]string{}, pkgs...), offered...)
+		skipped = notOffered
+	}
 	if req.Package != "" {
 		pkgs = []string{req.Package}
 

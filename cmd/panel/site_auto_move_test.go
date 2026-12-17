@@ -688,3 +688,40 @@ func TestAMarkThatCannotBeReadMovesNothing(t *testing.T) {
 		t.Fatalf("moved without a readable record: %v", x.calls)
 	}
 }
+
+// TestADNSOnlyDomainIsNeitherMovedNorAProblem (beta lab, 17 Dec 2026): a
+// domain with DNS only (project type "dnsonly") has no site folder; the
+// Agent refused it as not proved and Problems listed it as a site that failed
+// to move. It is not queued and has no line; a real site beside it is moved,
+// and its failure is still listed.
+func TestADNSOnlyDomainIsNeitherMovedNorAProblem(t *testing.T) {
+	x := newAutoMoveFake(t)
+	x.site(41, 9901, false)
+	x.f.exec(t, `INSERT INTO sites (id, domain_id, document_root, project_type) VALUES (42, 9902, '', 'dnsonly')`)
+	x.run()
+	if got := strings.Join(x.calls, ","); got != "tasks:41" {
+		t.Fatalf("calls %s", got)
+	}
+	if _, ok := x.marks()["42"]; ok {
+		t.Fatalf("the DNS-only domain was marked: %+v", x.marks())
+	}
+	// Both outside again with a failed mark (as an earlier pass left the
+	// DNS-only one): only the real site has a line.
+	ctx := context.Background()
+	x.tasksMoved[41] = false
+	for _, id := range []int{41, 42} {
+		if err := x.f.panel.setSiteAutoMark(ctx, id, siteAutoMark{State: siteAutoFailed, Reason: "site_not_proved", At: "2026-12-17T09:00:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !x.f.panel.readAllSiteSlices(ctx) {
+		t.Fatal("reading")
+	}
+	if outside, _, _ := x.f.panel.siteOutsideNow(ctx); !outside[41] || !outside[42] {
+		t.Fatalf("outside %v", outside)
+	}
+	lines := x.lines()
+	if len(lines) != 1 || lines[0].Subject != "reseller.matrix.test" {
+		t.Fatalf("lines %+v", lines)
+	}
+}

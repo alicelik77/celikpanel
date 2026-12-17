@@ -19,6 +19,8 @@ export interface NotableInstall {
     /** alpha.107: an installed package's version now and after. */
     from?: string;
     to?: string;
+    /** Beta-1 lab: a vendor's shared package that other programs use too. */
+    system_library?: boolean;
 }
 
 export interface InstallRefusal {
@@ -92,6 +94,7 @@ export function decodeInstallPreview(raw: unknown): InstallPreview {
             ...(typeof value.version === 'string' ? { version: value.version } : {}),
             ...(typeof value.from === 'string' ? { from: value.from } : {}),
             ...(typeof value.to === 'string' ? { to: value.to } : {}),
+            ...(value.system_library === true ? { system_library: true } : {}),
         });
     }
     const refusals: InstallRefusal[] = [];

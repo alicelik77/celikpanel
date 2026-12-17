@@ -490,6 +490,9 @@ func (p *Panel) handlePutFileAccess(w http.ResponseWriter, r *http.Request, site
 		details["incomplete_closed"] = response.IncompleteClosed
 	}
 	p.auditDetailed(r, action, "domain", site.DomainID, details)
+	if warning := p.openFTPPortsAfterTakeOver(r.Context(), before, response); warning != "" {
+		response.Warnings = append(response.Warnings, warning)
+	}
 	answer := map[string]any{
 		"success": response.Applied, "changes": fileAccessChangesFor(response.Changes, change.Site.Username, change.Enabled, admin, own),
 		"warnings": response.Warnings, "state": fileAccessStateFor(response.State, admin),

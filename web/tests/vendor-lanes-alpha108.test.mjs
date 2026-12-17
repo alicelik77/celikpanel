@@ -143,7 +143,7 @@ test('every lane reason and refusal code has its words in both languages', () =>
 
 test('every install path shows the preview: the version list and repair carry what was confirmed (C1)', () => {
   const list = read('../src/components/ServiceList.tsx');
-  const dialog = list.slice(list.indexOf('function ComponentActionConfirmationDialog'), list.indexOf('function MailProfileInstallDialog'));
+  const dialog = list.slice(list.indexOf('function ComponentActionConfirmationDialog'), list.indexOf('function InstallServiceDialog'));
   assert.match(dialog, /installPreviewURL\(\[\{ id: action\.service\.id, package: action\.pkg \}\]\)/);
   assert.match(dialog, /<InstallPreviewNotes/);
   assert.match(dialog, /disabled=\{confirmDisabled \|\| \(previewURL !== null && gate\.hold\)\}/);

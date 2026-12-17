@@ -308,6 +308,11 @@ type NotableInstall struct {
 	// update, not a new version. Additive.
 	// PointUpdate: aynı dağıtım sürümü içindeki yama güncellemesi.
 	PointUpdate bool `json:"point_update,omitempty"`
+	// SystemLibrary (Beta-1 lab, 17 Dec 2026): a vendor_shared package that
+	// is a system library other programs use too (the repository's
+	// SystemLibraries); the confirmation says so. Additive.
+	// SystemLibrary: başka programların da kullandığı sistem kitaplığı.
+	SystemLibrary bool `json:"system_library,omitempty"`
 }
 
 // ServiceInstallPreviewStep is one component install of a preview: the

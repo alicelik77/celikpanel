@@ -461,6 +461,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.server_setup_mail_enrollment_requested': 'kurulum sırasında posta sertifikası yenilemesini istedi',
     'dashboard.audit.action.service.install': '{target} bileşenini kurdu',
     'dashboard.audit.action.service.install.failed': '{target} bileşenini kuramadı',
+    'dashboard.audit.action.service.install.confirmation': '{target} bileşeninin kurulmasını istedi; getireceklerini yöneticinin onaylaması bekleniyor',
     'dashboard.audit.action.service.install.recovered': 'kesintiden sonra {target} kurulumunu tamamladı',
     'dashboard.audit.action.service.install.recovered.failed': 'kesintiden sonra {target} kurulumunu tamamlayamadı',
     'dashboard.audit.action.service.reload': '{target} hizmetini yeniden yükledi',

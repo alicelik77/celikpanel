@@ -63,6 +63,7 @@ export const enFileAccessScreens = {
     'fileAccess.warn.ftp_owner_config': 'FTP is configured by hand on this server, so CelikPanel did not change it; SFTP works.',
     'fileAccess.warn.ftp_rejected': 'FTP could not be updated; the previous FTP settings are back. SFTP works. The server administrator checks vsftpd.',
     'fileAccess.warn.ftp_self_signed': 'FTP uses the server’s own certificate; FileZilla asks once whether to trust it.',
+    'fileAccess.warn.ftp_firewall_closed': 'FTP is set up, but its ports could not be opened in the server’s firewall, so FTP may not be reachable from outside; SFTP works. The server administrator installs the FTP server again in Components (its settings are kept), which opens them.',
     'fileAccess.warn.fail2ban_missing': 'Fail2ban is not installed, so repeated wrong passwords are not blocked.',
     'fileAccess.warn.fail2ban_failed': 'The FTP ban rule could not be added to Fail2ban; access works.',
     'fileAccess.warn.fail2ban_owner_config': 'Fail2ban’s FTP rule was changed by hand, so CelikPanel kept it.',

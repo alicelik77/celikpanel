@@ -73,10 +73,31 @@ func systemUpdateTransportReason(err error) string {
 	)
 	if errors.As(err, &verifyErr) || errors.As(err, &recordErr) || errors.As(err, &alertErr) ||
 		errors.As(err, &unknownCA) || errors.As(err, &hostnameErr) || errors.As(err, &invalidCert) ||
-		errors.As(err, &systemRoots) || errors.As(err, &constraints) || errors.As(err, &insecureAlgo) {
+		errors.As(err, &systemRoots) || errors.As(err, &constraints) || errors.As(err, &insecureAlgo) ||
+		systemUpdateRemoteTLSAlert(err) {
 		return transport.SystemUpdateCheckReasonTLSFailed
 	}
 	return transport.SystemUpdateCheckReasonUnreachable
+}
+
+// systemUpdateRemoteTLSAlert reports an alert the release server SENT during
+// the handshake (for example unrecognized_name). Go's client wraps it as a
+// *net.OpError with Op "remote error" around an unexported alert type whose
+// text begins "tls:"; tls.AlertError only covers alerts this side sends (beta
+// lab B.5 c: a refusing TLS server read as "unreachable").
+// Sunucunun gönderdiği TLS uyarısı: güvenli bağlantı kurulamadı, erişilemez değil.
+func systemUpdateRemoteTLSAlert(err error) bool {
+	for err != nil {
+		var opErr *net.OpError
+		if !errors.As(err, &opErr) {
+			return false
+		}
+		if opErr.Op == "remote error" && opErr.Err != nil && strings.HasPrefix(opErr.Err.Error(), "tls:") {
+			return true
+		}
+		err = opErr.Err
+	}
+	return false
 }
 
 // systemUpdateCheckErrorReason is the closed cause of a failed check, or ""

@@ -138,6 +138,7 @@ import type { WaitingWordsScreenKey } from './screens/waitingWords/en';
 import type { SiteViewScreenKey } from './screens/siteView/en';
 import type { SiteStepScreenKey } from './screens/siteStep/en';
 import type { DbLoadMemoryScreenKey } from './screens/dbLoadMemory/en';
+import type { RemovalTracesScreenKey } from './screens/removalTraces/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -703,5 +704,6 @@ export type ScreenKey =
     | WaitingWordsScreenKey
     | SiteViewScreenKey
     | SiteStepScreenKey
-    | DbLoadMemoryScreenKey;
+    | DbLoadMemoryScreenKey
+    | RemovalTracesScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

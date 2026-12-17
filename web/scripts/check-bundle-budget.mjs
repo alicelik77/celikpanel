@@ -643,6 +643,12 @@ const screenPartBudgets = {
   // "errors", "siteStep" and "siteToolSteps" are at or near their budgets; no existing part's budget
   // is raised; set with at least 25% headroom from its Turkish file (measured 2.09 / 0.56 KiB).
   dbLoadMemory: kib(3, 1),
+  // 17 Dec 2026, the beta lab's corrections: what the server's own traces show using a component
+  // before it is removed (services.removal.traces., D-038 §13), moved unchanged out of
+  // "components", whose Turkish file had 0.09 KiB left after the system-library confirmation. A new
+  // part, so no existing part's budget is raised; set with at least 25% headroom from its Turkish
+  // file (measured 1.29 / 0.59 KiB).
+  removalTraces: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

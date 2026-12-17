@@ -210,6 +210,7 @@ func (c installClassification) classifySimulation(sim aptSimulation) []transport
 				if version, ok := sim.Versions[name]; ok && c.vendorOf != nil {
 					item.Component = c.vendorOf(item.Package, version.To)
 				}
+				item.SystemLibrary = core.RepoSystemLibrary(item.Component, item.Package)
 				notable = append(notable, item)
 				continue
 			}
@@ -230,6 +231,7 @@ func (c installClassification) classifySimulation(sim aptSimulation) []transport
 			if c.vendorOf != nil {
 				item.Component = c.vendorOf(pkg, upgrade.To)
 			}
+			item.SystemLibrary = core.RepoSystemLibrary(item.Component, pkg)
 			notable = append(notable, item)
 			continue
 		}
@@ -416,6 +418,27 @@ func versionCompanionPackages(svc *core.ManagedService, versionPrefix string, av
 	return offered, skipped
 }
 
+// defaultVersionCompanions (Beta-1 lab, 17 Dec 2026: the first setup's PHP
+// had no MySQL driver): PHP-FPM installed without a picked version, on a
+// server that has no PHP yet, brings the companions of the version the
+// distribution itself ships (php8.4-mysql on Debian 13), filtered by what
+// the package manager offers (Ubuntu 26.04 has no php8.5-opcache). A server
+// that already has PHP gets nothing more; another component, another
+// distribution or Arch gets nothing. A whole removal already takes the
+// installed companions of every version (removal plan, VersionCompanions).
+// Sürümü seçilmeden kurulan PHP-FPM, sunucuda PHP yokken dağıtımın kendi
+// sürümünün eşlik eden paketlerini de getirir; PHP olan sunucuda değişmez.
+func defaultVersionCompanions(svc *core.ManagedService, distroID, versionID string, phpInstalled bool, present, available func(string) bool) (offered, skipped []string) {
+	if svc == nil || svc.ID != "php-fpm" || svc.Repo == nil || phpInstalled {
+		return nil, nil
+	}
+	line := core.DistributionPHPLine(distroID, versionID)
+	if line == "" || present(line) {
+		return nil, nil
+	}
+	return versionCompanionPackages(svc, "php"+line, available)
+}
+
 // phpToolForService maps a catalogue id to its PHP tool (the database
 // tools only: webmail's PHP version is not chosen at install).
 func phpToolForInstall(serviceID string) string {
@@ -472,8 +495,11 @@ type installPreviewOps struct {
 	// vendorShared (alpha.107): the vendor's shared packages a vendor-only
 	// version needs, as name=version.
 	vendorShared func(repo *core.ManagedRepo, selected string) []string
-	lock         func() bool
-	unlock       func()
+	// defaultCompanions (Beta-1 lab): the companions a plain install of the
+	// component brings (defaultVersionCompanions); nil: none.
+	defaultCompanions func(svc *core.ManagedService) []string
+	lock              func() bool
+	unlock            func()
 	// repoEnabled and refreshRepo (alpha.121): a managed repository this
 	// server has enabled, and one bounded, single-flight refresh of its
 	// package lists. nil: never refreshed.
@@ -609,6 +635,9 @@ func serviceInstallPreviewOnce(ctx context.Context, req *transport.ServiceInstal
 			if exact != "" {
 				pkgs = []string{exact}
 			}
+		}
+		if step.Package == "" && ops.defaultCompanions != nil {
+			pkgs = append(append([]string{}, pkgs...), ops.defaultCompanions(svc)...)
 		}
 		if step.Package != "" {
 			match, err := validateRepoPackageSelection(svc, step.Package)
@@ -779,6 +808,11 @@ func (a *Agent) ServiceInstallPreviewV1(req *transport.ServiceInstallPreviewRequ
 		ops.available = func(name string) bool { return packageAvailableWithExecutable(name, aptCache) }
 		ops.vendorOf = hostVendorVersionLookup()
 		ops.vendorShared = hostVendorSharedPackageArgs
+		ops.defaultCompanions = func(svc *core.ManagedService) []string {
+			offered, _ := defaultVersionCompanions(svc, profile.ID, profile.Version, a.serviceInstalledWithProfile(svc, profile), phpVersionPresent,
+				func(name string) bool { return packageAvailableWithExecutable(name, aptCache) })
+			return offered
+		}
 		defaults := hostExactDefaultOps(aptCache)
 		ops.exactDefault = func(ctx context.Context, svc *core.ManagedService) (string, error) {
 			return exactDefaultPackage(ctx, svc, family, defaults)

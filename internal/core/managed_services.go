@@ -161,6 +161,15 @@ type ManagedRepo struct {
 	// SharedWhenNeeded: yalnız dağıtımın sürümü bağımlılığı karşılamadığında
 	// üreticiden adıyla istenen ortak paketler.
 	SharedWhenNeeded []string
+	// SystemLibraries are those of the shared packages (each also in
+	// SharedPackages or SharedWhenNeeded) that are system libraries other
+	// programs on the server use too, not only this component (Beta-1 lab,
+	// 17 Dec 2026: Sury's libpcre2-8-0 on Ubuntu 26.04). The confirmation says
+	// so, and that the library is updated from the vendor from then on.
+	// SystemLibraries: ortak paketlerden, sunucudaki başka programların da
+	// kullandığı sistem kitaplıkları; onay bunu ve sonraki güncellemelerin
+	// üreticiden geleceğini söyler.
+	SystemLibraries []string
 	// ReleaseOrigin is the Origin field of the repository's Release file
 	// ("deb.sury.org", "apt.postgresql.org"). A repository with one is a
 	// vendor lane (alpha.108, D-038 amendment): it is enabled only as one
@@ -665,7 +674,19 @@ var ManagedServices = []ManagedService{
 			PackagePattern:       `^(php[0-9]+\.[0-9]+)-fpm$`,
 			MovingPackagePattern: `^php(-(fpm|cli|cgi|mysql|pgsql|sqlite3|curl|xml|mbstring|gd|zip|intl|bcmath|opcache|readline|soap|ldap|imap|redis|imagick|igbinary|apcu|memcached|dev))?$`,
 			SharedPackages:       []string{"php-common"},
-			ReleaseOrigin:        "deb.sury.org",
+			// Beta-1 lab, 17 Dec 2026 (Ubuntu 26.04): Sury's php8.4, 8.3,
+			// 8.2, 8.1 and 7.4 builds depend on libpcre2-8-0 (>= 10.47);
+			// Ubuntu ships 10.46, Sury 10.49. Only that library was measured,
+			// so the list is closed: a version needing another vendor library
+			// is refused by the package manager's check, naming it, before
+			// anything is installed. Debian 13 and Ubuntu 24.04 satisfy the
+			// dependency with their own version, so nothing is named there.
+			// Beta-1 laboratuvarı, 17 Ara 2026 (Ubuntu 26.04): Sury'nin PHP
+			// sürümleri libpcre2-8-0 (>= 10.47) ister; Ubuntu 10.46 verir.
+			// Liste kapalıdır; Debian 13 ve Ubuntu 24.04'te bir şey eklenmez.
+			SharedWhenNeeded: []string{"libpcre2-8-0"},
+			SystemLibraries:  []string{"libpcre2-8-0"},
+			ReleaseOrigin:    "deb.sury.org",
 			// Read for Ubuntu 26.04 on 17 Dec 2026: https://packages.sury.org/php/dists/resolute/Release
 			// answers Origin deb.sury.org, Codename resolute, component main,
 			// amd64 arm64 armhf; its main/binary-amd64 index lists php5.6-fpm and

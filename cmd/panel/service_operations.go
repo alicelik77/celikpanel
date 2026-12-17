@@ -599,6 +599,20 @@ func (p *Panel) createServiceOperationRequestWithState(
 	return serviceOperation{}, err
 }
 
+// serviceOperationFailureAudit (Beta-1 lab, 17 Dec 2026): an install the
+// Agent held for the administrator's confirmation of what it also brings
+// (INSTALL_NEEDS_CONFIRMATION; nothing was installed) is recorded as waiting
+// for that confirmation, not as "could not install". Every other failure
+// keeps its action.
+// Onay bekleyen kurulum "kuramadı" değil, onay bekliyor diye kaydedilir.
+func serviceOperationFailureAudit(failureAudit string, result serviceOperationResult) string {
+	const failed = "service.install.failed:"
+	if refusal, _ := result["install_refusal"].(string); refusal == "INSTALL_NEEDS_CONFIRMATION" && strings.HasPrefix(failureAudit, failed) {
+		return "service.install.confirmation:" + strings.TrimPrefix(failureAudit, failed)
+	}
+	return failureAudit
+}
+
 func (p *Panel) launchServiceOperation(
 	op serviceOperation,
 	actor serviceOperationActor,
@@ -1188,7 +1202,7 @@ func (p *Panel) launchServiceOperationWithAuditMode(
 				}
 			}
 			release()
-			auditWriter(withAuditDetails(terminalCtx, operationAuditDetails(op, result)), actor, failureAudit+" — "+failure.Code)
+			auditWriter(withAuditDetails(terminalCtx, operationAuditDetails(op, result)), actor, serviceOperationFailureAudit(failureAudit, result)+" — "+failure.Code)
 			return
 		}
 		if err := p.finishServiceOperationSucceeded(terminalCtx, op.ID, result); err != nil {

@@ -281,12 +281,16 @@ const (
 	FileAccessWarnFTPOwnerConfig  = "ftp_owner_config"
 	FileAccessWarnFTPRejected     = "ftp_rejected"
 	FileAccessWarnFTPSelfSigned   = "ftp_self_signed"
-	FileAccessWarnFail2banMissing = "fail2ban_missing"
-	FileAccessWarnFail2banFailed  = "fail2ban_failed"
-	FileAccessWarnFail2banOwner   = "fail2ban_owner_config"
-	FileAccessWarnPasswordAuthOff = "ssh_password_auth_off"
-	FileAccessWarnJailNoDevices   = "jail_no_devices"
-	FileAccessWarnJailMissing     = "jail_programs_missing"
+	// ftp_firewall_closed (beta lab A.9): the Panel's own warning when a save
+	// took the package's vsftpd over but the firewall could not be
+	// synchronised, so FTP's ports may stay closed.
+	FileAccessWarnFTPFirewallClosed = "ftp_firewall_closed"
+	FileAccessWarnFail2banMissing   = "fail2ban_missing"
+	FileAccessWarnFail2banFailed    = "fail2ban_failed"
+	FileAccessWarnFail2banOwner     = "fail2ban_owner_config"
+	FileAccessWarnPasswordAuthOff   = "ssh_password_auth_off"
+	FileAccessWarnJailNoDevices     = "jail_no_devices"
+	FileAccessWarnJailMissing       = "jail_programs_missing"
 	// root_left (14 December 2026): sign-in is closed as the change asked,
 	// but the account's access root (or the command line's folders in it)
 	// could not be removed yet: something of the account still runs in it or

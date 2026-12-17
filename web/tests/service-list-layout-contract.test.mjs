@@ -12,12 +12,17 @@ const source = readFileSync(
   'utf8',
 );
 
+// The mail install dialogue is its own module since 17 Dec 2026, fetched when it opens.
+// Posta kurulum penceresi 17 Aralik 2026'dan beri kendi modulundedir.
+const dialogSource = readFileSync(
+  new URL('../src/components/MailProfileInstallDialog.tsx', import.meta.url),
+  'utf8',
+);
+
 function mailProfileDialog() {
-  const start = source.indexOf("id='mail-profile-confirm'");
+  const start = dialogSource.indexOf("id='mail-profile-confirm'");
   assert.ok(start > 0, 'the mail install dialogue is no longer identifiable');
-  const end = source.indexOf('function InstallServiceDialog', start);
-  assert.ok(end > start);
-  return source.slice(start, end);
+  return dialogSource.slice(start);
 }
 
 // The plan is long. When the whole dialogue scrolled, its confirm button sat
@@ -42,7 +47,7 @@ test('the mail install dialogue keeps its actions out of the part that scrolls',
   const openTagEnd = dialog.indexOf('\n        >');
   assert.ok(openTagEnd > 0, 'the mail dialogue no longer opens a Dialog');
   assert.ok(
-    source.lastIndexOf('<Dialog', source.indexOf("id='mail-profile-confirm'")) > 0,
+    dialogSource.lastIndexOf('<Dialog', dialogSource.indexOf("id='mail-profile-confirm'")) > 0,
     'the plan is not rendered by the shared Dialog',
   );
   assert.doesNotMatch(dialog, /fixed inset-0/, 'the dialogue must not build its own overlay again');

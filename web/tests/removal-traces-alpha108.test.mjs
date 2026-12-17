@@ -10,10 +10,11 @@ import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 import { dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
-import { enComponentsScreens } from '../src/i18n/screens/components/en.ts';
-import { trComponentsScreens } from '../src/i18n/screens/components/tr.ts';
+// The words are their own screen part since 17 Dec 2026 (moved unchanged out of "components").
+import { enRemovalTracesScreens } from '../src/i18n/screens/removalTraces/en.ts';
+import { trRemovalTracesScreens } from '../src/i18n/screens/removalTraces/tr.ts';
 
-globalThis.cardWords = enComponentsScreens;
+globalThis.cardWords = enRemovalTracesScreens;
 const stub = dataModule(`
   import React from '${reactURL}';
   const fill = (text, vars) => Object.entries(vars || {}).reduce((out, [name, value]) => out.split('{' + name + '}').join(String(value)), text);
@@ -27,7 +28,7 @@ const { RemovalTracesNote, decodeRemovalTraces } = await import(shared.compile('
 const placeholders = (text) => [...text.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).sort().join(',');
 const textOf = (tree) => { const walk = (n) => (typeof n === 'string' ? n : Array.isArray(n) ? n.map(walk).join('') : (n?.children || []).map(walk).join('')); return walk(tree.toJSON()); };
 
-async function render(traces, words = enComponentsScreens) {
+async function render(traces, words = enRemovalTracesScreens) {
   globalThis.cardWords = words;
   let tree;
   await act(async () => { tree = Renderer.create(React.createElement(RemovalTracesNote, { traces, name: 'PHP-FPM 8.4' })); });
@@ -54,7 +55,7 @@ test('the owner’s own uses are named with file and line, unit, process — and
   assert.match(en.text, /The service billing\.service depends on it \(Requires\)/);
   assert.match(en.text, /legacy-worker \(process 900\) is connected to it now/);
   assert.match(en.text, /The server owner checks each one first/);
-  const tr = await render(traces, trComponentsScreens);
+  const tr = await render(traces, trRemovalTracesScreens);
   assert.match(tr.text, /legacy\.conf, satır 5/);
   assert.match(tr.text, /Sunucu sahibi önce her birine bakar/);
 });
@@ -70,11 +71,11 @@ test('nothing found says D-038’s words; an unread source is said, never taken 
 });
 
 test('every new sentence exists in English and Turkish with the same placeholders, and both dialogs show it', () => {
-  const keys = Object.keys(enComponentsScreens).filter((key) => key.startsWith('services.removal.traces.'));
+  const keys = Object.keys(enRemovalTracesScreens).filter((key) => key.startsWith('services.removal.traces.'));
   assert.ok(keys.length >= 10);
   for (const key of keys) {
-    assert.ok(trComponentsScreens[key], key);
-    assert.equal(placeholders(trComponentsScreens[key]), placeholders(enComponentsScreens[key]), key);
+    assert.ok(trRemovalTracesScreens[key], key);
+    assert.equal(placeholders(trRemovalTracesScreens[key]), placeholders(enRemovalTracesScreens[key]), key);
   }
   const list = readFileSync(new URL('../src/components/ServiceList.tsx', import.meta.url), 'utf8');
   assert.match(list, /<RemovalTracesNote traces=\{simulation\?\.traces\} name=\{name\} \/>/);

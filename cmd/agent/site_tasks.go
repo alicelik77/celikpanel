@@ -931,6 +931,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 		}
 	}
 	sort.Ints(gone)
+	var goneServices []string
 	for _, n := range gone {
 		base := sitecron.UnitBase(t.SiteID, n)
 		timerPath, servicePath := filepath.Join(dir, base+".timer"), filepath.Join(dir, base+".service")
@@ -938,6 +939,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 			result.Kept = append(result.Kept, base)
 			continue
 		}
+		goneServices = append(goneServices, base+".service")
 		if out, err := siteTaskSystemctl("disable", "--now", base+".timer"); err != nil && existing[n].Timer {
 			log.Printf("site tasks: %s.timer could not be stopped and disabled: %v: %s", base, err, strings.TrimSpace(string(out)))
 		}
@@ -959,6 +961,7 @@ func applySiteTimers(t siteTaskTarget, crontab string) (siteTimersResult, error)
 			return result, err
 		}
 	}
+	resetRemovedSiteTaskServices(goneServices)
 	// A copy of the crontab these timers were made from, in the Agent's
 	// private folder: a task file that goes missing is rebuilt from it by the
 	// administrator (fix round). The units are written by now.
@@ -1778,6 +1781,35 @@ func createSiteTasks(siteID int, domain, username string, slice *transport.SiteS
 	return nil
 }
 
+// resetRemovedSiteTaskServices forgets the failed state of the service units
+// of removed tasks, after their files are gone and systemd reloaded: systemd
+// keeps a failed unit as "not-found failed" until reset-failed, and
+// `systemctl --failed` (and the server's "degraded") would keep naming a task
+// that no longer exists (beta lab A.8). One call for all. A unit systemd holds
+// nothing for answers "not loaded": nothing to reset. Any other failure is a
+// journal line, never a failed removal.
+// Kaldırılan görevin başarısız birim durumu sıfırlanır; hata yalnız günlüğe yazılır.
+func resetRemovedSiteTaskServices(services []string) {
+	if len(services) == 0 {
+		return
+	}
+	out, err := siteTaskSystemctl(append([]string{"reset-failed"}, services...)...)
+	if err == nil {
+		return
+	}
+	text := strings.TrimSpace(string(out))
+	onlyNotLoaded := text != ""
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasSuffix(strings.TrimSuffix(line, "."), "not loaded") {
+			onlyNotLoaded = false
+		}
+	}
+	if !onlyNotLoaded {
+		log.Printf("site tasks: the failed state of removed %s could not be reset (the removal is done): %v: %s",
+			strings.Join(services, " "), err, text)
+	}
+}
+
 // removeSiteTasks takes a deleted site's timers and task files away:
 // CelikPanel's unchanged files are removed; a file the server owner changed
 // is moved aside under a name systemd does not load, and returned.
@@ -1791,7 +1823,15 @@ func removeSiteTasks(siteID int) ([]string, error) {
 	if raw, err := os.ReadFile(sitecron.SourcePath(siteID)); err == nil && len(raw) <= 1<<20 {
 		_, account = splitSiteTaskSource(raw)
 	}
+	var services []string
+	if units, err := siteTaskUnits(siteID); err == nil {
+		for n := range units {
+			services = append(services, sitecron.UnitBase(siteID, n)+".service")
+		}
+		sort.Strings(services)
+	}
 	aside, err := removeSiteTasksLocked(siteID, true)
+	resetRemovedSiteTaskServices(services)
 	forgetSiteMoveOutcome(siteID)
 	_ = os.Remove(siteTaskRenderedPath(siteID))
 	if account != "" {

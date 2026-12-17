@@ -28,7 +28,9 @@ type fileAccessPanelAgent struct {
 	// startDir is the start folder the Agent reports (13 December 2026: the
 	// screen's only source of it).
 	startDir string
-	answer   transport.ApplyFileAccessResponse
+	// ftpConfig is the FTP card's state of vsftpd.conf before a save.
+	ftpConfig string
+	answer    transport.ApplyFileAccessResponse
 	// preview, when set, is the review's answer.
 	preview  *transport.ApplyFileAccessResponse
 	applies  []transport.ApplyFileAccessRequest
@@ -46,7 +48,7 @@ func (a *fileAccessPanelAgent) FileAccessStateV1(request *transport.FileAccessSt
 	response.Account = transport.FileAccessAccount{Username: request.Site.Username, Exists: true, HomeMatches: true, Enabled: a.enabled, SSH: a.sshOn,
 		StartDir: a.startDir, ChrootDir: "/var/www/celikpanel/access/" + request.Site.Username}
 	response.Server = transport.FileAccessServer{SSHDPresent: true, SSHPorts: []int{2222}, FTPCertificate: transport.FileAccessCertMailHost, FTPCertificateName: "mail.example.com",
-		JailChecked: true, JailMissing: a.jailMissing}
+		JailChecked: true, JailMissing: a.jailMissing, FTPConfig: a.ftpConfig}
 	return nil
 }
 

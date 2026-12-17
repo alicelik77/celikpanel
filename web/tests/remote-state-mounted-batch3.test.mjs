@@ -157,7 +157,8 @@ const Dashboard = await pick(replaceLazyImport(lib('components/Dashboard.tsx', {
 // The Components page, with the real decoders of ComponentOperation and an
 // operation tracker that is idle.
 // alpha.118: the page fetches the mail dialog lazily; the test hands it the real one.
-const ServiceList = await pick(replaceLazyImport(lib('components/ServiceList.tsx', {
+// 17 Dec 2026: the direct mail install dialog too.
+const ServiceList = await pick(replaceLazyImport(replaceLazyImport(lib('components/ServiceList.tsx', {
   '/ComponentOperation': dataModule(`
     export * from '${operationURL}';
     const idle = { startInstall: async () => true, catalogSnapshot: null, locked: false, checking: false, operation: null, failure: null };
@@ -181,6 +182,10 @@ const ServiceList = await pick(replaceLazyImport(lib('components/ServiceList.tsx
   '/lib/serverSetupOperation': lib('lib/serverSetupOperation.ts', { '/serverSetup': lib('lib/serverSetup.ts') }),
   '/lib/serverSetupGuidance': lib('lib/serverSetupGuidance.ts'),
   '/lib/panelHandover': lib('lib/panelHandover.ts'),
+  '/lib/componentName': lib('lib/componentName.ts'),
+})), './MailProfileInstallDialog', lib('components/MailProfileInstallDialog.tsx', {
+  '/ComponentOperation': operationURL,
+  '/lib/mailProfileText': lib('lib/mailProfileText.ts'),
   '/lib/componentName': lib('lib/componentName.ts'),
 })), 'ServiceList');
 globalThis.window ??= globalThis;

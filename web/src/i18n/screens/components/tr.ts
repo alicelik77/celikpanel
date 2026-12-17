@@ -3,18 +3,6 @@
 import type { ComponentsScreenKey } from './en';
 
 export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
-    // ---- alpha.108 slice d ----
-    // Kaldırmadan önce sistemin kendi izleri (D-038 §13).
-    'services.removal.traces.title': 'Bu sunucuda CelikPanel dışında bulunanlar — bunlar {name} bileşenini kullanır ve kaldırılınca çalışmaz:',
-    'services.removal.traces.webConfig': '{path}, satır {line}: web sunucusu istekleri {endpoint} adresine verir',
-    'services.removal.traces.unit': '{unit} hizmeti ona bağlı ({relation})',
-    'services.removal.traces.process': '{process} (süreç {pid}) şu anda ona bağlı ({endpoint})',
-    'services.removal.traces.next': 'Bunları CelikPanel kurmadı ve değiştirmez. Sunucu sahibi önce her birine bakar — başka bir şeyi kullanacak biçimde değiştirir ya da kaldırır — sonra {name} bileşenini kaldırır.',
-    'services.removal.traces.none': 'Sunucunun kendi izlerinde de CelikPanel’in bildiği hiçbir şey {name} bileşenini kullanmıyor: hiçbir web sunucusu yapılandırması ona yönelmiyor, sizin hiçbir hizmetiniz ona bağlı değil ve şu anda ona bağlı yerel bir program yok.',
-    'services.removal.traces.partial': 'Sunucunun kendi izlerinin bir kısmı okunamadı ({sources}); gösterilen, okunabilenlerdir.',
-    'services.removal.traces.source.web_config': 'web sunucusu yapılandırması',
-    'services.removal.traces.source.units': 'hizmet dosyaları',
-    'services.removal.traces.source.connections': 'açık bağlantılar',
     'services.subtitle': 'Bu sunucuda kurulu her şey — servisler, çalışma ortamları ve araçlar',
     'services.col.service': 'Servis',
     'services.col.category': 'Kategori',
@@ -333,6 +321,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.installPreview.whyMany': 'Neden: {selected} yalnız {repo} deposunda var ve bu paketlerin o depodaki sürümlerine ihtiyaç duyuyor.',
     'services.installPreview.afterOne': 'Sonrası: Bu paketin güncellemeleri artık {distroFrom} değil {repo} deposundan gelir.',
     'services.installPreview.afterMany': 'Sonrası: Bu paketlerin güncellemeleri artık {distroFrom} değil {repo} deposundan gelir.',
+    'services.installPreview.systemLibrary': '{package}, buradaki başka programların da kullandığı bir sistem kitaplığıdır; artık {repo} deposundan güncellenir.',
     'services.installPreview.additionalTitle': 'Bununla birlikte gelenler',
     'services.installPreview.note.new_php_version': 'Burada zaten olan PHP’ye ek olarak kurulur ve sistemle birlikte güncellenir.',
     'services.installPreview.note.apache': 'CelikPanel Nginx ile sunar; Apache 80 numaralı bağlantı noktasını kullanmaya çalışabilir.',
