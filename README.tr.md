@@ -10,13 +10,13 @@
 
 ---
 
-CelikPanel, cPanel ve Plesk'e modern bir alternatiftir: gömülü React arayüzü ve SQLite depolamasıyla statik derlenmiş **tek bir Go binary'si**. Çalışmak için başka hiçbir şeye ihtiyaç duymaz — harici veritabanı yok, web sunucusu yok, yorumlayıcı yok.
+CelikPanel, Linux sunucular için bir barındırma kontrol panelidir: siteler, posta, DNS, veritabanları ve yedekler tek ekrandan yönetilir; sunucu ise sahibinin kalır. Gömülü React arayüzü ve SQLite depolamasıyla statik derlenmiş **tek bir Go binary'si** olarak gelir. Çalışmak için başka hiçbir şeye ihtiyaç duymaz — harici veritabanı yok, web sunucusu yok, yorumlayıcı yok.
 
 ## Neden bir panel daha?
 
-cPanel ve Plesk bugün aynı şirkete ait, fiyatlar her yıl artıyor ve ürünler yirmi yıllık mirası sırtında taşıyor: saatler süren kurulumlar, zorunlu bağımlılıklar, eski varsayılanlar, kalabalık arayüzler.
+Uzun süredir var olan barındırma panelleri yirmi yıllık mirası sırtında taşıyor: saatler süren kurulumlar, zorunlu bağımlılıklar, eski varsayılanlar, kalabalık arayüzler ve her yıl artan lisans fiyatları.
 
-Bizim cevabımız, Google'ın AltaVista'ya verdiği cevap: **radikal sadelik ve hız.** AltaVista portal olmaya çalıştı ve kaybetti; Google tek arama kutusuyla kazandı. cPanel/Plesk bugünün portalları. CelikPanel, arama kutusu.
+Bizim cevabımız **radikal sadelik ve hız:** her şeyi aynı anda göstermeye çalışan bir portal yerine, her işin tek bariz yolu.
 
 | Eski yol | CelikPanel yolu |
 |---|---|
@@ -42,7 +42,7 @@ Tarayıcı — React SPA
    │  HTTPS
    ▼
 Panel — Go HTTP sunucusu (port 1923; alpha.114 öncesi kurulumlar 2083’ü korur), düşük yetkili kullanıcı, SQLite
-   │  yerel RPC (Faz 0'da Unix socket + token'a geçiyor)
+   │  Unix socket üzerinden, paylaşılan bir token ile yerel RPC
    ▼
 Agent — root daemon; işletim sistemine dokunabilen tek bileşen
    ▼
@@ -52,9 +52,9 @@ Postfix · Dovecot · PowerDNS · BIND · Fail2ban · vsftpd · Redis · …
 
 Yetki ayrımı bilinçli bir karar: internete bakan Panel asla root çalışmaz. Root yetkisi yalnızca — sadece yerel makineden erişilebilen — Agent'tadır. Bu, panellerin klasik "web katmanından root'a" istismar sınıfını mimari düzeyde engeller.
 
-## Durum — v0.1.0 alpha
+## Durum — v0.1.0 beta
 
-> ⚠️ **Üretime hazır değildir.** Faz 0 güvenlik sprinti (kimlik doğrulama, agent kilitleme, injection düzeltmeleri) devam ediyor. Paneli henüz internete açmayın.
+> **Beta: kendi sunucularımızda her gün kullanılıyor.** [Sistemler sayfasında](https://celikpanel.net/tr/sistemler.html) listelenen sistemlere kurulur. İşinizi ona bağlamadan önce kendi yükünüzle deneyin ve verilerinizin yedeğini tutun. Bu sürümün bilinen sınırları [sürüm notlarındadır](docs/RELEASE-NOTES-v0.1.0-beta.1.tr.md).
 
 **Bugün çalışanlar** (işlevsel, sertleştirme sürüyor): domain ve site yönetimi · PHP sürüm seçimi ve FPM havuzları · SSL (Let's Encrypt + özel sertifika) · yetkili DNS (her düğümde bağımsız seçilen PowerDNS veya BIND; önizlemeli ve kurtarılabilir tek-sunucu ya da eşli değişim) · e-posta hesapları ve yönlendirme · çoklu sunucu destekli veritabanı yönetimi (MariaDB/PostgreSQL) · dosya yöneticisi · yedekleme/geri yükleme · cron · log görüntüleme · 14 servis için servis kontrolü.
 
@@ -102,14 +102,14 @@ birebir eşleşen kesin kalıcı ve canlı backend kanıtından türetebilir; ar
 yeni günlük ve receipt bu değere bağlanır. Bunlar kaynak-ağaç sözleşmeleridir;
 sürüm veya canlı dağıtım kanıtı değildir.
 
-**Sırada ne var:** [Yol Haritası](ROADMAP.tr.md) — Faz 0 güvenlik sprinti → Faz 1 altın yolun sertleştirilmesi → Faz 2 60 saniyelik kurulum → Faz 3 WordPress toolkit + cPanel importer.
+**Sırada ne var:** [Yol Haritası](ROADMAP.tr.md).
 
 ## Etiketli sürüm kurulumu
 
 Temiz kurulumun desteklenen girdisi Git checkout'u veya operatöre özel bundle
 değil, önceden derlenmiş sürüm arşividir. Eşleşen panel, agent ve web uygulaması
 arşivde bulunduğu için hedef sunucuda Go, Node veya Git gerekmez.
-Mevcut alpha arşivi Linux x86_64/amd64 içindir.
+Mevcut beta arşivi Linux x86_64/amd64 içindir.
 
 Kurulumdan önce [CelikPanel hesabı oluşturun](https://celikpanel.net/account/),
 e-postanızı doğrulayın ve ücretsiz yıllık sunucu lisansınızı alın. Kurulum
@@ -148,7 +148,7 @@ curl --fail --show-error --location --proto '=https' --tlsv1.2 \
 sh /tmp/celikpanel-get.sh
 
 # Veya tam bir değişmez sürümü sabitleyin
-sh /tmp/celikpanel-get.sh --version v0.1.0-alpha.170
+sh /tmp/celikpanel-get.sh --version v0.1.0-beta.1
 ```
 
 İlk kurulum sırasında terminal bağlantısı kesilirse aynı kurulum komutunu
@@ -236,8 +236,8 @@ izlenir ve sabitlenir.
 `make dist-sign` yalnız isteğe bağlı yerel GPG ürün akışı için kullanılabilir:
 
 ```bash
-make dist-sign VERSION=v0.1.0-alpha.170 SIGNING_KEY=<tam-anahtar-parmak-izi>
-gpg --verify dist/celikpanel-v0.1.0-alpha.170.tar.gz.asc dist/celikpanel-v0.1.0-alpha.170.tar.gz
+make dist-sign VERSION=v0.1.0-beta.1 SIGNING_KEY=<tam-anahtar-parmak-izi>
+gpg --verify dist/celikpanel-v0.1.0-beta.1.tar.gz.asc dist/celikpanel-v0.1.0-beta.1.tar.gz
 ```
 
 İsteğe bağlı `.asc` dosyası altı kanonik herkese açık üründen biri değildir;

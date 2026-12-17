@@ -258,8 +258,65 @@ func TestDNSApplicationCompatibilityJoinedPowerDNSBackupIsV2(t *testing.T) {
 	}
 }
 
-// publishedReleaseRow is the release record's "Published" row in ROADMAP.md.
-var publishedReleaseRow = regexp.MustCompile("Release review of `(v0\\.1\\.0-alpha\\.([0-9]+))`[^|]*?\\*\\*Published [0-9]{4}-[0-9]{2}-[0-9]{2} \\(release commit `([0-9a-f]{7,40})`")
+// publishedReleaseRow is the release record's "Published" row in ROADMAP.md,
+// for an alpha, a beta or an rc.
+var publishedReleaseRow = regexp.MustCompile("Release review of `(v0\\.1\\.0-(alpha|beta|rc)\\.([0-9]+))`[^|]*?\\*\\*Published [0-9]{4}-[0-9]{2}-[0-9]{2} \\(release commit `([0-9a-f]{7,40})`")
+
+// publishedReleaseStages orders the stages: every beta is newer than every
+// alpha and every rc newer than every beta, by number inside each.
+var publishedReleaseStages = map[string]int{"alpha": 0, "beta": 1, "rc": 2}
+
+// newestPublishedRelease reads the newest "Published" release row of a
+// ROADMAP text: its version, release commit, stage and number inside its
+// stage (stage and number -1 when there is none).
+func newestPublishedRelease(roadmap string) (version, commit string, stage, number int) {
+	stage, number = -1, -1
+	for _, match := range publishedReleaseRow.FindAllStringSubmatch(roadmap, -1) {
+		n, err := strconv.Atoi(match[3])
+		if err != nil {
+			continue
+		}
+		s := publishedReleaseStages[match[2]]
+		if s > stage || (s == stage && n > number) {
+			stage, number, version, commit = s, n, match[1], match[4]
+		}
+	}
+	return version, commit, stage, number
+}
+
+// coversAlpha113On says whether the newest row is at or after alpha.113, the
+// first release the declarations cover (every beta and rc is).
+func coversAlpha113On(stage, number int) bool {
+	return stage > 0 || (stage == 0 && number >= 113)
+}
+
+// The newest published row is found for an alpha, a beta and an rc, in the
+// stages' order and not by number alone.
+func TestNewestPublishedReleaseRowOrdersTheStages(t *testing.T) {
+	row := func(version, commit string) string {
+		return "| 9 | Release review of `" + version + "`. **Published 2026-12-17 (release commit `" + commit + "`; x).** |\n"
+	}
+	for _, c := range []struct {
+		name, text, version, commit string
+	}{
+		{"alphas", row("v0.1.0-alpha.169", "1111111") + row("v0.1.0-alpha.170", "2222222"), "v0.1.0-alpha.170", "2222222"},
+		{"beta after alpha", row("v0.1.0-alpha.170", "2222222") + row("v0.1.0-beta.1", "3333333"), "v0.1.0-beta.1", "3333333"},
+		{"beta before alpha in the text", row("v0.1.0-beta.1", "3333333") + row("v0.1.0-alpha.170", "2222222"), "v0.1.0-beta.1", "3333333"},
+		{"betas", row("v0.1.0-beta.2", "4444444") + row("v0.1.0-beta.10", "5555555") + row("v0.1.0-alpha.170", "2222222"), "v0.1.0-beta.10", "5555555"},
+		{"rc after beta", row("v0.1.0-rc.1", "6666666") + row("v0.1.0-beta.10", "5555555"), "v0.1.0-rc.1", "6666666"},
+	} {
+		version, commit, stage, number := newestPublishedRelease(c.text)
+		if version != c.version || commit != c.commit || !coversAlpha113On(stage, number) {
+			t.Errorf("%s: got %s %s %d.%d, want %s %s", c.name, version, commit, stage, number, c.version, c.commit)
+		}
+	}
+	if version, _, stage, number := newestPublishedRelease(row("v0.1.0-gamma.1", "7777777")); version != "" || coversAlpha113On(stage, number) {
+		t.Errorf("an unknown stage is read as %s (%d.%d)", version, stage, number)
+	}
+	if _, _, stage, number := newestPublishedRelease(row("v0.1.0-alpha.112", "8888888")); coversAlpha113On(stage, number) {
+		t.Errorf("alpha.112 is taken as covered (%d.%d)", stage, number)
+	}
+}
 
 // A release's declared v3 compatibility must cover every marker the previous
 // published release writes, in both directions: the candidate must accept the
@@ -272,14 +329,9 @@ func TestNativeCatalogV3DeclarationsCoverPublishedReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newest, newestVersion, newestCommit := -1, "", ""
-	for _, match := range publishedReleaseRow.FindAllStringSubmatch(string(roadmap), -1) {
-		if n, e := strconv.Atoi(match[2]); e == nil && n > newest {
-			newest, newestVersion, newestCommit = n, match[1], match[3]
-		}
-	}
-	if newest < 113 {
-		t.Fatalf("no published release row found (newest %d)", newest)
+	newestVersion, newestCommit, newestStage, newest := newestPublishedRelease(string(roadmap))
+	if !coversAlpha113On(newestStage, newest) {
+		t.Fatalf("no published release row found (newest %q, %d.%d)", newestVersion, newestStage, newest)
 	}
 	listed := false
 	for _, release := range NativeCatalogV3Releases {

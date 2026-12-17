@@ -59,8 +59,8 @@ fi
 # policy names that version (release-recovery upd1: v0.1.0-alpha.81/82). The
 # default labels above are unchanged; make dist still checks policy/version.
 if [[ -n ${CELIKPANEL_DIST_VERSION:-} ]]; then
-    [[ $CELIKPANEL_DIST_VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]] \
-        || { echo "CELIKPANEL_DIST_VERSION must look like v0.1.0-alpha.N" >&2; exit 2; }
+    [[ $CELIKPANEL_DIST_VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]] \
+        || { echo "CELIKPANEL_DIST_VERSION must look like v0.1.0-alpha.N, v0.1.0-beta.N or v0.1.0-rc.N" >&2; exit 2; }
     version=$CELIKPANEL_DIST_VERSION
 fi
 src=$out/src

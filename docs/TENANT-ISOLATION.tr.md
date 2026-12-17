@@ -428,8 +428,8 @@ türlerinde de artık bir görevden geniş değildir. R4c12'den (17 Aralık 2026
 `SystemCallArchitectures=native` taşır ve adımın süzgeci bir çağrıyı aynı biçimde (SIGSYS) sonlandırır:
 64 bitlik bir sürecin bu aileleri bir görevde de adımda da açabildiği 32 bitlik x86 çağrısı artık kuralı
 aşamaz ve bir görev 32 bitlik bir program çalıştıramaz. Bir io_uring soket isteği (`IORING_OP_SOCKET`)
-`socket()` çağrısı değildir ve kural onu görmez; R5a'dan (17 Aralık 2026) beri io_uring bir sitenin
-koduna kapalıdır: onu çalıştıran her birim (programları, kendi PHP hizmeti, araç adımları, derleme ve
+`socket()` çağrısı değildir ve kural onu görmez; R5a'dan (17 Aralık 2026) beri io_uring, bir sitenin kodunu
+çalıştıran her birimde ve adımda kapalıdır: böyle her birim (programları, kendi PHP hizmeti, araç adımları, derleme ve
 kurulumları, görevleri) ve adımın süzgeci `io_uring_setup`, `io_uring_enter` ve `io_uring_register`
 çağrılarını "Operation not permitted" ile yanıtlar; böylece bu dolambaçlı yol da kapanır (ölçüldü,
 0'dan 46'ya aileler). Bir sitenin

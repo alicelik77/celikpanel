@@ -48,6 +48,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.1" aria-labelledby="h-v0.1.0-beta.1">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.1">v0.1.0-beta.1</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.1</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A site’s own PHP, programs and scheduled tasks no longer see other customers’ processes, accounts or mailbox lists, nor other sites’ folders. What the panel runs with a site’s account sees no more than that site’s task and stays inside its limits. A running site program keeps that view when accounts change on the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A database file that is imported can start no program on the server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A Node.js release is installed only when the publisher’s signature verifies. Line 20 is no longer offered; an installed Node.js 20 keeps running.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">A site account’s SSH and SFTP sign-in sessions run within the site’s limits, as a budget of their own beside the site’s programs.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A new server signs its outgoing mail: the mail-signing package’s own, unchanged file is no longer taken for the owner’s change.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">A site’s certificate is requested without the server’s own mail name, which has a certificate of its own.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Ubuntu 26.04 LTS is a supported system, with the distribution’s own PHP 8.5 and PostgreSQL 18. In the first setup of one server, PowerDNS can be chosen there as the server’s own DNS server.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">In PostgreSQL every database user can read the names of the server’s other database users and databases, not their data.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.1.md">Full release notes of v0.1.0-beta.1</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-alpha.170" aria-labelledby="h-v0.1.0-alpha.170">
 <header><span class="num">2026-12-15</span><h2 id="h-v0.1.0-alpha.170">v0.1.0-alpha.170</h2></header>
 <div>

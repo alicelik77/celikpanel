@@ -91,7 +91,7 @@ export const enSettingsScreens = {
     'panelUpdate.before.title': 'Before you update',
     'panelUpdate.before.restart': 'The panel and its Agent restart once, for about {seconds} seconds.',
     'panelUpdate.before.services': 'Hosted websites, mail, DNS and databases keep running during the update.',
-    'panelUpdate.before.backup': 'This is an alpha release: a current backup of important data is recommended before you update.',
+    'panelUpdate.before.backup': 'This is a beta release: a current backup of important data is recommended before you update.',
     'panelUpdate.before.manual': 'Nothing starts by itself: the update begins only when you press the button below.',
     'panelUpdate.before.follow': 'You can follow every step on this page; it reconnects by itself after the restart.',
     'panelUpdate.auto.label': 'Check for updates automatically',

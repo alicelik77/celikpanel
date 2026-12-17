@@ -42,7 +42,7 @@
 <h1>A hosting control panel for Linux servers</h1>
 <p class="def">It manages websites, mail, DNS, databases and backups with the server’s own services, so sites, mail, DNS and databases keep running when the panel stops.</p>
 <div class="actions">
-<a class="btn primary" href="download.html">Install on a test server</a>
+<a class="btn primary" href="download.html">Install on a clean server</a>
 <a class="btn plain" href="pricing.html">Licence terms</a>
 </div>
 <div class="sheet">
@@ -56,7 +56,7 @@
 <div><dt>Users</dt><dd>Administrator, reseller, customer and a customer’s team members; plans with limits</dd></div>
 <div><dt>Licence</dt><dd>Per server, per year. Free until version 1.0; 99 USD from version 1.0</dd></div>
 <div><dt>Release</dt><dd><a class="mono" href="releases.html">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_EN@@</time>; signed with Ed25519</dd></div>
-<div><dt>Status</dt><dd>Alpha: for test servers; not ready for production</dd></div>
+<div><dt>Status</dt><dd>Beta: in daily use on our own servers; try it with your own workload before you depend on it</dd></div>
 </dl>
 <figure class="fig">
 <picture>
@@ -140,7 +140,7 @@ sh celikpanel-install.sh</code></pre>
 <div>
 <div class="table">
 <table class="stack">
-<caption>Table 3 · Separation between accounts, as the release notes up to 0.1.0-alpha.148 state it</caption>
+<caption>Table 3 · Separation between accounts, as the release notes up to 0.1.0-beta.1 state it</caption>
 <thead><tr><th scope="col">Measure</th><th scope="col">Status</th><th scope="col">Since</th></tr></thead>
 <tbody>
 <tr><td data-k="Measure">Each site has its own system account, and its PHP runs as that account</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.82 or earlier</td></tr>
@@ -156,14 +156,13 @@ sh celikpanel-install.sh</code></pre>
 <tr><td data-k="Measure">phpMyAdmin and phpPgAdmin are no longer installed: the database tool that comes with CelikPanel takes their place, and a new server’s first setup that installs MariaDB or PostgreSQL turns it on; on a server that has one of them, its removal is offered in Components and never done silently</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.169</td></tr>
 <tr><td data-k="Measure">Site accounts cannot schedule jobs with at (an at.allow the owner wrote is kept, and the site accounts it names are shown to the administrator); crontab lines added outside the panel are marked for the administrator</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.147</td></tr>
 <tr><td data-k="Measure">The distribution’s shared PHP pool, which runs as the web server’s account, is turned off where nothing uses it</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.147</td></tr>
-<tr><td data-k="Measure">A site’s programs (the Node.js application, Python apps, uploaded programs, service apps and their install, build and deploy steps) share one memory, process and processor limit; the site’s PHP keeps its own limits and its scheduled tasks are not inside it; programs that ran before join it when the administrator moves the site</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.148</td></tr>
+<tr><td data-k="Measure">A site’s programs (the Node.js application, Python apps, uploaded programs, service apps and their install, build and deploy steps) and its scheduled tasks share one memory, process and processor limit, and so does the PHP of a site made since alpha.157; the panel moves sites made before these limits into them by itself, except a program whose unit the server’s owner changed and the tasks of an account named in the owner’s own cron.allow</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.148</td></tr>
+<tr><td data-k="Measure">A site’s PHP and scheduled tasks run in the site’s own sandbox, under its account and inside its limits (PHP sites made before alpha.157 keep the shared PHP service)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.157</td></tr>
+<tr><td data-k="Measure">A site’s own PHP, programs and scheduled tasks do not see other customers’ accounts, processes or mailbox lists, or other sites’ folders in the mount table (a site’s SSH, SFTP and FTP sessions and the PHP of a site made before alpha.157 are not inside this view; a scheduled task can still confirm that a domain it guesses has a site on the server)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">beta.1</td></tr>
+<tr><td data-k="Measure">Mail address lists hidden from other accounts: Postfix’s mailbox and forwarding lists can be read only by root and Postfix (the autoresponder’s list still names the mailboxes that have an autoresponder)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">beta.1</td></tr>
 <tr><td data-k="Measure">Outgoing mail limits per mailbox, domain and hosting account (optional; off until the administrator turns them on)</td><td data-k="Status"><span class="tag no">Optional</span></td><td class="v" data-k="Since">alpha.128</td></tr>
-<tr><td data-k="Measure">PHP and scheduled tasks in the site’s own sandbox</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-<tr><td data-k="Measure">Processor and memory limits for a whole hosting account, its sites’ PHP and scheduled tasks included (today: each site’s programs have limits of their own; PHP has memory, run time and process count per site)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-<tr><td data-k="Measure">Hiding which other sites exist: account names and processes are still visible to a site account</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
+<tr><td data-k="Measure">Processor and memory limits for a whole hosting account, its sites’ PHP and scheduled tasks included (today: each site has one set of limits for its programs, its scheduled tasks and, for a site made since alpha.157, its PHP; PHP also has memory, run time and process count per site)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
 <tr><td data-k="Measure">Each site with its own web-server group (today the web server’s group can read every site’s folder; the link rule is the barrier)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-<tr><td data-k="Measure">Mail address lists hidden from other accounts</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-<tr><td data-k="Measure">Moving a database to another PostgreSQL version with the owner’s rights (today: the administrator’s)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
 </tbody>
 </table>
 </div>
@@ -217,14 +216,14 @@ sh celikpanel-install.sh</code></pre>
 <div class="table">
 <table class="stack kv">
 <caption>Table 5 · The licence today and from version 1.0</caption>
-<thead><tr><th scope="col">Item</th><th scope="col">Today, alpha</th><th scope="col">From version 1.0</th></tr></thead>
+<thead><tr><th scope="col">Item</th><th scope="col">Today, beta</th><th scope="col">From version 1.0</th></tr></thead>
 <tbody>
-<tr><th scope="row">Price</th><td data-k="Today, alpha">Free</td><td data-k="From version 1.0">99 USD per server per year</td></tr>
-<tr><th scope="row">Term</th><td data-k="Today, alpha">One year from creation; renewed free from your account</td><td data-k="From version 1.0">One year; your price does not rise while you renew before the end date</td></tr>
-<tr><th scope="row">If celikpanel.net cannot be reached</th><td data-k="Today, alpha">Management stays open for up to 7 days</td><td data-k="From version 1.0">The panel keeps working for up to 30 days</td></tr>
-<tr><th scope="row">When a licence ends</th><td data-k="Today, alpha">The panel’s screens close until it is renewed; sites, mail, DNS and databases keep running</td><td data-k="From version 1.0">As today, with reminders 30, 7 and 1 day before the end date</td></tr>
-<tr><th scope="row">Trial</th><td data-k="Today, alpha">—</td><td data-k="From version 1.0">30 days the first time, without a card</td></tr>
-<tr><th scope="row">Payment</th><td data-k="Today, alpha">None</td><td data-k="From version 1.0">By card, through Stripe</td></tr>
+<tr><th scope="row">Price</th><td data-k="Today, beta">Free</td><td data-k="From version 1.0">99 USD per server per year</td></tr>
+<tr><th scope="row">Term</th><td data-k="Today, beta">One year from creation; renewed free from your account</td><td data-k="From version 1.0">One year; your price does not rise while you renew before the end date</td></tr>
+<tr><th scope="row">If celikpanel.net cannot be reached</th><td data-k="Today, beta">Management stays open for up to 7 days</td><td data-k="From version 1.0">The panel keeps working for up to 30 days</td></tr>
+<tr><th scope="row">When a licence ends</th><td data-k="Today, beta">The panel’s screens close until it is renewed; sites, mail, DNS and databases keep running</td><td data-k="From version 1.0">As today, with reminders 30, 7 and 1 day before the end date</td></tr>
+<tr><th scope="row">Trial</th><td data-k="Today, beta">—</td><td data-k="From version 1.0">30 days the first time, without a card</td></tr>
+<tr><th scope="row">Payment</th><td data-k="Today, beta">None</td><td data-k="From version 1.0">By card, through Stripe</td></tr>
 </tbody>
 </table>
 </div>

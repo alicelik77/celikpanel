@@ -358,13 +358,16 @@ could reach a shell or the database server's administrator rights.
 
 ## Moving a PostgreSQL database to another cluster
 
-A move (PostgreSQL page → a cluster's Move) still loads the copy with
-`pg_restore` as the cluster's administrator, as in alpha.141: code a
-database's user placed in a table (a CHECK constraint, a domain's constraint,
-a stored generated column) runs with the administrator's rights while the
-rows are loaded. Only the administrator can start a move; do not move a
-database whose owner you do not trust. Loading the copy with its owners'
-rights is an open item of the security series (ROADMAP).
+Since alpha.158 the panel makes no copy of a PostgreSQL database to another
+cluster: the PostgreSQL card shows one line instead, the panel refuses the
+copy before the Agent is asked, and the Agent refuses it before any step
+(`COPY_CLOSED`; `cmd/agent/pg_move.go`). Until then a copy was loaded with
+`pg_restore` as the cluster's administrator, so code a database's user placed
+in a table could run with the administrator's rights. A move made earlier
+keeps its switch and its removal of the source or the copy. To move a
+database now, the server's administrator moves it on the server. Moving a
+database with its owners' rights stays an open item of the security series
+(ROADMAP).
 
 ## Old PostgreSQL databases closed to other accounts (20 November 2026)
 
