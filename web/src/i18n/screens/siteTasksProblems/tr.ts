@@ -53,4 +53,6 @@ export const trSiteTasksProblemsScreens: Record<SiteTasksProblemsScreenKey, stri
     // alpha.164: Zamanlanmış görevler ekranının çalıştıramadığı bir zamanı ve komutu olmayan bir görevi reddi ("siteTasks"ın Türkçe dosyasında yer kalmadı).
     'err.CRON_SCHEDULE_UNSUPPORTED': 'Bu zaman burada kullanılamaz, bu yüzden hiçbir şey kaydedilmedi. Zamanı beş alan olarak yazın (dakika, saat, ayın günü, ay, haftanın günü); örneğin her gün 03:00 için 0 3 * * *. Ya da listeden birini seçin. @reboot ya da @daily gibi sözcükler burada kabul edilmez.',
     'err.CRON_COMMAND_EMPTY': 'Görevin komutu yok, bu yüzden hiçbir şey kaydedilmedi. Görevin çalıştıracağı komutu yazın, sonra yeniden kaydedin.',
+    'err.SETTING_ABOVE_LIMIT.cron_min_interval': 'Hiçbir şey kaydedilmedi: bu zaman görevi {value} dakikada bir kadar sık çalıştırır; bu sitede bir görevin iki çalışması arasında en az {limit} dakika olmalıdır. Çalışmalar arasında en az {limit} dakika olan bir zaman seçin (örneğin saatte bir) ya da sağlayıcınızdan daha kısa bir süreye izin vermesini isteyin.',
+    'err.SETTING_ABOVE_LIMIT.cron_max_jobs': 'Hiçbir şey kaydedilmedi: bu sitede en çok {limit} zamanlanmış görev olabilir. Artık gerekmeyen bir görevi silin ya da sağlayıcınızdan daha fazlasını isteyin.',
 };

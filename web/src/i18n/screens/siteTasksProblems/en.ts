@@ -57,6 +57,8 @@ export const enSiteTasksProblemsScreens = {
     // "siteTasks" has no room left.
     'err.CRON_SCHEDULE_UNSUPPORTED': 'This time cannot be used here, so nothing was saved. Write the time as five fields (minute, hour, day of the month, month, day of the week), for example 0 3 * * * for every day at 03:00, or choose one from the list. Words such as @reboot or @daily are not accepted here.',
     'err.CRON_COMMAND_EMPTY': 'The task has no command, so nothing was saved. Write the command the task runs, then save again.',
+    'err.SETTING_ABOVE_LIMIT.cron_min_interval': 'Nothing was saved: this time runs the task as often as every {value} minutes, and on this site two runs of a task must be at least {limit} minutes apart. Choose a time with at least {limit} minutes between runs, for example once an hour, or ask your provider to allow less.',
+    'err.SETTING_ABOVE_LIMIT.cron_max_jobs': 'Nothing was saved: this site may have at most {limit} scheduled tasks. Delete a task that is no longer needed, or ask your provider for more.',
 };
 
 export type SiteTasksProblemsScreenKey = keyof typeof enSiteTasksProblemsScreens;

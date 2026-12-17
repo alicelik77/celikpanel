@@ -1527,7 +1527,7 @@ başlıyor) ve Ubuntu 24.04.4 (çekirdek 6.8.0-138, systemd 255.4, cron 3.0pl1-1
 | Dosya | Ne |
 |---|---|
 | `/etc/celikpanel-cron/<site kimliği>.crontab` | sitenin görevleri crontab biçiminde, tek kaynak (0711 bir klasörde 0640 root:root; CelikPanel'in oluşturma başlığı ve altı satırlık bir `#|` girişi) |
-| `/etc/celikpanel-cron/<site kimliği>.d/<n>.sh`, `<n>.in` | n numaralı görevin komutu, cron'un kabuğa verdiği haliyle, ve standart girdisi (`%`); sitenin grubuyla root'a ait 0640, o grubun 0750 klasöründe |
+| `/etc/celikpanel-cron/<site kimliği>.d/<n>.sh` | n numaralı görevin komutu, yazıldığı gibi (16 Aralık 2026'dan beri `%` sıradan bir karakterdir, cron'un standart girdi başlangıcı değildir; önceki bir sürümün yazdığı `<n>.in` bir sonraki yazımda kaldırılır); sitenin grubuyla root'a ait 0640, o grubun 0750 klasöründe |
 | `/etc/celikpanel-cron/<site kimliği>.d/env` | crontab'ın `AD=değer` ayarları (systemd'nin root olarak okuduğu bir ortam dosyası) |
 | `/etc/systemd/system/celikcron-<site kimliği>-<n>.service`, `.timer` | birimler, D-031 kuralıyla |
 
@@ -1540,7 +1540,7 @@ satırıyla adlandırır); böylece son çalışması kendisinin kalır.
 `ConditionPathExists=` (aşağıda), `User=` ve `Group=` sitenin hesabı, `Slice=`
 sitenin dilimi, `WorkingDirectory=` ev klasörü, `UMask=0002`, `Environment=PATH=/usr/bin:/bin
 SHELL=/bin/sh`, ardından `EnvironmentFile=-/etc/environment`, `-/etc/default/locale` ve sitenin
-kendi ayar dosyası (sonraki dosya üstün gelir), görevin girdisi varsa `StandardInput=file:<n>.in`, `ExecStart=<crontab'ın SHELL'i>
+kendi ayar dosyası (sonraki dosya üstün gelir) (`StandardInput=` yok: 16 Aralık 2026'dan beri `%` komutun sıradan bir karakteridir), `ExecStart=<crontab'ın SHELL'i>
 <n>.sh`, SMTP engelinin yardımcı satırları (§3; görevlerin kendi yardımcı kopyasıyla,
 `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4), `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 AF_NETLINK`, programların günlük hız sınırı (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`)
@@ -1660,7 +1660,7 @@ ayar dosyasına hiçbir zaman yazılmaz; buna ihtiyaç duyan bir görev onu komu
 | `$0` | `/bin/sh` | görevin dosyası (`<n>.sh`) |
 | ek ortam | — | `USER`, `INVOCATION_ID`, `JOURNAL_STREAM`, `MEMORY_PRESSURE_*`, `SYSTEMD_EXEC_PID`, `TRIGGER_*` |
 | giriş kimliği (denetim) | PAM koyar | konmaz |
-| `%` olmadan standart girdi | boş bir boru | `/dev/null` (ikisi de hemen biter) |
+| standart girdi | boş bir boru ya da `%` işaretinden sonraki metin | `/dev/null` (ikisi de hemen biter); `%` komutun sıradan bir karakteridir (16 Aralık 2026) |
 | çıktı | e-postayla gönderilmez (alpha.125'ten beri `MAILTO=""`) | çalışmayla birlikte günlükte saklanır |
 | açık dosya üst sınırı (Ubuntu) | 1048576 | 524288 |
 | saati geldiğinde hâlâ çalışıyorsa | ikinci bir kopya başlar | yeniden başlatılmaz; bittikten hemen sonra bir kez daha başlar |

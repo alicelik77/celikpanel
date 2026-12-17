@@ -64,33 +64,83 @@ const domainDeletionDNSRemovalFailedEnglish = "Removing this domain from DNS did
 // last attempt to finish the rest of the deletion did not succeed.
 const domainDeletionDNSFinishRetryEnglish = "The DNS removal of this domain is complete and verified, but the last attempt to finish the rest of the deletion (its certificates and its entry in the panel) did not succeed. This server tries again by itself after a growing pause (5 minutes, then 15 minutes, then an hour); if it still fails, this page names the error and who acts. “Retry this deletion” tries again now."
 
+// A removal the Agent refused because the server was busy (16 December 2026,
+// lab of 15 December, item 9): the system's own package run held the server
+// when "Retry this deletion" reached the DNS step. The removal is saved and
+// the pending-publication reconciler publishes it by itself once the server
+// is free (republishHeldDNSZones); the deletion then finishes by itself
+// (reconcileLocalDNSDeletionsOnce). Two reasons, by what the Agent said held
+// the server: the operating system's package manager, or another change (or,
+// after a panel restart, not known: both are named).
+const (
+	domainDeletionDNSWaitsForPackagesReason = "dns_removal_waits_for_packages"
+	domainDeletionDNSWaitsForServerReason   = "dns_removal_waits_for_server"
+)
+
+const domainDeletionDNSWaitsForPackagesEnglish = "This domain's removal from DNS is saved but not published yet: the server's operating system is installing or updating packages, and CelikPanel changes nothing on the server until that has finished. Nobody needs to do anything: CelikPanel publishes the removal by itself once the server is free, then finishes the deletion by itself. This page updates by itself."
+
+const domainDeletionDNSWaitsForServerEnglish = "This domain's removal from DNS is saved but not published yet: another change, or the operating system's package manager, is still running on the server, and CelikPanel makes one change at a time. Nobody needs to do anything: CelikPanel publishes the removal by itself once the server is free, then finishes the deletion by itself. This page updates by itself."
+
 // domainDeletionDNSWithoutLease classifies a parentless local deletion whose
 // zone has a deletion marker and a saved removal but no publication lease of
 // its own: waiting (held behind another zone's exact publication, which the
 // reconciler owns and after which it publishes held zones), held alone (held
 // with no other publication pending: the caller decides whether the backup's
-// zone-list wait publishes it by itself), or failed (the removal ended with
-// an error that is not a hold). Read only.
-func domainDeletionDNSWithoutLease(ctx context.Context, tx *sql.Tx, state dnsZoneSyncState) (waiting, heldAlone, failed bool, err error) {
+// zone-list wait publishes it by itself), host busy (refused by the Agent
+// because the server was busy, with no other publication pending: the caller
+// decides whether the reconciler publishes it by itself), or failed (the
+// removal ended with an error that is not a hold). Read only.
+func domainDeletionDNSWithoutLease(ctx context.Context, tx *sql.Tx, state dnsZoneSyncState) (waiting, heldAlone, hostBusy, failed bool, err error) {
 	if state.DesiredAction != "delete" || state.SourceDomainID.Valid || state.DesiredGeneration <= state.AppliedGeneration {
-		return false, false, false, nil
+		return false, false, false, false, nil
 	}
 	held := state.Status == "pending"
+	busy := false
 	if state.Status == "error" {
 		lastError := strings.TrimSpace(state.LastError.String)
-		held = strings.Contains(lastError, dnsAgentPendingRecoveryRefusal) || lastError == errHostMutationBusy.Error()
+		busy = lastError == errHostMutationBusy.Error()
+		held = strings.Contains(lastError, dnsAgentPendingRecoveryRefusal) || busy
 		if !held {
-			return false, false, true, nil
+			return false, false, false, true, nil
 		}
 	}
 	if !held {
-		return false, false, false, nil
+		return false, false, false, false, nil
 	}
 	var leases int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dns_zone_engine_leases WHERE zone_name <> ?`, state.ZoneName).Scan(&leases); err != nil {
-		return false, false, false, err
+		return false, false, false, false, err
 	}
-	return leases > 0, leases == 0, false, nil
+	if leases == 0 && busy {
+		return false, false, true, false, nil
+	}
+	return leases > 0, leases == 0, false, false, nil
+}
+
+// domainDeletionHostBusyStatus answers for a removal the Agent refused
+// because the server was busy, while the reconciler is armed to publish it
+// (it arms itself at the refusal and at start when such a zone remains). A
+// removal the reconciler set aside after a failure it does not repeat is not
+// published by itself: ok is false and the answer stays "incomplete". Read
+// only: memory.
+func (p *Panel) domainDeletionHostBusyStatus(state dnsZoneSyncState) (domainDeletionStatusResponse, bool) {
+	scheduler := p.dnsPendingPublications()
+	scheduler.mu.Lock()
+	armed := scheduler.republishArmed
+	skippedGeneration, skipped := scheduler.republishSkipped[state.ZoneName]
+	scheduler.mu.Unlock()
+	if !armed || (skipped && skippedGeneration == state.DesiredGeneration) {
+		return domainDeletionStatusResponse{}, false
+	}
+	answer := domainDeletionStatusResponse{
+		Status: domainDeletionPendingStatus, Stage: "dns_cleanup",
+		Reason: domainDeletionDNSWaitsForServerReason, Message: domainDeletionDNSWaitsForServerEnglish,
+		FollowUp: domainDeletionFollowUpAutomatic,
+	}
+	if scheduler.busyReason(state.ZoneName) == transport.HostMutationReasonPackageManager {
+		answer.Reason, answer.Message = domainDeletionDNSWaitsForPackagesReason, domainDeletionDNSWaitsForPackagesEnglish
+	}
+	return answer, true
 }
 
 // domainDeletionStatusPublisher is the DNS publisher as screens read it
@@ -215,6 +265,9 @@ func (p *Panel) localDomainDeletionContinuesByItself(ctx context.Context, domain
 	case snapshot.dnsHeldAlone:
 		_, waiting := p.domainDeletionPairWaitStatus(ctx, snapshot.state)
 		return waiting, nil
+	case snapshot.dnsHostBusy:
+		_, waiting := p.domainDeletionHostBusyStatus(snapshot.state)
+		return waiting, nil
 	case snapshot.candidate || snapshot.ahead:
 		code, pending, active, err := p.readPendingDNSPublicationStatus(ctx, snapshot.lease)
 		if err != nil {
@@ -222,6 +275,15 @@ func (p *Panel) localDomainDeletionContinuesByItself(ctx context.Context, domain
 		}
 		if active {
 			return true, nil
+		}
+		if !pending && snapshot.candidate {
+			// The exact removal ended on the Agent and the reconciler records
+			// its result by itself (domainDeletionDNSResultIsReadByItself): a
+			// press repeats nothing.
+			statusCtx, cancel := context.WithTimeout(ctx, panelMutationFinishTimeout)
+			job, err := p.statusAgentMutation(statusCtx, snapshot.lease.RequestID)
+			cancel()
+			return err == nil && p.domainDeletionDNSResultIsReadByItself(snapshot.lease, job), nil
 		}
 		if !pending || !dnsPeerPendingRetriesAutomatically(code) {
 			return false, nil

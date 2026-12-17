@@ -31,6 +31,30 @@ export interface UsageNotice {
     };
 }
 
+// The names the server gives an account's subscription when the account is
+// made Unlimited (cmd/panel/rights_handlers.go, builtinUnlimitedName and
+// builtinUnlimitedResellerName; cmd/panel/database_v2_authz.go for the
+// administrator's own "Admin Subscription"). The name stays when the rights change, so a
+// subscription with a disk limit could still be called "Unlimited": the lab
+// of 15 December 2026 saw "Unlimited: disk doldu" where My plan said "Özel".
+// Such a name is not shown; the notice says whose subscription it is.
+// Hesap Sınırsız yapılınca aboneliğe verilen adlar gösterilmez; bildirim
+// aboneliğin kimin olduğunu söyler.
+const BUILT_IN_SUBSCRIPTION_NAMES: ReadonlySet<string> = new Set(['Unlimited', 'Unlimited reseller', 'Admin Subscription']);
+
+export type UsageNoticeSubject =
+    | { kind: 'name'; name: string }
+    | { kind: 'words'; key: 'usage.notice.yourSubscription' | 'usage.notice.subscriptionOf' | 'usage.notice.aSubscription'; owner: string };
+
+/** The subscription a notice is about: its own name, or words for whose it is. */
+export function usageNoticeSubject(notice: UsageNotice): UsageNoticeSubject {
+    const name = notice.body.subscription ?? '';
+    if (name !== '' && !BUILT_IN_SUBSCRIPTION_NAMES.has(name)) return { kind: 'name', name };
+    if (notice.audience === 'customer') return { kind: 'words', key: 'usage.notice.yourSubscription', owner: '' };
+    if (notice.body.owner) return { kind: 'words', key: 'usage.notice.subscriptionOf', owner: notice.body.owner };
+    return { kind: 'words', key: 'usage.notice.aSubscription', owner: '' };
+}
+
 const KINDS: readonly string[] = ['traffic_80', 'traffic_100', 'pool_traffic_80', 'pool_traffic_100', 'disk_80', 'disk_100', 'disk_countdown', 'disk_suspended'];
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);

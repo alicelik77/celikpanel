@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -562,8 +563,31 @@ func writeSettingAboveLimit(w http.ResponseWriter, refusals []settingRefusal) {
 		message = fmt.Sprintf("Nothing was changed: %s is below the minimum %d set by %s. Choose a value of at least the minimum, or ask them to lower it.",
 			first.Key, first.Limit, settingLevelWords(first.SetBy, first.SetByName))
 	}
-	writeCodedErrorVars(w, http.StatusConflict, errCodeSettingAboveLimit, message, "", details, first.vars())
+	// A scheduled task's refusal is said in words, never by the setting's
+	// key (lab of 15 December 2026: "cron.min_interval_minutes is below the
+	// minimum 5" reached the customer's screen). The reason picks the
+	// screen's sentence in the reader's language.
+	reason := ""
+	switch first.Key {
+	case settingCronMinIntervalMin:
+		reason = settingRefusalCronMinInterval
+		message = fmt.Sprintf("Nothing was saved: this time runs the task as often as every %d minutes, and two runs of a task must be at least %d minutes apart (set by %s). Choose a time with at least %d minutes between runs, or ask them to allow less.",
+			first.Value, first.Limit, settingLevelWords(first.SetBy, first.SetByName), first.Limit)
+	case settingCronJobs:
+		reason = settingRefusalCronMaxJobs
+		message = fmt.Sprintf("Nothing was saved: this site may have at most %d scheduled tasks (set by %s). Delete a task that is no longer needed, or ask them for more.",
+			first.Limit, settingLevelWords(first.SetBy, first.SetByName))
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: errCodeSettingAboveLimit, Reason: reason, Details: details, Vars: first.vars()})
 }
+
+// The reasons of a scheduled task's limit refusal (SETTING_ABOVE_LIMIT).
+const (
+	settingRefusalCronMinInterval = "cron_min_interval"
+	settingRefusalCronMaxJobs     = "cron_max_jobs"
+)
 
 // ceilingsPayload is the JSON form of one level's ceilings: key -> value.
 // Absent keys are "up to the level above".

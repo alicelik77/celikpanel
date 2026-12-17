@@ -911,7 +911,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	} else if continues {
-		writeDomainDeletionAlreadyRunning(w, domainID, name)
+		p.writeDomainDeletionContinuing(w, ctx, domainID, name)
 		return
 	}
 	// A retry repeats the accepted plan: one that names the other database

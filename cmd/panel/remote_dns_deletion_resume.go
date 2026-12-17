@@ -475,7 +475,7 @@ func (p *Panel) finishLocalDNSDeletion(ctx context.Context, domainID int, domain
 	}
 	p.clearDomainDeletionFinish(ctx, domainID)
 	p.remoteDNSDeletions().forget(domainID)
-	log.Printf("deletion of %s: finished by itself after the backup DNS server confirmed the zone's removal", domain)
+	log.Printf("deletion of %s: finished by itself after its removal from DNS was confirmed", domain)
 }
 
 // resumeRemoteDNSDeletion is one attempt for one deletion: the exact removal

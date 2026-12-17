@@ -619,6 +619,13 @@ const screenPartBudgets = {
   // least 25% headroom from its Turkish file (measured 1.31 / 0.55 KiB with the
   // step-down note, which the correction round removed).
   nodeSignature: kib(2.5, 1.25),
+  // Waiting operations (16 Dec 2026, the beta's corrections): a domain's deletion
+  // waiting for a busy server or reading its result, who holds the package system
+  // on the update card, and how a scheduled task differs from cron (moved from
+  // "siteTasks"). A new part, since "sites", "settings" and "siteTasks" are at
+  // their budgets; no existing part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  waitingWords: kib(6, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -70,6 +70,8 @@ const operationURL = moduleURL(`
     export function validUpdateVersion() { return true; }
 `);
 const admissionURL = moduleURL(`
+    export const PACKAGE_HOLDER_NAMED_AFTER_SECONDS = 300;
+    export function sameHostMutationReadiness(a, b) { if (a.ready || b.ready) return a.ready === b.ready; if (a.reason !== b.reason) return false; const key = r => r.holder ? [r.holder.kind, r.holder.unit ?? '', r.holder.command ?? '', Math.floor(r.holder.runningSeconds / 60)].join('/') : ''; return key(a) === key(b); }
     export function unverifiedHostMutationReadiness() {
         return { ready: false, code: 'HOST_MUTATION_UNAVAILABLE', reason: 'state_unverified' };
     }

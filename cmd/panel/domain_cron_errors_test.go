@@ -15,7 +15,7 @@ import (
 
 func (a *cronMutationTestAgent) ListCronJobs(_ *transport.ListCronJobsRequest, reply *transport.ListCronJobsResponse) error {
 	a.calls++
-	reply.Jobs = []transport.CronJob{}
+	reply.Jobs = append([]transport.CronJob{}, a.listJobs...)
 	reply.Version = a.listVersion
 	return a.err
 }

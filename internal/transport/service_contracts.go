@@ -166,6 +166,82 @@ type HostMutationReadinessResponse struct {
 	Ready  bool   `json:"ready"`
 	Code   string `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Holder (16 December 2026): with Reason package_manager_active, what
+	// holds the operating system's package system, when the Agent could name
+	// it. Closed values only (PackageManagerHolder*); nil when not known.
+	Holder *PackageManagerHolder `json:"holder,omitempty"`
+}
+
+// PackageManagerHolder names what holds the host's package system, read by
+// the Agent from /proc (process name, its systemd unit from its cgroup, its
+// start time) and reported in closed values only: no command line, path or
+// other text of the host. A periodic list refresh (Debian's and Ubuntu's
+// apt-daily.service) is the one holder that is safe to stop; an install or
+// upgrade never is.
+type PackageManagerHolder struct {
+	// Kind is one of the PackageManagerHolder* kinds.
+	Kind string `json:"kind"`
+	// Unit is the systemd unit the holding process runs in, when it is one
+	// of the closed set (PackageManagerHolderUnits); "" otherwise.
+	Unit string `json:"unit,omitempty"`
+	// Command is the holding process's name from the closed set the Agent
+	// counts as package activity (PackageManagerHolderCommands).
+	Command string `json:"command,omitempty"`
+	// RunningSeconds is how long the oldest holding process has run.
+	RunningSeconds int64 `json:"running_seconds"`
+}
+
+const (
+	// The operating system's periodic package list refresh
+	// (apt-daily.service: apt.systemd.daily update; it installs nothing).
+	PackageManagerHolderListRefresh = "list_refresh"
+	// The operating system's automatic upgrade (apt-daily-upgrade.service:
+	// unattended-upgrade installs packages).
+	PackageManagerHolderAutomaticUpgrade = "automatic_upgrade"
+	// PackageKit changing packages (packagekit.service).
+	PackageManagerHolderPackageKit = "packagekit"
+	// A package command outside those units (a person's apt, dpkg, pacman, …).
+	PackageManagerHolderCommand = "command"
+)
+
+// PackageManagerHolderUnits is the closed set of units a holder may name.
+var PackageManagerHolderUnits = map[string]string{
+	"apt-daily.service":         PackageManagerHolderListRefresh,
+	"apt-daily-upgrade.service": PackageManagerHolderAutomaticUpgrade,
+	"packagekit.service":        PackageManagerHolderPackageKit,
+}
+
+// PackageManagerHolderCommands is the closed set of process names a holder
+// may name: the names the Agent counts as package activity (kernel-truncated
+// to 15 bytes where they are longer).
+var PackageManagerHolderCommands = map[string]struct{}{
+	"apt": {}, "apt-get": {}, "dpkg": {}, "dpkg-deb": {},
+	"apt.systemd.dai": {}, "apt-helper": {},
+	"pacman": {}, "makepkg": {},
+	"dnf": {}, "dnf5": {}, "yum": {}, "microdnf": {},
+	"rpm": {}, "rpmdb": {},
+	"packagekit": {}, "pkcon": {},
+	"dnfdaemon-server": {}, "dnfdaemon-serve": {},
+}
+
+// ValidPackageManagerHolder reports a holder whose every value is closed.
+func ValidPackageManagerHolder(holder *PackageManagerHolder) bool {
+	if holder == nil || holder.RunningSeconds < 0 {
+		return false
+	}
+	if holder.Unit != "" {
+		if kind, ok := PackageManagerHolderUnits[holder.Unit]; !ok || kind != holder.Kind {
+			return false
+		}
+	} else if holder.Kind != PackageManagerHolderCommand {
+		return false
+	}
+	if holder.Command != "" {
+		if _, ok := PackageManagerHolderCommands[holder.Command]; !ok {
+			return false
+		}
+	}
+	return holder.Kind != PackageManagerHolderCommand || holder.Command != ""
 }
 
 type ServiceMutationActionRequest struct {
