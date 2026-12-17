@@ -3,6 +3,7 @@ package sandboxbind
 import (
 	"errors"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -41,6 +42,21 @@ import (
 //     that becomes a mount point of its own only after the start (the views'
 //     root when the first view comes, a root made then) reaches the namespace
 //     as that mount alone: what is bound below it afterwards does not;
+//  3a. (R4c6, 17 December 2026) builds there a scheduled task's view of the
+//     same site, read from sitesandbox.TaskStepView (TaskDirectives, the one
+//     source): each existing path of the one hidden list made inaccessible
+//     the way systemd's InaccessiblePaths= does (what is mounted at or below
+//     it detached, then a node of mode 0 bound read-only over it), the site
+//     account's filtered /etc/passwd and /etc/group bound read-only (checked
+//     beforehand: root's own regular files naming this account with its uid
+//     and group; a missing one is a refusal, never the unfiltered file), /tmp
+//     and /var/tmp an empty memory file system of their own, and /proc a new
+//     instance with hidepid=invisible (kernel 5.8 or newer: an older kernel
+//     would change the server's own /proc, so it refuses). Everything is read
+//     back from the step's own table before the account changes; anything
+//     that does not hold refuses. A site's PHP or task of the same account
+//     that follows the command's /proc/<pid>/root or /proc/<pid>/cwd then
+//     reaches only what its own task could;
 //  4. drops to the site's account exactly as before (its uid, its primary
 //     group, no supplementary groups, so no capability is left), arms the
 //     parent-death signal again (the change of account clears it) and checks
@@ -50,7 +66,7 @@ import (
 //     on the time limit, its input stream, its output and the exit status are
 //     the command's own, as before.
 //
-// The words come as one argument vector, never through a shell: the four
+// The words come as one argument vector, never through a shell: the six
 // settings first, each exactly once and only in its "--name=value" form, then
 // "--", then the command and its arguments as they are. A word after "--" is
 // never read as a setting. The environment is the command's own: the helper
@@ -77,27 +93,50 @@ const (
 type RunAsSiteRequest struct {
 	// UID and GID are the site's account and its primary group.
 	UID, GID uint32
+	// Account is the account's name: the step binds its filtered account
+	// files (sitesandbox.AccountViewPasswd) and checks that they name it with
+	// UID and GID (R4c6).
+	Account string
 	// Dir is the folder the command starts in, entered as the account.
 	Dir string
 	// Program is the absolute path the command is started from.
 	Program string
+	// Mark is the Agent's random word for this one start: the step's refusal
+	// line carries it, so a line the command itself prints can never pass for
+	// the step's (R4c6; RunAsSiteRefusalLine). The command never sees it: it
+	// is the step's own argument, which exec replaces.
+	Mark string
 	// Argv is the command's argument vector; Argv[0] is its own name.
 	Argv []string
 }
 
-const runAsSiteUsage = "usage: sandbox-helper run-as-site --uid=<site account> --gid=<its group> --dir=<folder> --program=<absolute path> -- <name> [<argument> ...]"
+const runAsSiteUsage = "usage: sandbox-helper run-as-site --uid=<site account> --gid=<its group> --account=<its name> --dir=<folder> --program=<absolute path> --mark=<32 hex digits> -- <name> [<argument> ...]"
 
-// nobodyID and noID are never a site's account or group.
+// nobodyID and noID are never a site's account or group. NobodyAccount is the
+// one account the step runs that is no site's: the MariaDB client of a domain
+// without hosting of its own loads a restored file as it
+// (cmd/agent's databaseLoadFallbackUser), in the same view.
 const (
-	nobodyID = 65534
-	noID     = 1<<32 - 1
+	nobodyID      = 65534
+	noID          = 1<<32 - 1
+	NobodyAccount = "nobody"
 )
+
+var runAsSiteAccountPattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+var runAsSiteMarkPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // Validate refuses what can never be a site's command.
 func (r RunAsSiteRequest) Validate() error {
 	switch {
+	case r.UID == nobodyID && r.Account == NobodyAccount:
 	case r.UID < 1000 || r.UID == nobodyID || r.UID == noID:
 		return errors.New("the account is not a site's account")
+	}
+	switch {
+	case !runAsSiteAccountPattern.MatchString(r.Account) || r.Account == "root":
+		return errors.New("the account's name is not a site account's")
+	case !runAsSiteMarkPattern.MatchString(r.Mark):
+		return errors.New("the mark is not 32 hexadecimal digits")
 	case r.GID == 0 || r.GID == noID:
 		return errors.New("the group is not a site's group")
 	case !cleanAbsolute(r.Dir):
@@ -129,11 +168,39 @@ func RunAsSiteArgs(r RunAsSiteRequest) ([]string, error) {
 		RunAsSiteCommand,
 		"--uid=" + strconv.FormatUint(uint64(r.UID), 10),
 		"--gid=" + strconv.FormatUint(uint64(r.GID), 10),
+		"--account=" + r.Account,
 		"--dir=" + r.Dir,
 		"--program=" + r.Program,
+		"--mark=" + r.Mark,
 		"--",
 	}
 	return append(args, r.Argv...), nil
+}
+
+// RunAsSiteRefusalPrefix begins the one line the step writes when it runs
+// nothing (exit status RunAsSiteRefused), as the Agent shows it.
+const RunAsSiteRefusalPrefix = "celikpanel-sandbox: nothing was run as the site's account: "
+
+// runAsSiteMarkedPrefix is the prefix as the step writes it, with the start's
+// mark.
+func runAsSiteMarkedPrefix(mark string) string {
+	return "celikpanel-sandbox [" + mark + "]: nothing was run as the site's account: "
+}
+
+// RunAsSiteRefusalLine finds the step's own refusal line in output, the one
+// that carries mark, and gives it back without the mark; ok is false when
+// there is none (a line the command printed has no mark it could know).
+func RunAsSiteRefusalLine(output, mark string) (line string, ok bool) {
+	if !runAsSiteMarkPattern.MatchString(mark) {
+		return "", false
+	}
+	prefix := runAsSiteMarkedPrefix(mark)
+	for _, l := range strings.Split(output, "\n") {
+		if rest, found := strings.CutPrefix(strings.TrimSpace(l), prefix); found {
+			return RunAsSiteRefusalPrefix + rest, true
+		}
+	}
+	return "", false
 }
 
 // ParseRunAsSite reads the words after the step's name strictly: each setting
@@ -145,7 +212,7 @@ func ParseRunAsSite(args []string) (RunAsSiteRequest, error) {
 	for i, word := range args {
 		if word == "--" {
 			r.Argv = append([]string{}, args[i+1:]...)
-			for _, name := range []string{"uid", "gid", "dir", "program"} {
+			for _, name := range []string{"uid", "gid", "account", "dir", "program", "mark"} {
 				if !seen[name] {
 					return RunAsSiteRequest{}, errors.New("--" + name + " is missing")
 				}
@@ -168,10 +235,14 @@ func ParseRunAsSite(args []string) (RunAsSiteRequest, error) {
 			} else {
 				r.GID = uint32(n)
 			}
+		case "account":
+			r.Account = value
 		case "dir":
 			r.Dir = value
 		case "program":
 			r.Program = value
+		case "mark":
+			r.Mark = value
 		default:
 			return RunAsSiteRequest{}, errors.New("unknown setting " + strconv.Quote(word))
 		}

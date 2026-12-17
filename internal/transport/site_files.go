@@ -110,6 +110,10 @@ const (
 	// (php-fpm -t for a pool; D-031 second step), or the service manager did
 	// not take it; the previous file was put back.
 	SiteFileReasonConfigRefused = "config_refused"
+	// SiteFileReasonStepRefused (R4c6, N3): the check as the site's account
+	// was refused before it ran (the server lacks what the site's protection
+	// needs); Detail is the step's whole line, the administrator's to correct.
+	SiteFileReasonStepRefused = SiteStepRefusedReason
 	// SiteFileReasonPerSitePHP (R3-0): the site's PHP runs in a PHP service
 	// of its own (services.SitePHPPlaceOf), which this release reads and
 	// never writes; the shared form's pool was not written over it.

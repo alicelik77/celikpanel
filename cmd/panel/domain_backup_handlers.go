@@ -459,6 +459,11 @@ func (p *Panel) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 			if writeRestoreFailure(w, resp) {
 				return
 			}
+			// R4c6 (N3): a refused run-as-site step before anything was
+			// written; the administrator reads the step's line.
+			if writeSiteStepRefusedText(w, r, resp.Error) {
+				return
+			}
 			writeAgentError(w, nil, resp.Error)
 		})
 		return

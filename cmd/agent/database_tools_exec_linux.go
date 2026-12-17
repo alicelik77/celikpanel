@@ -38,7 +38,7 @@ var runDatabaseClientAsSiteUser = func(ctx context.Context, username string, arg
 	// R4c3: in a mount namespace of its own whose table names no other
 	// site (site_account_exec_linux.go); the process group, its kill and the
 	// parent-death signal as before.
-	cmd := siteAccountCommand(ctx, uid, gid, "/", argv, true)
+	cmd := siteAccountCommand(ctx, username, uid, gid, "/", argv, true)
 	cmd.Env = append([]string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.HomeDir, "USER=" + username,
 		"LOGNAME=" + username, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
@@ -48,6 +48,11 @@ var runDatabaseClientAsSiteUser = func(ctx context.Context, username string, arg
 	cmd.Stdout, cmd.Stderr = out, out
 	err = cmd.Run()
 	text := strings.TrimSpace(out.buffer.String())
+	// R4c6: a refused step ran nothing; its line is the server
+	// administrator's, never the client's output.
+	if refusal := siteAccountRefused(cmd, err, text); refusal != nil {
+		return "", refusal
+	}
 	if ctx.Err() != nil {
 		return text, errors.New("it did not finish in time")
 	}

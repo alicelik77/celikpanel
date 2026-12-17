@@ -196,6 +196,10 @@ func loadDatabaseSQL(ctx context.Context, target databaseLoadTarget, r io.Reader
 	if errors.As(err, &refusal) {
 		return err
 	}
+	// R4c6 (N3): a refused step, handed on as it is.
+	if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+		return stepRefusal
+	}
 	if text := strings.TrimSpace(output); text != "" {
 		return fmt.Errorf("mariadb: %s", boundedText(text, 2000))
 	}
@@ -348,6 +352,11 @@ func mariadbSignIn(ctx context.Context, siteUser string, database backupspec.Dat
 	output, err := runDatabaseClientAsSiteUser(ctx, siteUser, mariadbLoadArgv(client, database.Name, account.User), mariadbLoadEnv(account), strings.NewReader("SELECT 1;\n"))
 	if err == nil {
 		return nil
+	}
+	// R4c6 (N3): the step refused to start the client: a prerequisite of the
+	// server, handed on whole, never "could not connect to MariaDB".
+	if refusal, ok := siteAccountRefusalOf(err); ok {
+		return refusal
 	}
 	if mariadbAccessDeniedRe.MatchString(output) {
 		return loadRefusal(backupspec.RestoreCodeDatabaseAccount,
@@ -507,8 +516,12 @@ func checkLoadableByAccount(database backupspec.DatabaseIdentity, paths ...strin
 
 // ---- restore failures ----
 
-// databaseLoadFailure types a refusal for a restore's answer.
+// databaseLoadFailure types a refusal for a restore's answer. A refused step
+// (R4c6) is handed on as it is: the restore's answer is its typed text.
 func databaseLoadFailure(err error) error {
+	if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+		return stepRefusal
+	}
 	var refusal *databaseLoadRefusal
 	if errors.As(err, &refusal) {
 		return &restoreFailure{code: refusal.Code, reason: errors.New(refusal.Reason), err: err}

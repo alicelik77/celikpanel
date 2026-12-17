@@ -527,6 +527,9 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 			resp.Output = scrubSecrets(output, secrets)
 			if runErr != nil {
 				resp.StepLimit = catalogStepLimit(runErr)
+				if catalogStepRefusedAnswer(runErr, &resp.ErrorKind, &resp.Error) {
+					return nil
+				}
 				return fail(transport.AppFailSetup, "%s's own installer did not finish (%s: %v). The site stays closed with a \"being set up\" page. Retry the setup; if it fails again, remove the application and install it again", site.app.Name, step.name, runErr)
 			}
 		}
@@ -541,6 +544,9 @@ func (a *Agent) SetupCatalogAppV1(req *SetupCatalogAppRequest, resp *SetupCatalo
 		if runErr != nil {
 			resp.Output = scrubSecrets(output, secrets)
 			resp.StepLimit = catalogStepLimit(runErr)
+			if catalogStepRefusedAnswer(runErr, &resp.ErrorKind, &resp.Error) {
+				return nil
+			}
 			return fail(transport.AppFailSetup, "%s is set up, but finishing it failed (%s: %v). The site stays closed; retry the setup", site.app.Name, step.name, runErr)
 		}
 	}
@@ -617,13 +623,30 @@ func runSetupStep(ctx context.Context, site catalogSite, step setupStep) (string
 	return catalogRunStep(ctx, site, site.docRoot, args, stdin)
 }
 
-// catalogStepLimit is the StepLimit of a step's error ("" for any other).
+// catalogStepLimit is the StepLimit of a step's error ("" for any other); a
+// refused run-as-site step (R4c6) is AppStepRefused.
 func catalogStepLimit(err error) string {
 	var tool *siteToolError
 	if errors.As(err, &tool) {
 		return tool.Outcome
 	}
+	if _, ok := siteAccountRefusalOf(err); ok {
+		return transport.AppStepRefused
+	}
 	return ""
+}
+
+// catalogStepRefusedAnswer sets a catalogue answer for a refused step
+// (R4c6, N3): its kind is a prerequisite and its error the step's whole
+// typed line, never the installer's sentence around it. False for any other
+// error.
+func catalogStepRefusedAnswer(err error, kind, message *string) bool {
+	refusal, ok := siteAccountRefusalOf(err)
+	if !ok {
+		return false
+	}
+	*kind, *message = transport.AppFailPrerequisite, refusal.Error()
+	return true
 }
 
 // catalogSearchPath is the PATH runAsSiteUser's shell searches.
@@ -773,6 +796,11 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 		if len(targets) > 0 {
 			if err := removeCatalogRemovalTargets(ctx, site, targets); err != nil {
 				resp.StepLimit = catalogStepLimit(err)
+				// R4c6 (N3): a refused step deleted nothing; nothing else is
+				// written either (the placeholder's write is such a step too).
+				if catalogStepRefusedAnswer(err, &resp.ErrorKind, &resp.Error) {
+					return nil
+				}
 				// What could not be removed stays; the placeholder page goes back
 				// beside it (never over a file) so visitors see the site's page
 				// instead of an error, and the record says the removal continues.
@@ -827,6 +855,9 @@ func (a *Agent) RemoveCatalogAppV1(req *RemoveCatalogAppRequest, resp *RemoveCat
 				if _, err := catalogRunStep(ctx, site, site.siteHome,
 					[]string{"rm", "-rf", "--one-file-system", "--", dataDir}, nil); err != nil {
 					resp.StepLimit = catalogStepLimit(err)
+					if catalogStepRefusedAnswer(err, &resp.ErrorKind, &resp.Error) {
+						return nil
+					}
 					return fail(transport.AppFailPublish, "%s was removed, but its data folder %s could not be removed (%v); retry the removal", site.app.Name, dataDir, err)
 				}
 				resp.DataRemoved = true

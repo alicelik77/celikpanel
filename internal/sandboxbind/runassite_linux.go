@@ -34,17 +34,29 @@ func RunAsSiteRoots() []RunAsSiteRoot {
 	return []RunAsSiteRoot{{Path: sitesandbox.MountRoot}, {Path: fileaccess.LoginJailRoot}, {Path: fileaccess.AccessRoot(), OnlyWhenWanted: true}}
 }
 
-// RunAsSiteMain is the step's command line (the words after its name) with
-// the server's three roots. It returns only when nothing was run or the
-// command could not be started; otherwise the process is the command.
-func RunAsSiteMain(args []string, stderr io.Writer) int {
-	return RunAsSiteWithRoots(args, stderr, RunAsSiteRoots())
+// RunAsSiteSetup is what the step works on: the roots it empties and the view
+// it builds for an account. The server's are RunAsSiteRoots and
+// sitesandbox.TaskStepView; the tests give their own folders.
+type RunAsSiteSetup struct {
+	Roots []RunAsSiteRoot
+	View  func(account string) (sitesandbox.StepView, error)
 }
 
-// RunAsSiteWithRoots is RunAsSiteMain with other roots (the tests' own
-// folders; nil for none).
-func RunAsSiteWithRoots(args []string, stderr io.Writer, roots []RunAsSiteRoot) int {
-	return runAsSite(args, stderr, roots, kernelRunAsSiteOps())
+// RunAsSiteMain is the step's command line (the words after its name) with
+// the server's three roots and a scheduled task's view of the account. It
+// returns only when nothing was run or the command could not be started;
+// otherwise the process is the command.
+func RunAsSiteMain(args []string, stderr io.Writer) int {
+	return RunAsSiteWith(args, stderr, RunAsSiteSetup{Roots: RunAsSiteRoots(), View: sitesandbox.TaskStepView})
+}
+
+// RunAsSiteWith is RunAsSiteMain with another setup (the tests').
+func RunAsSiteWith(args []string, stderr io.Writer, setup RunAsSiteSetup) int {
+	ops := kernelRunAsSiteOps()
+	if setup.View != nil {
+		ops.view = setup.View
+	}
+	return runAsSite(args, stderr, setup.Roots, ops)
 }
 
 // runAsSiteOps is everything the step does to the process and the kernel
@@ -73,6 +85,15 @@ type runAsSiteOps struct {
 	table func() ([]MountLine, error)
 	// detach is umount2(path, MNT_DETACH | UMOUNT_NOFOLLOW).
 	detach func(path string) error
+	// view is the account's task view (sitesandbox.TaskStepView); procKernel
+	// refuses a kernel whose /proc options are not per mount (before 5.8);
+	// sources checks the view's bind sources in the host's namespace (root's
+	// own regular files, the account file naming the account); build builds
+	// the view in the step's namespace and reads it back (runassite_view_linux.go).
+	view       func(account string) (sitesandbox.StepView, error)
+	procKernel func() error
+	sources    func(v sitesandbox.StepView, req RunAsSiteRequest) ([]stepSource, error)
+	build      func(v sitesandbox.StepView, sources []stepSource) error
 	// drop changes to the account; dropped reads back what the thread is.
 	drop    func(uid, gid uint32) error
 	dropped func(uid, gid uint32) error
@@ -113,7 +134,11 @@ func kernelRunAsSiteOps() runAsSiteOps {
 			}
 			return ParseMountLines(string(raw)), nil
 		},
-		detach: func(path string) error { return unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW) },
+		detach:     func(path string) error { return unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW) },
+		view:       sitesandbox.TaskStepView,
+		procKernel: procOptionsPerMount,
+		sources:    checkStepSources,
+		build:      buildStepView,
 		drop: func(uid, gid uint32) error {
 			// Every thread changes (Go's setgroups/setresgid/setresuid), so
 			// no thread of this process keeps root.
@@ -148,9 +173,10 @@ func kernelRunAsSiteOps() runAsSiteOps {
 }
 
 // runAsSiteRefusal is the one line the step writes when it runs nothing: the
-// reason, who acts and what comes next (D-024).
-func runAsSiteRefusal(stderr io.Writer, reason, action string) int {
-	fmt.Fprintf(stderr, "celikpanel-sandbox: nothing was run as the site's account: %s. %s\n", reason, action)
+// reason, who acts and what comes next (D-024), with the start's mark
+// (RunAsSiteRefusalLine).
+func runAsSiteRefusal(stderr io.Writer, mark, reason, action string) int {
+	fmt.Fprintf(stderr, "%s%s. %s\n", runAsSiteMarkedPrefix(mark), reason, action)
 	return RunAsSiteRefused
 }
 
@@ -166,14 +192,37 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 		fmt.Fprintf(stderr, "celikpanel-sandbox: %v\n%s\n", err, runAsSiteUsage)
 		return 2
 	}
+	refuse := func(reason, action string) int { return runAsSiteRefusal(stderr, req.Mark, reason, action) }
 	if ops.euid() != 0 {
-		return runAsSiteRefusal(stderr, "the helper runs as root", "The Agent starts it; "+runAsSiteAgain)
+		return refuse("the helper runs as root", "The Agent starts it; "+runAsSiteAgain)
 	}
 	// The Agent started this process with SIGKILL as its parent-death
 	// signal, so while this thread is still root the Agent is alive: its pid
 	// is the parent's now.
 	agent := ops.ppid()
 	ops.lockThread()
+
+	// 0. (R4c6) The view a scheduled task of the site has, from the one
+	// source (sitesandbox.TaskStepView), checked as far as it can be before
+	// anything changes: a kernel whose /proc options are the whole server's,
+	// and the account's own filtered files (root's, naming this account),
+	// refuse here.
+	view, err := ops.view(req.Account)
+	if err != nil {
+		return refuse(fmt.Sprintf("a scheduled task's view of the site could not be read (%v)", err),
+			"This is a fault in CelikPanel: the server's administrator reports it with this line. "+runAsSiteAgain)
+	}
+	if view.ProcHidePID != "" {
+		if err := ops.procKernel(); err != nil {
+			return refuse(fmt.Sprintf("this server's kernel cannot give the command a /proc of its own that shows only the site's processes (%v)", err),
+				"The server's administrator updates the kernel to 5.8 or newer (every supported system ships one) and restarts the server. "+runAsSiteAgain)
+		}
+	}
+	sources, err := ops.sources(view, req)
+	if err != nil {
+		return refuse(fmt.Sprintf("the site account's own copy of the account files is not ready (%v), and the server's whole list is never shown instead", err),
+			"The CelikPanel Agent writes it at its start: the server's administrator restarts it (sudo systemctl restart celikpanel-agent; websites keep running) and looks with: sudo ls -l "+sitesandbox.AccountViewRoot+"/"+req.Account+" ; "+runAsSiteAgain)
+	}
 
 	// 1. In the host's namespace: each root a mount point of its own, shared
 	// in a peer group of its own (rootmount.go), as the bind step makes it
@@ -183,7 +232,7 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 		root := r.Path
 		present, err := ops.rootState(root)
 		if err != nil {
-			return runAsSiteRefusal(stderr, fmt.Sprintf("%s could not be checked (%v)", root, err),
+			return refuse(fmt.Sprintf("%s could not be checked (%v)", root, err),
 				"The server's administrator looks with: ls -ld "+root+" ; it must be root's folder. "+runAsSiteAgain)
 		}
 		if !present {
@@ -199,51 +248,59 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 			continue
 		}
 		if _, err := ops.ensure(root); err != nil {
-			return runAsSiteRefusal(stderr, fmt.Sprintf("%s could not be made a mount point of its own, or binds stayed hidden below it (%v), so the folders bound below it later would show by name in the command's mount table", root, err),
+			return refuse(fmt.Sprintf("%s could not be made a mount point of its own, or binds stayed hidden below it (%v), so the folders bound below it later would show by name in the command's mount table", root, err),
 				"The server's administrator looks with: findmnt -o TARGET,PROPAGATION "+root+" ; "+runAsSiteAgain)
 		}
 	}
 
 	// 2. A namespace of its own whose mounts are slaves.
 	if err := ops.unshare(); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("this system does not let the command have a mount table of its own (%v), so the other sites' folders would show in it", err),
+		return refuse(fmt.Sprintf("this system does not let the command have a mount table of its own (%v), so the other sites' folders would show in it", err),
 			"The server's administrator gives the system the right to make mount namespaces (a container: CAP_SYS_ADMIN, the same right the sites' own units need) or runs the step on the server itself. "+runAsSiteAgain)
 	}
 	if err := ops.slave(); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the command's mount table could not be made to follow the server's (%v)", err),
+		return refuse(fmt.Sprintf("the command's mount table could not be made to follow the server's (%v)", err),
 			"The server's administrator reads the kernel's log (journalctl -k). "+runAsSiteAgain)
 	}
 
 	// 3. The three roots detached there, then the table read again.
 	if err := detachRunAsSiteRoots(ops, roots); err != nil {
-		return runAsSiteRefusal(stderr, err.Error(), "The server's administrator looks with: findmnt -R <that folder> ; "+runAsSiteAgain)
+		return refuse(err.Error(), "The server's administrator looks with: findmnt -R <that folder> ; "+runAsSiteAgain)
 	}
 	table, err := ops.table()
 	if err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the command's own mount table could not be read (%v)", err), "The server's administrator checks that /proc is mounted. "+runAsSiteAgain)
+		return refuse(fmt.Sprintf("the command's own mount table could not be read (%v)", err), "The server's administrator checks that /proc is mounted. "+runAsSiteAgain)
 	}
 	if left := MountsAtOrBelow(table, roots); len(left) > 0 {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("%d mounts stay at or below the hidden folders in the command's own mount table (the first: %s)", len(left), left[0].MountPoint),
+		return refuse(fmt.Sprintf("%d mounts stay at or below the hidden folders in the command's own mount table (the first: %s)", len(left), left[0].MountPoint),
 			"The server's administrator looks with: findmnt -R "+left[0].MountPoint+" ; "+runAsSiteAgain)
+	}
+
+	// 3a. (R4c6) A scheduled task's view of the site in this namespace, read
+	// back from its own table: nothing the command's root, folder, table or
+	// /proc shows is more than a task of the site sees.
+	if err := ops.build(view, sources); err != nil {
+		return refuse(fmt.Sprintf("the command's view could not be made a scheduled task's view of the site (%v)", err),
+			"The server's administrator reads the kernel's log (journalctl -k) and looks with: findmnt -R /proc /tmp /var/tmp ; "+runAsSiteAgain)
 	}
 
 	// 4. The site's account, as before; the parent-death signal again.
 	if err := ops.drop(req.UID, req.GID); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the change to the site's account failed (%v)", err), runAsSiteAgain)
+		return refuse(fmt.Sprintf("the change to the site's account failed (%v)", err), runAsSiteAgain)
 	}
 	if err := ops.dropped(req.UID, req.GID); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the change to the site's account did not hold (%v)", err), runAsSiteAgain)
+		return refuse(fmt.Sprintf("the change to the site's account did not hold (%v)", err), runAsSiteAgain)
 	}
 	if err := ops.armParentDeath(); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the parent-death signal could not be set (%v)", err), runAsSiteAgain)
+		return refuse(fmt.Sprintf("the parent-death signal could not be set (%v)", err), runAsSiteAgain)
 	}
 	if ops.ppid() != agent {
-		return runAsSiteRefusal(stderr, "the Agent that started the command has ended", "The Agent starts again by itself; "+runAsSiteAgain)
+		return refuse("the Agent that started the command has ended", "The Agent starts again by itself; "+runAsSiteAgain)
 	}
 
 	// 5. The folder as the account, then the command in this process.
 	if err := ops.chdir(req.Dir); err != nil {
-		return runAsSiteRefusal(stderr, fmt.Sprintf("the site's account cannot enter %s (%v)", req.Dir, err), runAsSiteAgain)
+		return refuse(fmt.Sprintf("the site's account cannot enter %s (%v)", req.Dir, err), runAsSiteAgain)
 	}
 	err = ops.exec(req.Program, req.Argv, ops.environ())
 	fmt.Fprintf(stderr, "celikpanel-sandbox: %s could not be started as the site's account: %v\n", req.Program, err)

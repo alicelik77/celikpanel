@@ -304,7 +304,7 @@ func classifyWordPressRunError(err error) (string, string) {
 	if errors.Is(err, errWordPressPHPMissing) {
 		return transport.WordPressCodePHPMissing, err.Error()
 	}
-	return wordpressToolCode(err), boundedText(err.Error(), 400)
+	return wordpressToolCode(err), siteAccountAnswer("", err, 400)
 }
 
 var errWordPressPHPMissing = errors.New("the PHP command line for this site is not installed")
@@ -1002,7 +1002,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
 		resp.Code = wordpressToolCode(err)
-		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
+		resp.Error = siteAccountAnswer("could not put the site in maintenance mode: ", err, 200)
 		return
 	}
 	for _, entry := range entries {
@@ -1013,7 +1013,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 		}
 		if _, err := wordpressRunAsSite(ctx, req.Site, docRoot, nil, "cp", "-R", "-T", "--", filepath.Join(stage, name), filepath.Join(docRoot, name)); err != nil {
 			resp.Code = wordpressToolCode(err)
-			resp.Error = "copy " + name + ": " + boundedText(err.Error(), 200)
+			resp.Error = siteAccountAnswer("copy "+name+": ", err, 200)
 			_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 			return
 		}
@@ -1025,7 +1025,7 @@ func (a *Agent) updateWordPressCore(ctx context.Context, req *transport.WordPres
 	_ = wordpressMaintenance(ctx, req.Site, docRoot, work, false)
 	if err != nil {
 		resp.Code = wordpressToolCode(err)
-		resp.Error = "WordPress's database step did not finish: " + boundedText(err.Error(), 200)
+		resp.Error = siteAccountAnswer("WordPress's database step did not finish: ", err, 200)
 		return
 	}
 	if after := wordpressHealth(req.Site.Domain); wordpressHealthBroke(before, after) {
@@ -1125,7 +1125,7 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 	if err := wordpressMaintenance(ctx, req.Site, docRoot, work, true); err != nil {
 		resp.Changed = false
 		resp.Code = wordpressToolCode(err)
-		resp.Error = "could not put the site in maintenance mode: " + boundedText(err.Error(), 200)
+		resp.Error = siteAccountAnswer("could not put the site in maintenance mode: ", err, 200)
 		return
 	}
 	defer func() { _ = wordpressMaintenance(ctx, req.Site, docRoot, work, false) }()
@@ -1135,14 +1135,14 @@ func (a *Agent) updateWordPressPlugins(ctx context.Context, req *transport.WordP
 		old := filepath.Join(plugins, "."+item.slug+suffix)
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "mv", "-T", "--", live, old); err != nil {
 			resp.Code = wordpressToolCode(err)
-			resp.Error = "set aside " + item.slug + ": " + boundedText(err.Error(), 200)
+			resp.Error = siteAccountAnswer("set aside "+item.slug+": ", err, 200)
 			resp.RolledBack = putBack()
 			return
 		}
 		done = append(done, swapped{live: live, old: old})
 		if _, err := wordpressRunAsSite(ctx, req.Site, plugins, nil, "cp", "-R", "-T", "--", item.staged, live); err != nil {
 			resp.Code = wordpressToolCode(err)
-			resp.Error = "copy " + item.slug + ": " + boundedText(err.Error(), 200)
+			resp.Error = siteAccountAnswer("copy "+item.slug+": ", err, 200)
 			resp.RolledBack = putBack()
 			return
 		}
@@ -1390,6 +1390,10 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 	}
 	if err := prepareDatabaseLoadFor(load); err != nil {
 		resp.Error = "load the database copy: " + boundedText(err.Error(), 300) + "; nothing was published"
+		// R4c6 (N3): a refused step's whole line, as it is.
+		if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+			resp.Error = stepRefusal.Error()
+		}
 		return nil
 	}
 	if err := checkLoadableByAccount(load.DatabaseIdentity, targetDump); err != nil {
@@ -1397,7 +1401,7 @@ func (a *Agent) WordPressCloneV1(req *transport.WordPressCloneRequest, resp *tra
 		return nil
 	}
 	if err := restoreDatabaseFromFile(load, targetDump); err != nil {
-		resp.Error = "load the database copy: " + boundedText(err.Error(), 300)
+		resp.Error = siteAccountAnswer("load the database copy: ", err, 300)
 		return nil
 	}
 	// The target is checked again right before it is replaced: content a

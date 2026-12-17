@@ -531,6 +531,8 @@ func (p *Panel) writeDatabaseToolsRefusal(w http.ResponseWriter, r *http.Request
 	case agentError == backupspec.RestoreInProgress:
 		writeCodedError(w, http.StatusConflict, errCodeDBToolsBusy,
 			"A restore or import of this site is still running. Nothing was started. Wait until it ends, then try again.", "")
+	case writeSiteStepRefusedText(w, r, agentError):
+		// R4c6 (N3): a refused run-as-site step, the administrator's line.
 	case agentError != "":
 		writeAgentError(w, nil, agentError)
 	default:
@@ -546,6 +548,12 @@ func (p *Panel) writeDatabaseImportFailure(w http.ResponseWriter, r *http.Reques
 	}
 	if resp.Refusal != nil {
 		writeDatabaseClusterRefusal(w, r, resp.Refusal)
+		return
+	}
+	// R4c6 (N3): the run-as-site step refused before the sign-in: a server
+	// prerequisite, the administrator's whole line; never "fix the line
+	// named below in the file".
+	if writeSiteStepRefusedText(w, r, resp.Error) {
 		return
 	}
 	switch resp.Code {
@@ -716,6 +724,12 @@ func (p *Panel) handleDatabaseCopy(w http.ResponseWriter, r *http.Request, domai
 		dropErr := p.dropDatabaseToolsCopy(source, dbName, dbUser, int(newID))
 		if err == nil && copied.Refusal != nil && dropErr == nil {
 			writeDatabaseClusterRefusal(w, r, copied.Refusal)
+			return
+		}
+		// R4c6 (N3): a refused run-as-site step copied nothing; the new
+		// database went again. The administrator reads the step's line.
+		if err == nil && dropErr == nil && writeSiteStepRefusedText(w, r, copied.Error) {
+			p.audit(r, "database.copy.failed:"+source.identity.Name, "domain", domainID)
 			return
 		}
 		detail := []string{}

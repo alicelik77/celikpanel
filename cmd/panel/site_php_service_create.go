@@ -42,6 +42,13 @@ const (
 	// account or folder, the sandbox's proof, the socket folder): trying
 	// again changes nothing until the administrator fixes the named cause.
 	sitePHPServiceRefused = "refused"
+	// sitePHPServiceStepRefused (R4c6, N3): a step as the site's account
+	// (the sessions folder, PHP-FPM's check) was refused before it ran: the
+	// server lacks what the site's protection needs; the administrator
+	// reads the step's whole line in the details.
+	sitePHPServiceStepRefused = transport.SiteStepRefusedReason
+	// sitePHPServiceStepRefusedCode is the Agent's code of it.
+	sitePHPServiceStepRefusedCode = "php_service_step_refused"
 )
 
 // sitePHPServiceRefusedCodes are the Agent's codes of a verified refusal
@@ -73,6 +80,8 @@ var sitePHPServiceFailedMessages = map[string]string{
 		"Delete the domain there, then create the site again. The server administrator reads the reason in the details.",
 	sitePHPServiceRefused: "The site {domain} was not created: this server refused to set up its own PHP service, for a reason on the server itself. Nothing was left behind and no other site was touched. " +
 		"Trying again will not help until the server administrator fixes that reason (the details and the panel's log name it); then create the site again.",
+	sitePHPServiceStepRefused: "The site {domain} was not created, and nothing was run with the site's account: this server is missing something CelikPanel needs to run PHP's own steps inside the site's protection. " +
+		"Nothing was left behind and no other site was touched; websites that run keep running. The server administrator corrects what the details name; then create the site again.",
 }
 
 // sitePHPServiceFailure finds the refusal in a creation's error; confirmed
@@ -94,6 +103,8 @@ func sitePHPServiceFailedReason(failed *services.SitePHPServiceFailedError, conf
 		return sitePHPServiceProgramMissing
 	case failed.Reason == "php_service_file_kept":
 		return sitePHPServiceFileKept
+	case failed.Reason == sitePHPServiceStepRefusedCode:
+		return sitePHPServiceStepRefused
 	case sitePHPServiceRefusedCodes[failed.Reason]:
 		return sitePHPServiceRefused
 	}
@@ -114,6 +125,10 @@ func writeSitePHPServiceFailed(w http.ResponseWriter, caller *Caller, domain, ve
 		status, body.Action = http.StatusConflict, "/components"
 	}
 	detail := boundedAgentDiagnostic(failed.Reason + ": " + failed.Detail)
+	if line, ok := siteStepRefusedFromText(failed.Detail); ok && reason == sitePHPServiceStepRefused {
+		// R4c6 (N3): the server's prerequisite, the step's whole line, never cut.
+		status, detail = http.StatusConflict, line
+	}
 	if caller != nil && caller.Role == roleAdmin {
 		body.Details = []string{detail}
 	}

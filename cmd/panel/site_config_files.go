@@ -186,6 +186,15 @@ func classifyOtherSiteFileHeld(file transport.SiteFileResult, agentError string)
 			Status: http.StatusBadGateway, Code: errCodeSitePHPOwnService, Reason: "socket_refused", Message: sitePHPOwnServiceSocketRefusedMessage,
 			AdminDetails: []string{boundedAgentDiagnostic(file.Detail)},
 		}
+	case file.Outcome == transport.SiteFileOutcomeFailed && file.Reason == transport.SiteFileReasonStepRefused:
+		// R4c6 (N3): PHP-FPM's check as the site's account was refused
+		// before it ran: the server's prerequisite, the step's whole line
+		// for the administrator; the configuration itself was not refused.
+		line, ok := siteStepRefusedFromText(file.Detail)
+		if !ok {
+			line = strings.TrimSpace(file.Detail)
+		}
+		return siteStepRefusedClassification(line)
 	case file.Outcome == transport.SiteFileOutcomeRefused && file.Reason == transport.SiteFileReasonNotApplicable:
 		classification.Code = errCodeSiteConfigExists
 		classification.Detail = file.State

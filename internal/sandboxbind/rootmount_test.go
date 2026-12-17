@@ -157,6 +157,56 @@ func TestOldLayerNamesOnlyTheHiddenBinds(t *testing.T) {
 	}
 }
 
+// TestOwnersTopMountTellsTheHelpersLayerFromTheOwnersMount (R4c6, N6): a top
+// mount at the root is CelikPanel's only when it shows the root's own folder
+// of the device the root lies on; any other mount there is the owner's.
+func TestOwnersTopMountTellsTheHelpersLayerFromTheOwnersMount(t *testing.T) {
+	cases := []struct {
+		name   string
+		table  string
+		owners bool
+	}{
+		{"no mount at the root", r4cTableBoot, false},
+		{"the helper's layer in its own group", r4cTableOwnGroup, false},
+		{"the helper's layer still a peer of /run", r4cTablePeerOfRun, false},
+		{"the helper's two layers", r4cTableBothLayers, false},
+		{"a helper's layer on a layer of its own", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:22 /celikpanel-sandbox /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+51 50 0:22 /celikpanel-sandbox /run/celikpanel-sandbox rw shared:8 - tmpfs tmpfs rw
+`, false},
+		{"a /run that is itself a bind of another folder", `25 1 0:22 /run-real /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:22 /run-real/celikpanel-sandbox /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+`, false},
+		{"a root that lies on / itself", `1 0 8:1 / / rw shared:1 - ext4 /dev/sda1 rw
+50 1 8:1 /run/celikpanel-sandbox /run/celikpanel-sandbox rw shared:7 - ext4 /dev/sda1 rw
+`, false},
+		{"the owner's tmpfs at the root", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:40 / /run/celikpanel-sandbox rw shared:5 - tmpfs tmpfs rw
+`, true},
+		{"the owner's bind of another folder of /run", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:22 /elsewhere /run/celikpanel-sandbox rw - tmpfs tmpfs rw
+`, true},
+		{"a folder of the same name on another device", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 8:1 /celikpanel-sandbox /run/celikpanel-sandbox rw - ext4 /dev/sda1 rw
+`, true},
+		{"the owner's tmpfs over the helper's layer", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:22 /celikpanel-sandbox /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+51 50 0:40 / /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+`, true},
+		{"a layer bound from the owner's tmpfs at the root", `25 1 0:22 / /run rw shared:5 - tmpfs tmpfs rw
+50 25 0:40 / /run/celikpanel-sandbox rw - tmpfs tmpfs rw
+51 50 0:40 / /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+`, true},
+		{"the mount below the root is not in the table", `50 25 0:22 /celikpanel-sandbox /run/celikpanel-sandbox rw shared:7 - tmpfs tmpfs rw
+`, true},
+	}
+	for _, c := range cases {
+		if _, got := OwnersTopMount(ParseMountLines(c.table), r4cRoot); got != c.owners {
+			t.Errorf("%s: owner's %v, want %v", c.name, got, c.owners)
+		}
+	}
+}
+
 func TestParseMountLinesReadsEscapesAndSkipsBrokenLines(t *testing.T) {
 	got := ParseMountLines("7 1 0:1 / /mnt/with\\040space rw shared:3 master:2 - tmpfs t rw\nbroken\n8 x 0:1 / /x rw - t t rw\n")
 	if len(got) != 1 || got[0].MountPoint != "/mnt/with space" || got[0].ID != 7 || got[0].Parent != 1 ||

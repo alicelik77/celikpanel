@@ -208,6 +208,7 @@ func (p *Panel) handleWordPressStatus(w http.ResponseWriter, r *http.Request, do
 		writeServerError(w, err)
 		return
 	}
+	operations = wordpressOperationsFor(r, operations)
 	autoMinor := false
 	_ = p.db.GetDB().QueryRowContext(r.Context(), `SELECT auto_minor_core = 1 FROM wordpress_site_settings WHERE domain_id = ?`, domainID).Scan(&autoMinor)
 	answer := map[string]any{
@@ -242,6 +243,13 @@ func (p *Panel) handleWordPressStatus(w http.ResponseWriter, r *http.Request, do
 	}
 	// The database name is not shown to the screen (it is not needed there).
 	status.DatabaseName, status.TablePrefix = "", ""
+	if line, ok := siteStepRefusedFromText(status.Error); ok && status.Code == errCodeSiteStepRefused {
+		// R4c6 (N3): the refused step's line, the administrator's only.
+		status.Error = ""
+		if callerIsAdministrator(r) {
+			status.Error = line
+		}
+	}
 	answer["status"] = status
 	if unit := wordpressToolUnitForAdministrator(r, target.SiteID, status.Code, operations); unit != "" {
 		answer["tool_unit"] = unit
@@ -311,6 +319,21 @@ func (p *Panel) wordpressOperations(ctx context.Context, domainID, limit int) ([
 	return out, rows.Err()
 }
 
+// wordpressOperationsFor is the list as the caller reads it (R4c6, N3): the
+// line of a step the server refused names the server's files and commands,
+// so only an administrator reads it; anyone else reads the coded sentence.
+func wordpressOperationsFor(r *http.Request, operations []wordpressOperationView) []wordpressOperationView {
+	if callerIsAdministrator(r) {
+		return operations
+	}
+	for i := range operations {
+		if operations[i].Code == errCodeSiteStepRefused {
+			operations[i].Detail = ""
+		}
+	}
+	return operations
+}
+
 func (p *Panel) handleWordPressOperation(w http.ResponseWriter, r *http.Request, domainID int, operationID string) {
 	if !wordpressOperationIDValid(operationID) {
 		writeClientError(w, http.StatusNotFound, "operation not found")
@@ -321,6 +344,7 @@ func (p *Panel) handleWordPressOperation(w http.ResponseWriter, r *http.Request,
 		writeServerError(w, err)
 		return
 	}
+	operations = wordpressOperationsFor(r, operations)
 	for _, operation := range operations {
 		if operation.OperationID == operationID {
 			_ = json.NewEncoder(w).Encode(operation)
@@ -358,7 +382,11 @@ var errWordPressBusy = errors.New("another WordPress operation is running for th
 func (p *Panel) setWordPressOperation(operationID, status, code, detail, backupName string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if len(detail) > 1000 {
+	if line, ok := siteStepRefusedFromText(detail); ok && code == errCodeSiteStepRefused {
+		// R4c6 (N3): the refused step's whole line (the Agent bounds it),
+		// the administrator's only (wordpressOperationsFor).
+		detail = line
+	} else if len(detail) > 1000 {
 		detail = detail[:1000]
 	}
 	if _, err := p.db.GetDB().ExecContext(ctx, `
@@ -867,6 +895,12 @@ func (p *Panel) runWordPressClone(ctx context.Context, operationID string, sourc
 			return
 		}
 		_ = p.persistAppInstallOutcome(operationID, "failed", answer.Error, nil)
+		// R4c6 (N3): a refused run-as-site step: the server's administrator
+		// acts; the step's whole line is the operation's detail.
+		if _, ok := siteStepRefusedFromText(answer.Error); ok {
+			fail("failed", errCodeSiteStepRefused, answer.Error)
+			return
+		}
 		fail("failed", answer.Code, "nothing was kept: "+detail)
 		return
 	}

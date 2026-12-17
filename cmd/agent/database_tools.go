@@ -598,6 +598,12 @@ func importMariaDB(ctx context.Context, scope backupScope, database backupspec.D
 			resp.Code, resp.Error = transport.DBImportCodeAuth, "MariaDB refused the password CelikPanel has stored for this database's user; it was probably changed outside the panel"
 			return
 		}
+		// R4c6 (N3): the step refused before the sign-in: nothing was loaded
+		// or changed; the step's whole line is the answer.
+		if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+			resp.Error = stepRefusal.Error()
+			return
+		}
 		resp.Error = boundedText(err.Error(), 400)
 		return
 	}
@@ -698,6 +704,10 @@ func (a *Agent) DatabaseCopyV1(req transport.DBToolsCopyRequest, resp *transport
 	}
 	if err := prepareDatabaseLoadFor(load); err != nil {
 		resp.Error = "load the copy: " + boundedText(err.Error(), 300) + "; nothing was copied"
+		// R4c6 (N3): a refused step's whole line, as it is.
+		if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+			resp.Error = stepRefusal.Error()
+		}
 		return nil
 	}
 	dump := filepath.Join(work, "source.sql.gz")
@@ -710,7 +720,7 @@ func (a *Agent) DatabaseCopyV1(req transport.DBToolsCopyRequest, resp *transport
 		return nil
 	}
 	if err := restoreDatabaseFromFile(load, dump); err != nil {
-		resp.Error = "load the copy: " + boundedText(err.Error(), 300)
+		resp.Error = siteAccountAnswer("load the copy: ", err, 300)
 		return nil
 	}
 	resp.Success = true

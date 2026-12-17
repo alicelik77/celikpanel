@@ -217,6 +217,15 @@ each is handled idempotently under the lock:
   hidden binds, Problems now shows the line below, and they stay until the
   server restarts (no mount survives a restart). Outside that case nothing is
   hidden and nothing is left behind.
+- (R4c6) a top mount that is not the folder bound onto itself is the server
+  owner's: a file system or another folder he mounted there by hand. The
+  helper's layers are always the folder's own path on the device the folder
+  lies on, so the table tells them apart (`OwnersTopMount`: the root field and
+  the device of the top mount against those of the folder below it). Such a
+  mount is never made private, shared or detached: the run names it, Problems
+  now shows the line below, every unit starts as before, and a step with a
+  site's account runs nothing until the owner moves it or the server restarts
+  without it. One already shared in a group of its own is used as it is.
 
 The same is done, by the same helper, for the logins' jails' root
 `/run/celikpanel-ftp` (before every unit's bind and every `ftp-bind`) and for
@@ -753,9 +762,19 @@ mount point of its own, shared in a peer group of its own (§1a; the views'
 folder only on a server with file access), and every site unit hides all three in its
 one list: at its start that unmounts its copy of each folder's mount with what
 was bound below it then, and a bind made later reaches only copies of that
-mount, so it has nothing to land on in the unit. A site's program, PHP, task
-or step sees in its table its own folder and none of another site's, neither
-one started before it nor one started after. A task cannot list or read the
+mount, so it has nothing to land on in the unit. A site's program, PHP or
+step sees in its table its own folder and none of another site's, neither
+one started before it nor one started after. A task does too, with one
+exception measured in the R4c5 re-read: at boot, the views' folder
+(`/var/www/celikpanel/access`) is an ordinary folder until the first site's
+program or PHP service starts (the helper's bind step), the Agent's
+file-access step runs or CelikPanel runs a step with a site's account; any of
+these makes it a mount point of its own, and a view unit only mounts under
+its lock. A task that starts before that first one can see in its table the
+mount point of a view mounted after the task started (its account and
+domain); from that first one on the line is gone from the task's table
+(measured on kernel 6.18). The view itself stays out of the task's reach (the
+folder is hidden); its name is what shows. A task cannot list or read the
 other sites' folders: it keeps the real hosting tree (§9.2), where the sites'
 folder is `0711` and each site's folder is closed to the others by its group.
 What is left open, by design of the shared form: a unit that does not hide a
@@ -845,6 +864,63 @@ that right), nothing is run and one line says why and who acts. A process
 of the same account that CelikPanel does not start, an SSH or SFTP session,
 has its chroot as its root, and its table names only what lies below it.
 
+**A step's view is never wider than a task's (R4c6, 17 December 2026).** A
+site's own PHP or task runs with the same account as such a step, and the
+kernel lets a process read the files of another process of its own account
+through `/proc/<pid>/root` and `/proc/<pid>/cwd`. Up to R4c3 that was a door
+out of the site's sandbox while a step ran: the step's root was the server's
+whole tree, so a site's PHP could read the server's `/proc/1/mountinfo`, the
+whole `/etc/passwd`, what its own unit hides, and write into the server's
+`/var/tmp` (the R4c5 re-read's N1 and N2; N2 was there in alpha.170 too).
+Now the step builds, in its own namespace and before it changes to the
+account, the view a scheduled task of the same site has
+(`sitesandbox.TaskStepView`, read from `TaskDirectives`, the one source): each
+path of the one hidden-paths list that exists covered by an empty node of mode
+0, read-only (what was mounted at or below it detached first, as systemd does
+for `InaccessiblePaths=`), the account's own copy of `/etc/passwd` and
+`/etc/group` bound read-only (the Agent writes them before the step; a missing
+or wrong copy is a refusal, never the server's file), `/tmp` and `/var/tmp`
+its own and empty, and a `/proc` of its own with `hidepid=invisible` (only
+the account's own processes; the per-mount option of kernel 5.8 and newer:
+Debian 12 and 13 and Ubuntu 22.04 and 24.04 have it, an older kernel is a
+refusal). It reads all of that back from its own table before the account
+change and runs nothing where a part is missing. Through the step's
+processes a site's PHP or task sees what its own unit shows it and nothing
+more: no `/proc/1/mountinfo`, the account's copy of `/etc/passwd`, every
+hidden path closed, only the account's processes, and a file it writes into
+the step's `/tmp` or `/var/tmp` goes with the step (measured in the guest
+with task-like and PHP-like units: the R4c6 hand-back). Before the command
+starts the step is not in the unit's `/proc` at all: until the account change
+it is root's, and from the account change until the command replaces it the
+kernel treats it as not dumpable, which hides it from `hidepid=invisible`
+and closes `/proc/<pid>/root` (measured at each stage, the step stopped
+there). `SocketBindDeny=` is no part of a view and the step does not copy it:
+a step may bind a port, as before and as a task does where the server's
+systemd cannot enforce that line. Its commands are CelikPanel's own (a
+database client, PHP's own check, mkdir, rm and mv, an installer's script
+with the customer's files as input); a port they bind serves nothing the
+account could not read anyway, so it is no door into another site or the
+server. A port is freed when the command ends; a program the
+command leaves running in the background keeps its port and the step's view
+until the Agent restarts (the Agent's unit stops its whole group).
+
+**Where a server refuses the step.** A step runs nothing where the server
+cannot give it this view or its own mount table (a folder that cannot be a
+mount point of its own, binds hidden below one, a mount of the owner's own at
+one of the three folders that would have to be changed for it, which is left
+as it is (§1a), a container without the right to a mount namespace, a kernel
+older than 5.8, a missing copy of the account files). Then, on that server,
+these stop with the server's line, whole, as the administrator's
+prerequisite, in English and Turkish: database imports, restores and moves
+into a site's database; application installs and removals (the runtime and
+service apps for every site, the catalogue's for a site whose PHP is in the
+earlier form); new sites whose PHP runs in a service of their own; a site's
+PHP settings and the PHP version switch; and a WordPress tool of a site in
+the earlier PHP form. Sites that run keep
+running, and nothing is changed; the operation is started again from the
+panel once the line's cause is corrected. Problems now names a folder that
+could not be made a mount point of its own.
+
 **Going back (D-025).** An earlier release starts with what this one leaves:
 it never reads `/etc/celikpanel-passwd` (the files stay, unused once its own
 render writes a unit again), its own address block step changes only its one
@@ -877,7 +953,13 @@ its own and is gone after the run; on systemd older than 257 (Debian 12: 252,
 Ubuntu 22.04: 249, Ubuntu 24.04: 255) one command shows the hiding of a
 folder with a mount below it, for example
 `systemd-run --wait --pipe -p InaccessiblePaths=-/var/www/celikpanel/access cat /proc/self/mountinfo`
-(no line below that folder).
+(no line below that folder). R4c6 adds: during a slow database import, a PHP
+version switch and an application install into site 1, site 1's PHP and a
+task of site 1 read `/proc/*/root/proc/1/mountinfo` (not there) and
+`/proc/*/root/etc/passwd` (the account's copy) and write
+`/proc/*/root/var/tmp/x` (not on the server); every application of the
+catalogue still installs; an import, a restore and a move still work, on
+Debian and Ubuntu.
 
 ## 3. The SMTP egress block
 

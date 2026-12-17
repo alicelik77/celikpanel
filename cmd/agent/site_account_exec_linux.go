@@ -4,7 +4,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,13 +50,23 @@ import (
 var siteAccountHelperProgram = "/proc/self/exe"
 
 // siteAccountCommand prepares argv[0] (an absolute path, or a name looked up
-// in the Agent's PATH as exec.Command does) to run as uid with its primary
-// group gid and no supplementary groups, in dir. The caller sets the
+// in the Agent's PATH as exec.Command does) to run as account (uid, its
+// primary group gid, no supplementary groups) in dir. The caller sets the
 // environment, the input and the output as before. The Agent's death kills
 // it (SIGKILL). With killGroup it runs in a process group of its own that is
 // killed whole when ctx ends, and Wait gives up 5 seconds later. A lookup
 // failure or a request that can never be a site's is the command's Err.
-func siteAccountCommand(ctx context.Context, uid, gid int, dir string, argv []string, killGroup bool) *exec.Cmd {
+//
+// R4c6 (17 December 2026): the step gives the command a scheduled task's view
+// of the site (sitesandbox.TaskStepView): the account's own copy of the
+// account files, which the Agent writes here first (as before a unit that
+// binds them; a write that fails is a siteAccountRefusal and nothing starts),
+// private /tmp and /var/tmp, the hidden paths and a /proc of its own. Each
+// start carries a mark of its own (--mark): only the step's line with that
+// mark is the step's refusal (siteAccountRefused); a command cannot print it,
+// because the mark is no word of the command's and the step is root's until
+// the command replaces it.
+func siteAccountCommand(ctx context.Context, account string, uid, gid int, dir string, argv []string, killGroup bool) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, siteAccountHelperProgram)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if killGroup {
@@ -87,13 +100,74 @@ func siteAccountCommand(ctx context.Context, uid, gid int, dir string, argv []st
 		cmd.Err = errors.New("the command is not one a site's account runs")
 		return cmd
 	}
+	mark, err := siteAccountMark()
+	if err != nil {
+		cmd.Err = err
+		return cmd
+	}
 	args, err := sandboxbind.RunAsSiteArgs(sandboxbind.RunAsSiteRequest{
-		UID: uint32(uid), GID: uint32(gid), Dir: dir, Program: filepath.Clean(program), Argv: argv,
+		UID: uint32(uid), GID: uint32(gid), Account: account, Dir: dir, Program: filepath.Clean(program), Argv: argv, Mark: mark,
 	})
 	if err != nil {
 		cmd.Err = err
 		return cmd
 	}
+	// The account's own copy of the account files, written (or confirmed)
+	// as before a unit that binds them is rendered; the step refuses without
+	// it, so a write that fails is said here as the step would say it.
+	if prepare := sitesandbox.PrepareAccountView; prepare != nil {
+		if err := prepare(account); err != nil {
+			cmd.Err = newSiteAccountRefusal(fmt.Sprintf("the site account's own copy of the account files could not be written (%v), and the server's whole list is never shown instead. "+
+				"The server's administrator looks with: sudo ls -la %s ; the account must have its line in /etc/passwd. %s",
+				err, sitesandbox.AccountViewRoot, siteAccountAgain))
+			return cmd
+		}
+	}
 	cmd.Args = append([]string{sitesandbox.HelperName}, args...)
 	return cmd
+}
+
+// siteAccountAgain is the step's own last sentence (runassite_linux.go).
+const siteAccountAgain = "The operation can be started again from the panel once that is corrected."
+
+// siteAccountMark is a start's mark: 16 random bytes in hex.
+func siteAccountMark() (string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("a mark for the step: %w", err)
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+// siteAccountRefused is the one place a run of siteAccountCommand's command
+// is read as the step's refusal: the command's Err that is one (the Agent
+// refused before the start), or the step's exit status 125 with its line
+// marked with this start's mark in output (the step's standard error, alone
+// or with the output). Anything else, the command's own 125 among it, is nil:
+// the caller reads it as before.
+func siteAccountRefused(cmd *exec.Cmd, err error, output string) *siteAccountRefusal {
+	if err == nil || cmd == nil {
+		return nil
+	}
+	if refusal, ok := siteAccountRefusalOf(err); ok {
+		return refusal
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != sandboxbind.RunAsSiteRefused {
+		return nil
+	}
+	mark := ""
+	for _, word := range cmd.Args {
+		if value, ok := strings.CutPrefix(word, "--mark="); ok {
+			mark = value
+			break
+		}
+		if word == "--" {
+			break
+		}
+	}
+	if line, ok := sandboxbind.RunAsSiteRefusalLine(output, mark); ok && mark != "" {
+		return newSiteAccountRefusal(line)
+	}
+	return nil
 }

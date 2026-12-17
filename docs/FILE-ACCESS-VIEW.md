@@ -97,7 +97,11 @@ The mount is harmless and is gone at the next restart. An owner who unmounts
 (`systemctl stop 'celikpanel-files-*'`) and then runs
 `umount -R /var/www/celikpanel/access`, the same order as for the views
 below it. A view unit written by an earlier release (without `flock`) is
-written again in this form at the account's next file-access save; one the
+written again in this form at the account's next file-access save; until
+then it mounts at boot without the folder's lock, so its mount can land in
+the moment a helper replaces the folder's layer (the window the lock closes
+for this release's units), and on a server updated from alpha.170 that holds
+until each such account's file access is saved again; one the
 owner changed is detected by its seal and left as it is; an earlier release
 that writes the unit again writes its own form, and until then this form keeps
 working with util-linux alone.

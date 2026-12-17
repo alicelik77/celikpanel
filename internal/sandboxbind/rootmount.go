@@ -49,6 +49,12 @@ type MountLine struct {
 	// Optional are the optional fields: shared:N, master:N,
 	// propagate_from:N, unbindable.
 	Optional []string
+	// Device is the file system's major:minor, Root the folder of it the
+	// mount shows (a bind of a folder onto itself shows that folder's own path
+	// on its file system), Options the mount's own options; FSType and
+	// SuperOptions come after the "-" (R4c6: the step's read-back and the
+	// repair's owner check).
+	Device, Root, Options, FSType, SuperOptions string
 }
 
 // ParseMountLines reads /proc/self/mountinfo. A line it cannot read is
@@ -72,7 +78,15 @@ func ParseMountLines(content string) []MountLine {
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		out = append(out, MountLine{ID: id, Parent: parent, MountPoint: unescapeMountField(f[4]), Optional: append([]string{}, f[6:sep]...)})
+		m := MountLine{ID: id, Parent: parent, MountPoint: unescapeMountField(f[4]), Optional: append([]string{}, f[6:sep]...),
+			Device: f[2], Root: unescapeMountField(f[3]), Options: f[5]}
+		if sep+1 < len(f) {
+			m.FSType = f[sep+1]
+		}
+		if sep+3 < len(f) {
+			m.SuperOptions = f[sep+3]
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -266,6 +280,46 @@ func TopOnly(table []MountLine, root string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// OwnersTopMount reports whether the top mount at root is NOT the root's own
+// folder bound onto itself (R4c6, the re-read's N6): its device or its folder
+// on that device differs from the folder the root names on the mount it lies
+// on (found by following the layers at root down to the first mount that is
+// not at root). Every layer CelikPanel makes at a root is such a bind (one
+// bind shows the same folder of the same device as the next), so any other
+// top mount is the server owner's: a file system, or a bind of another
+// folder, mounted there by hand. Such a mount is never made private, shared
+// or detached (D-022); ensureRootMount names it instead. A top whose layers
+// cannot be followed in the table counts as the owner's. Without a top mount
+// it reports false.
+func OwnersTopMount(table []MountLine, root string) (MountLine, bool) {
+	top := topMount(table, root)
+	if top == nil {
+		return MountLine{}, false
+	}
+	byID := make(map[int]MountLine, len(table))
+	for _, m := range table {
+		byID[m.ID] = m
+	}
+	cur := *top
+	for range table {
+		under, ok := byID[cur.Parent]
+		if !ok || under.ID == cur.ID {
+			return *top, true
+		}
+		if under.MountPoint == root {
+			cur = under
+			continue
+		}
+		rel, inside := strings.CutPrefix(root, strings.TrimSuffix(under.MountPoint, "/")+"/")
+		if !inside {
+			return *top, true
+		}
+		folder := strings.TrimSuffix(under.Root, "/") + "/" + rel
+		return *top, top.Device != under.Device || top.Root != folder
+	}
+	return *top, true
 }
 
 // PlanRootMount is the step the table calls for (the states of

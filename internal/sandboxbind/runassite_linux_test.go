@@ -4,6 +4,7 @@ package sandboxbind
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -15,11 +16,17 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
 // runAsSiteTestRoots carries the kernel tests' own roots to the test binary
-// started as the step.
-const runAsSiteTestRoots = "SANDBOXBIND_RUN_AS_SITE_ROOTS"
+// started as the step; runAsSiteTestView its view (JSON of a
+// sitesandbox.StepView whose folders are the test's own).
+const (
+	runAsSiteTestRoots = "SANDBOXBIND_RUN_AS_SITE_ROOTS"
+	runAsSiteTestView  = "SANDBOXBIND_RUN_AS_SITE_VIEW"
+)
 
 // TestMain runs the step itself when the kernel tests start this binary with
 // its words (the roots are the test's folders, never the server's; a root
@@ -32,7 +39,11 @@ func TestMain(m *testing.M) {
 				roots = append(roots, RunAsSiteRoot{Path: p, OnlyWhenWanted: views})
 			}
 		}
-		os.Exit(RunAsSiteWithRoots(os.Args[2:], os.Stderr, roots))
+		var view sitesandbox.StepView
+		viewErr := json.Unmarshal([]byte(os.Getenv(runAsSiteTestView)), &view)
+		os.Exit(RunAsSiteWith(os.Args[2:], os.Stderr, RunAsSiteSetup{Roots: roots, View: func(string) (sitesandbox.StepView, error) {
+			return view, viewErr
+		}}))
 	}
 	os.Exit(m.Run())
 }
@@ -43,6 +54,7 @@ type fakeRunAsSite struct {
 	tables                                             [][]MountLine
 	ensureErr, unshareErr, detachErr, dropErr, execErr error
 	chdirErr, rootErr, droppedErr                      error
+	viewErr, kernelErr, sourcesErr, buildErr           error
 	ppidAfterDrop                                      int
 	dropped                                            bool
 	// unwanted are the roots RootWanted says no for.
@@ -95,6 +107,16 @@ func (f *fakeRunAsSite) ops() runAsSiteOps {
 			return t, nil
 		},
 		detach: func(p string) error { f.calls = append(f.calls, "detach "+p); return f.detachErr },
+		view: func(account string) (sitesandbox.StepView, error) {
+			f.calls = append(f.calls, "view "+account)
+			return sitesandbox.StepView{ProcHidePID: "invisible", PrivateTmp: []string{"/tmp"}}, f.viewErr
+		},
+		procKernel: func() error { f.calls = append(f.calls, "kernel"); return f.kernelErr },
+		sources: func(sitesandbox.StepView, RunAsSiteRequest) ([]stepSource, error) {
+			f.calls = append(f.calls, "sources")
+			return nil, f.sourcesErr
+		},
+		build: func(sitesandbox.StepView, []stepSource) error { f.calls = append(f.calls, "build"); return f.buildErr },
 		drop: func(uid, gid uint32) error {
 			f.calls = append(f.calls, "drop "+strconv.Itoa(int(uid))+":"+strconv.Itoa(int(gid)))
 			f.dropped = f.dropErr == nil
@@ -111,12 +133,14 @@ func (f *fakeRunAsSite) ops() runAsSiteOps {
 	}
 }
 
-var runAsSiteWords = []string{"--uid=1005", "--gid=1006", "--dir=/srv/site", "--program=/usr/bin/mariadb", "--", "mariadb", "--", "db"}
+var runAsSiteWords = []string{"--uid=1005", "--gid=1006", "--account=shop", "--dir=/srv/site", "--program=/usr/bin/mariadb", "--mark=" + testMark, "--", "mariadb", "--", "db"}
 
-// The order: the roots made mount points of their own in the host's
-// namespace (the views' root once RootWanted says yes), the namespace, the
-// detach, the check, the account, the parent-death signal, the folder, the
-// command with the environment it was given.
+// The order: the account's task view read and checked (the kernel, the bind
+// sources) before anything changes, the roots made mount points of their own
+// in the host's namespace (the views' root once RootWanted says yes), the
+// namespace, the detach, the check, the view built in the namespace, the
+// account, the parent-death signal, the folder, the command with the
+// environment it was given.
 func TestRunAsSiteDoesItsStepsInOrder(t *testing.T) {
 	f := &fakeRunAsSite{tables: [][]MountLine{
 		{{ID: 1, MountPoint: "/"}, {ID: 2, Parent: 1, MountPoint: "/r1"}, {ID: 3, Parent: 2, MountPoint: "/r1/u2/app"}},
@@ -125,8 +149,8 @@ func TestRunAsSiteDoesItsStepsInOrder(t *testing.T) {
 	var out bytes.Buffer
 	roots := append(plainRoots("/r1", "/missing", "/r2"), RunAsSiteRoot{Path: "/views", OnlyWhenWanted: true})
 	code := runAsSite(runAsSiteWords, &out, roots, f.ops())
-	want := []string{"lock", "ensure /r1", "ensure /r2", "wanted /views", "ensure /views", "unshare", "slave", "detach /r1", "detach /r1/u2/app",
-		"drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
+	want := []string{"lock", "view shop", "kernel", "sources", "ensure /r1", "ensure /r2", "wanted /views", "ensure /views", "unshare", "slave", "detach /r1", "detach /r1/u2/app",
+		"build", "drop 1005:1006", "pdeathsig", "chdir /srv/site", "exec /usr/bin/mariadb mariadb -- db env=MYSQL_PWD=kept"}
 	if strings.Join(f.calls, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls\n%q\nwant\n%q", f.calls, want)
 	}
@@ -171,7 +195,7 @@ func TestRunAsSiteLeavesTheViewsRootAloneWhenNotWanted(t *testing.T) {
 		{{ID: 1, MountPoint: "/"}},
 	}}
 	runAsSite(runAsSiteWords, &out, roots, f.ops())
-	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|drop ") {
+	if got := strings.Join(f.calls, "|"); !strings.Contains(got, "slave|detach /views/acct/d2.example|build|drop ") {
 		t.Fatalf("calls %q", f.calls)
 	}
 }
@@ -190,17 +214,46 @@ func TestRunAsSiteFailsClosed(t *testing.T) {
 		"agent ended":            {ppidAfterDrop: 1},
 		"folder refused":         {chdirErr: unix.EACCES},
 		"account did not hold":   {droppedErr: errors.New("uid 0/1005/0")},
+		"no task view":           {viewErr: errors.New("the step cannot build a task's rule X=y")},
+		"proc not per mount":     {kernelErr: errors.New("kernel 5.4.0 is older than 5.8")},
+		"account files not made": {sourcesErr: errors.New("/run/celikpanel-passwd/shop/passwd: no such file")},
+		"view not built":         {buildErr: errors.New("/tmp is not empty")},
 	} {
 		var out bytes.Buffer
 		code := runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-		if code != RunAsSiteRefused || len(lines) != 1 || !strings.HasPrefix(lines[0], "celikpanel-sandbox: nothing was run as the site's account: ") {
+		if code != RunAsSiteRefused || len(lines) != 1 || !strings.HasPrefix(lines[0], runAsSiteMarkedPrefix(testMark)) {
 			t.Errorf("%s: %d %q", name, code, out.String())
+		}
+		// The Agent reads it back as the step's own line, whole.
+		if got, ok := RunAsSiteRefusalLine(out.String(), testMark); !ok || got != RunAsSiteRefusalPrefix+strings.TrimPrefix(lines[0], runAsSiteMarkedPrefix(testMark)) {
+			t.Errorf("%s: the marked line was not read back: %q", name, got)
 		}
 		for _, c := range f.calls {
 			if strings.HasPrefix(c, "exec ") {
 				t.Errorf("%s: the command ran", name)
 			}
+		}
+	}
+	// What the view needs is checked before anything changes on the server.
+	for name, f := range map[string]*fakeRunAsSite{
+		"no task view":           {viewErr: errors.New("x")},
+		"proc not per mount":     {kernelErr: errors.New("x")},
+		"account files not made": {sourcesErr: errors.New("x")},
+	} {
+		var out bytes.Buffer
+		runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())
+		if got := strings.Join(f.calls, "|"); strings.Contains(got, "ensure ") || strings.Contains(got, "unshare") {
+			t.Errorf("%s: something changed before the refusal: %q", name, f.calls)
+		}
+	}
+	// The view is built only in the step's own namespace, after the roots
+	// were detached there.
+	if f := (&fakeRunAsSite{buildErr: errors.New("x")}); true {
+		var out bytes.Buffer
+		runAsSite(runAsSiteWords, &out, plainRoots("/r1"), f.ops())
+		if got := strings.Join(f.calls, "|"); !strings.Contains(got, "unshare|slave|") || strings.Index(got, "build") < strings.Index(got, "slave") {
+			t.Errorf("the view was built outside the step's namespace: %q", f.calls)
 		}
 	}
 	if f := (&fakeRunAsSite{tables: left}); true {
@@ -248,18 +301,81 @@ func TestMainKeepsTheStepsEnvironment(t *testing.T) {
 	}
 }
 
-// startRunAsSite starts this test binary as the step with roots and argv,
-// as the Agent does (own process group, SIGKILL at the parent's death).
-func startRunAsSite(t *testing.T, roots []string, uid int, env []string, argv ...string) *exec.Cmd {
+// runAsSiteTestAccount is the kernel tests' account name (uid and group
+// runAsSiteTestUID); testSecret is what the hidden paths hold.
+const (
+	runAsSiteTestAccount = "r4ctest"
+	testSecret           = "r4c6-secret-content"
+)
+
+// testStepView makes a task view of the kernel tests' account whose folders
+// are below base (never the server's /tmp or /var/tmp): two private folders
+// holding a file each before the start, the account's own passwd and group
+// files (root's, mode 0644) bound over /etc/passwd and /etc/group (in the
+// step's namespace only), and four hidden paths: a folder holding a file and
+// a mount of its own, a file, a link to a folder and one that does not exist.
+func testStepView(t *testing.T, base string) sitesandbox.StepView {
 	t.Helper()
-	args, err := RunAsSiteArgs(RunAsSiteRequest{UID: uint32(uid), GID: uint32(uid), Dir: "/", Program: argv[0], Argv: argv})
+	id := strconv.Itoa(runAsSiteTestUID)
+	v := sitesandbox.StepView{PrivateTmp: []string{base + "/tmp", base + "/vartmp"}, ProcHidePID: "invisible"}
+	for _, p := range v.PrivateTmp {
+		if err := os.MkdirAll(p, 0o1777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p+"/server-file", []byte("the server's"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		base + "/acct/passwd":                 "root:x:0:0:root:/root:/usr/sbin/nologin\n" + runAsSiteTestAccount + ":x:" + id + ":" + id + "::/:/usr/sbin/nologin\n",
+		base + "/acct/group":                  "root:x:0:\n" + runAsSiteTestAccount + ":x:" + id + ":\n",
+		base + "/hidden/folder/secret":        testSecret,
+		base + "/hidden/file":                 testSecret,
+		base + "/hidden/linked-target/secret": testSecret,
+	}
+	for p, content := range files {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(base+"/hidden/linked-target", base+"/hidden/link"); err != nil {
+		t.Fatal(err)
+	}
+	mountOrFail(t, "r4c6below", base+"/hidden/folder/mounted", "tmpfs", 0)
+	if err := os.WriteFile(base+"/hidden/folder/mounted/secret", []byte(testSecret), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v.ReadOnlyBinds = []sitesandbox.StepBind{{Source: base + "/acct/passwd", Target: "/etc/passwd"}, {Source: base + "/acct/group", Target: "/etc/group"}}
+	v.Hidden = []string{base + "/hidden/folder", base + "/hidden/file", base + "/hidden/link", base + "/hidden/none"}
+	return v
+}
+
+// runAsSiteCmd is this test binary as the step with roots, a view and argv,
+// as the Agent starts it (own process group, SIGKILL at the parent's death).
+func runAsSiteCmd(t *testing.T, roots []string, view sitesandbox.StepView, uid int, env []string, argv ...string) *exec.Cmd {
+	t.Helper()
+	args, err := RunAsSiteArgs(RunAsSiteRequest{UID: uint32(uid), GID: uint32(uid), Account: runAsSiteTestAccount, Dir: "/", Program: argv[0], Argv: argv, Mark: testMark})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(view)
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Args = append([]string{"sandbox-helper"}, args...)
-	cmd.Env = append([]string{runAsSiteTestRoots + "=" + strings.Join(roots, ":")}, env...)
+	cmd.Env = append([]string{runAsSiteTestRoots + "=" + strings.Join(roots, ":"), runAsSiteTestView + "=" + string(raw)}, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	return cmd
+}
+
+// startRunAsSite starts runAsSiteCmd and ends it with the test.
+func startRunAsSite(t *testing.T, roots []string, view sitesandbox.StepView, uid int, env []string, argv ...string) *exec.Cmd {
+	t.Helper()
+	cmd := runAsSiteCmd(t, roots, view, uid, env, argv...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
@@ -361,7 +477,7 @@ func TestRunAsSiteTableFromOutside(t *testing.T) {
 	mountOrFail(t, "r4c3disk", base+"/disk", "tmpfs", 0)
 	roots := []string{sb, ftp, acc, late}
 
-	cmd := startRunAsSite(t, []string{sb, ftp, "?" + acc, late}, runAsSiteTestUID, []string{"MYSQL_PWD=exactly this", "HOME=/"}, "/usr/bin/sleep", "300")
+	cmd := startRunAsSite(t, []string{sb, ftp, "?" + acc, late}, testStepView(t, base), runAsSiteTestUID, []string{"MYSQL_PWD=exactly this", "HOME=/"}, "/usr/bin/sleep", "300")
 	pid := cmd.Process.Pid
 	waitExec(t, pid, "/usr/bin/sleep")
 	// The step left the owner's views folder an ordinary folder.
@@ -498,7 +614,7 @@ func TestRunAsSiteMakesAWantedViewsRootItsOwnMount(t *testing.T) {
 		t.Fatal("the start state is not a wanted ordinary folder")
 	}
 
-	cmd := startRunAsSite(t, []string{"?" + acc}, runAsSiteTestUID, nil, "/usr/bin/sleep", "300")
+	cmd := startRunAsSite(t, []string{"?" + acc}, testStepView(t, base), runAsSiteTestUID, nil, "/usr/bin/sleep", "300")
 	pid := cmd.Process.Pid
 	waitExec(t, pid, "/usr/bin/sleep")
 	if step := PlanRootMount(ParseMountLines(readFile(t, "/proc/self/mountinfo")), acc); step != RootInOwnGroup {
@@ -513,6 +629,227 @@ func TestRunAsSiteMakesAWantedViewsRootItsOwnMount(t *testing.T) {
 	table := readAs(t, runAsSiteTestUID, "/proc/"+strconv.Itoa(pid)+"/mountinfo")
 	if strings.Contains(table, "two.example.test") || strings.Contains(table, "three.example.test") {
 		t.Errorf("the table names another site:\n%s", table)
+	}
+}
+
+// runShellAs runs a shell script as uid (no supplementary groups) in the
+// server's namespace, as a site's PHP or task of the same account would, and
+// returns what it wrote (its failures are the test's to read).
+func runShellAs(t *testing.T, uid int, script string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("/bin/sh", append([]string{"-c", script, "sh"}, args...)...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd.Dir = "/"
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(uid), Groups: []uint32{}}}
+	out, _ := cmd.CombinedOutput()
+	return string(out)
+}
+
+// The kernel test of part 1 of R4c6: through the command's root and folder,
+// read from outside by a process of the same account in the server's
+// namespace, the command sees what a scheduled task of the site sees and no
+// more: no /proc/1/mountinfo (a /proc of its own showing only the account's
+// processes), the account's own passwd and group files, every hidden path
+// (a folder with a mount below it, a file, a link to a folder) a node no one
+// but root can open, and private /tmp and /var/tmp that start empty and whose
+// files never land on the server's. The command's own table holds the view.
+func TestRunAsSiteGivesATasksView(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root: it mounts, enters a mount namespace and runs a process as another uid (CI runs as an ordinary account)")
+	}
+	base := t.TempDir()
+	mountOrFail(t, "r4c6", base, "tmpfs", 0)
+	t.Cleanup(func() { _ = unix.Unmount(base, unix.MNT_DETACH) })
+	// The account reaches base from outside (t.TempDir's own folder is
+	// root's 0700; TMPDIR itself must let others pass).
+	for _, d := range []string{base, filepath.Dir(base)} {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out := runShellAs(t, runAsSiteTestUID, `test -x "$1" && echo yes`, base); strings.TrimSpace(out) != "yes" {
+		t.Fatalf("the test account cannot reach %s: TMPDIR must be a folder others may pass through", base)
+	}
+	hostProc := topMount(ParseMountLines(readFile(t, "/proc/self/mountinfo")), "/proc").SuperOptions
+	view := testStepView(t, base)
+	cmd := startRunAsSite(t, nil, view, runAsSiteTestUID, nil, "/usr/bin/sleep", "300")
+	pid := strconv.Itoa(cmd.Process.Pid)
+	waitExec(t, cmd.Process.Pid, "/usr/bin/sleep")
+	root := "/proc/" + pid + "/root"
+
+	// The server's own first process and its table: absent, through the
+	// command's root and its folder.
+	for _, door := range []string{root, "/proc/" + pid + "/cwd"} {
+		if out := runShellAs(t, runAsSiteTestUID, `cat "$1/proc/1/mountinfo" >/dev/null 2>&1 && echo READ; ls "$1/proc" | grep -c '^1$'`, door); strings.Contains(out, "READ") || strings.TrimSpace(out) != "0" {
+			t.Errorf("the server's first process shows through %s: %q", door, out)
+		}
+		if got, want := runShellAs(t, runAsSiteTestUID, `cat "$1/etc/passwd"`, door), readFile(t, base+"/acct/passwd"); got != want {
+			t.Errorf("/etc/passwd through %s:\n%s\nwant\n%s", door, got, want)
+		}
+	}
+	// Only the account's processes are listed.
+	out := runShellAs(t, runAsSiteTestUID, `for p in "$1"/proc/[0-9]*; do awk '/^Uid:/{print $2}' "$p/status" 2>/dev/null; done | sort -u`, root)
+	if strings.TrimSpace(out) != strconv.Itoa(runAsSiteTestUID) {
+		t.Errorf("the command's /proc lists other accounts' processes: %q", out)
+	}
+	// The account's own view of the groups.
+	if got, want := runShellAs(t, runAsSiteTestUID, `cat "$1/etc/group"`, root), readFile(t, base+"/acct/group"); got != want {
+		t.Errorf("/etc/group through the command's root:\n%s", got)
+	}
+	// The hidden paths answer as in a task: refused, nothing listed, nothing
+	// read. (The link itself is not followed here: an absolute link read
+	// through /proc/<pid>/root resolves in the reader's own root; the folder
+	// it names is the one covered.)
+	for _, p := range []string{"/hidden/folder", "/hidden/folder/secret", "/hidden/folder/mounted/secret", "/hidden/file", "/hidden/linked-target", "/hidden/linked-target/secret"} {
+		out := runShellAs(t, runAsSiteTestUID, `cat "$1" 2>&1; ls -A "$1" 2>&1`, root+base+p)
+		if strings.Contains(out, testSecret) || strings.Contains(out, "\nsecret\n") || strings.HasPrefix(out, "secret\n") || !strings.Contains(out, "ermission denied") {
+			t.Errorf("%s through the command's root: %q", p, out)
+		}
+	}
+	// Private /tmp and /var/tmp: empty at the start, written there, never on
+	// the server's.
+	for _, p := range view.PrivateTmp {
+		out := runShellAs(t, runAsSiteTestUID, `ls -A "$1"; echo from-the-command > "$1/x" && cat "$1/x"`, root+p)
+		if strings.TrimSpace(out) != "from-the-command" {
+			t.Errorf("%s through the command's root: %q", p, out)
+		}
+		if _, err := os.Stat(p + "/x"); err == nil {
+			t.Errorf("a file written to %s through the command landed on the server's", p)
+		}
+		if _, err := os.Stat(p + "/server-file"); err != nil {
+			t.Errorf("the server's %s lost its file: %v", p, err)
+		}
+	}
+	// The command's own table holds the view (read by the same account).
+	table := ParseMountLines(readAs(t, runAsSiteTestUID, "/proc/"+pid+"/mountinfo"))
+	for _, p := range append([]string{"/proc", "/etc/passwd", "/etc/group", base + "/hidden/folder", base + "/hidden/file", base + "/hidden/linked-target"}, view.PrivateTmp...) {
+		if topMount(table, p) == nil || topMount(table, p).MountPoint != p {
+			t.Errorf("%s is not a mount of the command's view", p)
+		}
+	}
+	if top := topMount(table, "/proc"); top == nil || !hasOption(top.SuperOptions, "hidepid=invisible") {
+		t.Errorf("the command's /proc: %+v", top)
+	}
+	for _, m := range table {
+		if m.MountPoint == base+"/hidden/folder/mounted" {
+			t.Errorf("a mount below a hidden path stays in the command's table")
+		}
+	}
+	// The server's own view is unchanged.
+	host := ParseMountLines(readFile(t, "/proc/self/mountinfo"))
+	for _, p := range append([]string{base + "/hidden/folder", base + "/hidden/file", "/etc/passwd"}, view.PrivateTmp...) {
+		if top := topMount(host, p); top != nil && top.MountPoint == p {
+			t.Errorf("the command's view reached the server at %s", p)
+		}
+	}
+	if got := topMount(host, "/proc").SuperOptions; got != hostProc {
+		t.Errorf("the server's /proc changed: %q, was %q", got, hostProc)
+	}
+	if readFile(t, base+"/hidden/folder/secret") != testSecret {
+		t.Errorf("the server's hidden folder changed")
+	}
+}
+
+// A view that cannot be held runs nothing: an account file that does not
+// name the account, one another account can change, and a link where the
+// file should be are refused with the marked line before anything changes.
+func TestRunAsSiteRefusesAViewItCannotHold(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root: it runs the step (CI runs as an ordinary account)")
+	}
+	base := t.TempDir()
+	mountOrFail(t, "r4c6bad", base, "tmpfs", 0)
+	t.Cleanup(func() { _ = unix.Unmount(base, unix.MNT_DETACH) })
+	for name, spoil := range map[string]func(v sitesandbox.StepView){
+		"another account": func(v sitesandbox.StepView) {
+			_ = os.WriteFile(v.ReadOnlyBinds[0].Source, []byte("someone:x:61099:61099::/:/bin/sh\n"), 0o644)
+		},
+		"writable by others": func(v sitesandbox.StepView) { _ = os.Chmod(v.ReadOnlyBinds[0].Source, 0o666) },
+		"a link": func(v sitesandbox.StepView) {
+			_ = os.Remove(v.ReadOnlyBinds[1].Source)
+			_ = os.Symlink("/etc/group", v.ReadOnlyBinds[1].Source)
+		},
+		"missing": func(v sitesandbox.StepView) { _ = os.Remove(v.ReadOnlyBinds[0].Source) },
+	} {
+		dir := base + "/" + strings.ReplaceAll(name, " ", "-")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		view := testStepView(t, dir)
+		spoil(view)
+		marker := dir + "/ran"
+		out, err := runAsSiteCmd(t, nil, view, runAsSiteTestUID, nil, "/usr/bin/touch", marker).CombinedOutput()
+		var exit *exec.ExitError
+		line, ok := RunAsSiteRefusalLine(string(out), testMark)
+		if !errors.As(err, &exit) || exit.ExitCode() != RunAsSiteRefused || !ok || !strings.Contains(line, "own copy of the account files is not ready") {
+			t.Errorf("%s: %v: %s", name, err, out)
+		}
+		// Nothing changed on the server before the refusal: no private
+		// folder was mounted (the check comes before the namespace).
+		if _, err := os.Stat(view.PrivateTmp[0] + "/server-file"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Errorf("%s: the command ran", name)
+		}
+	}
+}
+
+// (R4c6) The read-back is the step's own table, not what the build meant to
+// do: a /proc whose options the kernel shows otherwise than asked (hidepid=2
+// is shown as hidepid=invisible) is refused, and nothing runs.
+func TestRunAsSiteRefusesAViewItsTableDoesNotShow(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root: it runs the step (CI runs as an ordinary account)")
+	}
+	base := t.TempDir()
+	mountOrFail(t, "r4c6back", base, "tmpfs", 0)
+	t.Cleanup(func() { _ = unix.Unmount(base, unix.MNT_DETACH) })
+	view := testStepView(t, base)
+	view.ProcHidePID = "2"
+	marker := base + "/ran"
+	out, err := runAsSiteCmd(t, nil, view, runAsSiteTestUID, nil, "/usr/bin/touch", marker).CombinedOutput()
+	var exit *exec.ExitError
+	line, ok := RunAsSiteRefusalLine(string(out), testMark)
+	if !errors.As(err, &exit) || exit.ExitCode() != RunAsSiteRefused || !ok || !strings.Contains(line, "/proc is not a new instance with hidepid=2") {
+		t.Errorf("%v: %s", err, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the command ran")
+	}
+}
+
+// (R4c6) checkStepView refuses each table that is not the view: a hidden
+// path not covered by the step's node, covered writable, with a mount left
+// below it, and a /proc that is the old instance or lacks the option.
+func TestTheStepViewsReadBackRefusesWhatIsNotTheView(t *testing.T) {
+	const nodes = "0:99"
+	v := sitesandbox.StepView{ProcHidePID: "invisible"}
+	hidden := []hiddenStepPath{{real: "/srv/hidden", node: "/tmp/d"}}
+	line := func(id, parent int, dev, root, at, opts, fs, super string) MountLine {
+		return MountLine{ID: id, Parent: parent, Device: dev, Root: root, MountPoint: at, Options: opts, FSType: fs, SuperOptions: super}
+	}
+	good := []MountLine{
+		line(1, 0, "8:1", "/", "/", "rw", "ext4", "rw"),
+		line(2, 1, nodes, "/d", "/srv/hidden", "ro,nosuid,nodev,noexec", "tmpfs", "rw"),
+		line(9, 1, "0:50", "/", "/proc", "rw,nosuid,nodev,noexec", "proc", "rw,hidepid=invisible"),
+	}
+	if err := checkStepView(good, v, nil, hidden, nodes, 3); err != nil {
+		t.Fatalf("the view itself: %v", err)
+	}
+	for name, table := range map[string][]MountLine{
+		"not covered":    {good[0], good[2]},
+		"another device": {good[0], line(2, 1, "0:98", "/d", "/srv/hidden", "ro", "tmpfs", "rw"), good[2]},
+		"another node":   {good[0], line(2, 1, nodes, "/f", "/srv/hidden", "ro", "tmpfs", "rw"), good[2]},
+		"writable":       {good[0], line(2, 1, nodes, "/d", "/srv/hidden", "rw,nosuid", "tmpfs", "rw"), good[2]},
+		"mount below":    {good[0], good[1], line(4, 2, "8:1", "/x", "/srv/hidden/x", "rw", "ext4", "rw"), good[2]},
+		"old /proc":      {good[0], good[1], line(3, 1, "0:50", "/", "/proc", "rw", "proc", "rw,hidepid=invisible")},
+		"no option":      {good[0], good[1], line(9, 1, "0:50", "/", "/proc", "rw", "proc", "rw")},
+		"mount in /proc": {good[0], good[1], good[2], line(10, 9, "0:51", "/", "/proc/sys/fs/binfmt_misc", "rw", "binfmt_misc", "rw")},
+	} {
+		if err := checkStepView(table, v, nil, hidden, nodes, 3); err == nil {
+			t.Errorf("%s: taken", name)
+		}
 	}
 }
 
@@ -541,18 +878,18 @@ func TestRunAsSiteWithoutTheRightRunsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(t.TempDir(), "ran")
-	args, err := RunAsSiteArgs(RunAsSiteRequest{UID: runAsSiteTestUID, GID: runAsSiteTestUID, Dir: "/", Program: "/usr/bin/touch", Argv: []string{"touch", marker}})
+	args, err := RunAsSiteArgs(RunAsSiteRequest{UID: runAsSiteTestUID, GID: runAsSiteTestUID, Account: runAsSiteTestAccount, Dir: "/", Program: "/usr/bin/touch", Argv: []string{"touch", marker}, Mark: testMark})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(setpriv, append([]string{"--bounding-set=-sys_admin", "--inh-caps=-sys_admin", "--", self}, args...)...)
-	cmd.Env = []string{runAsSiteTestRoots + "="}
+	cmd.Env = []string{runAsSiteTestRoots + "=", runAsSiteTestView + `={"PrivateTmp":["/nonexistent-r4c6"]}`}
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != RunAsSiteRefused {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if !strings.Contains(string(out), "does not let the command have a mount table of its own") || strings.Count(strings.TrimSpace(string(out)), "\n") != 0 {
+	if line, ok := RunAsSiteRefusalLine(string(out), testMark); !ok || !strings.Contains(line, "does not let the command have a mount table of its own") || strings.Count(strings.TrimSpace(string(out)), "\n") != 0 {
 		t.Fatalf("%s", out)
 	}
 	if _, err := os.Stat(marker); err == nil {

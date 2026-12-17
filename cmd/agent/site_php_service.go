@@ -85,7 +85,22 @@ const (
 	// another home, so nothing was written or started (the code a change of
 	// an existing service has answered with since M-2).
 	PerSitePHPIdentity = transport.SiteFileReasonPerSitePHPIdentity
+	// PerSitePHPStepRefused (R4c6, N3): the server refused to run a step as
+	// the site's account (the sessions folder, PHP-FPM's own check of the
+	// configuration) before anything ran; the detail is the step's whole
+	// line, the administrator's to correct.
+	PerSitePHPStepRefused = "php_service_step_refused"
 )
+
+// perSitePHPStepRefusal is the error of a site's PHP service whose step as
+// the site's account was refused (R4c6, N3), or nil for any other error.
+func perSitePHPStepRefusal(err error) *perSitePHPError {
+	refusal, ok := siteAccountRefusalOf(err)
+	if !ok {
+		return nil
+	}
+	return &perSitePHPError{Code: PerSitePHPStepRefused, Detail: refusal.Error(), Undone: true}
+}
 
 // perSitePHPError is a refusal or failure with its code; Undone says the
 // operation's own writes were taken back (false: something may be left, the
@@ -346,6 +361,9 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the site's limits file: " + err.Error(), Undone: true}
 	}
 	if err := perSitePHPSessions(account); err != nil {
+		if refused := perSitePHPStepRefusal(err); refused != nil {
+			return outcome, refused
+		}
 		return outcome, &perSitePHPError{Code: PerSitePHPPrepare, Detail: "the sessions folder: " + err.Error(), Undone: true}
 	}
 
@@ -393,8 +411,15 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		SiteID: req.SiteID, Username: account.Name, PHPVersion: req.Version,
 		Operation: transport.SitePoolOperationCreate, PHPLimits: req.Limits,
 	}, account.Home, account.GID)
+	// R4c6 (N3): a refused run of the check as the site's account is the
+	// administrator's prerequisite, kept whole, not the configuration's fault.
+	var checkRefused *perSitePHPError
 	checkConfig := func() error {
-		return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.Version), config.Path)
+		err := perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.Version), config.Path)
+		if refused := perSitePHPStepRefusal(err); refused != nil {
+			checkRefused = refused
+		}
+		return err
 	}
 	written.configBefore = perSitePHPPreviousFile(config.Path)
 	result, err := services.ApplyManagedSiteFile(config, checkConfig, nil)
@@ -403,6 +428,8 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		written.config = result.Outcome != transport.SiteFileOutcomeUnchanged
 		written.configSHA = result.FileSHA256
 		recordPerSitePHPLedger(config.Path, perSitePHPConfigLedgerKind, result.RenderSHA256)
+	case result.Outcome == transport.SiteFileOutcomeFailed && checkRefused != nil:
+		return outcome, fail(PerSitePHPStepRefused, checkRefused.Detail)
 	case result.Outcome == transport.SiteFileOutcomeFailed:
 		return outcome, fail(PerSitePHPConfigRefused, boundedDetail(result.Detail, err))
 	case err == nil && keep(result):
@@ -410,6 +437,9 @@ func writePerSitePHPServiceKeeping(ctx context.Context, req perSitePHPRequest) (
 		// version's own check must still accept it (the master would refuse
 		// it at its start).
 		if err := checkConfig(); err != nil {
+			if checkRefused != nil {
+				return outcome, fail(PerSitePHPStepRefused, checkRefused.Detail)
+			}
 			return outcome, fail(PerSitePHPConfigRefused, boundedDetail("the configuration changed on the server: "+err.Error(), nil))
 		}
 		outcome.Kept = append(outcome.Kept, config.Path)
@@ -806,6 +836,11 @@ func refuseCreateSitePHPService(reply *transport.CreateSiteResponse, domain, sta
 	var failed *perSitePHPError
 	if errors.As(cause, &failed) {
 		reply.ErrorDetail = boundedDetail(failed.Code+": "+failed.Detail, nil)
+		if failed.Code == PerSitePHPStepRefused {
+			// R4c6 (N3): the refused step's whole line, never cut (the
+			// refusal itself bounds it).
+			reply.ErrorDetail = failed.Code + ": " + failed.Detail
+		}
 		return
 	}
 	reply.ErrorDetail = boundedDetail(PerSitePHPNotStarted+": "+cause.Error(), nil)

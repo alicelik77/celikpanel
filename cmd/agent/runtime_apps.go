@@ -78,6 +78,19 @@ func runtimeStep(resp *transport.RuntimeAppStepResponse, class, reason, detail s
 	resp.Class, resp.Reason, resp.Error = class, reason, detail
 }
 
+// runtimeStepRefused answers a step whose run as the site's account was
+// refused before anything ran (R4c6, N3): a server prerequisite the
+// administrator corrects, with the step's whole line. It reports false for
+// any other error, which keeps its own class.
+func runtimeStepRefused(resp *transport.RuntimeAppStepResponse, err error) bool {
+	refusal, ok := siteAccountRefusalOf(err)
+	if !ok {
+		return false
+	}
+	runtimeStep(resp, transport.RuntimeAppPrerequisite, transport.SiteStepRefusedReason, refusal.Error())
+	return true
+}
+
 // proveRuntimeStep proves the app's site before any step of it (D-053,
 // site_step_proof.go); a refusal is the step's verified failure, nothing
 // was read or written.
@@ -394,6 +407,9 @@ func (a *Agent) RuntimeAppRenderV1(req *transport.RuntimeAppRenderRequest, resp 
 		return nil
 	}
 	if _, err := runtimeAppAsUser(rc.account, "/bin/mkdir", "-p", "--", rc.layout.DataDir(), rc.layout.ConfigDir()); err != nil {
+		if runtimeStepRefused(step, err) {
+			return nil
+		}
 		runtimeStep(step, transport.RuntimeAppVerifiedFailure, "site_folder", "the app's data and config folders could not be made as the site's account: "+err.Error())
 		return nil
 	}
@@ -933,6 +949,9 @@ func (a *Agent) RuntimeAppRemoveV1(req *transport.RuntimeAppRemoveRequest, resp 
 	}
 	if req.RemoveFiles {
 		if _, err := runtimeAppAsUser(rc.account, "/bin/rm", "-rf", "--", rc.layout.Root); err != nil {
+			if runtimeStepRefused(step, err) {
+				return nil
+			}
 			runtimeStep(step, transport.RuntimeAppUnknown, "files", "the unit is removed, but the app folder could not be removed: "+err.Error())
 			return nil
 		}

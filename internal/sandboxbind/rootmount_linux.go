@@ -134,6 +134,9 @@ func ensureRootMount(ops rootOps, root string) (RootStep, error) {
 		if round == 3 {
 			return first, fmt.Errorf("%s: binds stay hidden below it after %d repairs: %s", root, round, strings.Join(HiddenBelow(table, root), ", "))
 		}
+		if err := leaveTheOwnersMount(table, root); err != nil {
+			return first, err
+		}
 		if lost := TopOnly(table, root); len(lost) > 0 {
 			return first, fmt.Errorf("%s has binds hidden below its top mount (%s), and the top mount alone holds %s, so it is not detached; they stay until the server restarts",
 				root, strings.Join(HiddenBelow(table, root), ", "), strings.Join(lost, ", "))
@@ -155,6 +158,11 @@ func ensureRootMount(ops rootOps, root string) (RootStep, error) {
 		}
 		step = PlanRootMount(table, root)
 	}
+	if step == RootJoinOwnGroup || step == RootMakeShared {
+		if err := leaveTheOwnersMount(table, root); err != nil {
+			return first, err
+		}
+	}
 	if err := applyRootStep(ops, root, step); err != nil {
 		return first, err
 	}
@@ -169,6 +177,21 @@ func ensureRootMount(ops rootOps, root string) (RootStep, error) {
 		return first, fmt.Errorf("%s is still not a mount point of its own in a group of its own (the table now calls for: %s)", root, got)
 	}
 	return first, nil
+}
+
+// leaveTheOwnersMount is the repair's and the propagation changes' rule (R4c6,
+// N6): they touch only a layer CelikPanel made, the root's own folder bound
+// onto itself. A top mount that is something else is the server owner's
+// (OwnersTopMount): it is not made private, shared or detached, and the error
+// names it (the journal line and Problems now follow from it; every unit
+// still starts, every step with a site's account is refused).
+func leaveTheOwnersMount(table []MountLine, root string) error {
+	top, owners := OwnersTopMount(table, root)
+	if !owners {
+		return nil
+	}
+	return fmt.Errorf("the mount at %s (%s %s, folder %s of its device) is not that folder bound onto itself by CelikPanel but the server owner's, so CelikPanel leaves it as it is (it is not made private, shared or detached)",
+		root, top.FSType, top.Device, top.Root)
 }
 
 // applyRootStep does one step of PlanRootMount (not RootRepairHidden).

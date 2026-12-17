@@ -20,7 +20,7 @@ export const enSiteViewScreens = {
     'pnow.site_view.body_unknown': 'These site programs could not be given the protection that hides other customers’ processes and accounts now: {domain}. The Agent’s journal holds the detail (sudo journalctl -u celikpanel-agent); CelikPanel looks at them again at its next check, within about an hour.',
     // R4c: a folder below which sites' folders are bound could not be made a mount point of its own, or binds stay hidden below it ({domain}: the folders).
     'pnow.site_view.title_mount_table': 'Other sites’ folder names can show inside site programs on this server',
-    'pnow.site_view.body_mount_table': 'These folders could not be made mount points of their own, or binds stayed hidden below them: {domain}. Sites run as before, but the domains of the sites bound below them can show in the mount table of other sites’ programs. Who acts: the administrator. Next: on the server, sudo journalctl -u celikpanel-agent and sudo findmnt -o TARGET,PROPAGATION <folder> say why. CelikPanel tries again at each check and at each start of a site’s program; this line goes by itself once it holds, for hidden binds at the latest when the server restarts.',
+    // R4c6: its body (pnow.site_view.body_mount_table) is in the part "siteStep", which has room.
     'pnow.site_view.action': 'Open Monitoring',
     // The tasks page, after what differs from cron (stasks.differences): what a task no longer sees.
     // R4b correction round: shown instead of stasks.view while the site's tasks were not made again by

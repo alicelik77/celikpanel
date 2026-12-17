@@ -196,6 +196,100 @@ func TestEnsureRootMountRepairsAHiddenLayer(t *testing.T) {
 	}
 }
 
+// TestEnsureRootMountLeavesTheOwnersMount (R4c6, N6): a top mount at the root
+// that is not the root's own folder bound onto itself is the owner's: whatever
+// the table would call for (a repair of hidden binds, a group of its own, a
+// shared mount), nothing is made private, shared or detached, and the error
+// names it; an owner's mount already in a group of its own is used as it is.
+func TestEnsureRootMountLeavesTheOwnersMount(t *testing.T) {
+	const run = "25 1 0:22 / /run rw,nosuid,nodev shared:5 - tmpfs tmpfs rw\n"
+	for _, c := range []struct {
+		name, table string
+		want        RootStep
+	}{
+		{"a peer of /run's group", run + "50 25 0:40 / /run/celikpanel-sandbox rw shared:5 - tmpfs owners rw\n", RootJoinOwnGroup},
+		{"private", run + "50 25 0:22 /elsewhere /run/celikpanel-sandbox rw - tmpfs tmpfs rw\n", RootMakeShared},
+		{"over hidden binds", run +
+			"40 25 8:1 /var/www/celikpanel/sites/one.example/app /run/celikpanel-sandbox/celikrt-1.service/app rw shared:1 - ext4 /dev/sda1 rw\n" +
+			"60 25 0:40 / /run/celikpanel-sandbox rw shared:7 - tmpfs owners rw\n", RootRepairHidden},
+	} {
+		f := &fakeRootOps{tables: []string{c.table}}
+		step, err := ensureRootMount(f.ops(), r4cRoot)
+		if step != c.want || err == nil || len(f.calls) != 0 || !strings.Contains(err.Error(), "the server owner's") ||
+			!strings.Contains(err.Error(), "the mount at "+r4cRoot+" (tmpfs ") {
+			t.Errorf("%s: step %v err %v calls %q", c.name, step, err, f.calls)
+		}
+	}
+	f := &fakeRootOps{tables: []string{run + "50 25 0:40 / /run/celikpanel-sandbox rw shared:9 - tmpfs owners rw\n"}}
+	if step, err := ensureRootMount(f.ops(), r4cRoot); err != nil || step != RootInOwnGroup || len(f.calls) != 0 {
+		t.Fatalf("an owner's mount in a group of its own: step %v err %v calls %q", step, err, f.calls)
+	}
+}
+
+// TestEnsureRootMountLeavesTheOwnersMountOnTheKernel (R4c6, N6, as root): an
+// owner's tmpfs at the root, a peer of the mount below it, over a bind it
+// hides: the ensure names it, and the table afterwards is the table before
+// (the tmpfs still a peer, the hidden bind still there, the owner's file
+// still readable).
+func TestEnsureRootMountLeavesTheOwnersMountOnTheKernel(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root (real mounts)")
+	}
+	dir := t.TempDir()
+	run := filepath.Join(dir, "run")
+	root := filepath.Join(run, "sandbox")
+	sites := filepath.Join(dir, "sites")
+	for _, p := range []string{run, sites} {
+		if err := os.MkdirAll(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := unix.Mount("tmpfs", run, "tmpfs", 0, "mode=0700"); err != nil {
+		t.Fatalf("tmpfs: %v", err)
+	}
+	t.Cleanup(func() {
+		for i := 0; i < 8; i++ {
+			for _, m := range readTable(t) {
+				if m.MountPoint == root || below(m.MountPoint, root) {
+					_ = unix.Unmount(m.MountPoint, unix.MNT_DETACH)
+				}
+			}
+		}
+		_ = unix.Unmount(run, unix.MNT_DETACH)
+	})
+	if err := unix.Mount("", run, "", unix.MS_SHARED, ""); err != nil {
+		t.Fatalf("make the parent shared: %v", err)
+	}
+	if err := os.MkdirAll(root+"/u1/app", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mount(sites, root+"/u1/app", "", unix.MS_BIND, ""); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	// the owner's own file system at the root, over the bind: the bind it
+	// hides makes the table call for the repair, whatever its propagation.
+	if err := unix.Mount("owners", root, "tmpfs", 0, "mode=0755"); err != nil {
+		t.Fatalf("the owner's tmpfs: %v", err)
+	}
+	if err := os.WriteFile(root+"/owners-file", []byte("owner"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := dumpBelow(readTable(t), root)
+	if PlanRootMount(readTable(t), root) != RootRepairHidden {
+		t.Fatalf("not the state under test:\n%s", before)
+	}
+	_, err := EnsureRootMount(root)
+	if err == nil || !strings.Contains(err.Error(), "the server owner's") {
+		t.Fatalf("err %v", err)
+	}
+	if after := dumpBelow(readTable(t), root); after != before {
+		t.Fatalf("the owner's mount was changed:\nbefore\n%s\nafter\n%s", before, after)
+	}
+	if raw, err := os.ReadFile(root + "/owners-file"); err != nil || string(raw) != "owner" {
+		t.Fatalf("the owner's file: %q %v", raw, err)
+	}
+}
+
 // TestEnsureRootMountOnTheKernel runs the real calls (as root): a folder
 // with two binds below it, as alpha.170 leaves /run/celikpanel-sandbox,
 // becomes a mount point of its own in a group of its own with each bind once

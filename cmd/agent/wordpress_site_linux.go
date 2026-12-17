@@ -91,7 +91,7 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	// R4c3: in a mount namespace of its own whose table names no other
 	// site (site_account_exec_linux.go); the process group, its kill and the
 	// parent-death signal as before.
-	cmd := siteAccountCommand(ctx, uid, gid, dir, append([]string{binary}, args...), true)
+	cmd := siteAccountCommand(ctx, site.Username, uid, gid, dir, append([]string{binary}, args...), true)
 	cmd.Env = []string{
 		"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "LANG=C",
 		"HOME=" + account.HomeDir, "USER=" + site.Username,
@@ -103,6 +103,10 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	stderr := &limitedBuffer{left: 4 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
+		// R4c6: a refused step ran nothing; its line, whole, is the answer.
+		if refusal := siteAccountRefused(cmd, err, stderr.buffer.String()); refusal != nil {
+			return nil, refusal
+		}
 		detail := strings.TrimSpace(stderr.buffer.String())
 		if detail == "" {
 			detail = strings.TrimSpace(boundedText(stdout.buffer.String(), 300))

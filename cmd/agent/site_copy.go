@@ -121,6 +121,10 @@ func (a *Agent) SiteCopyV1(req *transport.SiteCopyRequest, resp *transport.SiteC
 		}
 		if err := prepareDatabaseLoadFor(load); err != nil {
 			resp.Error = "load the database copy: " + boundedText(err.Error(), 300) + "; nothing was copied"
+			// R4c6 (N3): a refused step's whole line, as it is.
+			if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+				resp.Error = stepRefusal.Error()
+			}
 			return nil
 		}
 		dump := filepath.Join(work, "database.sql.gz")
@@ -133,7 +137,7 @@ func (a *Agent) SiteCopyV1(req *transport.SiteCopyRequest, resp *transport.SiteC
 			return nil
 		}
 		if err := restoreDatabaseFromFile(load, dump); err != nil {
-			resp.Error = "load the database copy: " + boundedText(err.Error(), 300)
+			resp.Error = siteAccountAnswer("load the database copy: ", err, 300)
 			return nil
 		}
 	}

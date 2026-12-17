@@ -98,9 +98,13 @@ func runRuntimeAppAsUser(account serviceAppAccount, program string, args ...stri
 	defer cancel()
 	// R4c3: in a mount namespace of its own whose table names no other
 	// site (site_account_exec_linux.go).
-	cmd := siteAccountCommand(ctx, account.UID, account.GID, "/", append([]string{program}, args...), false)
+	cmd := siteAccountCommand(ctx, account.Name, account.UID, account.GID, "/", append([]string{program}, args...), false)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + account.Home, "LC_ALL=C"}
 	out, err := cmd.CombinedOutput()
+	// R4c6: a refused step ran nothing (siteAccountRefused).
+	if refusal := siteAccountRefused(cmd, err, string(out)); refusal != nil {
+		return nil, refusal
+	}
 	if err != nil {
 		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 	}

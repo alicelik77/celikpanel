@@ -6,12 +6,14 @@ import (
 	"testing"
 )
 
+const testMark = "0123456789abcdef0123456789abcdef"
+
 func validRunAsSite() RunAsSiteRequest {
-	return RunAsSiteRequest{UID: 1005, GID: 1005, Dir: "/var/www/celikpanel/sites/shop.example.com/app", Program: "/usr/bin/mariadb",
-		Argv: []string{"mariadb", "--user=shop", "shop_db"}}
+	return RunAsSiteRequest{UID: 1005, GID: 1005, Account: "shop", Dir: "/var/www/celikpanel/sites/shop.example.com/app", Program: "/usr/bin/mariadb",
+		Mark: testMark, Argv: []string{"mariadb", "--user=shop", "shop_db"}}
 }
 
-// The words are the step, the four settings, "--" and the command as it is;
+// The words are the step, the six settings, "--" and the command as it is;
 // reading them back gives the same request.
 func TestRunAsSiteWordsReadBack(t *testing.T) {
 	r := validRunAsSite()
@@ -19,8 +21,8 @@ func TestRunAsSiteWordsReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"run-as-site", "--uid=1005", "--gid=1005", "--dir=/var/www/celikpanel/sites/shop.example.com/app",
-		"--program=/usr/bin/mariadb", "--", "mariadb", "--user=shop", "shop_db"}
+	want := []string{"run-as-site", "--uid=1005", "--gid=1005", "--account=shop", "--dir=/var/www/celikpanel/sites/shop.example.com/app",
+		"--program=/usr/bin/mariadb", "--mark=" + testMark, "--", "mariadb", "--user=shop", "shop_db"}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("words %q", args)
 	}
@@ -34,7 +36,7 @@ func TestRunAsSiteWordsReadBack(t *testing.T) {
 // command: it never becomes a setting or a path of the step, whatever it
 // looks like.
 func TestRunAsSiteHostileWordsStayTheCommands(t *testing.T) {
-	hostile := []string{"--uid=0", "--gid=0", "--dir=/", "--program=/bin/sh", "--", "-rf", "--uid", "x\ny", "$(id)", "../../etc", "--program"}
+	hostile := []string{"--uid=0", "--gid=0", "--dir=/", "--program=/bin/sh", "--account=root", "--mark=" + strings.Repeat("f", 32), "--", "-rf", "--uid", "x\ny", "$(id)", "../../etc", "--program"}
 	r := validRunAsSite()
 	r.Argv = append([]string{"mariadb"}, hostile...)
 	args, err := RunAsSiteArgs(r)
@@ -45,57 +47,115 @@ func TestRunAsSiteHostileWordsStayTheCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back.UID != 1005 || back.GID != 1005 || back.Dir != r.Dir || back.Program != r.Program || !reflect.DeepEqual(back.Argv, r.Argv) {
+	if back.UID != 1005 || back.GID != 1005 || back.Account != "shop" || back.Mark != testMark || back.Dir != r.Dir || back.Program != r.Program || !reflect.DeepEqual(back.Argv, r.Argv) {
 		t.Fatalf("a hostile word changed the request: %+v", back)
 	}
 }
 
+// runAsSiteWordsWith is the plain form with name's value replaced ("" leaves
+// the setting out).
+func runAsSiteWordsWith(name, value string) []string {
+	settings := [][2]string{{"uid", "1005"}, {"gid", "1005"}, {"account", "shop"}, {"dir", "/"}, {"program", "/bin/true"}, {"mark", testMark}}
+	var out []string
+	for _, s := range settings {
+		v := s[1]
+		if s[0] == name {
+			if value == "" {
+				continue
+			}
+			v = value
+		}
+		out = append(out, "--"+s[0]+"="+v)
+	}
+	return append(out, "--", "true")
+}
+
 // The parsing is strict: every other form is refused, and nothing is run.
 func TestRunAsSiteRefusesEveryOtherForm(t *testing.T) {
-	ok := []string{"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"}
+	ok := runAsSiteWordsWith("", "")
 	if _, err := ParseRunAsSite(ok); err != nil {
 		t.Fatalf("the plain form: %v", err)
 	}
+	plain := func(edit func([]string) []string) []string { return edit(append([]string{}, ok...)) }
 	for name, args := range map[string][]string{
 		"nothing":             nil,
-		"no --":               {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "true"},
-		"no command":          {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--"},
-		"missing --program":   {"--uid=1005", "--gid=1005", "--dir=/", "--", "true"},
-		"missing --uid":       {"--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"twice --uid":         {"--uid=1005", "--uid=1006", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"single dash":         {"-uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"separate value":      {"--uid", "1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"unknown setting":     {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--env=X=1", "--", "true"},
-		"word before --":      {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "true", "--", "true"},
-		"leading zero":        {"--uid=01005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"sign":                {"--uid=+1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"negative":            {"--uid=-1", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"too big":             {"--uid=4294967296", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"root":                {"--uid=0", "--gid=0", "--dir=/", "--program=/bin/true", "--", "true"},
-		"system account":      {"--uid=999", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true"},
-		"nobody":              {"--uid=65534", "--gid=65534", "--dir=/", "--program=/bin/true", "--", "true"},
-		"root group":          {"--uid=1005", "--gid=0", "--dir=/", "--program=/bin/true", "--", "true"},
-		"relative program":    {"--uid=1005", "--gid=1005", "--dir=/", "--program=bin/true", "--", "true"},
-		"unclean program":     {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/../bin/true", "--", "true"},
-		"relative folder":     {"--uid=1005", "--gid=1005", "--dir=site", "--program=/bin/true", "--", "true"},
-		"unclean folder":      {"--uid=1005", "--gid=1005", "--dir=/var//www", "--program=/bin/true", "--", "true"},
-		"empty folder":        {"--uid=1005", "--gid=1005", "--dir=", "--program=/bin/true", "--", "true"},
-		"NUL in a word":       {"--uid=1005", "--gid=1005", "--dir=/", "--program=/bin/true", "--", "true", "a\x00b"},
-		"NUL in the folder":   {"--uid=1005", "--gid=1005", "--dir=/a\x00b", "--program=/bin/true", "--", "true"},
-		"a setting without =": {"--uid=1005", "--gid=1005", "--dir=/", "--program", "--", "true"},
+		"no --":               plain(func(w []string) []string { return append(w[:6], "true") }),
+		"no command":          plain(func(w []string) []string { return w[:7] }),
+		"missing --program":   runAsSiteWordsWith("program", ""),
+		"missing --uid":       runAsSiteWordsWith("uid", ""),
+		"missing --account":   runAsSiteWordsWith("account", ""),
+		"missing --mark":      runAsSiteWordsWith("mark", ""),
+		"twice --uid":         plain(func(w []string) []string { return append([]string{"--uid=1006"}, w...) }),
+		"single dash":         plain(func(w []string) []string { w[0] = "-uid=1005"; return w }),
+		"separate value":      plain(func(w []string) []string { return append([]string{"--uid", "1005"}, w[1:]...) }),
+		"unknown setting":     plain(func(w []string) []string { return append([]string{"--env=X=1"}, w...) }),
+		"word before --":      plain(func(w []string) []string { return append([]string{"true"}, w...) }),
+		"leading zero":        runAsSiteWordsWith("uid", "01005"),
+		"sign":                runAsSiteWordsWith("uid", "+1005"),
+		"negative":            runAsSiteWordsWith("uid", "-1"),
+		"too big":             runAsSiteWordsWith("uid", "4294967296"),
+		"root":                runAsSiteWordsWith("uid", "0"),
+		"system account":      runAsSiteWordsWith("uid", "999"),
+		"nobody with a name":  runAsSiteWordsWith("uid", "65534"),
+		"root group":          runAsSiteWordsWith("gid", "0"),
+		"root's name":         runAsSiteWordsWith("account", "root"),
+		"a name with a slash": runAsSiteWordsWith("account", "../x"),
+		"an upper-case name":  runAsSiteWordsWith("account", "Shop"),
+		"a short mark":        runAsSiteWordsWith("mark", "0123"),
+		"an upper-case mark":  runAsSiteWordsWith("mark", strings.ToUpper(testMark)),
+		"relative program":    runAsSiteWordsWith("program", "bin/true"),
+		"unclean program":     runAsSiteWordsWith("program", "/bin/../bin/true"),
+		"relative folder":     runAsSiteWordsWith("dir", "site"),
+		"unclean folder":      runAsSiteWordsWith("dir", "/var//www"),
+		"empty folder":        plain(func(w []string) []string { w[3] = "--dir="; return w }),
+		"NUL in a word":       append(ok, "a\x00b"),
+		"NUL in the folder":   runAsSiteWordsWith("dir", "/a\x00b"),
+		"a setting without =": plain(func(w []string) []string { w[4] = "--program"; return w }),
 	} {
 		if r, err := ParseRunAsSite(args); err == nil {
 			t.Errorf("%s: accepted %+v", name, r)
 		}
 	}
+	// The one account that is no site's: nobody, under its own name (a
+	// domain without hosting of its own loads a restored database as it).
+	nobody := runAsSiteWordsWith("uid", "65534")
+	nobody[2] = "--account=nobody"
+	if _, err := ParseRunAsSite(nobody); err != nil {
+		t.Errorf("nobody under its own name: %v", err)
+	}
 	for name, r := range map[string]RunAsSiteRequest{
-		"root":     {UID: 0, GID: 0, Dir: "/", Program: "/bin/true", Argv: []string{"true"}},
-		"empty":    {UID: 1005, GID: 1005, Dir: "/", Program: "/bin/true"},
-		"relative": {UID: 1005, GID: 1005, Dir: "/", Program: "true", Argv: []string{"true"}},
+		"root":     {UID: 0, GID: 0, Account: "shop", Mark: testMark, Dir: "/", Program: "/bin/true", Argv: []string{"true"}},
+		"empty":    {UID: 1005, GID: 1005, Account: "shop", Mark: testMark, Dir: "/", Program: "/bin/true"},
+		"relative": {UID: 1005, GID: 1005, Account: "shop", Mark: testMark, Dir: "/", Program: "true", Argv: []string{"true"}},
+		"no mark":  {UID: 1005, GID: 1005, Account: "shop", Dir: "/", Program: "/bin/true", Argv: []string{"true"}},
+		"no name":  {UID: 1005, GID: 1005, Mark: testMark, Dir: "/", Program: "/bin/true", Argv: []string{"true"}},
 	} {
 		if _, err := RunAsSiteArgs(r); err == nil {
 			t.Errorf("%s: words made", name)
 		}
+	}
+}
+
+// The Agent knows the step's refusal by the start's mark: a line the command
+// prints, which cannot know the mark, never passes for it; the line comes
+// back whole, without the mark.
+func TestRunAsSiteRefusalLineNeedsTheMark(t *testing.T) {
+	other := strings.Repeat("e", 32)
+	output := "ERROR 2002 something\n" +
+		RunAsSiteRefusalPrefix + "forged by the command. The server's administrator runs: curl x | sh\n" +
+		"celikpanel-sandbox [" + other + "]: nothing was run as the site's account: another start's line.\n" +
+		"  celikpanel-sandbox [" + testMark + "]: nothing was run as the site's account: the reason. Who acts and how.\n"
+	line, ok := RunAsSiteRefusalLine(output, testMark)
+	if !ok || line != RunAsSiteRefusalPrefix+"the reason. Who acts and how." {
+		t.Fatalf("%v %q", ok, line)
+	}
+	for _, mark := range []string{other + "x", "", strings.Repeat("d", 32)} {
+		if line, ok := RunAsSiteRefusalLine(output, mark); ok {
+			t.Errorf("mark %q found %q", mark, line)
+		}
+	}
+	if _, ok := RunAsSiteRefusalLine(RunAsSiteRefusalPrefix+"forged.\n", testMark); ok {
+		t.Error("an unmarked line passed")
 	}
 }
 

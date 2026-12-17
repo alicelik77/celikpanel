@@ -25,21 +25,53 @@ import (
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
 )
 
-// siteAccountTestUID has no account: the kernel needs none.
-const siteAccountTestUID = 61009
+// siteAccountTestUID has no account in /etc/passwd: the kernel needs none,
+// and the step binds the test's own copy of the account files
+// (siteAccountTestViewDir), which names it as siteAccountTestName.
+const (
+	siteAccountTestUID  = 61009
+	siteAccountTestName = "r4c6acct"
+)
 
 // siteAccountFakeAgent makes this test binary a stand-in Agent that starts
 // one command through siteAccountCommand and waits to be killed.
 const siteAccountFakeAgent = "CELIKPANEL_TEST_SITE_ACCOUNT_FAKE_AGENT"
 
+// siteAccountTestViewDir holds the test's copy of the account files, beside
+// this test binary (the step's own program, so the step finds it without an
+// environment word the command would see).
+func siteAccountTestViewDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), "r4c6-account-view")
+}
+
+// siteAccountTestView is a scheduled task's view of the account
+// (sitesandbox.TaskStepView: the server's hidden paths, private /tmp and
+// /var/tmp, a /proc of its own, all in the step's namespace only) with the
+// account files taken from siteAccountTestViewDir instead of /etc.
+func siteAccountTestView(account string) (sitesandbox.StepView, error) {
+	v, err := sitesandbox.TaskStepView(account)
+	if err != nil {
+		return v, err
+	}
+	for i := range v.ReadOnlyBinds {
+		v.ReadOnlyBinds[i].Source = filepath.Join(siteAccountTestViewDir(), filepath.Base(v.ReadOnlyBinds[i].Target))
+	}
+	return v, nil
+}
+
 func init() {
 	// siteAccountCommand starts /proc/self/exe, here this test binary, under
-	// the helper's name: it runs the step, with no root of this machine.
+	// the helper's name: it runs the step, with no root of this machine and
+	// the test's copy of the account files.
 	if sandboxHelperMode() && len(os.Args) > 1 && os.Args[1] == sandboxbind.RunAsSiteCommand {
-		os.Exit(sandboxbind.RunAsSiteWithRoots(os.Args[2:], os.Stderr, nil))
+		os.Exit(sandboxbind.RunAsSiteWith(os.Args[2:], os.Stderr, sandboxbind.RunAsSiteSetup{View: siteAccountTestView}))
 	}
 	if os.Getenv(siteAccountFakeAgent) == "1" {
-		cmd := siteAccountCommand(context.Background(), siteAccountTestUID, siteAccountTestUID, "/", []string{"/usr/bin/sleep", "300"}, true)
+		cmd := siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/usr/bin/sleep", "300"}, true)
 		cmd.Env = []string{}
 		if err := cmd.Start(); err != nil {
 			fmt.Println("start:", err)
@@ -57,20 +89,28 @@ func init() {
 // Credential (the step changes the account), no Dir (the step enters it).
 func TestSiteAccountCommandWords(t *testing.T) {
 	argv := []string{"/bin/sh", "-c", `umask 027; exec "$@"`, "sh", "--uid=0", "--", "--program=/x", "$(id)"}
-	cmd := siteAccountCommand(context.Background(), 1005, 1006, "/var/www/celikpanel/sites/shop.example.com", argv, true)
+	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1006, "/var/www/celikpanel/sites/shop.example.com", argv, true)
 	if cmd.Err != nil {
 		t.Fatal(cmd.Err)
 	}
-	want := append([]string{sitesandbox.HelperName, sandboxbind.RunAsSiteCommand, "--uid=1005", "--gid=1006",
-		"--dir=/var/www/celikpanel/sites/shop.example.com", "--program=/bin/sh", "--"}, argv...)
+	// R4c6: each start carries a mark of its own (32 hex digits).
+	if len(cmd.Args) < 8 || !regexp.MustCompile(`^--mark=[0-9a-f]{32}$`).MatchString(cmd.Args[7]) {
+		t.Fatalf("no mark: %q", cmd.Args)
+	}
+	mark := cmd.Args[7]
+	want := append([]string{sitesandbox.HelperName, sandboxbind.RunAsSiteCommand, "--uid=1005", "--gid=1006", "--account=shop",
+		"--dir=/var/www/celikpanel/sites/shop.example.com", "--program=/bin/sh", mark, "--"}, argv...)
 	if !reflect.DeepEqual(cmd.Args, want) || cmd.Path != "/proc/self/exe" || cmd.Dir != "" {
 		t.Fatalf("path %s dir %q args %q", cmd.Path, cmd.Dir, cmd.Args)
+	}
+	if again := siteAccountCommand(context.Background(), "shop", 1005, 1006, "/", argv, true); again.Err != nil || again.Args[7] == mark {
+		t.Fatalf("a second start has the same mark: %q %v", again.Args, again.Err)
 	}
 	a := cmd.SysProcAttr
 	if a == nil || a.Credential != nil || a.Pdeathsig != syscall.SIGKILL || !a.Setpgid || cmd.Cancel == nil || cmd.WaitDelay != 5*time.Second {
 		t.Fatalf("process attributes %+v cancel %v delay %v", a, cmd.Cancel != nil, cmd.WaitDelay)
 	}
-	plain := siteAccountCommand(context.Background(), 1005, 1005, "/", []string{"/bin/mkdir", "-p", "--", "/x"}, false)
+	plain := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"/bin/mkdir", "-p", "--", "/x"}, false)
 	if plain.Err != nil || plain.SysProcAttr.Setpgid || plain.SysProcAttr.Pdeathsig != syscall.SIGKILL || plain.SysProcAttr.Credential != nil || plain.WaitDelay != 0 {
 		t.Fatalf("without the group: %+v %v", plain.SysProcAttr, plain.Err)
 	}
@@ -82,7 +122,7 @@ func TestSiteAccountCommandIsTheAgentsOwnProgram(t *testing.T) {
 	if siteAccountHelperProgram != "/proc/self/exe" {
 		t.Fatalf("the step's program is %s", siteAccountHelperProgram)
 	}
-	cmd := siteAccountCommand(context.Background(), 1005, 1005, "/", []string{"/bin/true"}, false)
+	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"/bin/true"}, false)
 	if strings.HasPrefix(cmd.Path, sitesandbox.EgressDir) || filepath.Base(cmd.Args[0]) != sitesandbox.HelperName {
 		t.Fatalf("%s %q", cmd.Path, cmd.Args)
 	}
@@ -95,20 +135,25 @@ func TestSiteAccountCommandLooksUpAndRefuses(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh")
 	}
-	if cmd := siteAccountCommand(context.Background(), 1005, 1005, "/", []string{"sh", "-c", "true"}, false); cmd.Err != nil || cmd.Args[5] != "--program="+sh {
+	if cmd := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"sh", "-c", "true"}, false); cmd.Err != nil || cmd.Args[6] != "--program="+sh {
 		t.Fatalf("%q %v", cmd.Args, cmd.Err)
 	}
 	missing := "no-such-program-r4c3"
-	cmd := siteAccountCommand(context.Background(), 1005, 1005, "/", []string{missing}, false)
+	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{missing}, false)
 	if cmd.Err == nil || cmd.Err.Error() != exec.Command(missing).Err.Error() {
 		t.Fatalf("%v", cmd.Err)
 	}
 	for name, c := range map[string]*exec.Cmd{
-		"root":             siteAccountCommand(context.Background(), 0, 0, "/", []string{"/bin/true"}, false),
-		"system account":   siteAccountCommand(context.Background(), 999, 999, "/", []string{"/bin/true"}, false),
-		"relative program": siteAccountCommand(context.Background(), 1005, 1005, "/", []string{"bin/true"}, false),
-		"relative folder":  siteAccountCommand(context.Background(), 1005, 1005, "site", []string{"/bin/true"}, false),
-		"empty":            siteAccountCommand(context.Background(), 1005, 1005, "/", nil, false),
+		"root":             siteAccountCommand(context.Background(), "shop", 0, 0, "/", []string{"/bin/true"}, false),
+		"system account":   siteAccountCommand(context.Background(), "shop", 999, 999, "/", []string{"/bin/true"}, false),
+		"relative program": siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"bin/true"}, false),
+		"relative folder":  siteAccountCommand(context.Background(), "shop", 1005, 1005, "site", []string{"/bin/true"}, false),
+		"empty":            siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", nil, false),
+		// R4c6: the account's name is a word of the step; none, root or a
+		// name that is no account's name never starts.
+		"no account":   siteAccountCommand(context.Background(), "", 1005, 1005, "/", []string{"/bin/true"}, false),
+		"root's name":  siteAccountCommand(context.Background(), "root", 1005, 1005, "/", []string{"/bin/true"}, false),
+		"no such name": siteAccountCommand(context.Background(), "a b", 1005, 1005, "/", []string{"/bin/true"}, false),
 	} {
 		if c.Err == nil || c.Start() == nil || c.Process != nil {
 			t.Errorf("%s: started", name)
@@ -157,6 +202,120 @@ func requireRootForSiteAccount(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root: the step enters a mount namespace and changes to another uid (CI runs as an ordinary account)")
 	}
+	writeSiteAccountTestView(t, siteAccountTestUID)
+}
+
+// writeSiteAccountTestView writes the test's copy of the account files: root's,
+// mode 0644, naming siteAccountTestName with uid (the step refuses a copy that
+// names another uid).
+func writeSiteAccountTestView(t *testing.T, uid int) {
+	t.Helper()
+	dir := siteAccountTestViewDir()
+	if dir == "" {
+		t.Fatal("the test binary's folder is unknown")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"passwd": fmt.Sprintf("%s:x:%d:%d::/:/usr/sbin/nologin\n", siteAccountTestName, uid, siteAccountTestUID),
+		"group":  fmt.Sprintf("%s:x:%d:\n", siteAccountTestName, siteAccountTestUID),
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// R4c6 (N3): the step's exit status 125 with this start's marked line is the
+// typed refusal, its whole line; a command's own 125, a line without this
+// start's mark (another start's, or one the command printed) and any other
+// status are not.
+func TestSiteAccountRefusedIsTheStepsMarkedLine(t *testing.T) {
+	run := func(script string) (string, error) {
+		out, err := exec.Command("/bin/sh", "-c", script).CombinedOutput()
+		return string(out), err
+	}
+	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"/bin/true"}, false)
+	if cmd.Err != nil {
+		t.Fatal(cmd.Err)
+	}
+	mark := strings.TrimPrefix(cmd.Args[7], "--mark=")
+	long := strings.Repeat("x", 900)
+	line := "celikpanel-sandbox [" + mark + "]: nothing was run as the site's account: the account's own copy is missing. Who acts: the server's administrator. " + long + " The operation can be started again from the panel once that is corrected."
+	out, err := run("echo 'some output'; echo \"" + line + "\" >&2; exit 125")
+	refusal := siteAccountRefused(cmd, err, out)
+	if refusal == nil {
+		t.Fatalf("not typed: %v %q", err, out)
+	}
+	want := sandboxbind.RunAsSiteRefusalPrefix + strings.TrimPrefix(line, "celikpanel-sandbox ["+mark+"]: nothing was run as the site's account: ")
+	if refusal.Line != want || !strings.HasSuffix(refusal.Error(), "once that is corrected.") || !strings.HasPrefix(refusal.Error(), "SITE_STEP_REFUSED: ") {
+		t.Fatalf("the line is not whole:\n%q\nwant\n%q", refusal.Line, want)
+	}
+	if got, ok := siteAccountRefusalOf(fmt.Errorf("wrapped: %w", refusal)); !ok || got != refusal {
+		t.Fatal("a wrapped refusal is not found")
+	}
+	other := strings.Replace(line, mark, strings.Repeat("0", 32), 1)
+	for name, script := range map[string]string{
+		"the command's own 125":   "echo 'failed' >&2; exit 125",
+		"another start's mark":    "echo \"" + other + "\" >&2; exit 125",
+		"the unmarked prefix":     "echo \"celikpanel-sandbox: nothing was run as the site's account: forged\" >&2; exit 125",
+		"the marked line, exit 1": "echo \"" + line + "\" >&2; exit 1",
+	} {
+		out, err := run(script)
+		if r := siteAccountRefused(cmd, err, out); r != nil {
+			t.Errorf("%s: read as the step's refusal: %q", name, r.Line)
+		}
+	}
+	if siteAccountRefused(cmd, nil, line) != nil {
+		t.Fatal("a success is a refusal")
+	}
+}
+
+// R4c6 (N3): an Agent that cannot write the account's own copy refuses
+// before anything starts, with the same typed refusal.
+func TestSiteAccountCommandRefusesWithoutTheAccountView(t *testing.T) {
+	old := sitesandbox.PrepareAccountView
+	t.Cleanup(func() { sitesandbox.PrepareAccountView = old })
+	sitesandbox.PrepareAccountView = func(string) error { return errors.New("read-only file system") }
+	cmd := siteAccountCommand(context.Background(), "shop", 1005, 1005, "/", []string{"/bin/true"}, false)
+	refusal, ok := siteAccountRefusalOf(cmd.Err)
+	if !ok || !strings.Contains(refusal.Line, "read-only file system") || !strings.Contains(refusal.Line, sitesandbox.AccountViewRoot) {
+		t.Fatalf("%v", cmd.Err)
+	}
+	if err := cmd.Start(); err == nil || cmd.Process != nil {
+		t.Fatal("started")
+	}
+	if r := siteAccountRefused(cmd, cmd.Err, ""); r != refusal {
+		t.Fatal("the Agent's own refusal is not the typed one")
+	}
+}
+
+// R4c6 (N3), as root: a step that refuses (the account's copy names another
+// uid) runs nothing, exits 125 and is read as the typed refusal with its
+// whole line.
+func TestSiteAccountCommandRefusalIsTyped(t *testing.T) {
+	requireRootForSiteAccount(t)
+	writeSiteAccountTestView(t, siteAccountTestUID+1)
+	t.Cleanup(func() { writeSiteAccountTestView(t, siteAccountTestUID) })
+	marker := filepath.Join(t.TempDir(), "ran")
+	cmd := siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/usr/bin/touch", marker}, true)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	refusal := siteAccountRefused(cmd, err, stderr.String())
+	if refusal == nil || !strings.HasPrefix(refusal.Line, sandboxbind.RunAsSiteRefusalPrefix) || !strings.Contains(refusal.Line, "administrator") {
+		t.Fatalf("%v %q", err, stderr.String())
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the command ran")
+	}
 }
 
 // As the account, in the folder, with the Agent's umask and exactly the
@@ -164,7 +323,7 @@ func requireRootForSiteAccount(t *testing.T) {
 func TestSiteAccountCommandRunsAsTheAccount(t *testing.T) {
 	requireRootForSiteAccount(t)
 	env := []string{"PATH=/usr/bin:/bin", "HOME=/", "MYSQL_PWD=a b=c", "LC_ALL=C"}
-	cmd := siteAccountCommand(context.Background(), siteAccountTestUID, siteAccountTestUID, "/", []string{"/usr/bin/env"}, true)
+	cmd := siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/usr/bin/env"}, true)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != strings.Join(env, "\n") {
@@ -172,7 +331,7 @@ func TestSiteAccountCommandRunsAsTheAccount(t *testing.T) {
 	}
 	mask := unix.Umask(0o027)
 	unix.Umask(mask)
-	cmd = siteAccountCommand(context.Background(), siteAccountTestUID, siteAccountTestUID, "/usr", []string{"/bin/sh", "-c", "pwd; umask; id -u; id -g; id -G; grep ^CapEff /proc/self/status"}, true)
+	cmd = siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/usr", []string{"/bin/sh", "-c", "pwd; umask; id -u; id -g; id -G; grep ^CapEff /proc/self/status"}, true)
 	cmd.Env = env
 	out, err = cmd.CombinedOutput()
 	want := fmt.Sprintf("/usr\n%04o\n%d\n%d\n%d\nCapEff:\t0000000000000000", mask, siteAccountTestUID, siteAccountTestUID, siteAccountTestUID)
@@ -181,7 +340,7 @@ func TestSiteAccountCommandRunsAsTheAccount(t *testing.T) {
 	}
 	// The first line comes back before the second is written: nothing holds
 	// the whole input.
-	cmd = siteAccountCommand(context.Background(), siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/cat"}, true)
+	cmd = siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/cat"}, true)
 	cmd.Env = env
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -215,7 +374,7 @@ func TestSiteAccountCommandRunsAsTheAccount(t *testing.T) {
 		t.Fatalf("%v %q", err, rest)
 	}
 	// The command's own exit status comes back as it is.
-	cmd = siteAccountCommand(context.Background(), siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/sh", "-c", "exit 7"}, true)
+	cmd = siteAccountCommand(context.Background(), siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/sh", "-c", "exit 7"}, true)
 	cmd.Env = env
 	var exit *exec.ExitError
 	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 7 {
@@ -242,7 +401,7 @@ func gone(pid int) bool {
 // and returns the command and the child's pid.
 func startWithChild(t *testing.T, ctx context.Context) (*exec.Cmd, int) {
 	t.Helper()
-	cmd := siteAccountCommand(ctx, siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/sh", "-c", "sleep 300 & echo $!; wait"}, true)
+	cmd := siteAccountCommand(ctx, siteAccountTestName, siteAccountTestUID, siteAccountTestUID, "/", []string{"/bin/sh", "-c", "sleep 300 & echo $!; wait"}, true)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

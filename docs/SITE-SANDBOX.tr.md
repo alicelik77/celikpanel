@@ -159,6 +159,13 @@ ayırır ve her biri kilit altında, tekrarlanabilir biçimde ele alınır:
   adlandırır, Şu anki sorunlar aşağıdaki satırı gösterir ve onlar sunucu yeniden başlayana dek kalır
   (hiçbir bağlama yeniden başlatmadan sağ çıkmaz). Bu durumun dışında hiçbir şey örtülmez, hiçbir şey
   geride kalmaz.
+- (R4c6) klasörün kendi üstüne bağlanmışı olmayan bir üst bağlama sunucunun sahibinindir: elle oraya
+  bağladığı bir dosya sistemi ya da başka bir klasör. Yardımcının katmanları her zaman klasörün,
+  üzerinde durduğu aygıttaki kendi yoludur; bu yüzden tablo onları ayırır (`OwnersTopMount`: üst
+  bağlamanın kök alanı ve aygıtı, altındaki klasörünküyle karşılaştırılır). Böyle bir bağlama asla özel,
+  paylaşımlı yapılmaz ya da ayrılmaz: çalışma onu adlandırır, Şu anki sorunlar aşağıdaki satırı gösterir,
+  her birim eskisi gibi başlar ve sahip onu kaldırana ya da sunucu onsuz yeniden başlayana dek bir sitenin
+  hesabıyla hiçbir adım çalışmaz. Zaten kendine ait bir grupta paylaşımlı olan olduğu gibi kullanılır.
 
 Aynısı aynı yardımcıyla girişlerin hapislerinin kökü `/run/celikpanel-ftp` için (her birimin
 bağlamasından ve her `ftp-bind`'den önce) ve dosya erişimi görünümlerinin kökü
@@ -608,8 +615,16 @@ klasörün her biri kendi bağlama noktasıdır ve kendine ait bir eş grubunda 
 görünümlerin klasörü yalnız dosya erişimi olan sunucuda); her site birimi de üçünü tek listesinde gizler: bu,
 başladığı anda her klasörün bağlamasının kendi kopyasını, o an altına bağlı olanla birlikte ayırır;
 sonra yapılan bir bağlama yalnız o bağlamanın kopyalarına ulaşır, böylece birimde konacak yer bulamaz.
-Bir sitenin programı, PHP'si, görevi ya da adımı tablosunda kendi klasörünü görür, başka bir sitenin
-klasörünü görmez; o site kendisinden önce de başlamış olsa, sonra da. Bir görev diğer sitelerin
+Bir sitenin programı, PHP'si ya da adımı tablosunda kendi klasörünü görür, başka bir sitenin
+klasörünü görmez; o site kendisinden önce de başlamış olsa, sonra da. Bir görev de öyle, R4c5 yeniden
+okumasında ölçülen tek bir istisnayla: açılışta görünümlerin klasörü (`/var/www/celikpanel/access`),
+bir sitenin ilk programı ya da PHP hizmeti başlayana (yardımcının bağlama adımı), ajanın dosya erişimi
+adımı çalışana ya da CelikPanel bir sitenin hesabıyla bir adım çalıştırana dek sıradan bir klasördür;
+bunlardan herhangi biri onu kendi bağlama noktası yapar, bir görünüm birimi ise yalnız onun kilidi
+altında bağlar. O ilkinden önce başlayan bir görev, kendisi başladıktan sonra bağlanan bir görünümün
+bağlama noktasını (hesabını ve alan adını) tablosunda görebilir; o ilkinden sonra satır görevin
+tablosundan gider (çekirdek 6.18'de ölçüldü). Görünümün kendisi görevin erişiminin dışında kalır
+(klasör gizlidir); görünen, adıdır. Bir görev diğer sitelerin
 klasörlerini listeleyemez, okuyamaz: gerçek barındırma ağacını korur (§9.2); orada sitelerin klasörü
 `0711`'dir ve her sitenin klasörü grubuyla diğerlerine kapalıdır. Paylaşımlı biçimin gereği olarak açık
 kalan: bir klasörü gizlemeyen birim, başladığı anda var olan bağlamaları **ve sonra yapılanları**
@@ -683,6 +698,49 @@ bir kapsayıcı) hiçbir şey çalıştırılmaz ve tek bir satır nedenini ve k
 CelikPanel'in başlatmadığı aynı hesabın bir süreci, bir SSH ya da SFTP oturumu, kökü olarak kendi
 hapsini (chroot) kullanır ve tablosu yalnız onun altındakileri adlandırır.
 
+**Bir adımın görünümü bir görevinkinden asla geniş değildir (R4c6, 17 Aralık 2026).** Bir sitenin
+kendi PHP'si ya da görevi böyle bir adımla aynı hesapla çalışır ve çekirdek bir sürecin, kendi hesabının
+başka bir sürecinin dosyalarını `/proc/<pid>/root` ve `/proc/<pid>/cwd` üzerinden okumasına izin verir.
+R4c3'e dek bu, bir adım çalışırken sitenin korumalı alanından dışarı açılan bir kapıydı: adımın kökü
+sunucunun bütün ağacıydı; bu yüzden bir sitenin PHP'si sunucunun `/proc/1/mountinfo` dosyasını, bütün
+`/etc/passwd` dosyasını, kendi biriminin gizlediklerini okuyabiliyor ve sunucunun `/var/tmp` klasörüne
+yazabiliyordu (R4c5 yeniden okumasının N1 ve N2 bulguları; N2 alpha.170'te de vardı). Artık adım,
+kendi ad alanında ve hesaba geçmeden önce, aynı sitenin zamanlanmış bir görevinin görünümünü kurar
+(`sitesandbox.TaskStepView`, tek kaynak olan `TaskDirectives`'ten okunur): tek gizli yollar listesinin
+var olan her yolu, 0 kipli boş bir düğümle salt okunur örtülür (altında ya da üzerinde bağlı olan önce
+ayrılır; systemd'nin `InaccessiblePaths=` için yaptığı gibi), hesabın kendi `/etc/passwd` ve
+`/etc/group` kopyası salt okunur bağlanır (ajan onları adımdan önce yazar; eksik ya da yanlış bir kopya
+bir rettir, asla sunucunun dosyası değil), `/tmp` ve `/var/tmp` kendisinin ve boştur, `/proc` da
+`hidepid=invisible` ile kendisinindir (yalnız hesabın kendi süreçleri; çekirdek 5.8 ve sonrasının bağlama
+başına seçeneği: Debian 12 ve 13 ile Ubuntu 22.04 ve 24.04'te vardır, daha eski bir çekirdek rettir).
+Hepsini hesaba geçmeden önce kendi tablosundan yeniden okur ve bir parçası eksikse hiçbir şey
+çalıştırmaz. Bir sitenin PHP'si ya da görevi adımın süreçleri üzerinden, kendi biriminin ona
+gösterdiğini görür, fazlasını görmez: `/proc/1/mountinfo` yoktur, `/etc/passwd` hesabın kopyasıdır, her
+gizli yol kapalıdır, yalnız hesabın süreçleri görünür ve adımın `/tmp` ya da `/var/tmp` klasörüne
+yazdığı dosya adımla birlikte gider (konukta göreve ve PHP'ye benzeyen birimlerle ölçüldü: R4c6 devir
+notu). Komut başlamadan önce adım birimin `/proc` klasöründe hiç görünmez: hesaba geçene dek root'undur,
+hesaba geçtikten sonra komut onun yerini alana dek çekirdek onu dökülemez (not dumpable) sayar; bu onu
+`hidepid=invisible`'dan gizler ve `/proc/<pid>/root` yolunu kapatır (her aşamada, adım orada
+durdurularak ölçüldü). `SocketBindDeny=` görünümün parçası değildir ve adım onu kopyalamaz: bir adım,
+önceden olduğu gibi ve sunucunun systemd'sinin o satırı uygulayamadığı yerde bir görevin yaptığı gibi
+bir port bağlayabilir. Komutları CelikPanel'in kendi komutlarıdır (bir veritabanı istemcisi, PHP'nin
+kendi denetimi, mkdir, rm ve mv, müşterinin dosyalarını girdi olarak alan bir kurulum betiği); bağladıkları
+bir port, hesabın zaten okuyabileceğinden başka bir şey sunmaz, bu yüzden başka bir siteye ya da sunucuya
+kapı değildir. Port komut bitince serbest kalır; komutun arka planda çalışır bıraktığı bir program portunu
+ve adımın görünümünü ajan yeniden başlayana dek korur (ajanın birimi bütün grubunu durdurur).
+
+**Sunucunun adımı reddettiği yerde.** Sunucu adıma bu görünümü ya da kendi bağlama tablosunu
+veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altında örtülü bağlamalar, üç
+klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
+ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası) adım
+hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
+İngilizce ve Türkçe söylenerek durur: bir sitenin veritabanına içe aktarma, geri yükleme ve taşıma;
+uygulama kurma ve kaldırma (her site için çalışma ortamı ve hizmet uygulamaları, PHP'si önceki biçimde
+olan bir site için kataloğunkiler); PHP'si kendine ait bir hizmette çalışan yeni siteler; bir sitenin
+PHP ayarları ve PHP sürümü değişimi; önceki PHP biçimindeki bir sitenin WordPress aracı. Çalışan siteler
+çalışmayı sürdürür ve hiçbir şey değişmez; satırın nedeni düzeltildiğinde işlem panelden yeniden
+başlatılır. Kendi bağlama noktası yapılamayan bir klasörü Şu anki sorunlar adlandırır.
+
 **Geri dönüş (D-025).** Önceki bir sürüm bu sürümün bıraktıklarıyla başlar: `/etc/celikpanel-passwd`
 klasörünü hiç okumaz (dosyalar kalır; kendi çizimi bir birimi yeniden yazınca kullanılmaz olur), kendi
 adres engeli adımı yalnız kendi satırını değiştirir ve bu biçimdeki birimi çalışır tutar, görev
@@ -709,7 +767,11 @@ klasörü kendisinindir ve çalışmadan sonra kalmaz; 257'den eski systemd'de (
 22.04: 249, Ubuntu 24.04: 255) tek bir komut, altında bağlama olan bir klasörün gizlenmesini gösterir,
 örneğin
 `systemd-run --wait --pipe -p InaccessiblePaths=-/var/www/celikpanel/access cat /proc/self/mountinfo`
-(o klasörün altında satır yok).
+(o klasörün altında satır yok). R4c6 ekler: 1. siteye yavaş bir veritabanı içe aktarması, bir PHP
+sürümü değişimi ve bir uygulama kurulumu sürerken 1. sitenin PHP'si ve bir görevi
+`/proc/*/root/proc/1/mountinfo` (yok) ve `/proc/*/root/etc/passwd` (hesabın kopyası) okur ve
+`/proc/*/root/var/tmp/x` yazar (sunucuda yok); kataloğun her uygulaması hâlâ kurulur; içe aktarma,
+geri yükleme ve taşıma Debian'da ve Ubuntu'da hâlâ çalışır.
 
 ## 3. SMTP çıkış engeli
 

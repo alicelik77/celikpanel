@@ -631,6 +631,13 @@ const screenPartBudgets = {
   // once. A new part, so no existing part's budget is raised; set with at least 25% headroom
   // from its Turkish file.
   siteView: kib(6, 2),
+  // R4c6 (17 Dec 2026, N3): a step the server refused to start with a site's account
+  // (SITE_STEP_REFUSED: the customer's and the administrator's sentence around the server's
+  // line; the same refusal in a new PHP site, a runtime or service application's step and a
+  // cPanel import's database). A new part, since "errors", "siteProof" and "siteView" are at
+  // or near their budgets; no existing part's budget is raised; set with at least 25%
+  // headroom from its Turkish file.
+  siteStep: kib(5, 2),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

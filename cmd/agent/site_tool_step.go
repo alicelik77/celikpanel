@@ -640,6 +640,10 @@ type wordpressToolSite struct {
 // wordpressToolCode is a WordPress answer's code for a step that did not end
 // by its own program ("" for any other error).
 func wordpressToolCode(err error) string {
+	// R4c6 (N3): the run-as-site step refused it before it ran.
+	if _, ok := siteAccountRefusalOf(err); ok {
+		return transport.SiteStepRefused
+	}
 	var limit *siteToolError
 	if !errors.As(err, &limit) {
 		return ""

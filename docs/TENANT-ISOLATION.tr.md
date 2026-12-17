@@ -369,6 +369,21 @@ başlamadan önce yapılmış bir bağlamayı ne de komut çalışırken yapıla
 vermediği ya da bir klasörün kendi bağlama noktası yapılamadığı yerde hiçbir şey çalıştırılmaz
 (SITE-SANDBOX.tr.md §2.3).
 
+R4c6 ile kapandı (17 Aralık 2026): böyle bir adımın görünümü, aynı sitenin zamanlanmış bir görevinin
+görünümünden asla geniş değildir. Bir sitenin PHP'si ya da görevi aynı hesapla çalışır ve adımın
+komutunun `/proc/<pid>/root` yolunu izleyerek kendi korumalı alanının dışına çıkabiliyordu (sunucunun
+`/proc/1/mountinfo` dosyası, bütün `/etc/passwd`, biriminin gizledikleri, sunucunun `/var/tmp`
+klasörüne bir yazma; R4c5 yeniden okumasının N1 ve N2 bulguları, N2 alpha.170'te de vardı). Artık adım,
+hesaba geçmeden önce kendi ad alanında görevin görünümünü tek kaynaktan (`sitesandbox.TaskDirectives`)
+kurar: tek gizli yollar listesi kapalı, hesabın kendi `/etc/passwd` ve `/etc/group` kopyası, kendine ait
+`/tmp` ve `/var/tmp`, yalnız hesabın süreçlerini gösteren kendine ait bir `/proc`; bunu yeniden okur ve
+bir parçası eksikse hiçbir şey çalıştırmaz; komut başlamadan önce hesaba hiç görünmez
+(SITE-SANDBOX.tr.md §2.3, ölçüldü). Sunucunun adımı reddettiği yerde o sunucuda şunlar, sunucunun satırı
+bütünüyle yöneticinin önkoşulu olarak İngilizce ve Türkçe söylenerek durur: veritabanı içe aktarma, geri
+yükleme ve taşıma; uygulama kurma ve kaldırma; PHP'si kendine ait bir hizmette çalışan yeni siteler; bir
+sitenin PHP ayarları ve PHP sürümü değişimi; önceki PHP biçimindeki bir sitenin WordPress aracı. Çalışan
+siteler çalışmayı sürdürür ve hiçbir şey değişmez.
+
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 
 1. Güncellemeden önce: A bir zamanlanmış görev ekler:

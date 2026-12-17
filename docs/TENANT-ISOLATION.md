@@ -393,6 +393,26 @@ the command started nor one made while it runs; where the kernel refuses
 that namespace, or a folder cannot be made a mount point of its own, nothing
 is run (SITE-SANDBOX.md §2.3).
 
+Closed by R4c6 (17 December 2026): such a step's view is never wider than a
+scheduled task's view of the same site. A site's PHP or task runs with the
+same account and could follow `/proc/<pid>/root` of the step's command out of
+its own sandbox (the server's `/proc/1/mountinfo`, the whole `/etc/passwd`,
+what its unit hides, a write into the server's `/var/tmp`; the R4c5
+re-read's N1 and N2, N2 already in alpha.170). Now the step builds the
+task's view in its own namespace before it changes to the account, from the
+one source (`sitesandbox.TaskDirectives`): the one hidden-paths list closed,
+the account's own copy of `/etc/passwd` and `/etc/group`, `/tmp` and
+`/var/tmp` its own, a `/proc` of its own that shows only the account's
+processes; it reads that back and runs nothing where a part is missing, and
+before the command starts it is not visible to the account at all
+(SITE-SANDBOX.md §2.3, measured). Where a server refuses the step, these
+stop on that server with the server's whole line as the administrator's
+prerequisite, in English and Turkish: database imports, restores and moves;
+application installs and removals; new sites whose PHP runs in a service of
+their own; a site's PHP settings and the PHP version switch; a WordPress tool
+of a site in the earlier PHP form. Sites that run keep running and nothing
+is changed.
+
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 
 1. Before the update: A adds a scheduled task

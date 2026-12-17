@@ -45,7 +45,7 @@ func runAsSiteUser(ctx context.Context, username, dir string, argv []string, std
 	// R4c3: in a mount namespace of its own whose table names no other
 	// site (site_account_exec_linux.go); the process group, its kill and the
 	// parent-death signal as before.
-	cmd := siteAccountCommand(ctx, uid, gid, dir, append([]string{"/bin/sh", "-c", `umask 027; exec "$@"`, "sh"}, argv...), true)
+	cmd := siteAccountCommand(ctx, username, uid, gid, dir, append([]string{"/bin/sh", "-c", `umask 027; exec "$@"`, "sh"}, argv...), true)
 	cmd.Env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.HomeDir, "USER=" + username,
 		"LOGNAME=" + username, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
@@ -57,6 +57,10 @@ func runAsSiteUser(ctx context.Context, username, dir string, argv []string, std
 	cmd.Stdout, cmd.Stderr = out, out
 	err = cmd.Run()
 	text := strings.TrimSpace(out.String())
+	// R4c6: a refused step ran nothing (siteAccountRefused).
+	if refusal := siteAccountRefused(cmd, err, text); refusal != nil {
+		return "", refusal
+	}
 	if ctx.Err() != nil {
 		return text, fmt.Errorf("it did not finish in time")
 	}

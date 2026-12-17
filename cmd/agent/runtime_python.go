@@ -400,12 +400,18 @@ func (a *Agent) RuntimeAppBuildV1(req *transport.RuntimeAppBuildRequest, resp *t
 	}
 	for _, stale := range set.Stale() {
 		if _, err := runtimeAppAsUser(rc.account, "/bin/rm", "-rf", "--", path.Join(rc.layout.Root, stale)); err != nil {
+			if runtimeStepRefused(step, err) {
+				return nil
+			}
 			runtimeStep(step, transport.RuntimeAppVerifiedFailure, "site_folder", "a leftover build folder could not be removed as the site's account: "+err.Error())
 			return nil
 		}
 	}
 	if _, err := runtimeAppAsUser(rc.account, "/bin/mkdir", "-p", "--", rc.layout.DataDir(), rc.layout.ConfigDir(),
 		rc.layout.PipCacheDir(), rc.layout.BuildTmpDir()); err != nil {
+		if runtimeStepRefused(step, err) {
+			return nil
+		}
 		runtimeStep(step, transport.RuntimeAppVerifiedFailure, "site_folder", "the app's folders could not be made as the site's account: "+err.Error())
 		return nil
 	}
@@ -581,6 +587,9 @@ func (a *Agent) RuntimeAppBuildAdvanceV1(req *transport.RuntimeAppBuildAdvanceRe
 			// One rename: the environment either is complete under its
 			// final name or is not there.
 			if _, err := runtimeAppAsUser(rc.account, "/bin/mv", "-T", "--", partial, finished); err != nil {
+				if runtimeStepRefused(step, err) {
+					return nil
+				}
 				runtimeStep(step, transport.RuntimeAppUnknown, "site_folder", "the finished environment could not be moved into place: "+err.Error())
 				return nil
 			}

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"regexp"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // What the Programs tab needs to word a failed runtime-app operation itself,
@@ -195,6 +197,10 @@ func runtimeOperationParts(reason, message string) (vars map[string]string, outp
 			return finish("", "")
 		}
 		return finish(said, "system")
+	case transport.SiteStepRefusedReason:
+		// R4c6 (N3): the refused step's whole line names the server's
+		// files and commands: the administrator's (output from the system).
+		return finish(message, "system")
 	case "agent_unreachable", "invalid_request":
 		if runtimeOwnSentence(message) {
 			return finish("", "")

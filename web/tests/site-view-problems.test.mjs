@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { enSiteViewScreens as en } from '../src/i18n/screens/siteView/en.ts';
 import { trSiteViewScreens as tr } from '../src/i18n/screens/siteView/tr.ts';
+// R4c6: the mount table line's body lives in the part "siteStep" (siteView's budget is full).
+import { enSiteStepScreens as enStep } from '../src/i18n/screens/siteStep/en.ts';
+import { trSiteStepScreens as trStep } from '../src/i18n/screens/siteStep/tr.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const groups = ['start_failed', 'waits', 'failed', 'owner', 'older', 'unknown'];
@@ -114,21 +117,27 @@ test('a folder that could not be made a mount point of its own is the administra
     assert.ok(screen.includes(`'mount_table'`), 'the screen does not know mount_table');
     assert.ok(panel.includes('"mount_table"'), 'the panel sends no group mount_table');
     assert.match(screen, /problem\.kind === 'site_view' && problem\.reason === 'mount_table'\) return 'pnow\.site_view\.title_mount_table'/);
-    for (const [words, both, who, runs, again, hidden] of [
-        [en, /could not be made mount points of their own, or binds stayed hidden below them: \{domain\}/, /Who acts: the administrator/, /Sites run as before/,
+    // R4c6 (N4, N6): the body also names the owner's own mount, which is left as it is, and says
+    // what stops while it holds (every step with a site's account is refused).
+    for (const [words, step, both, who, runs, stops, again, hidden] of [
+        [en, enStep, /could not be made mount points of their own, binds stayed hidden below them, or a mount of the server owner’s own is there, which CelikPanel leaves as it is: \{domain\}/, /Who acts: the administrator/, /Sites run as before/,
+            /CelikPanel runs nothing with a site’s account on this server: database imports, restores and moves, application installs, new PHP sites, PHP settings and the PHP version switch stop/,
             /tries again at each check and at each start of a site’s program; this line goes by itself once it holds/, /for hidden binds at the latest when the server restarts/],
-        [tr, /kendi bağlama noktası yapılamadı ya da altlarında bağlamalar gizli kaldı: \{domain\}/, /Kim işlem yapar: yönetici/, /Siteler eskisi gibi çalışır/,
+        [tr, trStep, /kendi bağlama noktası yapılamadı, altlarında bağlamalar gizli kaldı ya da orada sunucu sahibinin kendi bağlaması var ve CelikPanel onu olduğu gibi bırakıyor: \{domain\}/, /Kim işlem yapar: yönetici/, /Siteler eskisi gibi çalışır/,
+            /CelikPanel bu sunucuda bir sitenin hesabıyla hiçbir şey çalıştırmaz: veritabanı içe aktarma, geri yükleme ve taşıma, uygulama kurulumları, yeni PHP siteleri, PHP ayarları ve PHP sürümü değişimi bu nedenle durur/,
             /her denetimde ve bir site programının her başlangıcında yeniden dener; tuttuğunda bu satır kendiliğinden kalkar/, /gizli bağlamalarda en geç sunucu yeniden başlayınca/],
     ]) {
         assert.ok(words['pnow.site_view.title_mount_table'], 'no title');
-        const body = words['pnow.site_view.body_mount_table'];
+        assert.equal(words['pnow.site_view.body_mount_table'], undefined, 'the body is in two parts');
+        const body = step['pnow.site_view.body_mount_table'];
         assert.match(body, both);
         assert.match(body, who);
         assert.match(body, runs);
+        assert.match(body, stops);
         assert.match(body, again);
         assert.match(body, hidden);
         assert.match(body, /sudo journalctl -u celikpanel-agent/);
-        assert.match(body, /findmnt -o TARGET,PROPAGATION/);
+        assert.match(body, /findmnt -o TARGET,SOURCE,PROPAGATION/);
         // D-024 order: the reason comes before who acts, who acts before the next action
         assert.ok(body.search(both) < body.search(who), 'the reason is not first');
         assert.ok(body.search(who) < body.search(/findmnt/), 'who acts does not come before the next action');
