@@ -2,11 +2,15 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -17,19 +21,25 @@ import (
 // the unit folder, the cgroup tree and systemctl.
 type sessionTestHost struct {
 	units, cgroup string
-	mu            sync.Mutex
-	reloads       int
-	calls         []string
-	// effective is what `systemctl show` answers per unit (nil: the file's
-	// numbers as written).
+	// etcControl stands for /etc/systemd/system.control, where the owner's
+	// own `systemctl set-property` (without --runtime) writes.
+	etcControl string
+	mu         sync.Mutex
+	reloads    int
+	calls      []string
+	// effective is what `systemctl show` answers per unit (nil: the unit's
+	// drop-ins on disk, merged by file name as systemd does).
 	effective map[string]map[string]string
+	// hook runs at the start of every systemctl call, outside mu (a race
+	// test holds a call there).
+	hook func(args []string)
 }
 
 func useSessionTestHost(t *testing.T) *sessionTestHost {
 	t.Helper()
 	useSandboxHost(t, true)
 	units, _ := sandboxUnitDir()
-	host := &sessionTestHost{units: units, cgroup: t.TempDir(), effective: map[string]map[string]string{}}
+	host := &sessionTestHost{units: units, cgroup: t.TempDir(), etcControl: t.TempDir(), effective: map[string]map[string]string{}}
 	oldPasswd, oldGroup, oldReload, oldSupport := sideDoorsPasswd, sideDoorsGroup, sandboxDaemonReload, siteSliceHostSupport
 	oldRoot, oldControl, oldJournal, oldCtl := siteSliceCgroupRoot, siteSliceControlDir, siteSliceRuntimeJournalPath, appUnitSystemctl
 	t.Cleanup(func() {
@@ -71,9 +81,13 @@ func (h *sessionTestHost) loaded(t *testing.T, uid int) string {
 	return dir
 }
 
-// systemctl answers show with the file's numbers (or h.effective), and
-// set-property --runtime writes the kernel files as systemd does.
+// systemctl answers show with the drop-ins' numbers (or h.effective), and
+// set-property --runtime writes its control drop-ins and the kernel files as
+// systemd does.
 func (h *sessionTestHost) systemctl(args ...string) ([]byte, error) {
+	if h.hook != nil {
+		h.hook(args)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.calls = append(h.calls, strings.Join(args, " "))
@@ -95,6 +109,9 @@ func (h *sessionTestHost) systemctl(args ...string) ([]byte, error) {
 		dir := sliceCgroupDir(args[2])
 		for _, assignment := range args[3:] {
 			key, value, _ := strings.Cut(assignment, "=")
+			control := filepath.Join(siteSliceControlDir, args[2]+".d", "50-"+key+".conf")
+			_ = os.MkdirAll(filepath.Dir(control), 0o755)
+			_ = os.WriteFile(control, []byte("[Slice]\n"+assignment+"\n"), 0o644)
 			if value == "infinity" {
 				value = "max"
 			}
@@ -119,33 +136,53 @@ func (h *sessionTestHost) systemctl(args ...string) ([]byte, error) {
 	return nil, nil
 }
 
-// fileNumbers reads what a drop-in on disk says (systemd's effective values;
-// none: no limit).
+// fileNumbers reads what the unit's drop-ins on disk say, as systemd does:
+// the *.conf files of its folders in /etc/systemd/system, in
+// /run/systemd/system.control and in /etc/systemd/system.control (a name in a
+// later folder of that list masks the same name in an earlier one), read in
+// the order of their file names, the last setting of a key winning (none: no
+// limit).
 func (h *sessionTestHost) fileNumbers(unit string) map[string]string {
 	props := map[string]string{"MemoryMax": "infinity", "MemorySwapMax": "infinity", "TasksMax": "infinity", "CPUQuotaPerSecUSec": "infinity"}
-	uid, ok := siteSessionSliceUID(unit)
-	if !ok {
-		return props
+	byName := map[string]string{}
+	for _, dir := range []string{h.units, siteSliceControlDir, h.etcControl} {
+		matches, _ := filepath.Glob(filepath.Join(dir, unit+".d", "*.conf"))
+		for _, path := range matches {
+			byName[filepath.Base(path)] = path
+		}
 	}
-	raw, err := os.ReadFile(siteSessionLimitsPath(h.units, uid))
-	if err != nil {
-		return props
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
 	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		key, value, _ := strings.Cut(line, "=")
-		switch key {
-		case "MemoryMax":
-			var mb int64
-			_, _ = fmt.Sscanf(value, "%dM", &mb)
-			props["MemoryMax"] = fmt.Sprint(mb << 20)
-		case "MemorySwapMax":
-			props["MemorySwapMax"] = value
-		case "TasksMax":
-			props["TasksMax"] = value
-		case "CPUQuota":
-			var percent int
-			_, _ = fmt.Sscanf(value, "%d%%", &percent)
-			props["CPUQuotaPerSecUSec"] = fmt.Sprintf("%dms", percent*10)
+	sort.Strings(names)
+	for _, name := range names {
+		raw, err := os.ReadFile(byName[name])
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			key, value, _ := strings.Cut(line, "=")
+			switch key {
+			case "MemoryMax":
+				if mb, ok := strings.CutSuffix(value, "M"); ok {
+					n, _ := strconv.ParseInt(mb, 10, 64)
+					value = fmt.Sprint(n << 20)
+				}
+				props["MemoryMax"] = value
+			case "MemorySwapMax":
+				props["MemorySwapMax"] = value
+			case "TasksMax":
+				props["TasksMax"] = value
+			case "CPUQuota":
+				if value == "" {
+					props["CPUQuotaPerSecUSec"] = "infinity"
+					continue
+				}
+				var percent int
+				_, _ = fmt.Sscanf(value, "%d%%", &percent)
+				props["CPUQuotaPerSecUSec"] = fmt.Sprintf("%dms", percent*10)
+			}
 		}
 	}
 	return props
@@ -364,5 +401,160 @@ func TestSiteSessionLimitsAreWiredIntoEveryStep(t *testing.T) {
 	doors := section(read("side_doors.go"), "func (a *Agent) CloseSideDoorsV1(", "\nfunc ")
 	if !strings.Contains(section(doors, "\tdefault:", "resp.State = &state"), "state.SessionLimits = syncSiteSessionLimits(req.Slices)") {
 		t.Fatal("the side doors step after each start does not bring existing sites' sessions into their limits")
+	}
+}
+
+// controlFiles lists every file below the runtime control folder.
+func controlFiles(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(siteSliceControlDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if !d.IsDir() {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// TestSiteSessionLimitsAndASitesSlicePushedAtOnceLeaveNothing: a site's
+// slice pushed (its limits change, under siteSliceMu) while a site account's
+// session unit is pushed (its drop-in written, under siteSessionLimitsMu)
+// leave no record of runtime files and no runtime control drop-in behind
+// (17 December 2026 review: the two shared one record, one's cleanup could
+// delete the other's, and the files of both stayed until a reboot). The
+// fake's hooks hold each push where the other would interleave: the site's
+// set-property waits until the session push has written its record, and the
+// session's set-property waits until the site's push has returned. With one
+// push at a time the first wait ends by its bound and nothing is left.
+func TestSiteSessionLimitsAndASitesSlicePushedAtOnceLeaveNothing(t *testing.T) {
+	host := useSessionTestHost(t)
+	host.passwd(t, sessionSite("a.example", 1501))
+	session := host.loaded(t, 1501)
+	site := filepath.Join(host.cgroup, "celiksite_7.slice")
+	for name, value := range map[string]string{"memory.max": "max\n", "memory.swap.max": "max\n", "pids.max": "max\n", "cpu.max": "max 100000\n"} {
+		writeTaskFile(t, filepath.Join(site, name), value)
+	}
+	host.effective["celiksite_7.slice"] = map[string]string{"MemoryMax": fmt.Sprint(1024 << 20), "MemorySwapMax": "0", "TasksMax": "128", "CPUQuotaPerSecUSec": "1s"}
+
+	sessionRecorded, siteDone, siteInSetProperty := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var recordedOnce, setOnce sync.Once
+	oldWrite := siteSliceRuntimeJournalWrite
+	t.Cleanup(func() { siteSliceRuntimeJournalWrite = oldWrite })
+	siteSliceRuntimeJournalWrite = func(path string, raw []byte) error {
+		err := oldWrite(path, raw)
+		if strings.Contains(string(raw), "user-1501.slice") {
+			recordedOnce.Do(func() { close(sessionRecorded) })
+		}
+		return err
+	}
+	wait := func(ch <-chan struct{}) {
+		select {
+		case <-ch:
+		case <-time.After(time.Second):
+		}
+	}
+	host.hook = func(args []string) {
+		if len(args) < 3 || args[0] != "set-property" {
+			return
+		}
+		switch args[2] {
+		case "celiksite_7.slice":
+			setOnce.Do(func() { close(siteInSetProperty) })
+			wait(sessionRecorded)
+		case "user-1501.slice":
+			wait(siteDone)
+		}
+	}
+
+	var siteFailed map[int]string
+	go func() {
+		defer close(siteDone)
+		siteFailed = pushSiteSlicesToKernel([]int{7})
+	}()
+	select {
+	case <-siteInSetProperty:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the site's push never reached set-property; calls %v", host.calls)
+	}
+	out := syncSiteSessionLimits([]transport.SiteSlice{sessionSlice(7, "a.example", 512, 64, 50)})
+	<-siteDone
+
+	host.mu.Lock()
+	calls := strings.Join(host.calls, "\n")
+	host.mu.Unlock()
+	for _, want := range []string{"set-property --runtime celiksite_7.slice", "set-property --runtime user-1501.slice"} {
+		if !strings.Contains(calls, want) {
+			t.Fatalf("no %q; calls:\n%s", want, calls)
+		}
+	}
+	if left := controlFiles(t); len(left) != 0 {
+		t.Fatalf("runtime control drop-ins left behind (they would keep these numbers until a reboot): %v", left)
+	}
+	if _, err := os.Lstat(siteSliceRuntimeJournalPath); !os.IsNotExist(err) {
+		t.Fatalf("the record of runtime files stayed: %v", err)
+	}
+	if len(siteFailed) != 0 || len(out.Differs) != 0 || out.Written != 1 {
+		t.Fatalf("site %v, sessions %+v", siteFailed, out)
+	}
+	for dir, want := range map[string]string{site: "128", session: "64"} {
+		if got := strings.TrimSpace(readTaskFile(t, filepath.Join(dir, "pids.max"))); got != want {
+			t.Fatalf("%s pids.max %q, not %q", dir, got, want)
+		}
+	}
+}
+
+// TestSiteSessionLimitsLeaveTheOwnersSetPropertyDeciding: the owner's own
+// `systemctl set-property user-<uid>.slice ...` (its 50-<Key>.conf files)
+// sorts after CelikPanel's drop-in and decides for those keys (D-022; review
+// of 17 December 2026: the earlier name "50-celikpanel-..." sorted after
+// "50-MemoryMax.conf" and silently won), and the step's read back says that
+// another drop-in decides. His files are untouched.
+func TestSiteSessionLimitsLeaveTheOwnersSetPropertyDeciding(t *testing.T) {
+	host := useSessionTestHost(t)
+	host.passwd(t, sessionSite("a.example", 1501))
+	dir := host.loaded(t, 1501)
+	// systemctl set-property user-1501.slice TasksMax=25 MemoryMax=100M
+	head := "# This is a drop-in unit file extension, created via \"systemctl set-property\"\n# or an equivalent operation. Do not edit.\n[Slice]\n"
+	owner := map[string]string{
+		filepath.Join(host.etcControl, "user-1501.slice.d", "50-MemoryMax.conf"): head + "MemoryMax=104857600\n",
+		filepath.Join(host.etcControl, "user-1501.slice.d", "50-TasksMax.conf"):  head + "TasksMax=25\n",
+	}
+	for path, text := range owner {
+		writeTaskFile(t, path, text)
+	}
+	out := syncSiteSessionLimits([]transport.SiteSlice{sessionSlice(7, "a.example", 200, 40, 20)})
+	if out.Written != 1 || !strings.Contains(readTaskFile(t, host.file(1501)), "TasksMax=40\n") {
+		t.Fatalf("CelikPanel's drop-in was not written: %+v", out)
+	}
+	for file, want := range map[string]string{"memory.max": "104857600", "pids.max": "25", "cpu.max": "20000 100000"} {
+		if got := strings.TrimSpace(readTaskFile(t, filepath.Join(dir, file))); got != want {
+			t.Fatalf("the running unit's %s is %q, not %q (the owner's setting must decide its keys, the file the others)", file, got, want)
+		}
+	}
+	if len(out.Differs) != 1 || out.Differs[0] != "a_example" || !strings.Contains(out.Detail, "another drop-in of user-1501.slice decides") ||
+		!strings.Contains(out.Detail, "TasksMax=25") {
+		t.Fatalf("the step does not say that the owner's setting decides: %+v", out)
+	}
+	for path, text := range owner {
+		if readTaskFile(t, path) != text {
+			t.Fatalf("the owner's %s was touched", path)
+		}
+	}
+	if left := controlFiles(t); len(left) != 0 {
+		t.Fatalf("runtime control drop-ins left behind: %v", left)
+	}
+	// The documents name the file: its name is part of the contract.
+	if filepath.Base(host.file(1501)) != "40-celikpanel-site-limits.conf" {
+		t.Fatalf("the drop-in's name: %s", host.file(1501))
 	}
 }

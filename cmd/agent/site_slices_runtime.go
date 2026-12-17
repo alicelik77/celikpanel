@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -61,6 +62,21 @@ var (
 	siteSliceControlDir         = "/run/systemd/system.control"
 	siteSliceRuntimeJournalPath = filepath.Join(hostingpath.ServiceMutationStateRoot(), "sandbox", "site-slice-runtime.json")
 )
+
+// siteSliceRuntimeMu makes one push at a time own the record and the control
+// drop-ins it names, from writing the record to its deferred cleanup
+// (pushSlicesToKernel takes it itself, so no caller can forget it). Without
+// it a site's slice pushed under siteSliceMu and a session unit pushed under
+// siteSessionLimitsMu could interleave: one's cleanup read and deleted the
+// other's record, and the files of both stayed until a reboot, keeping the
+// numbers they had (17 December 2026 review).
+//
+// Lock order: siteSliceMu, then siteSessionLimitsMu, then siteSliceRuntimeMu,
+// never the reverse. siteSliceRuntimeMu is always taken last, and nothing
+// done while it is held takes another of them. The cleanup at the Agent's
+// start runs before the RPC service, with no push possible, and does not
+// take it.
+var siteSliceRuntimeMu sync.Mutex
 
 type siteSliceRuntimeJournal struct {
 	Files []string `json:"files"`
@@ -240,6 +256,10 @@ func pushSlicesToKernel(sliceNames []string) map[string]string {
 	if systemdUserMode || len(sliceNames) == 0 {
 		return failed
 	}
+	// Held until every deferred step below has run (the cleanup included):
+	// deferred first, so it is released last.
+	siteSliceRuntimeMu.Lock()
+	defer siteSliceRuntimeMu.Unlock()
 	fail := func(name, why string) {
 		if failed[name] == "" {
 			failed[name] = why

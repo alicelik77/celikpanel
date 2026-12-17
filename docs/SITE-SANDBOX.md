@@ -2877,7 +2877,7 @@ limit for every account's sessions).
 limits, on a server that can hold them: the same condition under which its slice file is
 written), systemd's own unit for that account's sessions, `user-<uid>.slice`, carries the same
 three limits as the site's slice, by a drop-in of CelikPanel's own,
-`/etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf`:
+`/etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf`:
 
 ```
 [Slice]
@@ -2916,7 +2916,11 @@ account or the domain (every local account can read it).
   is kept and said, and CelikPanel's text waits beside it as `.celikpanel-pending`, which systemd
   does not load; the owner's removal of it stands and is said; a uid an administrator account
   shares (a member of `sudo`, `admin` or `wheel`) or root never gets one. Each file is recorded in
-  the sandbox record like the other files of §9.5 (kind `site_session_limits`).
+  the sandbox record like the other files of §9.5 (kind `site_session_limits`). The owner's own
+  `systemctl set-property user-<uid>.slice ...` on that unit wins over CelikPanel's file for the
+  keys it sets (its `50-<Key>.conf` files sort after `40-celikpanel-site-limits.conf`), and the
+  step says so when it reads a running unit back (the open-session item below): it names the
+  account and says that another drop-in decides.
 - **A server that cannot hold a site's limits** (no unified cgroup hierarchy, or one without its
   memory, pids or cpu controller) gets no drop-in: the site limits' own notice covers it, and
   nothing new is promised.
@@ -2928,7 +2932,7 @@ account or the domain (every local account can read it).
   the kernel did not take them) is said in the journal and in the step's answer
   (`session_limits`); the status of a site's limits has no place for the sessions, and there is
   no new screen. A unit that is not loaded takes the file at the account's next sign-in.
-- **Removing it by hand:** `rm /etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf && systemctl daemon-reload`.
+- **Removing it by hand:** `rm /etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf && systemctl daemon-reload`.
   On systemd 257 a session already open keeps the numbers until the account signs in again or
   its sessions end. After the panel is removed the drop-ins stay.
 
@@ -2956,8 +2960,9 @@ at 200 MB, 40 processes and 20 %; `user@<uid>.service` masked as §9.5 leaves it
 | Other ways out, from inside the session | `systemd-run --scope`: `Failed to start transient scope unit: Access denied`; `busctl` calls to logind (`SetUserLinger`) and to systemd (`StartTransientUnit`): `Call failed: Access denied` (no polkitd) |
 | `nohup setsid` with a double fork, then the session ended | the survivor stayed in `0::/user.slice/user-5002.slice/session-c16.scope` (the closing session), still under the unit's limits |
 
-Not measured: Ubuntu (systemd 255 applies a changed slice file at a reload, §8.1, so the push
-changes nothing there) and Arch; the ways out above with polkitd installed (§9.5's rule closes
+Not measured: Ubuntu 24.04 (its systemd 255 applies a changed slice file at a reload, §8.1, so
+the push should change nothing there), Ubuntu 26.04 (its newer systemd's reload of a loaded unit
+was not measured) and Arch; the ways out above with polkitd installed (§9.5's rule closes
 lingering there; the others ask for an administrator's password by polkit's defaults); a real site
 account through the panel (the real-system check
 before the beta).

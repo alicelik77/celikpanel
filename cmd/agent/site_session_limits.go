@@ -28,7 +28,7 @@ import (
 // unit, systemd's own unit for the account's sessions, gets the SAME three
 // limits as the site's slice (MemoryMax= with MemorySwapMax=0, TasksMax=,
 // CPUQuota=) by a drop-in of CelikPanel's own,
-// /etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf. It
+// /etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf. It
 // is a budget of its own beside the site's slice: what the sessions use and
 // what the site's programs use are not added together. Nothing is moved:
 // no process is moved by the Agent, no command is forced, PAM is not
@@ -68,8 +68,14 @@ const (
 	siteSessionLimitsKind = "site_session_limits"
 	// siteSessionLimitsName sorts after the distribution's 10-defaults.conf
 	// (TasksMax=33%), so its numbers win; an owner's file that sorts later
-	// wins over it (systemd reads the drop-ins of all folders by name).
-	siteSessionLimitsName = "50-celikpanel-site-limits.conf"
+	// wins over it (systemd reads the drop-ins of all folders by name). It
+	// sorts before the 50-<Key>.conf files the owner's own `systemctl
+	// set-property` writes (in /etc/systemd/system.control or
+	// /run/systemd/system.control), so his setting decides, and the read
+	// back says another drop-in decides (D-022; the 17 December 2026
+	// review: "50-celikpanel-..." sorted after "50-MemoryMax.conf" and
+	// silently won). Nothing was ever released under the earlier name.
+	siteSessionLimitsName = "40-celikpanel-site-limits.conf"
 )
 
 var siteSessionLimitsMu sync.Mutex

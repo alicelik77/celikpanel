@@ -2530,7 +2530,7 @@ SSH hakkı verilmiş bir hesap bu yüzden yüklenmiş programları sitenin sın�
 onları tutabilen bir sunucuda alır: dilim dosyasının yazıldığı koşulun aynısı) systemd'nin o hesabın
 oturumları için kendi birimi `user-<uid>.slice`, CelikPanel'in kendi ek dosyasıyla sitenin dilimiyle
 aynı üç sınırı taşır:
-`/etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf`:
+`/etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf`:
 
 ```
 [Slice]
@@ -2569,7 +2569,11 @@ numarasını adlandırır, hesabı ya da alan adını asla (her yerel hesap onu 
   söylenir, CelikPanel'in metni yanında systemd'nin okumadığı `.celikpanel-pending` olarak bekler;
   sahibin onu silmesi geçerli kalır ve söylenir; bir yönetici hesabının (`sudo`, `admin` ya da `wheel`
   üyesi) paylaştığı bir uid'e ya da root'a asla yazılmaz. Her dosya §9.5'in öteki dosyaları gibi
-  kum havuzu kaydına yazılır (tür `site_session_limits`).
+  kum havuzu kaydına yazılır (tür `site_session_limits`). Sahibin o birimde kendi yaptığı
+  `systemctl set-property user-<uid>.slice ...` ayarı, belirlediği anahtarlarda CelikPanel'in
+  dosyasını geçer (`50-<Anahtar>.conf` dosyaları `40-celikpanel-site-limits.conf`'tan sonra
+  sıralanır) ve adım bunu söyler: çalışan bir birimi geri okuduğunda (aşağıdaki açık oturum
+  maddesi) hesabı adlandırır ve başka bir ek dosyanın karar verdiğini söyler.
 - **Bir sitenin sınırlarını tutamayan sunucu** (birleşik cgroup hiyerarşisi yok ya da bellek, pids
   veya cpu denetleyicisi eksik) ek dosya almaz: sitenin sınırlarının kendi uyarısı bunu kapsar ve
   yeni hiçbir şey vaat edilmez.
@@ -2581,7 +2585,7 @@ numarasını adlandırır, hesabı ya da alan adını asla (her yerel hesap onu 
   ya da çekirdek onları almadı) günlükte ve adımın yanıtında (`session_limits`) söylenir; sitenin
   sınırlarının durumunda oturumlara yer yoktur ve yeni bir ekran yoktur. Yüklü olmayan bir birim
   dosyayı hesabın bir sonraki girişinde alır.
-- **Elle kaldırmak:** `rm /etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf && systemctl daemon-reload`.
+- **Elle kaldırmak:** `rm /etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf && systemctl daemon-reload`.
   systemd 257'de zaten açık olan bir oturum, hesap yeniden girene ya da oturumları bitene kadar
   sayıları tutar. Panel kaldırıldıktan sonra ek dosyalar kalır.
 
@@ -2608,8 +2612,9 @@ hesap, 127.0.0.1 üzerinde `UsePAM yes` ile kendine ait bir sshd'ye giriş yapar
 | Oturumun içinden öteki çıkış yolları | `systemd-run --scope`: `Failed to start transient scope unit: Access denied`; logind'e (`SetUserLinger`) ve systemd'ye (`StartTransientUnit`) `busctl` çağrıları: `Call failed: Access denied` (polkitd yok) |
 | Çift fork'lu `nohup setsid`, sonra oturum bitti | geride kalan süreç `0::/user.slice/user-5002.slice/session-c16.scope` içinde (kapanan oturum), birimin sınırları altında kaldı |
 
-Ölçülmeyen: Ubuntu (systemd 255 değişen bir dilim dosyasını yeniden okumada uygular, §8.1, bu yüzden
-itme orada hiçbir şey değiştirmez) ve Arch; yukarıdaki çıkış yolları polkitd kuruluyken (orada
+Ölçülmeyen: Ubuntu 24.04 (systemd 255'i değişen bir dilim dosyasını yeniden okumada uygular, §8.1,
+bu yüzden itme orada hiçbir şey değiştirmemelidir), Ubuntu 26.04 (daha yeni systemd'sinin yüklü bir
+birimi yeniden okuması ölçülmedi) ve Arch; yukarıdaki çıkış yolları polkitd kuruluyken (orada
 kalıcı oturumu §9.5'in kuralı kapatır; ötekiler polkit'in varsayılanlarıyla bir yöneticinin parolasını
 ister); panel üzerinden gerçek bir site hesabı (betadan önceki
 gerçek sistem denemesi).
