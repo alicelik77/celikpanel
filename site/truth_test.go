@@ -215,8 +215,8 @@ func TestPagesCarryWhatTheDeployContractChecks(t *testing.T) {
 		"pricing.html":      {"from version 1.0", `href="systems.html"`, `href="guide/en/"`},
 		"tr/fiyat.html":     {"1.0 sürümünden itibaren"},
 		"releases.html":     {`href="systems.html"`, `href="guide/en/"`},
-		"systems.html":      {`Debian 13 <span class="code-name">trixie`, `Debian 12 <span class="code-name">bookworm`, `Ubuntu 24.04 LTS <span class="code-name">noble`, `Ubuntu 26.04 LTS <span class="code-name">resolute`, `Ubuntu 22.04 LTS <span class="code-name">jammy`, "Arch Linux", "sudo pacman -Syu", "archlinux.org/news", "phpPgAdmin", "SpamAssassin", "Valkey", "unattended-upgrades", "Supported operating systems", "How updates work", "is a separate program and not an update", "on every apt system except Ubuntu 26.04", "and a server that keeps its own DNS uses BIND", `href="guide/en/"`},
-		"tr/sistemler.html": {"Desteklenen işletim sistemleri", "Güncellemeler nasıl işler", "ayrı bir programdır, güncelleme değildir", "sudo pacman -Syu", "Ubuntu 26.04 dışındaki her apt sisteminde", "kendi DNS’ini tutan bir sunucu BIND kullanır"},
+		"systems.html":      {`Debian 13 <span class="code-name">trixie`, `Debian 12 <span class="code-name">bookworm`, `Ubuntu 24.04 LTS <span class="code-name">noble`, `Ubuntu 26.04 LTS <span class="code-name">resolute`, `Ubuntu 22.04 LTS <span class="code-name">jammy`, "Arch Linux", "sudo pacman -Syu", "archlinux.org/news", "phpPgAdmin", "SpamAssassin", "Valkey", "unattended-upgrades", "Supported operating systems", "How updates work", "is a separate program and not an update", "on every apt system, Ubuntu 26.04 included", "On Ubuntu 26.04 PowerDNS is not offered", "and a server that keeps its own DNS uses BIND", `href="guide/en/"`},
+		"tr/sistemler.html": {"Desteklenen işletim sistemleri", "Güncellemeler nasıl işler", "ayrı bir programdır, güncelleme değildir", "sudo pacman -Syu", "Ubuntu 26.04 dahil her apt sisteminde", "Ubuntu 26.04’te PowerDNS sunulmaz", "kendi DNS’ini tutan bir sunucu BIND kullanır"},
 	}
 	for page, needles := range want {
 		for _, needle := range needles {

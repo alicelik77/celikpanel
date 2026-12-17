@@ -958,7 +958,7 @@
     ],
     "sep.dbtool": [
       {
-        "cite": "internal/core/managed_services.go:1500",
+        "cite": "internal/core/managed_services.go:1520",
         "says": "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new."
       },
       {
@@ -966,7 +966,7 @@
         "says": "new server's first setup that installs MariaDB or PostgreSQL turns it on"
       },
       {
-        "cite": "internal/core/managed_services.go:1500",
+        "cite": "internal/core/managed_services.go:1520",
         "says": "the server administrator removes it in Components when it is no longer used"
       }
     ],
@@ -1206,7 +1206,7 @@
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1500",
+        "cite": "internal/core/managed_services.go:1520",
         "says": "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new."
       },
       {
@@ -1256,22 +1256,6 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "internal/core/managed_services.go:665",
-        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
-      },
-      {
-        "cite": "internal/core/managed_services.go:807",
-        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
-      },
-      {
-        "cite": "internal/core/managed_services.go:1382",
-        "says": "// Not read for Ubuntu 26.04: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
-      },
-      {
-        "cite": "internal/core/managed_services.go:1344",
-        "says": "// Debian/Ubuntu ship NO netdata package at all"
-      },
-      {
         "cite": "cmd/panel/server_setup_components.go:776",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
@@ -1310,12 +1294,20 @@
     ],
     "systems.deb.offered.text_html": [
       {
-        "cite": "internal/core/managed_services.go:665",
-        "says": "// Not read for Ubuntu 26.04: https://packages.sury.org/php/dists/resolute/Release"
+        "cite": "internal/core/managed_services.go:669",
+        "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://packages.sury.org/php/dists/resolute/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:807",
-        "says": "// Not read for Ubuntu 26.04: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+        "cite": "internal/core/managed_services.go:816",
+        "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1397",
+        "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
+      },
+      {
+        "cite": "internal/core/managed_services.go:1359",
+        "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
         "cite": "cmd/panel/server_setup_components.go:776",
