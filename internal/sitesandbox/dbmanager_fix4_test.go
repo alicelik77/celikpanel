@@ -27,7 +27,8 @@ func TestOnlyTheDBManagerKindDeniesTheReleasesGroups(t *testing.T) {
 	for _, version := range transientSystemdVersions {
 		for _, caps := range []Caps{fullCaps(version), {SystemdVersion: version, CgroupV2: true, NFTSocketCgroup: true}} {
 			// Every other kind, in both forms, keeps exactly the family's two
-			// lines and names none of the three groups.
+			// lines and names none of the three groups. R5a (17 December
+			// 2026): a site's kinds add the io_uring line after them.
 			for _, kind := range []Kind{KindServiceApp, KindPython, KindProgram, KindNode, KindPHP} {
 				p := setgidKindProfile(kind, caps)
 				for form, render := range map[string]func(Profile, Caps) ([]string, error){"unit": Directives, "transient": TransientDirectives} {
@@ -35,7 +36,7 @@ func TestOnlyTheDBManagerKindDeniesTheReleasesGroups(t *testing.T) {
 					if err != nil {
 						t.Fatalf("%d %s %s: %v", version, kind, form, err)
 					}
-					if got := filterLines(lines); !reflect.DeepEqual(got, family) {
+					if got := filterLines(lines); !reflect.DeepEqual(got, append(append([]string{}, family...), NoIOURingLine)) {
 						t.Fatalf("%d %s %s: the filter lines changed: %q", version, kind, form, got)
 					}
 					for _, line := range lines {

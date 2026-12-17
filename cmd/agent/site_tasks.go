@@ -368,8 +368,11 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // holds no port where systemd enforces SocketBindDeny=, and
 // its Description names the site's number instead of its domain. An earlier
 // release reads a record of this form as a changed crontab and renders its own
-// timers once again (going back).
-const siteTaskRenderVersion = "4"
+// timers once again (going back). 5 (R5a, 17 December 2026): no io_uring for
+// a task (sitesandbox.NoIOURingLine and SystemCallErrorNumber=EPERM), and
+// R4c12's SystemCallArchitectures=native, so a machine that ran a build of
+// version 4 is rendered again too.
+const siteTaskRenderVersion = "5"
 
 // siteTaskAppliedDigest is what the applied record holds for a crontab whose
 // timers were made with the address block written (addressBlock) or not. The

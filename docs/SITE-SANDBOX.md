@@ -43,7 +43,7 @@ Python apps and uploaded programs. Node.js sites render theirs through
 | Files | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp and /var/tmp are the unit's own and gone after a stop), `PrivateDevices`, `UMask=0077`. The hosting tree is an empty read-only `TemporaryFileSystem` with only the program's folder bound back in, from the helper's root-owned mount point (§1a). That folder is the only writable path. |
 | Hidden paths | `/run/celikpanel` (the Agent socket), `/run/php` and `/run/php-fpm` (every site's PHP-FPM socket), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (with it the `sendmail` drop), and last `/run/celikpanel-ftp` (the closed-in folders of the sites' additional FTP/SFTP logins, §2.2). |
 | Kernel | `ProtectKernelTunables/Modules/Logs`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups`, `RestrictNamespaces`, `RestrictRealtime`, `LockPersonality`, `RemoveIPC`, `PrivateIPC`. |
-| System calls | `@system-service`, minus `@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring` and `process_vm_readv`/`process_vm_writev`. Native architecture only. |
+| System calls | `@system-service`, minus `@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring` and `process_vm_readv`/`process_vm_writev`, and since R5a (17 December 2026) minus `io_uring_setup io_uring_enter io_uring_register` on a line of its own (`SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; not in the database tool's own instance, which runs CelikPanel's own program). A refused call fails with "Operation not permitted" (`SystemCallErrorNumber=EPERM`). Native architecture only. A program that asks for io_uring is told it is not there and goes on without it (Node.js, measured). |
 | Processes | `ProtectProc=invisible`, so other users' processes are not visible. |
 | Network | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, so there are no raw or packet sockets. `IPAddressDeny` blocks link-local (169.254/16, fe80::/10) and the metadata addresses fd00:ec2::254 and 100.100.100.200. `SocketBindAllow=tcp:<own ports>` plus `SocketBindDeny=any` means the program can bind only its own loopback ports: no other port, no port 0, no UDP. |
 | Mail | The SMTP egress block (§3). |
@@ -938,10 +938,17 @@ limits, with the network and any port. Now:
   Since R4c10, on every server, with a scope or without, it then gives the
   command a scheduled task's address-family rule as a system-call filter,
   read from the one list a task's unit is written from
-  (`sitesandbox.TaskAddressFamilies`), and reads `Seccomp: 2` back: a socket
-  of any family but `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` (so
-  `AF_ALG` and `AF_VSOCK` too) fails with "Address family not supported" as in
-  a task (measured for every family from 0 to 46). Since R4c12 the same
+  (`sitesandbox.TaskAddressFamilies`), and reads `Seccomp: 2` back: a
+  `socket()` call of any family but `AF_UNIX`, `AF_INET`, `AF_INET6` and
+  `AF_NETLINK` (so `AF_ALG` and `AF_VSOCK` too) fails with "Address family not
+  supported" as in a task (measured for every family from 0 to 46). An
+  io_uring socket request (`IORING_OP_SOCKET`, kernels 5.19 and newer) is no
+  `socket()` call and that rule does not see it; since R5a io_uring is closed
+  to a site's code: the same filter answers `io_uring_setup`,
+  `io_uring_enter` and `io_uring_register` with "Operation not permitted", as
+  every unit that runs a site's code does (`sitesandbox.NoIOURingCalls`), so
+  that way round is closed too (measured: no family outside the list opens
+  through io_uring, families 0 to 46). Since R4c12 the same
   filter ends with "Bad system call" (SIGSYS) every call made in a form other
   than the server's own, as a task's `SystemCallArchitectures=native`
   (`sitesandbox.TaskSystemCallArchitectures`) does: on amd64 a 32-bit x86 call
@@ -2306,7 +2313,10 @@ account, `Slice=` the site's slice, `WorkingDirectory=` its home, `UMask=0002`,
 `ExecStart=<the crontab's SHELL> <n>.sh`, the SMTP block's helper lines (§3, through the
 tasks' own copy of the helper, `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4),
 `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, since R4c12
-`SystemCallArchitectures=native` (as the site's programs and PHP), the programs' log rate limit
+`SystemCallArchitectures=native` (as the site's programs and PHP), since R5a (render version 5)
+`SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register` with
+`SystemCallErrorNumber=EPERM`, its only call filter (no io_uring, as for the site's programs and
+PHP), the programs' log rate limit
 (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`) and `LimitCORE=0`, and, where
 systemd enforces it, `IPAddressDeny=` of link-local and metadata addresses. It does **not**
 get the programs' file system sandbox (§1): a cron job never had one, and it would stop
@@ -2445,6 +2455,7 @@ settings file; a task that needs one sets it in its command (`GOGC=off ./job`).
 | a process left running in the background | keeps running | keeps running, in the site's slice and under §3's rule; systemd logs it (above) |
 | a set-user-id or set-group-id program (`sudo`, `crontab`, `ping` with file capabilities, `dotlockfile`, `at`, the server's `sendmail` and so PHP's `mail()` from a script) | gains its rights | runs without them (`NoNewPrivileges=yes`, set explicitly) and may fail; mail goes by SMTP with a login (a mailbox of this server, or an account at an outside mail provider) |
 | a 32-bit program | runs (where the kernel runs 32-bit programs) | stops at its first system call with "Bad system call" (`SystemCallArchitectures=native`, R4c12) |
+| a program that asks for io_uring | gets it | is told it is not permitted and goes on without it (R5a) |
 | the site's limits file is missing | — | the run is skipped (not failed), also after a reboot and without the panel |
 | the server owner's per-login limits (`/etc/security/limits.conf`, `pam_limits`) | apply (cron opens a PAM session) | do not apply (no PAM session); the site's slice limits do |
 | many tasks due in the same second | all start in that second (cron has no random delay) | the same: no random delay is added |

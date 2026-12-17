@@ -396,12 +396,17 @@ kapsamda çalışır: sitenin diliminde (bellek, işlemci ve süreç sınırlar�
 için kendi sınırları olan sabit bir kapsamda; IP ağı yok, systemd'nin uyguladığı yerde port yok,
 NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr.md §2.3). R4c10'dan
 (17 Aralık 2026) beri adımın komutu her sunucuda bir zamanlanmış görevin adres ailesi kuralını da taşır
-(`AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki bir ailenin soketi bir görevde olduğu gibi
-başarısız olur; R4c9 yeniden okumasının N1 bulgusu), bu yüzden adım açabildiği soket türlerinde de artık
-bir görevden geniş değildir. R4c12'den (17 Aralık 2026) beri bir görevin birimi
+(`AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki bir aile için bir `socket()` çağrısı bir
+görevde olduğu gibi başarısız olur; R4c9 yeniden okumasının N1 bulgusu), bu yüzden adım açabildiği soket
+türlerinde de artık bir görevden geniş değildir. R4c12'den (17 Aralık 2026) beri bir görevin birimi
 `SystemCallArchitectures=native` taşır ve adımın süzgeci bir çağrıyı aynı biçimde (SIGSYS) sonlandırır:
 64 bitlik bir sürecin bu aileleri bir görevde de adımda da açabildiği 32 bitlik x86 çağrısı artık kuralı
-aşamaz ve bir görev 32 bitlik bir program çalıştıramaz. Bir sitenin
+aşamaz ve bir görev 32 bitlik bir program çalıştıramaz. Bir io_uring soket isteği (`IORING_OP_SOCKET`)
+`socket()` çağrısı değildir ve kural onu görmez; R5a'dan (17 Aralık 2026) beri io_uring bir sitenin
+koduna kapalıdır: onu çalıştıran her birim (programları, kendi PHP hizmeti, araç adımları, derleme ve
+kurulumları, görevleri) ve adımın süzgeci `io_uring_setup`, `io_uring_enter` ve `io_uring_register`
+çağrılarını "Operation not permitted" ile yanıtlar; böylece bu dolambaçlı yol da kapanır (ölçüldü,
+0'dan 46'ya aileler). Bir sitenin
 sınırlarını tutamayan sunucuda adım önceki gibi kapsamsız çalışır. Açık kalanlar: böyle bir sunucu;
 R4c7 yeniden okumasının adlandırdığı öteki kapılar (F4, F5, F8) ve sitenin küçük bellek sınırının artık
 durdurduğu bir yükleme; bunlar gerçek sistem denemesini bekler.

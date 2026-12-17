@@ -61,6 +61,29 @@ const TaskAddressFamilies = "AF_INET AF_INET6 AF_UNIX AF_NETLINK"
 // only "native" and refuses to run with any other value.
 const TaskSystemCallArchitectures = "native"
 
+// NoIOURingCalls are the io_uring calls a site's code is refused (R5a,
+// 17 December 2026): an io_uring socket request (IORING_OP_SOCKET, kernels 5.19
+// and newer) is no socket() call, so RestrictAddressFamilies= and the step's
+// family rule never see it, and through it a task, the step's command and a
+// site's programs opened AF_ALG, AF_VSOCK, AF_BLUETOOTH and AF_PPPOX sockets
+// (measured). With io_uring closed that way round is closed too. The one list
+// for every kind of unit that runs a site's code (NoIOURingLine, through render
+// and sitecron.ServiceText) and for the run-as-site step's filter
+// (internal/sandboxbind/runassite_families_linux.go), which knows each name's
+// number and refuses to run with a name it does not know. The database tool's
+// own instance runs CelikPanel's program, not a site's code, and keeps its lines.
+const NoIOURingCalls = "io_uring_setup io_uring_enter io_uring_register"
+
+// NoIOURingLine is the unit line that refuses NoIOURingCalls.
+const NoIOURingLine = "SystemCallFilter=~" + NoIOURingCalls
+
+// DeniedCallErrorNumber is how a refused call is answered in every unit that
+// runs a site's code (SystemCallErrorNumber=) and in the step: the call fails
+// with "Operation not permitted" and the program goes on without it (libuv,
+// and so Node.js, uses io_uring only when io_uring_setup succeeds, measured
+// with UV_USE_IO_URING=1).
+const DeniedCallErrorNumber = "EPERM"
+
 // StepViewNotAView names the task's rules that are no file-system view and so
 // no part of a StepView (TestTheStepViewIsTheTasksView): SocketBindDeny=any
 // keeps a task from holding a port. The step holds it another way (R4c8,

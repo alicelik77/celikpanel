@@ -400,9 +400,14 @@ func render(p Profile, c Caps, transient bool) ([]string, error) {
 		// release's unit denies besides the family's (docs/DBMANAGER-JOIN-DESIGN.md
 		// §D.2, fix round 4 of 12 December 2026). systemd joins the deny lines.
 		list = append(list, directive{line: "SystemCallFilter=" + DBManagerSyscallDeny})
+	} else {
+		// R5a (17 December 2026): no io_uring for a site's code (NoIOURingCalls).
+		// @system-service allows them (through @aio). The database tool's
+		// instance runs CelikPanel's own program and keeps its lines.
+		list = append(list, directive{line: NoIOURingLine})
 	}
 	list = append(list, []directive{
-		{line: "SystemCallErrorNumber=EPERM"},
+		{line: "SystemCallErrorNumber=" + DeniedCallErrorNumber},
 		{line: "RestrictAddressFamilies=" + addressFamiliesOf(p)},
 		{line: "UMask=" + kindUMask(p.Kind)},
 	}...)

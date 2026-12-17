@@ -29,7 +29,7 @@ ortamı işi de Python uygulamaları ve yüklenen programlar için bunu kullanı
 | Dosyalar | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp ve /var/tmp birime özeldir, durunca silinir), `PrivateDevices`, `UMask=0077`. Barındırma ağacı boş ve salt okunurdur; içine yalnız programın kendi klasörü bağlanır. Yazılabilen tek yer o klasördür. |
 | Gizlenen yollar | `/run/celikpanel` (ajan soketi), `/run/php` ve `/run/php-fpm` (bütün sitelerin PHP-FPM soketleri), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (`sendmail` yolu dahil) ve en sonda `/run/celikpanel-ftp` (sitelerin ek FTP/SFTP girişlerinin kapalı klasörleri, §2.2). |
 | Çekirdek | Çekirdek ayarları, modüller, günlükler, saat, makine adı, cgroup ağacı ve ad alanları korunur. `PrivateIPC` açıktır. |
-| Sistem çağrıları | `@system-service` grubu kullanılır. Hata ayıklama, bağlama (mount), ham giriş/çıkış, yeniden başlatma, takas, modül, eski çağrılar ve çekirdek anahtarlığı bu gruptan çıkarılır. `process_vm_readv`/`writev` çağrıları da kapalıdır. |
+| Sistem çağrıları | `@system-service` grubu kullanılır. Hata ayıklama, bağlama (mount), ham giriş/çıkış, yeniden başlatma, takas, modül, eski çağrılar ve çekirdek anahtarlığı bu gruptan çıkarılır. `process_vm_readv`/`writev` çağrıları da kapalıdır. R5a'dan (17 Aralık 2026) beri ayrı bir satırla io_uring de kapalıdır (`SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; CelikPanel'in kendi programını çalıştıran veritabanı aracının kendi örneğinde yok). Kapalı bir çağrı "Operation not permitted" ile başarısız olur (`SystemCallErrorNumber=EPERM`). io_uring isteyen bir program onun olmadığını öğrenir ve onsuz devam eder (Node.js, ölçüldü). |
 | Süreçler | Başka kullanıcıların süreçleri görünmez. |
 | Ağ | Ham soket ve paket soketi açılamaz. Bulut üst veri adresleri (169.254.169.254 ve benzerleri) ile bağlantı yerel (link-local) adresler kapalıdır. Program yalnız kendi döngü (loopback) portlarına bağlanabilir. Başka port, 0 numaralı port ve UDP kapalıdır. |
 | Posta | SMTP çıkış engeli (§3). |
@@ -756,9 +756,14 @@ bir `:!<komut>` satırı o komutu sitenin hesabıyla, sitenin sınırları dış
   ayarlar ve yeniden okur. R4c10'dan beri, her sunucuda, kapsamla ya da kapsamsız, ardından komuta bir
   zamanlanmış görevin adres ailesi kuralını bir sistem çağrısı süzgeci olarak verir; liste, görevin
   biriminin yazıldığı tek listedir (`sitesandbox.TaskAddressFamilies`), ve `Seccomp: 2` satırını yeniden
-  okur: `AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki her ailenin (`AF_ALG` ve `AF_VSOCK`
-  dahil) soketi bir görevde olduğu gibi "Address family not supported" ile başarısız olur (0'dan 46'ya her
-  aile ölçüldü). R4c12'den beri aynı süzgeç, sunucunun kendi çağrı biçiminden başka bir biçimde yapılan
+  okur: `AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki her aile için bir `socket()` çağrısı
+  (`AF_ALG` ve `AF_VSOCK` dahil) bir görevde olduğu gibi "Address family not supported" ile başarısız
+  olur (0'dan 46'ya her aile ölçüldü). Bir io_uring soket isteği (`IORING_OP_SOCKET`, 5.19 ve sonraki
+  çekirdekler) `socket()` çağrısı değildir ve bu kural onu görmez; R5a'dan beri io_uring bir sitenin
+  koduna kapalıdır: aynı süzgeç `io_uring_setup`, `io_uring_enter` ve `io_uring_register` çağrılarını,
+  bir sitenin kodunu çalıştıran her birimin yaptığı gibi (`sitesandbox.NoIOURingCalls`), "Operation not
+  permitted" ile yanıtlar; böylece bu dolambaçlı yol da kapanır (ölçüldü: listenin dışındaki hiçbir aile
+  io_uring üzerinden açılmaz, 0'dan 46'ya aileler). R4c12'den beri aynı süzgeç, sunucunun kendi çağrı biçiminden başka bir biçimde yapılan
   her çağrıyı, bir görevin `SystemCallArchitectures=native` satırının
   (`sitesandbox.TaskSystemCallArchitectures`) yaptığı gibi "Bad system call" (SIGSYS) ile sonlandırır:
   amd64'te 32 bitlik bir x86 çağrısı (`int $0x80`; 64 bitlik bir süreç bu ailelerin soketlerini önceden
@@ -1969,7 +1974,9 @@ kendi ayar dosyası (sonraki dosya üstün gelir) (`StandardInput=` yok: 16 Aral
 <n>.sh`, SMTP engelinin yardımcı satırları (§3; görevlerin kendi yardımcı kopyasıyla,
 `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4), `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 AF_NETLINK`, R4c12'den beri (sitenin programları ve PHP'si gibi) `SystemCallArchitectures=native`,
-programların günlük hız sınırı (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`)
+R5a'dan (işleme sürümü 5) beri tek çağrı süzgeci olarak `SystemCallFilter=~io_uring_setup
+io_uring_enter io_uring_register` ile `SystemCallErrorNumber=EPERM` (sitenin programları ve PHP'si
+gibi io_uring yok), programların günlük hız sınırı (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`)
 ve `LimitCORE=0`, ayrıca systemd uygulayabiliyorsa yerel bağlantı ve meta veri adreslerine
 `IPAddressDeny=`. Programların dosya sistemi korumasını (§1) **almaz**: bir cron işinin hiç olmadı,
 olsaydı sitenin dosyalarını yazan görevleri durdururdu. PHP ve dosya sistemi görünümü R3'te gelir.
@@ -2107,6 +2114,7 @@ ayar dosyasına hiçbir zaman yazılmaz; buna ihtiyaç duyan bir görev onu komu
 | arka planda çalışır bırakılan bir süreç | çalışmayı sürdürür | sitenin diliminde ve §3'ün kuralı altında çalışmayı sürdürür; systemd bunu yazar (yukarıda) |
 | set-user-id ya da set-group-id bir program (`sudo`, `crontab`, dosya yetenekli `ping`, `dotlockfile`, `at`, sunucunun `sendmail`'i ve dolayısıyla bir betikten PHP `mail()`) | yetkisini alır | yetkisi olmadan çalışır (`NoNewPrivileges=yes` açıkça konur) ve başarısız olabilir; e-posta bir girişle (bu sunucudaki bir posta kutusu ya da dışarıdaki bir posta sağlayıcısındaki bir hesap) SMTP üzerinden gider |
 | 32 bitlik bir program | çalışır (çekirdeğin 32 bitlik programları çalıştırdığı yerde) | ilk sistem çağrısında "Bad system call" ile durur (`SystemCallArchitectures=native`, R4c12) |
+| io_uring isteyen bir program | onu alır | ona izin verilmediğini öğrenir ve onsuz devam eder (R5a) |
 | sitenin sınır dosyası yok | — | çalışma atlanır (başarısız sayılmaz), yeniden başlatmadan sonra da, panel olmadan da |
 | sunucu sahibinin giriş başına sınırları (`/etc/security/limits.conf`, `pam_limits`) | geçerlidir (cron bir PAM oturumu açar) | geçerli değildir (PAM oturumu yok); sitenin dilim sınırları geçerlidir |
 | aynı saniyede başlayacak çok görev | hepsi o saniyede başlar (cron rastgele gecikme koymaz) | aynı: rastgele gecikme eklenmez |

@@ -25,6 +25,10 @@ func TestTheTaskAndTheStepShareOneFamilyList(t *testing.T) {
 		for name, want := range map[string]string{
 			"RestrictAddressFamilies": sitesandbox.TaskAddressFamilies,
 			"SystemCallArchitectures": sitesandbox.TaskSystemCallArchitectures,
+			// R5a: no io_uring, the one call filter line of a task, and its
+			// answer; written out here (the step refuses the same names).
+			"SystemCallFilter":      "~io_uring_setup io_uring_enter io_uring_register",
+			"SystemCallErrorNumber": "EPERM",
 		} {
 			var lines []string
 			for _, line := range strings.Split(service, "\n") {
@@ -41,5 +45,8 @@ func TestTheTaskAndTheStepShareOneFamilyList(t *testing.T) {
 	// any other); written out here, so a change of the constant is seen.
 	if sitesandbox.TaskSystemCallArchitectures != "native" {
 		t.Fatalf("a task's call form %q: the run-as-site step has a filter for native only", sitesandbox.TaskSystemCallArchitectures)
+	}
+	if sitesandbox.NoIOURingLine != "SystemCallFilter=~"+sitesandbox.NoIOURingCalls || sitesandbox.DeniedCallErrorNumber != "EPERM" {
+		t.Fatalf("the task's io_uring line is not the step's list: %q %q", sitesandbox.NoIOURingLine, sitesandbox.DeniedCallErrorNumber)
 	}
 }

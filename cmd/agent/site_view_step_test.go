@@ -34,6 +34,8 @@ func alpha170UnitBody(unit, account string, php bool, generation int) string {
 	}
 	return "# A unit written by CelikPanel.\n" + sitesandbox.GenerationMarker + strconv.Itoa(generation) + "\n" +
 		"[Unit]\nDescription=CelikPanel app: shop.example.test\n\n[Service]\nUser=" + account + "\nSlice=system.slice\n" +
+		// alpha.170's call lines (R5a: the step adds the io_uring line after the deny line).
+		"SystemCallArchitectures=native\nSystemCallFilter=@system-service\nSystemCallFilter=" + sitesandbox.SyscallDeny + "\nSystemCallErrorNumber=EPERM\n" +
 		"BindPaths=/run/celikpanel-sandbox/" + unit + "/app:/var/www/celikpanel/sites/shop.example.test\n" +
 		hidden + "\n" + sitesandbox.AddressBlockLine() + "\nLogRateLimitIntervalSec=30s\nSocketBindDeny=any\n\n[Install]\nWantedBy=multi-user.target\n"
 }
@@ -143,6 +145,9 @@ func TestTheSiteViewStepBringsUnitsWrittenBeforeR4bAndRestartsEachRunningOneOnce
 		}
 		if !strings.Contains(body, "\n"+sitesandbox.AccountViewLine(account)+"\n"+sitesandbox.SiteHiddenPathsLine()+"\n"+sitesandbox.AddressBlockLine()+"\n") {
 			t.Fatalf("%s: not in the view's form:\n%s", unit, body)
+		}
+		if !strings.Contains(body, "\nSystemCallFilter="+sitesandbox.SyscallDeny+"\n"+sitesandbox.NoIOURingLine+"\nSystemCallErrorNumber=EPERM\n") {
+			t.Fatalf("%s: no io_uring line after the deny line (R5a):\n%s", unit, body)
 		}
 		if strings.Count(body, "InaccessiblePaths=") != 1 || !strings.Contains(body, "Description=CelikPanel app: shop.example.test\n") {
 			t.Fatalf("%s: one hidden line and the Description untouched expected:\n%s", unit, body)
