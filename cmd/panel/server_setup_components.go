@@ -850,7 +850,8 @@ func setupPDNSSystemBlocker(draft serverSetupDraft, host core.ManagedServiceHost
 // PowerDNS build the server would install, for the main or the own role. On
 // Ubuntu 26.04 (own role only; the main role is refused by the system rule
 // before) it is Ubuntu's own archive build of the 5.0 series; everywhere else
-// the package family's rule below, unchanged.
+// the package family's rule below, unchanged. An unread candidate is not
+// refused: only a paired primary and Arch read the build again (see below).
 // Bu sistemde kurulacak PowerDNS yapısına sistemin kuralı uygulanır.
 func serverSetupPDNSCandidateBlocker(host core.ManagedServiceHostProfile, candidate *transport.PDNSFreshPrimaryCandidateResponse) string {
 	if !serverSetupPDNSOwnDNSSystemTested(host) {
@@ -871,8 +872,10 @@ func serverSetupPDNSCandidateBlocker(host core.ManagedServiceHostProfile, candid
 // PowerDNS build this server would install, so the wizard offers PowerDNS as
 // the main DNS server only when the DNS step will accept it: Debian's archive
 // build of the tested series (dnsengineartifact), from Debian's own archive.
-// An unread candidate stays unknown, not refused: the Agent reads it again
-// before any effect.
+// An unread candidate stays unknown, not refused. For a paired primary and on
+// Arch the Agent reads the build again before any effect; one server's own
+// install takes the distribution's candidate (the unit's identity is checked,
+// the build is not read again).
 // Sihirbazin sundugu yapi, DNS adiminin kabul ettigi kuraldan gelir.
 func serverSetupPDNSMainCandidateBlocker(candidate *transport.PDNSFreshPrimaryCandidateResponse) string {
 	return serverSetupPDNSMainCandidateBlockerFor("apt", candidate)

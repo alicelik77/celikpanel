@@ -4134,7 +4134,7 @@ the setup's one-server DNS step runs Server → DNS's own PowerDNS install
 (topology standalone, the ordinary install with its install-ownership
 receipt, the unit identity check of `internal/pdnsvendor`, no native catalog
 marker), the very operation Debian 13's one-server setup runs, and the one
-measured on a real Ubuntu 26.04 machine the same day from Server → DNS
+measured on a real Ubuntu 26.04 machine on 17 December 2026 from Server → DNS
 (`pdns-server` and `pdns-backend-sqlite3` 5.0.2-1build1, the unit byte-equal
 to Debian 13's certified one, a zone with records, a reboot). The setup
 offers it when the build the server would install is Ubuntu's own archive

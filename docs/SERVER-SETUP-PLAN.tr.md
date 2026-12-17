@@ -23,8 +23,8 @@ değişiklik). Bu, aşağıdaki ikinci maddenin yerini yalnız Ubuntu 26.04 içi
   ("tek sunucunun kendi DNS sunucusu olarak sunulur, bir çiftin ana DNS
   sunucusu olarak henüz sunulmaz").
 - DNS adımı değişmedi: tek sunucunun DNS adımı Sunucu → DNS'in kendi kurulumunu
-  çalıştırır (topoloji tek sunucu, yerel katalog işareti yok); bu işlem bugün
-  Ubuntu 26.04'te Sunucu → DNS'ten ölçüldü.
+  çalıştırır (topoloji tek sunucu, yerel katalog işareti yok); bu işlem 17 Aralık
+  2026'da Ubuntu 26.04'te Sunucu → DNS'ten ölçüldü.
 - Yapı: katalog ve inceleme Agent'ın aday okumasını (`PDNSFreshPrimaryCandidateV1`;
   arşivi artık dağıtımın kendi kuralıyla adlandırır) okur ve `own` görevini
   yalnız Ubuntu arşivinin 5.0 serisindeki kendi yapısı için sunar
@@ -53,7 +53,7 @@ olarak saklanır). Birim kimliği denetimi değişmedi, eskisi kadar sıkıdır.
   kurabilir.
 - `serverSetupPDNSMainSystemTested` değişmedi: Ubuntu 24.04'te olduğu gibi
   kurulum PowerDNS'i bir çiftin ana DNS sunucusu olarak reddeder. (Kendi DNS'ini
-  tutan tek sunucu için bu ret aynı gün kaldırıldı; yukarıya bakın.)
+  tutan tek sunucu için bu ret 17 Aralık 2026'da kaldırıldı; yukarıya bakın.)
 - Her sistem için değişmeyenler: hizmet veren BIND asla PowerDNS'e geçirilmez
   (`bind_source_pdns_switch_unsupported`); PowerDNS, Sunucu → DNS'ten yalnız DNS
   motoru olmayan bir sunucuya gelir; DNS motoru Bileşenler'den asla kaldırılmaz.

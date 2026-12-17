@@ -25,7 +25,7 @@ that date). This replaces the second bullet below for Ubuntu 26.04 only.
   pair").
 - The DNS step is unchanged: one server's DNS step runs Server → DNS's own
   install (topology standalone, no native catalog marker), the operation
-  measured on Ubuntu 26.04 from Server → DNS today.
+  measured on Ubuntu 26.04 from Server → DNS on 17 December 2026.
 - The build: the catalogue and the review read the Agent's candidate
   (`PDNSFreshPrimaryCandidateV1`, which now names the archive by the
   distribution's own rule) and offer `own` only for Ubuntu's own archive build
@@ -51,7 +51,7 @@ The unit identity check is unchanged and as strict as before.
   is accepted, and Server → DNS can install, switch to or reinstall it.
 - `serverSetupPDNSMainSystemTested` is unchanged: as on Ubuntu 24.04, setup
   refuses PowerDNS as the main DNS server of a pair. (For one server that
-  keeps its own DNS this refusal was lifted the same day; see above.)
+  keeps its own DNS this refusal was lifted on 17 December 2026; see above.)
 - Unchanged for every system: a serving BIND is never switched to PowerDNS
   (`bind_source_pdns_switch_unsupported`); PowerDNS comes from Server → DNS
   only on a server without a DNS engine; a DNS engine is never removed from

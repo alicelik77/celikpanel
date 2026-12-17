@@ -3958,7 +3958,7 @@ değildir: kurulumun tek sunucu DNS adımı Sunucu → DNS'in kendi PowerDNS
 kurulumunu çalıştırır (topoloji tek sunucu; kurulum sahipliği makbuzu ve
 `internal/pdnsvendor` birim kimliği denetimiyle olağan kurulum; yerel katalog
 işareti yok). Debian 13'ün tek sunucu kurulumunun çalıştırdığı işlem budur ve
-aynı gün gerçek bir Ubuntu 26.04 makinesinde Sunucu → DNS'ten ölçülmüştür
+17 Aralık 2026'da gerçek bir Ubuntu 26.04 makinesinde Sunucu → DNS'ten ölçülmüştür
 (`pdns-server` ve `pdns-backend-sqlite3` 5.0.2-1build1, birim Debian 13'ün
 sertifikalı birimiyle bayt bayt aynı, kayıtlı bir bölge, yeniden başlatma).
 Kurulum bunu, sunucunun kuracağı yapı Ubuntu arşivinin 5.0 serisinden kendi

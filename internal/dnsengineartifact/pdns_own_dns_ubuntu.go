@@ -23,11 +23,12 @@ import (
 const PDNSOwnDNSUbuntuSeries = "5.0"
 
 // pdnsUbuntuArchiveRevision is a revision Ubuntu's archive gives a package:
-// Debian's ("1"), a rebuild ("1build1"), an Ubuntu change or stable update
+// Debian's ("1"), a rebuild ("1build1"), a later rebuild inside the stable
+// release ("1build1.1", "1build0.26.04.1"), an Ubuntu change or stable update
 // ("1ubuntu1", "1ubuntu0.1", "0ubuntu0.26.04.1"). A PPA ("~ppa1"), a backport
 // ("~26.04.1", "~bpo"), the PowerDNS repository's builds ("1pdns.resolute")
 // and Debian's own ("+deb13u1") carry other revisions.
-var pdnsUbuntuArchiveRevision = regexp.MustCompile(`^[0-9]+(build[0-9]+)?(ubuntu[0-9]+(\.[0-9]+)*)?$`)
+var pdnsUbuntuArchiveRevision = regexp.MustCompile(`^[0-9]+(build[0-9]+(\.[0-9]+)*)?(ubuntu[0-9]+(\.[0-9]+)*)?$`)
 
 // PDNSOwnDNSUbuntuVersion reports whether a full package version is an Ubuntu
 // archive build of a release of the measured 5.0 series: a valid Debian
