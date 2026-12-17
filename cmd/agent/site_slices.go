@@ -851,6 +851,20 @@ func (a *Agent) ApplySiteSlicesV1(req *transport.ApplySiteSlicesRequest, resp *t
 		resp.Sites[i].Outcome, resp.Sites[i].Detail, resp.Sites[i].Reason = transport.SiteFileOutcomeFailed, text+why, reason
 		log.Printf("site slice: %s: %s", sitesandbox.SliceName(resp.Sites[i].SiteID), resp.Sites[i].Detail)
 	}
+	// 17 Dec 2026 (site_session_limits.go): the site accounts' sign-in
+	// sessions follow the changed limits, an open session included; what
+	// does not hold is said in the journal (the answer per site stays the
+	// slice file's: its status has no place for the sessions).
+	var sessions []transport.SiteSlice
+	for i := range req.Sites {
+		for _, id := range accepted {
+			if req.Sites[i].SiteID == id {
+				sessions = append(sessions, req.Sites[i])
+				break
+			}
+		}
+	}
+	syncSiteSessionLimits(sessions)
 	return nil
 }
 

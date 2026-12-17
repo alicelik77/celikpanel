@@ -479,7 +479,8 @@ leaves within about an hour. Repeating the step changes nothing.
 service has a unit), commands the Agent runs as the site account, SSH and SFTP
 sessions, and the crontabs of sites not moved into their limits run outside
 these units; for them the reach table (§11), where it is in force, is the
-block.
+block. (SSH and SFTP sessions carry the site's three limits as a budget of
+their own, §9.6, but not this line.)
 
 **When the line takes effect.** A unit started after the reload carries it
 from that start. For a service that was already running, the lab measurement
@@ -2863,6 +2864,104 @@ programs run where CelikPanel starts them; a user manager that already lingered 
 until the owner ends it, and a process a finished task left behind keeps running inside the
 site's limits until the administrator ends it (§9.2).
 
+### 9.6 A site account's sign-in sessions within the site's limits (17 December 2026)
+
+**What was open.** An SSH or SFTP sign-in of a site account goes through sshd with `UsePAM yes`
+and `pam_systemd`: its processes (the shell, every command and uploaded program it starts, the
+SFTP server) live in `user-<uid>.slice/session-<n>.scope` below `user.slice`, not in the site's
+slice. Until this change an account given the SSH right therefore ran uploaded programs outside
+the site's limits (the only bound was the distribution's `TasksMax=33%` of the server's process
+limit for every account's sessions).
+
+**What holds now.** For every site account whose site has limits (the Agent receives the site's
+limits, on a server that can hold them: the same condition under which its slice file is
+written), systemd's own unit for that account's sessions, `user-<uid>.slice`, carries the same
+three limits as the site's slice, by a drop-in of CelikPanel's own,
+`/etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf`:
+
+```
+[Slice]
+MemoryMax=<the site's memory>M
+MemorySwapMax=0
+TasksMax=<the site's processes and threads>
+CPUQuota=<the site's processor share>%
+```
+
+Everything the account runs in its SSH and SFTP sessions together is bounded by the site's
+numbers: at the memory limit the kernel stops one of its processes, at the process limit no new
+process or thread starts, and the processor limit slows it down. **It is a budget of its own
+beside the site's slice**: what the sessions use and what the site's programs use are not added
+together, and each may use up to the site's numbers. Nothing is moved: the Agent moves no
+process, no command is forced on a sign-in, PAM is not changed. It is the native unit with native
+settings, so it keeps working with the panel stopped or removed (D-022), and
+`systemctl cat user-<uid>.slice` shows it. The file's header says what it is, that CelikPanel
+wrote it and the one command that removes it; it names the uid and the site's number, never the
+account or the domain (every local account can read it).
+
+- **When it is written.** At a site's creation (from the request's limits); after each Panel
+  start, by the side doors step, for every site whose limits the Panel sends, so a server updated
+  from alpha.170 gets it with no action of the owner and no reinstall; and again whenever the
+  limits change (the same call that writes the slice files; a site without a slice file yet gets
+  the drop-in too). An account without the SSH right gets it as well: its SFTP sessions land in
+  the same unit, and the right can be given later.
+- **When it goes.** When the uid no longer belongs to a site account (or an administrator account
+  comes to share it): at the site's deletion, and at every later pass. The panel has no way to lift a site's limits (every key of a site falls
+  back to the server's default or the code's, within its range), so there is no other removal.
+- **The additional FTP/SFTP logins** ([FTP-LOGINS.md](FTP-LOGINS.md)) have the site's uid: their
+  SFTP sessions land in the same unit and share this budget, with no file of their own. Their FTP
+  sessions stay in vsftpd's own unit, outside this budget; they run no program of the customer's.
+- **The owner's rights (D-031)**, as for the slice file and the service manager's mask: another
+  file in that folder is the owner's and untouched (one whose name sorts later wins over
+  CelikPanel's, since systemd reads the drop-ins by name); CelikPanel's file changed by the owner
+  is kept and said, and CelikPanel's text waits beside it as `.celikpanel-pending`, which systemd
+  does not load; the owner's removal of it stands and is said; a uid an administrator account
+  shares (a member of `sudo`, `admin` or `wheel`) or root never gets one. Each file is recorded in
+  the sandbox record like the other files of §9.5 (kind `site_session_limits`).
+- **A server that cannot hold a site's limits** (no unified cgroup hierarchy, or one without its
+  memory, pids or cpu controller) gets no drop-in: the site limits' own notice covers it, and
+  nothing new is promised.
+- **A session that is open while the numbers change gets them without being cut.** On systemd 257
+  a reload does not apply a changed drop-in to a loaded unit (measured, below), as for a site's
+  slice (§8.2): the step then applies systemd's effective values to the running unit with
+  `systemctl set-property --runtime`, removes the runtime files that call made, and reads back
+  what systemd applies. A unit that differs from the file's numbers (another drop-in decides, or
+  the kernel did not take them) is said in the journal and in the step's answer
+  (`session_limits`); the status of a site's limits has no place for the sessions, and there is
+  no new screen. A unit that is not loaded takes the file at the account's next sign-in.
+- **Removing it by hand:** `rm /etc/systemd/system/user-<uid>.slice.d/50-celikpanel-site-limits.conf && systemctl daemon-reload`.
+  On systemd 257 a session already open keeps the numbers until the account signs in again or
+  its sessions end. After the panel is removed the drop-ins stay.
+
+**What is still different for a session.** A session is not one of the site's units: it is
+closed into the account's own root ([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md)), not into the
+units' narrow view (§2.3: the one hidden-paths list, the account's filtered `/etc/passwd` and
+`/etc/group`, its own processes only), and the units' system-call rules (§1: the
+`SystemCallFilter=` set, no io_uring) do not apply to it.
+
+**Measured on 17 December 2026** (WSL guest, Debian 13, systemd 257.13, kernel 6.18; a
+throw-away account signing in to an sshd of its own on 127.0.0.1 with `UsePAM yes`; the drop-in
+at 200 MB, 40 processes and 20 %; `user@<uid>.service` masked as §9.5 leaves it):
+
+| Check | Seen |
+|---|---|
+| Sign-in | the session in `0::/user.slice/user-5002.slice/session-c3.scope`; systemd `MemoryMax=209715200`, `TasksMax=40`, `CPUQuotaPerSecUSec=200ms`; the kernel `memory.max` 209715200, `pids.max` 40, `cpu.max` `20000 100000` |
+| 400 MB allocated in the session | killed, exit 137; the kernel: `oom-kill:constraint=CONSTRAINT_MEMCG,...,oom_memcg=/user.slice/user-5002.slice,...` and `Memory cgroup out of memory: Killed process ... (python3)`; the guest went on |
+| A fork loop | `fork refused after 36 children: Resource temporarily unavailable` (40 with the session's own processes) |
+| Two busy loops for 6 s | 1218 ms of processor (20 %), `nr_throttled 78` of 81 periods |
+| SFTP | `pwd` and `ls` worked |
+| A sign-in while the unit is at its process limit | the key is accepted, then sshd logs `fatal: fork of unprivileged child failed` and the client says `Connection reset by peer`; SFTP the same |
+| Numbers changed (300 MB, 60, 30 %) while a session is open | systemd showed them at once; the kernel kept 200 MB, 40 and 20 % after `daemon-reload`; after `systemctl set-property --runtime` it held 300 MB, 60 and 30 %, and kept them after the runtime files were removed and systemd reloaded; the session stayed open |
+| The drop-in removed and reloaded | systemd `MemoryMax=infinity`, `TasksMax=41413` (the distribution's 33 %); the kernel kept the earlier numbers until the push or the next sign-in |
+| With the mask | `LoadState=masked`, no manager; `systemd-run --user`: `Failed to connect to user scope bus via local transport: No such file or directory`; `loginctl enable-linger`: `Could not enable linger: Access denied` (no polkitd); `at`: `You do not have permission to use at.`; `crontab -l`: `You (r6sacct) are not allowed to use this program (crontab)` (with `/etc/at.allow` and `/etc/cron.allow` not naming the account) |
+| Other ways out, from inside the session | `systemd-run --scope`: `Failed to start transient scope unit: Access denied`; `busctl` calls to logind (`SetUserLinger`) and to systemd (`StartTransientUnit`): `Call failed: Access denied` (no polkitd) |
+| `nohup setsid` with a double fork, then the session ended | the survivor stayed in `0::/user.slice/user-5002.slice/session-c16.scope` (the closing session), still under the unit's limits |
+
+Not measured: Ubuntu (systemd 255 applies a changed slice file at a reload, §8.1, so the push
+changes nothing there) and Arch; the ways out above with polkitd installed (§9.5's rule closes
+lingering there; the others ask for an administrator's password by polkit's defaults); a real site
+account through the panel (the real-system check
+before the beta).
+
 ## 10. A site's own PHP service
 
 *2 December 2026, corrected after two independent reviews (3 December 2026) · Tested as
@@ -4045,8 +4144,10 @@ off and offers Turn on again; after the press the next step brings the table up 
   included, never a closed port (§11.3).
 - **Shared PHP:** sites still in the shared PHP service are inside the table, but still see other
   customers' names and processes until they are moved into their own PHP service.
-- **The SSH right:** an account given it runs uploaded programs outside the site's limits, never
-  outside its reach.
+- **The SSH right:** an account given it runs uploaded programs in its sign-in sessions. They
+  carry the site's three limits as a budget of their own beside the site's slice, not added to it
+  (§9.6), but they are not the site's units: outside the units' narrow view and their system-call
+  rules, never outside its reach.
 
 **Not covered by this table:**
 

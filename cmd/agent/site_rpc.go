@@ -125,6 +125,10 @@ type siteLifecycleOps struct {
 	// masked (a new account's written, a deleted account's removed;
 	// side_doors_user_manager.go). Nil skips it.
 	syncUserManagers func() error
+	// 17 Dec 2026 (site_session_limits.go): the site account's sign-in
+	// sessions carry the site's limits (a new account's drop-in written from
+	// the request's slice; a deleted account's removed). Nil skips it.
+	syncSessionLimits func([]transport.SiteSlice)
 	// R4a: the site's account in the reach table (site_reach.go): put in
 	// after it is made, taken out with its ports after it is deleted. Nil
 	// skips it.
@@ -223,6 +227,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		createSiteTasks:   createSiteTasks,
 		removeSiteTasks:   removeSiteTasks,
 		syncUserManagers:  syncSiteUserManagers,
+		syncSessionLimits: func(slices []transport.SiteSlice) { syncSiteSessionLimits(slices) },
 		reachAccount:      reachSiteAccount,
 		applyLayout:       applyHostingLayout,
 		applyVhost:        a.nginxGen.ApplyVhost,
@@ -940,6 +945,12 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 			log.Printf("CreateSite %s: %v", req.Domain, err)
 		}
 	}
+	// 17 Dec 2026: the account's SSH and SFTP sessions carry the site's
+	// limits from its first sign-in (logged where not; the side doors step
+	// after the next Panel start writes it again).
+	if ops.syncSessionLimits != nil && req.Slice != nil {
+		ops.syncSessionLimits([]transport.SiteSlice{*req.Slice})
+	}
 	return nil
 }
 
@@ -1372,6 +1383,10 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		if err := ops.syncUserManagers(); err != nil {
 			log.Printf("DeleteSite %s: %v", req.Domain, err)
 		}
+	}
+	// 17 Dec 2026: the deleted account's session limits go with it.
+	if ops.syncSessionLimits != nil {
+		ops.syncSessionLimits(nil)
 	}
 	// R4a: the deleted account and its ports leave the reach table (a port
 	// a process of it still listens on stays until the next step).

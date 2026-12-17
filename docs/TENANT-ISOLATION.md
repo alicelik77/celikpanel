@@ -2080,8 +2080,10 @@ What still holds (said in full in SITE-SANDBOX.md §11.6):
     is limited by neither the table nor the port guard until it is moved (Problems now names it).
 11. Sites still in the shared PHP service are inside the table, but their PHP still sees other
     customers' names and processes on this server until it is moved into its own PHP service.
-12. An account given the SSH right runs uploaded programs outside the site's limits (never outside
-    its reach).
+12. An account given the SSH right runs uploaded programs in its sign-in sessions. They carry the
+    site's three limits as a budget of their own beside the site's slice, not added to it
+    ([SITE-SANDBOX.md](SITE-SANDBOX.md) §9.6), but they are not the site's units: outside the
+    units' narrow view and their system-call rules (never outside its reach).
 13. A site's own PostgreSQL role over the local socket and names other customers can list are not
     part of this table; unix sockets are decided by their file modes.
 14. **A proxy-type site whose target is a host name** lets its customer reach this server's own

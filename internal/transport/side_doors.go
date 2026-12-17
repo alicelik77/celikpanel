@@ -110,6 +110,10 @@ type SideDoorsState struct {
 	// UserManagers (second fix round): the site accounts' own service
 	// managers closed (masked) or still open, and why.
 	UserManagers *SideDoorsUserManagers `json:"user_managers,omitempty"`
+	// SessionLimits (17 December 2026): the site accounts' sign-in sessions
+	// held to their site's limits (user-<uid>.slice drop-ins), and why not
+	// where they are not. Absent from an older Agent.
+	SessionLimits *SideDoorsSessionLimits `json:"session_limits,omitempty"`
 	// DBToolsServer (slice C2, 1 Dec 2026): the database tools' local server
 	// answers only the panel's key. Absent from an older Agent.
 	DBToolsServer *SideDoorsDBToolsServer `json:"dbtools_server,omitempty"`
