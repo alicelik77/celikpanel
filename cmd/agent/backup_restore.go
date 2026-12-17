@@ -644,3 +644,14 @@ func restoreFailureOf(err error) (string, string) {
 	}
 	return "", ""
 }
+
+// restoreCauseOf is RestoreResponse.Cause (17 December 2026): the site's own
+// memory limit stopped the MariaDB client that loaded a database
+// (database_client_memory.go); Code says what became of the site, as before.
+func restoreCauseOf(err error) string {
+	var failure *restoreFailure
+	if errors.As(err, &failure) && databaseLoadAtSiteMemoryLimit(failure.reason) {
+		return backupspec.RestoreCauseSiteMemory
+	}
+	return ""
+}

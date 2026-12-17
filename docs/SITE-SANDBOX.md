@@ -979,6 +979,33 @@ has no limits of its own, may use the network (`connect` can reach port
 3306 of another host as the database's user) and may bind a port, and a
 program it leaves running keeps running until the Agent's unit stops.
 
+**A database load the site's memory limit stopped (17 December 2026).** Of a
+database load only the MariaDB client runs in such a step: with the site's
+account, in the site's slice when the account's units run there (the site's
+memory limit then bounds the client together with the site's own programs),
+otherwise in the fixed scope. The MariaDB server runs in its own service, and
+a PostgreSQL file is sent by the Agent from its own process, outside every
+site's slice: the site's memory limit never bounds a PostgreSQL import or
+restore. The client holds one statement at a time (up to 1 GiB), so a very
+large statement can reach the site's limit, and the kernel kills the client.
+The Agent reads the slice's counters before and after the client runs (the
+reader a site's tool step uses, which also reads `memory.events.local`). When
+the client ended by SIGKILL and both the slice's hierarchical `oom_kill` and
+its own `memory.events.local` `oom` rose (§8: a host-wide shortage raises
+only the first), the answer carries the cause `site_memory_limit` beside an
+import's `load_failed` or a restore's `load_reverted`, and the Panel answers
+`DB_IMPORT_SITE_MEMORY` or `BACKUP_RESTORE_SITE_MEMORY` with one sentence:
+the load was stopped at the site's memory limit; the database was put back
+from the safety copy taken just before; a customer or reseller asks the
+provider, the administrator raises the memory limit on the site's page or in
+its plan (for an import: or splits the file into smaller statements); then the
+import or restore is started again from the beginning. A kill in the fixed
+scope, a host-wide shortage, counters that could not be read, and a put-back
+that did not finish either keep the earlier answer (the client's line, or
+the sentence that names the kept safety copy). The cause is an additive field:
+an older Agent never sends it, an older Panel does not read it and shows the
+earlier words.
+
 **Where a server refuses the step.** A step runs nothing where the server
 cannot give it this view or its own mount table (a folder that cannot be a
 mount point of its own, binds hidden below one, a mount of the owner's own at

@@ -499,6 +499,13 @@ type siteToolSliceCounters struct {
 	local     bool
 	limitHits int64
 	atLimit   bool
+	// memoryLocal: memory.events.local was read; memoryLimitHits is its
+	// "oom", which rises only when the slice's OWN memory limit was reached
+	// (internal/sitesandbox/slice.go, SliceCounters). The database client's
+	// runner reads it (database_client_memory.go); the step's own rule above
+	// does not.
+	memoryLocal     bool
+	memoryLimitHits int64
 }
 
 func (c siteToolSliceCounters) tasksHit(before siteToolSliceCounters) bool {
@@ -515,6 +522,9 @@ func readSiteToolCounters(siteID int) siteToolSliceCounters {
 		return siteToolSliceCounters{}
 	}
 	c := siteToolSliceCounters{read: true, oomKills: cgroupCount(string(events), "oom_kill")}
+	if local, err := os.ReadFile(filepath.Join(dir, "memory.events.local")); err == nil {
+		c.memoryLocal, c.memoryLimitHits = true, cgroupCount(string(local), "oom")
+	}
 	if local, err := os.ReadFile(filepath.Join(dir, "pids.events.local")); err == nil {
 		c.local, c.limitHits = true, cgroupCount(string(local), "max")
 		return c

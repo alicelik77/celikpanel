@@ -154,6 +154,7 @@ func (a *Agent) RestoreBackup(req *backupspec.RestoreRequest, resp *backupspec.R
 		resp.Success = false
 		resp.Refusal = backupClusterRefusalOf(err)
 		resp.Code, resp.Detail = restoreFailureOf(err)
+		resp.Cause = restoreCauseOf(err)
 	}
 	return nil
 }

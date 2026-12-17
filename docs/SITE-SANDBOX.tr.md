@@ -788,6 +788,27 @@ kullanıcı kipindeki bir ajan) adım R4c8'den önceki gibi kapsamsız çalış�
 ağı kullanabilir (`connect` başka bir makinenin 3306 portuna veritabanının kullanıcısıyla ulaşabilir)
 ve port bağlayabilir; çalışır bıraktığı bir program ajanın birimi durana dek çalışır.
 
+**Sitenin bellek sınırının durdurduğu veritabanı yüklemesi (17 Aralık 2026).** Bir veritabanı
+yüklemesinin böyle bir adımda çalışan tek parçası MariaDB istemcisidir: sitenin hesabıyla, hesabın
+birimleri sitenin diliminde çalışıyorsa o dilimde (sitenin bellek sınırı istemciyi sitenin kendi
+programlarıyla birlikte sınırlar), değilse sabit kapsamda. MariaDB sunucusu kendi hizmetinde çalışır;
+PostgreSQL dosyasını ajan kendi sürecinden, hiçbir sitenin dilimine girmeden gönderir: sitenin bellek
+sınırı bir PostgreSQL içe aktarmasını ya da geri yüklemesini hiç sınırlamaz. İstemci bir seferde bir
+ifade tutar (en çok 1 GiB); çok büyük bir ifade sitenin sınırına ulaşabilir ve çekirdek istemciyi
+öldürür. Ajan, istemci çalışmadan önce ve sonra dilimin sayaçlarını okur (sitenin araç adımının
+kullandığı okuyucu; `memory.events.local` dosyasını da okur). İstemci SIGKILL ile bittiyse ve dilimin
+hem hiyerarşik `oom_kill` sayacı hem kendi `memory.events.local` `oom` sayacı arttıysa (§8: sunucu
+genelindeki bellek darlığı yalnız ilkini artırır), yanıt bir içe aktarmanın `load_failed` ya da bir
+geri yüklemenin `load_reverted` kodunun yanında `site_memory_limit` nedenini taşır; panel
+`DB_IMPORT_SITE_MEMORY` ya da `BACKUP_RESTORE_SITE_MEMORY` ile tek cümle söyler: yükleme sitenin bellek
+sınırında durduruldu; veritabanı hemen önce alınan güvenlik kopyasından geri getirildi; müşteri ya da
+bayi sağlayıcısına sorar, yönetici bellek sınırını sitenin sayfasında ya da paketinde yükseltir (içe
+aktarmada: ya da dosyayı daha küçük ifadelere böler); sonra içe aktarma ya da geri yükleme baştan
+yeniden başlatılır. Sabit kapsamdaki bir öldürme, sunucu genelindeki darlık, okunamayan sayaçlar ve geri
+getirmenin de bitmediği durum eski yanıtı korur (istemcinin satırı ya da saklanan güvenlik kopyasını
+adlandıran cümle). Neden eklemeli bir alandır: eski bir ajan onu hiç göndermez, eski bir panel onu
+okumaz ve eski sözleri gösterir.
+
 **Sunucunun adımı reddettiği yerde.** Sunucu adıma bu görünümü ya da kendi bağlama tablosunu
 veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altında örtülü bağlamalar, üç
 klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
