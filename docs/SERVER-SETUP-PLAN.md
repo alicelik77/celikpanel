@@ -10,10 +10,37 @@ This document records that agreement and the implementation acceptance criteria.
 It does not authorize an assistant to update any installed panel; the user starts
 every installed-panel update from CelikPanel itself, as required by [AGENTS.md](../AGENTS.md).
 
+## December 17 follow-up, second part: one server's own PowerDNS on Ubuntu 26.04 (beta source)
+
+Owner's decision of 17 December 2026: the first setup of ONE server on Ubuntu
+26.04 can install PowerDNS as that server's own DNS server (D-028, amendment of
+that date). This replaces the second bullet below for Ubuntu 26.04 only.
+
+- The catalogue has a third DNS role, `own` (one server keeping its own DNS),
+  beside `main` (a pair's main server) and `backup`. On every system but Ubuntu
+  26.04 amd64 it answers exactly as `main` does. On Ubuntu 26.04 amd64
+  (`serverSetupPDNSOwnDNSSystemTested`) PowerDNS is offered for `own`; for
+  `main` it is refused with `server_setup_pdns_pair_main_untested_system`
+  ("offered as one server's own DNS server, not yet as the main DNS server of a
+  pair").
+- The DNS step is unchanged: one server's DNS step runs Server → DNS's own
+  install (topology standalone, no native catalog marker), the operation
+  measured on Ubuntu 26.04 from Server → DNS today.
+- The build: the catalogue and the review read the Agent's candidate
+  (`PDNSFreshPrimaryCandidateV1`, which now names the archive by the
+  distribution's own rule) and offer `own` only for Ubuntu's own archive build
+  of the 5.0 series (`dnsengineartifact.PDNSOwnDNSUbuntuVersion`,
+  `PDNSOfficialUbuntuArchive`); otherwise `server_setup_pdns_own_untested_version`
+  or `server_setup_pdns_own_not_ubuntu_archive`, and the wizard names the build
+  it found. As on Debian 13's one-server path, the install itself takes the
+  distribution's candidate.
+- Not yet measured: the first setup itself choosing PowerDNS on Ubuntu 26.04.
+  It is measured on a real machine in the check before the release.
+
 ## December 17 follow-up: PowerDNS on Ubuntu 26.04 (beta source)
 
 Ubuntu 26.04 now has PowerDNS in the same roles as Ubuntu 24.04, and no
-others. Its archive carries `pdns-server` and `pdns-backend-sqlite3`
+others (see the part above for one server's own DNS server). Its archive carries `pdns-server` and `pdns-backend-sqlite3`
 5.0.2-1build1, whose `pdns.service` is byte for byte the Debian 13 unit the
 Agent already certifies (sha256 `60de4d7e…dea4`, measured on 17 December 2026;
 kept as `internal/pdnsvendor/testdata/ubuntu2604-pdns-server-5.0.2-1build1.service`).
@@ -23,8 +50,8 @@ The unit identity check is unchanged and as strict as before.
   the backup in the setup catalogue and review, a join by code with PowerDNS
   is accepted, and Server → DNS can install, switch to or reinstall it.
 - `serverSetupPDNSMainSystemTested` is unchanged: as on Ubuntu 24.04, setup
-  refuses PowerDNS as the main DNS server and for one server that keeps its
-  own DNS (`server_setup_pdns_main_untested_system`).
+  refuses PowerDNS as the main DNS server of a pair. (For one server that
+  keeps its own DNS this refusal was lifted the same day; see above.)
 - Unchanged for every system: a serving BIND is never switched to PowerDNS
   (`bind_source_pdns_switch_unsupported`); PowerDNS comes from Server → DNS
   only on a server without a DNS engine; a DNS engine is never removed from

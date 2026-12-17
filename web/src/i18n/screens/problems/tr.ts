@@ -64,6 +64,8 @@ export const trProblemsScreens: Record<ProblemsScreenKey, string> = {
     "setup.problem.pdnsMain.todo": "Bu sunucu için BIND’i seçin ya da PowerDNS’i yedek sunucuda kullanın.",
     "setup.problem.pdnsRepo.what": "PowerDNS burada sistemin kendi paketlerinden değil, sonradan eklenmiş bir yazılım kaynağından kurulacak.",
     "setup.problem.pdnsRepo.todo": "Bu sunucu için BIND’i seçin ya da eklenen o kaynağı sunucudan kaldırıp yeniden inceleyin.",
+    "setup.problem.pdnsOwnVersion.what": "Bu sunucunun kuracağı PowerDNS yapısı Ubuntu 26.04’ün kendi PowerDNS 5.0 yapısı değil.",
+    "setup.problem.pdnsOwnVersion.todo": "BIND’i seçin ya da APT’nin Ubuntu’nun kendi yapısını kurmasını sağlayıp yeniden inceleyin.",
     "setup.problem.publisherEndpoint.what": "Ana sunucunun panel adresi boş ya da geçerli bir https:// adresi değil.",
     "setup.problem.publisherEndpoint.todo": "Ana sunucunun panelini açtığınız, https:// ile başlayan adresi girin.",
     "setup.problem.hostRestart.what": "Bu sunucu güncellendi; güvenlik duvarının denetlenebilmesi için yeniden başlatılması gerekiyor.",

@@ -3950,6 +3950,32 @@ sürümünden sonra) kendiliğinden sürer. D-026'nın ilk kurulum kurtarma söz
 değişmez. Kanıt:
 [arch-powerdns-20261030](../deploy/e2e/dns-pair-acceptance/evidence/arch-powerdns-20261030/).
 
+**Değişiklik, 17 Aralık 2026 (sahibin kararı: "betaya girsin, baştan
+powerdns ile kurmak istiyorum").** Ubuntu 26.04 amd64'te ilk kurulum
+PowerDNS'i **tek sunucunun kendi DNS sunucusu** olarak sunar (kendi DNS'ini
+tutan tek sunucu, ikinci sunucu yok). Bu yukarıdaki boş eşli birincil
+değildir: kurulumun tek sunucu DNS adımı Sunucu → DNS'in kendi PowerDNS
+kurulumunu çalıştırır (topoloji tek sunucu; kurulum sahipliği makbuzu ve
+`internal/pdnsvendor` birim kimliği denetimiyle olağan kurulum; yerel katalog
+işareti yok). Debian 13'ün tek sunucu kurulumunun çalıştırdığı işlem budur ve
+aynı gün gerçek bir Ubuntu 26.04 makinesinde Sunucu → DNS'ten ölçülmüştür
+(`pdns-server` ve `pdns-backend-sqlite3` 5.0.2-1build1, birim Debian 13'ün
+sertifikalı birimiyle bayt bayt aynı, kayıtlı bir bölge, yeniden başlatma).
+Kurulum bunu, sunucunun kuracağı yapı Ubuntu arşivinin 5.0 serisinden kendi
+yapısıysa sunar: dönemsiz (epoch'suz) bir sürüm, bir Ubuntu arşivi revizyonu
+(`1build1`, `1ubuntu0.1`, `0ubuntu0.26.04.1`) ve APT'nin onun için adlandırdığı
+her arşivin Ubuntu'nun kendisi olması (`-proposed`, `-backports`, bir PPA ya da
+üreticinin deposu bulduğu yapıyı adlandırarak reddedilir). Debian 13'ün tek
+sunucu seçiminde olduğu gibi bu kuralı, kurulumun kataloğu ve incelemesi
+Agent'ın adayı salt-okur okumasına uygular; kurulumun kendisi dağıtımın adayını
+kurar. **Bir çiftin ana DNS sunucusu** olarak PowerDNS Ubuntu 26.04'te kendi
+cümlesiyle reddedilmeye devam eder (`server_setup_pdns_pair_main_untested_system`);
+Ubuntu 24.04 ikisi için de reddini korur, Ubuntu 22.04 ve Debian 12 her PowerDNS
+görevinde reddedilir. Debian 13 ve Arch değişmez. **Henüz ölçülmedi:** Ubuntu
+26.04'te ilk kurulumun kendisinin PowerDNS'i seçmesi (ve adayın okunmasının orada
+verdiği APT arşiv adları); bu, yayından önceki denemede gerçek bir Ubuntu 26.04
+makinesinde ölçülür ve o zamana kadar hiçbir parçası ölçülmüş sayılmaz.
+
 ---
 
 ## D-027 · Kabul koşuları yalnız deneyde geçerli lisans kullanır; lisans politikası değişmez

@@ -54,13 +54,21 @@ func (a *Agent) PDNSFreshPrimaryCandidateV1(_ *transport.Empty, resp *transport.
 	if err != nil {
 		return nil
 	}
-	*resp = pdnsFreshPrimaryCandidateFrom(sim)
+	*resp = pdnsFreshCandidateForDistro(sim, profile.ID)
 	return nil
 }
 
 // pdnsFreshPrimaryCandidateFrom reads a simulation of installing both
 // packages: known only when both are new installs at one version.
 func pdnsFreshPrimaryCandidateFrom(sim aptSimulation) transport.PDNSFreshPrimaryCandidateResponse {
+	return pdnsFreshCandidateForDistro(sim, "debian")
+}
+
+// pdnsFreshCandidateForDistro is that read with the distribution's own archive
+// rule for Official: Ubuntu's archive on Ubuntu (the setup's own-DNS role on
+// Ubuntu 26.04), Debian's everywhere else.
+// Official, dağıtımın kendi arşiv kuralıyla okunur.
+func pdnsFreshCandidateForDistro(sim aptSimulation, distroID string) transport.PDNSFreshPrimaryCandidateResponse {
 	resp := transport.PDNSFreshPrimaryCandidateResponse{State: "unknown"}
 	version := ""
 	official := true
@@ -70,7 +78,7 @@ func pdnsFreshPrimaryCandidateFrom(sim aptSimulation) transport.PDNSFreshPrimary
 			return resp
 		}
 		version = line.To
-		official = official && dnsengineartifact.PDNSOfficialDebianArchive(pdnsArchivesOf(sim, name, version))
+		official = official && dnsengineartifact.PDNSOfficialArchiveFor(distroID, pdnsArchivesOf(sim, name, version))
 	}
 	resp.State, resp.Version, resp.Official = "known", version, official
 	return resp

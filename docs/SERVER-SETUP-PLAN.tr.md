@@ -9,10 +9,38 @@ bu yönü onayladı. Bu belge anlaşmayı ve uygulamanın kabul ölçütlerini k
 Asistana kurulu panel güncelleme yetkisi vermez; [AGENTS.md](../AGENTS.md) gereği
 kurulu panel güncellemelerini kullanıcı CelikPanel'in kendi arayüzünden başlatır.
 
+## 17 Aralık ek kararı, ikinci bölüm: Ubuntu 26.04'te tek sunucunun kendi PowerDNS'i (beta kaynağı)
+
+Sahibin 17 Aralık 2026 kararı: Ubuntu 26.04'te TEK sunucunun ilk kurulumu
+PowerDNS'i o sunucunun kendi DNS sunucusu olarak kurabilir (D-028, o tarihli
+değişiklik). Bu, aşağıdaki ikinci maddenin yerini yalnız Ubuntu 26.04 için alır.
+
+- Katalogda `main` (bir çiftin ana sunucusu) ve `backup` yanında üçüncü bir DNS
+  görevi vardır: `own` (kendi DNS'ini tutan tek sunucu). Ubuntu 26.04 amd64
+  dışındaki her sistemde `main` ile tamamen aynı yanıtı verir. Ubuntu 26.04
+  amd64'te (`serverSetupPDNSOwnDNSSystemTested`) PowerDNS `own` için sunulur;
+  `main` için `server_setup_pdns_pair_main_untested_system` ile reddedilir
+  ("tek sunucunun kendi DNS sunucusu olarak sunulur, bir çiftin ana DNS
+  sunucusu olarak henüz sunulmaz").
+- DNS adımı değişmedi: tek sunucunun DNS adımı Sunucu → DNS'in kendi kurulumunu
+  çalıştırır (topoloji tek sunucu, yerel katalog işareti yok); bu işlem bugün
+  Ubuntu 26.04'te Sunucu → DNS'ten ölçüldü.
+- Yapı: katalog ve inceleme Agent'ın aday okumasını (`PDNSFreshPrimaryCandidateV1`;
+  arşivi artık dağıtımın kendi kuralıyla adlandırır) okur ve `own` görevini
+  yalnız Ubuntu arşivinin 5.0 serisindeki kendi yapısı için sunar
+  (`dnsengineartifact.PDNSOwnDNSUbuntuVersion`, `PDNSOfficialUbuntuArchive`);
+  değilse `server_setup_pdns_own_untested_version` ya da
+  `server_setup_pdns_own_not_ubuntu_archive` verir ve sihirbaz bulduğu yapıyı
+  adlandırır. Debian 13'ün tek sunucu yolunda olduğu gibi kurulumun kendisi
+  dağıtımın adayını kurar.
+- Henüz ölçülmedi: Ubuntu 26.04'te ilk kurulumun kendisinin PowerDNS'i seçmesi.
+  Yayından önceki denemede gerçek bir makinede ölçülür.
+
 ## 17 Aralık ek kararı: Ubuntu 26.04'te PowerDNS (beta kaynağı)
 
 Ubuntu 26.04'te PowerDNS artık Ubuntu 24.04'teki rollerin aynısında sunulur,
-başkasında sunulmaz. Sistemin arşivinde `pdns-server` ve `pdns-backend-sqlite3`
+başkasında sunulmaz (tek sunucunun kendi DNS sunucusu için yukarıdaki bölüme
+bakın). Sistemin arşivinde `pdns-server` ve `pdns-backend-sqlite3`
 5.0.2-1build1 bulunur; bunların `pdns.service` dosyası, Agent'ın zaten
 sertifikaladığı Debian 13 birim dosyasıyla bayt bayt aynıdır (sha256
 `60de4d7e…dea4`, 17 Aralık 2026'da ölçüldü;
@@ -24,8 +52,8 @@ olarak saklanır). Birim kimliği denetimi değişmedi, eskisi kadar sıkıdır.
   kabul edilir, Sunucu → DNS onu kurabilir, ona geçebilir ya da yeniden
   kurabilir.
 - `serverSetupPDNSMainSystemTested` değişmedi: Ubuntu 24.04'te olduğu gibi
-  kurulum PowerDNS'i ana DNS sunucusu olarak ve kendi DNS'ini tutan tek sunucu
-  için reddeder (`server_setup_pdns_main_untested_system`).
+  kurulum PowerDNS'i bir çiftin ana DNS sunucusu olarak reddeder. (Kendi DNS'ini
+  tutan tek sunucu için bu ret aynı gün kaldırıldı; yukarıya bakın.)
 - Her sistem için değişmeyenler: hizmet veren BIND asla PowerDNS'e geçirilmez
   (`bind_source_pdns_switch_unsupported`); PowerDNS, Sunucu → DNS'ten yalnız DNS
   motoru olmayan bir sunucuya gelir; DNS motoru Bileşenler'den asla kaldırılmaz.

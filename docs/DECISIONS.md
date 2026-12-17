@@ -4126,6 +4126,34 @@ series again, for example after a CelikPanel release that names it. The
 first-install recovery contract of D-026 is unchanged. Evidence:
 [arch-powerdns-20261030](../deploy/e2e/dns-pair-acceptance/evidence/arch-powerdns-20261030/).
 
+**Amendment, December 17, 2026 (owner decision: "betaya girsin, baştan
+powerdns ile kurmak istiyorum").** On Ubuntu 26.04 amd64 the first setup
+offers PowerDNS as the **own DNS server of one server** (one server keeping
+its own DNS, no second server). It is not the fresh paired primary above:
+the setup's one-server DNS step runs Server → DNS's own PowerDNS install
+(topology standalone, the ordinary install with its install-ownership
+receipt, the unit identity check of `internal/pdnsvendor`, no native catalog
+marker), the very operation Debian 13's one-server setup runs, and the one
+measured on a real Ubuntu 26.04 machine the same day from Server → DNS
+(`pdns-server` and `pdns-backend-sqlite3` 5.0.2-1build1, the unit byte-equal
+to Debian 13's certified one, a zone with records, a reboot). The setup
+offers it when the build the server would install is Ubuntu's own archive
+build of the 5.0 series: a version with no epoch, an Ubuntu archive
+revision (`1build1`, `1ubuntu0.1`, `0ubuntu0.26.04.1`) and every archive APT
+names for it Ubuntu's own (`-proposed`, `-backports`, a PPA or the vendor's
+repository are refused, naming the build found). As for Debian 13's
+one-server choice, that rule is applied by the setup's catalogue and review
+to the Agent's read-only read of the candidate; the install itself takes the
+distribution's candidate. As the **main DNS server of a pair**, PowerDNS
+stays refused on Ubuntu 26.04 with its own sentence
+(`server_setup_pdns_pair_main_untested_system`); Ubuntu 24.04 keeps its
+refusal for both and Ubuntu 22.04 and Debian 12 stay refused for every
+PowerDNS role. Debian 13 and Arch are unchanged. **Not yet measured:** the
+first setup itself choosing PowerDNS on Ubuntu 26.04 (and the APT archive
+names its candidate read gives there); it is measured on a real Ubuntu 26.04
+machine in the check before the release, and nothing of it is called measured
+before then.
+
 ---
 
 ## D-027 · Acceptance runs use a test-only fixture license; license policy is unchanged

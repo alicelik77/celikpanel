@@ -524,9 +524,10 @@ func (p *Panel) serverSetupStepChildMissing(ctx context.Context, step serverSetu
 }
 
 // serverSetupPDNSMainCandidateCode reads, read-only, the PowerDNS build this
-// server would install and applies the catalogue's rule to it.
+// server would install and applies the catalogue's rule to it (the main role
+// and one server's own role).
 func (p *Panel) serverSetupPDNSMainCandidateCode(ctx context.Context) string {
-	return serverSetupPDNSMainCandidateBlockerFor(p.managedServiceHostProfile().PackageFamily, p.readServerSetupPDNSCandidate(ctx))
+	return serverSetupPDNSCandidateBlocker(p.managedServiceHostProfile(), p.readServerSetupPDNSCandidate(ctx))
 }
 
 func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState, actor serviceOperationActor) (serverSetupPlan, error) {

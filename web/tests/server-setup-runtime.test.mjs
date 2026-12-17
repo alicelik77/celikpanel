@@ -1449,6 +1449,46 @@ test('wizard v2: the DNS software offer follows the catalogue, and the backup ro
     } finally { await cleanup(); }
 });
 
+test('wizard v2: one server reads the catalogue\'s own-DNS row, a pair reads the main row (Ubuntu 26.04, Beta 1)', async () => {
+    const engines = own => [
+        { id: 'bind', role: 'main', offered: true }, { id: 'pdns', role: 'main', offered: false, reason: 'server_setup_pdns_pair_main_untested_system' },
+        { id: 'bind', role: 'backup', offered: true }, { id: 'pdns', role: 'backup', offered: true },
+        { id: 'bind', role: 'own', offered: true }, own];
+    for (const [own, refusal] of [
+        [{ id: 'pdns', role: 'own', offered: true }, null],
+        [{ id: 'pdns', role: 'own', offered: false, reason: 'server_setup_pdns_own_not_ubuntu_archive', candidate_version: '5.0.2-1~ppa1' }, 'setup.v2.engine.notUbuntuArchive'],
+    ]) {
+        init(); const base = globalThis.fetch;
+        globalThis.fetch = async (url, options) => url === '/api/v1/setup/components'
+            ? Response.json({ ...setupCatalogFixture(), dns_engines: engines(own) }) : base(url, options);
+        try {
+            await mount();
+            await type('setup-main_domain', 'example.com'); await submit();
+            await pick('setup-server_count', '1'); await submit(); await submit(); await submit(); await submit();
+            assert.equal(textOf().includes('setup.v2.engine.pairUntested'), false, 'one server is not told about a pair');
+            await type('setup-local_ip', '203.0.113.10');
+            await pick('setup-dns_engine', 'pdns');
+            await submit();
+            if (refusal) {
+                assert.ok(textOf().includes(refusal), 'the refusal of the build is shown');
+                assert.ok(textOf().includes('setup.v2.engine.notOffered'));
+            } else {
+                assert.equal(textOf().includes('setup.v2.engine.notOffered'), false, 'PowerDNS is offered as this server\'s own DNS');
+                assert.equal(putDraft().dns_engine, 'pdns');
+                assert.equal(putDraft().server_count, 1);
+            }
+        } finally { await cleanup(); }
+    }
+    init(); const base = globalThis.fetch;
+    globalThis.fetch = async (url, options) => url === '/api/v1/setup/components'
+        ? Response.json({ ...setupCatalogFixture(), dns_engines: engines({ id: 'pdns', role: 'own', offered: true }) }) : base(url, options);
+    try {
+        await mount();
+        await toDNSHome();
+        assert.ok(textOf().includes('setup.v2.engine.pairUntested'), 'a pair\'s main server reads the main row');
+    } finally { await cleanup(); }
+});
+
 function waitingFixture(draft, phase, extra = () => null) {
     init('admin', { status: 'waiting', draft: { ...fresh().draft, ...draft }, server_ip: '203.0.113.10' });
     const marker = { plan_id: 'a'.repeat(32), request_id: 'b'.repeat(32), panel_domain: 'panel.example.com' };
