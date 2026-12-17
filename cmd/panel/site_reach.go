@@ -154,14 +154,20 @@ func (k *reachKeeper) current() *transport.ReachState {
 // reachRecords are the Panel's records the table is made from: every site
 // with its programs' ports (a Node.js site's, its service apps' with their
 // second port, its runtime apps'; a site's recorded app port whatever its
-// type), and the local database engines' ports.
+// type), and the local database engines' ports. A domain kept with DNS only
+// and a domain whose deletion has begun are sent too, marked as having no
+// account (17 December 2026, a DNS-only domain named outside the table on a
+// real machine): the Agent keeps any account it finds for them and names
+// only the missing account of any other site.
 func (p *Panel) reachRecords(ctx context.Context) (transport.ReachSyncRequest, error) {
 	req := transport.ReachSyncRequest{Sites: []transport.ReachSiteRecord{}, DatabasePorts: []int{}}
 	if p == nil || p.db == nil {
 		return req, errors.New("no database")
 	}
 	db := p.db.GetDB()
-	rows, err := db.QueryContext(ctx, `SELECT s.id, d.id, d.name, d.subscription_id, COALESCE(s.app_port, 0) FROM sites s JOIN domains d ON d.id = s.domain_id ORDER BY s.id`)
+	rows, err := db.QueryContext(ctx, `SELECT s.id, d.id, d.name, d.subscription_id, COALESCE(s.app_port, 0),
+		COALESCE(s.project_type, 'php') = 'dnsonly' OR EXISTS (SELECT 1 FROM domain_deletion_operations op WHERE op.domain_id = d.id)
+		FROM sites s JOIN domains d ON d.id = s.domain_id ORDER BY s.id`)
 	if err != nil {
 		return req, err
 	}
@@ -169,7 +175,7 @@ func (p *Panel) reachRecords(ctx context.Context) (transport.ReachSyncRequest, e
 	for rows.Next() {
 		var siteID, appPort int
 		var site transport.ReachSiteRecord
-		if err := rows.Scan(&siteID, &site.DomainID, &site.Domain, &site.SubscriptionID, &appPort); err != nil {
+		if err := rows.Scan(&siteID, &site.DomainID, &site.Domain, &site.SubscriptionID, &appPort, &site.NoAccountExpected); err != nil {
 			rows.Close()
 			return req, err
 		}

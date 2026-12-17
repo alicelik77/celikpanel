@@ -16,6 +16,12 @@ type ReachSiteRecord struct {
 	// Ports are the site's programs' recorded ports: a Node.js site's port,
 	// its service apps' ports (the second one too) and its runtime apps'.
 	Ports []int `json:"ports,omitempty"`
+	// NoAccountExpected: the records give this domain no system account (a
+	// domain kept with DNS only, or one whose deletion has begun). It never
+	// takes an account out: an account the Agent finds is in the table as
+	// any site's; only an account that does not exist is not named as a site
+	// outside the table (17 December 2026). An earlier Agent ignores it.
+	NoAccountExpected bool `json:"no_account_expected,omitempty"`
 }
 
 // ReachSyncRequest is Agent.SyncReachV1's request. Install puts the table
