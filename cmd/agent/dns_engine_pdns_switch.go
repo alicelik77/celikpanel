@@ -232,13 +232,34 @@ var pdnsReplacementIndexes = map[string]bool{
 	"namealgoindex": true,
 }
 
+// pdnsDatabaseSideFileSentence is the operator sentence for a PowerDNS
+// database that still has SQLite side files beside it when the Agent must
+// prove it as one file (D-024). The managed configuration keeps PowerDNS in
+// DELETE journalling (pdnsmanagedconf.JournalMode), so the files are left by a
+// writer that stopped in the middle of a write, by one still writing, or by a
+// configuration that overrides the journal mode. Restarting PowerDNS lets
+// SQLite finish or undo that write and, with the managed setting, return the
+// database to one file. Wire contract with cmd/panel
+// (dnsEnginePDNSDatabaseSideFileSentence): change both together.
+//
+// PowerDNS veritabanının yanında SQLite yan dosyaları durduğunda sahibin
+// okuyacağı cümle: ne oldu, kim ne yapar, nasıl devam edilir.
+const pdnsDatabaseSideFileSentence = "PowerDNS's database has SQLite side files beside it " +
+	"(pdns.sqlite3-wal, -shm or -journal) from an unfinished write, " +
+	"so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. " +
+	"The server owner restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only " +
+	"pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again."
+
 func requireNoPDNSDatabaseSidecars(path string) error {
 	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
 		if _, err := os.Lstat(path + suffix); !errors.Is(err, os.ErrNotExist) {
 			if err == nil {
-				err = errors.New(
-					"PowerDNS database has an unresolved SQLite sidecar",
-				)
+				err = &hostOperatorRefusal{
+					sentence: pdnsDatabaseSideFileSentence,
+					cause: errors.New(
+						"PowerDNS database has an unresolved SQLite sidecar",
+					),
+				}
 			}
 			return err
 		}
@@ -762,7 +783,7 @@ func verifyPDNSSourceZoneTx(
 	var noncanonicalRecords int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM records
-		WHERE domain_id = ? AND
+		WHERE domain_id = ? AND type IS NOT NULL AND
 		 (ordername IS NOT NULL OR auth IS NULL OR auth != 1)
 	`, domainID).Scan(&noncanonicalRecords); err != nil {
 		return err

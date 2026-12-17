@@ -2387,6 +2387,7 @@ class ControllerProtocolTest(unittest.TestCase):
             b"launch=gsqlite3\n"
             b"gsqlite3-dnssec=yes\n"
             b"gsqlite3-database=/var/lib/powerdns/pdns.sqlite3\n"
+            b"gsqlite3-pragma-journal-mode=DELETE\n"
             b"local-address=192.0.2.10\n"
             b"zone-cache-refresh-interval=0\nwebserver=no\napi=no\n"
         )

@@ -33,7 +33,7 @@ func prepareManagedDNSReadinessTest(t *testing.T, databasePath string) string {
 	}
 	managed := "launch=gsqlite3\ngsqlite3-dnssec=yes\ngsqlite3-database=" +
 		databasePath +
-		"\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n"
+		"\ngsqlite3-pragma-journal-mode=DELETE\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n"
 	if err := os.WriteFile(dnsManagedConf, []byte(managed), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func prepareDNSClusterRuntimeTest(t *testing.T) string {
 	dnsMainConf = filepath.Join(dir, "pdns.conf")
 	managed := "launch=gsqlite3\ngsqlite3-dnssec=yes\ngsqlite3-database=" +
 		pdnsDBPath() +
-		"\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n"
+		"\ngsqlite3-pragma-journal-mode=DELETE\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n"
 	if err := os.WriteFile(dnsManagedConf, []byte(managed), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -472,6 +472,7 @@ func TestManagedPowerDNSConfigRejectsParserAmbiguity(t *testing.T) {
 	baseline := "launch=gsqlite3\n" +
 		"gsqlite3-dnssec=yes\n" +
 		"gsqlite3-database=" + databasePath + "\n" +
+		"gsqlite3-pragma-journal-mode=DELETE\n" +
 		"local-address=192.0.2.10\n" +
 		"zone-cache-refresh-interval=0\n" +
 		"webserver=no\n" +
@@ -483,6 +484,30 @@ func TestManagedPowerDNSConfigRejectsParserAmbiguity(t *testing.T) {
 		name   string
 		config string
 	}{
+		// 17 Dec 2026: without the journal mode PowerDNS keeps its database
+		// in WAL mode and the engine switch's one-file proof refuses it.
+		{
+			name: "journal mode missing (PowerDNS's WAL default)",
+			config: strings.Replace(
+				baseline, "gsqlite3-pragma-journal-mode=DELETE\n", "", 1,
+			),
+		},
+		{
+			name: "journal mode WAL",
+			config: strings.Replace(
+				baseline, "gsqlite3-pragma-journal-mode=DELETE", "gsqlite3-pragma-journal-mode=WAL", 1,
+			),
+		},
+		{
+			name: "journal mode left alone",
+			config: strings.Replace(
+				baseline, "gsqlite3-pragma-journal-mode=DELETE", "gsqlite3-pragma-journal-mode=", 1,
+			),
+		},
+		{
+			name:   "journal mode twice",
+			config: baseline + "gsqlite3-pragma-journal-mode=DELETE\n",
+		},
 		{
 			name:   "bare launch appended",
 			config: baseline + "launch\n",
@@ -789,7 +814,7 @@ func TestDNSClusterReadinessReportsPowerDNSAvailability(t *testing.T) {
 
 	if err := os.WriteFile(dnsManagedConf, []byte(
 		"launch=gsqlite3\ngsqlite3-dnssec=yes\ngsqlite3-database="+databasePath+
-			"\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n",
+			"\ngsqlite3-pragma-journal-mode=DELETE\nlocal-address=192.0.2.10\nzone-cache-refresh-interval=0\nwebserver=no\napi=no\n",
 	), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -117,3 +117,56 @@ func TestProbePDNSAdoptionDatabaseChecksSQLiteRowsAndFrozenBytes(t *testing.T) {
 		t.Fatal("changed zone accepted after updating the frozen byte digest")
 	}
 }
+
+// `pdnsutil zone rectify` adds a row with NULL type, content, ttl and prio for
+// an empty non-terminal (_tcp.<zone> beside _autodiscover._tcp; lab of 17 Dec
+// 2026). It is PowerDNS's bookkeeping, not a record: adoption neither fails
+// on it nor counts it.
+func TestProbePDNSAdoptionDatabaseSkipsPowerDNSEmptyNonTerminalRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pdns.sqlite3")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE domains (id INTEGER PRIMARY KEY, name TEXT, type TEXT, master TEXT, account TEXT);
+		CREATE TABLE records (id INTEGER PRIMARY KEY, domain_id INTEGER, name TEXT, type TEXT, content TEXT, ttl INTEGER, prio INTEGER, disabled INTEGER);
+		CREATE TABLE supermasters (ip TEXT, nameserver TEXT, account TEXT);
+		INSERT INTO domains(id, name, type, master, account) VALUES (1, 'owner.example', 'NATIVE', '', '');
+		INSERT INTO records(domain_id, name, type, content, ttl, prio, disabled) VALUES
+		 (1, '_autodiscover._tcp.owner.example', 'SRV', '0 443 autodiscover.owner.example', 3600, 0, 0),
+		 (1, '_tcp.owner.example', NULL, NULL, NULL, NULL, 0);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	commitment, err := mutationpayload.CanonicalDNSZoneSyncV3(
+		transport.DNSEnginePowerDNS, 1, 1, "owner.example", false, "NATIVE",
+		[]transport.ZoneRecord{{
+			Name: "_autodiscover._tcp.owner.example", Type: "SRV",
+			Content: "0 443 autodiscover.owner.example", TTL: 3600,
+		}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := mutationpayload.DNSEngineSwitchManifestCommitment{
+		Mode: transport.DNSEngineSwitchModeAdopt, TargetEngine: transport.DNSEnginePowerDNS,
+		Topology: transport.DNSTopologyStandalone, TargetEpoch: 1,
+		Zones: []transport.DNSEngineSwitchZoneSnapshot{{
+			Domain: commitment.Domain, DesiredGeneration: commitment.DesiredGeneration,
+			ZoneType: commitment.ZoneType, Records: commitment.Records,
+			ZoneQualifier: commitment.Qualifier,
+		}},
+	}
+	_, size, digest, err := InspectPDNSDatabaseFile(ctx, path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ProbePDNSAdoptionDatabase(ctx, path, size, digest, manifest); err != nil {
+		t.Fatalf("rectified zone rejected: %v", err)
+	}
+}

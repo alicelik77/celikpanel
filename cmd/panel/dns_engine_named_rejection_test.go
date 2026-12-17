@@ -58,3 +58,45 @@ func TestDNSEngineAgentNamedRejectionReachesLedgerAndResponse(t *testing.T) {
 		t.Fatalf("ledger job did not record the operator sentence: %+v", job)
 	}
 }
+
+// pdnsSideFileSentenceWire is the Agent's sentence as it travels; the Agent's
+// test (cmd/agent dns_engine_pdns_journal_mode_test.go) pins the same text.
+const pdnsSideFileSentenceWire = "PowerDNS's database has SQLite side files beside it (pdns.sqlite3-wal, -shm or -journal) from an unfinished write, so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. The server owner restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again."
+
+// Lab of 17 Dec 2026: a PowerDNS database with SQLite side files stops the
+// switch. The screen shows that refusal in the reader's language, so the
+// response names it with a reason; other sentences carry none.
+func TestDNSEngineSideFileRefusalCarriesItsReason(t *testing.T) {
+	if dnsEnginePDNSDatabaseSideFileSentence != pdnsSideFileSentenceWire {
+		t.Fatalf("panel sentence drifted from the Agent's wire text")
+	}
+	classified := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + pdnsSideFileSentenceWire)
+	if classified.hostSentence != pdnsSideFileSentenceWire ||
+		classified.reason != dnsEngineReasonPDNSDatabaseSideFile {
+		t.Fatalf("side-file refusal classified as %+v", classified)
+	}
+	if other := newDNSEngineAgentRejectedError(dnsEngineSwitchIncompleteNamedPrefix + "Something else happened."); other.reason != "" {
+		t.Fatalf("other sentence got reason %q", other.reason)
+	}
+
+	panel := newDNSPanelForTest(t)
+	setDNSIdentityForTest(t, panel, "standalone")
+	agent := newDNSEngineTestAgent()
+	agent.switchError = dnsEngineSwitchIncompleteNamedPrefix + pdnsSideFileSentenceWire
+	attachDNSEngineTestAgent(t, panel, agent)
+	preview, recorder := requestDNSEnginePreview(t, panel, transport.DNSEngineBIND, nil, 0)
+	if recorder.Code != http.StatusOK || len(preview.Blockers) != 0 {
+		t.Fatalf("preview status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	commit := commitDNSEngineSwitch(
+		t, panel, strings.Repeat("d", 32), transport.DNSEngineBIND, nil, 0, preview.PreviewToken, false,
+	)
+	var body apiErrorBody
+	if commit.Code != http.StatusConflict ||
+		json.Unmarshal(commit.Body.Bytes(), &body) != nil ||
+		body.Code != errCodeDNSEngineChangeNotCommitted ||
+		body.Reason != dnsEngineReasonPDNSDatabaseSideFile ||
+		len(body.Details) != 1 || body.Details[0] != pdnsSideFileSentenceWire {
+		t.Fatalf("side-file refusal status=%d body=%s", commit.Code, commit.Body.String())
+	}
+}

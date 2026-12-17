@@ -212,6 +212,8 @@ func TestManagedSecondaryShapeRefusesOneAddedChangedOrRemovedKey(t *testing.T) {
 		{pdnsmanagedconf.ManagedFile, "", "api-key=x"},
 		{pdnsmanagedconf.ManagedFile, "gsqlite3-dnssec=yes", "gsqlite3-dnssec=no"},
 		{pdnsmanagedconf.ManagedFile, "gsqlite3-database=" + DatabasePath, "gsqlite3-database=/tmp/pdns.sqlite3"},
+		{pdnsmanagedconf.ManagedFile, "gsqlite3-pragma-journal-mode=DELETE", ""},
+		{pdnsmanagedconf.ManagedFile, "gsqlite3-pragma-journal-mode=DELETE", "gsqlite3-pragma-journal-mode=WAL"},
 		{pdnsmanagedconf.ManagedFile, "local-address=10.0.2.15," + p.PeerIP, "local-address=10.0.2.15"},
 		{pdnsmanagedconf.ManagedFile, "local-address=10.0.2.15," + p.PeerIP, "local-address=127.0.0.1," + p.PeerIP},
 		{pdnsmanagedconf.ManagedFile, "webserver=no", ""},

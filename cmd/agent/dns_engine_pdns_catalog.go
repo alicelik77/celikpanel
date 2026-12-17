@@ -891,7 +891,7 @@ func readPDNSBINDCatalogRecordsTx(
 	rows, err := tx.QueryContext(ctx, `
 		SELECT name, type, content, ttl, prio, disabled,
 		       COALESCE(ordername, ''), COALESCE(auth, -1)
-		FROM records WHERE domain_id = ?
+		FROM records WHERE domain_id = ? AND type IS NOT NULL
 		ORDER BY name COLLATE BINARY, type COLLATE BINARY,
 		 content COLLATE BINARY, ttl, prio, disabled, id
 	`, domainID)
