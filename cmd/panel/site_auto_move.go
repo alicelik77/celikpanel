@@ -836,6 +836,11 @@ func (p *Panel) siteAutoMovePass() {
 		if _, left := putBack[key]; left {
 			continue
 		}
+		if s.DNSOnly {
+			// A domain with DNS only has no site folder: the Agent would refuse
+			// it as not proved, and it is no site that failed to move.
+			continue
+		}
 		queue = append(queue, &siteAutoItem{site: s})
 	}
 	if len(queue) == 0 {
@@ -1193,6 +1198,18 @@ func (p *Panel) siteAutoMoveProblems(ctx context.Context, names map[string]strin
 		}
 		rows.Close()
 	}
+	// A domain with DNS only has no site folder and is never moved (the
+	// pass skips it): it is no to-do either.
+	dnsOnly := map[string]bool{}
+	if rows, err := p.db.GetDB().QueryContext(ctx, `SELECT id FROM sites WHERE COALESCE(project_type, 'php') = 'dnsonly'`); err == nil {
+		for rows.Next() {
+			var siteID int
+			if rows.Scan(&siteID) == nil {
+				dnsOnly[strconv.Itoa(siteID)] = true
+			}
+		}
+		rows.Close()
+	}
 	idle := siteAutoMoveIdle()
 	var out []monitoringProblem
 	for id := range outside {
@@ -1208,6 +1225,9 @@ func (p *Panel) siteAutoMoveProblems(ctx context.Context, names map[string]strin
 			continue
 		}
 		if deleting[key] {
+			continue
+		}
+		if dnsOnly[key] {
 			continue
 		}
 		mark, marked := marks.Sites[key]

@@ -65,6 +65,9 @@ type siteLimitSite struct {
 	Domain         string
 	SubscriptionID int
 	Units          []siteLimitUnit
+	// DNSOnly: the domain has DNS only (project type "dnsonly"): no site
+	// folder and nothing of its own to move into a site's limits.
+	DNSOnly bool
 }
 
 // siteLimitSites lists sites with their programs (domainID 0: every site).
@@ -89,6 +92,7 @@ func (p *Panel) siteLimitSites(ctx context.Context, domainID int) ([]siteLimitSi
 			rows.Close()
 			return nil, err
 		}
+		s.DNSOnly = projectType == "dnsonly"
 		if projectType == "node" {
 			s.Units = append(s.Units, siteLimitUnit{Unit: "celikapp-" + strconv.Itoa(s.SiteID) + ".service", Kind: "node", Label: "Node.js"})
 		}
