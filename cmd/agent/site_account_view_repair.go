@@ -173,15 +173,17 @@ type accountViewRepairOps struct {
 	// owe is called after the pass's lock is released.
 	owe func(t accountViewTarget, reason error)
 	// settle is called after the pass's lock is released with the units
-	// systemd listed (listed false when the list could not be read) and the
-	// units this pass repaired (L7: a failure that was repaired ends).
-	settle func(listed []string, listOK bool, repaired []string)
+	// systemd listed (listed false when the list could not be read), the
+	// units this pass repaired (L7: a failure that was repaired ends) and
+	// those it found holding their view (L14).
+	settle func(listed []string, listOK bool, repaired, held []string)
 	// server reads the server's own mount tables, the Agent's and PID 1's,
-	// and takeOff detaches the uppermost mount on a path in the Agent's own
-	// namespace (B2.3, the net; nil: no net, the tests that do not ask for
-	// it).
+	// each mount marked when it is the repair's own, and takeOff detaches
+	// the uppermost mount on a path in the Agent's own namespace while it is
+	// the mount id names (B2.3 and B3, the net; nil: no net, the tests that
+	// do not ask for it).
 	server  func() ([]sandboxbind.ServerMount, error)
-	takeOff func(path string) error
+	takeOff func(path string, id int) error
 }
 
 // accountViewRepairResult counts one pass.
@@ -291,7 +293,7 @@ type accountViewOwedTarget struct {
 func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountViewRepairResult {
 	res, owed, settled := passAccountViews(ops, trigger)
 	if ops.settle != nil && settled != nil {
-		ops.settle(settled.listed, settled.listOK, settled.repaired)
+		ops.settle(settled.listed, settled.listOK, settled.repaired, settled.held)
 	}
 	if ops.owe != nil {
 		for _, o := range owed {
@@ -303,9 +305,9 @@ func repairAccountViewsWith(ops accountViewRepairOps, trigger string) accountVie
 
 // accountViewSettled is what a pass hands to ops.settle.
 type accountViewSettled struct {
-	listed   []string
-	listOK   bool
-	repaired []string
+	listed         []string
+	listOK         bool
+	repaired, held []string
 }
 
 // passAccountViews is the pass under its lock.
@@ -325,9 +327,16 @@ func passAccountViews(ops accountViewRepairOps, trigger string) (accountViewRepa
 	if accountViewRepairIsOff() {
 		return res, nil, nil
 	}
-	net, err := startAccountViewNet(ops)
-	if err != nil {
-		log.Printf("site account views (%s): the server's own mount tables could not be read, so this pass binds nothing in any unit (without them a mount on the server's own /etc/passwd could not be seen and taken off); the next pass tries again: %v", trigger, err)
+	// B3, S6, S7: before anything is bound, the net looks at the files the
+	// pass knows now (the two files and the last list's hidden ones); a
+	// mount of the repair's there is found, never taken for the owner's.
+	net := newAccountViewNet(ops)
+	for _, t := range accountViewKnown {
+		if !t.Step {
+			net.watch(t)
+		}
+	}
+	if !net.look(accountViewNetStart, trigger) {
 		return res, nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), accountViewRepairTimeout)
@@ -343,7 +352,6 @@ func passAccountViews(ops accountViewRepairOps, trigger string) (accountViewRepa
 		if t.Step {
 			continue // never remembered (the list below has them afresh)
 		}
-		net.watch(t)
 		outcome, _ := repairAccountViewTarget(ops, t)
 		if outcome == accountViewRepaired {
 			early[t.Name] = true
@@ -374,7 +382,9 @@ func passAccountViews(ops accountViewRepairOps, trigger string) (accountViewRepa
 	accountViewKnown = units
 	var notYet []string
 	for _, t := range targets {
-		net.watch(t)
+		if net.watch(t) && !net.look(accountViewNetBefore, trigger) {
+			return res, owed, settled
+		}
 		outcome, err := repairAccountViewTarget(ops, t)
 		if outcome == accountViewHeld && early[t.Name] {
 			outcome = accountViewRepaired
@@ -383,6 +393,9 @@ func passAccountViews(ops accountViewRepairOps, trigger string) (accountViewRepa
 		switch outcome {
 		case accountViewHeld:
 			res.Held++
+			if !t.Step {
+				settled.held = append(settled.held, t.Name)
+			}
 		case accountViewRepaired:
 			res.Repaired++
 			res.Repairs = append(res.Repairs, t.Name)
@@ -714,6 +727,9 @@ var (
 	// (one at a time per unit: a burst of passes owes it once).
 	accountViewOwing   = map[string]bool{}
 	accountViewOwingMu sync.Mutex
+	// accountViewOwingRuns counts the owed restarts being handled in the
+	// background (a test waits for them before it restores a seam they read).
+	accountViewOwingRuns sync.WaitGroup
 )
 
 // queueAccountViewOwed is the host's owe: the record and the restart run in
@@ -732,8 +748,11 @@ func queueAccountViewOwed(t accountViewTarget, reason error) {
 		now := accountViewNow()
 		ep := accountViewEpisodes[t.Name]
 		if ep == nil {
-			ep = &accountViewEpisode{since: now}
+			ep = &accountViewEpisode{}
 			accountViewEpisodes[t.Name] = ep
+		}
+		if ep.since.IsZero() {
+			ep.since = now
 		}
 		if !ep.named && now.Sub(ep.since) >= accountViewRestartWindow {
 			ep.named = true
@@ -748,7 +767,9 @@ func queueAccountViewOwed(t accountViewTarget, reason error) {
 	}
 	accountViewOwing[t.Name] = true
 	accountViewOwingMu.Unlock()
+	accountViewOwingRuns.Add(1)
 	go func() {
+		defer accountViewOwingRuns.Done()
 		defer func() {
 			accountViewOwingMu.Lock()
 			delete(accountViewOwing, t.Name)

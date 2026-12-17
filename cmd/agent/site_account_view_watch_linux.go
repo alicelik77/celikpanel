@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -191,26 +192,44 @@ var (
 )
 
 // startAccountViewWatcher starts the watcher; without inotify the backstop
-// still runs.
-func startAccountViewWatcher() {
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC)
+// still runs. stop ends it and returns once its goroutines have ended (and a
+// pass they ran with it); the Agent runs it for its whole life, a test stops
+// it before it restores the seams the watcher reads.
+func startAccountViewWatcher() (stop func()) {
+	folder := accountViewWatchFolder
+	// Non-blocking, read through the runtime's poller, so that closing the
+	// file ends a read that waits.
+	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
 	if err == nil {
-		if _, werr := unix.InotifyAddWatch(fd, accountViewWatchFolder, unix.IN_MOVED_TO|unix.IN_CREATE|unix.IN_DELETE|unix.IN_ONLYDIR); werr != nil {
+		if _, werr := unix.InotifyAddWatch(fd, folder, unix.IN_MOVED_TO|unix.IN_CREATE|unix.IN_DELETE|unix.IN_ONLYDIR); werr != nil {
 			unix.Close(fd)
 			err = werr
 		}
 	}
 	events := make(chan struct{}, 1)
+	done := make(chan struct{})
+	var running sync.WaitGroup
+	var watch *os.File
 	if err != nil {
-		log.Printf("site account views: %s cannot be watched (%v); a replaced /etc/passwd or /etc/group is repaired after the Agent's own operations and every %s", accountViewWatchFolder, err, accountViewBackstop)
+		log.Printf("site account views: %s cannot be watched (%v); a replaced /etc/passwd or /etc/group is repaired after the Agent's own operations and every %s", folder, err, accountViewBackstop)
 	} else {
-		go readAccountViewEvents(fd, events)
+		watch = os.NewFile(uintptr(fd), "inotify")
+		running.Add(1)
+		go func() {
+			defer running.Done()
+			readAccountViewEvents(watch, folder, events, done)
+		}()
 	}
+	backstop := accountViewBackstop
+	running.Add(1)
 	go func() {
-		tick := time.NewTicker(accountViewBackstop)
+		defer running.Done()
+		tick := time.NewTicker(backstop)
 		defer tick.Stop()
 		for {
 			select {
+			case <-done:
+				return
 			case <-events:
 				// At once: a site reads the real file until the pass. What
 				// comes during a pass waits as one signal (the channel holds
@@ -221,20 +240,34 @@ func startAccountViewWatcher() {
 			}
 		}
 	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(done)
+			if watch != nil {
+				watch.Close()
+			}
+			running.Wait()
+		})
+	}
 }
 
 // readAccountViewEvents turns the watch's events on passwd and group (and an
-// overflow) into one waiting signal.
-func readAccountViewEvents(fd int, events chan<- struct{}) {
+// overflow) into one waiting signal, until the watch ends or done is closed.
+func readAccountViewEvents(watch *os.File, folder string, events chan<- struct{}, done <-chan struct{}) {
 	buf := make([]byte, 64*1024)
 	for {
-		n, err := unix.Read(fd, buf)
+		n, err := watch.Read(buf)
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil || n <= 0 {
-			log.Printf("site account views: the watch on %s ended (%v); the backstop goes on", accountViewWatchFolder, err)
-			unix.Close(fd)
+			select {
+			case <-done:
+			default:
+				log.Printf("site account views: the watch on %s ended (%v); the backstop goes on", folder, err)
+			}
+			watch.Close()
 			return
 		}
 		if accountViewEventsMatter(buf[:n]) {

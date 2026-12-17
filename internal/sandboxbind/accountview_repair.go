@@ -2,7 +2,7 @@ package sandboxbind
 
 import (
 	"errors"
-	"strconv"
+	"strings"
 )
 
 // The parts of the account view's repair (R7) every system builds
@@ -64,19 +64,48 @@ var ErrNotTheSource = errors.New("the file the process sees there is not the acc
 // regular file (a folder or a link); a next pass would find the same.
 var ErrTargetNotAFile = errors.New("the target in the process's namespace is not a regular file")
 
+// ErrNotTheRepairsMount (R7 third fix round, B3): the uppermost mount on a
+// server's file is not the one the net named when it was to be taken off
+// (another mount was made there meanwhile); nothing was taken off.
+var ErrNotTheRepairsMount = errors.New("the uppermost mount there is not the one named; nothing was taken off")
+
 // ServerMount is one mount of the server's own mount tables (R7 second fix
 // round, B2.3): Table is "agent" (the Agent's own, /proc/self/mountinfo) or
 // "init" (PID 1's).
 type ServerMount struct {
 	Table string
 	Line  MountLine
+	// Repairs (R7 third fix round, B3): the mount is recognisably the
+	// account-file repair's own (RepairMarks.Owns); ServerMounts sets it.
+	Repairs bool
 }
 
-// Key names the mount for a comparison of two reads of the tables: a number
-// the kernel gives again later to another mount has, in practice, another
-// source, file system or place as well.
-func (m ServerMount) Key() string {
-	return m.Table + "|" + strconv.Itoa(m.Line.ID) + "|" + m.Line.Device + "|" + m.Line.Root + "|" + m.Line.MountPoint
+// RepairMarks (R7 third fix round, B3) tell the account-file repair's own
+// mounts from anyone else's by what a mount is, never by when it appeared:
+// the file system (mountinfo's major:minor) of the views' folder
+// (sitesandbox.AccountViewRoot, where every account file the repair binds
+// lies) and that folder's place on it, and the same of the hidden-file node
+// (HiddenFileNode). ServerMounts reads them from the Agent's own table.
+type RepairMarks struct {
+	ViewsDevice, ViewsRoot string
+	NodeDevice, NodeRoot   string
+}
+
+// deletedSuffix is what the kernel adds to a mount's root in mountinfo once
+// the file it shows was replaced or removed (a view written again by rename).
+const deletedSuffix = "//deleted"
+
+// Owns reports whether a mount is the repair's: on the views' file system
+// with its root below the views' folder, or on the node's file system with
+// the node as its root (a root the kernel shows with "//deleted" counts as
+// the same). Anything else, and everything while a mark is unknown, is not.
+func (k RepairMarks) Owns(m MountLine) bool {
+	root := strings.TrimSuffix(m.Root, deletedSuffix)
+	if k.ViewsDevice != "" && k.ViewsRoot != "" && m.Device == k.ViewsDevice &&
+		(k.ViewsRoot == "/" && root != "/" || below(root, k.ViewsRoot)) {
+		return true
+	}
+	return k.NodeDevice != "" && k.NodeRoot != "" && m.Device == k.NodeDevice && root == k.NodeRoot
 }
 
 // HasMountAt reports whether table has a mount at exactly path.

@@ -1196,8 +1196,10 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   not restarted; one that lasts longer than ten minutes from its first
   failure, through the restart, is named once in Problems now
   (`site_view`, `repair_failed`, the administrator's) and stays named
-  until a pass repairs the unit, the unit stops, or the Agent starts
-  again. One an operation holds stays owed, the Agent's answer to
+  until a pass repairs the unit or finds it holding its view, the unit
+  stops, or the Agent starts again (a pass that finds it holding its view
+  ends those ten minutes, so a later failure starts new ones; the bound on
+  its restarts stays). One an operation holds stays owed, the Agent's answer to
   the Panel says so, and the Panel's hourly check runs the step, which
   restarts it. A restarted unit that does not run is named in Problems now as
   critical, with the step's own words (`site_view`, `start_failed`), until
@@ -1205,29 +1207,50 @@ included. Their backups `/etc/passwd-`, `/etc/group-`, `/etc/subuid-` and
   run-as-site step are not restarted (that would break the work they do):
   the journal names each one, and nothing of it reaches Problems now; it
   reads the real file until it ends, and its next start has its own.
-- **The net under all of it** (the second fix round). Whatever the cause,
-  a repair must never leave a mount on the server's own `/etc/passwd`,
-  `/etc/group` or a hidden single file. Each pass reads the server's own
-  two mount tables (the Agent's and PID 1's) when it begins, and reads them
-  again after each unit it looked at and at its end. A mount on one of
-  those files that was not there when the pass began is taken off at once
-  in the Agent's own namespace, the server's (`umount2` with `MNT_DETACH`,
-  never inside a unit), the uppermost first, until the uppermost is one
-  that was there before or none is left (at most 16 times per file); a
-  mount that was there before the pass (the owner's own) is never touched.
-  The pass then stops, and the repair switches itself off for the rest of
-  the Agent's life: no later pass enters any namespace (the views are still
-  written for every unit's next start). The journal says it in one line,
-  and Problems now names it as critical (`site_view`): put right, the
-  administrator's (restart the Agent once support has seen the journal);
-  not put right, the server owner's (restart the server: until then
-  accounts other than one site's may not be found and adding or removing an
-  account may fail). Taking the mount off in the server's namespace also
-  takes the same mount off the units' namespaces (the kernel propagates the
-  umount to the slaves of the server's mount; measured in the stand-in), so
-  running sites read every account's name after the next account change
-  until they are restarted or the Agent is started again; the line says
-  so. A pass whose first read of the server's tables fails binds nothing.
+- **The net under all of it** (the second and third fix rounds). Whatever
+  the cause, a repair must never leave a mount on the server's own
+  `/etc/passwd`, `/etc/group` or a hidden single file. The pass reads the
+  server's own two mount tables (the Agent's and PID 1's): when it begins,
+  before it binds anything (the Agent's start pass too); before a unit
+  whose hidden files it was not watching yet; after each unit it repaired
+  or failed; and at its end. The net takes off only the repair's own mount,
+  told by what the mount is, never by when it appeared: its file system
+  (the major:minor of the mount table) is the one the views' folder
+  `/etc/celikpanel-passwd` lies on and its root lies below that folder, or
+  its file system and root are those of systemd's node for hidden files
+  (`/run/systemd/inaccessible/reg`); a root the kernel shows with
+  `//deleted` (a view written again since) counts the same. A mount that
+  cannot be told so is not the repair's. A mount of the repair's on one of
+  those files is taken off in the Agent's own namespace, the server's
+  (`umount2` with `MNT_DETACH`, never inside a unit): the uppermost mount on
+  the file is named again from the tables just before each detach, and the
+  detach goes ahead only while that uppermost mount is the repair's and
+  still the one named (its mount id, checked once more with `statx`); at
+  most 16 times per file. Any other mount on those files, above the
+  repair's, below it or alone (the owner's bind, one the owner's editor
+  changed by replacing its source), is never touched: the repair stays on,
+  nothing is critical, and the journal names it once per mount ("a mount
+  that is not CelikPanel's ... is left as it is"), not at every pass. When
+  the repair's mount was found, the pass stops, and the repair switches
+  itself off for the rest of the Agent's life: no later pass enters any
+  namespace (the views are still written for every unit's next start). The
+  journal says it in one line, and Problems now names it as critical
+  (`site_view`): put right, the administrator's (restart the Agent once
+  support has seen the journal); not put right, the server owner's (restart
+  the server: until then accounts other than one site's may not be found
+  and adding or removing an account may fail), also when a mount that is
+  not CelikPanel's lies above the repair's and the net leaves both. A
+  leftover of the repair's (after a read that failed right after a repair,
+  or after the Agent started again following a finding it could not put
+  right) is found by the next pass's first look, before it binds anything,
+  in the same way: no state is kept for it, the mount itself is the
+  evidence. Taking the mount off in the server's namespace also takes the
+  same mount off the units' namespaces (the kernel propagates the umount to
+  the slaves of the server's mount; measured in the stand-in), so running
+  sites read every account's name after the next account change until they
+  are restarted or the Agent is started again; the line says so. A pass
+  whose read of the server's tables fails at its start (or before a unit
+  whose hidden files were not watched yet) binds nothing (more).
 
 **The instant that remains (measured in the guest, Debian 13, kernel 6.18,
 systemd 257, 17 December 2026).** Between the rename and the repair a site's
@@ -1325,7 +1348,14 @@ compared). A comparison of namespaces that cannot be made counts every unit
 as starting or stopping, and the reason is in that line only through the
 error the wall returns. The side doors read (`ReadSideDoorsV1`) still waits
 for the site view step's record lock while that step itself runs (its own
-restarts), as before this release.
+restarts), as before this release. The property reads the server's peer
+groups from the server's two tables: a server whose root built a chain of
+slave mounts whose groups have no member in those tables would not show
+the top group of that chain, and a unit's mount in that group would pass
+the check (the product builds no such chain: units are slaves of the
+server's mounts). While a mount lies on the server's own `/etc/passwd`, a
+running unit that had lost its view to a rename reads that one site's copy
+(another site's account list) until the net takes it off.
 
 **Other single files a site's unit mounts.** Looked at one by one for this
 release: the account views (repaired); the hidden single files of the one

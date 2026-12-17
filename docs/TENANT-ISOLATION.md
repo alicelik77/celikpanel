@@ -185,9 +185,14 @@ starts or stops), never a process still running as root, and never a
 namespace where the mount the file lies on is still a peer of the
 server's, so that the repair cannot reach the server's own files by mount
 propagation either; a repair is refused when any of this cannot be told.
-Should a mount ever appear on the server's own files all the same, the
-Agent takes it off at once, switches the repair off and names it as
-critical in Problems now (see SITE-SANDBOX.md §2.4). What remains
+Should a mount of the repair's own ever lie on the server's own files all
+the same (told by its file system and its source below the views' folder,
+not by when it appeared), the Agent takes it off as soon as a pass looks:
+at once during a repair, or at the next pass's start when a check after a
+repair could not be made or the Agent started again; it then switches the
+repair off and names it as critical in Problems now. A mount that is not
+CelikPanel's (the owner's) is never taken off, also not one above the
+repair's; the journal names it once (see SITE-SANDBOX.md §2.4). What remains
 is the instant between the rename and the repair: tens of milliseconds with
 the watch, measured with one to four site accounts; it grows with the
 number of sites when every view changes, because each pass first writes the

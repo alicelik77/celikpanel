@@ -597,9 +597,12 @@ func TestAProcessStillRootIsNeverEntered(t *testing.T) {
 // as root, in the stand-in): a mount made in a namespace of the server's
 // peers reaches the server's own /etc/passwd by propagation (forced here
 // with nsenter and mount, without the repair, whose walls refuse it); the
-// net's reading names it in the Agent's own table, and its take-off in the
-// Agent's own namespace removes it: the table is as before and a later rename
-// works. The mount the owner made before is never touched.
+// net's reading names it in the Agent's own table, marked as the repair's (a
+// view's file system and place, third fix round, B3), and its take-off in
+// the Agent's own namespace removes it: the table is as before and a later
+// rename works. The mount the owner made before lies on the same file system
+// (the stand-in's /etc) and is not marked; it is never touched. A take-off
+// that names another mount than the uppermost detaches nothing.
 func TestTheNetTakesOffAMountThatReachedTheServer(t *testing.T) {
 	if !inServerStandIn(t) {
 		return
@@ -621,15 +624,7 @@ func TestTheNetTakesOffAMountThatReachedTheServer(t *testing.T) {
 	if err := u.Rebind([]sitesandbox.StepBind{{Source: passwd, Target: "/etc/passwd"}}); err != nil {
 		t.Fatal(err)
 	}
-	before, err := ServerMounts()
-	if err != nil {
-		t.Fatal(err)
-	}
 	beforeTable := ownTable(t)
-	known := map[string]bool{}
-	for _, m := range before {
-		known[m.Key()] = true
-	}
 	peer := startPeerStandIn(t, true)
 	out, err := exec.Command("nsenter", "-t", strconv.Itoa(peer.Process.Pid), "-m", "mount", "--bind", passwd, "/etc/passwd").CombinedOutput()
 	if err != nil {
@@ -645,16 +640,26 @@ func TestTheNetTakesOffAMountThatReachedTheServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fresh []ServerMount
+	var repairs, others []ServerMount
 	for _, m := range now {
-		if !known[m.Key()] && (m.Line.MountPoint == "/etc/passwd" || m.Line.MountPoint == "/etc/group") {
-			fresh = append(fresh, m)
+		switch {
+		case m.Line.MountPoint != "/etc/passwd" && m.Line.MountPoint != "/etc/group":
+		case m.Repairs:
+			repairs = append(repairs, m)
+		default:
+			others = append(others, m)
 		}
 	}
-	if len(fresh) != 1 || fresh[0].Table != "agent" || fresh[0].Line.MountPoint != "/etc/passwd" {
-		t.Fatalf("the net's reading found %+v, want the one new mount on /etc/passwd in the Agent's table", fresh)
+	if len(repairs) != 1 || repairs[0].Table != "agent" || repairs[0].Line.MountPoint != "/etc/passwd" {
+		t.Fatalf("the net's reading marked %+v as the repair's, want the one mount on /etc/passwd in the Agent's table", repairs)
 	}
-	if err := TakeOffServerMount("/etc/passwd"); err != nil {
+	if len(others) != 1 || others[0].Line.MountPoint != "/etc/group" {
+		t.Fatalf("the net's reading left %+v unmarked, want the owner's mount on /etc/group", others)
+	}
+	if err := TakeOffServerMount("/etc/passwd", others[0].Line.ID); !errors.Is(err, ErrNotTheRepairsMount) || mountsOn(ownTable(t), "/etc/passwd") != 1 {
+		t.Fatalf("a take-off naming another mount: %v, %d mounts left on /etc/passwd; want ErrNotTheRepairsMount and 1", err, mountsOn(ownTable(t), "/etc/passwd"))
+	}
+	if err := TakeOffServerMount("/etc/passwd", repairs[0].Line.ID); err != nil {
 		t.Fatal(err)
 	}
 	if after := ownTable(t); after != beforeTable {
@@ -670,7 +675,66 @@ func TestTheNetTakesOffAMountThatReachedTheServer(t *testing.T) {
 	// to the slaves of the server's mount): said, not required.
 	unitTable, _ := os.ReadFile("/proc/" + strconv.Itoa(unit.Process.Pid) + "/mountinfo")
 	t.Logf("the unit-like namespace's mounts on /etc/passwd after the take-off: %d", mountsOn(string(unitTable), "/etc/passwd"))
-	if err := TakeOffServerMount("relative"); err == nil {
+	if err := TakeOffServerMount("relative", 1); err == nil {
 		t.Fatal("a path that is not absolute was taken")
+	}
+}
+
+// TestOnlyTheRepairsOwnMountIsMarked (R7 third fix round, B3): a mount is the
+// repair's only on the views' file system with its root below the views'
+// folder (sitesandbox.AccountViewRoot, the name the repair's sources are
+// checked against), or on the node's file system with HiddenFileNode as its
+// root; "//deleted" after either is allowed; everything else, and everything
+// while a mark is unknown, is not.
+func TestOnlyTheRepairsOwnMountIsMarked(t *testing.T) {
+	// A server whose views lie on its root file system and whose node lies on
+	// /run's (the place of each is its path below its mount point).
+	marks := RepairMarks{ViewsDevice: "8:1", ViewsRoot: accountFileSourceRoot, NodeDevice: "0:25", NodeRoot: strings.TrimPrefix(HiddenFileNode, "/run")}
+	view := filepath.Join(accountFileSourceRoot, "shop", "passwd")
+	for _, c := range []struct {
+		name, device, root string
+		want               bool
+	}{
+		{"a view", "8:1", view, true},
+		{"a view replaced since", "8:1", view + "//deleted", true},
+		{"the node", "0:25", marks.NodeRoot, true},
+		{"the node replaced since", "0:25", marks.NodeRoot + "//deleted", true},
+		{"the owner's file on the same file system", "8:1", "/root/owner-group", false},
+		{"the owner's file replaced since", "8:1", "/root/owner-group//deleted", false},
+		{"the views' folder itself", "8:1", accountFileSourceRoot, false},
+		{"a folder whose name begins as the views'", "8:1", accountFileSourceRoot + "-old/shop/passwd", false},
+		{"a view's path on another file system", "8:2", view, false},
+		{"the node's path on another file system", "8:1", marks.NodeRoot, false},
+		{"another file beside the node", "0:25", marks.NodeRoot + "x", false},
+	} {
+		if got := marks.Owns(MountLine{Device: c.device, Root: c.root, MountPoint: "/etc/passwd"}); got != c.want {
+			t.Errorf("%s (%s %s): %v, want %v", c.name, c.device, c.root, got, c.want)
+		}
+	}
+	// A views' folder that is a file system's root: every file on it.
+	if !(RepairMarks{ViewsDevice: "0:50", ViewsRoot: "/"}).Owns(MountLine{Device: "0:50", Root: "/shop/passwd"}) {
+		t.Error("a view on a file system of the views' own is not marked")
+	}
+	if (RepairMarks{}).Owns(MountLine{Device: "8:1", Root: view}) {
+		t.Error("a mount is marked while the marks are unknown")
+	}
+}
+
+// TestAMountThatChangedWhileItWasCheckedIsRefused (L12): the mount a
+// target's statx named must be, field for field, the same in the table read
+// before and the one read after; otherwise the repair is refused.
+func TestAMountThatChangedWhileItWasCheckedIsRefused(t *testing.T) {
+	first := ParseMountLines("40 20 8:1 / /etc rw shared:7 master:3 - ext4 /dev/sda1 rw\n")
+	reused := ParseMountLines("40 20 8:1 / /etc rw shared:9 - ext4 /dev/sda1 rw\n")
+	if err := refuseChangedMount(first, first, "/etc/passwd", 40); err != nil {
+		t.Fatalf("an unchanged mount: %v", err)
+	}
+	for name, later := range map[string][]MountLine{"given again to another mount": reused, "gone": nil} {
+		if err := refuseChangedMount(first, later, "/etc/passwd", 40); !errors.Is(err, ErrPropagatesToServer) {
+			t.Fatalf("a mount id %s: %v, want ErrPropagatesToServer", name, err)
+		}
+	}
+	if err := refuseChangedMount(nil, first, "/etc/passwd", 40); !errors.Is(err, ErrPropagatesToServer) {
+		t.Fatalf("a mount id only in the later table: %v, want ErrPropagatesToServer", err)
 	}
 }

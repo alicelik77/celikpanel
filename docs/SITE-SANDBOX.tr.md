@@ -952,7 +952,9 @@ sitelerinkiler dahil, listeliyorlardı. Yedekleri `/etc/passwd-`, `/etc/group-`,
   başlatmamalıdır. O on dakika içinde geri gelen bir hata her seferinde günlükte söylenir ve yeniden
   başlatılmaz; ilk hatasından itibaren, yeniden başlatmaya rağmen on dakikadan uzun süren biri Şu anki
   sorunlar'da bir kez adlandırılır (`site_view`, `repair_failed`, yöneticinin işi) ve bir geçiş birimi
-  onarana, birim durana ya da ajan yeniden başlayana dek adlandırılmış kalır. Bir işlemin tuttuğu birim
+  onarana ya da onu görünümünü tutarken bulana, birim durana ya da ajan yeniden başlayana dek
+  adlandırılmış kalır (onu görünümünü tutarken bulan bir geçiş o on dakikayı bitirir, böylece sonraki
+  bir hata yeni bir on dakika başlatır; yeniden başlatmalarının sınırı kalır). Bir işlemin tuttuğu birim
   borçlu kalır, ajanın panele yanıtı bunu söyler ve panelin saatlik
   denetimi adımı çalıştırır, adım da onu yeniden başlatır. Yeniden başlatılıp çalışmayan bir birim,
   çalışana dek Şu anki sorunlar'da adımın kendi sözleriyle (`site_view`, `start_failed`) kritik olarak
@@ -960,23 +962,40 @@ sitelerinkiler dahil, listeliyorlardı. Yedekleri `/etc/passwd-`, `/etc/group-`,
   hesabıyla çalışan bir adım yeniden başlatılmaz (yaptığı işi bozardı): günlük her birini adlandırır ve
   hiçbiri Şu anki sorunlar'a ulaşmaz; bitene dek gerçek dosyayı okur, bir sonraki başlangıcında
   kendininkini alır.
-- **Hepsinin altındaki güvenlik ağı** (ikinci düzeltme turu). Neden ne olursa olsun, bir onarım sunucunun kendi
-  `/etc/passwd`, `/etc/group` ya da gizli tek bir dosyası üzerinde asla bir bağlama bırakmamalıdır. Her
-  geçiş başlarken sunucunun kendi iki bağlama tablosunu (ajanınki ve PID 1'inki) okur; baktığı her
-  birimden sonra ve sonunda yeniden okur. Bu dosyalardan biri üzerinde geçiş başlarken olmayan bir
-  bağlama hemen ajanın kendi ad alanında, yani sunucununkinde (`MNT_DETACH` ile `umount2`, asla bir
-  birimin içinde) kaldırılır: en üstteki önce, en üstteki önceden var olan biri olana ya da hiç kalmayana
-  dek (dosya başına en çok 16 kez); geçişten önce var olan bir bağlamaya (sahibin kendi bağlaması) asla
-  dokunulmaz. Geçiş sonra durur ve onarım ajanın ömrünün geri kalanı için kendini kapatır: sonraki hiçbir
-  geçiş hiçbir ad alanına girmez (görünümler her birimin bir sonraki başlangıcı için yine yazılır).
-  Günlük bunu tek satırda söyler ve Şu anki sorunlar onu kritik olarak adlandırır (`site_view`):
-  düzeltildiyse yöneticinin işi (destek günlüğü gördükten sonra ajanı yeniden başlat), düzeltilemediyse
-  sunucu sahibinin işi (sunucuyu yeniden başlat: o zamana dek bir sitenin hesapları dışındaki hesaplar
-  bulunamayabilir ve hesap eklemek ya da silmek başarısız olabilir). Bağlamayı sunucunun ad alanında
-  kaldırmak aynı bağlamayı birimlerin ad alanlarından da kaldırır (çekirdek kaldırmayı sunucu
-  bağlamasının kölelerine yayar; vekil ortamda ölçüldü); bu yüzden çalışan siteler bir sonraki hesap
-  değişikliğinden sonra, yeniden başlatılana ya da ajan yeniden başlayana dek her hesabın adını okur;
-  satır bunu söyler. Sunucunun tablolarını ilk okuması başarısız olan bir geçiş hiçbir şey bağlamaz.
+- **Hepsinin altındaki güvenlik ağı** (ikinci ve üçüncü düzeltme turları). Neden ne olursa olsun, bir
+  onarım sunucunun kendi `/etc/passwd`, `/etc/group` ya da gizli tek bir dosyası üzerinde asla bir
+  bağlama bırakmamalıdır. Geçiş sunucunun kendi iki bağlama tablosunu (ajanınki ve PID 1'inki) okur:
+  başlarken, hiçbir şey bağlamadan önce (ajanın başlangıç geçişi de); gizli dosyalarını henüz izlemediği
+  bir birimden önce; onardığı ya da onaramadığı her birimden sonra; ve sonunda. Ağ yalnız onarımın kendi
+  bağlamasını kaldırır; onu ne zaman belirdiğiyle değil, ne olduğuyla tanır: dosya sistemi (bağlama
+  tablosundaki major:minor) görünüm klasörü `/etc/celikpanel-passwd`'nin üzerinde durduğu dosya
+  sistemidir ve kökü o klasörün altındadır; ya da dosya sistemi ve kökü systemd'nin gizli dosyalar için
+  düğümününkidir (`/run/systemd/inaccessible/reg`); çekirdeğin `//deleted` ekleyerek gösterdiği bir kök
+  (o zamandan beri yeniden yazılmış bir görünüm) aynı sayılır. Böyle tanınamayan bir bağlama onarımın
+  değildir. Bu dosyalardan biri üzerindeki onarımın bir bağlaması ajanın kendi ad alanında, yani
+  sunucununkinde (`MNT_DETACH` ile `umount2`, asla bir birimin içinde) kaldırılır: dosyadaki en üstteki
+  bağlama her kaldırmadan hemen önce tablolardan yeniden adlandırılır ve kaldırma yalnız o en üstteki
+  bağlama onarımınkiyken ve hâlâ adlandırılan bağlamayken yapılır (bağlama numarası `statx` ile bir kez
+  daha denetlenir); dosya başına en çok 16 kez. Bu dosyalardaki başka her bağlamaya, onarımınkinin
+  üstünde, altında ya da tek başına olsun (sahibin bağlaması, sahibin düzenleyicisinin kaynağını
+  değiştirerek değiştirdiği bir bağlama), asla dokunulmaz: onarım açık kalır, hiçbir şey kritik
+  sayılmaz ve günlük onu her geçişte değil, bağlama başına bir kez adlandırır ("a mount that is not
+  CelikPanel's ... is left as it is"). Onarımın bağlaması bulunduğunda geçiş durur ve onarım ajanın
+  ömrünün geri kalanı için kendini kapatır: sonraki hiçbir geçiş hiçbir ad alanına girmez (görünümler
+  her birimin bir sonraki başlangıcı için yine yazılır). Günlük bunu tek satırda söyler ve Şu anki
+  sorunlar onu kritik olarak adlandırır (`site_view`): düzeltildiyse yöneticinin işi (destek günlüğü
+  gördükten sonra ajanı yeniden başlat), düzeltilemediyse sunucu sahibinin işi (sunucuyu yeniden başlat:
+  o zamana dek bir sitenin hesapları dışındaki hesaplar bulunamayabilir ve hesap eklemek ya da silmek
+  başarısız olabilir); CelikPanel'in olmayan bir bağlama onarımınkinin üstünde durduğunda ve ağ ikisini
+  de bıraktığında da böyledir. Onarımdan kalan bir bağlama (bir onarımdan hemen sonraki okuma başarısız
+  olduğunda ya da ajan, düzeltemediği bir bulgudan sonra yeniden başladığında) bir sonraki geçişin ilk
+  bakışında, hiçbir şey bağlanmadan önce aynı yolla bulunur: onun için bir durum saklanmaz, kanıt
+  bağlamanın kendisidir. Bağlamayı sunucunun ad alanında kaldırmak aynı bağlamayı birimlerin ad
+  alanlarından da kaldırır (çekirdek kaldırmayı sunucu bağlamasının kölelerine yayar; vekil ortamda
+  ölçüldü); bu yüzden çalışan siteler bir sonraki hesap değişikliğinden sonra, yeniden başlatılana ya da
+  ajan yeniden başlayana dek her hesabın adını okur; satır bunu söyler. Sunucunun tablolarını başlarken
+  (ya da gizli dosyaları henüz izlenmeyen bir birimden önce) okuması başarısız olan bir geçiş hiçbir şey
+  (daha) bağlamaz.
 
 **Kalan an (konukta ölçüldü, Debian 13, çekirdek 6.18, systemd 257, 17 Aralık 2026).** Yeniden
 adlandırma ile onarım arasında dosyayı tam o anda okuyan bir sitenin süreci gerçeğini okur. Dört
@@ -1053,7 +1072,12 @@ kendisi olur ve her denetimin o yarısı yine ajanla karşılaştırır (ajanın
 karşılaştırılır). Yapılamayan bir ad alanı karşılaştırması her birimi başlamakta ya da durmakta sayar
 ve neden o satırda yalnız duvarın döndürdüğü hatayla görünür. Yan kapılar okuması (`ReadSideDoorsV1`),
 bu sürümden önceki gibi, site görünümü adımı kendisi çalışırken (kendi yeniden başlatmaları) o adımın
-kayıt kilidini yine bekler.
+kayıt kilidini yine bekler. Özellik denetimi sunucunun eş gruplarını sunucunun iki tablosundan okur:
+kökü, grupları bu tablolarda hiç üyesi olmayan bir köle bağlamalar zinciri kurmuş bir sunucu o
+zincirin en üst grubunu göstermez ve bir birimin o gruptaki bir bağlaması denetimden geçer (ürün böyle
+bir zincir kurmaz: birimler sunucunun bağlamalarının köleleridir). Sunucunun kendi `/etc/passwd`
+dosyası üzerinde bir bağlama durdukça, görünümünü bir yeniden adlandırmayla kaybetmiş çalışan bir birim
+ağ onu kaldırana dek o tek sitenin kopyasını (başka bir sitenin hesap listesini) okur.
 
 **Bir site biriminin bağladığı öteki tek dosyalar.** Bu sürüm için tek tek incelendi: hesap görünümleri
 (onarılır); tek listenin gizli tek dosyaları, `/etc/subuid` ve `/etc/subgid` (`useradd` değiştirir,

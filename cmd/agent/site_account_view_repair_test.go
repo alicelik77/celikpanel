@@ -726,6 +726,9 @@ func TestTheOwedRestartWaitsForNothing(t *testing.T) {
 	oldLedger, oldRestart := sandboxLedgerPath, accountViewRestart
 	t.Cleanup(func() { sandboxLedgerPath, accountViewRestart = oldLedger, oldRestart })
 	sandboxLedgerPath = filepath.Join(dir, "native-files.json")
+	// The background owe ends before the seams above are restored (cleanups
+	// run last first).
+	t.Cleanup(accountViewOwingRuns.Wait)
 	restarted := make(chan string, 1)
 	accountViewRestart = func(unit string) error { restarted <- unit; return nil }
 	siteViewRecordMu.Lock()

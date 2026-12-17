@@ -160,8 +160,12 @@ gördüğünde; başlangıcında ve on dakikada bir. Sunucunun kendi bağlama ad
 root yardımcıları birim başlarken ya da dururken orada çalışır), hâlâ root olarak çalışan bir sürece ve
 dosyanın üzerinde durduğu bağlamanın hâlâ sunucununkilerin eşi olduğu bir ad alanına da girmez; böylece
 onarım sunucunun kendi dosyalarına bağlama yayılımıyla da ulaşamaz; bunlardan biri anlaşılamıyorsa onarım
-reddedilir. Yine de sunucunun kendi dosyaları üzerinde bir bağlama belirirse ajan onu hemen kaldırır,
-onarımı kapatır ve Şu anki sorunlar'da kritik olarak adlandırır (bkz. SITE-SANDBOX.tr.md §2.4). Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
+reddedilir. Yine de sunucunun kendi dosyaları üzerinde onarımın kendi bağlaması durursa (ne zaman
+belirdiğiyle değil, dosya sistemi ve görünüm klasörünün altındaki kaynağıyla tanınır) ajan onu bir
+geçiş baktığı anda kaldırır: bir onarım sırasında hemen, ya da bir onarımdan sonraki denetim
+yapılamadığında veya ajan yeniden başladığında bir sonraki geçişin başında; sonra onarımı kapatır ve
+Şu anki sorunlar'da kritik olarak adlandırır. CelikPanel'in olmayan bir bağlama (sahibinki), onarımınkinin
+üstündeki de, asla kaldırılmaz; günlük onu bir kez adlandırır (bkz. SITE-SANDBOX.tr.md §2.4). Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
 dört site hesabıyla ölçüldü; her görünüm değiştiğinde site sayısıyla büyür, çünkü her geçiş önce
 görünümleri yeniden yazar. Seyrek bir kaza değildir: bir sitenin kendi panel kullanıcısı onu istediği an
 doğurabilir (FTP ya da SFTP girişleri ekleyip kaldırarak, SSH'yi açıp kapatarak) ve o sitenin döngüde

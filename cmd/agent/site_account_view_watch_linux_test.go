@@ -77,7 +77,9 @@ func TestTheWatcherMakesOnePassPerBurst(t *testing.T) {
 		defer mu.Unlock()
 		return passes
 	}
-	startAccountViewWatcher()
+	// Stopped, and its goroutines ended, before the seams above are restored
+	// (cleanups run last first).
+	t.Cleanup(startAccountViewWatcher())
 	replace := func(name string) {
 		tmp := filepath.Join(dir, name+"+")
 		if err := os.WriteFile(tmp, []byte("x"), 0o644); err != nil {

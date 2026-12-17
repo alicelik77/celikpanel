@@ -792,7 +792,7 @@ func main() {
 	// the watch of /etc and every ten minutes.
 	accountViewRepairOn = true
 	repairAccountViews("start")
-	startAccountViewWatcher()
+	_ = startAccountViewWatcher() // it runs for the Agent's whole life
 	// R4c8 (17 December 2026): what is left in the scopes of steps run with a
 	// site's account by an earlier Agent is ended before any request is
 	// served (site_account_scope_linux.go).

@@ -9,4 +9,4 @@ func hostAccountViewRepairOps() accountViewRepairOps {
 	return accountViewRepairOps{units: func(context.Context) ([]accountViewTarget, error) { return nil, nil }}
 }
 
-func startAccountViewWatcher() {}
+func startAccountViewWatcher() (stop func()) { return func() {} }

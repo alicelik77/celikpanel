@@ -542,6 +542,24 @@ func refusePropagation(table []MountLine, groups map[string]bool, target string,
 	return fmt.Errorf("%w (the mount %d that %s lies on is not in the entered table)", ErrPropagatesToServer, mountID, target)
 }
 
+// refuseChangedMount (L12) is ErrPropagatesToServer when the mount mountID
+// names in the later table is not, field for field, the one it named in the
+// first (or is in only one of them).
+func refuseChangedMount(first, later []MountLine, target string, mountID uint64) error {
+	line := func(table []MountLine) string {
+		for _, m := range table {
+			if uint64(m.ID) == mountID {
+				return fmt.Sprintf("%+v", m)
+			}
+		}
+		return ""
+	}
+	if a := line(first); a == "" || a != line(later) {
+		return fmt.Errorf("%w (the mount %d that %s lies on changed while it was checked)", ErrPropagatesToServer, mountID, target)
+	}
+	return nil
+}
+
 // moveAccountFiles runs on its own locked thread. It is the one place that
 // enters a namespace for the repair, so the wall is asked here again, on the
 // held namespace, before the thread changes anything, and the property
@@ -574,7 +592,8 @@ func moveAccountFiles(ns int, sources []accountFileSource) error {
 	if err != nil {
 		return fmt.Errorf("%w (the entered table: %v)", ErrPropagatesToServer, err)
 	}
-	for _, s := range sources {
+	ids := make([]uint64, len(sources))
+	for i, s := range sources {
 		var stx unix.Statx_t
 		if err := unix.Statx(unix.AT_FDCWD, s.bind.Target, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_TYPE|unix.STATX_MNT_ID, &stx); err != nil {
 			if errors.Is(err, unix.ENOENT) {
@@ -589,6 +608,19 @@ func moveAccountFiles(ns int, sources []accountFileSource) error {
 			return fmt.Errorf("%w (the kernel did not name the mount %s lies on)", ErrPropagatesToServer, s.bind.Target)
 		}
 		if err := refusePropagation(table, groups, s.bind.Target, stx.Mnt_id); err != nil {
+			return err
+		}
+		ids[i] = stx.Mnt_id
+	}
+	// L12: a mount id the kernel gave again between the table's read and a
+	// statx would name another mount: the table read again after them must
+	// show each target's mount as the first read did.
+	again, err := threadMountTable(self)
+	if err != nil {
+		return fmt.Errorf("%w (the entered table again: %v)", ErrPropagatesToServer, err)
+	}
+	for i, s := range sources {
+		if err := refuseChangedMount(table, again, s.bind.Target, ids[i]); err != nil {
 			return err
 		}
 	}
@@ -669,9 +701,13 @@ func threadMountTable(dir int) ([]MountLine, error) {
 }
 
 // ServerMounts (B2.3, the Agent's net) reads the server's own two mount
-// tables, the Agent's and PID 1's; an error when either cannot be read.
+// tables, the Agent's and PID 1's, and marks each mount that is
+// recognisably the repair's own (B3, RepairMarks, read from the Agent's
+// table); an error when either table cannot be read or the marks cannot be
+// told (then the net could not tell the repair's mounts from anyone else's).
 func ServerMounts() ([]ServerMount, error) {
 	var out []ServerMount
+	var agent []MountLine
 	for _, t := range []struct{ name, path string }{{"agent", agentMountTable}, {"init", initMountTable}} {
 		raw, err := os.ReadFile(t.path)
 		if err != nil {
@@ -681,28 +717,74 @@ func ServerMounts() ([]ServerMount, error) {
 		if len(lines) == 0 {
 			return nil, fmt.Errorf("%s lists no mount", t.path)
 		}
+		if t.name == "agent" {
+			agent = lines
+		}
 		for _, l := range lines {
 			out = append(out, ServerMount{Table: t.name, Line: l})
 		}
 	}
+	var marks RepairMarks
+	var err error
+	if marks.ViewsDevice, marks.ViewsRoot, err = placeOnFileSystem(agent, accountFileSourceRoot); err != nil {
+		return nil, fmt.Errorf("the views' folder %s: %v", accountFileSourceRoot, err)
+	}
+	if marks.NodeDevice, marks.NodeRoot, err = placeOnFileSystem(agent, HiddenFileNode); err != nil {
+		return nil, fmt.Errorf("the hidden-file node %s: %v", HiddenFileNode, err)
+	}
+	for i := range out {
+		out[i].Repairs = marks.Owns(out[i].Line)
+	}
 	return out, nil
 }
 
-// SameMountNamespaceAsInit reports whether the Agent's mount namespace is
-// PID 1's (then a mount the Agent takes off is gone from PID 1's table too).
-func SameMountNamespaceAsInit() bool {
-	var self, init unix.Stat_t
-	if unix.Stat(agentMountNamespace, &self) != nil || unix.Stat(initMountNamespace, &init) != nil {
-		return false
+// placeOnFileSystem is the file system (major:minor) path lies on in the
+// Agent's table and path's place on it (the mount's root joined with the
+// rest of path below the mount point). A path not there (yet) lies where its
+// nearest existing parent lies; path itself must not be a link (the
+// repair's sources would then lie elsewhere).
+func placeOnFileSystem(table []MountLine, path string) (device, root string, err error) {
+	at := filepath.Clean(path)
+	var stx unix.Statx_t
+	for {
+		err = unix.Statx(unix.AT_FDCWD, at, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_TYPE|unix.STATX_MNT_ID, &stx)
+		if err == nil || !errors.Is(err, unix.ENOENT) || at == "/" {
+			break
+		}
+		at = filepath.Dir(at)
 	}
-	return self.Dev == init.Dev && self.Ino == init.Ino
+	switch {
+	case err != nil:
+		return "", "", err
+	case stx.Mask&unix.STATX_MNT_ID == 0:
+		return "", "", errors.New("the kernel did not name its mount")
+	case at == filepath.Clean(path) && uint32(stx.Mode)&unix.S_IFMT == unix.S_IFLNK:
+		return "", "", errors.New("it is a link")
+	}
+	for _, m := range table {
+		if uint64(m.ID) != stx.Mnt_id {
+			continue
+		}
+		rest := filepath.Clean(path)
+		if m.MountPoint != "/" {
+			if rest != m.MountPoint && !below(rest, m.MountPoint) {
+				return "", "", fmt.Errorf("it is not below its mount %s", m.MountPoint)
+			}
+			rest = strings.TrimPrefix(rest, m.MountPoint)
+		}
+		return m.Device, filepath.Join(m.Root, rest), nil
+	}
+	return "", "", fmt.Errorf("its mount %d is not in the Agent's table", stx.Mnt_id)
 }
 
 // TakeOffServerMount (B2.3) detaches the uppermost mount on path in the
 // Agent's own mount namespace, the server's (umount2 with MNT_DETACH, a link
-// at path not followed). It runs on a thread of its own that is first proved
-// to be in the Agent's namespace, so it never acts inside a unit.
-func TakeOffServerMount(path string) error {
+// at path not followed), and only while that uppermost mount is the one the
+// caller named (B3: id, read from the Agent's table): statx names the mount
+// path lies on just before the detach; another one there is left as it is.
+// It runs on a thread of its own that is first proved to be in the Agent's
+// namespace, so it never acts inside a unit.
+func TakeOffServerMount(path string, id int) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return fmt.Errorf("%s is not a file's path", path)
 	}
@@ -716,6 +798,13 @@ func TakeOffServerMount(path string) error {
 		}
 		if thread.Dev != agent.Dev || thread.Ino != agent.Ino {
 			return errors.New("this thread is not in the Agent's own mount namespace; nothing was taken off")
+		}
+		var stx unix.Statx_t
+		if err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_MNT_ID, &stx); err != nil {
+			return fmt.Errorf("statx %s: %w", path, err)
+		}
+		if stx.Mask&unix.STATX_MNT_ID == 0 || stx.Mnt_id != uint64(id) {
+			return fmt.Errorf("%w (%s: the uppermost mount is %d now, not %d)", ErrNotTheRepairsMount, path, stx.Mnt_id, id)
 		}
 		if err := unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW); err != nil {
 			return fmt.Errorf("umount2 %s: %w", path, err)
