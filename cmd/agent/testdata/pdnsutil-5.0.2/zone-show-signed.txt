@@ -1,0 +1,8 @@
+This is a Native zone
+Metadata items: None
+Zone has NSEC semantics
+keys: 
+ID = 1 (CSK), flags = 257, tag = 51879, algo = 13, bits = 256	  Active	 Published  ( ECDSAP256SHA256 ) 
+CSK DNSKEY = pd26walk.test. IN DNSKEY 257 3 13 <public key data omitted> ; ( ECDSAP256SHA256 )
+DS = pd26walk.test. IN DS 51879 13 2 2aa7249481fa555d1639ddd13b38a605f73555a2e08453553c3b348afec29afe ; ( SHA256 digest )
+DS = pd26walk.test. IN DS 51879 13 4 5b41ebbc24ce15285cf196f4479e308f33d62dbbdf91896c71a67a9701481c78cf9cded8aa0674594f47cdb47597d2b3 ; ( SHA-384 digest )

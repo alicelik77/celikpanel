@@ -824,7 +824,7 @@ func (p *Panel) handleServerSetupJoin(w http.ResponseWriter, r *http.Request) {
 	if serverSetupJoinPDNSUntested(plan.Draft, request.OS) {
 		// The second server would install PowerDNS where it is untested
 		// (alpha.123 lab): refused before the code is used, with the fix.
-		writeServerSetupJoinRefusal(w, http.StatusConflict, "server_setup_join_pdns_untested_system", "This setup uses PowerDNS for DNS, and PowerDNS has not been tested on the second server's system, so it cannot join. Nothing was changed and the code is still valid. On the first server choose Review a revised plan and select BIND for DNS, or join from a Debian 13 or Ubuntu 24.04 server.", nil)
+		writeServerSetupJoinRefusal(w, http.StatusConflict, "server_setup_join_pdns_untested_system", "This setup uses PowerDNS for DNS, and PowerDNS has not been tested on the second server's system, so it cannot join. Nothing was changed and the code is still valid. On the first server choose Review a revised plan and select BIND for DNS, or join from a Debian 13, Ubuntu 24.04 or Ubuntu 26.04 server.", nil)
 		return
 	}
 	if _, err := p.serverSetupPanelCertificate(); err != nil {

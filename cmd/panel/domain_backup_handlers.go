@@ -455,6 +455,11 @@ func (p *Panel) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		p.auditBackupFailure(r, "restore", inspection.Backup.Type, d.ID, resp.Error)
 		outcome := finishProgram(resp.Code == backupspec.RestoreCodeRollbackFailed)
 		writeWithProgramOutcome(w, outcome, func(w http.ResponseWriter) {
+			// 17 December 2026: the site's memory limit stopped a database's
+			// load (database_load_memory.go).
+			if writeRestoreSiteMemory(w, r, resp) {
+				return
+			}
 			// alpha.128: a stopped restore says how, with the engine's reason.
 			if writeRestoreFailure(w, resp) {
 				return

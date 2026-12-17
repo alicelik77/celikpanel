@@ -119,7 +119,7 @@
         "says": "🌐 BIND | Service | `bind9`"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:776",
+        "cite": "cmd/panel/server_setup_components.go:780",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1066,7 +1066,7 @@
     ],
     "spec.dns.v_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:776",
+        "cite": "cmd/panel/server_setup_components.go:780",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1256,7 +1256,7 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:776",
+        "cite": "cmd/panel/server_setup_components.go:780",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1310,7 +1310,7 @@
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:776",
+        "cite": "cmd/panel/server_setup_components.go:780",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {

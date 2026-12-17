@@ -178,6 +178,10 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		// Second fix round: a site account's own service manager does not
 		// start at an SFTP login (side_doors_user_manager.go).
 		state.UserManagers = closeSiteUserManagers()
+		// 17 Dec 2026 (site_session_limits.go): a site account's SSH and SFTP
+		// sessions (user-<uid>.slice) carry its site's limits; existing sites
+		// get them here after an update, deleted sites' files go.
+		state.SessionLimits = syncSiteSessionLimits(req.Slices)
 		// A moved site's task file edited by hand (or a render cut short), or
 		// timers made by an earlier render (siteTaskRenderVersion: the address
 		// block, 10 Dec 2026), are applied here, after each start; a missing limits file

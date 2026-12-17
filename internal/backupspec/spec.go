@@ -281,7 +281,19 @@ type RestoreResponse struct {
 	// back (service apps: left as they are on the server). Additive.
 	Restored    []string `json:"restored,omitempty"`
 	NotRestored []string `json:"not_restored,omitempty"`
+	// Cause (17 December 2026, additive) refines Code with why a database's
+	// load stopped, where the Agent proved it: RestoreCauseSiteMemory, or "".
+	// An older Panel does not read it and shows Code's words; an older Agent
+	// never sends it.
+	Cause string `json:"cause,omitempty"`
 }
+
+// RestoreCauseSiteMemory is RestoreResponse.Cause when the MariaDB client
+// that loaded a backup's database was killed and the site's own memory limit
+// was reached while it ran (the site's slice counted both). Only a MariaDB
+// load sets it: a PostgreSQL dump is sent by the Agent itself, outside the
+// site's limits.
+const RestoreCauseSiteMemory = "site_memory_limit"
 
 // Restore failure codes (alpha.128). Additive.
 const (

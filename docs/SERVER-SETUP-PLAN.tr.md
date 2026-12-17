@@ -9,6 +9,29 @@ bu yönü onayladı. Bu belge anlaşmayı ve uygulamanın kabul ölçütlerini k
 Asistana kurulu panel güncelleme yetkisi vermez; [AGENTS.md](../AGENTS.md) gereği
 kurulu panel güncellemelerini kullanıcı CelikPanel'in kendi arayüzünden başlatır.
 
+## 17 Aralık ek kararı: Ubuntu 26.04'te PowerDNS (beta kaynağı)
+
+Ubuntu 26.04'te PowerDNS artık Ubuntu 24.04'teki rollerin aynısında sunulur,
+başkasında sunulmaz. Sistemin arşivinde `pdns-server` ve `pdns-backend-sqlite3`
+5.0.2-1build1 bulunur; bunların `pdns.service` dosyası, Agent'ın zaten
+sertifikaladığı Debian 13 birim dosyasıyla bayt bayt aynıdır (sha256
+`60de4d7e…dea4`, 17 Aralık 2026'da ölçüldü;
+`internal/pdnsvendor/testdata/ubuntu2604-pdns-server-5.0.2-1build1.service`
+olarak saklanır). Birim kimliği denetimi değişmedi, eskisi kadar sıkıdır.
+
+- `pdnsSystemCertified` Ubuntu 26.04'ü ekler. Böylece PowerDNS orada kurulum
+  kataloğunda ve incelemede yedek olarak sunulur, PowerDNS ile kodla katılma
+  kabul edilir, Sunucu → DNS onu kurabilir, ona geçebilir ya da yeniden
+  kurabilir.
+- `serverSetupPDNSMainSystemTested` değişmedi: Ubuntu 24.04'te olduğu gibi
+  kurulum PowerDNS'i ana DNS sunucusu olarak ve kendi DNS'ini tutan tek sunucu
+  için reddeder (`server_setup_pdns_main_untested_system`).
+- Her sistem için değişmeyenler: hizmet veren BIND asla PowerDNS'e geçirilmez
+  (`bind_source_pdns_switch_unsupported`); PowerDNS, Sunucu → DNS'ten yalnız DNS
+  motoru olmayan bir sunucuya gelir; DNS motoru Bileşenler'den asla kaldırılmaz.
+- Ubuntu 26.04'te BIND ile çalışan bir sunucuda kendiliğinden hiçbir şey
+  değişmez. Hiçbir şey taşınmaz; PowerDNS yalnız sahip seçerse gelir.
+
 ## 1 Kasım ek kararı: laboratuvar koşusu 1 sonrası katılan sunucu (alpha.114 kaynağı)
 
 alpha.114 adayının ilk laboratuvar koşusu, koda katılan sunucuda dört kusur

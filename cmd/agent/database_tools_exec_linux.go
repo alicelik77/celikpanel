@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"os/user"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // runDatabaseClientAsSiteUser runs a database client as the site's own
@@ -43,7 +45,20 @@ var runDatabaseClientAsSiteUser = func(ctx context.Context, username string, arg
 	cmd.Stdin = stdin
 	out := &limitedBuffer{left: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
+	// 17 December 2026: in a site's slice, its counters before and after the
+	// run tell a client the site's own memory limit stopped
+	// (database_client_memory.go).
+	_, slice := siteAccountScopeWords(cmd)
+	siteID, inSlice := databaseClientSiteSlice(slice)
+	var before siteToolSliceCounters
+	if inSlice {
+		before = siteToolCounters(siteID)
+	}
 	err = cmd.Run()
+	after := before
+	if inSlice && err != nil {
+		after = siteToolCounters(siteID)
+	}
 	// R4c8: nothing of the step is left (its scope ended, siteAccountEnd).
 	siteAccountEnd(cmd)
 	text := strings.TrimSpace(out.buffer.String())
@@ -55,7 +70,18 @@ var runDatabaseClientAsSiteUser = func(ctx context.Context, username string, arg
 	if ctx.Err() != nil {
 		return text, errors.New("it did not finish in time")
 	}
-	return text, err
+	return text, databaseClientEnd(err, databaseClientKilled(err), siteID, before, after)
+}
+
+// databaseClientKilled reports whether the client ended by SIGKILL (the
+// kernel's out-of-memory kill is one; so is any other).
+func databaseClientKilled(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGKILL
 }
 
 // databaseClientNoProgram is what every database client's environment ends

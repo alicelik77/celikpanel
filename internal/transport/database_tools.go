@@ -113,6 +113,13 @@ const (
 	DBImportCodeUploadIncorrect = "upload_size"
 )
 
+// DBImportCauseSiteMemory (17 December 2026) is DBToolsImportResponse.Cause
+// when the MariaDB client that loaded the file was killed and the site's own
+// memory limit was reached while it ran (the site's slice counted both). Only
+// a MariaDB load sets it: a PostgreSQL file is sent by the Agent itself,
+// outside the site's limits.
+const DBImportCauseSiteMemory = "site_memory_limit"
+
 type DBToolsImportResponse struct {
 	Success bool `json:"success"`
 	// RolledBack: the load stopped and the database is as the safety copy
@@ -121,6 +128,11 @@ type DBToolsImportResponse struct {
 	Code       string                  `json:"code,omitempty"`
 	Error      string                  `json:"error,omitempty"`
 	Refusal    *DatabaseClusterRefusal `json:"refusal,omitempty"`
+	// Cause (17 December 2026, additive) refines Code with why the load
+	// stopped, where the Agent proved it: DBImportCauseSiteMemory, or "".
+	// An older Panel does not read it and shows Code's words; an older Agent
+	// never sends it.
+	Cause string `json:"cause,omitempty"`
 }
 
 // DBToolsCopyRequest copies Source into a database the Panel has just

@@ -137,6 +137,7 @@ import type { NodeSignatureScreenKey } from './screens/nodeSignature/en';
 import type { WaitingWordsScreenKey } from './screens/waitingWords/en';
 import type { SiteViewScreenKey } from './screens/siteView/en';
 import type { SiteStepScreenKey } from './screens/siteStep/en';
+import type { DbLoadMemoryScreenKey } from './screens/dbLoadMemory/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -701,5 +702,6 @@ export type ScreenKey =
     | NodeSignatureScreenKey
     | WaitingWordsScreenKey
     | SiteViewScreenKey
-    | SiteStepScreenKey;
+    | SiteStepScreenKey
+    | DbLoadMemoryScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;
