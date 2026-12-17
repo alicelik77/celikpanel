@@ -157,6 +157,17 @@ func (u Unit) validate() error {
 // enforces SocketBindDeny=. Its Description names the site's number, never
 // its domain (systemd shows descriptions to every local account).
 //
+// SystemCallArchitectures=native (R4c12, 17 December 2026), as a site's
+// programs and PHP carry it: systemd filters the address families of the
+// native and x32 calls only, so a 32-bit x86 call (int $0x80, which a 64-bit
+// process can make where the kernel runs 32-bit programs: Debian and Ubuntu)
+// opened AF_ALG and AF_VSOCK sockets the task's rule refuses. With the line a
+// call in any form but the server's own ends its thread with SIGSYS, so a task
+// cannot run a 32-bit program. The value is sitesandbox's one constant, which
+// the run-as-site step enforces too. Render version 4 is unchanged: no
+// published release wrote version 4, and alpha.170's version 3 units are
+// rendered again at the update's first start.
+//
 // KillMode=process (S4 R2b fix round): when the task's shell ends, systemd
 // stops only that shell; processes it left running (`nohup worker &`, as a
 // cron job may leave them) keep running in the unit's own cgroup, so inside
@@ -229,6 +240,7 @@ func ServiceText(u Unit) (string, error) {
 		b.WriteString("ExecStopPost=-+" + sitesandbox.TaskHelperCommand(sitesandbox.EgressRemoveArgs(unit)) + "\n")
 	}
 	b.WriteString("RestrictAddressFamilies=" + sitesandbox.TaskAddressFamilies + "\n")
+	b.WriteString("SystemCallArchitectures=" + sitesandbox.TaskSystemCallArchitectures + "\n")
 	for _, line := range sitesandbox.TaskDirectives(u.Account, u.SocketBind) {
 		b.WriteString(line + "\n")
 	}

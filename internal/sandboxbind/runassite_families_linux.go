@@ -25,51 +25,57 @@ import (
 // site's own task that took over a step's command could open socket kinds
 // its task may not (AF_ALG, AF_VSOCK, measured). The step therefore gives its
 // command, after NoNewPrivileges and before the account changes, on the one
-// thread that becomes the command, the system-call filter systemd builds for
-// that line (src/shared/seccomp-util.c, seccomp_restrict_address_families,
-// systemd 249 to 257), and reads it back:
+// thread that becomes the command, one system-call filter that answers every
+// call as the filters systemd builds for that line and for
+// SystemCallArchitectures=native together answer it (src/shared/seccomp-util.c,
+// seccomp_restrict_address_families and seccomp_restrict_archs, systemd 249 to
+// 257), and reads it back:
 //
-//   - only socket() is looked at; every other call (socketpair() included,
-//     as in systemd) is allowed;
+//   - only the server's own call form passes (R4c12, 17 December 2026: a
+//     task's SystemCallArchitectures=, sitesandbox.TaskSystemCallArchitectures,
+//     which the step knows only as "native"): a call of another architecture
+//     (on amd64 a 32-bit x86 call through int $0x80, on arm64 a 32-bit ARM
+//     call) and, on amd64, an x32 call (a number with x32SyscallBit set, -1
+//     excepted) ends the calling thread with SIGSYS (SECCOMP_RET_KILL_THREAD),
+//     as the filter systemd loads for that line does (libseccomp's answer for
+//     a foreign architecture; measured on systemd 257 with libseccomp 2.6:
+//     killed, a second thread of the process kept running, the numbers -1
+//     and 0x3fffffff let through, 0x40000000 to 0xfffffffe killed);
+//   - of the native calls only socket() is looked at; every other call
+//     (socketpair() included, as in systemd) is allowed;
 //   - a socket() whose family is not in the list fails with EAFNOSUPPORT, as
-//     systemd's rule makes it fail; on a 64-bit ABI the whole 64-bit argument
-//     is compared, as libseccomp does for one, so a family with any upper bit
-//     set fails too; on a 32-bit ABI (x32, 32-bit ARM) the lower 32 bits, as
-//     libseccomp does there;
-//   - the ABIs are those systemd filters for the architecture: on amd64 the
-//     x86-64 and the x32 calls; on arm64 the AArch64 and the 32-bit ARM calls.
-//     A call of any other ABI (on amd64 a 32-bit x86 call, whose socket() and
-//     socketcall() systemd does not filter either) is allowed, as systemd
-//     allows it (its filters' answer for a foreign architecture);
+//     systemd's rule makes it fail; the whole 64-bit argument is compared, as
+//     libseccomp does on a 64-bit ABI, so a family with any upper bit set
+//     fails too;
 //   - a GOARCH without a table here refuses the step: it never runs without
 //     the rule.
 //
+// Before R4c12 a task's unit had no SystemCallArchitectures= line, and the
+// step let a 32-bit x86 call through as systemd did: through it a task, and
+// the step's command, opened AF_ALG and AF_VSOCK sockets (R4c10's
+// measurement). Both now end such a call the same way.
+//
 // Adımın adres ailesi kuralı: komut, zamanlanmış görevin
-// RestrictAddressFamilies= satırının aynısını taşır; kurulamazsa hiçbir şey
-// çalışmaz.
+// RestrictAddressFamilies= ve SystemCallArchitectures= satırlarının aynısını
+// taşır; kurulamazsa hiçbir şey çalışmaz.
 
-// stepFilterABI is one system-call ABI the filter checks.
-type stepFilterABI struct {
-	// arch is the ABI's AUDIT_ARCH_ value, socket its socket() number.
+// stepFilterArch is the server's own call form for one GOARCH.
+type stepFilterArch struct {
+	// arch is the native AUDIT_ARCH_ value, socket the native socket() number.
 	arch, socket uint32
-	// wide: a 64-bit ABI, so the family's upper 32 bits are compared too.
-	wide bool
+	// x32: the architecture value is shared with the x32 calls (amd64), told
+	// apart by x32SyscallBit in the number.
+	x32 bool
 }
 
 // x32SyscallBit marks an x32 call's number on amd64.
 const x32SyscallBit = 0x40000000
 
-// stepFilterABIs are, for each GOARCH a release is built for (amd64; arm64 is
-// compiled in CI), the ABIs systemd filters there.
-var stepFilterABIs = map[string][]stepFilterABI{
-	"amd64": {
-		{arch: unix.AUDIT_ARCH_X86_64, socket: 41, wide: true},
-		{arch: unix.AUDIT_ARCH_X86_64, socket: x32SyscallBit | 41},
-	},
-	"arm64": {
-		{arch: unix.AUDIT_ARCH_AARCH64, socket: 198, wide: true},
-		{arch: unix.AUDIT_ARCH_ARM, socket: 281},
-	},
+// stepFilterArchs are, for each GOARCH a release is built for (amd64; arm64 is
+// compiled in CI), its native call form.
+var stepFilterArchs = map[string]stepFilterArch{
+	"amd64": {arch: unix.AUDIT_ARCH_X86_64, socket: 41, x32: true},
+	"arm64": {arch: unix.AUDIT_ARCH_AARCH64, socket: 198},
 }
 
 // stepFamilyNumbers are the address families the step knows by name; a name
@@ -113,9 +119,12 @@ type stepFilterIns struct {
 
 // stepFamilyFilter is the filter program for goarch.
 func stepFamilyFilter(goarch string) ([]unix.SockFilter, error) {
-	abis, ok := stepFilterABIs[goarch]
+	native, ok := stepFilterArchs[goarch]
 	if !ok {
 		return nil, fmt.Errorf("this build (%s) has no address-family filter", goarch)
+	}
+	if sitesandbox.TaskSystemCallArchitectures != "native" {
+		return nil, fmt.Errorf("the step knows no filter for a task's SystemCallArchitectures=%s", sitesandbox.TaskSystemCallArchitectures)
 	}
 	families, err := stepAddressFamilies()
 	if err != nil {
@@ -124,29 +133,27 @@ func stepFamilyFilter(goarch string) ([]unix.SockFilter, error) {
 	const (
 		ld  = unix.BPF_LD | unix.BPF_W | unix.BPF_ABS
 		jeq = unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K
+		jge = unix.BPF_JMP | unix.BPF_JGE | unix.BPF_K
 		ret = unix.BPF_RET | unix.BPF_K
 	)
-	var p []stepFilterIns
-	for i, abi := range abis {
-		next := "allow"
-		if i+1 < len(abis) {
-			next = "abi" + strconv.Itoa(i+1)
-		}
-		check := "low"
-		if abi.wide {
-			check = "high"
-		}
+	p := []stepFilterIns{
+		{code: ld, k: seccompDataArch},
+		{code: jeq, k: native.arch, jf: "kill"},
+		{code: ld, k: seccompDataNr},
+	}
+	if native.x32 {
 		p = append(p,
-			stepFilterIns{label: "abi" + strconv.Itoa(i), code: ld, k: seccompDataArch},
-			stepFilterIns{code: jeq, k: abi.arch, jf: next},
-			stepFilterIns{code: ld, k: seccompDataNr},
-			stepFilterIns{code: jeq, k: abi.socket, jt: check, jf: next},
+			stepFilterIns{code: jeq, k: native.socket, jt: "family"},
+			stepFilterIns{code: jeq, k: 0xffffffff, jt: "allow"},
+			stepFilterIns{code: jge, k: x32SyscallBit, jt: "kill", jf: "allow"},
 		)
+	} else {
+		p = append(p, stepFilterIns{code: jeq, k: native.socket, jt: "family", jf: "allow"})
 	}
 	p = append(p,
-		stepFilterIns{label: "high", code: ld, k: seccompDataArg0Hi},
+		stepFilterIns{label: "family", code: ld, k: seccompDataArg0Hi},
 		stepFilterIns{code: jeq, k: 0, jf: "deny"},
-		stepFilterIns{label: "low", code: ld, k: seccompDataArg0Lo},
+		stepFilterIns{code: ld, k: seccompDataArg0Lo},
 	)
 	for i, f := range families {
 		miss := ""
@@ -158,6 +165,7 @@ func stepFamilyFilter(goarch string) ([]unix.SockFilter, error) {
 	p = append(p,
 		stepFilterIns{label: "deny", code: ret, k: unix.SECCOMP_RET_ERRNO | (uint32(unix.EAFNOSUPPORT) & unix.SECCOMP_RET_DATA)},
 		stepFilterIns{label: "allow", code: ret, k: unix.SECCOMP_RET_ALLOW},
+		stepFilterIns{label: "kill", code: ret, k: unix.SECCOMP_RET_KILL_THREAD},
 	)
 	at := map[string]int{}
 	for i, ins := range p {

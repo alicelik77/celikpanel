@@ -75,7 +75,9 @@ import (
 //     thread a scheduled task's address-family rule as a system-call filter
 //     and reads it back (R4c10, runassite_families_linux.go: a socket of a
 //     family outside sitesandbox.TaskAddressFamilies fails as in a task, on
-//     every server, with a scope or without), then drops to
+//     every server, with a scope or without; since R4c12 the same filter ends
+//     a call in any form but the server's own, a 32-bit x86 call included,
+//     as a task's SystemCallArchitectures=native does), then drops to
 //     the site's account exactly as before (its uid, its primary
 //     group, no supplementary groups, so no capability is left), arms the
 //     parent-death signal again (the change of account clears it) and checks

@@ -398,7 +398,10 @@ NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr
 (17 Aralık 2026) beri adımın komutu her sunucuda bir zamanlanmış görevin adres ailesi kuralını da taşır
 (`AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki bir ailenin soketi bir görevde olduğu gibi
 başarısız olur; R4c9 yeniden okumasının N1 bulgusu), bu yüzden adım açabildiği soket türlerinde de artık
-bir görevden geniş değildir. Bir sitenin
+bir görevden geniş değildir. R4c12'den (17 Aralık 2026) beri bir görevin birimi
+`SystemCallArchitectures=native` taşır ve adımın süzgeci bir çağrıyı aynı biçimde (SIGSYS) sonlandırır:
+64 bitlik bir sürecin bu aileleri bir görevde de adımda da açabildiği 32 bitlik x86 çağrısı artık kuralı
+aşamaz ve bir görev 32 bitlik bir program çalıştıramaz. Bir sitenin
 sınırlarını tutamayan sunucuda adım önceki gibi kapsamsız çalışır. Açık kalanlar: böyle bir sunucu;
 R4c7 yeniden okumasının adlandırdığı öteki kapılar (F4, F5, F8) ve sitenin küçük bellek sınırının artık
 durdurduğu bir yükleme; bunlar gerçek sistem denemesini bekler.

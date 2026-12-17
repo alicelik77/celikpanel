@@ -941,8 +941,13 @@ limits, with the network and any port. Now:
   (`sitesandbox.TaskAddressFamilies`), and reads `Seccomp: 2` back: a socket
   of any family but `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` (so
   `AF_ALG` and `AF_VSOCK` too) fails with "Address family not supported" as in
-  a task (measured for every family from 0 to 46), and, like systemd's own
-  rule in a task, a 32-bit x86 call is not checked.
+  a task (measured for every family from 0 to 46). Since R4c12 the same
+  filter ends with "Bad system call" (SIGSYS) every call made in a form other
+  than the server's own, as a task's `SystemCallArchitectures=native`
+  (`sitesandbox.TaskSystemCallArchitectures`) does: on amd64 a 32-bit x86 call
+  (`int $0x80`, through which a 64-bit process opened those families in a task
+  and in the step alike before) and an x32 call; the step gives the same answer
+  as such a unit for every family and every call form measured.
 - Nothing is left. When the command ended (success, failure, cancel or time
   limit) the Agent kills whatever is still in the step's scope, a program
   left behind in a session of its own included, and systemd removes the
@@ -2300,7 +2305,8 @@ account, `Slice=` the site's slice, `WorkingDirectory=` its home, `UMask=0002`,
 `-/etc/default/locale` and the site's own settings file (a later file wins) (no `StandardInput=`: since 16 December 2026 a `%` is an ordinary character of the command),
 `ExecStart=<the crontab's SHELL> <n>.sh`, the SMTP block's helper lines (§3, through the
 tasks' own copy of the helper, `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4),
-`RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, the programs' log rate limit
+`RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, since R4c12
+`SystemCallArchitectures=native` (as the site's programs and PHP), the programs' log rate limit
 (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`) and `LimitCORE=0`, and, where
 systemd enforces it, `IPAddressDeny=` of link-local and metadata addresses. It does **not**
 get the programs' file system sandbox (§1): a cron job never had one, and it would stop
@@ -2330,7 +2336,9 @@ therefore PHP's `mail()` called from a command-line script, which hands the mess
 `sendmail`. A task sends mail by SMTP on port 465 or 587 with a login: a mailbox's name and
 password at this server, or its own account at an outside mail provider (§3). The move's
 preview names every task that calls such a program in command position (the start of the
-command, or after `;`, `&&`, `||`, `|`), by the program's name.
+command, or after `;`, `&&`, `||`, `|`), by the program's name. A task cannot run a 32-bit
+program either (R4c12, 17 December 2026): it stops at its first system call with "Bad system
+call", as in the site's programs and PHP.
 
 **What a task leaves running keeps running, inside the limits (fix round).** With
 `KillMode=process`, systemd stops only the task's own shell when it ends; a process the task
@@ -2436,6 +2444,7 @@ settings file; a task that needs one sets it in its command (`GOGC=off ./job`).
 | still running when its time comes | a second copy starts | not started again; starts once more right after it ends |
 | a process left running in the background | keeps running | keeps running, in the site's slice and under §3's rule; systemd logs it (above) |
 | a set-user-id or set-group-id program (`sudo`, `crontab`, `ping` with file capabilities, `dotlockfile`, `at`, the server's `sendmail` and so PHP's `mail()` from a script) | gains its rights | runs without them (`NoNewPrivileges=yes`, set explicitly) and may fail; mail goes by SMTP with a login (a mailbox of this server, or an account at an outside mail provider) |
+| a 32-bit program | runs (where the kernel runs 32-bit programs) | stops at its first system call with "Bad system call" (`SystemCallArchitectures=native`, R4c12) |
 | the site's limits file is missing | — | the run is skipped (not failed), also after a reboot and without the panel |
 | the server owner's per-login limits (`/etc/security/limits.conf`, `pam_limits`) | apply (cron opens a PAM session) | do not apply (no PAM session); the site's slice limits do |
 | many tasks due in the same second | all start in that second (cron has no random delay) | the same: no random delay is added |

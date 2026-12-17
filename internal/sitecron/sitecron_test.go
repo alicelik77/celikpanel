@@ -286,6 +286,9 @@ func TestUnitTexts(t *testing.T) {
 		"ExecStart=/bin/sh /etc/celikpanel-cron/7.d/3.sh\n",
 		"ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-task-helper egress-remove --unit=celikcron-7-3.service\n",
 		"RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n", "IPAddressDeny=169.254.0.0/16",
+		// R4c12: only the server's own call form, so a 32-bit x86 call
+		// cannot go around the families above (as the site's programs).
+		"\nSystemCallArchitectures=native\n",
 		// Fix round: what a task leaves running keeps running in its own
 		// cgroup (inside the slice, under the SMTP block), as under cron;
 		// the programs' log rate limit and no core files.

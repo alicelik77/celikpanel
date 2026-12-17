@@ -102,7 +102,8 @@ type runAsSiteOps struct {
 	noNewPrivs func() error
 	// addressFamilies (R4c10) gives the thread a scheduled task's
 	// address-family rule as a system-call filter and reads it back
-	// (runassite_families_linux.go).
+	// (runassite_families_linux.go); since R4c12 the filter also ends a call
+	// in a form other than the server's own (SystemCallArchitectures=native).
 	addressFamilies func() error
 	// drop changes to the account; dropped reads back what the thread is.
 	drop    func(uid, gid uint32) error
