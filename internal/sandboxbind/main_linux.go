@@ -120,7 +120,7 @@ func cgroupExists(path string) bool {
 func ProductionHelper(log io.Writer) Helper {
 	return Helper{
 		Plan: PlanFor, MountRoot: sitesandbox.MountRoot, RootUID: 0, LoginJailRoot: fileaccess.LoginJailRoot, Mounter: KernelMounter{},
-		AccessRoot: fileaccess.AccessRoot(), GuardRoot: GuardPrivateRoot,
+		AccessRoot: fileaccess.AccessRoot(), GuardRoot: GuardRootMount,
 		LookupUser: lookupAccount, UnitInfo: readUnitInfo, SelfCgroup: readSelfCgroup, ControlGroup: readControlGroup,
 		CgroupExists: cgroupExists, NFT: runNFT, Procs: ReadCgroupProcs, Log: log,
 	}

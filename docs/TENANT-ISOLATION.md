@@ -160,14 +160,17 @@ such units and keep the view described above.
 **The mount table (R4c, 17 December 2026).** The folders below which sites'
 folders are bound (`/run/celikpanel-sandbox`, one bind per running site unit;
 `/run/celikpanel-ftp`, the logins' jails; `/var/www/celikpanel/access`, the
-file-access views) are each a mount point of its own with private
-propagation, made so by the sandbox helper before every bind and by the
-Agent, and every unit above hides all three. A site's unit therefore reads
-from the kernel's mount table (`/proc/self/mountinfo`) its own folder and no
-other site's folder name (domain), neither of a site whose program or PHP
-started before it nor of one that started after; the owner's own mounts and
-unmounts still reach every unit ([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a,
-§2.3).
+file-access views, only on a server with file access) are each a mount point of its
+own, shared in a peer group of its own, made so by the sandbox helper before
+every bind and by the Agent, and every unit above hides all three, which
+unmounts its copy of each folder's mount, so a bind made later has nothing to
+land on in it. A site's unit therefore reads from the kernel's mount table
+(`/proc/self/mountinfo`) its own folder and no other site's folder name
+(domain), neither of a site whose program or PHP started before it nor of one
+that started after; the owner's own mounts and unmounts still reach every
+unit, and a site's bind leaves every other service when the site stops
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a, §2.3). A scheduled task cannot list
+or read the other sites' folders, as before (the sites' folder is `0711`).
 
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
@@ -349,10 +352,11 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 ## 4. Open (proposals, not built)
 
 - The database tool's instance keeps its own hidden-paths list: it shows
-  in its mount table the site binds that existed at its start (not later
-  ones, R4c). A site unit written by alpha.170 that the site view step has
-  not brought to this release's form yet, or one the owner changed, shows
-  the binds that existed at its start (SITE-SANDBOX.md §2.3).
+  in its mount table the sites' binds and the logins' jails, those that
+  existed at its start and later ones (R4c). A site unit written by
+  alpha.170 that the site view step has not brought to this release's form
+  yet, or one the owner changed, shows the binds that existed at its start
+  and later ones, as under alpha.170 (SITE-SANDBOX.md §2.3).
 - A scheduled task's `/dev/shm` is the server's shared one (SITE-SANDBOX.md
   §9.2).
 

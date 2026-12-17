@@ -51,7 +51,13 @@ func LockRoot(root string) (func(), error) {
 	return nil, errors.New("the root's lock is taken only on Linux")
 }
 
-// EnsurePrivateRoot needs Linux (mount propagation); nothing is changed.
-func EnsurePrivateRoot(root string) (RootStep, error) {
-	return RootAlreadyPrivate, errors.New("a private mount point is made only on Linux")
+// EnsureRootMount needs Linux (mount propagation); nothing is changed.
+func EnsureRootMount(root string) (RootStep, error) {
+	return RootInOwnGroup, errors.New("a mount point of its own is made only on Linux")
 }
+
+// RootInUseNow needs Linux (the kernel's mount table); nothing is mounted.
+func RootInUseNow(root string) bool { return false }
+
+// RootWanted needs Linux; no root is made a mount point.
+func RootWanted(root string) bool { return false }

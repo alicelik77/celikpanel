@@ -25,7 +25,8 @@ func siteViewDue(kept *transport.SideDoorsSiteView) bool {
 // the panel's update needs nobody; a verified failure is the administrator's;
 // a unit the server's owner changed (or without CelikPanel's header) is the
 // owner's; a unit of an earlier generation is named for what it is; a root
-// that is not a private mount point of its own (R4c) is the administrator's. A code
+// that is not a mount point of its own in a group of its own, or below which
+// binds stay hidden (R4c), is the administrator's. A code
 // this Panel does not know is one plain line, never dropped.
 func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []monitoringProblem {
 	if view == nil {
@@ -56,8 +57,9 @@ func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []mon
 		add("failed", "systemctl daemon-reload")
 	}
 	// R4c: a root below which sites' folders are bound that could not be made
-	// a private mount point of its own (the administrator's; sites run as
-	// before, and the next check tries again).
+	// a mount point of its own in a group of its own, or below which binds
+	// stay hidden (the administrator's; sites run as before, and the next
+	// check tries again).
 	for _, root := range view.MountTable {
 		add("mount_table", root)
 	}

@@ -139,13 +139,16 @@ sürümlerin ortak havuzundaki bir sitenin PHP'si böyle birimler değildir; yuk
 
 **Bağlama tablosu (R4c, 17 Aralık 2026).** Altına sitelerin klasörleri bağlanan klasörlerin
 (`/run/celikpanel-sandbox`, çalışan her site birimi için bir bağlama; `/run/celikpanel-ftp`, girişlerin
-hapisleri; `/var/www/celikpanel/access`, dosya erişimi görünümleri) her biri yayılımı özel olan kendi
-bağlama noktasıdır (korumalı alan yardımcısı bunu her bağlamadan önce, ajan da kendi denetiminde yapar)
-ve yukarıdaki her birim üçünü de gizler. Bu yüzden bir sitenin birimi çekirdeğin bağlama tablosundan
+hapisleri; `/var/www/celikpanel/access`, dosya erişimi görünümleri, yalnız dosya erişimi olan sunucuda) her biri
+kendine ait bir eş grubunda paylaşımlı olan kendi bağlama noktasıdır (korumalı alan yardımcısı bunu her
+bağlamadan önce, ajan da kendi denetiminde yapar) ve yukarıdaki her birim üçünü de gizler; bu, her
+klasörün bağlamasının birimdeki kopyasını ayırır, böylece sonra yapılan bir bağlama birimde konacak yer
+bulamaz. Bu yüzden bir sitenin birimi çekirdeğin bağlama tablosundan
 (`/proc/self/mountinfo`) kendi klasörünü okur, başka hiçbir sitenin klasör adını (alan adını) okumaz;
 programı ya da PHP'si ondan önce başlamış bir sitenin de, sonra başlayan bir sitenin de; sahibin kendi
-bağlamaları ve ayırmaları her birime ulaşmaya devam eder ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md)
-§1a, §2.3).
+bağlamaları ve ayırmaları her birime ulaşmaya devam eder ve bir sitenin bağlaması site durunca diğer
+her hizmetten çıkar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a, §2.3). Zamanlanmış bir görev diğer
+sitelerin klasörlerini eskisi gibi listeleyemez, okuyamaz (sitelerin klasörü `0711`'dir).
 
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
@@ -331,10 +334,11 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
-- Veritabanı aracının örneği kendi gizli yollar listesini korur: bağlama tablosunda, başladığı anda
-  var olan site bağlamalarını gösterir (sonrakileri değil, R4c). alpha.170'in yazdığı ve site görünümü
-  adımının henüz bu sürümün biçimine getirmediği bir site birimi ya da sahibin değiştirdiği bir birim,
-  başladığı anda var olan bağlamaları gösterir (SITE-SANDBOX.tr.md §2.3).
+- Veritabanı aracının örneği kendi gizli yollar listesini korur: bağlama tablosunda sitelerin
+  bağlamalarını ve girişlerin hapislerini, başladığı anda var olanları da sonrakileri de gösterir (R4c).
+  alpha.170'in yazdığı ve site görünümü adımının henüz bu sürümün biçimine getirmediği bir site birimi
+  ya da sahibin değiştirdiği bir birim, başladığı anda var olan bağlamaları ve sonrakileri alpha.170'teki
+  gibi gösterir (SITE-SANDBOX.tr.md §2.3).
 - Zamanlanmış bir görevin `/dev/shm` klasörü sunucunun paylaşılan klasörüdür (SITE-SANDBOX.tr.md
   §9.2).
 

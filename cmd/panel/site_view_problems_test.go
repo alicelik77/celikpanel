@@ -113,15 +113,16 @@ func TestTheSiteViewStepsLinesSayWhoActs(t *testing.T) {
 	}
 }
 
-// TestARootThatIsNotPrivateIsTheAdministratorsLine (R4c, 17 December 2026): a
-// root below which sites' folders are bound that the Agent could not make a
-// private mount point of its own becomes one warning line of the
-// administrator's, naming the roots; the hourly check runs again while it is
-// named; a whole answer without it has no line.
-func TestARootThatIsNotPrivateIsTheAdministratorsLine(t *testing.T) {
+// TestARootThatIsNotItsOwnMountIsTheAdministratorsLine (R4c, 17 December
+// 2026): a root below which sites' folders are bound that the Agent could not
+// make a mount point of its own in a group of its own, or below which binds
+// stay hidden, becomes one warning line of the administrator's, naming the
+// roots; the hourly check runs again while it is named; a whole answer
+// without it has no line.
+func TestARootThatIsNotItsOwnMountIsTheAdministratorsLine(t *testing.T) {
 	view := &transport.SideDoorsSiteView{Written: 1, MountTable: []string{"/run/celikpanel-sandbox", "/run/celikpanel-ftp"}}
 	if !siteViewDue(view) {
-		t.Fatal("a root that is not private must bring the hourly check back")
+		t.Fatal("a root that is not its own mount must bring the hourly check back")
 	}
 	got := siteViewProblems(view, "2026-12-17T01:00:00Z")
 	if len(got) != 1 {

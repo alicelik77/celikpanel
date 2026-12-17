@@ -43,10 +43,10 @@ package main
 //     operation's stop disables it) (the lifecycle review's 2).
 //
 // R4c (17 December 2026): the step first makes the roots below which sites'
-// folders are bound private mount points of their own (siteViewPrivateRoots),
-// and the one hidden-paths list it writes names the sandbox helper's root, so a
-// unit it restarts sees no other site's bind in its mount table, neither one
-// made before its start nor one made after. Only alpha.170's lines and this
+// folders are bound mount points of their own, each shared in a peer group of
+// its own (siteViewRootMounts), and the one hidden-paths list it writes names
+// the sandbox helper's root, so a unit it restarts sees no other site's bind in
+// its mount table, neither one made before its start nor one made after. Only alpha.170's lines and this
 // release's line exist (the R4b forms of this branch were never published), so
 // sitesandbox.earlierHiddenLines is unchanged.
 //
@@ -90,39 +90,59 @@ var (
 	siteViewWrite = writeUnitBytes
 	// siteViewRoots are the roots below which sites' folders are bound (R4c):
 	// the sandbox helper's, the logins' jails' and the file-access views'.
-	siteViewRoots = func() []string {
-		return []string{sitesandbox.MountRoot, fileaccess.LoginJailRoot, fileaccess.AccessRoot()}
+	siteViewRoots = func() []siteViewRoot {
+		return []siteViewRoot{{Path: sitesandbox.MountRoot}, {Path: fileaccess.LoginJailRoot}, {Path: fileaccess.AccessRoot(), OnlyWhenUsed: true}}
 	}
-	// siteViewEnsureRoot makes one of them a private mount point of its own
-	// under its lock (a seam).
-	siteViewEnsureRoot = sandboxbind.EnsurePrivateRoot
-	// fileAccessEnsureRoot makes the views' root a private mount point before
-	// a view is mounted below it (file_access_view_linux.go; a seam).
-	fileAccessEnsureRoot = sandboxbind.EnsurePrivateRoot
+	// siteViewEnsureRoot makes one of them a mount point of its own in a
+	// group of its own under its lock (a seam).
+	siteViewEnsureRoot = sandboxbind.EnsureRootMount
+	// siteViewRootInUse says whether the views' root is to be a mount point
+	// of its own now (a seam): it lies on the owner's own file system and is
+	// left an ordinary folder while no view is mounted below it and no
+	// account's folder waits there for one (review B's S1).
+	siteViewRootInUse = sandboxbind.RootWanted
+	// fileAccessEnsureRoot makes the views' root a mount point of its own
+	// before a view is mounted below it (file_access_view.go; a seam).
+	fileAccessEnsureRoot = sandboxbind.EnsureRootMount
 )
 
-// siteViewPrivateRoots (R4c, 17 December 2026) makes every root of
-// siteViewRoots that exists a private mount point of its own, before the step
-// restarts any unit: a running server updated from alpha.170 gets it here
-// without a reboot (its binds are kept, at their paths, on the new layer), and
-// each unit the step restarts then starts with the view that hides every other
-// site's bind (sitesandbox.SiteHiddenPaths names MountRoot). The helper does
-// the same before each bind, so a server without CelikPanel keeps it (D-022).
-// The roots that could not be made private are returned; the Panel's Problems
-// now line names them (sites run as before).
-func siteViewPrivateRoots() []string {
+// siteViewRoot is one root of siteViewRoots. OnlyWhenUsed: the root lies on
+// the owner's own file system (the views' root) and is made a mount point
+// only when something is mounted below it or an account's folder waits there
+// for its view (review B's S1).
+type siteViewRoot struct {
+	Path         string
+	OnlyWhenUsed bool
+}
+
+// siteViewRootMounts (R4c, 17 December 2026) makes every root of
+// siteViewRoots that exists a mount point of its own, shared in a peer group
+// of its own, before the step restarts any unit (the views' root only when
+// something is mounted below it): a running server updated from alpha.170 gets
+// it here without a reboot (its binds are kept, at their paths, on the new
+// layer), and each unit the step restarts then starts with the view that hides
+// every other site's bind (sitesandbox.SiteHiddenPaths names MountRoot). The
+// helper does the same before each bind, so a server without CelikPanel keeps
+// it (D-022). The roots that could not be made so, or below which binds stay
+// hidden, are returned; the Panel's Problems now line names them (sites run as
+// before).
+func siteViewRootMounts() []string {
 	var open []string
-	for _, root := range siteViewRoots() {
+	for _, r := range siteViewRoots() {
+		root := r.Path
 		if fi, err := os.Lstat(root); err != nil || !fi.IsDir() {
 			continue // nothing is bound below a root that does not exist
 		}
+		if r.OnlyWhenUsed && !siteViewRootInUse(root) {
+			continue // no view: the owner's folder stays an ordinary folder
+		}
 		step, err := siteViewEnsureRoot(root)
 		if err != nil {
-			log.Printf("site view: %s could not be made a mount point of its own, so what is bound below it can show by name in other site units' mount tables; sites run as before: %v", root, err)
+			log.Printf("site view: %s could not be made a mount point of its own, or binds stay hidden below it, so what is bound below it can show by name in other site units' mount tables; sites run as before: %v", root, err)
 			open = append(open, root)
 			continue
 		}
-		if step != sandboxbind.RootAlreadyPrivate {
+		if step != sandboxbind.RootInOwnGroup {
 			log.Printf("site view: %s: %s", root, step)
 		}
 	}
@@ -166,7 +186,7 @@ const (
 // bringSiteViewToUnits is the step.
 func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	out := &transport.SideDoorsSiteView{CheckedAt: sideDoorsNow()}
-	out.MountTable = siteViewPrivateRoots()
+	out.MountTable = siteViewRootMounts()
 	release, refusal := claimAddressBlockStep()
 	if release == nil {
 		out.Run = addressBlockClaimReason(refusal)
@@ -291,7 +311,7 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	}
 	writeSiteViewRecord(record)
 	if out.Written > 0 || len(out.Units) > 0 || out.ReloadFailed != "" || len(out.Restarted) > 0 || len(out.MountTable) > 0 {
-		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d to look at again, %d named, %d roots not private",
+		log.Printf("site view: %d units given the view, %d already in it, %d restarted, %d to look at again, %d named, %d roots not in a group of their own",
 			out.Written, out.Already, len(out.Restarted), len(out.Pending), len(out.Units), len(out.MountTable))
 	}
 	return out

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/fileaccess"
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -83,18 +84,18 @@ var (
 		state, _ := fileaccess.Classify(content, exists)
 		return state == fileaccess.FileManaged
 	}
-	// fileAccessViewPrograms are util-linux's mount and umount, by their
-	// trusted paths.
-	fileAccessViewPrograms = func() (string, string, error) {
-		mount, err := fileAccessCommandPath("mount")
-		if err != nil {
-			return "", "", err
+	// fileAccessViewPrograms are util-linux's mount, umount and flock, by
+	// their trusted paths.
+	fileAccessViewPrograms = func() (string, string, string, error) {
+		var paths [3]string
+		for i, name := range []string{"mount", "umount", "flock"} {
+			path, err := fileAccessCommandPath(name)
+			if err != nil {
+				return "", "", "", err
+			}
+			paths[i] = path
 		}
-		umount, err := fileAccessCommandPath("umount")
-		if err != nil {
-			return "", "", err
-		}
-		return mount, umount, nil
+		return paths[0], paths[1], paths[2], nil
 	}
 )
 
@@ -177,11 +178,11 @@ func proveFileAccessView(e fileaccess.Entry) error {
 // and refused), enables and starts it, and proves the attachment. The unit
 // file write is returned for a put-back.
 func attachFileAccessView(ctx context.Context, e fileaccess.Entry) (*fileAccessFileWrite, error) {
-	mountPath, umountPath, err := fileAccessViewPrograms()
+	mountPath, umountPath, flockPath, err := fileAccessViewPrograms()
 	if err != nil {
 		return nil, err
 	}
-	text, err := fileaccess.RenderViewUnit(e, mountPath, umountPath)
+	text, err := fileaccess.RenderViewUnit(e, mountPath, umountPath, flockPath)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +206,10 @@ func attachFileAccessView(ctx context.Context, e fileaccess.Entry) (*fileAccessF
 	if out, err := fileAccessRun(ctx, nil, "systemctl", "enable", unit); err != nil {
 		return write, fmt.Errorf("systemctl enable %s: %s", unit, firstLine(string(out)))
 	}
+	// R4c: the views' root becomes a mount point of its own in a group of its
+	// own right before the unit mounts a view below it (it is left an
+	// ordinary folder while no view exists: review B's S1).
+	guardFileAccessViewsRoot()
 	start := "start"
 	if write != nil && write.existed {
 		// CelikPanel's own unit with other text: attached again with the
@@ -225,6 +230,20 @@ func attachFileAccessView(ctx context.Context, e fileaccess.Entry) (*fileAccessF
 		}
 	}
 	return write, nil
+}
+
+// guardFileAccessViewsRoot makes the views' root a mount point of its own in
+// a group of its own before a view is mounted below it, so the view never
+// reaches the mount table of a unit that hides the root (R4c, 17 December
+// 2026). A failure leaves the view working as before; the site view check
+// names the root in Problems now.
+func guardFileAccessViewsRoot() {
+	root := fileaccess.AccessRoot()
+	if step, err := fileAccessEnsureRoot(root); err != nil {
+		log.Printf("file access: %s could not be made a mount point of its own; the view is made as before: %v", root, err)
+	} else if step != sandboxbind.RootInOwnGroup {
+		log.Printf("file access: %s: %s", root, step)
+	}
 }
 
 // detachFileAccessView takes an account's own root away: the unit stopped,

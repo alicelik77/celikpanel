@@ -499,7 +499,7 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // could not be taken out yet.
     if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
     if (problem.kind === 'site_view' && problem.reason === 'start_failed') return 'pnow.site_view.title_start_failed' as TranslationKey;
-    // R4c: a root below which sites' folders are bound is not a private mount point of its own.
+    // R4c: a root below which sites' folders are bound is not a mount point of its own, or binds stay hidden below it.
     if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {

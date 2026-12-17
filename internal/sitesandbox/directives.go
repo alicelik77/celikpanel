@@ -104,14 +104,18 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 //     domain. Hiding it unmounts those mounts in the unit's own namespace, so a
 //     task's mount table no longer lists them (programs and PHP already have the
 //     empty hosting tree there). Since R4c (17 December 2026) the root is a
-//     private mount point of its own (sandboxbind's privateroot.go), so a view
-//     mounted while a unit runs no longer reaches its table either;
+//     mount point of its own, shared in a peer group of its own, while a view
+//     exists (sandboxbind's rootmount.go): hiding it unmounts the unit's copy
+//     of that mount, so a view mounted while a unit runs no longer reaches its
+//     table either;
 //   - (R4c, 17 December 2026) the sandbox helper's root, MountRoot
 //     (/run/celikpanel-sandbox): one bind per running site unit, its source
 //     the site's folder, so its domain. Hiding it unmounts, in the unit's own
 //     view at its start, the binds of every other unit that runs then; the
-//     root is a private mount point of its own (the helper makes it so before
-//     every bind), so a bind made after the unit started never reaches it. The
+//     root is a mount point of its own, shared in a peer group of its own (the
+//     helper makes it so before every bind), and hiding it unmounts the unit's
+//     copy of that mount, so a bind made after the unit started has nothing
+//     to land on in its view and never reaches it. The
 //     unit's own BindPaths= source lies below it and still works: systemd
 //     resolves a bind's source on the host's tree, not in the view it builds
 //     (measured on systemd 257, read in systemd 249's namespace.c). Nothing a
@@ -223,9 +227,10 @@ var PrepareAccountView func(account string) error
 // ProtectSystem=, no hosting tree of its own. No bind step runs before a task:
 // where the logins' folder is missing when a task starts, systemd skips the
 // path (the "-"). Since R4c (17 December 2026) the one list names the sandbox
-// helper's root too, and that root, the logins' and the views' are private
-// mount points of their own, so a task's mount table names no other site's
-// folder, neither one bound before its run nor one bound during it.
+// helper's root too, and that root, the logins' and the views' are mount
+// points of their own, each shared in a peer group of its own, so a task's
+// mount table names no other site's folder, neither one bound before its run
+// nor one bound during it.
 func TaskDirectives(account string, socketBind bool) []string {
 	lines := []string{"PrivateTmp=yes", "ProtectProc=invisible", AccountViewLine(account), SiteHiddenPathsLine()}
 	if socketBind {

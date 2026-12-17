@@ -151,9 +151,11 @@ var fileAccessCommands = map[string][]string{
 	"fail2ban-client": {"/usr/bin/fail2ban-client"},
 	"vsftpd":          {"/usr/sbin/vsftpd", "/usr/bin/vsftpd"},
 	// util-linux, for the file access view (file_access_view.go): the unit
-	// names mount and umount, the Agent runs umount when a view goes.
+	// names mount and umount under flock of the views' root (R4c), the Agent
+	// runs umount when a view goes.
 	"mount":  {"/usr/bin/mount", "/bin/mount"},
 	"umount": {"/usr/bin/umount", "/bin/umount"},
+	"flock":  {"/usr/bin/flock", "/bin/flock"},
 }
 
 func fileAccessCommandPath(name string) (string, error) {

@@ -152,10 +152,11 @@ type SideDoorsSiteView struct {
 	ReloadFailed string `json:"reload_failed,omitempty"`
 	// MountTable (R4c, 17 December 2026): the roots below which CelikPanel
 	// binds sites' folders (the sandbox helper's, the logins' jails', the
-	// file-access views') that could not be made private mount points of
-	// their own at this check, so what is bound below them can still show by
-	// name in other site units' mount tables. Sites run as before. Absent from
-	// an older Agent; empty when every root that exists holds.
+	// file-access views') that could not be made mount points of their own in
+	// peer groups of their own at this check, or below which earlier binds
+	// stay hidden, so what is bound below them can still show by name in other
+	// site units' mount tables. Sites run as before. Absent from an older
+	// Agent; empty when every root that exists holds.
 	MountTable []string `json:"mount_table,omitempty"`
 }
 
