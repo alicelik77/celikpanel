@@ -3,6 +3,7 @@ package pdnsmanagedconf
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -21,14 +22,44 @@ func TestRendererReproducesMeasuredManagedSecondaryDropIns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 17 Dec 2026: the backend drop-in gains exactly one line, the SQLite
+	// journal mode (JournalMode). Without that line it is still the measured
+	// drop-in byte for byte.
+	const journalLine = "gsqlite3-pragma-journal-mode=DELETE\n"
+	if strings.Count(string(managed), journalLine) != 1 {
+		t.Fatalf("backend drop-in does not set the journal mode once:\n%s", managed)
+	}
+	measured := []byte(strings.Replace(string(managed), journalLine, "", 1))
 	for name, got := range map[string][]byte{
-		"0485300f3503e60e09a5ec29a43483c29faf4506c91dd3ee44935367307bde69": managed,
+		"0485300f3503e60e09a5ec29a43483c29faf4506c91dd3ee44935367307bde69": measured,
 		"84bf02538a5efc4f5a4ef1a16775165fb6a6a3001b4feb2890c636f4a675c970": []byte(cluster),
 	} {
 		sum := sha256.Sum256(got)
 		if hex.EncodeToString(sum[:]) != name {
 			t.Fatalf("rendering differs from the measured drop-in %s:\n%s", name, got)
 		}
+	}
+}
+
+// The backend drop-in pins PowerDNS's SQLite journal mode to DELETE, so the
+// database is one file while PowerDNS runs (lab of 17 Dec 2026: under
+// PowerDNS's WAL default the switch to BIND was refused on every system).
+func TestStandaloneSetsDeleteJournalMode(t *testing.T) {
+	managed, err := Standalone("/var/lib/powerdns/pdns.sqlite3", []string{"192.0.2.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# Managed by CelikPanel; do not edit by hand.\n" +
+		"launch=gsqlite3\n" +
+		"gsqlite3-dnssec=yes\n" +
+		"gsqlite3-database=/var/lib/powerdns/pdns.sqlite3\n" +
+		"gsqlite3-pragma-journal-mode=DELETE\n" +
+		"local-address=192.0.2.10\n" +
+		"zone-cache-refresh-interval=0\n" +
+		"webserver=no\n" +
+		"api=no\n"
+	if string(managed) != want {
+		t.Fatalf("backend drop-in differs:\n%s", managed)
 	}
 }
 

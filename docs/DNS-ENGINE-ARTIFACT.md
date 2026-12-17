@@ -2230,6 +2230,7 @@ of two shapes and refuses anything else:
   re-rendered from its own `local-address` list (which must include the
   enrolled peer) with the fixed database `/var/lib/powerdns/pdns.sqlite3`
   (`launch=gsqlite3`, `gsqlite3-dnssec=yes`, `gsqlite3-database`,
+  `gsqlite3-pragma-journal-mode=DELETE` since 17 December 2026,
   `local-address`, `zone-cache-refresh-interval=0`, `webserver=no`,
   `api=no`); `celikpanel-cluster.conf` must be the secondary-role directional
   rendering for this peer and the policy's primary (`primary=yes`,

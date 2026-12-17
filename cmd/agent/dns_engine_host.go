@@ -3177,6 +3177,22 @@ func syncPDNSV3Zone(
 		}
 		return "", dnsZoneV3RecoveryAmbiguous(err)
 	}
+	// A signed zone is rectified before its cache purge and NOTIFY
+	// (dns_engine_pdns_v3_rectify.go); the read-back must still be exact.
+	if err := rectifySignedPDNSV3Zone(
+		ctx, pdnsDBPath(), commitment.Domain, commitment.Delete,
+		func() error {
+			exact, err := verifyPDNSV3ZoneDatabase(
+				context.WithoutCancel(ctx), pdnsDBPath(), commitment, binding,
+			)
+			if err == nil && !exact {
+				err = errors.New("PowerDNS V3 zone receipt is no longer exact")
+			}
+			return err
+		},
+	); err != nil {
+		return "", err
+	}
 	zone := transport.DNSEngineSwitchZoneSnapshot{
 		Domain: commitment.Domain, DesiredGeneration: commitment.DesiredGeneration,
 		Delete: commitment.Delete, ZoneType: commitment.ZoneType,
@@ -3229,6 +3245,22 @@ func recoverPDNSV3Zone(
 		return false, err
 	}
 	if err := verifyOnlyPDNSActive(ctx, systemctl); err != nil {
+		return false, err
+	}
+	// Recovery repeats the signed-zone rectify the interrupted publication may
+	// not have reached; rectify is idempotent.
+	if err := rectifySignedPDNSV3Zone(
+		ctx, pdnsDBPath(), snapshot.Domain, snapshot.Delete,
+		func() error {
+			again, exact, err := readPDNSV3ZoneSnapshot(
+				ctx, pdnsDBPath(), state, domain, qualifier, binding,
+			)
+			if err == nil && (!exact || !reflect.DeepEqual(again, snapshot)) {
+				err = errors.New("PowerDNS V3 zone snapshot is no longer exact")
+			}
+			return err
+		},
+	); err != nil {
 		return false, err
 	}
 	propagation, err := prepareManagedPDNSV3Propagation(ctx, snapshot, state, binding)

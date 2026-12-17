@@ -21,6 +21,24 @@ const (
 	ManagedFile = "celikpanel.conf"
 	// ClusterFile holds the DNS pair drop-in.
 	ClusterFile = "celikpanel-cluster.conf"
+	// JournalMode is the SQLite journal mode PowerDNS sets on every
+	// connection it opens (gsqlite3-pragma-journal-mode, known since
+	// PowerDNS 4.2; vendor documentation: "The default is WAL. Set to empty
+	// to leave the journal mode alone"). The Agent creates the database in
+	// DELETE mode and proves it, while PowerDNS serves, as one file without
+	// -wal, -shm or -journal beside it (cmd/agent requireNoPDNSDatabaseSidecars).
+	// Under PowerDNS's WAL default those files sit beside the database for as
+	// long as PowerDNS runs, so the switch from PowerDNS to BIND was refused on
+	// every system (lab of 17 Dec 2026: pdns 4.9.20 on Debian 13 and 5.0.2 on
+	// Ubuntu 26.04). SQLite returns a database already in WAL mode to DELETE,
+	// removing -wal and -shm, when the connection that sets DELETE is the only
+	// one open (tested with SQLite; on PowerDNS itself it is measured on real
+	// machines before the beta).
+	//
+	// Veritabanı her an Agent'ın tasarımının varsaydığı gibidir: tek dosya,
+	// DELETE günlüğü. PowerDNS'in WAL varsayılanında yan dosyalar PowerDNS
+	// çalıştıkça durur ve PowerDNS'ten BIND'a geçiş her sistemde reddediliyordu.
+	JournalMode = "DELETE"
 )
 
 // Standalone is the managed backend drop-in (IncludeDir/ManagedFile) for the
@@ -45,11 +63,12 @@ func Standalone(databasePath string, addresses []string) ([]byte, error) {
 launch=gsqlite3
 gsqlite3-dnssec=yes
 gsqlite3-database=%s
+gsqlite3-pragma-journal-mode=%s
 local-address=%s
 zone-cache-refresh-interval=0
 webserver=no
 api=no
-`, databasePath, strings.Join(addresses, ","))), nil
+`, databasePath, JournalMode, strings.Join(addresses, ","))), nil
 }
 
 // DirectionalCluster is the directional pair drop-in (IncludeDir/ClusterFile)

@@ -710,9 +710,23 @@ func readPDNSV3ZoneTx(
 	if name != domain || (zoneType != "NATIVE" && zoneType != "MASTER") {
 		return "", nil, false, errors.New("PowerDNS zone row is not canonical")
 	}
+	// A row without a type is PowerDNS's bookkeeping, not a record of the
+	// zone: `pdnsutil zone rectify` inserts one per empty non-terminal of a
+	// signed zone (measured 17 Dec 2026 on pdns 4.9.20 and 5.0.2: the default
+	// _autodiscover._tcp SRV gives a "_tcp.<zone>" row whose type, content,
+	// ttl and prio are NULL). PowerDNS never answers with it as a record, it
+	// cannot be written to a zone file, and the Agent's next write of the zone
+	// deletes it with every other row (rectify adds it again for a signed
+	// zone). Every reader of the records table skips such rows; before this,
+	// scanning its NULL type failed the read, so a signed zone could no longer
+	// be changed or deleted.
+	//
+	// Türü olmayan satır PowerDNS'in kendi kaydıdır, bölgenin kaydı değildir;
+	// her okuyucu onu atlar. Önceden NULL tür okumayı düşürüyor, imzalı bölge
+	// değiştirilemiyor ve silinemiyordu.
 	rows, err := tx.QueryContext(ctx, `
 		SELECT name, type, content, ttl, prio, disabled
-		FROM records WHERE domain_id = ?
+		FROM records WHERE domain_id = ? AND type IS NOT NULL
 		ORDER BY name COLLATE BINARY, type COLLATE BINARY, content COLLATE BINARY,
 		 ttl, prio, disabled, id
 	`, domainID)

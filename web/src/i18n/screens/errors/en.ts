@@ -73,6 +73,7 @@ export const enErrorsScreens = {
     'err.INFRASTRUCTURE_DNS_ZONE_NOT_FOUND': 'This server has no infrastructure DNS zone with this name. Open Domains to see the zones it has.',
     'err.DNS_ENGINE_PLAN_REJECTED': 'The server agent rejected the reviewed DNS plan. The DNS engine change was not committed. Verify current DNS state before creating a new review; do not retry the old confirmation.',
     'err.DNS_ENGINE_CHANGE_NOT_COMMITTED': 'The DNS engine change was not committed. The pre-operation serving state was verified; packages or setup files may still have changed. Refresh state before creating a new review.',
+    'err.DNS_ENGINE_CHANGE_NOT_COMMITTED.pdns_database_side_file': 'Nothing was changed and PowerDNS keeps answering: its database still has files of an unfinished write beside it (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones. The server’s administrator restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again.',
     'err.DNS_ENGINE_STATE_UNVERIFIED': 'The DNS server change outcome could not be verified. Refresh DNS state and inspect the result before creating another change.',
     'err.DNS_ENGINE_CHANGE_APPLIED_REFRESH_REQUIRED': 'The DNS server change was applied, but panel follow-up is incomplete. Refresh DNS state and inspect the result before another action.',
     'err.DNS_CLUSTER_PEER_IS_LOCAL': 'The peer server IPv4 address cannot be this server’s address. Enter the other DNS server’s IPv4 address.',

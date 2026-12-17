@@ -442,13 +442,14 @@ func validManagedPowerDNSConfig(config, databasePath string) bool {
 		return false
 	}
 	want := map[string]string{
-		"launch":                      "gsqlite3",
-		"gsqlite3-dnssec":             "yes",
-		"gsqlite3-database":           filepath.Clean(databasePath),
-		"local-address":               "",
-		"zone-cache-refresh-interval": "0",
-		"webserver":                   "no",
-		"api":                         "no",
+		"launch":                       "gsqlite3",
+		"gsqlite3-dnssec":              "yes",
+		"gsqlite3-database":            filepath.Clean(databasePath),
+		"gsqlite3-pragma-journal-mode": pdnsmanagedconf.JournalMode,
+		"local-address":                "",
+		"zone-cache-refresh-interval":  "0",
+		"webserver":                    "no",
+		"api":                          "no",
 	}
 	seen := make(map[string]string, len(want))
 	for _, raw := range strings.Split(config, "\n") {

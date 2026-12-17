@@ -122,7 +122,8 @@ func readPDNSAdoptionZoneTx(ctx context.Context, tx *sql.Tx, domain string) (str
 		return "", nil, false, errors.New("PowerDNS zone row is not canonical")
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT name, type, content, ttl, prio, disabled FROM records WHERE domain_id = ?
+		SELECT name, type, content, ttl, prio, disabled FROM records
+		WHERE domain_id = ? AND type IS NOT NULL
 		ORDER BY name COLLATE BINARY, type COLLATE BINARY, content COLLATE BINARY,
 		 ttl, prio, disabled, id
 	`, domainID)

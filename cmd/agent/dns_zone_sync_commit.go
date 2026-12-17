@@ -456,7 +456,7 @@ func verifiedDNSZoneCommitment(
 	recordRows, err := db.QueryContext(ctx, `
 		SELECT name, type, content, ttl, prio, disabled
 		FROM records
-		WHERE domain_id = ?
+		WHERE domain_id = ? AND type IS NOT NULL
 	`, zoneID)
 	if err != nil {
 		return mutationpayload.DNSZoneSyncCommitment{}, err

@@ -3873,11 +3873,30 @@ type dnsEngineAgentRejectedError struct {
 	// sanitized by the Agent and is bounded again here; it is the only agent
 	// text that reaches the ledger job and the HTTP response.
 	hostSentence string
+	// reason names a host sentence the screen has words for in both
+	// languages (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>); empty for
+	// every other sentence, which the screen shows as it came.
+	reason string
 }
 
 // dnsEngineSwitchIncompleteNamedPrefix is the Agent's wire prefix for such a
 // sentence (cmd/agent host_operator_sentence.go).
 const dnsEngineSwitchIncompleteNamedPrefix = "DNS engine switch did not complete: "
+
+// dnsEnginePDNSDatabaseSideFileSentence is the Agent's sentence for a PowerDNS
+// database that still has SQLite side files beside it (cmd/agent
+// pdnsDatabaseSideFileSentence; lab of 17 Dec 2026). Wire contract: the two
+// constants change together. The screen says it in the reader's language.
+//
+// PowerDNS veritabanının yanında SQLite yan dosyaları durduğunda Agent'ın
+// cümlesi; ekran onu okurun dilinde söyler.
+const dnsEnginePDNSDatabaseSideFileSentence = "PowerDNS's database has SQLite side files beside it " +
+	"(pdns.sqlite3-wal, -shm or -journal) from an unfinished write, " +
+	"so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. " +
+	"The server owner restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only " +
+	"pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again."
+
+const dnsEngineReasonPDNSDatabaseSideFile = "pdns_database_side_file"
 
 func (err *dnsEngineAgentRejectedError) Error() string {
 	return "agent rejected DNS engine switch"
@@ -3911,6 +3930,9 @@ func newDNSEngineAgentRejectedError(detail string) *dnsEngineAgentRejectedError 
 			if sentence = boundedOperatorSentence(sentence); sentence != "" {
 				rejected.diagnosticCode = "backend_switch_failed_named"
 				rejected.hostSentence = sentence
+				if sentence == dnsEnginePDNSDatabaseSideFileSentence {
+					rejected.reason = dnsEngineReasonPDNSDatabaseSideFile
+				}
 			}
 		}
 	case "DNS engine switch did not return the exact verified target receipt":
@@ -3936,14 +3958,14 @@ func dnsEngineAgentRejection(detail string) error {
 func writeDNSEngineChangeNotCommitted(w http.ResponseWriter, switchErr error) {
 	var rejected *dnsEngineAgentRejectedError
 	if errors.As(switchErr, &rejected) && rejected.hostSentence != "" {
-		writeCodedErrorDetails(
-			w,
-			http.StatusConflict,
-			errCodeDNSEngineChangeNotCommitted,
-			"The DNS engine change was not committed. The pre-operation serving state was verified; packages or setup files may still have changed. "+rejected.hostSentence,
-			"",
-			[]string{rejected.hostSentence},
-		)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(apiErrorBody{
+			Error:   "The DNS engine change was not committed. The pre-operation serving state was verified; packages or setup files may still have changed. " + rejected.hostSentence,
+			Code:    errCodeDNSEngineChangeNotCommitted,
+			Reason:  rejected.reason,
+			Details: []string{rejected.hostSentence},
+		})
 		return
 	}
 	if errors.As(switchErr, &rejected) &&
