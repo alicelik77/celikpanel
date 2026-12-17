@@ -100,6 +100,11 @@ type runAsSiteOps struct {
 	// it back.
 	joinScope  func(req RunAsSiteRequest) error
 	noNewPrivs func() error
+	// addressFamilies (R4c10) gives the thread a scheduled task's
+	// address-family rule as a system-call filter and reads it back
+	// (runassite_families_linux.go); since R4c12 the filter also ends a call
+	// in a form other than the server's own (SystemCallArchitectures=native).
+	addressFamilies func() error
 	// drop changes to the account; dropped reads back what the thread is.
 	drop    func(uid, gid uint32) error
 	dropped func(uid, gid uint32) error
@@ -140,13 +145,14 @@ func kernelRunAsSiteOps() runAsSiteOps {
 			}
 			return ParseMountLines(string(raw)), nil
 		},
-		detach:     func(path string) error { return unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW) },
-		view:       sitesandbox.TaskStepView,
-		procKernel: procOptionsPerMount,
-		sources:    checkStepSources,
-		build:      buildStepView,
-		joinScope:  joinStepScope,
-		noNewPrivs: setNoNewPrivs,
+		detach:          func(path string) error { return unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW) },
+		view:            sitesandbox.TaskStepView,
+		procKernel:      procOptionsPerMount,
+		sources:         checkStepSources,
+		build:           buildStepView,
+		joinScope:       joinStepScope,
+		noNewPrivs:      setNoNewPrivs,
+		addressFamilies: setStepAddressFamilies,
 		drop: func(uid, gid uint32) error {
 			// Every thread changes (Go's setgroups/setresgid/setresuid), so
 			// no thread of this process keeps root.
@@ -302,10 +308,15 @@ func runAsSite(args []string, stderr io.Writer, rootList []RunAsSiteRoot, ops ru
 			"The server's administrator reads the kernel's log (journalctl -k) and looks with: findmnt -R /proc /tmp /var/tmp ; "+runAsSiteAgain)
 	}
 
-	// 4. (R4c8) NoNewPrivileges, as a task has it, read back; then the
-	// site's account, as before; the parent-death signal again.
+	// 4. (R4c8) NoNewPrivileges, as a task has it, read back; (R4c10) a
+	// task's address-family rule on this thread, read back; then the site's
+	// account, as before; the parent-death signal again.
 	if err := ops.noNewPrivs(); err != nil {
 		return refuse(fmt.Sprintf("NoNewPrivileges could not be set for the command (%v)", err), runAsSiteAgain)
+	}
+	if err := ops.addressFamilies(); err != nil {
+		return refuse(fmt.Sprintf("the command could not be given a scheduled task's address-family rule (%v)", err),
+			"This is a fault in CelikPanel or in this server's kernel (it needs seccomp filters, which every supported system has): the server's administrator reports it with this line. "+runAsSiteAgain)
 	}
 	if err := ops.drop(req.UID, req.GID); err != nil {
 		return refuse(fmt.Sprintf("the change to the site's account failed (%v)", err), runAsSiteAgain)

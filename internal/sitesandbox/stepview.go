@@ -43,6 +43,24 @@ type StepBind struct {
 	Source, Target string
 }
 
+// TaskAddressFamilies is a scheduled task's RestrictAddressFamilies=
+// (internal/sitecron writes it in the task's unit) and the one list the
+// run-as-site step's command may open a socket of (R4c10, 17 December 2026;
+// internal/sandboxbind/runassite_families_linux.go): one list for both, so
+// the step is never wider than a task.
+const TaskAddressFamilies = "AF_INET AF_INET6 AF_UNIX AF_NETLINK"
+
+// TaskSystemCallArchitectures is a scheduled task's SystemCallArchitectures=
+// (internal/sitecron writes it in the task's unit) and the one call form the
+// run-as-site step's filter lets through (R4c12, 17 December 2026;
+// internal/sandboxbind/runassite_families_linux.go). "native" is the server's
+// own form: a call in another form (on amd64 a 32-bit x86 or an x32 call) ends
+// the thread that makes it with SIGSYS, in the task and in the step alike, so
+// neither form can go around TaskAddressFamilies (systemd filters the families
+// of the native and x32 calls only; measured on systemd 257). The step knows
+// only "native" and refuses to run with any other value.
+const TaskSystemCallArchitectures = "native"
+
 // StepViewNotAView names the task's rules that are no file-system view and so
 // no part of a StepView (TestTheStepViewIsTheTasksView): SocketBindDeny=any
 // keeps a task from holding a port. The step holds it another way (R4c8,

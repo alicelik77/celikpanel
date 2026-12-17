@@ -117,6 +117,56 @@ func TestSiteAccountSitesReadsTheUnits(t *testing.T) {
 	if got := siteAccountSites("other"); len(got) != 1 || !got[9] {
 		t.Fatalf("%v", got)
 	}
+	// (R4c10, the R4c9 re-read's N3) A site whose only units are its tasks:
+	// the task's unit is read, so its steps run in its slice.
+	unit(units, "celikcron-12-3.service", "tasks", "celiksite_12.slice")
+	if got := siteAccountSites("tasks"); len(got) != 1 || !got[12] {
+		t.Fatalf("a site with tasks only: %v", got)
+	}
+}
+
+// (R4c10, the R4c9 re-read's N3) The Agent's start ends what steps an earlier
+// Agent left in their scopes in the system slice and below a site's slice,
+// and nothing else: a scope of another name and a step scope in another
+// slice are not touched.
+func TestTheStartEndsStepScopesInSiteSlices(t *testing.T) {
+	stepScopeSeams(t, true, true, nil, nil)
+	oldRoot, oldWait := siteSliceCgroupRoot, siteAccountScopeWait
+	t.Cleanup(func() { siteSliceCgroupRoot, siteAccountScopeWait = oldRoot, oldWait })
+	siteSliceCgroupRoot, siteAccountScopeWait = t.TempDir(), 100*time.Millisecond
+	scope := sandboxbind.StepScopePrefix + "0123456789abcdef.scope"
+	left := map[string]bool{
+		"celiksite_7.slice/" + scope:              true,
+		"system.slice/" + scope:                   true,
+		"user.slice/" + scope:                     false,
+		"celiksite_7.slice/celikstep-other.scope": false,
+		"celiksite_7.slice/celikphp-7.service":    false,
+	}
+	pids := map[string]*exec.Cmd{}
+	for dir := range left {
+		cmd := exec.Command("/bin/sleep", "300")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		pids[dir] = cmd
+		path := filepath.Join(siteSliceCgroupRoot, dir)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "cgroup.procs"), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cleanLeftStepScopes()
+	// A killed child that is not waited for yet is a zombie ("Z").
+	for dir, ended := range left {
+		raw, err := os.ReadFile("/proc/" + strconv.Itoa(pids[dir].Process.Pid) + "/stat")
+		_, rest, _ := strings.Cut(string(raw), ") ")
+		if killed := err == nil && strings.HasPrefix(rest, "Z"); killed != ended {
+			t.Errorf("%s: ended %v, want %v (%q)", dir, killed, ended, raw)
+		}
+	}
 }
 
 // (R4c8, F1) A loaded file's "\e" finds no folder for its temporary file and

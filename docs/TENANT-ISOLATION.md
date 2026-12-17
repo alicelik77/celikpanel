@@ -428,7 +428,15 @@ own that the step joins and proves itself: in the site's slice (its memory,
 CPU and process limits), or for an account without one in a fixed scope with
 limits of its own, with no IP network and, where systemd enforces it, no
 port, NoNewPrivileges set, and nothing left behind after the step
-(SITE-SANDBOX.md §2.3). On a server that cannot hold a site's limits the
+(SITE-SANDBOX.md §2.3). Since R4c10 (17 December 2026) the step's command
+also has a scheduled task's address-family rule on every server (a socket of
+a family outside `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` fails as in
+a task; the R4c9 re-read's N1), so the step is no longer wider than a task in
+the kinds of socket it may open. Since R4c12 (17 December 2026) a task's unit
+carries `SystemCallArchitectures=native` and the step's filter ends a call the
+same way (SIGSYS): a 32-bit x86 call, through which a 64-bit process opened
+those families in a task and in the step alike, no longer goes around the
+rule, and a task cannot run a 32-bit program. On a server that cannot hold a site's limits the
 step runs without a scope, as before. Still open: such a server; the other
 doors the R4c7 re-read named (F4, F5, F8) and a load that a site's small
 memory limit now stops, which needs the real-system check.

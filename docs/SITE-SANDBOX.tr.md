@@ -753,7 +753,17 @@ bir `:!<komut>` satırı o komutu sitenin hesabıyla, sitenin sınırları dış
   sınır bir görev için de kalkmıştır, bu yüzden ret nedeni değildir); sonra `/proc/self/cgroup`
   satırını yeniden okur, sabit kapsamda kendi sınırlarını da. Bunlardan biri tutmazsa hiçbir şey
   çalıştırmaz (çıkış durumu 125, tek satır, `SITE_STEP_REFUSED`). Hesaba geçmeden önce NoNewPrivileges'ı
-  ayarlar ve yeniden okur.
+  ayarlar ve yeniden okur. R4c10'dan beri, her sunucuda, kapsamla ya da kapsamsız, ardından komuta bir
+  zamanlanmış görevin adres ailesi kuralını bir sistem çağrısı süzgeci olarak verir; liste, görevin
+  biriminin yazıldığı tek listedir (`sitesandbox.TaskAddressFamilies`), ve `Seccomp: 2` satırını yeniden
+  okur: `AF_UNIX`, `AF_INET`, `AF_INET6` ve `AF_NETLINK` dışındaki her ailenin (`AF_ALG` ve `AF_VSOCK`
+  dahil) soketi bir görevde olduğu gibi "Address family not supported" ile başarısız olur (0'dan 46'ya her
+  aile ölçüldü). R4c12'den beri aynı süzgeç, sunucunun kendi çağrı biçiminden başka bir biçimde yapılan
+  her çağrıyı, bir görevin `SystemCallArchitectures=native` satırının
+  (`sitesandbox.TaskSystemCallArchitectures`) yaptığı gibi "Bad system call" (SIGSYS) ile sonlandırır:
+  amd64'te 32 bitlik bir x86 çağrısı (`int $0x80`; 64 bitlik bir süreç bu ailelerin soketlerini önceden
+  bunun üzerinden bir görevde de adımda da açabiliyordu) ve bir x32 çağrısı; adım, ölçülen her aile ve her
+  çağrı biçimi için böyle bir birimle aynı yanıtı verir.
 - Geride hiçbir şey kalmaz. Komut bittiğinde (başarı, hata, iptal ya da süre sınırı) ajan adımın
   kapsamında kalan her şeyi, kendi oturumunda bırakılan bir program dahil, öldürür ve systemd boş
   kapsamı kaldırır; başlarken ajan, önceki bir ajanın çalıştırdığı adımların kapsamlarında kalanı
@@ -778,7 +788,8 @@ veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altın
 klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
 ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası;
 R4c8'den beri ayrıca systemd'nin reddettiği ya da kanıtlanamayan bir adım kapsamı, dosyası eksik bir
-site dilimi ve ayarlanamayan NoNewPrivileges) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
+site dilimi ve ayarlanamayan NoNewPrivileges; R4c10'dan beri ayrıca ayarlanamayan ya da yeniden
+okunamayan bir adres ailesi kuralı) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
 İngilizce ve Türkçe söylenerek durur: bir sitenin veritabanına içe aktarma, geri yükleme ve taşıma;
 uygulama kurma ve kaldırma (her site için çalışma ortamı ve hizmet uygulamaları, PHP'si önceki biçimde
 olan bir site için kataloğunkiler); PHP'si kendine ait bir hizmette çalışan yeni siteler; bir sitenin
@@ -1957,7 +1968,8 @@ SHELL=/bin/sh`, ardından `EnvironmentFile=-/etc/environment`, `-/etc/default/lo
 kendi ayar dosyası (sonraki dosya üstün gelir) (`StandardInput=` yok: 16 Aralık 2026'dan beri `%` komutun sıradan bir karakteridir), `ExecStart=<crontab'ın SHELL'i>
 <n>.sh`, SMTP engelinin yardımcı satırları (§3; görevlerin kendi yardımcı kopyasıyla,
 `/usr/lib/celikpanel-sandbox/sandbox-task-helper`, §9.4), `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-AF_NETLINK`, programların günlük hız sınırı (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`)
+AF_NETLINK`, R4c12'den beri (sitenin programları ve PHP'si gibi) `SystemCallArchitectures=native`,
+programların günlük hız sınırı (`LogRateLimitIntervalSec=30s`, `LogRateLimitBurst=1000`)
 ve `LimitCORE=0`, ayrıca systemd uygulayabiliyorsa yerel bağlantı ve meta veri adreslerine
 `IPAddressDeny=`. Programların dosya sistemi korumasını (§1) **almaz**: bir cron işinin hiç olmadı,
 olsaydı sitenin dosyalarını yazan görevleri durdururdu. PHP ve dosya sistemi görünümü R3'te gelir.
@@ -1986,7 +1998,9 @@ komut satırı betiğinden çağrılan ve iletiyi `sendmail`'e veren PHP `mail()
 e-postayı 465 ya da 587 numaralı porttan bir girişle SMTP üzerinden gönderir: bu sunucudaki bir
 posta kutusunun adı ve parolasıyla ya da dışarıdaki bir posta sağlayıcısındaki kendi hesabıyla (§3). Taşımanın ön
 izlemesi böyle bir programı komut konumunda (komutun başında ya da `;`, `&&`, `||`, `|`'den sonra)
-çağıran her görevi programın adına göre adlandırır.
+çağıran her görevi programın adına göre adlandırır. Bir görev 32 bitlik bir program da çalıştıramaz
+(R4c12, 17 Aralık 2026): böyle bir program, sitenin programlarında ve PHP'sinde olduğu gibi, ilk sistem
+çağrısında "Bad system call" ile durur.
 
 **Bir görevin çalışır bıraktığı şey, sınırların içinde çalışmayı sürdürür (düzeltme turu).**
 `KillMode=process` ile systemd, görev bitince yalnız görevin kendi kabuğunu durdurur; görevin arka
@@ -2092,6 +2106,7 @@ ayar dosyasına hiçbir zaman yazılmaz; buna ihtiyaç duyan bir görev onu komu
 | saati geldiğinde hâlâ çalışıyorsa | ikinci bir kopya başlar | yeniden başlatılmaz; bittikten hemen sonra bir kez daha başlar |
 | arka planda çalışır bırakılan bir süreç | çalışmayı sürdürür | sitenin diliminde ve §3'ün kuralı altında çalışmayı sürdürür; systemd bunu yazar (yukarıda) |
 | set-user-id ya da set-group-id bir program (`sudo`, `crontab`, dosya yetenekli `ping`, `dotlockfile`, `at`, sunucunun `sendmail`'i ve dolayısıyla bir betikten PHP `mail()`) | yetkisini alır | yetkisi olmadan çalışır (`NoNewPrivileges=yes` açıkça konur) ve başarısız olabilir; e-posta bir girişle (bu sunucudaki bir posta kutusu ya da dışarıdaki bir posta sağlayıcısındaki bir hesap) SMTP üzerinden gider |
+| 32 bitlik bir program | çalışır (çekirdeğin 32 bitlik programları çalıştırdığı yerde) | ilk sistem çağrısında "Bad system call" ile durur (`SystemCallArchitectures=native`, R4c12) |
 | sitenin sınır dosyası yok | — | çalışma atlanır (başarısız sayılmaz), yeniden başlatmadan sonra da, panel olmadan da |
 | sunucu sahibinin giriş başına sınırları (`/etc/security/limits.conf`, `pam_limits`) | geçerlidir (cron bir PAM oturumu açar) | geçerli değildir (PAM oturumu yok); sitenin dilim sınırları geçerlidir |
 | aynı saniyede başlayacak çok görev | hepsi o saniyede başlar (cron rastgele gecikme koymaz) | aynı: rastgele gecikme eklenmez |
