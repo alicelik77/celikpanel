@@ -8,6 +8,9 @@
 // (slim.tasks.unresolved), which that line opens.
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
+// Since the R7 second fix round (17 December 2026) also the Problems now line of a site program
+// whose own account files could not be bound again for longer than ten minutes
+// (pnow.site_view.*_repair_failed), placed here by size only.
 //
 // EKRAN katalogu parçası "siteTasksProblems": sitelerin zamanlanmış
 // görevlerinin "Şu anki sorunlar" satırları.
@@ -59,6 +62,8 @@ export const enSiteTasksProblemsScreens = {
     'err.CRON_COMMAND_EMPTY': 'The task has no command, so nothing was saved. Write the command the task runs, then save again.',
     'err.SETTING_ABOVE_LIMIT.cron_min_interval': 'Nothing was saved: this time runs the task as often as every {value} minutes, and on this site two runs of a task must be at least {limit} minutes apart. Choose a time with at least {limit} minutes between runs, for example once an hour, or ask your provider to allow less.',
     'err.SETTING_ABOVE_LIMIT.cron_max_jobs': 'Nothing was saved: this site may have at most {limit} scheduled tasks. Delete a task that is no longer needed, or ask your provider for more.',
+    'pnow.site_view.title_repair_failed': 'Some site programs read every account’s name on this server',
+    'pnow.site_view.body_repair_failed': 'After /etc/passwd or /etc/group was replaced, CelikPanel could not bind these programs’ own copies again for more than ten minutes, also after it restarted them once: {domain}. They keep running, but read every account’s name and home folder (never their files). CelikPanel tries again at each account change and every ten minutes, and restarts each at most once in ten minutes. Who acts: the administrator. Next: the Agent’s journal says why (sudo journalctl -u celikpanel-agent | grep "site account views"); once the cause is dealt with, restart the program from its page. This line goes once a repair succeeds or the program stops.',
 };
 
 export type SiteTasksProblemsScreenKey = keyof typeof enSiteTasksProblemsScreens;

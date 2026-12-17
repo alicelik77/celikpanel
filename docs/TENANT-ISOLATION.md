@@ -181,7 +181,13 @@ and reads it back: at once after its own account and package commands,
 before the operation answers; when its watch on `/etc` sees the files
 replaced by anyone; and at its start and every ten minutes. It never enters
 the server's own mount namespace (a unit's root helpers run there while it
-starts or stops), so the server's own files are never covered. What remains
+starts or stops), never a process still running as root, and never a
+namespace where the mount the file lies on is still a peer of the
+server's, so that the repair cannot reach the server's own files by mount
+propagation either; a repair is refused when any of this cannot be told.
+Should a mount ever appear on the server's own files all the same, the
+Agent takes it off at once, switches the repair off and names it as
+critical in Problems now (see SITE-SANDBOX.md §2.4). What remains
 is the instant between the rename and the repair: tens of milliseconds with
 the watch, measured with one to four site accounts; it grows with the
 number of sites when every view changes, because each pass first writes the

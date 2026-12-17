@@ -164,6 +164,22 @@ type SideDoorsSiteView struct {
 	// site units' mount tables. Sites run as before. Absent from an older
 	// Agent; empty when every root that exists holds.
 	MountTable []string `json:"mount_table,omitempty"`
+	// ServerAccountFiles (R7 second fix round, 17 December 2026): the Agent's
+	// net found a mount on the server's own /etc/passwd, /etc/group or a
+	// hidden single file that appeared during its repair of the sites' account
+	// files, took it off (PutRight) or could not, and switched that repair
+	// off until it starts again. Critical. Absent while the repair is on and
+	// from an older Agent.
+	ServerAccountFiles *SideDoorsServerAccountFiles `json:"server_account_files,omitempty"`
+}
+
+// SideDoorsServerAccountFiles is what the Agent's net found (R7 second fix
+// round): when, on which of the server's files, and whether they were put
+// right.
+type SideDoorsServerAccountFiles struct {
+	At       string   `json:"at"`
+	Files    []string `json:"files"`
+	PutRight bool     `json:"put_right"`
 }
 
 // The site view step's own reason codes (R4b); the others are AddressBlock*.
@@ -171,6 +187,12 @@ const (
 	// A unit that ran was restarted with the view and is not running now (it
 	// stays named until it runs). The administrator looks at it.
 	SiteViewStartFailed = "start_failed"
+	// SiteViewAccountViewRepairFailed (R7 second fix round, L7): the Agent
+	// could not bind the unit's own /etc/passwd and /etc/group again after
+	// they were replaced, through its restart, for longer than ten minutes;
+	// it reads the server's real files. The administrator looks at the
+	// Agent's journal.
+	SiteViewAccountViewRepairFailed = "account_view_repair_failed"
 	// The account's filtered files could not be written; the unit is left as
 	// it was (without the view).
 	SiteViewAccountViewFailed = "account_view_failed"

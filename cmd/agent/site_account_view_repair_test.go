@@ -29,6 +29,9 @@ type fakeAccountViewProcess struct {
 	// server: the process runs in the server's own mount namespace (a
 	// unit's + helper, systemd's own process before the unit's namespace).
 	server bool
+	// root: the process still runs as root outside the server's namespace
+	// (systemd's own process of a unit between its namespace and its drop).
+	root bool
 	// parent and start are its identity (a step's).
 	parent int
 	start  uint64
@@ -41,12 +44,14 @@ func (p *fakeAccountViewProcess) ControlGroup() (string, error) {
 	return p.cgroup, nil
 }
 
-func (p *fakeAccountViewProcess) OutsideServerNamespace() error {
+func (p *fakeAccountViewProcess) Enterable() error {
 	switch {
 	case p.ended:
 		return sandboxbind.ErrProcessEnded
 	case p.server:
 		return sandboxbind.ErrHostNamespace
+	case p.root:
+		return sandboxbind.ErrStillRoot
 	}
 	return nil
 }

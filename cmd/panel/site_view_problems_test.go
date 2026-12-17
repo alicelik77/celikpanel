@@ -138,3 +138,43 @@ func TestARootThatIsNotItsOwnMountIsTheAdministratorsLine(t *testing.T) {
 		t.Fatal("a whole answer must have no line")
 	}
 }
+
+// TestTheAccountFileRepairsLinesSayWhoActs (R7 second fix round): the
+// Agent's net finding a mount on the server's own account files is one
+// critical line first: put right, the administrator's; not put right, the
+// server owner's; each becomes an alert with its own words. A unit whose
+// repair kept failing is the administrator's warning. Either keeps the
+// hourly check running.
+func TestTheAccountFileRepairsLinesSayWhoActs(t *testing.T) {
+	for _, c := range []struct {
+		putRight      bool
+		group, actor  string
+		alertEN, word string
+	}{
+		{true, "server_files_put_right", "administrator", "took it off at once", "hemen kaldırdı"},
+		{false, "server_files_covered", "server_owner", "could not take off", "kaldıramadığı"},
+	} {
+		view := &transport.SideDoorsSiteView{
+			ServerAccountFiles: &transport.SideDoorsServerAccountFiles{At: "2026-12-17T16:00:00Z", Files: []string{"/etc/passwd", "/etc/group"}, PutRight: c.putRight},
+			Units:              []transport.SideDoorsAddressBlockUnit{{Unit: "celikapp-7.service", Reason: transport.SiteViewAccountViewRepairFailed}},
+		}
+		if !siteViewDue(view) || !siteViewDue(&transport.SideDoorsSiteView{ServerAccountFiles: view.ServerAccountFiles}) {
+			t.Fatal("the hourly check would not run the step again")
+		}
+		lines := siteViewProblems(view, "")
+		if len(lines) != 2 {
+			t.Fatalf("lines = %+v", lines)
+		}
+		first := lines[0]
+		if first.Reason != c.group || first.Name != c.group || first.Severity != "critical" || first.Actor != c.actor || first.Subject != "/etc/passwd, /etc/group" || first.Since != "2026-12-17T16:00:00Z" {
+			t.Fatalf("the net's line = %+v", first)
+		}
+		if second := lines[1]; second.Reason != "repair_failed" || second.Severity != "warning" || second.Actor != "administrator" || second.Subject != "celikapp-7.service" {
+			t.Fatalf("the repair's line = %+v", second)
+		}
+		en, tr := alertLine(pendingAlertMail{kind: "site_view", name: c.group, subject: first.Subject})
+		if !strings.Contains(en, c.alertEN) || !strings.Contains(tr, c.word) || !strings.Contains(en, "/etc/passwd") {
+			t.Fatalf("the alert says %q / %q", en, tr)
+		}
+	}
+}

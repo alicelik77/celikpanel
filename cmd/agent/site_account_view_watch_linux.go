@@ -39,8 +39,11 @@ func hostAccountViewRepairOps() accountViewRepairOps {
 			}
 			return p, nil
 		},
-		procs: accountViewCgroupProcs,
-		owe:   queueAccountViewOwed,
+		procs:   accountViewCgroupProcs,
+		owe:     queueAccountViewOwed,
+		settle:  settleAccountViewEpisodes,
+		server:  sandboxbind.ServerMounts,
+		takeOff: sandboxbind.TakeOffServerMount,
 	}
 }
 

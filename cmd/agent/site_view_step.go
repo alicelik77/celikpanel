@@ -199,6 +199,13 @@ func bringSiteViewToUnits() *transport.SideDoorsSiteView {
 	defer siteViewRecordMu.Unlock()
 	out := &transport.SideDoorsSiteView{CheckedAt: sideDoorsNow()}
 	out.MountTable = siteViewRootMounts()
+	// R7 second fix round: what the account-file repair has to say, in every
+	// answer of the step (also one that stops early): units whose repair
+	// failed for longer than a window (L7), and the net's finding (B2.3).
+	for _, unit := range accountViewFailingUnits() {
+		out.Units = append(out.Units, transport.SideDoorsAddressBlockUnit{Unit: unit, Reason: transport.SiteViewAccountViewRepairFailed})
+	}
+	out.ServerAccountFiles = accountViewOffReport()
 	release, refusal := claimAddressBlockStep()
 	if release == nil {
 		out.Run = addressBlockClaimReason(refusal)

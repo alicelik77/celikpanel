@@ -758,8 +758,17 @@ func alertLine(item pendingAlertMail) (string, string) {
 		return fmt.Sprintf("In some site programs the block of the cloud provider's metadata addresses is not yet as this release writes it (%s). Monitoring says who acts and what to do.", subject),
 			fmt.Sprintf("Bazı site programlarında bulut sağlayıcısının üst veri adreslerinin engeli henüz bu sürümün yazdığı gibi değil (%s). Kimin ne yapacağı İzleme'de.", subject)
 	case "site_view":
-		// R4b (site_view_problems.go): only its critical line (a unit restarted
-		// with the view that does not run) becomes an alert.
+		// R4b (site_view_problems.go): only its critical lines become alerts:
+		// a unit restarted with the view that does not run, and (R7 second fix
+		// round) the server's own account files covered during the repair.
+		switch item.name {
+		case "server_files_put_right":
+			return fmt.Sprintf("A mount appeared on this server's own account files (%s) while CelikPanel repaired the sites' copies; CelikPanel took it off at once and switched that repair off. Monitoring says what to do.", subject),
+				fmt.Sprintf("CelikPanel sitelerin kopyalarını onarırken bu sunucunun kendi hesap dosyalarının (%s) üzerinde bir bağlama belirdi; CelikPanel onu hemen kaldırdı ve o onarımı kapattı. Ne yapılacağı İzleme'de.", subject)
+		case "server_files_covered":
+			return fmt.Sprintf("This server's own account files (%s) are covered by a mount CelikPanel could not take off: adding or removing accounts may fail until the server is restarted. Monitoring says what to do.", subject),
+				fmt.Sprintf("Bu sunucunun kendi hesap dosyaları (%s) CelikPanel'in kaldıramadığı bir bağlamayla örtülü: sunucu yeniden başlatılana dek hesap eklemek ya da silmek başarısız olabilir. Ne yapılacağı İzleme'de.", subject)
+		}
 		return fmt.Sprintf("A site program was restarted with this release's protection that hides other customers' processes and accounts and does not run now (%s). Monitoring says what to do.", subject),
 			fmt.Sprintf("Bir site programı diğer müşterilerin süreçlerini ve hesaplarını gizleyen bu sürümün korumasıyla yeniden başlatıldı ve şu an çalışmıyor (%s). Ne yapılacağı İzleme'de.", subject)
 	case "site_user_manager_open":

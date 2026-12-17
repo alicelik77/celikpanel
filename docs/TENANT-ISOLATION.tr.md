@@ -157,8 +157,11 @@ hesap adını ve klasörünü yeniden okuyordu. Artık ajan çalışan her birim
 salt-okur olarak geri bağlar ve geri okur: kendi hesap ve paket komutlarından hemen sonra, işlem yanıt
 vermeden önce; `/etc` üzerindeki izlemesi dosyaların herhangi biri tarafından değiştirildiğini
 gördüğünde; başlangıcında ve on dakikada bir. Sunucunun kendi bağlama ad alanına asla girmez (bir birimin
-root yardımcıları birim başlarken ya da dururken orada çalışır); böylece sunucunun kendi dosyaları asla
-örtülmez. Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
+root yardımcıları birim başlarken ya da dururken orada çalışır), hâlâ root olarak çalışan bir sürece ve
+dosyanın üzerinde durduğu bağlamanın hâlâ sunucununkilerin eşi olduğu bir ad alanına da girmez; böylece
+onarım sunucunun kendi dosyalarına bağlama yayılımıyla da ulaşamaz; bunlardan biri anlaşılamıyorsa onarım
+reddedilir. Yine de sunucunun kendi dosyaları üzerinde bir bağlama belirirse ajan onu hemen kaldırır,
+onarımı kapatır ve Şu anki sorunlar'da kritik olarak adlandırır (bkz. SITE-SANDBOX.tr.md §2.4). Kalan, yeniden adlandırma ile onarım arasındaki andır: izlemeyle onlarca milisaniye, bir ile
 dört site hesabıyla ölçüldü; her görünüm değiştiğinde site sayısıyla büyür, çünkü her geçiş önce
 görünümleri yeniden yazar. Seyrek bir kaza değildir: bir sitenin kendi panel kullanıcısı onu istediği an
 doğurabilir (FTP ya da SFTP girişleri ekleyip kaldırarak, SSH'yi açıp kapatarak) ve o sitenin döngüde

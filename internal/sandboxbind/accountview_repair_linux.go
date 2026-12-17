@@ -64,6 +64,31 @@ import (
 // (/proc/1/ns/mnt), read at the moment of the check, before anything is
 // moved, in Rebind and again on the thread that enters; a comparison that
 // cannot be made refuses too. No caller can turn it off.
+//
+// The property itself (R7 second fix round, B2.1): a namespace other than the
+// server's can still reach the server's files. Mount propagation follows the
+// mount a new mount is attached ON: attached under a mount that is a peer of
+// one of the server's, it is copied onto the server's file too. A namespace
+// systemd has just made for a unit (unshare(CLONE_NEWNS)) is such a one until
+// systemd makes its mounts slaves (MS_SLAVE|MS_REC); so is any namespace whose
+// mounts were copied without that. So the thread that enters, before it
+// enters, reads every peer group of the server's own two tables (shared:N,
+// and the groups a server mount receives from, master:N and
+// propagate_from:N), and after it entered, for each target, finds the mount
+// the target lies on there (statx's mount id of the target, looked up in the
+// entered table) and refuses (ErrPropagatesToServer) when that mount is in
+// one of those groups, or when any of this cannot be read or found. A mount
+// never joins an existing peer group later (it can only leave one), so the
+// answer cannot go stale before the move. A mount that is a slave of a
+// server's group (master:N, every unit systemd finished) receives from the
+// server and sends nothing back: it is accepted.
+//
+// Only a process that no longer runs as root is entered (B2.2, ErrStillRoot):
+// systemd changes to the unit's User= only after the namespace is built and
+// made a slave, and every kind that carries the view runs as the site's
+// account; the uid is read through the held folder after the namespace is
+// held. The Agent itself checks its own and PID 1's tables after each repair
+// as well (cmd/agent, the net): neither of these is the only guard.
 
 // accountFileTargets are the only two targets a repair binds an account file
 // over (a hidden file may be any file the unit hides);
@@ -220,6 +245,38 @@ func (p *Process) OutsideServerNamespace() error {
 	return refuseServerNamespace(ns)
 }
 
+// Enterable answers nil only when the process may be repaired in: its mount
+// namespace is not the server's own (ErrHostNamespace otherwise) and, read
+// after that namespace is held, the process no longer runs as root
+// (ErrStillRoot otherwise, also when its uid cannot be read);
+// ErrProcessEnded when it ended.
+func (p *Process) Enterable() error {
+	ns, err := p.openMountNamespace()
+	if err != nil {
+		return err
+	}
+	defer unix.Close(ns)
+	if err := refuseServerNamespace(ns); err != nil {
+		return err
+	}
+	return p.refuseRoot()
+}
+
+// refuseRoot is B2.2: ErrStillRoot while the held process's real uid is 0 or
+// cannot be read.
+func (p *Process) refuseRoot() error {
+	uid, err := p.UID()
+	switch {
+	case errors.Is(err, ErrProcessEnded):
+		return err
+	case err != nil:
+		return fmt.Errorf("%w (its uid could not be read: %v)", ErrStillRoot, err)
+	case uid == 0:
+		return ErrStillRoot
+	}
+	return nil
+}
+
 // openMountNamespace opens the held process's ns/mnt.
 func (p *Process) openMountNamespace() (int, error) {
 	ns, err := unix.Openat(p.dir, "ns/mnt", unix.O_RDONLY|unix.O_CLOEXEC, 0)
@@ -321,7 +378,9 @@ func openAccountFileSource(b sitesandbox.StepBind) (accountFileSource, error) {
 // (read-only) and reads the result back. An account file goes only over
 // /etc/passwd or /etc/group and only from below sitesandbox.AccountViewRoot;
 // a hidden file gets only HiddenFileNode. The server's own mount namespace
-// is refused with ErrHostNamespace before anything is moved (the wall).
+// is refused with ErrHostNamespace before anything is moved (the wall), a
+// process still root with ErrStillRoot, and a target on a mount that is a
+// peer of the server's with ErrPropagatesToServer.
 func (p *Process) Rebind(binds []sitesandbox.StepBind) error {
 	if len(binds) == 0 {
 		return nil
@@ -348,6 +407,13 @@ func (p *Process) Rebind(binds []sitesandbox.StepBind) error {
 		return err
 	}
 	if err := ownUserNamespace(ns); err != nil {
+		return err
+	}
+	// B2.2: read after the namespace is held. A process that is no longer
+	// root holds no capability in the server's user namespace, so it cannot
+	// make or enter another mount namespace of it any more (one of a user
+	// namespace of its own is refused above): the namespace held is final.
+	if err := p.refuseRoot(); err != nil {
 		return err
 	}
 	if err := onThreadOfItsOwn(func() error { return moveAccountFiles(ns, sources) }); err != nil {
@@ -423,30 +489,110 @@ func onThreadOfItsOwn(f func() error) error {
 	return <-done
 }
 
+// The server's own mount tables (constants, like the namespaces: no caller
+// can point the property's check elsewhere).
+const (
+	agentMountTable = "/proc/self/mountinfo"
+	initMountTable  = "/proc/1/mountinfo"
+)
+
+// serverPeerGroups (B2.1) are the peer groups of the server's own two tables:
+// each mount's shared:N, and the groups it receives from (master:N,
+// propagate_from:N), since a mount attached under any mount of those groups
+// is copied onto the server. An error when a table cannot be read.
+func serverPeerGroups() (map[string]bool, error) {
+	groups := map[string]bool{}
+	for _, path := range []string{initMountTable, agentMountTable} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", path, err)
+		}
+		lines := ParseMountLines(string(raw))
+		if len(lines) == 0 {
+			return nil, fmt.Errorf("%s lists no mount", path)
+		}
+		for _, m := range lines {
+			for _, o := range m.Optional {
+				for _, kind := range []string{"shared:", "master:", "propagate_from:"} {
+					if n, ok := strings.CutPrefix(o, kind); ok {
+						groups[n] = true
+					}
+				}
+			}
+		}
+	}
+	return groups, nil
+}
+
+// refusePropagation (B2.1) is ErrPropagatesToServer when the mount a target
+// lies on in table (the entered namespace's, read by the entering thread) is
+// in one of the server's groups, or cannot be found.
+func refusePropagation(table []MountLine, groups map[string]bool, target string, mountID uint64) error {
+	for _, m := range table {
+		if uint64(m.ID) != mountID {
+			continue
+		}
+		for _, o := range m.Optional {
+			if n, ok := strings.CutPrefix(o, "shared:"); ok && groups[n] {
+				return fmt.Errorf("%w (%s lies on %s, %s, a peer group of the server's)", ErrPropagatesToServer, target, m.MountPoint, o)
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("%w (the mount %d that %s lies on is not in the entered table)", ErrPropagatesToServer, mountID, target)
+}
+
 // moveAccountFiles runs on its own locked thread. It is the one place that
 // enters a namespace for the repair, so the wall is asked here again, on the
-// held namespace, before the thread changes anything.
+// held namespace, before the thread changes anything, and the property
+// (B2.1) is proved for every target before anything is moved. A refusal
+// after setns returns like any other error: the thread is locked and has
+// entered, so the runtime ends it with its goroutine (onThreadOfItsOwn).
 func moveAccountFiles(ns int, sources []accountFileSource) error {
 	if err := refuseServerNamespace(ns); err != nil {
 		return err
 	}
+	groups, err := serverPeerGroups()
+	if err != nil {
+		return fmt.Errorf("%w (the server's own tables: %v)", ErrPropagatesToServer, err)
+	}
 	if err := unix.Unshare(unix.CLONE_FS); err != nil {
 		return fmt.Errorf("a file-system state of its own: %w", err)
 	}
+	// This thread's own /proc folder, opened before it enters: its
+	// mountinfo, opened after the entry, is the entered namespace's table,
+	// whatever /proc the unit has.
+	self, err := unix.Open("/proc/thread-self", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return fmt.Errorf("%w (the thread's own /proc folder: %v)", ErrPropagatesToServer, err)
+	}
+	defer unix.Close(self)
 	if err := unix.Setns(ns, unix.CLONE_NEWNS); err != nil {
 		return fmt.Errorf("enter the mount namespace: %w", err)
 	}
+	table, err := threadMountTable(self)
+	if err != nil {
+		return fmt.Errorf("%w (the entered table: %v)", ErrPropagatesToServer, err)
+	}
 	for _, s := range sources {
-		var st unix.Stat_t
-		if err := unix.Lstat(s.bind.Target, &st); err != nil {
+		var stx unix.Statx_t
+		if err := unix.Statx(unix.AT_FDCWD, s.bind.Target, unix.AT_SYMLINK_NOFOLLOW|unix.AT_NO_AUTOMOUNT, unix.STATX_TYPE|unix.STATX_MNT_ID, &stx); err != nil {
 			if errors.Is(err, unix.ENOENT) {
 				return fmt.Errorf("%s in the unit: %w", s.bind.Target, ErrTargetReplacedAgain)
 			}
 			return fmt.Errorf("%s in the unit: %w", s.bind.Target, err)
 		}
-		if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		if uint32(stx.Mode)&unix.S_IFMT != unix.S_IFREG {
 			return fmt.Errorf("%s: %w", s.bind.Target, ErrTargetNotAFile)
 		}
+		if stx.Mask&unix.STATX_MNT_ID == 0 {
+			return fmt.Errorf("%w (the kernel did not name the mount %s lies on)", ErrPropagatesToServer, s.bind.Target)
+		}
+		if err := refusePropagation(table, groups, s.bind.Target, stx.Mnt_id); err != nil {
+			return err
+		}
+	}
+	for _, s := range sources {
 		// No MOVE_MOUNT_T_SYMLINKS: a link at the target is not followed.
 		if err := unix.MoveMount(s.tree, "", unix.AT_FDCWD, s.bind.Target, unix.MOVE_MOUNT_F_EMPTY_PATH); err != nil {
 			if errors.Is(err, unix.ENOENT) {
@@ -500,4 +646,80 @@ func (p *Process) checkAccountFiles(sources []accountFileSource) error {
 		}
 	}
 	return nil
+}
+
+// threadMountTable reads the mount table of the thread whose /proc folder is
+// dir (at most 4 MiB); an empty table is an error.
+func threadMountTable(dir int) ([]MountLine, error) {
+	fd, err := unix.Openat(dir, "mountinfo", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), "mountinfo")
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	table := ParseMountLines(string(raw))
+	if len(table) == 0 {
+		return nil, errors.New("it lists no mount")
+	}
+	return table, nil
+}
+
+// ServerMounts (B2.3, the Agent's net) reads the server's own two mount
+// tables, the Agent's and PID 1's; an error when either cannot be read.
+func ServerMounts() ([]ServerMount, error) {
+	var out []ServerMount
+	for _, t := range []struct{ name, path string }{{"agent", agentMountTable}, {"init", initMountTable}} {
+		raw, err := os.ReadFile(t.path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", t.path, err)
+		}
+		lines := ParseMountLines(string(raw))
+		if len(lines) == 0 {
+			return nil, fmt.Errorf("%s lists no mount", t.path)
+		}
+		for _, l := range lines {
+			out = append(out, ServerMount{Table: t.name, Line: l})
+		}
+	}
+	return out, nil
+}
+
+// SameMountNamespaceAsInit reports whether the Agent's mount namespace is
+// PID 1's (then a mount the Agent takes off is gone from PID 1's table too).
+func SameMountNamespaceAsInit() bool {
+	var self, init unix.Stat_t
+	if unix.Stat(agentMountNamespace, &self) != nil || unix.Stat(initMountNamespace, &init) != nil {
+		return false
+	}
+	return self.Dev == init.Dev && self.Ino == init.Ino
+}
+
+// TakeOffServerMount (B2.3) detaches the uppermost mount on path in the
+// Agent's own mount namespace, the server's (umount2 with MNT_DETACH, a link
+// at path not followed). It runs on a thread of its own that is first proved
+// to be in the Agent's namespace, so it never acts inside a unit.
+func TakeOffServerMount(path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
+		return fmt.Errorf("%s is not a file's path", path)
+	}
+	return onThreadOfItsOwn(func() error {
+		var thread, agent unix.Stat_t
+		if err := unix.Stat("/proc/thread-self/ns/mnt", &thread); err != nil {
+			return fmt.Errorf("this thread's mount namespace: %v", err)
+		}
+		if err := unix.Stat(agentMountNamespace, &agent); err != nil {
+			return fmt.Errorf("the Agent's mount namespace: %v", err)
+		}
+		if thread.Dev != agent.Dev || thread.Ino != agent.Ino {
+			return errors.New("this thread is not in the Agent's own mount namespace; nothing was taken off")
+		}
+		if err := unix.Unmount(path, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW); err != nil {
+			return fmt.Errorf("umount2 %s: %w", path, err)
+		}
+		return nil
+	})
 }

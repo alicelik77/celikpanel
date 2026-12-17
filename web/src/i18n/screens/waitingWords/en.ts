@@ -5,6 +5,9 @@
 // scheduled task differs from cron (stasks.differences, moved from "siteTasks").
 // A part of its own, because "sites", "settings" and "siteTasks" are at their
 // budgets; no part's budget is raised.
+// Since the R7 second fix round (17 December 2026) also the Problems now line of the server's
+// own account files covered by a mount the net could not take off
+// (pnow.site_view.*_server_files_covered), placed here by size only.
 //
 // "waitingWords" ekran parçası: bekleyen işlemlerin doğru cümleleri (alan adı
 // silme, güncelleme kartındaki paket sistemi, zamanlanmış görev).
@@ -20,6 +23,8 @@ export const enWaitingWordsScreens = {
     'panelUpdate.holder.packagekit': 'PackageKit (packagekit.service) has been installing or updating packages for {minutes} minutes. Do not stop it: an interrupted installation can leave packages half installed. Nobody needs to do anything: wait until it finishes.',
     'panelUpdate.holder.command': 'A package command ({command}) has been running on this server for {minutes} minutes. Do not stop it while it installs or updates packages. If someone on this server started it, that person lets it finish or answers its question; otherwise wait until it finishes.',
     'stasks.differences': 'Each task runs as cron ran it: the same account, folder, shell and settings, and what it starts in the background keeps running, inside the limits. What differs: its output is kept with each run instead of being mailed; it starts without a login session, so the server’s per-login limits do not apply (the site’s limits do); a program that needs extra rights (set-user-id, such as sudo, crontab, ping or the server’s sendmail, which PHP’s mail() calls) runs without them, so a task sends mail by SMTP with a login; the shell’s $0 is the task’s own file; and a % in the command is an ordinary character (cron ended the command at the first %), so date +%F works as written.',
+    'pnow.site_view.title_server_files_covered': 'This server’s own account files are covered by a mount CelikPanel could not take off',
+    'pnow.site_view.body_server_files_covered': 'While CelikPanel bound the sites’ own copies of the account files again, a mount appeared on the server’s own {domain}, and CelikPanel could not take it off. Until it is gone, accounts other than one site’s may not be found, and adding or removing an account (also a site or an FTP login) may fail. CelikPanel switched that repair off until the Agent starts again. Who acts: the server’s owner. Next: restart the server (sudo reboot): a restart starts with the server’s own files; this line goes at the next check after it.',
 } as const;
 
 export type WaitingWordsScreenKey = keyof typeof enWaitingWordsScreens;

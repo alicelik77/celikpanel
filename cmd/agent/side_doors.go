@@ -268,7 +268,9 @@ func (a *Agent) ReadSideDoorsV1(_ *transport.SideDoorsReadRequest, resp *transpo
 	// R7 (site_account_view_repair.go): a unit owed or restarted for its
 	// account view is in the site view step's record; the Panel's hourly
 	// check then runs that step, which sees it running or names it.
-	resp.SiteViewOwed = siteViewRecordOwesSomething()
+	// The second fix round: also while the repair's net switched it off or a
+	// unit's repair failed for longer than a window (the step names both).
+	resp.SiteViewOwed = siteViewRecordOwesSomething() || accountViewNeedsCheck()
 	return nil
 }
 
