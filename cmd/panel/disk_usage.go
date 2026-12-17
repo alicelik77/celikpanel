@@ -576,6 +576,9 @@ func (p *Panel) applyUploadBlockNative(ctx context.Context, subscriptionID int, 
 	if err := p.callAgentContext(ctx, "Agent.SetFileAccessReadOnlyV1", &req, &resp); err != nil {
 		return "", fmt.Errorf("file access: %w", err)
 	}
+	// This switch has no screen of its own: a failure is logged
+	// (openFTPPortsAfterTakeOver).
+	_ = p.openFTPPortsAfterTakeOver(ctx, resp.FTPTakenOver)
 	if resp.Error != "" {
 		return "", fmt.Errorf("file access: %s", resp.Error)
 	}

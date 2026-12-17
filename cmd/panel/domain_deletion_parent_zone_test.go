@@ -224,3 +224,46 @@ func TestASubdomainDeletionWithoutItsDNSStageStaysThePersonsRetry(t *testing.T) 
 		t.Fatalf("retry = %d, left %v, stage %v", code, f.childLeft(t), f.stageRecorded(t))
 	}
 }
+
+// A subdomain's DNS step that really failed (17 December 2026): the status
+// said "nothing more happens by itself", but a later publication of the
+// parent's zone still takes the records out and the deletion then finishes by
+// itself. The status says that, and it is what happens.
+func TestASubdomainDeletionWhoseDNSStepFailedSaysTheParentsPublicationFinishesIt(t *testing.T) {
+	f := newSubdomainDeletionFixture(t, "parent-failed.example")
+	ctx := context.Background()
+	f.down.Store(true)
+	if code, answer := f.deleteChild(t); code != http.StatusAccepted {
+		t.Fatalf("deletion = %d %+v", code, answer)
+	}
+	// The Agent ends the parent zone's exact publication failed.
+	lease, err := readDNSZoneEngineLease(ctx, f.panel.db.GetDB(), f.domain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := markDNSZoneV3FailedForTest(f.agent, lease.RequestID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle(t, 2)
+	body := f.childStatus(t)
+	if body.Reason != domainDeletionDNSParentRemovalFailedReason || strings.Contains(body.Message, "nothing more happens by itself") ||
+		!strings.Contains(body.Message, "finishes by itself") || !strings.Contains(body.Message, "Retry this deletion") {
+		t.Fatalf("status of the failed DNS step = %+v", body)
+	}
+	if !f.childLeft(t) {
+		t.Fatal("a failed DNS step finished the deletion")
+	}
+	// A later publication of the parent's zone (a change of its records).
+	f.down.Store(false)
+	if err := f.panel.syncZoneToDNS(ctx, f.domain, false); err != nil {
+		t.Fatalf("the parent's publication: %v", err)
+	}
+	f.panel.reconcileLocalDNSDeletionsOnce(ctx)
+	if f.childLeft(t) {
+		_, body := readDeletionStatusForTest(t, f.panel, f.childID)
+		t.Fatalf("the parent's publication did not finish the deletion: %+v", body)
+	}
+	if !f.domainLeft(t) {
+		t.Fatal("the parent domain went with its subdomain")
+	}
+}

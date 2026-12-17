@@ -28,11 +28,16 @@ import (
 // install; a variable for tests.
 var fileAccessFirewallSync = func(p *Panel, ctx context.Context) error { return p.syncFirewall(ctx) }
 
-// openFTPPortsAfterTakeOver synchronises the firewall when this save turned
-// the package's vsftpd configuration into CelikPanel's, and answers the
-// warning to show when that failed ("" otherwise).
-func (p *Panel) openFTPPortsAfterTakeOver(ctx context.Context, before transport.FileAccessStateResponse, after transport.ApplyFileAccessResponse) string {
-	if before.Server.FTPConfig != transport.FileAccessFilePackage || after.State.Server.FTPConfig != transport.FileAccessFileManaged {
+// openFTPPortsAfterTakeOver synchronises the firewall when the Agent says
+// the change turned the package's vsftpd configuration into CelikPanel's
+// (tookOver, the answer's FTPTakenOver), and answers the warning to show when
+// that failed ("" otherwise). Every path that applies file access calls it:
+// the Access tab's save, an FTP login's add, change and removal
+// (callFTPLoginAgent), a transfer's revocation (transfer_rotation.go) and a
+// full disk's read-only switch (disk_usage.go); a vsftpd install from
+// Components runs the same synchronisation itself (17 December 2026).
+func (p *Panel) openFTPPortsAfterTakeOver(ctx context.Context, tookOver bool) string {
+	if !tookOver {
 		return ""
 	}
 	if err := fileAccessFirewallSync(p, ctx); err != nil {

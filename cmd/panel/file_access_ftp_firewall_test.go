@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/core"
@@ -38,10 +39,12 @@ func TestTakingThePackagesFTPServerOverOpensItsPorts(t *testing.T) {
 			agent := &fileAccessPanelAgent{
 				capabilities: []string{transport.AgentCapabilityFileAccessV1},
 				ftpConfig:    test.before,
-				answer: transport.ApplyFileAccessResponse{Applied: true, State: transport.FileAccessStateResponse{
-					Account: transport.FileAccessAccount{Enabled: true},
-					Server:  transport.FileAccessServer{FTPConfig: test.after},
-				}},
+				answer: transport.ApplyFileAccessResponse{Applied: true,
+					FTPTakenOver: test.before == transport.FileAccessFilePackage && test.after == transport.FileAccessFileManaged,
+					State: transport.FileAccessStateResponse{
+						Account: transport.FileAccessAccount{Enabled: true},
+						Server:  transport.FileAccessServer{FTPConfig: test.after},
+					}},
 			}
 			panel := newFileAccessPanel(t, agent)
 			syncs := 0
@@ -76,6 +79,44 @@ func TestTakingThePackagesFTPServerOverOpensItsPorts(t *testing.T) {
 				t.Fatalf("review = %d, synchronisations %d", preview.Code, syncs)
 			}
 		})
+	}
+}
+
+// Every other path that applies file access can take the package's vsftpd
+// over too (17 December 2026): an FTP login's add, change or removal, a
+// transfer's revocation and a full disk's read-only switch. Each opens FTP's
+// ports when the Agent says it took vsftpd over; the FTP login screen also
+// shows the warning when that failed. Nothing is synchronised otherwise.
+func TestEveryPathThatTakesThePackagesFTPServerOverOpensItsPorts(t *testing.T) {
+	for _, tookOver := range []bool{true, false} {
+		agent := &ftpLoginsPanelAgent{answer: transport.ApplyFTPLoginResponse{Applied: true, FTPTakenOver: tookOver}, tookOver: tookOver}
+		panel := newFTPLoginsPanel(t, agent)
+		withFTPCeiling(t, 2)
+		syncs := 0
+		old := fileAccessFirewallSync
+		t.Cleanup(func() { fileAccessFirewallSync = old })
+		fileAccessFirewallSync = func(*Panel, context.Context) error { syncs++; return errors.New("agent unreachable") }
+		want := 0
+		if tookOver {
+			want = 1
+		}
+		response := ftpLoginCall(panel, http.MethodPost, "/api/v1/domains/7303/access/logins", 7303,
+			`{"login":"anna-uploads","folder":"/","password":"`+ftpStrongPassword+`"}`)
+		if response.Code != http.StatusOK {
+			t.Fatalf("add: %d %s", response.Code, response.Body.String())
+		}
+		if got := strings.Contains(response.Body.String(), transport.FileAccessWarnFTPFirewallClosed); got != tookOver || syncs != want {
+			t.Fatalf("FTP login (taken over %v): synchronisations %d, warning %v: %s", tookOver, syncs, got, response.Body.String())
+		}
+		syncs = 0
+		if _, err := (panelRotationNative{p: panel}).revokeFileAccess(context.Background(), transport.ApplyFileAccessRequest{}); err != nil || syncs != want {
+			t.Fatalf("transfer revocation (taken over %v): synchronisations %d, %v", tookOver, syncs, err)
+		}
+		syncs = 0
+		// A subscription without sites: only the file access part runs.
+		if _, err := panel.applyUploadBlockNative(context.Background(), 7399, true); err != nil || syncs != want {
+			t.Fatalf("read-only switch (taken over %v): synchronisations %d, %v", tookOver, syncs, err)
+		}
 	}
 }
 

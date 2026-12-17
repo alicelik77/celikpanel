@@ -175,6 +175,8 @@ type ftpLoginRun struct {
 	steps    []transport.FTPLoginStep
 	warnings []string
 	undo     []func() error
+	// ftpTakenOver: the package's vsftpd became CelikPanel's (fileAccessPlan).
+	ftpTakenOver bool
 }
 
 func (r *ftpLoginRun) step(name, status, detail string) {
@@ -273,7 +275,7 @@ func (a *Agent) ApplyFTPLoginV1(req *transport.ApplyFTPLoginRequest, resp *trans
 		resp.Applied = true
 	}
 	resp.Steps = run.steps
-	resp.Warnings = run.warnings
+	resp.Warnings, resp.FTPTakenOver = run.warnings, run.ftpTakenOver
 	resp.State = readFTPLoginsState(ctx, req.Site)
 	return nil
 }
@@ -715,6 +717,7 @@ func (r *ftpLoginRun) writeDropIn(plan *fileAccessPlan, before []byte, exists bo
 func (r *ftpLoginRun) applyFTP(plan *fileAccessPlan) {
 	planFileAccessFTP(r.ctx, plan)
 	applyFileAccessFTP(r.ctx, plan)
+	r.ftpTakenOver = r.ftpTakenOver || plan.ftpTakenOver
 	for _, code := range plan.warnings {
 		switch code {
 		case transport.FileAccessWarnFTPNotInstalled:

@@ -22,6 +22,19 @@ type ftpLoginsPanelAgent struct {
 	mu      sync.Mutex
 	answer  transport.ApplyFTPLoginResponse
 	applies []transport.ApplyFTPLoginRequest
+	// tookOver: the other file-access paths' answers say the package's
+	// vsftpd was taken over (file_access_ftp_firewall_test.go).
+	tookOver bool
+}
+
+func (a *ftpLoginsPanelAgent) ApplyFileAccessV1(_ *transport.ApplyFileAccessRequest, response *transport.ApplyFileAccessResponse) error {
+	*response = transport.ApplyFileAccessResponse{Applied: true, FTPTakenOver: a.tookOver}
+	return nil
+}
+
+func (a *ftpLoginsPanelAgent) SetFileAccessReadOnlyV1(_ *transport.SetFileAccessReadOnlyRequest, response *transport.SetFileAccessReadOnlyResponse) error {
+	*response = transport.SetFileAccessReadOnlyResponse{Applied: true, Changed: true, FTPTakenOver: a.tookOver}
+	return nil
 }
 
 func (a *ftpLoginsPanelAgent) Version(_ *transport.Empty, response *transport.AgentVersionResponse) error {

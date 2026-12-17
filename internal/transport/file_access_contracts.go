@@ -77,13 +77,14 @@ type SetFileAccessReadOnlyRequest struct {
 // the owner's own sshd drop-in was left alone; SSHAccounts are accounts with
 // a command line, which cannot be made read-only.
 type SetFileAccessReadOnlyResponse struct {
-	Applied     bool     `json:"applied"`
-	Changed     bool     `json:"changed"`
-	Kept        bool     `json:"kept,omitempty"`
-	SSHAccounts []string `json:"ssh_accounts,omitempty"`
-	Warnings    []string `json:"warnings,omitempty"`
-	Detail      string   `json:"detail,omitempty"`
-	Error       string   `json:"error,omitempty"`
+	Applied      bool     `json:"applied"`
+	Changed      bool     `json:"changed"`
+	Kept         bool     `json:"kept,omitempty"`
+	SSHAccounts  []string `json:"ssh_accounts,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
+	Detail       string   `json:"detail,omitempty"`
+	Error        string   `json:"error,omitempty"`
+	FTPTakenOver bool     `json:"ftp_taken_over,omitempty"`
 }
 
 // FileAccessPreviewRequest asks what an apply would change (read only).
@@ -314,6 +315,10 @@ type ApplyFileAccessResponse struct {
 	// is the closing that applies (FileAccessClosed*).
 	Incomplete       string `json:"incomplete,omitempty"`
 	IncompleteClosed string `json:"incomplete_closed,omitempty"`
+	// FTPTakenOver: the change turned the vsftpd package's own configuration
+	// into CelikPanel's; the Panel opens FTP's ports (the same field is in
+	// SetFileAccessReadOnlyResponse and ApplyFTPLoginResponse).
+	FTPTakenOver bool `json:"ftp_taken_over,omitempty"`
 }
 
 // InstallJailToolsRequest installs the official packages that provide the

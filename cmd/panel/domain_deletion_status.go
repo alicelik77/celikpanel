@@ -37,6 +37,9 @@ type domainDeletionStatusSnapshot struct {
 	// not a hold (domain_deletion_pending_dns.go).
 	dnsWaiting bool
 	dnsFailed  bool
+	// parentZone: the DNS step is a subdomain's removal from its parent's
+	// zone (domain_deletion_parent_zone.go).
+	parentZone bool
 	// dnsHeldAlone: the removal is saved and held with no other publication
 	// pending (the backup's zone-list wait; domainDeletionPairWaitStatus).
 	dnsHeldAlone bool
@@ -316,9 +319,14 @@ func (p *Panel) handleDomainDeletionStatus(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if snapshot.dnsFailed {
+		reason, message := domainDeletionDNSRemovalFailedReason, domainDeletionDNSRemovalFailedEnglish
+		if snapshot.parentZone {
+			// A later publication of the parent's zone still finishes it.
+			reason, message = domainDeletionDNSParentRemovalFailedReason, domainDeletionDNSParentRemovalFailedEnglish
+		}
 		encode(domainDeletionStatusResponse{
 			Status: domainDeletionPendingStatus, Stage: "dns_cleanup",
-			Reason: domainDeletionDNSRemovalFailedReason, Message: domainDeletionDNSRemovalFailedEnglish,
+			Reason: reason, Message: message,
 		})
 		return
 	}

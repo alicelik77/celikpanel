@@ -433,6 +433,8 @@ func (n panelRotationNative) revokeFileAccess(ctx context.Context, req transport
 	req.ExpectedBuildCommit = strings.TrimSpace(buildCommit)
 	var resp transport.ApplyFileAccessResponse
 	err := n.p.callAgentContext(ctx, "Agent.ApplyFileAccessV1", &req, &resp)
+	// The rotation's step reads no warnings: a failure is logged.
+	_ = n.p.openFTPPortsAfterTakeOver(ctx, err == nil && resp.FTPTakenOver)
 	return resp, err
 }
 
