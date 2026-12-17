@@ -624,11 +624,24 @@ func importMariaDB(ctx context.Context, scope backupScope, database backupspec.D
 		resp.Success = true
 		return
 	}
+	failMariaDBImportLoad(scope, target, safetyPath, output, err, resp)
+}
+
+// failMariaDBImportLoad answers a load that stopped: the client's output (or
+// the runner's error) is the reason, and the database is put back from the
+// safety copy.
+func failMariaDBImportLoad(scope backupScope, target databaseLoadTarget, safetyPath, output string, err error, resp *transport.DBToolsImportResponse) {
 	loadErr := errors.New(strings.TrimSpace(output))
 	if strings.TrimSpace(output) == "" {
 		loadErr = err
 	}
 	rollbackMariaDBImport(scope, target, safetyPath, loadErr, resp)
+	// 17 December 2026: the site's own memory limit stopped the client
+	// (database_client_memory.go); Code and RolledBack say what became of
+	// the database, as before.
+	if databaseLoadAtSiteMemoryLimit(err) {
+		resp.Cause = transport.DBImportCauseSiteMemory
+	}
 }
 
 // rollbackMariaDBImport puts the database back as the safety copy was:

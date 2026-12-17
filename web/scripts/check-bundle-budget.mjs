@@ -638,6 +638,11 @@ const screenPartBudgets = {
   // or near their budgets; no existing part's budget is raised; set with at least 25%
   // headroom from its Turkish file.
   siteStep: kib(5, 2),
+  // 17 Dec 2026: a database load the site's own memory limit stopped (DB_IMPORT_SITE_MEMORY and
+  // BACKUP_RESTORE_SITE_MEMORY, the customer's and the administrator's sentence). A new part, since
+  // "errors", "siteStep" and "siteToolSteps" are at or near their budgets; no existing part's budget
+  // is raised; set with at least 25% headroom from its Turkish file (measured 2.09 / 0.56 KiB).
+  dbLoadMemory: kib(3, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

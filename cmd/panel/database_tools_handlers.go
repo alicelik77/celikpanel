@@ -556,6 +556,11 @@ func (p *Panel) writeDatabaseImportFailure(w http.ResponseWriter, r *http.Reques
 	if writeSiteStepRefusedText(w, r, resp.Error) {
 		return
 	}
+	// 17 December 2026: the site's memory limit stopped the load
+	// (database_load_memory.go).
+	if writeDatabaseImportSiteMemory(w, r, resp) {
+		return
+	}
 	switch resp.Code {
 	case transport.DBImportCodeAuth:
 		writeCodedErrorDetails(w, http.StatusConflict, errCodeDBImportAuth,

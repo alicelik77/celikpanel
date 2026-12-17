@@ -212,8 +212,10 @@ func loadDatabaseSQL(ctx context.Context, target databaseLoadTarget, r io.Reader
 	if stepRefusal, ok := siteAccountRefusalOf(err); ok {
 		return stepRefusal
 	}
+	// 17 December 2026: the client's output replaces the runner's error, and
+	// keeps its cause (database_client_memory.go).
 	if text := strings.TrimSpace(output); text != "" {
-		return fmt.Errorf("mariadb: %s", boundedText(text, 2000))
+		return keepSiteMemoryCause(err, fmt.Errorf("mariadb: %s", boundedText(text, 2000)))
 	}
 	return err
 }
