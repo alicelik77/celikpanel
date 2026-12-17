@@ -7,15 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"os/user"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // runDatabaseClientAsSiteUser runs a database client as the site's own
@@ -41,28 +35,14 @@ var runDatabaseClientAsSiteUser = func(ctx context.Context, username string, arg
 	if err != nil || gid < 1 {
 		return "", errors.New("the site user's group is not valid")
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir = "/"
+	// R4c3: in a mount namespace of its own whose table names no other
+	// site (site_account_exec_linux.go); the process group, its kill and the
+	// parent-death signal as before.
+	cmd := siteAccountCommand(ctx, uid, gid, "/", argv, true)
 	cmd.Env = append([]string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.HomeDir, "USER=" + username,
 		"LOGNAME=" + username, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
 	}, env...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setpgid:    true,
-		Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}},
-		Pdeathsig:  syscall.SIGKILL,
-	}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		err := unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
-		if errors.Is(err, unix.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
-	cmd.WaitDelay = 5 * time.Second
 	cmd.Stdin = stdin
 	out := &limitedBuffer{left: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out

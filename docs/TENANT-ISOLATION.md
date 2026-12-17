@@ -379,6 +379,20 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   forwarding and sign-in with the new modes need the real-system check of
   SITE-SANDBOX.md §2.3.
 
+Closed by R4c3 (17 December 2026): what CelikPanel itself runs with a
+site's account outside a unit (a database load, an application's install
+steps, the mkdir, rm and mv of an app's folder, a service app's shell steps,
+a WordPress tool of a site in the earlier PHP form) runs in a mount
+namespace of its own in which nothing is mounted below
+`/run/celikpanel-sandbox`, `/run/celikpanel-ftp` and
+`/var/www/celikpanel/access`, each that exists made a mount point of its
+own, shared in a peer group of its own, before the start (the views' folder
+only on a server with file access), so a site's PHP or task that reads such a
+process's mount table finds no other site there, neither a bind made before
+the command started nor one made while it runs; where the kernel refuses
+that namespace, or a folder cannot be made a mount point of its own, nothing
+is run (SITE-SANDBOX.md §2.3).
+
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 
 1. Before the update: A adds a scheduled task

@@ -255,6 +255,11 @@ const usage = "usage: sandbox-helper bind|unbind|egress-add|egress-remove --unit
 // The exit status is 0 when done, 1 when refused or failed, 2 for a usage
 // error.
 func Main(args []string, stderr io.Writer) int {
+	// The Agent's run-as-site step passes its command's environment on as it
+	// is (runassite_linux.go), so it is dispatched before the drop.
+	if len(args) > 0 && args[0] == RunAsSiteCommand {
+		return RunAsSiteMain(args[1:], stderr)
+	}
 	// Nothing below reads the environment; a sandboxed unit's environment
 	// (a service app's is the customer's) is dropped before anything runs.
 	os.Clearenv()

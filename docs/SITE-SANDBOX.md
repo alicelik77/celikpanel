@@ -813,6 +813,38 @@ own PHP service proves a file without the bind without that line
 (`Caps.UnitWithoutAccountView`, as for the address block); a program's status
 proof reports the missing bind as what it is.
 
+**What CelikPanel runs with a site's account (R4c3, 17 December 2026).** A
+database file loaded into a site's database (an import, a restore, a move),
+an application's install steps, the mkdir, rm and mv of an app's folder, a
+service app's shell steps and a WordPress tool of a site in the earlier PHP
+form are started by the Agent itself with the site's account, outside any
+unit. Each such process now runs in a mount namespace of its own: the
+Agent starts its own program as the sandbox helper's `run-as-site` step
+(`internal/sandboxbind/runassite.go`), which makes each of the three folders
+that exists a mount point of its own in the server's namespace, shared in a
+peer group of its own, as the helper does before a bind (§1a; the views'
+folder only where a view or an account's folder is, otherwise it stays an
+ordinary folder), detaches all three in the new one, reads that table back
+and runs nothing if anything is left at or below them, then changes to the
+site's account (its uid and primary group, no supplementary group, no
+capability) and becomes the command. A site's PHP or task that reads that
+process's `/proc/<pid>/mountinfo` finds no other site's folder, no
+file-access view and no login's jail, neither one bound before the command
+started nor one bound while it runs; a folder that becomes a mount point of
+its own only while the command runs (the views' folder when the first view
+comes, a folder made then) shows there as that empty mount alone. Where a
+folder cannot be made a mount point of its own, or binds stay hidden below
+one (§1a), nothing is run and one line says why and who acts. Its mounts
+are slaves of the server's, so the owner's later mounts reach it and a disk
+the owner unmounts is free while the command still runs (measured with a
+loop disk). Input, output, exit status, working
+folder, environment, umask, the process group and its kill on cancel and at
+the time limit stay as they were, and an Agent that dies takes the command
+with it. Where the kernel refuses a mount namespace (a container without
+that right), nothing is run and one line says why and who acts. A process
+of the same account that CelikPanel does not start, an SSH or SFTP session,
+has its chroot as its root, and its table names only what lies below it.
+
 **Going back (D-025).** An earlier release starts with what this one leaves:
 it never reads `/etc/celikpanel-passwd` (the files stay, unused once its own
 render writes a unit again), its own address block step changes only its one

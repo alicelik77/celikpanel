@@ -657,6 +657,32 @@ PHP hizmetinin durum okuması, bağlamayı taşımayan bir dosyayı o satır olm
 (`Caps.UnitWithoutAccountView`, adres engelinde olduğu gibi); bir programın durum kanıtı ise eksik
 bağlamayı olduğu gibi bildirir.
 
+**CelikPanel'in bir sitenin hesabıyla çalıştırdıkları (R4c3, 17 Aralık 2026).** Bir sitenin
+veritabanına yüklenen veritabanı dosyası (içe aktarma, geri yükleme, taşıma), bir uygulamanın kurulum
+adımları, bir uygulama klasörünün mkdir, rm ve mv işlemleri, bir hizmet uygulamasının kabuk adımları ve
+önceki PHP biçimindeki bir sitenin WordPress aracı, ajanın kendisi tarafından sitenin hesabıyla, hiçbir
+birimin dışında başlatılır. Böyle her süreç artık kendine ait bir bağlama ad alanında çalışır: ajan kendi
+programını korumalı alan yardımcısının `run-as-site` adımı olarak başlatır
+(`internal/sandboxbind/runassite.go`); adım üç klasörden var olan her birini, yardımcının bir
+bağlamadan önce yaptığı gibi, sunucunun ad alanında kendi bağlama noktası yapar ve kendine ait bir eş
+grubunda paylaşımlı kılar (§1a; görünümlerin klasörünü yalnız bir görünüm ya da bir hesabın klasörü
+varsa, yoksa o sıradan bir klasör kalır), yeni ad alanında üçünü de ayırır, o tabloyu yeniden okur ve
+altlarında ya da üzerlerinde bir şey kalmışsa hiçbir şey çalıştırmaz; sonra sitenin hesabına geçer
+(uid'si ve birincil grubu, ek grup yok, yetenek yok) ve komutun kendisi olur. O sürecin
+`/proc/<pid>/mountinfo` dosyasını okuyan bir sitenin PHP'si ya da görevi orada başka bir sitenin
+klasörünü, bir dosya erişimi görünümünü ya da bir girişin hapsini bulmaz; komut başlamadan önce
+bağlanmış olanı da, komut çalışırken bağlananı da; yalnız komut çalışırken kendi bağlama noktası olan
+bir klasör (ilk görünüm gelince görünümlerin klasörü, o sırada yapılan bir klasör) orada yalnız o boş
+bağlama olarak görünür. Bir klasör kendi bağlama noktası yapılamazsa ya da birinin altında bağlamalar
+örtülü kalırsa (§1a) hiçbir şey çalıştırılmaz ve tek bir satır nedenini ve kimin işlem yapacağını
+söyler. Bağlamaları sunucununkilerin kölesidir; böylece sahibin sonraki bağlamaları ona ulaşır ve sahibin ayırdığı
+disk komut hâlâ çalışırken boştur (bir döngü diskiyle ölçüldü). Girdi, çıktı, çıkış durumu, çalışma
+klasörü, ortam, umask, süreç grubu ve iptalde ya da süre sınırında öldürülmesi eskisi gibi kalır; ölen bir
+ajan komutu da beraberinde götürür. Çekirdeğin bağlama ad alanına izin vermediği yerde (bu hakkı olmayan
+bir kapsayıcı) hiçbir şey çalıştırılmaz ve tek bir satır nedenini ve kimin işlem yapacağını söyler.
+CelikPanel'in başlatmadığı aynı hesabın bir süreci, bir SSH ya da SFTP oturumu, kökü olarak kendi
+hapsini (chroot) kullanır ve tablosu yalnız onun altındakileri adlandırır.
+
 **Geri dönüş (D-025).** Önceki bir sürüm bu sürümün bıraktıklarıyla başlar: `/etc/celikpanel-passwd`
 klasörünü hiç okumaz (dosyalar kalır; kendi çizimi bir birimi yeniden yazınca kullanılmaz olur), kendi
 adres engeli adımı yalnız kendi satırını değiştirir ve bu biçimdeki birimi çalışır tutar, görev
