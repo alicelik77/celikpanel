@@ -1626,11 +1626,14 @@ func reachSiteAccount(username string, remove bool) error {
 	return err
 }
 
-// reachLookupName reads an account's uid (a test seam).
-var reachLookupName = func(name string) (reachAccount, error) {
+// reachLookupName reads an account's uid (a test seam). An account that does
+// not exist keeps os/user's UnknownUserError (syncReach reads it).
+var reachLookupName = reachLookupNameOnHost
+
+func reachLookupNameOnHost(name string) (reachAccount, error) {
 	u, err := user.Lookup(name)
 	if err != nil {
-		return reachAccount{}, fmt.Errorf("the account %s could not be read: %v", name, err)
+		return reachAccount{}, fmt.Errorf("the account %s could not be read: %w", name, err)
 	}
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
@@ -1778,6 +1781,14 @@ func syncReach(req *transport.ReachSyncRequest) transport.ReachState {
 	unproven := []transport.ReachUnproven{}
 	for _, site := range req.Sites {
 		member, err := reachLookupName(services.SiteUsername(strings.ToLower(strings.TrimSpace(site.Domain))))
+		// 17 December 2026: a domain the records give no account (DNS only,
+		// or being deleted) whose account does not exist has nothing to
+		// limit and is no line; an account found for it is a member below,
+		// as any site's (nothing is taken out of the table for the mark).
+		var unknown user.UnknownUserError
+		if site.NoAccountExpected && errors.As(err, &unknown) {
+			continue
+		}
 		if err != nil || member.UID < sitesandbox.ReachMinUID {
 			if err == nil {
 				err = fmt.Errorf("its account %s is a system account", member.Name)
