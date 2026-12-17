@@ -712,6 +712,10 @@ type NodeInstallRequest struct {
 type NodeInstallResponse struct {
 	Installed bool   `json:"installed"`
 	Error     string `json:"error,omitempty"`
+	// ErrorCode says why a download was not installed: node_signature_unreachable,
+	// node_signature_refused or node_archive_unverified; empty for any other
+	// failure (D-054).
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 type NodeRemoveRequest struct {

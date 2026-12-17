@@ -59,6 +59,7 @@ import { followRemovalOperation, newRemovalRequestID, removalPhaseText } from '.
 import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
 import { confirmAction } from '../lib/confirmAction';
 import { answerBody, decodePHPToolMoveFailure, phpToolForService, readPHPTools, PHP_TOOL_SERVICE_ID, type PHPToolMoveFailure, type PHPToolsInfo, phpToolCauseText } from '../lib/phpTools';
+import { storageArea } from '../lib/browserStorage';
 
 // One installed copy of a runtime (B3b): php8.3-fpm is an instance, a Node
 // tree under /opt/celikpanel/runtimes is an instance. `unit` empty means the
@@ -338,9 +339,11 @@ function parseHostMutationReadiness(value: unknown): HostMutationReadiness | nul
 
 function readServiceVerificationState(): ServiceVerificationState {
     const verified: ServiceVerificationState = { unverified: false, baselineScannedAt: null, cause: unverifiedByAction };
-    if (typeof sessionStorage === 'undefined') return verified;
+    // typeof sessionStorage throws, too, when the browser blocks site data.
+    const session = storageArea('session');
+    if (!session) return verified;
     try {
-        const value = JSON.parse(sessionStorage.getItem(serviceVerificationStorageKey) ?? 'null') as Record<string, unknown> | null;
+        const value = JSON.parse(session.getItem(serviceVerificationStorageKey) ?? 'null') as Record<string, unknown> | null;
         if (!value || value.unverified !== true) return verified;
         return {
             unverified: true,
@@ -356,14 +359,15 @@ function readServiceVerificationState(): ServiceVerificationState {
 }
 
 function persistServiceVerificationState(value: ServiceVerificationState) {
-    if (typeof sessionStorage === 'undefined') return;
+    const session = storageArea('session');
+    if (!session) return;
     try {
         // Only the kind of cause is kept across a reload, not the answer.
         // Yeniden yüklemede yalnız nedenin türü saklanır, yanıt değil.
-        if (value.unverified) sessionStorage.setItem(serviceVerificationStorageKey, JSON.stringify({
+        if (value.unverified) session.setItem(serviceVerificationStorageKey, JSON.stringify({
             unverified: true, baselineScannedAt: value.baselineScannedAt, cause: value.cause.kind,
         }));
-        else sessionStorage.removeItem(serviceVerificationStorageKey);
+        else session.removeItem(serviceVerificationStorageKey);
     } catch {
         // Restricted storage must not bypass the in-memory safety lock.
         // Kısıtlı depolama, bellek içindeki güvenlik kilidini aşmamalıdır.
@@ -820,7 +824,11 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // it is not known to be absent. The search reads every row.
     // Her bileşen; bölüm içinde kurulular önce, bakılmamışlar arada. Arama her satırı okur.
     const installedRank = (s: ManagedService) => (s.is_installed === true ? 0 : s.is_installed === null ? 1 : 2);
-    const filtered = services
+    // A server that does not have a PHP database tool gets no row for it: the
+    // row would only say it was replaced. Where one is installed its row stays,
+    // with its removal offer. / Kurulu olmayan PHP veritabanı aracının satırı yok.
+    const listed = services.filter((s) => s.is_installed === true || !replacedByDatabaseTool(s.id));
+    const filtered = listed
         .filter((s) => q === '' || `${componentName(s, t)} ${s.name} ${s.description} ${componentDescription(s, t)} ${s.id}`.toLowerCase().includes(q))
         .sort((a, b) => installedRank(a) - installedRank(b));
     // The engines a mail setup installs (from the Panel's mail bundles): not
@@ -1936,8 +1944,8 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                     Bütün liste ve kurulu sayısı; arama kaçını gösterdiğini söyler. */}
                 <p className="mb-2 text-xs text-fg-subtle" data-component-count="">
                     {q === ''
-                        ? t('services.countInstalled', { total: services.length, installed: services.filter((s) => s.is_installed === true).length })
-                        : t('services.matchCount', { shown: filtered.length, total: services.length })}
+                        ? t('services.countInstalled', { total: listed.length, installed: listed.filter((s) => s.is_installed === true).length })
+                        : t('services.matchCount', { shown: filtered.length, total: listed.length })}
                 </p>
                 {/* A fresh server: nothing installed yet is a starting point,
                     said once above the list it starts from.
@@ -1977,7 +1985,7 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                         // Paketi olan bölüm, arama yokken şeridini gösterir.
                         const hasBundles = q === '' && bundles.some((bundle) => bundle.category === cat);
                         if (group.length === 0 && !hasBundles) return null;
-                        const counted = group.length > 0 ? group : services.filter((s) => s.category === cat);
+                        const counted = group.length > 0 ? group : listed.filter((s) => s.category === cat);
                         const installedCount = counted.filter((s) => s.is_installed).length;
                         // "0/6" would be a count of a census nobody took.
                         // A group nothing is known about shows a dash.
@@ -3473,15 +3481,26 @@ function RowVersion(props: { service: ManagedService; column?: boolean; classNam
     // Once per row: the desktop version column (when drawn) shows the version
     // alone, so the Update button is never doubled.
     // Satır başına bir kez: sürüm sütunu yalnız sürümü gösterir.
-    if (props.service.id === 'roundcube' && props.service.is_installed && !props.column) {
+    if (props.service.id === 'roundcube' && props.service.is_installed) {
         return (
             <>
-                <RowVersionText {...props} />
-                <RoundcubeRowUpdate locked={props.updateLocked === true} lockedReason={props.updateLockedReason ?? ''} />
+                <RoundcubeRowVersion {...props} />
+                {!props.column && <RoundcubeRowUpdate locked={props.updateLocked === true} lockedReason={props.updateLockedReason ?? ''} />}
             </>
         );
     }
     return <RowVersionText {...props} />;
+}
+
+// Roundcube is a tree, not a package, so the scan has no version for it. Its
+// row says the version the installed tree says it is: the one the Agent reads
+// for the update offer, from the same read as the row's update line.
+// Roundcube paket değil ağaçtır; satır, güncelleme önerisinin okuduğu kurulu
+// ağacın sürümünü, satırın güncelleme satırıyla aynı okumadan söyler.
+function RoundcubeRowVersion(props: { service: ManagedService; column?: boolean; className?: string }) {
+    const read = useRemote(ROUNDCUBE_UPDATE_URL, decodeRoundcubeUpdate, { freshFor: 10 * 60_000 }).remote;
+    const version = read.state === 'known' && read.value.installed && !props.service.versions.length ? read.value.version ?? '' : '';
+    return <RowVersionText {...props} service={version ? { ...props.service, versions: [version] } : props.service} />;
 }
 
 // The Roundcube row says an update is available (alpha.107); it shares the

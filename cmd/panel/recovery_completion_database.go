@@ -59,11 +59,11 @@ func checkCompletedUpdateDatabase(databasePath string) error {
 		return fmt.Errorf("read completed database contract: %w", err)
 	}
 	if err := validateServiceOperationSnapshotSchema(databasePath, latest, true); err != nil {
-		return fmt.Errorf("completed update database schema is not verified: %w", err)
+		return refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("completed update database schema is not verified: %w", err))
 	}
 	database, err := sql.Open("sqlite", sqliteSnapshotURI(databasePath, true))
 	if err != nil {
-		return fmt.Errorf("open completed database identity read-only: %w", err)
+		return refusePanelDatabasePart(panelDatabasePartUnreadable, fmt.Errorf("open completed database identity read-only: %w", err))
 	}
 	defer database.Close()
 	database.SetMaxOpenConns(1)
@@ -71,7 +71,7 @@ func checkCompletedUpdateDatabase(databasePath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := paneldb.VerifyCompletedMigrationHistory(ctx, database); err != nil {
-		return fmt.Errorf("completed update migration history is not verified: %w", err)
+		return refusePanelDatabasePart(panelDatabasePartMigrationHistory, fmt.Errorf("completed update migration history is not verified: %w", err))
 	}
 	return nil
 }

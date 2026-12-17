@@ -961,9 +961,9 @@ test('PostgreSQL that is not installed has its own row like MariaDB: Not install
     assert.ok(rowOf('mariadb'), 'MariaDB keeps its row');
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-bundle-alone-install'] !== undefined).length, 0, 'no "install one on its own" link');
     assert.ok(bundleNode('db.postgresql'), 'the ready bundles stay');
-    // phpPgAdmin has its row too, with Install: its window says what it
-    // needs (alpha.124: PostgreSQL is installed together with it).
-    assert.ok(installIn(rowOf('phppgadmin')), label(rowOf('phppgadmin')));
+    // First-day corrections (16 Dec 2026): phpPgAdmin, which this server
+    // never had, has no row; the database tool replaces it.
+    assert.equal(rowOf('phppgadmin'), undefined);
     await press(installIn(row));
     assert.ok(dialogText().includes(say('services.installTitle', { name: nameOf('postgresql') })), dialogText());
     // The version choice is the install dialog's own: it asks for PostgreSQL's repository and candidate.
@@ -983,22 +983,15 @@ const bothDatabases = () => {
   return answer;
 };
 
-test('alpha.122: with PostgreSQL and MariaDB installed, phpPgAdmin and phpMyAdmin each have a Not installed row with Install, after the installed rows', async () => {
+// First-day corrections (16 Dec 2026): the database tool replaces the PHP
+// tools, so a server that never had them shows no row for them.
+test('with PostgreSQL and MariaDB installed, the PHP database tools this server never had have no row', async () => {
   await mount(bothDatabases());
   try {
-    for (const id of ['phppgadmin', 'phpmyadmin']) {
-      const row = rowOf(id);
-      assert.ok(row, `${id} has its own row`);
-      assert.ok(label(row).includes(say('services.notInstalled')), label(row));
-      assert.ok(installIn(row), `${id} offers Install`);
-    }
-    // Installed first within the category.
+    for (const id of ['phppgadmin', 'phpmyadmin']) assert.equal(rowOf(id), undefined, `${id} has no row`);
     const names = [nameOf('mariadb'), nameOf('postgresql'), nameOf('phpmyadmin'), nameOf('phppgadmin')];
     const order = rowNames().filter((name) => names.includes(name));
-    assert.deepEqual(order.slice(0, 2).sort(), [nameOf('mariadb'), nameOf('postgresql')].sort(), order.join(', '));
-    // phpPgAdmin's Install opens its own dialog; nothing is sent.
-    await press(installIn(rowOf('phppgadmin')));
-    assert.ok(dialogText().includes(say('services.installTitle', { name: nameOf('phppgadmin') })), dialogText());
+    assert.deepEqual(order.sort(), [nameOf('mariadb'), nameOf('postgresql')].sort(), order.join(', '));
     assert.equal(sentPosts(), 0);
   } finally { await unmount(); }
 });
@@ -1031,7 +1024,9 @@ test('alpha.122: Fail2ban, ClamAV and vsftpd are listed as not installed with In
     }
     const count = tree.root.findAll((node) => node.props && node.props['data-component-count'] !== undefined)[0];
     const installed = answer.services.filter((item) => item.is_installed === true).length;
-    assert.equal(label(count), say('services.countInstalled', { total: answer.services.length, installed }));
+    // The PHP database tools this server never had are not rows, so not counted.
+    const listed = answer.services.filter((item) => !(['phpmyadmin', 'phppgadmin'].includes(item.id) && item.is_installed !== true)).length;
+    assert.equal(label(count), say('services.countInstalled', { total: listed, installed }));
   } finally { await unmount(); }
 });
 
@@ -1076,16 +1071,16 @@ test('alpha.122: a mail engine that is not installed points to the mail setup; E
 });
 
 test('alpha.122: ?component=<id>&install= opens that component\'s install dialog, sends nothing and leaves the address; a blocked one says why', async () => {
-  globalThis.bundleSearch = '?component=phppgadmin&install=';
+  globalThis.bundleSearch = '?component=postgresql&install=';
   globalThis.bundleNavigated = [];
   globalThis.bundleNavigateOptions = [];
-  await mount(bothDatabases());
+  await mount(databaseServer());
   try {
-    assert.ok(dialogText().includes(say('services.installTitle', { name: nameOf('phppgadmin') })), dialogText());
+    assert.ok(dialogText().includes(say('services.installTitle', { name: nameOf('postgresql') })), dialogText());
     assert.equal(sentPosts(), 0, 'nothing starts before the owner confirms');
-    assert.deepEqual(globalThis.bundleNavigated, ['/components?component=phppgadmin']);
+    assert.deepEqual(globalThis.bundleNavigated, ['/components?component=postgresql']);
     assert.deepEqual(globalThis.bundleNavigateOptions, [{ replace: true }]);
-    assert.ok(rowOf('phppgadmin'), 'the search shows the linked row');
+    assert.ok(rowOf('postgresql'), 'the search shows the linked row');
   } finally { await unmount(); }
   globalThis.bundleSearch = '?component=apache&install=';
   globalThis.bundleNavigated = [];

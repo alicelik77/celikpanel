@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -12,9 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	paneldb "github.com/alicelik/celikpanel/internal/db"
 	"github.com/alicelik/celikpanel/internal/secrets"
@@ -231,6 +234,196 @@ func TestStartupReadinessFailsWithTypedReasonAndNoWrite(t *testing.T) {
 			if after := startupReadinessTreeState(t, f.root); !reflect.DeepEqual(before, after) {
 				t.Fatalf("failed check changed the tree\nbefore=%v\nafter=%v", before, after)
 			}
+		})
+	}
+}
+
+// alpha.171 pre-candidate, Ubuntu 26.04: one of three updates was rolled back
+// by the start check with an empty detail. The refusal now names its part with
+// a closed token and a fixed sentence, printed on its own line after the
+// unchanged reason line.
+func TestStartupReadinessDatabaseRefusalNamesItsPart(t *testing.T) {
+	for _, test := range []struct {
+		name, detail string
+		mutate       func(t *testing.T, handle *sql.DB)
+	}{
+		{"foreign-table", "schema: the database schema does not match this release", func(t *testing.T, handle *sql.DB) {
+			if _, err := handle.Exec("CREATE TABLE owner_extra(value TEXT)"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"changed-migration-file", "migration_history: the database migration history does not match this release", func(t *testing.T, handle *sql.DB) {
+			if _, err := handle.Exec("UPDATE schema_migrations SET sha256 = 'changed' WHERE version = 1"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"missing-migration", "migration_history: the database migration history does not match this release", func(t *testing.T, handle *sql.DB) {
+			if _, err := handle.Exec("DELETE FROM schema_migrations WHERE version = 2"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"queued-operation", "operation_active: a panel operation of kind service_install is still queued or running", func(t *testing.T, handle *sql.DB) {
+			if _, err := handle.Exec(`INSERT INTO service_operations (id, kind, service_id, status, phase, started_at, created_at, updated_at)
+				VALUES ('op-start', 'service_install', 'postfix', 'queued', 'queued', 'x', 'x', 'x')`); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"operation-kind-outside-the-grammar", "operation_active: a panel operation of kind unknown is still queued or running", func(t *testing.T, handle *sql.DB) {
+			if _, err := handle.Exec(`INSERT INTO service_operations (id, kind, service_id, status, phase, started_at, created_at, updated_at)
+				VALUES ('op-start', '/etc/passwd', 'postfix', 'running', 'running', 'x', 'x', 'x')`); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newStartupReadinessFixture(t, true)
+			handle, err := sql.Open("sqlite", sqliteSnapshotURI(filepath.Join(f.data, "celikpanel.db"), false))
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.mutate(t, handle)
+			if err := handle.Close(); err != nil {
+				t.Fatal(err)
+			}
+			_, err = checkStartupReadiness(startupTestDeps(nil))
+			var failure *startupReadinessFailure
+			if !errors.As(err, &failure) || failure.code != "database_unverified" || failure.detail != test.detail {
+				t.Fatalf("error = %v, detail = %q, want %q", err, failureDetail(failure), test.detail)
+			}
+			requireStartupDetailLine(t, failure.detail, f.root)
+		})
+	}
+	t.Run("time-limit-is-named-before-the-part", func(t *testing.T) {
+		err := refusePanelDatabasePart(panelDatabasePartSchema, fmt.Errorf("inspect schema: %v", context.DeadlineExceeded))
+		if got := startupDatabaseRefusalDetail(err); got != "timed_out: a read-only database read did not finish within its time limit" {
+			t.Fatalf("detail = %q", got)
+		}
+		if got := startupDatabaseRefusalDetail(errors.New("pin: path changed")); !strings.HasPrefix(got, "unverified: ") {
+			t.Fatalf("untyped refusal detail = %q", got)
+		}
+		requireStartupDetailLine(t, startupDatabaseRefusalDetail(errors.New("x")), "/")
+	})
+	t.Run("entry-prints-the-detail-after-the-reason", func(t *testing.T) {
+		f := newStartupReadinessFixture(t, true)
+		handle, err := sql.Open("sqlite", sqliteSnapshotURI(filepath.Join(f.data, "celikpanel.db"), false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := handle.Exec("CREATE TABLE owner_extra(value TEXT)"); err != nil {
+			t.Fatal(err)
+		}
+		handle.Close()
+		var out, errOut bytes.Buffer
+		handled, status := runStartupReadinessEntry([]string{startupReadinessFlag}, &out, &errOut)
+		want := "panel startup check failed: database_unverified: the panel database does not match this release's schema, migration history and idle operation queue\n" +
+			"panel startup check detail: schema: the database schema does not match this release\n"
+		if !handled || status != 1 || out.Len() != 0 || errOut.String() != want {
+			t.Fatalf("handled=%v status=%d stdout=%q stderr=%q", handled, status, out.String(), errOut.String())
+		}
+	})
+}
+
+func failureDetail(failure *startupReadinessFailure) string {
+	if failure == nil {
+		return ""
+	}
+	return failure.detail
+}
+
+// The updater forwards a detail only in this grammar (update.sh
+// run_panel_startup_readiness_check): a token, then a fixed sentence without
+// a path, an assignment or a colon.
+func requireStartupDetailLine(t *testing.T, detail, root string) {
+	t.Helper()
+	line := startupReadinessDetailPrefix + detail
+	if len(line) > 240 || strings.Contains(line, root) ||
+		!regexp.MustCompile(`^panel startup check detail: [a-z_]+: [A-Za-z0-9 ,.()_-]+$`).MatchString(line) {
+		t.Fatalf("detail line is outside the updater's grammar: %q", line)
+	}
+}
+
+// The database changing while the start check reads it (a write by something
+// other than the stopped panel, or a checkpoint) is read again, each time as a
+// complete new proof, a bounded number of times; a database that keeps
+// changing is still refused, and a real refusal is final on the first read.
+func TestStartupReadinessRereadsOnlyADatabaseThatChangedWhileRead(t *testing.T) {
+	oldAttempts, oldDelay, oldSleep, oldProof := startupDatabaseReadAttempts, startupDatabaseReadDelay, startupDatabaseReadSleep, startupDatabaseProof
+	t.Cleanup(func() {
+		startupDatabaseReadAttempts, startupDatabaseReadDelay, startupDatabaseReadSleep, startupDatabaseProof = oldAttempts, oldDelay, oldSleep, oldProof
+	})
+	startupDatabaseReadAttempts, startupDatabaseReadDelay = 3, 2*time.Second
+	for _, test := range []struct {
+		name               string
+		writes             int
+		busy               bool
+		wantCalls, rereads int
+		wantDetail         string
+	}{
+		{name: "settles-after-two-writes", writes: 2, wantCalls: 3, rereads: 2},
+		{name: "never-settles", writes: 99, wantCalls: 3, rereads: 2,
+			wantDetail: "database_changed_while_read: the database changed while it was being read, on each of 3 read-only reads about 2 seconds apart"},
+		{name: "busy-queue-is-final", busy: true, wantCalls: 1,
+			wantDetail: "operation_active: a panel operation of kind service_install is still queued or running"},
+		{name: "busy-queue-after-a-write-is-still-refused", writes: 1, busy: true, wantCalls: 2, rereads: 1,
+			wantDetail: "operation_active: a panel operation of kind service_install is still queued or running"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newStartupReadinessFixture(t, true)
+			database := filepath.Join(f.data, "celikpanel.db")
+			if test.busy {
+				handle, err := sql.Open("sqlite", sqliteSnapshotURI(database, false))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := handle.Exec(`INSERT INTO service_operations (id, kind, service_id, status, phase, started_at, created_at, updated_at)
+					VALUES ('op-start', 'service_install', 'postfix', 'running', 'running', 'x', 'x', 'x')`); err != nil {
+					t.Fatal(err)
+				}
+				handle.Close()
+			}
+			calls, sleeps := 0, 0
+			startupDatabaseReadSleep = func(delay time.Duration) {
+				if delay != 2*time.Second {
+					t.Fatalf("delay %s", delay)
+				}
+				sleeps++
+			}
+			stamp := time.Now().Add(time.Hour)
+			startupDatabaseProof = func(path string, check func(string) error) error {
+				return checkWALAwareServiceOperationsIdleWith(path, func(copy string) error {
+					calls++
+					if calls <= test.writes {
+						// Same file, written while the private copy is read:
+						// whatever this copy says is discarded by the proof.
+						stamp = stamp.Add(time.Second)
+						if err := os.Chtimes(path, stamp, stamp); err != nil {
+							t.Fatal(err)
+						}
+						return nil
+					}
+					return check(copy)
+				})
+			}
+			report, err := checkStartupReadiness(startupTestDeps(nil))
+			if calls != test.wantCalls || sleeps != test.rereads || report.databaseRereads != test.rereads {
+				t.Fatalf("calls=%d sleeps=%d rereads=%d err=%v", calls, sleeps, report.databaseRereads, err)
+			}
+			if test.wantDetail == "" {
+				if err != nil {
+					t.Fatalf("settled database refused: %v", err)
+				}
+				var out bytes.Buffer
+				writeStartupReadinessReport(&out, report)
+				if !strings.Contains(out.String(), "database_rereads=2\nready\n") {
+					t.Fatalf("report does not carry the re-reads last before ready: %q", out.String())
+				}
+				return
+			}
+			var failure *startupReadinessFailure
+			if !errors.As(err, &failure) || failure.code != "database_unverified" || failure.detail != test.wantDetail {
+				t.Fatalf("error = %v, detail = %q", err, failureDetail(failure))
+			}
+			requireStartupDetailLine(t, failure.detail, f.root)
 		})
 	}
 }

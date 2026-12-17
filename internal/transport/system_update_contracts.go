@@ -26,7 +26,23 @@ type SystemUpdateCheckResponse struct {
 	TargetArchiveSize   string `json:"target_archive_size,omitempty"`
 	PublishedAt         string `json:"published_at,omitempty"`
 	Error               string `json:"error,omitempty"`
+	// ErrorReason is the closed cause of a release read that failed
+	// (SystemUpdateCheckReason*). Empty: an older Agent, or a failure that is
+	// none of them; the Panel then keeps its earlier words.
+	ErrorReason string `json:"error_reason,omitempty"`
 }
+
+// The closed causes of a failed release read (beta bag, alpha.171
+// pre-candidate: an unreachable release server was reported as a signed-update
+// trust problem). Only the trust cause is about the server's update trust.
+// Sürüm okumasının kapalı nedenleri; yalnız trust_failed güvenle ilgilidir.
+const (
+	SystemUpdateCheckReasonNameNotResolved = "name_not_resolved"
+	SystemUpdateCheckReasonUnreachable     = "unreachable"
+	SystemUpdateCheckReasonTLSFailed       = "tls_failed"
+	SystemUpdateCheckReasonServerError     = "server_error"
+	SystemUpdateCheckReasonTrustFailed     = "trust_failed"
+)
 
 // The request intentionally has no URL, path, command, argument, or
 // environment field. Every value must match a freshly verified manifest.

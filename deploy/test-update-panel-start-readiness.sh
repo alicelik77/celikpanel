@@ -188,6 +188,35 @@ mapfile -t passed < "$TEST_ROOT/check-passed.trace"
 [[ ${passed[*]} == *"verify-database completion-marker"* ]] || fail "passing order: ${passed[*]}"
 [[ ${passed[-1]} == "pins=$PIN_A;$PIN_B listen=:2083 scheme=https code=" ]] || fail "passing state: ${passed[-1]}"
 
+# 3b. alpha.171 pre-candidate: the database refusal names its part in the
+#     detail, from one closed token and a fixed sentence; a detail line with
+#     anything else (a path, an assignment) is never forwarded.
+write_panel "printf '%s\n' \"panel startup check failed: database_unverified: the panel database does not match this release's schema, migration history and idle operation queue\" 'panel startup check detail: operation_active: a panel operation of kind service_install is still queued or running' >&2; exit 1"
+status=0
+run_active_tail check-detail > "$TEST_ROOT/check-detail.log" 2>&1 || status=$?
+last=$(tail -n 1 "$TEST_ROOT/check-detail.log")
+[[ $status == 1 && $last == *'code=candidate_panel_startup_check_failed '*': database_unverified: '*' detail=operation_active: a panel operation of kind service_install is still queued or running' ]] \
+    || fail "database refusal detail not forwarded: $last"
+for bad in 'panel startup check detail: unverified: read /var/lib/celikpanel/celikpanel.db' \
+    'panel startup check detail: schema: key=value' 'panel startup check detail: Schema: upper-case token' \
+    "panel startup check detail: schema: $(printf 'x%.0s' {1..240})"; do
+    write_panel "printf '%s\n' 'panel startup check failed: database_unverified: the panel database does not match' '$bad' >&2; exit 1"
+    status=0
+    run_active_tail check-detail-bad > "$TEST_ROOT/check-detail-bad.log" 2>&1 || status=$?
+    last=$(tail -n 1 "$TEST_ROOT/check-detail-bad.log")
+    [[ $status == 1 && $last == *': database_unverified: the panel database does not match detail=' ]] \
+        || fail "unsafe detail line forwarded: $bad -> $last"
+done
+
+# 3c. A passing check whose database changed while it was read says, in both
+#     languages, that it was read again and then verified.
+write_panel "printf '%s\n' listen=:2083 scheme=https 'pin=$PIN_A' database_rereads=2 ready"
+run_active_tail check-reread > "$TEST_ROOT/check-reread.log" 2>&1 || { cat "$TEST_ROOT/check-reread.log"; fail 'passing re-read check refused'; }
+grep -Fqx '==> The panel database changed while the start check read it; it was read again 2 time(s), each a complete new check, and then verified (nothing needs to be done)' "$TEST_ROOT/check-reread.log" \
+    && grep -Fq '==> Panel veritabanı başlangıç denetimi okurken değişti; 2 kez' "$TEST_ROOT/check-reread.log" \
+    || fail 'the re-read of a changing database is not announced'
+grep -q 'read again' "$TEST_ROOT/check-passed.log" && fail 'a check without re-reads announced one'
+
 # 4. Incomplete or inconsistent reports are refused before completion.
 for body in "printf '%s\n' listen=:2083 scheme=https 'pin=$PIN_A'" \
     "printf '%s\n' listen=:9999 scheme=https 'pin=$PIN_A' ready" \

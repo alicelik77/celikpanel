@@ -204,7 +204,12 @@ unit, jail, entry or ownerless file left) and site deletion.
     provider), and the Agent refuses an add with `no_sign_in` once sshd knows
     the login, before its password, putting every earlier step back.
 - FTP needs CelikPanel's vsftpd configuration; an owner's vsftpd is kept and
-  logins then use SFTP only.
+  logins then use SFTP only. The vsftpd package's own untouched files
+  (`/etc/vsftpd.conf`, its PAM file), proved by the package manager's record,
+  are not the owner's (16 December 2026): the install, or the next change of
+  file access or logins, puts CelikPanel's configuration in place and keeps
+  each original once beside it as `<file>.package-original`; a file that is
+  not proven stays the owner's.
 - Arch Linux: sshd's PAM stack (system-login) runs pam_shells, and
   /etc/shells does not list the no-login shell, so the system itself refuses
   SFTP with a password for logins (and site accounts): closed, not open. The

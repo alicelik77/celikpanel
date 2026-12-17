@@ -417,6 +417,7 @@ func (a *Agent) CheckSystemUpdate(_ *transport.Empty, reply *transport.SystemUpd
 	}
 	if err != nil {
 		reply.Error = sanitizedSystemUpdateError(err)
+		reply.ErrorReason = systemUpdateCheckErrorReason(err)
 	}
 	return nil
 }

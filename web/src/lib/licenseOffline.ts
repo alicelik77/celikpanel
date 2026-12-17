@@ -24,6 +24,8 @@ export const OFFLINE_WARNING_SECONDS = 48 * 3600;
 
 export type LicenseCheckFacts = {
     state: string;
+    /** An operator licence (a file signed for this server) is never checked online. */
+    kind?: 'operator';
     can_provision: boolean;
     check?: LicenseCheck;
     reason?: LicenseReason;
@@ -60,7 +62,11 @@ export function decodeLicenseCheck(raw: Record<string, unknown>, receivedAt = Da
  */
 export function licenseCheckGuidance(facts: LicenseCheckFacts): LicenseGuidance | null {
     if (facts.state === 'verification_unavailable') {
-        if (facts.reason === 'clock_behind') return { tone: 'blocked', title: 'license.clockBehind.title', help: 'license.clockBehind.help', notice: 'license.clockBehind.help' };
+        // An operator licence has no last check: its clock is compared with the date the file was signed.
+        if (facts.reason === 'clock_behind') {
+            const help = facts.kind === 'operator' ? 'license.clockBehind.operatorHelp' : 'license.clockBehind.help';
+            return { tone: 'blocked', title: 'license.clockBehind.title', help, notice: help };
+        }
         if (facts.reason === 'offline_ended') return { tone: 'blocked', title: 'license.offlineEnded.title', help: 'license.offlineEnded.help', notice: 'license.offlineEnded.help' };
         return null;
     }

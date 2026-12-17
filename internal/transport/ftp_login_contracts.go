@@ -142,7 +142,7 @@ type FTPLoginsStateResponse struct {
 	SSHDropIn    string   `json:"sshd_drop_in"`
 	SSHDPresent  bool     `json:"sshd_present"`
 	FTPInstalled bool     `json:"ftp_installed"`
-	FTPConfig    string   `json:"ftp_config"`
+	FTPConfig    string   `json:"ftp_config"` // absent, managed, owner, package (FileAccessFilePackage) or unreadable
 	SSHPorts     []int    `json:"ssh_ports,omitempty"`
 	Warnings     []string `json:"warnings,omitempty"`
 	Error        string   `json:"error,omitempty"`

@@ -16,6 +16,8 @@ import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
+import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress } from '../lib/webmailAddress';
+import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
@@ -39,6 +41,16 @@ async function setupFetch(url: string, options?: RequestInit) {
     try { return await fetch(url, { ...options, signal: controller.signal }); }
     finally { window.clearTimeout(timeout); }
 }
+// A plan that could not be made because the server could not be identified
+// (one of its system tools or files was refused) says the server's own reason,
+// that nothing was changed and what to do; any other failure keeps the
+// general sentence (first-day corrections, 16 Dec 2026).
+// Sunucu tanınamadığı için yapılamayan plan, sunucunun nedenini söyler.
+async function setupPlanRefusal(response: Response, t: (key: TranslationKey, values?: Record<string, string | number>) => string): Promise<string> {
+    const problem = await readApiError(response.clone());
+    const cause = problem.code === 'server_setup_host_unidentified' ? (problem.details?.[0] ?? '').trim().slice(0, 300) : '';
+    return cause ? t('setup.hostUnidentified', { cause }) : t('setup.planFailed');
+}
 const editorKey = setupEditorKey;
 const markerKey = setupStartMarkerKey;
 // A mail component this distribution cannot install gets the mail-specific
@@ -49,6 +61,9 @@ const codeKey: Record<string, TranslationKey> = {
     service_install_failed: 'setup.failure.install',
     mail_profile_install_failed: 'setup.failure.install',
     node_runtime_install_failed: 'setup.failure.install',
+    node_signature_unreachable: 'err.node_signature_unreachable',
+    node_signature_refused: 'err.node_signature_refused',
+    node_archive_unverified: 'err.node_archive_unverified',
     server_setup_build_changed: 'setup.guide.buildChanged',
     server_setup_reconciling: 'setup.confirmingPrevious',
     REMOTE_DNS_UNAVAILABLE: 'setup.blocker.remote',
@@ -486,8 +501,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             // onayini geri yukleme.
             if (!next && restoreReview.current) {
                 restoreReview.current = false;
+                let refusal = t('setup.planFailed');
                 try {
                     const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: restoredSnapshot.current.revision }));
+                    if (!response.ok) refusal = await setupPlanRefusal(response, t);
                     const reviewed = response.ok ? decodeSetupPlan(await response.json(), restoredSnapshot.current.revision) : null;
                     if (!reviewed || (restoredSnapshot.current.draft.dns_mode === 'existing' && reviewed.can_start
                         && reviewed.remote_dns_connection?.id !== restoredSnapshot.current.draft.remote_dns_connection_id)) throw new Error('review unavailable');
@@ -495,7 +512,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     setPlan(reviewed); setAcknowledged(false);
                 } catch {
                     if (!alive.current || epoch !== pollEpoch.current) return;
-                    setStep('dnshome'); setError(t('setup.planFailed'));
+                    setStep('dnshome'); setError(refusal);
                 }
             }
             setExecution(next); setResolving(false); setReconnecting(false);
@@ -640,7 +657,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                 return;
             }
             const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: saved.revision }));
-            if (!response.ok) throw new Error(t('setup.planFailed'));
+            if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), saved.revision);
             if (!reviewed || (saved.draft.dns_mode === 'existing' && reviewed.can_start && reviewed.remote_dns_connection?.id !== saved.draft.remote_dns_connection_id)) throw new Error(t('setup.planFailed'));
             if (alive.current) { setPlan(reviewed); setAcknowledged(false); setStep('review'); }
@@ -666,7 +683,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     localStorage.removeItem(markerKey(user.username));
                     markerRef.current = null; setMarker(null); setAcknowledged(false); setStep('review');
                     const again = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
-                    if (!again.ok) throw new Error(t('setup.planFailed'));
+                    if (!again.ok) throw new Error(await setupPlanRefusal(again, t));
                     const reviewed = decodeSetupPlan(await again.json(), snapshot.revision);
                     if (!reviewed) throw new Error(t('setup.planFailed'));
                     if (alive.current) { setPlan(reviewed); setError(t('setup.packageUpdates.changedBeforeStart')); }
@@ -708,7 +725,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         pendingRef.current = true; setBusy(true); setError('');
         try {
             const response = await setupFetch('/api/v1/setup/plan', requestOptions({ revision: snapshot.revision }));
-            if (!response.ok) throw new Error(t('setup.planFailed'));
+            if (!response.ok) throw new Error(await setupPlanRefusal(response, t));
             const reviewed = decodeSetupPlan(await response.json(), snapshot.revision);
             if (!reviewed) throw new Error(t('setup.planFailed'));
             if (alive.current) { setPlan(reviewed); setAcknowledged(false); }
@@ -862,6 +879,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Whether the joined server's own setup is still open: reported by the card
     // that shows it, so the headline counts exactly the items on screen.
     const [readyPeerPending, setReadyPeerPending] = useState(false);
+    // Webmail installed by this setup with no address yet is a thing left (it does not open
+    // until it has one): read once from the server when the ready screen shows.
+    const readyWebmailInstalled = completed && (setupEffectiveComponents(snapshot.draft, catalog).has('roundcube') || !!execution?.steps.some(item => item.kind === 'mail_profile' && item.target === 'webmail' && item.status === 'succeeded'));
+    // An answer that cannot be read claims nothing.
+    const readyWebmailAddress = useRemote(readyWebmailInstalled ? WEBMAIL_ADDRESS_URL : null, decodeWebmailAddress, { init: { cache: 'no-store' } });
+    const readyWebmailNoAddress = readyWebmailInstalled && readyWebmailAddress.remote.state === 'known' && readyWebmailAddress.remote.value.address === null;
     const extending = snapshot.extension === true;
     const extensionChanges = extending ? setupExtensionChanges(snapshot.extension_base, draft) : [];
     const extensionValue = (key: SetupExtensionChangeKey, value: string) => !value ? t('setup.extend.none')
@@ -1032,6 +1055,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
     if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
+    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: 'mail.webmail.setAddress' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);

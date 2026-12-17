@@ -500,6 +500,22 @@ func writePanelUpdateUnavailable(w http.ResponseWriter, err error) {
 	writeCodedError(w, http.StatusServiceUnavailable, "PANEL_UPDATE_UNAVAILABLE", "secure panel updates are unavailable for this build pair", "")
 }
 
+// writePanelUpdateReleaseUnreachable answers a check whose release read got
+// no usable answer from the release server (its name did not resolve, it could
+// not be reached in time, the secure connection failed, or it answered with an
+// error). Nothing was changed and the update trust is not in question; the
+// reason selects the browser's sentence for that cause.
+// Sürüm sunucusu okunamadı; hiçbir şey değişmedi, güven sorunu değil.
+func writePanelUpdateReleaseUnreachable(w http.ResponseWriter, reason string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_ = json.NewEncoder(w).Encode(apiErrorBody{
+		Error:  "this server could not get an answer from the release server (celikpanel.net), so it is not known whether a newer version exists; nothing was changed. Check the server's network and name resolution (DNS); the check runs again by itself, or press Check for updates",
+		Code:   "PANEL_UPDATE_RELEASE_UNREACHABLE",
+		Reason: reason,
+	})
+}
+
 func writePanelUpdateAgentFailure(w http.ResponseWriter, err error) {
 	if err != nil {
 		log.Printf("[panel-update] agent call failed: %v", err)
@@ -609,6 +625,8 @@ func (p *Panel) handlePanelUpdateCheck(w http.ResponseWriter, r *http.Request) {
 			// alpha.151: the server has not finished starting; the words
 			// say so, and name the boot's ordering cycle when there is one.
 			writePanelUpdateHostStarting(w, failure.err, failure.bootCycle)
+		case failure.releaseRead != "":
+			writePanelUpdateReleaseUnreachable(w, failure.releaseRead)
 		default:
 			writePanelUpdateUnavailable(w, failure.err)
 		}

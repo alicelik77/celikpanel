@@ -132,9 +132,10 @@ func TestNodeInstancesFromDisk(t *testing.T) {
 }
 
 // parseNodeLTS: lts is false OR a codename (mixed-type JSON); one newest
-// build per LTS line, capped at 4, current lines never buried by old ones.
+// build per LTS line, capped at the three newest lines (D-054), current lines
+// never buried by old ones.
 // parseNodeLTS: lts ya false ya kod adıdır (karışık tipli JSON); LTS hattı
-// başına bir en-yeni yapım, 4 sınırı, güncel hatlar eskilerin altında kalmaz.
+// başına bir en-yeni yapım, en yeni üç hat, güncel hatlar eskilerin altında kalmaz.
 func TestParseNodeLTS(t *testing.T) {
 	body := `[
 		{"version":"v25.1.0","lts":false},
@@ -152,7 +153,6 @@ func TestParseNodeLTS(t *testing.T) {
 		{Version: "24.18.0", Name: "Krypton"},
 		{Version: "22.20.1", Name: "Jod"},
 		{Version: "20.9.9", Name: "Iron"},
-		{Version: "18.1.1", Name: "Hydrogen"},
 	}
 	if len(rel) != len(want) {
 		t.Fatalf("releases = %v, want %v", rel, want)

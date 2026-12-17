@@ -2868,7 +2868,7 @@ panel_startup_environment() {
 # Kurulu aday panelin salt-okur açılış kanıtı; active işaretçisi dururken
 # başarısızlık otomatik geri almaya gider.
 run_panel_startup_readiness_check() {
-    local output status=0 line reason= listen= scheme= pins= last=
+    local output status=0 line reason= detail= rereads=0 listen= scheme= pins= last=
     # The environment comes from the panel unit (with every drop-in) and the
     # owner's panel.env. A form this reader refuses is not a verdict on the new
     # version's panel, which never ran: keep the generic code and say so.
@@ -2890,6 +2890,15 @@ run_panel_startup_readiness_check() {
                     reason=$line
                 fi
                 ;;
+            # One closed token and a fixed sentence naming the refusing part
+            # (cmd/panel startup_readiness.go); never a path or library text.
+            # Reddeden bölüm: kapalı bir değer ve sabit bir cümle.
+            'panel startup check detail: '*)
+                if [[ ${#line} -le 240 && $line =~ ^panel\ startup\ check\ detail:\ [a-z_]+:\ [A-Za-z0-9\ ,.\(\)_-]+$ ]]; then
+                    detail=${line#panel startup check detail: }
+                fi
+                ;;
+            database_rereads=[1-9]) rereads=${line#database_rereads=} ;;
             listen=*) listen=${line#listen=} ;;
             scheme=*) scheme=${line#scheme=} ;;
             pin=*)
@@ -2899,12 +2908,19 @@ run_panel_startup_readiness_check() {
         esac
     done <<< "$output"
     if [[ $status -ne 0 ]]; then
-        update_failure_detail=
+        # The detail names which part refused (the database check always
+        # prints one); every other code's reason text already names it.
+        # Ayrıntı reddeden bölümü adlandırır; diğer kodların nedeni zaten söyler.
+        update_failure_detail=$detail
         die "new panel start check failed before completion: ${reason:-no recognized reason line}"
     fi
     [[ $last == ready && $listen == "$PANEL_STARTUP_LISTEN" &&
        ( $scheme == http || ( $scheme == https && -n $pins ) ) ]] \
         || die "new panel start check returned no verifiable readiness report"
+    if [[ $rereads -gt 0 ]]; then
+        echo "==> The panel database changed while the start check read it; it was read again $rereads time(s), each a complete new check, and then verified (nothing needs to be done)"
+        echo "==> Panel veritabanı başlangıç denetimi okurken değişti; $rereads kez, her biri baştan tam bir denetim olarak yeniden okundu ve doğrulandı (bir şey yapmanız gerekmiyor)"
+    fi
     panel_startup_listen=$listen
     panel_startup_scheme=$scheme
     panel_startup_pins=$pins

@@ -86,6 +86,8 @@ const eagerModules = [
   'src/auth/domainAccess.ts',
   'src/i18n/index.tsx',
   'src/theme/ThemeProvider.tsx',
+  // First-day corrections (16 Dec 2026): the one guarded way to the browser's storage.
+  'src/lib/browserStorage.ts',
   'src/lib/api.ts',
   'src/lib/apiError.ts',
   'src/lib/remote.ts',
