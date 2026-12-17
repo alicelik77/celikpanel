@@ -379,7 +379,8 @@ hiçbir şeyi değiştirmez.
 **Satırı taşımayanlar.** Paylaşılan PHP havuzları (yalnız sitenin kendi PHP hizmetinin birimi vardır),
 ajanın site hesabı olarak çalıştırdığı komutlar, SSH ve SFTP oturumları ve sınırlarının içine
 taşınmamış sitelerin crontab'ları bu birimlerin dışında çalışır; onlar için engel, yürürlükte olduğu
-yerde, ulaşım tablosudur (§11).
+yerde, ulaşım tablosudur (§11). (SSH ve SFTP oturumları sitenin üç sınırını kendi ayrı paylarıyla
+taşır, §9.6, ama bu satırı taşımaz.)
 
 **Satır ne zaman etkili olur.** Yeniden okumadan sonra başlayan birim satırı o başlangıçtan itibaren
 taşır. Zaten çalışan bir hizmette yukarıdaki ölçüm (Ubuntu 24.04, Debian 13) satırı yeniden okumadan
@@ -2538,6 +2539,107 @@ yöneticisi yok. PHP'si (R3'e kadar) ve programları CelikPanel'in başlattığ�
 kalıcı oturum açmış bir kullanıcı yöneticisi sahip bitirene kadar, biten bir görevin geride bıraktığı
 bir süreç de yönetici bitirene kadar sitenin sınırları içinde çalışmayı sürdürür (§9.2).
 
+### 9.6 Bir site hesabının giriş oturumları sitenin sınırları içinde (17 Aralık 2026)
+
+**Açık olan.** Bir site hesabının SSH ya da SFTP girişi `UsePAM yes` ve `pam_systemd` ile sshd'den
+geçer: süreçleri (kabuk, başlattığı her komut ve yüklenmiş program, SFTP sunucusu) sitenin diliminde
+değil, `user.slice` altındaki `user-<uid>.slice/session-<n>.scope` içinde yaşar. Bu değişikliğe kadar
+SSH hakkı verilmiş bir hesap bu yüzden yüklenmiş programları sitenin sınırları dışında çalıştırıyordu
+(tek sınır, dağıtımın bütün hesapların oturumları için sunucunun süreç sınırının `TasksMax=33%`'üydü).
+
+**Şimdi geçerli olan.** Sitesinin sınırları olan her site hesabı için (ajan sitenin sınırlarını,
+onları tutabilen bir sunucuda alır: dilim dosyasının yazıldığı koşulun aynısı) systemd'nin o hesabın
+oturumları için kendi birimi `user-<uid>.slice`, CelikPanel'in kendi ek dosyasıyla sitenin dilimiyle
+aynı üç sınırı taşır:
+`/etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf`:
+
+```
+[Slice]
+MemoryMax=<sitenin belleği>M
+MemorySwapMax=0
+TasksMax=<sitenin süreç ve iş parçacıkları>
+CPUQuota=<sitenin işlemci payı>%
+```
+
+Hesabın SSH ve SFTP oturumlarında çalıştırdığı her şey birlikte sitenin sayılarıyla sınırlıdır:
+bellek sınırında çekirdek süreçlerinden birini durdurur, süreç sınırında yeni süreç ya da iş parçacığı
+başlamaz, işlemci sınırı onu yavaşlatır. **Bu, sitenin diliminin yanında ayrı bir paydır**:
+oturumların kullandığı ile sitenin programlarının kullandığı toplanmaz, her biri sitenin sayılarına
+kadar kullanabilir. Hiçbir şey taşınmaz: ajan hiçbir süreci taşımaz, girişe hiçbir komut zorlanmaz,
+PAM değiştirilmez. Sistemin kendi birimi ve kendi ayarlarıdır; panel durdurulduğunda ya da
+kaldırıldığında çalışmayı sürdürür (D-022) ve `systemctl cat user-<uid>.slice` onu gösterir. Dosyanın
+başlığı ne olduğunu, CelikPanel'in yazdığını ve onu kaldıran tek komutu söyler; uid'i ve sitenin
+numarasını adlandırır, hesabı ya da alan adını asla (her yerel hesap onu okuyabilir).
+
+- **Ne zaman yazılır.** Bir site açılırken (isteğin sınırlarından); her Panel açılışından sonra yan
+  kapılar adımıyla, Panel'in sınırlarını gönderdiği her site için, böylece alpha.170'ten güncellenen
+  bir sunucu sahibin hiçbir işlemi ve yeniden kurulum olmadan onu alır; ve sınırlar her değiştiğinde
+  yeniden (dilim dosyalarını yazan aynı çağrı; henüz dilim dosyası olmayan bir site de ek dosyayı
+  alır). SSH hakkı olmayan bir hesap da alır: SFTP oturumları aynı birime düşer ve hak sonradan
+  verilebilir.
+- **Ne zaman kalkar.** uid artık bir site hesabına ait olmadığında (ya da bir yönetici hesabı onu
+  paylaşmaya başladığında): site silinirken ve sonraki her geçişte. Panelin bir sitenin sınırlarını
+  kaldırmanın yolu yoktur (sitenin her anahtarı, kendi aralığı içinde, sunucunun ya da kodun
+  varsayılanına döner); başka bir kaldırma yoktur.
+- **Ek FTP/SFTP girişleri** ([FTP-LOGINS.md](FTP-LOGINS.md)) sitenin uid'ine sahiptir: SFTP
+  oturumları aynı birime düşer ve kendi dosyaları olmadan bu payı paylaşır. FTP oturumları vsftpd'nin
+  kendi biriminde, bu payın dışında kalır; müşterinin hiçbir programını çalıştırmazlar.
+- **Sahibin hakları (D-031)**, dilim dosyasında ve hizmet yöneticisinin maskesinde olduğu gibi: o
+  klasördeki başka bir dosya sahibindir ve dokunulmaz (systemd ek dosyaları adlarına göre okuduğundan,
+  adı sonra sıralanan CelikPanel'inkini geçer); sahibin değiştirdiği CelikPanel dosyası korunur ve
+  söylenir, CelikPanel'in metni yanında systemd'nin okumadığı `.celikpanel-pending` olarak bekler;
+  sahibin onu silmesi geçerli kalır ve söylenir; bir yönetici hesabının (`sudo`, `admin` ya da `wheel`
+  üyesi) paylaştığı bir uid'e ya da root'a asla yazılmaz. Her dosya §9.5'in öteki dosyaları gibi
+  kum havuzu kaydına yazılır (tür `site_session_limits`). Sahibin o birimde kendi yaptığı
+  `systemctl set-property user-<uid>.slice ...` ayarı, belirlediği anahtarlarda CelikPanel'in
+  dosyasını geçer (`50-<Anahtar>.conf` dosyaları `40-celikpanel-site-limits.conf`'tan sonra
+  sıralanır) ve adım bunu söyler: çalışan bir birimi geri okuduğunda (aşağıdaki açık oturum
+  maddesi) hesabı adlandırır ve başka bir ek dosyanın karar verdiğini söyler.
+- **Bir sitenin sınırlarını tutamayan sunucu** (birleşik cgroup hiyerarşisi yok ya da bellek, pids
+  veya cpu denetleyicisi eksik) ek dosya almaz: sitenin sınırlarının kendi uyarısı bunu kapsar ve
+  yeni hiçbir şey vaat edilmez.
+- **Sayılar değişirken açık olan bir oturum onları kesilmeden alır.** systemd 257'de yeniden okuma,
+  bir sitenin diliminde olduğu gibi (§8.2), değişen bir ek dosyayı yüklü bir birime uygulamaz
+  (aşağıda ölçüldü): adım o zaman systemd'nin geçerli değerlerini `systemctl set-property --runtime`
+  ile çalışan birime uygular, o çağrının yaptığı çalışma zamanı dosyalarını kaldırır ve systemd'nin
+  uyguladığını geri okur. Dosyanın sayılarından farklı olan bir birim (başka bir ek dosya karar verir
+  ya da çekirdek onları almadı) günlükte ve adımın yanıtında (`session_limits`) söylenir; sitenin
+  sınırlarının durumunda oturumlara yer yoktur ve yeni bir ekran yoktur. Yüklü olmayan bir birim
+  dosyayı hesabın bir sonraki girişinde alır.
+- **Elle kaldırmak:** `rm /etc/systemd/system/user-<uid>.slice.d/40-celikpanel-site-limits.conf && systemctl daemon-reload`.
+  systemd 257'de zaten açık olan bir oturum, hesap yeniden girene ya da oturumları bitene kadar
+  sayıları tutar. Panel kaldırıldıktan sonra ek dosyalar kalır.
+
+**Bir oturum için hâlâ farklı olan.** Bir oturum sitenin birimlerinden biri değildir: birimlerin dar
+görünümüne (§2.3: tek gizli yollar listesi, hesabın süzülmüş `/etc/passwd` ve `/etc/group`'u, yalnız
+kendi süreçleri) değil, hesabın kendi köküne ([FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md)) kapatılır ve
+birimlerin sistem çağrısı kuralları (§1: `SystemCallFilter=` kümesi, io_uring yok) ona uygulanmaz.
+
+**17 Aralık 2026'da ölçüldü** (WSL konuğu, Debian 13, systemd 257.13, çekirdek 6.18; atılacak bir
+hesap, 127.0.0.1 üzerinde `UsePAM yes` ile kendine ait bir sshd'ye giriş yaparak; ek dosya 200 MB,
+40 süreç ve %20; `user@<uid>.service`, §9.5'in bıraktığı gibi maskeli):
+
+| Denetim | Görülen |
+|---|---|
+| Giriş | oturum `0::/user.slice/user-5002.slice/session-c3.scope` içinde; systemd `MemoryMax=209715200`, `TasksMax=40`, `CPUQuotaPerSecUSec=200ms`; çekirdek `memory.max` 209715200, `pids.max` 40, `cpu.max` `20000 100000` |
+| Oturumda 400 MB ayırmak | durduruldu, çıkış 137; çekirdek: `oom-kill:constraint=CONSTRAINT_MEMCG,...,oom_memcg=/user.slice/user-5002.slice,...` ve `Memory cgroup out of memory: Killed process ... (python3)`; konuk çalışmayı sürdürdü |
+| Bir fork döngüsü | `fork refused after 36 children: Resource temporarily unavailable` (oturumun kendi süreçleriyle 40) |
+| 6 sn iki meşgul döngü | 1218 ms işlemci (%20), 81 dönemin `nr_throttled 78`'i |
+| SFTP | `pwd` ve `ls` çalıştı |
+| Birim süreç sınırındayken giriş | anahtar kabul edilir, sonra sshd `fatal: fork of unprivileged child failed` yazar ve istemci `Connection reset by peer` der; SFTP de aynı |
+| Bir oturum açıkken sayılar değişti (300 MB, 60, %30) | systemd onları hemen gösterdi; çekirdek `daemon-reload`'dan sonra 200 MB, 40 ve %20'de kaldı; `systemctl set-property --runtime`'dan sonra 300 MB, 60 ve %30 tuttu, çalışma zamanı dosyaları kaldırılıp systemd yeniden okuduktan sonra da tuttu; oturum açık kaldı |
+| Ek dosya kaldırıldı ve yeniden okundu | systemd `MemoryMax=infinity`, `TasksMax=41413` (dağıtımın %33'ü); çekirdek itme ya da sonraki girişe kadar önceki sayıları tuttu |
+| Maskeyle | `LoadState=masked`, yönetici yok; `systemd-run --user`: `Failed to connect to user scope bus via local transport: No such file or directory`; `loginctl enable-linger`: `Could not enable linger: Access denied` (polkitd yok); `at`: `You do not have permission to use at.`; `crontab -l`: `You (r6sacct) are not allowed to use this program (crontab)` (`/etc/at.allow` ve `/etc/cron.allow` hesabı adlandırmazken) |
+| Oturumun içinden öteki çıkış yolları | `systemd-run --scope`: `Failed to start transient scope unit: Access denied`; logind'e (`SetUserLinger`) ve systemd'ye (`StartTransientUnit`) `busctl` çağrıları: `Call failed: Access denied` (polkitd yok) |
+| Çift fork'lu `nohup setsid`, sonra oturum bitti | geride kalan süreç `0::/user.slice/user-5002.slice/session-c16.scope` içinde (kapanan oturum), birimin sınırları altında kaldı |
+
+Ölçülmeyen: Ubuntu 24.04 (systemd 255'i değişen bir dilim dosyasını yeniden okumada uygular, §8.1,
+bu yüzden itme orada hiçbir şey değiştirmemelidir), Ubuntu 26.04 (daha yeni systemd'sinin yüklü bir
+birimi yeniden okuması ölçülmedi) ve Arch; yukarıdaki çıkış yolları polkitd kuruluyken (orada
+kalıcı oturumu §9.5'in kuralı kapatır; ötekiler polkit'in varsayılanlarıyla bir yöneticinin parolasını
+ister); panel üzerinden gerçek bir site hesabı (betadan önceki
+gerçek sistem denemesi).
+
 ## 10. Sitenin kendi PHP hizmeti
 
 *2 Aralık 2026, iki bağımsız incelemeden sonra düzeltildi (3 Aralık 2026) · Yalnız bileşen
@@ -3744,8 +3846,10 @@ Yeniden aç'ı sunar; basıldıktan sonra sonraki adım tabloyu günceller.
   siteye açar; asla kapalı bir portu değil (§11.3).
 - **Ortak PHP:** hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama kendi PHP
   hizmetlerine taşınana kadar başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
-- **SSH hakkı:** verilmiş bir hesap yüklenmiş programları sitenin sınırları dışında çalıştırır,
-  ama hiçbir zaman erişiminin dışında değil.
+- **SSH hakkı:** verilmiş bir hesap yüklenmiş programları kendi giriş oturumlarında çalıştırır.
+  Bunlar sitenin üç sınırını, sitenin diliminin yanında ve ona eklenmeyen ayrı bir pay olarak taşır
+  (§9.6); ama sitenin birimleri değildir: birimlerin dar görünümünün ve sistem çağrısı kurallarının
+  dışındadır, erişiminin dışında asla.
 
 **Bu tablonun kapsamadıkları:**
 

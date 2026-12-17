@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/sitesandbox"
@@ -61,6 +62,21 @@ var (
 	siteSliceControlDir         = "/run/systemd/system.control"
 	siteSliceRuntimeJournalPath = filepath.Join(hostingpath.ServiceMutationStateRoot(), "sandbox", "site-slice-runtime.json")
 )
+
+// siteSliceRuntimeMu makes one push at a time own the record and the control
+// drop-ins it names, from writing the record to its deferred cleanup
+// (pushSlicesToKernel takes it itself, so no caller can forget it). Without
+// it a site's slice pushed under siteSliceMu and a session unit pushed under
+// siteSessionLimitsMu could interleave: one's cleanup read and deleted the
+// other's record, and the files of both stayed until a reboot, keeping the
+// numbers they had (17 December 2026 review).
+//
+// Lock order: siteSliceMu, then siteSessionLimitsMu, then siteSliceRuntimeMu,
+// never the reverse. siteSliceRuntimeMu is always taken last, and nothing
+// done while it is held takes another of them. The cleanup at the Agent's
+// start runs before the RPC service, with no push possible, and does not
+// take it.
+var siteSliceRuntimeMu sync.Mutex
 
 type siteSliceRuntimeJournal struct {
 	Files []string `json:"files"`
@@ -207,15 +223,51 @@ func pushSiteSlicesToKernel(siteIDs []int) map[int]string {
 	if systemdUserMode || len(siteIDs) == 0 {
 		return failed
 	}
-	fail := func(name, why string) {
-		if id, ok := sitesandbox.ParseSliceName(name); ok && failed[id] == "" {
+	names := make([]string, 0, len(siteIDs))
+	for _, id := range siteIDs {
+		names = append(names, sitesandbox.SliceName(id))
+	}
+	for name, why := range pushSlicesToKernel(names) {
+		if id, ok := sitesandbox.ParseSliceName(name); ok {
 			failed[id] = why
 		}
 	}
+	return failed
+}
+
+// sliceCgroupDir is a slice's cgroup folder: a site's slice sits below the
+// root; a site account's sign-in sessions' unit user-<uid>.slice below
+// user.slice (17 December 2026, site_session_limits.go).
+func sliceCgroupDir(name string) string {
+	if _, ok := siteSessionSliceUID(name); ok {
+		return filepath.Join(siteSliceCgroupRoot, "user.slice", name)
+	}
+	return filepath.Join(siteSliceCgroupRoot, name)
+}
+
+// pushSlicesToKernel is the push for slices by name (sites' slices and the
+// site accounts' session units, measured the same on systemd 257 on 17
+// December 2026: a reload left an open session's unit on its earlier numbers,
+// and set-property --runtime applied them without ending the session). It
+// answers, per slice name, why its running cgroup does not hold systemd's
+// effective values.
+func pushSlicesToKernel(sliceNames []string) map[string]string {
+	failed := map[string]string{}
+	if systemdUserMode || len(sliceNames) == 0 {
+		return failed
+	}
+	// Held until every deferred step below has run (the cleanup included):
+	// deferred first, so it is released last.
+	siteSliceRuntimeMu.Lock()
+	defer siteSliceRuntimeMu.Unlock()
+	fail := func(name, why string) {
+		if failed[name] == "" {
+			failed[name] = why
+		}
+	}
 	var names []string
-	for _, id := range siteIDs {
-		name := sitesandbox.SliceName(id)
-		if info, err := os.Stat(filepath.Join(siteSliceCgroupRoot, name)); err == nil && info.IsDir() {
+	for _, name := range sliceNames {
+		if info, err := os.Stat(sliceCgroupDir(name)); err == nil && info.IsDir() {
 			names = append(names, name) // a slice not running gets its limits when it starts
 		}
 	}
@@ -248,7 +300,7 @@ func pushSiteSlicesToKernel(siteIDs []int) map[int]string {
 			if _, err := os.Lstat(control); err == nil {
 				continue // the owner's own runtime setting: never touched
 			}
-			assignment := siteSliceAssignment(k, props[k.property], readSmallFile(filepath.Join(siteSliceCgroupRoot, name, k.file)))
+			assignment := siteSliceAssignment(k, props[k.property], readSmallFile(filepath.Join(sliceCgroupDir(name), k.file)))
 			if assignment == "" {
 				continue
 			}
@@ -312,7 +364,7 @@ func readSiteSliceEffective(names []string) (map[string]map[string]string, error
 // pair cannot be read and compared: siteSliceAssignment's rule).
 func siteSliceKernelDiffers(name string, props map[string]string) string {
 	for _, k := range siteSliceKernelKeys {
-		if siteSliceAssignment(k, props[k.property], readSmallFile(filepath.Join(siteSliceCgroupRoot, name, k.file))) != "" {
+		if siteSliceAssignment(k, props[k.property], readSmallFile(filepath.Join(sliceCgroupDir(name), k.file))) != "" {
 			return k.file
 		}
 	}
@@ -323,18 +375,17 @@ func siteSliceKernelDiffers(name string, props map[string]string) string {
 // (alpha.149, lab O3): a slice that holds its effective values now has its
 // limits, whatever step failed; one systemd did not report stays
 // "unchecked".
-func settleSiteSlicePushFailures(failed map[int]string, effective map[string]map[string]string) {
-	for id, why := range failed {
-		name := sitesandbox.SliceName(id)
+func settleSiteSlicePushFailures(failed map[string]string, effective map[string]map[string]string) {
+	for name, why := range failed {
 		props := effective[name]
 		switch {
 		case props == nil:
 			if !strings.HasPrefix(why, siteSliceUncheckedPrefix) {
-				failed[id] = siteSliceUncheckedPrefix + why
+				failed[name] = siteSliceUncheckedPrefix + why
 			}
 		case siteSliceKernelDiffers(name, props) == "":
 			log.Printf("site slice: %s holds its limits although a step of their push failed (%s)", name, why)
-			delete(failed, id)
+			delete(failed, name)
 		}
 	}
 }
@@ -360,13 +411,16 @@ func cleanupSiteSliceRuntime() {
 	prefix := filepath.Clean(siteSliceControlDir) + string(filepath.Separator)
 	for _, file := range journal.Files {
 		clean := filepath.Clean(file)
-		// Only a site slice's control drop-in, never anything else.
+		// Only a site slice's control drop-in, or one of a site account's
+		// session unit (site_session_limits.go), never anything else.
 		dir := filepath.Base(filepath.Dir(clean))
 		if !strings.HasPrefix(clean, prefix) || !strings.HasSuffix(dir, ".slice.d") {
 			continue
 		}
 		if _, ok := sitesandbox.ParseSliceName(strings.TrimSuffix(dir, ".d")); !ok {
-			continue
+			if _, session := siteSessionSliceUID(strings.TrimSuffix(dir, ".d")); !session {
+				continue
+			}
 		}
 		if err := os.Remove(clean); err == nil {
 			removed = true

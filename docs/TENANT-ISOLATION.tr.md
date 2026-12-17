@@ -1866,8 +1866,10 @@ Hâlâ geçerli olanlar (tamamı SITE-SANDBOX.tr.md §11.6'da):
     taşınana dek ne tabloyla ne port bekçisiyle sınırlıdır (Şu anki sorunlar onu adlandırır).
 11. Hâlâ ortak PHP hizmetindeki siteler tablonun içindedir, ama PHP'leri kendi PHP hizmetlerine
     taşınana dek bu sunucudaki başka müşterilerin adlarını ve süreçlerini görmeye devam eder.
-12. SSH hakkı verilen bir hesap yüklenen programları sitenin sınırları dışında çalıştırır (erişiminin
-    dışında asla).
+12. SSH hakkı verilen bir hesap yüklenen programları kendi giriş oturumlarında çalıştırır. Bunlar
+    sitenin üç sınırını, sitenin diliminin yanında ve ona eklenmeyen ayrı bir pay olarak taşır
+    ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §9.6); ama sitenin birimleri değildir: birimlerin dar
+    görünümünün ve sistem çağrısı kurallarının dışındadır (erişiminin dışında asla).
 13. Bir sitenin yerel soket üzerinden kendi PostgreSQL rolü ve başka müşterilerin listeleyebildiği
     adlar bu tablonun parçası değildir; unix soketlerine dosya kipleri karar verir.
 14. **Hedefi bir ana makine adı olan vekil türünde bir site**, müşterisinin web sunucusu üzerinden

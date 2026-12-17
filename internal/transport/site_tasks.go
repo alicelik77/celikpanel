@@ -311,6 +311,32 @@ type SideDoorsUserManagers struct {
 	Detail      string   `json:"detail,omitempty"`
 }
 
+// SideDoorsSessionLimits (17 December 2026; additive) is what the step did
+// about the site accounts' sign-in sessions: their unit user-<uid>.slice,
+// where an SSH or SFTP session of the account runs, carries the site's three
+// limits by CelikPanel's drop-in (docs/SITE-SANDBOX.md section 9.6). Written
+// now and Current (already as it should be); Gone: CelikPanel's files of
+// uids that are no longer a site account's, removed. By account: Owner
+// (CelikPanel's file changed on the server, or a file of the owner's of that
+// name: kept), Removed (CelikPanel's file removed on the server: not written
+// again), Administrator (the account shares an administrator's uid: never
+// written), Failed (not written), Differs (an open session's unit does not
+// hold the file's numbers: another drop-in decides, or the kernel did not
+// take them); Detail says why. Unsupported: this server cannot hold a site's
+// limits, and nothing is written. An older Panel keeps the field unread.
+type SideDoorsSessionLimits struct {
+	Written       int      `json:"written,omitempty"`
+	Current       int      `json:"current,omitempty"`
+	Gone          int      `json:"gone,omitempty"`
+	Owner         []string `json:"owner,omitempty"`
+	Removed       []string `json:"removed,omitempty"`
+	Administrator []string `json:"administrator,omitempty"`
+	Failed        []string `json:"failed,omitempty"`
+	Differs       []string `json:"differs,omitempty"`
+	Unsupported   string   `json:"unsupported,omitempty"`
+	Detail        string   `json:"detail,omitempty"`
+}
+
 // SideDoorsCronNotNeeded: no site runs its tasks as timers yet; nothing is
 // written.
 const SideDoorsCronNotNeeded = "not_needed"
