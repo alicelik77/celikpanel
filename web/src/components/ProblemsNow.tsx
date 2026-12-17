@@ -143,7 +143,8 @@ export type ProblemKind =
     | 'vpn_forward_removed'
     | 'vpn_forward_unloaded'
     | 'vpn_forward_unknown'
-    | 'site_address_block';
+    | 'site_address_block'
+    | 'site_view';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
 // panel; the window follows it with reads only.
@@ -271,6 +272,9 @@ const KINDS: readonly ProblemKind[] = [
     // 10 Dec 2026: site units without the address block after the step after the start (worded
     // by reason: kept as the owner changed them, not changed now, the step not run, not yet read).
     'site_address_block',
+    // R4b: site units not given the protection that hides other customers' processes and accounts, or one restarted with it
+    // that does not run (worded by group: start_failed, waits, failed, owner, older, mount_table, unknown).
+    'site_view',
 ];
 // R4a: the administrator's Try again of the reach table's lines and the Turn
 // on again of its "off" lines; the panel answers when the step has run (up to
@@ -459,6 +463,11 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
         const reason = known.includes(problem.reason ?? '') ? problem.reason : (problem.subject ? 'unknown' : 'unknown_run');
         return `pnow.site_address_block.body_${reason}` as TranslationKey;
     }
+    // R4b: the site view's line by its group; a group this page does not know reads as not given now.
+    if (problem.kind === 'site_view') {
+        const known = ['start_failed', 'waits', 'failed', 'owner', 'older', 'mount_table', 'unknown'];
+        return `pnow.site_view.body_${known.includes(problem.reason ?? '') ? problem.reason : 'unknown'}` as TranslationKey;
+    }
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 
@@ -489,6 +498,9 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     // 11 Dec 2026: where the block is not written on this server, the lines name units whose line
     // could not be taken out yet.
     if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
+    if (problem.kind === 'site_view' && problem.reason === 'start_failed') return 'pnow.site_view.title_start_failed' as TranslationKey;
+    // R4c: a root below which sites' folders are bound is not a mount point of its own, or binds stay hidden below it.
+    if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
     // alpha.144 (alpha.143 lab): "1 PostgreSQL databases" was one database.
     if ((problem.kind === 'postgresql_databases_open' || problem.kind === 'postgresql_databases_unreadable') && problem.value === 1) {
         return `pnow.${problem.kind}.title_one` as TranslationKey;

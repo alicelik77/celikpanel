@@ -119,7 +119,59 @@ type SideDoorsState struct {
 	// inside the refused addresses). Absent from an older Agent and where
 	// the host has no unified cgroup hierarchy.
 	AddressBlock *SideDoorsAddressBlock `json:"address_block,omitempty"`
+	// SiteView (R4b, 16 December 2026): the site units written before R4b
+	// brought in place to its view (the one hidden-paths list and the
+	// account's filtered /etc/passwd and /etc/group) and each running one
+	// restarted once. Absent from an older Agent. It runs with the address
+	// block part, also in its hourly scope.
+	SiteView *SideDoorsSiteView `json:"site_view,omitempty"`
 }
+
+// SideDoorsSiteView is what the site view step did at this check (R4b).
+type SideDoorsSiteView struct {
+	CheckedAt string `json:"checked_at,omitempty"`
+	// Written: units brought to the view now; Already: units in this
+	// release's form; Restarted: units that were running and were restarted
+	// once now so the view holds for them.
+	Written   int      `json:"written"`
+	Already   int      `json:"already"`
+	Restarted []string `json:"restarted,omitempty"`
+	// Pending (R4b correction round): units restarted with the view that a
+	// later check must still see running (or that are still starting), and
+	// units whose restart is owed while systemd has not read their files
+	// again. Nobody acts; they are no Problems now line, but the Panel's
+	// hourly check runs again while any is left.
+	Pending []string `json:"pending,omitempty"`
+	// Units: units not in the view (or not running again), each with its
+	// reason code (the AddressBlock* codes, SiteViewStartFailed,
+	// SiteViewAccountViewFailed, SiteViewOwnerChanged).
+	Units []SideDoorsAddressBlockUnit `json:"units,omitempty"`
+	// Run: why the whole step did not run or did not see every unit.
+	Run string `json:"run,omitempty"`
+	// ReloadFailed: systemd did not read the changed files again.
+	ReloadFailed string `json:"reload_failed,omitempty"`
+	// MountTable (R4c, 17 December 2026): the roots below which CelikPanel
+	// binds sites' folders (the sandbox helper's, the logins' jails', the
+	// file-access views') that could not be made mount points of their own in
+	// peer groups of their own at this check, or below which earlier binds
+	// stay hidden, so what is bound below them can still show by name in other
+	// site units' mount tables. Sites run as before. Absent from an older
+	// Agent; empty when every root that exists holds.
+	MountTable []string `json:"mount_table,omitempty"`
+}
+
+// The site view step's own reason codes (R4b); the others are AddressBlock*.
+const (
+	// A unit that ran was restarted with the view and is not running now (it
+	// stays named until it runs). The administrator looks at it.
+	SiteViewStartFailed = "start_failed"
+	// The account's filtered files could not be written; the unit is left as
+	// it was (without the view).
+	SiteViewAccountViewFailed = "account_view_failed"
+	// The server's owner changed the unit (or no CelikPanel header): it is
+	// kept as it is, without the view.
+	SiteViewOwnerChanged = "owner_changed"
+)
 
 // SideDoorsScopeAddressBlock (11 Dec 2026): the Panel's hourly check ran only
 // the address block part (SideDoorsReCloseAddressBlockAuto): it replaces

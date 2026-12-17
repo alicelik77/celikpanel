@@ -320,6 +320,10 @@ var problemKindOrder = map[string]int{
 	"vpn_forward_removed":  105,
 	"vpn_forward_unloaded": 106,
 	"vpn_forward_unknown":  107,
+	// R4b (16 December 2026): site units not given the view of R4b (the one
+	// hidden-paths list and the account's filtered account files), or one
+	// restarted with it that does not run (site_view_problems.go).
+	"site_view": 108,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one

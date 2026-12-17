@@ -494,6 +494,11 @@ func cpmoveDatabaseCommandError(stage string, timedOut bool, err error) string {
 	if errors.As(err, &refusal) {
 		return "mysql " + stage + " failed: " + refusal.Reason
 	}
+	// R4c6 (N3): a refused step's whole line, as it is (the Panel reads it
+	// by its first word).
+	if stepRefusal, ok := siteAccountRefusalOf(err); ok {
+		return stepRefusal.Error()
+	}
 	var load *cpmoveLoadError
 	if errors.As(err, &load) && load.where != "" {
 		// Only the engine's code and the line: the message may quote the
@@ -540,6 +545,9 @@ var cpmoveLoadDump = func(req *CpmoveImportDBRequest, dump io.Reader) (bool, err
 	}
 	var refusal *databaseLoadRefusal
 	if errors.As(err, &refusal) {
+		return timedOut, err
+	}
+	if _, ok := siteAccountRefusalOf(err); ok {
 		return timedOut, err
 	}
 	where := ""

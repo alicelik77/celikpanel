@@ -271,6 +271,11 @@ func (p *Panel) handleDomainSiteCopy(w http.ResponseWriter, r *http.Request, dom
 				target.Domain+" already has content in its web folder, so nothing was copied. To replace it, confirm overwriting: a backup of it is made first."+leftover)
 			return
 		}
+		// R4c6 (N3): a refused run-as-site step copied nothing; the
+		// administrator reads the step's line.
+		if leftover == "" && answer.CompensationSafe && writeSiteStepRefusedText(w, r, answer.Error) {
+			return
+		}
 		message := "The copy failed and nothing was kept: " + boundedAgentDiagnostic(answer.Error)
 		if leftover != "" {
 			message = "The copy failed: " + boundedAgentDiagnostic(answer.Error) + "." + leftover

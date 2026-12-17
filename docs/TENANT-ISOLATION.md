@@ -146,6 +146,32 @@ account name is made from the domain; directory names in `/etc/nginx` and
 `/var/log/nginx`, and every process with its command line in `/proc`. These
 need the changes in section 4.
 
+**From a site's own units (R4b, 16 December 2026).** Inside every unit that
+runs a site's code (programs, Python apps, service apps, Node.js sites, a
+site's own PHP service, their build, install and tool steps, and scheduled
+tasks) `/etc/passwd` and `/etc/group` are a filtered copy with the system's
+accounts and the site's own only, and nginx's files, the logs, the mail maps,
+the zone files, the unit files and the system bus are hidden; a scheduled
+task sees only its own account's processes
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §2.3). The site's SSH, SFTP and FTP
+sessions and a site's PHP in the shared pool of earlier releases are not
+such units and keep the view described above.
+
+**The mount table (R4c, 17 December 2026).** The folders below which sites'
+folders are bound (`/run/celikpanel-sandbox`, one bind per running site unit;
+`/run/celikpanel-ftp`, the logins' jails; `/var/www/celikpanel/access`, the
+file-access views, only on a server with file access) are each a mount point of its
+own, shared in a peer group of its own, made so by the sandbox helper before
+every bind and by the Agent, and every unit above hides all three, which
+unmounts its copy of each folder's mount, so a bind made later has nothing to
+land on in it. A site's unit therefore reads from the kernel's mount table
+(`/proc/self/mountinfo`) its own folder and no other site's folder name
+(domain), neither of a site whose program or PHP started before it nor of one
+that started after; the owner's own mounts and unmounts still reach every
+unit, and a site's bind leaves every other service when the site stops
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a, §2.3). A scheduled task cannot list
+or read the other sites' folders, as before (the sites' folder is `0711`).
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and
@@ -194,8 +220,9 @@ own port included (the reach table, "What a site may reach on its own server" be
 addresses too (mail through an outside provider on 587 or 465 included). Not this server's own ports 465
 and 587: traffic to an address configured on one of this server's interfaces leaves through the loopback
 interface, where those two ports are refused to a site's code unless the exception for CelikPanel's own
-mail submission services is written (the mail rule of SITE-SANDBOX.md §3). `/etc/passwd` and the names in
-`/etc/nginx` and `/var/log/nginx` (section 3) stay readable; other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
+mail submission services is written (the mail rule of SITE-SANDBOX.md §3). Since R4b its `/etc/passwd` and
+`/etc/group` hold only the system's accounts and its own, and `/etc/nginx` and `/var/log` are hidden from it
+(section 3); other accounts' processes are hidden from it (`ProtectProc=invisible`, systemd 247 and later).
 
 **The panel's own steps for such a site** (2 December 2026, tested as components only): an application
 catalogue's installer, the steps after it and its removal, and the WordPress tools' inventory,
@@ -324,6 +351,15 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 
 ## 4. Open (proposals, not built)
 
+- The database tool's instance keeps its own hidden-paths list: it shows
+  in its mount table the sites' binds and the logins' jails, those that
+  existed at its start and later ones (R4c). A site unit written by
+  alpha.170 that the site view step has not brought to this release's form
+  yet, or one the owner changed, shows the binds that existed at its start
+  and later ones, as under alpha.170 (SITE-SANDBOX.md §2.3).
+- A scheduled task's `/dev/shm` is the server's shared one (SITE-SANDBOX.md
+  §9.2).
+
 - One group per site for nginx instead of the web server's group on every
   home, so a link is not the only thing between sites.
 - `/proc` mounted with `hidepid`, with a group for monitoring.
@@ -332,9 +368,70 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   the shared PHP-FPM pool. Scheduled tasks have it
   since S4 R2b.
 - Site accounts named by id rather than by domain.
-- Postfix's maps (`/etc/postfix/vmailbox`, `virtual`, …) are still `0644`:
-  they list every mailbox and forwarding address. Postfix's readers and the
-  map type differ per release; this needs its own lab proof.
+- Postfix's maps `vmailbox`, `virtual` and `vmailbox_domains` and their
+  index are `root:postfix 0640` since R4b (16 December 2026): the Agent
+  writes them so and corrects existing ones at its start; Postfix's
+  processes open them when they start (before they give up root) and start
+  over to open a changed one; the group `postfix` reads them either way.
+  Still open: the
+  autoresponder's transport map (`/etc/postfix/celikpanel_transport`) stays
+  `0644` and names the mailboxes with an autoresponder; delivery,
+  forwarding and sign-in with the new modes need the real-system check of
+  SITE-SANDBOX.md §2.3.
+
+Closed by R4c3 (17 December 2026): what CelikPanel itself runs with a
+site's account outside a unit (a database load, an application's install
+steps, the mkdir, rm and mv of an app's folder, a service app's shell steps,
+a WordPress tool of a site in the earlier PHP form) runs in a mount
+namespace of its own in which nothing is mounted below
+`/run/celikpanel-sandbox`, `/run/celikpanel-ftp` and
+`/var/www/celikpanel/access`, each that exists made a mount point of its
+own, shared in a peer group of its own, before the start (the views' folder
+only on a server with file access), so a site's PHP or task that reads such a
+process's mount table finds no other site there, neither a bind made before
+the command started nor one made while it runs; where the kernel refuses
+that namespace, or a folder cannot be made a mount point of its own, nothing
+is run (SITE-SANDBOX.md §2.3).
+
+Closed by R4c6 (17 December 2026): such a step's view of the files is never
+wider than a scheduled task's view of the same site (its limits, network and
+ports were, until R4c8: below). A site's PHP or task runs with the
+same account and could follow `/proc/<pid>/root` of the step's command out of
+its own sandbox (the server's `/proc/1/mountinfo`, the whole `/etc/passwd`,
+what its unit hides, a write into the server's `/var/tmp`; the R4c5
+re-read's N1 and N2, N2 already in alpha.170). Now the step builds the
+task's view in its own namespace before it changes to the account, from the
+one source (`sitesandbox.TaskDirectives`): the one hidden-paths list closed,
+the account's own copy of `/etc/passwd` and `/etc/group`, `/tmp` and
+`/var/tmp` its own, a `/proc` of its own that shows only the account's
+processes; it reads that back and runs nothing where a part is missing, and
+before the command starts it is not visible to the account at all
+(SITE-SANDBOX.md §2.3, measured). Where a server refuses the step, these
+stop on that server with the server's whole line as the administrator's
+prerequisite, in English and Turkish: database imports, restores and moves;
+application installs and removals; new sites whose PHP runs in a service of
+their own; a site's PHP settings and the PHP version switch; a WordPress tool
+of a site in the earlier PHP form. Sites that run keep running and nothing
+is changed.
+
+Closed by R4c8 (17 December 2026): a file loaded into a database starts no
+program, and a step is never more than a task in limits and network either.
+The R4c7 re-read found that MariaDB's `--sandbox` still allows `edit`
+(`\e`), which started an editor that read the rest of the customer's file as
+keystrokes (`:!<command>` ran as the site's account). The client's
+environment now always has `TMPDIR=/nonexistent`, `EDITOR=/bin/false` and
+`VISUAL=/bin/false`, so `\e` ends with an error (every client command
+measured with the Debian 13 client: no other starts a program or writes a
+file; `connect <db> <host>` opens a connection to port 3306 of a host). On a
+server that holds a site's limits every step runs in a transient scope of its
+own that the step joins and proves itself: in the site's slice (its memory,
+CPU and process limits), or for an account without one in a fixed scope with
+limits of its own, with no IP network and, where systemd enforces it, no
+port, NoNewPrivileges set, and nothing left behind after the step
+(SITE-SANDBOX.md §2.3). On a server that cannot hold a site's limits the
+step runs without a scope, as before. Still open: such a server; the other
+doors the R4c7 re-read named (F4, F5, F8) and a load that a site's small
+memory limit now stops, which needs the real-system check.
 
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 

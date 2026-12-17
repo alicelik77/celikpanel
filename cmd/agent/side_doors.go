@@ -138,6 +138,8 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 		if state.AddressBlock == nil {
 			state.AddressBlock = &transport.SideDoorsAddressBlock{CheckedAt: state.CheckedAt}
 		}
+		// R4b (site_view_step.go): the site view part runs with it.
+		state.SiteView = bringSiteViewToUnits()
 		slices := map[int]*transport.SiteSlice{}
 		for i := range req.Slices {
 			if s := req.Slices[i]; s.SiteID > 0 {
@@ -145,12 +147,19 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 			}
 		}
 		_, state.TasksHeld = reconcileSiteTimersFor(slices, true)
+		// R4b correction round: a site whose tasks could not be rendered again
+		// is named with the site view's lines (site_tasks.go).
+		state.SiteView = addSiteTaskRenderFailures(state.SiteView)
 	default:
 		// 10 Dec 2026 (site_address_block.go): first, so the time a unit
 		// written before the address block runs without it after the update
 		// is as short as the side doors step's wait. The line is added in
 		// place to CelikPanel's own unchanged units; nothing is restarted.
 		state.AddressBlock = addAddressBlockToSiteUnits(sandboxCaps(ctx))
+		// R4b (site_view_step.go): the site units written before R4b get the
+		// one hidden-paths list and the account's filtered /etc/passwd and
+		// /etc/group in place, and each running one is restarted once.
+		state.SiteView = bringSiteViewToUnits()
 		state.Tools = closeSideDoorsTools(ctx, hostPHPToolBindOps(), hostSideDoorsToolHooks(), afterPHPToolBound)
 		// Slice C2 (dbtools_upstream_step.go): the tools' local server answers
 		// only the panel's key, after the tools' own moves above.
@@ -186,6 +195,7 @@ func (a *Agent) CloseSideDoorsV1(req *transport.SideDoorsRequest, resp *transpor
 			log.Printf("side doors: the timers of %d sites follow their task files again", n)
 		}
 		state.TasksHeld = held
+		state.SiteView = addSiteTaskRenderFailures(state.SiteView)
 		// The SMTP block's submission exception follows the mail services.
 		refreshSandboxEgressIfPresent(ctx)
 		// 6 Dec 2026 (pg_local_auth.go): on Arch, a PostgreSQL cluster whose

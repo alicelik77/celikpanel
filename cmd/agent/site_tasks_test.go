@@ -139,9 +139,12 @@ func useTaskTestHost(t *testing.T) *taskTestHost {
 		siteMoveReleaseTransactionRoot = filepath.Join(t.TempDir(), "no-release-transaction")
 	}
 	private := t.TempDir()
-	oldToEnable, oldHeld := siteTimersToEnablePath, siteTimersHeldPath
-	keep(func() { siteTimersToEnablePath, siteTimersHeldPath = oldToEnable, oldHeld })
+	oldToEnable, oldHeld, oldFailed := siteTimersToEnablePath, siteTimersHeldPath, siteTaskRenderFailedPath
+	keep(func() {
+		siteTimersToEnablePath, siteTimersHeldPath, siteTaskRenderFailedPath = oldToEnable, oldHeld, oldFailed
+	})
 	siteTimersToEnablePath, siteTimersHeldPath = filepath.Join(private, "to-enable.json"), filepath.Join(private, "held.json")
+	siteTaskRenderFailedPath = filepath.Join(private, "render-failed.json")
 	siteMoveJournalPath, siteMoveOutcomesPath = filepath.Join(private, "move.json"), filepath.Join(private, "outcomes.json")
 	siteCrontabRecordDir = filepath.Join(private, "site-crontabs")
 	etc := t.TempDir()

@@ -46,21 +46,28 @@ plain systemd and util-linux, nothing of CelikPanel at boot:
 Description=Site folder of <account> for file access
 RequiresMountsFor=<site home> /var/www/celikpanel/access/<account>
 Before=ssh.service sshd.service vsftpd.service
+AssertPathIsDirectory=/var/www/celikpanel/access
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/mount --bind -o nosuid,nodev <site home> <mount point>
-ExecStart=/usr/bin/mount -o remount,bind,nosuid,nodev <mount point>
-ExecStop=/usr/bin/umount <mount point>
-ExecStopPost=-/usr/bin/umount -q <mount point>
+ExecStart=/usr/bin/flock /var/www/celikpanel/access /usr/bin/mount --bind -o nosuid,nodev <site home> <mount point>
+ExecStart=/usr/bin/flock /var/www/celikpanel/access /usr/bin/mount -o remount,bind,nosuid,nodev <mount point>
+ExecStop=/usr/bin/flock /var/www/celikpanel/access /usr/bin/umount <mount point>
+ExecStopPost=-/usr/bin/flock /var/www/celikpanel/access /usr/bin/umount -q <mount point>
 
 [Install]
 WantedBy=multi-user.target
 ```
 
 The second `ExecStart` applies the flags to the bind itself (older util-linux
-ignores them on the first call). The site's home is taken in one function,
+ignores them on the first call). Each mount and unmount line runs under
+util-linux `flock` of the access folder (R4c, 17 December 2026): the lock the
+sandbox helper and the Agent hold while they make that folder a mount point of
+its own (below), so a view never lands on a layer that is being replaced.
+`flock` is part of util-linux, which every supported system installs (Debian,
+Ubuntu and Arch: `/usr/bin/flock`); it takes the lock on the folder itself and
+makes no file. The site's home is taken in one function,
 `fileaccess.SiteFolder`, for the unit and for the proof. A unit the owner
 changed is detected by its seal, kept, named on the administrator's screen and
 never overwritten.
@@ -69,6 +76,35 @@ never overwritten.
 `/proc/self/mountinfo`: the mount point must be there with `nosuid` and
 `nodev`, and it must be the site's home (same device and inode). A unit that
 stays active after its mount was taken away by hand is restarted once.
+
+**The access folder is a mount point of its own while views exist (R4c, 17
+December 2026).** While a view is mounted below it, or is about to be (an
+account's folder waits there for its view), `/var/www/celikpanel/access` is
+bound onto itself and shared in a peer group of its own (docs/SITE-SANDBOX.md
+§1a): by the Agent right before it starts a view's unit, and by the sandbox
+helper before a site's unit starts and by the Agent's site view check when the
+mount table shows a view below it or an account's folder is there. A server
+without file access keeps an ordinary folder there. Every site unit hides the
+folder, which unmounts its copy of that mount, so a view mounted while a
+site's program, PHP or task runs has nothing to land on in that unit. sshd and
+vsftpd, which run in the server's own namespace, see every view as before. At
+boot the views' units (they need nothing of CelikPanel) and the sites' helpers
+meet at the folder under the same lock: the first helper makes it a mount point
+of its own, carrying onto the new layer any view mounted before it, and a view
+mounted after it lands on the new layer. `findmnt -o TARGET,PROPAGATION /var/www/celikpanel/access` shows it.
+The mount is harmless and is gone at the next restart. An owner who unmounts
+`/var/www`, or removes `/var/www/celikpanel`, first stops the views' units
+(`systemctl stop 'celikpanel-files-*'`) and then runs
+`umount -R /var/www/celikpanel/access`, the same order as for the views
+below it. A view unit written by an earlier release (without `flock`) is
+written again in this form at the account's next file-access save; until
+then it mounts at boot without the folder's lock, so its mount can land in
+the moment a helper replaces the folder's layer (the window the lock closes
+for this release's units), and on a server updated from alpha.170 that holds
+until each such account's file access is saved again; one the
+owner changed is detected by its seal and left as it is; an earlier release
+that writes the unit again writes its own form, and until then this form keeps
+working with util-linux alone.
 
 ## 3. The record
 
@@ -413,7 +449,9 @@ entry without a folder):
   site's account and `www-data` entering the root from the host; a sandboxed
   program of the same site seeing `/var/www/celikpanel/access`.
 - Reboot with the Agent and the Panel stopped: the unit attaches before sshd
-  and vsftpd; all three ways work.
+  and vsftpd; all three ways work. Reboot with several views and sites: after
+  the first site starts, `findmnt -o TARGET,PROPAGATION` shows
+  `/var/www/celikpanel/access` once, shared, and each view once below it.
 - The unit masked: sign-in works, `/peptamino.net` answers "Permission denied";
   the screen shows the reason and, to the administrator, the command.
 - An owner-changed unit and a shared group: access is refused with the reason,

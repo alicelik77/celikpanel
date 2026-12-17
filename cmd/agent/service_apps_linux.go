@@ -10,7 +10,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -30,14 +29,17 @@ func runServiceAppAsUser(account serviceAppAccount, stdin io.Reader, script stri
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", script, "sh"}, args...)...)
-	cmd.Dir = "/"
+	// R4c3: in a mount namespace of its own whose table names no other
+	// site (site_account_exec_linux.go).
+	cmd := siteAccountCommand(ctx, account.Name, account.UID, account.GID, "/", append([]string{"/bin/sh", "-c", script, "sh"}, args...), false)
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + account.Home, "LC_ALL=C"}
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{
-		Uid: uint32(account.UID), Gid: uint32(account.GID), Groups: []uint32{},
-	}}
 	out, err := cmd.CombinedOutput()
+	siteAccountEnd(cmd) // R4c8: nothing of the step is left
+	// R4c6: a refused step ran nothing (siteAccountRefused).
+	if refusal := siteAccountRefused(cmd, err, string(out)); refusal != nil {
+		return nil, refusal
+	}
 	if err != nil {
 		return out, fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
 	}

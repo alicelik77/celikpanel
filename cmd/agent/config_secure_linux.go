@@ -142,7 +142,8 @@ type secureConfigWriteOptions struct {
 
 // secureWriteConfigExactMode publishes a managed file with exactly mode, even
 // over an existing file of another mode, owned by owner when one is given.
-// The database tools' keyed nginx file (slice C2) is its only caller.
+// The database tools' keyed nginx file (slice C2) and the three private
+// Postfix maps (R4b, mail_map_modes.go) are its callers.
 func secureWriteConfigExactMode(path string, content []byte, mode os.FileMode, owner *secureConfigOwner) error {
 	return secureWriteConfigReplacingSnapshotWithOptions(path, content, mode, nil, secureConfigWriteOptions{
 		publishedOwner:         owner,

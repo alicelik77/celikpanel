@@ -103,6 +103,14 @@ function ToolUnitLine({ code, unit }: { code?: string; unit?: string }) {
     return <p className="text-xs text-fg-muted">{t('wpt.toolNotStartedAdmin', { unit })}</p>;
 }
 
+// R4c6 (N3): a step the server refused to start with the site's account. The
+// panel gives the server's line (op.detail) to an administrator only; anyone
+// else reads that the provider acts.
+function stepRefusedWords(op: WPOperation, t: ReturnType<typeof useI18n>['t']): string {
+    if (op.code !== 'SITE_STEP_REFUSED') return '';
+    return op.detail ? t('err.SITE_STEP_REFUSED.admin', { line: op.detail }) : t('err.SITE_STEP_REFUSED');
+}
+
 function OperationGuidance({ op, toolUnit }: { op: WPOperation; toolUnit?: string }) {
     const { t } = useI18n();
     const detail = op.detail ?? '';
@@ -113,6 +121,8 @@ function OperationGuidance({ op, toolUnit }: { op: WPOperation; toolUnit?: strin
         return <Guidance tone="progress" title={reason} who={whoWord(t, 'nobody')} then={t('wpt.op.runningResumes')} />;
     }
     const backup = op.backup_name ? <p className="text-xs text-fg-muted">{t('wpt.op.backup', { backup: op.backup_name })}</p> : null;
+    const refused = stepRefusedWords(op, t);
+    if (refused) return <Guidance tone="failed" title={refused} who={whoWord(t, 'administrator')}>{backup}</Guidance>;
     const coded = op.code ? t(`err.${op.code}` as TranslationKey) : '';
     const why = coded && coded !== `err.${op.code}` ? coded : detail;
     switch (op.status) {
@@ -268,6 +278,11 @@ export function WordPressToolsPanel({ domainId }: { domainId: number }) {
                     return { state: 'done', message: t('wpt.op.applied', { detail }) };
                 }
                 if (op.status === 'rolled_back') restored = true;
+                const refused = stepRefusedWords(op, t);
+                if (refused) {
+                    show('failed');
+                    return { state: 'failed', reason: refused };
+                }
                 if (op.status === 'failed' || op.status === 'rolled_back') {
                     show('failed');
                     return {

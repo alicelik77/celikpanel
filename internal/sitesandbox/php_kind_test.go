@@ -110,9 +110,9 @@ func TestThePHPKindHidesThePHPSocketsAndTheSystemBus(t *testing.T) {
 			}
 		}
 	}
-	// The other kinds keep the bus (unchanged in this round) and hide /run/php.
+	// R4b: every other kind hides the bus too (the one list) and /run/php.
 	node := inaccessiblePathsOf(KindNode)
-	if strings.Contains(" "+strings.Join(node, " ")+" ", " /run/dbus ") || !strings.Contains(" "+strings.Join(node, " ")+" ", " /run/php ") {
+	if !strings.Contains(" "+strings.Join(node, " ")+" ", " /run/dbus ") || !strings.Contains(" "+strings.Join(node, " ")+" ", " /run/php ") {
 		t.Fatalf("node kind hides %v", node)
 	}
 }

@@ -43,6 +43,8 @@ interface TimersFacts {
     reappeared: string[];
     /** Fix round: the account could have installed that crontab itself. */
     bySite: boolean;
+    /** R4b correction round: the timers were not made from the task file by this release yet. */
+    viewPending: boolean;
 }
 
 /** S4 R1: a crontab line not made in CelikPanel that is not a task. */
@@ -223,7 +225,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
         setLoading(true);
         const next = await readCurrent<{
             jobs?: CronJob[] | null; version?: string; other_lines?: CronOtherLine[] | null;
-            timers?: boolean; source?: string; not_run?: unknown; reappeared?: unknown; reappeared_by_site?: unknown; left_units?: unknown;
+            timers?: boolean; source?: string; not_run?: unknown; reappeared?: unknown; reappeared_by_site?: unknown; left_units?: unknown; view_pending?: unknown;
         }>(`/api/v1/domains/${domainId}/cron`);
         const missing = next.state === 'unknown' && next.error.code === 'CRON_NOT_INSTALLED';
         // The list is proven empty only by an answer that carries it: `jobs` as a
@@ -241,6 +243,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
             notRun: decodeTaskLines(next.value.not_run),
             reappeared: Array.isArray(next.value.reappeared) ? next.value.reappeared.filter((l): l is string => typeof l === 'string') : [],
             bySite: next.value.reappeared_by_site === true,
+            viewPending: next.value.view_pending === true,
         } : null);
         setOtherLines(list && next.state === 'known' && Array.isArray(next.value.other_lines)
             ? next.value.other_lines.filter((o) => !!o && typeof o.id === 'string' && typeof o.line === 'string')
@@ -549,7 +552,7 @@ export function DomainCronManager({ domainId, readOnly = false }: DomainCronMana
                     <div className="mb-3 space-y-2" data-cron-timers={timers.source}>
                         <p className="flex items-start gap-2 text-sm text-fg-muted">
                             <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 max-w-[75ch]">{t('stasks.timers')} {t('stasks.differences')}</span>
+                            <span className="min-w-0 max-w-[75ch]">{t('stasks.timers')} {t('stasks.differences')} {t(timers.viewPending ? 'stasks.viewPending' : 'stasks.view')}</span>
                         </p>
                         {timers.source !== 'ours' && (
                             <p className="flex items-start gap-2 rounded-lg border border-warning-mark/50 bg-warning-mark/20 p-3 text-sm text-fg" data-cron-source={timers.source}>

@@ -112,6 +112,79 @@ komutu için, `ExecStartPre=+` dahil, kurar). Korumalı birim başlamadan önce 
    noktasının tam o klasörü gösterdiğini denetler. `/run/celikpanel-sandbox` ve her birimin
    klasörü root'undur, kipi 0700.
 
+**Köklerin kendi bağlamaları (R4c, 17 Aralık 2026; aynı gün düzeltildi).** 4. adımdan önce
+yardımcı `/run/celikpanel-sandbox` klasörünün kilidini alır (klasörün `flock`'u) ve klasörü kendi
+bağlama noktası yapar; bu bağlama noktası **kendine ait bir eş grubunda paylaşımlıdır** (`/run`'ın ya
+da `/`'nin grubunda değil; `sandboxbind.EnsureRootMount`); kilidi kendi bağlaması yapılana dek tutar.
+Bir birimin bağlama ad alanı ana sistemin bir kopyasıdır ve ana sistemin sonraki bağlamalarını ve
+ayırmalarını almaya devam eder (systemd'nin varsayılanı, değişmedi: sahibin diskleri her birimde gelip
+gider, D-022). Her site birimi ve görev `/run/celikpanel-sandbox` klasörünü gizler (§2.3): bu,
+başladığı anda kendi görünümünde klasörün bağlamasının kopyasını, o an var olan bağlamalarla birlikte
+ayırır; sonra yapılan bir bağlama yalnız o bağlamanın kopyalarına ulaştığından orada konacak yer
+bulamaz. Birimin kendi `BindPaths=` kaynağı o klasörün altındadır ve çalışmaya devam eder: systemd bir
+bağlamanın kaynağını kurduğu görünümde değil, ana sistemin ağacında çözer. Başka her ad alanı (Panel,
+posta sunucuları, systemd-logind, sahibin değiştirdiği bir birim, veritabanı aracının örneği), sonraki
+bağlamaları da ayırmalarını da alan bir kopya tutar; böylece bir sitenin klasörü, birimi durduktan
+sonra hiçbir yerde meşgul kalmaz: siteleri durduran sahip, onları tutan diski ayırabilir. Klasör
+kendi bağlamasını aldığında zaten var olan bir ad alanı (alpha.170'ten güncellenen, çalışan bir
+sunucuda) ana sistemin artık hiçbir şey geçirmediği bir kopya tutar: systemd 257'de ölçüldü, eski
+bağlamaların hiçbirini tutmaz ve yeniden başlayana dek sonraki hiçbirini almaz. (R4c'nin ilk
+biçimi klasörü **özel** (private) yapıyordu; B incelemesi, bir sitenin bağlaması varken başlayan bir
+hizmetin, site durup disk ayrıldıktan sonra o bağlamayı ve onunla sahibin diskini tuttuğunu ölçtü:
+D-022'nin zararı. Paylaşımlı biçim düzeltme turunda ölçüldü: disk serbesttir.) Bedeli: klasörü
+gizlemeyen bir birim, sonraki bağlamaları alpha.170'teki gibi görür (§2.3). Tablo durumları birbirinden
+ayırır ve her biri kilit altında, tekrarlanabilir biçimde ele alınır:
+
+- bağlama noktası değil, altında hiçbir şey bağlı değil (her açılış: `/run` boştur): kendi üstüne
+  bağlanır, özel, sonra paylaşımlı yapılır (kendine ait bir grup);
+- bağlama noktası değil, altında bağlamalar var (alpha.170'ten güncellenen, çalışan bir sunucu): kendi
+  üstüne **alt bağlamalarıyla birlikte** bağlanır; böylece her bağlama aynı anda yeni katmanda kendi
+  yolundadır; yeni katman özel, sonra paylaşımlı yapılır ve yeni katmanın artık örttüğü her eski
+  bağlama, klasörün önceden açılmış bir tanımlayıcısı üzerinden ayrılır. Bir birimin durması kendi
+  bağlamasını yine bulur. (Ölçüldü: klasörün üstüne bir `tmpfs` ya da alt bağlamaları olmadan kendi
+  üstüne bağlama, var olan bağlamaları örter ve geride bırakır; yalnız alt bağlamalarıyla bağlama eski
+  bağlamaları örtülü bırakır; bağlama noktası olmayan bir klasörde `--make-private` başarısız olur.)
+- kendi bağlama noktası olup hâlâ asılı olduğu bağlamanın eşi olan (yayılım değişmeden önce durdurulan
+  bir yardımcı) ya da köle olan: özel, sonra paylaşımlı yapılır; özel olan (iki değişiklik arasında
+  durdurulan bir yardımcı): paylaşımlı yapılır; kendine ait bir grupta paylaşımlı olan: hiçbir şey
+  yapılmaz;
+- altında hâlâ örtülü bağlamalar olan kendi bağlama noktası (alt bağlamalarıyla bağlama ile eski
+  katmanın ayrılmasının sonu arasında durdurulan bir yardımcı): yalnız kopyaları tutan üst katman özel
+  yapılır ve ayrılır, alt bağlamalarıyla bağlama yolu yeniden işler. Alt bağlamalarıyla bağlamadan,
+  özel adımdan ve paylaşımlı adımdan sonra durdurma için ölçüldü: sonra her bağlama kendi yolunda bir
+  kezdir, çalışan bir birim kendi klasörünü okumayı sürdürür, durması kendi bağlamasını bulur, geride
+  hiçbir şey kalmaz (üst katman önce özel yapılmalıdır: `/run`'ın eşiyken onu ayırmak örtülü
+  bağlamaları da götürdü). Bir bağlamayı yalnız üst katmanın tuttuğu yerde (eski katmanın ayrılmasının
+  ortasında durdurma, mikrosaniyelik bir aralık) hiçbir şey değiştirilmez: çalışma örtülü bağlamaları
+  adlandırır, Şu anki sorunlar aşağıdaki satırı gösterir ve onlar sunucu yeniden başlayana dek kalır
+  (hiçbir bağlama yeniden başlatmadan sağ çıkmaz). Bu durumun dışında hiçbir şey örtülmez, hiçbir şey
+  geride kalmaz.
+- (R4c6) klasörün kendi üstüne bağlanmışı olmayan bir üst bağlama sunucunun sahibinindir: elle oraya
+  bağladığı bir dosya sistemi ya da başka bir klasör. Yardımcının katmanları her zaman klasörün,
+  üzerinde durduğu aygıttaki kendi yoludur; bu yüzden tablo onları ayırır (`OwnersTopMount`: üst
+  bağlamanın kök alanı ve aygıtı, altındaki klasörünküyle karşılaştırılır). Böyle bir bağlama asla özel,
+  paylaşımlı yapılmaz ya da ayrılmaz: çalışma onu adlandırır, Şu anki sorunlar aşağıdaki satırı gösterir,
+  her birim eskisi gibi başlar ve sahip onu kaldırana ya da sunucu onsuz yeniden başlayana dek bir sitenin
+  hesabıyla hiçbir adım çalışmaz. Zaten kendine ait bir grupta paylaşımlı olan olduğu gibi kullanılır.
+
+Aynısı aynı yardımcıyla girişlerin hapislerinin kökü `/run/celikpanel-ftp` için (her birimin
+bağlamasından ve her `ftp-bind`'den önce) ve dosya erişimi görünümlerinin kökü
+`/var/www/celikpanel/access` için yapılır. Bu sonuncusu sahibin kendi dosya sisteminin üzerindedir ve
+yalnız altında bir görünüm bağlıyken ya da bağlanmak üzereyken (orada bir hesabın klasörü görünümünü
+bekler) bağlama noktası yapılır: ajan bir görünümün birimini başlatmadan hemen önce, yardımcı ve ajanın
+site görünümü denetimi (§2.3) de tablo altında bir bağlama gösterdiğinde ya da orada bir hesabın klasörü
+olduğunda yapar. Dosya erişimi olmayan bir sunucuda orada olağan bir klasör kalır. Dosya erişimi olan
+bir sunucunun her açılışında görünümlerin birimleri ile sitelerin yardımcıları o klasörde tek bir kilit
+altında buluşur: ilk yardımcı onu kendi bağlama noktası yapar (kendi üstüne, ya da ondan önce görünümler
+bağlandıysa alt bağlamalarıyla birlikte), ondan sonra bağlanan bir görünüm, her site biriminin gizlediği
+yeni katmana konar. Her görünüm birimi bağlama ve ayırma satırlarında kilidi alır (klasörün util-linux `flock`'u,
+[FILE-ACCESS-VIEW.md](FILE-ACCESS-VIEW.md) §2); böylece hiçbir görünüm değiştirilmekte olan bir
+katmana konmaz. Bunun için CelikPanel'in yardımcıdan başka hiçbir parçası gerekmez; yardımcı yerel bir
+dosyadır (§4), bir de util-linux. Çekirdek izin vermezse (alışılmadık bir çekirdek ya da bir
+kapsayıcı), birim tam eskisi gibi başlar; günlük bunu iki dilde, durumu gösteren komutla
+(`findmnt -o TARGET,PROPAGATION <klasör>`) söyler ve panelin Şu anki sorunlar bölümünde bunun için tek
+bir satır olur (§2.3).
+
 Yardımcı hiçbir ortam dosyası okumaz. Bir birimin değerleri yalnız barındırma ağacının dışındaki,
 root'a ait ve Ajan'ın bağlantı izlemeden yazdığı dosyadan gelir: hizmet uygulaması için
 `/etc/celikpanel-svcapps/celiksvc-<id>.env` (alpha.118 güvenlik düzeltmesi,
@@ -355,14 +428,17 @@ listeliyordu (14 Aralık 2026 gerçek sistem denemesi), bu yüzden onun birimi d
   (`sitesandbox.LoginJailsHidden`); birim dosyasında da geçici biçimde de (derleme, kurulum, araç
   adımı). Veritabanı aracının türü gizlemez: örneği kendine ait, hiçbir sitenin grubunda olmayan
   dinamik bir hesapla çalışır ve listesi kendisinindir (DBMANAGER-JOIN-DESIGN.md §D.2).
-- Sitenin zamanlanmış görevi (`celikcron-<site>-<n>.service`) tek bir korumalı alan satırı taşır,
-  `InaccessiblePaths=-/run/celikpanel-ftp` (`sitesandbox.TaskDirectives`); programların görünümünden
-  başka bir şey almaz (§9.2). Bu sürümün daha önceki bir derlemesinin yazdığı görev birimini ajanın
+- Sitenin zamanlanmış görevi (`celikcron-<site>-<n>.service`) onları tek `InaccessiblePaths=`
+  satırının son sözcüğü olarak gizler (`sitesandbox.TaskDirectives`; R4b'den beri §2.3'teki tek
+  liste); programların dosya sistemi görünümünden başka bir şey almaz (§9.2). Bu sürümün daha önceki bir derlemesinin yazdığı görev birimini ajanın
   başlangıç adımı yeniden yazar (§9.2, çizim sürümü); düğme gerekmez. Sitenin kodunu çalıştıran her
   birim ailesini adlandıran test aileleri korumalı alanın kendi birim adları listesinden okur; orada
   eksik kalan bir aile testi düşürür. Bir görevden önce bağlama adımı çalışmaz: bir çalışma başlarken
   klasör yoksa (sunucu başladığından beri ne bir girişin birimi ne korumalı bir birim başladı), o
-  çalışma ya da onun bıraktığı bir süreç sürerken yapılan bir giriş onun görünümünde görünür.
+  çalışma ya da onun bıraktığı bir süreç sürerken yapılan bir giriş onun görünümünde görünür. R4c'den
+  (17 Aralık 2026) beri bu artık geçerli değil: klasör ilk girişin hapsinden önce yapılan, kendine ait
+  bir eş grubunda kendi bağlama noktasıdır (§1a) ve görev onu gizler; bir çalışma sürerken yapılan
+  hapis görevin görünümünde konacak yer bulamaz.
 - systemd bir birimin görünümünü kurarken eksik olan gizli yolu atlar (`-`); sonradan yapılan bir giriş
   o birimde görünürdü. Bu yüzden bu birimlerin her başlangıcından önce çalışan bağlama adımı (§1a)
   önce `/run/celikpanel-ftp` klasörünü yapar (root'un, `0711`; FTP yardımcısının yaptığının aynısı;
@@ -410,6 +486,344 @@ olan bir giriş varken `/run/celikpanel-ftp` yoluna ulaşılamaz; birim başlad�
 giriş için de; bir program çalışırken yapılan ve kaldırılan giriş; giriş SFTP ve FTP ile hâlâ oturum
 açar; girişler varken sunucu yeniden açıldıktan sonra her birim, başlama sırası ne olursa olsun,
 klasörü gizler.
+
+### 2.3 Bir site öteki müşterilerden neyi görür (R4b, 16 Aralık 2026)
+
+**Ne açıktı.** Bir sitenin kodu, sunucunun öteki müşterilerinin adlarını barındırma ağacının dışındaki
+yerlerde okuyabiliyordu: `/etc/passwd` ve `/etc/group` (her site hesabı ve `celikpanel-site`
+grubunun üye listesi), posta eşlemeleri (`/etc/postfix/vmailbox`, `virtual`, `vmailbox_domains`: her
+posta kutusu ve yönlendirme adresi, 0644), nginx'in ve ad sunucusunun dosyaları, günlükler,
+`/etc/systemd/system` altındaki birim dosyaları ve her birimin açıklamasının listelenebildiği veri
+yolu. Zamanlanmış görev ayrıca sunucunun bütün süreçlerini (`/proc`) görüyordu ve boştaki her portu,
+sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyebiliyordu.
+
+**Artık ne geçerli.**
+
+- **Tek gizli yollar listesi** (`sitesandbox.SiteHiddenPaths`: `InaccessiblePaths`, ardından
+  `NameHiddenPaths`, son sözcük olarak girişlerin klasörleri); sitenin kodunu ya da sitenin hesabıyla
+  bir adımı çalıştıran her tür için: programlar, Python uygulamaları, hizmet uygulamaları, Node.js
+  siteleri, sitenin kendi PHP hizmeti, bunların derleme, kurulum ve araç adımları ve zamanlanmış
+  görevler. Her yol `-` taşır; bir sistemde olmayan bir yol (BIND ya da PowerDNS, Debian ya da Arch)
+  hiçbir birimi düşürmez. Veritabanı aracının türü kendi listesini korur (DBMANAGER-JOIN-DESIGN.md
+  §D.2).
+- **Yol yol ve bir sitenin ihtiyaç duyduğu hiçbir şeyin neden orada olmadığı.** Bir sitenin kodu
+  sunucunun hizmetlerine dosyalarıyla değil, ağ ya da soketleri üzerinden ulaşır:
+  - `/etc/nginx` (her sitenin sunucu bloğu alan adını söyler): nginx'in ana süreci onu root olarak
+    okur; sitenin PHP'sine ve programlarına nginx üzerinden ulaşılır, onlar bu dosyaları okumaz.
+  - `/var/log` (alan adı başına web günlükleri, posta günlüğü): korumalı birimler günlüklerini
+    `/run/systemd/journal` üzerinden yazar, o kalır; sitenin kendi PHP'si `error_log = syslog` ile
+    yazar.
+  - `/etc/postfix`, `/etc/postfwd`, `/etc/dovecot`, `/etc/opendkim`, `/var/mail`: posta hizmetleri
+    onları root ya da kendi hesaplarıyla okur. Site postayı bir posta kutusunun girişiyle SMTP üzerinden
+    gönderir; sunucunun `sendmail` programı bir site biriminin içinde zaten bir şey kazanmıyordu
+    (`NoNewPrivileges`; `/var/spool/postfix` R4b'den önce de gizliydi).
+  - `/etc/letsencrypt`: sertifikaları nginx ve posta hizmetleri root olarak okur; sitenin kodu TLS'i
+    hiçbir zaman kendisi sunmadı.
+  - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`, `/etc/powerdns`,
+    `/var/lib/powerdns`: alan adı başına bir bölge dosyası. Ad çözümleme `/etc/resolv.conf` dosyasını
+    okur ve ağ üzerinden sorar.
+  - `/etc/systemd/system`, `/run/systemd/transient`: birim dosyaları; onları systemd (PID 1) her
+    birimin görünümünün dışında okur.
+  - `/run/systemd/userdb`, `/run/dbus`: systemd'nin hesap sorgulama hizmeti ve sistem veri yolu; ikisi
+    üzerinden her hesap ve her birimin açıklaması listelenebilir. Hesap sorgulaması `/etc/passwd`
+    dosyasına (aşağıdaki süzülmüş kopyaya) düşer; başlama bildirimi kalan `/run/systemd/notify`
+    yolunu kullanır.
+  - `/run/systemd/units`, `/run/systemd/sessions`, `/run/systemd/users`, `/run/utmp` (düzeltme
+    turu): systemd'nin başlattığı birimlerin ve oturum açmış oturumların ve hesapların kayıtları; site
+    birimlerini ve hesaplarını adlandırırlar. Bir sitenin çalıştırdığı hiçbir şey onlara gerekmez; bir
+    site biriminin içinde `who` ve `w` kimseyi göstermez.
+  - `/etc/ssl/celikpanel` (düzeltme turu): alan adı başına sertifika kopyaları. Onları nginx, Postfix,
+    Dovecot ve vsftpd root olarak okur, ajan yazar; CelikPanel'in bir site için çizdiği hiçbir birim
+    (programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP'si,
+    görevler ve adımları) bir sertifika yolu anmaz. `/etc/ssl`'in geri kalanı kalır: sitenin kodu
+    çağırdığı sunucuların sertifikalarını `/etc/ssl/certs` ile doğrular.
+  - `/var/www/celikpanel/access` (düzeltme turu): dosya erişimi görünümlerinin kökü; bağlamaları
+    çekirdeğin bağlama tablosunda (`/proc/self/mountinfo`) alan adlarını anar. `InaccessiblePaths=`,
+    gizlenen bir klasörün altındaki her bağlamayı birim başlarken birimin kendi görünümünde ayırır;
+    böylece birimin tablosunda onun için tek satır kalır, girişlerin klasörlerinde
+    (`/run/celikpanel-ftp`) olduğu gibi. Düzeltme turunda ölçüldü: `TemporaryFileSystem=` de onları
+    kaldırır, ama eksik bir klasörü (ve üst klasörlerini) sunucunun gerçek dosya sisteminde oluşturur
+    ve `-` biçimi yoktur.
+  - `/run/celikpanel-sandbox` (R4c, 17 Aralık 2026): korumalı alan yardımcısının klasörü; çalışan her
+    site birimi için, kaynağı o sitenin klasörü (dolayısıyla alan adı) olan bir bağlama (§1a). Aynı
+    biçimde gizlenir; bu, birimin klasörün kendi bağlamasının kopyasını ayırır (§1a), böylece birim
+    başladıktan sonra yapılan bir bağlama da ona ulaşmaz; birimin kendi `BindPaths=` kaynağı onun altındadır ve çalışmaya devam eder
+    (systemd bir bağlamanın kaynağını ana sistemin ağacında çözer: systemd 257'de ölçüldü, systemd
+    249'un `namespace.c` dosyasında okundu).
+  - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`, `/etc/at.allow`: hesapları adlandıran
+    giriş ve iş kuralları; onları okuyan sunucular (sshd, vsftpd, cron, at) site birimi değildir. Bir
+    görevdeki SSH istemcisi kalan `/etc/ssh/ssh_config` dosyasını okur.
+  - `/etc/passwd-`, `/etc/group-`, `/var/backups`, `/etc/subuid`, `/etc/subgid` ve yedekleri:
+    hesapların kopyaları ve listeleri.
+  - CelikPanel'in alan adlarını ya da posta kutularını adlandıran ve yalnız ajanın ya da bir posta
+    hizmetinin okuduğu kendi depoları: `/etc/celikpanel-reach`, `/run/celikpanel-reach`,
+    `/var/cache/celikpanel` ve `/var/lib/celikpanel-dkim`, `-site-certificates`, `-acme`, `-postfwd`,
+    `-quota-warning`, `-mail-renewal`, `-imports`, `-webmail`.
+  - Bilerek gizlenmeyenler: `/etc/celikpanel-cron` (görevin kendi kabuğu betiğini görevin görünümünde
+    oradan okur) ve `/etc/celikpanel-php` (sitenin kendi PHP ana süreci yapılandırmasını oradan sitenin
+    hesabıyla okur). İkisi de siteleri yalnız numarasıyla adlandırır ve her sitenin klasörü ya da
+    dosyası grubuyla ötekilere kapalıdır.
+- **Süzülmüş hesap dosyaları.** Her site hesabı için root `/etc/celikpanel-passwd/<hesap>/passwd` ve
+  `group` dosyalarını tutar (klasör ve üst klasör root'un `0700`, dosyalar root:root `0644`): sistemin
+  hesapları ve grupları (`/etc/login.defs` içindeki `UID_MIN`/`GID_MIN` değerinin altında bir
+  numarası olanlar ve `nobody`/`nogroup`), sitenin kendi hesabı ve grupları; her üye listesi bu
+  hesaplara indirilir. Sitenin her birimi onları `/etc/passwd` ve `/etc/group` üzerine salt-okur bağlar
+  (`BindReadOnlyPaths=`, `-` olmadan: eksik bir dosya gerçek dosyayı göstermek yerine başlamayı
+  durdurur). Böylece `getent passwd`, başka bir hesabın `id` çıktısı, paylaşılan bir klasörün `ls -l`
+  çıktısı başka hiçbir sitenin hesabını göstermez; kopyada olmayan bir sahip numara olarak görünür.
+  Düzeltme turundan beri kopya, birimin kendi hesabı dışında bir sitenin her hesabını numarası ne olursa
+  olsun dışarıda bırakır (birincil grubuyla ya da üye listesiyle `celikpanel-site` grubunun üyesi olan
+  ya da ev klasörü sitelerin veya erişim görünümlerinin kökü altında olan); böylece `UID_MIN` altında
+  açılmış bir müşteri hesabı sistem hesabı sayılmaz, dışarıda bırakılan bir hesapla aynı adı taşıyan
+  bir grup da; `/etc/passwd` içinde satırı olmayan bir hesap (başka bir hesap kaynağından) dosya almaz
+  ve birimi reddedilir. Ajan
+  onları, onları bağlayan bir birimi yazmadan önce yazar (yazılamazsa birim `account_view_unwritten`
+  ile reddedilir), bir site hesabı açtığında yazar (hesabı sildiğinde kaldırır) ve her başlangıçta
+  yeniden yazar (kalanlar yeniden yazılır, gidenlerinki kaldırılır). Başka bir hesabın açılması ya da
+  silinmesi hiçbir öteki sitenin dosyalarını değiştirmez: onlarda yalnız sistemin hesapları ve sitenin
+  kendi hesabı vardır.
+- **Zamanlanmış görev** `ProtectProc=invisible` (yalnız kendi hesabının süreçleri), süzülmüş hesap
+  dosyaları ve tek listeyi alır; systemd'nin uyguladığı yerde (`Caps.SocketBindEnforced`: birleşik
+  hiyerarşide BPF çerçevesi) `SocketBindDeny=any` alır: görev hiçbir portu dinlemez, kendi dış
+  bağlantıları için yerel bir porta da bağlanamaz. Düzeltme turundan beri, bir sitenin kodunu
+  çalıştıran öteki her tür gibi `PrivateTmp=yes` de alır: `/tmp` ve `/var/tmp` klasörleri kendisinindir
+  ve her çalışma bitince kaldırılır (§9.2). Programların türünden bir dosya sistemi korumalı alanı hâlâ
+  yoktur (§9.2): `ProtectSystem=` yok, kendine ait barındırma ağacı yok; sitenin klasöründe
+  yazabildikleri değişmez.
+- **Sitenin kendi PHP hizmeti** systemd'nin uyguladığı yerde zaten `SocketBindDeny=any` taşıyordu
+  (yalnız kendi soketini dinler); BPF çerçevesi olmayan bir sunucuda satır hiçbir tür için yazılmaz,
+  var olan port koruması ve onun "port tutuluyor" adlandırması kalır; `bpf_missing` açığı orada bir
+  sitenin programlarının, görevlerinin ve PHP'sinin, sunucunun bir hizmeti yeniden başlarken onun
+  portunu alabileceğini söyler.
+- **Açıklamalar.** Bu sürümden itibaren CelikPanel'in yazdığı bir birim, tek `Description=` satırında
+  siteyi numarasıyla ya da birimi adıyla anar, alan adıyla asla (görev, zamanlayıcısı, Node.js sitesi,
+  program, Python uygulaması, hizmet uygulaması, sitenin dilimi); düzeltme turundan beri geçici
+  adımlar da öyle (Git ile yayımlama ve Node.js kurulumu siteyi numarasıyla, Python derlemesi
+  birimini adıyla anar).
+- **Posta eşlemeleri** `vmailbox`, `virtual` ve `vmailbox_domains` ve dizinleri root:postfix
+  `0640`'tır (TENANT-ISOLATION.tr.md §3).
+
+**Bağlama tablosu (R4c, 17 Aralık 2026).** Her site birimi kendi klasörünü
+`/run/celikpanel-sandbox/<birim>/` altından bağlar; bir dosya erişimi görünümü
+`/var/www/celikpanel/access` altında, bir girişin hapsi `/run/celikpanel-ftp` altında bir bağlamadır;
+sunucunun bağlamaları her birime ulaşır (Debian ve Ubuntu'da `/` paylaşımlıdır ve systemd ana sistemin
+sonraki bağlamalarını birime geçirir; sahibin diskleri her birimde gelip gitsin diye bu sürüm bunu
+korur). R4b'ye dek bu yüzden bir sitenin programları, programları ya da PHP'si çalışan sitelerin klasör
+adlarını (alan adlarını) çekirdeğin bağlama tablosundan (`/proc/self/mountinfo`) okuyabiliyordu; bir
+birim başladıktan sonra açılan bir görünüm ya da giriş o birimin tablosunda görünüyordu. Artık bu üç
+klasörün her biri kendi bağlama noktasıdır ve kendine ait bir eş grubunda paylaşımlıdır (§1a;
+görünümlerin klasörü yalnız dosya erişimi olan sunucuda); her site birimi de üçünü tek listesinde gizler: bu,
+başladığı anda her klasörün bağlamasının kendi kopyasını, o an altına bağlı olanla birlikte ayırır;
+sonra yapılan bir bağlama yalnız o bağlamanın kopyalarına ulaşır, böylece birimde konacak yer bulamaz.
+Bir sitenin programı, PHP'si ya da adımı tablosunda kendi klasörünü görür, başka bir sitenin
+klasörünü görmez; o site kendisinden önce de başlamış olsa, sonra da. Bir görev de öyle, R4c5 yeniden
+okumasında ölçülen tek bir istisnayla: açılışta görünümlerin klasörü (`/var/www/celikpanel/access`),
+bir sitenin ilk programı ya da PHP hizmeti başlayana (yardımcının bağlama adımı), ajanın dosya erişimi
+adımı çalışana ya da CelikPanel bir sitenin hesabıyla bir adım çalıştırana dek sıradan bir klasördür;
+bunlardan herhangi biri onu kendi bağlama noktası yapar, bir görünüm birimi ise yalnız onun kilidi
+altında bağlar. O ilkinden önce başlayan bir görev, kendisi başladıktan sonra bağlanan bir görünümün
+bağlama noktasını (hesabını ve alan adını) tablosunda görebilir; o ilkinden sonra satır görevin
+tablosundan gider (çekirdek 6.18'de ölçüldü). Görünümün kendisi görevin erişiminin dışında kalır
+(klasör gizlidir); görünen, adıdır. Bir görev diğer sitelerin
+klasörlerini listeleyemez, okuyamaz: gerçek barındırma ağacını korur (§9.2); orada sitelerin klasörü
+`0711`'dir ve her sitenin klasörü grubuyla diğerlerine kapalıdır. Paylaşımlı biçimin gereği olarak açık
+kalan: bir klasörü gizlemeyen birim, başladığı anda var olan bağlamaları **ve sonra yapılanları**
+alpha.170'teki gibi görür: alpha.170'in yazdığı ve site görünümü adımının henüz bu biçime getirmediği
+bir birim ya da dosyasını sahibin değiştirdiği bir birim, bir de veritabanı aracının örneği; onun
+listesi kendisinindir, bu yüzden sitelerin bağlamalarını ve girişlerin hapislerini, başlangıcındakileri
+de sonrakileri de gösterir. Çekirdeğin kendi bağlama noktasına izin vermediği ya da birinin altında
+bağlamaların örtülü kaldığı yerde (§1a) Şu anki sorunlar bunu söyler ve o klasör için eski görünürlük
+kalır. R4c2 deneyinde ve düzeltme turunda ölçüldü: birimin kendi yayılımını `private` yapmak (ilk
+deneme) reddedildi, çünkü çalışan bir birim o zaman başladığı anda bağlı olan sahibin her diskini,
+sahip onu ayırdıktan sonra da meşgul tutar; üç klasörü **özel** yapmak (R4c'nin ilk biçimi)
+değiştirildi, çünkü bir sitenin bağlaması varken başlayan bir hizmet, site durduktan sonra o bağlamayı
+ve siteleri tutan diski tuttu (B incelemesi); klasörler kendilerine ait gruplarda paylaşımlı ve
+birimlerin yayılımı değişmeden, sahibin bir birim başlamadan önce ve sonra bağladığı diskler ayırınca
+birimin tablosundan çıkar, bir sitenin bağlaması site durunca her hizmetten çıkar ve birimler
+çalışırken aygıt boştur.
+
+**Önceki bir sürümden güncellenen sunucuda.** Düğme yok. Ajan başlarken süzülmüş dosyalar onlara sahip
+hesaplar için yazılır ve posta eşlemeleri kiplerini alır. Panel başladıktan yaklaşık üç dakika sonra
+yan kapılar adımı, adres engeli adımının hemen ardından site görünümü adımını
+(`cmd/agent/site_view_step.go`) çalıştırır: CelikPanel'in güncel kuşaktan, değiştirilmemiş kendi
+birimlerinde (programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP
+hizmeti) hesabın dosyalarını yazar, ardından bağlama satırını koyar ve tek gizli yollar satırını yerinde
+değiştirir, birimi yeniden mühürler; tek bir `daemon-reload` yapar ve çalışan her böyle birimi bir kez
+yeniden başlatır (`systemctl try-restart`; durmuş olan durmuş kalır). Yeniden başlatma, dosya
+yazılmadan önce borç olarak kaydedilir (korumalı alan defterinin yanındaki `site-view-restarts.json`);
+böylece yazma ile yeniden başlatma arasında duran bir ajan onu borçlu bırakır ve bir sonraki denetim onu
+yeniden başlatır. Yeniden başlatılan bir birimin çalıştığı yalnız sonraki bir denetimde doğrulanır;
+hâlâ başlamakta olan birime yeniden bakılır ve hiçbir yerde adlandırılmaz. Bir kayıt; birim dosyası
+gidince ya da systemd onu tanımayınca, bir işlem onu yeniden yazınca (özeti farklıysa) ya da kapatınca
+veya birim bu arada durdurulunca kayıttan çıkar. Açıklama, birim üzerindeki bir işlemle yeniden
+yazılana kadar alan adını korur. Zamanlanmış görevleri aynı adımdaki uzlaştırma yeniden yazar (çizim
+sürümü 4); çalışan bir görev görünümünü bir sonraki çalışmasına kadar korur. Bir görevin zamanlayıcısı
+yalnız zamanı (`[Timer]` bölümü) değiştiyse yeniden başlatılır: yalnız yorumu ya da açıklaması değişen
+zamanlayıcıyı systemd `daemon-reload` sırasında yeniden okur ve zamanı korunur; böylece bir `@reboot`
+görevi ikinci kez çalışmaz. Görevleri yeniden yazılamayan bir site önceki birimlerini korur, aynı
+satırlarla (`celikcron-<site>-*`) adlandırılır, her saatlik denetimde yeniden denenir ve görevler
+sayfası geçerli olanlar yerine görevlerin henüz yeniden yapılmadığını söyler. Sahibin değiştirdiği bir
+birim, CelikPanel başlığı olmayan bir birim ve önceki kuşaktan bir birim olduğu gibi bırakılır ve Şu
+anki sorunlar'da (`site_view`) adlandırılır; yeniden başlatılıp sonraki bir denetimde çalışmayan bir
+birim, çalışana kadar her denetimde kritik (`start_failed`) olarak adlandırılır. Panelin saatlik
+denetimi, adımın cevabı bir şey adlandırdığı ya da bir birim sonraki bir denetimi beklediği sürece
+adımı yeniden çalıştırır. Sitenin kendi
+PHP hizmetinin durum okuması, bağlamayı taşımayan bir dosyayı o satır olmadan kanıtlar
+(`Caps.UnitWithoutAccountView`, adres engelinde olduğu gibi); bir programın durum kanıtı ise eksik
+bağlamayı olduğu gibi bildirir.
+
+**CelikPanel'in bir sitenin hesabıyla çalıştırdıkları (R4c3, 17 Aralık 2026).** Bir sitenin
+veritabanına yüklenen veritabanı dosyası (içe aktarma, geri yükleme, taşıma), bir uygulamanın kurulum
+adımları, bir uygulama klasörünün mkdir, rm ve mv işlemleri, bir hizmet uygulamasının kabuk adımları ve
+önceki PHP biçimindeki bir sitenin WordPress aracı, ajanın kendisi tarafından sitenin hesabıyla, hiçbir
+birimin dışında başlatılır. Böyle her süreç artık kendine ait bir bağlama ad alanında çalışır: ajan kendi
+programını korumalı alan yardımcısının `run-as-site` adımı olarak başlatır
+(`internal/sandboxbind/runassite.go`); adım üç klasörden var olan her birini, yardımcının bir
+bağlamadan önce yaptığı gibi, sunucunun ad alanında kendi bağlama noktası yapar ve kendine ait bir eş
+grubunda paylaşımlı kılar (§1a; görünümlerin klasörünü yalnız bir görünüm ya da bir hesabın klasörü
+varsa, yoksa o sıradan bir klasör kalır), yeni ad alanında üçünü de ayırır, o tabloyu yeniden okur ve
+altlarında ya da üzerlerinde bir şey kalmışsa hiçbir şey çalıştırmaz; sonra sitenin hesabına geçer
+(uid'si ve birincil grubu, ek grup yok, yetenek yok) ve komutun kendisi olur. O sürecin
+`/proc/<pid>/mountinfo` dosyasını okuyan bir sitenin PHP'si ya da görevi orada başka bir sitenin
+klasörünü, bir dosya erişimi görünümünü ya da bir girişin hapsini bulmaz; komut başlamadan önce
+bağlanmış olanı da, komut çalışırken bağlananı da; yalnız komut çalışırken kendi bağlama noktası olan
+bir klasör (ilk görünüm gelince görünümlerin klasörü, o sırada yapılan bir klasör) orada yalnız o boş
+bağlama olarak görünür. Bir klasör kendi bağlama noktası yapılamazsa ya da birinin altında bağlamalar
+örtülü kalırsa (§1a) hiçbir şey çalıştırılmaz ve tek bir satır nedenini ve kimin işlem yapacağını
+söyler. Bağlamaları sunucununkilerin kölesidir; böylece sahibin sonraki bağlamaları ona ulaşır ve sahibin ayırdığı
+disk komut hâlâ çalışırken boştur (bir döngü diskiyle ölçüldü). Girdi, çıktı, çıkış durumu, çalışma
+klasörü, ortam, umask, süreç grubu ve iptalde ya da süre sınırında öldürülmesi eskisi gibi kalır; ölen bir
+ajan komutu da beraberinde götürür. Çekirdeğin bağlama ad alanına izin vermediği yerde (bu hakkı olmayan
+bir kapsayıcı) hiçbir şey çalıştırılmaz ve tek bir satır nedenini ve kimin işlem yapacağını söyler.
+CelikPanel'in başlatmadığı aynı hesabın bir süreci, bir SSH ya da SFTP oturumu, kökü olarak kendi
+hapsini (chroot) kullanır ve tablosu yalnız onun altındakileri adlandırır.
+
+**Bir adımın görünümü bir görevinkinden asla geniş değildir (R4c6, 17 Aralık 2026).** Bir sitenin
+kendi PHP'si ya da görevi böyle bir adımla aynı hesapla çalışır ve çekirdek bir sürecin, kendi hesabının
+başka bir sürecinin dosyalarını `/proc/<pid>/root` ve `/proc/<pid>/cwd` üzerinden okumasına izin verir.
+R4c3'e dek bu, bir adım çalışırken sitenin korumalı alanından dışarı açılan bir kapıydı: adımın kökü
+sunucunun bütün ağacıydı; bu yüzden bir sitenin PHP'si sunucunun `/proc/1/mountinfo` dosyasını, bütün
+`/etc/passwd` dosyasını, kendi biriminin gizlediklerini okuyabiliyor ve sunucunun `/var/tmp` klasörüne
+yazabiliyordu (R4c5 yeniden okumasının N1 ve N2 bulguları; N2 alpha.170'te de vardı). Artık adım,
+kendi ad alanında ve hesaba geçmeden önce, aynı sitenin zamanlanmış bir görevinin görünümünü kurar
+(`sitesandbox.TaskStepView`, tek kaynak olan `TaskDirectives`'ten okunur): tek gizli yollar listesinin
+var olan her yolu, 0 kipli boş bir düğümle salt okunur örtülür (altında ya da üzerinde bağlı olan önce
+ayrılır; systemd'nin `InaccessiblePaths=` için yaptığı gibi), hesabın kendi `/etc/passwd` ve
+`/etc/group` kopyası salt okunur bağlanır (ajan onları adımdan önce yazar; eksik ya da yanlış bir kopya
+bir rettir, asla sunucunun dosyası değil), `/tmp` ve `/var/tmp` kendisinin ve boştur, `/proc` da
+`hidepid=invisible` ile kendisinindir (yalnız hesabın kendi süreçleri; çekirdek 5.8 ve sonrasının bağlama
+başına seçeneği: Debian 12 ve 13 ile Ubuntu 22.04 ve 24.04'te vardır, daha eski bir çekirdek rettir).
+Hepsini hesaba geçmeden önce kendi tablosundan yeniden okur ve bir parçası eksikse hiçbir şey
+çalıştırmaz. Bir sitenin PHP'si ya da görevi adımın süreçleri üzerinden, sitenin zamanlanmış bir
+görevinin gördüğünü görür, fazlasını görmez: `/proc/1/mountinfo` yoktur, `/etc/passwd` hesabın kopyasıdır, her
+gizli yol kapalıdır, yalnız hesabın süreçleri görünür ve adımın `/tmp` ya da `/var/tmp` klasörüne
+yazdığı dosya adımla birlikte gider (konukta göreve ve PHP'ye benzeyen birimlerle ölçüldü: R4c6 devir
+notu). Komut başlamadan önce adım birimin `/proc` klasöründe hiç görünmez: hesaba geçene dek root'undur,
+hesaba geçtikten sonra komut onun yerini alana dek çekirdek onu dökülemez (not dumpable) sayar; bu onu
+`hidepid=invisible`'dan gizler ve `/proc/<pid>/root` yolunu kapatır (her aşamada, adım orada
+durdurularak ölçüldü). `SocketBindDeny=` görünümün parçası değildir; R4c8'den beri adım onu ve sitenin
+sınırlarını başka bir yoldan tutar (sonraki paragraf).
+
+**Bir adım sınırda ve ağda da bir görevden fazlası değildir (R4c8, 17 Aralık 2026).** R4c7 yeniden
+okuması, bir adımın çalıştırdığının yalnız CelikPanel'in kendi komutu olmadığını gösterdi. MariaDB'nin
+`--sandbox` kipi `\!`, `system`, `source`, `tee` ve `pager <program>` komutlarını reddeder ama `edit`
+(`\e`) komutunu reddetmez: o, ifadeyi geçici bir dosyaya yazar ve `$EDITOR`, `$VISUAL` ya da `vi`
+başlatır; vi yüklenen dosyanın geri kalanını tuş vuruşu olarak okuyordu, bu yüzden müşteri dosyasındaki
+bir `:!<komut>` satırı o komutu sitenin hesabıyla, sitenin sınırları dışında, ağla ve her portla
+çalıştırıyordu. Artık:
+
+- Veritabanı istemcisinin ortamında o geçici dosya için klasör ve düzenleyici yoktur:
+  `TMPDIR=/nonexistent`, `EDITOR=/bin/false` ve `VISUAL=/bin/false`, her zaman, çağıranın ne verdiğinden
+  bağımsız (`databaseClientEnv`). `\e` bir hatayla biter ve hiçbir şey başlatmaz. Debian 13 istemcisiyle
+  (11.8) her istemci komutu, uzun ve ters eğik çizgili biçimiyle, satır başında ve satır ortasında
+  ölçüldü: başka hiçbir komut program başlatmaz ya da dosya yazmaz, istemci toplu kipte sayfalayıcı
+  başlatmaz, seçenek dosyası okumaz ve geçmiş yazmaz. Dışarıya uzanan tek komut `connect <db> <host>`
+  kalır: adı verilen makinenin 3306 portuna bağlanır ve orada veritabanının kullanıcısıyla oturum açar
+  (sınırların tutulduğu yerde sonraki madde bunu kapatır).
+- Bir sitenin sınırlarını tutabilen sunucuda (görevlerin ve sitenin kendi PHP hizmetinin kullandığı aynı
+  sınama: memory, pids ve cpu denetleyicileriyle cgroup v2, sistemin systemd'si) her adım kendine ait
+  geçici bir kapsamda çalışır: `celikstep-<16 onaltılık rakam>.scope`. Adım onu, görünümünü kurmadan
+  önce, systemd'nin özel soketi üzerinden ve kendi süreç numarasıyla kendisi ister: hesabın birimleri
+  sitenin `celiksite_<id>.slice` diliminde çalışıyorsa o dilimde (sitenin bellek, işlemci ve süreç
+  sınırları adım için de bir görevdeki gibi geçerli olur), `IPAddressDeny=any` ile (127.0.0.1 dahil
+  hiçbir IP bağlantısı yok; veritabanı istemcisi soketi kullanır) ve systemd'nin uyguladığı yerde
+  (`Caps.SocketBindEnforced`, bir görevdeki gibi) `SocketBindDeny=any` ile. systemd bunları süreci
+  kapsama taşımadan önce ayarlar. Adım istemeden önce sitenin dilim dosyasının yerinde olduğunu denetler
+  (bir görevin kanıtı: o dosyadaki `ConditionPathExists=`; sahibin kendi ek dosyasıyla kaldırdığı bir
+  sınır bir görev için de kalkmıştır, bu yüzden ret nedeni değildir); sonra `/proc/self/cgroup`
+  satırını yeniden okur, sabit kapsamda kendi sınırlarını da. Bunlardan biri tutmazsa hiçbir şey
+  çalıştırmaz (çıkış durumu 125, tek satır, `SITE_STEP_REFUSED`). Hesaba geçmeden önce NoNewPrivileges'ı
+  ayarlar ve yeniden okur.
+- Geride hiçbir şey kalmaz. Komut bittiğinde (başarı, hata, iptal ya da süre sınırı) ajan adımın
+  kapsamında kalan her şeyi, kendi oturumunda bırakılan bir program dahil, öldürür ve systemd boş
+  kapsamı kaldırır; başlarken ajan, önceki bir ajanın çalıştırdığı adımların kapsamlarında kalanı
+  öldürür. Bir adımın kendi `/tmp` ve `/var/tmp` klasörleri en çok 64 MiB tutar (R4c8'den önce:
+  belleğin dörtte biri).
+
+Katılacak bir site dilimi olmadığında sıradan bir işlem bu yüzden asla reddedilmez. Hiçbir birimi bir
+site diliminde çalışmayan bir hesap (barındırması olmayan bir alan adı için `nobody`; yeni bir PHP
+sitesinin oturum klasörü ve yapılandırma denetimi, sitenin ilk birimi yazılmadan önce çalışırlar; hiç
+program çalıştırmamış bir site) `system.slice` içindeki sabit kapsamda, aynı ağ kurallarıyla ve kendi
+sınırlarıyla çalışır: takas olmadan 2304 MiB bellek (istemcinin en büyük ifadesi, 1 GiB'lik
+`--max-allowed-packet`, okunup gönderilirken, payıyla) ve 32 süreç. Programları kendi diliminde çalışan
+ama dilim dosyası eksik olan bir site (systemd sınırsız boş bir dilim yapardı) ve birimleri iki sitenin
+diliminde çalışan bir hesap, kimin ne yapacağını söyleyen tek satırla reddedilir. Bir sitenin
+sınırlarını tutamayan sunucuda (cgroup v1, o denetleyicileri olmayan bir kapsayıcı, systemd'nin
+kullanıcı kipindeki bir ajan) adım R4c8'den önceki gibi kapsamsız çalışır: orada kendi sınırı yoktur,
+ağı kullanabilir (`connect` başka bir makinenin 3306 portuna veritabanının kullanıcısıyla ulaşabilir)
+ve port bağlayabilir; çalışır bıraktığı bir program ajanın birimi durana dek çalışır.
+
+**Sunucunun adımı reddettiği yerde.** Sunucu adıma bu görünümü ya da kendi bağlama tablosunu
+veremediğinde (kendi bağlama noktası yapılamayan bir klasör, birinin altında örtülü bağlamalar, üç
+klasörden birinde değiştirilmesi gereken ve olduğu gibi bırakılan sahibin kendi bağlaması (§1a), bağlama
+ad alanı hakkı olmayan bir kapsayıcı, 5.8'den eski bir çekirdek, hesap dosyalarının eksik kopyası;
+R4c8'den beri ayrıca systemd'nin reddettiği ya da kanıtlanamayan bir adım kapsamı, dosyası eksik bir
+site dilimi ve ayarlanamayan NoNewPrivileges) adım hiçbir şey çalıştırmaz. O sunucuda şunlar, sunucunun satırı bütünüyle, yöneticinin önkoşulu olarak,
+İngilizce ve Türkçe söylenerek durur: bir sitenin veritabanına içe aktarma, geri yükleme ve taşıma;
+uygulama kurma ve kaldırma (her site için çalışma ortamı ve hizmet uygulamaları, PHP'si önceki biçimde
+olan bir site için kataloğunkiler); PHP'si kendine ait bir hizmette çalışan yeni siteler; bir sitenin
+PHP ayarları ve PHP sürümü değişimi; önceki PHP biçimindeki bir sitenin WordPress aracı. Çalışan siteler
+çalışmayı sürdürür ve hiçbir şey değişmez; satırın nedeni düzeltildiğinde işlem panelden yeniden
+başlatılır. Kendi bağlama noktası yapılamayan bir klasörü Şu anki sorunlar adlandırır.
+
+**Geri dönüş (D-025).** Önceki bir sürüm bu sürümün bıraktıklarıyla başlar: `/etc/celikpanel-passwd`
+klasörünü hiç okumaz (dosyalar kalır; kendi çizimi bir birimi yeniden yazınca kullanılmaz olur), kendi
+adres engeli adımı yalnız kendi satırını değiştirir ve bu biçimdeki birimi çalışır tutar, görev
+uzlaştırması çizim sürümü 4 kaydını değişmiş bir crontab olarak okur ve kendi görev birimlerini yazar.
+alpha.170'in uzlaştırması dosyasını yeniden yazdığı her çalışan zamanlayıcıyı yeniden başlatır; bu
+yüzden bir sunucu ona geri döndüğünde bir `@reboot` görevi bir kez daha çalışır; o sürüm
+düzeltilemez. Posta eşlemeleri, o sürümün bir eşlemeyi bir sonraki yazışına kadar `0640` kalır; sonrasında onun
+postmap adımı onları yeniden `0644` yapar; Postfix ikisini de okur.
+
+**Gerçek sistemlerde ölçülecekler.** Bir PHP sitesi, bir Node.js programı, bir zamanlanmış görev,
+posta teslimi ve yönlendirme ile sertifika yenileme, her biri güncellemeden önce ve sonra; her türün
+biriminin içinden: `getent passwd` başka bir sitenin hesabını göstermez, `/etc/postfix/vmailbox`
+okunamaz, bir görevdeki `ps ax` yalnız kendi süreçlerini gösterir, görev bir portu dinleyemez
+(uygulanan yerde). Düzeltme turu ekler: `@reboot` görevi güncellemede ikinci kez çalışmaz; bir PHP
+sitesinin, bir programın ve bir görevin bağlama tablosu (`/proc/self/mountinfo`)
+`/var/www/celikpanel/access` ve `/run/celikpanel-ftp` altında satır göstermez ve (R4c)
+`/run/celikpanel-sandbox` altında satır ve başka bir sitenin klasörünü göstermez; o site kendisinden önce
+de başlamış olsa sonra da, alpha.170'den yeniden başlatmadan güncellemeden sonra da, yeniden başlatmadan
+sonra da; siteler çalışırken bağlanıp ayrılan bir sahip diski serbest kalır; bir site çalışırken
+başlayan bir hizmet (örneğin yeniden başlatılan posta sunucusu) site durduktan sonra o sitenin hiçbir
+satırını tutmaz ve siteleri tutan disk o zaman ayrılabilir; alpha.170 biriminin, ajanın ilk geçişinden
+sonra ve yeniden başlatılmadan önceki tablosu; bir görevin `/tmp`
+klasörü kendisinindir ve çalışmadan sonra kalmaz; 257'den eski systemd'de (Debian 12: 252, Ubuntu
+22.04: 249, Ubuntu 24.04: 255) tek bir komut, altında bağlama olan bir klasörün gizlenmesini gösterir,
+örneğin
+`systemd-run --wait --pipe -p InaccessiblePaths=-/var/www/celikpanel/access cat /proc/self/mountinfo`
+(o klasörün altında satır yok). R4c6 ekler: 1. siteye yavaş bir veritabanı içe aktarması, bir PHP
+sürümü değişimi ve bir uygulama kurulumu sürerken 1. sitenin PHP'si ve bir görevi
+`/proc/*/root/proc/1/mountinfo` (yok) ve `/proc/*/root/etc/passwd` (hesabın kopyası) okur ve
+`/proc/*/root/var/tmp/x` yazar (sunucuda yok); kataloğun her uygulaması hâlâ kurulur; içe aktarma,
+geri yükleme ve taşıma Debian'da ve Ubuntu'da hâlâ çalışır. R4c8 ekler, Debian'da ve Ubuntu'da: 1.
+siteye bir içe aktarma sürerken `systemd-cgls` adımın `celikstep-` kapsamını `celiksite_1.slice`
+altında gösterir, aktarmadan sonra ondan hiçbir şey göstermez; küçük bellek sınırlı bir siteye 1 GiB'e
+yakın bir ifadeyle içe aktarma (sitenin sınırı artık yükleme için de geçerlidir: önceden çalıştığı
+yerde durur mu, iletisi açık mı); barındırması olmayan bir alan adı ve yeni bir PHP sitesi (sabit
+kapsam); kataloğun her uygulaması ve önceki PHP biçiminin bir WordPress aracı IP ağı olmadan hâlâ çalışır
+(veritabanı makinesi olarak `127.0.0.1` yazan bir `wp-config.php` çalışmaz); Ubuntu 22.04'te (systemd
+249, `SocketBindDeny=` olan ilk sürüm) bir adım port bağlayamaz.
 
 ## 3. SMTP çıkış engeli
 
@@ -1549,7 +1963,19 @@ ve `LimitCORE=0`, ayrıca systemd uygulayabiliyorsa yerel bağlantı ve meta ver
 olsaydı sitenin dosyalarını yazan görevleri durdururdu. PHP ve dosya sistemi görünümü R3'te gelir.
 Tek korumalı alan satırı `InaccessiblePaths=-/run/celikpanel-ftp`, ek girişlerin kapalı
 klasörleridir (§2.2, 15 Aralık 2026 laboratuvar düzeltme turu); çizim sürümü 3, var olan her görevin
-birimini ajanın bir sonraki başlangıcında yeniden yazar.
+birimini ajanın bir sonraki başlangıcında yeniden yazar. R4b'den beri tek listeyi gizler ve yalnız kendi
+süreçlerini ve hesabını görür (§2.3); R4c'den beri o liste korumalı alan yardımcısının klasörünü de anar,
+böylece bir görevin bağlama tablosu başka hiçbir sitenin klasörünü anmaz (§1a); bir görev diğer
+sitelerin klasörlerini yine eskisi gibi listeleyemez, okuyamaz (§2.3).
+
+**Bir görevin geçici klasörleri (R4b düzeltme turu).** Hizmet, bir sitenin kodunu çalıştıran öteki her
+tür gibi `PrivateTmp=yes` alır (çizim sürümü 4): bir görevin `/tmp` ve `/var/tmp` klasörleri
+kendisinindir, her çalışmanın başında boştur ve çalışma bitince kaldırılır. Bir çalışmadan ötekine
+kalması gereken sitenin klasörüne aittir. Görevin çalışır bıraktığı bir süreç (aşağıda) çalışmanın
+görünümünü korur; o görünümde bu klasörler çalışmadan sonra kaldırılmıştır. **Açık:** görevler için
+`/dev/shm` sunucunun paylaşılan klasörü olarak kalır (özel bir `/dev/shm` yok); bir görev öteki
+hesapların süreçlerinin orada bıraktığı paylaşılan bellek dosyalarının adlarını listeleyebilir ve
+kiplerinin izin verdiklerini okuyabilir.
 
 **Bir görevin içinde ek yetki yok (ikinci düzeltme turu).** Sitenin programlarındaki gibi
 `NoNewPrivileges=yes` konur. systemd 257 ve 255'te ölçüldü: `User=` ile birlikte

@@ -249,7 +249,7 @@ func TestPythonUnitRunsTheAppServerWithoutAShell(t *testing.T) {
 			"ExecStart=" + root + "/venv-3/bin/python -m gunicorn --bind 127.0.0.1:30010 --workers 2 mysite.wsgi:application\n",
 			"WorkingDirectory=" + root + "/src\n", "Environment=PATH=" + root + "/venv-3/bin:/usr/bin:/bin\n",
 			"Environment=PYTHONUNBUFFERED=1\n", "User=shop_example_com\n", "ProcSubset=pid\n", "SocketBindAllow=tcp:30010\n",
-			"# celikpanel-runtime-kind: python\n", "Description=CelikPanel python web app of shop.example.com\n",
+			"# celikpanel-runtime-kind: python\n", "Description=CelikPanel python web app (celikrt-12)\n",
 			"ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikrt-12.service\n",
 			"Requires=celikpanel-sandbox@celikrt-12.service\n",
 			"BindPaths=/run/celikpanel-sandbox/celikrt-12.service/app:" + root + "\n",

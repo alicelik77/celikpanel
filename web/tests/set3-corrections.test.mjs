@@ -133,7 +133,10 @@ test('an archive entry that was refused is listed, and it does not leave the dom
   assert.ok(line, 'the page does not know the line');
   assert.ok(flat(read('../../cmd/panel/import_handlers.go')).includes(`const importRefusedMemberAbsolute = "${line}"`), 'the page and the server disagree on the line');
   assert.match(page, /\[absoluteMemberDetail\]: 'import\.detail\.absoluteMember',/);
-  assert.match(page, /\{detailKeys\[s\.detail\] \? t\(detailKeys\[s\.detail\]\) : s\.detail\}/);
+  // R4c6: the step's detail is worded by stepDetailText, which keeps this rule
+  // for every detail that is not the server's typed refusal.
+  assert.match(page, /\n    return detailKeys\[s\.detail\] \? t\(detailKeys\[s\.detail\]\) : s\.detail;\n\}/);
+  assert.match(page, /\{stepDetailText\(s, t\)\}/);
   for (const language of ['en', 'tr']) {
     const value = (key) => valueOf(screens[language], key);
     assert.ok(value('import.part.member').includes('{name}') && value('import.part.moreMembers').includes('{name}'));

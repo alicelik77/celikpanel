@@ -295,7 +295,7 @@ func TestUnitTexts(t *testing.T) {
 		// is skipped while the site's limits file is missing, also after a
 		// reboot and without the panel.
 		"NoNewPrivileges=yes\n",
-		"[Unit]\nDescription=CelikPanel task 3 of shop.example.test\nConditionPathExists=/etc/systemd/system/celiksite_7.slice\n",
+		"[Unit]\nDescription=CelikPanel task 3 of site 7\nConditionPathExists=/etc/systemd/system/celiksite_7.slice\n",
 	} {
 		if !strings.Contains(service, want) {
 			t.Errorf("service lacks %q:\n%s", want, service)

@@ -213,14 +213,32 @@ func applyPerSitePHPPool(req transport.SitePoolRequest) (transport.SiteFileResul
 	}
 	unit := services.PerSitePHPUnit(req.SiteID)
 	config := services.PerSitePHPConfigPath(req.SiteID)
-	return services.ApplyPerSitePHPConfig(req, services.PerSitePHPServiceChange{
+	var checkRefused *perSitePHPError
+	result, err := services.ApplyPerSitePHPConfig(req, services.PerSitePHPServiceChange{
 		Home: account.Home, GroupID: account.GID,
 		Validate: func() error {
-			return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.PHPVersion), config)
+			err := perSitePHPConfigTest(account, services.PerSitePHPProgramPath(req.PHPVersion), config)
+			if r := perSitePHPStepRefusal(err); r != nil {
+				checkRefused = r
+			}
+			return err
 		},
 		Reload: func() error { return reloadPerSitePHPService(req.SiteID) },
 		Active: func() string { return nodeSiteActive(unit) },
 	})
+	return perSitePHPStepRefusedResult(result, err, checkRefused)
+}
+
+// perSitePHPStepRefusedResult (R4c6, N3) answers a configuration whose check
+// as the site's account was refused before it ran: not the configuration's
+// fault, the administrator's prerequisite, with the step's whole line. Any
+// other result is returned as it is.
+func perSitePHPStepRefusedResult(result transport.SiteFileResult, err error, refused *perSitePHPError) (transport.SiteFileResult, error) {
+	if refused == nil || err != nil || result.Outcome != transport.SiteFileOutcomeFailed {
+		return result, err
+	}
+	result.Reason, result.Detail = transport.SiteFileReasonStepRefused, refused.Detail
+	return result, nil
 }
 
 // switchPerSitePHPService moves a site's own PHP service to another PHP
@@ -295,6 +313,10 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 				return perSitePHPGone(req.SiteID, "this server cannot hold the site's own PHP service: "+err.Error()), nil
 			}
 			result.Outcome, result.Reason, result.Detail = transport.SiteFileOutcomeFailed, perSitePHPErrorCode(err), boundedDetail(err.Error(), nil)
+			if failed := (*perSitePHPError)(nil); errors.As(err, &failed) && failed.Code == PerSitePHPStepRefused {
+				// R4c6 (N3): the refused step's whole line, never cut.
+				result.Reason, result.Detail = transport.SiteFileReasonStepRefused, failed.Detail
+			}
 			return result, nil
 		}
 		result.Outcome = transport.SiteFileOutcomeWritten
@@ -342,20 +364,25 @@ func switchPerSitePHPService(req transport.SitePoolRequest, account serviceAppAc
 	// program as the site's account; nothing is reloaded yet (the running
 	// service keeps its own copy in memory). A configuration the switch
 	// leaves unchanged is checked by the new program all the same.
+	var checkRefused *perSitePHPError
 	checkNew := func() error {
-		return perSitePHPConfigTest(account, services.PerSitePHPProgramPath(to), services.PerSitePHPConfigPath(req.SiteID))
+		err := perSitePHPConfigTest(account, services.PerSitePHPProgramPath(to), services.PerSitePHPConfigPath(req.SiteID))
+		if r := perSitePHPStepRefusal(err); r != nil {
+			checkRefused = r
+		}
+		return err
 	}
 	configResult, err := services.ApplyManagedSiteFile(
 		services.PerSitePHPConfigFileForSwitch(req, to, account.Home, account.GID), checkNew, nil)
 	if err != nil || !services.SiteFileApplied(configResult.Outcome) {
-		return configResult, err
+		return perSitePHPStepRefusedResult(configResult, err, checkRefused)
 	}
 	if configResult.Outcome == transport.SiteFileOutcomeUnchanged {
 		if err := checkNew(); err != nil {
 			configResult.Outcome, configResult.Reason = transport.SiteFileOutcomeFailed, transport.SiteFileReasonConfigRefused
 			configResult.Restore = transport.SiteFileRestoreConfirmed
 			configResult.Detail = boundedDetail("PHP "+to+" refuses the site's configuration: "+err.Error(), nil)
-			return configResult, nil
+			return perSitePHPStepRefusedResult(configResult, nil, checkRefused)
 		}
 	}
 	// 2. The unit naming the new program (D-031: an owner's change kept).

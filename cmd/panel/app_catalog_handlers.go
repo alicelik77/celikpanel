@@ -890,7 +890,8 @@ func (p *Panel) runCatalogAppSetup(w http.ResponseWriter, r *http.Request, opera
 	}
 	if !setup.Configured {
 		detail := setup.Error
-		if tail := installerOutputTail(setup.Output, databasePassword, adminPassword); len(tail) > 0 {
+		// R4c6 (N3): a refused step ran no installer: its line alone.
+		if tail := installerOutputTail(setup.Output, databasePassword, adminPassword); len(tail) > 0 && setup.StepLimit != transport.AppStepRefused {
 			detail += "\n" + strings.Join(tail, "\n")
 		}
 		_ = p.setCatalogAppStatus(operationID, appOpSetupFailed, firstNonEmpty(setup.ErrorKind, transport.AppFailSetup), detail)
@@ -1090,6 +1091,17 @@ func writeCatalogStepLimit(w http.ResponseWriter, r *http.Request, app appcatalo
 	vars := map[string]string{"app": app.Name, "operation_id": operationID, "kind": kind}
 	if len(details) == 0 {
 		details = nil
+	}
+	if limit == transport.AppStepRefused {
+		// R4c6 (N3): the run-as-site step refused the step before it ran: the
+		// server's prerequisite, its whole line for the administrator only
+		// (the installer's output is not the cause and is not shown).
+		line, ok := siteStepRefusedFromText(message)
+		if !ok {
+			line = strings.TrimSpace(message)
+		}
+		writeSiteStepRefusedBody(w, r, line, vars)
+		return true
 	}
 	body := apiErrorBody{Error: message, Details: details, Vars: vars}
 	status := http.StatusConflict

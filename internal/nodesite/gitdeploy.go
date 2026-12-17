@@ -222,7 +222,7 @@ func GitDeployRunArgs(p GitDeployParams) ([]string, error) {
 	knownHosts := p.AppDir + "/.git/celikpanel_known_hosts"
 	sshCommand := "ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + knownHosts
 	args := []string{
-		"--unit=" + unit, "--description=CelikPanel Git deploy of " + p.Domain,
+		"--unit=" + unit, "--description=CelikPanel Git deploy of site " + strconv.Itoa(p.SiteID),
 		"--uid=" + p.User, "--gid=" + p.Group, "--working-directory=" + p.AppDir,
 		"--setenv=HOME=" + home, "--setenv=PATH=" + pathEnv, "--setenv=LC_ALL=C.UTF-8",
 		"--setenv=GIT_TERMINAL_PROMPT=0", "--setenv=GIT_ALLOW_PROTOCOL=https:ssh",

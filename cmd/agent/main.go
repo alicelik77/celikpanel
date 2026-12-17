@@ -11,6 +11,7 @@ import (
 	"github.com/alicelik/celikpanel/internal/parser"
 	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/services"
+	"github.com/alicelik/celikpanel/internal/sitesandbox"
 	"github.com/alicelik/celikpanel/internal/systemd"
 	"github.com/alicelik/celikpanel/internal/systemsqlite"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -778,6 +779,21 @@ func main() {
 	// meets the new tool.
 	reconcileDNSPeerInspectorToolsAtStartup()
 	startClock.step("DNS check tool")
+	// R4b (16 December 2026): every unit of a site binds its account's
+	// filtered /etc/passwd and /etc/group (site_account_view.go). From here on
+	// each render writes or confirms them first; at the start the kept ones
+	// are written again from today's files and those of gone accounts removed.
+	sitesandbox.PrepareAccountView = prepareSiteAccountView
+	startSiteAccountViews()
+	// R4c8 (17 December 2026): what is left in the scopes of steps run with a
+	// site's account by an earlier Agent is ended before any request is
+	// served (site_account_scope_linux.go).
+	cleanLeftStepScopes()
+	// R4b: the mailbox, forwarding and mail-domain maps of Postfix become
+	// root:postfix 0640 (mail_map_modes.go), so no site's account reads
+	// another customer's addresses.
+	correctPrivateMailMapModesAtStartup()
+	startClock.step("site account views and mail map modes")
 	// R3a third fix round (M3): the site sandbox helper's copies on the
 	// server become this release's at the start, not only at the next
 	// sandbox change (sandbox_helper.go); an owner's file is kept.

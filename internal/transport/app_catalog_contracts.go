@@ -134,6 +134,10 @@ const (
 	AppStepNotStarted = "not_started" // the server could not start the step inside the site's protection
 	AppStepMemory     = "memory"      // the site's memory limit ended the step
 	AppStepTasks      = "tasks"       // the site reached its number of processes
+	// AppStepRefused (R4c6): the run-as-site step of a site in the earlier
+	// PHP form refused to start the step (a prerequisite of the server);
+	// Error is then the step's typed text (SiteStepRefusedText), whole.
+	AppStepRefused = SiteStepRefusedReason
 )
 
 type RemoveCatalogAppRequest struct {

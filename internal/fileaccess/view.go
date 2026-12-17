@@ -101,11 +101,18 @@ func SiteFolder(e Entry) (string, error) {
 // Agent reads both from the mount table before anything names the root.
 // If the remount fails, the bind is taken off again: the mount point stays
 // closed (mode 0000) rather than open without its flags.
-func RenderViewUnit(e Entry, mountPath, umountPath string) (string, error) {
+//
+// Every mount and unmount line runs under util-linux flock of the views' root
+// (R4c, 17 December 2026; review A's F2): the same lock the sandbox helper and
+// the Agent take (sandboxbind.LockRoot, a flock of the folder) while they make
+// that folder a mount point of its own, so a view mounted at boot never lands
+// on a layer that is being replaced. The assert keeps flock from making a file
+// in the folder's place when the folder is missing.
+func RenderViewUnit(e Entry, mountPath, umountPath, flockPath string) (string, error) {
 	if err := e.Validate(); err != nil {
 		return "", err
 	}
-	for _, program := range []string{mountPath, umountPath} {
+	for _, program := range []string{mountPath, umountPath, flockPath} {
 		if !strings.HasPrefix(program, "/") || strings.ContainsAny(program, " \t\n\r%\\\"'") {
 			return "", fmt.Errorf("invalid program path %q", program)
 		}
@@ -115,6 +122,7 @@ func RenderViewUnit(e Entry, mountPath, umountPath string) (string, error) {
 		return "", err
 	}
 	point := ViewDir(e.Username, e.Domain)
+	locked := flockPath + " " + AccessRoot() + " "
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Shows the site folder %s to the account %s as /%s\n", home, e.Username, e.Domain)
 	b.WriteString("# for SFTP, FTP and the command line (docs/FILE-ACCESS-VIEW.md). Standard\n")
@@ -124,11 +132,12 @@ func RenderViewUnit(e Entry, mountPath, umountPath string) (string, error) {
 	fmt.Fprintf(&b, "Description=Site folder of %s for file access\n", e.Username)
 	fmt.Fprintf(&b, "RequiresMountsFor=%s %s\n", home, ViewRoot(e.Username))
 	b.WriteString("Before=ssh.service sshd.service vsftpd.service\n")
+	fmt.Fprintf(&b, "AssertPathIsDirectory=%s\n", AccessRoot())
 	b.WriteString("\n[Service]\nType=oneshot\nRemainAfterExit=yes\n")
-	fmt.Fprintf(&b, "ExecStart=%s --bind -o nosuid,nodev %s %s\n", mountPath, home, point)
-	fmt.Fprintf(&b, "ExecStart=%s -o remount,bind,nosuid,nodev %s\n", mountPath, point)
-	fmt.Fprintf(&b, "ExecStop=%s %s\n", umountPath, point)
-	fmt.Fprintf(&b, "ExecStopPost=-%s -q %s\n", umountPath, point)
+	fmt.Fprintf(&b, "ExecStart=%s%s --bind -o nosuid,nodev %s %s\n", locked, mountPath, home, point)
+	fmt.Fprintf(&b, "ExecStart=%s%s -o remount,bind,nosuid,nodev %s\n", locked, mountPath, point)
+	fmt.Fprintf(&b, "ExecStop=%s%s %s\n", locked, umountPath, point)
+	fmt.Fprintf(&b, "ExecStopPost=-%s%s -q %s\n", locked, umountPath, point)
 	b.WriteString("\n[Install]\nWantedBy=multi-user.target\n")
 	return Seal("file access view of "+e.Username, b.String()), nil
 }

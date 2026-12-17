@@ -261,7 +261,15 @@ func Expected(p Profile, c Caps, unit string) map[string]Expectation {
 		e["StartLimitBurst"] = Expectation{Value: strconv.Itoa(PHPStartLimitBurst)}
 	}
 	e["BindPaths"] = Expectation{Value: BindSource(p.Unit) + ":" + p.AppDir, Contains: true}
-	if p.RuntimeDir != "" {
+	if p.Kind != KindDBManager && !c.UnitWithoutAccountView {
+		// R4b: the site account's filtered /etc/passwd (and, on the same line,
+		// its /etc/group) is bound over the real one in every site unit.
+		view := Expectation{Value: AccountViewPasswd(p.User) + ":/etc/passwd", Contains: true}
+		if p.RuntimeDir != "" {
+			view.Also = []string{p.RuntimeDir}
+		}
+		e["BindReadOnlyPaths"] = view
+	} else if p.RuntimeDir != "" {
 		e["BindReadOnlyPaths"] = Expectation{Value: p.RuntimeDir, Contains: true}
 	}
 	return e

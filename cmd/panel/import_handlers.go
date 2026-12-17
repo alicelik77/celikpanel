@@ -145,6 +145,17 @@ func (p *Panel) handleImportInspect(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(importPreviewFor(preview))
 }
 
+// importFailedStep is a step that failed with err. R4c6 (N3): a step the
+// run-as-site step refused is coded, its whole typed text the detail the
+// screen words (import.detail.stepRefused).
+func importFailedStep(step string, err error) importStep {
+	s := importStep{Step: step, OK: false, Detail: err.Error()}
+	if _, refused := siteStepRefusedFromText(s.Detail); refused {
+		s.Code, s.Detail = errCodeSiteStepRefused, strings.TrimSpace(s.Detail)
+	}
+	return s
+}
+
 type importStep struct {
 	Step   string `json:"step"`
 	OK     bool   `json:"ok"`
@@ -257,7 +268,7 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 	complete := true
 	fail := func(step string, err error) {
 		complete = false
-		steps = append(steps, importStep{Step: step, OK: false, Detail: err.Error()})
+		steps = append(steps, importFailedStep(step, err))
 	}
 	failCoded := func(step, code, detail string) {
 		complete = false
@@ -811,6 +822,10 @@ func (p *Panel) importArchiveDatabases(ctx context.Context, path string, subscri
 		switch {
 		case importErr != nil:
 			fail("database:"+db.Name, importErr)
+		case func() bool { _, refused := siteStepRefusedFromText(imp.Error); return refused }():
+			// R4c6 (N3): the run-as-site step refused the load. The step's
+			// typed text, as it is, is the detail (fail codes it).
+			fail("database:"+db.Name, errors.New(strings.TrimSpace(imp.Error)))
 		case imp.Error != "":
 			fail("database:"+db.Name, fmt.Errorf("engine import failed before metadata was created: %s", imp.Error))
 		case !imp.Imported:

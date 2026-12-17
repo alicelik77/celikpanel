@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/sandboxbind"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -69,6 +70,12 @@ func TestMain(m *testing.M) {
 	if !nativeV3 && os.Getenv("CELIKPANEL_DISPOSABLE_MAIL_VM") != "debian13-20260911" {
 		blockRealCertificateAuthority()
 	}
+	// R4c: no test makes a root of the machine (or a test folder) a mount
+	// point of its own; site_view_root_mounts_test.go tests the step's and the
+	// views' use of it with its own seams, and sandboxbind tests the mounts
+	// themselves.
+	siteViewEnsureRoot = func(string) (sandboxbind.RootStep, error) { return sandboxbind.RootInOwnGroup, nil }
+	fileAccessEnsureRoot = siteViewEnsureRoot
 	// The site sandbox's native files (the helper copy, the egress table)
 	// go to a throwaway folder, never /usr/lib/celikpanel-sandbox, and the
 	// app-folder walk, which reads the real hosting tree, passes unless a
@@ -93,6 +100,25 @@ func TestMain(m *testing.M) {
 	sandboxDaemonReload = func() error { return nil }
 	// A faked systemctl never unloads a unit: do not wait for it.
 	transientUnloadWait = 0
+	// R4b: the filtered account files go to the throwaway folder, never
+	// /etc/celikpanel-passwd; no task test reads the machine's BPF support
+	// (site_account_view_test.go and site_tasks_r4b_fix_test.go set their own).
+	accountViewRoot = filepath.Join(sandboxDir, "celikpanel-passwd")
+	siteTaskSocketBind = func() bool { return false }
+	// The test accounts are not in the machine's /etc/passwd, which the
+	// filter refuses (the correction round's S5): a task or the site view step
+	// writes no account files unless a test sets its own
+	// (site_account_view_test.go, site_tasks_r4b_fix_test.go, site_view_step_test.go).
+	siteTaskAccountView = func(string) error { return nil }
+	siteViewAccountView = func(string) error { return nil }
+	siteTaskRenderFailedPath = filepath.Join(sandboxDir, "site-task-render-failed.json")
+	// Where the tests do not run as root (CI), nothing can be given to root:
+	// the account files keep the test's own owner and the private mail maps
+	// get only their mode (the tests that check root's ownership run as root).
+	if os.Geteuid() != 0 {
+		accountViewChown = func(string, int, int) error { return nil }
+		privateMailMapOwner = func() *secureConfigOwner { return nil }
+	}
 	code := m.Run()
 	_ = os.RemoveAll(sandboxDir)
 	os.Exit(code)

@@ -159,7 +159,7 @@ func InstallRunArgs(p InstallParams) ([]string, error) {
 		}
 	}
 	args := []string{
-		"--unit=" + InstallUnitName(p.SiteID), "--description=CelikPanel Node.js install of " + p.Domain,
+		"--unit=" + InstallUnitName(p.SiteID), "--description=CelikPanel Node.js install of site " + strconv.Itoa(p.SiteID),
 		"--uid=" + p.User, "--gid=" + p.Group, "--working-directory=" + p.AppDir,
 		"--setenv=HOME=" + home, "--setenv=PATH=" + runtime + "/bin:/usr/bin:/bin", "--setenv=LC_ALL=C.UTF-8",
 		"--setenv=npm_config_cache=" + home + "/.npm", "--setenv=npm_config_update_notifier=false",

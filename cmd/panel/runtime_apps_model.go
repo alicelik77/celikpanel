@@ -333,7 +333,11 @@ func (p *Panel) failRuntimeAppOperation(ctx context.Context, op runtimeAppOperat
 	if class == "" {
 		class = transport.RuntimeAppUnknown
 	}
-	if len(message) > 1900 {
+	// R4c6 (N3): a refused run as the site's account keeps its whole line
+	// (the Agent bounds it), for the administrator's screen.
+	if line, ok := siteStepRefusedFromText(message); ok && reason == transport.SiteStepRefusedReason {
+		message = line
+	} else if len(message) > 1900 {
 		message = message[:1900]
 	}
 	db := p.db.GetDB()

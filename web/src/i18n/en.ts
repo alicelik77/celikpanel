@@ -135,6 +135,8 @@ import type { LicenseFileScreenKey } from './screens/licenseFile/en';
 import type { MailSigningUnsignedScreenKey } from './screens/mailSigningUnsigned/en';
 import type { NodeSignatureScreenKey } from './screens/nodeSignature/en';
 import type { WaitingWordsScreenKey } from './screens/waitingWords/en';
+import type { SiteViewScreenKey } from './screens/siteView/en';
+import type { SiteStepScreenKey } from './screens/siteStep/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -697,5 +699,7 @@ export type ScreenKey =
     | LicenseFileScreenKey
     | MailSigningUnsignedScreenKey
     | NodeSignatureScreenKey
-    | WaitingWordsScreenKey;
+    | WaitingWordsScreenKey
+    | SiteViewScreenKey
+    | SiteStepScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

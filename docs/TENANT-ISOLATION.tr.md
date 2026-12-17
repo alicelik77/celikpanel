@@ -128,6 +128,28 @@ dosyalara `chmod 0644`, barındırma köküne `chmod 0755`; CelikPanel sonraki h
 yapılır; `/etc/nginx` ile `/var/log/nginx` içindeki dosya adları ve `/proc`'ta her süreç komut
 satırıyla görünür. Bunlar 4. bölümdeki değişiklikleri gerektirir.
 
+**Sitenin kendi birimlerinden (R4b, 16 Aralık 2026).** Sitenin kodunu çalıştıran her birimin
+(programlar, Python uygulamaları, hizmet uygulamaları, Node.js siteleri, sitenin kendi PHP hizmeti,
+bunların derleme, kurulum ve araç adımları ve zamanlanmış görevler) içinde `/etc/passwd` ve
+`/etc/group` yalnız sistemin hesaplarını ve sitenin kendi hesabını tutan süzülmüş bir kopyadır;
+nginx'in dosyaları, günlükler, posta eşlemeleri, bölge dosyaları, birim dosyaları ve sistem veri yolu
+gizlidir; zamanlanmış görev yalnız kendi hesabının süreçlerini görür
+([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.3). Sitenin SSH, SFTP ve FTP oturumları ve önceki
+sürümlerin ortak havuzundaki bir sitenin PHP'si böyle birimler değildir; yukarıdaki görünümü korur.
+
+**Bağlama tablosu (R4c, 17 Aralık 2026).** Altına sitelerin klasörleri bağlanan klasörlerin
+(`/run/celikpanel-sandbox`, çalışan her site birimi için bir bağlama; `/run/celikpanel-ftp`, girişlerin
+hapisleri; `/var/www/celikpanel/access`, dosya erişimi görünümleri, yalnız dosya erişimi olan sunucuda) her biri
+kendine ait bir eş grubunda paylaşımlı olan kendi bağlama noktasıdır (korumalı alan yardımcısı bunu her
+bağlamadan önce, ajan da kendi denetiminde yapar) ve yukarıdaki her birim üçünü de gizler; bu, her
+klasörün bağlamasının birimdeki kopyasını ayırır, böylece sonra yapılan bir bağlama birimde konacak yer
+bulamaz. Bu yüzden bir sitenin birimi çekirdeğin bağlama tablosundan
+(`/proc/self/mountinfo`) kendi klasörünü okur, başka hiçbir sitenin klasör adını (alan adını) okumaz;
+programı ya da PHP'si ondan önce başlamış bir sitenin de, sonra başlayan bir sitenin de; sahibin kendi
+bağlamaları ve ayırmaları her birime ulaşmaya devam eder ve bir sitenin bağlaması site durunca diğer
+her hizmetten çıkar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a, §2.3). Zamanlanmış bir görev diğer
+sitelerin klasörlerini eskisi gibi listeleyemez, okuyamaz (sitelerin klasörü `0711`'dir).
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
@@ -179,8 +201,9 @@ ulaşabildikleri"). Dış adreslere de bağlanır (587 ya da 465 üzerinden dı�
 dahil). Bu sunucunun kendi 465 ve 587 portları hariç: bu sunucunun arayüzlerinden birinde
 yapılandırılmış bir adrese giden trafik geri döngü arayüzünden çıkar ve orada bu iki port,
 CelikPanel'in kendi posta gönderim hizmetleri için istisna yazılmadıkça sitenin koduna kapalıdır
-(SITE-SANDBOX.tr.md §3'teki posta kuralı). `/etc/passwd` ile `/etc/nginx` ve `/var/log/nginx` içindeki
-adlar (bölüm 3) okunabilir kalır; başka hesapların süreçleri ondan gizlidir
+(SITE-SANDBOX.tr.md §3'teki posta kuralı). R4b'den beri `/etc/passwd` ve `/etc/group` dosyaları
+yalnız sistemin hesaplarını ve kendi hesabını tutar, `/etc/nginx` ve `/var/log` ondan gizlidir
+(bölüm 3); başka hesapların süreçleri ondan gizlidir
 (`ProtectProc=invisible`, systemd 247 ve sonrası).
 
 **Panelin böyle bir site için kendi adımları** (2 Aralık 2026, yalnız bileşen olarak test edildi): bir uygulama
@@ -311,6 +334,14 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
+- Veritabanı aracının örneği kendi gizli yollar listesini korur: bağlama tablosunda sitelerin
+  bağlamalarını ve girişlerin hapislerini, başladığı anda var olanları da sonrakileri de gösterir (R4c).
+  alpha.170'in yazdığı ve site görünümü adımının henüz bu sürümün biçimine getirmediği bir site birimi
+  ya da sahibin değiştirdiği bir birim, başladığı anda var olan bağlamaları ve sonrakileri alpha.170'teki
+  gibi gösterir (SITE-SANDBOX.tr.md §2.3).
+- Zamanlanmış bir görevin `/dev/shm` klasörü sunucunun paylaşılan klasörüdür (SITE-SANDBOX.tr.md
+  §9.2).
+
 - Her ev dizininde web sunucusunun grubu yerine site başına bir grup; böylece siteler arasında
   bağlantı kuralından başka engel de olur.
 - `/proc`'un `hidepid` ile, izleme için bir grupla bağlanması.
@@ -318,9 +349,55 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   siteleri bunu 2 Aralık 2026'dan beri alır (bölüm 3a); var olan siteler ortak PHP-FPM
   havuzunda kalır. Zamanlanmış görevler bunu S4 R2b'den beri alır.
 - Site hesaplarının alan adıyla değil numarayla adlandırılması.
-- Postfix tabloları (`/etc/postfix/vmailbox`, `virtual`, …) hâlâ `0644`: her posta kutusunu ve
-  yönlendirmeyi listeler. Postfix'te okuyan süreçler ve tablo türü sürüme göre değişir; kendi
-  laboratuvar kanıtı gerekir.
+- Postfix tabloları `vmailbox`, `virtual` ve `vmailbox_domains` ve dizinleri R4b'den (16 Aralık
+  2026) beri `root:postfix 0640`: ajan onları böyle yazar ve var olanları başlarken düzeltir;
+  Postfix'in süreçleri onları başlarken (root yetkisini bırakmadan önce) açar ve değişmiş birini açmak
+  için yeniden başlar; `postfix` grubu onları her iki durumda da okur. Hâlâ açık:
+  otomatik yanıtlayıcının iletim tablosu (`/etc/postfix/celikpanel_transport`) `0644` kalır ve
+  otomatik yanıtlayıcısı olan posta kutularını adlandırır; yeni kiplerle teslim, yönlendirme ve oturum
+  açma SITE-SANDBOX.tr.md §2.3'teki gerçek sistem denetimini bekler.
+
+R4c3 ile kapandı (17 Aralık 2026): CelikPanel'in kendisinin bir sitenin hesabıyla bir birimin dışında
+çalıştırdıkları (bir veritabanı yüklemesi, bir uygulamanın kurulum adımları, bir uygulama klasörünün
+mkdir, rm ve mv işlemleri, bir hizmet uygulamasının kabuk adımları, önceki PHP biçimindeki bir sitenin
+WordPress aracı), `/run/celikpanel-sandbox`, `/run/celikpanel-ftp` ve `/var/www/celikpanel/access`
+klasörlerinin altında hiçbir şeyin bağlı olmadığı kendine ait bir bağlama ad alanında çalışır; bu
+klasörlerden var olan her biri başlangıçtan önce kendine ait bir eş grubunda paylaşımlı olan kendi bağlama
+noktası yapılır (görünümlerin klasörü yalnız dosya erişimi olan sunucuda); böylece böyle bir sürecin
+bağlama tablosunu okuyan bir sitenin PHP'si ya da görevi orada başka bir site bulmaz, ne komut
+başlamadan önce yapılmış bir bağlamayı ne de komut çalışırken yapılanı; çekirdeğin bu ad alanına izin
+vermediği ya da bir klasörün kendi bağlama noktası yapılamadığı yerde hiçbir şey çalıştırılmaz
+(SITE-SANDBOX.tr.md §2.3).
+
+R4c6 ile kapandı (17 Aralık 2026): böyle bir adımın dosyalara bakışı, aynı sitenin zamanlanmış bir
+görevininkinden asla geniş değildir (sınırları, ağı ve portları R4c8'e dek genişti: aşağıda). Bir sitenin PHP'si ya da görevi aynı hesapla çalışır ve adımın
+komutunun `/proc/<pid>/root` yolunu izleyerek kendi korumalı alanının dışına çıkabiliyordu (sunucunun
+`/proc/1/mountinfo` dosyası, bütün `/etc/passwd`, biriminin gizledikleri, sunucunun `/var/tmp`
+klasörüne bir yazma; R4c5 yeniden okumasının N1 ve N2 bulguları, N2 alpha.170'te de vardı). Artık adım,
+hesaba geçmeden önce kendi ad alanında görevin görünümünü tek kaynaktan (`sitesandbox.TaskDirectives`)
+kurar: tek gizli yollar listesi kapalı, hesabın kendi `/etc/passwd` ve `/etc/group` kopyası, kendine ait
+`/tmp` ve `/var/tmp`, yalnız hesabın süreçlerini gösteren kendine ait bir `/proc`; bunu yeniden okur ve
+bir parçası eksikse hiçbir şey çalıştırmaz; komut başlamadan önce hesaba hiç görünmez
+(SITE-SANDBOX.tr.md §2.3, ölçüldü). Sunucunun adımı reddettiği yerde o sunucuda şunlar, sunucunun satırı
+bütünüyle yöneticinin önkoşulu olarak İngilizce ve Türkçe söylenerek durur: veritabanı içe aktarma, geri
+yükleme ve taşıma; uygulama kurma ve kaldırma; PHP'si kendine ait bir hizmette çalışan yeni siteler; bir
+sitenin PHP ayarları ve PHP sürümü değişimi; önceki PHP biçimindeki bir sitenin WordPress aracı. Çalışan
+siteler çalışmayı sürdürür ve hiçbir şey değişmez.
+
+R4c8 ile kapandı (17 Aralık 2026): bir veritabanına yüklenen dosya hiçbir program başlatmaz ve bir adım
+sınırda ve ağda da bir görevden fazlası değildir. R4c7 yeniden okuması, MariaDB'nin `--sandbox` kipinin
+`edit` (`\e`) komutuna hâlâ izin verdiğini buldu; bu komut, müşterinin dosyasının geri kalanını tuş
+vuruşu olarak okuyan bir düzenleyici başlatıyordu (`:!<komut>` sitenin hesabıyla çalışıyordu).
+İstemcinin ortamı artık her zaman `TMPDIR=/nonexistent`, `EDITOR=/bin/false` ve `VISUAL=/bin/false`
+taşır, bu yüzden `\e` bir hatayla biter (her istemci komutu Debian 13 istemcisiyle ölçüldü: başka hiçbiri
+program başlatmaz ya da dosya yazmaz; `connect <db> <host>` bir makinenin 3306 portuna bağlanır). Bir
+sitenin sınırlarını tutabilen sunucuda her adım, kendisinin katılıp kanıtladığı kendine ait geçici bir
+kapsamda çalışır: sitenin diliminde (bellek, işlemci ve süreç sınırları) ya da dilimi olmayan bir hesap
+için kendi sınırları olan sabit bir kapsamda; IP ağı yok, systemd'nin uyguladığı yerde port yok,
+NoNewPrivileges ayarlı, adımdan sonra geride hiçbir şey yok (SITE-SANDBOX.tr.md §2.3). Bir sitenin
+sınırlarını tutamayan sunucuda adım önceki gibi kapsamsız çalışır. Açık kalanlar: böyle bir sunucu;
+R4c7 yeniden okumasının adlandırdığı öteki kapılar (F4, F5, F8) ve sitenin küçük bellek sınırının artık
+durdurduğu bir yükleme; bunlar gerçek sistem denemesini bekler.
 
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 

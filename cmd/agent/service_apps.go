@@ -262,6 +262,19 @@ func serviceAppStep(resp *transport.ServiceAppStepResponse, class, reason, detai
 	resp.Class, resp.Reason, resp.Error = class, reason, detail
 }
 
+// serviceAppStepRefused answers a step whose run as the site's account was
+// refused before anything ran (R4c6, N3): a server prerequisite the
+// administrator corrects, with the step's whole line. It reports false for
+// any other error, which keeps its own class.
+func serviceAppStepRefused(resp *transport.ServiceAppStepResponse, err error) bool {
+	refusal, ok := siteAccountRefusalOf(err)
+	if !ok {
+		return false
+	}
+	serviceAppStep(resp, transport.ServiceAppPrerequisite, transport.SiteStepRefusedReason, refusal.Error())
+	return true
+}
+
 // proveServiceAppStep proves the app's site before any step of it (D-053,
 // site_step_proof.go); a refusal is the step's verified failure, nothing
 // was read or written.
@@ -697,6 +710,9 @@ func (a *Agent) ServiceAppPrepareV1(req *transport.ServiceAppPrepareRequest, res
 		sc.layout.Root, sc.app.ArtifactFile)
 	artifact.Close()
 	if err != nil {
+		if serviceAppStepRefused(resp, err) {
+			return nil
+		}
 		serviceAppStep(resp, transport.ServiceAppVerifiedFailure, "site_folder", "the application folder could not be prepared as the site's user: "+err.Error())
 		return nil
 	}
@@ -1035,6 +1051,9 @@ func (a *Agent) ServiceAppFinalizeV1(req *transport.ServiceAppActivateRequest, r
 	if _, err := serviceAppAsUser(sc.account, nil,
 		`cd "$1" || exit 0; for d in app-*; do [ "$d" = "app-$2" ] || [ ! -e "$d" ] || rm -rf -- "$d"; done; for f in dist/*; do [ "$f" = "dist/$3" ] || [ ! -e "$f" ] || rm -f -- "$f"; done; rm -rf .cache`,
 		sc.layout.Root, req.Version, sc.app.ArtifactFile); err != nil {
+		if serviceAppStepRefused(resp, err) {
+			return nil
+		}
 		serviceAppStep(resp, transport.ServiceAppUnknown, "prune", err.Error())
 		return nil
 	}
@@ -1293,6 +1312,9 @@ func (a *Agent) ServiceAppRemoveV1(req *transport.ServiceAppRemoveRequest, resp 
 		script += `; rm -rf -- data; cd .. && rmdir -- "$2" 2>/dev/null; true`
 	}
 	if _, err := serviceAppAsUser(sc.account, nil, script, sc.layout.Root, sc.app.ID); err != nil {
+		if serviceAppStepRefused(&resp.ServiceAppStepResponse, err) {
+			return nil
+		}
 		serviceAppStep(&resp.ServiceAppStepResponse, transport.ServiceAppUnknown, "files", "the unit is removed, but the application's files could not be removed: "+err.Error())
 		return nil
 	}

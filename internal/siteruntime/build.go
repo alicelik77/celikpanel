@@ -188,7 +188,7 @@ func BuildRunArgs(p BuildParams) ([]string, error) {
 		}
 	}
 	args := []string{
-		"--unit=" + unit, "--description=CelikPanel Python build of " + p.Domain,
+		"--unit=" + unit, "--description=CelikPanel Python build (" + strings.TrimSuffix(unit, ".service") + ")",
 		"--uid=" + p.User, "--gid=" + p.Group, "--working-directory=" + p.Layout.Root,
 		"--setenv=HOME=" + p.Layout.DataDir(), "--setenv=PATH=/usr/bin:/bin", "--setenv=LC_ALL=C.UTF-8",
 		"--setenv=TMPDIR=" + p.Layout.BuildTmpDir(), "--setenv=PIP_CONFIG_FILE=/dev/null",

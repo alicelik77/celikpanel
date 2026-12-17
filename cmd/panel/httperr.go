@@ -537,6 +537,9 @@ func classifyStableAgentError(err error) (agentRPCPlatformErrorClassification, b
 	if classification, ok := classifySiteNotProved(err); ok {
 		return classification, true
 	}
+	if classification, ok := classifySiteStepRefused(err); ok {
+		return classification, true
+	}
 	return classifyAgentRPCPlatformError(err)
 }
 
@@ -910,6 +913,9 @@ func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
 	if err == nil {
 		if _, _, ok := siteNotProvedFromText(agentDetail); ok {
 			err = errors.New(agentDetail)
+		} else if _, ok := siteStepRefusedFromText(agentDetail); ok {
+			// R4c6: a refused run-as-site step (site_step_refused.go).
+			err = errors.New(agentDetail)
 		}
 	}
 	if agentDetail != "" {
@@ -936,6 +942,8 @@ func writeAgentError(w http.ResponseWriter, err error, agentDetail string) {
 func writeAgentFailureFor(w http.ResponseWriter, r *http.Request, status int, code, message string, err error, agentLine string) {
 	if err == nil {
 		if _, _, ok := siteNotProvedFromText(agentLine); ok {
+			err = errors.New(agentLine)
+		} else if _, ok := siteStepRefusedFromText(agentLine); ok {
 			err = errors.New(agentLine)
 		}
 	}

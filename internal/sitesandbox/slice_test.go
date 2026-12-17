@@ -78,7 +78,7 @@ func TestSiteSliceUnitText(t *testing.T) {
 	}
 	for _, want := range []string{
 		"[Slice]\n", "MemoryMax=1024M\n", "MemorySwapMax=0\n", "TasksMax=256\n", "CPUQuota=150%\n",
-		"Description=CelikPanel site limits: shop.example.com (site 12)\n",
+		"Description=CelikPanel site limits: site 12\n", "# The limits of shop.example.com (site 12),",
 		"/etc/systemd/system/celiksite_12.slice.d/*.conf", "systemctl status celiksite_12.slice",
 	} {
 		if !strings.Contains(text, want) {

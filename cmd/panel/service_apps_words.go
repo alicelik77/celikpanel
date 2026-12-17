@@ -25,6 +25,8 @@ var serviceAppWordedReasons = map[string]bool{
 	"sandbox_helper": true, "sandbox_proof": true, "sandbox_render": true, "site_account": true,
 	"start_failed": true, "start_timeout": true, "unit_edited": true, "venv_missing": true,
 	"withdrawn": true,
+	// R4c6 (N3): the server refused to run the step with the site's account.
+	"step_refused": true,
 }
 
 // serviceAppOperationFor is the operation as the caller may read it: a

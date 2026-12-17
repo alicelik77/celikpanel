@@ -120,7 +120,7 @@ func (p *Panel) retryAddressBlockIfDue(on *bool) {
 	if raw := p.setting(ctx, settingSideDoorsState); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &kept)
 	}
-	if !addressBlockDue(kept.AddressBlock, on) {
+	if !addressBlockDue(kept.AddressBlock, on) && !siteViewDue(kept.SiteView) {
 		return
 	}
 	release, ok := p.tryBackgroundServiceMutation(ctx)
@@ -729,6 +729,10 @@ func mergeSideDoorsState(previous, fresh transport.SideDoorsState) transport.Sid
 		if fresh.AddressBlock != nil {
 			out.AddressBlock = fresh.AddressBlock
 		}
+		// R4b: the site view part runs with it and replaces only its part.
+		if fresh.SiteView != nil {
+			out.SiteView = fresh.SiteView
+		}
 		for _, row := range fresh.TasksHeld {
 			if !slices.ContainsFunc(out.TasksHeld, func(kept transport.SideDoorsTasksHeld) bool { return kept.SiteID == row.SiteID }) {
 				out.TasksHeld = append(out.TasksHeld, row)
@@ -904,6 +908,7 @@ func sideDoorsProblems(raw string) []monitoringProblem {
 		problems = append(problems, line)
 	}
 	problems = append(problems, addressBlockProblems(state.AddressBlock, state.CheckedAt)...)
+	problems = append(problems, siteViewProblems(state.SiteView, state.CheckedAt)...)
 	return problems
 }
 

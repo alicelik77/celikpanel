@@ -79,6 +79,8 @@ interface StepResult {
     // Hatasız biten ve hiçbir şey içe aktarmayan adımda doludur. Böyle bir
     // parça ne içe aktarılmıştır ne de eksiktir.
     state: string;
+    /** The step's code when the server names one (SITE_STEP_REFUSED: its detail is the server's line). */
+    code: string;
 }
 
 // The result of an import whose every step has ended (11 Oct 2026). It is
@@ -107,6 +109,7 @@ function readImportResult(raw: unknown, domain: string): ImportResult | null {
         ok: (s as StepResult)?.ok === true,
         detail: String((s as StepResult)?.detail ?? ''),
         state: typeof (s as StepResult)?.state === 'string' ? (s as StepResult).state : '',
+        code: typeof (s as StepResult)?.code === 'string' ? (s as StepResult).code : '',
     }));
     // The lists are the steps', so a part is listed exactly as its own step
     // ended. Marking the domain as finished is not a part of the archive.
@@ -163,6 +166,17 @@ const detailKeys: Record<string, TranslationKey> = {
     [noPasswordDetail]: 'import.detail.noPassword',
     [absoluteMemberDetail]: 'import.detail.absoluteMember',
 };
+
+// R4c6 (N3): a database the server refused to load with the site's account:
+// the server's typed text "SITE_STEP_REFUSED: <line>", worded around the line.
+const stepRefusedPrefix = 'SITE_STEP_REFUSED: ';
+
+function stepDetailText(s: StepResult, t: ReturnType<typeof useI18n>['t']): string {
+    if (s.code === 'SITE_STEP_REFUSED' && s.detail.startsWith(stepRefusedPrefix)) {
+        return t('import.detail.stepRefused', { line: s.detail.slice(stepRefusedPrefix.length) });
+    }
+    return detailKeys[s.detail] ? t(detailKeys[s.detail]) : s.detail;
+}
 
 // An archive entry that was refused by its name is not a chosen part that is
 // missing: when nothing else is missing, every chosen part was imported and
@@ -643,7 +657,7 @@ export function ImportPage() {
                                         {partLabel(s.step, t)}
                                         <span className="sr-only">: {t(!s.ok ? 'import.step.notDone' : s.state ? 'import.step.nothing' : 'import.step.done')}</span>
                                     </div>
-                                    <div className="break-words text-xs text-fg-muted">{detailKeys[s.detail] ? t(detailKeys[s.detail]) : s.detail}</div>
+                                    <div className="break-words text-xs text-fg-muted">{stepDetailText(s, t)}</div>
                                 </div>
                             </li>
                         ))}

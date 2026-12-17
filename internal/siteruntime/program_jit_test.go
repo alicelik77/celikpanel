@@ -97,6 +97,19 @@ func TestTheSwitchOffUnitIsByteForByteTheAlpha158Unit(t *testing.T) {
 		if !strings.Contains(string(raw), " -"+sitesandbox.LoginJailsHidden+"\n") {
 			t.Fatalf("%s: the golden unit does not hide the logins' folders", name)
 		}
+		// R4b (16 Dec 2026): this release's unit is alpha.158's after the site
+		// view step (sitesandbox.SiteViewForm: the one hidden-paths list and the
+		// account's filtered files, in place) with the Description that names
+		// the unit instead of the domain; nothing else differs.
+		viewed, changed, err := sitesandbox.SiteViewForm(string(golden))
+		if err != nil || !changed {
+			t.Fatalf("%s: the site view step does not take alpha.158's unit: %v", name, err)
+		}
+		const oldDescription = "Description=CelikPanel uploaded program of shop.example.com\n"
+		if strings.Count(viewed, oldDescription) != 1 {
+			t.Fatalf("%s: the golden unit's Description is not alpha.158's", name)
+		}
+		golden = []byte(strings.Replace(viewed, oldDescription, "Description=CelikPanel uploaded program (celikrt-12)\n", 1))
 		p := params(t)
 		p.Caps = caps
 		if !caps.BPFFramework {
