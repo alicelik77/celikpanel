@@ -16,6 +16,12 @@ const serviceSource = readFileSync(
   new URL('../src/components/ServiceList.tsx', import.meta.url),
   'utf8',
 );
+// The direct mail install dialog is its own module since 17 Dec 2026, fetched when it opens.
+// Dogrudan posta kurulum penceresi 17 Aralik 2026'dan beri kendi modulundedir.
+const dialogSource = readFileSync(
+  new URL('../src/components/MailProfileInstallDialog.tsx', import.meta.url),
+  'utf8',
+);
 const bundlesSource = readFileSync(new URL('../src/lib/readyBundles.ts', import.meta.url), 'utf8');
 const stripSource = readFileSync(new URL('../src/components/ReadyBundleStrip.tsx', import.meta.url), 'utf8');
 const enSource = englishCatalogue;
@@ -151,11 +157,11 @@ test('mail bundles use server membership, the profile dialogue and closed action
   assert.match(bundlesSource, /available: \['install'\],\s*\n\s*partial: \['continue'\],\s*\n\s*installed_unverified: \['verify', 'repair', 'none'\],\s*\n\s*installed_verified: \['repair', 'none'\],\s*\n\s*blocked: \['none'\],/);
   assert.match(serviceSource, /const profile = profiles\.find\(\(candidate\) => candidate\.id === bundle\.profile_id\);\s*\n\s*if \(!profile\) return;\s*\n\s*setProfileRepair\(bundle\.action === 'repair'\);\s*\n\s*setProfileFreshInstall\(bundle\.action !== 'repair' && bundleChipState\(bundle, bundles\) === 'available'\);\s*\n\s*openProfilePlan\(profile\);/);
   // A chip that says Install opens the install form (alpha.95 review).
-  assert.match(serviceSource, /const mode = repair \? 'repair' : freshInstall \|\| profile\.status === 'available'/);
+  assert.match(dialogSource, /const mode = repair \? 'repair' : freshInstall \|\| profile\.status === 'available'/);
   // Repair says what it does before it is pressed.
-  assert.match(serviceSource, /const mode = repair \? 'repair' :/);
-  assert.match(serviceSource, /\{mode === 'repair' && \(/);
-  assert.match(serviceSource, /t\('services\.mailProfiles\.plan\.repairHint'\)/);
+  assert.match(dialogSource, /const mode = repair \? 'repair' :/);
+  assert.match(dialogSource, /\{mode === 'repair' && \(/);
+  assert.match(dialogSource, /t\('services\.mailProfiles\.plan\.repairHint'\)/);
   assert.equal(enSource.includes("'services.mailProfiles.plan.repairHint': 'Repair completes what is missing and verifies the setup; nothing installed is removed.'"), true);
   assert.equal(trSource.includes("'services.mailProfiles.plan.repairHint': 'Onar, eksik olanı tamamlar ve kurulumu doğrular; kurulu olan kaldırılmaz.'"), true);
   assert.match(serviceSource, /operationKind: 'mail_profile_install'/);
@@ -166,9 +172,9 @@ test('mail bundles use server membership, the profile dialogue and closed action
   assert.doesNotMatch(stripSource, /\['postfix'|\['dovecot'/);
   // Role and modality are the shared Dialog's since R-059, pinned in
   // dialog-shape-contract.test.mjs. / Rol ve kiplik paylasilan Dialog'undur.
-  assert.match(serviceSource, /<Dialog\s+id='mail-profile-confirm'/);
-  assert.match(serviceSource, /type='checkbox'/);
-  assert.match(serviceSource, /disabled=\{!acknowledged \|\| !hostnameReady\}/);
+  assert.match(dialogSource, /<Dialog\s+id='mail-profile-confirm'/);
+  assert.match(dialogSource, /type='checkbox'/);
+  assert.match(dialogSource, /disabled=\{!acknowledged \|\| !hostnameReady\}/);
   assert.match(serviceSource, /\/api\/v1\/service\/candidate\?id=/);
   assert.match(serviceSource, /service\.packages/);
   assert.match(serviceSource, /service\.ports/);
@@ -186,19 +192,19 @@ test('the mail install dialog asks for the mail hostname when the server has non
   assert.match(operationSource, /decodeMailHostnameIdentity\(payload\.mail_hostname\)/);
   assert.match(serviceSource, /decodeMailHostnameIdentity\(payload\.mail_hostname\)/);
   assert.match(serviceSource, /mailHostname\?\.source === 'saved'/);
-  assert.match(serviceSource, /id='mail-profile-hostname'/);
-  assert.match(serviceSource, /aria-describedby='mail-profile-hostname-hint mail-profile-hostname-note'/);
-  assert.match(serviceSource, /aria-invalid=\{hostnameInvalid \|\| undefined\}/);
-  assert.match(serviceSource, /services\.mailProfiles\.hostname\.settled/);
-  assert.match(serviceSource, /services\.mailProfiles\.hostname\.hintUnnamed/);
-  assert.match(serviceSource, /services\.mailProfiles\.hostname\.rename/);
-  assert.match(serviceSource, /services\.mailProfiles\.hostname\.invalid/);
-  assert.match(serviceSource, /hostname\.source\.\$\{suggestionSource\}/);
-  assert.match(serviceSource, /suggestionSource && !editingName && canonicalHostname === mailHostname\?\.hostname/);
+  assert.match(dialogSource, /id='mail-profile-hostname'/);
+  assert.match(dialogSource, /aria-describedby='mail-profile-hostname-hint mail-profile-hostname-note'/);
+  assert.match(dialogSource, /aria-invalid=\{hostnameInvalid \|\| undefined\}/);
+  assert.match(dialogSource, /services\.mailProfiles\.hostname\.settled/);
+  assert.match(dialogSource, /services\.mailProfiles\.hostname\.hintUnnamed/);
+  assert.match(dialogSource, /services\.mailProfiles\.hostname\.rename/);
+  assert.match(dialogSource, /services\.mailProfiles\.hostname\.invalid/);
+  assert.match(dialogSource, /hostname\.source\.\$\{suggestionSource\}/);
+  assert.match(dialogSource, /suggestionSource && !editingName && canonicalHostname === mailHostname\?\.hostname/);
   assert.match(serviceSource, /mailHostname: chosenHostname/);
   // A saved name is sent only when the owner changed it (2026-10-16).
-  assert.match(serviceSource, /const chosenName = nameFixed \? '' : canonicalHostname \?\? '';/);
-  assert.match(serviceSource, /onConfirm\(chosenName === savedName \? '' : chosenName\)/);
+  assert.match(dialogSource, /const chosenName = nameFixed \? '' : canonicalHostname \?\? '';/);
+  assert.match(dialogSource, /onConfirm\(chosenName === savedName \? '' : chosenName\)/);
 
   for (const key of [
     'services.mailProfiles.hostname.title',
@@ -294,10 +300,10 @@ test('mail profile terminal errors preserve the safe code for the shared localiz
 // Bag 1 (16 December 2026): a fresh webmail install takes the newest signed
 // release on the pinned line, so the plan names no fixed Roundcube version.
 test('the mail plan names no fixed Roundcube version', () => {
-  const start = serviceSource.indexOf('const componentVersion = (service: ManagedService) => {');
-  const end = serviceSource.indexOf('return (', start);
+  const start = dialogSource.indexOf('const componentVersion = (service: ManagedService) => {');
+  const end = dialogSource.indexOf('return (', start);
   assert.ok(start >= 0 && end > start);
-  const plan = serviceSource.slice(start, end);
+  const plan = dialogSource.slice(start, end);
   assert.doesNotMatch(plan, /\d+\.\d+\.\d+/);
   assert.match(plan, /if \(service\.id === 'roundcube'\) return t\('services\.mailProfiles\.plan\.roundcubeNewest'\);/);
   assert.match(enSource, /'services\.mailProfiles\.plan\.roundcubeNewest': 'Newest signed 1\.6 release',/);
