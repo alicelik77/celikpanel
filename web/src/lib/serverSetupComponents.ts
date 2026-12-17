@@ -37,7 +37,8 @@ export interface SetupComponent {
 }
 export interface SetupDNSEngineChoice {
     id: 'bind' | 'pdns';
-    role: 'main' | 'backup';
+    // 'own' (Beta 1): one server keeping its own DNS.
+    role: 'main' | 'backup' | 'own';
     offered: boolean;
     reason?: string;
     installed_version?: string;
@@ -87,7 +88,7 @@ export function decodeSetupComponentCatalog(value: unknown): SetupComponentCatal
             || !/^\/[a-z0-9][a-z0-9_-]{0,31}(\/[a-z0-9][a-z0-9_.-]{0,31}){0,3}$/.test(item.remove_deletes))) delete item.remove_deletes;
     }
     if (value.dns_engines !== undefined && (!Array.isArray(value.dns_engines) || value.dns_engines.length > 8 || value.dns_engines.some(engine => !isRecord(engine)
-        || !['bind', 'pdns'].includes(String(engine.id)) || !['main', 'backup'].includes(String(engine.role)) || typeof engine.offered !== 'boolean'
+        || !['bind', 'pdns'].includes(String(engine.id)) || !['main', 'backup', 'own'].includes(String(engine.role)) || typeof engine.offered !== 'boolean'
         || (engine.reason !== undefined && typeof engine.reason !== 'string') || (engine.active !== undefined && typeof engine.active !== 'boolean')))) return null;
     const rows = value.components as SetupComponent[];
     const known = new Set(rows.map(row => row.id));

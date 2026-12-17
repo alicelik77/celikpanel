@@ -83,9 +83,9 @@ type serverSetupComponentVersion struct {
 }
 
 // serverSetupDNSEngineChoice says whether the DNS step may offer one DNS
-// software for one role ("main" = primary, "backup" = secondary) on this
-// server, and why not. It mirrors the review's own blockers; the review stays
-// the authority.
+// software for one role ("main" = a pair's primary, "backup" = secondary,
+// "own" = one server keeping its own DNS) on this server, and why not. It
+// mirrors the review's own blockers; the review stays the authority.
 type serverSetupDNSEngineChoice struct {
 	ID               string `json:"id"`
 	Role             string `json:"role"`
@@ -519,7 +519,7 @@ func (p *Panel) readServerSetupCatalogInputs(ctx context.Context) serverSetupCat
 	if state, err := readDNSEngineDBState(ctx, p.db.GetDB()); err == nil {
 		inputs.DNSState = &state
 		inputs.OwnDNSEngine, _ = p.serverSetupOwnDNSEngine(ctx, state)
-		if state.ActiveEngine == "" && serverSetupPDNSMainSystemTested(inputs.Host) {
+		if state.ActiveEngine == "" && (serverSetupPDNSMainSystemTested(inputs.Host) || serverSetupPDNSOwnDNSSystemTested(inputs.Host)) {
 			inputs.PDNSCandidate = p.readServerSetupPDNSCandidate(ctx)
 		}
 	}
@@ -772,8 +772,10 @@ func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {
 // fails at the unit identity check after its packages arrive (alpha.123 lab).
 // Ubuntu 26.04's pdns-server 5.0.2-1build1 ships Debian 13's unit byte for
 // byte (measured 17 Dec 2026) and is measured in the roles Ubuntu 24.04 has;
-// as on 24.04, the main-server rule (serverSetupPDNSMainSystemTested) still
-// refuses it as the setup's main DNS server. One rule for every PowerDNS
+// the setup offers it as one server's own DNS server too
+// (serverSetupPDNSOwnDNSSystemTested), and the main-server rule
+// (serverSetupPDNSMainSystemTested) still refuses it as the main DNS server
+// of a pair. One rule for every PowerDNS
 // install: the setup catalogue and review (main and backup), the setup DNS
 // step, the join by code and Server -> DNS.
 // PowerDNS yalniz birim dosyasi sertifikali sistemlerde kurulur.
@@ -791,40 +793,89 @@ func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {
 
 const serverSetupPDNSUntestedSystemCode = "server_setup_pdns_untested_system"
 
+// serverSetupPDNSOwnDNSSystemTested reports a system where PowerDNS was
+// measured as the own DNS server of one server (Server -> DNS's install, the
+// very operation the setup's one-server DNS step runs) but not as the main of
+// a pair: Ubuntu 26.04 amd64 (pdns-server 5.0.2-1build1, 17 December 2026;
+// owner's decision of that day: the first setup offers it). Debian 13 and
+// Arch keep the main rule for one server as well.
+// Ubuntu 26.04: PowerDNS tek sunucunun kendi DNS'i olarak sunulur, çiftin anası olarak değil.
+func serverSetupPDNSOwnDNSSystemTested(host core.ManagedServiceHostProfile) bool {
+	return host.DistroID == "ubuntu" && host.VersionID == "26.04" && host.Architecture == "amd64"
+}
+
 // serverSetupPDNSSystemBlocker is the system rule for PowerDNS in a setup
-// role ("main" or "backup"): a system whose PowerDNS is not certified at all
-// is refused for both roles (use BIND there); a certified one that was not
-// measured as the main server is refused for the main role only.
+// role: "main" (the main DNS server of a pair), "own" (one server keeping its
+// own DNS) or "backup". A system whose PowerDNS is not certified at all is
+// refused for every role (use BIND there); a certified one that was not
+// measured as the main server is refused as the main of a pair, and as one
+// server's own DNS server unless it was measured in that role.
 func serverSetupPDNSSystemBlocker(host core.ManagedServiceHostProfile, role string) string {
 	if !pdnsSystemCertified(host) {
 		return serverSetupPDNSUntestedSystemCode
 	}
-	if role == "main" && !serverSetupPDNSMainSystemTested(host) {
+	if role == "backup" || serverSetupPDNSMainSystemTested(host) {
+		return ""
+	}
+	if !serverSetupPDNSOwnDNSSystemTested(host) {
 		return "server_setup_pdns_main_untested_system"
 	}
-	return ""
+	if role == "own" {
+		return ""
+	}
+	return "server_setup_pdns_pair_main_untested_system"
 }
 
-// setupPDNSSystemBlocker applies serverSetupPDNSSystemBlocker to a draft:
-// its DNS role decides the setup role (one server keeping its own DNS is a
-// main server).
+// setupPDNSRole is the setup role of a draft: one server keeping its own DNS
+// is "own", a pair's primary "main", its secondary "backup".
+func setupPDNSRole(draft serverSetupDraft) string {
+	switch {
+	case draft.DNSRole == transport.DNSPairRoleSecondary:
+		return "backup"
+	case serverSetupStandaloneDNS(draft):
+		return "own"
+	}
+	return "main"
+}
+
+// setupPDNSSystemBlocker applies serverSetupPDNSSystemBlocker to a draft.
 func setupPDNSSystemBlocker(draft serverSetupDraft, host core.ManagedServiceHostProfile) string {
 	if transport.DNSEngine(draft.DNSEngine) != transport.DNSEnginePowerDNS {
 		return ""
 	}
-	role := "backup"
-	if draft.DNSRole != transport.DNSPairRoleSecondary {
-		role = "main"
+	return serverSetupPDNSSystemBlocker(host, setupPDNSRole(draft))
+}
+
+// serverSetupPDNSCandidateBlocker applies the build rule of this system to the
+// PowerDNS build the server would install, for the main or the own role. On
+// Ubuntu 26.04 (own role only; the main role is refused by the system rule
+// before) it is Ubuntu's own archive build of the 5.0 series; everywhere else
+// the package family's rule below, unchanged. An unread candidate is not
+// refused: only a paired primary and Arch read the build again (see below).
+// Bu sistemde kurulacak PowerDNS yapısına sistemin kuralı uygulanır.
+func serverSetupPDNSCandidateBlocker(host core.ManagedServiceHostProfile, candidate *transport.PDNSFreshPrimaryCandidateResponse) string {
+	if !serverSetupPDNSOwnDNSSystemTested(host) {
+		return serverSetupPDNSMainCandidateBlockerFor(host.PackageFamily, candidate)
 	}
-	return serverSetupPDNSSystemBlocker(host, role)
+	switch {
+	case candidate == nil || candidate.State != "known":
+		return ""
+	case !candidate.Official:
+		return "server_setup_pdns_own_not_ubuntu_archive"
+	case !dnsengineartifact.PDNSOwnDNSUbuntuVersion(candidate.Version):
+		return "server_setup_pdns_own_untested_version"
+	}
+	return ""
 }
 
 // serverSetupPDNSMainCandidateBlocker applies the Agent's own rules to the
 // PowerDNS build this server would install, so the wizard offers PowerDNS as
 // the main DNS server only when the DNS step will accept it: Debian's archive
 // build of the tested series (dnsengineartifact), from Debian's own archive.
-// An unread candidate stays unknown, not refused: the Agent reads it again
-// before any effect.
+// An unread candidate stays unknown, not refused. For a paired primary and on
+// Arch the Agent reads the build again before any effect; one server's own
+// install takes the distribution's candidate (the unit's identity is checked,
+// the build is not read again).
 // Sihirbazin sundugu yapi, DNS adiminin kabul ettigi kuraldan gelir.
 func serverSetupPDNSMainCandidateBlocker(candidate *transport.PDNSFreshPrimaryCandidateResponse) string {
 	return serverSetupPDNSMainCandidateBlockerFor("apt", candidate)
@@ -863,13 +914,17 @@ func (p *Panel) readServerSetupPDNSCandidate(ctx context.Context) *transport.PDN
 // role: a server runs one DNS software and an active one is never switched by
 // setup; PowerDNS as the main (paired primary) server is offered only by the
 // product gate, only on a server without DNS software and only on the
-// measured system (Debian 13 amd64, the Agent's own preflight).
+// measured system (Debian 13 amd64, Arch: the Agent's own preflight); as one
+// server's own DNS server also on Ubuntu 26.04 amd64 (Server -> DNS's
+// measured install, serverSetupPDNSOwnDNSSystemTested).
 // DNS yazilimi secenekleri incelemenin kurallariyla.
 func serverSetupDNSEngineChoices(inputs serverSetupCatalogInputs) []serverSetupDNSEngineChoice {
 	choices := []serverSetupDNSEngineChoice{}
 	for _, engine := range []transport.DNSEngine{transport.DNSEngineBIND, transport.DNSEnginePowerDNS} {
 		managed := core.GetManagedServiceByID(string(engine))
-		for _, role := range []string{"main", "backup"} {
+		// "own" (Beta 1): one server keeping its own DNS; on every system
+		// but Ubuntu 26.04 it answers as "main" does.
+		for _, role := range []string{"main", "backup", "own"} {
 			choice := serverSetupDNSEngineChoice{ID: string(engine), Role: role, Offered: true}
 			choice.Active = inputs.InventoryReady && inputs.DNSState != nil && inputs.DNSState.ActiveEngine == engine
 			if inputs.InventoryReady && slices.Contains(inputs.InstalledIDs, string(engine)) {
@@ -892,16 +947,22 @@ func serverSetupDNSEngineChoices(inputs serverSetupCatalogInputs) []serverSetupD
 				// system rule (alpha.123 lab: the backup role was offered on
 				// Debian 12 and Ubuntu 22.04, where PowerDNS is untested).
 				gate := ""
-				if role == "main" {
+				if role != "backup" {
+					// The review applies it to one server as well
+					// (setupPDNSPairedPrimaryBlocker: a primary DNS role).
 					gate, _ = pdnsPairedPrimaryBlocker(dnsEngineSnapshot{Topology: transport.DNSTopologyPaired, PairRole: transport.DNSPairRolePrimary, EngineEpoch: inputs.DNSState.EngineEpoch}, engine, "install")
 				}
 				if gate != "" {
 					choice.Offered, choice.Reason = false, gate
 				} else if code := serverSetupPDNSSystemBlocker(inputs.Host, role); code != "" {
 					choice.Offered, choice.Reason = false, code
-				} else if role == "main" {
-					if code := serverSetupPDNSMainCandidateBlockerFor(inputs.Host.PackageFamily, inputs.PDNSCandidate); code != "" {
+				} else if role != "backup" {
+					if code := serverSetupPDNSCandidateBlocker(inputs.Host, inputs.PDNSCandidate); code != "" {
 						choice.Offered, choice.Reason = false, code
+						if serverSetupPDNSOwnDNSSystemTested(inputs.Host) {
+							// The refusal names the build it found (D-024).
+							choice.CandidateVersion = inputs.PDNSCandidate.Version
+						}
 					}
 				}
 			}

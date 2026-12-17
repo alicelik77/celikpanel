@@ -71,6 +71,8 @@ export const enProblemsScreens = {
     "setup.problem.pdnsMain.todo": "Choose BIND for this server, or use PowerDNS on the backup server.",
     "setup.problem.pdnsRepo.what": "PowerDNS would be installed here from an added software source, not from the system's own packages.",
     "setup.problem.pdnsRepo.todo": "Choose BIND for this server, or remove that added source from the server and review again.",
+    "setup.problem.pdnsOwnVersion.what": "The PowerDNS build this server would install is not Ubuntu 26.04's own PowerDNS 5.0 build.",
+    "setup.problem.pdnsOwnVersion.todo": "Choose BIND for this server, or make Ubuntu's own build the one APT installs and review again.",
     "setup.problem.publisherEndpoint.what": "The main server's panel address is missing or is not a valid https:// address.",
     "setup.problem.publisherEndpoint.todo": "Enter the address you open the main server's panel with, starting with https://.",
     "setup.problem.hostRestart.what": "This server was updated and needs a restart before its firewall can be checked.",

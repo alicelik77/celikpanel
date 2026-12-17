@@ -200,6 +200,9 @@ const engineReason: Record<string, TranslationKey> = {
     server_setup_pdns_main_untested_version: 'setup.v2.engine.untestedVersion',
     server_setup_pdns_main_not_debian_archive: 'setup.v2.engine.notDebianArchive',
     server_setup_pdns_main_not_official_repository: 'setup.v2.engine.notOfficialRepository',
+    server_setup_pdns_pair_main_untested_system: 'setup.v2.engine.pairUntested',
+    server_setup_pdns_own_untested_version: 'setup.v2.engine.ownUntestedVersion',
+    server_setup_pdns_own_not_ubuntu_archive: 'setup.v2.engine.notUbuntuArchive',
     server_setup_existing_dns_requires_migration: 'setup.v2.engine.existing',
     server_setup_dns_installed_differs: 'setup.v2.engine.installedDiffers',
     bind_source_pdns_switch_unsupported: 'setup.v2.engine.existing',
@@ -228,8 +231,11 @@ export function SetupMainSiteQuestion({ domain, value, onChange }: { domain: str
     </fieldset>;
 }
 
-export function setupEngineChoice(catalog: SetupComponentCatalog | null, engine: 'bind' | 'pdns', role: 'primary' | 'secondary'): SetupDNSEngineChoice | undefined {
-    return catalog?.dns_engines?.find(item => item.id === engine && item.role === (role === 'primary' ? 'main' : 'backup'));
+// One server keeping its own DNS reads the catalogue's "own" row (Beta 1;
+// a catalogue without it answers with "main").
+export function setupEngineChoice(catalog: SetupComponentCatalog | null, engine: 'bind' | 'pdns', role: 'primary' | 'secondary', oneServer = false): SetupDNSEngineChoice | undefined {
+    const find = (row: string) => catalog?.dns_engines?.find(item => item.id === engine && item.role === row);
+    return role === 'secondary' ? find('backup') : (oneServer && find('own')) || find('main');
 }
 
 export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serverCount, mainDomain, detectedIP, connection, publisher, joined }: {
@@ -248,7 +254,7 @@ export function SetupDNSHomeStep({ draft, set, onMode, onMainDNS, catalog, serve
     const { t } = useSetupWizardI18n();
     const names = setupDNSNames(draft);
     const primary = draft.dns_role === 'primary';
-    const engine = (id: 'bind' | 'pdns') => setupEngineChoice(catalog, id, draft.dns_role);
+    const engine = (id: 'bind' | 'pdns') => setupEngineChoice(catalog, id, draft.dns_role, serverCount === 1);
     const engineHelp = (id: 'bind' | 'pdns') => {
         const choice = engine(id);
         if (choice && !choice.offered) return t(engineReason[choice.reason || ''] || 'setup.v2.engine.unsupported');

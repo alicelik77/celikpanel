@@ -150,7 +150,7 @@ func TestServerSetupCatalogDNSEnginesFollowReviewRules(t *testing.T) {
 		return serverSetupDNSEngineChoice{}
 	}
 	fresh := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: debian, InventoryReady: true, DNSState: &dnsEngineDBState{}})
-	for _, role := range []string{"main", "backup"} {
+	for _, role := range []string{"main", "backup", "own"} {
 		for _, id := range []string{"bind", "pdns"} {
 			if !engine(fresh, id, role).Offered {
 				t.Fatalf("%s %s refused on a fresh Debian 13: %+v", id, role, engine(fresh, id, role))
@@ -158,8 +158,10 @@ func TestServerSetupCatalogDNSEnginesFollowReviewRules(t *testing.T) {
 		}
 	}
 	other := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: ubuntu, InventoryReady: true, DNSState: &dnsEngineDBState{}})
-	if choice := engine(other, "pdns", "main"); choice.Offered || choice.Reason != "server_setup_pdns_main_untested_system" {
-		t.Fatalf("PowerDNS main outside the measured system: %+v", choice)
+	for _, role := range []string{"main", "own"} {
+		if choice := engine(other, "pdns", role); choice.Offered || choice.Reason != "server_setup_pdns_main_untested_system" {
+			t.Fatalf("PowerDNS %s outside the measured system: %+v", role, choice)
+		}
 	}
 	if !engine(other, "pdns", "backup").Offered || !engine(other, "bind", "main").Offered {
 		t.Fatal("backup PowerDNS or BIND refused on Ubuntu")
@@ -177,8 +179,10 @@ func TestServerSetupCatalogDNSEnginesFollowReviewRules(t *testing.T) {
 	pdnsPairedPrimaryGateOpen = false
 	t.Cleanup(func() { pdnsPairedPrimaryGateOpen = previous })
 	closed := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: debian, InventoryReady: true, DNSState: &dnsEngineDBState{}})
-	if choice := engine(closed, "pdns", "main"); choice.Offered || choice.Reason != "pdns_primary_switch_paused" {
-		t.Fatalf("closed product gate: %+v", choice)
+	for _, role := range []string{"main", "own"} {
+		if choice := engine(closed, "pdns", role); choice.Offered || choice.Reason != "pdns_primary_switch_paused" {
+			t.Fatalf("closed product gate, %s: %+v", role, choice)
+		}
 	}
 	unknown := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: debian, InventoryReady: true})
 	if engine(unknown, "bind", "main").Offered {
@@ -205,7 +209,7 @@ func TestServerSetupCatalogEndpointIsReadOnly(t *testing.T) {
 	w := httptest.NewRecorder()
 	f.panel.handleServerSetupComponents(w, serviceOperationAdminRequest(t, http.MethodGet, serverSetupPath+"/components", "", f.userID))
 	var catalog serverSetupComponentCatalog
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Components) != len(core.ManagedServices)-adminOnlyComponentCount() || len(catalog.DNSEngines) != 4 {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Components) != len(core.ManagedServices)-adminOnlyComponentCount() || len(catalog.DNSEngines) != 6 {
 		t.Fatalf("catalog: %d %s", w.Code, w.Body.String())
 	}
 	if f.agent.installCalls.Load() != 0 || len(f.agent.capturedMutationEvents()) != 0 {

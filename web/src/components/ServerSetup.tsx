@@ -149,6 +149,9 @@ const codeKey: Record<string, TranslationKey> = {
     server_setup_pdns_main_untested_version: 'setup.v2.engine.untestedVersion',
     server_setup_pdns_main_not_debian_archive: 'setup.v2.engine.notDebianArchive',
     server_setup_pdns_main_not_official_repository: 'setup.v2.engine.notOfficialRepository',
+    server_setup_pdns_pair_main_untested_system: 'setup.v2.engine.pairUntested',
+    server_setup_pdns_own_untested_version: 'setup.v2.engine.ownUntestedVersion',
+    server_setup_pdns_own_not_ubuntu_archive: 'setup.v2.engine.notUbuntuArchive',
     server_setup_version_repository_required: 'setup.v2.blocker.versionRepository',
     server_setup_version_repository_unknown: 'setup.v2.blocker.versionRepositoryUnknown',
     server_setup_dns_publisher_endpoint_required: 'setup.publisher.endpointRequired',
@@ -979,7 +982,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             return null;
         case 'dnshome':
             if (draft.dns_mode === 'local' && dnsNames.mismatch) return 'setup.dnsMappingMismatch';
-            if (draft.dns_mode === 'local' && setupEngineChoice(catalog, draft.dns_engine, draft.dns_role)?.offered === false) return 'setup.v2.engine.notOffered';
+            if (draft.dns_mode === 'local' && setupEngineChoice(catalog, draft.dns_engine, draft.dns_role, serverCount === 1)?.offered === false) return 'setup.v2.engine.notOffered';
             if (dnsSelectionError) return dnsSelectionError;
             if (draft.dns_mode === 'existing' && !remoteVerified) return 'setup.remote.proof.failed';
             return null;
