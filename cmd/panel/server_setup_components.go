@@ -767,16 +767,21 @@ func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {
 
 // pdnsSystemCertified reports whether this system's own PowerDNS package
 // installs a service unit the Agent certifies (internal/pdnsvendor: Debian
-// 13 and Ubuntu 24.04, and Arch's extra/powerdns). Debian 12 (4.7) and
-// Ubuntu 22.04 (4.5) ship other units, so a PowerDNS install there fails at
-// the unit identity check after its packages arrive (alpha.123 lab). One rule
-// for every PowerDNS install: the setup catalogue and review (main and
-// backup), the setup DNS step, the join by code and Server -> DNS.
+// 13, Ubuntu 24.04 and Ubuntu 26.04, and Arch's extra/powerdns). Debian 12
+// (4.7) and Ubuntu 22.04 (4.5) ship other units, so a PowerDNS install there
+// fails at the unit identity check after its packages arrive (alpha.123 lab).
+// Ubuntu 26.04's pdns-server 5.0.2-1build1 ships Debian 13's unit byte for
+// byte (measured 17 Dec 2026) and is measured in the roles Ubuntu 24.04 has;
+// as on 24.04, the main-server rule (serverSetupPDNSMainSystemTested) still
+// refuses it as the setup's main DNS server. One rule for every PowerDNS
+// install: the setup catalogue and review (main and backup), the setup DNS
+// step, the join by code and Server -> DNS.
 // PowerDNS yalniz birim dosyasi sertifikali sistemlerde kurulur.
 func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {
 	switch {
 	case host.DistroID == "debian" && host.VersionID == "13":
 	case host.DistroID == "ubuntu" && host.VersionID == "24.04":
+	case host.DistroID == "ubuntu" && host.VersionID == "26.04":
 	case host.DistroID == "arch" && host.PackageFamily == "pacman":
 	default:
 		return false

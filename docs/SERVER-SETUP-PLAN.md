@@ -10,6 +10,28 @@ This document records that agreement and the implementation acceptance criteria.
 It does not authorize an assistant to update any installed panel; the user starts
 every installed-panel update from CelikPanel itself, as required by [AGENTS.md](../AGENTS.md).
 
+## December 17 follow-up: PowerDNS on Ubuntu 26.04 (beta source)
+
+Ubuntu 26.04 now has PowerDNS in the same roles as Ubuntu 24.04, and no
+others. Its archive carries `pdns-server` and `pdns-backend-sqlite3`
+5.0.2-1build1, whose `pdns.service` is byte for byte the Debian 13 unit the
+Agent already certifies (sha256 `60de4d7e…dea4`, measured on 17 December 2026;
+kept as `internal/pdnsvendor/testdata/ubuntu2604-pdns-server-5.0.2-1build1.service`).
+The unit identity check is unchanged and as strict as before.
+
+- `pdnsSystemCertified` adds Ubuntu 26.04. So PowerDNS is offered there as
+  the backup in the setup catalogue and review, a join by code with PowerDNS
+  is accepted, and Server → DNS can install, switch to or reinstall it.
+- `serverSetupPDNSMainSystemTested` is unchanged: as on Ubuntu 24.04, setup
+  refuses PowerDNS as the main DNS server and for one server that keeps its
+  own DNS (`server_setup_pdns_main_untested_system`).
+- Unchanged for every system: a serving BIND is never switched to PowerDNS
+  (`bind_source_pdns_switch_unsupported`); PowerDNS comes from Server → DNS
+  only on a server without a DNS engine; a DNS engine is never removed from
+  Components.
+- A server already on Ubuntu 26.04 with BIND sees nothing change by itself.
+  Nothing is migrated; PowerDNS arrives only when the owner chooses it.
+
 ## November 1 follow-up: the joined server after lab run 1 (alpha.114 source)
 
 Lab run 1 of the alpha.114 candidate found four defects on a server joined
