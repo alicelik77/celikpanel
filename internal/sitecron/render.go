@@ -164,9 +164,16 @@ func (u Unit) validate() error {
 // opened AF_ALG and AF_VSOCK sockets the task's rule refuses. With the line a
 // call in any form but the server's own ends its thread with SIGSYS, so a task
 // cannot run a 32-bit program. The value is sitesandbox's one constant, which
-// the run-as-site step enforces too. Render version 4 is unchanged: no
-// published release wrote version 4, and alpha.170's version 3 units are
-// rendered again at the update's first start.
+// the run-as-site step enforces too.
+//
+// No io_uring (R5a, 17 December 2026): SystemCallFilter=~ with
+// sitesandbox.NoIOURingCalls and SystemCallErrorNumber=EPERM, the only call
+// filter line of a task. An io_uring socket request is no socket() call and
+// went around RestrictAddressFamilies=; a program that asks for io_uring is
+// told it is not permitted and goes on without it. Nothing else of a task
+// changes. Render version 5 (cmd/agent/site_tasks.go): alpha.170's version 3
+// units, and units a build of this branch wrote, are rendered again at the
+// update's first start.
 //
 // KillMode=process (S4 R2b fix round): when the task's shell ends, systemd
 // stops only that shell; processes it left running (`nohup worker &`, as a
@@ -241,6 +248,8 @@ func ServiceText(u Unit) (string, error) {
 	}
 	b.WriteString("RestrictAddressFamilies=" + sitesandbox.TaskAddressFamilies + "\n")
 	b.WriteString("SystemCallArchitectures=" + sitesandbox.TaskSystemCallArchitectures + "\n")
+	b.WriteString(sitesandbox.NoIOURingLine + "\n")
+	b.WriteString("SystemCallErrorNumber=" + sitesandbox.DeniedCallErrorNumber + "\n")
 	for _, line := range sitesandbox.TaskDirectives(u.Account, u.SocketBind) {
 		b.WriteString(line + "\n")
 	}

@@ -212,6 +212,7 @@ var dbmNamedDifferences = []struct {
 	{"program", "ExecPaths=" + appDir + " ", true, "D.2: a static program"},
 	{"dbmanager", "ExecPaths=/opt/celikpanel/bin/celikdbmanager", false, "D.2: ExecPaths= names the program only"},
 	{"dbmanager", "SystemCallFilter=~@privileged @resources @clock", false, "D.2 adds (fix round 4): the groups the tool's release denies in its own unit"},
+	{"program", "SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register", false, "R5a: a site's code gets no io_uring; the tool's instance runs CelikPanel's own program"},
 }
 
 func dbmNamed(only, line string) bool {
@@ -481,7 +482,7 @@ func TestFamilyRenderUnchangedByTheKind(t *testing.T) {
 		"ProtectKernelTunables", "ProtectKernelModules", "ProtectKernelLogs", "ProtectClock", "ProtectHostname",
 		"ProtectProc", "PrivateIPC", "RestrictSUIDSGID", "RestrictRealtime", "RestrictNamespaces", "LockPersonality",
 		"RemoveIPC", "CapabilityBoundingSet", "AmbientCapabilities", "SystemCallArchitectures", "SystemCallFilter",
-		"SystemCallFilter", "SystemCallErrorNumber", "RestrictAddressFamilies", "UMask", "TemporaryFileSystem",
+		"SystemCallFilter", "SystemCallFilter", "SystemCallErrorNumber", "RestrictAddressFamilies", "UMask", "TemporaryFileSystem",
 		"BindPaths", "BindReadOnlyPaths", "InaccessiblePaths", "IPAddressDeny", "LogRateLimitIntervalSec", "LogRateLimitBurst", "MemoryMax",
 		"MemorySwapMax", "CPUQuota", "TasksMax", "LimitNOFILE", "LimitCORE", "ProcSubset", "SocketBindAllow",
 		"SocketBindDeny", "MemoryDenyWriteExecute", "NoExecPaths", "ExecPaths", "PrivatePIDs", "ProtectControlGroups"}

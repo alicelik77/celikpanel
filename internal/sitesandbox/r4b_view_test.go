@@ -124,9 +124,23 @@ func alpha170Body(php bool) string {
 		family = append(family, PHPHiddenBus)
 	}
 	family = append(family, LoginJailsHidden)
-	return "[Unit]\nDescription=x\n\n[Service]\nUser=shop_example_com\nBindPaths=/run/celikpanel-sandbox/celikrt-5.service/app:/var/www/x\n" +
+	return "[Unit]\nDescription=x\n\n[Service]\nUser=shop_example_com\n" + alpha170CallLines +
+		"BindPaths=/run/celikpanel-sandbox/celikrt-5.service/app:/var/www/x\n" +
 		"InaccessiblePaths=" + withOptional(family) + "\n" + AddressBlockLine() + "\nSocketBindDeny=any\n"
 }
+
+// alpha170CallLines are the call filter lines alpha.170 rendered for every
+// site kind, written out here (R5a).
+const alpha170CallLines = "SystemCallArchitectures=native\nSystemCallFilter=@system-service\n" +
+	"SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev\n" +
+	"SystemCallErrorNumber=EPERM\n"
+
+// thisReleasesCallLines are the same lines as this release renders them: the
+// io_uring line right after the deny line (R5a), written out here.
+const thisReleasesCallLines = "SystemCallArchitectures=native\nSystemCallFilter=@system-service\n" +
+	"SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev\n" +
+	"SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register\n" +
+	"SystemCallErrorNumber=EPERM\n"
 
 // TestTheSiteViewFormBringsAnAlpha170UnitToThisReleasesLines (R4b): the
 // in-place form of the units written before R4b is exactly the two lines this
@@ -141,6 +155,7 @@ func TestTheSiteViewFormBringsAnAlpha170UnitToThisReleasesLines(t *testing.T) {
 		}
 		want := strings.Replace(alpha170Body(php), "\nInaccessiblePaths="+strings.SplitN(strings.SplitN(alpha170Body(php), "\nInaccessiblePaths=", 2)[1], "\n", 2)[0]+"\n",
 			"\n"+AccountViewLine("shop_example_com")+"\n"+SiteHiddenPathsLine()+"\n", 1)
+		want = strings.Replace(want, alpha170CallLines, thisReleasesCallLines, 1)
 		if next != want {
 			t.Fatalf("php=%v:\n%s\n--- want\n%s", php, next, want)
 		}
@@ -155,6 +170,10 @@ func TestTheSiteViewFormBringsAnAlpha170UnitToThisReleasesLines(t *testing.T) {
 		"two users":           strings.Replace(alpha170Body(false), "\nUser=shop_example_com\n", "\nUser=shop_example_com\nUser=other\n", 1),
 		"no user":             strings.Replace(alpha170Body(false), "\nUser=shop_example_com\n", "\n", 1),
 		"two hidden lines":    alpha170Body(false) + "InaccessiblePaths=-/srv\n",
+		// R5a: the call lines must be CelikPanel's.
+		"no deny line":         strings.Replace(alpha170Body(false), "SystemCallFilter=~@debug", "SystemCallFilter=~@clock @debug", 1),
+		"two deny lines":       alpha170Body(false) + "SystemCallFilter=" + SyscallDeny + "\n",
+		"io_uring line astray": alpha170Body(false) + NoIOURingLine + "\n",
 	} {
 		if _, _, err := SiteViewForm(body); err == nil {
 			t.Errorf("%s: accepted", name)

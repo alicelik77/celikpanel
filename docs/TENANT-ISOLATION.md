@@ -429,14 +429,20 @@ CPU and process limits), or for an account without one in a fixed scope with
 limits of its own, with no IP network and, where systemd enforces it, no
 port, NoNewPrivileges set, and nothing left behind after the step
 (SITE-SANDBOX.md §2.3). Since R4c10 (17 December 2026) the step's command
-also has a scheduled task's address-family rule on every server (a socket of
-a family outside `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK` fails as in
-a task; the R4c9 re-read's N1), so the step is no longer wider than a task in
-the kinds of socket it may open. Since R4c12 (17 December 2026) a task's unit
-carries `SystemCallArchitectures=native` and the step's filter ends a call the
-same way (SIGSYS): a 32-bit x86 call, through which a 64-bit process opened
-those families in a task and in the step alike, no longer goes around the
-rule, and a task cannot run a 32-bit program. On a server that cannot hold a site's limits the
+also has a scheduled task's address-family rule on every server (a `socket()`
+call of a family outside `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK`
+fails as in a task; the R4c9 re-read's N1), so the step is no longer wider
+than a task in the kinds of socket it may open. Since R4c12 (17 December 2026)
+a task's unit carries `SystemCallArchitectures=native` and the step's filter
+ends a call the same way (SIGSYS): a 32-bit x86 call, through which a 64-bit
+process opened those families in a task and in the step alike, no longer goes
+around the rule, and a task cannot run a 32-bit program. An io_uring socket
+request (`IORING_OP_SOCKET`) is no `socket()` call and the rule does not see
+it; since R5a (17 December 2026) io_uring is closed to a site's code: every
+unit that runs it (its programs, its own PHP service, its tool steps, builds
+and installs, and its tasks) and the step's filter answer `io_uring_setup`,
+`io_uring_enter` and `io_uring_register` with "Operation not permitted", so
+that way round is closed too (measured, families 0 to 46). On a server that cannot hold a site's limits the
 step runs without a scope, as before. Still open: such a server; the other
 doors the R4c7 re-read named (F4, F5, F8) and a load that a site's small
 memory limit now stops, which needs the real-system check.

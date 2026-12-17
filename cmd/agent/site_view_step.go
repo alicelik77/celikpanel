@@ -5,7 +5,10 @@ package main
 // R4b gives every unit that runs a site's code the one hidden-paths list and
 // the account's filtered /etc/passwd and /etc/group (sitesandbox.SiteViewForm).
 // A unit made fresh for each run (a tool step, a build, an install) and a
-// scheduled task (siteTaskRenderVersion 4) follow by themselves. The
+// scheduled task (siteTaskRenderVersion 5) follow by themselves. R5a
+// (17 December 2026): the same write gives a unit the line that refuses
+// io_uring (sitesandbox.NoIOURingLine) right after the family's call deny
+// line, also a unit that already had the view. The
 // long-running units (programs, Python apps, service apps, Node.js sites, a
 // site's own PHP service) are written again only by an operation on them, so
 // this step, run with the address block part (after each Panel start, and by

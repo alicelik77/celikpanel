@@ -48,6 +48,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == stepFamilyProbeWord {
 		os.Exit(stepFamilyProbe(os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == stepIOURingProbeWord {
+		os.Exit(stepIOURingProbe(os.Stdout))
+	}
 	os.Exit(m.Run())
 }
 

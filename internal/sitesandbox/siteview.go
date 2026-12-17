@@ -14,7 +14,10 @@ import (
 // with SiteViewForm: their one InaccessiblePaths= line becomes the one list
 // (SiteHiddenPathsLine), and the account's filtered /etc/passwd and /etc/group
 // (AccountViewLine) are bound right before it, where this release renders
-// them. Nothing else of the text changes (its Description keeps the domain
+// them. R5a (17 December 2026): the line that refuses io_uring
+// (NoIOURingLine) is put right after the family's call deny line, where render
+// writes it, in the same write, also in a unit that already had the view.
+// Nothing else of the text changes (its Description keeps the domain
 // until the unit is next written by an operation on it). A unit started after
 // the change carries it from that start.
 
@@ -93,7 +96,11 @@ func SiteViewForm(body string) (string, bool, error) {
 	if hidden < 0 {
 		return "", false, ErrSiteViewHiddenLine
 	}
-	if lines[hidden] == want && bound == hidden-1 {
+	deny, uring, err := siteViewCallLines(lines)
+	if err != nil {
+		return "", false, err
+	}
+	if lines[hidden] == want && bound == hidden-1 && uring >= 0 {
 		return body, false, nil
 	}
 	known := lines[hidden] == want
@@ -105,12 +112,52 @@ func SiteViewForm(body string) (string, bool, error) {
 	if !known || (bound >= 0 && bound != hidden-1) {
 		return "", false, ErrSiteViewHiddenOther
 	}
-	out := make([]string, 0, len(lines)+1)
-	out = append(out, lines[:hidden]...)
-	if bound < 0 {
-		out = append(out, view)
+	out := make([]string, 0, len(lines)+2)
+	for i, l := range lines {
+		switch i {
+		case hidden:
+			if bound < 0 {
+				out = append(out, view)
+			}
+			out = append(out, want)
+		case deny:
+			out = append(out, l)
+			if uring < 0 {
+				out = append(out, NoIOURingLine)
+			}
+		default:
+			out = append(out, l)
+		}
 	}
-	out = append(out, want)
-	out = append(out, lines[hidden+1:]...)
 	return strings.Join(out, "\n"), true, nil
+}
+
+// ErrSiteViewCallLine: the unit has not exactly one line of the family's call
+// deny list, or its io_uring line is not right after it.
+var ErrSiteViewCallLine = errors.New("the unit's call filter lines are not the ones CelikPanel wrote")
+
+// siteViewCallLines finds the family's one call deny line (SyscallDeny) and
+// the io_uring line right after it (R5a, 17 December 2026; -1 when the unit
+// does not carry it yet, as alpha.170's units do not). Every unit of the
+// current generation CelikPanel wrote for a site has the deny line.
+func siteViewCallLines(lines []string) (deny, uring int, err error) {
+	deny, uring = -1, -1
+	for i, l := range lines {
+		switch l {
+		case "SystemCallFilter=" + SyscallDeny:
+			if deny >= 0 {
+				return -1, -1, ErrSiteViewCallLine
+			}
+			deny = i
+		case NoIOURingLine:
+			if uring >= 0 {
+				return -1, -1, ErrSiteViewCallLine
+			}
+			uring = i
+		}
+	}
+	if deny < 0 || (uring >= 0 && uring != deny+1) {
+		return -1, -1, ErrSiteViewCallLine
+	}
+	return deny, uring, nil
 }
