@@ -722,7 +722,7 @@ func pdnsConfigMutationFromJournal(
 	if ctx == nil {
 		return pdnsConfigMutation{}, errors.New("PowerDNS config recovery requires a context")
 	}
-	managedConfig, err := managedPowerDNSStandaloneConfig(ctx)
+	current, earlier, err := managedPowerDNSStandaloneConfigForms(ctx)
 	if err != nil {
 		return pdnsConfigMutation{},
 			fmt.Errorf("discover managed PowerDNS recovery listen addresses: %w", err)
@@ -731,18 +731,52 @@ func pdnsConfigMutationFromJournal(
 	if err != nil {
 		return pdnsConfigMutation{}, err
 	}
-	mutation, err := newPDNSConfigMutationFromSnapshots(
-		policy, journal.ConfigBefore, manifest, managedConfig,
+	return pdnsConfigMutationFromJournalWithOps(
+		ctx, policy, manifest, journal, [][]byte{current, earlier},
+		hostPDNSConfigAccessOps(),
 	)
-	if err != nil {
-		return pdnsConfigMutation{}, err
+}
+
+// pdnsConfigMutationFromJournalWithOps rebuilds the interrupted mutation whose
+// after-image is on disk. The interrupted writer wrote one of the managed
+// forms (managedForms, this release's first): an Agent of the published
+// alpha.170 that stopped mid-switch wrote that release's drop-in, and the
+// updated Agent must still recognise it to roll it back. Whatever is on disk
+// must be the preimage or one exact after-image, as before.
+//
+// Yarıda kalan yazıcı yönetilen biçimlerden birini yazdı: alpha.170 Agent'ı
+// geçişin ortasında durduysa o sürümün dosyası diskte olabilir; güncellenen
+// Agent onu da tanıyıp geri alır.
+func pdnsConfigMutationFromJournalWithOps(
+	ctx context.Context,
+	policy pdnsConfigOwnerPolicy,
+	manifest mutationpayload.DNSEngineSwitchManifestCommitment,
+	journal dnsEngineSwitchJournal,
+	managedForms [][]byte,
+	ops pdnsConfigAccessOps,
+) (pdnsConfigMutation, error) {
+	var firstErr error
+	for _, managedConfig := range managedForms {
+		mutation, err := newPDNSConfigMutationFromSnapshots(
+			policy, journal.ConfigBefore, manifest, managedConfig,
+		)
+		if err != nil {
+			return pdnsConfigMutation{}, err
+		}
+		if _, err := mutation.captureOwnerAwareCurrentWithOps(
+			ctx, false, ops,
+		); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		return mutation, nil
 	}
-	if _, err := mutation.captureOwnerAwareCurrentWithOps(
-		ctx, false, hostPDNSConfigAccessOps(),
-	); err != nil {
-		return pdnsConfigMutation{}, err
+	if firstErr == nil {
+		firstErr = errors.New("managed PowerDNS configuration is required")
 	}
-	return mutation, nil
+	return pdnsConfigMutation{}, firstErr
 }
 
 func pdnsConfigMode(snapshot dnsFileSnapshot) os.FileMode {

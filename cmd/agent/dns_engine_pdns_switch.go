@@ -250,12 +250,45 @@ const pdnsDatabaseSideFileSentence = "PowerDNS's database has SQLite side files 
 	"The server owner restarts PowerDNS on the server (sudo systemctl restart pdns), checks that only " +
 	"pdns.sqlite3 is left in /var/lib/powerdns, then starts the same change again."
 
+// On a server whose managed drop-in is still the published alpha.170's form
+// (no journal-mode line, pdnsmanagedconf.StandaloneWithoutJournalMode),
+// PowerDNS keeps its vendor default WAL: the side files sit beside the live
+// database for as long as it runs, so restarting it does not help and the
+// sentence above would not be true. The Agent then says so in one of these
+// two sentences instead. Components > PowerDNS > Run auto-repair (the Panel's
+// /api/v1/pdns/enable, Agent.ConfigurePowerDNSSQLite) writes this release's
+// drop-in and restarts PowerDNS; it is offered in the first sentence exactly
+// when its own Agent gate (legacyPowerDNSMutationAuthorityCheck) passes, and
+// the second says plainly that no screen operation helps here in this
+// release. Neither was measured on a real PowerDNS yet. Wire contract with
+// cmd/panel (dnsEnginePDNSEarlierSettingsRepairSentence and
+// dnsEnginePDNSEarlierSettingsNoRepairSentence): change both together; each
+// stays within the Panel's 400 runes.
+//
+// alpha.170'in yazdığı ayarlarla PowerDNS WAL kipinde kalır, yan dosyalar
+// o çalıştıkça durur; yeniden başlatmak işe yaramaz. Agent bunu kendi
+// cümlesiyle söyler: onarım düğmesi bu sunucuda çalışabiliyorsa onu adlandırır,
+// çalışamıyorsa bu sürümde motor değişikliğinin olmadığını açıkça söyler.
+const (
+	pdnsEarlierSettingsSideFilePrefix = "PowerDNS's database has side files " +
+		"(pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; " +
+		"nothing was changed and PowerDNS keeps answering. " +
+		"Its settings on this server, written by an earlier CelikPanel release, " +
+		"keep those files while it runs. "
+	pdnsEarlierSettingsRepairSentence = pdnsEarlierSettingsSideFilePrefix +
+		"The server owner runs Components > PowerDNS > Run auto-repair, which rewrites them " +
+		"and restarts PowerDNS, then starts the change again."
+	pdnsEarlierSettingsNoRepairSentence = pdnsEarlierSettingsSideFilePrefix +
+		"The switch to BIND or another DNS engine change is not possible on this server " +
+		"in this release; everything else keeps working."
+)
+
 func requireNoPDNSDatabaseSidecars(path string) error {
 	for _, suffix := range []string{"-journal", "-wal", "-shm"} {
 		if _, err := os.Lstat(path + suffix); !errors.Is(err, os.ErrNotExist) {
 			if err == nil {
 				err = &hostOperatorRefusal{
-					sentence: pdnsDatabaseSideFileSentence,
+					sentence: pdnsDatabaseSideFileSentenceFor(path),
 					cause: errors.New(
 						"PowerDNS database has an unresolved SQLite sidecar",
 					),
@@ -265,6 +298,25 @@ func requireNoPDNSDatabaseSidecars(path string) error {
 		}
 	}
 	return nil
+}
+
+// pdnsDatabaseSideFileSentenceFor names the side-file refusal for the
+// database at path. Only the live database under alpha.170's managed form
+// gets one of the earlier-settings sentences; a candidate or backup path, an
+// unreadable or other drop-in keeps the general one. Read-only.
+func pdnsDatabaseSideFileSentenceFor(path string) string {
+	if filepath.Clean(path) != filepath.Clean(pdnsDBPath()) {
+		return pdnsDatabaseSideFileSentence
+	}
+	config, err := dnsClusterReadFile(dnsManagedConf)
+	if err != nil ||
+		!managedPowerDNSConfigWithoutJournalMode(string(config), pdnsDBPath()) {
+		return pdnsDatabaseSideFileSentence
+	}
+	if legacyPowerDNSMutationAuthorityCheck(false) == nil {
+		return pdnsEarlierSettingsRepairSentence
+	}
+	return pdnsEarlierSettingsNoRepairSentence
 }
 
 // removePDNSDatabaseSidecars discards the -journal, -wal and -shm files that
@@ -526,6 +578,33 @@ func managedPowerDNSStandaloneConfig(ctx context.Context) ([]byte, error) {
 // drop-in through the shared renderer the owner's pdns-peer-inspect also uses.
 func managedPowerDNSStandaloneConfigForAddresses(addresses []string) ([]byte, error) {
 	return pdnsmanagedconf.Standalone(pdnsDBPath(), addresses)
+}
+
+// managedPowerDNSStandaloneConfigForms renders, for this server's listen
+// addresses, the two managed forms of the backend drop-in: this release's,
+// which every writer writes, and the published alpha.170's
+// (pdnsmanagedconf.StandaloneWithoutJournalMode), which stays on a server
+// alpha.170 set up until an operation writes the drop-in again. Readers that
+// prove a preimage or an interrupted write accept either.
+//
+// Yönetilen dosyanın iki biçimi: her yazıcının yazdığı bu sürümünki ve
+// alpha.170'inki. Önceki durumu kanıtlayan okuyucular ikisini de kabul eder.
+func managedPowerDNSStandaloneConfigForms(
+	ctx context.Context,
+) (current, earlier []byte, err error) {
+	addresses, err := publicListenAddresses(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	current, err = managedPowerDNSStandaloneConfigForAddresses(addresses)
+	if err != nil {
+		return nil, nil, err
+	}
+	earlier, err = pdnsmanagedconf.StandaloneWithoutJournalMode(pdnsDBPath(), addresses)
+	if err != nil {
+		return nil, nil, err
+	}
+	return current, earlier, nil
 }
 
 func preparePDNSConfigMutation(

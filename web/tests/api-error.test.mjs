@@ -277,3 +277,30 @@ test('a scheduled task limit refusal is said in words in both languages', async 
     assert.ok(!/cron\.|max_jobs|\{/.test(jobsText), `${locale}: ${jobsText}`);
   }
 });
+
+// A server whose PowerDNS settings the published alpha.170 wrote keeps
+// PowerDNS's side files while it runs, so the general side-file advice
+// (restart, check one file is left) does not help there. The Panel names one
+// of two reasons (cmd/panel dns_engine.go); each says the true next action in
+// the reader's language, never the restart command.
+test('PowerDNS side files under alpha.170 settings name the true next action in EN and TR', () => {
+  const translate = (catalog) => (key) => catalog[key] ?? key;
+  const reasons = {
+    pdns_database_side_file_earlier_settings: { en: /Components, PowerDNS.*Run auto-repair.*restarts PowerDNS.*starts the same change again/, tr: /Bileşenler’de PowerDNS.*Otomatik onarımı çalıştır.*yeniden başlatır/ },
+    pdns_database_side_file_earlier_settings_no_repair: { en: /switch to BIND .* not possible in this release; everything else keeps working/, tr: /BIND’a geçiş .* bu sürümde yapılamaz; geri kalan her şey çalışmaya devam eder/ },
+  };
+  for (const [reason, want] of Object.entries(reasons)) {
+    const error = { code: 'DNS_ENGINE_CHANGE_NOT_COMMITTED', reason, message: 'server words' };
+    const english = apiErrorText(error, translate(en));
+    const turkish = apiErrorText(error, translate(tr));
+    assert.equal(english, en['err.DNS_ENGINE_CHANGE_NOT_COMMITTED.' + reason]);
+    assert.equal(turkish, tr['err.DNS_ENGINE_CHANGE_NOT_COMMITTED.' + reason]);
+    assert.match(english, want.en);
+    assert.match(turkish, want.tr);
+    for (const text of [english, turkish]) {
+      assert.match(text, /^(Nothing was changed and PowerDNS keeps answering|Hiçbir şey değiştirilmedi ve PowerDNS yanıt vermeye devam ediyor)/);
+      assert.match(text, /earlier CelikPanel release|önceki bir CelikPanel sürümü/);
+      assert.doesNotMatch(text, /systemctl/);
+    }
+  }
+});

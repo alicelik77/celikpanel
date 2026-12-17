@@ -437,15 +437,38 @@ func effectiveManagedPowerDNSConfig() (bool, string, error) {
 	return true, "", nil
 }
 
+// validManagedPowerDNSConfig accepts exactly the two managed forms of the
+// backend drop-in: this release's (pdnsmanagedconf.Standalone) and the
+// published alpha.170's, which lacks the journal-mode line
+// (pdnsmanagedconf.StandaloneWithoutJournalMode). Nothing rewrites the file at
+// an update, so a server whose PowerDNS alpha.170 installed keeps that form;
+// refusing it refused every DNS change there after the update. The journal
+// key, when present, must be pdnsmanagedconf.JournalMode exactly once.
+//
+// Yönetilen dosyanın tam iki biçimi kabul edilir: bu sürümünki ve günlük kipi
+// satırı olmayan alpha.170'inki. Anahtar varsa değeri tek kez DELETE olur.
 func validManagedPowerDNSConfig(config, databasePath string) bool {
+	valid, _ := managedPowerDNSConfigForm(config, databasePath)
+	return valid
+}
+
+// managedPowerDNSConfigWithoutJournalMode reports alpha.170's managed form:
+// valid, and the journal-mode line absent. Under it PowerDNS keeps its
+// vendor default WAL, so its side files sit beside the database while it runs.
+func managedPowerDNSConfigWithoutJournalMode(config, databasePath string) bool {
+	valid, journalSet := managedPowerDNSConfigForm(config, databasePath)
+	return valid && !journalSet
+}
+
+func managedPowerDNSConfigForm(config, databasePath string) (valid, journalSet bool) {
 	if hasPowerDNSLineContinuation(config) {
-		return false
+		return false, false
 	}
 	want := map[string]string{
 		"launch":                       "gsqlite3",
 		"gsqlite3-dnssec":              "yes",
 		"gsqlite3-database":            filepath.Clean(databasePath),
-		"gsqlite3-pragma-journal-mode": pdnsmanagedconf.JournalMode,
+		pdnsmanagedconf.JournalModeKey: pdnsmanagedconf.JournalMode,
 		"local-address":                "",
 		"zone-cache-refresh-interval":  "0",
 		"webserver":                    "no",
@@ -458,30 +481,35 @@ func validManagedPowerDNSConfig(config, databasePath string) bool {
 			continue
 		}
 		if _, required := want[key]; !required {
-			return false
+			return false, false
 		}
 		if _, duplicate := seen[key]; duplicate || value == "" {
-			return false
+			return false, false
 		}
 		seen[key] = value
 	}
 	for key, expected := range want {
 		actual, ok := seen[key]
 		if !ok {
-			return false
+			if key == pdnsmanagedconf.JournalModeKey {
+				// alpha.170's form: the one directive it did not write.
+				continue
+			}
+			return false, false
 		}
 		switch key {
 		case "local-address":
 			if !validManagedPowerDNSLocalAddresses(actual) {
-				return false
+				return false, false
 			}
 		default:
 			if actual != expected {
-				return false
+				return false, false
 			}
 		}
 	}
-	return true
+	_, journalSet = seen[pdnsmanagedconf.JournalModeKey]
+	return true, journalSet
 }
 
 func validManagedPowerDNSLocalAddresses(value string) bool {
