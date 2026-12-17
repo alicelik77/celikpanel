@@ -7,13 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"os/user"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -45,28 +42,14 @@ func runAsSiteUser(ctx context.Context, username, dir string, argv []string, std
 	if home := strings.TrimSuffix(account.HomeDir, "/"); home == "" || (dir != home && !strings.HasPrefix(dir, home+"/")) {
 		return "", errors.New("the site user does not belong to this site")
 	}
-	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", `umask 027; exec "$@"`, "sh"}, argv...)...)
-	cmd.Dir = dir
+	// R4c3: in a mount namespace of its own whose table names no other
+	// site (site_account_exec_linux.go); the process group, its kill and the
+	// parent-death signal as before.
+	cmd := siteAccountCommand(ctx, uid, gid, dir, append([]string{"/bin/sh", "-c", `umask 027; exec "$@"`, "sh"}, argv...), true)
 	cmd.Env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=" + account.HomeDir, "USER=" + username,
 		"LOGNAME=" + username, "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setpgid:    true,
-		Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}},
-		Pdeathsig:  syscall.SIGKILL,
-	}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		err := unix.Kill(-cmd.Process.Pid, unix.SIGKILL)
-		if errors.Is(err, unix.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
-	cmd.WaitDelay = 5 * time.Second
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}

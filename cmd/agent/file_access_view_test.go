@@ -113,7 +113,9 @@ func installFileAccessViewFake(t *testing.T) *fileAccessViewFake {
 		}
 		return nil
 	}
-	fileAccessViewPrograms = func() (string, string, error) { return "/usr/bin/mount", "/usr/bin/umount", nil }
+	fileAccessViewPrograms = func() (string, string, string, error) {
+		return "/usr/bin/mount", "/usr/bin/umount", "/usr/bin/flock", nil
+	}
 	fileAccessEnsureJail = func(chroot string, users []fileaccess.JailUser) ([]string, bool, error) {
 		host.mu.Lock()
 		defer host.mu.Unlock()

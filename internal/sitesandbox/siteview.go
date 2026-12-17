@@ -23,6 +23,10 @@ import (
 // service (with the system bus), each ending with the logins' folders (13 Dec
 // 2026; units written before that were brought to it by that release's
 // generation rules or are of an earlier generation, which the step names).
+// They are alpha.170's, and stay exactly these: R4c (17 December 2026) adds
+// the sandbox helper's root to this release's one list (NameHiddenPaths), and
+// the R4b forms of this branch without it were never published, so only
+// alpha.170's lines and this release's line exist on servers.
 func earlierHiddenLines() []string {
 	family := append([]string{}, InaccessiblePaths...)
 	return []string{

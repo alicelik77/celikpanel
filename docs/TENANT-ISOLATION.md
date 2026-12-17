@@ -157,6 +157,21 @@ task sees only its own account's processes
 sessions and a site's PHP in the shared pool of earlier releases are not
 such units and keep the view described above.
 
+**The mount table (R4c, 17 December 2026).** The folders below which sites'
+folders are bound (`/run/celikpanel-sandbox`, one bind per running site unit;
+`/run/celikpanel-ftp`, the logins' jails; `/var/www/celikpanel/access`, the
+file-access views, only on a server with file access) are each a mount point of its
+own, shared in a peer group of its own, made so by the sandbox helper before
+every bind and by the Agent, and every unit above hides all three, which
+unmounts its copy of each folder's mount, so a bind made later has nothing to
+land on in it. A site's unit therefore reads from the kernel's mount table
+(`/proc/self/mountinfo`) its own folder and no other site's folder name
+(domain), neither of a site whose program or PHP started before it nor of one
+that started after; the owner's own mounts and unmounts still reach every
+unit, and a site's bind leaves every other service when the site stops
+([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a, §2.3). A scheduled task cannot list
+or read the other sites' folders, as before (the sites' folder is `0711`).
+
 ## 3a. What a new PHP site's PHP can reach (2 December 2026)
 
 *Tested as components only, not yet proven on a real system; the check on Debian 13 and
@@ -336,13 +351,12 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
 
 ## 4. Open (proposals, not built)
 
-- A site's programs can read the folder names (the domains) of the sites
-  whose programs or PHP are running, from the kernel's mount table; nothing
-  of their files, accounts, mailboxes or processes. A file-access view or a
-  login switched on after a unit started shows there too (SITE-SANDBOX.md
-  §2.3). Hiding the bind folder with `TemporaryFileSystem=` hides only the
-  binds made before a unit's start, so it was not built (R4b correction
-  round, 16 December 2026).
+- The database tool's instance keeps its own hidden-paths list: it shows
+  in its mount table the sites' binds and the logins' jails, those that
+  existed at its start and later ones (R4c). A site unit written by
+  alpha.170 that the site view step has not brought to this release's form
+  yet, or one the owner changed, shows the binds that existed at its start
+  and later ones, as under alpha.170 (SITE-SANDBOX.md §2.3).
 - A scheduled task's `/dev/shm` is the server's shared one (SITE-SANDBOX.md
   §9.2).
 
@@ -364,6 +378,20 @@ no longer `subscriptions/<subscription number>/sites/<domain number>`.
   `0644` and names the mailboxes with an autoresponder; delivery,
   forwarding and sign-in with the new modes need the real-system check of
   SITE-SANDBOX.md §2.3.
+
+Closed by R4c3 (17 December 2026): what CelikPanel itself runs with a
+site's account outside a unit (a database load, an application's install
+steps, the mkdir, rm and mv of an app's folder, a service app's shell steps,
+a WordPress tool of a site in the earlier PHP form) runs in a mount
+namespace of its own in which nothing is mounted below
+`/run/celikpanel-sandbox`, `/run/celikpanel-ftp` and
+`/var/www/celikpanel/access`, each that exists made a mount point of its
+own, shared in a peer group of its own, before the start (the views' folder
+only on a server with file access), so a site's PHP or task that reads such a
+process's mount table finds no other site there, neither a bind made before
+the command started nor one made while it runs; where the kernel refuses
+that namespace, or a folder cannot be made a mount point of its own, nothing
+is run (SITE-SANDBOX.md §2.3).
 
 ## 5. Lab steps (Debian 13 and Ubuntu 24.04, two customers A and B)
 

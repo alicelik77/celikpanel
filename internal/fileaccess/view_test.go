@@ -205,7 +205,7 @@ func TestJailFilesUseTheDomainAsHome(t *testing.T) {
 }
 
 func TestViewUnitIsNativeAndSealed(t *testing.T) {
-	text, err := RenderViewUnit(viewEntry(), "/usr/bin/mount", "/usr/bin/umount")
+	text, err := RenderViewUnit(viewEntry(), "/usr/bin/mount", "/usr/bin/umount", "/usr/bin/flock")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,10 +221,13 @@ func TestViewUnitIsNativeAndSealed(t *testing.T) {
 		"[Unit]\nDescription=Site folder of peptamino_net for file access\n",
 		"RequiresMountsFor=" + folder + " /var/www/celikpanel/access/peptamino_net\n",
 		"Before=ssh.service sshd.service vsftpd.service\n",
+		"AssertPathIsDirectory=/var/www/celikpanel/access\n",
 		"Type=oneshot\nRemainAfterExit=yes\n",
-		"ExecStart=/usr/bin/mount --bind -o nosuid,nodev " + folder + " /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
-		"ExecStart=/usr/bin/mount -o remount,bind,nosuid,nodev /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
-		"ExecStop=/usr/bin/umount /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
+		// R4c (review A's F2): every mount and unmount under the views' root's lock
+		"ExecStart=/usr/bin/flock /var/www/celikpanel/access /usr/bin/mount --bind -o nosuid,nodev " + folder + " /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
+		"ExecStart=/usr/bin/flock /var/www/celikpanel/access /usr/bin/mount -o remount,bind,nosuid,nodev /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
+		"ExecStop=/usr/bin/flock /var/www/celikpanel/access /usr/bin/umount /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
+		"ExecStopPost=-/usr/bin/flock /var/www/celikpanel/access /usr/bin/umount -q /var/www/celikpanel/access/peptamino_net/peptamino.net\n",
 		"[Install]\nWantedBy=multi-user.target\n",
 	} {
 		if !strings.Contains(body, want) {
@@ -237,11 +240,21 @@ func TestViewUnitIsNativeAndSealed(t *testing.T) {
 			t.Fatalf("a CelikPanel program in the unit: %s", line)
 		}
 	}
-	if _, err := RenderViewUnit(Entry{Username: "a", SubscriptionID: 1, DomainID: 1}, "/usr/bin/mount", "/usr/bin/umount"); err == nil {
+	if _, err := RenderViewUnit(Entry{Username: "a", SubscriptionID: 1, DomainID: 1}, "/usr/bin/mount", "/usr/bin/umount", "/usr/bin/flock"); err == nil {
 		t.Fatal("an entry without a domain name rendered a unit")
 	}
-	if _, err := RenderViewUnit(viewEntry(), "mount", "/usr/bin/umount"); err == nil {
+	if _, err := RenderViewUnit(viewEntry(), "mount", "/usr/bin/umount", "/usr/bin/flock"); err == nil {
 		t.Fatal("a relative program accepted")
+	}
+	if _, err := RenderViewUnit(viewEntry(), "/usr/bin/mount", "/usr/bin/umount", "flock"); err == nil {
+		t.Fatal("a relative flock accepted")
+	}
+	// No mount or unmount line runs without the lock.
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "Exec") && (strings.Contains(line, "mount ") || strings.Contains(line, "umount ")) &&
+			!strings.Contains(line, "=/usr/bin/flock /var/www/celikpanel/access /usr/bin/") && !strings.Contains(line, "=-/usr/bin/flock /var/www/celikpanel/access /usr/bin/") {
+			t.Fatalf("a mount line without the views' root's lock: %s", line)
+		}
 	}
 	readme := RenderAccessReadme()
 	if !strings.Contains(readme, "not copies") || !strings.Contains(readme, "kopyaları değildir") || strings.Contains(readme, "subscriptions") {

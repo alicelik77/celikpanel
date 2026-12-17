@@ -224,8 +224,9 @@ CelikPanel'den hiçbir şey çalışmaz.
 
 | Ne | Ne yapar | CelikPanel olmadan |
 |---|---|---|
-| `/etc/systemd/system/celikpanel-files-<hesap>.service`, dosya erişimi olan her hesap için bir tane | Açılışta, sshd ve vsftpd'den önce, sitenin klasörünü util-linux `mount --bind -o nosuid,nodev` ile `/var/www/celikpanel/access/<hesap>/<alan adı>` üzerine bağlar; `multi-user.target` için etkindir | Her açılışta klasörü bağlamayı sürdürür. Değiştirdiğiniz bir birim korunur ve yöneticinin ekranında adı geçer |
+| `/etc/systemd/system/celikpanel-files-<hesap>.service`, dosya erişimi olan her hesap için bir tane | Açılışta, sshd ve vsftpd'den önce, sitenin klasörünü util-linux `mount --bind -o nosuid,nodev` ile `/var/www/celikpanel/access/<hesap>/<alan adı>` üzerine bağlar, her bağlama ve çözmeyi `/var/www/celikpanel/access` klasörünün util-linux `flock` kilidi altında yapar; `multi-user.target` için etkindir | Her açılışta klasörü bağlamayı sürdürür. Değiştirdiğiniz bir birim korunur ve yöneticinin ekranında adı geçer |
 | `/var/www/celikpanel/access/` (root 0711), `access/<hesap>/` (root:<hesabın grubu> 0750), bağlama noktası, komut satırı hapsinin klasörleri, bir `README` | Her hesabın kapatıldığı kök | Olduğu gibi kalır |
+| Kendi üzerine bağlanmış, her biri kendine ait bir eş grubunda paylaşılan üç klasör (R4c, 17 Aralık 2026): `/run/celikpanel-sandbox`, `/run/celikpanel-ftp` ve bir hesabın dosya erişimi varken `/var/www/celikpanel/access` ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a) | Kum havuzu yardımcısı bir sitenin birimi başlamadan önce ve Ajan yapar; böylece bir sitenin programı başladıktan sonra altlarına yapılan bir bağlama o programın bağlama tablosuna ulaşmaz | Zararsızdır; bir sonraki yeniden başlatmada gider, bir site programının bir sonraki başlangıcında yeniden yapılır (görünümlerin klasörü yalnız bir hesabın dosya erişimi varken). `/var/www` bağlamasını çözmeden ya da `/var/www/celikpanel` klasörünü kaldırmadan önce görünümlerin birimlerini durdurun ve `umount -R /var/www/celikpanel/access` çalıştırın |
 | sshd ekinin `ChrootDirectory`, `ForceCommand internal-sftp -d /<alan adı>` satırları ve `name=<alan adı>` kayıt anahtarı; vsftpd'nin hesap başına `local_root` satırı | SFTP'yi, komut satırını ve FTP'yi hesabın köküne yöneltir | Son yazıldığı gibi kalır |
 
 Bir hesabın dosya erişimini elle kapatmak için: ekten onun `Match User` bölümünü ve kayıt
@@ -233,7 +234,10 @@ satırını çıkarın, `sshd -t`, ssh'yi yeniden yükleyin; hesabı vsftpd'nin 
 listesinden ve hesaba ait dosyasından çıkarın; sonra
 `systemctl disable --now celikpanel-files-<hesap>`, birim dosyasını kaldırın,
 `systemctl daemon-reload`, `findmnt` ile `access/<hesap>` altında bağlı bir şey
-kalmadığını denetleyin ve ancak o zaman o klasörü kaldırın. Elle düzenlediğiniz ek sizindir: siz
+kalmadığını denetleyin ve ancak o zaman o klasörü kaldırın. Dosya erişimi olan son hesapsa
+`/var/www/celikpanel/access` hâlâ kendi üzerine bağlı olabilir (yukarıdaki satır):
+`umount /var/www/celikpanel/access` onu kaldırır, ya da bir sonraki yeniden başlatmada
+gider. Elle düzenlediğiniz ek sizindir: siz
 dosyayı kaldırana ya da CelikPanel'in sürümünü geri koyana kadar CelikPanel bu sunucuda
 hiçbir hesabın erişimini değiştirmez ve ekranı bunu söyler. `/var/www/celikpanel/access` klasörünü kendi `/var/www` yedeklerinizin dışında
 bırakın: klasörleri sitelerin görünümleridir, kopyaları değildir; içlerinde silmek sitelerin

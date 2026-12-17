@@ -13,7 +13,7 @@ import (
 // check runs the address block scope (which runs the site view part too)
 // again.
 func siteViewDue(kept *transport.SideDoorsSiteView) bool {
-	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "" || len(kept.Pending) > 0)
+	return kept != nil && (len(kept.Units) > 0 || kept.Run != "" || kept.ReloadFailed != "" || len(kept.Pending) > 0 || len(kept.MountTable) > 0)
 }
 
 // siteViewProblems are the Problems now lines of the site view step (R4b,
@@ -24,7 +24,9 @@ func siteViewDue(kept *transport.SideDoorsSiteView) bool {
 // (D-024: never down silently); a unit that waits for an operation, a move or
 // the panel's update needs nobody; a verified failure is the administrator's;
 // a unit the server's owner changed (or without CelikPanel's header) is the
-// owner's; a unit of an earlier generation is named for what it is. A code
+// owner's; a unit of an earlier generation is named for what it is; a root
+// that is not a mount point of its own in a group of its own, or below which
+// binds stay hidden (R4c), is the administrator's. A code
 // this Panel does not know is one plain line, never dropped.
 func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []monitoringProblem {
 	if view == nil {
@@ -53,6 +55,13 @@ func siteViewProblems(view *transport.SideDoorsSiteView, checkedAt string) []mon
 	}
 	if view.ReloadFailed != "" {
 		add("failed", "systemctl daemon-reload")
+	}
+	// R4c: a root below which sites' folders are bound that could not be made
+	// a mount point of its own in a group of its own, or below which binds
+	// stay hidden (the administrator's; sites run as before, and the next
+	// check tries again).
+	for _, root := range view.MountTable {
+		add("mount_table", root)
 	}
 	var out []monitoringProblem
 	for _, group := range order {

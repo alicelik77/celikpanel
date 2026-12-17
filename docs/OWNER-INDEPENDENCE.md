@@ -223,8 +223,9 @@ nothing of CelikPanel runs at boot for them.
 
 | What | What it does | Without CelikPanel |
 |---|---|---|
-| `/etc/systemd/system/celikpanel-files-<account>.service`, one per account with file access | At boot, before sshd and vsftpd, binds the site's folder onto `/var/www/celikpanel/access/<account>/<domain>` with util-linux `mount --bind -o nosuid,nodev`; enabled for `multi-user.target` | Keeps attaching the folder at every boot. A unit you change is kept and named on the administrator's screen |
+| `/etc/systemd/system/celikpanel-files-<account>.service`, one per account with file access | At boot, before sshd and vsftpd, binds the site's folder onto `/var/www/celikpanel/access/<account>/<domain>` with util-linux `mount --bind -o nosuid,nodev`, each mount and unmount under util-linux `flock` of `/var/www/celikpanel/access`; enabled for `multi-user.target` | Keeps attaching the folder at every boot. A unit you change is kept and named on the administrator's screen |
 | `/var/www/celikpanel/access/` (root 0711), `access/<account>/` (root:<the account's group> 0750), the mount point, the command-line jail's folders, a `README` | Each account's closed-in root | Stays as it is |
+| Three folders bound onto themselves, each shared in a peer group of its own (R4c, 17 December 2026): `/run/celikpanel-sandbox`, `/run/celikpanel-ftp` and, where an account has file access, `/var/www/celikpanel/access` ([SITE-SANDBOX.md](SITE-SANDBOX.md) §1a) | Made by the sandbox helper before a site's unit starts and by the Agent, so that a bind made below them after a site's program started does not reach that program's mount table | Harmless; gone at the next restart and made again at the next start of a site's program (the views' folder only where an account has file access). Before you unmount `/var/www` or remove `/var/www/celikpanel`, stop the views' units and run `umount -R /var/www/celikpanel/access` |
 | The sshd drop-in's `ChrootDirectory`, `ForceCommand internal-sftp -d /<domain>` and record key `name=<domain>`; vsftpd's per-account `local_root` | Point SFTP, the command line and FTP at the account's root | Stays as last written |
 
 To close one account's file access by hand: remove its `Match User` block and
@@ -232,7 +233,10 @@ its record line from the drop-in, `sshd -t`, reload ssh; remove it from
 vsftpd's user list and its per-account file; then
 `systemctl disable --now celikpanel-files-<account>`, remove the unit file,
 `systemctl daemon-reload`, check with `findmnt` that nothing is attached under
-`access/<account>`, and only then remove that folder. A drop-in you edited is yours: CelikPanel then changes no
+`access/<account>`, and only then remove that folder. When it was the last
+account with file access, `/var/www/celikpanel/access` may still be a bind
+of itself (the row above): `umount /var/www/celikpanel/access` takes it away,
+or it goes at the next restart. A drop-in you edited is yours: CelikPanel then changes no
 account's access on this server, and its screen says so, until you remove the
 file or put CelikPanel's version back. Leave
 `/var/www/celikpanel/access` out of your own backups of `/var/www`: its

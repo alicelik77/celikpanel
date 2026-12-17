@@ -45,3 +45,19 @@ func Main(_ []string, stderr io.Writer) int {
 	fmt.Fprintln(stderr, "celikpanel-sandbox: the helper runs only on Linux")
 	return 1
 }
+
+// LockRoot needs Linux (flock of the root's folder).
+func LockRoot(root string) (func(), error) {
+	return nil, errors.New("the root's lock is taken only on Linux")
+}
+
+// EnsureRootMount needs Linux (mount propagation); nothing is changed.
+func EnsureRootMount(root string) (RootStep, error) {
+	return RootInOwnGroup, errors.New("a mount point of its own is made only on Linux")
+}
+
+// RootInUseNow needs Linux (the kernel's mount table); nothing is mounted.
+func RootInUseNow(root string) bool { return false }
+
+// RootWanted needs Linux; no root is made a mount point.
+func RootWanted(root string) bool { return false }

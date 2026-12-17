@@ -137,6 +137,19 @@ gizlidir; zamanlanmış görev yalnız kendi hesabının süreçlerini görür
 ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §2.3). Sitenin SSH, SFTP ve FTP oturumları ve önceki
 sürümlerin ortak havuzundaki bir sitenin PHP'si böyle birimler değildir; yukarıdaki görünümü korur.
 
+**Bağlama tablosu (R4c, 17 Aralık 2026).** Altına sitelerin klasörleri bağlanan klasörlerin
+(`/run/celikpanel-sandbox`, çalışan her site birimi için bir bağlama; `/run/celikpanel-ftp`, girişlerin
+hapisleri; `/var/www/celikpanel/access`, dosya erişimi görünümleri, yalnız dosya erişimi olan sunucuda) her biri
+kendine ait bir eş grubunda paylaşımlı olan kendi bağlama noktasıdır (korumalı alan yardımcısı bunu her
+bağlamadan önce, ajan da kendi denetiminde yapar) ve yukarıdaki her birim üçünü de gizler; bu, her
+klasörün bağlamasının birimdeki kopyasını ayırır, böylece sonra yapılan bir bağlama birimde konacak yer
+bulamaz. Bu yüzden bir sitenin birimi çekirdeğin bağlama tablosundan
+(`/proc/self/mountinfo`) kendi klasörünü okur, başka hiçbir sitenin klasör adını (alan adını) okumaz;
+programı ya da PHP'si ondan önce başlamış bir sitenin de, sonra başlayan bir sitenin de; sahibin kendi
+bağlamaları ve ayırmaları her birime ulaşmaya devam eder ve bir sitenin bağlaması site durunca diğer
+her hizmetten çıkar ([SITE-SANDBOX.tr.md](SITE-SANDBOX.tr.md) §1a, §2.3). Zamanlanmış bir görev diğer
+sitelerin klasörlerini eskisi gibi listeleyemez, okuyamaz (sitelerin klasörü `0711`'dir).
+
 ## 3a. Yeni bir PHP sitesinin PHP'sinin ulaşabildikleri (2 Aralık 2026)
 
 *Yalnız bileşen olarak test edildi, gerçek bir sistemde henüz kanıtlanmadı; Debian 13 ve Ubuntu
@@ -321,12 +334,11 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
 
 ## 4. Açık kalanlar (öneri, yapılmadı)
 
-- Bir sitenin programları, programları ya da PHP'si çalışan sitelerin klasör adlarını (alan
-  adlarını) çekirdeğin bağlama tablosundan okuyabilir; onların dosyalarından, hesaplarından, posta
-  kutularından ya da süreçlerinden hiçbir şeyi okuyamaz. Bir birim başladıktan sonra açılan bir dosya
-  erişimi görünümü ya da giriş de orada görünür (SITE-SANDBOX.tr.md §2.3). Bağlama klasörünü
-  `TemporaryFileSystem=` ile gizlemek yalnız birimin başlangıcından önce yapılan bağlamaları gizler; bu
-  yüzden yapılmadı (R4b düzeltme turu, 16 Aralık 2026).
+- Veritabanı aracının örneği kendi gizli yollar listesini korur: bağlama tablosunda sitelerin
+  bağlamalarını ve girişlerin hapislerini, başladığı anda var olanları da sonrakileri de gösterir (R4c).
+  alpha.170'in yazdığı ve site görünümü adımının henüz bu sürümün biçimine getirmediği bir site birimi
+  ya da sahibin değiştirdiği bir birim, başladığı anda var olan bağlamaları ve sonrakileri alpha.170'teki
+  gibi gösterir (SITE-SANDBOX.tr.md §2.3).
 - Zamanlanmış bir görevin `/dev/shm` klasörü sunucunun paylaşılan klasörüdür (SITE-SANDBOX.tr.md
   §9.2).
 
@@ -344,6 +356,18 @@ Bu adımlar için ayrıca geçerli olanlar (iki bağımsız incelemeden sonra d�
   otomatik yanıtlayıcının iletim tablosu (`/etc/postfix/celikpanel_transport`) `0644` kalır ve
   otomatik yanıtlayıcısı olan posta kutularını adlandırır; yeni kiplerle teslim, yönlendirme ve oturum
   açma SITE-SANDBOX.tr.md §2.3'teki gerçek sistem denetimini bekler.
+
+R4c3 ile kapandı (17 Aralık 2026): CelikPanel'in kendisinin bir sitenin hesabıyla bir birimin dışında
+çalıştırdıkları (bir veritabanı yüklemesi, bir uygulamanın kurulum adımları, bir uygulama klasörünün
+mkdir, rm ve mv işlemleri, bir hizmet uygulamasının kabuk adımları, önceki PHP biçimindeki bir sitenin
+WordPress aracı), `/run/celikpanel-sandbox`, `/run/celikpanel-ftp` ve `/var/www/celikpanel/access`
+klasörlerinin altında hiçbir şeyin bağlı olmadığı kendine ait bir bağlama ad alanında çalışır; bu
+klasörlerden var olan her biri başlangıçtan önce kendine ait bir eş grubunda paylaşımlı olan kendi bağlama
+noktası yapılır (görünümlerin klasörü yalnız dosya erişimi olan sunucuda); böylece böyle bir sürecin
+bağlama tablosunu okuyan bir sitenin PHP'si ya da görevi orada başka bir site bulmaz, ne komut
+başlamadan önce yapılmış bir bağlamayı ne de komut çalışırken yapılanı; çekirdeğin bu ad alanına izin
+vermediği ya da bir klasörün kendi bağlama noktası yapılamadığı yerde hiçbir şey çalıştırılmaz
+(SITE-SANDBOX.tr.md §2.3).
 
 ## 5. Laboratuvar adımları (Debian 13 ve Ubuntu 24.04, iki müşteri A ve B)
 

@@ -103,8 +103,23 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 //     one mount per account with file access, its mount point named after the
 //     domain. Hiding it unmounts those mounts in the unit's own namespace, so a
 //     task's mount table no longer lists them (programs and PHP already have the
-//     empty hosting tree there). A view mounted while a unit runs still reaches
-//     its table; docs/SITE-SANDBOX.md §2.3 says so.
+//     empty hosting tree there). Since R4c (17 December 2026) the root is a
+//     mount point of its own, shared in a peer group of its own, while a view
+//     exists (sandboxbind's rootmount.go): hiding it unmounts the unit's copy
+//     of that mount, so a view mounted while a unit runs no longer reaches its
+//     table either;
+//   - (R4c, 17 December 2026) the sandbox helper's root, MountRoot
+//     (/run/celikpanel-sandbox): one bind per running site unit, its source
+//     the site's folder, so its domain. Hiding it unmounts, in the unit's own
+//     view at its start, the binds of every other unit that runs then; the
+//     root is a mount point of its own, shared in a peer group of its own (the
+//     helper makes it so before every bind), and hiding it unmounts the unit's
+//     copy of that mount, so a bind made after the unit started has nothing
+//     to land on in its view and never reaches it. The
+//     unit's own BindPaths= source lies below it and still works: systemd
+//     resolves a bind's source on the host's tree, not in the view it builds
+//     (measured on systemd 257, read in systemd 249's namespace.c). Nothing a
+//     site's program, PHP, task or step needs lies there;
 //
 // Not in it, on purpose: /etc/celikpanel-cron (a task's own shell reads its
 // script there, inside the task's view; the folder names sites only by number
@@ -126,6 +141,7 @@ var NameHiddenPaths = []string{
 	"/run/systemd/units", "/run/systemd/sessions", "/run/systemd/users", "/run/utmp",
 	"/etc/ssl/celikpanel",
 	hostingpath.HostingBase() + "/access",
+	MountRoot,
 }
 
 // SiteHiddenPaths is the ONE hidden-paths list of every kind that runs a site's
@@ -210,7 +226,11 @@ var PrepareAccountView func(account string) error
 // None of these changes what a task may write in the site's folder: no
 // ProtectSystem=, no hosting tree of its own. No bind step runs before a task:
 // where the logins' folder is missing when a task starts, systemd skips the
-// path (the "-").
+// path (the "-"). Since R4c (17 December 2026) the one list names the sandbox
+// helper's root too, and that root, the logins' and the views' are mount
+// points of their own, each shared in a peer group of its own, so a task's
+// mount table names no other site's folder, neither one bound before its run
+// nor one bound during it.
 func TaskDirectives(account string, socketBind bool) []string {
 	lines := []string{"PrivateTmp=yes", "ProtectProc=invisible", AccountViewLine(account), SiteHiddenPathsLine()}
 	if socketBind {

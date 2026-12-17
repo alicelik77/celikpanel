@@ -15,8 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -90,28 +88,14 @@ var wordpressRunAsSite = func(ctx context.Context, site transport.WordPressSite,
 	if form.newForm {
 		return wordpressRunInToolStep(ctx, wordpressToolSite{SiteID: site.SiteID, Username: site.Username, Home: filepath.Clean(account.HomeDir)}, dir, stdin, binary, args)
 	}
-	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Dir = dir
+	// R4c3: in a mount namespace of its own whose table names no other
+	// site (site_account_exec_linux.go); the process group, its kill and the
+	// parent-death signal as before.
+	cmd := siteAccountCommand(ctx, uid, gid, dir, append([]string{binary}, args...), true)
 	cmd.Env = []string{
 		"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "LANG=C",
 		"HOME=" + account.HomeDir, "USER=" + site.Username,
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setpgid:    true,
-		Credential: &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid), Groups: []uint32{}},
-		Pdeathsig:  syscall.SIGKILL,
-	}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
-	cmd.WaitDelay = 5 * time.Second
 	if stdin != nil {
 		cmd.Stdin = strings.NewReader(string(stdin))
 	}

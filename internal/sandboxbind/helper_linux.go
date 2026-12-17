@@ -46,7 +46,19 @@ type Helper struct {
 	// builds the unit's view: a hidden path that is missing at that moment is
 	// skipped ("-"), and a login made later would then show in that unit.
 	LoginJailRoot string
-	Mounter       Mounter
+	// AccessRoot is fileaccess.AccessRoot() in production ("" leaves it
+	// alone): the file-access views' root, made a mount point of its own in a
+	// group of its own before each bind when something is mounted below it
+	// (R4c, rootmount.go; a server without file access keeps an ordinary
+	// folder there).
+	AccessRoot string
+	// GuardRoot is GuardRootMount in production (nil: never called, the
+	// component tests): it takes a root's lock and makes the root a mount
+	// point of its own in a group of its own, so that what is bound below it
+	// reaches no unit that hides the root (R4c, 17 December 2026). A failure
+	// is said in the journal and the unit starts as before.
+	GuardRoot func(root string) (unlock func(), err error)
+	Mounter   Mounter
 	// LookupUser resolves the unit's account.
 	LookupUser func(name string) (Account, error)
 	// UnitInfo reads the sandboxed unit's settings from systemd.
@@ -145,6 +157,19 @@ func (h Helper) Start(req StartRequest) error {
 	if err := h.loginJailRootDir(); err != nil {
 		return err
 	}
+	// R4c: the logins' root, the views' root when something is mounted
+	// below it or an account's folder waits there for its view (RootWanted),
+	// then this root under its lock until the bind below is made
+	// (rootmount.go).
+	if h.LoginJailRoot != "" {
+		h.guardRoot(h.LoginJailRoot, req.Unit)()
+	}
+	if h.AccessRoot != "" {
+		if fi, err := os.Lstat(h.AccessRoot); err == nil && fi.IsDir() && rootInUse(h.AccessRoot) {
+			h.guardRoot(h.AccessRoot, req.Unit)()
+		}
+	}
+	defer h.guardRoot(h.MountRoot, req.Unit)()
 	if err := h.rootDir(h.unitDir(req.Unit)); err != nil {
 		return err
 	}
@@ -159,6 +184,28 @@ func (h Helper) Start(req StartRequest) error {
 		return fmt.Errorf("the app folder could not be bound onto %s: %v", target, err)
 	}
 	return nil
+}
+
+// rootInUse says whether the views' root is to be a mount point of its own
+// now (RootWanted; a seam: the component tests set it).
+var rootInUse = RootWanted
+
+// guardRoot runs GuardRoot for root and says a failure in the journal; the
+// returned unlock is never nil.
+func (h Helper) guardRoot(root, unit string) (unlock func()) {
+	if h.GuardRoot == nil {
+		return func() {}
+	}
+	unlock, err := h.GuardRoot(root)
+	if unlock == nil {
+		unlock = func() {}
+	}
+	if err != nil {
+		for _, line := range rootMountFailure("celikpanel-sandbox", root, unit, err) {
+			h.logf("%s", line)
+		}
+	}
+	return unlock
 }
 
 // Stop removes the mount (the bind unit's stop).
