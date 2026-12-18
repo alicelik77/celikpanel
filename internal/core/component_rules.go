@@ -40,7 +40,7 @@ import (
 // Bileşen dışında bir bileşeni gerektirebilecek şeyler; her tür, boş
 // değilken kaldırmayı reddeder.
 const (
-	UseSites             = "sites"              // every hosted site except DNS-only domains
+	UseSites             = "sites"              // every hosted site on nginx except DNS-only domains
 	UseApacheSites       = "apache_sites"       // sites recorded on Apache
 	UsePHPSites          = "php_sites"          // PHP sites (by version for one version)
 	UseNodeSites         = "node_sites"         // Node.js sites (by version for one version)
@@ -410,12 +410,13 @@ func ValidateComponentRules() error {
 // requirement of that kind is said, not installed.
 // Birlikte kurulum: eksik ve burada tek başına kurulabilen gereksinim, aynı
 // kalıcı işlemde önce kurulur.
+// The web server is the one the seat resolves to (web_server_seat.go).
 var installTogetherMembers = map[string]bool{
-	"nginx":      true,
-	"php-fpm":    true,
-	"mariadb":    true,
-	"postgresql": true,
-	"nftables":   true,
+	WebServerForSeat(nil): true,
+	"php-fpm":             true,
+	"mariadb":             true,
+	"postgresql":          true,
+	"nftables":            true,
 }
 
 // InstallableTogether reports whether id may be installed as another

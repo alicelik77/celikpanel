@@ -306,8 +306,10 @@ func serverSetupComponentDependencies(id string) []string {
 			continue
 		}
 		switch dependency {
-		case "web-server":
-			dependency = "nginx"
+		case core.SeatWebServer:
+			// The plan reads no server here: the web server a setup
+			// installs for the seat (web_server_seat.go).
+			dependency = core.WebServerForSeat(nil)
 		case "smtp-server":
 			dependency = "postfix"
 		case "imap-server":

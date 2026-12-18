@@ -163,6 +163,7 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 	if a.siteOps != nil {
 		return *a.siteOps
 	}
+	web, _ := a.webServer()
 	return siteLifecycleOps{
 		prepareHostingRoot:   prepareHostingRoot,
 		prepareChallengeRoot: prepareValidatedVhostChallengeRoot,
@@ -237,10 +238,12 @@ func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
 		syncSessionLimits: func(slices []transport.SiteSlice) { syncSiteSessionLimits(slices) },
 		reachAccount:      reachSiteAccount,
 		applyLayout:       applyHostingLayout,
-		applyVhost:        a.nginxGen.ApplyVhost,
-		applySiteVhost:    a.nginxGen.ApplyManagedVhost,
+		// The web server's adapter writes and removes the site's file
+		// (web_server.go).
+		applyVhost:     web.ApplyVhost,
+		applySiteVhost: web.ApplyManagedVhost,
 		removeVhost: func(domain string) error {
-			backup, err := a.nginxGen.RemoveSiteVhost(domain)
+			backup, err := web.RemoveSiteVhost(domain)
 			if backup != "" {
 				log.Printf("DeleteSite %s: the vhost was not CelikPanel's unchanged text; a copy is kept as %s", domain, backup)
 			}
