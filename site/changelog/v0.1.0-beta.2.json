@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.2",
-  "published": "",
+  "published": "2026-12-18",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.2.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:7",
     "says": "Every screen names the panel's database tool by its name: CelikDBManager."
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Her ekran panelin veritabanı aracını adıyla anıyor, CelikDBManager: Bileşenler, Veritabanları, ilk kurulum, ana sayfa ve kılavuz. Yalnız sözcükler değişir: hiçbir şey farklı davranmaz, hiçbir şey çalıştırılmaz ya da kapatılmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:5",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:7",
         "says": "Every screen names the panel's database tool by its name: CelikDBManager."
       }
     },
@@ -25,7 +25,7 @@
         "tr": "beta.1’in bilinen sınırları sürer."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:62",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.2.md:64",
         "says": "The known limits of beta.1 remain;"
       }
     }
