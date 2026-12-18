@@ -40,7 +40,7 @@ import (
 // Bileşen dışında bir bileşeni gerektirebilecek şeyler; her tür, boş
 // değilken kaldırmayı reddeder.
 const (
-	UseSites             = "sites"              // every hosted site on nginx except DNS-only domains
+	UseSites             = "sites"              // every hosted site except DNS-only domains
 	UseApacheSites       = "apache_sites"       // sites recorded on Apache
 	UsePHPSites          = "php_sites"          // PHP sites (by version for one version)
 	UseNodeSites         = "node_sites"         // Node.js sites (by version for one version)

@@ -52,12 +52,6 @@ const siteLabelQuery = `
 	WHERE %s
 	ORDER BY d.name`
 
-// sitesOnNginxWhere selects the sites nginx serves: every site except
-// pure-DNS domains whose recorded web server is nginx, a missing or empty
-// value counting as nginx (sites.web_server defaults to it). Removal's
-// blockers and its plan read the same condition (D-055).
-const sitesOnNginxWhere = `COALESCE(s.project_type, 'php') != 'dnsonly' AND COALESCE(NULLIF(s.web_server, ''), 'nginx') = 'nginx'`
-
 // collectBlockers runs a label query and folds the rows into display lines,
 // capped with an honest "+N more" tail (never silent truncation).
 // collectBlockers bir etiket sorgusunu koşturur, satırları görüntü
@@ -151,14 +145,17 @@ func serviceDependents(ctx context.Context, db *sql.DB, serviceID string) (int, 
 		return collectBlockers(ctx, db, `COALESCE(s.project_type, 'php') != 'dnsonly' AND s.web_server = 'apache'`)
 
 	case "nginx":
-		// Every site recorded on nginx except pure-DNS domains needs it:
-		// static and php are served by it, node/proxy/forwarding live behind
-		// it as a reverse proxy / redirect vhost. A site with no recorded web
-		// server is nginx's (the column's default); one recorded on another
-		// web server needs that one (D-055, the mirror of Apache's case).
-		// Nginx'te kayıtlı (kaydı boşsa da Nginx'in sayılan) salt-DNS dışı
-		// her site ona muhtaç; başka web sunucusunda kayıtlı site onunkine.
-		return collectBlockers(ctx, db, sitesOnNginxWhere)
+		// Every site except pure-DNS domains needs the web server: static and
+		// php are served by it, node/proxy/forwarding live behind it as a
+		// reverse proxy / redirect vhost.
+		// Salt-DNS domain'ler dışında her site web sunucusuna muhtaç: statik
+		// ve php onunla sunulur; node/proxy/forwarding onun arkasında ters
+		// vekil / yönlendirme vhost'u olarak yaşar.
+		// The recorded web server is not consulted yet: until a second site
+		// writer exists, every site's file is nginx's whatever its row says.
+		// The slice that adds the second writer makes the record follow the
+		// writer (D-055).
+		return collectBlockers(ctx, db, `COALESCE(s.project_type, 'php') != 'dnsonly'`)
 
 	case "pdns", "bind":
 		// D-009's mirror: while domains exist, the DNS server serving their

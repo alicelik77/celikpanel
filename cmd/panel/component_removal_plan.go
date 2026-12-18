@@ -196,7 +196,7 @@ func removalUsers(ctx context.Context, db *sql.DB, kind, serviceID, version stri
 	)
 	switch kind {
 	case core.UseSites:
-		count, items, err = siteItems(ctx, db, sitesOnNginxWhere)
+		count, items, err = siteItems(ctx, db, `COALESCE(s.project_type, 'php') != 'dnsonly'`)
 	case core.UseApacheSites:
 		count, items, err = siteItems(ctx, db, `COALESCE(s.project_type, 'php') != 'dnsonly' AND s.web_server = 'apache'`)
 	case core.UsePHPSites:

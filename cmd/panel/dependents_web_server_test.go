@@ -10,15 +10,14 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// D-055 slice A0: removing nginx is refused for the sites recorded on nginx
-// (a missing or empty web_server counts as nginx), the way Apache's removal
-// is refused only for the sites recorded on Apache. Every site is recorded on
-// nginx today, so TestServiceDependents' answer for nginx (every site but the
-// DNS-only one) is unchanged; these cases add sites recorded otherwise.
+// D-055 slice A0 (pin): the Agent writes an nginx file for every site,
+// whatever its row records, so every site except DNS-only domains still
+// blocks nginx's removal: one whose row says apache, one with no value and
+// one with an empty value included. The slice that adds a second site writer
+// changes this pin together with the guard.
 //
-// Nginx'i kaldırma yalnız Nginx'te kayıtlı (kaydı boşsa da Nginx'in
-// sayılan) siteler için reddedilir; başka web sunucusunda kayıtlı site
-// Nginx'in kaldırılmasını engellemez.
+// Agent her site için kaydı ne derse desin Nginx dosyası yazar; kaydı apache,
+// boş ya da hiç olmayan siteler de Nginx'in kaldırılmasını engeller.
 
 func newWebServerDependentsTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -59,27 +58,20 @@ func newWebServerDependentsTestDB(t *testing.T) *sql.DB {
 	return db
 }
 
-func TestNginxRemovalIsBlockedOnlyBySitesRecordedOnNginx(t *testing.T) {
+func TestNginxRemovalIsStillBlockedBySitesRecordedOnAnotherWebServer(t *testing.T) {
 	db := newWebServerDependentsTestDB(t)
 	ctx := context.Background()
 
-	wantNginx := []string{"default.example (ali)", "empty.example (ali)", "nginx.example (ali)", "null.example (ali)"}
+	wantNginx := []string{"apache.example (ali)", "default.example (ali)", "empty.example (ali)", "nginx.example (ali)", "null.example (ali)"}
 	count, lines, err := serviceDependents(ctx, db, "nginx")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if count != len(wantNginx) || !slices.Equal(lines, wantNginx) {
-		t.Errorf("nginx dependents = %d %v, want %v (a site on Apache must not block nginx's removal)", count, lines, wantNginx)
-	}
-	count, lines, err = serviceDependents(ctx, db, "apache")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if count != 1 || lines[0] != "apache.example (ali)" {
-		t.Errorf("apache dependents = %d %v, want [apache.example (ali)]", count, lines)
+		t.Errorf("nginx dependents = %d %v, want %v (nginx serves every site's file, whatever the row records)", count, lines, wantNginx)
 	}
 
-	// The removal plan counts nginx's sites by the same condition.
+	// The removal plan counts the same sites.
 	dependent, err := removalUsers(ctx, db, core.UseSites, "nginx", "", removalHostFacts{})
 	if err != nil {
 		t.Fatal(err)
@@ -91,26 +83,13 @@ func TestNginxRemovalIsBlockedOnlyBySitesRecordedOnNginx(t *testing.T) {
 	if dependent.Count != len(wantNginx) || !slices.Equal(names, wantNginx) {
 		t.Errorf("removal plan sites = %d %v, want %v", dependent.Count, names, wantNginx)
 	}
-}
 
-// With every site recorded on nginx (today's servers), nginx's removal is
-// refused for every site but the DNS-only ones, as before the condition
-// looked at web_server.
-func TestNginxRemovalBlockersUnchangedWhenEverySiteIsOnNginx(t *testing.T) {
-	db := newWebServerDependentsTestDB(t)
-	ctx := context.Background()
-	if _, err := db.Exec(`DELETE FROM sites WHERE web_server = 'apache'`); err != nil {
-		t.Fatal(err)
-	}
-	var before int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sites WHERE COALESCE(project_type, 'php') != 'dnsonly'`).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
-	count, _, err := serviceDependents(ctx, db, "nginx")
+	// Apache's own guard is unchanged: only the site recorded on it.
+	count, lines, err = serviceDependents(ctx, db, "apache")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != before {
-		t.Errorf("nginx dependents = %d, want every non-DNS-only site (%d)", count, before)
+	if count != 1 || lines[0] != "apache.example (ali)" {
+		t.Errorf("apache dependents = %d %v, want [apache.example (ali)]", count, lines)
 	}
 }
