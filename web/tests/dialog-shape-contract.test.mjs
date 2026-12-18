@@ -165,6 +165,8 @@ test('every dialogue in the product is the shared one', () => {
     'OperationProgress.tsx': 1,
     // alpha.99: the person's own email change (My account and, for an additional user, the menu).
     'ChangeEmailModal.tsx': 1,
+    // 19 Dec 2026: the own user name window and the manager's window on Users.
+    'ChangeUsernameModal.tsx': 2,
     'DNSEngineCard.tsx': 1,
     'Dashboard.tsx': 1,
     // alpha.133: CelikPanel's engine account (its password, shown once) with Security › Open to the outside.

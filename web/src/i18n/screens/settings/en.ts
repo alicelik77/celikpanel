@@ -531,7 +531,7 @@ export const enSettingsScreens = {
     'panelUpdate.card.restarting': 'The panel is restarting as part of the update to {version}. This page reconnects by itself; nothing needs to be pressed.',
     // --- end of the update card block ---
     // --- The pages that left Settings in v0.1.0-alpha.98 (D-037) ---
-    'account.subtitle': 'Your own sign-in: your password, your email address and two-factor authentication.',
+    'account.subtitle': 'Your own sign-in: your user name, your password, your email address and two-factor authentication.',
     'account.password.title': 'Password',
     'account.password.desc': 'Change the password you sign in with. Your current password is asked first.',
     // v0.1.0-alpha.99: the person's own email address (D-037 amendment).

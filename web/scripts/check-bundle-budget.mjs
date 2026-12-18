@@ -649,6 +649,12 @@ const screenPartBudgets = {
   // part, so no existing part's budget is raised; set with at least 25% headroom from its Turkish
   // file (measured 1.29 / 0.59 KiB).
   removalTraces: kib(2, 1),
+  // 19 Dec 2026: an account's user name is changed (account.username., users.rename.,
+  // users.renamed, err.account_username_*): My account's card and window, the manager's
+  // window on Users and their refusals. A new part, since "settings" and "errors" are at
+  // their budgets; no existing part's budget is raised; set with at least 25% headroom
+  // from its Turkish file (measured 3.19 / 0.96 KiB).
+  accountName: kib(4.5, 1.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

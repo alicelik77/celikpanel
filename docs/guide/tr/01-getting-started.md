@@ -49,7 +49,7 @@ Planınızda nelerin olduğunu, örneğin SSH kullanıp kullanamayacağınızı 
 
 ## Hesabınız {#your-account}
 
-Sağ üstteki kişisel menünüz **Hesabım** sayfasını açar. Parolanızı ve e-posta adresinizi orada değiştirir, iki faktörlü doğrulamayı orada açarsınız. Ekip üyeleri parolalarını aynı menüdeki **Parolayı değiştir** ile değiştirir. **Çıkış yap** menünün en altındadır.
+Sağ üstteki kişisel menünüz **Hesabım** sayfasını açar. Kullanıcı adınızı, parolanızı ve e-posta adresinizi orada değiştirir, iki faktörlü doğrulamayı orada açarsınız. Yeni kullanıcı adından sonra onunla giriş yaparsınız; bu tarayıcıdaki oturum sürer, diğer oturumlarınız kapanır. Ekip üyeleri parolalarını aynı menüdeki **Parolayı değiştir** ile değiştirir. **Çıkış yap** menünün en altındadır.
 
 ## Yardım almak {#help}
 

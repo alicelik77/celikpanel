@@ -28,6 +28,7 @@ import { ComponentOperationProvider, useOperationNoteOpener } from './components
 import { useI18n } from './i18n';
 import { Spinner } from './components/ui';
 import { sendIdentified } from './lib/requestIdentity';
+import { OWN_IDENTITY_CHANGED_EVENT } from './lib/ownIdentity';
 import {
   publishSystemUpdateAuthentication,
   shouldApplyUnauthorizedResponse,
@@ -402,6 +403,15 @@ function AuthGate() {
     publishSystemUpdateAuthentication(state === 'ready' && !observationRecovery && user?.effective_role === 'admin');
   }, [state, user, observationRecovery]);
   useEffect(() => () => publishSystemUpdateAuthentication(false), []);
+  // The person changed their own user name (My account): who is signed in is
+  // read again, so the header and every page show the new name without a
+  // reload. A read, never a repeat of the change.
+  // Kişi kendi kullanıcı adını değiştirdi: kimlik yeniden okunur, sayfa yenilenmez.
+  useEffect(() => {
+    const reread = () => { void retry(); };
+    window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
+    return () => window.removeEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
+  }, [retry]);
 
   // Watch every API response; a 401 means the session is gone, so return
   // to the login screen instead of showing broken pages.

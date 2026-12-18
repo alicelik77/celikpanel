@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Shield, ShieldCheck, ShieldOff, Copy, Check, KeyRound, Mail } from 'lucide-react';
+import { Shield, ShieldCheck, ShieldOff, Copy, Check, KeyRound, Mail, UserRound } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { Button, RemoteGate, inputClass } from './ui';
@@ -8,6 +8,8 @@ import { readApiError } from '../lib/apiError';
 import { useRemote } from '../lib/remote';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { ChangeEmailModal } from './ChangeEmailModal';
+import { ChangeUsernameModal } from './ChangeUsernameModal';
+import { announceOwnIdentityChanged } from '../lib/ownIdentity';
 import { EmailVerificationCard } from './EmailVerificationCard';
 import { useLocation } from '../router';
 import { useAuth } from '../auth/AuthContext';
@@ -64,6 +66,7 @@ export function AccountPage() {
                     </section>
                 )}
                 {(role === 'customer' || role === 'reseller') && <Suspense fallback={null}><ActivityCard /></Suspense>}
+                <UsernamePanel />
                 <PasswordPanel />
                 <EmailPanel />
                 {role !== 'additional_user' && <Suspense fallback={null}><NotificationPreferencesCard /></Suspense>}
@@ -101,6 +104,50 @@ function PasswordPanel() {
 }
 
 const OWN_IDENTITY_URL = '/api/v1/auth/me';
+
+// User name (19 December 2026): the name the person signs in with, and its
+// change in the panel's own window. The name is the signed-in identity the
+// sign-in gate verified, so it needs no second read. After a change, or when its
+// result is not known, the page announces it (lib/ownIdentity.ts): the gate
+// reads who is signed in again and the pages, this card and the header
+// included, are drawn for the name the server answers, without a reload.
+// Kullanıcı adı: kişinin giriş yaptığı ad ve onun değiştirilmesi. Ad, giriş
+// kapısının doğruladığı kimliktir. Değişiklikten sonra kapı kimliği yeniden okur;
+// sayfalar yenilenmeden sunucunun verdiği adla çizilir.
+function UsernamePanel() {
+    const { t } = useI18n();
+    const { user } = useAuth();
+    const [open, setOpen] = useState(false);
+    const name = typeof user?.username === 'string' ? user.username : '';
+
+    return (
+        <section id="username" className="scroll-mt-24 rounded-xl border border-border bg-surface p-5" data-account-section="username">
+            <div className="mb-1 flex items-center gap-2">
+                <UserRound className="h-5 w-5 text-fg-subtle" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-fg">{t('account.username.title')}</h2>
+            </div>
+            <p className="mb-4 text-sm text-fg-muted">{t('account.username.desc')}</p>
+            <p className="mb-4 break-all text-sm font-medium text-fg" data-own-username="">{name}</p>
+            <Button
+                variant="secondary"
+                icon={UserRound}
+                className="max-sm:min-h-11"
+                disabled={name === ''}
+                onClick={() => setOpen(true)}
+            >
+                {t('account.username.change')}
+            </Button>
+            {open && name !== '' && (
+                <ChangeUsernameModal
+                    current={name}
+                    onClose={() => setOpen(false)}
+                    onChanged={announceOwnIdentityChanged}
+                    onUnknown={announceOwnIdentityChanged}
+                />
+            )}
+        </section>
+    );
+}
 
 // The signed-in person's own address, from the identity answer. An answer
 // without the field is not "no address".

@@ -79,6 +79,8 @@ const sessionURL = link('../src/auth/usePanelSession.ts', specifier => real(spec
 // The interception sends every call through the request identity (D-029); the
 // gate is tested with the real one.
 const identityURL = dataModule(compile('../src/lib/requestIdentity.ts'));
+// 19 Dec 2026: the gate reads who is signed in again when the person's own user name changed (the real announcement).
+const ownIdentityURL = dataModule(compile('../src/lib/ownIdentity.ts'));
 // The session gate's handling of the followed update's restart is the real one (2026-10-15).
 const startingURL = link('../src/lib/useUpdateRestartStarting.ts', specifier => specifier.endsWith('/systemUpdateRestartSignal') ? restartURL : stub);
 const app = source('../src/App.tsx');
@@ -87,6 +89,7 @@ const gateURL = dataModule(`import React, { useCallback, useState, useEffect, us
  import { AccessHold } from '${holdURL}';
  import { Login } from '${loginURL}';
  import { sendIdentified } from '${identityURL}';
+ import { OWN_IDENTITY_CHANGED_EVENT } from '${ownIdentityURL}';
  import { useUpdateRestartStarting } from '${startingURL}';
  import { refusalOf, setSigninRefusal } from '${refusalURL}';
  const fixture = () => globalThis.holdTest;
@@ -107,6 +110,7 @@ const { UpdateReloadNotice, UPDATE_RELOAD_EVENT, UPDATE_RELOAD_DELAY_MS } = awai
 const { UpdateReloadNotice: BareUpdateReloadNotice } = await import(bareNoticeURL);
 const { loadAccessGuidance } = await import(loaderURL);
 const { AuthGate } = await import(gateURL);
+const { OWN_IDENTITY_CHANGED_EVENT, announceOwnIdentityChanged } = await import(ownIdentityURL);
 const refusal = await import(refusalURL);
 const { RELOAD_CHECK_MS } = await import(panelAnswerURL);
 const guidance = await loadAccessGuidance();
@@ -566,6 +570,27 @@ test('the first session and readiness reads are a checking state; could not be c
     assert.equal(tree.root.findByType('aside').props.cause, 'checking');
     await act(async () => afterLogin(available('ready')));
     assert.equal(tree.root.findAllByType('main').length, 1);
+  } finally { await clean(); }
+});
+
+// 19 December 2026: a person who changed their own user name sees the new name at once. The
+// change's page announces it; the gate reads who is signed in again (a read, never a repeat of
+// the change) and the pages are drawn for the new name, without a reload.
+test('a changed own user name is read again on its announcement and shown without a reload', async () => {
+  let name = 'admin';
+  const replies = { me: async () => ({ ...admin, username: name }), availability: async () => available('ready'), management: async () => Response.json({}) };
+  mounts = 0;
+  try {
+    await gate(replies);
+    assert.equal(tree.root.findByType('section').props['data-user'], 'admin');
+    assert.equal(OWN_IDENTITY_CHANGED_EVENT, 'celikpanel:own-identity-changed');
+    name = 'admin.k';
+    await act(async () => { announceOwnIdentityChanged(); });
+    await act(async () => {});
+    assert.equal(tree.root.findByType('section').props['data-user'], 'admin.k', 'the new name is not shown');
+    assert.equal(reloads, 0, 'the page was reloaded');
+    assert.equal(tree.root.findAllByType('aside').length, 0, 'the page was replaced while reading');
+    assert.equal((globalThis.holdTest.requests ?? []).filter(([, method]) => method !== 'GET').length, 0, 'the announcement sent a change');
   } finally { await clean(); }
 });
 

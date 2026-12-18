@@ -20,6 +20,7 @@ const chapter = {
     ["p",[["b","Sil"]," yalnız hesapta canlı bir şey kalmadığında çalışır; yoksa panel nelerin kaldığını söyler. ",["b","Silinebilir"]," sekmesi askıdaki abonelikleri ve hâlâ tuttuklarını listeler. Önce alan adlarını ve veritabanlarını silin."]],
     ["warn",[["p","Alan adını silmek geri alınamaz. Önce yedek alın ya da silmek yerine askıya alın."]]],
     ["p",[["b","Olarak giriş yap"],", bir sorunu birlikte görmek için paneli o müşterinin gözünden açar. Denetim günlüğü bunu iki adla birlikte kaydeder."]],
+    ["p",[["b","Kullanıcı adını değiştir"],", müşteriye giriş yapacağı yeni bir ad verir. Eski ad artık giriş yapmaz ve müşterinin açık oturumları kapanır; ona yeni kullanıcı adını bildirin."]],
   ],
 } as unknown as GuideChapter;
 
