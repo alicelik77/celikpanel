@@ -336,6 +336,11 @@ test('the finishing and reverse DNS wording names who acts and how it resumes in
     assert.match(catalogues.tr['setup.finishing'], /sizin bir şey yapmanız gerekmiyor/);
     assert.match(catalogues.en['setup.uncertain'], /by itself, and you do not need to do anything/);
     assert.match(catalogues.tr['setup.uncertain'], /kendiliğinden yeniden sorar; sizin bir şey yapmanız gerekmez/);
+    // The button under this sentence differs by state (Reconnect, Resume the confirmed setup,
+    // Check requirements again, or none while finishing): the sentence names none of them.
+    for (const locale of ['en', 'tr']) for (const button of ['setup.reconnect', 'setup.resumeConfirmed', 'setup.verify']) {
+        assert.ok(catalogues[locale][button] && !catalogues[locale]['setup.uncertain'].toLowerCase().includes(catalogues[locale][button].toLowerCase()), `${locale}: setup.uncertain names ${button}`);
+    }
     for (const locale of ['en', 'tr']) assert.match(catalogues[locale]['setup.reconnectSlow'], /sudo systemctl start celikpanel-panel/);
     assert.match(catalogues.en['setup.guide.reverseDNSPropagation'], /you do not need to do anything more in CelikPanel\.$/);
     assert.match(catalogues.tr['setup.guide.reverseDNSPropagation'], /CelikPanel’de başka bir şey yapmanız gerekmez\.$/);

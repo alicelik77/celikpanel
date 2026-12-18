@@ -1248,6 +1248,58 @@ func serverSetupPackageUpdatesCovered(reviewed, fresh serverSetupPlan) bool {
 	return true
 }
 
+// serverSetupStartLimit bounds a start's own work once the panel received it:
+// the checks, the fresh plan and the first write. It does not end with the
+// browser's request (18 December 2026: on a 2 GB Ubuntu 26.04 machine the
+// fresh plan alone took 18.7 s, the page stopped waiting at 20 s, the request's
+// context was cancelled and nothing was started although the page then said
+// that nothing needed to be done). It is longer than the page's own wait for
+// the start (web: setupStartRequestLimit), so a start the page stopped
+// waiting for still ends here, with its operation or its refusal.
+const serverSetupStartLimit = 3 * time.Minute
+
+// serverSetupStartKey names one start the panel has received and not yet
+// answered: the panel and the start's request identity.
+type serverSetupStartKey struct {
+	panel     *Panel
+	requestID string
+}
+
+// serverSetupStartsReceived are the starts the panel is handling now (waiting
+// for the setup lock, checking, building the fresh plan or writing the
+// operation). The operation read says so while the operation does not exist
+// yet, so a page whose answer was lost knows the start arrived. It is memory
+// only: after a restart of the panel a start that was not written is not
+// there, and the page then names the Resume press.
+var serverSetupStartsReceived = struct {
+	mu  sync.Mutex
+	ids map[serverSetupStartKey]int
+}{ids: map[serverSetupStartKey]int{}}
+
+// receiveServerSetupStart marks the start as received; the returned function
+// ends the mark once the start answered (its operation is written by then, or
+// it was refused).
+func (p *Panel) receiveServerSetupStart(requestID string) func() {
+	key := serverSetupStartKey{p, requestID}
+	serverSetupStartsReceived.mu.Lock()
+	serverSetupStartsReceived.ids[key]++
+	serverSetupStartsReceived.mu.Unlock()
+	return func() {
+		serverSetupStartsReceived.mu.Lock()
+		defer serverSetupStartsReceived.mu.Unlock()
+		if serverSetupStartsReceived.ids[key]--; serverSetupStartsReceived.ids[key] <= 0 {
+			delete(serverSetupStartsReceived.ids, key)
+		}
+	}
+}
+
+// serverSetupStartReceived says whether the panel is handling the start now.
+func (p *Panel) serverSetupStartReceived(requestID string) bool {
+	serverSetupStartsReceived.mu.Lock()
+	defer serverSetupStartsReceived.mu.Unlock()
+	return serverSetupStartsReceived.ids[serverSetupStartKey{p, requestID}] > 0
+}
+
 func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 	if !serverSetupAdmin(w, r, http.MethodPost) {
 		return
@@ -1266,10 +1318,23 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeClientError(w, http.StatusBadRequest, "confirm the exact reviewed plan and provide a valid request_id")
 		return
 	}
+	// A start that reached the panel is handled to its end even when the
+	// browser stops waiting: everything below runs on a context that keeps
+	// the request's values but not its cancellation, bounded by
+	// serverSetupStartLimit. It stays ONE start: every start holds
+	// serverSetupMu from here to its answer, and the first thing it reads
+	// under the lock is an operation of the same request identity (written
+	// in the same transaction as the setup's state), so a second press, a
+	// Resume or a reload of the same start waits and then answers that
+	// operation; a start of another identity finds the active operation and
+	// is refused (server_setup_busy).
+	defer p.receiveServerSetupStart(request.RequestID)()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), serverSetupStartLimit)
+	defer cancel()
 	p.serverSetupMu.Lock()
 	defer p.serverSetupMu.Unlock()
 	var previous string
-	err := p.db.GetDB().QueryRowContext(r.Context(), `SELECT execution_json FROM server_setup_executions WHERE request_id=?`, request.RequestID).Scan(&previous)
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT execution_json FROM server_setup_executions WHERE request_id=?`, request.RequestID).Scan(&previous)
 	if err == nil {
 		var execution serverSetupExecution
 		if json.Unmarshal([]byte(previous), &execution) != nil {
@@ -1290,16 +1355,16 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	if err := p.requireServerSetupAdmission(r.Context()); err != nil {
+	if err := p.requireServerSetupAdmission(ctx); err != nil {
 		writeServerSetupAdmissionError(w, err, "license_required", "An active license is required to start setup.", "")
 		return
 	}
-	plan, err := p.loadServerSetupPlan(r.Context(), request.PlanID)
+	plan, err := p.loadServerSetupPlan(ctx, request.PlanID)
 	if err != nil {
 		writeCodedError(w, http.StatusConflict, "server_setup_review_required", "Review the setup plan first.", "")
 		return
 	}
-	state, err := p.loadServerSetup(r.Context())
+	state, err := p.loadServerSetup(ctx)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -1325,10 +1390,10 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 	// The host itself must answer first: a starting host, an Agent that does
 	// not answer or a busy one is a coded refusal, never a bare 500 (review
 	// fix, item 4).
-	hostErr := p.requireServerSetupHostIdentity(r.Context())
+	hostErr := p.requireServerSetupHostIdentity(ctx)
 	busy := false
 	if hostErr == nil {
-		busy, hostErr = p.serverSetupHostBusy(r.Context())
+		busy, hostErr = p.serverSetupHostBusy(ctx)
 	}
 	if code, message, coded := serverSetupStartHostRefusal(hostErr); coded {
 		writeCodedError(w, http.StatusConflict, code, message, "")
@@ -1341,7 +1406,7 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusConflict, serverSetupHostBusyCode, serverSetupHostBusyStartMessage, "")
 		return
 	}
-	fresh, err := p.buildServerSetupPlan(r.Context(), state, plan.Actor)
+	fresh, err := p.buildServerSetupPlan(ctx, state, plan.Actor)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -1354,7 +1419,7 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusConflict, "server_setup_plan_blocked", "Resolve the plan requirements before starting.", "")
 		return
 	}
-	active, err := p.serverSetupExecutionActive(r.Context())
+	active, err := p.serverSetupExecutionActive(ctx)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -1369,13 +1434,13 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 	}
 	encoded, _ := json.Marshal(execution)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	tx, err := p.db.GetDB().BeginTx(r.Context(), nil)
+	tx, err := p.db.GetDB().BeginTx(ctx, nil)
 	if err != nil {
 		writeServerError(w, err)
 		return
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(r.Context(), `UPDATE server_setup_state SET status='running',updated_at=? WHERE id=1 AND revision=? AND status IN ('new','legacy','draft','ready')`, now, plan.Revision)
+	result, err := tx.ExecContext(ctx, `UPDATE server_setup_state SET status='running',updated_at=? WHERE id=1 AND revision=? AND status IN ('new','legacy','draft','ready')`, now, plan.Revision)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -1389,7 +1454,7 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusConflict, "server_setup_review_stale", "Setup changed. Review the current plan.", "")
 		return
 	}
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO server_setup_executions(id,request_id,plan_id,status,execution_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, execution.ID, execution.RequestID, plan.ID, execution.Status, string(encoded), now, now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO server_setup_executions(id,request_id,plan_id,status,execution_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, execution.ID, execution.RequestID, plan.ID, execution.Status, string(encoded), now, now)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -1398,7 +1463,7 @@ func (p *Panel) handleServerSetupStart(w http.ResponseWriter, r *http.Request) {
 		writeServerError(w, err)
 		return
 	}
-	p.auditServiceOperation(r.Context(), captureServiceOperationActor(r), "server.setup.start:"+plan.Purpose)
+	p.auditServiceOperation(ctx, captureServiceOperationActor(r), "server.setup.start:"+plan.Purpose)
 	p.launchServerSetupExecution()
 	writeServerSetupExecution(w, execution, http.StatusAccepted)
 }
@@ -1420,9 +1485,21 @@ func (p *Panel) handleServerSetupOperation(w http.ResponseWriter, r *http.Reques
 			writeClientError(w, http.StatusBadRequest, "invalid request_id")
 			return
 		}
+		// Read before the operation: a start ends its mark only after its
+		// operation was written, so a start that is not marked here and has
+		// no operation below was not being handled at this read.
+		received := p.serverSetupStartReceived(requestID)
 		var raw string
 		err = p.db.GetDB().QueryRowContext(r.Context(), `SELECT execution_json FROM server_setup_executions WHERE request_id=?`, requestID).Scan(&raw)
 		if errors.Is(err, sql.ErrNoRows) {
+			if received {
+				// The start reached the panel and is still being handled
+				// (its fresh plan is being made): the page says so and
+				// keeps reading; nobody needs to press anything.
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]bool{"start_received": true})
+				return
+			}
 			err = nil
 		} else if err == nil {
 			execution = &serverSetupExecution{}

@@ -35,9 +35,20 @@ function useSetupI18n() {
 
 type Step = SetupEditorStep | 'progress';
 const requestOptions = (body: unknown) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-async function setupFetch(url: string, options?: RequestInit) {
+const setupRequestLimit = 20000;
+// The start waits longer (18 Dec 2026): the server makes the plan again before
+// it starts, 12 s on Debian 13 and 18.7 s on a 2 GB Ubuntu 26.04 machine, and
+// at 20 s the page gave up. 90 s is about five times the slowest measured
+// start; the server's own limit for a start (3 min) is longer, so a start the
+// page stops waiting for still ends there, and the reads below find it.
+const setupStartRequestLimit = 90000;
+// What the server said about a start whose answer was lost: it is still
+// handling it, or it has no setup for it. / Kaybolan başlatma yanıtı.
+type SetupStartSeen = 'received' | 'absent';
+class SetupStartPending extends Error { constructor(readonly seen: SetupStartSeen) { super(seen); } }
+async function setupFetch(url: string, options?: RequestInit, limit = setupRequestLimit) {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 20000);
+    const timeout = window.setTimeout(() => controller.abort(), limit);
     try { return await fetch(url, { ...options, signal: controller.signal }); }
     finally { window.clearTimeout(timeout); }
 }
@@ -404,6 +415,11 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const [extendError, setExtendError] = useState<TranslationKey | null>(null);
     const pendingRef = useRef(false);
     const pollingRef = useRef(false);
+    // While this page's own start is on its way, a read that finds nothing
+    // proves nothing yet (the start may not have arrived): the sentence stays
+    // the unknown one until the start answers or stops waiting.
+    const startInFlight = useRef(false);
+    const [startSeen, setStartSeen] = useState<SetupStartSeen | null>(null);
     const pollEpoch = useRef(0);
     const alive = useRef(true);
     const heading = useRef<HTMLHeadingElement>(null);
@@ -472,9 +488,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         if (!response.ok) throw new Error('operation unavailable');
         const value: unknown = await response.json();
         if (value === null) {
-            if (current) throw new Error('unconfirmed start');
+            // The server has no setup for this start and is not handling it.
+            if (current) throw new SetupStartPending('absent');
             return null;
         }
+        // The start reached the server, which is still preparing it.
+        if (current && typeof value === 'object' && (value as { start_received?: unknown }).start_received === true) throw new SetupStartPending('received');
         const next = decodeSetupExecution(value, current);
         if (!next) throw new Error('operation identity');
         // The completed setup's own run while that setup is being extended
@@ -518,7 +537,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     setStep('dnshome'); setError(refusal);
                 }
             }
-            setExecution(next); setResolving(false); setReconnecting(false);
+            setExecution(next); setResolving(false); setReconnecting(false); setStartSeen(null);
             if (next) {
                 setStep('progress');
                 if (next.status === 'succeeded') {
@@ -531,8 +550,8 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     } catch { if (alive.current) setCompletionFailed(true); }
                 }
             }
-        } catch {
-            if (alive.current && epoch === pollEpoch.current) { setResolving(false); setReconnecting(true); }
+        } catch (failure) {
+            if (alive.current && epoch === pollEpoch.current) { setResolving(false); setReconnecting(true); setStartSeen(failure instanceof SetupStartPending && !(failure.seen === 'absent' && startInFlight.current) ? failure.seen : null); }
         } finally { pollingRef.current = false; }
     }, [setup.reload, accept, user.username]);
     useEffect(() => {
@@ -677,7 +696,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         } catch { setError(t('setup.storageFailed')); pendingRef.current = false; setBusy(false); return; }
         markerRef.current = started; setMarker(started); setStep('progress');
         try {
-            const response = await setupFetch('/api/v1/setup/start', requestOptions({ plan_id: started.plan_id, request_id: started.request_id, confirmed: true, package_updates_digest: started.package_updates_digest ?? '' }));
+            startInFlight.current = true;
+            let response: Response;
+            try { response = await setupFetch('/api/v1/setup/start', requestOptions({ plan_id: started.plan_id, request_id: started.request_id, confirmed: true, package_updates_digest: started.package_updates_digest ?? '' }), setupStartRequestLimit); }
+            finally { startInFlight.current = false; }
             if (!response.ok) {
                 const problem = await response.clone().json().catch(() => null);
                 if (response.status === 409 && problem?.code === 'server_setup_distribution_updates_changed_before_start') {
@@ -718,7 +740,7 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
             }
             const accepted = decodeSetupExecution(await response.json(), started);
             if (!accepted) { await reconcile(); return; }
-            if (alive.current) { setExecution(accepted); setReconnecting(false); }
+            if (alive.current) { setExecution(accepted); setReconnecting(false); setStartSeen(null); }
         } catch { await reconcile(); }
         finally { pendingRef.current = false; if (alive.current) setBusy(false); }
     }
@@ -770,10 +792,13 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
         try {
             // Reuse the already confirmed plan and request. A lost response is
             // never permission to create another installation identity.
-            const response = await setupFetch('/api/v1/setup/start', requestOptions({ plan_id: saved.plan_id, request_id: saved.request_id, confirmed: true, package_updates_digest: saved.package_updates_digest ?? '' }));
+            startInFlight.current = true;
+            let response: Response;
+            try { response = await setupFetch('/api/v1/setup/start', requestOptions({ plan_id: saved.plan_id, request_id: saved.request_id, confirmed: true, package_updates_digest: saved.package_updates_digest ?? '' }), setupStartRequestLimit); }
+            finally { startInFlight.current = false; }
             if (response.ok) {
                 const resumed = decodeSetupExecution(await response.json(), saved);
-                if (resumed && alive.current) { setExecution(resumed); setReconnecting(false); }
+                if (resumed && alive.current) { setExecution(resumed); setReconnecting(false); setStartSeen(null); }
             } else if (response.status === 409) {
                 // The server answered the same request definitively: these
                 // refusals come only before any run exists, so this
@@ -1114,7 +1139,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                         shown as active, with motion, and for a bounded time (owner rule 2026-10-14).
                         Sayfa yeniden baglanirken islemi kendisi okur; bu hareketle ve sinirli sure gosterilir. */}
                     {handoverDrop ? <div role="status" className="mt-3 max-w-2xl"><p className="flex items-start gap-3 break-words text-sm leading-6 text-fg-muted" data-setup-reconnecting=""><Loader2 className="mt-1 h-4 w-4 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true" /><span>{t('setup.handover.drop', { host: handoverDrop.host })}</span></p>{handoverDrop.elsewhere && <SetupHandoverAddress lead={t('setup.handover.dropAddress')} url={handoverURL} />}</div>
-                        : reconnecting && (reconnectSlow
+                        : reconnecting && (startSeen === 'absent'
+                            // The server answered and has no setup for this start: nothing installs until the owner resumes it.
+                            ? <p role="status" className="mt-3 max-w-2xl break-words text-sm leading-6 text-fg" data-setup-reconnecting="" data-setup-start-seen="absent">{t('setup.startAbsent')}</p>
+                            : startSeen === 'received'
+                            ? <p role="status" className="mt-3 flex max-w-2xl items-start gap-3 text-sm leading-6 text-fg-muted" data-setup-reconnecting="" data-setup-start-seen="received"><Loader2 className="mt-1 h-4 w-4 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true" /><span>{t('setup.startReceived')}</span></p>
+                            : reconnectSlow
                             ? <div role="status" className="mt-3 max-w-2xl rounded-lg border border-border bg-surface p-4"><p className="break-words text-sm leading-6" data-setup-reconnect-slow=""><KeepWords text={t('setup.reconnectSlow')} /></p><p className="mt-1 text-sm text-fg-muted" data-sudo-note="">{t('common.sudoNote')}</p><Button variant="secondary" className="mt-3" onClick={() => window.location.reload()}>{t('setup.reloadPage')}</Button></div>
                             : <p role="status" className="mt-3 flex max-w-2xl items-start gap-3 text-sm leading-6 text-fg-muted" data-setup-reconnecting=""><Loader2 className="mt-1 h-4 w-4 shrink-0 text-primary motion-safe:animate-spin" aria-hidden="true" /><span>{t('setup.uncertain')}</span></p>)}
                     {execution?.status === 'waiting' && execution.phase === 'dns_publisher' && !execution.error?.code.startsWith('server_setup_dns_publisher_') && <SetupDNSPublisher key={execution.id} execution={execution} onBound={reconcile} />}
