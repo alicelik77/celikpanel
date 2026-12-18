@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.1.md)
 
+> **Yayımlandı**, 18 Aralık 2026 (UTC): sürüm commit'i `82ea7e35c`, GitHub ön sürümü 04:21:58Z, indirme portalı yaklaşık 04:28Z (dış denetim 27/27).
+
 **İlk beta: bir site artık başka bir siteyi görmez, yeni bir sunucu kendini kurar ve postasını imzalar, Ubuntu 26.04 desteklenir.**
 Bir sitenin kendi kodu (PHP'si, programları ve zamanlanmış işleri) ve
 CelikPanel'in bir sitenin hesabıyla çalıştırdığı her şey artık başka

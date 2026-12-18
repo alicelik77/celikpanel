@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.1.tr.md)
 
+> **Published** on 2026-12-18 (UTC): release commit `82ea7e35c`, GitHub pre-release at 04:21:58Z, download portal at about 04:28Z (public check 27/27).
+
 **The first beta: one site no longer sees another, a new server sets itself up and signs its mail, and Ubuntu 26.04 is supported.**
 A site's own code (its PHP, programs and scheduled tasks) and whatever
 CelikPanel runs with a site's account no longer see other customers'

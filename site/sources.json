@@ -236,7 +236,7 @@
     ],
     "home.sep.caption": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:5",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:7",
         "says": "The first beta: one site no longer sees another"
       }
     ],
@@ -834,7 +834,7 @@
     ],
     "sep.mailmaps": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:167",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:169",
         "says": "Postfix's mailbox and forwarding lists"
       },
       {
@@ -844,7 +844,7 @@
     ],
     "sep.mailmaps.since": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:167",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:169",
         "says": "Postfix's mailbox and forwarding lists"
       }
     ],
@@ -894,7 +894,7 @@
         "says": "its site's limits, under the site's account"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:163",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:165",
         "says": "A site's scheduled task runs in a closed view"
       }
     ],
@@ -966,15 +966,15 @@
     ],
     "sep.visible": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:140",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
         "says": "A site's own PHP, programs and scheduled tasks no longer see other"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:141",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:143",
         "says": "customers' processes, accounts or mailbox lists"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:144",
         "says": "folders or names in the server's mount table"
       },
       {
@@ -990,13 +990,13 @@
         "says": "PHP sites that exist before the update keep running in the"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:376",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:378",
         "says": "A site's scheduled task can still confirm that a domain it guesses has a"
       }
     ],
     "sep.visible.since": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:140",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
         "says": "A site's own PHP, programs and scheduled tasks no longer see other"
       }
     ],
