@@ -11,6 +11,8 @@
 
 export const enSiteViewScreens = {
     'pnow.site_view.title': 'Some site programs do not yet hide other customers’ processes and accounts',
+    // Lab of 17 Dec 2026: the waits group did not look at the units (an operation, a move or the update ran).
+    'pnow.site_view.title_waits': 'CelikPanel has not checked yet whether these site programs hide other customers’ processes and accounts',
     'pnow.site_view.title_start_failed': 'A site program did not run again after it got the protection that hides other customers’ processes and accounts',
     'pnow.site_view.body_start_failed': 'CelikPanel restarted these site programs once to give them the protection that hides other customers’ processes and accounts, and they are not running now: {domain}. Who acts: the administrator. Next: on the server, sudo systemctl status <unit> and sudo journalctl -u <unit> say why; once the cause is dealt with, write the program again from its page and start it there (a site’s own PHP: open its PHP settings and press Apply beside its PHP version, which restarts it). This line goes by itself at the next check, within about an hour, once the unit runs, or once it is written again, switched off or removed.',
     'pnow.site_view.body_waits': 'An operation on these programs or their sites, a move into a site’s limits or the panel’s update was running, so CelikPanel did not change them now: {domain}. Nobody needs to act: CelikPanel tries again at its next check, within about an hour.',

@@ -14,6 +14,9 @@
 export const enAddressBlockScreens = {
     'pnow.site_address_block.title': 'Some site programs lack the block of cloud metadata addresses',
     'pnow.site_address_block.title_off': 'Site programs may still carry a block that stops their name lookups on this server',
+    // Lab of 17 Dec 2026: a line whose reason is that CelikPanel did not look (an update, a move or an
+    // operation was running, systemd could not be asked, the folder or a move's record could not be read).
+    'pnow.site_address_block.title_not_checked': 'CelikPanel has not checked the site programs’ block of cloud metadata addresses yet',
     'pnow.site_address_block.body_owner_changed': 'The server owner changed these unit files (or put something else in their place), so CelikPanel does not write the line that keeps a site’s programs away from the cloud provider’s metadata addresses into them: {domain}. The server owner adds this line to the [Service] part of each file, or to a .conf file of their own in the folder of the same name ending in .d beside it: {other} Then they run sudo systemctl daemon-reload, which restarts nothing. This line leaves by itself at the next check, within about an hour.',
     'pnow.site_address_block.body_reload': 'The unit files carry the line that keeps a site’s programs away from the cloud provider’s metadata addresses, but systemd has not read them yet. The administrator runs sudo systemctl daemon-reload, which restarts nothing; CelikPanel also tries again at its next check, within about an hour. The Agent’s journal holds systemd’s answer (sudo journalctl -u celikpanel-agent).',
     'pnow.site_address_block.body_reload_off': 'The line was taken out of the unit files, but systemd has not read them yet, so these programs’ name lookups may still fail. The administrator runs sudo systemctl daemon-reload, which restarts nothing; CelikPanel also tries again at its next check, within about an hour.',

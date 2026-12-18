@@ -497,10 +497,18 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'site_auto_move_unread' && problem.name === 'record') return 'pnow.site_auto_move_unread.title_record' as TranslationKey;
     if (problem.kind === 'reach_start_refused' && problem.reason === 'stopped') return 'pnow.reach_start_refused.title_stopped' as TranslationKey;
     if (problem.kind === 'reach_not_installed' && problem.name === 'loaded') return 'pnow.reach_not_installed.title_loaded' as TranslationKey;
+    // Lab of 17 Dec 2026: a line whose reason is that CelikPanel did not look at the site programs
+    // (the panel's update, a move or an operation was running, systemd could not be asked, the folder
+    // or a move's record could not be read) says so; only a verified lack keeps "lack" in its title.
+    // Before it, Problems now said "lack the block" for minutes after every panel update.
+    if (problem.kind === 'site_address_block' && ['busy', 'in_move', 'move_running', 'update_running', 'update_unknown',
+        'not_read_now', 'folder_unreadable', 'journal_unreadable'].includes(problem.reason ?? '')) return 'pnow.site_address_block.title_not_checked' as TranslationKey;
     // 11 Dec 2026: where the block is not written on this server, the lines name units whose line
     // could not be taken out yet.
     if (problem.kind === 'site_address_block' && problem.name === 'off') return 'pnow.site_address_block.title_off' as TranslationKey;
     if (problem.kind === 'site_view' && problem.reason === 'start_failed') return 'pnow.site_view.title_start_failed' as TranslationKey;
+    // The same for the site view's waits group (its units were not looked at now).
+    if (problem.kind === 'site_view' && problem.reason === 'waits') return 'pnow.site_view.title_waits' as TranslationKey;
     // R4c: a root below which sites' folders are bound is not a mount point of its own, or binds stay hidden below it.
     if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
     // R7 second fix round: the account files' repair (an alert carries the group as its name).
