@@ -342,6 +342,8 @@ export const enSetupScreens = {
     "setup.confirmingPrevious": "The previous operation’s result is being verified. Setup will continue when verification finishes.",
     "setup.reconnecting": "Reconnecting to setup",
     "setup.uncertain": "The result has not been confirmed yet. Do not start another installation. This page asks the server again every few seconds by itself, and you do not need to do anything; to ask now, use Reconnect to this operation.",
+    "setup.startReceived": "The server received the start and is checking the plan once more before setup begins; on a small server this can take a minute. Do not start another installation. This page asks the server again every few seconds by itself and shows the setup as soon as it begins; you do not need to do anything.",
+    "setup.startAbsent": "The server answered, but no setup is running for the start you confirmed, so nothing is being installed. The start did not reach the server, or it ended before setup began (for example, the panel restarted). You, the owner: press Resume the confirmed setup. It sends the same confirmed start once more and never begins a second installation; this page then follows the setup.",
     "setup.reconnect": "Reconnect to this operation",
     "setup.operationFailed": "Setup needs attention",
     "setup.failedHelp": "The operation stopped at the step shown below. Completed steps are preserved. Review the issue before preparing another plan.",

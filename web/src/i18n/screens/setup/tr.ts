@@ -333,6 +333,8 @@ export const trSetupScreens: Record<SetupScreenKey, string> = {
     "setup.confirmingPrevious": "Önceki işlemin sonucu doğrulanıyor. Doğrulama tamamlandığında kurulum devam eder.",
     "setup.reconnecting": "Kuruluma yeniden bağlanılıyor",
     "setup.uncertain": "Sonuç henüz doğrulanmadı. Başka bir kurulum başlatmayın. Bu sayfa birkaç saniyede bir sunucuya kendiliğinden yeniden sorar; sizin bir şey yapmanız gerekmez. Hemen sormak için Bu işleme yeniden bağlan düğmesini kullanın.",
+    "setup.startReceived": "Sunucu başlatmayı aldı; kurulum başlamadan önce planı bir kez daha denetliyor. Küçük bir sunucuda bu bir dakika kadar sürebilir. Başka bir kurulum başlatmayın. Bu sayfa birkaç saniyede bir sunucuya kendiliğinden yeniden sorar ve kurulum başlar başlamaz onu gösterir; sizin bir şey yapmanız gerekmez.",
+    "setup.startAbsent": "Sunucu yanıt verdi, ancak onayladığınız başlatma için çalışan bir kurulum yok; şu anda hiçbir şey kurulmuyor. Başlatma sunucuya ulaşmadı ya da kurulum başlamadan sona erdi (örneğin panel yeniden başladı). Siz, sunucunun sahibi: Onaylanan kuruluma devam et düğmesine basın. Bu düğme aynı onaylı başlatmayı bir kez daha gönderir ve asla ikinci bir kurulum başlatmaz; sayfa ardından kurulumu izler.",
     "setup.reconnect": "Bu işleme yeniden bağlan",
     "setup.operationFailed": "Kurulum için işlem gerekiyor",
     "setup.failedHelp": "İşlem aşağıdaki adımda durdu. Tamamlanan adımlar korunur. Yeni bir plan hazırlamadan önce sorunu inceleyin.",

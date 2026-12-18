@@ -2035,6 +2035,61 @@ test('an unconfirmed start the server refuses as unknown is dropped; a lost answ
     } finally { await cleanup(); }
 });
 
+// 18 Dec 2026, first-setup check on a 2 GB Ubuntu 26.04 machine: the server made the plan again for 18.7 s before it
+// started, the page gave up at 20 s, nothing started, and the page said that it asks again by itself and nothing is to
+// be done. The start's own request now waits longer than the other setup requests (90 s, not 20 s).
+test('the start request waits longer than the other setup requests', async () => {
+    init(); const limits = []; const timer = globalThis.window.setTimeout;
+    globalThis.window.setTimeout = (callback, ms) => { limits.push(ms); return timer(callback, ms); };
+    const read = fetch; const used = {};
+    globalThis.fetch = async (url, options) => {
+        // setupFetch arms its limit right before it sends.
+        if (url === '/api/v1/setup/plan' || url === '/api/v1/setup/start') used[url] = limits.at(-1);
+        if (url === '/api/v1/setup/start') { calls.push({ url, options }); return Response.json(execution(JSON.parse(options.body)), { status: 202 }); }
+        return read(url, options);
+    };
+    try {
+        await mount(); await toReview();
+        await act(async () => tree.root.findByProps({ type: 'checkbox' }).props.onChange({ target: { checked: true } }));
+        await act(async () => findButton('setup.start').props.onClick());
+        assert.equal(used['/api/v1/setup/start'], 90000, 'the start waits 90 s');
+        assert.equal(used['/api/v1/setup/plan'], 20000, 'the other setup requests keep 20 s');
+        assert.equal(calls.filter(call => call.url === '/api/v1/setup/start').length, 1);
+    } finally { await cleanup(); }
+});
+
+// After a lost start answer the page says what the server knows: still preparing the start (nothing to do), no setup
+// for the start (press Resume), or no answer (the page keeps asking).
+test('after a lost start answer the page says what the server knows about the start', async () => {
+    const cases = [
+        { reply: () => Response.json({ start_received: true }), shown: 'setup.startReceived', seen: 'received' },
+        { reply: () => Response.json(null), shown: 'setup.startAbsent', seen: 'absent' },
+        { reply: () => Response.json({ error: 'unavailable' }, { status: 503 }), shown: 'setup.uncertain', seen: undefined },
+        { reply: () => { throw new Error('offline'); }, shown: 'setup.uncertain', seen: undefined },
+    ];
+    for (const { reply, shown, seen } of cases) {
+        init('admin', { status: 'waiting' });
+        store.set('celikpanel.setup.start.admin', JSON.stringify(staleMarker()));
+        const read = fetch;
+        globalThis.fetch = async (url, options) => {
+            if (url.includes('/setup/operation')) { assert.ok(url.endsWith('b'.repeat(32)), 'the read names the confirmed start'); return reply(); }
+            if (url === '/api/v1/setup/start') throw new Error('a read started setup');
+            return read(url, options);
+        };
+        try {
+            await mount(); await settleReads();
+            const text = textOf();
+            for (const key of ['setup.startReceived', 'setup.startAbsent', 'setup.uncertain']) assert.equal(text.includes(key), key === shown, `${shown}: ${key}`);
+            const said = tree.root.findAllByProps({ 'data-setup-reconnecting': '' });
+            assert.equal(said.length, 1);
+            assert.equal(said[0].props['data-setup-start-seen'], seen);
+            // The press that continues is always there; only reading never starts anything.
+            assert.ok(findButton('setup.resumeConfirmed'));
+            assert.equal(text.includes('setup.reconnectSlow'), false);
+        } finally { await cleanup(); }
+    }
+});
+
 test('wizard: Enter in the join fields joins and never submits the main domain form', async () => {
     init('admin', { short_name_suggestion: 'beta' });
     let joined = false;
