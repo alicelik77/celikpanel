@@ -37,6 +37,17 @@ import (
 //     Dovecot's service does not answer, Postfix accepts the mail as before
 //     (fail-open): a stopped Dovecot never stops mail from arriving.
 //
+// quota_status_toolarge carries the same reply as quota_status_overquota.
+// It is the answer for a message whose announced size is larger
+// than the whole limit plus Dovecot's grace. Dovecot 2.4 defaults it to an
+// empty string and answers "action=" (empty); Postfix logs "entry has empty
+// value", accepts the message and virtual(8) stores it past the limit
+// (measured 19 Dec 2026: a 12 MB message into a 1 MB mailbox on Debian 13,
+// Dovecot 2.4.1, and Ubuntu 26.04, Dovecot 2.4.2). Dovecot 2.3 falls back to
+// the overquota reply when the setting is unset, so there the line changes
+// nothing (Ubuntu 24.04, Dovecot 2.3.21). A message sent without SIZE is not
+// covered: its size is unknown at RCPT time.
+//
 // Posta kutusu kotası Dovecot'un kendi eklentisiyle uygulanır; Postfix
 // RCPT aşamasında Dovecot'un quota-status hizmetine sorar ve dolu kutuya
 // gelen postayı "552" ile reddeder. Hepsi yerel yapılandırmadır.
@@ -93,6 +104,7 @@ plugin {
   quota_status_success = DUNNO
   quota_status_nouser = DUNNO
   quota_status_overquota = "` + mailQuotaFullReply + `"
+  quota_status_toolarge = "` + mailQuotaFullReply + `"
   quota_warning = storage=90%% quota-warning warn 90 %u
 }
 ` + quotaWarningService() + `service quota-status {
@@ -130,6 +142,7 @@ quota "User quota" {
 quota_status_success = DUNNO
 quota_status_nouser = DUNNO
 quota_status_overquota = "` + mailQuotaFullReply + `"
+quota_status_toolarge = "` + mailQuotaFullReply + `"
 service quota-status {
   executable = quota-status -p postfix
   unix_listener /var/spool/postfix/` + mailQuotaPolicySocket + ` {
