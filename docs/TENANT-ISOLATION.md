@@ -472,8 +472,8 @@ ends a call the same way (SIGSYS): a 32-bit x86 call, through which a 64-bit
 process opened those families in a task and in the step alike, no longer goes
 around the rule, and a task cannot run a 32-bit program. An io_uring socket
 request (`IORING_OP_SOCKET`) is no `socket()` call and the rule does not see
-it; since R5a (17 December 2026) io_uring is closed to a site's code: every
-unit that runs it (its programs, its own PHP service, its tool steps, builds
+it; since R5a (17 December 2026) io_uring is closed in every unit that runs a site's code and in the step: every
+such unit (its programs, its own PHP service, its tool steps, builds
 and installs, and its tasks) and the step's filter answer `io_uring_setup`,
 `io_uring_enter` and `io_uring_register` with "Operation not permitted", so
 that way round is closed too (measured, families 0 to 46). On a server that cannot hold a site's limits the

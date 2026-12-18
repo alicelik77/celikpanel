@@ -87,11 +87,12 @@ func TestProblemsAndChangelog(t *testing.T) {
 	}
 
 	// Every published release from the first of the changelog on has its file.
-	notes, err := filepath.Glob(filepath.Join("..", "docs", "RELEASE-NOTES-v0.1.0-alpha.*.md"))
+	// Alpha, beta and rc notes alike (releaseOrder).
+	notes, err := filepath.Glob(filepath.Join("..", "docs", "RELEASE-NOTES-v0.1.0-*.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := 141
+	const first = "v0.1.0-alpha.141"
 	var missing []string
 	for _, file := range notes {
 		base := filepath.Base(file)
@@ -99,7 +100,7 @@ func TestProblemsAndChangelog(t *testing.T) {
 			continue
 		}
 		version := strings.TrimSuffix(strings.TrimPrefix(base, "RELEASE-NOTES-"), ".md")
-		if alphaNumber(version) < first {
+		if _, _, ok := releaseOrder(version); !ok || releaseNewer(first, version) {
 			continue
 		}
 		raw, err := os.ReadFile(file)
@@ -160,6 +161,50 @@ func TestProblemsAndChangelog(t *testing.T) {
 			if !strings.Contains(string(files[page]), `id="`+c.ID+`"`) {
 				t.Errorf("%s does not list %s", page, c.ID)
 			}
+		}
+	}
+}
+
+// A changelog file may be named after an alpha, a beta or an rc: every beta
+// comes after every alpha and every rc after every beta, by number inside
+// each stage; any other name is refused.
+func TestReleaseNamesAndTheirOrder(t *testing.T) {
+	ordered := []string{
+		"v0.1.0-alpha.2", "v0.1.0-alpha.10", "v0.1.0-alpha.141", "v0.1.0-alpha.170",
+		"v0.1.0-beta.1", "v0.1.0-beta.2", "v0.1.0-beta.10",
+		"v0.1.0-rc.1", "v0.1.0-rc.2",
+	}
+	for i, version := range ordered {
+		if _, _, ok := releaseOrder(version); !ok {
+			t.Errorf("%s is refused", version)
+		}
+		for j, other := range ordered {
+			if got, want := releaseNewer(version, other), i > j; got != want {
+				t.Errorf("releaseNewer(%s, %s) = %v, want %v", version, other, got, want)
+			}
+		}
+	}
+	for _, refused := range []string{
+		"", "v0.1.0", "v0.1.0-beta", "v0.1.0-beta.", "v0.1.0-beta.01", "v0.1.0-Beta.1",
+		"v0.1.0-gamma.1", "v0.1.0-beta.1 ", "v0.2.0-beta.1", "v0.1.0-beta.1.json",
+		"v0.1.0-beta.-1", "v0.1.0-beta.1234567890",
+	} {
+		if _, _, ok := releaseOrder(refused); ok {
+			t.Errorf("%q is taken for a release name", refused)
+		}
+		if !releaseNewer("v0.1.0-alpha.0", refused) || releaseNewer(refused, "v0.1.0-alpha.0") {
+			t.Errorf("%q is not placed before every release", refused)
+		}
+	}
+
+	// The changelog as built: newest first, the beta above every alpha.
+	releases, _, err := loadRecords()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < len(releases); i++ {
+		if !releaseNewer(releases[i-1].Version, releases[i].Version) {
+			t.Errorf("the changelog lists %s before %s", releases[i-1].Version, releases[i].Version)
 		}
 	}
 }

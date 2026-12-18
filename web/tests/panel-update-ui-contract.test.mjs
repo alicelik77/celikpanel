@@ -299,9 +299,9 @@ test('host-readiness payloads fail closed and busy or unavailable states remain 
     assert.match(card, /common\.retry/);
 });
 
-test('card carries alpha disclosure and safe response handling while tracking stays visible', () => {
-    // alpha.96: the alpha note is a line of "Before you update" (D-035).
-    for (const phrase of ['alfa sürümüdür', 'yedeği önerilir', 'yeniden başlar', 'Hiçbir şey kendiliğinden başlamaz']) {
+test('card carries release-stage disclosure and safe response handling while tracking stays visible', () => {
+    // alpha.96: the release-stage note is a line of "Before you update" (D-035); beta.1 names the beta.
+    for (const phrase of ['beta sürümüdür', 'yedeği önerilir', 'yeniden başlar', 'Hiçbir şey kendiliğinden başlamaz']) {
         assert.ok(tr.includes(phrase), `missing disclosure: ${phrase}`);
     }
     for (const status of [401, 403, 408, 409, 429, 500]) {

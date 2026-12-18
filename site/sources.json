@@ -236,8 +236,8 @@
     ],
     "home.sep.caption": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.148.md:7",
-        "says": "A security release."
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:5",
+        "says": "The first beta: one site no longer sees another"
       }
     ],
     "home.sep.note": [
@@ -780,6 +780,14 @@
         "says": "Now a site's programs run inside that site's own limits"
       },
       {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:41",
+        "says": "its site's limits, under the site's account"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:38",
+        "says": "runs as the site's own account, inside the site's memory, processor and"
+      },
+      {
         "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.128.md:26",
         "says": "PHP per site:** memory, run time,"
       }
@@ -826,8 +834,18 @@
     ],
     "sep.mailmaps": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.143.md:279",
-        "says": "mail's address maps are"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:167",
+        "says": "Postfix's mailbox and forwarding lists"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:412",
+        "says": "names the mailboxes with an autoresponder"
+      }
+    ],
+    "sep.mailmaps.since": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:167",
+        "says": "Postfix's mailbox and forwarding lists"
       }
     ],
     "sep.names": [
@@ -850,16 +868,40 @@
         "says": "A security release: please update soon.**"
       }
     ],
-    "sep.pgmove": [
-      {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.143.md:253",
-        "says": "**Moving a database to another PostgreSQL server version** (an"
-      }
-    ],
     "sep.php": [
       {
         "cite": "docs/TENANT-ISOLATION.md:400",
         "says": "Each existing site's PHP in the same systemd sandbox"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:402",
+        "says": "the shared PHP-FPM pool. Scheduled tasks have it"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:38",
+        "says": "runs as the site's own account, inside the site's memory, processor and"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:40",
+        "says": "tasks, and inside the site's protection"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:14",
+        "says": "PHP sites that exist before the update keep running in the"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:41",
+        "says": "its site's limits, under the site's account"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:163",
+        "says": "A site's scheduled task runs in a closed view"
+      }
+    ],
+    "sep.php.since": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:34",
+        "says": "A new PHP site's PHP runs in a service of its own"
       }
     ],
     "sep.postgres": [
@@ -924,14 +966,52 @@
     ],
     "sep.visible": [
       {
-        "cite": "docs/TENANT-ISOLATION.md:144",
-        "says": "Still visible, and why.** `/etc/passwd` lists"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:140",
+        "says": "A site's own PHP, programs and scheduled tasks no longer see other"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:141",
+        "says": "customers' processes, accounts or mailbox lists"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
+        "says": "folders or names in the server's mount table"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:156",
+        "says": "The site's SSH, SFTP and FTP"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:157",
+        "says": "sessions and a site's PHP in the shared pool of earlier releases are not"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:14",
+        "says": "PHP sites that exist before the update keep running in the"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:376",
+        "says": "A site's scheduled task can still confirm that a domain it guesses has a"
+      }
+    ],
+    "sep.visible.since": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:140",
+        "says": "A site's own PHP, programs and scheduled tasks no longer see other"
       }
     ],
     "sep.webgroup": [
       {
         "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.143.md:276",
         "says": "the web server's group can still read every"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:127",
+        "says": "the home itself stays"
+      },
+      {
+        "cite": "docs/TENANT-ISOLATION.md:397",
+        "says": "One group per site for nginx instead of the web server's group on every"
       }
     ],
     "sep.webmaildoor": [
@@ -1016,12 +1096,24 @@
         "says": "Now a site's programs run inside that site's own limits"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.148.md:64",
-        "says": "PHP-FPM pool keeps its own PHP limits"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:41",
+        "says": "its site's limits, under the site's account"
       },
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.148.md:237",
-        "says": "Programs that ran before the update stay outside their site's limits"
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.157.md:38",
+        "says": "runs as the site's own account, inside the site's memory, processor and"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:65",
+        "says": "Every site goes inside its limits by itself."
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:94",
+        "says": "A program whose unit the server owner changed or placed"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.150.md:96",
+        "says": "is kept byte for byte: an account it names"
       }
     ],
     "sep.sitelimits.since": [
@@ -1131,7 +1223,7 @@
     "spec.status.v": [
       {
         "cite": "README.md:57",
-        "says": "⚠️ **Not production ready.** The Phase"
+        "says": "**Beta: in daily use on our own servers.**"
       }
     ],
     "spec.systems.v_html": [

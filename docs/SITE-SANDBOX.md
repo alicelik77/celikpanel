@@ -43,7 +43,7 @@ Python apps and uploaded programs. Node.js sites render theirs through
 | Files | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp` (/tmp and /var/tmp are the unit's own and gone after a stop), `PrivateDevices`, `UMask=0077`. The hosting tree is an empty read-only `TemporaryFileSystem` with only the program's folder bound back in, from the helper's root-owned mount point (§1a). That folder is the only writable path. |
 | Hidden paths | `/run/celikpanel` (the Agent socket), `/run/php` and `/run/php-fpm` (every site's PHP-FPM socket), `/etc/celikpanel`, `/var/lib/celikpanel*`, `/var/log/celikpanel`, `/root`, `/opt/celikpanel/toolchains`, `/var/spool/postfix` (with it the `sendmail` drop), and last `/run/celikpanel-ftp` (the closed-in folders of the sites' additional FTP/SFTP logins, §2.2). |
 | Kernel | `ProtectKernelTunables/Modules/Logs`, `ProtectClock`, `ProtectHostname`, `ProtectControlGroups`, `RestrictNamespaces`, `RestrictRealtime`, `LockPersonality`, `RemoveIPC`, `PrivateIPC`. |
-| System calls | `@system-service`, minus `@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring` and `process_vm_readv`/`process_vm_writev`, and since R5a (17 December 2026) minus `io_uring_setup io_uring_enter io_uring_register` on a line of its own (`SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; not in the database tool's own instance, which runs CelikPanel's own program). A refused call fails with "Operation not permitted" (`SystemCallErrorNumber=EPERM`). Native architecture only. A program that asks for io_uring is told it is not there and goes on without it (Node.js, measured). |
+| System calls | `@system-service`, minus `@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring` and `process_vm_readv`/`process_vm_writev`, and since R5a (17 December 2026) minus `io_uring_setup io_uring_enter io_uring_register` on a line of its own (`SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register`; not in the database tool's own instance, which runs CelikPanel's own program). A refused call fails with "Operation not permitted" (`SystemCallErrorNumber=EPERM`). Native architecture only. A program that asks for io_uring is told it is not permitted (the kernel's own answer where io_uring is switched off): Node.js goes on without it (measured); a program that requires io_uring does not run. |
 | Processes | `ProtectProc=invisible`, so other users' processes are not visible. |
 | Network | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK`, so there are no raw or packet sockets. `IPAddressDeny` blocks link-local (169.254/16, fe80::/10) and the metadata addresses fd00:ec2::254 and 100.100.100.200. `SocketBindAllow=tcp:<own ports>` plus `SocketBindDeny=any` means the program can bind only its own loopback ports: no other port, no port 0, no UDP. |
 | Mail | The SMTP egress block (§3). |
@@ -945,7 +945,7 @@ limits, with the network and any port. Now:
   supported" as in a task (measured for every family from 0 to 46). An
   io_uring socket request (`IORING_OP_SOCKET`, kernels 5.19 and newer) is no
   `socket()` call and that rule does not see it; since R5a io_uring is closed
-  to a site's code: the same filter answers `io_uring_setup`,
+  in every unit that runs a site's code and in the step: the same filter answers `io_uring_setup`,
   `io_uring_enter` and `io_uring_register` with "Operation not permitted", as
   every unit that runs a site's code does (`sitesandbox.NoIOURingCalls`), so
   that way round is closed too (measured: no family outside the list opens
@@ -2850,7 +2850,7 @@ settings file; a task that needs one sets it in its command (`GOGC=off ./job`).
 | a process left running in the background | keeps running | keeps running, in the site's slice and under §3's rule; systemd logs it (above) |
 | a set-user-id or set-group-id program (`sudo`, `crontab`, `ping` with file capabilities, `dotlockfile`, `at`, the server's `sendmail` and so PHP's `mail()` from a script) | gains its rights | runs without them (`NoNewPrivileges=yes`, set explicitly) and may fail; mail goes by SMTP with a login (a mailbox of this server, or an account at an outside mail provider) |
 | a 32-bit program | runs (where the kernel runs 32-bit programs) | stops at its first system call with "Bad system call" (`SystemCallArchitectures=native`, R4c12) |
-| a program that asks for io_uring | gets it | is told it is not permitted and goes on without it (R5a) |
+| a program that asks for io_uring | gets it | is told it is not permitted: Node.js goes on without it (measured), a program that requires io_uring does not run (R5a) |
 | the site's limits file is missing | — | the run is skipped (not failed), also after a reboot and without the panel |
 | the server owner's per-login limits (`/etc/security/limits.conf`, `pam_limits`) | apply (cron opens a PAM session) | do not apply (no PAM session); the site's slice limits do |
 | many tasks due in the same second | all start in that second (cron has no random delay) | the same: no random delay is added |

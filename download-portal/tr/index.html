@@ -42,7 +42,7 @@
 <h1>Linux sunucular için hosting kontrol paneli</h1>
 <p class="def">Web sitelerini, e-postayı, DNS’i, veritabanlarını ve yedekleri sunucunun kendi hizmetleriyle yönetir; bu yüzden siteler, e-posta, DNS ve veritabanları panel durduğunda da çalışır.</p>
 <div class="actions">
-<a class="btn primary" href="indir.html">Deneme sunucusuna kur</a>
+<a class="btn primary" href="indir.html">Temiz bir sunucuya kur</a>
 <a class="btn plain" href="fiyat.html">Lisans koşulları</a>
 </div>
 <div class="sheet">
@@ -56,7 +56,7 @@
 <div><dt>Kullanıcılar</dt><dd>Yönetici, bayi, müşteri ve müşterinin ekip üyeleri; sınırları olan planlar</dd></div>
 <div><dt>Lisans</dt><dd>Sunucu başına, yıllık. 1.0 sürümüne kadar ücretsiz; 1.0 sürümünden itibaren 99 USD</dd></div>
 <div><dt>Sürüm</dt><dd><a class="mono" href="surumler.html">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_TR@@</time>; Ed25519 ile imzalı</dd></div>
-<div><dt>Durum</dt><dd>Alfa: deneme sunucuları için; canlı kullanıma hazır değil</dd></div>
+<div><dt>Durum</dt><dd>Beta: kendi sunucularımızda her gün kullanılıyor; işinizi ona bağlamadan önce kendi yükünüzle deneyin</dd></div>
 </dl>
 <figure class="fig">
 <picture>
@@ -140,7 +140,7 @@ sh celikpanel-install.sh</code></pre>
 <div>
 <div class="table">
 <table class="stack">
-<caption>Tablo 3 · Hesaplar arası ayırma, 0.1.0-alpha.148’e kadarki sürüm notlarına göre</caption>
+<caption>Tablo 3 · Hesaplar arası ayırma, 0.1.0-beta.1’e kadarki sürüm notlarına göre</caption>
 <thead><tr><th scope="col">Önlem</th><th scope="col">Durum</th><th scope="col">İlk sürüm</th></tr></thead>
 <tbody>
 <tr><td data-k="Önlem">Her sitenin kendi sistem hesabı vardır; sitenin PHP’si bu hesapla çalışır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.82 ya da öncesi</td></tr>
@@ -156,14 +156,13 @@ sh celikpanel-install.sh</code></pre>
 <tr><td data-k="Önlem">phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen veritabanı aracı alır ve yeni bir sunucunun MariaDB ya da PostgreSQL kuran ilk kurulumu onu çalıştırır; bunlardan biri kurulu olan sunucuda kaldırılması Bileşenler’de önerilir ve hiçbir zaman sessizce yapılmaz</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.169</td></tr>
 <tr><td data-k="Önlem">Site hesapları at ile iş zamanlayamaz (sahibin yazdığı bir at.allow korunur ve andığı site hesapları yöneticiye gösterilir); panel dışında eklenen crontab satırları yönetici için işaretlenir</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
 <tr><td data-k="Önlem">Dağıtımın web sunucusu hesabıyla çalışan ortak PHP havuzu, hiçbir şey kullanmıyorsa kapatılır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
-<tr><td data-k="Önlem">Bir sitenin programları (Node.js uygulaması, Python uygulamaları, yüklenen programlar, hizmet uygulamaları ve bunların kurulum, derleme ve dağıtım adımları) tek bir bellek, işlem ve işlemci sınırını paylaşır; sitenin PHP’si kendi sınırlarını korur, zamanlanmış görevleri bu sınırın içinde değildir; önceden çalışan programlar yönetici siteyi taşıyınca bu sınıra girer</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.148</td></tr>
+<tr><td data-k="Önlem">Bir sitenin programları (Node.js uygulaması, Python uygulamaları, yüklenen programlar, hizmet uygulamaları ve bunların kurulum, derleme ve dağıtım adımları) ve zamanlanmış görevleri tek bir bellek, işlem ve işlemci sınırını paylaşır; alpha.157’den beri açılan bir sitenin PHP’si de öyle; bu sınırlardan önce açılan siteleri panel kendiliğinden içeri alır, yalnız sunucunun sahibinin birimini değiştirdiği bir program ve sahibin kendi cron.allow dosyasında adı geçen bir hesabın görevleri dışarıda kalır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.148</td></tr>
+<tr><td data-k="Önlem">Bir sitenin PHP’si ve zamanlanmış görevleri sitenin kendi kum havuzunda, kendi hesabıyla ve sınırlarının içinde çalışır (alpha.157’den önce açılan PHP siteleri paylaşılan PHP hizmetinde kalır)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.157</td></tr>
+<tr><td data-k="Önlem">Bir sitenin kendi PHP’si, programları ve zamanlanmış görevleri başka müşterilerin hesaplarını, süreçlerini ya da posta kutusu listelerini, bağlama tablosunda da başka sitelerin klasörlerini görmez (sitenin SSH, SFTP ve FTP oturumları ve alpha.157’den önce açılan bir sitenin PHP’si bu görünümün içinde değildir; bir zamanlanmış görev, tahmin ettiği bir alan adının sunucuda bir sitesi olduğunu hâlâ doğrulayabilir)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">beta.1</td></tr>
+<tr><td data-k="Önlem">Posta adres listelerinin diğer hesaplardan gizlenmesi: Postfix’in posta kutusu ve yönlendirme listelerini yalnız root ve Postfix okuyabilir (otomatik yanıtlayıcının listesi, otomatik yanıtı olan posta kutularını hâlâ adıyla anar)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">beta.1</td></tr>
 <tr><td data-k="Önlem">Posta kutusu, alan adı ve hosting hesabı başına giden posta sınırları (isteğe bağlı; yönetici açana kadar kapalı)</td><td data-k="Durum"><span class="tag no">İsteğe bağlı</span></td><td class="v" data-k="İlk sürüm">alpha.128</td></tr>
-<tr><td data-k="Önlem">PHP’nin ve zamanlanmış görevlerin sitenin kendi kum havuzunda çalışması</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Bütün bir barındırma hesabı için, sitelerinin PHP’si ve zamanlanmış görevleri de içinde, işlemci ve bellek sınırı (bugün: her sitenin programlarının kendi sınırları var; PHP’de site başına bellek, çalışma süresi ve işlem sayısı)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Başka hangi sitelerin olduğunu gizleme: hesap adları ve işlemler bir site hesabına hâlâ görünür</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
+<tr><td data-k="Önlem">Bütün bir barındırma hesabı için, sitelerinin PHP’si ve zamanlanmış görevleri de içinde, işlemci ve bellek sınırı (bugün: her sitenin programları, zamanlanmış görevleri ve alpha.157’den beri açılan bir sitede PHP’si için tek bir sınır takımı var; PHP’de ayrıca site başına bellek, çalışma süresi ve işlem sayısı)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
 <tr><td data-k="Önlem">Her site için ayrı web sunucusu grubu (bugün web sunucusunun grubu her sitenin klasörünü okuyabilir; aradaki engel bağlantı kuralıdır)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Posta adres listelerinin diğer hesaplardan gizlenmesi</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Bir veritabanını başka bir PostgreSQL sürümüne sahibinin yetkisiyle taşımak (bugün: yöneticinin)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
 </tbody>
 </table>
 </div>
@@ -217,14 +216,14 @@ sh celikpanel-install.sh</code></pre>
 <div class="table">
 <table class="stack kv">
 <caption>Tablo 5 · Bugünkü ve 1.0 sürümünden itibaren geçerli lisans</caption>
-<thead><tr><th scope="col">Konu</th><th scope="col">Bugün (alfa)</th><th scope="col">1.0 sürümünden itibaren</th></tr></thead>
+<thead><tr><th scope="col">Konu</th><th scope="col">Bugün (beta)</th><th scope="col">1.0 sürümünden itibaren</th></tr></thead>
 <tbody>
-<tr><th scope="row">Fiyat</th><td data-k="Bugün (alfa)">Ücretsiz</td><td data-k="1.0 sürümünden itibaren">Sunucu başına yıllık 99 USD</td></tr>
-<tr><th scope="row">Süre</th><td data-k="Bugün (alfa)">Oluşturulduğundan itibaren bir yıl; hesabınızdan ücretsiz yenilenir</td><td data-k="1.0 sürümünden itibaren">Bir yıl; bitiş tarihinden önce yenilediğiniz sürece fiyatınız artmaz</td></tr>
-<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td data-k="Bugün (alfa)">Yönetim en çok 7 gün açık kalır</td><td data-k="1.0 sürümünden itibaren">Panel en çok 30 gün çalışmaya devam eder</td></tr>
-<tr><th scope="row">Lisans biterse</th><td data-k="Bugün (alfa)">Panelin ekranları lisans yenilenene kadar kapanır; siteler, posta, DNS ve veritabanları çalışmaya devam eder</td><td data-k="1.0 sürümünden itibaren">Bugünkü gibi; bitiş tarihinden 30, 7 ve 1 gün önce hatırlatmayla</td></tr>
-<tr><th scope="row">Deneme</th><td data-k="Bugün (alfa)">—</td><td data-k="1.0 sürümünden itibaren">İlk seferde 30 gün, kart istenmez</td></tr>
-<tr><th scope="row">Ödeme</th><td data-k="Bugün (alfa)">Yok</td><td data-k="1.0 sürümünden itibaren">Stripe üzerinden kartla</td></tr>
+<tr><th scope="row">Fiyat</th><td data-k="Bugün (beta)">Ücretsiz</td><td data-k="1.0 sürümünden itibaren">Sunucu başına yıllık 99 USD</td></tr>
+<tr><th scope="row">Süre</th><td data-k="Bugün (beta)">Oluşturulduğundan itibaren bir yıl; hesabınızdan ücretsiz yenilenir</td><td data-k="1.0 sürümünden itibaren">Bir yıl; bitiş tarihinden önce yenilediğiniz sürece fiyatınız artmaz</td></tr>
+<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td data-k="Bugün (beta)">Yönetim en çok 7 gün açık kalır</td><td data-k="1.0 sürümünden itibaren">Panel en çok 30 gün çalışmaya devam eder</td></tr>
+<tr><th scope="row">Lisans biterse</th><td data-k="Bugün (beta)">Panelin ekranları lisans yenilenene kadar kapanır; siteler, posta, DNS ve veritabanları çalışmaya devam eder</td><td data-k="1.0 sürümünden itibaren">Bugünkü gibi; bitiş tarihinden 30, 7 ve 1 gün önce hatırlatmayla</td></tr>
+<tr><th scope="row">Deneme</th><td data-k="Bugün (beta)">—</td><td data-k="1.0 sürümünden itibaren">İlk seferde 30 gün, kart istenmez</td></tr>
+<tr><th scope="row">Ödeme</th><td data-k="Bugün (beta)">Yok</td><td data-k="1.0 sürümünden itibaren">Stripe üzerinden kartla</td></tr>
 </tbody>
 </table>
 </div>

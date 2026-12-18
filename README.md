@@ -10,13 +10,13 @@
 
 ---
 
-CelikPanel is a modern alternative to cPanel and Plesk: a single statically-compiled Go binary with an embedded React interface and SQLite storage. It needs nothing else to run — no external database, no web server, no interpreter.
+CelikPanel is a hosting control panel for Linux servers: sites, mail, DNS, databases and backups from one screen, while the server stays its owner's. It comes as a single statically-compiled Go binary with an embedded React interface and SQLite storage. It needs nothing else to run — no external database, no web server, no interpreter.
 
 ## Why another panel?
 
-cPanel and Plesk are both owned by the same company today, prices climb every year, and the products carry twenty years of legacy: hours-long installs, forced dependencies, outdated defaults, cluttered interfaces.
+Long-established hosting panels carry twenty years of legacy: hours-long installs, forced dependencies, outdated defaults, cluttered interfaces, and licence prices that climb every year.
 
-Our answer is Google's answer to AltaVista: **radical simplicity and speed.** AltaVista tried to become a portal and lost; Google won with one search box. cPanel/Plesk are today's portals. CelikPanel is the search box.
+Our answer is **radical simplicity and speed:** one obvious way to do each thing, instead of a portal that tries to show everything at once.
 
 | The old way | The CelikPanel way |
 |---|---|
@@ -42,7 +42,7 @@ Browser — React SPA
    │  HTTPS
    ▼
 Panel — Go HTTP server (port 1923; installs before alpha.114 keep 2083), unprivileged user, SQLite
-   │  local RPC (moving to Unix socket + token, Phase 0)
+   │  local RPC over a Unix socket, with a shared token
    ▼
 Agent — root daemon; the only component allowed to touch the OS
    ▼
@@ -52,9 +52,9 @@ Postfix · Dovecot · PowerDNS · BIND · Fail2ban · vsftpd · Redis · …
 
 The privilege split is deliberate: the web-facing Panel never runs as root. Only the Agent — reachable exclusively from the local machine — holds root, which structurally blocks the classic "web layer to root" panel exploit.
 
-## Status — v0.1.0 alpha
+## Status — v0.1.0 beta
 
-> ⚠️ **Not production ready.** The Phase 0 security sprint (authentication, agent lockdown, injection fixes) is in progress. Do not expose this panel to the internet yet.
+> **Beta: in daily use on our own servers.** It installs on the systems listed on the [systems page](https://celikpanel.net/systems.html). Try it with your own workload before you depend on it, and keep backups of your data. The known limits of this release are in its [release notes](docs/RELEASE-NOTES-v0.1.0-beta.1.md).
 
 **Working today** (functional, being hardened): domain & site management · PHP version selection and FPM pools · SSL (Let's Encrypt + custom certificates) · authoritative DNS (independently selected PowerDNS or BIND on each node, with previewed and recoverable standalone or paired switching) · e-mail accounts and forwarding · database management with multi-server support (MariaDB/PostgreSQL) · file manager · backup/restore · cron jobs · log viewer · service control for 14 services.
 
@@ -107,14 +107,14 @@ durable and live backend evidence and is then bound into the new journal and
 receipt. These are source-tree contracts, not a release or live-deployment
 claim.
 
-**What's next:** see the [Roadmap](ROADMAP.md) — Phase 0 security sprint → Phase 1 golden path hardening → Phase 2 60-second installer → Phase 3 WordPress toolkit + cPanel importer.
+**What's next:** see the [Roadmap](ROADMAP.md).
 
 ## Installing a tagged release
 
 The supported fresh-install input is the prebuilt release archive, not a Git
 checkout and not an operator-specific bundle. It contains the matching panel,
 agent and web application, so the target server needs no Go, Node or Git.
-The current alpha archive targets Linux x86_64/amd64.
+The current beta archive targets Linux x86_64/amd64.
 
 Before installation, [create a CelikPanel account](https://celikpanel.net/account/),
 verify your email and obtain a free annual server license. Installation creates
@@ -152,7 +152,7 @@ curl --fail --show-error --location --proto '=https' --tlsv1.2 https://celikpane
 sh /tmp/celikpanel-get.sh
 
 # Or require the exact version pinned by the downloaded bootstrap
-sh /tmp/celikpanel-get.sh --version v0.1.0-alpha.170
+sh /tmp/celikpanel-get.sh --version v0.1.0-beta.1
 ```
 
 If the terminal disconnects during first setup, run the same installation
@@ -245,8 +245,8 @@ environment; the public verification key is tracked and pinned by the product.
 workflow:
 
 ```bash
-make dist-sign VERSION=v0.1.0-alpha.170 SIGNING_KEY=<full-key-fingerprint>
-gpg --verify dist/celikpanel-v0.1.0-alpha.170.tar.gz.asc dist/celikpanel-v0.1.0-alpha.170.tar.gz
+make dist-sign VERSION=v0.1.0-beta.1 SIGNING_KEY=<full-key-fingerprint>
+gpg --verify dist/celikpanel-v0.1.0-beta.1.tar.gz.asc dist/celikpanel-v0.1.0-beta.1.tar.gz
 ```
 
 That optional `.asc` file is not one of the six canonical public assets, does

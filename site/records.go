@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -76,10 +77,16 @@ var (
 	changeKinds   = []string{"security", "fixed", "new", "removed", "limits"}
 	caseStates    = []string{"looking", "accepted", "fixed", "not-defect"}
 	caseNumber    = regexp.MustCompile(`^CP-(20[0-9]{2})-([1-9][0-9]*)$`)
-	releaseName   = regexp.MustCompile(`^v0\.1\.0-alpha\.([0-9]+)$`)
+	releaseName   = regexp.MustCompile(`^v0\.1\.0-(alpha|beta|rc)\.(0|[1-9][0-9]{0,8})$`)
 	isoDay        = regexp.MustCompile(`^20[0-9]{2}-[01][0-9]-[0-3][0-9]$`)
 	sourcePattern = regexp.MustCompile(`^[A-Za-z0-9_./-]+(:[0-9]+)?$`)
 )
+
+// releaseStages orders the stages of a 0.1.0 pre-release: every beta comes
+// after every alpha and every rc after every beta, whatever their numbers.
+//
+// Aşamalar: her beta her alfadan, her rc her betadan sonra gelir.
+var releaseStages = map[string]int{"alpha": 0, "beta": 1, "rc": 2}
 
 func decodeStrict(raw []byte, into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -87,14 +94,34 @@ func decodeStrict(raw []byte, into any) error {
 	return decoder.Decode(into)
 }
 
-func alphaNumber(version string) int {
+// releaseOrder places a release name, v0.1.0-alpha.N, v0.1.0-beta.N or
+// v0.1.0-rc.N: its stage, then its number inside the stage. Any other name is
+// not a release of the changelog (ok false).
+func releaseOrder(version string) (stage, number int, ok bool) {
 	match := releaseName.FindStringSubmatch(version)
 	if match == nil {
-		return -1
+		return 0, 0, false
 	}
-	n := 0
-	fmt.Sscanf(match[1], "%d", &n)
-	return n
+	number, err := strconv.Atoi(match[2])
+	if err != nil {
+		return 0, 0, false
+	}
+	return releaseStages[match[1]], number, true
+}
+
+// releaseNewer says whether release a comes after release b; a name that is
+// not a release comes before every release.
+func releaseNewer(a, b string) bool {
+	stageA, numberA, okA := releaseOrder(a)
+	stageB, numberB, okB := releaseOrder(b)
+	switch {
+	case okA != okB:
+		return okA
+	case stageA != stageB:
+		return stageA > stageB
+	default:
+		return numberA > numberB
+	}
 }
 
 // loadRecords reads and checks both records: known kinds and states, both
@@ -117,8 +144,8 @@ func loadRecords() ([]changelogRelease, []problemCase, error) {
 		if err := decodeStrict(raw, &release); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", name, err)
 		}
-		if alphaNumber(release.Version) < 0 || name != "changelog/"+release.Version+".json" {
-			return nil, nil, fmt.Errorf("%s: the file must be named after its version, v0.1.0-alpha.N", name)
+		if _, _, ok := releaseOrder(release.Version); !ok || name != "changelog/"+release.Version+".json" {
+			return nil, nil, fmt.Errorf("%s: the file must be named after its version, v0.1.0-alpha.N, v0.1.0-beta.N or v0.1.0-rc.N", name)
 		}
 		// A release being built has no published day yet: its block shows the
 		// release's own day, which the portal builder fills (phDay).
@@ -134,7 +161,7 @@ func loadRecords() ([]changelogRelease, []problemCase, error) {
 		versions[release.Version] = true
 		releases = append(releases, release)
 	}
-	sort.Slice(releases, func(i, j int) bool { return alphaNumber(releases[i].Version) > alphaNumber(releases[j].Version) })
+	sort.Slice(releases, func(i, j int) bool { return releaseNewer(releases[i].Version, releases[j].Version) })
 
 	raw, err := sources.ReadFile("problems.json")
 	if err != nil {

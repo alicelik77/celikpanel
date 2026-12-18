@@ -77,7 +77,7 @@ export const trSettingsScreens: Record<SettingsScreenKey, string> = {
     'panelUpdate.before.title': 'Güncellemeden önce',
     'panelUpdate.before.restart': 'Panel ve Agent bir kez yeniden başlar; bu yaklaşık {seconds} saniye sürer.',
     'panelUpdate.before.services': 'Barındırılan web siteleri, posta, DNS ve veritabanları güncelleme sırasında çalışmaya devam eder.',
-    'panelUpdate.before.backup': 'Bu bir alfa sürümüdür: güncellemeden önce önemli verilerin güncel bir yedeği önerilir.',
+    'panelUpdate.before.backup': 'Bu bir beta sürümüdür: güncellemeden önce önemli verilerin güncel bir yedeği önerilir.',
     'panelUpdate.before.manual': 'Hiçbir şey kendiliğinden başlamaz: güncelleme yalnız aşağıdaki düğmeye bastığınızda başlar.',
     'panelUpdate.before.follow': 'Her adımı bu sayfada izleyebilirsiniz; sayfa yeniden başlatmadan sonra kendiliğinden yeniden bağlanır.',
     'panelUpdate.auto.label': 'Güncellemeleri otomatik denetle',
