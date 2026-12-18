@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.2.tr.md)
 
+> **Published** on 2026-12-18 (UTC): release commit `2436d0b1c`, GitHub pre-release at 13:49:56Z, download portal at about 13:57Z (public check 27/27).
+
 **Every screen names the panel's database tool by its name: CelikDBManager.**
 Until now the screens said "Database tool", and the tool's name appeared on
 none of them. This release changes words only: nothing behaves differently,

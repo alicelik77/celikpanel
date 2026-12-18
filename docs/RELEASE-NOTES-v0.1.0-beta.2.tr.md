@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.2.md)
 
+> **Yayımlandı**, 18 Aralık 2026 (UTC): sürüm commit'i `2436d0b1c`, GitHub ön sürümü 13:49:56Z, indirme portalı yaklaşık 13:57Z (dış denetim 27/27).
+
 **Her ekran panelin veritabanı aracını adıyla anıyor: CelikDBManager.**
 Şimdiye kadar ekranlarda "Veritabanı aracı" yazıyordu ve aracın adı hiçbir
 ekranda geçmiyordu. Bu sürüm yalnız sözcükleri değiştirir: hiçbir şey farklı
