@@ -463,12 +463,18 @@ func (w *treeWalk) removeEntry(parentFD int, name, where string) error {
 
 // removeTreeBeneath removes the entry name of the folder parent (absolute,
 // opened by the trusted walk) and everything in it on the parent's device,
-// by descriptor only. An absent entry is not an error.
+// by descriptor only. An absent entry is not an error, and neither is an
+// absent parent: nothing can be beneath a folder that does not exist (18
+// December 2026: on a fresh server the file access folder exists only once
+// file access was first saved, and a site's deletion stopped there).
 func removeTreeBeneath(parent, name string) error {
 	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
 		return fmt.Errorf("refusing to remove %q in %s", name, parent)
 	}
 	parentFD, err := openTrustedDir(parent)
+	if treeWalkParentAbsent(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -479,6 +485,17 @@ func removeTreeBeneath(parent, name string) error {
 	}
 	walk := &treeWalk{dev: uint64(parentStat.Dev)}
 	return walk.removeEntry(parentFD, name, filepath.Join(parent, name))
+}
+
+// treeWalkParentAbsent says whether openTrustedDir failed only because a
+// folder on the way does not exist. The walk opens each step without
+// following a link (RESOLVE_NO_SYMLINKS, O_NOFOLLOW), so a link in a step's
+// place, live or dangling, is refused as untrusted (ELOOP), a file in its
+// place too (ENOTDIR), and any other failure (a folder that cannot be read,
+// one others can change) stays the error it is: only a step that is not
+// there at all is ENOENT.
+func treeWalkParentAbsent(err error) bool {
+	return err != nil && errors.Is(err, unix.ENOENT) && !errors.Is(err, errTreeWalkUntrusted)
 }
 
 // skippedByMeasure says whether a failure to open a folder only leaves that

@@ -114,7 +114,9 @@ func fileAccessAttachedOn(parent, point string) (bool, error) {
 // nothing is attached under it; it is proved again here, and the removal goes
 // by descriptor only (tree_walk_linux.go): the jail's /tmp in it is the
 // account's, so nothing in the root is ever followed by path, and a folder
-// that is the root of a mount is never entered.
+// that is the root of a mount is never entered. On a server where file
+// access was never saved the access folder does not exist: there is nothing
+// to remove and that is done (a link or a file in its place is refused).
 func removeFileAccessViewRoot(account string) error {
 	root := fileaccess.ViewRoot(account)
 	if filepath.Dir(root) != fileaccess.AccessRoot() || !fileaccess.ValidUsername(account) {
