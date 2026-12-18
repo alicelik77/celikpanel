@@ -151,6 +151,10 @@ func serviceDependents(ctx context.Context, db *sql.DB, serviceID string) (int, 
 		// Salt-DNS domain'ler dışında her site web sunucusuna muhtaç: statik
 		// ve php onunla sunulur; node/proxy/forwarding onun arkasında ters
 		// vekil / yönlendirme vhost'u olarak yaşar.
+		// The recorded web server is not consulted yet: until a second site
+		// writer exists, every site's file is nginx's whatever its row says.
+		// The slice that adds the second writer makes the record follow the
+		// writer (D-055).
 		return collectBlockers(ctx, db, `COALESCE(s.project_type, 'php') != 'dnsonly'`)
 
 	case "pdns", "bind":

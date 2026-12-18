@@ -117,10 +117,11 @@ func (a *Agent) ApplyVhost(req *ApplyVhostRequest, resp *ApplyVhostResponse) err
 // prepareVhostChallengeRoot is a test seam for the same reason.
 var prepareVhostChallengeRoot = prepareValidatedVhostChallengeRoot
 
-// applyManagedVhostsFor is the generator call (a test seam: component tests
-// must not write the host's own nginx tree).
+// applyManagedVhostsFor is the web server adapter's call (a test seam:
+// component tests must not write the host's own nginx tree).
 var applyManagedVhostsFor = func(a *Agent, items []services.ManagedVhostItem) ([]transport.SiteFileResult, error) {
-	results, err := a.nginxGen.ApplyManagedVhosts(items)
+	web, _ := a.webServer()
+	results, err := web.ApplyManagedVhosts(items)
 	if err == nil && siteFilesReloaded(results) {
 		reconcileDefaultHTTPSFor(a)
 	}
@@ -168,7 +169,8 @@ func (a *Agent) managedVhostItem(
 	body string,
 ) (services.ManagedVhostItem, error) {
 	item := managedVhostItemFor(req, data, body)
-	block, err := a.nginxGen.RenderACMENamesBlock(data)
+	web, _ := a.webServer()
+	block, err := web.RenderACMENamesBlock(data)
 	if err != nil {
 		return services.ManagedVhostItem{}, err
 	}
@@ -303,7 +305,8 @@ func (a *Agent) InspectSiteFile(
 		resp.Error = err.Error()
 		return nil
 	}
-	resp.File, resp.Diff, resp.DiffTruncated = a.nginxGen.InspectManagedVhost(item)
+	web, _ := a.webServer()
+	resp.File, resp.Diff, resp.DiffTruncated = web.InspectManagedVhost(item)
 	return nil
 }
 
@@ -580,7 +583,8 @@ func (a *Agent) renderValidatedVhostData(
 	if err != nil {
 		return services.RenderedVhost{}, services.VhostData{}, err
 	}
-	config, err := a.nginxGen.Render(data)
+	web, _ := a.webServer()
+	config, err := web.Render(data)
 	if err != nil {
 		return services.RenderedVhost{}, services.VhostData{}, err
 	}

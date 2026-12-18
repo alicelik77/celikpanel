@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -61,13 +63,13 @@ type hostingCapabilities struct {
 	Rechecking   bool   `json:"rechecking,omitempty"`
 }
 
+// supportedHostingWebServer is the web server that holds the web-server seat
+// among the installed components ("" when none CelikPanel writes sites for
+// is installed); the one answer is core.WebServerSeatHolder.
 func supportedHostingWebServer(installed []string) string {
-	for _, id := range installed {
-		if id == "nginx" {
-			return "nginx"
-		}
-	}
-	return ""
+	return core.WebServerSeatHolder(func(id string) bool {
+		return slices.Contains(installed, id)
+	})
 }
 
 // hostingCaps computes the current capability set from installed services
