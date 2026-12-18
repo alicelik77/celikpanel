@@ -64,8 +64,8 @@ const row = (id, more = {}) => ({ database_id: id, engine: 'mariadb', user: `use
 const answer = (toolMore, rows = []) => ({ tool: tool(toolMore), databases: rows });
 // The panel's own note (cmd/panel/dbmanager_turning.go dbmFirewallOffWords).
 const FIREWALL = {
-  en: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for the database tool. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
-  tr: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel veritabanı aracı için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
+  en: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for CelikDBManager. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
+  tr: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel CelikDBManager için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
 };
 const OFF = state('DBM_OFF');
 
@@ -214,7 +214,7 @@ test('a customer is never offered the tool’s switch nor shown the firewall not
 // The entry's block as the panel gives it (cmd/panel/dbmanager_card.go dbmComponentBlockFor): the tool off and able
 // to be turned on. The listening line and the removal note are always words; the line is the state's words while
 // there is a state.
-const REMOVAL_NOTE = { en: 'Turning the tool off stops every open database tool window at once: each keeps its last page, and what is done there next gets no answer.', tr: 'Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.' };
+const REMOVAL_NOTE = { en: 'Turning the tool off stops every open CelikDBManager window at once: each keeps its last page, and what is done there next gets no answer.', tr: 'Aracı kapatmak açık olan bütün CelikDBManager pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.' };
 const LISTENING = { en: 'Listening on port 1925.', tr: '1925 portunda dinliyor.' };
 const entry = (more = {}) => {
   const block = {
@@ -345,8 +345,8 @@ test('the Components entry says the version it carries, its line, protection, fi
   assert.doesNotMatch(readFileSync(new URL('../src/lib/dbManagerState.ts', import.meta.url), 'utf8'), /comes_with_panel|comesWithPanel/);
   const enComponents = readFileSync(new URL('../src/i18n/screens/components/en.ts', import.meta.url), 'utf8');
   const trComponents = readFileSync(new URL('../src/i18n/screens/components/tr.ts', import.meta.url), 'utf8');
-  assert.match(enComponents, /'services\.component\.name\.dbmanager': 'Database tool'/);
-  assert.match(trComponents, /'services\.component\.name\.dbmanager': 'Veritabanı aracı'/);
+  assert.match(enComponents, /'services\.component\.name\.dbmanager': 'CelikDBManager'/);
+  assert.match(trComponents, /'services\.component\.name\.dbmanager': 'CelikDBManager'/);
   assert.match(trComponents, /'services\.component\.description\.dbmanager': '[^']*tarayıcıda[^']*'/);
 });
 
@@ -358,7 +358,10 @@ test('every word the web adds exists in English and Turkish, with the same place
   for (const key of Object.keys(enDbManager)) {
     assert.ok(enDbManager[key].trim() !== '' && trDbManager[key].trim() !== '', key);
     assert.deepEqual(holes(trDbManager[key]), holes(enDbManager[key]), key);
-    assert.notEqual(trDbManager[key], enDbManager[key], key);
+    // The title is the tool's name, CelikDBManager, in both languages (the owner's decision of 18 December 2026);
+    // every other word differs between them.
+    if (key === 'dbm.title') assert.equal(trDbManager[key], 'CelikDBManager', key);
+    else assert.notEqual(trDbManager[key], enDbManager[key], key);
     // No English fragment, path, port number or unit name in a Turkish sentence; no competitor's name anywhere.
     assert.doesNotMatch(trDbManager[key], /\b(the|and|open|database|tool|password|click|press|port 19|\.service|\.socket|celikpanel-|systemd)\b/i, key);
     assert.doesNotMatch(enDbManager[key] + trDbManager[key], /phpMyAdmin|phpPgAdmin|Plesk|cPanel|aaPanel|\/etc\/|\/var\//i, key);
@@ -366,7 +369,7 @@ test('every word the web adds exists in English and Turkish, with the same place
   // The sentences of the Open and its wait are the ones the brief names.
   assert.equal(enDbManager['dbm.signingIn'], 'Signing in as {user}…');
   assert.equal(trDbManager['dbm.signingIn'], '{user} olarak giriş yapılıyor…');
-  assert.equal(enDbManager['dbm.idle'], 'The database tool closes after 4 hours without use.');
+  assert.equal(enDbManager['dbm.idle'], 'CelikDBManager closes after 4 hours without use.');
   // "Turn it on" never reads as "Open" (both are "aç" in everyday Turkish).
   assert.notEqual(trDbManager['dbm.offer.button'], trDbManager['dbm.blockedButton']);
   assert.doesNotMatch(trDbManager['dbm.offer.button'], /(^|\s)aç($|\s)/i);
@@ -382,12 +385,12 @@ test('every word the web adds exists in English and Turkish, with the same place
 
 // The panel's own words (cmd/panel/dbmanager_card.go dbmPHPToolsNote); the panel sends them only while one is installed.
 const PHP_NOTE_BOTH = {
-  en: 'phpMyAdmin and phpPgAdmin are still installed on this server. The database tool replaces them; remove them in Components when you no longer use them.',
-  tr: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+  en: 'phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them.',
+  tr: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
 };
 const PHP_NOTE_PG = {
-  en: 'phpPgAdmin is still installed on this server. The database tool replaces it; remove it in Components when you no longer use it.',
-  tr: "phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+  en: 'phpPgAdmin is still installed on this server. CelikDBManager replaces it; remove it in Components when you no longer use it.',
+  tr: "phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
 };
 const withPHPTools = (block, installed) => {
   const handle = services(block);

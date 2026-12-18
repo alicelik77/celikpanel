@@ -301,32 +301,32 @@ func dbmTurnOffWordsOf(code dbmCode) dbmWordsOut {
 // Agent's message, the panel's log holds it (dbmWriteRemovalRefusal).
 var dbmTurnOffWords = map[dbmCode]dbmWordsOut{
 	dbmCodeStopFailed: {
-		EN: "The database tool was not turned off: some of its programs on this server did not stop, so it may still be running. The panel's log names them: sudo journalctl -u celikpanel-panel. When their cause is gone, turn the tool off again.",
-		TR: "Veritabanı aracı kapatılmadı: bu sunucudaki programlarından bazıları durmadı; bu yüzden araç hâlâ çalışıyor olabilir. Panelin günlüğü onları adlandırır: sudo journalctl -u celikpanel-panel. Nedenleri ortadan kalkınca aracı yeniden kapatın.",
+		EN: "CelikDBManager was not turned off: some of its programs on this server did not stop, so it may still be running. The panel's log names them: sudo journalctl -u celikpanel-panel. When their cause is gone, turn the tool off again.",
+		TR: "CelikDBManager kapatılmadı: bu sunucudaki programlarından bazıları durmadı; bu yüzden araç hâlâ çalışıyor olabilir. Panelin günlüğü onları adlandırır: sudo journalctl -u celikpanel-panel. Nedenleri ortadan kalkınca aracı yeniden kapatın.",
 	},
 	dbmCodeStopUnknown: {
-		EN: "The database tool was not turned off: whether all of its programs on this server stopped could not be read, so the panel stopped there. Turn the tool off again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-		TR: "Veritabanı aracı kapatılmadı: bu sunucudaki programlarının hepsinin durup durmadığı okunamadı; bu yüzden panel orada durdu. Aracı yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
+		EN: "CelikDBManager was not turned off: whether all of its programs on this server stopped could not be read, so the panel stopped there. Turn the tool off again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+		TR: "CelikDBManager kapatılmadı: bu sunucudaki programlarının hepsinin durup durmadığı okunamadı; bu yüzden panel orada durdu. Aracı yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
 	},
 	dbmCodeRecordUnread: {
-		EN: "The database tool's programs were stopped, but it was not turned off completely: the agent cannot read the tool's own record on this server. The panel's log names the file: sudo journalctl -u celikpanel-panel. The server's owner checks it; then turn the tool off again.",
-		TR: "Veritabanı aracının programları durduruldu, ama araç tamamen kapatılmadı: ajan bu sunucuda aracın kendi kaydını okuyamıyor. Dosyanın adı panelin günlüğünde: sudo journalctl -u celikpanel-panel. Sunucunun sahibi onu denetler; sonra aracı yeniden kapatın.",
+		EN: "CelikDBManager's programs were stopped, but it was not turned off completely: the agent cannot read the tool's own record on this server. The panel's log names the file: sudo journalctl -u celikpanel-panel. The server's owner checks it; then turn the tool off again.",
+		TR: "CelikDBManager'ın programları durduruldu, ama araç tamamen kapatılmadı: ajan bu sunucuda aracın kendi kaydını okuyamıyor. Dosyanın adı panelin günlüğünde: sudo journalctl -u celikpanel-panel. Sunucunun sahibi onu denetler; sonra aracı yeniden kapatın.",
 	},
 	dbmCodeWriteFailed: {
-		EN: "The database tool's programs were stopped, but it was not turned off completely: not all of its files could be removed, or recorded as removed. The panel's log says which: sudo journalctl -u celikpanel-panel. Turn the tool off again; that completes it.",
-		TR: "Veritabanı aracının programları durduruldu, ama araç tamamen kapatılmadı: dosyalarının hepsi kaldırılamadı ya da kaldırıldığı kaydedilemedi. Hangisi olduğunu panelin günlüğü söyler: sudo journalctl -u celikpanel-panel. Aracı yeniden kapatın; bu işi tamamlar.",
+		EN: "CelikDBManager's programs were stopped, but it was not turned off completely: not all of its files could be removed, or recorded as removed. The panel's log says which: sudo journalctl -u celikpanel-panel. Turn the tool off again; that completes it.",
+		TR: "CelikDBManager'ın programları durduruldu, ama araç tamamen kapatılmadı: dosyalarının hepsi kaldırılamadı ya da kaldırıldığı kaydedilemedi. Hangisi olduğunu panelin günlüğü söyler: sudo journalctl -u celikpanel-panel. Aracı yeniden kapatın; bu işi tamamlar.",
 	},
 	dbmCodeReloadFailed: {
-		EN: "The database tool's programs were stopped and its files removed, but the service manager did not take the change yet, so the tool is not completely off. Turn the tool off again; that asks the service manager again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-		TR: "Veritabanı aracının programları durduruldu ve dosyaları kaldırıldı, ama hizmet yöneticisi değişikliği henüz almadı; bu yüzden araç tamamen kapalı değil. Aracı yeniden kapatın; bu, hizmet yöneticisine yeniden sorar. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
+		EN: "CelikDBManager's programs were stopped and its files removed, but the service manager did not take the change yet, so the tool is not completely off. Turn the tool off again; that asks the service manager again. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+		TR: "CelikDBManager'ın programları durduruldu ve dosyaları kaldırıldı, ama hizmet yöneticisi değişikliği henüz almadı; bu yüzden araç tamamen kapalı değil. Aracı yeniden kapatın; bu, hizmet yöneticisine yeniden sorar. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
 	},
 }
 
 // dbmTurnOffGeneralWords: a code of the tool's that the Agent's Remove does
 // not answer today (an Agent of another release, for example).
 var dbmTurnOffGeneralWords = dbmWordsOut{
-	EN: "The database tool was not turned off. Turn it off again in a moment. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
-	TR: "Veritabanı aracı kapatılmadı. Birazdan yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
+	EN: "CelikDBManager was not turned off. Turn it off again in a moment. If it happens again, the panel's log says why: sudo journalctl -u celikpanel-panel.",
+	TR: "CelikDBManager kapatılmadı. Birazdan yeniden kapatın. Yine olursa nedenini panelin günlüğü söyler: sudo journalctl -u celikpanel-panel.",
 }
 
 // dbmRefusalBody is apiErrorBody with the state of design decision 1.
@@ -808,16 +808,16 @@ func dbmFirewallOnlyPortExtra(status FirewallStatusResp, desiredTCP, desiredUDP 
 // 13 December 2026): information beside the state, never a state, because
 // the panel cannot see the owner's own firewall.
 var dbmFirewallOffWords = dbmWordsOut{
-	EN: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for the database tool. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
-	TR: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel veritabanı aracı için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
+	EN: "CelikPanel's firewall is off on this server, so the panel does not open port 1925 for CelikDBManager. If the server has a firewall of its own, the server's owner lets TCP port 1925 in there; otherwise the tool cannot be reached from browsers.",
+	TR: "Bu sunucuda CelikPanel'in güvenlik duvarı kapalı; bu yüzden panel CelikDBManager için 1925 portunu açmaz. Sunucunun kendi güvenlik duvarı varsa sunucunun sahibi orada TCP 1925 portuna izin verir; yoksa araca tarayıcılardan ulaşılamaz.",
 }
 
 // dbmFirewallLetInWords is the administrator's note while the door listens,
 // CelikPanel's firewall is on and does not let 1925 in (fix round 2 of S3,
 // decision 1): shown together with "ready", with the action beside it.
 var dbmFirewallLetInWords = dbmWordsOut{
-	EN: "The database tool is on, but CelikPanel's firewall does not let port 1925 in, so browsers cannot reach it. Press 'Let port 1925 in'.",
-	TR: "Veritabanı aracı çalışıyor, ama CelikPanel'in güvenlik duvarı 1925 portuna izin vermiyor; bu yüzden tarayıcılar araca ulaşamıyor. '1925 portuna izin ver' düğmesine basın.",
+	EN: "CelikDBManager is on, but CelikPanel's firewall does not let port 1925 in, so browsers cannot reach it. Press 'Let port 1925 in'.",
+	TR: "CelikDBManager çalışıyor, ama CelikPanel'in güvenlik duvarı 1925 portuna izin vermiyor; bu yüzden tarayıcılar araca ulaşamıyor. '1925 portuna izin ver' düğmesine basın.",
 }
 
 // dbmFirewallLeftInWords is the administrator's note while the door is
@@ -826,13 +826,13 @@ var dbmFirewallLetInWords = dbmWordsOut{
 // from CelikPanel's own rules in more than that port (or 1925 was let in
 // after the step); dbmFirewallLeftInTriedWords when its tries were used up.
 var dbmFirewallLeftInWords = dbmWordsOut{
-	EN: "The database tool's door is closed, but CelikPanel's firewall still lets port 1925 in. The panel does not change the firewall by itself here, so that changes made to it on this server are kept. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
-	TR: "Veritabanı aracının kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor. Bu sunucuda güvenlik duvarında yapılan değişiklikler korunsun diye panel burada onu kendiliğinden değiştirmez. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
+	EN: "CelikDBManager's door is closed, but CelikPanel's firewall still lets port 1925 in. The panel does not change the firewall by itself here, so that changes made to it on this server are kept. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
+	TR: "CelikDBManager'ın kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor. Bu sunucuda güvenlik duvarında yapılan değişiklikler korunsun diye panel burada onu kendiliğinden değiştirmez. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
 }
 
 var dbmFirewallLeftInTriedWords = dbmWordsOut{
-	EN: "The database tool's door is closed, but CelikPanel's firewall still lets port 1925 in: the panel tried to take it out and could not. The reason is in the panel's log: sudo journalctl -u celikpanel-panel. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
-	TR: "Veritabanı aracının kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor: panel onu kaldırmayı denedi ve başaramadı. Nedeni panelin günlüğünde: sudo journalctl -u celikpanel-panel. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
+	EN: "CelikDBManager's door is closed, but CelikPanel's firewall still lets port 1925 in: the panel tried to take it out and could not. The reason is in the panel's log: sudo journalctl -u celikpanel-panel. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
+	TR: "CelikDBManager'ın kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor: panel onu kaldırmayı denedi ve başaramadı. Nedeni panelin günlüğünde: sudo journalctl -u celikpanel-panel. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
 }
 
 // dbmFirewallNote is the note for the administrator and the action it offers

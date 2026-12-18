@@ -14,8 +14,8 @@ import (
 
 func TestS4PHPToolsNoteNamesOnlyTheInstalledToolsAndOnlyWithTheTool(t *testing.T) {
 	both := dbmPHPToolsNote(true, true)
-	if both == nil || both.EN != "phpMyAdmin and phpPgAdmin are still installed on this server. The database tool replaces them; remove them in Components when you no longer use them." ||
-		both.TR != "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın." {
+	if both == nil || both.EN != "phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them." ||
+		both.TR != "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın." {
 		t.Fatalf("both: %+v", both)
 	}
 	for _, c := range []struct {

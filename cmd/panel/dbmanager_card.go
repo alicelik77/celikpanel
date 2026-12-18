@@ -194,24 +194,24 @@ var dbmCardWords = map[dbmCode][2]string{
 		"Veritabanı bu kullanıcının kayıtlı parolasını kabul etmedi. Kullanıcıya yeni bir parola verin, böylece panel veritabanının kabul ettiği parolayı saklar; sonra Aç'a basabilirsiniz. " + dbmSetNewPasswordWarningTR,
 	},
 	dbmCodeInstalling: {
-		"The database tool is being turned on on this server right now. Nothing to do; Open works as soon as it is ready.",
-		"Veritabanı aracı şu anda bu sunucuda çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
+		"CelikDBManager is being turned on on this server right now. Nothing to do; Open works as soon as it is ready.",
+		"CelikDBManager şu anda bu sunucuda çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
 	},
 	dbmCodeRemoving: {
-		"The database tool is being turned off on this server right now. Nothing to do here.",
-		"Veritabanı aracı şu anda bu sunucuda kapatılıyor. Burada yapılacak bir şey yok.",
+		"CelikDBManager is being turned off on this server right now. Nothing to do here.",
+		"CelikDBManager şu anda bu sunucuda kapatılıyor. Burada yapılacak bir şey yok.",
 	},
 	dbmCodeOff: {
-		"The database tool is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
+		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
-		"The database tool is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
+		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
+		"CelikDBManager is getting ready. Nothing to do; Open works in a moment.",
+		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 }
 
@@ -221,24 +221,24 @@ var dbmCardWords = map[dbmCode][2]string{
 // its command).
 var dbmCardAdminWords = map[dbmCode][2]string{
 	dbmCodeOff: {
-		"The database tool is turned off. Turn it on here; then Open works.",
-		"Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off. Turn it on here; then Open works.",
+		"Panelin veritabanı aracı CelikDBManager kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
-		"The database tool is only partly turned on: some of its files are missing, so its door is closed. Turn it on again to complete it; then Open works. Or turn it off in Components.",
-		"Veritabanı aracı yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik; bu yüzden kapısı kapalı. Tamamlamak için yeniden çalıştırın; sonra Aç'a basabilirsiniz. Ya da Bileşenler'den kapatın.",
+		"CelikDBManager is only partly turned on: some of its files are missing, so its door is closed. Turn it on again to complete it; then Open works. Or turn it off in Components.",
+		"CelikDBManager yalnız kısmen çalıştırılmış: dosyalarından bazıları eksik; bu yüzden kapısı kapalı. Tamamlamak için yeniden çalıştırın; sonra Aç'a basabilirsiniz. Ya da Bileşenler'den kapatın.",
 	},
 	dbmCodeNoScreens: {
-		"This panel was built without the database tool's screens, so the tool cannot be turned on or opened. Install a published CelikPanel release; then Open works.",
-		"Bu panel veritabanı aracının ekranları olmadan derlenmiş; bu yüzden araç çalıştırılamıyor ve açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra Aç'a basabilirsiniz.",
+		"This panel was built without CelikDBManager's screens, so the tool cannot be turned on or opened. Install a published CelikPanel release; then Open works.",
+		"Bu panel CelikDBManager'ın ekranları olmadan derlenmiş; bu yüzden araç çalıştırılamıyor ve açılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeNotCarried: {
-		"This panel was built without the database tool's program, so the tool cannot be turned on. Install a published CelikPanel release; then turn the tool on.",
-		"Bu panel veritabanı aracının programı olmadan derlenmiş; bu yüzden araç çalıştırılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra aracı çalıştırın.",
+		"This panel was built without CelikDBManager's program, so the tool cannot be turned on. Install a published CelikPanel release; then turn the tool on.",
+		"Bu panel CelikDBManager'ın programı olmadan derlenmiş; bu yüzden araç çalıştırılamıyor. Yayımlanmış bir CelikPanel sürümü kurun; sonra aracı çalıştırın.",
 	},
 	dbmCodeNoEngine: {
-		"The database tool needs MariaDB or PostgreSQL on this server. Install one of them first; then turn the tool on.",
-		"Veritabanı aracı bu sunucuda MariaDB ya da PostgreSQL ister. Önce birini kurun; sonra aracı çalıştırın.",
+		"CelikDBManager needs MariaDB or PostgreSQL on this server. Install one of them first; then turn the tool on.",
+		"CelikDBManager bu sunucuda MariaDB ya da PostgreSQL ister. Önce birini kurun; sonra aracı çalıştırın.",
 	},
 	dbmCodePortInUse: {
 		"Port 1925, which the tool uses, is taken by another program on this server (or is the panel's own port). Stop that program or move it to another port; the panel tries again by itself every 30 seconds.",
@@ -257,38 +257,38 @@ var dbmCardAdminWords = map[dbmCode][2]string{
 		"Araç yalnız panelin güvenli adresinde açılır ve bu panel HTTPS olmadan çalışıyor. Panele sertifikasını verin (CELIKPANEL_TLS=1) ve paneli yeniden başlatın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready. Nothing to do; Open works in a moment.",
-		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
+		"CelikDBManager is getting ready. Nothing to do; Open works in a moment.",
+		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a basabilirsiniz.",
 	},
 	dbmCodeStopFailed: {
-		"The panel has not yet been able to close the database tool's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool's door when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel, veritabanı aracının önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracın kapısını açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The panel has not yet been able to close CelikDBManager's earlier instances, so its door stays closed. It keeps trying by itself and opens the tool's door when that succeeds. The agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel, CelikDBManager'ın önceki örneklerini henüz kapatamadı; bu yüzden kapısı kapalı kalıyor. Kendiliğinden denemeyi sürdürür ve başarınca aracın kapısını açar. Ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeStateUnknown: {
-		"The panel could not read whether the database tool is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel veritabanı aracının çalışıp çalışmadığını okuyamadı; bu yüzden kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The panel could not read whether CelikDBManager is turned on, so its door stays closed for now. Nothing to do; the panel reads it again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel CelikDBManager'ın çalışıp çalışmadığını okuyamadı; bu yüzden kapısı şimdilik kapalı. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden okur. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeInstalling: {
-		"The database tool is being turned on. Nothing to do; Open works as soon as it is ready.",
-		"Veritabanı aracı çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
+		"CelikDBManager is being turned on. Nothing to do; Open works as soon as it is ready.",
+		"CelikDBManager çalıştırılıyor. Bir şey yapmanız gerekmez; hazır olur olmaz Aç'a basabilirsiniz.",
 	},
 	dbmCodeRemoving: {
-		"The database tool is being turned off. Its open windows were closed; nothing to do.",
-		"Veritabanı aracı kapatılıyor. Açık pencereleri kapatıldı; bir şey yapmanız gerekmez.",
+		"CelikDBManager is being turned off. Its open windows were closed; nothing to do.",
+		"CelikDBManager kapatılıyor. Açık pencereleri kapatıldı; bir şey yapmanız gerekmez.",
 	},
 	// Fix round 1 of S3 (decision 7): the tool-wide reading names a setting
 	// of the owner's on the template units that breaks the tool.
 	dbmCodeBreaking: {
-		"A setting made on this server ({setting} in {file}) breaks the database tool's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it, then Open works.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) veritabanı aracının korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu kaldırır, sonra Aç'a basabilirsiniz.",
+		"A setting made on this server ({setting} in {file}) breaks CelikDBManager's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it, then Open works.",
+		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu kaldırır, sonra Aç'a basabilirsiniz.",
 	},
 }
 
 // dbmTryAgainSoon is the customer's words for an unknown result inside the
 // server (the administrator reads its own copy).
 var dbmTryAgainSoon = [2]string{
-	"The database tool could not get ready just now. Nothing to do; press Open again in a moment. If it happens again, tell the server's administrator.",
-	"Veritabanı aracı az önce hazırlanamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa sunucu yöneticisine söyleyin.",
+	"CelikDBManager could not get ready just now. Nothing to do; press Open again in a moment. If it happens again, tell the server's administrator.",
+	"CelikDBManager az önce hazırlanamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa sunucu yöneticisine söyleyin.",
 }
 
 // Slice S3 (brief item 6): the Agent's states and findings that had no
@@ -317,84 +317,84 @@ func init() {
 // findings ({file}, {setting}, {unit}: the finding's own; never a secret).
 var dbmAgentAdminWords = map[dbmCode][2]string{
 	dbmCodeTemplateChanged: {
-		"The database tool's file {file} was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
-		"Veritabanı aracının {file} dosyası bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
+		"CelikDBManager's file {file} was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
+		"CelikDBManager'ın {file} dosyası bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
 	},
 	dbmCodeReducedProt: {
-		"On this server the database tool's address rules are not enforced, so its instances can open network connections beyond this server; the rest of their sandbox is in force. The panel cannot change this; it checks again after every start of its agent.",
-		"Bu sunucuda veritabanı aracının adres kuralları uygulanmıyor; bu yüzden örnekleri bu sunucunun dışına ağ bağlantısı açabilir. Korumalı alanlarının geri kalanı yürürlüktedir. Panel bunu değiştiremez; ajanı her başladıktan sonra yeniden denetler.",
+		"On this server CelikDBManager's address rules are not enforced, so its instances can open network connections beyond this server; the rest of their sandbox is in force. The panel cannot change this; it checks again after every start of its agent.",
+		"Bu sunucuda CelikDBManager'ın adres kuralları uygulanmıyor; bu yüzden örnekleri bu sunucunun dışına ağ bağlantısı açabilir. Korumalı alanlarının geri kalanı yürürlüktedir. Panel bunu değiştiremez; ajanı her başladıktan sonra yeniden denetler.",
 	},
 	dbmCodeProtUnknown: {
-		"The panel has not yet been able to confirm that the database tool's address rules are enforced on this server, so it treats them as not enforced; the rest of the instances' sandbox is in force. Nothing to do; it checks again after every start of its agent.",
-		"Panel, veritabanı aracının adres kurallarının bu sunucuda uygulandığını henüz doğrulayamadı; bu yüzden onları uygulanmıyor sayar. Örneklerin korumalı alanının geri kalanı yürürlüktedir. Bir şey yapmanız gerekmez; ajanı her başladıktan sonra yeniden denetler.",
+		"The panel has not yet been able to confirm that CelikDBManager's address rules are enforced on this server, so it treats them as not enforced; the rest of the instances' sandbox is in force. Nothing to do; it checks again after every start of its agent.",
+		"Panel, CelikDBManager'ın adres kurallarının bu sunucuda uygulandığını henüz doğrulayamadı; bu yüzden onları uygulanmıyor sayar. Örneklerin korumalı alanının geri kalanı yürürlüktedir. Bir şey yapmanız gerekmez; ajanı her başladıktan sonra yeniden denetler.",
 	},
 	dbmCodeReducedByOwner: {
-		"A setting made on this server ({setting} in {file}) lowers the database tool's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) veritabanı aracının korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
+		"A setting made on this server ({setting} in {file}) lowers CelikDBManager's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
+		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
 	},
 	dbmCodeOwnerSetting: {
-		"A setting made on this server ({setting} in {file}) changes the database tool's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
-		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) veritabanı aracının birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
+		"A setting made on this server ({setting} in {file}) changes CelikDBManager's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
+		"Bu sunucuda yapılmış bir ayar ({file} dosyasındaki {setting}) CelikDBManager'ın birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
 	},
 	dbmCodeSettingUnread: {
-		"The panel did not read {file}, where settings of the database tool's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
-		"Panel, veritabanı aracının birimlerinin ayarlarının bulunabileceği {file} yolunu okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
+		"The panel did not read {file}, where settings of CelikDBManager's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
+		"Panel, CelikDBManager'ın birimlerinin ayarlarının bulunabileceği {file} yolunu okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
 	},
 	dbmCodeSettingsMore: {
-		"The folder {file} holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the database tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
-		"{file} klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda veritabanı aracının birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
+		"The folder {file} holds more settings than the panel reads here, so the panel read only some of the settings made on this server for CelikDBManager's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
+		"{file} klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda CelikDBManager'ın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
 	},
 	dbmCodeOwnerFile: {
-		"A file of the server owner's is at {file}, where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
-		"Veritabanı aracının kendi dosyalarından birini tuttuğu {file} yolunda sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
+		"A file of the server owner's is at {file}, where CelikDBManager keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
+		"CelikDBManager'ın kendi dosyalarından birini tuttuğu {file} yolunda sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
 	},
 	dbmCodeAgentAway: {
-		"The panel's agent did not answer about the database tool just now, so its state is not known. Nothing to do; the panel asks again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panelin ajanı veritabanı aracı hakkında az önce yanıt vermedi; bu yüzden durumu bilinmiyor. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden sorar. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The panel's agent did not answer about CelikDBManager just now, so its state is not known. Nothing to do; the panel asks again by itself every 30 seconds. If it lasts, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panelin ajanı CelikDBManager hakkında az önce yanıt vermedi; bu yüzden durumu bilinmiyor. Bir şey yapmanız gerekmez; panel 30 saniyede bir kendiliğinden yeniden sorar. Sürerse ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeHostUnreadable: {
-		"The agent could not read this server's state for the database tool just now. Nothing to do; press Open again in a moment. If it happens again, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Ajan bu sunucunun veritabanı aracı için durumunu az önce okuyamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The agent could not read this server's state for CelikDBManager just now. Nothing to do; press Open again in a moment. If it happens again, the agent's messages are in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Ajan bu sunucunun CelikDBManager için durumunu az önce okuyamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın. Yine olursa ajanın iletileri sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeRecordUnread: {
-		"The agent cannot read the database tool's own record on this server, so it changes nothing of the tool. The agent's message in the server's log names the file (sudo journalctl -u celikpanel-agent); the server's owner checks or removes it, then you turn the tool on again in Components.",
-		"Ajan bu sunucuda veritabanı aracının kendi kaydını okuyamıyor; bu yüzden araçta hiçbir şeyi değiştirmez. Dosyanın adı sunucunun günlüğündeki ajan iletisinde (sudo journalctl -u celikpanel-agent); sunucunun sahibi onu denetler ya da kaldırır, sonra siz aracı Bileşenler'den yeniden çalıştırırsınız.",
+		"The agent cannot read CelikDBManager's own record on this server, so it changes nothing of the tool. The agent's message in the server's log names the file (sudo journalctl -u celikpanel-agent); the server's owner checks or removes it, then you turn the tool on again in Components.",
+		"Ajan bu sunucuda CelikDBManager'ın kendi kaydını okuyamıyor; bu yüzden araçta hiçbir şeyi değiştirmez. Dosyanın adı sunucunun günlüğündeki ajan iletisinde (sudo journalctl -u celikpanel-agent); sunucunun sahibi onu denetler ya da kaldırır, sonra siz aracı Bileşenler'den yeniden çalıştırırsınız.",
 	},
 	dbmCodeWriteFailed: {
-		"The agent could not write the database tool's files on this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
-		"Ajan bu sunucuda veritabanı aracının dosyalarını yazamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
+		"The agent could not write CelikDBManager's files on this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
+		"Ajan bu sunucuda CelikDBManager'ın dosyalarını yazamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
 	},
 	dbmCodeReloadFailed: {
-		"The agent wrote the database tool's files, but the service manager did not take them yet. The agent asks it again the next time the tool is opened or turned on; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Ajan veritabanı aracının dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında yeniden ister; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The agent wrote CelikDBManager's files, but the service manager did not take them yet. The agent asks it again the next time the tool is opened or turned on; its message is in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Ajan CelikDBManager'ın dosyalarını yazdı ama hizmet yöneticisi onları henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında yeniden ister; iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeRenderFailed: {
-		"The agent could not prepare the database tool's settings for this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
-		"Ajan veritabanı aracının ayarlarını bu sunucu için hazırlayamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
+		"The agent could not prepare CelikDBManager's settings for this server. The agent's message is in the server's log: sudo journalctl -u celikpanel-agent. When its cause is gone, press Open again.",
+		"Ajan CelikDBManager'ın ayarlarını bu sunucu için hazırlayamadı. Ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent. Nedeni ortadan kalkınca Aç'a yeniden basın.",
 	},
 	dbmCodeLeaseUnknown: {
-		"The agent could not confirm that it may change the database tool right now. Nothing to do; press Open again in a moment.",
-		"Ajan şu an veritabanı aracını değiştirebileceğini doğrulayamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
+		"The agent could not confirm that it may change CelikDBManager right now. Nothing to do; press Open again in a moment.",
+		"Ajan şu an CelikDBManager'ı değiştirebileceğini doğrulayamadı. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
 	},
 	dbmCodeStopUnknown: {
-		"The agent has not confirmed that the database tool's instance stopped. Nothing to do; the panel asks again by itself.",
-		"Ajan veritabanı aracının örneğinin durduğunu henüz doğrulamadı. Bir şey yapmanız gerekmez; panel kendiliğinden yeniden sorar.",
+		"The agent has not confirmed that CelikDBManager's instance stopped. Nothing to do; the panel asks again by itself.",
+		"Ajan CelikDBManager'ın örneğinin durduğunu henüz doğrulamadı. Bir şey yapmanız gerekmez; panel kendiliğinden yeniden sorar.",
 	},
 	dbmCodeInvalidSub: {
-		"The panel asked the agent about the database tool with a subscription number the agent does not take. Press Open again; if it happens again, the agent's message is in the server's log: sudo journalctl -u celikpanel-agent.",
-		"Panel ajana veritabanı aracını, ajanın kabul etmediği bir abonelik numarasıyla sordu. Aç'a yeniden basın; yine olursa ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
+		"The panel asked the agent about CelikDBManager with a subscription number the agent does not take. Press Open again; if it happens again, the agent's message is in the server's log: sudo journalctl -u celikpanel-agent.",
+		"Panel ajana CelikDBManager'ı, ajanın kabul etmediği bir abonelik numarasıyla sordu. Aç'a yeniden basın; yine olursa ajanın iletisi sunucunun günlüğünde: sudo journalctl -u celikpanel-agent.",
 	},
 	dbmCodeUnitFailed: {
-		"A unit of the database tool failed on this server ({unit}). The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u {unit}.",
-		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u {unit}.",
+		"A unit of CelikDBManager failed on this server ({unit}). The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u {unit}.",
+		"CelikDBManager'ın bir birimi bu sunucuda başarısız oldu ({unit}). Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u {unit}.",
 	},
 	dbmCodeUnitsDiffer: {
-		"A setting of the database tool's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
-		"Veritabanı aracının birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
+		"A setting of CelikDBManager's units on this server ({setting}) differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
+		"CelikDBManager'ın birimlerindeki bir ayar ({setting}) bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
 	},
 	dbmCodeRunsNoTemplate: {
-		"An instance of the database tool ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
-		"Veritabanı aracının bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sunucuda durdurur: sudo systemctl stop {unit}.",
+		"An instance of CelikDBManager ({unit}) runs on this server although its unit file is gone. The server's owner stops it on the server: sudo systemctl stop {unit}.",
+		"CelikDBManager'ın bir örneği ({unit}) birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sunucuda durdurur: sudo systemctl stop {unit}.",
 	},
 }
 
@@ -408,44 +408,44 @@ var dbmUnnamedWords = map[dbmCode][2]string{
 		"Aracın kullandığı 1925 portu bu sunucudaki bir sitenin portu. Siteyi başka bir porta taşıyın; panel 30 saniyede bir kendiliğinden yeniden dener.",
 	},
 	dbmCodeTemplateChanged: {
-		"One of the database tool's files was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
-		"Veritabanı aracının dosyalarından biri bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
+		"One of CelikDBManager's files was changed on this server. The panel keeps that file and does not overwrite it, but while it is kept, CelikPanel's later protection changes to it do not reach it. To have them again, the server's owner moves the file away (keeping a copy if needed) and you turn the tool on again in Components; the panel then writes its own file.",
+		"CelikDBManager'ın dosyalarından biri bu sunucuda değiştirilmiş. Panel o dosyayı korur ve üzerine yazmaz; ama o tutuldukça CelikPanel'in o dosyadaki sonraki koruma değişiklikleri ona ulaşmaz. Onları yeniden almak için sunucunun sahibi dosyayı başka bir yere taşır (gerekirse bir kopyasını saklar) ve siz aracı Bileşenler'den yeniden çalıştırırsınız; panel o zaman kendi dosyasını yazar.",
 	},
 	dbmCodeReducedByOwner: {
-		"A setting made on this server lowers the database tool's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
-		"Bu sunucuda yapılmış bir ayar veritabanı aracının korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
+		"A setting made on this server lowers CelikDBManager's protection. The panel keeps the server owner's setting and does not change it; the server's owner removes it to have the full protection again.",
+		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın korumasını düşürüyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; tam korumayı yeniden almak için sunucunun sahibi onu kaldırır.",
 	},
 	dbmCodeOwnerSetting: {
-		"A setting made on this server changes the database tool's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
-		"Bu sunucuda yapılmış bir ayar veritabanı aracının birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
+		"A setting made on this server changes CelikDBManager's units. The panel keeps the server owner's setting and does not change it; it does not lower the tool's protection.",
+		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın birimlerini değiştiriyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; bu ayar aracın korumasını düşürmüyor.",
 	},
 	dbmCodeSettingUnread: {
-		"The panel did not read one of the places where settings of the database tool's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
-		"Panel, veritabanı aracının birimlerinin ayarlarının bulunabileceği yerlerden birini okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
+		"The panel did not read one of the places where settings of CelikDBManager's units may be: it is not a regular file or folder (a link, for example), it is larger than the panel reads, or it could not be read. Whether it changes the tool's units is not known. The panel keeps it and does not change it; the server's owner checks it.",
+		"Panel, CelikDBManager'ın birimlerinin ayarlarının bulunabileceği yerlerden birini okumadı: orası düz bir dosya ya da klasör değil (örneğin bir bağlantı), panelin okuduğundan büyük ya da okunamadı. Aracın birimlerini değiştirip değiştirmediği bilinmiyor. Panel onu korur ve değiştirmez; sunucunun sahibi onu denetler.",
 	},
 	dbmCodeSettingsMore: {
-		"A folder of the database tool's unit settings holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
-		"Veritabanı aracının birim ayarlarının bir klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda aracın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
+		"A folder of CelikDBManager's unit settings holds more settings than the panel reads here, so the panel read only some of the settings made on this server for the tool's units. Whether the others lower the tool's protection is not known. The panel keeps them and does not change them; the server's owner checks that folder.",
+		"CelikDBManager'ın birim ayarlarının bir klasöründe panelin burada okuduğundan daha çok ayar var; bu yüzden panel bu sunucuda aracın birimleri için yapılmış ayarların yalnız bir kısmını okudu. Ötekilerin aracın korumasını düşürüp düşürmediği bilinmiyor. Panel onları korur ve değiştirmez; sunucunun sahibi o klasörü denetler.",
 	},
 	dbmCodeOwnerFile: {
-		"A file of the server owner's is where the database tool keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
-		"Veritabanı aracının kendi dosyalarından birini tuttuğu yerde sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
+		"A file of the server owner's is where CelikDBManager keeps one of its own, so turning the tool on writes nothing over it and is refused while it is there. The server's owner moves it away and then you turn the tool on, or the owner keeps it and the tool stays off.",
+		"CelikDBManager'ın kendi dosyalarından birini tuttuğu yerde sunucu sahibinin bir dosyası var; bu yüzden aracı çalıştırmak onun üzerine bir şey yazmaz ve o orada durdukça reddedilir. Sunucunun sahibi onu başka bir yere taşır ve sonra siz aracı çalıştırırsınız ya da sahibi onu tutar ve araç kapalı kalır.",
 	},
 	dbmCodeUnitFailed: {
-		"A unit of the database tool failed on this server. The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u 'celikpanel-dbmanager*'.",
-		"Veritabanı aracının bir birimi bu sunucuda başarısız oldu. Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u 'celikpanel-dbmanager*'.",
+		"A unit of CelikDBManager failed on this server. The next Open starts it afresh; its last messages are in the server's log: sudo journalctl -u 'celikpanel-dbmanager*'.",
+		"CelikDBManager'ın bir birimi bu sunucuda başarısız oldu. Bir sonraki Aç onu baştan başlatır; son iletileri sunucunun günlüğünde: sudo journalctl -u 'celikpanel-dbmanager*'.",
 	},
 	dbmCodeUnitsDiffer: {
-		"A setting of the database tool's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
-		"Veritabanı aracının birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
+		"A setting of CelikDBManager's units on this server differs from the panel's, and the panel does not know why yet (a reload not yet done, for example). Nothing to do now; the next Open reads it again.",
+		"CelikDBManager'ın birimlerindeki bir ayar bu sunucuda panelinkinden farklı ve panel nedenini henüz bilmiyor (örneğin henüz yapılmamış bir yeniden yükleme). Şimdi bir şey yapmanız gerekmez; bir sonraki Aç onu yeniden okur.",
 	},
 	dbmCodeBreaking: {
-		"A setting made on this server breaks the database tool's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it from the tool's unit files in /etc/systemd/system, then Open works.",
-		"Bu sunucuda yapılmış bir ayar veritabanı aracının korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu /etc/systemd/system içindeki aracın birim dosyalarından kaldırır, sonra Aç'a basabilirsiniz.",
+		"A setting made on this server breaks CelikDBManager's sandbox, so the tool does not open. The panel keeps the server owner's setting and does not change it; the server's owner removes it from the tool's unit files in /etc/systemd/system, then Open works.",
+		"Bu sunucuda yapılmış bir ayar CelikDBManager'ın korumalı alanını bozuyor; bu yüzden araç açılmıyor. Panel sunucu sahibinin ayarını korur ve değiştirmez; sunucunun sahibi onu /etc/systemd/system içindeki aracın birim dosyalarından kaldırır, sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodeRunsNoTemplate: {
-		"An instance of the database tool runs on this server although its unit file is gone. The server's owner finds it with sudo systemctl list-units 'celikpanel-dbmanager*' and stops it with sudo systemctl stop followed by its name.",
-		"Veritabanı aracının bir örneği birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sudo systemctl list-units 'celikpanel-dbmanager*' ile bulur ve sudo systemctl stop ile adını yazarak durdurur.",
+		"An instance of CelikDBManager runs on this server although its unit file is gone. The server's owner finds it with sudo systemctl list-units 'celikpanel-dbmanager*' and stops it with sudo systemctl stop followed by its name.",
+		"CelikDBManager'ın bir örneği birim dosyası olmadığı hâlde bu sunucuda çalışıyor. Sunucunun sahibi onu sudo systemctl list-units 'celikpanel-dbmanager*' ile bulur ve sudo systemctl stop ile adını yazarak durdurur.",
 	},
 }
 
@@ -655,7 +655,7 @@ func (p *Panel) handleDBManagerToolStates(w http.ResponseWriter, r *http.Request
 	caller := currentCaller(r)
 	if caller == nil || caller.isAdditionalUser() {
 		writeCodedError(w, http.StatusForbidden, errCodeAdditionalUserScope,
-			"Team members cannot open the database tool. The account's owner opens it from the panel.", "")
+			"Team members cannot open CelikDBManager. The account's owner opens it from the panel.", "")
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -666,7 +666,7 @@ func (p *Panel) handleDBManagerToolStates(w http.ResponseWriter, r *http.Request
 	token := currentSessionToken(r)
 	if token == "" || caller.APIToken != nil {
 		writeCodedError(w, http.StatusForbidden, errCodeDBToolsBrowserOnly,
-			"The database tool opens in a browser signed in to the panel. Open the panel in a browser to see its state.", "")
+			"CelikDBManager opens in a browser signed in to the panel. Open the panel in a browser to see its state.", "")
 		return
 	}
 	var databaseID int64
@@ -965,8 +965,8 @@ func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) *dbmWordsOut {
 	switch {
 	case phpMyAdmin && phpPgAdmin:
 		return &dbmWordsOut{
-			EN: "phpMyAdmin and phpPgAdmin are still installed on this server. The database tool replaces them; remove them in Components when you no longer use them.",
-			TR: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. Veritabanı aracı onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+			EN: "phpMyAdmin and phpPgAdmin are still installed on this server. CelikDBManager replaces them; remove them in Components when you no longer use them.",
+			TR: "phpMyAdmin ve phpPgAdmin bu sunucuda hâlâ kurulu. CelikDBManager onların yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
 		}
 	case phpMyAdmin, phpPgAdmin:
 		name := "phpMyAdmin"
@@ -974,8 +974,8 @@ func dbmPHPToolsNote(phpMyAdmin, phpPgAdmin bool) *dbmWordsOut {
 			name = "phpPgAdmin"
 		}
 		return &dbmWordsOut{
-			EN: name + " is still installed on this server. The database tool replaces it; remove it in Components when you no longer use it.",
-			TR: name + " bu sunucuda hâlâ kurulu. Veritabanı aracı onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
+			EN: name + " is still installed on this server. CelikDBManager replaces it; remove it in Components when you no longer use it.",
+			TR: name + " bu sunucuda hâlâ kurulu. CelikDBManager onun yerini alır; artık kullanmadığınızda Bileşenler'den kaldırın.",
 		}
 	}
 	return nil
@@ -985,8 +985,8 @@ var (
 	// The lab's D4 (alpha.169): an open window is not closed; it keeps its
 	// last page and says that its next request got no answer.
 	dbmRemovalNote = dbmWordsOut{
-		EN: "Turning the tool off stops every open database tool window at once: each keeps its last page, and what is done there next gets no answer.",
-		TR: "Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.",
+		EN: "Turning the tool off stops every open CelikDBManager window at once: each keeps its last page, and what is done there next gets no answer.",
+		TR: "Aracı kapatmak açık olan bütün CelikDBManager pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.",
 	}
 	dbmListeningLine = dbmWordsOut{EN: "Listening on port 1925.", TR: "1925 portunda dinliyor."}
 )
@@ -1075,16 +1075,16 @@ const dbmCodeWorkOwed dbmCode = "DBM_WORK_OWED"
 
 var dbmOwedWords = map[string][2]string{
 	"reload": {
-		"The service manager has not yet taken the database tool's latest files. The agent has it take them the next time the tool is opened or turned on; nothing to do now.",
-		"Hizmet yöneticisi veritabanı aracının son dosyalarını henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında onları aldırır; şimdi bir şey yapmanız gerekmez.",
+		"The service manager has not yet taken CelikDBManager's latest files. The agent has it take them the next time the tool is opened or turned on; nothing to do now.",
+		"Hizmet yöneticisi CelikDBManager'ın son dosyalarını henüz almadı. Ajan, araç bir sonraki kez açıldığında ya da çalıştırıldığında onları aldırır; şimdi bir şey yapmanız gerekmez.",
 	},
 	"stop_sockets": {
-		"Some of the database tool's sockets from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
-		"Veritabanı aracının son değişiklikten önceki soketlerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
+		"Some of CelikDBManager's sockets from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
+		"CelikDBManager'ın son değişiklikten önceki soketlerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
 	},
 	"stop_instances": {
-		"Some of the database tool's instances from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
-		"Veritabanı aracının son değişiklikten önceki örneklerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
+		"Some of CelikDBManager's instances from before its last change are still to be stopped. The agent stops them the next time the tool is opened or turned on; nothing to do now.",
+		"CelikDBManager'ın son değişiklikten önceki örneklerinden bazıları henüz durdurulmadı. Ajan onları, araç bir sonraki kez açıldığında ya da çalıştırıldığında durdurur; şimdi bir şey yapmanız gerekmez.",
 	},
 }
 
@@ -1093,8 +1093,8 @@ func dbmOwedState(work string) dbmStateOut {
 	words, ok := dbmOwedWords[work]
 	if !ok {
 		words = [2]string{
-			"An earlier change of the database tool's files still owes some work. The agent does it the next time the tool is opened or turned on; nothing to do now.",
-			"Veritabanı aracının dosyalarındaki önceki bir değişikliğin hâlâ yapılacak bir işi var. Ajan onu, araç bir sonraki kez açıldığında ya da çalıştırıldığında yapar; şimdi bir şey yapmanız gerekmez.",
+			"An earlier change of CelikDBManager's files still owes some work. The agent does it the next time the tool is opened or turned on; nothing to do now.",
+			"CelikDBManager'ın dosyalarındaki önceki bir değişikliğin hâlâ yapılacak bir işi var. Ajan onu, araç bir sonraki kez açıldığında ya da çalıştırıldığında yapar; şimdi bir şey yapmanız gerekmez.",
 		}
 	}
 	row := dbmStateFor(dbmCodeWorkOwed)

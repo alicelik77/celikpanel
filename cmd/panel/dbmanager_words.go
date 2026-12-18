@@ -144,8 +144,8 @@ var dbmGeneric = [2]string{
 var dbmWords = map[dbmCode][2]string{
 	dbmCodeOpenAgain: dbmGeneric,
 	dbmCodeStart: {
-		"The database tool opens from the panel. In the panel, open a domain's Databases and press Open beside a database; the tool then opens here, in its own window.",
-		"Veritabanı aracı panelden açılır. Panelde bir alan adının Veritabanları bölümünü açın ve bir veritabanının yanındaki Aç düğmesine basın; araç burada, kendi penceresinde açılır.",
+		"CelikDBManager, the panel's database tool, opens from the panel. In the panel, open a domain's Databases and press Open beside a database; the tool then opens here, in its own window.",
+		"Panelin veritabanı aracı CelikDBManager panelden açılır. Panelde bir alan adının Veritabanları bölümünü açın ve bir veritabanının yanındaki Aç düğmesine basın; araç burada, kendi penceresinde açılır.",
 	},
 	dbmCodeIdle: {
 		"This window was closed after {n} minutes without use. Open the database again from the panel.",
@@ -175,36 +175,36 @@ var dbmWords = map[dbmCode][2]string{
 		"Kullanıcının parolası değiştirildi, bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeSuspended: {
-		"This account is suspended, so the database tool is closed. The reseller or administrator named in the panel can lift the suspension.",
-		"Bu hesap askıya alındı; veritabanı aracı kapalı. Askıyı paneldeki bayi ya da yönetici kaldırabilir.",
+		"This account is suspended, so CelikDBManager is closed. The reseller or administrator named in the panel can lift the suspension.",
+		"Bu hesap askıya alındı; CelikDBManager kapalı. Askıyı paneldeki bayi ya da yönetici kaldırabilir.",
 	},
 	dbmCodeTurnedOff: {
-		"The database tool was turned off on this server. Your administrator decides whether to turn it on again.",
-		"Veritabanı aracı bu sunucuda kapatıldı. Yeniden çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir.",
+		"CelikDBManager was turned off on this server. Your administrator decides whether to turn it on again.",
+		"CelikDBManager bu sunucuda kapatıldı. Yeniden çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir.",
 	},
 	dbmCodeSubSuspended: {
 		"This subscription is suspended, so this window was closed. The reseller or the server administrator lifts the suspension in the panel; then open the database again from the panel.",
 		"Bu abonelik askıya alındı; bu yüzden bu pencere kapatıldı. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStopped: {
-		"The panel stopped this subscription's database tool to make sure a closed window cannot be used again, so this window was closed too. Open the database again from the panel.",
-		"Panel, kapatılan bir pencerenin yeniden kullanılamayacağından emin olmak için bu aboneliğin veritabanı aracını durdurdu; bu yüzden bu pencere de kapatıldı. Veritabanını panelden yeniden açın.",
+		"The panel stopped CelikDBManager for this subscription to make sure a closed window cannot be used again, so this window was closed too. Open the database again from the panel.",
+		"Panel, kapatılan bir pencerenin yeniden kullanılamayacağından emin olmak için bu abonelikteki CelikDBManager'ı durdurdu; bu yüzden bu pencere de kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeLicence: {
-		"The panel's licence is not active, so the database tool is closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the database again.",
-		"Panelin lisansı etkin değil; veritabanı aracı da her panel ekranı gibi kapalı. Web siteleri ve veritabanları çalışmaya devam eder. Sunucu yöneticisi lisansı panelde yeniler; sonra veritabanını yeniden açın.",
+		"The panel's licence is not active, so CelikDBManager is closed like every panel screen. Websites and databases keep running. The server administrator renews the licence in the panel; then open the database again.",
+		"Panelin lisansı etkin değil; CelikDBManager da her panel ekranı gibi kapalı. Web siteleri ve veritabanları çalışmaya devam eder. Sunucu yöneticisi lisansı panelde yeniler; sonra veritabanını yeniden açın.",
 	},
 	dbmCodeNotReachable: {
-		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server's administrator.",
-		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin.",
+		"The panel could not reach CelikDBManager twice in a row, so this window was closed. Open the database again from the panel; if it happens again, tell the server's administrator.",
+		"Panel CelikDBManager'a art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeToolChanging: {
-		"The server's administrator is changing the database tool on this server, so this window was closed. Open the database again from the panel.",
-		"Sunucu yöneticisi bu sunucudaki veritabanı aracını değiştiriyor; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
+		"The server's administrator is changing CelikDBManager on this server, so this window was closed. Open the database again from the panel.",
+		"Sunucu yöneticisi bu sunucudaki CelikDBManager'ı değiştiriyor; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeTeamMember: {
-		"Team members cannot open the database tool. The account's owner opens it from the panel.",
-		"Ekip üyeleri veritabanı aracını açamaz. Hesabın sahibi onu panelden açar.",
+		"Team members cannot open CelikDBManager. The account's owner opens it from the panel.",
+		"Ekip üyeleri CelikDBManager'ı açamaz. Hesabın sahibi onu panelden açar.",
 	},
 	dbmCodeAddressList: {
 		"Administrator sign-in is accepted only from the listed addresses, and this address is not one of them, so this window was closed. Connect from a listed address and open the database again from the panel.",
@@ -223,48 +223,48 @@ var dbmWords = map[dbmCode][2]string{
 		"Bu pencerenin isteği panelin giriş çerezi olmadan geldi; bu yüzden pencere kapatıldı. Panele girişiniz sürüyorsa veritabanını oradan yeniden açın; sürmüyorsa önce panele giriş yapın.",
 	},
 	dbmCodeTooLarge: {
-		"What this window sent is larger than the database tool takes (1 MiB), so nothing was changed and the window was closed. Open the database again from the panel and send it in smaller parts, or use the panel's own Import for a large file.",
-		"Bu pencerenin gönderdiği veri veritabanı aracının aldığından (1 MiB) büyük; hiçbir şey değişmedi ve pencere kapatıldı. Veritabanını panelden yeniden açın ve daha küçük parçalar hâlinde gönderin ya da büyük bir dosya için panelin kendi İçe aktar düğmesini kullanın.",
+		"What this window sent is larger than CelikDBManager takes (1 MiB), so nothing was changed and the window was closed. Open the database again from the panel and send it in smaller parts, or use the panel's own Import for a large file.",
+		"Bu pencerenin gönderdiği veri CelikDBManager'ın aldığından (1 MiB) büyük; hiçbir şey değişmedi ve pencere kapatıldı. Veritabanını panelden yeniden açın ve daha küçük parçalar hâlinde gönderin ya da büyük bir dosya için panelin kendi İçe aktar düğmesini kullanın.",
 	},
 	dbmCodeNotFound: {
-		"This is not an address of the database tool, so nothing was opened. Open the database again from the panel.",
-		"Bu, veritabanı aracının bir adresi değil; hiçbir şey açılmadı. Veritabanını panelden yeniden açın.",
+		"This is not an address of CelikDBManager, so nothing was opened. Open the database again from the panel.",
+		"Bu, CelikDBManager'ın bir adresi değil; hiçbir şey açılmadı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeMethod: {
-		"The database tool does not take this kind of request, so nothing was changed. Open the database again from the panel.",
-		"Veritabanı aracı bu tür bir isteği almaz; hiçbir şey değişmedi. Veritabanını panelden yeniden açın.",
+		"CelikDBManager does not take this kind of request, so nothing was changed. Open the database again from the panel.",
+		"CelikDBManager bu tür bir isteği almaz; hiçbir şey değişmedi. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodeCrossSite: {
-		"This request came from another website or another page of this server, not from the panel's Open button or the database tool's own screens, so it was refused and nothing was changed. Open the database from the panel.",
-		"Bu istek panelin Aç düğmesinden ya da veritabanı aracının kendi ekranlarından değil, başka bir web sitesinden ya da bu sunucunun başka bir sayfasından geldi; reddedildi ve hiçbir şey değişmedi. Veritabanını panelden açın.",
+		"This request came from another website or another page of this server, not from the panel's Open button or CelikDBManager's own screens, so it was refused and nothing was changed. Open the database from the panel.",
+		"Bu istek panelin Aç düğmesinden ya da CelikDBManager'ın kendi ekranlarından değil, başka bir web sitesinden ya da bu sunucunun başka bir sayfasından geldi; reddedildi ve hiçbir şey değişmedi. Veritabanını panelden açın.",
 	},
 	dbmCodeServiceWorker: {
-		"The database tool's address does not allow background scripts, so this request was refused. The tool works without it.",
-		"Veritabanı aracının adresi arka plan betiklerine izin vermez; bu istek reddedildi. Araç onsuz çalışır.",
+		"CelikDBManager's address does not allow background scripts, so this request was refused. The tool works without it.",
+		"CelikDBManager'ın adresi arka plan betiklerine izin vermez; bu istek reddedildi. Araç onsuz çalışır.",
 	},
 	dbmCodeUpgrade: {
-		"The database tool does not take connections of this kind, so this request was refused and nothing was changed.",
-		"Veritabanı aracı bu türde bağlantı almaz; bu istek reddedildi ve hiçbir şey değişmedi.",
+		"CelikDBManager does not take connections of this kind, so this request was refused and nothing was changed.",
+		"CelikDBManager bu türde bağlantı almaz; bu istek reddedildi ve hiçbir şey değişmedi.",
 	},
 	dbmCodePresence: {
-		"The database tool's screens report use to the panel's door only, so this request was refused and the window was closed. Open the database again from the panel.",
-		"Veritabanı aracının ekranları kullanımı yalnız panelin kapısına bildirir; bu istek reddedildi ve pencere kapatıldı. Veritabanını panelden yeniden açın.",
+		"CelikDBManager's screens report use to the panel's door only, so this request was refused and the window was closed. Open the database again from the panel.",
+		"CelikDBManager'ın ekranları kullanımı yalnız panelin kapısına bildirir; bu istek reddedildi ve pencere kapatıldı. Veritabanını panelden yeniden açın.",
 	},
 	dbmCodePass: {
 		"This Open was already used, is more than a minute old, or belongs to another sign-in, so it was not used. Press Open in the panel again; every press makes a new one.",
 		"Bu Aç zaten kullanılmış, bir dakikadan eski ya da başka bir girişe ait; kullanılmadı. Panelde Aç'a yeniden basın; her basış yenisini oluşturur.",
 	},
 	dbmCodeEnterRefused: {
-		"The database tool could not open this database. Press Open in the panel again in a moment; if it happens again, tell the server administrator.",
-		"Veritabanı aracı bu veritabanını açamadı. Birazdan panelde Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+		"CelikDBManager could not open this database. Press Open in the panel again in a moment; if it happens again, tell the server administrator.",
+		"CelikDBManager bu veritabanını açamadı. Birazdan panelde Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeBusy: {
-		"The panel is already getting the database tool ready for this subscription, and many Opens are waiting. Nothing to do; press Open again in a moment.",
-		"Panel bu abonelik için veritabanı aracını zaten hazırlıyor ve bekleyen çok sayıda açma var. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
+		"The panel is already getting CelikDBManager ready for this subscription, and many Opens are waiting. Nothing to do; press Open again in a moment.",
+		"Panel bu abonelik için CelikDBManager'ı zaten hazırlıyor ve bekleyen çok sayıda açma var. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
 	},
 	dbmCodeBusyOthers: {
-		"The database tool is busy getting ready for other accounts. Nothing to do; press Open again in a minute.",
-		"Veritabanı aracı başka hesaplar için hazırlanmakla meşgul. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
+		"CelikDBManager is busy getting ready for other accounts. Nothing to do; press Open again in a minute.",
+		"CelikDBManager başka hesaplar için hazırlanmakla meşgul. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeTooMany: {
 		"Too many requests came from this window or address in a short time. Nothing to do; wait a moment and it works again.",
@@ -275,23 +275,23 @@ var dbmWords = map[dbmCode][2]string{
 		"Panel şu an oturumunuzu denetleyemiyor; bu yüzden bu pencere bekliyor. Bir şey yapmanız gerekmez; panel denetleyebildiği anda yeniden çalışır.",
 	},
 	dbmCodeNotAnswering: {
-		"The database tool did not answer just now, so nothing was done. Try again in a moment; if it still does not answer, open the database again from the panel.",
-		"Veritabanı aracı az önce yanıt vermedi; hiçbir şey yapılmadı. Birazdan yeniden deneyin; yine yanıt vermezse veritabanını panelden yeniden açın.",
+		"CelikDBManager did not answer just now, so nothing was done. Try again in a moment; if it still does not answer, open the database again from the panel.",
+		"CelikDBManager az önce yanıt vermedi; hiçbir şey yapılmadı. Birazdan yeniden deneyin; yine yanıt vermezse veritabanını panelden yeniden açın.",
 	},
 	dbmCodeBadAnswer: {
-		"The database tool's answer was not one the panel passes on, so it was not shown. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
-		"Veritabanı aracının yanıtı panelin ilettiği türden değildi; gösterilmedi. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
+		"CelikDBManager's answer was not one the panel passes on, so it was not shown. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
+		"CelikDBManager'ın yanıtı panelin ilettiği türden değildi; gösterilmedi. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
 	},
 	// Fix round 1 of S3 (decision 4): the one code every reader but the
 	// administrator receives for a cause only the administrator reads, with
 	// the general sentence (the administrator's copy: dbmAdminWords).
 	dbmCodeNotAvailable: {
-		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
-		"Veritabanı aracı şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
+		"CelikDBManager cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
+		"CelikDBManager şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeDoorFault: {
-		"The panel's door to the database tool met an error, so this request was not done. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
-		"Panelin veritabanı aracına açılan kapısı bir hatayla karşılaştı; bu istek yapılmadı. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
+		"The panel's door to CelikDBManager met an error, so this request was not done. Nothing to do; try again in a moment. If it happens again, tell your administrator.",
+		"Panelin CelikDBManager'a açılan kapısı bir hatayla karşılaştı; bu istek yapılmadı. Bir şey yapmanız gerekmez; birazdan yeniden deneyin. Yine olursa yöneticinize söyleyin.",
 	},
 }
 
@@ -305,8 +305,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu veritabanı ya da kullanıcısı silindi ya da artık sizin açabileceğiniz bir veritabanı değil; araç onu açmadı. Bir şey yapmanız gerekmez; açabileceğiniz veritabanları panelin veritabanları listesinde görünür.",
 	},
 	dbmCodeSuspendedSub: {
-		"This subscription is suspended, so the database tool does not open. The reseller or the server administrator lifts the suspension in the panel; then press Open again.",
-		"Bu abonelik askıya alındı; veritabanı aracı açılmaz. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra Aç'a yeniden basın.",
+		"This subscription is suspended, so CelikDBManager does not open. The reseller or the server administrator lifts the suspension in the panel; then press Open again.",
+		"Bu abonelik askıya alındı; CelikDBManager açılmaz. Askıyı bayi ya da sunucu yöneticisi panelde kaldırır; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNoPassword: {
 		"This user's password is not stored in the panel, so the tool cannot open as it. In the panel's databases, enter the user's current password (or set a new one); then press Open again.",
@@ -323,8 +323,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 	// The lab's S2: a customer and a reseller read no socket and no
 	// Components page; the administrator's copy is in dbmAdminWords.
 	dbmCodeEngineSocket: {
-		"The database tool cannot reach the database server on this server just now, so it did not open. Your provider (the server's administrator) puts it right; ask them, then press Open again.",
-		"Veritabanı aracı şu anda bu sunucudaki veritabanı sunucusuna ulaşamıyor; bu yüzden açılmadı. Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir; ondan isteyin, sonra Aç'a yeniden basın.",
+		"CelikDBManager cannot reach the database server on this server just now, so it did not open. Your provider (the server's administrator) puts it right; ask them, then press Open again.",
+		"CelikDBManager şu anda bu sunucudaki veritabanı sunucusuna ulaşamıyor; bu yüzden açılmadı. Bunu sağlayıcınız (sunucunun yöneticisi) düzeltir; ondan isteyin, sonra Aç'a yeniden basın.",
 	},
 	dbmCodeLifeTooShort: {
 		"Your panel sign-in ends in under two minutes, so the tool did not open. Sign in to the panel again; then press Open.",
@@ -351,24 +351,24 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Veritabanında bu kullanıcı için şu an boş bağlantı yok. Bu veritabanına bağlantıları açık tutan bir programı kapatın ya da bir dakika bekleyin; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeCapOwn: {
-		"You have the database tool open in too many places. Close a database tool window you no longer use, or wait until one closes by itself; then press Open again.",
-		"Veritabanı aracını çok fazla yerde açtınız. Artık kullanmadığınız bir veritabanı aracı penceresini kapatın ya da biri kendiliğinden kapanana kadar bekleyin; sonra Aç'a yeniden basın.",
+		"You have CelikDBManager open in too many places. Close a CelikDBManager window you no longer use, or wait until one closes by itself; then press Open again.",
+		"CelikDBManager'ı çok fazla yerde açtınız. Artık kullanmadığınız bir CelikDBManager penceresini kapatın ya da biri kendiliğinden kapanana kadar bekleyin; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeCapAll: {
-		"The database tool has as many sign-ins as it takes at once. Nothing to do; press Open again in a few minutes.",
-		"Veritabanı aracı aynı anda alabileceği kadar oturum açmış durumda. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
+		"CelikDBManager has as many sign-ins as it takes at once. Nothing to do; press Open again in a few minutes.",
+		"CelikDBManager aynı anda alabileceği kadar oturum açmış durumda. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodePanelToolDisagree: {
-		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, tell the server's administrator.",
-		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+		"CelikDBManager and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, tell the server's administrator.",
+		"CelikDBManager ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeInternal: {
-		"The panel could not reach the database tool. Press Open again in a moment; if it happens again, tell the server administrator.",
-		"Panel veritabanı aracına ulaşamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+		"The panel could not reach CelikDBManager. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"Panel CelikDBManager'a ulaşamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeEngineUnreachable: {
-		"The database tool could not connect to the database server. Press Open again in a moment; if it happens again, tell the server administrator.",
-		"Veritabanı aracı veritabanı sunucusuna bağlanamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
+		"CelikDBManager could not connect to the database server. Press Open again in a moment; if it happens again, tell the server administrator.",
+		"CelikDBManager veritabanı sunucusuna bağlanamadı. Birazdan Aç'a yeniden basın; yine olursa sunucu yöneticisine söyleyin.",
 	},
 	dbmCodeSignInSlow: {
 		"The database server did not finish the sign-in in time. Press Open again in a moment; if it happens again, tell the server administrator.",
@@ -383,16 +383,16 @@ var dbmEnterWords = map[dbmCode][2]string{
 		"Bu açma, araç giriş yaparken sonlandırıldı. Panelde Aç'a yeniden basın.",
 	},
 	dbmCodeDidNotStart: {
-		"The database tool did not start, so this database was not opened. Tell the server's administrator; when the tool starts again, open the database again from the panel.",
-		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; araç yeniden başladığında veritabanını panelden yeniden açın.",
+		"CelikDBManager did not start, so this database was not opened. Tell the server's administrator; when the tool starts again, open the database again from the panel.",
+		"CelikDBManager başlamadı; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; araç yeniden başladığında veritabanını panelden yeniden açın.",
 	},
 	dbmCodeControlRefused: {
-		"The database tool refused the panel's connection, so this database was not opened. Tell the server's administrator; then open the database again from the panel.",
-		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; sonra veritabanını panelden yeniden açın.",
+		"CelikDBManager refused the panel's connection, so this database was not opened. Tell the server's administrator; then open the database again from the panel.",
+		"CelikDBManager panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucu yöneticisine söyleyin; sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodePlatformRefused: {
-		"The panel does not start or stop services on this server's operating system, so the database tool does not open here. The server administrator checks CelikPanel's list of supported systems; the tool opens on a server whose system the panel supports.",
-		"Panel bu sunucunun işletim sisteminde hizmet başlatıp durdurmaz; bu yüzden veritabanı aracı burada açılmaz. Sunucu yöneticisi CelikPanel'in desteklenen sistemler listesine bakar; araç, sistemi panelce desteklenen bir sunucuda açılır.",
+		"The panel does not start or stop services on this server's operating system, so CelikDBManager does not open here. The server administrator checks CelikPanel's list of supported systems; the tool opens on a server whose system the panel supports.",
+		"Panel bu sunucunun işletim sisteminde hizmet başlatıp durdurmaz; bu yüzden CelikDBManager burada açılmaz. Sunucu yöneticisi CelikPanel'in desteklenen sistemler listesine bakar; araç, sistemi panelce desteklenen bir sunucuda açılır.",
 	},
 	dbmCodeStartUnknown: {
 		"The panel could not tell whether the tool started. Nothing to do; press Open again in a moment.",
@@ -402,22 +402,22 @@ var dbmEnterWords = map[dbmCode][2]string{
 	// Part C (design G.3, the customer's words; G.4 for a refusal at enter):
 	// a stop owed, the panel's start, and the Agent's states an Open can meet.
 	dbmCodeStopPending: {
-		"The panel is stopping this subscription's database tool for safety, so it did not open. Nothing to do; open the database again from the panel in a minute.",
-		"Panel bu aboneliğin veritabanı aracını güvenlik için durduruyor; bu yüzden açılmadı. Bir şey yapmanız gerekmez; bir dakika sonra veritabanını panelden yeniden açın.",
+		"The panel is stopping CelikDBManager for this subscription for safety, so it did not open. Nothing to do; open the database again from the panel in a minute.",
+		"Panel bu abonelikteki CelikDBManager'ı güvenlik için durduruyor; bu yüzden açılmadı. Bir şey yapmanız gerekmez; bir dakika sonra veritabanını panelden yeniden açın.",
 	},
 	dbmCodeStarting: {
-		"The database tool is getting ready. Nothing to do; press Open again in a minute.",
-		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
+		"CelikDBManager is getting ready. Nothing to do; press Open again in a minute.",
+		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; bir dakika sonra Aç'a yeniden basın.",
 	},
 	dbmCodeOff: {
-		"The database tool is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",
-		"Veritabanı aracı bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
+		"CelikDBManager is turned off on this server. The server administrator decides whether to turn it on in the panel; then press Open again.",
+		"CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına sunucu yöneticisi panelde karar verir; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeInstalling: dbmBeingTurned,
 	dbmCodeRemoving:   dbmBeingTurned,
 	dbmCodePreparing: {
-		"The database tool is getting ready. Nothing to do; press Open again in a moment.",
-		"Veritabanı aracı hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
+		"CelikDBManager is getting ready. Nothing to do; press Open again in a moment.",
+		"CelikDBManager hazırlanıyor. Bir şey yapmanız gerekmez; birazdan Aç'a yeniden basın.",
 	},
 	dbmCodeNotHTTPS: {
 		"The tool opens only at the panel's secure address, which this server does not have yet. The server administrator gives the panel a secure address; then open the database from that address.",
@@ -440,8 +440,8 @@ var dbmEnterWords = map[dbmCode][2]string{
 	// Part D fix round 1: the server cannot keep the tool away from the mail
 	// ports, so it does not open PostgreSQL databases (the database works).
 	dbmCodeNoMailBlock: {
-		"The database tool does not open PostgreSQL databases on this server yet. The database itself works as before, and your sites and programs still reach it. Tell the server's administrator; the tool opens it once the server is ready.",
-		"Veritabanı aracı bu sunucuda PostgreSQL veritabanlarını henüz açmıyor. Veritabanının kendisi önceki gibi çalışır; siteleriniz ve programlarınız ona ulaşmaya devam eder. Sunucu yöneticisine söyleyin; sunucu hazır olunca araç onu açar.",
+		"CelikDBManager does not open PostgreSQL databases on this server yet. The database itself works as before, and your sites and programs still reach it. Tell the server's administrator; the tool opens it once the server is ready.",
+		"CelikDBManager bu sunucuda PostgreSQL veritabanlarını henüz açmıyor. Veritabanının kendisi önceki gibi çalışır; siteleriniz ve programlarınız ona ulaşmaya devam eder. Sunucu yöneticisine söyleyin; sunucu hazır olunca araç onu açar.",
 	},
 }
 
@@ -449,12 +449,12 @@ var dbmEnterWords = map[dbmCode][2]string{
 // customer cannot act on ("as Port in use").
 var (
 	dbmBeingTurned = [2]string{
-		"The database tool is being turned on or off on this server right now. Nothing to do; press Open again in a few minutes.",
-		"Veritabanı aracı şu anda bu sunucuda çalıştırılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
+		"CelikDBManager is being turned on or off on this server right now. Nothing to do; press Open again in a few minutes.",
+		"CelikDBManager şu anda bu sunucuda çalıştırılıyor ya da kapatılıyor. Bir şey yapmanız gerekmez; birkaç dakika sonra Aç'a yeniden basın.",
 	}
 	dbmCannotOpenNow = [2]string{
-		"The database tool cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
-		"Veritabanı aracı şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
+		"CelikDBManager cannot open right now. Nothing to do; if it lasts, tell the server's administrator.",
+		"CelikDBManager şu an açılamıyor. Bir şey yapmanız gerekmez; sürerse sunucu yöneticisine söyleyin.",
 	}
 )
 
@@ -467,32 +467,32 @@ var (
 // dbmWords.
 var dbmAdminWords = map[dbmCode][2]string{
 	dbmCodeEngineSocket: {
-		"The database tool cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Components page; then press Open again.",
-		"Veritabanı aracı bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Bileşenler sayfasında denetler; sonra Aç'a yeniden basın.",
+		"CelikDBManager cannot reach the database server's socket on this server. The server administrator checks the database server on the panel's Components page; then press Open again.",
+		"CelikDBManager bu sunucudaki veritabanı sunucusunun soketine ulaşamıyor. Sunucu yöneticisi veritabanı sunucusunu panelin Bileşenler sayfasında denetler; sonra Aç'a yeniden basın.",
 	},
 	dbmCodeNotAvailable: {
-		"This part of the database tool is not available in this panel's build, so nothing was done. Install a published CelikPanel release; then it works.",
-		"Veritabanı aracının bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yayımlanmış bir CelikPanel sürümü kurun; sonra çalışır.",
+		"This part of CelikDBManager is not available in this panel's build, so nothing was done. Install a published CelikPanel release; then it works.",
+		"CelikDBManager'ın bu bölümü bu panel derlemesinde yok; hiçbir şey yapılmadı. Yayımlanmış bir CelikPanel sürümü kurun; sonra çalışır.",
 	},
 	dbmCodeNotReachable: {
-		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@N.service and its two sockets, celikpanel-dbmanager-http@N.socket and celikpanel-dbmanager-control@N.socket, where N is the subscription's number.",
-		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@N.service ve iki soketi, celikpanel-dbmanager-http@N.socket ile celikpanel-dbmanager-control@N.socket; N aboneliğin numarasıdır.",
+		"The panel could not reach CelikDBManager twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@N.service and its two sockets, celikpanel-dbmanager-http@N.socket and celikpanel-dbmanager-control@N.socket, where N is the subscription's number.",
+		"Panel CelikDBManager'a art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@N.service ve iki soketi, celikpanel-dbmanager-http@N.socket ile celikpanel-dbmanager-control@N.socket; N aboneliğin numarasıdır.",
 	},
 	dbmCodePanelToolDisagree: {
-		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number.",
-		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır.",
+		"CelikDBManager and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number.",
+		"CelikDBManager ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır.",
 	},
 	dbmCodeDidNotStart: {
-		"The database tool did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number; when it starts again, open the database again from the panel.",
-		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır. Araç yeniden başladığında veritabanını panelden yeniden açın.",
+		"CelikDBManager did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@N.service, where N is the subscription's number; when it starts again, open the database again from the panel.",
+		"CelikDBManager başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@N.service; N aboneliğin numarasıdır. Araç yeniden başladığında veritabanını panelden yeniden açın.",
 	},
 	dbmCodeNoMailBlock: {
-		"This server cannot keep the database tool away from the mail ports: its firewall program, nftables, cannot match a program's group, or the unified cgroup hierarchy is not mounted. So the tool does not open PostgreSQL databases here; MariaDB databases open as before, and PostgreSQL and its databases run as before. Give the server an nftables that matches a program's group and the unified cgroup hierarchy; the next Open then opens this database by itself.",
-		"Bu sunucu veritabanı aracını posta portlarından uzak tutamıyor: güvenlik duvarı programı nftables bir programı grubundan tanıyamıyor ya da birleşik cgroup hiyerarşisi bağlı değil. Bu yüzden araç burada PostgreSQL veritabanlarını açmıyor; MariaDB veritabanları önceki gibi açılır, PostgreSQL ve veritabanları önceki gibi çalışır. Sunucuya bir programı grubundan tanıyan bir nftables ve birleşik cgroup hiyerarşisini sağlayın; sonraki Aç bu veritabanını kendiliğinden açar.",
+		"This server cannot keep CelikDBManager away from the mail ports: its firewall program, nftables, cannot match a program's group, or the unified cgroup hierarchy is not mounted. So the tool does not open PostgreSQL databases here; MariaDB databases open as before, and PostgreSQL and its databases run as before. Give the server an nftables that matches a program's group and the unified cgroup hierarchy; the next Open then opens this database by itself.",
+		"Bu sunucu CelikDBManager'ı posta portlarından uzak tutamıyor: güvenlik duvarı programı nftables bir programı grubundan tanıyamıyor ya da birleşik cgroup hiyerarşisi bağlı değil. Bu yüzden araç burada PostgreSQL veritabanlarını açmıyor; MariaDB veritabanları önceki gibi açılır, PostgreSQL ve veritabanları önceki gibi çalışır. Sunucuya bir programı grubundan tanıyan bir nftables ve birleşik cgroup hiyerarşisini sağlayın; sonraki Aç bu veritabanını kendiliğinden açar.",
 	},
 	dbmCodeControlRefused: {
-		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@N.socket, and its service, celikpanel-dbmanager@N.service, where N is the subscription's number; then open the database again from the panel.",
-		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@N.socket, ve hizmetine, celikpanel-dbmanager@N.service, bakın; N aboneliğin numarasıdır. Sonra veritabanını panelden yeniden açın.",
+		"CelikDBManager refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@N.socket, and its service, celikpanel-dbmanager@N.service, where N is the subscription's number; then open the database again from the panel.",
+		"CelikDBManager panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@N.socket, ve hizmetine, celikpanel-dbmanager@N.service, bakın; N aboneliğin numarasıdır. Sonra veritabanını panelden yeniden açın.",
 	},
 }
 
@@ -503,20 +503,20 @@ var dbmAdminWords = map[dbmCode][2]string{
 // stay; nobody but the administrator reads a unit name.
 var dbmAdminUnitWords = map[dbmCode][2]string{
 	dbmCodeNotReachable: {
-		"The panel could not reach the database tool twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@{sub}.service and its two sockets, celikpanel-dbmanager-http@{sub}.socket and celikpanel-dbmanager-control@{sub}.socket.",
-		"Panel veritabanı aracına art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@{sub}.service ve iki soketi, celikpanel-dbmanager-http@{sub}.socket ile celikpanel-dbmanager-control@{sub}.socket.",
+		"The panel could not reach CelikDBManager twice in a row, so this window was closed. Open the database again from the panel: the next Open gets the tool ready again. If it happens again, look on the server at the tool's units for this subscription: celikpanel-dbmanager@{sub}.service and its two sockets, celikpanel-dbmanager-http@{sub}.socket and celikpanel-dbmanager-control@{sub}.socket.",
+		"Panel CelikDBManager'a art arda iki kez ulaşamadı; bu yüzden bu pencere kapatıldı. Veritabanını panelden yeniden açın: sonraki açma aracı yeniden hazırlar. Yine olursa sunucuda aracın bu aboneliğe ait birimlerine bakın: celikpanel-dbmanager@{sub}.service ve iki soketi, celikpanel-dbmanager-http@{sub}.socket ile celikpanel-dbmanager-control@{sub}.socket.",
 	},
 	dbmCodePanelToolDisagree: {
-		"The database tool and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service.",
-		"Veritabanı aracı ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service.",
+		"CelikDBManager and the panel do not agree about this database right now, so the tool did not open. Press Open again in a minute; if it happens again, look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service.",
+		"CelikDBManager ile panel bu veritabanı hakkında şu an aynı bilgide değil; araç açılmadı. Bir dakika sonra Aç'a yeniden basın; yine olursa sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service.",
 	},
 	dbmCodeDidNotStart: {
-		"The database tool did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service; when it starts again, open the database again from the panel.",
-		"Veritabanı aracı başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service. Araç yeniden başladığında veritabanını panelden yeniden açın.",
+		"CelikDBManager did not start, so this database was not opened. Look on the server at the tool's unit for this subscription, celikpanel-dbmanager@{sub}.service; when it starts again, open the database again from the panel.",
+		"CelikDBManager başlamadı; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait birimine bakın: celikpanel-dbmanager@{sub}.service. Araç yeniden başladığında veritabanını panelden yeniden açın.",
 	},
 	dbmCodeControlRefused: {
-		"The database tool refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@{sub}.socket, and its service, celikpanel-dbmanager@{sub}.service; then open the database again from the panel.",
-		"Veritabanı aracı panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@{sub}.socket, ve hizmetine, celikpanel-dbmanager@{sub}.service, bakın. Sonra veritabanını panelden yeniden açın.",
+		"CelikDBManager refused the panel's connection, so this database was not opened. Look on the server at the tool's control socket for this subscription, celikpanel-dbmanager-control@{sub}.socket, and its service, celikpanel-dbmanager@{sub}.service; then open the database again from the panel.",
+		"CelikDBManager panelin bağlantısını reddetti; bu yüzden bu veritabanı açılmadı. Sunucuda aracın bu aboneliğe ait denetim soketine, celikpanel-dbmanager-control@{sub}.socket, ve hizmetine, celikpanel-dbmanager@{sub}.service, bakın. Sonra veritabanını panelden yeniden açın.",
 	},
 }
 
@@ -528,12 +528,12 @@ var dbmAdminUnitWords = map[dbmCode][2]string{
 // The same words for every reader. A hold with "0" keeps dbmWords.
 var dbmSentHoldWords = map[dbmCode][2]string{
 	dbmCodeNotAnswering: {
-		"The database tool's answer to this request did not come back, so it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If the tool still does not answer, open the database again from the panel.",
-		"Veritabanı aracının bu isteğe yanıtı geri gelmedi; bu yüzden isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Araç hâlâ yanıt vermiyorsa veritabanını panelden yeniden açın.",
+		"CelikDBManager's answer to this request did not come back, so it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If the tool still does not answer, open the database again from the panel.",
+		"CelikDBManager'ın bu isteğe yanıtı geri gelmedi; bu yüzden isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Araç hâlâ yanıt vermiyorsa veritabanını panelden yeniden açın.",
 	},
 	dbmCodeBadAnswer: {
-		"The database tool's answer to this request was not one the panel passes on, so it did not come back to this window and it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If it happens again, tell the server's administrator.",
-		"Veritabanı aracının bu isteğe yanıtı panelin ilettiği türden değildi; bu yüzden bu pencereye geri gelmedi ve isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Yine olursa sunucu yöneticisine söyleyin.",
+		"CelikDBManager's answer to this request was not one the panel passes on, so it did not come back to this window and it is not known whether the request was done. Look at the result in the database before you send it again: the change may already have been made. If it happens again, tell the server's administrator.",
+		"CelikDBManager'ın bu isteğe yanıtı panelin ilettiği türden değildi; bu yüzden bu pencereye geri gelmedi ve isteğin yapılıp yapılmadığı bilinmiyor. Yeniden göndermeden önce veritabanında sonuca bakın: değişiklik zaten yapılmış olabilir. Yine olursa sunucu yöneticisine söyleyin.",
 	},
 }
 
@@ -552,8 +552,8 @@ func dbmAnswerWords(w http.ResponseWriter, status int, code dbmCode, minutes int
 
 // dbmCannotOpenNowAdmin is dbmCannotOpenNow's administrator's copy.
 var dbmCannotOpenNowAdmin = [2]string{
-	"The database tool cannot open on this server right now. Look on the server at the tool's units, celikpanel-dbmanager@.service and its sockets, and at the panel's own log; when the cause is gone, press Open again.",
-	"Veritabanı aracı bu sunucuda şu an açılamıyor. Sunucuda aracın birimlerine, celikpanel-dbmanager@.service ve soketlerine, ve panelin kendi günlüğüne bakın; neden ortadan kalkınca Aç'a yeniden basın.",
+	"CelikDBManager cannot open on this server right now. Look on the server at the tool's units, celikpanel-dbmanager@.service and its sockets, and at the panel's own log; when the cause is gone, press Open again.",
+	"CelikDBManager bu sunucuda şu an açılamıyor. Sunucuda aracın birimlerine, celikpanel-dbmanager@.service ve soketlerine, ve panelin kendi günlüğüne bakın; neden ortadan kalkınca Aç'a yeniden basın.",
 }
 
 func init() {
@@ -635,16 +635,16 @@ func writeDBManagerPageAs(w http.ResponseWriter, status int, code dbmCode, minut
 	row := dbmRowFor(code, admin)
 	page.WriteString(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Database tool</title>
+<title>CelikDBManager</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}h1{font-size:1.25rem}p{margin:.5rem 0}a{color:#0969da}hr{border:0;border-top:1px solid #d0d7de;margin:1.5rem 0}@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}a{color:#58a6ff}hr{border-top-color:#30363d}}</style>
 </head><body data-dbm-code="`)
 	page.WriteString(html.EscapeString(string(code)))
 	page.WriteString(`" data-dbm-kind="` + html.EscapeString(row.Kind) + `" data-dbm-who="` + html.EscapeString(row.Who) +
 		`" data-dbm-next="` + html.EscapeString(row.Next))
-	page.WriteString("\">\n<h1>Database tool</h1>\n<p>")
+	page.WriteString("\">\n<h1>CelikDBManager</h1>\n<p>")
 	page.WriteString(html.EscapeString(words[0]))
 	page.WriteString("</p>\n<p><a href=\"" + dbmBackPath + "\">" + html.EscapeString(dbmBackEN) + "</a></p>\n")
-	page.WriteString("<hr>\n<h1 lang=\"tr\">Veritabanı aracı</h1>\n<p lang=\"tr\">")
+	page.WriteString("<hr>\n<h1 lang=\"tr\">CelikDBManager</h1>\n<p lang=\"tr\">")
 	page.WriteString(html.EscapeString(words[1]))
 	page.WriteString("</p>\n<p lang=\"tr\"><a href=\"" + dbmBackPath + "\">" + html.EscapeString(dbmBackTR) + "</a></p>\n</body></html>\n")
 	_, _ = w.Write([]byte(page.String()))

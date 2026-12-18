@@ -90,7 +90,7 @@
 <tbody>
 <tr><th scope="row">Neler var</th><td>Arch’ın resmî paketleriyle sunucu rolleri: web, PHP, MariaDB, PostgreSQL, posta, sertifikalar, güvenlik duvarı ve yedekler. Başka sistemlerin Redis sunduğu yerde Valkey sunulur.</td></tr>
 <tr><th scope="row">Neler yok ve neden</th><td><ul class="plain">
-<li>SpamAssassin’in Postfix köprüsü Arch’ın resmî depolarında yok (yalnız AUR’da; CelikPanel AUR kullanmaz); istenmeyen posta süzgeci olarak Rspamd kullanın. phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen veritabanı aracı yönetir.</li>
+<li>SpamAssassin’in Postfix köprüsü Arch’ın resmî depolarında yok (yalnız AUR’da; CelikPanel AUR kullanmaz); istenmeyen posta süzgeci olarak Rspamd kullanın. phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen CelikDBManager yönetir.</li>
 <li>Redis: Arch onun yerine uyumlu Valkey’i getirir, bu yüzden Valkey sunulur.</li>
 <li>Apache ve Exim: hiçbir sistemde sunulmuyor; CelikPanel Nginx ve Postfix kullanır.</li>
 <li>Çalışan bir DNS sunucusunu PowerDNS’e geçirmek: Arch’ta PowerDNS yalnız DNS yazılımı olmayan bir sunucuya kurulur.</li>

@@ -561,7 +561,7 @@ test('a PostgreSQL removal names the clusters it removes with it', async () => {
 // Slice S3: the database tool comes with the panel; its removal turns it off and removes no package. The answer's
 // "carried" is a removal of its own; the window shows the entry's own sentence and no package list.
 // The entry's block as the panel gives it (cmd/panel/dbmanager_card.go dbmComponentBlockFor), on and off.
-const DBM_NOTE = { en: 'Turning the tool off stops every open database tool window at once: each keeps its last page, and what is done there next gets no answer.', tr: 'Aracı kapatmak açık olan bütün veritabanı aracı pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.' };
+const DBM_NOTE = { en: 'Turning the tool off stops every open CelikDBManager window at once: each keeps its last page, and what is done there next gets no answer.', tr: 'Aracı kapatmak açık olan bütün CelikDBManager pencerelerini hemen durdurur: her biri son sayfasını gösterir, orada yapılan bir sonraki işlem yanıt almaz.' };
 const DBM_OFF_STATE = { code: 'DBM_OFF', kind: 'prerequisite', who: 'administrator', next: 'turn_on', words: { en: 'The database tool is off. Turn it on here; then Open works.', tr: 'Veritabanı aracı kapalı. Buradan çalıştırın; sonra Aç’a basabilirsiniz.' } };
 const dbmBlock = (on, more = {}) => ({
   carried_version: '0.1.0-beta.3', carried: true, screens: true, listening: on, turning: '', can_turn_on: !on,
@@ -603,9 +603,11 @@ test('the database tool: "carried" removes no package; the window turns the tool
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-removed'] !== undefined).length, 0);
     // The window's title, answer, port line and button say "turn off".
     // Fix round 4: the tool's name reads as a part of the sentence in English.
-    assert.ok(text.includes('Turn off the database tool?'));
-    assert.ok(text.includes('This turns off the database tool.'));
-    assert.ok(!text.includes(say('services.carried.turnOffTitle', { name })));
+    assert.ok(text.includes('Turn off CelikDBManager?'));
+    assert.ok(text.includes('This turns off CelikDBManager.'));
+    // From 18 December 2026 the component's name and the tool's name in the sentence are both
+    // "CelikDBManager", so the plain title and the tool's own title are the same words.
+    assert.equal(say('services.carried.turnOffTitle', { name }), 'Turn off CelikDBManager?');
     assert.ok(text.includes(say('services.carried.ports', { ports: '1925/tcp' })));
     assert.ok(!text.includes(say('services.removal.verdict.allowed', { name })));
     assert.ok(!text.includes(say('services.removal.nothing', { name })));
