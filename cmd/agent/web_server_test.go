@@ -207,3 +207,36 @@ func TestWebServerCallersWithoutAGenerator(t *testing.T) {
 		t.Fatalf("precheck without a generator = %q, want none", got)
 	}
 }
+
+// The site file inspection, the PHP limits include and the removal of an
+// application's include reach the adapter too (review of 19 Dec 2026).
+func TestInspectionIncludesAndIncludeRemovalUseTheWebServerAdapter(t *testing.T) {
+	fake := &fakeWebServer{}
+	agent := &Agent{webAdapter: fake}
+
+	request := validApplyVhostRequest(t)
+	request.ProbeValidation = false
+	var inspected transport.InspectSiteFileResponse
+	if err := agent.InspectSiteFile(&request, &inspected); err != nil || inspected.Error != "" {
+		t.Fatalf("InspectSiteFile = %v, %q", err, inspected.Error)
+	}
+	settings := transport.SiteSettingsIncludeRequest{Domain: request.Domain, DomainID: request.DomainID}
+	var settingsResp transport.SiteSettingsIncludeResponse
+	if err := agent.ApplySiteSettingsIncludeV1(&settings, &settingsResp); err != nil || settingsResp.Error != "" {
+		t.Fatalf("ApplySiteSettingsIncludeV1 = %v, %q", err, settingsResp.Error)
+	}
+	writer := catalogNginx(agent)
+	if writer == nil {
+		t.Fatal("the catalogue must get the adapter's include writer")
+	}
+	if err := writer.RemoveAppInclude("e.example.test", "app.conf"); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, fake,
+		"Render "+request.Domain,
+		"RenderACMENamesBlock "+request.Domain,
+		"InspectManagedVhost "+request.Domain,
+		"ApplySiteSettingsInclude "+request.Domain,
+		"RemoveAppInclude e.example.test app.conf",
+	)
+}
