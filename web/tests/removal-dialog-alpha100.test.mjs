@@ -606,9 +606,8 @@ test('the database tool: "carried" removes no package; the window turns the tool
     assert.ok(text.includes('Turn off CelikDBManager?'));
     assert.ok(text.includes('This turns off CelikDBManager.'));
     // From 18 December 2026 the component's name and the tool's name in the sentence are both
-    // "CelikDBManager", so the two titles are the same words; while they differ, the plain one must not show.
-    const plainTitle = say('services.carried.turnOffTitle', { name });
-    if (plainTitle !== 'Turn off CelikDBManager?') assert.ok(!text.includes(plainTitle));
+    // "CelikDBManager", so the plain title and the tool's own title are the same words.
+    assert.equal(say('services.carried.turnOffTitle', { name }), 'Turn off CelikDBManager?');
     assert.ok(text.includes(say('services.carried.ports', { ports: '1925/tcp' })));
     assert.ok(!text.includes(say('services.removal.verdict.allowed', { name })));
     assert.ok(!text.includes(say('services.removal.nothing', { name })));

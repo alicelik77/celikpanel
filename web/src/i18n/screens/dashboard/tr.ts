@@ -279,7 +279,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.database.user.add': '{target} veritabanı kullanıcısını ekledi',
     'dashboard.audit.action.database.user.password': '{target} veritabanı kullanıcısına yeni parola verdi',
     'dashboard.audit.action.database.user.remove': '{target} veritabanı kullanıcısını kaldırdı',
-    'dashboard.audit.action.database_tool_open': 'bir veritabanı için CelikDBManager’da Aç düğmesine bastı; açılıp açılmadığı kayıtta yazar',
+    'dashboard.audit.action.database_tool_open': 'bir veritabanında CelikDBManager için Aç düğmesine bastı; açılıp açılmadığı kayıtta yazar',
     'dashboard.audit.action.database_user_password_limited': '{target} veritabanı kullanıcısı için şu anki parolayı girdi; çok fazla deneme olduğu için veritabanına sorulmadı',
     'dashboard.audit.action.database_user_password_refused': '{target} veritabanı kullanıcısı için şu anki parolayı girdi; veritabanı onu kabul etmedi',
     'dashboard.audit.action.database_user_password_stored': '{target} veritabanı kullanıcısının şu anki parolasını girdi; veritabanı kabul etti ve panel onu saklıyor',

@@ -202,12 +202,12 @@ var dbmCardWords = map[dbmCode][2]string{
 		"CelikDBManager şu anda bu sunucuda kapatılıyor. Burada yapılacak bir şey yok.",
 	},
 	dbmCodeOff: {
-		"CelikDBManager is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
+		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
-		"CelikDBManager is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
-		"CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off on this server. Your administrator decides whether to turn it on; Open works once it is on.",
+		"Panelin veritabanı aracı CelikDBManager bu sunucuda kapalı. Çalıştırılıp çalıştırılmayacağına yöneticiniz karar verir; çalıştırıldığında Aç'a basabilirsiniz.",
 	},
 	dbmCodeStarting: {
 		"CelikDBManager is getting ready. Nothing to do; Open works in a moment.",
@@ -221,8 +221,8 @@ var dbmCardWords = map[dbmCode][2]string{
 // its command).
 var dbmCardAdminWords = map[dbmCode][2]string{
 	dbmCodeOff: {
-		"CelikDBManager is turned off. Turn it on here; then Open works.",
-		"CelikDBManager kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
+		"CelikDBManager, the panel's database tool, is turned off. Turn it on here; then Open works.",
+		"Panelin veritabanı aracı CelikDBManager kapalı. Buradan çalıştırın; sonra Aç'a basabilirsiniz.",
 	},
 	dbmCodePartlyInstalled: {
 		"CelikDBManager is only partly turned on: some of its files are missing, so its door is closed. Turn it on again to complete it; then Open works. Or turn it off in Components.",
