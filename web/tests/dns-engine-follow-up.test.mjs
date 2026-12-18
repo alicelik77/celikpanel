@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { apiErrorText } from '../src/lib/apiError.ts';
-import { decodeDNSEngineSnapshot } from '../src/lib/dnsEngineContract.ts';
+import { decodeDNSEngineSnapshot, dnsEngineFollowUpRecheckDelayMs } from '../src/lib/dnsEngineContract.ts';
 import { dnsEngineEn, dnsEngineTr } from '../src/i18n/dnsEngine.ts';
 import { enDnsOverviewScreens } from '../src/i18n/screens/dnsOverview/en.ts';
 import { trDnsOverviewScreens } from '../src/i18n/screens/dnsOverview/tr.ts';
@@ -61,6 +61,42 @@ test('the card shows the notice and treats the refusal as nothing started', () =
   assert.match(card, /snapshot\.follow_up\.waits_for_server \? 'dnsEngine\.followUp\.waits' : 'dnsEngine\.followUp\.pending'/);
   assert.match(card, /apiError\.code === 'DNS_ENGINE_FOLLOW_UP_PENDING'/);
   assert.match(card, /const prePersistRefusal = \(!apiError\.code \|\| followUpPending\)/);
+});
+
+// Review of PR #489, C3: the notice goes away by itself. While it is shown
+// the card reads the state again (a GET only) at a calm, bounded interval.
+// Mutation: removing the card's re-read effect fails the source check; a
+// delay that ignores next_check_at fails the timing check.
+test('while the last step is pending the card reads the state again by itself, a GET only', () => {
+  const now = Date.parse('2026-12-18T00:00:00Z');
+  assert.equal(dnsEngineFollowUpRecheckDelayMs({ waits_for_server: false }, now), 30_000);
+  assert.equal(dnsEngineFollowUpRecheckDelayMs({ waits_for_server: true, next_check_at: '2026-12-18T00:01:00Z' }, now), 65_000);
+  assert.equal(dnsEngineFollowUpRecheckDelayMs({ waits_for_server: true, next_check_at: '2026-12-17T23:00:00Z' }, now), 10_000);
+  assert.equal(dnsEngineFollowUpRecheckDelayMs({ waits_for_server: true, next_check_at: '2026-12-18T01:00:00Z' }, now), 300_000);
+  assert.equal(dnsEngineFollowUpRecheckDelayMs({ waits_for_server: true, next_check_at: 'soon' }, now), 30_000);
+
+  const card = readFileSync(new URL('../src/components/DNSEngineCard.tsx', import.meta.url), 'utf8');
+  const effect = card.match(/const followUp = snapshot\?\.follow_up;[\s\S]*?\}, \[followUp, changeFollowed, loadError, refresh\]\);/);
+  assert.ok(effect, 'the card re-reads the state while the notice is shown');
+  assert.match(effect[0], /if \(!followUp \|\| changeFollowed\) return;/);
+  assert.match(effect[0], /const changeFollowed = operationGuard !== null;/);
+  assert.match(effect[0], /dnsEngineFollowUpRecheckDelayMs\(followUp, Date\.now\(\)\)/);
+  assert.match(effect[0], /void refresh\(\)/);
+  assert.match(effect[0], /return \(\) => clearTimeout\(timer\);/);
+  // A read only: never the reconcile POST, never the switch.
+  assert.doesNotMatch(effect[0], /reconcileAndRefresh|submitDNSEngineSwitch|fetch\(/);
+  assert.match(card, /method: 'GET',\s*cache: 'no-store',/);
+});
+
+// Review of PR #489, S2: the waiting words are true for an adopted PowerDNS
+// too, whose last step is its zones, not the firewall.
+test('the pending step is named for a new DNS server and for a taken-over PowerDNS (EN/TR)', () => {
+  for (const key of ['dnsEngine.followUp.waits', 'dnsEngine.followUp.pending']) {
+    assert.match(dnsEngineEn[key], /firewall/, key);
+    assert.match(dnsEngineEn[key], /taken-over PowerDNS/, key);
+    assert.match(dnsEngineTr[key], /güvenlik duvarında/, key);
+    assert.match(dnsEngineTr[key], /devralınan PowerDNS/, key);
+  }
 });
 
 test('PowerDNS serving something CelikPanel did not publish is named in both languages', () => {

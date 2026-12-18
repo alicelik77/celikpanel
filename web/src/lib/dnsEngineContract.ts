@@ -84,6 +84,16 @@ export interface DNSEngineFollowUp {
     next_check_at?: string;
 }
 
+// While the card shows the pending last step it reads the state again by
+// itself (a GET only, D-024), so the notice goes away when the step finishes:
+// a few seconds after the server's next automatic attempt when one is due,
+// otherwise every 30 s; never sooner than 10 s nor later than 5 min.
+export function dnsEngineFollowUpRecheckDelayMs(followUp: DNSEngineFollowUp, nowMs: number): number {
+    const due = followUp.next_check_at ? Date.parse(followUp.next_check_at) : NaN;
+    if (!Number.isFinite(due)) return 30_000;
+    return Math.min(Math.max(due - nowMs + 5_000, 10_000), 300_000);
+}
+
 function decodeDNSEngineFollowUp(value: unknown): DNSEngineFollowUp | undefined {
     if (!isRecord(value) || typeof value.waits_for_server !== 'boolean') return undefined;
     return {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -63,6 +64,16 @@ func requirePendingFollowUp(t *testing.T, panel *Panel, want bool) {
 	}
 }
 
+// pendingFollowUpSwitchID is the change the pending marker names.
+func pendingFollowUpSwitchID(t *testing.T, panel *Panel) string {
+	t.Helper()
+	marker, err := readDNSEngineOperationMarker(context.Background(), panel.db.GetDB())
+	if err != nil || marker == nil || marker.SwitchID == "" {
+		t.Fatalf("pending marker = %+v, %v", marker, err)
+	}
+	return marker.SwitchID
+}
+
 func agentCalls(agent *dnsEngineTestAgent) (firewall, switches int) {
 	agent.mu.Lock()
 	defer agent.mu.Unlock()
@@ -71,7 +82,8 @@ func agentCalls(agent *dnsEngineTestAgent) (firewall, switches int) {
 
 // Only a follow-up refused because the host was busy is re-run by itself.
 // Mutation: returning true for any failure in dnsEngineFollowUpRefusedBusy
-// fails the second and third cases.
+// fails the second and third cases; the looser hostMutationRefusedAsBusy
+// alone (the rule before the review's S1) fails the joined case.
 func TestDNSEngineFollowUpBusyClassification(t *testing.T) {
 	other := errors.New("apply firewall policy: nft: syntax error")
 	for _, test := range []struct {
@@ -82,6 +94,7 @@ func TestDNSEngineFollowUpBusyClassification(t *testing.T) {
 		{"firewall refused as busy", busyFollowUpResult(), true},
 		{"firewall failed otherwise", dnsEnginePostCommitResult{FirewallErr: other}, false},
 		{"busy firewall beside a failed scan", dnsEnginePostCommitResult{FirewallErr: busyFollowUpResult().FirewallErr, ScanErr: other}, false},
+		{"busy refusal joined with another failure", dnsEnginePostCommitResult{FirewallErr: errors.Join(busyFollowUpResult().FirewallErr, other)}, false},
 		{"nothing failed", dnsEnginePostCommitResult{}, false},
 	} {
 		if got := dnsEngineFollowUpRefusedBusy(test.result); got != test.want {
@@ -155,7 +168,7 @@ func TestDNSEngineNewSwitchFinishesOrNamesThePendingFollowUp(t *testing.T) {
 // Mutation: dropping the busy branch in writeDNSEngineFollowUpPending.
 func TestDNSEngineFollowUpPendingRefusalNamesTheBusyHost(t *testing.T) {
 	panel := newDNSPanelForTest(t)
-	panel.noteDNSEngineFollowUpResult(busyFollowUpResult())
+	panel.noteDNSEngineFollowUpResult("a-change", busyFollowUpResult())
 	recorder := httptest.NewRecorder()
 	panel.writeDNSEngineFollowUpPending(recorder)
 	var body apiErrorBody
@@ -187,7 +200,7 @@ func TestDNSEngineBusyFollowUpFinishesByItselfWhenTheServerIsFree(t *testing.T) 
 	}
 
 	// Busy: armed, due after the first pause only.
-	panel.noteDNSEngineFollowUpResult(busyFollowUpResult())
+	panel.noteDNSEngineFollowUpResult(pendingFollowUpSwitchID(t, panel), busyFollowUpResult())
 	snapshot, err := panel.dnsEngineSnapshot(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -233,23 +246,152 @@ func TestDNSEngineBusyFollowUpFinishesByItselfWhenTheServerIsFree(t *testing.T) 
 // Bounded: past dnsEngineFollowUpMaxAttempts nothing is tried by itself; the
 // card's Refresh state or the next panel start finishes it. Mutation: without
 // the bound the firewall is called again.
+//
+// Review of PR #489, C1: once no automatic attempt is due, the card and the
+// 409 no longer say that CelikPanel finishes it by itself; they name the
+// administrator and Refresh state. Mutation: dnsEngineFollowUpWaiting
+// returning followUpBusy alone (as before) fails both checks below, and the
+// note of the last attempt no longer disarming fails the second case.
 func TestDNSEngineBusyFollowUpStopsAfterItsAttempts(t *testing.T) {
-	panel, agent := installPDNSWithPendingFollowUp(t)
-	scheduler := panel.dnsPendingPublications()
-	clock := time.Now()
-	scheduler.now = func() time.Time { return clock }
-	panel.noteDNSEngineFollowUpResult(busyFollowUpResult())
-	scheduler.mu.Lock()
-	scheduler.followUpAttempts = dnsEngineFollowUpMaxAttempts
-	scheduler.mu.Unlock()
-	firewallBefore, _ := agentCalls(agent)
-	clock = clock.Add(time.Hour)
-	panel.resumeDNSEngineFollowUpOnce(context.Background())
-	if firewall, _ := agentCalls(agent); firewall != firewallBefore {
-		t.Fatal("attempt past the bound")
+	for _, test := range []struct {
+		name string
+		// exhaust ends the attempts: through the reconciler's guard, or
+		// through the note of the last attempt that was refused as busy.
+		exhaust func(panel *Panel, switchID string)
+	}{
+		{"reconciler guard", func(panel *Panel, _ string) {
+			panel.resumeDNSEngineFollowUpOnce(context.Background())
+		}},
+		{"last attempt refused as busy", func(panel *Panel, switchID string) {
+			panel.noteDNSEngineFollowUpResult(switchID, busyFollowUpResult())
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			panel, agent := installPDNSWithPendingFollowUp(t)
+			scheduler := panel.dnsPendingPublications()
+			clock := time.Now()
+			scheduler.now = func() time.Time { return clock }
+			switchID := pendingFollowUpSwitchID(t, panel)
+			panel.noteDNSEngineFollowUpResult(switchID, busyFollowUpResult())
+			scheduler.mu.Lock()
+			scheduler.followUpAttempts = dnsEngineFollowUpMaxAttempts
+			scheduler.mu.Unlock()
+			firewallBefore, _ := agentCalls(agent)
+			clock = clock.Add(time.Hour)
+			test.exhaust(panel, switchID)
+			panel.resumeDNSEngineFollowUpOnce(context.Background())
+			if firewall, _ := agentCalls(agent); firewall != firewallBefore {
+				t.Fatal("attempt past the bound")
+			}
+			if _, waits, nextAt := panel.dnsEngineFollowUpWaiting(); waits || !nextAt.IsZero() {
+				t.Fatalf("exhausted waiter still waits=%t, due at %s", waits, nextAt)
+			}
+			requirePendingFollowUp(t, panel, true)
+
+			snapshot, err := panel.dnsEngineSnapshot(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snapshot.FollowUp == nil || snapshot.FollowUp.WaitsForServer || snapshot.FollowUp.NextCheckAt != "" {
+				t.Fatalf("card after the last attempt = %+v, want the administrator's Refresh state", snapshot.FollowUp)
+			}
+			recorder := httptest.NewRecorder()
+			panel.writeDNSEngineFollowUpPending(recorder)
+			var body apiErrorBody
+			if json.Unmarshal(recorder.Body.Bytes(), &body) != nil ||
+				body.Reason != "" || body.Error != dnsEngineFollowUpPendingMessage {
+				t.Fatalf("409 after the last attempt still says it finishes by itself: %s", recorder.Body.String())
+			}
+		})
 	}
-	if _, nextAt := panel.dnsEngineFollowUpWaiting(); !nextAt.IsZero() {
-		t.Fatalf("exhausted waiter still due at %s", nextAt)
+}
+
+// Review of PR #489, C2: the card's notice appears only after a run of the
+// last step has ENDED still pending for that exact change. A status read in
+// the commit window of a change that fully succeeds (the marker is
+// post_commit while the firewall step runs) shows nothing. Mutation: dropping
+// the switch identity comparison in dnsEngineFollowUpViewFor shows "did not
+// finish" in that window (the false notice the review found).
+func TestDNSEngineFollowUpNoticeIsNotShownWhileTheStepStillRuns(t *testing.T) {
+	panel := newDNSPanelForTest(t)
+	setDNSIdentityForTest(t, panel, "standalone")
+	agent := newDNSEngineTestAgent()
+	agent.firewallEnabled = true
+	attachDNSEngineTestAgent(t, panel, agent)
+	var (
+		mu          sync.Mutex
+		windowReads int
+		shown       []dnsEngineFollowUpView
+		readErr     error
+	)
+	agent.onFirewallApply = func() {
+		ctx := context.Background()
+		state, err := readDNSEngineDBState(ctx, panel.db.GetDB())
+		if err != nil {
+			return
+		}
+		marker, err := readDNSEngineOperationMarker(ctx, panel.db.GetDB())
+		if err != nil || marker == nil || marker.Phase != dnsEngineOperationPostCommit || state.CurrentSwitchID != "" {
+			return
+		}
+		view, err := panel.dnsEngineFollowUpViewFor(ctx, state)
+		mu.Lock()
+		defer mu.Unlock()
+		windowReads++
+		if err != nil {
+			readErr = err
+		} else if view != nil {
+			shown = append(shown, *view)
+		}
+	}
+	preview, recorder := requestDNSEnginePreview(t, panel, transport.DNSEnginePowerDNS, nil, 0)
+	if recorder.Code != http.StatusOK || len(preview.Blockers) != 0 {
+		t.Fatalf("preview status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+	commit := commitDNSEngineSwitch(
+		t, panel, strings.Repeat("e", 32), transport.DNSEnginePowerDNS, nil, 0, preview.PreviewToken, false,
+	)
+	if commit.Code != http.StatusOK {
+		t.Fatalf("install status=%d body=%s", commit.Code, commit.Body.String())
+	}
+	requirePendingFollowUp(t, panel, false)
+	mu.Lock()
+	defer mu.Unlock()
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if windowReads == 0 {
+		t.Fatal("no status read happened in the commit window; the test proves nothing")
+	}
+	if len(shown) != 0 {
+		t.Fatalf("a change that succeeded showed the follow-up notice while its last step ran: %+v", shown)
+	}
+}
+
+// After a panel restart nothing is noted in memory. Until the start-up
+// recovery has run the step no notice is shown (no false "did not finish");
+// that run notes its result, and from then on the card names the pending
+// step. Mutation: dropping the note in reconcileDNSEnginePostCommitLocked
+// leaves the card silent after the start-up run.
+func TestDNSEngineFollowUpNoticeAfterAPanelRestart(t *testing.T) {
+	panel, _ := installPDNSWithPendingFollowUp(t)
+	panel.forgetDNSEngineFollowUp() // the restart: memory is empty
+	snapshot, err := panel.dnsEngineSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.FollowUp != nil {
+		t.Fatalf("notice before any run ended since the restart: %+v", snapshot.FollowUp)
+	}
+	if _, err := panel.recoverInterruptedServiceOperations(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	requirePendingFollowUp(t, panel, true)
+	snapshot, err = panel.dnsEngineSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.FollowUp == nil || snapshot.FollowUp.WaitsForServer {
+		t.Fatalf("after the start-up run the card = %+v, want the administrator's Refresh state", snapshot.FollowUp)
+	}
 }

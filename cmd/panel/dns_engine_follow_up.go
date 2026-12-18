@@ -42,13 +42,16 @@ var (
 
 // dnsEngineFollowUpRefusedBusy: the follow-up failed, and every part that
 // failed was refused because the host was busy (another change or the package
-// manager), so nothing of it began and it is run again unchanged.
+// manager) and nothing else, so nothing of it began and it is run again
+// unchanged. The same strict rule as the publication waiter
+// (dnsPublicationRefusedBusy): a joined error that carries a busy refusal
+// beside another failure is not a busy refusal.
 func dnsEngineFollowUpRefusedBusy(result dnsEnginePostCommitResult) bool {
 	if !result.failed() {
 		return false
 	}
 	for _, err := range []error{result.NormalizationErr, result.FirewallErr, result.ScanErr} {
-		if err != nil && !hostMutationRefusedAsBusy(err) {
+		if err != nil && !dnsPublicationRefusedBusy(err) {
 			return false
 		}
 	}
@@ -56,49 +59,78 @@ func dnsEngineFollowUpRefusedBusy(result dnsEnginePostCommitResult) bool {
 }
 
 // noteDNSEngineFollowUpResult records the outcome of every follow-up run
-// (reconcileDNSEnginePostCommitLocked). A busy-only failure arms the automatic
-// re-check (a person's run after the attempts ended starts a new episode); any
-// other failure disarms it, since repeating would not change it; success
-// forgets it.
-func (p *Panel) noteDNSEngineFollowUpResult(result dnsEnginePostCommitResult) {
+// (reconcileDNSEnginePostCommitLocked) for the change it ran for (switchID).
+// A busy-only failure arms the automatic re-check (a person's run after the
+// attempts ended, or a run for another change, starts a new episode); when
+// the last allowed attempt was refused as busy too, none is due any more and
+// the waiter is disarmed at once, so the card and the 409 stop saying that
+// it finishes by itself (review of PR #489, C1). Any other failure disarms
+// it, since repeating would not change it; success forgets it.
+//
+// The change's identity is kept so that the card shows its notice only after
+// a run of the last step has ENDED still pending for that exact change (C2):
+// between the commit of a change and the end of its first run nothing is
+// noted for it, and the card says nothing.
+func (p *Panel) noteDNSEngineFollowUpResult(switchID string, result dnsEnginePostCommitResult) {
 	s := p.dnsPendingPublications()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !result.failed() {
-		s.followUpArmed, s.followUpBusy = false, false
-		s.followUpAttempts, s.followUpNextAt = 0, time.Time{}
+		s.forgetFollowUpLocked()
 		return
 	}
+	if s.followUpSwitchID != switchID {
+		s.followUpArmed, s.followUpAttempts, s.followUpNextAt = false, 0, time.Time{}
+	}
+	s.followUpSwitchID = switchID
 	s.followUpBusy = dnsEngineFollowUpRefusedBusy(result)
 	if !s.followUpBusy {
-		s.followUpArmed = false
+		s.followUpArmed, s.followUpNextAt = false, time.Time{}
 		return
 	}
 	if !s.followUpArmed {
 		s.followUpArmed, s.followUpAttempts = true, 0
 	}
+	if s.followUpAttempts >= dnsEngineFollowUpMaxAttempts {
+		s.disarmExhaustedFollowUpLocked()
+		return
+	}
 	s.followUpNextAt = s.now().Add(s.backoff(s.followUpAttempts))
+}
+
+func (s *dnsPendingPublicationScheduler) forgetFollowUpLocked() {
+	s.followUpArmed, s.followUpBusy = false, false
+	s.followUpAttempts, s.followUpNextAt = 0, time.Time{}
+	s.followUpSwitchID = ""
+}
+
+// disarmExhaustedFollowUpLocked: every automatic attempt found the server
+// busy; nothing is tried by itself any more, so the card and the 409 name
+// the administrator and Refresh state (C1).
+func (s *dnsPendingPublicationScheduler) disarmExhaustedFollowUpLocked() {
+	s.followUpArmed, s.followUpNextAt = false, time.Time{}
+	log.Printf("DNS server change follow-up: %d automatic attempts found the server busy; it now waits for Refresh state on the DNS server card or the next panel start", s.followUpAttempts)
 }
 
 func (p *Panel) forgetDNSEngineFollowUp() {
 	s := p.dnsPendingPublications()
 	s.mu.Lock()
-	s.followUpArmed, s.followUpBusy = false, false
-	s.followUpAttempts, s.followUpNextAt = 0, time.Time{}
+	s.forgetFollowUpLocked()
 	s.mu.Unlock()
 }
 
-// dnsEngineFollowUpWaiting reports whether the last run of the pending
-// follow-up was refused only because the host was busy, and when the next
-// automatic attempt is due (zero when none is due any more).
-func (p *Panel) dnsEngineFollowUpWaiting() (busy bool, nextAt time.Time) {
+// dnsEngineFollowUpWaiting reports the change whose last run of the follow-up
+// ended still pending (empty when none did since the panel started), whether
+// it waits for the server: refused only because the host was busy AND an
+// automatic attempt is still due (C1), and when that attempt is due.
+func (p *Panel) dnsEngineFollowUpWaiting() (switchID string, waits bool, nextAt time.Time) {
 	s := p.dnsPendingPublications()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.followUpArmed {
 		nextAt = s.followUpNextAt
 	}
-	return s.followUpBusy, nextAt
+	return s.followUpSwitchID, s.followUpArmed && s.followUpBusy, nextAt
 }
 
 // resumeDNSEngineFollowUpOnce is the reconciler's step: when an automatic
@@ -109,8 +141,9 @@ func (p *Panel) resumeDNSEngineFollowUpOnce(ctx context.Context) {
 	s.mu.Lock()
 	due := s.followUpArmed && !s.now().Before(s.followUpNextAt)
 	if due && s.followUpAttempts >= dnsEngineFollowUpMaxAttempts {
-		s.followUpArmed, due = false, false
-		log.Printf("DNS server change follow-up: %d automatic attempts found the server busy; it now waits for Refresh state on the DNS server card or the next panel start", s.followUpAttempts)
+		// The note of the last attempt disarms it already; kept as a guard.
+		s.disarmExhaustedFollowUpLocked()
+		due = false
 	}
 	if due {
 		s.followUpAttempts++
@@ -122,8 +155,10 @@ func (p *Panel) resumeDNSEngineFollowUpOnce(ctx context.Context) {
 	}
 	if !p.serviceMutationMu.TryLock() {
 		s.mu.Lock()
-		s.followUpAttempts--
-		s.followUpNextAt = s.now().Add(dnsPendingPublicationScanInterval)
+		if s.followUpArmed && s.followUpAttempts > 0 {
+			s.followUpAttempts--
+			s.followUpNextAt = s.now().Add(dnsPendingPublicationScanInterval)
+		}
 		s.mu.Unlock()
 		return
 	}
@@ -182,12 +217,14 @@ const (
 	dnsEngineFollowUpReasonHostBusy = "host_busy"
 
 	dnsEngineFollowUpPendingBusyMessage = "The earlier DNS server change is done, but its last step " +
-		"(opening DNS in the firewall and checking the components) waits because another change or " +
+		"(opening DNS in the firewall, or bringing a taken-over PowerDNS's zones in line, then checking " +
+		"the components) waits because another change or " +
 		"the package manager is still running on the server, so a new DNS server change cannot start yet. " +
 		"Nobody needs to act now: CelikPanel finishes that step by itself once the server is free " +
 		"(Refresh state on the Authoritative DNS server card tries it at once); then start the new change again."
 	dnsEngineFollowUpPendingMessage = "The earlier DNS server change is done, but its last step " +
-		"(the firewall and the component check) has not finished, so a new DNS server change cannot start yet. " +
+		"(opening DNS in the firewall, or bringing a taken-over PowerDNS's zones in line, then the component check) " +
+		"has not finished, so a new DNS server change cannot start yet. " +
 		"The server's administrator presses Refresh state on the Authoritative DNS server card, which runs that step again; " +
 		"once it has finished, start the new change again. If it stays, Components shows what is wrong."
 )
@@ -196,11 +233,11 @@ const (
 // earlier change's follow-up is pending: the reason, who acts, the next step
 // and how work resumes (D-024). Nothing was started.
 func (p *Panel) writeDNSEngineFollowUpPending(w http.ResponseWriter) {
-	busy, _ := p.dnsEngineFollowUpWaiting()
+	_, waits, _ := p.dnsEngineFollowUpWaiting()
 	body := apiErrorBody{
 		Error: dnsEngineFollowUpPendingMessage, Code: errCodeDNSEngineFollowUpPending,
 	}
-	if busy {
+	if waits {
 		body.Error = dnsEngineFollowUpPendingBusyMessage
 		body.Reason = dnsEngineFollowUpReasonHostBusy
 	}
@@ -218,6 +255,17 @@ type dnsEngineFollowUpView struct {
 }
 
 // dnsEngineFollowUpViewFor reads the pending follow-up for the card. Read only.
+//
+// The notice is shown only when a run of the last step has ended still
+// pending for exactly the change the marker names (C2). A marker that no run
+// has ended on yet is the change's own commit window (the step runs right
+// after the commit, for seconds; a status read takes no lock and must not
+// call that "did not finish"). After a panel restart memory is empty, but the
+// start-up recovery runs the step once before the panel's pages are served
+// and notes its result, so the notice is back from the first read. If that
+// recovery stopped before it ran the step (a known limit, recorded in
+// docs/RESILIENCE-CONTRACT.md), the card shows no notice until a run of the
+// step ends: Refresh state runs it.
 func (p *Panel) dnsEngineFollowUpViewFor(ctx context.Context, state dnsEngineDBState) (*dnsEngineFollowUpView, error) {
 	if state.CurrentSwitchID != "" {
 		return nil, nil
@@ -229,9 +277,12 @@ func (p *Panel) dnsEngineFollowUpViewFor(ctx context.Context, state dnsEngineDBS
 	if marker == nil || marker.Phase != dnsEngineOperationPostCommit {
 		return nil, nil
 	}
-	busy, nextAt := p.dnsEngineFollowUpWaiting()
-	view := &dnsEngineFollowUpView{WaitsForServer: busy}
-	if busy && !nextAt.IsZero() {
+	notedSwitchID, waits, nextAt := p.dnsEngineFollowUpWaiting()
+	if notedSwitchID == "" || notedSwitchID != marker.SwitchID {
+		return nil, nil
+	}
+	view := &dnsEngineFollowUpView{WaitsForServer: waits}
+	if waits && !nextAt.IsZero() {
 		view.NextCheckAt = nextAt.UTC().Format(time.RFC3339)
 	}
 	return view, nil

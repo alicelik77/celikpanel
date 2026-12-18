@@ -20,6 +20,7 @@ import {
     DNS_ENGINE_IDS,
     decodeDNSEngineSnapshot,
     decodeDNSEngineSwitchPreview,
+    dnsEngineFollowUpRecheckDelayMs,
     pendingPublicationText,
     type DNSEngineEntry,
     type DNSEngineID,
@@ -560,6 +561,22 @@ export function DNSEngineCard({
     useEffect(() => {
         void refresh();
     }, [refresh]);
+
+    // While the last step of a committed change is pending the card reads
+    // the state again by itself, so the notice goes away when the server
+    // finishes it, with nothing pressed (review of PR #489, C3). A GET only,
+    // one at a time, at a calm interval; it stops when the notice is gone,
+    // while a change is being followed, and when the page is left.
+    // Son adım beklerken kart durumu kendisi yeniden okur (yalnız GET).
+    const followUp = snapshot?.follow_up;
+    const changeFollowed = operationGuard !== null;
+    useEffect(() => {
+        if (!followUp || changeFollowed) return;
+        const timer = setTimeout(() => {
+            if (operationGuardRef.current === null) void refresh();
+        }, dnsEngineFollowUpRecheckDelayMs(followUp, Date.now()));
+        return () => clearTimeout(timer);
+    }, [followUp, changeFollowed, loadError, refresh]);
 
     const completeGuardedVerification = useCallback((
         decoded: DNSEngineSnapshot,

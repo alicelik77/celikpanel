@@ -61,6 +61,8 @@ type dnsEngineTestAgent struct {
 	events                     []string
 	onConfigurePDNS            func()
 	onSyncV3                   func(transport.SyncDNSZoneV3Request)
+	// onFirewallApply runs before each firewall apply, without agent.mu.
+	onFirewallApply func()
 }
 
 func TestPresentDNSEngineOperationSnapshotFieldsAndTimestamps(t *testing.T) {
@@ -444,6 +446,12 @@ func (agent *dnsEngineTestAgent) ApplyFirewallV2(
 	request *transport.ApplyFirewallRequest,
 	response *FirewallStatusResp,
 ) error {
+	agent.mu.Lock()
+	hook := agent.onFirewallApply
+	agent.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	agent.mu.Lock()
 	defer agent.mu.Unlock()
 	agent.firewallCalls++
