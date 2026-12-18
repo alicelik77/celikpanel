@@ -201,3 +201,27 @@ sahibinin işlemidir. CelikDBManager kendi deposu olan ayrı bir projedir: dosya
 salt-okurdur; birleşimin ondan beklediği, tasarımdaki listedir. Bu karar canlı
 yapılandırmaya, öteki projeyi değiştirmeye ya da kurulu panelleri asistan tarafından
 güncellemeye izin vermez.
+
+## Every listed component is installable; Exim and Apache — owner decision, 19 December 2026
+
+The owner decided on 19 December 2026 ("hepsini kurabilmeliyim. çakışan bir durumda kuramam
+sadece"; "exim ve apache yi kurulabilir yap") that a program listed in Components can be installed
+from the panel, and that only a real conflict closes a row. D-055 (docs/DECISIONS.md) records it.
+Read it before touching the component catalogue's install closure, the mail server or web server
+seams, or the Exim and Apache rows. Never add a row for a program the panel cannot install and
+manage; never open Exim or Apache as a package-only install: each stays closed in the code until its
+whole work is in `main` and checked on real systems. A slice that touches authentication, relaying,
+TLS, isolation between customers or anything reachable from the internet is a security lane with
+two independent reviews and a check on a real system. This decision does not authorize live
+configuration or assistant-side updates of installed panels.
+
+Sahip 19 Aralık 2026'da ("hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece"; "exim ve
+apache yi kurulabilir yap") Bileşenler'de listelenen her programın panelden kurulabileceğine ve bir
+satırı yalnız gerçek bir çakışmanın kapatacağına karar verdi. Karar D-055'tedir
+(docs/DECISIONS.tr.md). Bileşen kataloğunun kurulum kapatmasına, posta sunucusu ya da web sunucusu
+ayrımına, Exim ve Apache satırlarına dokunmadan önce okunur. Panelin kurup yönetemediği bir program
+için satır eklenmez; Exim ve Apache yalnızca paket kuran bir düğme olarak açılmaz: her biri, bütün
+işi `main`'e girip gerçek sistemlerde denenene kadar kodda kapalı kalır. Kimlik doğrulamaya, posta
+aktarmaya, TLS'e, müşteriler arası yalıtıma ya da internetten erişilebilen bir şeye dokunan dilim,
+iki bağımsız inceleme ve gerçek sistem denemesiyle bir güvenlik işidir. Bu karar canlı
+yapılandırmaya ya da kurulu panellerin asistan tarafından güncellenmesine izin vermez.

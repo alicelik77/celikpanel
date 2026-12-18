@@ -19,6 +19,62 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-055 · Bileşenler'de listelenen her program kurulabilir; Exim ve Apache gerçek seçenek olur
+
+*2026-12-19 · Sahibin 19 Aralık 2026 kararı · yön ve plan; bu kayıt hiçbir kod yolunu değiştirmez; iki satır da işleri tamamlanana kadar kapalı kalır; kurulu hiçbir panel değişmedi*
+
+**Bağlam.** 23 Temmuz 2026'da Exim ve Apache kataloğa, yalnızca paketi kuran bir Kur düğmesiyle
+girdi. 28 Temmuz 2026'da (`50b14b365`) dört satır gerekçesi yazılarak kapatıldı (Apache, Exim, BIND,
+vsftpd), çünkü paket tek başına çalışan site ya da posta vermiyordu. BIND ve vsftpd, işleri
+yazılınca yeniden açıldı; Apache ve Exim açılmadı. 18 ve 19 Aralık 2026'da sahip Exim ile iki kez
+karşılaştı: Debian 13 onu kendisi getirdi ve bu, sunucularından birinin ilk kurulumunda E-posta'yı
+kapattı; öteki sunucunun Bileşenler sayfası ise panel onu hiçbir durumda kuramadığı hâlde "Postfix
+ile çakışıyor" diye listeledi.
+
+**Sahibin sözleri** (19 Aralık 2026): "componentslerde olup da kuramayacağım şey ne demek.
+saçmalık. hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarım.
+nginx yoksa veya başka engelleyici bir sunucu yoksa apache'yi kurarım." ve "exim ve apache yi
+kurulabilir yap".
+
+**Karar.**
+
+- Bileşenler'de ya da ilk kurulumun bileşen listesinde görünen bir program panelden kurulabilir.
+  Kapalı bir satır için kişinin gördüğü tek neden gerçek bir çakışmadır: aynı yer kurulu başka bir
+  programla doludur. "Panel bağlantısı bekleniyor" artık kişinin gördüğü bir durum değildir.
+- **Exim gerçek ikinci posta sunucusu olur.** Postfix kurulu değilken Kur, Exim üzerinde çalışan
+  posta verir: alan adları, posta kutuları, parolayla gönderim, TLS, imza, spam süzme ve sınırlar;
+  Postfix'teki kuralların aynısıyla (D-046 dahil).
+- **Apache gerçek ikinci web sunucusu olur.** Başka bir web sunucusu kurulu değilken Kur, Apache
+  üzerinde çalışan siteler verir; müşteriler arası yalıtım Nginx'teki sitelerle aynıdır.
+- "Kurulu olan çalışır" kuralı sürer. İki satır da yalnızca paket kuran bir düğme olarak açılmaz.
+  Her biri, işi tamamlanıp gerçek sistemlerde denenene kadar kodda kapalı kalır; iş `main`'e bu
+  kapalılığın arkasında dilimlerle girer.
+- O zamana kadar, ve bir dağıtımın bir programı taşıyamadığı her yerde aynı kuralla, panelin
+  kuramadığı bir program kurulu değilken listelenmez. Kuruluysa listelenir, CelikPanel'in onu
+  yönetmediğini söyler ve neyi engellediğini adlandırır.
+- Kimlik doğrulamaya, posta aktarmaya, TLS'e, müşteriler arası yalıtıma ya da internetten
+  erişilebilen bir şeye dokunan dilim bir güvenlik işidir: iki bağımsız inceleme ve gerçek sistemde
+  kısa bir deneme. Hepsi yayımlanmadan önce Debian ve Ubuntu'da birlikte denenir (sahibin 13 Aralık
+  2026 kuralı).
+
+**Açık, sahibin kararı.** (1) Apache'de bir sitenin kendi `.htaccess` dosyalarının neyi
+değiştirebileceği; müşteriler arası yalıtım buna bağlıdır ve gerçek sistemde ölçüldükten sonra
+kararlaştırılır. (2) Exim'i kendisi getiren bir sistemde ilk kurulumun neyi önceden seçtiği ve orada
+Postfix'i seçmenin, sahibin ekrandaki onayıyla panelin Exim'i kaldırmasına izin verip vermediği
+(bugün panel yalnızca komutu yazar; D-022).
+
+**Neyin yerini alır.** 28 Temmuz 2026 kapatmasının Apache ve Exim için kalıcı bir durum olmasının.
+D-050 (PHP veritabanı araçlarının yerini CelikDBManager aldı) ve D-051 (Arch Linux deneysel)
+değişmez.
+
+**Neden.** Listelenen ama kurulamayan bir satır bozuk ürün gibi okunur ve böyle bir satırdaki
+"çakışıyor" yazısı doğru olmayan bir şey söyler: öteki programı kaldırmak onu kurulabilir yapmaz.
+Sahip ikinci posta sunucusunu Temmuz'da istemişti; yer ayrıldı, iş yapılmadı.
+
+**Bu kayıt neyi yapmaz.** Tek başına hiçbir şeyi açmaz, kurulu hiçbir sunucuyu değiştirmez; canlı
+yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez. D-022,
+D-024, D-025 ve paneli yalnız kullanıcının güncellemesi kuralı bağlayıcıdır.
+
 ## D-054 · Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur
 
 *2026-12-16 · İlk betadan önce güvenlik işi (sahibin kuralı: bilinen güvenlik açığı yok) · kaynakta, bileşen testleriyle; gerçek sistem denemesi açık; hiçbir kurulu panel değişmedi*

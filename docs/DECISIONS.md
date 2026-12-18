@@ -19,6 +19,63 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-055 · Every program listed in Components can be installed; Exim and Apache become real choices
+
+*2026-12-19 · Owner's decision of 19 December 2026 · direction and plan; this entry changes no code path; both rows stay closed until their work is complete; no installed panel changed*
+
+**Context.** On 23 July 2026 Exim and Apache entered the catalogue with an Install button that
+installed the package and nothing else. On 28 July 2026 (`50b14b365`) four rows were closed with a
+stated reason (Apache, Exim, BIND, vsftpd), because the package alone gave no working sites or mail.
+BIND and vsftpd were opened again when their work was written; Apache and Exim were not. On 18 and
+19 December 2026 the owner met Exim twice: Debian 13 brought it, which closed Email in the first setup
+of one of his servers, and the other server's Components page listed it as "Conflicts with Postfix"
+although the panel could not install it in any state.
+
+**The owner's words** (19 December 2026): "componentslerde olup da kuramayacağım şey ne demek.
+saçmalık. hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarım.
+nginx yoksa veya başka engelleyici bir sunucu yoksa apache'yi kurarım." and "exim ve apache yi
+kurulabilir yap".
+
+**Decision.**
+
+- A program listed in Components, or in the first setup's list of components, can be installed from
+  the panel. The only reason a person sees for a closed row is a real conflict: the same place is
+  already taken by an installed program. "Panel integration pending" is no longer a state a person
+  sees.
+- **Exim becomes a real second mail server.** When Postfix is not installed, Install gives working
+  mail on Exim: domains, mailboxes, sending with a password, TLS, signing, spam filtering and limits,
+  under the same rules as on Postfix (D-046 included).
+- **Apache becomes a real second web server.** When no other web server is installed, Install gives
+  working sites on Apache, with the isolation between customers that sites on Nginx have.
+- "Installed means working" stands. Neither row is opened as a package-only install. Each stays
+  closed in the code until its work is complete and checked on real systems; the work reaches `main`
+  in slices behind that closure.
+- Until then, and by the same rule wherever a distribution cannot carry a program, a program the
+  panel cannot install is not listed while it is not installed. Installed, it is listed, says that
+  CelikPanel does not manage it and names what it blocks.
+- A slice that touches authentication, relaying, TLS, the isolation between customers or anything
+  reachable from the internet is a security lane: two independent reviews and a short check on a real
+  system. Everything is checked together on Debian and Ubuntu before it is published (the owner's
+  rule of 13 December 2026).
+
+**Open, the owner's.** (1) What a site's own `.htaccess` files may change on Apache; the isolation
+between customers depends on it, and it is decided after the facts are measured on a real system.
+(2) On a system that brings Exim itself, what the first setup preselects, and whether choosing Postfix
+there lets the panel remove Exim on the owner's confirmation on the screen (today the panel only
+writes the command; D-022).
+
+**What it supersedes.** The closure of 28 July 2026 as a lasting state for Apache and Exim. D-050
+(the PHP database tools are replaced by CelikDBManager) and D-051 (Arch Linux is experimental) are
+unchanged.
+
+**Why.** A row that is listed and cannot be installed reads as a broken product, and "conflicts
+with" on such a row says something untrue: removing the other program would not make it installable.
+The owner asked for the second mail server in July; the place was kept and the work was not done.
+
+**What this does not do.** It opens nothing by itself, changes no installed server and authorizes no
+live configuration or assistant-side update of an installed panel. D-022, D-024, D-025 and the
+user-only update rule remain binding.
+
 ## D-054 · A Node.js download is installed only when the publisher's signature verifies
 
 *2026-12-16 · Security lane before the first beta (the owner's rule: no known security hole) · in source with component tests; the real-system check is open; no installed panel changed*
