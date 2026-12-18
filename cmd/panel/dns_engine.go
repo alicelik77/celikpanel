@@ -144,6 +144,10 @@ type dnsEngineSnapshot struct {
 	// PendingPublications: exact publications waiting to complete, with the
 	// reviewed reason and the next automatic re-check (additive; at most 5).
 	PendingPublications []dnsPendingPublicationView `json:"pending_publications,omitempty"`
+	// FollowUp: the committed change's last step (firewall, or an adopted
+	// PowerDNS's normalization, and the component scan) is still pending
+	// (additive; dns_engine_follow_up.go).
+	FollowUp *dnsEngineFollowUpView `json:"follow_up,omitempty"`
 }
 
 type dnsEnginePreviewBlocker struct {
@@ -730,6 +734,10 @@ func (p *Panel) dnsEngineSnapshot(ctx context.Context) (dnsEngineSnapshot, error
 	if operation != nil && state.CurrentSwitchID != "" {
 		p.enrichAttachedDNSEngineOperation(ctx, operation, state.CurrentSwitchID)
 	}
+	followUp, err := p.dnsEngineFollowUpViewFor(ctx, state)
+	if err != nil {
+		return dnsEngineSnapshot{}, fmt.Errorf("read DNS engine follow-up: %w", err)
+	}
 	current, err := readDNSEngineDBState(ctx, p.db.GetDB())
 	if err != nil {
 		return dnsEngineSnapshot{}, fmt.Errorf("recheck DNS engine identity: %w", err)
@@ -754,6 +762,7 @@ func (p *Panel) dnsEngineSnapshot(ctx context.Context) (dnsEngineSnapshot, error
 		mutationHold:    mutationHold,
 
 		PendingPublications: pendingPublications,
+		FollowUp:            followUp,
 	}, nil
 }
 
@@ -3926,12 +3935,29 @@ const (
 	dnsEngineReasonPDNSEarlierSettingsNoRepair = "pdns_database_side_file_earlier_settings_no_repair"
 )
 
+// dnsEnginePDNSOutsideManifestSentence is the Agent's sentence for a PowerDNS
+// source that serves a zone, record or key CelikPanel did not publish (cmd/agent
+// pdnsAuthorityOutsideManifestSentence; lab of 17 Dec 2026, which met the same
+// refusal for a deleted zone's receipt, now accepted). Wire contract: the two
+// constants change together.
+//
+// PowerDNS'in CelikPanel'in yayımlamadığı bir şeyi sunması; ekran okurun
+// dilinde söyler.
+const (
+	dnsEnginePDNSOutsideManifestSentence = "PowerDNS serves a zone, record or key that " +
+		"CelikPanel did not publish (for example one added on the server outside CelikPanel), " +
+		"so the switch would leave it behind; nothing was changed and PowerDNS keeps answering. " +
+		"The server owner adds that zone in CelikPanel or removes it from PowerDNS, then starts the change again."
+	dnsEngineReasonPDNSOutsideManifest = "pdns_authority_outside_manifest"
+)
+
 // dnsEngineHostSentenceReasons maps each Agent sentence the screen has words
 // for to its reason (err.DNS_ENGINE_CHANGE_NOT_COMMITTED.<reason>).
 var dnsEngineHostSentenceReasons = map[string]string{
 	dnsEnginePDNSDatabaseSideFileSentence:        dnsEngineReasonPDNSDatabaseSideFile,
 	dnsEnginePDNSEarlierSettingsRepairSentence:   dnsEngineReasonPDNSEarlierSettingsRepair,
 	dnsEnginePDNSEarlierSettingsNoRepairSentence: dnsEngineReasonPDNSEarlierSettingsNoRepair,
+	dnsEnginePDNSOutsideManifestSentence:         dnsEngineReasonPDNSOutsideManifest,
 }
 
 func (err *dnsEngineAgentRejectedError) Error() string {
@@ -4245,6 +4271,20 @@ func (p *Panel) handleDNSEngineSwitch(
 	if err := p.requireNoPendingDNSClusterSaga(r.Context()); err != nil {
 		writeClientError(w, http.StatusConflict,
 			"another DNS topology operation must finish first")
+		return
+	}
+	// An earlier change's pending follow-up is finished first (the same path
+	// as the card's Refresh); if it is still pending the new change is refused
+	// with its reason instead of meeting the marker in persistDNSEngineSwitch
+	// as a 500 (lab of 17 December 2026).
+	if pending, err := p.finishPendingDNSEngineFollowUpLocked(r.Context()); pending {
+		if err != nil {
+			log.Printf("DNS engine switch: earlier follow-up still pending: %v", err)
+		}
+		p.writeDNSEngineFollowUpPending(w)
+		return
+	} else if err != nil {
+		writeServerError(w, fmt.Errorf("finish earlier DNS engine follow-up: %w", err))
 		return
 	}
 	if err := p.requireDNSEngineSwitchV1Agent(r.Context()); err != nil {

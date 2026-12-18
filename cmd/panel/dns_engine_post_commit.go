@@ -551,8 +551,12 @@ func legacyNonDirectionalPairedAdoption(
 func (p *Panel) reconcileDNSEnginePostCommitLocked(
 	ctx context.Context,
 	persisted persistedDNSEngineSwitch,
-) dnsEnginePostCommitResult {
-	result := dnsEnginePostCommitResult{}
+) (result dnsEnginePostCommitResult) {
+	// Every caller (the switch, its replay, the card's Refresh, panel start,
+	// first setup, the automatic re-check) ends here: the waiter learns
+	// whether the follow-up is still pending and why, for this exact change
+	// (dns_engine_follow_up.go).
+	defer func() { p.noteDNSEngineFollowUpResult(persisted.SwitchID, result) }()
 	// Registration-only adoption proves and records an already-running
 	// panel-managed PowerDNS authority. Normalize that external database via
 	// the reviewed agent APIs, but do not alter host firewall state.

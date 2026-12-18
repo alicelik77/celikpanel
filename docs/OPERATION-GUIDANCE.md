@@ -11679,3 +11679,39 @@ Code: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
 `cmd/panel/service_operations.go` (`runNodeInstall`). Tests:
 `cmd/agent/node_release_signature_test.go`, `cmd/agent/node_patches_test.go`,
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.
+
+### A committed DNS server change whose last step waits (17 December 2026)
+
+A DNS server change (Server -> DNS) commits first and then runs its last step:
+opening DNS (port 53) in the firewall, or, for a PowerDNS that was taken over,
+bringing its zones in line; then the component check. The Authoritative DNS
+server card says which of two states holds, only after a run of that step has
+ended still pending for that exact change (never while the step is still
+running right after the commit):
+
+- **The step waits for the server.** Reason: another change or the package
+  manager was running, and an automatic attempt is still due. Who acts:
+  nobody; CelikPanel runs the step again by itself (about 15 s, doubling to 5 min,
+  at most 24 attempts, never beside another change) and Refresh state on the
+  card tries it at once. How work resumes: the step finishes and the notice
+  goes away by itself; the card reads the state again on its own while the
+  notice is shown (a read only).
+- **The step did not finish.** Reason: it failed for another cause, or every
+  automatic attempt found the server busy. Who acts: the server's
+  administrator. Next step: Refresh state on the card runs the step again.
+  How work resumes: the notice goes away when the step has finished.
+
+A new DNS server change first runs the pending step. If it is still pending,
+the new change is refused with 409 `DNS_ENGINE_FOLLOW_UP_PENDING` (reason
+`host_busy` only while an automatic attempt is due): nothing was started, and
+the new change is started again once the step has finished. A change from
+PowerDNS to BIND refused because PowerDNS serves a zone, record or key that
+CelikPanel did not publish answers `DNS_ENGINE_CHANGE_NOT_COMMITTED` with
+reason `pdns_authority_outside_manifest`: nothing was changed, PowerDNS keeps
+answering, and the administrator adds that zone in CelikPanel or removes it
+from PowerDNS, then starts the same change again.
+
+Code: `cmd/panel/dns_engine_follow_up.go`, `cmd/panel/dns_engine_post_commit.go`
+(`reconcileDNSEnginePostCommitLocked`), `web/src/components/DNSEngineCard.tsx`.
+Tests: `cmd/panel/dns_engine_follow_up_test.go`,
+`web/tests/dns-engine-follow-up.test.mjs`.

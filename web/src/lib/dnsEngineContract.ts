@@ -70,9 +70,36 @@ export interface DNSEngineSnapshot {
     // Exact publications waiting to complete (additive; an older Panel omits
     // it). Malformed items are dropped, never guessed.
     pending_publications?: DNSPendingPublication[];
+    // The committed change's last step is still pending (additive; an older
+    // Panel omits it): whether it waits for the server to be free (finished by
+    // itself) or needs Refresh by a person.
+    follow_up?: DNSEngineFollowUp;
     operation_id?: string;
     operation?: DNSEngineOperation;
     engines: DNSEngineEntry[];
+}
+
+export interface DNSEngineFollowUp {
+    waits_for_server: boolean;
+    next_check_at?: string;
+}
+
+// While the card shows the pending last step it reads the state again by
+// itself (a GET only, D-024), so the notice goes away when the step finishes:
+// a few seconds after the server's next automatic attempt when one is due,
+// otherwise every 30 s; never sooner than 10 s nor later than 5 min.
+export function dnsEngineFollowUpRecheckDelayMs(followUp: DNSEngineFollowUp, nowMs: number): number {
+    const due = followUp.next_check_at ? Date.parse(followUp.next_check_at) : NaN;
+    if (!Number.isFinite(due)) return 30_000;
+    return Math.min(Math.max(due - nowMs + 5_000, 10_000), 300_000);
+}
+
+function decodeDNSEngineFollowUp(value: unknown): DNSEngineFollowUp | undefined {
+    if (!isRecord(value) || typeof value.waits_for_server !== 'boolean') return undefined;
+    return {
+        waits_for_server: value.waits_for_server,
+        ...(typeof value.next_check_at === 'string' ? { next_check_at: value.next_check_at } : {}),
+    };
 }
 
 // One pending publication: the zone, the reviewed reason, whether CelikPanel
@@ -441,6 +468,7 @@ export function decodeDNSEngineSnapshot(value: unknown): DNSEngineSnapshot | nul
     if (value.secondary_ready !== undefined
         && (!activePair || value.pair_role !== 'secondary' || value.pair_ready === true)) return null;
     const pendingPublications = decodeDNSPendingPublications(value.pending_publications);
+    const followUp = decodeDNSEngineFollowUp(value.follow_up);
 
     return {
         revision: value.revision,
@@ -457,6 +485,7 @@ export function decodeDNSEngineSnapshot(value: unknown): DNSEngineSnapshot | nul
         zone_count: value.zone_count,
         pending_zone_count: value.pending_zone_count,
         ...(pendingPublications ? { pending_publications: pendingPublications } : {}),
+        ...(followUp ? { follow_up: followUp } : {}),
         ...(typeof value.operation_id === 'string' ? { operation_id: value.operation_id } : {}),
         ...(operation ? { operation } : {}),
         engines,

@@ -944,9 +944,12 @@ test('failed or ambiguous DNS commits retain the guard unless a pre-persist refu
   const failedClose = failedBody.indexOf('setReview(null)');
   assert.ok(failedResponse >= 0 && successDecode > failedResponse && failedClose >= 0,
     'a consumed failed preview must not remain confirmable');
+  // 18 Dec 2026: DNS_ENGINE_FOLLOW_UP_PENDING is the one coded refusal the
+  // Panel answers before anything is saved (cmd/panel dns_engine_follow_up.go).
+  assert.match(commitBody, /const followUpPending = apiError\.code === 'DNS_ENGINE_FOLLOW_UP_PENDING'/);
   assert.match(failedBody,
-    /const prePersistRefusal = !apiError\.code[\s\S]*result\.status === 400 \|\| result\.status === 409/,
-    'only an uncoded client refusal before persistence may unlock without a terminal operation');
+    /const prePersistRefusal = \(!apiError\.code \|\| followUpPending\)[\s\S]*result\.status === 400 \|\| result\.status === 409/,
+    'only an uncoded client refusal, or the coded pending follow-up, before persistence may unlock without a terminal operation');
   assert.match(failedBody, /if \(prePersistRefusal\)[\s\S]*clearDNSOperationMarker\(requestID\)/);
   assert.match(failedBody,
     /holdOperationGuard\(\{[\s\S]*\.\.\.returnedGuard,[\s\S]*mode: 'verifying'/,

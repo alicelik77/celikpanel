@@ -134,9 +134,19 @@ type dnsPendingPublicationScheduler struct {
 	// waits for. Memory only: after a restart the reason is not known and
 	// the waiting is said without it.
 	busyReasons map[string]string
-	now         func() time.Time
-	jitter      func(time.Duration) time.Duration
-	wake        chan struct{}
+	// followUp*: the pending follow-up of a committed DNS server change
+	// (dns_engine_follow_up.go). Memory only: after a restart the panel's
+	// start-up recovery runs the follow-up once and sets them again.
+	// followUpSwitchID is the change whose last run of the follow-up ended
+	// still pending; the card's notice is shown only for that change.
+	followUpArmed    bool
+	followUpBusy     bool
+	followUpAttempts int
+	followUpNextAt   time.Time
+	followUpSwitchID string
+	now              func() time.Time
+	jitter           func(time.Duration) time.Duration
+	wake             chan struct{}
 }
 
 func newDNSPendingPublicationScheduler() *dnsPendingPublicationScheduler {
@@ -923,6 +933,7 @@ func (p *Panel) startDNSPendingPublicationReconciler(ctx context.Context) {
 				}
 			}
 			p.reconcilePendingDNSPublicationsOnce(ctx)
+			p.resumeDNSEngineFollowUpOnce(ctx)
 			timer.Reset(dnsPendingPublicationScanInterval)
 		}
 	}()

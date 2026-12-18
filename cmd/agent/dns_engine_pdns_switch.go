@@ -822,11 +822,104 @@ func verifyPDNSSourceProjectionTx(
 	`).Scan(&auxiliaryAuthority); err != nil {
 		return err
 	}
-	if domainCount != expectedDomains || receiptCount != len(manifest.Zones) ||
+	retiredDeletions, err := countRetiredPDNSDeletionReceiptsTx(ctx, tx, manifest)
+	if err != nil {
+		return err
+	}
+	if domainCount != expectedDomains ||
+		receiptCount != len(manifest.Zones)+retiredDeletions ||
 		auxiliaryAuthority != 0 {
-		return errors.New("PowerDNS primary source contains authority outside the switch manifest")
+		return &hostOperatorRefusal{
+			sentence: pdnsAuthorityOutsideManifestSentence,
+			cause:    errors.New("PowerDNS primary source contains authority outside the switch manifest"),
+		}
 	}
 	return nil
+}
+
+// pdnsAuthorityOutsideManifestSentence names the refusal above for the server
+// owner (D-024): PowerDNS holds a zone, record or key CelikPanel did not
+// publish (one added on the server outside CelikPanel, for example), and the
+// switch would leave it behind. Wire contract with cmd/panel
+// (dnsEnginePDNSOutsideManifestSentence): change both together; it stays
+// within the Panel's 400 runes.
+//
+// PowerDNS'te CelikPanel'in yayımlamadığı bir bölge, kayıt ya da anahtar
+// vardır; geçiş onu geride bırakırdı. Sahibin okuyacağı cümle.
+const pdnsAuthorityOutsideManifestSentence = "PowerDNS serves a zone, record or key that " +
+	"CelikPanel did not publish (for example one added on the server outside CelikPanel), " +
+	"so the switch would leave it behind; nothing was changed and PowerDNS keeps answering. " +
+	"The server owner adds that zone in CelikPanel or removes it from PowerDNS, then starts the change again."
+
+// countRetiredPDNSDeletionReceiptsTx counts the zone receipts outside the
+// switch manifest that are only the record of a finished deletion: a zone
+// deleted under PowerDNS keeps its receipt (action "delete") while the Panel
+// retires the zone's own row, so the manifest no longer names it (lab of 17
+// December 2026: the switch to BIND was refused for good). Such a receipt is
+// no authority: PowerDNS holds no domain of that name, and the caller's count
+// of records, keys, metadata and comments outside the manifest's domains
+// stays zero. Any other receipt outside the manifest is refused, as before.
+//
+// Bitmiş bir silmenin makbuzu yetki değildir: aynı adda alan adı satırı yoktur;
+// kayıt, anahtar ve üst veri sayımı çağıranda sıfır kalır. Başka her makbuz
+// eskisi gibi reddedilir.
+func countRetiredPDNSDeletionReceiptsTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	manifest mutationpayload.DNSEngineSwitchManifestCommitment,
+) (int, error) {
+	inManifest := make(map[string]bool, len(manifest.Zones))
+	for _, zone := range manifest.Zones {
+		inManifest[zone.Domain] = true
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT domain, action FROM celikpanel_dns_zone_sync_v3_receipts
+		ORDER BY domain`)
+	if err != nil {
+		return 0, err
+	}
+	type receipt struct{ domain, action string }
+	var outside []receipt
+	for rows.Next() {
+		var r receipt
+		if err := rows.Scan(&r.domain, &r.action); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if !inManifest[r.domain] {
+			outside = append(outside, r)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	retired := 0
+	for _, r := range outside {
+		if r.action != dnsZoneSyncActionDelete {
+			return 0, &hostOperatorRefusal{
+				sentence: pdnsAuthorityOutsideManifestSentence,
+				cause:    errors.New("PowerDNS primary source has a zone receipt outside the switch manifest"),
+			}
+		}
+		var domains int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM domains WHERE name = ? COLLATE NOCASE`, r.domain,
+		).Scan(&domains); err != nil {
+			return 0, err
+		}
+		if domains != 0 {
+			return 0, &hostOperatorRefusal{
+				sentence: pdnsAuthorityOutsideManifestSentence,
+				cause:    errors.New("PowerDNS primary source still holds a zone whose receipt records its deletion"),
+			}
+		}
+		retired++
+	}
+	return retired, nil
 }
 
 func verifyPDNSSourceZoneTx(

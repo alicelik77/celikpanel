@@ -10264,3 +10264,49 @@ bağlantıyı tutar.
   `TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere`,
   `TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten` ve çıplak
   yol soket satırı. Şema değişikliği yok.
+
+### Dal fix/dns-engine-follow-up-and-deleted-zone (tamamlanmış bir DNS sunucusu değişikliği meşgul sunucudan sonra son adımını bitirir; PowerDNS altında silinmiş bir bölge BIND'e geçişi artık engellemez; şema ya da işaret biçimi değişikliği yok; değişmezler 4 ve 6; P0.4 girdisi; D-022; D-024; D-025; 17 Aralık 2026)
+
+- **Kapsam.** Tamamlanmış bir DNS sunucusu değişikliğinin son adımı (güvenlik
+  duvarı eşitlemesi ya da devralınan bir PowerDNS'in düzene sokulması, ve
+  bileşen taraması) yalnız sunucu meşgul olduğu için reddedildiyse
+  kendiliğinden yeniden çalışır: sınırlı (24 deneme, yayın bekleyicisinin
+  aralıkları), tek tek, yalnız başka hiçbir değişiklik sunucu kilidini
+  tutmazken, kartın Durumu yenile düğmesinin çalıştırdığı yoldan; asla bir
+  geçiş başlatamaz. Yeni bir DNS sunucusu değişikliği önce bu adımı çalıştırır,
+  aksi halde hiçbir şey kaydedilmeden 409 `DNS_ENGINE_FOLLOW_UP_PENDING`
+  döner. PowerDNS kaynak denetimi, PowerDNS altında silinmiş bir bölgenin
+  silme makbuzunu kabul eder; başka her kalıntı yine reddedilir, artık
+  `pdns_authority_outside_manifest` nedeniyle.
+- **Bağımsız incelemeden sonraki düzeltme turu (17 Aralık 2026).** Kartın ve
+  409'un söyledikleri, doğru olmadıkları üç durumda artık doğrudur: (C1)
+  "kendiliğinden bitirir" yalnız kendiliğinden bir deneme hâlâ sıradayken
+  söylenir; son denemeden sonra (o deneme de meşgul diye reddedildiyse de)
+  yönetici ve Durumu yenile adlandırılır. (C2) Uyarı yalnız adımın bir
+  çalışması tam o değişiklik için hâlâ bekler durumda bittikten sonra
+  gösterilir (değişikliğin kimliği sonucun not edildiği yerde tutulur, görünüm
+  yapılırken karşılaştırılır); böylece bir değişikliğin tamamlanmasıyla
+  adımının bitişi arasındaki saniyeler artık yanlış bir "bitmedi" göstermez.
+  Panel yeniden başlayınca bellek boştur: açılış kurtarması panelin sayfaları
+  sunulmadan önce adımı bir kez çalıştırır ve sonucunu not eder. (C3) Uyarı
+  görünürken kart durumu kendisi yeniden okur (yalnız GET; sıradaki
+  kendiliğinden denemeden yaklaşık 5 sn sonra, yoksa 30 sn'de bir, 10 sn ile
+  5 dakika arasında); adım bitince uyarı kalkar. Meşgul kuralı, yayın
+  bekleyicisinin sıkı kuralıdır (başka bir hatayla birleşmiş bir meşgul reddi
+  meşgul sayılmaz). Kanıt: `cmd/panel/dns_engine_follow_up_test.go`
+  (`TestDNSEngineBusyFollowUpStopsAfterItsAttempts`,
+  `TestDNSEngineFollowUpNoticeIsNotShownWhileTheStepStillRuns`,
+  `TestDNSEngineFollowUpNoticeAfterAPanelRestart`,
+  `TestDNSEngineFollowUpBusyClassification`) ve
+  `web/tests/dns-engine-follow-up.test.mjs`; yalnız bileşen testleri.
+- **Açık.** Bekleyicinin durumu yalnız bellektedir. Okunamayan bir
+  tamamlanma sonrası işareti bütün DNS sunucusu kartını "durum alınamadı"
+  yapar (güvenli tarafta kapanır). Kurtarma adımı çalıştırmadan durursa
+  (etkin yetkiyle eşleşmeyen bir işaret), 409 son not edilen meşgul durumunu
+  tekrarlar, `pending` metnindeki Durumu yenile aynı biçimde başarısız olur ve
+  yeniden başlatmadan sonra kart uyarı göstermez. Yeniden kurma işleminin
+  işareti yoktur ve meşgul reddinden sonra yeniden denemez. İlk kurulumun DNS
+  adımı beklerken söyledikleri ("uzlaştırılıyor", "sonuç bilinmiyor") gerçek
+  neden değildir, adım kendiliğinden bitse de. Bunların hiçbiri gerçek bir
+  makinede gösterilmedi; adımlar betadan önceki birleşik Debian 13 ve Ubuntu
+  26.04 denemesindedir. **Hiçbir P0 işi kapanmaz.**

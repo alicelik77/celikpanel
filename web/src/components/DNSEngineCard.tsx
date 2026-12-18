@@ -20,6 +20,7 @@ import {
     DNS_ENGINE_IDS,
     decodeDNSEngineSnapshot,
     decodeDNSEngineSwitchPreview,
+    dnsEngineFollowUpRecheckDelayMs,
     pendingPublicationText,
     type DNSEngineEntry,
     type DNSEngineID,
@@ -561,6 +562,22 @@ export function DNSEngineCard({
         void refresh();
     }, [refresh]);
 
+    // While the last step of a committed change is pending the card reads
+    // the state again by itself, so the notice goes away when the server
+    // finishes it, with nothing pressed (review of PR #489, C3). A GET only,
+    // one at a time, at a calm interval; it stops when the notice is gone,
+    // while a change is being followed, and when the page is left.
+    // Son adım beklerken kart durumu kendisi yeniden okur (yalnız GET).
+    const followUp = snapshot?.follow_up;
+    const changeFollowed = operationGuard !== null;
+    useEffect(() => {
+        if (!followUp || changeFollowed) return;
+        const timer = setTimeout(() => {
+            if (operationGuardRef.current === null) void refresh();
+        }, dnsEngineFollowUpRecheckDelayMs(followUp, Date.now()));
+        return () => clearTimeout(timer);
+    }, [followUp, changeFollowed, loadError, refresh]);
+
     const completeGuardedVerification = useCallback((
         decoded: DNSEngineSnapshot,
         guard: OperationGuardState,
@@ -902,6 +919,9 @@ export function DNSEngineCard({
                 const apiError = result.error;
                 const mutationApplied = apiError.mutationApplied === true;
                 const partialSuccess = apiError.partialSuccess === true;
+                // Refused before anything was saved (cmd/panel
+                // dns_engine_follow_up.go): the request id is free again.
+                const followUpPending = apiError.code === 'DNS_ENGINE_FOLLOW_UP_PENDING';
                 // The commit endpoint consumes the preview authority before it
                 // starts a mutation. Close the stale dialog for every terminal
                 // HTTP response; a retry must begin with a fresh state and
@@ -918,6 +938,15 @@ export function DNSEngineCard({
                         type: 'warning',
                         message: et('dnsEngine.switchPartialUnverified'),
                     };
+                } else if (followUpPending) {
+                    // Nothing started: the earlier change's last step is
+                    // still pending; the card says which and how it ends.
+                    completionToast = {
+                        type: 'error',
+                        message: `${et('dnsEngine.followUp.refused')} ${et(apiError.reason === 'host_busy'
+                            ? 'dnsEngine.followUp.waits'
+                            : 'dnsEngine.followUp.pending')}`,
+                    };
                 } else {
                     completionToast = {
                         type: 'error',
@@ -926,7 +955,7 @@ export function DNSEngineCard({
                             : et('dnsEngine.switchFailed'),
                     };
                 }
-                const prePersistRefusal = !apiError.code
+                const prePersistRefusal = (!apiError.code || followUpPending)
                     && !mutationApplied
                     && !partialSuccess
                     && (result.status === 400 || result.status === 409);
@@ -1126,6 +1155,14 @@ export function DNSEngineCard({
                                 ))}
                                 <p className="text-fg-muted">{et('dnsEngine.pendingPublication.held')}</p>
                             </div>
+                        )}
+
+                        {!loadError && snapshot.follow_up && (
+                            // The change is done; its last step (firewall,
+                            // component check) waits. Read from the server.
+                            <p className="mt-3 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm leading-6 text-fg" data-testid="dns-engine-follow-up">
+                                {et(snapshot.follow_up.waits_for_server ? 'dnsEngine.followUp.waits' : 'dnsEngine.followUp.pending')}
+                            </p>
                         )}
 
                         {dnsEngineOwnerChanged(snapshot) && (

@@ -11549,3 +11549,39 @@ Kod: `cmd/agent/node_release_signature.go` (`verifyNodeReleaseSums`,
 `cmd/panel/service_operations.go` (`runNodeInstall`). Testler:
 `cmd/agent/node_release_signature_test.go`, `cmd/agent/node_patches_test.go`,
 `cmd/panel/node_release_signature_test.go`, `web/tests/node-signature.test.mjs`.
+
+### Tamamlanmış bir DNS sunucusu değişikliğinin son adımı beklerken (17 Aralık 2026)
+
+Bir DNS sunucusu değişikliği (Sunucu -> DNS) önce tamamlanır, sonra son adımını
+çalıştırır: güvenlik duvarında DNS'in (53. bağlantı noktası) açılması ya da
+devralınan bir PowerDNS'te bölgelerin düzene sokulması; ardından bileşen
+denetimi. Yetkili DNS sunucusu kartı iki durumdan hangisinin geçerli olduğunu,
+yalnız o adımın bir çalışması tam o değişiklik için hâlâ bekler durumda
+bittikten sonra söyler (tamamlanmanın hemen ardından adım çalışırken asla):
+
+- **Adım sunucuyu bekliyor.** Neden: başka bir değişiklik ya da paket
+  yöneticisi çalışıyordu ve kendiliğinden bir deneme hâlâ sırada. Kim yapar:
+  kimse; CelikPanel adımı kendiliğinden yeniden çalıştırır (yaklaşık 15 sn, iki katına
+  çıkarak 5 dakikaya kadar, en çok 24 deneme, hiçbir zaman başka bir
+  değişikliğin yanında değil) ve karttaki Durumu yenile onu hemen dener. Nasıl
+  sürer: adım biter ve uyarı kendiliğinden kalkar; uyarı görünürken kart
+  durumu kendisi yeniden okur (yalnız okuma).
+- **Adım bitmedi.** Neden: başka bir nedenle başarısız oldu ya da her
+  kendiliğinden deneme sunucuyu meşgul buldu. Kim yapar: sunucunun yöneticisi.
+  Sonraki adım: karttaki Durumu yenile adımı yeniden çalıştırır. Nasıl sürer:
+  adım bitince uyarı kalkar.
+
+Yeni bir DNS sunucusu değişikliği önce bekleyen adımı çalıştırır. Adım hâlâ
+bekliyorsa yeni değişiklik 409 `DNS_ENGINE_FOLLOW_UP_PENDING` ile reddedilir
+(`host_busy` nedeni yalnız kendiliğinden bir deneme sıradayken): hiçbir şey
+başlatılmadı; adım bitince yeni değişiklik yeniden başlatılır. PowerDNS'ten
+BIND'e bir değişiklik, PowerDNS CelikPanel'in yayımlamadığı bir bölge, kayıt
+ya da anahtar sunduğu için reddedilirse `DNS_ENGINE_CHANGE_NOT_COMMITTED`,
+neden `pdns_authority_outside_manifest` döner: hiçbir şey değiştirilmedi,
+PowerDNS yanıt vermeye devam eder; yönetici o bölgeyi CelikPanel'e ekler ya da
+PowerDNS'ten kaldırır, sonra aynı değişikliği yeniden başlatır.
+
+Kod: `cmd/panel/dns_engine_follow_up.go`, `cmd/panel/dns_engine_post_commit.go`
+(`reconcileDNSEnginePostCommitLocked`), `web/src/components/DNSEngineCard.tsx`.
+Testler: `cmd/panel/dns_engine_follow_up_test.go`,
+`web/tests/dns-engine-follow-up.test.mjs`.

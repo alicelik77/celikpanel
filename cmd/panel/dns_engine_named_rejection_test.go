@@ -107,13 +107,19 @@ func TestDNSEngineSideFileRefusalCarriesItsReason(t *testing.T) {
 var pdnsEarlierSettingsWire = map[string]string{
 	dnsEngineReasonPDNSEarlierSettingsRepair:   "PowerDNS's database has side files (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. Its settings on this server, written by an earlier CelikPanel release, keep those files while it runs. The server owner runs Components > PowerDNS > Run auto-repair, which rewrites them and restarts PowerDNS, then starts the change again.",
 	dnsEngineReasonPDNSEarlierSettingsNoRepair: "PowerDNS's database has side files (pdns.sqlite3-wal, -shm or -journal), so CelikPanel cannot prove its zones; nothing was changed and PowerDNS keeps answering. Its settings on this server, written by an earlier CelikPanel release, keep those files while it runs. The switch to BIND or another DNS engine change is not possible on this server in this release; everything else keeps working.",
+	// Lab of 17 Dec 2026: the refusal the owner met was "not committed ...
+	// Refresh state"; a deleted zone's receipt no longer causes it, every
+	// other authority outside the manifest names itself (cmd/agent
+	// dns_engine_pdns_retired_receipt_test.go pins the same text).
+	dnsEngineReasonPDNSOutsideManifest: "PowerDNS serves a zone, record or key that CelikPanel did not publish (for example one added on the server outside CelikPanel), so the switch would leave it behind; nothing was changed and PowerDNS keeps answering. The server owner adds that zone in CelikPanel or removes it from PowerDNS, then starts the change again.",
 }
 
 // Under alpha.170's settings the side-file refusal names a different next
 // action; the screen shows each in the reader's language by its own reason.
 func TestDNSEngineEarlierSettingsSideFileRefusalsCarryTheirReasons(t *testing.T) {
 	if dnsEnginePDNSEarlierSettingsRepairSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSEarlierSettingsRepair] ||
-		dnsEnginePDNSEarlierSettingsNoRepairSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSEarlierSettingsNoRepair] {
+		dnsEnginePDNSEarlierSettingsNoRepairSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSEarlierSettingsNoRepair] ||
+		dnsEnginePDNSOutsideManifestSentence != pdnsEarlierSettingsWire[dnsEngineReasonPDNSOutsideManifest] {
 		t.Fatal("panel sentences drifted from the Agent's wire text")
 	}
 	for reason, sentence := range pdnsEarlierSettingsWire {

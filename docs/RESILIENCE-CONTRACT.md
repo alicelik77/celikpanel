@@ -11034,3 +11034,48 @@ until the backup reports ready.
   `TestPackageOriginalIsKeptWhenTheOwnersMilterListPointsElsewhere`,
   `TestPackageOriginalIsNotReplacedWhenItsCopyCannotBeWritten` and the
   bare-path socket row. No schema change.
+
+### Branch fix/dns-engine-follow-up-and-deleted-zone (a committed DNS server change finishes its last step after a busy server; a zone deleted under PowerDNS no longer blocks the change to BIND; no schema or marker format change; invariants 4 and 6; P0.4 input; D-022; D-024; D-025; 2026-12-17)
+
+- **Scope.** The last step of a committed DNS server change (firewall sync, or
+  the normalization of a taken-over PowerDNS, and the component scan) that was
+  refused only because the host was busy is run again by itself: bounded
+  (24 attempts, the publication waiter's backoff), one at a time, only when no
+  other change holds the host lock, through the same path as the card's
+  Refresh state; it can never start a switch. A new DNS server change first
+  runs that step and otherwise answers 409 `DNS_ENGINE_FOLLOW_UP_PENDING`
+  before anything is persisted. The PowerDNS source check accepts the
+  deletion receipt of a zone deleted under PowerDNS; every other leftover is
+  still refused, now with reason `pdns_authority_outside_manifest`.
+- **Correction round after the independent review (17 December 2026).** What
+  the card and the 409 say is now true in three cases that were not: (C1)
+  "finishes by itself" is said only while an automatic attempt is still due;
+  after the last attempt (also when that attempt itself was refused as busy)
+  the administrator and Refresh state are named. (C2) The notice is shown
+  only after a run of the step has ended still pending for that exact change
+  (the change's identity is kept where the result is noted and compared where
+  the view is made), so the seconds between a change's commit and the end of
+  its step no longer show a false "did not finish". After a panel restart
+  memory is empty: the start-up recovery runs the step once before the
+  panel's pages are served and notes its result. (C3) While the notice is
+  shown the card reads the state again by itself (a GET only, about 5 s after
+  the next automatic attempt, otherwise every 30 s, between 10 s and 5 min),
+  so the notice goes away when the step finishes. The busy rule is the
+  publication waiter's strict one (a busy refusal joined with another failure
+  is not busy). Evidence: `cmd/panel/dns_engine_follow_up_test.go`
+  (`TestDNSEngineBusyFollowUpStopsAfterItsAttempts`,
+  `TestDNSEngineFollowUpNoticeIsNotShownWhileTheStepStillRuns`,
+  `TestDNSEngineFollowUpNoticeAfterAPanelRestart`,
+  `TestDNSEngineFollowUpBusyClassification`) and
+  `web/tests/dns-engine-follow-up.test.mjs`; component tests only.
+- **Open.** The waiter's state is memory only. An unreadable post-commit
+  marker makes the whole DNS server card "state unavailable" (fails closed).
+  If recovery stops before it runs the step (a marker that does not match the
+  active authority), the 409 repeats the last noted busy state, the
+  `pending` text's Refresh state fails the same way, and after a restart the
+  card shows no notice. The reinstall action has no marker and no retry after
+  a busy refusal. First setup's words while its DNS step waits ("being
+  reconciled", "result unknown") are not the true reason, although the step
+  finishes by itself. Nothing here was shown on a real machine; the combined
+  Debian 13 and Ubuntu 26.04 check before the beta carries the steps. **No P0
+  item is closed.**
