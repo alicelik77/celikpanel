@@ -22,7 +22,7 @@ const chapter = {
     ["ol",[["İlk sunucuda ",["b","Katılma kodu oluştur"]," düğmesine basın. Kod bir kez gösterilir ve süresi dolar."],["İkinci sunucuda ",["b","Mevcut bir sunucuya katıl"]," seçeneğini seçin, ilk sunucunun adresini ve kodu yazıp ",["b","Katıl"]," düğmesine basın."]]],
     ["h",2,"done","Kurulum bitince"],
     ["p",[["b","Sunucunuz hazır"]," ekranı size kalan işleri, her birinin düğmesiyle listeler. Ardından ilk web sitenizi ekleyin. ",["b","Kurulumu genişlet"]," sonradan yeni görevler ekler; hiçbir şeyi kaldırmaz. DNS'in ayrıntıları: ",["g","dns-servers","","DNS ve eş sunucular"],"."]],
-    ["p",["Yeni bir sunucunun ilk kurulumu MariaDB ya da PostgreSQL kurduğunda, son adımı olarak veritabanlarını tarayıcıdan yönetmek için veritabanı aracını çalıştırır: araç 1925 portunu dinler ve ",["b","Bileşenler"],"'den kapatılabilir. Çalıştırılamazsa veritabanı motoru yine kurulur; hazır ekranı aracın kapalı olduğunu, nedenini ve ",["b","Bileşenler"],"'de nasıl çalıştırılacağını söyler. Bir güncelleme ya da sonradan yapılan bir genişletme aracı asla kendiliğinden çalıştırmaz."]],
+    ["p",["Yeni bir sunucunun ilk kurulumu MariaDB ya da PostgreSQL kurduğunda, son adımı olarak veritabanlarını tarayıcıdan yönetmek için CelikDBManager'ı çalıştırır: araç 1925 portunu dinler ve ",["b","Bileşenler"],"'den kapatılabilir. Çalıştırılamazsa veritabanı motoru yine kurulur; hazır ekranı aracın kapalı olduğunu, nedenini ve ",["b","Bileşenler"],"'de nasıl çalıştırılacağını söyler. Bir güncelleme ya da sonradan yapılan bir genişletme aracı asla kendiliğinden çalıştırmaz."]],
   ],
 } as unknown as GuideChapter;
 

@@ -37,7 +37,7 @@ func dbmAnswerWordsOf(t *testing.T, recorder *httptest.ResponseRecorder) [2]stri
 	}
 	page := recorder.Body.String()
 	var words [2]string
-	for i, start := range []string{"<h1>Database tool</h1>\n<p>", "<p lang=\"tr\">"} {
+	for i, start := range []string{"<h1>CelikDBManager</h1>\n<p>", "<p lang=\"tr\">"} {
 		_, rest, found := strings.Cut(page, start)
 		if !found {
 			t.Fatalf("the page has no sentence after %q", start)

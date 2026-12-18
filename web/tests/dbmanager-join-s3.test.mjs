@@ -167,8 +167,8 @@ test('decision f: the operation names the tool to its window, ends with "is on",
   const end = providerSource.slice(providerSource.indexOf("if (next.service_id === 'dbmanager')"));
   assert.ok(end.length > 0);
   assert.match(end.slice(0, 600), /import\('\.\.\/i18n\/dbManager'\)[\s\S]*dbManagerTranslation\(locale, 'dbm\.op\.done'\)/);
-  assert.equal(enDbManager['dbm.op.done'], 'The database tool is on.');
-  assert.equal(trDbManager['dbm.op.done'], 'Veritabanı aracı çalışıyor.');
+  assert.equal(enDbManager['dbm.op.done'], 'CelikDBManager is on.');
+  assert.equal(trDbManager['dbm.op.done'], 'CelikDBManager çalışıyor.');
   // /components/dbmanager opens the entry on Components: no page that would offer an install, a package or a log.
   const route = read('../src/components/ServiceManagementRoute.tsx');
   assert.match(route, /if \(serviceId === 'dbmanager'\) return <Navigate to="\/components\?component=dbmanager" replace \/>;/);

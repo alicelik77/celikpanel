@@ -93,8 +93,8 @@ const (
 // serverSetupDatabaseToolLeftWords: the tool was turned on or off in
 // Components on this server before the step ran, and is not on now.
 var serverSetupDatabaseToolLeftWords = dbmWordsOut{
-	EN: "Setup left the database tool off, because it had already been turned on or off in Components on this server. Turn it on in Components when you want it.",
-	TR: "Kurulum veritabanı aracını kapalı bıraktı, çünkü araç bu sunucuda Bileşenler'de zaten çalıştırılmış ya da kapatılmıştı. İstediğinizde Bileşenler'de çalıştırın.",
+	EN: "Setup left CelikDBManager off, because it had already been turned on or off in Components on this server. Turn it on in Components when you want it.",
+	TR: "Kurulum CelikDBManager'ı kapalı bıraktı, çünkü araç bu sunucuda Bileşenler'de zaten çalıştırılmış ya da kapatılmıştı. İstediğinizde Bileşenler'de çalıştırın.",
 }
 
 // serverSetupDatabaseToolFailedWords: the turn-on did not finish for a cause

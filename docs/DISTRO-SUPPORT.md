@@ -124,10 +124,10 @@ The Components page and the Agent give the same reason.
 |---|---|---|
 | 🪶 Apache | apt | Apache virtual-host integration is not available in CelikPanel yet; use Nginx. |
 | 🪶 Apache | pacman | Apache virtual-host integration is not available in CelikPanel yet; use Nginx. |
-| 🐬 phpMyAdmin | apt | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
-| 🐬 phpMyAdmin | pacman | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
-| 🐘 phpPgAdmin | apt | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
-| 🐘 phpPgAdmin | pacman | The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐬 phpMyAdmin | apt | CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐬 phpMyAdmin | pacman | CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐘 phpPgAdmin | apt | CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
+| 🐘 phpPgAdmin | pacman | CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used. |
 | 📮 Exim | apt | Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix. |
 | 📮 Exim | pacman | Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix. |
 | 🛡️ SpamAssassin | pacman | SpamAssassin is not offered on Arch Linux: its Postfix bridge, spamass-milter, is not in the official repositories (only in the AUR, which CelikPanel does not use), so SpamAssassin would filter no mail. The server administrator installs Rspamd, the spam filter in the same seat, from the Components page. |
@@ -152,5 +152,5 @@ nothing is downloaded. The administrator turns it on and off in Components.
 
 | Component | Kind |
 |---|---|
-| 🗄️ Database tool | Tool |
+| 🗄️ CelikDBManager | Tool |
 

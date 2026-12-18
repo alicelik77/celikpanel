@@ -68,7 +68,7 @@ func TestPHPDatabaseToolsAreReplacedButAnInstalledCopyKeepsItsWay(t *testing.T) 
 			t.Fatalf("%s firewall ports = %v, want only %d/tcp", id, service.FirewallPorts, DBToolsBrowserPort)
 		}
 	}
-	for _, phrase := range []string{"database tool", "no longer installed new", "stays listed", "Components"} {
+	for _, phrase := range []string{"CelikDBManager", "no longer installed new", "stays listed", "Components"} {
 		if !strings.Contains(PHPDBToolReplacedReason, phrase) {
 			t.Fatalf("the replaced reason does not say %q: %q", phrase, PHPDBToolReplacedReason)
 		}

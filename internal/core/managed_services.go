@@ -1538,7 +1538,7 @@ const (
 	// panel carries takes their place. A copy already installed stays listed,
 	// manageable and removable, and its door on port 1924 keeps working.
 	// PHP veritabanı araçları artık yeni kurulmaz; kurulu kopya yönetilir.
-	PHPDBToolReplacedReason = "The database tool that comes with CelikPanel replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used."
+	PHPDBToolReplacedReason = "CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new. A copy already installed stays listed and works as before; the server administrator removes it in Components when it is no longer used."
 	// PowerDNSPacmanReason is what stays closed for PowerDNS on Arch Linux
 	// after the 2026-10-30 adapter (pdns_arch_setup_only).
 	PowerDNSPacmanReason     = "On Arch Linux CelikPanel installs PowerDNS only on a server that has no DNS software yet (as the main or the backup DNS server, the way server setup does), from Arch's official powerdns 5.1 package. Changing an existing DNS server to PowerDNS, reinstalling or reconfiguring PowerDNS is not offered on Arch Linux in this release; the current DNS server keeps answering. The server administrator uses BIND, or a Debian 13 server, for those changes."

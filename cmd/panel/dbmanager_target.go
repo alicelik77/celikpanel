@@ -606,7 +606,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	// the dispatcher's deny-by-default for an unmapped kind.
 	if caller == nil || caller.isAdditionalUser() {
 		writeCodedError(w, http.StatusForbidden, errCodeAdditionalUserScope,
-			"Team members cannot open the database tool. The account's owner opens it from the panel.", "")
+			"Team members cannot open CelikDBManager. The account's owner opens it from the panel.", "")
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -617,13 +617,13 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	token := currentSessionToken(r)
 	if token == "" || caller.APIToken != nil {
 		writeCodedError(w, http.StatusForbidden, errCodeDBToolsBrowserOnly,
-			"The database tool opens in a browser signed in to the panel. Open the panel in a browser and press Open there.", "")
+			"CelikDBManager opens in a browser signed in to the panel. Open the panel in a browser and press Open there.", "")
 		return
 	}
 	host := dbToolsHostName(r.Host)
 	if host == "" {
 		writeCodedError(w, http.StatusBadRequest, errCodeDBToolsHostInvalid,
-			"The panel was opened at an address the database tool cannot use. Open the panel at its host name or IP address and press Open again.", "")
+			"The panel was opened at an address CelikDBManager cannot use. Open the panel at its host name or IP address and press Open again.", "")
 		return
 	}
 	// Slice S3 (the planner's decision 3): the page's interface language,
@@ -631,7 +631,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 	language, ok := dbmPassBodyLanguage(r)
 	if !ok {
 		writeCodedError(w, http.StatusBadRequest, errCodeDBMBadLanguage,
-			`The request names a language the database tool does not take: send {"language": "en"} or {"language": "tr"}, or no body.`, "")
+			`The request names a language CelikDBManager does not take: send {"language": "en"} or {"language": "tr"}, or no body.`, "")
 		return
 	}
 	// Wherever the door is not bound (every build without the tool's screens)
@@ -643,7 +643,7 @@ func (p *Panel) handleDBManagerPass(w http.ResponseWriter, r *http.Request, doma
 		reader := dbmReaderOf(caller)
 		state := p.dbmToolStateFor(r.Context(), reader, p.dbmTurning(r.Context(), time.Now()))
 		body := dbmRefusalBody{Code: string(dbmCodeNotAvailable), State: state,
-			Error: "The database tool is not available on this server now, so it does not open. The panel says why on the database's card."}
+			Error: "CelikDBManager is not available on this server now, so it does not open. The panel says why on the database's card."}
 		// Fix round 1 of S3 (decision 4): the reason is the administrator's
 		// alone; every other reader reads the state for that reader.
 		if reader == dbmReaderAdmin {

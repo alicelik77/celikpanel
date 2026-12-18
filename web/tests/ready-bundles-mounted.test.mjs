@@ -247,13 +247,13 @@ test('an installed and verified component bundle is a check-mark chip; its dialo
   try {
     const chip = bundleNode('db.mariadb');
     assert.equal(chip.props['data-bundle-state'], 'verified');
-    assert.equal(label(chip), 'MariaDB + database tool');
-    assert.equal(chip.props['aria-label'], 'MariaDB + database tool, installed and verified');
+    assert.equal(label(chip), 'MariaDB + CelikDBManager');
+    assert.equal(chip.props['aria-label'], 'MariaDB + CelikDBManager, installed and verified');
     // No Repair link on the strip.
     assert.ok(!stripText('database').includes(say('services.bundles.repairEllipsis')) && !stripText('database').includes('Repair'), stripText('database'));
     await press(chip);
     assert.equal(installedState(), 'verified');
-    assert.ok(dialogText().includes(say('services.bundles.installed.verified', { name: 'MariaDB + database tool' })), dialogText());
+    assert.ok(dialogText().includes(say('services.bundles.installed.verified', { name: 'MariaDB + CelikDBManager' })), dialogText());
     // Described, not told to install (alpha.95 review).
     assert.ok(dialogText().includes(say('services.bundles.about.db_mariadb_dbtool')), dialogText());
     assert.ok(!dialogText().includes(say('services.bundles.description.db_mariadb_dbtool')), dialogText());
@@ -364,7 +364,7 @@ test('under Apache the MariaDB bundle says what it installs, what is installed a
   await mount(apache);
   try {
     // alpha.122: MariaDB and PHP-FPM are here, Nginx is not needed: the chip names what it adds.
-    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
+    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + CelikDBManager·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
     await press(bundleNode('db.mariadb'));
     const parts = Object.fromEntries(tree.root.findAll((node) => node.props && node.props['data-bundle-part'] !== undefined)
       .map((node) => [partName(node), node.props['data-bundle-part']]));
@@ -471,12 +471,12 @@ test('Boston and Frankfurt draw the same chips in the same order; PostgreSQL + p
   assert.deepEqual(seen.boston.database, [
     // alpha.122 (owner's Boston screens): PostgreSQL and Nginx are here, so
     // each database chip names what it adds instead of "Install".
-    ['db.postgresql', 'available', `PostgreSQL + database tool·${say('services.bundles.chip.addNamed', { names: `${nameOf('php-fpm')}, ${nameOf('phppgadmin')}` })}`],
-    ['db.mariadb', 'available', `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: `${nameOf('mariadb')}, ${nameOf('php-fpm')}, ${nameOf('phpmyadmin')}` })}`],
+    ['db.postgresql', 'available', `PostgreSQL + CelikDBManager·${say('services.bundles.chip.addNamed', { names: `${nameOf('php-fpm')}, ${nameOf('phppgadmin')}` })}`],
+    ['db.mariadb', 'available', `MariaDB + CelikDBManager·${say('services.bundles.chip.addNamed', { names: `${nameOf('mariadb')}, ${nameOf('php-fpm')}, ${nameOf('phpmyadmin')}` })}`],
   ]);
   assert.deepEqual(seen.frankfurt.database, [
-    ['db.postgresql', 'verified', 'PostgreSQL + database tool'],
-    ['db.mariadb', 'verified', 'MariaDB + database tool'],
+    ['db.postgresql', 'verified', 'PostgreSQL + CelikDBManager'],
+    ['db.mariadb', 'verified', 'MariaDB + CelikDBManager'],
   ]);
   assert.deepEqual(seen.frankfurt.email, [
     ['mail.core', 'included', `Core Mail·${say('services.bundles.chip.included')}`],
@@ -508,7 +508,7 @@ test('on Boston, PostgreSQL + phpPgAdmin keeps PostgreSQL and Nginx and installs
   await mount(server('boston'));
   try {
     await press(bundleNode('db.postgresql'));
-    assert.ok(dialogText().includes(say('services.bundles.dialog.title', { name: 'PostgreSQL + database tool' })), dialogText());
+    assert.ok(dialogText().includes(say('services.bundles.dialog.title', { name: 'PostgreSQL + CelikDBManager' })), dialogText());
     const parts = Object.fromEntries(tree.root.findAll((node) => node.props && node.props['data-bundle-part'] !== undefined)
       .map((node) => [partName(node), node.props['data-bundle-part']]));
     assert.deepEqual(parts, { [nameOf('postgresql')]: 'installed', [nameOf('nginx')]: 'installed', [nameOf('php-fpm')]: 'install', [nameOf('phppgadmin')]: 'install' });
@@ -529,7 +529,7 @@ test('on Arch, PostgreSQL + phpPgAdmin is blocked whole and says phpPgAdmin is n
   try {
     const blocked = bundleNode('db.postgresql');
     assert.equal(blocked.props['data-bundle-state'], 'blocked');
-    assert.equal(label(blocked), `PostgreSQL + database tool·${say('services.bundles.short.component_not_installable_named', { component: 'phpPgAdmin' })}`);
+    assert.equal(label(blocked), `PostgreSQL + CelikDBManager·${say('services.bundles.short.component_not_installable_named', { component: 'phpPgAdmin' })}`);
     assert.equal(blocked.type, 'button');
     assert.equal(blocked.props['aria-expanded'], false);
     await press(blocked);
@@ -999,8 +999,8 @@ test('with PostgreSQL and MariaDB installed, the PHP database tools this server 
 test('alpha.122: a bundle some of whose parts are here names what it adds; one with nothing here says Install', async () => {
   await mount(bothDatabases());
   try {
-    assert.equal(label(bundleNode('db.postgresql')), `PostgreSQL + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phppgadmin') })}`);
-    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + database tool·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
+    assert.equal(label(bundleNode('db.postgresql')), `PostgreSQL + CelikDBManager·${say('services.bundles.chip.addNamed', { names: nameOf('phppgadmin') })}`);
+    assert.equal(label(bundleNode('db.mariadb')), `MariaDB + CelikDBManager·${say('services.bundles.chip.addNamed', { names: nameOf('phpmyadmin') })}`);
     assert.equal(bundleNode('db.postgresql').findAll((node) => node.props && node.props['data-bundle-adds'] === 'phppgadmin').length, 1);
   } finally { await unmount(); }
   await mount(payload({ bundles: [webBundle()] }));

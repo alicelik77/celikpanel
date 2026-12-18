@@ -417,6 +417,18 @@ isteği; yukarıdaki eke göre betaya kadarki bütün işlerle birlikte denenece
 çalıştırılması (S3 dilimi), "Şu anki parolayı gir" ve S4 dilimi (bu ek). Kurulu hiçbir panelde araç
 çalıştırılmış değildir.
 
+**18 Aralık 2026 eki: ekrandaki ad.** Sahip 18 Aralık 2026'da değiştirdi ("her ekranda
+CelikDBManager yazsın"): tasarımın açık seçimi J.1 karara bağlandı ve oradaki öneri (ekranlarda
+"Veritabanı aracı / Database tool") artık geçerli değildir. Panelin her ekranı, İngilizce ve
+Türkçe, aracı "veritabanı aracı" / "the database tool" dediği yerde "CelikDBManager" diye anar:
+veritabanı kartı, Aç ve penceresinin ilerlemesi, kapının kendi sayfaları, aracın durumları ve
+düzeltmeleri, Bileşenler ve hazır paketler ("MariaDB + CelikDBManager", "PostgreSQL +
+CelikDBManager"), ilk kurulum, kılavuz ve herkese açık sitenin sayfaları. Bir ekran aracı
+tanıttığı yerde, ne olduğunu söyleyen kısa bir cümle yine durur. Anahtarlar, kodlar, yollar, birim
+adları ve günlük satırları sözlerini korur; çoğul "veritabanı araçları" ile phpMyAdmin ve
+phpPgAdmin de kendi sözlerini korur. Yalnız bir söz değişikliğidir: hiçbir davranış değişmez ve
+kurulu hiçbir panel değiştirilmedi.
+
 ## D-049 · Çalışırken kod derleyen bir programa program başına izin verilebilir
 
 *2026-12-05 · Sahibin 5 Aralık 2026 tarihli kararı · kaynakta var ve bileşen testleriyle denendi (082 numaralı göç, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.tr.md](RUNTIME-APPS.tr.md) §7a); ayar açıkken gerçek bir başlatma, Java ve böyle bir program çalışırken güncelleme ile geri dönme laboratuvarındır; kurulu hiçbir panel değiştirilmedi*

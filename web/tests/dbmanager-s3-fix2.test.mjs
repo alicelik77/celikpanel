@@ -39,12 +39,12 @@ const { decodeDbmEntry, decodeDbmToolState } = await import(stateURL);
 
 // The panel's own notes (cmd/panel/dbmanager_turning.go dbmFirewallLetInWords, dbmFirewallLeftInWords).
 const LET_IN = {
-  en: "The database tool is on, but CelikPanel's firewall does not let port 1925 in, so browsers cannot reach it. Press 'Let port 1925 in'.",
-  tr: "Veritabanı aracı çalışıyor, ama CelikPanel'in güvenlik duvarı 1925 portuna izin vermiyor; bu yüzden tarayıcılar araca ulaşamıyor. '1925 portuna izin ver' düğmesine basın.",
+  en: "CelikDBManager is on, but CelikPanel's firewall does not let port 1925 in, so browsers cannot reach it. Press 'Let port 1925 in'.",
+  tr: "CelikDBManager çalışıyor, ama CelikPanel'in güvenlik duvarı 1925 portuna izin vermiyor; bu yüzden tarayıcılar araca ulaşamıyor. '1925 portuna izin ver' düğmesine basın.",
 };
 const LEFT_IN = {
-  en: "The database tool's door is closed, but CelikPanel's firewall still lets port 1925 in. The panel does not change the firewall by itself here, so that changes made to it on this server are kept. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
-  tr: "Veritabanı aracının kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor. Bu sunucuda güvenlik duvarında yapılan değişiklikler korunsun diye panel burada onu kendiliğinden değiştirmez. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
+  en: "CelikDBManager's door is closed, but CelikPanel's firewall still lets port 1925 in. The panel does not change the firewall by itself here, so that changes made to it on this server are kept. Apply CelikPanel's rules on the Firewall page; then port 1925 is closed.",
+  tr: "CelikDBManager'ın kapısı kapalı, ama CelikPanel'in güvenlik duvarı hâlâ 1925 portuna izin veriyor. Bu sunucuda güvenlik duvarında yapılan değişiklikler korunsun diye panel burada onu kendiliğinden değiştirmez. Güvenlik duvarı sayfasında CelikPanel'in kurallarını uygulayın; o zaman 1925 portu kapanır.",
 };
 const PORT_IN_USE = { code: 'DBM_PORT_IN_USE', kind: 'verified', who: 'administrator', next: 'free_port', words: { en: 'EN words of DBM_PORT_IN_USE', tr: 'TR sözleri DBM_PORT_IN_USE' } };
 const tool = (more = {}) => ({ offered: true, listening: true, turning: '', can_turn_on: false, state: null, idle_hint: false, firewall_note: null, firewall_action: '', ...more });

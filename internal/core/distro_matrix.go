@@ -388,7 +388,7 @@ func RenderDistroMatrix(lang string) string {
 
 // carriedTurkishNames are the Turkish names of the entries the panel carries
 // (the panel's screens: web/src/i18n, "Veritabanı aracı").
-var carriedTurkishNames = map[string]string{DBManagerServiceID: "Veritabanı aracı"}
+var carriedTurkishNames = map[string]string{DBManagerServiceID: "CelikDBManager"}
 
 // nextPackaged returns the index of the next catalogue entry that has a
 // Packages map, or -1. / nextPackaged, Packages haritası olan bir sonraki

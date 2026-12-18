@@ -311,10 +311,10 @@ func TestPagesSayTheDatabaseToolReplacedThePHPTools(t *testing.T) {
 		}
 	}
 	for page, want := range map[string][]string{
-		"index.html":        {"phpMyAdmin and phpPgAdmin are no longer installed: the database tool that comes with CelikPanel takes their place", "its removal is offered in Components and never done silently", "alpha.169"},
-		"tr/index.html":     {"phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen veritabanı aracı alır", "hiçbir zaman sessizce yapılmaz"},
-		"systems.html":      {"phpMyAdmin and phpPgAdmin are no longer installed on any system: the database tool that comes with CelikPanel manages MariaDB and PostgreSQL."},
-		"tr/sistemler.html": {"phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen veritabanı aracı yönetir."},
+		"index.html":        {"phpMyAdmin and phpPgAdmin are no longer installed: CelikDBManager, which comes with CelikPanel, takes their place", "its removal is offered in Components and never done silently", "alpha.169"},
+		"tr/index.html":     {"phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen CelikDBManager alır", "hiçbir zaman sessizce yapılmaz"},
+		"systems.html":      {"phpMyAdmin and phpPgAdmin are no longer installed on any system: CelikDBManager, which comes with CelikPanel, manages MariaDB and PostgreSQL."},
+		"tr/sistemler.html": {"phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen CelikDBManager yönetir."},
 	} {
 		for _, needle := range want {
 			if !strings.Contains(string(files[page]), needle) {

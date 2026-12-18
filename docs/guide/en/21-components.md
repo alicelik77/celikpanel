@@ -6,7 +6,7 @@ topics: [components]
 keywords: [install, uninstall, php, node.js, versions, bundle, repository, nginx, mariadb, postgresql]
 ---
 
-**Components** lists the server's services, runtimes such as PHP and Node.js, and tools such as the database tool. Software comes from the operating system's own packages; the database tool comes with CelikPanel itself, and nothing is downloaded for it.
+**Components** lists the server's services, runtimes such as PHP and Node.js, and tools such as CelikDBManager, the panel's database tool. Software comes from the operating system's own packages; CelikDBManager comes with CelikPanel itself, and nothing is downloaded for it.
 
 ## One list {#views}
 
@@ -18,7 +18,7 @@ When another page says a component is missing, such as Fail2ban, ClamAV, vsftpd,
 
 ## Installing and removing {#install}
 
-**Install** shows what the component needs before anything changes, under **Requires**: each requirement is **Installed**, installed together with it first, or missing with the reason and where it is done (mail engines come with a mail setup, for example). Missing parts that can be installed here, such as Nginx and PHP-FPM for Roundcube, are installed first in the same operation; if one step fails, what was installed before it stays. Roundcube chooses here the installed PHP version it runs on. phpMyAdmin and phpPgAdmin are no longer installed new: their row says the database tool replaces them. Where one is still installed, it works and is managed and removed here as before. Package names are not listed; the window asks you to confirm only a change of repository, which it names (for example PostgreSQL (PGDG)).
+**Install** shows what the component needs before anything changes, under **Requires**: each requirement is **Installed**, installed together with it first, or missing with the reason and where it is done (mail engines come with a mail setup, for example). Missing parts that can be installed here, such as Nginx and PHP-FPM for Roundcube, are installed first in the same operation; if one step fails, what was installed before it stays. Roundcube chooses here the installed PHP version it runs on. phpMyAdmin and phpPgAdmin are no longer installed new: their row says CelikDBManager replaces them. Where one is still installed, it works and is managed and removed here as before. Package names are not listed; the window asks you to confirm only a change of repository, which it names (for example PostgreSQL (PGDG)).
 
 **Uninstall** asks one question: what needs this component? The window answers in three groups:
 
@@ -28,7 +28,7 @@ When another page says a component is missing, such as Fail2ban, ClamAV, vsftpd,
 
 Plans and accounts that offered the removed component or version lose that entry. Removing a database engine keeps its data.
 
-**Ready bundles** install several components in a row, such as **Core Mail** or **Nginx + PHP-FPM**. A bundle with nothing installed yet says **Install**; one whose parts are partly here names what it adds after **Add**. **MariaDB + database tool** and **PostgreSQL + database tool** install the database engine, then turn on the database tool, which listens on port 1925. If one step fails, **Continue** installs only what is still missing; nothing is removed.
+**Ready bundles** install several components in a row, such as **Core Mail** or **Nginx + PHP-FPM**. A bundle with nothing installed yet says **Install**; one whose parts are partly here names what it adds after **Add**. **MariaDB + CelikDBManager** and **PostgreSQL + CelikDBManager** install the database engine, then turn on CelikDBManager, which listens on port 1925. If one step fails, **Continue** installs only what is still missing; nothing is removed.
 
 ## Versions {#versions}
 

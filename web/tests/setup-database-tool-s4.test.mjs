@@ -38,13 +38,13 @@ test('the turn-on step is a known step, and its outcome is read fail-closed', ()
 });
 
 test('the review names the step, its port and the way to turn it off, in both languages', () => {
-  assert.match(enScreens['setup.kind.database_tool'], /Turn on the database tool[^]*port 1925[^]*turn it off in Components/);
-  assert.match(trScreens['setup.kind.database_tool'], /veritabanı aracını çalıştır[^]*1925 portunu[^]*Bileşenler’den kapatabilirsiniz/);
+  assert.match(enScreens['setup.kind.database_tool'], /Turn on CelikDBManager[^]*port 1925[^]*turn it off in Components/);
+  assert.match(trScreens['setup.kind.database_tool'], /CelikDBManager’ı çalıştır[^]*1925 portunu[^]*Bileşenler’den kapatabilirsiniz/);
 });
 
 test('the ready screen says the tool is on in one line, or off with its reason and the way to turn it on', () => {
-  assert.equal(enScreens['setup.v7.dbtool.on'], 'The database tool was turned on to manage your databases in a browser. It listens on port 1925; you can turn it off in Components.');
-  assert.equal(trScreens['setup.v7.dbtool.on'], 'Veritabanlarınızı tarayıcıdan yönetmek için veritabanı aracı çalıştırıldı. Araç 1925 portunu dinler; Bileşenler’den kapatabilirsiniz.');
+  assert.equal(enScreens['setup.v7.dbtool.on'], 'CelikDBManager was turned on to manage your databases in a browser. It listens on port 1925; you can turn it off in Components.');
+  assert.equal(trScreens['setup.v7.dbtool.on'], 'Veritabanlarınızı tarayıcıdan yönetmek için CelikDBManager çalıştırıldı. Araç 1925 portunu dinler; Bileşenler’den kapatabilirsiniz.');
   for (const key of ['setup.v7.dbtool.onNotReady', 'setup.v7.dbtool.off', 'setup.v7.dbtool.turnOn', 'setup.v7.action.components']) {
     assert.ok(enScreens[key] && trScreens[key], key);
   }
@@ -65,8 +65,8 @@ test('a turn-on whose result is not known is said as not known, with the way to 
   // the only one, in each language.
   assert.deepEqual(operations.setupDatabaseToolOutcome(operations.decodeSetupExecution(run({ state: 'unknown', code: 'server_setup_database_tool_unknown' }))),
     { state: 'unknown', listening: false, code: 'server_setup_database_tool_unknown' });
-  assert.equal(enScreens['setup.v7.dbtool.unknown'], 'The database engine is installed. Whether the database tool was turned on is not known; Components shows its state and turns it on.');
-  assert.equal(trScreens['setup.v7.dbtool.unknown'], 'Veritabanı motoru kuruldu. Veritabanı aracının çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.');
+  assert.equal(enScreens['setup.v7.dbtool.unknown'], 'The database engine is installed. Whether CelikDBManager was turned on is not known; Components shows its state and turns it on.');
+  assert.equal(trScreens['setup.v7.dbtool.unknown'], 'Veritabanı motoru kuruldu. CelikDBManager’ın çalıştırılıp çalıştırılmadığı bilinmiyor; Bileşenler aracın durumunu gösterir ve onu çalıştırır.');
   for (const said of [enScreens['setup.v7.dbtool.unknown'], trScreens['setup.v7.dbtool.unknown']]) {
     assert.doesNotMatch(said, /is off|did not finish|kapalı|tamamlanmadı/);
   }

@@ -422,6 +422,18 @@ to be checked together with all work up to the first beta, per the amendment abo
 and turning the tool on (slice S3), "Enter current password", and slice S4 (this amendment). No
 installed panel has the tool turned on.
 
+**Amendment of 18 December 2026: the name on screens.** Changed by the owner on 18 December 2026
+("her ekranda CelikDBManager yazsın", "every screen shall say CelikDBManager"): the design's open
+choice J.1 is decided, and its recommendation ("Veritabanı aracı / Database tool" on screens) no
+longer holds. Every screen of the panel, in English and in Turkish, names the tool
+"CelikDBManager" where it said "the database tool" / "veritabanı aracı": the database card, Open
+and its window's progress, the door's own pages, the tool's states and their fixes, Components
+and the ready bundles ("MariaDB + CelikDBManager", "PostgreSQL + CelikDBManager"), the first
+setup, the guide and the public site's pages. Where a screen introduces the tool, one short
+sentence still says what it is. Keys, codes, routes, unit names and log lines keep their words;
+"database tools" in the plural and phpMyAdmin and phpPgAdmin keep theirs. A wording change only:
+no behaviour changes, and no installed panel changed.
+
 ## D-049 · A program that compiles code while it runs can be allowed per program
 
 *2026-12-05 · Owner's decision of 5 December 2026 · in source and component-tested (migration 082, `internal/sitesandbox`, `internal/siteruntime`, `cmd/panel/runtime_apps_jit.go`, [RUNTIME-APPS.md](RUNTIME-APPS.md) §7a); a real start with the setting on, Java, and an update and going back with such a program running are the lab's; no installed panel changed*

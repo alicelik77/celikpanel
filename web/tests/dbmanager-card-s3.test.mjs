@@ -154,7 +154,7 @@ test('Open is drawn only for a database the read names, pressable exactly when t
     });
     assert.equal(reads(501), 1, 'one read for the whole section');
     assert.deepEqual(opens().map((b) => [b.props['data-dbm-open'], b.props.disabled]), [['open', false], ['closed', true]]);
-    assert.equal(rowOf(11).findAll((n) => n.props['data-dbm-open'] !== undefined && n.type === 'button')[0].props['aria-label'], 'Open db_11 in the database tool');
+    assert.equal(rowOf(11).findAll((n) => n.props['data-dbm-open'] !== undefined && n.type === 'button')[0].props['aria-label'], 'Open db_11 in CelikDBManager');
     assert.equal(tree.root.findAll((n) => typeof n.type === 'string' && n.props['data-dbm-row'] === 13).length, 0, 'a database the read does not name gets no Open');
     // The 4-hour sentence once, in the tool's line; the hint under each database's Open.
     assert.equal(count(enDbManager['dbm.idle']), 1);

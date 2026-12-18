@@ -37,7 +37,7 @@ const InstallKindCarried InstallKind = "carried"
 // panel's door holds the port (cmd/panel desiredFirewallPorts).
 var DBManagerComponent = ManagedService{
 	ID:            DBManagerServiceID,
-	Name:          "Database tool",
+	Name:          "CelikDBManager",
 	Description:   "See and change MariaDB and PostgreSQL databases in the browser. It comes with the panel; nothing is downloaded.",
 	Icon:          "🗄️",
 	Category:      "database",

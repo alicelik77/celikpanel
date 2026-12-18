@@ -2872,6 +2872,11 @@ decision (§J.4); until then nothing a running server needs is cut.
 >   shows. Accepted.
 
 
+> **Note of 18 December 2026 (J.1 decided).** From 18 December 2026 the screens say
+> "CelikDBManager" where the sentences and tables of this section say "the database tool" (TR
+> "CelikDBManager", with its endings after an apostrophe, where they say "veritabanı aracı"). The
+> sentences below are kept as written; the built words are in the panel's code.
+
 Plain words, no technical line for a customer, problem and fix together, one status sentence at a
 time, lists refresh by themselves, no browser dialog, explicit Save, EN and TR say the same.
 
@@ -3403,6 +3408,17 @@ and update from the published archive). It must show:
 1. **The tool's name on screens.** Recommendation: "Veritabanı aracı / Database tool" on every
    screen; "CelikDBManager" only in Components' detail and the notices. A product name instead
    changes every sentence of §G once.
+
+   > **Amendment of 18 December 2026: decided, the other way.** The owner's words: "her ekranda
+   > CelikDBManager yazsın" (every screen shall say CelikDBManager). This replaces the
+   > recommendation above. Every screen of the panel names the tool "CelikDBManager", in English
+   > without an article ("Open CelikDBManager", "CelikDBManager's state") and in Turkish with its
+   > endings after an apostrophe by its Turkish reading (CelikDBManager'ı, 'a, 'ın, 'da, 'dan,
+   > 'la; a compound drops the old possessive: "CelikDBManager penceresi"). Where a screen
+   > introduces the tool (its Components entry, the first setup's choice, the door's start page),
+   > one short sentence still says what it is. Keys, codes, routes, unit names and log lines keep
+   > their words, and "database tools" in the plural still means the PHP tools or the tools as a
+   > kind. D-050's amendment of 18 December 2026 records it.
 2. **On by default on new installs.** Recommendation: on wherever MariaDB or PostgreSQL is
    installed, removable. If off, every new server's cards show "turned off" until an administrator
    acts. (Existing servers are never turned on by an update.)

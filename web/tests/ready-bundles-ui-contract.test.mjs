@@ -75,10 +75,10 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
   // tools; the database bundles say so in their names. Slice S4: the tool is
   // the database tool the panel carries.
   const pgBundle = { id: 'db.postgresql', name_code: 'db_postgresql_dbtool', components: ['postgresql', 'dbmanager'], action_route: 'components' };
-  assert.equal(lib.bundleChipName(pgBundle, t, (id) => id), 'PostgreSQL + veritabanı aracı');
-  assert.equal(catalogues.tr['services.bundles.name.db_postgresql_dbtool'], 'PostgreSQL + veritabanı aracı');
-  assert.equal(catalogues.tr['services.bundles.name.db_mariadb_dbtool'], 'MariaDB + veritabanı aracı');
-  assert.equal(catalogues.en['services.bundles.chip.db_mariadb_dbtool'], 'MariaDB + database tool');
+  assert.equal(lib.bundleChipName(pgBundle, t, (id) => id), 'PostgreSQL + CelikDBManager');
+  assert.equal(catalogues.tr['services.bundles.name.db_postgresql_dbtool'], 'PostgreSQL + CelikDBManager');
+  assert.equal(catalogues.tr['services.bundles.name.db_mariadb_dbtool'], 'MariaDB + CelikDBManager');
+  assert.equal(catalogues.en['services.bundles.chip.db_mariadb_dbtool'], 'MariaDB + CelikDBManager');
   assert.equal(catalogues.tr['services.bundles.name.web_nginx_php'], 'Nginx + PHP-FPM');
   // The retired one-component and add-on codes have no words: an older
   // Panel's answer is named by its components, never as a bundle with a tool.
@@ -104,7 +104,7 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
   assert.equal(catalogues.en['services.bundles.step'], '{n}/{total} · installing {component}');
   assert.equal(catalogues.tr['services.bundles.chip.progress'], '{n}/{total} bileşen kurulu');
   // An installed bundle is described, not told to install (alpha.95 review).
-  assert.equal(catalogues.en['services.bundles.about.db_postgresql_dbtool'], 'PostgreSQL for your sites’ databases, with the database tool to manage them in a browser.');
+  assert.equal(catalogues.en['services.bundles.about.db_postgresql_dbtool'], 'PostgreSQL for your sites’ databases, with CelikDBManager to manage them in a browser.');
   for (const code of codes) for (const locale of ['en', 'tr']) assert.doesNotMatch(catalogues[locale][`services.bundles.about.${code}`], /^(Installs|Adds)\b|kurar\.$|ekler\.$/, `${locale} ${code}`);
   assert.equal(catalogues.tr['services.stopped'], 'Durdu');
   // Every services.bundles / dashboard.bundles key is in both languages.

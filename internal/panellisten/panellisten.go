@@ -39,7 +39,7 @@ const (
 	// is installed, but reserved like DBToolsPort whether or not it is.
 	DBManagerPort = 1925
 	// DBManagerPortName names DBManagerPort's service in a refusal.
-	DBManagerPortName = "the database tool (browser)"
+	DBManagerPortName = "CelikDBManager (browser)"
 	// EnvKey is the panel.env key holding the listen address.
 	EnvKey = "CELIKPANEL_LISTEN"
 	// EnvFile is the root-only file systemd reads after the unit's own
