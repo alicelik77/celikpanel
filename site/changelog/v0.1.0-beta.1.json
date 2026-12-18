@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.1",
-  "published": "",
+  "published": "2026-12-18",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.1.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:7",
     "says": "The first beta: one site no longer sees another"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Bir sitenin kendi PHP’si, programları ve zamanlanmış işleri artık başka müşterilerin süreçlerini, hesaplarını ya da posta kutusu listelerini, başka sitelerin klasörlerini görmez. Panelin bir sitenin hesabıyla çalıştırdığı işler o sitenin işinden fazlasını görmez ve onun sınırları içinde kalır. Çalışan bir site programı, sunucuda hesaplar değiştiğinde de bu görünümü korur."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:140",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
         "says": "A site's own PHP, programs and scheduled tasks no longer see other"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "İçe aktarılan bir veritabanı dosyası sunucuda hiçbir program başlatamaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:158",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:160",
         "says": "A database file that is imported can start no program on the server."
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Bir Node.js sürümü yalnız yayıncının imzası doğrulandığında kurulur. 20 çizgisi artık sunulmaz; kurulu bir Node.js 20 çalışmayı sürdürür."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:130",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:132",
         "says": "A Node.js release is installed only when the signature on Node.js's"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Bir site hesabının SSH ve SFTP giriş oturumları, sitenin programlarının yanında ayrı bir pay olarak sitenin sınırları içinde çalışır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:152",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:154",
         "says": "A site account's SSH and SFTP sign-in sessions run within the site's"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Ubuntu 26.04 LTS desteklenen bir sistemdir; dağıtımın kendi PHP 8.5 ve PostgreSQL 18 paketleriyle gelir. Tek sunucunun ilk kurulumunda PowerDNS orada sunucunun kendi DNS sunucusu olarak seçilebilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:28",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:30",
         "says": "Ubuntu 26.04 LTS is a supported system."
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Yeni bir sunucu giden postasını imzalar: posta imzalama paketinin kendi, değiştirilmemiş dosyası artık sahibin değişikliği sayılmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:90",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:92",
         "says": "A new server signs its outgoing mail."
       }
     },
@@ -80,7 +80,7 @@
         "tr": "Bir sitenin sertifikası, kendi sertifikası olan sunucunun posta adı olmadan istenir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:114",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:116",
         "says": "A site's certificate is requested without the server's own mail name"
       }
     },
@@ -91,7 +91,7 @@
         "tr": "PostgreSQL’de her veritabanı kullanıcısı sunucudaki diğer veritabanı kullanıcılarının ve veritabanlarının adlarını okuyabilir, verilerini okuyamaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:381",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:383",
         "says": "In PostgreSQL every database user can read the names of the server's"
       }
     }
