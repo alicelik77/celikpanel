@@ -21,7 +21,7 @@ Code decisions live in git; this file is for strategy. Newest first.
 
 ## D-055 · Every program listed in Components can be installed; Exim and Apache become real choices
 
-*2026-12-19 · Owner's decision of 19 December 2026 · direction and plan; this entry changes no code path; both rows stay closed until their work is complete; no installed panel changed*
+*2026-12-19 · Owner's decision of 19 December 2026 · direction and plan; nothing a person can see changes with this entry; both rows stay closed until their work is complete; no installed panel changed*
 
 **Context.** On 23 July 2026 Exim and Apache entered the catalogue with an Install button that
 installed the package and nothing else. On 28 July 2026 (`50b14b365`) four rows were closed with a
@@ -31,9 +31,9 @@ BIND and vsftpd were opened again when their work was written; Apache and Exim w
 of one of his servers, and the other server's Components page listed it as "Conflicts with Postfix"
 although the panel could not install it in any state.
 
-**The owner's words** (19 December 2026): "componentslerde olup da kuramayacağım şey ne demek.
-saçmalık. hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarım.
-nginx yoksa veya başka engelleyici bir sunucu yoksa apache'yi kurarım." and "exim ve apache yi
+**The owner's words** (19 December 2026): "componentsler de olupta kuramayacağım şey ne demek.
+saçmalık. hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarum.
+ngix yoksa veya başka engelleyici bir sunucu yoksa apache yi kurarım." and "exim ve apache yi
 kurulabilir yap".
 
 **Decision.**

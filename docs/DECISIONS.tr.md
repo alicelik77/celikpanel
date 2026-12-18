@@ -21,7 +21,7 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 
 ## D-055 · Bileşenler'de listelenen her program kurulabilir; Exim ve Apache gerçek seçenek olur
 
-*2026-12-19 · Sahibin 19 Aralık 2026 kararı · yön ve plan; bu kayıt hiçbir kod yolunu değiştirmez; iki satır da işleri tamamlanana kadar kapalı kalır; kurulu hiçbir panel değişmedi*
+*2026-12-19 · Sahibin 19 Aralık 2026 kararı · yön ve plan; bu kayıtla kişinin gördüğü hiçbir şey değişmez; iki satır da işleri tamamlanana kadar kapalı kalır; kurulu hiçbir panel değişmedi*
 
 **Bağlam.** 23 Temmuz 2026'da Exim ve Apache kataloğa, yalnızca paketi kuran bir Kur düğmesiyle
 girdi. 28 Temmuz 2026'da (`50b14b365`) dört satır gerekçesi yazılarak kapatıldı (Apache, Exim, BIND,
@@ -31,10 +31,9 @@ karşılaştı: Debian 13 onu kendisi getirdi ve bu, sunucularından birinin ilk
 kapattı; öteki sunucunun Bileşenler sayfası ise panel onu hiçbir durumda kuramadığı hâlde "Postfix
 ile çakışıyor" diye listeledi.
 
-**Sahibin sözleri** (19 Aralık 2026): "componentslerde olup da kuramayacağım şey ne demek.
-saçmalık. hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarım.
-nginx yoksa veya başka engelleyici bir sunucu yoksa apache'yi kurarım." ve "exim ve apache yi
-kurulabilir yap".
+**Sahibin sözleri** (19 Aralık 2026): "componentsler de olupta kuramayacağım şey ne demek. saçmalık.
+hepsini kurabilmeliyim. çakışan bir durumda kuramam sadece. postfix yoksa eximi kurarum. ngix yoksa
+veya başka engelleyici bir sunucu yoksa apache yi kurarım." ve "exim ve apache yi kurulabilir yap".
 
 **Karar.**
 
