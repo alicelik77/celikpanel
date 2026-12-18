@@ -129,7 +129,28 @@ func removeFileAccessViewRoot(account string) error {
 	if len(mounts) > 0 {
 		return fmt.Errorf("something is still attached at %s", mounts[0])
 	}
-	return removeTreeBeneath(fileaccess.AccessRoot(), account)
+	return removeAccountRootBeneath(fileaccess.AccessRoot(), account)
+}
+
+// removeAccountRootBeneath removes an account's root from the access folder
+// access. An access folder that does not exist holds no account's root, so
+// that is done (18 December 2026: on a fresh server the folder exists only
+// once file access was first saved, and every site's deletion stopped there).
+// Only "does not exist" is done (treeWalkParentAbsent): a link in the
+// folder's place, live or dangling, or a file there is refused as untrusted,
+// and any other failure stays the error it is. The rule is this folder's
+// only; removeTreeBeneath keeps an absent parent an error for every other
+// caller.
+func removeAccountRootBeneath(access, account string) error {
+	accessFD, err := openTrustedDir(access)
+	if treeWalkParentAbsent(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_ = unix.Close(accessFD)
+	return removeTreeBeneath(access, account)
 }
 
 // removeFileAccessJailDir removes one jail top-level name (a folder or a

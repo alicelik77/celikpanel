@@ -4,19 +4,22 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/fileaccess"
+	"golang.org/x/sys/unix"
 )
 
 // 18 December 2026, first-setup check on a fresh Ubuntu 26.04 server: until
 // file access had been saved once, /var/www/celikpanel/access did not exist,
 // and a site's deletion stopped at "file access folder" every time, Retry
 // too. An absent access folder holds nothing of the site: the removal is
-// done. Only "does not exist" is done; a link (live or dangling) or a file
-// in the folder's place is refused as before.
+// done. Only "does not exist" is done, and only for the access folder; a link
+// (live or dangling) or a file in the folder's place is refused as before,
+// and an absent sites folder stays an error (its disk may not be mounted).
 
 // The real path: on a machine without the access folder (a test runner, or a
 // fresh server) the account's root is removed without an error, and the
@@ -38,28 +41,45 @@ func TestASiteDeletionWithoutTheAccessFolderIsDone(t *testing.T) {
 
 // The same rule on a folder the test owns: an absent access folder (and an
 // absent folder above it) is nothing to remove.
-func TestRemoveTreeBeneathAnAbsentParentIsNothingToRemove(t *testing.T) {
+func TestAnAbsentAccessFolderIsNothingToRemove(t *testing.T) {
 	trustTestOwner(t)
 	base := t.TempDir()
-	for _, parent := range []string{
+	for _, access := range []string{
 		filepath.Join(base, "access"),
 		filepath.Join(base, "celikpanel", "access"),
 	} {
-		if err := removeTreeBeneath(parent, "delx2604_test"); err != nil {
-			t.Fatalf("%s: %v", parent, err)
+		if err := removeAccountRootBeneath(access, "delx2604_test"); err != nil {
+			t.Fatalf("%s: %v", access, err)
 		}
-		if _, err := os.Lstat(parent); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("%s was made: %v", parent, err)
+		if _, err := os.Lstat(access); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s was made: %v", access, err)
 		}
 	}
-	if err := closeSiteHomeToRoot(filepath.Join(base, "sites", "delx2604.test")); err != nil {
-		t.Fatalf("a home whose sites folder is absent: %v", err)
+}
+
+// The rule is the access folder's only. An absent sites folder stays an
+// error: closing the home to root stops there, so the deletion keeps the
+// account while the disk that holds the sites may not be mounted (D-053,
+// review SF2), and the home's removal does not answer "removed" for files it
+// could not see. The guarded removal walk answers an absent parent as before.
+func TestAnAbsentSitesFolderStaysAnError(t *testing.T) {
+	trustTestOwner(t)
+	base := t.TempDir()
+	home := filepath.Join(base, "sites", "delx2604.test")
+	if err := closeSiteHomeToRoot(home); !errors.Is(err, unix.ENOENT) {
+		t.Fatalf("closing a home whose sites folder is absent: want the error, got %v", err)
+	}
+	if err := removeSiteHomeByWalk(home); !errors.Is(err, unix.ENOENT) {
+		t.Fatalf("removing a home whose sites folder is absent: want the error, got %v", err)
+	}
+	if err := removeTreeBeneath(filepath.Join(base, "access"), "delx2604_test"); !errors.Is(err, unix.ENOENT) {
+		t.Fatalf("the guarded removal under an absent parent: want the error, got %v", err)
 	}
 }
 
 // A link in the access folder's place, dangling or to a real folder, is
 // refused and nothing behind it is removed; a file in its place is refused.
-func TestRemoveTreeBeneathRefusesALinkOrAFileInTheAccessFolderPlace(t *testing.T) {
+func TestAnAccessFolderReplacedByALinkOrAFileIsRefused(t *testing.T) {
 	trustTestOwner(t)
 	base := t.TempDir()
 	elsewhere := filepath.Join(base, "elsewhere")
@@ -83,8 +103,8 @@ func TestRemoveTreeBeneathRefusesALinkOrAFileInTheAccessFolderPlace(t *testing.T
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for name, parent := range map[string]string{"live link": live, "dangling link": dangling, "file": file} {
-		if err := removeTreeBeneath(parent, "delx2604_test"); !errors.Is(err, errTreeWalkUntrusted) {
+	for name, access := range map[string]string{"live link": live, "dangling link": dangling, "file": file} {
+		if err := removeAccountRootBeneath(access, "delx2604_test"); !errors.Is(err, errTreeWalkUntrusted) {
 			t.Fatalf("%s in the access folder's place: want the untrusted refusal, got %v", name, err)
 		}
 	}
@@ -99,8 +119,43 @@ func TestRemoveTreeBeneathRefusesALinkOrAFileInTheAccessFolderPlace(t *testing.T
 	}
 }
 
+// Only "does not exist" counts as absent: a folder that cannot be read, or
+// the untrusted refusal, stays the error it is.
+func TestOnlyANotExistingFolderCountsAsAbsent(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"not there":  {fmt.Errorf("open /x: %w", unix.ENOENT), true},
+		"unreadable": {fmt.Errorf("open /x: %w", unix.EACCES), false},
+		"no openat2": {fmt.Errorf("open /x: %w", unix.ENOSYS), false},
+		"untrusted":  {&treeWalkError{errTreeWalkUntrusted, "/x"}, false},
+		"no error":   {nil, false},
+	} {
+		if got := treeWalkParentAbsent(c.err); got != c.want {
+			t.Fatalf("%s: absent %v, want %v", name, got, c.want)
+		}
+	}
+	if os.Geteuid() == 0 {
+		return // root passes the folder's permissions; the real case needs another account
+	}
+	trustTestOwner(t)
+	base := t.TempDir()
+	closed := filepath.Join(base, "closed")
+	if err := os.Mkdir(closed, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+	if err := removeAccountRootBeneath(filepath.Join(closed, "access"), "delx2604_test"); err == nil {
+		t.Fatal("an access folder behind a folder that cannot be read was taken as absent")
+	}
+}
+
 // An account folder that exists in the access folder is removed as before.
-func TestRemoveTreeBeneathRemovesAnExistingAccountFolder(t *testing.T) {
+func TestAnExistingAccountRootIsRemoved(t *testing.T) {
 	trustTestOwner(t)
 	base := t.TempDir()
 	access := filepath.Join(base, "access")
@@ -115,7 +170,7 @@ func TestRemoveTreeBeneathRemovesAnExistingAccountFolder(t *testing.T) {
 	if err := os.Mkdir(other, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := removeTreeBeneath(access, "delx2604_test"); err != nil {
+	if err := removeAccountRootBeneath(access, "delx2604_test"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(account); !errors.Is(err, os.ErrNotExist) {

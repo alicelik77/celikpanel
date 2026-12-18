@@ -26,18 +26,15 @@ import (
 // klasör kalsa bile aynı uid'yi alan yeni bir hesap içine giremez.
 
 // closeSiteHomeToRoot makes the home's top folder root's, mode 0700. A home
-// that is not there, or whose sites folder is not there, is not an error.
+// that is not there is not an error. A sites folder that is not there is:
+// the disk that holds it may not be mounted at that moment, the home is on
+// it, and the deletion must stop here with the account kept.
 func closeSiteHomeToRoot(home string) error {
 	parent, name := filepath.Dir(home), filepath.Base(home)
 	if name == "" || name == "." || name == ".." || name == "/" {
 		return fmt.Errorf("refusing to close %q", home)
 	}
 	parentFD, err := openTrustedDir(parent)
-	if treeWalkParentAbsent(err) {
-		// No sites folder, so no home in it (a link or a file in a folder's
-		// place is still refused).
-		return nil
-	}
 	if err != nil {
 		return err
 	}

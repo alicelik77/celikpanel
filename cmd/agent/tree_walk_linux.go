@@ -463,18 +463,13 @@ func (w *treeWalk) removeEntry(parentFD int, name, where string) error {
 
 // removeTreeBeneath removes the entry name of the folder parent (absolute,
 // opened by the trusted walk) and everything in it on the parent's device,
-// by descriptor only. An absent entry is not an error, and neither is an
-// absent parent: nothing can be beneath a folder that does not exist (18
-// December 2026: on a fresh server the file access folder exists only once
-// file access was first saved, and a site's deletion stopped there).
+// by descriptor only. An absent entry is not an error; an absent parent is
+// (a caller for which it is not says so itself: removeFileAccessViewRoot).
 func removeTreeBeneath(parent, name string) error {
 	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
 		return fmt.Errorf("refusing to remove %q in %s", name, parent)
 	}
 	parentFD, err := openTrustedDir(parent)
-	if treeWalkParentAbsent(err) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}
