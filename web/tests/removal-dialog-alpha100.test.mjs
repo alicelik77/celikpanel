@@ -753,16 +753,22 @@ test('fix round 4: the database tool’s entry follows by itself when the tab co
 // Exim'i kaldırmanın sildikleri, sahip onaylamadan önce söylenir.
 const EXIM_ALL = ['exim4-base', 'exim4-config', 'exim4-daemon-light', 'exim4-daemon-heavy'];
 const EXIM_LIGHT = ['exim4-base', 'exim4-config', 'exim4-daemon-light'];
+// What the Panel really sends for Exim on apt (managed_service_handlers.go:
+// Packages is the catalogue's install list, the heavy daemon alone) and its
+// facts-first mark (D-055's amendment, R1).
 const eximRow = (extra = {}) => component('exim', 'email', true, {
-  packages: EXIM_ALL, package_version: '4.98.2-1', package_version_short: '4.98.2',
+  packages: ['exim4-daemon-heavy'], removal_facts_first: true, package_version: '4.98.2-1', package_version_short: '4.98.2',
   package_versions: EXIM_LIGHT.map((pkg) => ({ package: pkg, version: '4.98.2-1' })), ...extra,
 });
 const mailFacts = (extra = {}) => ({
   server: 'exim', packages: EXIM_LIGHT, config_dir: '/etc/exim4', kept_files_dir: '/var/backups/celikpanel/kept',
   queue_dir: '/var/spool/exim4', queue_known: true, queued_messages: 3, ...extra,
 });
-const eximImpact = (facts) => impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: facts });
-const chipsShown = () => tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
+// The Panel reads Exim's removal with the package manager's own simulation (D-055 R1).
+const eximSimulation = (extra = {}) => ({ state: 'checked', remove: EXIM_LIGHT, collateral: [], bound_tools: [], default_runtime: false, refuses: false, ...extra });
+const eximImpact = (facts, simulation = eximSimulation()) => impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: facts, simulation });
+// The packages named: the package manager's checked list when there is one, else the mail facts' installed members.
+const chipsShown = () => tree.root.findAll((node) => node.props && (node.props['data-removal-packages'] !== undefined || node.props['data-removal-exact'] !== undefined))
   .flatMap((node) => node.findAll((child) => child.type === 'span')).map(label);
 
 test('Exim: the folder, the kept copy and the queue are said before the owner confirms; the chips are the installed members', async () => {
@@ -797,20 +803,72 @@ test('Exim: one, none and an unread queue are each said in their own words; Turk
   } finally { await unmount(); }
 });
 
-test('Exim: a malformed mail answer reads as "could not be read", and that fallback names only the installed members', async () => {
+// R1 (D-055's amendment): while Exim's facts are not read, nothing is named
+// (no package, no generic warning) and Remove stays closed with the reason
+// and Try again beside it; other components keep their behaviour.
+test('Exim: a malformed, failed or pending read names nothing and keeps Remove closed until the facts were shown', async () => {
   for (const bad of [mailFacts({ server: 'sendmail' }), mailFacts({ config_dir: 'etc/exim4' }), mailFacts({ queue_known: 'yes' }),
     mailFacts({ queued_messages: -1 }), mailFacts({ queued_messages: 1.5 }), mailFacts({ packages: [] }), 'exim']) {
     assert.equal(decodeRemovalImpact(eximImpact(bad)), null, JSON.stringify(bad));
   }
   assert.equal(decodeRemovalImpact(impact({ packages: ['postfix'] })).mail_server_removal, undefined, 'another removal carries no mail facts');
-  await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: eximImpact(mailFacts({ queued_messages: -1 })) } });
+  for (const answer of [eximImpact(mailFacts({ queued_messages: -1 })), undefined, impact({ packages: EXIM_ALL })]) {
+    await mount({ managed: payload([...SERVER, eximRow()]), impacts: answer === undefined ? {} : { exim: answer } });
+    try {
+      await openRemoval('exim');
+      assert.equal(dialog().props['data-removal-impact'], 'unknown', JSON.stringify(answer));
+      assert.ok(dialog().props['data-removal-facts-unread'] !== undefined);
+      assert.deepEqual(chipsShown(), [], 'a package was named before the facts were read');
+      const text = label(dialog());
+      assert.ok(text.includes(say('services.removal.factsUnread', { name: 'Exim' })));
+      assert.ok(!text.includes(say('services.uninstallWarn')) && !text.includes('exim4-daemon-heavy'));
+      assert.ok(removeButton() && removeButton().props.disabled, 'Remove opened before the facts were shown');
+      const retry = tree.root.findAll((node) => node.type === 'button' && label(node) === say('common.retry'))[0];
+      assert.ok(retry, 'no Try again beside the reason');
+      await act(async () => { retry.props.onClick(); });
+      await settle();
+      assert.equal(requests.filter((request) => request.method !== 'GET').length, 0, 'Try again changed something');
+    } finally { await unmount(); }
+  }
+  // Review should-fix 6: the package manager busy, or its simulation not read, keeps Remove closed too, with its own reason.
+  for (const answer of [eximImpact(mailFacts(), eximSimulation({ state: 'busy', remove: [] })), eximImpact(mailFacts(), eximSimulation({ state: 'unknown', remove: [] })),
+    impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: mailFacts() })]) {
+    await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: answer } });
+    try {
+      await openRemoval('exim');
+      assert.equal(dialog().props['data-removal-impact'], 'unknown', JSON.stringify(answer.simulation));
+      assert.ok(dialog().props['data-removal-sim-waiting'] !== undefined);
+      assert.ok(label(dialog()).includes(say('services.removal.factsWaiting', { name: 'Exim' })));
+      assert.ok(!label(dialog()).includes(say('services.removal.sim.busy')), 'told that Remove can still be pressed');
+      assert.deepEqual(chipsShown(), []);
+      assert.ok(removeButton() && removeButton().props.disabled, 'Remove opened on an unchecked simulation');
+      const retry = tree.root.findAll((node) => node.type === 'button' && label(node) === say('common.retry'))[0];
+      await act(async () => { retry.props.onClick(); });
+      await settle();
+      assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    } finally { await unmount(); }
+  }
+  // Another component keeps its behaviour on a busy simulation: Remove stays open, checked again on the server.
+  await mount({ managed: payload([...SERVER, eximRow({ removal_facts_first: undefined })]), impacts: { exim: eximImpact(mailFacts(), eximSimulation({ state: 'busy', remove: [] })) } });
   try {
     await openRemoval('exim');
-    assert.equal(dialog().props['data-removal-impact'], 'unknown');
-    assert.deepEqual(chipsShown(), EXIM_LIGHT);
+    assert.equal(dialog().props['data-removal-impact'], 'known');
+    assert.ok(removeButton() && !removeButton().props.disabled);
   } finally { await unmount(); }
-  // Without a package reading the catalogue's list stays; other components keep theirs.
-  assert.deepEqual(page.removalFallbackPackages(eximRow({ package_versions: undefined })), EXIM_ALL);
+  await mount({ managed: payload([...SERVER, eximRow()]), impacts: () => new Promise(() => {}) });
+  try {
+    await openRemoval('exim');
+    assert.equal(dialog().props['data-removal-impact'], 'checking');
+    assert.deepEqual(chipsShown(), []);
+    assert.ok(removeButton() && removeButton().props.disabled, 'Remove opened while the facts were read');
+  } finally { await unmount(); }
+  // Read and shown: Remove opens.
+  await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: eximImpact(mailFacts()) } });
+  try {
+    await openRemoval('exim');
+    assert.ok(removeButton() && !removeButton().props.disabled);
+  } finally { await unmount(); }
+  assert.deepEqual(page.removalFallbackPackages(eximRow()), [], 'Exim names no package before its facts');
   assert.deepEqual(page.removalFallbackPackages(component('mariadb', 'database', true, { packages: ['mariadb-server'] })), ['mariadb-server']);
 });
 

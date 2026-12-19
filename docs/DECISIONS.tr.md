@@ -74,6 +74,42 @@ Sahip ikinci posta sunucusunu Temmuz'da istemişti; yer ayrıldı, iş yapılmad
 yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez. D-022,
 D-024, D-025 ve paneli yalnız kullanıcının güncellemesi kuralı bağlayıcıdır.
 
+**Değişiklik, 19 Aralık 2026 (sahibin yanıtları).** (1) "ilk kurulum sorsun, postfix önerilen
+olsun": Exim ile gelen bir sunucuda ilk kurulum, sunucunun hangi posta sunucusunu kullanacağını
+sorar; önerilen yanıt Postfix'tir. Postfix seçilirse Exim, ekranda neyin silineceği (paketleri,
+yapılandırma klasörü ve sahibin eklediği dosyaların saklandığı yer) ve kuyruğunda kaç iletinin
+beklediği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır; bu iletiler hiçbir zaman
+teslim edilmez ve dosyaları sahibi silene kadar `/var/spool/exim4` içinde kalır (Debian 13'te
+ölçüldü). Exim ile birlikte yalnız `bsd-mailx` paketi gider; Debian ve Ubuntu'da ve yalnız sahibin
+onu adıyla söyleyen onayıyla (Debian 13'te ölçüldü: bir posta sunucusu ister, bu yüzden paket
+yöneticisi onu Exim ile birlikte kaldırır). Paket yöneticisinin Exim ile birlikte artık gerekmediği
+için kaldırdığı her başka paket aynı onayda adıyla gösterilir. Exim ile gidecek başka herhangi bir
+paket kaldırmayı durdurur. Exim'i korumak onu olduğu gibi bırakır; panel bu sunucuda e-posta kurmaz.
+Exim ayrı bir seçenek olarak ancak satırı açıldığında görünür.
+Bu, D-022'nin "panel kaldırmaz" kuralını yalnız bu durum için daraltır: kaldırma hiçbir zaman
+sessiz ve hiçbir zaman panelin kendi kararı değildir. (2) `.htaccess` konusunda sahip kararı
+yapana bıraktı ("Dikkatli olarak doğrusunu yap"): CelikPanel'in yönettiği Apache hiçbir sunucuda
+`.htaccess` okumaz. Ölçüldü: `.htaccess` içindeki bir yönlendirme kuralı isteği başka bir sitenin
+PHP'sinden geçirir ve sunucunun kendi iç adresindeki hizmetlere ulaşır; güvenli bir yönerge alt
+kümesi bilinmiyor. Sitelerin ondan beklediğini panel verir (bilinen uygulamalar için kendi
+kuralları, yönlendirme ve korumalı klasör ekranları, bir sitenin kuralları uygulanmayan
+`.htaccess` dosyalarını adıyla söyleyen bir bildirim). (3) Sahip ardından `.htaccess`'i güvenle
+vermenin bir yolunu sordu ve aynı gün onayladı ("evet ekle"): bir sitenin `.htaccess` dosyasını
+panel kendisi okur, her satırı denetler, zararsız olanları sitenin kendi yapılandırmasına yazar ve
+almadığı her satırı nedeniyle sitenin sayfasında gösterir; Apache dosyayı yine hiç açmaz. Erişimi
+kısıtlayan ve taşınamayan bir kural, klasörünü açık bırakmak yerine kapatır. Bu iş, Apache'nin
+satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır. (4) Sahip aynı gün Apache'nin satır
+kuralını değiştirdi ("evet apache'yi önce siteler için aç"): Apache'nin satırı önce web siteleri için
+açılır. Düz ve PHP siteler, site ayarları (yönlendirmeler, korumalı klasörler, web ayarları),
+panelin `.htaccess` okuması, yenilemesiyle birlikte sertifikalar ve incelemelerin satır açılmadan
+önce kapanması gerekenler olarak yazdığı her şey `main`'e girip gerçek sistemlerde denendiğinde
+açılır. Web sunucusunun arkasında çalışan uygulamalar (Node.js, Python ve benzerleri, vekil siteler)
+ile web postası Apache sunucularında sonraki sürümlerde gelir; o zamana kadar böyle bir sunucuda
+ekran bunun Apache'de henüz olmadığını, nedenini ve sahibin ne yapabileceğini söyler. "Kurulu demek
+çalışıyor demek" kuralı satırın sunduğu her şey için geçerlidir: çalışmayan hiçbir şey sunulmaz. Exim
+değişmedi: satırı, bütün işi `main`'e girip denendiğinde açılır. Bu, yayımlanmış bir yetenek beyanı
+değildir; Apache'nin satırı kapalıdır.
+
 ## D-054 · Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur
 
 *2026-12-16 · İlk betadan önce güvenlik işi (sahibin kuralı: bilinen güvenlik açığı yok) · kaynakta, bileşen testleriyle; gerçek sistem denemesi açık; hiçbir kurulu panel değişmedi*

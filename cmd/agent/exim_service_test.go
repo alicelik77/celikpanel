@@ -235,8 +235,12 @@ func TestEximRemovalNamesOnlyTheInstalledMembers(t *testing.T) {
 			t.Fatalf("%s: packages %v units %v", name, work.request.Packages, work.units)
 		}
 	}
-	if !reflect.DeepEqual(componentOwnDirs["exim"], []string{"exim4"}) || !writtenByScripts("/etc/exim4", "/etc/exim4/update-exim4.conf.conf") {
-		t.Fatal("Exim's own folder or its postinst-written file is not known to the removal")
+	// The first setup's removal of Debian's Exim (review R2): Debian's Exim
+	// settings are the owner's answers, so they are copied, never deleted
+	// as the package's own.
+	if !reflect.DeepEqual(componentOwnDirs["exim"], []string{"exim4"}) || writtenByScripts("/etc/exim4", "/etc/exim4/update-exim4.conf.conf") ||
+		!alwaysKept("/etc/exim4", "/etc/exim4/update-exim4.conf.conf") {
+		t.Fatal("Exim's own folder or its settings file is not known to the removal")
 	}
 	if writtenByScripts("/etc/exim4", "/etc/exim4/exim4.conf.localmacros") {
 		t.Fatal("an owner's macro file was treated as written by the package")
@@ -727,19 +731,52 @@ func TestEximInstallRefusesOverAnEarlierExim(t *testing.T) {
 	if traces, err := eximTraces(clean); err != nil || len(traces) != 0 || eximInstallRefusal(exim, traces, err) != "" {
 		t.Fatalf("a clean server: %v %v", traces, err)
 	}
-	for name, p := range map[string]eximTraceProbe{
-		"rc after apt's swap": probe(map[string]string{"exim4-base": "deinstall ok config-files"}, false, "not-found"),
-		"its folder":          probe(map[string]string{}, true, "not-found"),
-		"a generated unit":    probe(map[string]string{}, false, "loaded"),
-		"a masked unit":       probe(map[string]string{}, false, "masked"),
-		"Debian's own Exim":   probe(map[string]string{"exim4-daemon-light": "install ok installed"}, true, "loaded"),
+	// Review R4: each kind of trace gets the next action that removes it.
+	withPaths := func(p eximTraceProbe, fragment, source string) eximTraceProbe {
+		p.unitPaths = func() (string, string, error) { return fragment, source, nil }
+		return p
+	}
+	purgeRC := "`sudo apt-get purge exim4-base`"
+	for name, test := range map[string]struct {
+		probe eximTraceProbe
+		want  []string
+		not   []string
+	}{
+		"rc after apt's swap": {probe: withPaths(probe(map[string]string{"exim4-base": "deinstall ok config-files"}, true, "loaded"), "/run/systemd/generator.late/exim4.service", "/etc/init.d/exim4"),
+			want: []string{"1. remove its packages completely with " + purgeRC, "2. if /etc/exim4 is still there after that", "`sudo mv /etc/exim4 /root/exim4-earlier`"},
+			not:  []string{"3.", "daemon-reload"}},
+		"its folder alone": {probe: probe(map[string]string{}, true, "not-found"),
+			want: []string{"1. no package owns /etc/exim4 any more: move it out of the way with `sudo mv /etc/exim4 /root/exim4-earlier`"},
+			not:  []string{"apt-get purge", "2."}},
+		"a unit with no package": {probe: withPaths(probe(map[string]string{}, false, "loaded"), "/etc/systemd/system/exim4.service", ""),
+			want: []string{"the unit exim4.service (loaded, from /etc/systemd/system/exim4.service)", "1. move the file exim4.service is read from out of the way with `sudo mv /etc/systemd/system/exim4.service /root/`, then run `sudo systemctl daemon-reload`"},
+			not:  []string{"apt-get purge"}},
+		"a start script with no package": {probe: withPaths(probe(map[string]string{}, false, "loaded"), "/run/systemd/generator.late/exim4.service", "/etc/init.d/exim4"),
+			want: []string{"`sudo mv /etc/init.d/exim4 /root/`", "daemon-reload"}},
+		"a unit from nowhere known": {probe: probe(map[string]string{}, false, "loaded"),
+			want: []string{"find the file exim4.service is read from with `systemctl cat exim4.service`"}},
+		"a masked unit": {probe: probe(map[string]string{}, false, "masked"),
+			want: []string{"1. unmask the unit with `sudo systemctl unmask exim4.service`"}},
+		"Debian's own Exim": {probe: withPaths(probe(map[string]string{"exim4-daemon-light": "install ok installed", "exim4-base": "install ok installed", "exim4-config": "install ok installed"}, true, "loaded"), "/run/systemd/generator.late/exim4.service", "/etc/init.d/exim4"),
+			want: []string{"`sudo apt-get purge exim4-base exim4-config exim4-daemon-light`", "2. if /etc/exim4 is still there"}, not: []string{"3."}},
+		"a path no command carries": {probe: withPaths(probe(map[string]string{}, false, "loaded"), "/etc/systemd/system/exim4.service; rm -rf /", ""),
+			want: []string{"`systemctl cat exim4.service`"}, not: []string{"rm -rf"}},
 	} {
-		traces, err := eximTraces(p)
+		traces, err := eximTraces(test.probe)
 		refusal := eximInstallRefusal(exim, traces, err)
 		if err != nil || len(traces) == 0 || !strings.Contains(refusal, "does not take it over") ||
-			!strings.Contains(refusal, "sudo apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy") ||
 			!strings.Contains(refusal, "Who acts: the server's owner") || !strings.Contains(refusal, "install Exim again here") {
 			t.Fatalf("%s: traces %v refusal %q", name, traces, refusal)
+		}
+		for _, want := range test.want {
+			if !strings.Contains(refusal, want) {
+				t.Fatalf("%s: %q lacks %q", name, refusal, want)
+			}
+		}
+		for _, not := range test.not {
+			if strings.Contains(refusal, not) {
+				t.Fatalf("%s: %q has %q", name, refusal, not)
+			}
 		}
 	}
 	unreadable := eximTraceProbe{statuses: func() (map[string]string, error) { return nil, errors.New("dpkg-query failed") },
@@ -830,5 +867,76 @@ func TestEximRemovalPreviewNamesWhatItDeletes(t *testing.T) {
 	serviceRemovalPreviewWithOps(context.Background(), &transport.ServiceRemovalPreviewRequest{ID: "php-fpm", Package: "php8.4-fpm"}, &php, ops, noSimulation)
 	if php.MailServerRemoval != nil {
 		t.Fatalf("PHP carried mail facts: %+v", php.MailServerRemoval)
+	}
+}
+
+// Review R3: a link, or anything that is not a folder, at the spool or at
+// its input folder, or a link inside it, makes the count unknown, never
+// "No message is waiting".
+func TestEximQueueThroughALinkIsUnknown(t *testing.T) {
+	elsewhere := t.TempDir()
+	for _, file := range []string{"input/1xemMT-000000001Ij-1t3e-H", "input/1xemMU-000000001Ik-2a4f-H"} {
+		path := filepath.Join(elsewhere, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root := t.TempDir()
+	spoolLink := filepath.Join(root, "spool-link")
+	if err := os.Symlink(elsewhere, spoolLink); err != nil {
+		t.Fatal(err)
+	}
+	inputLink := filepath.Join(root, "input-link")
+	if err := os.MkdirAll(inputLink, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "input"), filepath.Join(inputLink, "input")); err != nil {
+		t.Fatal(err)
+	}
+	inputFile := filepath.Join(root, "input-file")
+	if err := os.MkdirAll(inputFile, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inputFile, "input"), []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	spoolFile := filepath.Join(root, "spool-file")
+	if err := os.WriteFile(spoolFile, []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(root, "inner")
+	if err := os.MkdirAll(filepath.Join(inner, "input"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "input"), filepath.Join(inner, "input", "q")); err != nil {
+		t.Fatal(err)
+	}
+	for name, spool := range map[string]string{"the spool is a link": spoolLink, "input is a link": inputLink, "input is a file": inputFile,
+		"the spool is a file": spoolFile, "a link inside input": inner} {
+		if count, known, unread := eximQueuedMessages(spool); known || count != 0 || unread == "" {
+			t.Fatalf("%s: count %d known %t unread %q", name, count, known, unread)
+		}
+	}
+	if count, known, _ := eximQueuedMessages(elsewhere); !known || count != 2 {
+		t.Fatalf("the real folder: %d %t", count, known)
+	}
+}
+
+// Review of fix round 1, item 5: the failed record is reset only when the
+// unit is gone after the purge.
+func TestEximForgetsAFailedUnitOnlyWhenItIsGone(t *testing.T) {
+	for load, want := range map[string]bool{"not-found": true, "loaded": false, "masked": false, "": false} {
+		ran := false
+		got := eximForgetFailedUnit(func() (string, error) { return load, nil }, func() { ran = true })
+		if got != want || ran != want {
+			t.Fatalf("LoadState %q: reset %t ran %t", load, got, ran)
+		}
+	}
+	ran := false
+	if eximForgetFailedUnit(func() (string, error) { return "not-found", errors.New("systemctl failed") }, func() { ran = true }) || ran {
+		t.Fatal("an unreadable LoadState reset the record")
 	}
 }

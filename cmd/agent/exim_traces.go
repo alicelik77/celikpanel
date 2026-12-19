@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -40,13 +41,51 @@ type eximTraceProbe struct {
 	// unitLoadState: exim4.service's LoadState ("not-found" when systemd
 	// knows no such unit).
 	unitLoadState func() (string, error)
+	// unitPaths: the file systemd loads exim4.service from and the file it
+	// was generated from ("" when systemd names none). Nil, or a read that
+	// fails: where the unit comes from is not known, and the next action
+	// says how to find it.
+	unitPaths func() (fragment, source string, err error)
 }
+
+// eximTrace is one thing an earlier Exim left.
+type eximTrace struct {
+	// kind: "package", "folder" or "unit".
+	kind string
+	// name: the package, the folder or the unit.
+	name string
+	// state: the package's dpkg Status or the unit's LoadState.
+	state string
+	// from: for a unit, the file systemd reads it from (its source when
+	// it was generated), when that is known and a plain path.
+	from string
+}
+
+func (t eximTrace) text() string {
+	switch t.kind {
+	case "package":
+		return fmt.Sprintf("the package %s (%s)", t.name, t.state)
+	case "folder":
+		return "the folder " + t.name
+	}
+	if t.from != "" {
+		return fmt.Sprintf("the unit %s (%s, from %s)", t.name, t.state, t.from)
+	}
+	return fmt.Sprintf("the unit %s (%s)", t.name, t.state)
+}
+
+// eximTracePackage and eximTracePath keep what a host names to the plain
+// shapes a command line can carry; anything else is not put in a command.
+var (
+	eximTracePackage = regexp.MustCompile(`^exim4[a-z0-9.+-]{0,60}$`)
+	eximTracePath    = regexp.MustCompile(`^/[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+){0,8}$`)
+)
 
 // eximTraces lists what an earlier Exim left on this server, in a fixed
 // order: its packages in any state but not installed, its configuration
 // folder, its unit of any kind. An error is a reading that could not be
 // made: nothing is claimed then.
-func eximTraces(p eximTraceProbe) ([]string, error) {
+func eximTraces(p eximTraceProbe) ([]eximTrace, error) {
 	if p.statuses == nil || p.pathExists == nil || p.unitLoadState == nil {
 		return nil, errors.New("the server cannot be read here")
 	}
@@ -54,7 +93,7 @@ func eximTraces(p eximTraceProbe) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the package database could not be read: %w", err)
 	}
-	var traces []string
+	var traces []eximTrace
 	var names []string
 	for name := range statuses {
 		if strings.HasPrefix(name, "exim4") {
@@ -66,21 +105,33 @@ func eximTraces(p eximTraceProbe) ([]string, error) {
 		if _, _, state, ok := dpkgStatusFields(statuses[name]); ok && state == "not-installed" {
 			continue
 		}
-		traces = append(traces, fmt.Sprintf("the package %s (%s)", name, statuses[name]))
+		traces = append(traces, eximTrace{kind: "package", name: name, state: statuses[name]})
 	}
 	exists, err := p.pathExists(core.EximConfigDir)
 	if err != nil {
 		return nil, fmt.Errorf("%s could not be looked at: %w", core.EximConfigDir, err)
 	}
 	if exists {
-		traces = append(traces, "the folder "+core.EximConfigDir)
+		traces = append(traces, eximTrace{kind: "folder", name: core.EximConfigDir})
 	}
 	load, err := p.unitLoadState()
 	if err != nil {
 		return nil, fmt.Errorf("%s.service could not be read: %w", eximUnitName, err)
 	}
 	if load != "not-found" {
-		traces = append(traces, fmt.Sprintf("the unit %s.service (%s)", eximUnitName, load))
+		unit := eximTrace{kind: "unit", name: eximUnitName + ".service", state: load}
+		if p.unitPaths != nil {
+			if fragment, source, err := p.unitPaths(); err == nil {
+				from := source
+				if from == "" {
+					from = fragment
+				}
+				if eximTracePath.MatchString(from) && !strings.Contains(from, "..") && !strings.HasPrefix(from, "/run/systemd/generator") {
+					unit.from = from
+				}
+			}
+		}
+		traces = append(traces, unit)
 	}
 	return traces, nil
 }
@@ -109,6 +160,21 @@ var hostEximTraceProbe = func(ctx context.Context, profile hostplatform.Profile,
 			}
 			return load, nil
 		},
+		unitPaths: func() (string, string, error) {
+			out, err := serviceMutationCommand(ctx, systemctl, "show", eximUnitName+".service", "--property=FragmentPath", "--property=SourcePath").Output()
+			if err != nil {
+				return "", "", err
+			}
+			var fragment, source string
+			for _, line := range strings.Split(string(out), "\n") {
+				if value, ok := strings.CutPrefix(line, "FragmentPath="); ok {
+					fragment = strings.TrimSpace(value)
+				} else if value, ok := strings.CutPrefix(line, "SourcePath="); ok {
+					source = strings.TrimSpace(value)
+				}
+			}
+			return fragment, source, nil
+		},
 	}
 }
 
@@ -120,10 +186,68 @@ var eximOwnUnfinishedInstall = func(systemctl string) (bool, error) {
 	return found, err
 }
 
+// eximInitScript is exim4-base's start script, from which systemd
+// generates exim4.service when no unit file is installed.
+const eximInitScript = "/etc/init.d/exim4"
+
+// eximTraceActions are the owner's next actions for what was found, one for
+// each kind of trace, each one that really removes it (review R4: a purge
+// alone leaves a bare /etc/exim4 or a unit no package owns). They are the
+// owner's own commands; the panel runs none of them.
+// Bulunan her iz için sahibin onu gerçekten kaldıran sonraki adımı.
+func eximTraceActions(traces []eximTrace) []string {
+	var packages []string
+	folder := false
+	var unit *eximTrace
+	for i := range traces {
+		switch traces[i].kind {
+		case "package":
+			if eximTracePackage.MatchString(traces[i].name) {
+				packages = append(packages, traces[i].name)
+			}
+		case "folder":
+			folder = true
+		case "unit":
+			unit = &traces[i]
+		}
+	}
+	var actions []string
+	if len(packages) > 0 {
+		actions = append(actions, fmt.Sprintf("remove its packages completely with `sudo apt-get purge %s` (this deletes their configuration files "+
+			"and the start script %s; the files of any message still waiting in Exim's queue stay in %s, never delivered, until you delete them)",
+			strings.Join(packages, " "), eximInitScript, core.EximQueueDir))
+	} else if len(traces) > 0 && traces[0].kind == "package" {
+		actions = append(actions, "remove its packages completely with the package manager (`dpkg -l 'exim4*'` lists them)")
+	}
+	if folder {
+		if len(packages) > 0 {
+			actions = append(actions, fmt.Sprintf("if %s is still there after that (a purge leaves the files no package owns), move it out of the way with `sudo mv %s /root/exim4-earlier`",
+				core.EximConfigDir, core.EximConfigDir))
+		} else {
+			actions = append(actions, fmt.Sprintf("no package owns %s any more: move it out of the way with `sudo mv %s /root/exim4-earlier`", core.EximConfigDir, core.EximConfigDir))
+		}
+	}
+	if unit != nil {
+		switch {
+		case unit.state == "masked":
+			actions = append(actions, fmt.Sprintf("unmask the unit with `sudo systemctl unmask %s`", unit.name))
+		case unit.from == eximInitScript && len(packages) > 0:
+			// exim4-base's start script goes with the purge above, and the
+			// unit systemd made from it with the script.
+		case unit.from != "":
+			actions = append(actions, fmt.Sprintf("move the file %s is read from out of the way with `sudo mv %s /root/`, then run `sudo systemctl daemon-reload`",
+				unit.name, unit.from))
+		default:
+			actions = append(actions, fmt.Sprintf("find the file %s is read from with `systemctl cat %s`, move it out of the way, then run `sudo systemctl daemon-reload`",
+				unit.name, unit.name))
+		}
+	}
+	return actions
+}
+
 // eximInstallRefusal is the install's answer when Exim's traces were found
 // or could not be read; "" lets the install go on.
-func eximInstallRefusal(svc *core.ManagedService, traces []string, readErr error) string {
-	command := "sudo " + core.OwnerRemovalCommand(svc, "apt")
+func eximInstallRefusal(svc *core.ManagedService, traces []eximTrace, readErr error) string {
 	if readErr != nil {
 		return fmt.Sprintf("Whether an earlier Exim is on this server could not be read (%v), so nothing was installed. "+
 			"Who acts: the server's owner. Next: install Exim again here; if the same answer comes back, look with "+
@@ -132,10 +256,18 @@ func eximInstallRefusal(svc *core.ManagedService, traces []string, readErr error
 	if len(traces) == 0 {
 		return ""
 	}
+	found := make([]string, 0, len(traces))
+	for _, trace := range traces {
+		found = append(found, trace.text())
+	}
+	actions := eximTraceActions(traces)
+	steps := make([]string, 0, len(actions))
+	for i, action := range actions {
+		steps = append(steps, fmt.Sprintf("%d. %s", i+1, action))
+	}
 	return fmt.Sprintf("An earlier Exim or its configuration is on this server (%s). This install does not take it over, "+
-		"so nothing was installed and nothing was changed. Who acts: the server's owner. Next: remove it completely with "+
-		"`%s` (it deletes %s and Exim's queue) and check that %s is gone; then install Exim again here.",
-		strings.Join(traces, "; "), command, core.EximConfigDir, core.EximConfigDir)
+		"so nothing was installed and nothing was changed. Who acts: the server's owner. Next: %s; then install Exim again here, "+
+		"which checks the server again.", strings.Join(found, "; "), strings.Join(steps, "; "))
 }
 
 // refuseInstallOverEarlierExim is the check itself, for Exim on Debian and

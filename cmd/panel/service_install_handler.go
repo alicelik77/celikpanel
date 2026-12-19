@@ -20,6 +20,9 @@ const (
 	roundcubeUninstallMutationTimeout = 15 * time.Minute
 	roundcubeUninstallScanTimeout     = 2 * time.Minute
 	roundcubeUninstallAuditTimeout    = 5 * time.Second
+	// maxConfirmedRemovals bounds the packages a removal's confirmation may
+	// name; the Agent checks each against its own list for the removal.
+	maxConfirmedRemovals = 8
 )
 
 // handleServiceInstall installs a managed service on demand (admin-only via
@@ -582,9 +585,19 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		// as one durable operation (RequestID names it).
 		RemoveTogether []string `json:"remove_together,omitempty"`
 		RequestID      string   `json:"request_id,omitempty"`
+		// ConfirmedRemovals (the ruling on the first setup's removal of
+		// Exim, 19 December 2026): the packages the owner confirmed to go
+		// with the removal, as the removal preview named them. Passed to
+		// the Agent unchanged; the Agent alone decides what it may take.
+		// ConfirmedRemovals: Agent'a olduğu gibi geçer; kararı Agent verir.
+		ConfirmedRemovals []string `json:"confirmed_removals,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ServiceID == "" {
 		writeClientError(w, http.StatusBadRequest, "service_id is required")
+		return
+	}
+	if len(req.ConfirmedRemovals) > maxConfirmedRemovals {
+		writeClientError(w, http.StatusBadRequest, "confirmed_removals names too many packages")
 		return
 	}
 	req.MoveToolsTo = strings.TrimSpace(req.MoveToolsTo)
@@ -603,6 +616,12 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		writeNativeCronRemovalRefused(w)
 		return
 	}
+	// The steps a progress window follows (operation_steps.go; the first
+	// setup's removal of Exim reads them, D-055's amendment of 19 December
+	// 2026): the checks before anything changes, the removal itself, then
+	// what follows it. Reported only under a request identity.
+	// İlerleme penceresinin izlediği adımlar.
+	reportOperationStep(r.Context(), "check")
 	release, busy := p.beginServiceMutation(w, r)
 	if busy {
 		return
@@ -689,6 +708,20 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.ServiceID != "roundcube" {
+		stepPlan := []string{"check"}
+		if req.MoveToolsTo != "" {
+			stepPlan = append(stepPlan, "move_tools")
+		}
+		stepPlan = append(stepPlan, "remove")
+		if uninstallRewiresMailFilters(core.GetManagedServiceByID(req.ServiceID)) {
+			stepPlan = append(stepPlan, "mail_filter")
+		}
+		if uninstallReconfiguresDatabaseTools(req.ServiceID) {
+			stepPlan = append(stepPlan, "database_tools")
+		}
+		reportOperationPlan(r.Context(), append(stepPlan, "firewall", "refresh")...)
+	}
 	// Move the PHP tools off the version first, each move verified; nothing
 	// is removed unless every move succeeded (alpha.104, C).
 	// Önce PHP araçlarını sürümden taşı; her taşıma doğrulanır.
@@ -726,6 +759,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 				"Removing this version would also remove packages it does not name, so no tool was moved and nothing was removed.", "", details)
 			return
 		}
+		reportOperationStep(r.Context(), "move_tools")
 		moved, failure, err := p.movePHPToolsBeforeVersionRemoval(r.Context(), removedVersion, req.MoveToolsTo)
 		if err != nil {
 			writeAgentError(w, err, "move PHP tools")
@@ -905,12 +939,14 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reportOperationStep(r.Context(), "remove")
 	var resp transport.UninstallServiceResponse
 	err = p.withStandaloneAgentMutation(r.Context(), "service_uninstall", req.ServiceID, req.Package, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{
 			ServiceMutationBinding: binding,
 			ID:                     req.ServiceID,
 			Package:                req.Package,
+			ConfirmedRemovals:      append([]string(nil), req.ConfirmedRemovals...),
 		}
 		// A database tool's windows close with the door's own page from here,
 		// inside the admitted mutation, while the Agent removes it (slice C1,
@@ -972,6 +1008,15 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		removalDetails["moved_tools"] = movedTools
 		removalDetails["moved_to"] = req.MoveToolsTo
 	}
+	// The packages that went with it on the owner's confirmation, as the
+	// Agent answered (bsd-mailx with Exim).
+	if len(resp.RemovedWithConfirmation) > 0 {
+		removalDetails["removed_with_confirmation"] = resp.RemovedWithConfirmation
+	}
+	// Every package the removal took, as the Agent answered (E1 fix round 2).
+	if len(resp.RemovedPackages) > 0 {
+		removalDetails["removed_packages"] = resp.RemovedPackages
+	}
 	for key, value := range versionSupportDetails(req.ServiceID, req.Package) {
 		if key == "version" || key == "support" {
 			removalDetails[key] = value
@@ -1005,6 +1050,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	// bağlanır.
 	var mailFilterSyncErr error
 	if svc := core.GetManagedServiceByID(req.ServiceID); uninstallRewiresMailFilters(svc) {
+		reportOperationStep(r.Context(), "mail_filter")
 		var wireResp transport.WireMailFiltersResponse
 		err := p.withStandaloneAgentMutation(r.Context(), "mail_filter_wire", req.ServiceID, "", func(callCtx context.Context, binding agentMutationBinding) error {
 			request := transport.ServiceMutationRequest{ServiceMutationBinding: binding}
@@ -1030,6 +1076,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if uninstallReconfiguresDatabaseTools(req.ServiceID) {
+		reportOperationStep(r.Context(), "database_tools")
 		var dbtResp transport.ConfigureDBToolsResponse
 		err := p.withStandaloneAgentMutation(r.Context(), "dbtools_configure", req.ServiceID, "", func(callCtx context.Context, binding agentMutationBinding) error {
 			request := transport.ServiceMutationRequest{ServiceMutationBinding: binding}
@@ -1051,7 +1098,9 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	// Removed service's ports should close; re-sync the firewall.
 	// Kaldırılan servisin portları kapanmalı; güvenlik duvarını yeniden senkronla.
+	reportOperationStep(r.Context(), "firewall")
 	firewallErr := p.syncFirewallLocked(r.Context())
+	reportOperationStep(r.Context(), "refresh")
 	// Refresh the scan cache so the page tells the truth immediately — the
 	// install path always did this; uninstall silently skipped it and the
 	// removed service kept its old row until someone pressed Scan.
@@ -1100,6 +1149,12 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	if len(resp.OwnerFilesCopied) > 0 {
 		answer["owner_files_copied"] = resp.OwnerFilesCopied
 		answer["owner_files_copy_dir"] = resp.OwnerFilesCopyDir
+	}
+	if len(resp.RemovedWithConfirmation) > 0 {
+		answer["removed_with_confirmation"] = resp.RemovedWithConfirmation
+	}
+	if len(resp.RemovedPackages) > 0 {
+		answer["removed_packages"] = resp.RemovedPackages
 	}
 	if len(movedTools) > 0 {
 		answer["moved"] = movedTools
@@ -1163,7 +1218,7 @@ func uninstallRefusalCode(resp transport.UninstallServiceResponse) (string, []st
 			details = append(details, phpToolLabel(tool))
 		}
 		return resp.ErrorCode, details, true
-	case errCodeRemovalSimulationFailed, errCodeRemovalPlanChanged:
+	case errCodeRemovalSimulationFailed, errCodeRemovalPlanChanged, errCodeRemovalNotConfirmable:
 		return resp.ErrorCode, nil, true
 	}
 	return "", nil, false
