@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -112,7 +113,7 @@ type monitoringProblem struct {
 }
 
 type monitoringUnknown struct {
-	// Source: services, metrics, disk, certificates, mail_queue, security_updates.
+	// Source: services, metrics, disk, certificates, mail_queue, mail_policy, security_updates.
 	Source string `json:"source"`
 	// Reason: not_scanned, unreadable, checking, stale (alpha.130: only an
 	// old component scan says it, and no current reading).
@@ -324,6 +325,9 @@ var problemKindOrder = map[string]int{
 	// hidden-paths list and the account's filtered account files), or one
 	// restarted with it that does not run (site_view_problems.go).
 	"site_view": 108,
+	// 19 Dec 2026: Postfix's limit on one mailbox file stops delivery to the
+	// mailboxes on this server (mail_policy_rpc.go).
+	"mail_delivery_blocked": 109,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -372,6 +376,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	certificates, certificateUnknown := certificateProblems(ctx, db, now)
 	add(certificates, certificateUnknown)
 	add(p.mailQueueProblems(observations, now))
+	add(mailDeliveryProblems(observations))
 	if background {
 		add(securityUpdateProblems(backgroundSecurityUpdates(p, now)))
 	} else {
@@ -757,6 +762,13 @@ type mailQueueReading struct {
 	at         time.Time
 	failedAt   time.Time
 	refreshing bool
+	// The mail policy's delivery_blocked, read in the same round (19 Dec
+	// 2026): blocked and blockedBy are the last known reading, policyAt its
+	// time; policyFailed says the latest read failed, which keeps them.
+	blocked      string
+	blockedBy    []string
+	policyAt     time.Time
+	policyFailed bool
 }
 
 var mailQueueProblemReading mailQueueReading
@@ -793,9 +805,24 @@ func (p *Panel) mailQueueProblems(observations []serviceObservation, now time.Ti
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			result, err := readMailQueueSummary(p, ctx)
+			// One cheap read of the mail policy in the same round, unless the
+			// queue said Postfix is not installed. It only reads.
+			// Aynı turda posta politikasının tek bir okuması; yalnız okur.
+			var policy transport.MailPolicyResponse
+			policyErr := errMailPolicyNotRead
+			if err != nil || result.Installed {
+				policy, policyErr = readMailPolicyBlocked(p, ctx)
+			}
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.refreshing = false
+			switch {
+			case policyErr == nil:
+				c.blocked, c.blockedBy, c.policyAt, c.policyFailed = policy.Policy.DeliveryBlocked, policy.Policy.BlockedBy, time.Now(), false
+			case policyErr != errMailPolicyNotRead:
+				log.Printf("monitoring: mail policy could not be read: %v", policyErr)
+				c.policyFailed = true
+			}
 			if err != nil {
 				log.Printf("monitoring: mail queue summary could not be read: %v", err)
 				c.failedAt = time.Now()
@@ -818,6 +845,65 @@ func (p *Panel) mailQueueProblems(observations []serviceObservation, now time.Ti
 		Value: float64(c.summary.Deferred), ObservedAt: metricsTime(c.at),
 		Action: monitoringProblemAction{Kind: "open", To: "/components/postfix"},
 	}}, nil
+}
+
+// errMailPolicyNotRead: the round did not read the policy (Postfix is not
+// installed).
+var errMailPolicyNotRead = errors.New("mail policy not read")
+
+// readMailPolicyBlocked is the Postfix page's own read (Agent.GetMailPolicy);
+// a refusal (unreadable, not installed) is a read that failed.
+var readMailPolicyBlocked = func(p *Panel, ctx context.Context) (transport.MailPolicyResponse, error) {
+	var resp transport.MailPolicyResponse
+	if err := p.callAgentContext(ctx, "Agent.GetMailPolicy", &transport.Empty{}, &resp); err != nil {
+		return resp, err
+	}
+	if resp.Error != "" || resp.Code != "" {
+		return resp, errors.New("refused: " + resp.Code)
+	}
+	return resp, nil
+}
+
+// mailDeliveryProblems (19 Dec 2026): Postfix cannot deliver mail to the
+// mailboxes on this server because of its two limits on one mailbox file,
+// as the mail policy read in the mail queue's round says. The mail then
+// waits in the active queue, which mail_queue_deferred does not count. The
+// line opens the Postfix page, where its repair is; this list never repairs.
+// A read that failed is said as unknown and keeps a problem it knew (D-024).
+// mailDeliveryProblems: Postfix iki tek posta dosyası sınırı yüzünden bu
+// sunucudaki posta kutularına teslim edemiyor. Satır Postfix sayfasını açar;
+// bu liste onarmaz. Başarısız okuma bilinmeyendir ve bilinen sorunu korur.
+func mailDeliveryProblems(observations []serviceObservation) ([]monitoringProblem, *monitoringUnknown) {
+	if !postfixInstalled(observations) {
+		return nil, nil
+	}
+	c := &mailQueueProblemReading
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.at.IsZero() && !c.installed {
+		return nil, nil
+	}
+	var unknown *monitoringUnknown
+	switch {
+	case c.policyFailed:
+		unknown = &monitoringUnknown{Source: "mail_policy", Reason: "unreadable"}
+	case c.policyAt.IsZero():
+		unknown = &monitoringUnknown{Source: "mail_policy", Reason: "checking"}
+	}
+	if c.blocked == "" {
+		return nil, unknown
+	}
+	// A value Postfix refuses is corrected on the server, not by the repair.
+	// Postfix'in reddettiği değeri sunucu sahibi sunucuda düzeltir.
+	actor := "administrator"
+	if c.blocked == transport.MailPolicyBlockedFileLimitInvalid {
+		actor = "server_owner"
+	}
+	return []monitoringProblem{{
+		Key: "mail_delivery_blocked", Kind: "mail_delivery_blocked", Severity: "critical", Actor: actor,
+		Subject: c.blocked, Reason: c.blocked, Name: strings.Join(c.blockedBy, ", "), ObservedAt: metricsTime(c.policyAt),
+		Action: monitoringProblemAction{Kind: "open", To: "/components/postfix"},
+	}}, unknown
 }
 
 // --- Security updates --------------------------------------------------------

@@ -3780,6 +3780,146 @@ Agent'ın adlandırdığı systemd birimi, `{detail}` sunucunun kendi satırıd�
   TR: "Geçerli posta politikası sunucudan okunamadı; bu yüzden ayarlar
   gösterilmiyor ve buradan kayıt yapılamıyor. Hiçbir şey değiştirilmedi. Tekrar
   deneyin."
+- Posta teslimini durduran mesaj boyutu (19 Ara 2026; aynı gün düzeltme turu
+  1). Sıfır olmayan bir `virtual_mailbox_limit` ya da `mailbox_size_limit`,
+  `message_size_limit`'ten küçükse (ya da mesaj boyutu 0, yani sınırsızsa)
+  Postfix'in virtual ve local teslim ajanları başlamaz ve `postfix check` bunu
+  görmez. CelikPanel bu ikisini hiç ayarlamıyordu ve Postfix'in varsayılanı
+  51200000 bayttır; bu yüzden 49 MB ya da daha büyük bir kayıt "uygulandı"
+  yanıtlarken barındırılan posta kutularına gelen her mesaj kuyrukta bekliyordu
+  (Debian 13 ve Ubuntu 26.04'te ölçüldü). İkisi main.cf'teki yazılışıyla
+  (`postconf -h`) ve Postfix'in kullandığı değerle (`postconf -xh`, ifadeler
+  açılmış) okunur. Boyut yazan kayıt, teslimi durduracak olan her birini aynı
+  `postconf -e` içinde o boyuta yükseltir; 0 ya da zaten yeterince büyük değer
+  sahibinindir ve kalır, hiçbiri düşürülmez, yalnız `$message_size_limit` olan
+  değer boyutu, yalnız öteki sınırın adı olan değer o sınırı kendiliğinden
+  izler. Çok küçük açılan başka bir ifadenin yerine sayı yazılır ve yanıt bunu
+  adlandırır. Her yükseltme başarı satırında ve denetim kaydında söylenir.
+  Postfix'in sayı olarak kabul etmediği değerin (50M gibi bir birim, bir sözcük,
+  hiçbir şeyi adlandırmayan ifade) üstüne asla yazılmaz ve hiçbir kaydı
+  reddettirmez; okuma onu sunucu sahibi için `mailbox_file_limit_invalid` olarak
+  bildirir. Sunucu bu durumdaysa okuma `delivery_blocked: mailbox_file_limit` ve
+  `blocked_by` (adlar) döndürür; Postfix sayfası aşağıdaki uyarıyı en üstte,
+  kuyruğun üstünde tek düğmeyle gösterir ve Şu anki sorunlar onu o sayfayı açan
+  kendi satırı olarak gösterir. Düğme, sunucunun tuttuğu değerlerin
+  `repair_delivery` ile kaydını kendi istek kimliği ve kendi adımıyla, ilerleme
+  penceresinde gönderir. Bekleyen posta Postfix'in etkin kuyruğunda kalır; ana
+  süreç duran ajanı 60 sn'de bir yeniden dener, bu yüzden onarımdan sonra
+  Postfix onu yaklaşık bir dakika içinde kendisi teslim eder (3 sn ile 55 sn
+  arası ölçüldü); kuyruğu boşaltmak ya da yeniden başlatmak gerekmez. Başarısız
+  kayıt main.cf'i olduğu gibi bırakır (tek `postconf -e`); yeniden yüklemesi
+  başarısız olan kayıt yukarıdaki gibi yanıtlanır. Yalnız main.cf okunur:
+  master.cf'te virtual ya da local hizmetindeki bir `-o` geçersiz kılması
+  görülmez (ölçüldü: o ajan için o karar verir).
+- `postfix.blocked.title`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server with these
+  settings: the largest message allowed is bigger than the largest mailbox file
+  Postfix may write. Mail that arrives waits in the queue until this is fixed."
+  TR: "Postfix bu ayarlarla bu sunucudaki posta kutularına posta teslim edemez:
+  izin verilen en büyük mesaj, Postfix’in yazabileceği en büyük posta kutusu
+  dosyasından büyük. Gelen posta, bu düzeltilene kadar kuyrukta bekler."
+- `postfix.blocked.action`
+  EN: "You, the server administrator, can fix it here: “Fix mail delivery”
+  raises that file limit to the largest message size and changes nothing else.
+  Postfix then delivers the waiting mail by itself within about a minute."
+  TR: "Sunucu yöneticisi olarak bunu buradan düzeltebilirsiniz: “Posta teslimini
+  düzelt” düğmesi bu dosya sınırını en büyük mesaj boyutuna yükseltir ve başka
+  hiçbir şeyi değiştirmez. Postfix bekleyen postayı ardından yaklaşık bir dakika
+  içinde kendisi teslim eder."
+- `postfix.blocked.detail`
+  EN: "In /etc/postfix/main.cf, message_size_limit is above: {names}."
+  TR: "/etc/postfix/main.cf içinde message_size_limit şunlardan büyük: {names}."
+- `postfix.blocked.fix`
+  EN: "Fix mail delivery"
+  TR: "Posta teslimini düzelt"
+- `postfix.blocked.progress`
+  EN: "Fixing mail delivery"
+  TR: "Posta teslimi düzeltiliyor"
+- `postfix.blocked.done`
+  EN: "Mail delivery is fixed: Postfix’s limit on one mailbox file now matches
+  the largest message, and Postfix was reloaded. It delivers the waiting mail by
+  itself within about a minute; the queue below shows it leave."
+  TR: "Posta teslimi düzeltildi: Postfix’in tek posta kutusu dosyası sınırı
+  artık en büyük mesaja eşit ve Postfix yeniden yüklendi. Bekleyen postayı
+  yaklaşık bir dakika içinde kendisi teslim eder; aşağıdaki kuyrukta çıktığını
+  görürsünüz."
+- `postfix.blocked.still`
+  EN: "The limit was saved, but a mailbox file limit in Postfix is still below
+  the largest message, so mail cannot be delivered; it may have been changed on
+  the server meanwhile. On the server, check the value this notice names in
+  /etc/postfix/main.cf."
+  TR: "Sınır kaydedildi, ancak Postfix’teki bir posta kutusu dosyası sınırı hâlâ
+  en büyük mesajdan küçük; bu yüzden posta teslim edilemiyor. Değer bu arada
+  sunucuda değiştirilmiş olabilir. Sunucuda /etc/postfix/main.cf içinde bu
+  uyarının adlandırdığı değere bakın."
+- `postfix.blocked.invalidTitle`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server: a limit on
+  one mailbox file in /etc/postfix/main.cf is not a whole number, so Postfix
+  refuses it. Mail that arrives waits in the queue until it is corrected."
+  TR: "Postfix bu sunucudaki posta kutularına posta teslim edemez:
+  /etc/postfix/main.cf içindeki bir tek posta kutusu dosyası sınırı tam sayı
+  değil, bu yüzden Postfix onu kabul etmiyor. Gelen posta, bu düzeltilene kadar
+  kuyrukta bekler."
+- `postfix.blocked.invalidAction`
+  EN: "The server owner corrects {names} in /etc/postfix/main.cf on the server
+  to a whole number of bytes (0 for no limit; units such as 50M are not
+  accepted), then runs sudo postfix reload. Postfix then delivers the waiting
+  mail by itself within about a minute; reload this page to check."
+  TR: "Sunucu sahibi, sunucuda /etc/postfix/main.cf içindeki {names} değerini
+  bayt cinsinden bir tam sayıya düzeltir (sınırsız için 0; 50M gibi birimler
+  kabul edilmez), ardından sudo postfix reload komutunu çalıştırır. Postfix
+  bekleyen postayı sonra yaklaşık bir dakika içinde kendisi teslim eder;
+  denetlemek için bu sayfayı yeniden yükleyin."
+- `postfix.raised.virtual_mailbox_limit`
+  EN: "The largest mailbox file Postfix allows was raised with it, from {from}
+  to {to}."
+  TR: "Postfix’in izin verdiği en büyük posta kutusu dosyası da bununla birlikte
+  {from} değerinden {to} değerine yükseltildi."
+- `postfix.raised.mailbox_size_limit`
+  EN: "The largest mailbox file Postfix allows for local accounts was raised
+  with it, from {from} to {to}."
+  TR: "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyası
+  da bununla birlikte {from} değerinden {to} değerine yükseltildi."
+- `pnow.mail_delivery_blocked.title`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server"
+  TR: "Postfix bu sunucudaki posta kutularına posta teslim edemiyor"
+- `pnow.mail_delivery_blocked.body`
+  EN: "The largest message allowed is bigger than the largest mailbox file
+  Postfix may write ({other}). Mail that arrives waits in the queue until this
+  is fixed. The administrator fixes it on the Postfix page with Fix mail
+  delivery; this line clears within five minutes of the fix."
+  TR: "İzin verilen en büyük mesaj, Postfix’in yazabileceği en büyük posta
+  kutusu dosyasından büyük ({other}). Gelen posta, bu düzeltilene kadar kuyrukta
+  bekler. Yönetici bunu Postfix sayfasında “Posta teslimini düzelt” düğmesiyle
+  düzeltir; bu satır düzeltmeden sonra beş dakika içinde kalkar."
+- `pnow.mail_delivery_blocked.body_invalid`
+  EN: "A limit on one mailbox file in /etc/postfix/main.cf is not a whole
+  number, so Postfix refuses it ({other}). Mail that arrives waits in the queue
+  until the server owner corrects it on the server; the Postfix page says how.
+  This line clears within five minutes of the correction."
+  TR: "/etc/postfix/main.cf içindeki bir tek posta kutusu dosyası sınırı tam
+  sayı değil, bu yüzden Postfix onu kabul etmiyor ({other}). Gelen posta, sunucu
+  sahibi bunu sunucuda düzeltene kadar kuyrukta bekler; nasıl yapılacağını
+  Postfix sayfası söyler. Bu satır düzeltmeden sonra beş dakika içinde kalkar."
+- `pnow.mail_delivery_blocked.action`
+  EN: "Open the Postfix page"
+  TR: "Postfix sayfasını aç"
+- `pnow.source.mail_policy`
+  EN: "mail delivery settings"
+  TR: "posta teslim ayarları"
+- `life.audit.key.mailbox_file_limit_raised`
+  EN: "the largest mailbox file Postfix allows, raised with it (bytes)"
+  TR: "Postfix’in izin verdiği en büyük posta kutusu dosyası, bununla
+  yükseltildi (bayt)"
+- `life.audit.key.local_mailbox_file_limit_raised`
+  EN: "the largest mailbox file Postfix allows for local accounts, raised with
+  it (bytes)"
+  TR: "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu
+  dosyası, bununla yükseltildi (bayt)"
+- `opstep.mailPolicy.repair`
+  EN: "Raising Postfix’s mailbox file limit and reloading Postfix"
+  TR: "Postfix’in posta kutusu dosyası sınırı yükseltiliyor ve Postfix yeniden
+  yükleniyor"
 
 **Configuration save (`POST /api/v1/config`), `502 CONFIG_RELOAD_FAILED`.**
 

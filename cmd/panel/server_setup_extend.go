@@ -75,10 +75,12 @@ func (p *Panel) serverSetupExtensionBase(ctx context.Context) *serverSetupDraft 
 
 // serverSetupMailProfileComponents are the setup components that select a
 // mail profile (serverSetupMailProfileIDs reads them back).
+// Their SMTP server is the one a setup installs for the seat
+// (smtp_server_seat.go).
 var serverSetupMailProfileComponents = map[string][]string{
-	core.MailProfileCore:      {"postfix", "dovecot"},
-	core.MailProfileWebmail:   {"postfix", "dovecot", "roundcube"},
-	core.MailProfileProtected: {"postfix", "dovecot", "rspamd"},
+	core.MailProfileCore:      {core.SMTPServerForSeat(nil), "dovecot"},
+	core.MailProfileWebmail:   {core.SMTPServerForSeat(nil), "dovecot", "roundcube"},
+	core.MailProfileProtected: {core.SMTPServerForSeat(nil), "dovecot", "rspamd"},
 }
 
 var errServerSetupMailProfileUnknown = errors.New("unknown mail profile")

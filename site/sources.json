@@ -119,11 +119,11 @@
         "says": "🌐 BIND | Service | `bind9`"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:822",
+        "cite": "cmd/panel/server_setup_components.go:838",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:802",
+        "cite": "cmd/panel/server_setup_components.go:818",
         "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1158,7 +1158,7 @@
     ],
     "spec.dns.v_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:822",
+        "cite": "cmd/panel/server_setup_components.go:838",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1286,7 +1286,7 @@
     ],
     "systems.arch.big.text": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10923",
+        "cite": "docs/OPERATION-GUIDANCE.md:11062",
         "says": "Syu`, failed units, `nginx -t`, PHP-FPM"
       }
     ],
@@ -1332,7 +1332,7 @@
     ],
     "systems.arch.updates.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10922",
+        "cite": "docs/OPERATION-GUIDANCE.md:11061",
         "says": "Arch.** No switch. The card lists"
       },
       {
@@ -1342,13 +1342,13 @@
     ],
     "systems.deb.major.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10929",
+        "cite": "docs/OPERATION-GUIDANCE.md:11068",
         "says": "(PostgreSQL 17 after 16,"
       }
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:822",
+        "cite": "cmd/panel/server_setup_components.go:838",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1402,7 +1402,7 @@
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:822",
+        "cite": "cmd/panel/server_setup_components.go:838",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1416,15 +1416,15 @@
     ],
     "systems.deb.updates.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10898",
+        "cite": "docs/OPERATION-GUIDANCE.md:11037",
         "says": "Automatic or manual (Debian, Ubuntu)"
       },
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10902",
+        "cite": "docs/OPERATION-GUIDANCE.md:11041",
         "says": "installs what"
       },
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10903",
+        "cite": "docs/OPERATION-GUIDANCE.md:11042",
         "says": "by default the security updates"
       },
       {

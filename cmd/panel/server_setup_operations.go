@@ -834,9 +834,11 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 				continue
 			}
 			plan.Components = append(plan.Components, serverSetupPlanComponent{ID: id, Selected: slices.Contains(draft.Customization.Components, id), Required: !slices.Contains(draft.Customization.Components, id), Installed: installed[id]})
-			switch id {
-			case "postfix", "dovecot", "rspamd", "roundcube":
+			if serverSetupMailProfileComponent(id) {
 				// These components are installed only by the audited mail profile.
+				continue
+			}
+			switch id {
 			case "node":
 				if !nodeSemverRe.MatchString(draft.NodeVersion) {
 					addBlocker("server_setup_node_version_required")
@@ -917,7 +919,7 @@ func (p *Panel) buildServerSetupPlan(ctx context.Context, state serverSetupState
 	// mail profile, which then installs with it instead of a temporary
 	// self-signed one. A server that already has a mail service keeps the
 	// earlier order: its accepted mail configuration is updated first.
-	mailCertificateFirst := len(mailProfiles) > 0 && !installed["postfix"] && !installed["dovecot"]
+	mailCertificateFirst := len(mailProfiles) > 0 && core.SMTPServerSeatHolder(func(id string) bool { return installed[id] }) == "" && !installed["dovecot"]
 	deferMail = mailCertificateFirst
 	if len(mailProfiles) > 0 {
 		if canonical, err := hostname.CanonicalFQDN(draft.MailHostname); err != nil || canonical != draft.MailHostname {
