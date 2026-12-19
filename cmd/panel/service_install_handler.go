@@ -267,6 +267,22 @@ func (p *Panel) runServiceInstall(
 			return result, serviceInstallFailure(errors.New("agent did not confirm nginx readiness"))
 		}
 	}
+	// D-055 (A1a): an Apache CelikPanel just installed is made ready for
+	// sites in the same job (the Agent's EnsureApacheReady); an Apache that
+	// was there before is never configured by it (D-022). Unreachable while
+	// Apache's catalogue row is closed (InstallDisabledReason).
+	if req.ServiceID == "apache" {
+		var arResp transport.EnsureApacheReadyResponse
+		if err := p.callAgentContext(ctx, "Agent.EnsureApacheReady", &mutationRequest, &arResp); err != nil {
+			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %w", err))
+		}
+		if arResp.Error != "" {
+			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %s", arResp.Error))
+		}
+		if !arResp.Ready {
+			return result, serviceInstallFailure(errors.New("agent did not confirm apache readiness"))
+		}
+	}
 
 	// Installing the mail stack is likewise only half done until postfix and
 	// dovecot are wired to the panel's virtual mailboxes.
