@@ -135,6 +135,17 @@ func resolveCatalogSiteFor(appID string, site transport.AppSiteIdentity, withLeg
 	if !ok || app.Kind != appcatalog.KindPHPSite || (app.Legacy() && !withLegacy) {
 		return catalogSite{}, fmt.Errorf("%q is not an application this agent can install", appID)
 	}
+	// D-055 (A1a): an application's include is not written for Apache yet;
+	// a site recorded on Apache, or on no web server CelikPanel writes for,
+	// is refused with its code before anything is read or written.
+	switch normalizedWebServerID(site.WebServer) {
+	case webServerNginx:
+	case webServerApache:
+		return catalogSite{}, apacheFeatureRefusal(services.WebFeatureAppInclude)
+	default:
+		return catalogSite{}, &webServerChoiceError{Code: transport.SiteWebServerUnknown, WebServer: site.WebServer,
+			Detail: "which is not a web server CelikPanel writes sites for"}
+	}
 	domain, err := hostname.CanonicalFQDN(site.Domain)
 	if err != nil || domain != site.Domain || site.SiteID <= 0 || site.SubscriptionID <= 0 || site.DomainID <= 0 {
 		return catalogSite{}, errors.New("site, subscription and domain identities are required")

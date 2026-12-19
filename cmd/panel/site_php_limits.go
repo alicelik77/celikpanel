@@ -497,9 +497,16 @@ func (p *Panel) writeSitePHPValues(ctx context.Context, site siteFileSite, setti
 	if clamped.TimeS > 0 {
 		timeout = clamped.TimeS + 10
 	}
-	out.nginxErr = p.callAgentContext(ctx, "Agent.ApplySiteSettingsIncludeV1", &transport.SiteSettingsIncludeRequest{
-		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Domain: site.Domain, DomainID: site.DomainID, UploadMB: clamped.UploadMB, TimeoutS: timeout,
-	}, &out.nginx)
+	// D-055 (A1a): the include is written by the site's recorded web server.
+	webServer, recordErr := p.siteWebServerOfDomain(ctx, site.DomainID)
+	if recordErr != nil {
+		out.nginxErr = recordErr
+	} else {
+		out.nginxErr = p.callAgentContext(ctx, "Agent.ApplySiteSettingsIncludeV1", &transport.SiteSettingsIncludeRequest{
+			ExpectedBuildCommit: strings.TrimSpace(buildCommit), Domain: site.Domain, DomainID: site.DomainID, UploadMB: clamped.UploadMB, TimeoutS: timeout,
+			WebServer: webServer,
+		}, &out.nginx)
+	}
 	if out.nginxErr != nil || out.nginx.Outcome == transport.SiteSettingsIncludeRefused {
 		out.refused = true
 		back := p.sitePoolRequest(ctx, site, transport.SitePoolOperationSettings)

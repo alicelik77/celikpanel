@@ -185,6 +185,11 @@ type CreateSiteRequest struct {
 	// mark on the new home, and a compensation removes a home only when the
 	// mark holds it. Required.
 	CreationID string `json:",omitempty"`
+	// WebServer (D-055, A1a, additive) is the web server the site is
+	// recorded on (sites.web_server). The Agent writes the site's files with
+	// that web server's writer and refuses, with a code, when it is not the
+	// one installed. "" is nginx (an older Panel).
+	WebServer string `json:",omitempty"`
 }
 
 // SiteHomeMarkRefused (14 December 2026, D-053): the file system refused the
@@ -647,6 +652,11 @@ type ApplyVhostRequest struct {
 	// up (Thunderbird autoconfig, Outlook Autodiscover). Nil renders the file
 	// exactly as before.
 	MailAutoconfig *MailAutoconfigRequest `json:"mail_autoconfig,omitempty"`
+	// WebServer (D-055, A1a, additive) is the web server the site is
+	// recorded on (sites.web_server). The Agent writes the site's files with
+	// that web server's writer and refuses, with a code, when it is not the
+	// one installed. "" is nginx (an older Panel).
+	WebServer string `json:"web_server,omitempty"`
 }
 
 // MailAutoconfigRequest is the mail server's name the answers carry and

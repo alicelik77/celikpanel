@@ -398,18 +398,22 @@ type appSiteFacts struct {
 	// record (sitePHPWireForm): "per_site" for a site whose PHP runs in a
 	// service of its own, "" otherwise.
 	phpForm string
+	// webServer (D-055, A1a) is the wire form of the site's recorded web
+	// server (core.SiteWebServerOnTheWire).
+	webServer string
 }
 
 func (p *Panel) appSiteFacts(ctx context.Context, target appInstallTarget) (appSiteFacts, error) {
 	var facts appSiteFacts
-	var php, socket sql.NullString
+	var php, socket, webServer sql.NullString
 	var ssl sql.NullInt64
-	err := p.db.GetDB().QueryRowContext(ctx, `SELECT php_version, ssl_enabled, php_fpm_socket FROM sites WHERE id = ?`, target.SiteID).Scan(&php, &ssl, &socket)
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT php_version, ssl_enabled, php_fpm_socket, web_server FROM sites WHERE id = ?`, target.SiteID).Scan(&php, &ssl, &socket, &webServer)
 	if err != nil {
 		return facts, err
 	}
 	facts.phpVersion, facts.https = strings.TrimSpace(php.String), ssl.Int64 == 1
 	facts.phpForm = sitePHPRecordWireForm(target.SiteID, socket.String)
+	facts.webServer = core.SiteWebServerOnTheWire(webServer.String)
 	return facts, nil
 }
 
@@ -428,7 +432,7 @@ func appSiteIdentity(target appInstallTarget, domainID int, site appSiteFacts) t
 	return transport.AppSiteIdentity{
 		SiteID: target.SiteID, SubscriptionID: target.SubscriptionID, DomainID: domainID,
 		Domain: target.Domain, Username: services.SiteUsername(target.Domain), PHPVersion: site.phpVersion,
-		PHPForm: site.phpForm,
+		PHPForm: site.phpForm, WebServer: site.webServer,
 	}
 }
 

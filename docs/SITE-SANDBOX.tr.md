@@ -511,6 +511,8 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
   sunucunun hizmetlerine dosyalarıyla değil, ağ ya da soketleri üzerinden ulaşır:
   - `/etc/nginx` (her sitenin sunucu bloğu alan adını söyler): nginx'in ana süreci onu root olarak
     okur; sitenin PHP'sine ve programlarına nginx üzerinden ulaşılır, onlar bu dosyaları okumaz.
+  - `/etc/apache2` (D-055: Apache'nin site dosyaları da alan adlarını aynı biçimde söyler): Apache'nin
+    ana süreci onu root olarak okur; sitenin PHP'sine Apache üzerinden ulaşılır, o bu dosyaları okumaz.
   - `/var/log` (alan adı başına web günlükleri, posta günlüğü): korumalı birimler günlüklerini
     `/run/systemd/journal` üzerinden yazar, o kalır; sitenin kendi PHP'si `error_log = syslog` ile
     yazar.

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -65,7 +66,7 @@ var siteNotDeletedAdminMessages = map[string]string{
 // It answers the request itself and returns true when the deletion must not
 // start.
 func (p *Panel) checkSiteDeletion(ctx context.Context, w http.ResponseWriter, r *http.Request,
-	siteID, subscriptionID, domainID int, domain, phpVersion string) bool {
+	siteID, subscriptionID, domainID int, domain, phpVersion, webServer string) bool {
 	siteHome, err := hostingpath.SiteHome(domain)
 	if err != nil {
 		writeServerError(w, errors.New("derive stored site home: "+err.Error()))
@@ -81,6 +82,8 @@ func (p *Panel) checkSiteDeletion(ctx context.Context, w http.ResponseWriter, r 
 		PHPVersion:          phpVersion,
 		SiteHome:            siteHome,
 		CheckOnly:           true,
+		// D-055 (A1a): the site's recorded web server (sites.web_server).
+		WebServer: core.SiteWebServerOnTheWire(webServer),
 	}
 	var answer transport.DeleteSiteResponse
 	if err := p.callAgentContext(ctx, "Agent.DeleteSite", &request, &answer); err != nil {

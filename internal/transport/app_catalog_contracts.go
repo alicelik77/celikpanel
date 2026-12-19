@@ -25,6 +25,10 @@ type AppSiteIdentity struct {
 	// the Agent then decides from the server alone, as before. An earlier
 	// Agent ignores it.
 	PHPForm string `json:"php_form,omitempty"`
+	// WebServer (D-055, A1a, additive): the web server the site is recorded
+	// on. An application's include is not written for Apache yet: a site
+	// recorded on Apache is refused with a code. "" is nginx.
+	WebServer string `json:"web_server,omitempty"`
 }
 
 // AppMissingExtension is one PHP extension the site's PHP lacks.
