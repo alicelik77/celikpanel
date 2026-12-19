@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -100,6 +101,7 @@ type s2Scan struct {
 	chooser                     string
 	chooserPostfix, chooserExim bool
 	chooserErr                  error
+	eximUnknown                 string
 	strictExim, strictPostfix   bool
 	bestExim, bestPostfix       bool
 	unitsExim, unitsPostfix     []string
@@ -116,7 +118,7 @@ func (r *s2Run) scan(check, label string) s2Scan {
 	if err == nil {
 		var reading smtpServerReading
 		reading, s.chooserErr = r.agent.smtpServerOnHost(profile)
-		s.chooser, s.chooserPostfix, s.chooserExim = reading.installed(), reading.postfix, reading.exim
+		s.chooser, s.chooserPostfix, s.chooserExim, s.eximUnknown = reading.installed(), reading.postfix, reading.exim, reading.eximUnknown
 	} else {
 		s.chooserErr = err
 	}
@@ -146,8 +148,8 @@ func (r *s2Run) scan(check, label string) s2Scan {
 	fold := map[string]bool{"exim": s.foldExim, "postfix": s.foldPostfix}
 	s.postfixTakenBy = core.SeatTakenBy(postfix, fold)
 	s.eximTaken = core.SeatTakenBy(exim, fold)
-	r.note(check, "%s: chooser=%q (postfix %t, exim %t, err %v); strict exim %t postfix %t (err %v); best-effort exim %t postfix %t; units exim [%s] postfix [%s] (err %v); panel fold exim %t postfix %t; Postfix's seat taken by %q, Exim's by %q",
-		label, s.chooser, s.chooserPostfix, s.chooserExim, s.chooserErr, s.strictExim, s.strictPostfix, idsErr,
+	r.note(check, "%s: chooser=%q (postfix %t, exim %t, exim unknown %q, err %v); strict exim %t postfix %t (err %v); best-effort exim %t postfix %t; units exim [%s] postfix [%s] (err %v); panel fold exim %t postfix %t; Postfix's seat taken by %q, Exim's by %q",
+		label, s.chooser, s.chooserPostfix, s.chooserExim, s.eximUnknown, s.chooserErr, s.strictExim, s.strictPostfix, idsErr,
 		s.bestExim, s.bestPostfix, strings.Join(s.unitsExim, ","), strings.Join(s.unitsPostfix, ","), unitsErr,
 		s.foldExim, s.foldPostfix, s.postfixTakenBy, s.eximTaken)
 	r.note(check, "%s: packages %s", label, s2OneLine(s2Sh(`dpkg-query -W -f='${db:Status-Abbrev}${Package} ' 'exim4*' postfix 2>/dev/null`)))
@@ -376,18 +378,28 @@ func TestS2EximRealSystem(t *testing.T) {
 	r.expect("b", result.Success, "and a reload is verified again")
 	r.expect("b", strings.Join(r.eximHeld("b"), ",") == "127.0.0.1:25,[::1]:25", "Exim holds the loopback pair again")
 
+	// m2 (fix round 1, M2): Debian's own way to add port 465 and a
+	// queue-only daemon, each restarted through the Services action.
+	r.eximDaemonOptions("m2")
+
 	// f. Measure only: what a site's program sees of Exim and what its
 	// sendmail does with the default configuration.
 	r.measureSite()
 
-	// c. Removal of the Agent's Exim.
+	// c. Removal of the Agent's Exim; since fix round 1 (M3) its preview
+	// names the folder, the kept copy and the queue first.
+	r.removalPreview("c")
 	r.remove("c", "exim")
 	r.eximGone("c", "after the Agent's removal of heavy")
+	kept := strings.TrimSpace(s2Sh("find /var/backups/celikpanel/kept -name s2-owner-added.conf"))
+	r.expect("c", kept != "", "the owner's added file is kept (%s)", kept)
 
 	// d. Debian's light flavour installed by hand.
 	r.s2Apt("d", "install --no-install-recommends exim4-daemon-light")
 	s := r.scan("d", "light by hand")
 	r.expect("d", s.chooser == "exim" && s.strictExim && s.bestExim, "chooser and scan say Exim is installed")
+	// m1 (fix round 1, M1): held, unpacked and half-configured.
+	r.eximInBetween("m1")
 	r.remove("d", "exim")
 	r.eximGone("d", "after the Agent's removal of light")
 	r.install("d", "postfix")
@@ -401,6 +413,8 @@ func TestS2EximRealSystem(t *testing.T) {
 	s = r.scan("e", "Postfix by hand over Exim")
 	r.expect("e", s.chooser == "postfix" && s.strictPostfix && !s.strictExim && !s.bestExim && len(s.unitsExim) == 0 && s.postfixTakenBy == "",
 		"Postfix installed, Exim not, and Postfix's row is not blocked by Exim")
+	// s1 (fix round 1, S1): the install refuses over what apt's swap left.
+	r.installRefused("s1")
 	r.s2Apt("e", "install --no-install-recommends exim4-daemon-heavy")
 	s = r.scan("e", "Exim by hand over Postfix")
 	r.expect("e", s.chooser == "exim" && s.strictExim && !s.strictPostfix && !s.bestPostfix && len(s.unitsPostfix) == 0 && s.eximTaken == "",
@@ -551,4 +565,118 @@ func (r *s2Run) mailAfter(check, label string) {
 	r.note(check, "%s: paniclog %s", label, strings.ReplaceAll(s2Sh("cat /var/log/exim4/paniclog 2>&1 | tail -n 4"), "\n", " | "))
 	r.note(check, "%s: queue %s", label, strings.ReplaceAll(s2Sh("exim4 -bpc; exim4 -bp | head -12"), "\n", " | "))
 	r.note(check, "%s: mailboxes %s", label, strings.ReplaceAll(s2Sh("ls -la /var/mail/; for f in /var/mail/*; do [ -s \"$f\" ] && { echo \"-- $f\"; grep -E '^(From |Subject:|X-Failed|Delivered-To)' \"$f\" | head -8; }; done"), "\n", " | "))
+}
+
+// eximDaemonOptions is fix round 1's M2 check: the daemon's own options in
+// /etc/default/exim4 (README.Debian's port 465, and a queue runner without
+// -bd), each restarted through the Services action, read as verified.
+func (r *s2Run) eximDaemonOptions(check string) {
+	const defaults = "/etc/default/exim4"
+	original, err := os.ReadFile(defaults)
+	if err != nil {
+		r.fail(check, "read %s: %v", defaults, err)
+		return
+	}
+	for _, c := range []struct{ label, line, want string }{
+		{"port 465 as README.Debian says", "EXIMSERVICE='-bdf -q30m -oX 465:25 -oP /run/exim4/exim.pid'", "127.0.0.1:25,127.0.0.1:465,[::1]:25,[::1]:465"},
+		{"a queue runner only", "EXIMSERVICE='-q30m'", ""},
+	} {
+		if err := os.WriteFile(defaults, append(append([]byte{}, original...), []byte("\n"+c.line+"\n")...), 0o644); err != nil {
+			r.t.Fatal(err)
+		}
+		result := r.action(check, "restart")
+		held := r.eximHeld(check)
+		r.note(check, "%s: daemon %s; -bP %s", c.label, s2OneLine(s2Sh("tr '\\0' ' ' < /proc/$(systemctl show -p MainPID --value exim4.service)/cmdline")),
+			s2OneLine(s2Sh("exim4 -bP local_interfaces daemon_smtp_ports")))
+		r.expect(check, result.Success && result.Outcome == transport.ServiceActionVerified && strings.Join(held, ",") == c.want,
+			"%s: the restart is verified (%s) and the daemon holds [%s]", c.label, result.Applied, strings.Join(held, ","))
+	}
+	if err := os.WriteFile(defaults, original, 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	result := r.action(check, "restart")
+	r.expect(check, result.Success && result.Outcome == transport.ServiceActionVerified && strings.Join(r.eximHeld(check), ",") == "127.0.0.1:25,[::1]:25",
+		"with the file restored the restart is verified and Exim holds the loopback pair")
+}
+
+// removalPreview is fix round 1's M3 check: before the removal, the
+// preview names the packages, Exim's folder, where the owner's added files
+// are kept and the number of queued messages, as Exim itself counts them.
+func (r *s2Run) removalPreview(check string) {
+	if err := os.WriteFile("/etc/exim4/s2-owner-added.conf", []byte("# a file the owner added\n"), 0o640); err != nil {
+		r.t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		s2Sh("printf 'Subject: s2 queued\\n\\nqueued body\\n' | exim4 -odq someone@s2-remote.invalid")
+	}
+	count := strings.TrimSpace(s2Sh("exim4 -bpc"))
+	var preview transport.ServiceRemovalPreviewResponse
+	err := r.agent.ServiceRemovalPreviewV1(&transport.ServiceRemovalPreviewRequest{ID: "exim"}, &preview)
+	facts := preview.MailServerRemoval
+	r.note(check, "removal preview: err %v state %q error %q requested %v remove %v facts %+v; exim4 -bpc says %s", err, preview.State, preview.Error, preview.Requested, preview.Remove, facts, count)
+	r.expect(check, err == nil && facts != nil && facts.QueueKnown && strconv.Itoa(facts.QueuedMessages) == count && count != "0" &&
+		facts.ConfigDir == "/etc/exim4" && facts.KeptFilesDir == "/var/backups/celikpanel/kept" && facts.QueueDir == "/var/spool/exim4" &&
+		strings.Join(facts.Packages, " ") == strings.Join(preview.Requested, " "),
+		"the preview names the packages, the folder, the kept place and the %s queued messages", count)
+}
+
+// eximInBetween is fix round 1's M1 check on Debian's light flavour: held is
+// Exim; unpacked and half-configured are unknown, which keeps the unit
+// answer, the Services row and the seat; back to installed, Exim again.
+func (r *s2Run) eximInBetween(check string) {
+	state := func() string { return strings.TrimSpace(s2Sh("dpkg-query -W -f='${Status}' exim4-daemon-light")) }
+	r.note(check, "hold: %s; state %q", s2OneLine(s2Sh("apt-mark hold exim4-daemon-light")), state())
+	s := r.scan(check, "light held")
+	r.expect(check, s.chooser == "exim" && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "exim",
+		"a held Exim is Exim: the chooser, the scans, its Services row and the seat")
+	r.note(check, "unhold: %s", s2OneLine(s2Sh("apt-mark unhold exim4-daemon-light")))
+	unknownKeeps := func(label string) {
+		s := r.scan(check, label)
+		r.expect(check, s.eximUnknown != "" && !s.chooserExim && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "exim",
+			"%s: Exim is unknown (%q) and keeps the unit answer, its Services row and the seat", label, s.eximUnknown)
+	}
+	r.note(check, "the owner unpacks the package again: %s; state %q", s2OneLine(s2Sh("cd /var/tmp && apt-get -q download exim4-daemon-light 2>&1 | tail -1; dpkg --unpack /var/tmp/exim4-daemon-light_*.deb 2>&1 | tail -2")), state())
+	if strings.Contains(state(), "unpacked") {
+		unknownKeeps("light unpacked")
+	} else {
+		r.fail(check, "the unpacked state was not reached (%q)", state())
+	}
+	// A broken source makes the package's own restart in its postinst fail.
+	broken := "/etc/exim4/exim4.conf.localmacros"
+	if err := os.WriteFile(broken, []byte("s2_not_an_exim_option = yes\n"), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	r.note(check, "dpkg --configure with a broken source: %s; state %q", s2OneLine(s2Sh("dpkg --configure exim4-daemon-light 2>&1 | tail -3")), state())
+	if strings.Contains(state(), "half-configured") {
+		unknownKeeps("light half-configured")
+	} else {
+		r.note(check, "half-configured was not reached this way (%q); measured, not checked", state())
+	}
+	if err := os.Remove(broken); err != nil {
+		r.t.Fatal(err)
+	}
+	r.note(check, "dpkg --configure -a: %s; state %q", s2OneLine(s2Sh("dpkg --configure -a 2>&1 | tail -2; systemctl reset-failed exim4.service; systemctl start exim4.service; systemctl is-active exim4.service")), state())
+	s = r.scan(check, "light configured again")
+	r.expect(check, s.chooser == "exim" && s.eximUnknown == "" && s.strictExim, "configured again, Exim is Exim")
+	s2Sh("rm -f /var/tmp/exim4-daemon-light_*.deb")
+}
+
+// installRefused is fix round 1's S1 check: what apt's swap to Postfix left
+// of Exim (rc packages, /etc/exim4) refuses the install before apt.
+func (r *s2Run) installRefused(check string) {
+	svc := *core.GetManagedServiceByID("exim")
+	svc.InstallDisabledReason = ""
+	packages := func() string {
+		return s2OneLine(s2Sh(`dpkg-query -W -f='${db:Status-Abbrev}${Package}=${Version} ' 'exim4*' postfix 2>/dev/null; wc -l < /var/log/apt/history.log`))
+	}
+	before := packages()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	var resp InstallServiceResponse
+	err := r.agent.installServiceWith(ctx, &InstallServiceRequest{ID: "exim"}, &svc, nil, "", "", &resp)
+	after := packages()
+	r.note(check, "Agent install step over the leftovers: err %v installed %t code %q error %q; dpkg and apt history before %s, after %s", err, resp.Installed, resp.ErrorCode, resp.Error, before, after)
+	r.expect(check, err == nil && !resp.Installed && resp.ErrorCode == errCodeInstallEarlierExim && before == after &&
+		strings.Contains(resp.Error, "sudo apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy") && strings.Contains(resp.Error, "Who acts"),
+		"the install refuses before apt, says who acts and the purge command, and nothing changed")
 }
