@@ -457,6 +457,13 @@ type UninstallServiceResponse struct {
 	// RemovedWithConfirmation are the packages that went with the removal
 	// on the owner's confirmation (ConfirmedRemovals). Additive.
 	RemovedWithConfirmation []string `json:"removed_with_confirmation,omitempty"`
+	// RemovedPackages are the packages the removal took, as its checked
+	// plan named them for the package manager: the requested ones, those it
+	// took on the owner's confirmation, and every automatically installed
+	// package the removal left unused (E1 fix round 2). Before it, the list
+	// was only inside Detail's English sentence. Additive.
+	// RemovedPackages: kaldırmanın götürdüğü paketlerin tamamı; eklemelidir.
+	RemovedPackages []string `json:"removed_packages,omitempty"`
 }
 
 // PackageRemovalCollateral is one package a removal would take that it did

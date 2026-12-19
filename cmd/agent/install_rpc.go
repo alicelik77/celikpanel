@@ -1771,6 +1771,7 @@ func (a *Agent) uninstallServiceWithOps(
 		removed = work.request.Packages
 	}
 	resp.Removed = true
+	resp.RemovedPackages = append([]string{}, removed...)
 	resp.Detail = fmt.Sprintf("removed %s", strings.Join(removed, ", "))
 	if len(work.request.Confirmed) > 0 {
 		resp.RemovedWithConfirmation = append([]string{}, work.request.Confirmed...)

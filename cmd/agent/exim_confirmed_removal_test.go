@@ -332,3 +332,54 @@ func TestEximRemovalPreviewNamesBsdMailxAsAFactOfItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// E1 fix round 2: the preview's checked list holds every package the purge
+// names, the automatically installed ones the removal leaves unused too,
+// and the answer of a removal names all it took (removed_packages).
+// Önizlemenin listesi öksüz kalan paketleri de adlandırır; yanıt götürülenlerin tamamını söyler.
+func TestEximRemovalNamesEveryPackageThePurgeTakes(t *testing.T) {
+	oldSpool, oldTraces := eximSpoolDir, removalTraceReader
+	t.Cleanup(func() { eximSpoolDir, removalTraceReader = oldSpool, oldTraces })
+	eximSpoolDir, removalTraceReader = t.TempDir(), nil
+	var removed packageRemovalRequest
+	var kept []string
+	stops := 0
+	ops := eximUninstallOps(t, &removed, &kept, &stops)
+	ops.disableUnit, ops.removePackages = nil, nil
+	apt := eximAPT("bsd-mailx")
+	// liblockfile1 became unused by this removal: the purge with
+	// --auto-remove names it, the plain one does not.
+	apt.full = purgLines(append(append([]string{}, debianEximPackages...), "bsd-mailx", "liblockfile1")...)
+	executorFor := func(string) (packageRemovalExecutor, error) {
+		return packageRemovalExecutor{family: "apt", tool: "/usr/bin/apt-get", run: apt.run, mutate: apt.mutate}, nil
+	}
+	resp := emptyServiceRemovalPreview()
+	serviceRemovalPreviewWithOps(context.Background(), &transport.ServiceRemovalPreviewRequest{ID: core.EximServiceID}, &resp, ops, executorFor)
+	want := append(append([]string{}, debianEximPackages...), "bsd-mailx", "liblockfile1")
+	if resp.State != "checked" || !reflect.DeepEqual(resp.Remove, want) || !reflect.DeepEqual(resp.ConfirmRemovals, []string{"bsd-mailx"}) {
+		t.Fatalf("preview %+v", resp)
+	}
+
+	ops = eximUninstallOps(t, &removed, &kept, &stops)
+	ops.removePackages = func(_ string, request packageRemovalRequest, hooks removalHooks) (packageRemovalPlan, string, error) {
+		if err := hooks.runStop(); err != nil {
+			return packageRemovalPlan{}, "", err
+		}
+		return packageRemovalPlan{Requested: request.Packages, Remove: want, Confirmable: request.Confirmed}, "", nil
+	}
+	var answer UninstallServiceResponse
+	if err := (&Agent{}).uninstallServiceWithOps(&InstallServiceRequest{ID: core.EximServiceID, ConfirmedRemovals: []string{"bsd-mailx"}}, &answer, ops); err != nil {
+		t.Fatal(err)
+	}
+	if !answer.Removed || !reflect.DeepEqual(answer.RemovedPackages, want) || !reflect.DeepEqual(answer.RemovedWithConfirmation, []string{"bsd-mailx"}) {
+		t.Fatalf("answer %+v", answer)
+	}
+	// A refused removal names nothing as removed.
+	answer = UninstallServiceResponse{}
+	if err := (&Agent{}).uninstallServiceWithOps(&InstallServiceRequest{ID: core.EximServiceID, ConfirmedRemovals: []string{"nginx"}}, &answer, ops); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Removed || len(answer.RemovedPackages) != 0 {
+		t.Fatalf("refused answer %+v", answer)
+	}
+}

@@ -68,9 +68,12 @@ func TestEximUninstallPassesTheConfirmedSetThroughUnchanged(t *testing.T) {
 	f.agent.uninstallAnswer = func(id string, resp *transport.UninstallServiceResponse) {
 		resp.Detail = "removed exim4-base, exim4-config, exim4-daemon-light, bsd-mailx; bsd-mailx went with it on the owner's confirmation"
 		resp.RemovedWithConfirmation = []string{"bsd-mailx"}
+		resp.RemovedPackages = []string{"exim4-base", "exim4-config", "exim4-daemon-light", "bsd-mailx", "liblockfile1"}
 	}
 	recorder := postServiceUninstall(t, f, `{"service_id":"exim","confirmed_removals":["bsd-mailx"]}`)
-	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"removed_with_confirmation":["bsd-mailx"]`) {
+	everything := `"removed_packages":["exim4-base","exim4-config","exim4-daemon-light","bsd-mailx","liblockfile1"]`
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"removed_with_confirmation":["bsd-mailx"]`) ||
+		!strings.Contains(recorder.Body.String(), everything) {
 		t.Fatalf("confirmed: %d %s", recorder.Code, recorder.Body.String())
 	}
 	f.agent.mu.Lock()
@@ -83,7 +86,8 @@ func TestEximUninstallPassesTheConfirmedSetThroughUnchanged(t *testing.T) {
 	if err := f.panel.db.GetDB().QueryRow(`SELECT COALESCE(details, '') FROM audit_logs WHERE action = 'service.uninstall:exim' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(details, `"removed_with_confirmation":["bsd-mailx"]`) {
+	// The change history names every package the removal took, as the Agent answered.
+	if !strings.Contains(details, `"removed_with_confirmation":["bsd-mailx"]`) || !strings.Contains(details, everything) {
 		t.Fatalf("audit details %s", details)
 	}
 

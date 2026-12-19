@@ -1013,6 +1013,10 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	if len(resp.RemovedWithConfirmation) > 0 {
 		removalDetails["removed_with_confirmation"] = resp.RemovedWithConfirmation
 	}
+	// Every package the removal took, as the Agent answered (E1 fix round 2).
+	if len(resp.RemovedPackages) > 0 {
+		removalDetails["removed_packages"] = resp.RemovedPackages
+	}
 	for key, value := range versionSupportDetails(req.ServiceID, req.Package) {
 		if key == "version" || key == "support" {
 			removalDetails[key] = value
@@ -1148,6 +1152,9 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(resp.RemovedWithConfirmation) > 0 {
 		answer["removed_with_confirmation"] = resp.RemovedWithConfirmation
+	}
+	if len(resp.RemovedPackages) > 0 {
+		answer["removed_packages"] = resp.RemovedPackages
 	}
 	if len(movedTools) > 0 {
 		answer["moved"] = movedTools
