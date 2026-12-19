@@ -862,6 +862,36 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		}
 	}
 
+	// Slice A1b (review 3B RB3; Apache only, nginx has no checkPairs): before
+	// any file of the batch changes, every certificate and key the enabled
+	// configuration names outside the files this batch writes is loaded. One
+	// that does not load would stop Apache on this batch's reload; the batch
+	// is refused with nothing changed, naming that pair's site and file. The
+	// files the batch writes are left out here (a batch that gives a broken
+	// site another certificate or takes its HTTPS away is never refused for
+	// that site's old pair) and checked, with everything else, after they are
+	// written.
+	var preErr error
+	preChecked := s.checkPairs == nil
+	preCheck := func() error {
+		if !preChecked {
+			preChecked = true
+			preErr = s.checkPairs(siteWriteDomains(writes), true)
+		}
+		return preErr
+	}
+	if len(writes) > 0 {
+		if err := preCheck(); err != nil {
+			for _, plan := range writes {
+				result := &results[plan.index]
+				result.Outcome = transport.SiteFileOutcomeRefused
+				result.Reason = transport.SiteFileReasonKeyPairRefused
+				result.Detail = boundedSiteFileDetail(err.Error())
+			}
+			return results, err
+		}
+	}
+
 	var touched []plannedSiteFileWrite
 	// Whether nginx ran before these writes decides what follows a put-back
 	// (set12 cell RP1).
@@ -962,7 +992,12 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		challenge, state := s.challengeFileState(item)
 		switch state {
 		case transport.SiteFileChallengeAbsent, transport.SiteFileChallengeDiffers:
-			err := ensureSiteIncludeDir(s.panelDir(item.Domain))
+			// A challenge file alone also reloads the server: the same check
+			// first (A1b), once.
+			err := preCheck()
+			if err == nil {
+				err = ensureSiteIncludeDir(s.panelDir(item.Domain))
+			}
 			if err == nil {
 				err = writeManagedSiteFile(challenge.path, challenge.sealed, challenge.inspected)
 			}
@@ -1068,7 +1103,8 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 	}
 	if len(touched) == 0 && len(challenges) == 0 && len(trafficFiles) == 0 {
 		setValidation()
-		return results, nil
+		// preErr: a challenge file was refused before it was written (A1b).
+		return results, preErr
 	}
 
 	failTouched := func(reason, detail string) {
@@ -1111,17 +1147,18 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		}
 		rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 		failTouched(s.refusedReason, detail)
-		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s validation failed: %w", s.name, err), rollbackErr, nginxBefore))
+		return results, markSiteFileRestore(s, results, touched, finishSiteFileUnloaded(s, fmt.Errorf("%s validation failed: %w", s.name, err), rollbackErr, nginxBefore))
 	}
 	// Fix round 3, decision 3 (Apache only; nginx has neither part, so its
 	// path is the one above, unchanged): apache2ctl -t does not load a
 	// site's certificate and key, and a pair that does not match stops
-	// Apache on its reload. Every pair the batch names is loaded first.
-	if s.keyPairs {
-		if err := checkSiteKeyPairs(items); err != nil {
+	// Apache on its reload. A1b (RB3): every pair the enabled configuration
+	// names is loaded first, the batch's own written files included.
+	if s.checkPairs != nil {
+		if err := s.checkPairs(siteWriteDomains(touched), false); err != nil {
 			rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 			failTouched(transport.SiteFileReasonKeyPairRefused, err.Error())
-			return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, err, rollbackErr, nginxBefore))
+			return results, markSiteFileRestore(s, results, touched, finishSiteFileUnloaded(s, err, rollbackErr, nginxBefore))
 		}
 	}
 	var proveAfterReload func() error
@@ -1131,7 +1168,23 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 	if err := s.reload(); err != nil {
 		rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 		failTouched(transport.SiteFileReasonReloadFailed, err.Error())
-		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s reload failed: %w", s.name, err), rollbackErr, nginxBefore))
+		cause := fmt.Errorf("%s reload failed: %w", s.name, err)
+		if s.putBackUnloaded {
+			// Apache (A1b): a reload that answered an error may still have
+			// been taken, or have stopped it. The proof says which: not taken
+			// (the same master serves what it served before, which is what
+			// the put-back files are) reloads nothing more; otherwise the
+			// put-back ends as after a reload that was not shown running
+			// (started again only when its unit failed).
+			if proveAfterReload != nil {
+				var notTaken *SiteFileReloadNotTakenError
+				if proofErr := proveAfterReload(); errors.As(proofErr, &notTaken) {
+					return results, markSiteFileRestore(s, results, touched, finishSiteFileUnloaded(s, fmt.Errorf("%w (%v)", cause, proofErr), rollbackErr, nginxBefore))
+				}
+			}
+			return results, markSiteFileRestore(s, results, touched, finishSiteFileRestart(s, cause, rollbackErr))
+		}
+		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, cause, rollbackErr, nginxBefore))
 	}
 	// A write counts as applied only when the server is shown running as it
 	// must after the reload (Apache: its master in its protected view with
@@ -1141,6 +1194,13 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		if err := proveAfterReload(); err != nil {
 			rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 			failTouched(transport.SiteFileReasonNotRunningAfterReload, err.Error())
+			var notTaken *SiteFileReloadNotTakenError
+			if errors.As(err, &notTaken) {
+				// A1b: the server still serves what it loaded before, which
+				// is what the put-back files are; nothing more is reloaded.
+				cause := fmt.Errorf("%s did not take the reload (%v); this batch's site files were put back", s.name, err)
+				return results, markSiteFileRestore(s, results, touched, finishSiteFileUnloaded(s, cause, rollbackErr, nginxBefore))
+			}
 			cause := fmt.Errorf("%s was not shown running in its protected view after the reload (%v); this batch's site files were put back", s.name, err)
 			return results, markSiteFileRestore(s, results, touched, finishSiteFileRestart(s, cause, rollbackErr))
 		}
@@ -1237,6 +1297,31 @@ func finishSiteFileRollback(s siteFileServer, cause, rollbackErr error, before s
 	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceReloaded, Server: s.restoredServer}
 }
 
+// finishSiteFileUnloaded ends the put-back of a batch the server never
+// reloaded (its check, or the key pair check, refused it before the reload).
+// nginx: finishSiteFileRollback, as before. Apache (A1b, review 3B RB3): the
+// server never loaded any of the batch, so nothing is reloaded: every reload
+// of Apache loads every pair again and is itself a risk, and the files are
+// exactly what Apache loaded (Service unchanged).
+func finishSiteFileUnloaded(s siteFileServer, cause, rollbackErr error, before string) error {
+	if !s.putBackUnloaded {
+		return finishSiteFileRollback(s, cause, rollbackErr, before)
+	}
+	if rollbackErr != nil {
+		return fmt.Errorf("%w; rollback incomplete: %v", cause, rollbackErr)
+	}
+	// The put-back configuration is checked (not loaded): when the check still
+	// refuses a line elsewhere, the words say so, as they always did; the
+	// server keeps serving what it loaded before either way.
+	if err := s.validate(); err != nil {
+		if line, ok := s.refusedLine(err); ok {
+			return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotReloaded, Check: boundedSiteFileDetail(line), Server: s.restoredServer}
+		}
+		return fmt.Errorf("%w; rollback incomplete: rollback validation: %v", cause, err)
+	}
+	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceUnchanged, Server: s.restoredServer}
+}
+
 // finishSiteFileRestart ends a put-back after the server was not shown
 // running after its reload: the put-back configuration is checked, the
 // server is started again and shown running (VhostRestoredError, Service
@@ -1251,6 +1336,12 @@ func finishSiteFileRestart(s siteFileServer, cause, rollbackErr error) error {
 	if err := s.validate(); err != nil {
 		return fmt.Errorf("%w; rollback incomplete: rollback validation: %v; %s", cause, err, unknown)
 	}
+	// A1b (RB3): Apache would not start with a pair that does not load.
+	if s.checkPairs != nil {
+		if err := s.checkPairs(nil, false); err != nil {
+			return fmt.Errorf("%w; rollback incomplete: the put-back configuration names a pair that does not load (%v); %s", cause, err, unknown)
+		}
+	}
 	if s.restart == nil {
 		return fmt.Errorf("%w; rollback incomplete: no start was possible; %s", cause, unknown)
 	}
@@ -1264,6 +1355,18 @@ func finishSiteFileRestart(s siteFileServer, cause, rollbackErr error) error {
 		return fmt.Errorf("%w; rollback incomplete: after the put-back %s was not shown running in its protected view (%v); %s", cause, s.name, err, unknown)
 	}
 	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceRestarted, Server: s.restoredServer}
+}
+
+// SiteFileReloadNotTakenError is a proof's answer after a reload (A1b,
+// RB2): the server's master still runs, in its view, the generation it ran
+// before; no new generation started. Its files are put back and it is not
+// reloaded again (Service unchanged).
+type SiteFileReloadNotTakenError struct {
+	Detail string
+}
+
+func (e *SiteFileReloadNotTakenError) Error() string {
+	return "the reload was not taken: " + e.Detail
 }
 
 // SiteFileServerStoppedError is a server's restart answer (fix round 4,

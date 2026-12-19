@@ -58,10 +58,18 @@ type siteFileServer struct {
 	// (managed_vhost_probe.go); nil where the server has no probe.
 	measureKept     func(item ManagedVhostItem, challenge string) validationProbeResult
 	publishForProbe func(item ManagedVhostItem) (string, string)
-	// keyPairs: every certificate and key the batch names are loaded
-	// together before the reload (Apache, fix round 3: apache2ctl -t does not
-	// load them, and a bad pair stops Apache on the reload). nginx: false.
-	keyPairs bool
+	// checkPairs (Apache; nginx: nil, its path is unchanged) loads every
+	// certificate and key the enabled configuration names (A1b, review 3B
+	// RB1/RB3: apache2ctl -t does not load them, and one bad pair stops
+	// Apache on any reload). before: the check before any file of the batch
+	// changes, which leaves out the files of domains (about to be written);
+	// otherwise domains' files are the batch's own, named as such in the
+	// refusal.
+	checkPairs func(domains []string, before bool) error
+	// putBackUnloaded (Apache): the put-back of a batch that was never
+	// reloaded reloads nothing (Service unchanged), and a reload that
+	// answered an error ends as one not shown running.
+	putBackUnloaded bool
 	// reloadProof, when set, is taken right before the reload; the function
 	// it returns says after the reload whether the server runs as it must.
 	// restart starts it again after a put-back and shows it running. nginx:
@@ -72,6 +80,15 @@ type siteFileServer struct {
 	// probe are rendered for this server (nginx). Without it an item that
 	// carries one is refused, never dropped (refuseUnrendered).
 	extraParts bool
+}
+
+// siteWriteDomains are the domains of a batch's planned or made writes.
+func siteWriteDomains(plans []plannedSiteFileWrite) []string {
+	domains := make([]string, 0, len(plans))
+	for _, plan := range plans {
+		domains = append(domains, plan.domain)
+	}
+	return domains
 }
 
 // apacheServerName names Apache in VhostRestoredError.Server.

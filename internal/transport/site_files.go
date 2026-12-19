@@ -536,6 +536,11 @@ const (
 	// was stopped by someone else during the change (its unit inactive, not
 	// failed); after the put-back it was not started and stays stopped.
 	SiteFileServiceStoppedDuringChange = "stopped_during_change"
+	// SiteFileServiceUnchanged (A1b, review 3B RB3; additive): Apache's
+	// check, or its key pair check, refused the batch before any reload; the
+	// files were put back and Apache was not reloaded: it never loaded any
+	// of the batch and keeps serving what it loaded before.
+	SiteFileServiceUnchanged = "unchanged"
 )
 
 // Why a service was not reloaded after a put-back (SiteFileResult.ServiceReason).

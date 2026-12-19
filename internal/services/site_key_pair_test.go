@@ -94,10 +94,10 @@ func TestApacheEngineRefusesAKeyPairThatDoesNotLoadBeforeTheReload(t *testing.T)
 			t.Fatalf("result %+v", result)
 		}
 	}
-	// Apache was never reloaded with the pair: the one reload is the
-	// put-back's, of the configuration it ran before.
-	if h.reloads != reloads+1 {
-		t.Fatalf("reloads %d after %d", h.reloads, reloads)
+	// Apache was never reloaded with the pair, and the put-back reloads
+	// nothing either (A1b, RB3): Apache had loaded none of the batch.
+	if h.reloads != reloads || restored.Service != transport.SiteFileServiceUnchanged {
+		t.Fatalf("reloads %d after %d, service %q", h.reloads, reloads, restored.Service)
 	}
 	if after, _ := os.ReadFile(ApacheSiteVhostPath("k.example")); string(after) != string(before) {
 		t.Fatal("the site's file must be put back byte for byte")
@@ -182,16 +182,17 @@ func TestApacheEngineStartsApacheAgainWhenItIsNotRunningAfterTheReload(t *testin
 func TestNginxPathHasNoneOfApachesAfterReloadParts(t *testing.T) {
 	ng := &NginxGenerator{}
 	s := ng.siteFileServer()
-	if s.keyPairs || s.reloadProof != nil || s.restart != nil {
-		t.Fatalf("nginx's server must have none of Apache's parts: keyPairs %v proof %v restart %v", s.keyPairs, s.reloadProof != nil, s.restart != nil)
+	if s.checkPairs != nil || s.putBackUnloaded || s.reloadProof != nil || s.restart != nil {
+		t.Fatalf("nginx's server must have none of Apache's parts: pairs %v put-back %v proof %v restart %v",
+			s.checkPairs != nil, s.putBackUnloaded, s.reloadProof != nil, s.restart != nil)
 	}
 	ag, err := NewApacheGenerator()
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := ag.siteFileServer()
-	if !a.keyPairs {
-		t.Fatal("Apache's server loads every pair")
+	if a.checkPairs == nil || !a.putBackUnloaded {
+		t.Fatal("Apache's server loads every pair and puts back an unloaded batch without a reload")
 	}
 	cert, _, otherKey := writeTestKeyPair(t, t.TempDir(), "n.example")
 	if err := checkSiteKeyPairs([]ManagedVhostItem{{Domain: "n.example", SSLCert: cert, SSLKey: otherKey}}); err == nil {
