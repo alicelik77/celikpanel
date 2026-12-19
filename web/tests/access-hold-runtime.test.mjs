@@ -96,8 +96,9 @@ const gateURL = dataModule(`import React, { useCallback, useState, useEffect, us
  const RecoveryAccess = props => React.createElement('aside', { cause: props.cause, checking: props.checking, user: props.user }, 'recovery');
  const AuthProvider = ({ user, onLogout, children }) => { fixture().logout = onLogout; return React.createElement('section', { 'data-user': user.username }, children); };
  const LicenseOnboarding = ({ children, suspended }) => React.createElement('article', { suspended }, children);
- const PageLoading = () => null, ComponentOperationProvider = ({ children }) => children, ServerSetupGate = ({ children }) => children;
- const AppRoutes = () => React.createElement(fixture().Routes);
+ const PageLoading = () => null;
+ // Since 19 Dec 2026 the signed-in part (src/SignedIn.tsx: the operation provider, the first-run redirect and the routes) is one slot.
+ const SignedInSlot = () => React.createElement(fixture().Routes);
  const publishSystemUpdateAuthentication = value => { fixture().published.push(value); fixture().onPublished?.(value); };
  const shouldApplyUnauthorizedResponse = (request, current) => request === current;
  ${ts.transpileModule(app.slice(app.indexOf('function AuthGate()'), app.indexOf('function StandaloneRecovery(')) + '\nexport { AuthGate };', { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText}`);

@@ -129,7 +129,7 @@ test('every old Settings section address is replaced by its new page', () => {
     // An additional user never had Settings; the route guard still sends them home.
     assert.equal(nav.settingsRedirect('?section=account', 'additional_user'), null);
 
-    const app = read('../src/App.tsx');
+    const app = read('../src/SignedIn.tsx');
     const route = app.slice(app.indexOf('function SettingsRoute()'), app.indexOf('function AppRoutes()'));
     assert.match(route, /const target = settingsRedirect\(location\.search, role\);/);
     assert.match(route, /if \(target\) return <Navigate to=\{target\} replace \/>;/);
@@ -146,7 +146,8 @@ function walk(dir, keep) {
         return statSync(full).isDirectory() ? walk(full, keep) : keep(full) ? [full] : [];
     });
 }
-const appSource = read('../src/App.tsx');
+// The session gate (App.tsx) and, since 19 Dec 2026, the routes in the signed-in part (SignedIn.tsx).
+const appSource = read('../src/App.tsx') + read('../src/SignedIn.tsx');
 const routes = [...appSource.matchAll(/<Route path="([^"]+)"/g)].map((match) => match[1]).filter((path) => path !== '*');
 const settingsSource = read('../src/components/Settings.tsx');
 const settingsSections = settingsSource.match(/type SettingsSectionID = ([^;]+);/)[1].split('|').map((part) => part.trim().replace(/'/g, ''));
@@ -253,7 +254,7 @@ test('each new page has a header that says what it is for and moved content, nev
         assert.match(source, /<PageHeader title=\{t\('nav\.[a-zA-Z]+'\)\}/, page);
         for (const needle of needles) assert.ok(source.includes(needle), `${page} misses ${needle}`);
     }
-    const app = read('../src/App.tsx');
+    const app = read('../src/SignedIn.tsx');
     for (const [path, page] of [['/account', 'AccountPage'], ['/security', 'SecurityPage'], ['/maintenance', 'MaintenancePage'], ['/dns-infrastructure', 'DNSPeersPage']]) {
         assert.ok(app.includes(`<Route path="${path}" element={<PageWithLayout><${page} /></PageWithLayout>} />`), path);
     }
