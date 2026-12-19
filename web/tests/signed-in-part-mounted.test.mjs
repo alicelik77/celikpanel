@@ -91,6 +91,12 @@ const freshSlot = async () => (await import(dataModule(`// slot ${++slots}\nimpo
  ${compile(slotSource).replace(/import\(['"]\.\/SignedIn['"]\)/g, 'globalThis.loadSignedIn()')}
  export { SignedInSlot };`))).SignedInSlot;
 assert.match(slotSource, /import\('\.\/SignedIn'\)/, 'the slot fetches the signed-in part');
+// The build wraps an import() and anything chained onto it in its preload helper; a load the entry point answers with
+// its one reload then comes out of that helper as nothing. The check must run after the helper, so the import stands
+// alone (the real browser check found a chained check turning that case into a TypeError, 19 Dec 2026).
+assert.match(slotSource, /const importSignedIn = \(\) => import\('\.\/SignedIn'\);/, 'the import stands alone');
+assert.doesNotMatch(slotSource, /import\('\.\/SignedIn'\)\s*\.then/, 'no check chained onto the import itself');
+assert.match(slotSource, /lazy\(\(\) => importSignedIn\(\)\.then\(/, 'the check runs on what the helper hands back');
 
 const ID = 'a'.repeat(32);
 const KEYS = ['celikpanel.components.operation-id', 'celikpanel.components.operation-label'];

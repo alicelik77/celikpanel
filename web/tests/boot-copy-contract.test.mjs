@@ -371,7 +371,8 @@ test('the eager module list still matches what the application imports staticall
 // into the boot payload with it.
 test('every screen is still reached lazily', () => {
   // The routes are in the signed-in part, which App.tsx itself fetches lazily (19 Dec 2026).
-  assert.match(read('src/App.tsx'), /lazy\(\(\) => import\('\.\/SignedIn'\)/);
+  assert.match(read('src/App.tsx'), /const importSignedIn = \(\) => import\('\.\/SignedIn'\);/);
+  assert.match(read('src/App.tsx'), /lazy\(\(\) => importSignedIn\(\)/);
   assert.doesNotMatch(read('src/App.tsx'), /^import [^\n]*from '\.\/SignedIn'/m);
   const app = read('src/SignedIn.tsx');
   const componentsDir = fileURLToPath(new URL('src/components/', web));

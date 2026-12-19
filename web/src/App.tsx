@@ -50,7 +50,14 @@ const SuspendedScreen = lazyNamed(() => import('./components/SuspendedScreen'), 
 // gelene dek açılış göstergesi kalır. Yüklenemezse bu yerde Tekrar dene ile
 // söylenir; güncelleme izleyicisi çalışmayı sürdürür.
 class SignedInLoadError extends Error {}
-const loadSignedIn = () => lazy(() => import('./SignedIn').then(
+// The import stands alone so that the build's preload wrapper ends before the
+// check below: chained onto import() directly, the check ran inside the wrapper,
+// and a load the entry point answers with its one reload became a module with
+// nothing in it instead of this error (found in the real browser check).
+// İçe aktarma tek başına durur; denetim, derlemenin ön yükleme sarmalayıcısından
+// sonra çalışır.
+const importSignedIn = () => import('./SignedIn');
+const loadSignedIn = () => lazy(() => importSignedIn().then(
   (module) => {
     if (!module?.SignedInPart) throw new SignedInLoadError('the signed-in part did not load');
     return { default: module.SignedInPart };
