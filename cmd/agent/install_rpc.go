@@ -480,7 +480,10 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		if installErr != nil {
 			var notable *packageInstallNotableRefusal
 			var vendor *packageInstallVendorRefusal
-			if errors.As(installErr, &notable) {
+			var modPHP *packageInstallModPHPRefusal
+			if errors.As(installErr, &modPHP) {
+				resp.ErrorCode = errCodeInstallModPHPRefused
+			} else if errors.As(installErr, &notable) {
 				resp.ErrorCode = errCodeInstallNeedsConfirmation
 				resp.Notable = append([]transport.NotableInstall{}, notable.Notable...)
 			} else if errors.As(installErr, &vendor) {
