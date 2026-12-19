@@ -136,6 +136,16 @@ scenario('a repair that raised a limit names it, from what to what, an expressio
       + 'postfix.raised.virtual_mailbox_limit[48.8 MB|60 MB] postfix.raised.mailbox_size_limit[$my_limit (38.1 MB)|60 MB]' }]);
   });
 
+scenario('a limit set to 0 with a message size of 0 is said as no limit, never "to 0"',
+  [['GET', '/mail/policy', () => Response.json(blocked)],
+    ['PUT', '/mail/policy', () => Response.json({ success: true, policy: healthy, applied: 'reloaded', raised: [
+      { name: 'virtual_mailbox_limit', from: '51200000', from_bytes: 51200000, to: 0 },
+    ] })]], async () => {
+    await press(fixButton());
+    assert.deepEqual(globalThis.operationEnds, [{ state: 'done', message: 'postfix.blocked.done '
+      + 'postfix.unlimited.virtual_mailbox_limit[48.8 MB|0]' }]);
+  });
+
 scenario('a repair after which only a value Postfix refuses is left ends blocked with the owner\'s words',
   [['GET', '/mail/policy', () => Response.json(blocked)],
     ['PUT', '/mail/policy', () => Response.json({ success: true, policy: { ...healthy, delivery_blocked: 'mailbox_file_limit_invalid', blocked_by: ['mailbox_size_limit'] }, applied: 'reloaded' })]], async () => {
@@ -166,7 +176,9 @@ test('the notice, its button, its progress and its endings exist in English and 
     'postfix.raised.virtual_mailbox_limit', 'postfix.raised.mailbox_size_limit', 'opstep.mailPolicy.repair',
     'pnow.mail_delivery_blocked.title', 'pnow.mail_delivery_blocked.body', 'pnow.mail_delivery_blocked.body_invalid',
     'pnow.mail_delivery_blocked.action', 'pnow.source.mail_policy',
-    'life.audit.key.mailbox_file_limit_raised', 'life.audit.key.local_mailbox_file_limit_raised']) {
+    'life.audit.key.mailbox_file_limit_raised', 'life.audit.key.local_mailbox_file_limit_raised',
+    'postfix.unlimited.virtual_mailbox_limit', 'postfix.unlimited.mailbox_size_limit',
+    'life.audit.key.mailbox_file_limit_unlimited', 'life.audit.key.local_mailbox_file_limit_unlimited']) {
     assert.equal(typeof englishCatalogue[key], 'string', `en ${key}`);
     assert.equal(typeof turkishCatalogue[key], 'string', `tr ${key}`);
     assert.notEqual(englishCatalogue[key], turkishCatalogue[key], key);
@@ -178,8 +190,17 @@ test('the notice, its button, its progress and its endings exist in English and 
       assert.match(catalogue[key], /\{from\}/);
       assert.match(catalogue[key], /\{to\}/);
     }
+    // "No limit" says what it was and never a number it was "raised" to.
+    for (const key of ['postfix.unlimited.virtual_mailbox_limit', 'postfix.unlimited.mailbox_size_limit']) {
+      assert.match(catalogue[key], /\{from\}/);
+      assert.doesNotMatch(catalogue[key], /\{to\}/);
+    }
     // The notice says what the read knows: delivery cannot happen, and mail that arrives waits.
     assert.doesNotMatch(catalogue['postfix.blocked.title'], /is waiting|bekliyor ve/);
+  }
+  for (const name of ['virtual_mailbox_limit', 'mailbox_size_limit']) {
+    assert.match(englishCatalogue[`postfix.unlimited.${name}`], /has no limit/);
+    assert.match(turkishCatalogue[`postfix.unlimited.${name}`], /sınırı yok/);
   }
   assert.match(englishCatalogue['postfix.blocked.title'], /cannot deliver/);
   assert.match(englishCatalogue['postfix.blocked.title'], /Mail that arrives waits in the queue until/);
