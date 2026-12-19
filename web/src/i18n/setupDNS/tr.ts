@@ -50,4 +50,6 @@ export const trSetupDNS: Record<SetupDNSKey, string> = {
     "setup.guide.infrastructureDNSWaiting": "DNS yayını gerekli DNS servisini veya eşleşen sunucunun doğrulamasını bekliyor. Mevcut kayıtları değiştirmeden önce bildirilen gereksinimi kontrol edin.",
     "setup.guide.infrastructureDNSPeer": "Yedek DNS sunucusu {peer} ({peerIP}) henüz yapılandırılmadıysa DNS kurulumunu şimdi başlatın. Zaten yapılandırıldıysa aktarım ilişkisini ve DNS bağlantısını kontrol edin.",
     "setup.guide.primaryDNSWaiting": "Bu yedek DNS sunucusu, ana DNS sunucusu {primary} ({primaryIP}) sunucusunu bekliyor. Ana DNS sunucusunun DNS yapılandırmasını başlatın veya tamamlayın ve bu yedek DNS sunucusunun bölgeleri aktarmasına izin verin. Ana DNS sunucusunun tüm barındırma kurulumunun bitmesi gerekmez.",
+    "setup.mailChoice.loading": "Posta sunucusu sorusu yükleniyor…",
+    "setup.mailChoice.loadFailed": "Sayfanın bu bölümü, posta sunucusuyla ilgili soru, yüklenemedi. Hiçbir şey değiştirilmedi. “Tekrar dene” düğmesine basın; Exim’i aşağıdaki komutla kendiniz bir terminalde de kaldırabilirsiniz; kurulumun geri kalanı her zamanki gibi çalışır.",
 };

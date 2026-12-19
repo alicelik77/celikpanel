@@ -2,6 +2,8 @@ import type { SetupDNSKey } from './setupDNS/en';
 // alpha.127: the Monitoring page's own copy, loaded with its route (monitoringAlerts.ts).
 import type { MonitoringAlertsKey } from './monitoringAlerts/en';
 import type { MailOutgoingKey } from './mailOutgoing/en';
+// 19 Dec 2026: the first setup's mail server question, loaded with its own lazy module (setupMailChoice.ts).
+import type { SetupMailChoiceKey } from './setupMailChoice/en';
 // alpha.128: the data tools' own copy, loaded with their screen (dataTools.ts).
 import type { DataToolsKey } from './dataTools/en';
 // alpha.129: connections from outside to a database, loaded with their screen (dbRemote.ts).
@@ -708,4 +710,4 @@ export type ScreenKey =
     | DbLoadMemoryScreenKey
     | RemovalTracesScreenKey
     | AccountNameScreenKey;
-export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;
+export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey | SetupMailChoiceKey;

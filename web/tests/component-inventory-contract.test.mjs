@@ -276,6 +276,7 @@ test('no screen was left behind: every managed-services scan caller is accounted
         'components/ServiceShell.tsx',  // the operator's check, from a button
         'components/Dashboard.tsx',     // the operator's check, and its own conditional check (12 Oct 2026)
         'components/ComponentOperation.tsx', // after an operation the operator started
+        'components/SetupMailChoice.tsx', // the first setup's "Remove Exim…", its conditional check when the owner opens it (19 Dec 2026)
         'lib/managedServices.ts',       // a component page's own conditional check on an unverifiable record (15 Oct 2026, D-032)
         'lib/api.ts',                   // the client method those callers share
     ]);

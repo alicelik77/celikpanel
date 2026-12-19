@@ -88,7 +88,18 @@ var componentWrittenFiles = map[string][]string{
 	// postgresql-common's postinst writes these.
 	"postgresql-common": {"createcluster.conf", "root.crt", "user_clusters", "environment", "pg_ctl.conf",
 		"start.conf", "supported_versions", "pg_upgradecluster.d/*"},
-	// exim4-config's postinst writes its debconf answers here.
+}
+
+// componentKeptFiles are files in a component's own folders that a removal
+// always copies first when they exist, whoever wrote them (paths relative to
+// the folder). Debian's Exim settings, update-exim4.conf.conf, are written by
+// exim4-config's postinst from the debconf answers, which are the owner's
+// when he ran `dpkg-reconfigure exim4-config`, or edited by hand; it may hold
+// his smarthost and his relay domains (D-055, the first setup's removal of
+// Exim, review R2). The copy is root's only, as every kept copy is.
+// Bileşen klasöründe, kim yazmış olursa olsun kaldırmadan önce kopyası
+// alınan dosyalar: Debian'ın Exim ayarları.
+var componentKeptFiles = map[string][]string{
 	"exim4": {"update-exim4.conf.conf"},
 }
 
@@ -272,6 +283,20 @@ func isCelikPanelFile(path string) bool {
 	return strings.Contains(strings.ToLower(filepath.Base(path)), "celikpanel")
 }
 
+// alwaysKept: a file of the component's own folder whose copy is always kept.
+func alwaysKept(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	for _, name := range componentKeptFiles[filepath.Base(dir)] {
+		if filepath.ToSlash(rel) == name {
+			return true
+		}
+	}
+	return false
+}
+
 // writtenByScripts: a file the package's maintainer scripts or CelikPanel
 // write into the component's own folder.
 func writtenByScripts(dir, path string) bool {
@@ -309,11 +334,16 @@ func keepOwnerFiles(component string, packages, units []string, status io.Reader
 	ucf := ucfRegistered()
 	keep := &ownerFilesKeep{root: filepath.Join(keptFilesRoot, fmt.Sprintf("%s-%s", component, pgLeftoverNow().UTC().Format("20060102T150405Z")))}
 	var candidates []keptOwnerFile
+	considered := map[string]bool{}
 	consider := func(path, kind string, cleared bool) {
+		if considered[path] {
+			return
+		}
 		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() {
 			return
 		}
+		considered[path] = true
 		file := keptOwnerFile{path: path, kind: kind, cleared: cleared, mode: info.Mode().Perm()}
 		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
 			file.uid, file.gid = int(stat.Uid), int(stat.Gid)
@@ -387,7 +417,7 @@ func keepOwnerFiles(component string, packages, units []string, status io.Reader
 	for _, dir := range keep.ownDirs {
 		walk(dir, func(path string) {
 			keep.inventory = append(keep.inventory, path)
-			if mayBeOwners(path) && !writtenByScripts(dir, path) {
+			if (mayBeOwners(path) && !writtenByScripts(dir, path)) || alwaysKept(dir, path) {
 				consider(path, "added", true)
 			}
 		})

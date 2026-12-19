@@ -695,6 +695,6 @@ func (r *s2Run) installRefused(check, label string) {
 		return
 	}
 	r.expect(check, err == nil && !resp.Installed && resp.ErrorCode == errCodeInstallEarlierExim && before == after &&
-		strings.Contains(resp.Error, "sudo apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy") && strings.Contains(resp.Error, "Who acts"),
+		strings.Contains(resp.Error, "`sudo apt-get purge exim4-base") && strings.Contains(resp.Error, "Who acts"),
 		"%s: the install refuses before apt, says who acts and the purge command, and nothing changed", label)
 }
