@@ -2673,6 +2673,40 @@ only the pin.
 >   peaked at 134.6 MiB, the largest answers of 5 and 10 sign-ins at 172.1 and 158.6 MiB, with
 >   no memory event. Our own measurement on real systems stays the one that counts.
 
+> **Amendment of 19 December 2026: the pin names `v0.1.0-beta.4`** (nothing here changes a
+> decision).
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.4`: commit `555f3f0…`, the archive's,
+>   manifest's and program's SHA-256 and its source at that commit, each computed from the
+>   carried files. The signing key is the same file (byte for byte the tool's
+>   `release/signing-key.pem` at that commit; its SHA-256 in the pin is unchanged), the new
+>   manifest's signature verifies with it, and the manifest stays format 1.
+> - **Our copy** is the pre-release `carried-celikdbmanager-v0.1.0-beta.4` of CelikPanel's
+>   repository, holding the four release files unmodified (their SHA-256 equal those of the
+>   tool's own release); `make dbmanager-fetch` reads it. The copies of `v0.1.0-beta.1` to
+>   `v0.1.0-beta.3` stay.
+> - **What the join needs, read in the two archives and between the two tags:** the three units
+>   of the panel way, the tool's stand-alone unit, the licence, the third-party notices and,
+>   of the screens, `favicon.svg` and `look.js` are byte for byte those of `v0.1.0-beta.3`;
+>   between the tags no Go file changed and nothing under `cmd/`, `internal/` or `release/`,
+>   so the command line's flags, the sockets' names, the control routes, the headers and
+>   `release/RELEASE.md` are those of `v0.1.0-beta.3`; the program's build record names the
+>   same Go release, modules and build settings; `RELEASE` names the pinned version, commit,
+>   os and arch. The program differs only in the screens it embeds and the version it
+>   reports. The screens' page, script and style are new builds (`index.html` names the new
+>   file names); the page's code that talks to the door (`web/src/lib/api.ts`) is unchanged,
+>   so the door needs nothing new.
+> - **What the release carries for the server's owner.** In the tool, a database or schema
+>   with nothing in it shows its groups with 0, and the tables' row carries a "New table"
+>   button that opens the table designer; the page no longer sends a request that could sign
+>   in again for a connection it shows closed; an open or an SQL tab's session whose outcome
+>   is not known is said as not known, not as a failure.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's `release/RELEASE.md` is
+>   unchanged at the new tag (two large answers, `MemoryMax=256M`); its release notes say the
+>   memory was not measured again in its variants, the program's code being unchanged. The
+>   page behind our real door is first looked at, and our own measurement on real systems
+>   made, in the combined check before the release.
+
 ---
 
 ## F. Turning it on, and the PHP tools' end
