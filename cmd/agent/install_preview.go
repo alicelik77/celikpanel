@@ -51,6 +51,10 @@ const (
 	errCodeInstallNeedsConfirmation = "INSTALL_NEEDS_CONFIRMATION"
 	errCodeInstallPHPVersionRefused = "INSTALL_PHP_VERSION_REFUSED"
 	errCodeInstallVendorReplacement = "INSTALL_VENDOR_REPLACEMENT_REFUSED"
+	// errCodeInstallModPHPRefused (D-055, A1a): an install that would bring
+	// Apache's mod_php, whatever was confirmed and whether Apache is
+	// installed or not.
+	errCodeInstallModPHPRefused = "INSTALL_MOD_PHP_REFUSED"
 
 	serviceInstallPreviewBound = 25 * time.Second
 	notableInstallCap          = 48
@@ -60,6 +64,7 @@ var (
 	phpInstallVersionPackage = regexp.MustCompile(`^php([0-9]{1,2}\.[0-9]{1,2})-`)
 	phpFPMVersionPackage     = regexp.MustCompile(`^php([0-9]{1,2}\.[0-9]{1,2})-fpm$`)
 	apachePackage            = regexp.MustCompile(`^(apache2|apache2-bin|libapache2-mod-php.*)$`)
+	modPHPPackage            = regexp.MustCompile(`^libapache2-mod-php.*$`)
 	databaseServerPackages   = []struct {
 		re        *regexp.Regexp
 		component string
@@ -367,6 +372,41 @@ func (r *packageInstallVendorRefusal) Error() string {
 	}
 	return fmt.Sprintf("installing %s would replace the distribution's %s with the %s repository's builds; nothing was installed. The repository is not confined to its component on this server: see its card under Components",
 		strings.Join(r.Packages, ", "), strings.Join(capNames(names, 12), ", "), repo)
+}
+
+// packageInstallModPHPRefusal (D-055, A1a, decision 9): the install would
+// bring Apache's mod_php. It runs every site's PHP inside Apache, as the web
+// server's one account, so one site's PHP could read every other site's
+// files, and its package switches Apache to the prefork MPM (APACHE-FACTS
+// Q3). CelikPanel never installs it, whatever was confirmed and whether
+// Apache is installed or not; a package of it already on the server is left
+// as it is (only a new install is refused). Nothing was installed.
+type packageInstallModPHPRefusal struct {
+	Packages []string
+	Refused  []string
+}
+
+func (r *packageInstallModPHPRefusal) Error() string {
+	return fmt.Sprintf("%s: installing %s would also install %s (Apache's mod_php, which runs every site's PHP as the web server's one account); CelikPanel never installs it, so nothing was installed. Each site's PHP runs in its own PHP-FPM service: install PHP-FPM from Components instead",
+		errCodeInstallModPHPRefused, strings.Join(r.Packages, ", "), strings.Join(capNames(r.Refused, 12), ", "))
+}
+
+// modPHPRefusal is the refusal of a simulation that newly installs mod_php,
+// nil otherwise.
+func modPHPRefusal(packages []string, sim aptSimulation) error {
+	var refused []string
+	for _, name := range sim.Installed {
+		if _, upgrade := sim.Upgrades[name]; upgrade {
+			continue
+		}
+		if modPHPPackage.MatchString(packageBaseName(name)) {
+			refused = append(refused, packageBaseName(name))
+		}
+	}
+	if len(refused) == 0 {
+		return nil
+	}
+	return &packageInstallModPHPRefusal{Packages: append([]string{}, packages...), Refused: refused}
 }
 
 // notableInstallGuard refuses a simulation whose notable installs are not

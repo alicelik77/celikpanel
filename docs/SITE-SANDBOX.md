@@ -641,6 +641,9 @@ the server takes back while it restarts.
   - `/etc/nginx` (every site's server block names its domain): nginx's master
     reads it as root; a site's PHP and programs are reached through nginx and
     never read its files.
+  - `/etc/apache2` (D-055: Apache's site files name their domains the same
+    way): Apache's parent process reads it as root; a site's PHP is reached
+    through Apache and never reads its files.
   - `/var/log` (per-domain web logs, the mail log): sandboxed units log to the
     journal through `/run/systemd/journal`, which stays; a site's own PHP
     logs with `error_log = syslog`.

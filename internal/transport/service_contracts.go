@@ -702,6 +702,16 @@ type EnsureNginxReadyResponse struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// EnsureApacheReadyResponse (D-055, A1a) is the answer of the step that
+// makes an Apache CelikPanel just installed ready for sites. Changes names
+// each change made, in words (none when everything was in place).
+type EnsureApacheReadyResponse struct {
+	Ready   bool     `json:"ready"`
+	Changed bool     `json:"changed"`
+	Changes []string `json:"changes,omitempty"`
+	Error   string   `json:"error,omitempty"`
+}
+
 type WebmailMutationRequest struct {
 	ServiceMutationBinding
 }

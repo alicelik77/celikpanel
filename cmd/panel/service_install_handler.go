@@ -270,6 +270,32 @@ func (p *Panel) runServiceInstall(
 			return result, serviceInstallFailure(errors.New("agent did not confirm nginx readiness"))
 		}
 	}
+	// D-055 (A1a): Apache is made ready for sites in the same job (the
+	// Agent's EnsureApacheReady). The D-022 boundary is the Agent's, not this
+	// call's (review 1, M1): the Agent changes Apache only when this job
+	// installed the package and it is in the package's own state, or when
+	// CelikPanel's own earlier readiness is there (a repair); an Apache that
+	// was there before is a coded refusal before any change. Every change
+	// the Agent made is kept in the job's result and its audit row
+	// (apache_readiness_changes). Unreachable while Apache's catalogue row is
+	// closed (InstallDisabledReason).
+	if req.ServiceID == "apache" {
+		var arResp transport.EnsureApacheReadyResponse
+		if err := p.callAgentContext(ctx, "Agent.EnsureApacheReady", &mutationRequest, &arResp); err != nil {
+			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %w", err))
+		}
+		// Fix round 5 (review 3A round 4, SF2): the changes are kept in the
+		// job's result and audit row also when a later step failed.
+		if len(arResp.Changes) > 0 {
+			result["apache_readiness_changes"] = append([]string(nil), arResp.Changes...)
+		}
+		if arResp.Error != "" {
+			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %s", arResp.Error))
+		}
+		if !arResp.Ready {
+			return result, serviceInstallFailure(errors.New("agent did not confirm apache readiness"))
+		}
+	}
 
 	// Installing the mail stack is likewise only half done until postfix and
 	// dovecot are wired to the panel's virtual mailboxes.

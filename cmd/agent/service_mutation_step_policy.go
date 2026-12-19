@@ -35,6 +35,7 @@ const (
 	serviceMutationStepStartService             serviceMutationStepMethod = "Agent.StartServiceMutation"
 	serviceMutationStepResetFailedUnit          serviceMutationStepMethod = "Agent.ResetFailedUnitMutation"
 	serviceMutationStepEnsureNginxReady         serviceMutationStepMethod = "Agent.EnsureNginxReady"
+	serviceMutationStepEnsureApacheReady        serviceMutationStepMethod = "Agent.EnsureApacheReady"
 	serviceMutationStepIssuePanelCertificate    serviceMutationStepMethod = "Agent.IssuePanelCertificateV2"
 	serviceMutationStepEnableRepo               serviceMutationStepMethod = "Agent.EnableRepo"
 	serviceMutationStepDisableRepo              serviceMutationStepMethod = "Agent.DisableRepo"
@@ -527,6 +528,14 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 			(serviceMutationJobMatches(job, "service_install", "nginx", "") ||
 				serviceMutationMailProfileContains(job, "nginx") ||
 				serviceMutationInstallTogetherContains(job, "nginx"))
+
+	case serviceMutationStepEnsureApacheReady:
+		// D-055 (A1a): only inside a "service_install" job of Apache. Such a
+		// job also runs when Apache was there before (a repair), so this is
+		// not the D-022 boundary: the step enforces that itself
+		// (apache_ready_authority.go, review 1 M1).
+		return claim.target == "apache" && claim.packageName == "" && claim.action == "ready" &&
+			serviceMutationJobMatches(job, "service_install", "apache", "")
 
 	case serviceMutationStepSetServerHostname:
 		// Mail installation has no authority to rename the operating system.

@@ -18,6 +18,113 @@ const (
 	SiteFileKindNginxVhost = "nginx_vhost"
 	SiteFileKindPHPPool    = "php_pool"
 	SiteFileKindAppUnit    = "app_unit"
+	// SiteFileKindApacheVhost (D-055, A1a) is the site's Apache file in
+	// /etc/apache2/sites-available, under the same states.
+	SiteFileKindApacheVhost = "apache_vhost"
+)
+
+// SiteWebServerFeatureRefused (D-055, slice A1a) is the code of a site
+// request the site's web server's writer does not render: a project type or
+// a part (a protected folder, a redirect list, web settings, ...) it cannot
+// write yet, or a web server that is not the one installed. The request is
+// refused as a whole; nothing is written without the part.
+// Sitenin web sunucusunun yazmadığı bir istek bütünüyle reddedilir.
+const SiteWebServerFeatureRefused = "WEB_SERVER_FEATURE_REFUSED"
+
+// The codes of a site request whose recorded web server cannot write the
+// site on this server (D-055, A1a). Nothing was written.
+const (
+	// SiteWebServerUnknown: the record names no web server CelikPanel
+	// writes sites for.
+	SiteWebServerUnknown = "WEB_SERVER_UNKNOWN"
+	// SiteWebServerNotInstalled: the recorded web server is not the one
+	// installed here.
+	SiteWebServerNotInstalled = "WEB_SERVER_NOT_INSTALLED"
+	// SiteWebServerNotSupported: CelikPanel does not write that web
+	// server's sites on this system (Apache: Debian 13 and Ubuntu 26.04).
+	SiteWebServerNotSupported = "WEB_SERVER_NOT_SUPPORTED"
+	// SiteWebServerLinkViewNotInForce: Apache is not running in its
+	// protected view, where the kernel follows no link in the sites' folder
+	// (D-055, A1a fix round 1); a write, which reloads Apache, is refused.
+	SiteWebServerLinkViewNotInForce = "WEB_SERVER_LINK_VIEW_NOT_IN_FORCE"
+	// SiteWebServerNotRunning: Apache is not running (yet): after a boot it
+	// may still be starting. A startup batch waits a bounded time for it.
+	SiteWebServerNotRunning = "WEB_SERVER_NOT_RUNNING"
+	// SiteWebServerMixedBatch: one batch names sites on two web servers.
+	SiteWebServerMixedBatch = "WEB_SERVER_MIXED_BATCH"
+	// SiteWebServerKeyPairRefused (fix round 3, decision 3): a site's
+	// certificate and key do not load together; Apache was not reloaded
+	// with the batch, whose files were put back.
+	SiteWebServerKeyPairRefused = "WEB_SERVER_KEY_PAIR_REFUSED"
+)
+
+// The codes of Apache's readiness step refusing to set up the protected view
+// (D-055, A1a fix round 1). Nothing was changed.
+const (
+	// ApacheReadySitesRootHasMount: something is mounted under the sites'
+	// folder; Apache's view binds the folder alone and would not see it.
+	ApacheReadySitesRootHasMount = "APACHE_SITES_ROOT_HAS_MOUNT"
+	// ApacheReadyUnitNotMeasured: apache2.service does not start Apache the
+	// way the view was measured with (Type=forking on Debian 13 or
+	// Type=notify on Ubuntu 26.04, ExecStart=/usr/sbin/apachectl start); the
+	// panel does not guess a start command.
+	ApacheReadyUnitNotMeasured = "APACHE_UNIT_NOT_THE_MEASURED_FORM"
+	// ApacheReadyLinkViewNotProven: Apache did not come up in its protected
+	// view; it was stopped and stays stopped.
+	ApacheReadyLinkViewNotProven = "APACHE_LINK_VIEW_NOT_PROVEN"
+	// ApacheReadyLinkViewUnknown: the restart failed or timed out, or Apache
+	// could not be shown stopped: whether Apache runs, and in which view, is
+	// not known (an unknown result, not a verified failure; review 1, S3).
+	ApacheReadyLinkViewUnknown = "APACHE_LINK_VIEW_UNKNOWN"
+	// ApacheReadyNotTakenOver: an Apache that was on the server before
+	// CelikPanel's install of it, and that CelikPanel did not set up, is not
+	// configured by CelikPanel (D-022; review 1, M1).
+	ApacheReadyNotTakenOver = "APACHE_NOT_TAKEN_OVER"
+	// ApacheReadyNotThePackagesState: Apache was installed by this job but
+	// its configuration is not the package's own (leftovers, an owner's
+	// entries); they are named, nothing is turned off (review 1, M1).
+	ApacheReadyNotThePackagesState = "APACHE_NOT_THE_PACKAGES_STATE"
+	// ApacheReadyHardlinksUnprotected: fs.protected_hardlinks is not 1
+	// (read, never set; review 1, S5).
+	ApacheReadyHardlinksUnprotected = "APACHE_HARDLINKS_UNPROTECTED"
+	// ApacheReadyNotInstalled: readiness was asked where Apache's package
+	// is not installed.
+	ApacheReadyNotInstalled = "APACHE_NOT_INSTALLED"
+	// ApacheReadyUnshareMissing: util-linux's unshare, which starts Apache
+	// in its protected view, is not on the server.
+	ApacheReadyUnshareMissing = "APACHE_UNSHARE_MISSING"
+	// Fix round 3 (review 2, M1 and M3): the install record.
+	//
+	// ApacheInstallPackageUnfinished: dpkg says apache2 is in an unfinished
+	// state (half-installed, unpacked, half-configured, triggers-awaited,
+	// triggers-pending) or carries an error flag; the install job refuses
+	// before apt, nothing is installed or recorded.
+	ApacheInstallPackageUnfinished = "APACHE_PACKAGE_UNFINISHED"
+	// ApacheReadyInstallInterrupted: CelikPanel's record says an install job
+	// began to install apache2 and did not finish recording it, while the
+	// package is there: whether CelikPanel installed this Apache is not known
+	// (an unknown result).
+	ApacheReadyInstallInterrupted = "APACHE_INSTALL_INTERRUPTED"
+	// ApacheReadyInstalledAgain: the package was installed again or upgraded
+	// since CelikPanel's install of it, before readiness finished.
+	ApacheReadyInstalledAgain = "APACHE_INSTALLED_AGAIN"
+	// ApacheReadyOwnFileChanged: a file CelikPanel writes for Apache is not
+	// CelikPanel's text (changed on the server); it is kept.
+	ApacheReadyOwnFileChanged = "APACHE_OWN_FILE_CHANGED"
+	// ApacheReadyOwnerFileInPlace: where CelikPanel keeps a link or a folder
+	// of its own there is something else (a regular file, a link elsewhere).
+	ApacheReadyOwnerFileInPlace = "APACHE_OWNER_FILE_IN_PLACE"
+	// ApacheReadyModuleMissing: a module the site template needs is not
+	// available in mods-available.
+	ApacheReadyModuleMissing = "APACHE_MODULE_MISSING"
+	// ApacheReadyReadFailed: a file or folder readiness reads could not be
+	// read, or dpkg could not be asked.
+	ApacheReadyReadFailed = "APACHE_READ_FAILED"
+	// ApacheReadyRepairWouldTurnOff (review 2, M2): on CelikPanel's own
+	// Apache a repair would have to turn off, unlink or switch something that
+	// was turned on after CelikPanel set it up; it is refused before any
+	// change and each entry is named with its command.
+	ApacheReadyRepairWouldTurnOff = "APACHE_REPAIR_WOULD_TURN_OFF"
 )
 
 // The classifier's verdict on the file found on disk before an operation.
@@ -94,18 +201,30 @@ const (
 
 // Typed reasons for unreadable, refused and failed outcomes.
 const (
-	SiteFileReasonSymlink       = "symlink"
-	SiteFileReasonNotRegular    = "not_regular"
-	SiteFileReasonPermission    = "permission"
-	SiteFileReasonTooLarge      = "too_large"
-	SiteFileReasonReadFailed    = "read_failed"
-	SiteFileReasonWriteRefused  = "write_refused"
-	SiteFileReasonChanged       = "changed_since_shown"
-	SiteFileReasonNginxRefused  = "nginx_refused"
-	SiteFileReasonReloadFailed  = "reload_failed"
-	SiteFileReasonRenderFailed  = "render_failed"
-	SiteFileReasonNotApplicable = "not_applicable"
-	SiteFileReasonPendingNotSet = "pending_not_written"
+	SiteFileReasonSymlink      = "symlink"
+	SiteFileReasonNotRegular   = "not_regular"
+	SiteFileReasonPermission   = "permission"
+	SiteFileReasonTooLarge     = "too_large"
+	SiteFileReasonReadFailed   = "read_failed"
+	SiteFileReasonWriteRefused = "write_refused"
+	SiteFileReasonChanged      = "changed_since_shown"
+	SiteFileReasonNginxRefused = "nginx_refused"
+	// SiteFileReasonApacheRefused: apache2ctl -t refused the configuration
+	// with the site's Apache file in it (D-055, A1a).
+	SiteFileReasonApacheRefused = "apache_refused"
+	// SiteFileReasonKeyPairRefused (fix round 3, decision 3): a certificate
+	// and its key named by an Apache batch do not load together, so Apache
+	// would stop on its reload; the batch's files were put back and Apache
+	// was not reloaded.
+	SiteFileReasonKeyPairRefused = "key_pair_refused"
+	// SiteFileReasonNotRunningAfterReload (fix round 3, decision 3): after
+	// the reload Apache was not shown running in its protected view; the
+	// batch's files were put back.
+	SiteFileReasonNotRunningAfterReload = "not_running_after_reload"
+	SiteFileReasonReloadFailed          = "reload_failed"
+	SiteFileReasonRenderFailed          = "render_failed"
+	SiteFileReasonNotApplicable         = "not_applicable"
+	SiteFileReasonPendingNotSet         = "pending_not_written"
 	// SiteFileReasonConfigRefused: the service's own check refused the text
 	// (php-fpm -t for a pool; D-031 second step), or the service manager did
 	// not take it; the previous file was put back.
@@ -409,6 +528,14 @@ const (
 	SiteFileServiceNotRunning = "not_running"
 	// SiteFileServiceReloadFailed: the check passed and the reload failed.
 	SiteFileServiceReloadFailed = "reload_failed"
+	// SiteFileServiceRestarted (fix round 3, decision 3): Apache did not run
+	// in its view after the reload; after the put-back it was started again
+	// and shown running in its protected view.
+	SiteFileServiceRestarted = "restarted"
+	// SiteFileServiceStoppedDuringChange (fix round 4, review 3B, S1): Apache
+	// was stopped by someone else during the change (its unit inactive, not
+	// failed); after the put-back it was not started and stays stopped.
+	SiteFileServiceStoppedDuringChange = "stopped_during_change"
 )
 
 // Why a service was not reloaded after a put-back (SiteFileResult.ServiceReason).
@@ -635,6 +762,11 @@ type SiteSettingsIncludeRequest struct {
 	DomainID int `json:",omitempty"`
 	UploadMB int `json:",omitempty"`
 	TimeoutS int `json:",omitempty"`
+	// WebServer (D-055, A1a, additive) is the web server the site is
+	// recorded on (sites.web_server). The Agent writes the site's files with
+	// that web server's writer and refuses, with a code, when it is not the
+	// one installed. "" is nginx (an older Panel).
+	WebServer string `json:",omitempty"`
 }
 
 // Outcomes of SiteSettingsIncludeResponse.

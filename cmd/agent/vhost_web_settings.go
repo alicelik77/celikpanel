@@ -139,8 +139,13 @@ const nginxFailingBeforeMarker = "NGINX_FAILING_BEFORE: "
 // precheckSiteWebSettings runs `nginx -t` before a save of the settings
 // writes anything ("" when it passes or was not asked for).
 func (a *Agent) precheckSiteWebSettings(req *ApplyVhostRequest) string {
-	web, ok := a.webServer()
-	if req == nil || req.WebSettings == nil || !req.WebSettings.PrecheckNginx || !ok {
+	if req == nil || req.WebSettings == nil || !req.WebSettings.PrecheckNginx {
+		return ""
+	}
+	// The site's recorded web server checks (D-055, A1a); Apache refuses web
+	// settings before this is reached.
+	web, ok, err := a.webServerFor(req.WebServer)
+	if err != nil || !ok {
 		return ""
 	}
 	if _, missing := presentErrorPages(req.DocumentRoot, req.WebSettings.Settings.ErrorPages); len(missing) > 0 {
