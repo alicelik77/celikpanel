@@ -305,6 +305,7 @@ func TestApacheReadinessRestartsAnApacheOutsideItsView(t *testing.T) {
 	setup.runner.calls = nil
 	setup.proof.calls = 0
 	setup.proof.results = []error{errors.New("Apache (process 812) was started outside its protected view"), nil}
+	setup.runner.active = "active"
 	changes, err := setup.ensure()
 	if err != nil || len(changes) != 1 || !strings.Contains(changes[0], "restarted into its protected view") {
 		t.Fatalf("changes %v err %v", changes, err)
@@ -312,6 +313,7 @@ func TestApacheReadinessRestartsAnApacheOutsideItsView(t *testing.T) {
 	if want := []string{"systemctl restart apache2"}; !reflect.DeepEqual(setup.runner.mutations(), want) {
 		t.Fatalf("commands %v", setup.runner.calls)
 	}
+	setup.runner.active = ""
 
 	// Still outside after the restart: a verified failure, Apache stopped,
 	// CelikPanel's files (made by an earlier run) left in place.

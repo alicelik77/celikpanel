@@ -195,8 +195,12 @@ func (e *WebServerFeatureRefusedError) Error() string {
 		text += " (" + e.Detail + ")"
 	}
 	// D-024: who acts and the next step (review 1, S2). The site stays as
-	// it was; the same change can be saved again once it is resolved.
-	text += ". Who acts: the server's administrator. Next: turn this setting off for the site and save again, " +
-		"or keep the site on Nginx, which writes it; the site goes on serving its last written file meanwhile"
+	// it was; the same change can be saved again once it is resolved. Fix
+	// round 4 (review 3A, M1): Nginx is not offered beside an installed
+	// Apache, which holds the web server's seat.
+	text += ". Who acts: the server's administrator. Next: turn this setting off for the site and save again; " +
+		"the site goes on serving its last written file meanwhile. Nginx writes this setting, but Nginx cannot be installed while an Apache is installed: " +
+		"only after removing Apache (Remove in Components purges the package and keeps your added files aside) and installing Nginx from Components " +
+		"would it be written"
 	return text
 }

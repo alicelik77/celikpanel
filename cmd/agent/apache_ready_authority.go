@@ -168,10 +168,14 @@ func completeApacheInstallRecord(identity string) error {
 	return writeApacheInstallRecord(apacheInstallRecordHead + "job " + record.job + "\ninstalled " + identity + "\n")
 }
 
+// apacheInstallRecordRemove removes the record file (a test seam: a removal
+// that fails).
+var apacheInstallRecordRemove = os.Remove
+
 // forgetApacheInstallRecord removes the record (readiness finished, or the
 // package was removed by the Agent) and its folder when empty.
 func forgetApacheInstallRecord() error {
-	if err := os.Remove(apacheInstallRecordPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := apacheInstallRecordRemove(apacheInstallRecordPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	_ = os.Remove(apacheInstallRecordPath() + ".pending")
@@ -226,12 +230,31 @@ func apachePackageStateAt(ctx context.Context, run apacheReadyRunner) (apachePac
 			return apachePackageInstalled, nil
 		}
 	}
+	// Fix round 4 (review 3A, S1): the one-step path first. Finishing the
+	// operation by hand leaves an installed Apache whose installer CelikPanel
+	// cannot show, so its install then asks for the removal anyway.
 	return 0, &apacheReadyRefusal{code: transport.ApacheInstallPackageUnfinished,
 		reason: "dpkg says apache2 is \"" + state + "\": an earlier package operation on it did not finish, so it is neither installed nor absent; " +
 			"nothing was installed and CelikPanel recorded nothing",
-		who:  "the server's administrator",
-		next: "finish the package operation (`apt-get install -f`, or `dpkg --configure -a`) or remove the package (`apt-get purge apache2`), then install Apache from Components"}
+		who: "the server's administrator",
+		next: "save anything of yours in /etc/apache2, remove the package (`apt-get purge apache2`), then install Apache from Components, " +
+			"which installs and sets it up in one step. Finishing the package operation by hand instead (`apt-get install -f`, or " +
+			"`dpkg --configure -a`) leaves an Apache CelikPanel cannot show it installed, so its install then asks for this removal anyway"}
 }
+
+// Fix round 4 (review 3A, M1): one web server holds the web ports, and
+// Nginx's install is refused while any Apache is installed
+// (core.SeatTakenBy, in the Agent and in the Panel). An owner who keeps his
+// Apache therefore keeps CelikPanel from serving websites on this server;
+// every next action says so, and none offers Nginx beside an installed
+// Apache.
+const (
+	apacheNginxNotBeside = "Nginx cannot be installed while an Apache is installed"
+	apacheKeepAsOwn      = "keep this Apache as your own: CelikPanel then serves no websites on this server, because one web server holds " +
+		"the web ports and " + apacheNginxNotBeside
+	apacheLetCelikPanelServeByHand = "to let CelikPanel serve sites here, save anything of yours in /etc/apache2, remove this Apache yourself " +
+		"(`apt-get purge apache2`), then install Apache or Nginx from Components, which sets it up from the start"
+)
 
 // apacheDpkgInfoDir is dpkg's own folder of package lists (a test seam).
 var apacheDpkgInfoDir = "/var/lib/dpkg/info"
@@ -262,10 +285,29 @@ func apacheInstalledIdentity(ctx context.Context, run apacheReadyRunner) (string
 	return fmt.Sprintf("version=%s list-inode=%d list-mtime=%d.%09d", version, stat.Ino, info.ModTime().Unix(), info.ModTime().Nanosecond()), nil
 }
 
-// apacheHostRunner runs a command on the server for the install step and
-// the removal (the durable step's supervised runner).
+// apacheHostRunner runs a command on the server for the install step, the
+// removal and readiness (the durable step's supervised runner).
+//
+// Fix round 4 (review 3A, S4): with LC_ALL=C. dpkg translates its "no
+// packages found matching" (apachePackageStateAt reads absence from it), and
+// the Agent's commands otherwise inherit the service's system locale. Under
+// LC_ALL=C gettext also ignores LANGUAGE; it is dropped all the same. Only
+// this lane's commands run so; no other component's dpkg reads change.
 func apacheHostRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
-	return runServiceMutationCombinedOutput(ctx, name, args...)
+	return runServiceMutationCombinedOutputEnv(ctx, apacheLaneEnv(os.Environ()), name, args...)
+}
+
+// apacheLaneEnv is env without any locale choice, with LC_ALL=C.
+func apacheLaneEnv(env []string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		if name == "LC_ALL" || name == "LANGUAGE" {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "LC_ALL=C")
 }
 
 // apacheInstallStepBegin is the install step's part before apt: begun says
@@ -285,6 +327,65 @@ func apacheInstallStepBegin(ctx context.Context, run apacheReadyRunner, job stri
 			"Who acts: the server's administrator. Next: check that %s is writable by root, then install Apache from Components", err, apacheInstallRecordDir)
 	}
 	return true, false, nil
+}
+
+// apacheInstallStepAuthority (fix round 4, review 3A, M2) is the install
+// step's question, by reads only, when the package was there before this
+// job: may CelikPanel change this Apache at all (apacheReadyAuthorityAt)?
+// A refusal ends the job there, before anything is installed, enabled,
+// started or recorded, with the refusal readiness itself would give; the
+// job's answer and its audit row then say the same as readiness. Where the
+// authority holds, the install step still leaves the unit's enablement and
+// activity as found (installServiceWith): readiness alone enables and
+// starts Apache, under that authority.
+func apacheInstallStepAuthority(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) error {
+	_, err := apacheReadyAuthorityAt(ctx, env, run)
+	return err
+}
+
+// apacheInstallStepBefore is the install step's whole part before apt for
+// Apache: dpkg's state (apacheInstallStepBegin) and, when the package was
+// there, the authority (apacheInstallStepAuthority). Nothing but reads runs
+// before a refusal; the record is begun only for a truly absent package.
+func apacheInstallStepBefore(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, job string) (begun, installed bool, err error) {
+	begun, installed, err = apacheInstallStepBegin(ctx, run, job)
+	if err == nil && installed {
+		err = apacheInstallStepAuthority(ctx, env, run)
+	}
+	return begun, installed, err
+}
+
+// apacheInstallRefused puts the install step's refusal in the job's answer,
+// its code as a code.
+func apacheInstallRefused(err error, resp *InstallServiceResponse) {
+	var refusal *apacheReadyRefusal
+	if errors.As(err, &refusal) {
+		resp.ErrorCode = refusal.code
+	}
+	resp.Error = err.Error()
+}
+
+// apacheInstallLeavesUnitAsFound (fix round 4, review 3A, M2): the install
+// step neither enables nor starts an Apache that was there before the job.
+func apacheInstallLeavesUnitAsFound(serviceID string, apacheInstalled bool) bool {
+	return serviceID == webServerApache && apacheInstalled
+}
+
+// apacheAfterFailedInstall (fix round 4, review 3A, S2): the package install
+// of a job that began the record failed. When dpkg still says apache2 is
+// absent, nothing was installed, so nothing can be claimed later: the begun
+// record goes. Otherwise (the package is there in some state) it stays, as
+// decision 1 ordered. A note when it could not be removed.
+func apacheAfterFailedInstall(ctx context.Context, run apacheReadyRunner) string {
+	state, err := apachePackageStateAt(ctx, run)
+	if err != nil || state != apachePackageAbsent {
+		return ""
+	}
+	if err := forgetApacheInstallRecord(); err != nil {
+		return "CelikPanel's begun install record of Apache (" + apacheInstallRecordPath() + ") could not be removed: " + err.Error() +
+			"; the next install of Apache replaces it"
+	}
+	return ""
 }
 
 // completeApacheInstallStep completes the record after the package install
@@ -346,23 +447,56 @@ func apacheCelikPanelFiles(env apacheReadyEnv) map[string]string {
 	return files
 }
 
-// apacheCelikPanelReadinessThere is CelikPanel's own earlier readiness: one
-// of its files with CelikPanel's exact text. changed names those of its
-// files that are there with another text.
-func apacheCelikPanelReadinessThere(env apacheReadyEnv) (there bool, changed []string, err error) {
+// apacheCelikPanelReadiness is what of CelikPanel's own readiness is there.
+type apacheCelikPanelReadiness struct {
+	// there: CelikPanel's own configuration with its exact text and its
+	// enabled link (fix round 4, review 3A, S3, as round 2 ordered): this
+	// Apache was set up by CelikPanel's readiness.
+	there bool
+	// complete: every one of CelikPanel's texts exact, and both of its
+	// configurations' links (readiness finished at some time).
+	complete bool
+	// leftovers: CelikPanel's files with its exact text while there is
+	// false (left after a purge by hand: the drop-in lives outside
+	// /etc/apache2).
+	leftovers []string
+	// changed: CelikPanel's files with another text.
+	changed []string
+}
+
+// apacheConfEnabled says whether conf-enabled holds the link a2enconf makes
+// for name.
+func apacheConfEnabled(root, name string) bool {
+	target, err := os.Readlink(filepath.Join(root, "conf-enabled", name))
+	return err == nil && target == "../conf-available/"+name
+}
+
+// apacheCelikPanelReadinessAt reads CelikPanel's own earlier readiness.
+func apacheCelikPanelReadinessAt(env apacheReadyEnv) (apacheCelikPanelReadiness, error) {
+	var found apacheCelikPanelReadiness
+	exact := map[string]bool{}
 	for path, text := range apacheCelikPanelFiles(env) {
 		data, readErr := os.ReadFile(path)
 		switch {
 		case readErr == nil && bytes.Equal(data, []byte(text)):
-			there = true
+			exact[path] = true
 		case readErr == nil:
-			changed = append(changed, path)
+			found.changed = append(found.changed, path)
 		case !errors.Is(readErr, os.ErrNotExist):
-			return false, nil, apacheReadyReadRefusal(path, readErr)
+			return apacheCelikPanelReadiness{}, apacheReadyReadRefusal(path, readErr)
 		}
 	}
-	sort.Strings(changed)
-	return there, changed, nil
+	conf := filepath.Join(env.root, "conf-available", apacheReadyConfName)
+	found.there = exact[conf] && apacheConfEnabled(env.root, apacheReadyConfName)
+	found.complete = found.there && len(exact) == len(apacheCelikPanelFiles(env)) && apacheConfEnabled(env.root, apacheLinkViewConfName)
+	if !found.there {
+		for path := range exact {
+			found.leftovers = append(found.leftovers, path)
+		}
+	}
+	sort.Strings(found.leftovers)
+	sort.Strings(found.changed)
+	return found, nil
 }
 
 // apacheRemoveAndInstallAgain is the next action where whether CelikPanel
@@ -372,19 +506,34 @@ const apacheRemoveAndInstallAgain = "remove Apache in Components (its removal pu
 
 // apacheReadyAuthorityAt decides, by reads only, whether readiness may change
 // this Apache (see above). The install record comes first: while it is
-// there, readiness has not finished on the installation it names.
+// there, readiness has not finished on the installation it names. Fix round
+// 4 (review 3A, S5): except where CelikPanel's whole readiness is there
+// (readiness finished at some time, and the record outlived it: its removal
+// failed, or the Agent stopped between the proof and the removal). That
+// authority is read first, so a repair stays a repair that turns nothing
+// off, never a fresh install; the record goes when this readiness succeeds.
 func apacheReadyAuthorityAt(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) (apacheReadyAuthority, error) {
 	record, err := readApacheInstallRecord()
 	if err != nil {
 		return apacheAuthorityNone, apacheReadyReadRefusal(apacheInstallRecordPath(), err)
 	}
+	readiness, err := apacheCelikPanelReadinessAt(env)
+	if err != nil {
+		return apacheAuthorityNone, err
+	}
+	if record.present && record.identity != "" && readiness.complete {
+		return apacheAuthorityCelikPanel, nil
+	}
+	// Fix round 4 (review 3A, S2): an Apache the owner installed himself
+	// can stay his own; the true consequence is said.
+	keepIfYours := "; or, if this Apache is now yours (you installed it yourself), " + apacheKeepAsOwn
 	if record.present {
 		if record.identity == "" {
 			return apacheAuthorityNone, &apacheReadyRefusal{code: transport.ApacheReadyInstallInterrupted,
 				reason: "CelikPanel's install record says an install job began to install apache2 and did not record which installation it made " +
 					"(the job was interrupted, or the package install failed), and apache2 is installed now: whether CelikPanel installed this Apache is not known",
 				who:  "the server's administrator",
-				next: apacheRemoveAndInstallAgain}
+				next: apacheRemoveAndInstallAgain + keepIfYours}
 		}
 		now, err := apacheInstalledIdentity(ctx, run)
 		if err != nil {
@@ -398,7 +547,7 @@ func apacheReadyAuthorityAt(ctx context.Context, env apacheReadyEnv, run apacheR
 				reason: "apache2 was installed again or upgraded since CelikPanel installed it, before its setup finished (recorded " +
 					record.identity + ", now " + now + "): CelikPanel cannot show that what is there now is what it installed",
 				who:  "the server's administrator",
-				next: apacheRemoveAndInstallAgain}
+				next: apacheRemoveAndInstallAgain + keepIfYours}
 		}
 		foreign, err := apacheNotThePackagesOwn(ctx, env.root, run)
 		if err != nil {
@@ -411,32 +560,35 @@ func apacheReadyAuthorityAt(ctx context.Context, env apacheReadyEnv, run apacheR
 				who: "the server's administrator",
 				next: "keep a copy of anything of yours, then turn off or remove the enabled entries named here yourself " +
 					"(`a2dismod`, `a2disconf`, `a2dissite`) and repair Apache from Components; where a file is named as changed or missing, " +
-					apacheRemoveAndInstallAgain + "; or, if they are yours and should stay, keep this Apache as your own and serve CelikPanel's sites with Nginx"}
+					apacheRemoveAndInstallAgain + "; or, if they are yours and should stay, " + apacheKeepAsOwn}
 		}
 		return apacheAuthorityFreshInstall, nil
 	}
-	there, changed, err := apacheCelikPanelReadinessThere(env)
-	if err != nil {
-		return apacheAuthorityNone, err
-	}
-	if there {
+	if readiness.there {
 		return apacheAuthorityCelikPanel, nil
 	}
-	if len(changed) > 0 {
+	if len(readiness.changed) > 0 {
 		return apacheAuthorityNone, &apacheReadyRefusal{code: transport.ApacheReadyOwnFileChanged,
-			reason: strings.Join(changed, ", ") + " carry CelikPanel's names but not CelikPanel's text (changed on the server), and no other file shows " +
+			reason: strings.Join(readiness.changed, ", ") + " carry CelikPanel's names but not CelikPanel's text (changed on the server), and no other file shows " +
 				"that CelikPanel set this Apache up; they were kept as they are",
 			who: "the server's administrator",
-			next: "if this Apache is yours, keep it and serve CelikPanel's sites with Nginx; to let CelikPanel run it, " +
-				"remove Apache in Components, delete the files named here, then install Apache from Components"}
+			next: "if this Apache is yours, " + apacheKeepAsOwn + "; to let CelikPanel serve sites here, save anything of yours in /etc/apache2, " +
+				"remove this Apache (`apt-get purge apache2`, or Remove in Components, which purges the package and keeps your added files aside), " +
+				"delete the files named here, then install Apache or Nginx from Components"}
 	}
-	return apacheAuthorityNone, &apacheReadyRefusal{code: transport.ApacheReadyNotTakenOver,
-		reason: "CelikPanel has no record that it installed this Apache, and its own setup is not there: an Apache that was on the server " +
-			"before (or installed by hand) is not taken over, and it keeps serving as it does",
-		who: "the server's administrator",
-		next: "keep this Apache as your own and serve CelikPanel's sites with Nginx; or, to let CelikPanel run Apache, " +
-			"save anything of yours in /etc/apache2, remove it yourself (`apt-get purge apache2`), then install Apache from Components, " +
-			"which then sets it up from the start"}
+	reason := "CelikPanel has no record that it installed this Apache, and its own setup is not there: an Apache that was on the server " +
+		"before (or installed by hand) is not taken over, and it keeps serving as it does"
+	next := "either " + apacheKeepAsOwn + "; or, " + apacheLetCelikPanelServeByHand
+	if len(readiness.leftovers) > 0 {
+		// Fix round 4 (review 3A, S3): CelikPanel's names without
+		// CelikPanel's setup (its configuration and that link).
+		reason += "; " + strings.Join(readiness.leftovers, ", ") + " carry CelikPanel's text but are left from an earlier setup " +
+			"(CelikPanel's own configuration " + apacheReadyConfName + " with its enabled link is not there), so they do not show that CelikPanel set this Apache up"
+		next += ". If you keep this Apache, delete the leftover files named here (`rm` each; after removing the drop-in, run `systemctl daemon-reload`: " +
+			"while it is there, systemd starts this Apache in CelikPanel's protected view)"
+	}
+	return apacheAuthorityNone, &apacheReadyRefusal{code: transport.ApacheReadyNotTakenOver, reason: reason,
+		who: "the server's administrator", next: next}
 }
 
 // apacheReadinessOwnNames are entries readiness itself turns on (allowed in a

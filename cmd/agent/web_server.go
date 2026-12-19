@@ -115,8 +115,10 @@ func (e *webServerChoiceError) nextStep() string {
 		return "Who acts: the server's administrator. Next: install " + e.WebServer +
 			" from Components, or keep the site on the web server installed here; then save the same change again."
 	case transport.SiteWebServerNotSupported:
-		return "Who acts: the server's administrator. Next: keep this site on Nginx on this system " +
-			"(CelikPanel writes Apache's sites on Debian 13 and Ubuntu 26.04 only); then save the same change again."
+		// Fix round 4 (review 3A, M1): Nginx only where it can be there.
+		return "Who acts: the server's administrator. Next: CelikPanel writes Apache's sites on Debian 13 and Ubuntu 26.04 only; " +
+			"on this system its sites are served with Nginx, which must be installed from Components (Nginx cannot be installed while an Apache is installed: " +
+			"remove that Apache first); then save the same change again."
 	case transport.SiteWebServerMixedBatch:
 		return "Who acts: nobody on the server (the Panel sent one batch for two web servers). " +
 			"Next: save each site again on its own; if it stays so, report it."

@@ -441,16 +441,18 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	// included): the package is there, not missing for this job, and no
 	// record is written. Any other state: refused here, nothing installed or
 	// recorded.
+	//
+	// Fix round 4 (review 3A, M2): when the package was there before this
+	// job, readiness's authority is asked here, by reads only, before
+	// anything else this job would do for Apache; a refusal ends the job with
+	// that coded refusal, and nothing is installed, enabled, started or
+	// recorded. Where it holds, the unit is left as found below.
 	apacheRecordBegun, apacheInstalled := false, false
 	if svc.ID == webServerApache && family == "apt" {
 		var err error
-		apacheRecordBegun, apacheInstalled, err = apacheInstallStepBegin(ctx, apacheHostRunner, req.MutationRequestID)
+		apacheRecordBegun, apacheInstalled, err = apacheInstallStepBefore(ctx, defaultApacheReadyEnv(), apacheHostRunner, req.MutationRequestID)
 		if err != nil {
-			var refusal *apacheReadyRefusal
-			if errors.As(err, &refusal) {
-				resp.ErrorCode = refusal.code
-			}
-			resp.Error = err.Error()
+			apacheInstallRefused(err, resp)
 			return nil
 		}
 	}
@@ -527,6 +529,13 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 				resp.Notable = append([]transport.NotableInstall{}, vendor.Notable...)
 			}
 			resp.Error = fmt.Sprintf("package install failed: %v", installErr)
+			// Fix round 4 (review 3A, S2): a failed install that left
+			// apache2 absent leaves no begun record behind.
+			if apacheRecordBegun {
+				if note := apacheAfterFailedInstall(ctx, apacheHostRunner); note != "" {
+					resp.Error += "; " + note
+				}
+			}
 			return nil
 		}
 		// alpha.107: what is now installed from the vendor repository
@@ -656,6 +665,12 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 			err = nil
 		} else if serviceStartsAfterPanelSetup(req.ID) {
 			err = enableServiceForMutationWithExecutable(ctx, systemctl, unit, false)
+		} else if apacheInstallLeavesUnitAsFound(req.ID, apacheInstalled) {
+			// Fix round 4 (review 3A, M2): an Apache that was installed
+			// before this job keeps its unit's enablement and activity
+			// exactly as found (no enable, no start, no restart); readiness
+			// alone enables and starts it, once its authority holds.
+			err = nil
 		} else {
 			err = enableServiceForMutationWithExecutable(ctx, systemctl, unit, true)
 		}
@@ -710,9 +725,12 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		clusterProof = proof
 	}
 
-	resp.Installed = !alreadyPresent || len(missingPackages) > 0
+	resp.Installed = (!alreadyPresent || len(missingPackages) > 0) && !(apacheInstalled && len(missingPackages) == 0)
 	if resp.Installed {
 		resp.Detail = fmt.Sprintf("installed %s", strings.Join(pkgs, ", "))
+	} else if apacheInstalled {
+		resp.Detail = "Apache's package was already installed and CelikPanel may set it up; its unit was left as found (not enabled, started or restarted " +
+			"here); readiness checks and repairs it next, and enables and starts it"
 	} else {
 		resp.Detail = fmt.Sprintf("verified and repaired %s", svc.Name)
 	}

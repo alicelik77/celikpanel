@@ -135,6 +135,8 @@ type fakeApacheRunner struct {
 	active string
 	// version is dpkg's version of apache2; status its three words.
 	version, status string
+	// enabled is `systemctl is-enabled apache2`'s word ("" is enabled).
+	enabled string
 }
 
 const (
@@ -143,6 +145,7 @@ const (
 	apacheIsActiveCall  = "systemctl is-active apache2"
 	apacheVersionCall   = "dpkg-query -W -f=${Version} apache2"
 	apacheStatusCall    = "dpkg-query -W -f=${db:Status-Want} ${db:Status-Eflag} ${db:Status-Status} apache2"
+	apacheIsEnabledCall = "systemctl is-enabled apache2"
 )
 
 // apacheConffilesOf is dpkg's record of every file of the tree as it is now,
@@ -188,6 +191,14 @@ func (f *fakeApacheRunner) run(_ context.Context, name string, args ...string) (
 			return []byte("inactive\n"), errors.New("exit status 3")
 		}
 		return []byte(f.active + "\n"), nil
+	case apacheIsEnabledCall:
+		if f.enabled == "" {
+			return []byte("enabled\n"), nil
+		}
+		if f.enabled != "enabled" {
+			return []byte(f.enabled + "\n"), errors.New("exit status 1")
+		}
+		return []byte(f.enabled + "\n"), nil
 	case apacheVersionCall:
 		return []byte(f.version), nil
 	case apacheStatusCall:
@@ -205,7 +216,7 @@ func (f *fakeApacheRunner) mutations() []string {
 	var out []string
 	for _, call := range f.calls {
 		if call != apacheShowCall && call != apacheConffilesCall && call != apacheIsActiveCall &&
-			call != apacheVersionCall && call != apacheStatusCall {
+			call != apacheVersionCall && call != apacheStatusCall && call != apacheIsEnabledCall {
 			out = append(out, call)
 		}
 	}
@@ -385,7 +396,8 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 	if len(changes) == 0 {
 		t.Fatal("the first run must change the stock install")
 	}
-	if want := []string{apacheVersionCall, apacheConffilesCall, apacheShowCall, "systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
+	if want := []string{apacheVersionCall, apacheConffilesCall, apacheShowCall, "systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2",
+		apacheIsEnabledCall}; !reflect.DeepEqual(runner.calls, want) {
 		t.Fatalf("commands %v, want %v", runner.calls, want)
 	}
 	// Every change is reported, the reload of systemd and the restart
@@ -465,10 +477,8 @@ func TestApacheRepairPutsBackCelikPanelsOwnMissingPieces(t *testing.T) {
 		t.Fatal(err)
 	}
 	setup.runner.calls = nil
-	for _, path := range []string{"mods-enabled/headers.load", "conf-enabled/" + apacheReadyConfName} {
-		if err := os.Remove(filepath.Join(root, path)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Remove(filepath.Join(root, "mods-enabled/headers.load")); err != nil {
+		t.Fatal(err)
 	}
 	changes, err := setup.ensure()
 	if err != nil {
@@ -485,8 +495,19 @@ func TestApacheRepairPutsBackCelikPanelsOwnMissingPieces(t *testing.T) {
 	if !contains(enabledModules(t, root), "headers") {
 		t.Fatal("headers must be on again")
 	}
-	if target, err := os.Readlink(filepath.Join(root, "conf-enabled", apacheReadyConfName)); err != nil || target != "../conf-available/"+apacheReadyConfName {
-		t.Fatalf("CelikPanel's configuration must be linked again: %q %v", target, err)
+	// Fix round 4 (review 3A, S3): CelikPanel's setup is its configuration
+	// WITH its enabled link. Without the link (and without a record) the
+	// other texts are leftovers, not CelikPanel's setup: refused, nothing
+	// changed, the leftovers named.
+	if err := os.Remove(filepath.Join(root, "conf-enabled", apacheReadyConfName)); err != nil {
+		t.Fatal(err)
+	}
+	setup.runner.calls = nil
+	before := setup.state(t)
+	_, err = setup.ensure()
+	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") ||
+		!strings.Contains(err.Error(), "are left from an earlier setup") || len(setup.runner.mutations()) != 0 || !reflect.DeepEqual(setup.state(t), before) {
+		t.Fatalf("without CelikPanel's enabled configuration: %v, commands %v", err, setup.runner.calls)
 	}
 }
 
@@ -680,7 +701,9 @@ func TestApacheReadinessNeverTakesOverAnApacheThatWasThere(t *testing.T) {
 		t.Fatalf("want %s, got %v", transport.ApacheReadyNotTakenOver, err)
 	}
 	for _, part := range []string{"CelikPanel has no record that it installed this Apache", "was on the server before", "is not taken over",
-		"nothing was changed", "Who acts: the server's administrator", "Next: ", "remove it yourself (`apt-get purge apache2`), then install Apache from Components"} {
+		"nothing was changed", "Who acts: the server's administrator", "Next: ", "keep this Apache as your own: CelikPanel then serves no websites on this server",
+		"Nginx cannot be installed while an Apache is installed",
+		"remove this Apache yourself (`apt-get purge apache2`), then install Apache or Nginx from Components"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Fatalf("the refusal lacks %q: %v", part, err)
 		}
@@ -695,7 +718,8 @@ func TestApacheReadinessNeverTakesOverAnApacheThatWasThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyOwnFileChanged+": ") ||
-		!strings.Contains(err.Error(), "not CelikPanel's text") || !strings.Contains(err.Error(), "delete the files named here") {
+		!strings.Contains(err.Error(), "not CelikPanel's text") || !strings.Contains(err.Error(), "delete the files named here") ||
+		!strings.Contains(err.Error(), "if this Apache is yours, keep this Apache as your own: CelikPanel then serves no websites on this server") {
 		t.Fatalf("a changed CelikPanel file without an install record: %v", err)
 	}
 }

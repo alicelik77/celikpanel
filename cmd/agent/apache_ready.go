@@ -593,6 +593,15 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 		}
 	}
 	finish := func(changes []string) ([]string, error) {
+		// Fix round 4 (review 3A, M2): the install step leaves an Apache that
+		// was there as found; readiness, under its authority, enables it.
+		enabled, err := apacheReadyEnableAtBoot(ctx, run)
+		if err != nil {
+			return changes, err
+		}
+		if enabled {
+			changes = append(changes, "Apache enabled at boot (it was disabled)")
+		}
 		if err := forgetApacheInstallRecord(); err != nil {
 			return changes, fmt.Errorf("Apache is ready and runs in its protected view, but CelikPanel's install record %s could not be removed (%v). "+
 				"Who acts: the server's administrator. Next: remove that file as root; nothing else is needed", apacheInstallRecordPath(), err)
@@ -604,8 +613,17 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 		if proofErr == nil {
 			return finish(nil)
 		}
+		// Fix round 4 (review 3A, M2, the question asked): a repair of an
+		// Apache CelikPanel set up, stopped by its administrator, starts it
+		// (the proof cannot hold without a running Apache); the change says
+		// so in the job's answer.
+		word := apacheReadyUnitWord(ctx, run, "is-active")
 		if err := apacheReadyRestartAndProve(ctx, env, run, nil, false); err != nil {
 			return nil, fmt.Errorf("nothing needed changing, but %w", err)
+		}
+		if word == "inactive" || word == "failed" {
+			return finish([]string{"Apache was not running (systemd said " + word + "); the repair started it, in its protected view " +
+				"(stop it with `systemctl stop apache2` if it should stay stopped; a later repair starts it again)"})
 		}
 		return finish([]string{"Apache restarted into its protected view (" + proofErr.Error() + ")"})
 	}
@@ -701,6 +719,31 @@ func apacheReadyStop(ctx context.Context, env apacheReadyEnv, run apacheReadyRun
 	return true, ""
 }
 
+// apacheReadyEnableAtBoot (fix round 4, review 3A, M2) enables apache2 at
+// boot when systemd says it is disabled; enabled is no change. Any other
+// word is an answer, not a guess: nothing is changed and the administrator
+// is told. Apache runs in its protected view at this point either way.
+func apacheReadyEnableAtBoot(ctx context.Context, run apacheReadyRunner) (bool, error) {
+	switch word := apacheReadyUnitWord(ctx, run, "is-enabled"); word {
+	case "enabled":
+		return false, nil
+	case "disabled":
+		if output, err := run(ctx, "systemctl", "enable", "apache2"); err != nil {
+			return false, fmt.Errorf("Apache is ready and runs in its protected view, but it could not be enabled at boot (%s: %v), so it does not start "+
+				"after a reboot. Who acts: the server's administrator. Next: run `systemctl enable apache2` to see why systemd refuses, correct it, "+
+				"then repair Apache from Components", apacheReadyFirstLine(output), err)
+		}
+		return true, nil
+	default:
+		if word == "" {
+			word = "no answer"
+		}
+		return false, fmt.Errorf("Apache is ready and runs in its protected view, but whether it starts at boot is not known: `systemctl is-enabled apache2` "+
+			"said %q, and CelikPanel enables it only from \"disabled\"; nothing was changed for its start at boot. Who acts: the server's administrator. "+
+			"Next: run `systemctl is-enabled apache2` and `systemctl status apache2`, make it enabled or disabled as you mean it, then repair Apache from Components", word)
+	}
+}
+
 // apacheReadyDaemonReload reloads systemd after the drop-in was put back.
 func apacheReadyDaemonReload(ctx context.Context, run apacheReadyRunner, dropInChanged bool) error {
 	if !dropInChanged {
@@ -724,6 +767,14 @@ func apacheReadyFirstLine(output []byte) string {
 	return "no output"
 }
 
+// apacheUnsupportedRefusal is readiness's answer on a system Apache's writer
+// does not support (fix round 4, review 3A, M1: Nginx is offered only after
+// the Apache is removed).
+const apacheUnsupportedRefusal = transport.SiteWebServerNotSupported + ": CelikPanel makes Apache ready on Debian 13 and Ubuntu 26.04 only; nothing was changed. " +
+	"Who acts: the server's administrator. Next: CelikPanel serves no websites with Apache on this system, and Apache's row stays closed here; " +
+	"an Apache installed here stays yours and serves as you set it up. To let CelikPanel serve sites here, save anything of yours in Apache's folder, " +
+	"remove that Apache yourself (Nginx cannot be installed while an Apache is installed), then install Nginx from Components"
+
 // EnsureApacheReady is the durable step (see above).
 func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApacheReadyResponse) error {
 	*resp = EnsureApacheReadyResponse{}
@@ -740,8 +791,7 @@ func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApach
 	}
 	defer finishStep()
 	if !apacheSystemSupported() {
-		resp.Error = transport.SiteWebServerNotSupported + ": CelikPanel makes Apache ready on Debian 13 and Ubuntu 26.04 only; nothing was changed. " +
-			"Who acts: the server's administrator. Next: serve this server's sites with Nginx; Apache's row stays closed on this system"
+		resp.Error = apacheUnsupportedRefusal
 		return nil
 	}
 	if _, err := exec.LookPath("apache2ctl"); err != nil || !webServerInstalled(webServerApache) {
@@ -749,9 +799,8 @@ func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApach
 			"Who acts: the server's administrator. Next: install Apache from Components; its install makes it ready"
 		return nil
 	}
-	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
-		return runServiceMutationCombinedOutput(commandCtx, name, args...)
-	})
+	// Fix round 4 (review 3A, S4): the lane's runner, with LC_ALL=C.
+	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), apacheHostRunner)
 	if err != nil {
 		resp.Error = err.Error()
 		return nil
