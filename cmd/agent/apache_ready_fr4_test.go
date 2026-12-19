@@ -207,7 +207,7 @@ func TestApacheRepairStartsAndEnablesAStoppedCelikPanelApacheAndSaysSo(t *testin
 		t.Fatalf("mutations %v, want %v", setup.runner.mutations(), want)
 	}
 	if len(changes) != 2 || !strings.Contains(changes[0], "Apache was not running (systemd said inactive); the repair started it, in its protected view") ||
-		changes[1] != "Apache enabled at boot (it was disabled)" {
+		changes[1] != "Apache enabled at boot (it was disabled; `systemctl disable apache2` undoes it, and a later repair enables it again)" {
 		t.Fatalf("the answer must say Apache was started and enabled: %v", changes)
 	}
 	// A start-at-boot word CelikPanel does not enable from: told, not changed.
@@ -292,8 +292,9 @@ func TestApacheHandPurgeLeftoversAreNotCelikPanelsSetup(t *testing.T) {
 		t.Fatalf("want %s, got %v", transport.ApacheReadyNotTakenOver, err)
 	}
 	for _, part := range []string{"CelikPanel has no record that it installed this Apache", dropIn + " carry CelikPanel's text but are left from an earlier setup",
-		"CelikPanel's own configuration " + apacheReadyConfName + " with its enabled link is not there", "delete the leftover files named here",
-		"run `systemctl daemon-reload`", "Who acts: the server's administrator"} {
+		"CelikPanel's own configuration " + apacheReadyConfName + " with an enabled link of CelikPanel's is not there",
+		"remove them only after this Apache was removed or stopped, in that order", "then `systemctl daemon-reload`",
+		"an Apache started without these files serves the sites' folder outside that view", "Who acts: the server's administrator"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Fatalf("the refusal lacks %q: %v", part, err)
 		}
@@ -306,8 +307,8 @@ func TestApacheHandPurgeLeftoversAreNotCelikPanelsSetup(t *testing.T) {
 		!strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") || len(systemctlCalls(setup.runner.calls)) != 0 {
 		t.Fatalf("the install step: %v %v", err, setup.runner.calls)
 	}
-	// CelikPanel's configuration alone, without its enabled link, is not its
-	// setup either.
+	// CelikPanel's configuration alone, with neither of CelikPanel's links,
+	// is not its setup either (fix round 5 keeps this closed).
 	if err := os.WriteFile(filepath.Join(setup.env.root, "conf-available", apacheReadyConfName), []byte(apacheReadyConf), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -403,5 +404,27 @@ func TestApacheLaneReadsDpkgInTheCLocale(t *testing.T) {
 	out, err := apacheHostRunner(context.Background(), "sh", "-c", `printf '%s|%s' "$LC_ALL" "${LANGUAGE-unset}"`)
 	if err != nil || string(out) != "C|unset" {
 		t.Fatalf("the lane's runner: %q %v", out, err)
+	}
+}
+
+// Fix round 5 (review 3A round 4, SF2): a start-at-boot step that fails
+// after readiness changed something keeps those changes in its answer, for
+// the job's result and the audit row (EnsureApacheReady passes them on).
+func TestApacheReadinessKeepsItsChangesWhenTheStartAtBootFails(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	if _, err := setup.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(setup.env.root, "mods-enabled", "headers.load")); err != nil {
+		t.Fatal(err)
+	}
+	setup.runner.calls = nil
+	setup.runner.active, setup.runner.enabled = "active", "static"
+	changes, err := setup.ensure()
+	if err == nil || !strings.Contains(err.Error(), "whether it starts at boot is not known") {
+		t.Fatalf("want the start-at-boot answer, got %v", err)
+	}
+	if !contains(changes, "module headers on") || !contains(changes, "Apache restarted, and shown running in its protected view") {
+		t.Fatalf("the changes made must stay in the answer: %v", changes)
 	}
 }

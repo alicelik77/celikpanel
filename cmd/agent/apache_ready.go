@@ -600,7 +600,8 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 			return changes, err
 		}
 		if enabled {
-			changes = append(changes, "Apache enabled at boot (it was disabled)")
+			// Fix round 5 (review 3A round 4, SF3): with the way back.
+			changes = append(changes, "Apache enabled at boot (it was disabled; `systemctl disable apache2` undoes it, and a later repair enables it again)")
 		}
 		if err := forgetApacheInstallRecord(); err != nil {
 			return changes, fmt.Errorf("Apache is ready and runs in its protected view, but CelikPanel's install record %s could not be removed (%v). "+
@@ -803,6 +804,11 @@ func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApach
 	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), apacheHostRunner)
 	if err != nil {
 		resp.Error = err.Error()
+		// Fix round 5 (review 3A round 4, SF2): changes made before a
+		// later step failed (the start at boot, the record's removal) still
+		// reach the job's answer and its audit row.
+		resp.Changed = len(changes) > 0
+		resp.Changes = changes
 		return nil
 	}
 	resp.Ready = true

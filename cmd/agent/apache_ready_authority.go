@@ -449,9 +449,14 @@ func apacheCelikPanelFiles(env apacheReadyEnv) map[string]string {
 
 // apacheCelikPanelReadiness is what of CelikPanel's own readiness is there.
 type apacheCelikPanelReadiness struct {
-	// there: CelikPanel's own configuration with its exact text and its
-	// enabled link (fix round 4, review 3A, S3, as round 2 ordered): this
-	// Apache was set up by CelikPanel's readiness.
+	// there: CelikPanel's own configuration with its exact text, and at
+	// least one of CelikPanel's two enabled links (its own, or the view
+	// configuration's): this Apache was set up by CelikPanel's readiness.
+	// Fix round 5 (review 3A round 4, N1): an administrator's `a2disconf
+	// zz-celikpanel`, or a lost link, on CelikPanel's own Apache stays a
+	// repair that puts the link back. A purge by hand removes /etc/apache2
+	// with both links, so the drop-in alone, or exact files with neither
+	// link, still never count (review 3A, S3).
 	there bool
 	// complete: every one of CelikPanel's texts exact, and both of its
 	// configurations' links (readiness finished at some time).
@@ -487,8 +492,9 @@ func apacheCelikPanelReadinessAt(env apacheReadyEnv) (apacheCelikPanelReadiness,
 		}
 	}
 	conf := filepath.Join(env.root, "conf-available", apacheReadyConfName)
-	found.there = exact[conf] && apacheConfEnabled(env.root, apacheReadyConfName)
-	found.complete = found.there && len(exact) == len(apacheCelikPanelFiles(env)) && apacheConfEnabled(env.root, apacheLinkViewConfName)
+	confLink, viewLink := apacheConfEnabled(env.root, apacheReadyConfName), apacheConfEnabled(env.root, apacheLinkViewConfName)
+	found.there = exact[conf] && (confLink || viewLink)
+	found.complete = found.there && len(exact) == len(apacheCelikPanelFiles(env)) && confLink && viewLink
 	if !found.there {
 		for path := range exact {
 			found.leftovers = append(found.leftovers, path)
@@ -581,11 +587,16 @@ func apacheReadyAuthorityAt(ctx context.Context, env apacheReadyEnv, run apacheR
 	next := "either " + apacheKeepAsOwn + "; or, " + apacheLetCelikPanelServeByHand
 	if len(readiness.leftovers) > 0 {
 		// Fix round 4 (review 3A, S3): CelikPanel's names without
-		// CelikPanel's setup (its configuration and that link).
+		// CelikPanel's setup (its configuration with one of its links).
+		// Fix round 5 (review 3A round 4, SF1): only removed after Apache
+		// was removed or stopped, never under an Apache that may run in
+		// that view.
 		reason += "; " + strings.Join(readiness.leftovers, ", ") + " carry CelikPanel's text but are left from an earlier setup " +
-			"(CelikPanel's own configuration " + apacheReadyConfName + " with its enabled link is not there), so they do not show that CelikPanel set this Apache up"
-		next += ". If you keep this Apache, delete the leftover files named here (`rm` each; after removing the drop-in, run `systemctl daemon-reload`: " +
-			"while it is there, systemd starts this Apache in CelikPanel's protected view)"
+			"(CelikPanel's own configuration " + apacheReadyConfName + " with an enabled link of CelikPanel's is not there), so they do not show that CelikPanel set this Apache up"
+		next += ". The files named here are leftovers: remove them only after this Apache was removed or stopped, in that order " +
+			"(first `apt-get purge apache2` or `systemctl stop apache2`, then `rm` each file, then `systemctl daemon-reload`), because while the drop-in " +
+			"is there systemd starts this Apache in CelikPanel's protected view, and an Apache started without these files serves the sites' folder " +
+			"outside that view"
 	}
 	return apacheAuthorityNone, &apacheReadyRefusal{code: transport.ApacheReadyNotTakenOver, reason: reason,
 		who: "the server's administrator", next: next}

@@ -281,14 +281,16 @@ func (p *Panel) runServiceInstall(
 		if err := p.callAgentContext(ctx, "Agent.EnsureApacheReady", &mutationRequest, &arResp); err != nil {
 			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %w", err))
 		}
+		// Fix round 5 (review 3A round 4, SF2): the changes are kept in the
+		// job's result and audit row also when a later step failed.
+		if len(arResp.Changes) > 0 {
+			result["apache_readiness_changes"] = append([]string(nil), arResp.Changes...)
+		}
 		if arResp.Error != "" {
 			return result, serviceInstallFailure(fmt.Errorf("apache readiness configuration: %s", arResp.Error))
 		}
 		if !arResp.Ready {
 			return result, serviceInstallFailure(errors.New("agent did not confirm apache readiness"))
-		}
-		if len(arResp.Changes) > 0 {
-			result["apache_readiness_changes"] = append([]string(nil), arResp.Changes...)
 		}
 	}
 

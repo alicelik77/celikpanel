@@ -495,19 +495,36 @@ func TestApacheRepairPutsBackCelikPanelsOwnMissingPieces(t *testing.T) {
 	if !contains(enabledModules(t, root), "headers") {
 		t.Fatal("headers must be on again")
 	}
-	// Fix round 4 (review 3A, S3): CelikPanel's setup is its configuration
-	// WITH its enabled link. Without the link (and without a record) the
-	// other texts are leftovers, not CelikPanel's setup: refused, nothing
-	// changed, the leftovers named.
-	if err := os.Remove(filepath.Join(root, "conf-enabled", apacheReadyConfName)); err != nil {
-		t.Fatal(err)
-	}
-	setup.runner.calls = nil
-	before := setup.state(t)
-	_, err = setup.ensure()
-	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") ||
-		!strings.Contains(err.Error(), "are left from an earlier setup") || len(setup.runner.mutations()) != 0 || !reflect.DeepEqual(setup.state(t), before) {
-		t.Fatalf("without CelikPanel's enabled configuration: %v, commands %v", err, setup.runner.calls)
+	// Fix round 5 (review 3A round 4, N1): CelikPanel's setup is its
+	// configuration with one of its two links. An administrator's
+	// `a2disconf zz-celikpanel` (the view's link still there), then a
+	// repair: the link is back in one step, nothing turned off; the same
+	// with the view's link removed and CelikPanel's own link there.
+	for _, removed := range []string{apacheReadyConfName, apacheLinkViewConfName} {
+		link := filepath.Join(root, "conf-enabled", removed)
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		setup.runner.calls = nil
+		changes, err := setup.ensure()
+		if err != nil {
+			t.Fatalf("%s's link removed: %v", removed, err)
+		}
+		if want := []string{"apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(setup.runner.mutations(), want) {
+			t.Fatalf("%s: commands %v, want %v", removed, setup.runner.calls, want)
+		}
+		want := "configuration " + strings.TrimSuffix(removed, ".conf") + " on"
+		if !contains(changes, want) || !contains(changes, "Apache restarted, and shown running in its protected view") {
+			t.Fatalf("%s: changes lack %q: %v", removed, want, changes)
+		}
+		for _, change := range changes {
+			if strings.Contains(change, " off") {
+				t.Fatalf("%s: a repair turned something off: %v", removed, changes)
+			}
+		}
+		if target, err := os.Readlink(link); err != nil || target != "../conf-available/"+removed {
+			t.Fatalf("%s must be linked again: %q %v", removed, target, err)
+		}
 	}
 }
 
