@@ -223,6 +223,10 @@ func componentPackageVersions(installed map[string][]string, family string) []tr
 		if len(names) == 0 {
 			names = append(names, service.Packages[family]...)
 		}
+		if service.ID == core.EximServiceID && family == "apt" {
+			// D-055 slice S2: Debian's own light daemon is Exim too.
+			names = append([]string{}, core.EximAptDaemonPackages...)
+		}
 		packages := []transport.InstalledPackageVersion{}
 		for _, name := range names {
 			for _, version := range installed[name] {

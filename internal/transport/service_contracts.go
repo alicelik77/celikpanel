@@ -508,6 +508,32 @@ type ServiceRemovalPreviewResponse struct {
 	Traces       []RemovalTrace `json:"traces,omitempty"`
 	TracesState  string         `json:"traces_state,omitempty"`
 	TracesUnread []string       `json:"traces_unread,omitempty"`
+	// MailServerRemoval (D-055 slice S2, fix round 1, M3): what removing an
+	// SMTP server deletes besides its packages, read before the owner
+	// confirms. Set for Exim on Debian and Ubuntu, also when the package
+	// manager's simulation could not run. Additive.
+	MailServerRemoval *MailServerRemovalFacts `json:"mail_server_removal,omitempty"`
+}
+
+// MailServerRemovalFacts is what the removal of an SMTP server takes beyond
+// its packages: Packages are the packages it purges; ConfigDir is emptied
+// and removed, any file the owner may have added there being copied first
+// to a new folder under KeptFilesDir (root only); the messages waiting in
+// QueueDir are deleted with the purge. QueueKnown false: the count could
+// not be read (QueueUnread says why) and QueuedMessages means nothing. The
+// first setup's later step that removes Exim for Postfix reads this answer.
+// MailServerRemovalFacts, bir SMTP sunucusunun kaldırılmasının paketleri
+// dışında aldıklarıdır: klasör, saklanan dosyaların yeri, kuyruktaki ileti
+// sayısı (okunamadıysa bilinmiyor).
+type MailServerRemovalFacts struct {
+	Server         string   `json:"server"`
+	Packages       []string `json:"packages"`
+	ConfigDir      string   `json:"config_dir"`
+	KeptFilesDir   string   `json:"kept_files_dir"`
+	QueueDir       string   `json:"queue_dir"`
+	QueueKnown     bool     `json:"queue_known"`
+	QueuedMessages int      `json:"queued_messages"`
+	QueueUnread    string   `json:"queue_unread,omitempty"`
 }
 
 // RemovalTrace is one thing on the server, outside CelikPanel, that uses a

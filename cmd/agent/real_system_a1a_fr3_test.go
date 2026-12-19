@@ -152,7 +152,7 @@ func a1aRemoveApache(t *testing.T, a *Agent) *UninstallServiceResponse {
 	resp := &UninstallServiceResponse{}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
-	if err := a.uninstallServiceHeld(ctx, &InstallServiceRequest{ID: webServerApache}, &row, "", resp); err != nil {
+	if err := a.uninstallServiceHeld(ctx, &InstallServiceRequest{ID: webServerApache}, &row, resp); err != nil {
 		t.Fatal(err)
 	}
 	return resp

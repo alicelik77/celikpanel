@@ -85,6 +85,16 @@ func InstalledEvidenceFor(service *ManagedService, packageFamily string) Service
 		return EvidenceApplicationFiles
 	case service.Carried():
 		return EvidenceCarried
+	case service.ID == EximServiceID && packageFamily == "apt":
+		// D-055 slice S2: on Debian and Ubuntu a plain `apt-get remove`
+		// leaves exim4-base's init script, and systemd generates an
+		// exim4.service from it, so a unit proves nothing. Exim is installed
+		// when one of its daemon packages is (EximAptDaemonPackages) and its
+		// program is present. The answer is narrower than the unit's (a
+		// daemon package depends on exim4-base, which brings the unit), so
+		// it never opens a port the unit answer would have kept closed.
+		// Debian/Ubuntu'da Exim'in kurulu olduğunu paket söyler, unit değil.
+		return EvidencePackage
 	case len(service.SystemNames) > 0 || service.SystemNamePattern != "":
 		return EvidenceSystemdUnit
 	case len(service.Packages[packageFamily]) > 0:

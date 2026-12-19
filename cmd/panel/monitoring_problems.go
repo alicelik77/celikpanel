@@ -511,6 +511,9 @@ func serviceProblems(observations []serviceObservation, host core.ManagedService
 		if serviceStatusRunning(service.Status) {
 			continue
 		}
+		if unmanagedExim(core.GetManagedServiceByID(service.ID), host) {
+			continue
+		}
 		unit := service.Unit
 		if unit == "" {
 			unit = service.ID
@@ -522,6 +525,21 @@ func serviceProblems(observations []serviceObservation, host core.ManagedService
 		})
 	}
 	return problems, unknown
+}
+
+// unmanagedExim: an installed Exim the panel does not manage here, by the
+// Components list's own rule (components_listed.go: its row cannot be
+// installed on this server and an installed copy is not kept manageable).
+// D-055 slice S2: an Exim that came with Debian, which the panel neither
+// installed nor runs, is not a "service stopped" problem; an Exim the panel
+// can install and manage keeps its problem line like any other service.
+// Fix round 1 (S6): Exim only; every other service keeps its line.
+// Panelin yönetmediği Exim durduğunda sorun satırı çıkmaz.
+func unmanagedExim(managed *core.ManagedService, host core.ManagedServiceHostProfile) bool {
+	if managed == nil || managed.ID != core.EximServiceID {
+		return false
+	}
+	return !componentManagedWhenInstalled(managed) && componentClosedHere(managed, host)
 }
 
 func serviceStatusRunning(status string) bool {

@@ -585,6 +585,28 @@ func (p *inventoryStrictServiceStateProbe) InstalledPackages(family string) (map
 	return packages, nil
 }
 
+// PackageStatuses is the dpkg Status of every package of the shared reading
+// (apt only).
+func (p *inventoryStrictServiceStateProbe) PackageStatuses(family string) (map[string]string, error) {
+	if family != "apt" {
+		return nil, fmt.Errorf("package states: unsupported package family %q", family)
+	}
+	inventory, err := readPackageInventory(p.ctx, p.profile)
+	if err != nil {
+		return nil, fmt.Errorf("query package states with %s: %w", family, err)
+	}
+	if inventory.family != family {
+		return nil, fmt.Errorf("query package states: host package family is %s, want %s", inventory.family, family)
+	}
+	statuses := make(map[string]string, len(inventory.dpkg))
+	for _, row := range inventory.dpkg {
+		if row.pkg != "" {
+			statuses[row.pkg] = row.status
+		}
+	}
+	return statuses, nil
+}
+
 func (p *inventoryStrictServiceStateProbe) RoundcubeInstalled() (bool, error) {
 	return roundcubeInstallState()
 }

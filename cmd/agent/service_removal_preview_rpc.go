@@ -92,6 +92,11 @@ func serviceRemovalPreviewWithOps(
 		return
 	}
 	resp.Requested = append([]string{}, work.request.Packages...)
+	// D-055 slice S2, fix round 1 (M3): Exim's folder, the kept copy of the
+	// owner's files and its queue are named before the owner confirms.
+	if eximRecognisedByPackage(svc, work.family) && req.Package == "" {
+		resp.MailServerRemoval = eximRemovalFacts(work.request.Packages)
+	}
 	if work.request.KeepData {
 		resp.KeepsData = true
 		resp.DataPaths = removalDataPaths(svc, work.family, req.Package)

@@ -4271,6 +4271,50 @@ export interface RemovalImpact {
     version: string;
     /** alpha.123 (D-045): the dependency rule's answer; null from an older Panel. */
     plan: RemovalPlan | null;
+    /** D-055 slice S2: what removing the mail server deletes (Exim); absent for every other removal. */
+    mail_server_removal?: MailServerRemoval;
+}
+
+// What removing the mail server deletes, said before the owner confirms
+// (D-055 slice S2, fix round 1): its packages, its configuration folder,
+// where the files the owner added there are kept, and how many messages
+// wait in its queue (unknown when it could not be read, never zero).
+// Posta sunucusunu kaldırmanın sildikleri, sahip onaylamadan önce.
+export interface MailServerRemoval {
+    server: 'exim';
+    packages: string[];
+    config_dir: string;
+    kept_files_dir: string;
+    queue_dir: string;
+    queue_known: boolean;
+    queued_messages: number;
+}
+
+const absolutePath = (value: unknown): value is string => typeof value === 'string' && value.startsWith('/') && value.length < 256;
+
+// A malformed answer is no answer: the removal says "could not be read"
+// rather than leave out what it deletes.
+// Biçimi bozuk yanıt yanıt değildir; kaldırma, sildiğini atlamak yerine okunamadı der.
+function decodeMailServerRemoval(value: unknown): MailServerRemoval | undefined | null {
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'object') return null;
+    const v = value as Record<string, unknown>;
+    if (v.server !== 'exim' || !isStrings(v.packages) || v.packages.length === 0 || !absolutePath(v.config_dir) || !absolutePath(v.kept_files_dir)
+        || !absolutePath(v.queue_dir) || typeof v.queue_known !== 'boolean') return null;
+    const count = v.queued_messages ?? 0;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return null;
+    return {
+        server: 'exim', packages: v.packages, config_dir: v.config_dir, kept_files_dir: v.kept_files_dir, queue_dir: v.queue_dir,
+        queue_known: v.queue_known, queued_messages: v.queue_known ? count : 0,
+    };
+}
+
+// The queue sentence by what was read.
+// Okunana göre kuyruk cümlesi.
+export function mailQueueSentence(facts: MailServerRemoval): TranslationKey {
+    if (!facts.queue_known) return 'services.removal.removed.mailQueueUnknown';
+    if (facts.queued_messages === 0) return 'services.removal.removed.mailQueueEmpty';
+    return facts.queued_messages === 1 ? 'services.removal.removed.mailQueueOne' : 'services.removal.removed.mailQueueCount';
 }
 
 // What the package manager says the removal would take (alpha.104, after the
@@ -4361,6 +4405,8 @@ export function decodeRemovalImpact(value: unknown): RemovalImpact | null {
             hosted.firewall = { known: f.known, enabled: f.enabled, open_ports: f.open_ports };
         }
     }
+    const mailServerRemoval = decodeMailServerRemoval(v.mail_server_removal);
+    if (mailServerRemoval === null) return null;
     return {
         removal: v.removal,
         has_units: v.has_units,
@@ -4378,6 +4424,7 @@ export function decodeRemovalImpact(value: unknown): RemovalImpact | null {
         simulation: decodeRemovalSimulation(v.simulation),
         version: typeof v.version === 'string' ? v.version : '',
         plan: decodeRemovalPlan(v.plan),
+        ...(mailServerRemoval ? { mail_server_removal: mailServerRemoval } : {}),
     };
 }
 
@@ -4486,6 +4533,7 @@ export function removalSentences(impact: RemovalImpact): { removed: TranslationK
     if (impact.all_versions) removed.push('services.removal.removed.allVersions');
     if (impact.mail_filter_rewired) removed.push('services.removal.removed.mailFilter');
     if (impact.database_tools_reconfigured) removed.push('services.removal.removed.databaseTools');
+    if (impact.mail_server_removal) removed.push('services.removal.removed.mailConfigFolder', mailQueueSentence(impact.mail_server_removal));
     const warnings: TranslationKey[] = impact.hosted?.kind === 'databases' ? ['services.removal.warn.databaseFiles'] : [];
     return { removed, kept: ['services.removal.kept.packages'], warnings, command };
 }
@@ -4724,6 +4772,25 @@ function SimulatedList({ simulation, refused }: { simulation: RemovalSimulation 
     );
 }
 
+// The packages the dialog names while the read is pending or could not be
+// read: the catalogue's list; for Exim, whose daemons are one of two (D-055
+// slice S2, fix round 1), only the members the last scan found installed.
+// Okuma beklerken ya da okunamadığında adı geçen paketler; Exim'de yalnız kurulu üyeler.
+export function removalFallbackPackages(service: ManagedService): string[] {
+    if (service.id === 'roundcube' || service.installed_evidence === 'carried') return [];
+    const listed = service.packages && service.packages.length > 0 ? service.packages : [service.id];
+    if (service.id !== 'exim') return listed;
+    const installed = new Set(packageVersionFacts(service)?.packages.map((pkg) => pkg.package) ?? []);
+    const named = listed.filter((pkg) => installed.has(pkg));
+    return named.length > 0 ? named : listed;
+}
+
+// The words the mail server's removal sentences fill in.
+// Posta sunucusu kaldırma cümlelerinin doldurduğu sözcükler.
+function mailServerVars(facts: MailServerRemoval | undefined): Record<string, string | number> {
+    return facts ? { folder: facts.config_dir, kept: facts.kept_files_dir, queue: facts.queue_dir, count: facts.queued_messages } : {};
+}
+
 function RemovalImpactSection({
     name,
     subject,
@@ -4883,12 +4950,14 @@ function RemovalImpactSection({
     const removedPart = impact.removal === 'unsupported' || impact.removal === 'carried' ? null : (
         <div data-removal-removed="">
             <p className="font-semibold text-fg">{t(refused ? 'services.removal.wouldTitle' : 'services.removal.removedTitle')}</p>
-            {sentences.removed.map((key) => <p key={key} className="mt-1 text-fg-muted" data-removal-sentence={key}>{t(key, { name, clusters: simulation?.removes_clusters?.join(', ') ?? '' })}</p>)}
+            {sentences.removed.map((key) => <p key={key} className="mt-1 text-fg-muted" data-removal-sentence={key}>{t(key, { name, clusters: simulation?.removes_clusters?.join(', ') ?? '', ...mailServerVars(impact.mail_server_removal) })}</p>)}
             {findings.details.map((item) => <p key={item.key} className="mt-1 text-fg-muted"><RemovalItemText item={item} /></p>)}
             <div className="mt-2">
                 {simulation?.state === 'checked' && simulation.remove.length > 0
                     ? <SimulatedList simulation={simulation} refused={refused} />
-                    : impact.packages.length > 0 && chips}
+                    : impact.mail_server_removal
+                        ? <div data-removal-packages=""><PackageChips packages={impact.mail_server_removal.packages} /></div>
+                        : impact.packages.length > 0 && chips}
             </div>
             {sentences.command && (
                 <p className="mt-1 text-xs text-fg-subtle" data-removal-command="">
@@ -5135,7 +5204,7 @@ function UninstallServiceDialog({
                             onRetry={impact.retry}
                             nameOf={nameOf}
                             bundleNameOf={bundleNameOf}
-                            packages={service.id === 'roundcube' || service.installed_evidence === 'carried' ? [] : service.packages && service.packages.length > 0 ? service.packages : [service.id]}
+                            packages={removalFallbackPackages(service)}
                             removalNote={removalNote}
                             onRemoveComponent={onRemoveComponent}
                             keepTogether={keepTools}

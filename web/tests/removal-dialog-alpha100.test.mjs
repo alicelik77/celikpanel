@@ -744,3 +744,84 @@ test('fix round 4: the database tool’s entry follows by itself when the tab co
     assert.equal(requests.filter((request) => request.method !== 'GET').length, 0, 'following starts nothing');
   } finally { await unmount(); }
 });
+
+// --- D-055 slice S2, fix round 1: what removing Exim deletes ------------------------------
+// The confirmation names, before the owner confirms, the packages, Exim's
+// configuration folder, where the files he added there are kept, and how
+// many messages wait in its queue; a count that could not be read is said
+// as unknown, never as none.
+// Exim'i kaldırmanın sildikleri, sahip onaylamadan önce söylenir.
+const EXIM_ALL = ['exim4-base', 'exim4-config', 'exim4-daemon-light', 'exim4-daemon-heavy'];
+const EXIM_LIGHT = ['exim4-base', 'exim4-config', 'exim4-daemon-light'];
+const eximRow = (extra = {}) => component('exim', 'email', true, {
+  packages: EXIM_ALL, package_version: '4.98.2-1', package_version_short: '4.98.2',
+  package_versions: EXIM_LIGHT.map((pkg) => ({ package: pkg, version: '4.98.2-1' })), ...extra,
+});
+const mailFacts = (extra = {}) => ({
+  server: 'exim', packages: EXIM_LIGHT, config_dir: '/etc/exim4', kept_files_dir: '/var/backups/celikpanel/kept',
+  queue_dir: '/var/spool/exim4', queue_known: true, queued_messages: 3, ...extra,
+});
+const eximImpact = (facts) => impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: facts });
+const chipsShown = () => tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
+  .flatMap((node) => node.findAll((child) => child.type === 'span')).map(label);
+
+test('Exim: the folder, the kept copy and the queue are said before the owner confirms; the chips are the installed members', async () => {
+  await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: eximImpact(mailFacts()) } });
+  try {
+    await openRemoval('exim');
+    assert.equal(dialog().props['data-removal-impact'], 'known');
+    assert.deepEqual(sentenceKeys(), ['services.removal.removed.stopUnits', 'services.removal.removed.apt', 'services.removal.removed.mailConfigFolder',
+      'services.removal.removed.mailQueueCount', 'services.removal.kept.packages']);
+    const text = label(tree.root);
+    assert.ok(text.includes(say('services.removal.removed.mailConfigFolder', { folder: '/etc/exim4', kept: '/var/backups/celikpanel/kept' })));
+    assert.ok(text.includes(say('services.removal.removed.mailQueueCount', { count: 3, queue: '/var/spool/exim4' })));
+    assert.deepEqual(chipsShown(), EXIM_LIGHT, 'the heavy daemon is named on a server with the light one');
+    assert.equal(requests.filter((request) => request.method !== 'GET').length, 0, 'opening the dialog changed something');
+  } finally { await unmount(); }
+});
+
+test('Exim: one, none and an unread queue are each said in their own words; Turkish too', async () => {
+  for (const [facts, key] of [[mailFacts({ queued_messages: 1 }), 'services.removal.removed.mailQueueOne'],
+    [mailFacts({ queued_messages: 0 }), 'services.removal.removed.mailQueueEmpty'],
+    [mailFacts({ queue_known: false, queued_messages: 0, queue_unread: 'permission denied' }), 'services.removal.removed.mailQueueUnknown']]) {
+    assert.equal(page.mailQueueSentence(decodeRemovalImpact(eximImpact(facts)).mail_server_removal), key);
+  }
+  await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: eximImpact(mailFacts({ queue_known: false })) }, catalogue: trWords });
+  try {
+    await openRemoval('exim', trWords['services.uninstall']);
+    const text = label(tree.root);
+    assert.ok(text.includes(fill(trWords['services.removal.removed.mailQueueUnknown'], { queue: '/var/spool/exim4' })));
+    assert.ok(text.includes(fill(trWords['services.removal.removed.mailConfigFolder'], { folder: '/etc/exim4', kept: '/var/backups/celikpanel/kept' })));
+    assert.ok(!/services\.removal\./.test(text), 'a key rendered as its name');
+    assert.ok(!/\{(folder|kept|queue|count)\}/.test(text), 'a word left unfilled');
+  } finally { await unmount(); }
+});
+
+test('Exim: a malformed mail answer reads as "could not be read", and that fallback names only the installed members', async () => {
+  for (const bad of [mailFacts({ server: 'sendmail' }), mailFacts({ config_dir: 'etc/exim4' }), mailFacts({ queue_known: 'yes' }),
+    mailFacts({ queued_messages: -1 }), mailFacts({ queued_messages: 1.5 }), mailFacts({ packages: [] }), 'exim']) {
+    assert.equal(decodeRemovalImpact(eximImpact(bad)), null, JSON.stringify(bad));
+  }
+  assert.equal(decodeRemovalImpact(impact({ packages: ['postfix'] })).mail_server_removal, undefined, 'another removal carries no mail facts');
+  await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: eximImpact(mailFacts({ queued_messages: -1 })) } });
+  try {
+    await openRemoval('exim');
+    assert.equal(dialog().props['data-removal-impact'], 'unknown');
+    assert.deepEqual(chipsShown(), EXIM_LIGHT);
+  } finally { await unmount(); }
+  // Without a package reading the catalogue's list stays; other components keep theirs.
+  assert.deepEqual(page.removalFallbackPackages(eximRow({ package_versions: undefined })), EXIM_ALL);
+  assert.deepEqual(page.removalFallbackPackages(component('mariadb', 'database', true, { packages: ['mariadb-server'] })), ['mariadb-server']);
+});
+
+test('the mail removal sentences live in the components part, not on the boot path', async () => {
+  const keys = ['mailConfigFolder', 'mailQueueCount', 'mailQueueOne', 'mailQueueEmpty', 'mailQueueUnknown'].map((name) => `services.removal.removed.${name}`);
+  const shell = { ...enShellHalf, ...trShellHalf };
+  for (const key of keys) {
+    assert.equal(typeof enComponents[key], 'string', key);
+    assert.equal(typeof trComponents[key], 'string', key);
+    assert.ok(!(key in shell), `${key} is on the boot path`);
+  }
+  assert.match(enComponents['services.removal.removed.mailQueueUnknown'], /could not be read/);
+  assert.match(enComponents['services.removal.removed.mailConfigFolder'], /\{folder\}.*\{kept\}/);
+});

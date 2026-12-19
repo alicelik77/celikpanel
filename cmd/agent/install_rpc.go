@@ -246,6 +246,16 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		return nil
 	}
 
+	// D-055 slice S2, fix round 1 (S1): Exim is never installed over what an
+	// earlier Exim left (a package in any state, /etc/exim4, an exim4 unit of
+	// any kind); the refusal comes before anything is held or installed.
+	if svc.ID == eximServiceID && family == "apt" {
+		if refusal := refuseInstallOverEarlierExim(ctx, svc, profile, systemctl); refusal != "" {
+			resp.Error, resp.ErrorCode = refusal, errCodeInstallEarlierExim
+			return nil
+		}
+	}
+
 	// Native cron is installed only where the host has none. Any existing
 	// cron is the owner's: no package, unit or configuration change (D-022).
 	// Yerel cron yalnız sunucuda hiç yokken kurulur. Var olan her cron
@@ -559,6 +569,21 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 			return nil
 		}
 	}
+	// D-055 slice S2: Exim runs with the configuration its package wrote. It is
+	// checked while its unit is still held: the chooser must now read Exim as
+	// this server's SMTP server and Exim must accept that configuration. A
+	// refusal keeps the unit held, so nothing serves until the install is
+	// repeated.
+	if req.ID == eximServiceID && family == "apt" {
+		reading, readErr := a.smtpServerOnHost(profile)
+		if err := a.prepareInstalledExim(ctx, reading, readErr); err != nil {
+			resp.Error = fmt.Sprintf("Exim was installed but is not started: %v", err)
+			if notice := startGuard.heldNotice(); notice != "" {
+				resp.Error += "; " + notice
+			}
+			return nil
+		}
+	}
 	// CelikPanel's configuration is in place: the units the package brought
 	// are unmasked, still stopped; they start below with that configuration
 	// (Postfix and Dovecot only after the mail stack configuration).
@@ -640,6 +665,20 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		}
 		resp.Unit = unit
 	}
+	// D-055 slice S2: Exim starts with its package's configuration and the
+	// start is verified (the unit, its daemon, the listeners the configuration
+	// names). A start that cannot be verified is the install's answer; the
+	// unit stays enabled, so the owner's `systemctl start exim4` or the
+	// Services page's Start is the same step again.
+	eximNote := ""
+	if req.ID == eximServiceID && family == "apt" && unit == eximUnitName {
+		note, err := startInstalledExim(ctx, systemctl)
+		if err != nil {
+			resp.Error = fmt.Sprintf("Exim was installed but its start was not verified: %v", err)
+			return nil
+		}
+		eximNote = note
+	}
 	// Bridge daemons come in their own packages with their own units, and
 	// nothing else starts them: SpamAssassin's spamd scores a message handed
 	// to it, but spamass-milter is what hands Postfix's mail over. Leaving it
@@ -690,6 +729,9 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	if clamAVNote != "" {
 		resp.Detail += " — " + clamAVNote
 	}
+	if eximNote != "" {
+		resp.Detail += " — " + eximNote
+	}
 	// alpha.127: a PostgreSQL major installed beside the others (or again)
 	// joins phpPgAdmin's server list, never over the owner's own edit.
 	if svc.ID == "postgresql" && family == "apt" {
@@ -708,6 +750,10 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 func serviceStartsAfterPanelSetup(serviceID string) bool {
 	switch serviceID {
 	case "pdns", "bind", "postfix", "dovecot", "wireguard":
+		return true
+	case eximServiceID:
+		// D-055 slice S2: enabled here, started and verified by the install
+		// step itself right after (startInstalledExim).
 		return true
 	default:
 		return false
@@ -1175,16 +1221,19 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 		return nil
 	}
 	defer finishStep()
-	return a.uninstallServiceHeld(ctx, req, svc, packageName, resp)
-}
-
-// uninstallServiceHeld is UninstallService inside its held step (the
-// real-system lab drives it directly, as it drives installServiceWith).
-func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceRequest, svc *core.ManagedService, packageName string, resp *UninstallServiceResponse) error {
 	if svc.Carried() {
 		carriedRemoveAnswer(dbManagerSys.Remove(ctx), resp)
 		return nil
 	}
+	return a.uninstallServiceHeld(ctx, req, svc, resp)
+}
+
+// uninstallServiceHeld is UninstallService's work for a package component
+// under its held mutation step (D-055 slice S2: the disposable-VM evidence
+// calls it directly, as installServiceWith).
+// uninstallServiceHeld, UninstallService'in tutulan adım altındaki işidir.
+func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceRequest, svc *core.ManagedService, resp *UninstallServiceResponse) error {
+	packageName := req.Package
 	ops, err := defaultServiceUninstallOps(ctx)
 	if err != nil {
 		resp.Error = fmt.Sprintf("detect host platform: %v", err)
@@ -1234,6 +1283,20 @@ func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceReq
 			if note := clamAVRetireFirstStart(ctx, systemctl); note != "" {
 				resp.Detail += " — " + note
 			}
+		}
+	}
+	// D-055 slice S2: after Exim's removal the chooser must read no Exim;
+	// what it reads otherwise is said, never left as a silent success.
+	if err == nil && resp.Removed && svc.ID == eximServiceID {
+		// A unit that had failed before its removal stays listed by systemd
+		// as "not-found failed" until its failed state is reset (measured on
+		// Debian 13, fix round 1); nothing is left to stop, so this only
+		// clears that record.
+		if systemctl, resolveErr := serviceMutationSystemctlResolver(); resolveErr == nil {
+			_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+		}
+		if note := a.eximAfterRemoval(); note != "" {
+			resp.Detail += " — " + note
 		}
 	}
 	return err
@@ -1331,6 +1394,14 @@ func planServiceRemovalWork(svc *core.ManagedService, packageName string, ops se
 	}
 
 	pkgs := append([]string(nil), svc.Packages[family]...)
+	if eximRecognisedByPackage(svc, family) {
+		// D-055 slice S2: whichever of Exim's daemons is there (CelikPanel's
+		// heavy one, Debian's light one) goes with exim4-base and
+		// exim4-config, purged: a plain remove leaves the init script and
+		// the exim4.service systemd generates from it. A package of the set
+		// that is not installed is not named to apt.
+		pkgs = eximRemovalPackages(svc, family, ops.packageInstalled)
+	}
 	if len(pkgs) == 0 {
 		return work, fmt.Sprintf("%s cannot be removed automatically on this system yet", svc.Name)
 	}
@@ -1724,6 +1795,16 @@ func (a *Agent) serviceInstalledWithProfile(svc *core.ManagedService, profile ho
 	if svc.Carried() {
 		installed, err := carriedInstalled(svc.ID)
 		return err == nil && installed
+	}
+	// D-055 slice S2: Exim on Debian and Ubuntu is the chooser's answer
+	// (its daemon package's state and its program), never the exim4.service
+	// systemd generates from the init script a plain remove leaves behind.
+	// Fix round 1 (M1, S2): a state the chooser cannot tell, or a package
+	// read that failed, keeps the unit's answer (the seat and the install
+	// preview read what the server had before this slice).
+	if eximRecognisedByPackage(svc, string(profile.PackageManager)) {
+		reading, err := a.smtpServerOnHost(profile)
+		return eximInstalledOr(reading, err, func() bool { return a.firstPresentUnitWithProfile(svc, profile) != "" })
 	}
 	if len(svc.SystemNames) > 0 {
 		return a.firstPresentUnitWithProfile(svc, profile) != ""
