@@ -371,8 +371,10 @@ func siteTaskAppliedKey(siteID int) string { return "site-task-applied:" + strco
 // timers once again (going back). 5 (R5a, 17 December 2026): no io_uring for
 // a task (sitesandbox.NoIOURingLine and SystemCallErrorNumber=EPERM), and
 // R4c12's SystemCallArchitectures=native, so a machine that ran a build of
-// version 4 is rendered again too.
-const siteTaskRenderVersion = "5"
+// version 4 is rendered again too. 6 (H1, 19 December 2026): the one
+// hidden-paths list hides Apache's and Exim's folders, so the tasks beta.1 and
+// beta.2 wrote (version 5) are rendered again at the first start.
+const siteTaskRenderVersion = "6"
 
 // siteTaskAppliedDigest is what the applied record holds for a crontab whose
 // timers were made with the address block written (addressBlock) or not. The

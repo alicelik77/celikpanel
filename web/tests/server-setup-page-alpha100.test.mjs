@@ -84,7 +84,7 @@ test('the new address is guarded like the Settings section it was: administrator
 });
 
 test('the route answers with its page; the wizard keeps /setup', () => {
-    const app = read('../src/App.tsx');
+    const app = read('../src/SignedIn.tsx');
     assert.ok(app.includes(`const ServerSetupPage = lazyNamed(() => import('./components/ServerSetupPage'), 'ServerSetupPage');`),
         'the page is fetched with its route, not on the boot path');
     assert.ok(app.includes('<Route path="/server-setup" element={<PageWithLayout><ServerSetupPage /></PageWithLayout>} />'));
@@ -104,7 +104,7 @@ test('/settings?section=setup is replaced by the new page; Settings keeps its ow
     assert.equal(nav.settingsRedirect('?section=setup', 'additional_user'), null);
 
     // The redirect is a replace: Back does not return to the old address.
-    const app = read('../src/App.tsx');
+    const app = read('../src/SignedIn.tsx');
     const route = app.slice(app.indexOf('function SettingsRoute()'), app.indexOf('function AppRoutes()'));
     assert.match(route, /if \(target\) return <Navigate to=\{target\} replace \/>;/);
 

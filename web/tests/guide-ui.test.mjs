@@ -140,7 +140,7 @@ test('the shell carries the guide lazily, after the screen copy, with tour ancho
     assert.match(control, /const Tour = lazy\(/);
     const nav = read('../src/nav.ts');
     assert.match(nav, /\{ id: 'help', path: '\/help', labelKey: 'nav\.help', icon: ScrollText, roles: DOMAIN_ROLES, group: 'personal' \}/);
-    const app = read('../src/App.tsx');
+    const app = read('../src/SignedIn.tsx');
     assert.match(app, /<Route path="\/help" element=\{<PageWithLayout><GuidePage \/><\/PageWithLayout>\} \/>/);
     assert.match(app, /<Route path="\/help\/:chapter" element=\{<PageWithLayout><GuidePage \/><\/PageWithLayout>\} \/>/);
     // alpha.132: the section (or its part) on screen names the chapter.

@@ -28,10 +28,41 @@
 // tavan yükseltilmez: payı biten parça ekran sınırlarından yeniden bölünür
 // (screenParts.ts, en.ts ScreenKey, tests/locale-catalogue.mjs ve bu dosya), her
 // yeni parça en az %25 payla.
+//
+// The signed-in part (19 December 2026). Between the boot path and a route
+// there is a third measured part: what every signed-in route is drawn under -
+// src/SignedIn.tsx with the signed-in frame (Layout), the component operation
+// provider and the first-run redirect (ServerSetupGate). Until then App.tsx
+// imported the frame and the provider statically, so the boot path carried
+// them: 111.99 of its 112 KiB gzip, with no shell key left that could move
+// (every remaining one is read before any screen copy has arrived). The frame
+// and the provider are not needed before sign-in, but their bytes were always
+// loaded before any route, and the route measure charged the redirect's to
+// every route as well. Now they are fetched once a verified session's pages
+// are drawn, measured here against their own ceiling, and a route's payload is
+// what it adds beyond the boot path and this part. A module may be counted in
+// this part only if every signed-in route really loads it first: the script
+// proves that from the build's manifest (scripts/signed-in-part.mjs). The part
+// is fetched in one place, the boot path, and never imported statically; a
+// route is measured beyond it only when everything that can fetch the route is
+// loaded after it; a file that something fetched without the part also loads
+// is not counted in it; and a lazily loaded part fetched without it must not
+// import one of its modules. No other ceiling changed.
+//
+// Oturum açılmış bölüm (19 Aralık 2026). Açılış yolu ile sayfa arasında
+// üçüncü ölçülen parça: her oturum sayfasının altında çizildiği bölüm
+// (src/SignedIn.tsx, oturum çerçevesi, bileşen işlemi sağlayıcısı ve ilk
+// kurulum yönlendirmesi). Önceden açılış yolundaydı: 112 KiB'ın 111,99'u ve
+// taşınabilecek kabuk anahtarı kalmamıştı. Artık doğrulanmış oturumun sayfaları
+// çizilirken getirilir, kendi tavanıyla ölçülür; bir sayfanın yükü açılış yolu
+// ve bu bölümün ötesinde eklediğidir. Bir modül bu bölüme yalnız her oturum
+// sayfası onu önce yüklüyorsa sayılır; betik bunu derlemenin manifestinden
+// kanıtlar (scripts/signed-in-part.mjs). Başka hiçbir tavan değişmedi.
 import { readFile, readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
+import { signedInPartGraph, staticPartModuleReach } from './signed-in-part.mjs'
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
 const assetsDir = join(distDir, 'assets')
@@ -58,6 +89,10 @@ const budgets = {
   // removed from requests ends in its reason) needs 0.08 KiB more after
   // the module was made smaller: 111.01 KiB measured, so 112 KiB gzip.
   boot: { raw: 361 * 1024, gzip: 112 * 1024 },
+  // 19 December 2026: the signed-in part (see the header). Set by the rule
+  // above from its first measurement, 81.07 / 27.96 KiB, with at least 25%
+  // headroom (101.34 / 34.95), rounded up to a whole KiB.
+  signedIn: { raw: 102 * 1024, gzip: 35 * 1024 },
   route: { raw: 280 * 1024, gzip: 80 * 1024 },
 }
 
@@ -753,6 +788,23 @@ if (!entryManifest) {
 }
 const entryFiles = collectStaticFiles(entryManifest[0])
 
+// The signed-in part and the lazily loaded parts that are fetched only after it.
+// Oturum bölümü ve yalnız ondan sonra getirilen tembel parçalar.
+const signedIn = signedInPartGraph(manifest, {
+  entryKey: entryManifest[0],
+  partModulesReachedBy: staticPartModuleReach(fileURLToPath(new URL('../', import.meta.url))),
+})
+failures.push(...signedIn.failures)
+const signedInFiles = new Set([...signedIn.partFiles].map((file) => basename(file)))
+const signedInPayload = measureFiles(signedInFiles)
+if (signedInFiles.size === 0) failures.push('the signed-in part has no files of its own')
+if (signedInPayload.raw > budgets.signedIn.raw || signedInPayload.gzip > budgets.signedIn.gzip) {
+  failures.push(
+    `signed-in part: ${format(signedInPayload.raw)} raw / ${format(signedInPayload.gzip)} gzip ` +
+    `(limit ${format(budgets.signedIn.raw)} / ${format(budgets.signedIn.gzip)})`,
+  )
+}
+
 const localeEntries = Object.entries(manifest)
   .filter(([, item]) => item.src === 'src/i18n/en.ts' || item.src === 'src/i18n/tr.ts')
 if (localeEntries.length !== 2) {
@@ -776,9 +828,12 @@ const routePayloads = Object.entries(manifest)
   .filter(([, item]) => item.isDynamicEntry && item.src?.startsWith('src/components/'))
   .map(([key, item]) => {
     // The manifest links shared route chunks back to the already-loaded HTML
-    // entry. Route budgets measure the incremental navigation payload only.
+    // entry. Route budgets measure the incremental navigation payload only:
+    // beyond the boot path, and for a route fetched only after the signed-in
+    // part, beyond that part too (19 December 2026).
     const files = collectStaticFiles(key)
     for (const entryFile of entryFiles) files.delete(entryFile)
+    if (signedIn.afterPart.has(key)) for (const partFile of signedInFiles) files.delete(partFile)
     return {
       name: item.src,
       ...measureFiles(files),
@@ -799,6 +854,7 @@ const largestRoute = routePayloads.sort((a, b) => b.raw - a.raw)[0]
 console.log(
   `Bundle budget: entry file ${format(entry.raw)} raw / ${format(entry.gzip)} gzip; ` +
   `critical boot ${format(bootRaw)} / ${format(bootGzip)}; ` +
+  `signed-in part ${format(signedInPayload.raw)} / ${format(signedInPayload.gzip)}; ` +
   `largest route ${largestRoute ? `${largestRoute.name} ${format(largestRoute.raw)} / ${format(largestRoute.gzip)}` : 'none'}; ` +
   `largest individual async ${largestAsync ? `${largestAsync.name} ${format(largestAsync.raw)} / ${format(largestAsync.gzip)}` : 'none'}`,
 )
@@ -809,6 +865,7 @@ console.log(
 const rows = [
   ...chunkRows.map((row) => ({ ...row, label: `chunk ${row.label}` })),
   { label: 'critical boot path', raw: bootRaw, gzip: bootGzip, limit: budgets.boot },
+  { label: 'signed-in part', ...signedInPayload, limit: budgets.signedIn },
   ...routePayloads.map((route) => ({ label: `route ${route.name}`, ...route, limit: budgets.route })),
 ].sort((a, b) => b.raw / b.limit.raw - a.raw / a.limit.raw)
 console.log('Bundle budget per part: raw size / limit (headroom) | gzip size / limit (headroom)')

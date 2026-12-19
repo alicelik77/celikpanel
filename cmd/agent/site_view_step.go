@@ -53,11 +53,41 @@ package main
 // release's line exist (the R4b forms of this branch were never published), so
 // sitesandbox.earlierHiddenLines is unchanged.
 //
+// H1 (19 December 2026): the one list grew by Apache's and Exim's folders
+// (/etc/apache2, /etc/httpd, /etc/exim4, /var/lib/exim4, /var/spool/exim4,
+// /etc/exim, /etc/mail, /var/spool/exim). The lines published releases
+// wrote are frozen text (sitesandbox.publishedHiddenLines: alpha.170's two and
+// the one of beta.1 and beta.2), so a unit beta.1 or beta.2 wrote is
+// recognised and given this release's line by this step, sealed again, and
+// restarted once if it ran, exactly as alpha.170's units are; nothing else of
+// the step changes.
+//
 // Going back (D-025): an earlier release renders its own text for a unit at
 // its next operation on it, and its own address block step leaves a unit in
 // this form as it is (it changes only its one line). The filtered files stay
 // in /etc/celikpanel-passwd, unused by its units' new text; a unit in this
 // form keeps binding them until it is written again.
+//
+// Going back to v0.1.0-beta.2 (or beta.1) after this step ran (H1 fix round,
+// 19 December 2026): the units keep this release's wider line, under a valid
+// seal, and stay protected until an operation writes them again. beta.2's own
+// step recognises only its own line, so it names every site unit
+// "unexpected_form" at each Panel start and every hour, and its Problems line
+// (a warning for the administrator, group "failed") advises writing the
+// program again from its page; that would bring the unit back to beta.2's
+// narrower line. Nothing needs to be done: updating again clears the line
+// (the units are then already in this release's form). Scheduled tasks are
+// rendered back to beta.2's line by beta.2 (render version 5 is not 6). Such
+// a return is always the owner's own: update.sh marks completion.pending
+// before it starts the verified Agent and Panel (update.sh, "Completion is
+// marked: a start failure is completed forward, not rolled back"), the
+// candidate's start check before it (panel --check-startup-readiness) returns
+// before the side doors start, and this step runs only from the side doors of
+// a Panel started normally, about three minutes after its start; after
+// completion.pending an update is completed forward, never rolled back
+// automatically. From this release on, a newer release's line (this line
+// with further paths after it) is left as it is (sitesandbox.SiteViewForm),
+// so the next growth of the list does not repeat this on a return here.
 
 import (
 	"bytes"
