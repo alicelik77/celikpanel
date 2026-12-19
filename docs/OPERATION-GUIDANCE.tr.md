@@ -11653,14 +11653,19 @@ Hesabım o hesabın adını değiştirir ve operatörün değil o hesabın parol
 sorar; Kullanıcılar o hesabın yetkileriyle çalışır. Etkinlik kaydı operatörü ve
 adına işlem yapılan hesabı yazar.
 
-**Hesapla birlikte gelenler ve eski adı koruyanlar.** Sunucuda hiçbir şey panel
+**Eski adı koruyanlar.** Sunucuda hiçbir şey panel
 hesabının adını taşımaz: site, FTP, SSH ve veritabanı hesapları alan adından
-adlandırılır; hiçbir parola ya da yol bu adı içermez. Hâlâ karar bekleyen ve
-hesabı alıcı olarak anan bir abonelik devri, aynı kayıtta yeni ada geçer; eski
-adı sonradan alan bir hesap bu devirde anılmaz. Geçmiş kayıtlar yazıldıkları adı
-korur: etkinlik kayıtları, saklanmış bildirimler, karara bağlanmış devirler ve
-bir devrin önceki sahip kaydı, gönderilmiş e-postalar. Doğrulama uygulaması
-etiket olarak eski adı göstermeye devam eder; kod çalışır.
+adlandırılır; hiçbir parola ya da yol bu adı içermez. Bir abonelik devri isteği,
+alacak hesabın adını müşterinin yazdığı gibi korur; o hesabın adı sonradan
+değişse de: müşteri bu metni kendi listesinde okur, değiştirmek ona hesabın yeni
+giriş adını söylerdi. Onaylayanın penceresi onu "Müşterinin yazdığı ad: …"
+olarak gösterir ve ondan hiçbir şey seçilmez: devri alacak hesabı onaylayan
+listeden seçer ve kastedilen hesap olduğunu kontrol eder (yeniden adlandırmalardan
+sonra bir adı şu an taşıyan hesap, müşterinin kastettiği hesap olmayabilir).
+Geçmiş kayıtlar yazıldıkları adı korur: etkinlik kayıtları, saklanmış
+bildirimler, devir istekleri ve bir devrin önceki sahip kaydı, gönderilmiş
+e-postalar. Doğrulama uygulaması etiket olarak eski adı göstermeye devam eder;
+kod çalışır.
 
 **Boşalan ad ve komut satırı.** `celikpanel create-admin`, adı şu an bir müşteri
 ya da bayi hesabının taşıdığı bir adla çalıştırılırsa hiçbir şeyi değiştirmez ve

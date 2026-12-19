@@ -199,13 +199,6 @@ export function TransferDialog({ owner, request, onClose }: {
     // One request id per reviewed transfer, kept until its answer arrives.
     const pending = useRef<{ key: string; id: string } | null>(null);
 
-    // A request's receiver, preselected when the customer named one.
-    useEffect(() => {
-        if (!request || toID !== 0 || receivers.remote.state !== 'known') return;
-        const named = receivers.remote.value.find((r) => r.username === request.requested_to);
-        if (named) setToID(named.id);
-    }, [request, receivers.remote, toID]);
-
     const reset = () => {
         setAnswer(null);
         setRefusal(null);
@@ -316,7 +309,15 @@ export function TransferDialog({ owner, request, onClose }: {
                         ))}
                     </RemoteGate>
                 )}
-                {request?.requested_to && <p className="text-sm text-fg-muted">{t('transfer.requestedTo', { name: request.requested_to })}</p>}
+                {/* The name is only what the customer typed: after renames the account that holds it now need not be the one
+                    meant, so the approver chooses the receiver; nothing is chosen from the text (review of PR #498).
+                    Ad yalnız müşterinin yazdığıdır; alacak hesabı onaylayan seçer. */}
+                {request?.requested_to && (
+                    <div className="text-sm text-fg-muted" data-transfer-requested-to="">
+                        <p>{t('transfer.requestedTo', { name: request.requested_to })}</p>
+                        <p>{t('transfer.requestedToCheck')}</p>
+                    </div>
+                )}
                 {subID > 0 && (
                     <RemoteGate remote={receivers.remote} checking={t('transfer.receiversChecking')} failed={t('transfer.receiversUnknown')} onRetry={() => void receivers.retry()} busy={receivers.reading}>
                         {(shown) => (shown.value.length === 0 ? (

@@ -408,9 +408,8 @@ function AuthGate() {
   // reload. A read, never a repeat of the change.
   // Kişi kendi kullanıcı adını değiştirdi: kimlik yeniden okunur, sayfa yenilenmez.
   useEffect(() => {
-    const reread = () => { rereadIdentity(); };
-    window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
-    return () => window.removeEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
+    window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, rereadIdentity);
+    return () => window.removeEventListener(OWN_IDENTITY_CHANGED_EVENT, rereadIdentity);
   }, [rereadIdentity]);
 
   // Watch every API response; a 401 means the session is gone, so return

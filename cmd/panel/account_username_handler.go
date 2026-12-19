@@ -268,16 +268,6 @@ func (p *Panel) renameAccount(ctx context.Context, rename accountRename) error {
 		rename.userID, rename.userID, rename.keepSession); err != nil {
 		return fmt.Errorf("end the account's other sessions: %w", err)
 	}
-	// An open transfer request names its receiver as text (requested_to): the
-	// requests still open that name this account follow it to its new name, so
-	// another account that later takes the old name is never the one meant.
-	// Decided requests keep the name they were decided with (history).
-	// Açık devir istekleri hesabın yeni adını izler; karara bağlananlar korunur.
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE subscription_transfers SET requested_to = ? WHERE status = 'requested' AND requested_to = ?`,
-		rename.to, rename.from); err != nil {
-		return fmt.Errorf("move open transfer requests to the new name: %w", err)
-	}
 	if err := tx.Commit(); err != nil {
 		if usernameUniqueViolation(err) {
 			return errUsernameTaken

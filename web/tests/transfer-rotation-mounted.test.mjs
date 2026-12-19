@@ -75,6 +75,9 @@ const press = async (node) => {
   });
 };
 
+const receiverSelect = () => tree.root.find((node) => node.type === 'select' && node.props['data-transfer-receiver'] !== undefined);
+const choose = async (id) => act(async () => { receiverSelect().props.onChange({ target: { value: String(id) } }); await settled(); });
+
 const preview = {
   subscription_id: 7, subscription_name: 'shop', from: { id: 3, username: 'ali' }, to: { id: 2, username: 'ayse' },
   from_reseller: null, to_reseller: null, same_tree: true, rights_from: 'unlimited', rights_to: 'unlimited',
@@ -99,6 +102,7 @@ test('the transfer offers "Change all passwords and keys" checked, warns when un
   });
   try {
     await mount(screen.TransferDialog, { owner: { id: 3, username: 'ali' }, request, onClose() {} });
+    await choose(2);
     await press(button('transfer.review'));
     const box = tree.root.find((node) => node.type === 'input' && node.props['data-transfer-rotate'] !== undefined);
     assert.equal(box.props.checked, true, 'checked by default');
@@ -116,6 +120,37 @@ test('the transfer offers "Change all passwords and keys" checked, warns when un
   } finally {
     await cleanup();
   }
+});
+
+// Review of PR #498, R1: the name on a request is only what the customer typed. After renames the account that holds
+// it now need not be the one meant, so nothing is chosen from it: the window shows it as the customer's words, says
+// that the approver chooses, and Review stays closed until a receiver is chosen.
+test('a request\'s typed name is shown as the customer\'s words and never chooses the receiver', async () => {
+  setup('reseller', {
+    '/api/v1/subscriptions/7/transfer/receivers': () => Response.json({ receivers: [{ id: 2, username: 'ayse', role: 'customer' }, { id: 4, username: 'bora', role: 'customer' }] }),
+  }, {
+    '/api/v1/transfer-requests/5/preview': () => Response.json({ preview, can_transfer: true }),
+  });
+  try {
+    await mount(screen.TransferDialog, { owner: { id: 3, username: 'ali' }, request, onClose() {} });
+    const words = tree.root.find((node) => node.props['data-transfer-requested-to'] !== undefined);
+    assert.ok(textOf(words).includes('transfer.requestedTo') && textOf(words).includes('transfer.requestedToCheck'), textOf(words));
+    assert.equal(receiverSelect().props.value, 0, 'the account named like the typed text was chosen for the approver');
+    assert.equal(button('transfer.review').props.disabled, true, 'Review is open before a receiver is chosen');
+    assert.equal(calls.filter((call) => call.method === 'POST').length, 0);
+    await choose(4);
+    assert.equal(button('transfer.review').props.disabled, false);
+    await press(button('transfer.review'));
+    const sent = calls.find((call) => call.url === '/api/v1/transfer-requests/5/preview');
+    assert.equal(JSON.parse(sent.body).to_user_id, 4, 'the approver\'s choice is what is sent');
+  } finally {
+    await cleanup();
+  }
+  // The words, in both languages (the catalogue's source text).
+  assert.ok(englishScreens.includes("'transfer.requestedTo': 'The customer wrote: {name}',"));
+  assert.ok(englishScreens.includes("'transfer.requestedToCheck': 'You choose the receiving account below; check that it is the account the customer meant.',"));
+  assert.ok(turkishScreens.includes("'transfer.requestedTo': 'Müşterinin yazdığı ad: {name}',"));
+  assert.ok(turkishScreens.includes("'transfer.requestedToCheck': 'Devri alacak hesabı aşağıda siz seçersiniz; müşterinin kastettiği hesap olduğunu kontrol edin.',"));
 });
 
 test('the new owner sees a stopped change with guidance first, what is still to do, and Retry', async () => {

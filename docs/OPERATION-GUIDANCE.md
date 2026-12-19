@@ -11786,13 +11786,17 @@ as: My account changes that account's name and asks that account's password,
 not the operator's; Users acts with that account's rights. The activity entry
 names the operator and the account acted as.
 
-**What follows the account, and what keeps the old name.** Nothing on the
+**What keeps the old name.** Nothing on the
 server is named after a panel account: site, FTP, SSH and database accounts are
-named after the domain, and no password or path holds the name. A subscription
-transfer that is still waiting for a decision and names the account as its
-receiver follows it to the new name, in the same save; an account that later
-takes the old name is not named by it. Past records keep the name they were
-written with: activity entries, notices already stored, decided transfers and a
+named after the domain, and no password or path holds the name. A
+subscription transfer request keeps the receiver's name exactly as the customer
+typed it, also when that account is renamed later: the customer reads that text
+in their own list, so changing it would tell them the account's new sign-in
+name. The approver's window shows it as "The customer wrote: …" and nothing is
+chosen from it: the approver picks the receiving account from the list and
+checks it is the one meant (after renames the account that holds a name now
+need not be the one the customer meant). Past records keep the name they were
+written with: activity entries, notices already stored, transfer requests and a
 transfer's record of the previous owner, and mail already sent. An
 authenticator app keeps showing the old name as its label; the code still works.
 

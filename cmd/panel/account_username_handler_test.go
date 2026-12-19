@@ -48,6 +48,7 @@ func newUsernameFixture(t *testing.T) *usernameFixture {
 	mux := http.NewServeMux()
 	mux.HandleFunc(ownUsernamePath, base.panel.handleChangeOwnUsername)
 	mux.HandleFunc("/api/v1/users/", base.panel.handleUserByID)
+	mux.HandleFunc(transferRequestsPath, base.panel.handleTransferRequests)
 	return &usernameFixture{
 		authzMatrixFixture: base,
 		handler:            csrfProtect(provingAuth(base.panel, base.panel.requestIdentities.wrap(mux))),
@@ -580,52 +581,67 @@ func TestManagedUsernameEndsTheRenamedAccountsLogInAsSessions(t *testing.T) {
 	}
 }
 
-// Open transfer requests name the receiver as text. In the rename's own
-// transaction, the open ones naming the old name follow the account to its new
-// name; decided ones keep the name they were decided with; an account that
-// later takes the old name is never the one an open request means.
-func TestUsernameChangeMovesOpenTransferRequestsToTheNewName(t *testing.T) {
+// A transfer request's receiver is the text the requesting customer typed, and
+// that customer reads it back in its own list. A rename touches no transfer row:
+// rewriting the text would tell the customer the new sign-in name of whatever
+// account it named, the administrator's included (review of PR #498, R1). The
+// approver chooses the receiver; the text is never used to choose it.
+// Devir isteğindeki ad müşterinin yazdığıdır; yeniden adlandırma onu değiştirmez.
+func TestUsernameChangeLeavesTransferRequestsAsTheCustomerTyped(t *testing.T) {
 	f := newUsernameFixture(t)
 	db := f.panel.db.GetDB()
-	old := f.nameOf(t, authzMatrixOutsiderID)
+	adminOld := f.nameOf(t, authzMatrixAdminID)
 	if _, err := db.Exec(`
 		INSERT INTO subscription_transfers (request_id, subscription_id, status, from_owner_id, requested_to, requested_by, decided_at)
-		VALUES ('open-to-outsider', ?, 'requested', ?, ?, ?, NULL),
-		       ('decided-to-outsider', ?, 'rejected', ?, ?, ?, datetime('now')),
-		       ('open-to-someone-else', ?, 'requested', ?, 'someone-else', ?, NULL)`,
-		authzMatrixCustomerSubID, authzMatrixCustomerID, old, authzMatrixCustomerID,
-		authzMatrixCustomerSubID, authzMatrixCustomerID, old, authzMatrixCustomerID,
-		authzMatrixResellerSubID, authzMatrixResellerID, authzMatrixResellerID); err != nil {
+		VALUES ('open-to-admin', ?, 'requested', ?, ?, ?, NULL),
+		       ('decided-to-admin', ?, 'rejected', ?, ?, ?, datetime('now'))`,
+		authzMatrixCustomerSubID, authzMatrixCustomerID, adminOld, authzMatrixCustomerID,
+		authzMatrixCustomerSubID, authzMatrixCustomerID, adminOld, authzMatrixCustomerID); err != nil {
 		t.Fatal(err)
 	}
-	requestedTo := func(requestID string) string {
-		var name string
-		if err := db.QueryRow(`SELECT requested_to FROM subscription_transfers WHERE request_id = ?`, requestID).Scan(&name); err != nil {
+	if recorder := f.send(t, authzMatrixAdminID, usernameSend{body: usernameBody("hidden-boss-name", usernameTestPassword)}); recorder.Code != http.StatusOK {
+		t.Fatalf("own rename: %d %s", recorder.Code, recorder.Body.String())
+	}
+	for _, id := range []string{"open-to-admin", "decided-to-admin"} {
+		var stored string
+		if err := db.QueryRow(`SELECT requested_to FROM subscription_transfers WHERE request_id = ?`, id).Scan(&stored); err != nil {
 			t.Fatal(err)
 		}
-		return name
+		if stored != adminOld {
+			t.Fatalf("%s: the rename rewrote the customer's text to %q", id, stored)
+		}
 	}
-	recorder := f.send(t, authzMatrixAdminID, usernameSend{path: managedUsernamePath(authzMatrixOutsiderID), body: managedUsernameBody("outsider-new")})
+	// What the customer who made the request reads in its own list.
+	recorder := f.send(t, authzMatrixCustomerID, usernameSend{method: http.MethodGet, path: transferRequestsPath, noID: true})
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("rename: %d %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("customer's list: %d %s", recorder.Code, recorder.Body.String())
 	}
-	if got := requestedTo("open-to-outsider"); got != "outsider-new" {
-		t.Fatalf("the open request names %q, want the new name", got)
+	if strings.Contains(recorder.Body.String(), "hidden-boss-name") {
+		t.Fatalf("the customer's list names the administrator's new user name: %s", recorder.Body.String())
 	}
-	if got := requestedTo("decided-to-outsider"); got != old {
-		t.Fatalf("the decided request was rewritten to %q", got)
+	var list struct {
+		Requests []struct {
+			RequestedTo string `json:"requested_to"`
+			Status      string `json:"status"`
+		} `json:"requests"`
 	}
-	if got := requestedTo("open-to-someone-else"); got != "someone-else" {
-		t.Fatalf("a request naming another receiver was rewritten to %q", got)
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
 	}
-	// Another account takes the freed name: the open request still means the
-	// renamed account, never the new holder.
-	recorder = f.send(t, authzMatrixAdminID, usernameSend{path: managedUsernamePath(authzMatrixCustomerID), body: managedUsernameBody(old)})
-	if recorder.Code != http.StatusOK || f.nameOf(t, authzMatrixCustomerID) != old {
-		t.Fatalf("give the old name to another account: %d %s", recorder.Code, recorder.Body.String())
+	open := 0
+	for _, row := range list.Requests {
+		if row.RequestedTo != adminOld {
+			t.Fatalf("a request reads %q, want the text the customer typed (%q)", row.RequestedTo, adminOld)
+		}
+		if row.Status == "requested" {
+			open++
+		}
 	}
-	if got := requestedTo("open-to-outsider"); got != "outsider-new" {
-		t.Fatalf("the open request now names %q, the new holder of the old name", got)
+	if len(list.Requests) != 2 || open != 1 {
+		t.Fatalf("the customer's list has %d requests (%d open), want its 2 (1 open): %s", len(list.Requests), open, recorder.Body.String())
+	}
+	if source, err := os.ReadFile("account_username_handler.go"); err != nil || strings.Contains(string(source), "subscription_transfers") {
+		t.Fatalf("the rename must not touch transfer rows (err %v)", err)
 	}
 }
 

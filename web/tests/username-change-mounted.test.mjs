@@ -222,10 +222,9 @@ test('The window sends one identity, visibly waits, then the card and the whole 
 test('The sign-in gate reads who is signed in again when the name changes (no reload, no rebuilt page)', () => {
   const app = source('App.tsx');
   assert.ok(app.includes("import { OWN_IDENTITY_CHANGED_EVENT } from './lib/ownIdentity';"));
-  assert.ok(app.includes('window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);'));
+  assert.ok(app.includes('window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, rereadIdentity);'));
   // A read that is already running is followed by one more (auth/usePanelSession.ts), and the pages are keyed by the
   // account, not by its name, so they are not drawn again (both mounted in tests/access-hold-runtime.test.mjs).
-  assert.ok(app.includes('const reread = () => { rereadIdentity(); };'));
   assert.ok(app.includes('<AuthProvider key={shown.account_id ?? shown.username}'), 'the pages are drawn again for the new name');
   assert.ok(!app.includes('key={shown.username}'));
   assert.ok(!source('components/AccountPage.tsx').includes('location.reload'));
