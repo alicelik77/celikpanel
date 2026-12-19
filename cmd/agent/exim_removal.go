@@ -24,6 +24,26 @@ import (
 //
 // Exim'in kaldırılması paketlerinden başka neyi alır: onaydan önce söylenir.
 
+// eximRemovalConfirmable is the one package the removal of Exim takes along
+// on the owner's confirmation, on the apt family only (the ruling on the
+// first setup's removal of Exim, 19 December 2026): Debian's bsd-mailx,
+// which Debian installs with Exim (a Recommends of exim4-base) and which
+// needs a mail server on the server (Depends: default-mta |
+// mail-transport-agent), so the package manager removes it with Exim
+// (measured on Debian 13 on 2026-12-19). It goes only when the package
+// manager would remove it because of this removal and the confirmation
+// names it; any other package still stops the removal. Fixed here, in the
+// Agent: never read from the Panel or a request, no pattern, no second
+// package, and no other component's removal has such a list.
+// Exim'in kaldırılmasının sahibin onayıyla birlikte götürdüğü tek paket
+// (yalnız apt): bsd-mailx. Agent'ın kendi listesidir; istekten okunmaz.
+func eximRemovalConfirmable(family string) []string {
+	if family == "apt" {
+		return []string{"bsd-mailx"}
+	}
+	return nil
+}
+
 // eximSpoolDir is Exim's spool (a variable for tests).
 var eximSpoolDir = core.EximQueueDir
 

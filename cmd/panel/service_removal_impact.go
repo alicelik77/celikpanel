@@ -225,6 +225,15 @@ type serviceRemovalSimulation struct {
 	BoundTools     []string                             `json:"bound_tools"`
 	DefaultRuntime bool                                 `json:"default_runtime"`
 	Refuses        bool                                 `json:"refuses"`
+	// ConfirmRemovals (the ruling on the first setup's removal of Exim, 19
+	// December 2026) are those of Collateral the Agent takes along when the
+	// removal's confirmation names them (the Agent's own list: bsd-mailx for
+	// Exim on apt); a removal without them is refused (Refuses).
+	// RefusesConfirmed is Refuses for a removal whose confirmation names
+	// exactly ConfirmRemovals (the first setup's dialog sends them).
+	// ConfirmRemovals: onayla birlikte gidebilecekler.
+	ConfirmRemovals  []string `json:"confirm_removals"`
+	RefusesConfirmed bool     `json:"refuses_confirmed"`
 	// KeepsData (alpha.107, D-038 §8): a database engine is removed, not
 	// purged; DataPaths are where its data stays on this server.
 	KeepsData bool     `json:"keeps_data,omitempty"`
@@ -250,7 +259,7 @@ const removalSimulationReadBound = 30 * time.Second
 
 // removalSimulationFrom turns the Agent's preview into the dialog's answer.
 func removalSimulationFrom(serviceID string, preview transport.ServiceRemovalPreviewResponse, err error) *serviceRemovalSimulation {
-	simulation := &serviceRemovalSimulation{State: "unknown", Remove: []string{}, Collateral: []transport.PackageRemovalCollateral{}, BoundTools: []string{}, Traces: []transport.RemovalTrace{}}
+	simulation := &serviceRemovalSimulation{State: "unknown", Remove: []string{}, Collateral: []transport.PackageRemovalCollateral{}, BoundTools: []string{}, Traces: []transport.RemovalTrace{}, ConfirmRemovals: []string{}}
 	if err != nil {
 		return simulation
 	}
@@ -273,6 +282,23 @@ func removalSimulationFrom(serviceID string, preview transport.ServiceRemovalPre
 	simulation.HoldsDatabases = append([]string{}, preview.HoldsDatabases...)
 	simulation.DatabasesUnknown = append([]string{}, preview.DatabasesUnknown...)
 	simulation.Refuses = len(simulation.BoundTools) > 0 || (simulation.State == "checked" && len(simulation.Collateral) > 0) ||
+		len(simulation.HoldsDatabases) > 0 || len(simulation.DatabasesUnknown) > 0
+	// The Agent's own answer, as it gave it: only packages it named in
+	// Collateral; the Panel adds none.
+	others := 0
+	if simulation.State == "checked" {
+		for _, name := range preview.ConfirmRemovals {
+			if slices.ContainsFunc(simulation.Collateral, func(item transport.PackageRemovalCollateral) bool { return item.Package == name }) {
+				simulation.ConfirmRemovals = append(simulation.ConfirmRemovals, name)
+			}
+		}
+		for _, item := range simulation.Collateral {
+			if !slices.Contains(simulation.ConfirmRemovals, item.Package) {
+				others++
+			}
+		}
+	}
+	simulation.RefusesConfirmed = len(simulation.BoundTools) > 0 || (simulation.State == "checked" && others > 0) ||
 		len(simulation.HoldsDatabases) > 0 || len(simulation.DatabasesUnknown) > 0
 	simulation.KeepsData = preview.KeepsData
 	simulation.DataPaths = append([]string{}, preview.DataPaths...)
