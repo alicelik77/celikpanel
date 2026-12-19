@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/services"
@@ -27,7 +28,7 @@ func TestApacheLinkViewDropInIsTheMeasuredText(t *testing.T) {
 		"RestrictNamespaces=mnt\n" +
 		"ExecStart=\n" +
 		"ExecStart=/usr/bin/unshare --mount --propagation private /bin/sh -ec 'mount --bind " + root + " " + root +
-		" && mount -o remount,bind,nosymfollow " + root + " " + root + " && exec /usr/sbin/apachectl start'\n"
+		" && mount -o remount,bind,nosymfollow,nosuid,nodev " + root + " " + root + " && exec /usr/sbin/apachectl start'\n"
 	if !strings.HasSuffix(text, want) {
 		t.Fatalf("drop-in\n%s\nmust end with the measured lines\n%s", text, want)
 	}
@@ -200,7 +201,7 @@ func TestApacheReadinessRefusesAMountUnderTheSitesFolder(t *testing.T) {
 		!strings.Contains(err.Error(), "nothing was changed") {
 		t.Fatalf("want the coded refusal naming the mount, got %v", err)
 	}
-	if len(setup.runner.calls) != 0 || setup.proof.calls != 0 || !reflect.DeepEqual(setup.state(t), before) {
+	if len(setup.runner.mutations()) != 0 || setup.proof.calls != 0 || !reflect.DeepEqual(setup.state(t), before) {
 		t.Fatalf("something changed: %v", setup.runner.calls)
 	}
 
@@ -325,5 +326,53 @@ func TestApacheReadinessRestartsAnApacheOutsideItsView(t *testing.T) {
 	}
 	if !reflect.DeepEqual(setup.state(t), view) {
 		t.Fatal("files made by an earlier run must stay")
+	}
+}
+
+// Review 1, S4: Apache not running (yet) is its own coded state, never
+// "outside the view"; a batch of the Panel's start waits a bounded time and
+// is written once Apache is up, so the re-render after a boot resumes by
+// itself.
+func TestApacheNotRunningIsItsOwnStateAndTheStartBatchWaitsForIt(t *testing.T) {
+	old, oldWait, oldPoll := apacheLinkViewCheck, apacheNotRunningWait, apacheNotRunningPoll
+	t.Cleanup(func() { apacheLinkViewCheck, apacheNotRunningWait, apacheNotRunningPoll = old, oldWait, oldPoll })
+	apacheNotRunningWait, apacheNotRunningPoll = 200*time.Millisecond, 5*time.Millisecond
+	checks := 0
+	upAfter := 3
+	apacheLinkViewCheck = func() error {
+		checks++
+		if checks < upAfter {
+			return &apacheNotRunningError{reason: "Apache is not running (it has no pid file)"}
+		}
+		return nil
+	}
+	start := []services.ManagedVhostItem{{Trigger: transport.SiteFileTriggerStartup}, {Trigger: transport.SiteFileTriggerStartup}}
+	if err := apacheLinkViewRefusal(start); err != nil || checks != upAfter {
+		t.Fatalf("a start batch must wait for Apache and go on: %v after %d checks", err, checks)
+	}
+
+	// A change saved by someone is not held: answered at once, coded.
+	checks, upAfter = 0, 1000
+	err := apacheLinkViewRefusal([]services.ManagedVhostItem{{Trigger: transport.SiteFileTriggerCreate}})
+	var notRunning *apacheNotRunningRefusal
+	if !errors.As(err, &notRunning) || checks != 1 || !strings.HasPrefix(err.Error(), transport.SiteWebServerNotRunning+": ") {
+		t.Fatalf("want the not-running code at once, got %v after %d checks", err, checks)
+	}
+	for _, part := range []string{"was not written", "keeps the file it was last written with", "Who acts: nobody while Apache is starting",
+		"systemctl start apache2", "the Panel writes the file again at its next start"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Fatalf("the refusal lacks %q: %v", part, err)
+		}
+	}
+	if strings.Contains(err.Error(), transport.SiteWebServerLinkViewNotInForce) {
+		t.Fatalf("not running is not 'outside the view': %v", err)
+	}
+
+	// A start batch whose Apache does not come up within the bound is
+	// refused with the same code and says it waited.
+	checks = 0
+	err = apacheLinkViewRefusal(start)
+	if !errors.As(err, &notRunning) || !strings.Contains(err.Error(), "waited") || checks < 2 {
+		t.Fatalf("want the bounded wait's refusal, got %v after %d checks", err, checks)
 	}
 }

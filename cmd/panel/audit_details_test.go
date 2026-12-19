@@ -28,6 +28,24 @@ func TestAnInstallsAuditDetailsNameWhatWasConfirmedAndTheVersionsSupport(t *test
 	}
 }
 
+// D-055 (A1a, review 1 M1): what Apache's readiness changed reaches the
+// audit row, from the job's result in memory or read back as JSON.
+func TestApacheReadinessChangesReachTheAuditDetails(t *testing.T) {
+	op := serviceOperation{Kind: "service_install", ServiceID: "apache"}
+	changes := []string{"module status off", "Apache restarted, and shown running in its protected view"}
+	details := operationAuditDetails(op, serviceOperationResult{"apache_readiness_changes": changes})
+	if got, _ := details["apache_readiness_changes"].([]string); len(got) != 2 || got[0] != "module status off" {
+		t.Fatalf("details = %v", details)
+	}
+	details = operationAuditDetails(op, serviceOperationResult{"apache_readiness_changes": []any{"module status off"}})
+	if got, _ := details["apache_readiness_changes"].([]any); len(got) != 1 {
+		t.Fatalf("details from JSON = %v", details)
+	}
+	if _, present := operationAuditDetails(op, serviceOperationResult{})["apache_readiness_changes"]; present {
+		t.Fatal("no change, no key")
+	}
+}
+
 func TestAServiceOperationsAuditRowCarriesItsDetails(t *testing.T) {
 	panel, _, database, userID := newServiceStateAtomicPanel(t)
 	ctx := withAuditDetails(context.Background(), map[string]any{"component": "postgresql", "package": "postgresql-17"})

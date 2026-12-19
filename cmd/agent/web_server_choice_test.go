@@ -32,6 +32,10 @@ func choiceCode(t *testing.T, err error) string {
 	if !strings.Contains(err.Error(), "nothing was written") {
 		t.Fatalf("the refusal must say nothing was written: %v", err)
 	}
+	// D-024 (review 1, S2): who acts and the next step.
+	if !strings.Contains(err.Error(), "Who acts: ") || !strings.Contains(err.Error(), "Next: ") {
+		t.Fatalf("the refusal must say who acts and the next step: %v", err)
+	}
 	return choice.Code
 }
 
@@ -68,6 +72,23 @@ func TestTheSitesRecordPicksTheWebServerAdapter(t *testing.T) {
 			t.Fatalf("want nginx's adapter, got %T", web)
 		}
 	})
+	// Review 1, S8: on a server with nginx, finding nginx is exactly what it
+	// was before this slice, whatever else is installed. The odd layout:
+	// /usr/sbin/apache2 is there and nginx is not in /usr/sbin or /usr/bin
+	// (an owner-built nginx under /usr/local). The site recorded on nginx
+	// (or on nothing) still gets nginx's adapter, never a refusal.
+	t.Run("nginx outside /usr/sbin and /usr/bin beside Apache is still nginx", func(t *testing.T) {
+		withWebServerSeams(t, map[string]bool{webServerApache: true}, true)
+		for _, id := range []string{"", webServerNginx} {
+			web, ok, err := agent.webServerFor(id)
+			if err != nil || !ok {
+				t.Fatalf("%q: %v %v", id, ok, err)
+			}
+			if _, isNginx := web.(nginxWebServer); !isNginx || isApache(web) {
+				t.Fatalf("%q: want nginx's adapter, got %T", id, web)
+			}
+		}
+	})
 	t.Run("apache is apache", func(t *testing.T) {
 		withWebServerSeams(t, map[string]bool{webServerApache: true}, true)
 		web, ok, err := agent.webServerFor(webServerApache)
@@ -88,12 +109,6 @@ func TestTheSitesRecordPicksTheWebServerAdapter(t *testing.T) {
 		withWebServerSeams(t, map[string]bool{webServerNginx: true}, true)
 		if code := choiceCode(t, second(agent.webServerFor(webServerApache))); code != transport.SiteWebServerNotInstalled {
 			t.Fatalf("apache not installed: code %s", code)
-		}
-		withWebServerSeams(t, map[string]bool{webServerApache: true}, true)
-		for _, id := range []string{"", webServerNginx} {
-			if code := choiceCode(t, second(agent.webServerFor(id))); code != transport.SiteWebServerNotInstalled {
-				t.Fatalf("%q with only Apache installed: code %s", id, code)
-			}
 		}
 		if code := choiceCode(t, second((&Agent{}).webServerFor(webServerApache))); code != transport.SiteWebServerNotInstalled {
 			t.Fatalf("an Agent without Apache's writer: code %s", code)
@@ -128,7 +143,8 @@ func TestApacheRefusesEveryRequestPartItDoesNotWrite(t *testing.T) {
 		if !errors.As(err, &refused) || refused.Feature != feature || refused.Server != webServerApache {
 			t.Fatalf("%s: want its coded refusal, got %v", feature, err)
 		}
-		if !strings.HasPrefix(err.Error(), transport.SiteWebServerFeatureRefused) || !strings.Contains(err.Error(), "nothing was written") {
+		if !strings.HasPrefix(err.Error(), transport.SiteWebServerFeatureRefused) || !strings.Contains(err.Error(), "nothing was written") ||
+			!strings.Contains(err.Error(), "Who acts: ") || !strings.Contains(err.Error(), "Next: ") {
 			t.Fatalf("%s: %v", feature, err)
 		}
 	}

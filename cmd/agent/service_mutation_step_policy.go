@@ -530,8 +530,10 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 				serviceMutationInstallTogetherContains(job, "nginx"))
 
 	case serviceMutationStepEnsureApacheReady:
-		// D-055 (A1a), the D-022 boundary: only inside CelikPanel's own
-		// installation of Apache, never for an Apache that was there before.
+		// D-055 (A1a): only inside a "service_install" job of Apache. Such a
+		// job also runs when Apache was there before (a repair), so this is
+		// not the D-022 boundary: the step enforces that itself
+		// (apache_ready_authority.go, review 1 M1).
 		return claim.target == "apache" && claim.packageName == "" && claim.action == "ready" &&
 			serviceMutationJobMatches(job, "service_install", "apache", "")
 

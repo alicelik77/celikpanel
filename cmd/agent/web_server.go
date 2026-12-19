@@ -105,7 +105,24 @@ type webServerChoiceError struct {
 }
 
 func (e *webServerChoiceError) Error() string {
-	return fmt.Sprintf("%s: the site is recorded on %q, %s; nothing was written", e.Code, e.WebServer, e.Detail)
+	return fmt.Sprintf("%s: the site is recorded on %q, %s; nothing was written. %s", e.Code, e.WebServer, e.Detail, e.nextStep())
+}
+
+// nextStep is D-024's who acts and what next, per code (review 1, S2).
+func (e *webServerChoiceError) nextStep() string {
+	switch e.Code {
+	case transport.SiteWebServerNotInstalled:
+		return "Who acts: the server's administrator. Next: install " + e.WebServer +
+			" from Components, or keep the site on the web server installed here; then save the same change again."
+	case transport.SiteWebServerNotSupported:
+		return "Who acts: the server's administrator. Next: keep this site on Nginx on this system " +
+			"(CelikPanel writes Apache's sites on Debian 13 and Ubuntu 26.04 only); then save the same change again."
+	case transport.SiteWebServerMixedBatch:
+		return "Who acts: nobody on the server (the Panel sent one batch for two web servers). " +
+			"Next: save each site again on its own; if it stays so, report it."
+	}
+	return "Who acts: the server's administrator. Next: open the site in CelikPanel and save it again, " +
+		"so its record names a web server CelikPanel writes here; if it stays so, report it."
 }
 
 // webServerInstalled says whether a web server's program is on this server
@@ -145,8 +162,8 @@ var apacheSystemSupported = func() bool {
 // writer from what happens to be installed. "" is nginx (an older Panel).
 // A record that names a web server CelikPanel cannot write for here is a
 // coded refusal: an unknown id; Apache on a system its writer does not
-// support or where it is not installed; nginx where Apache is the web
-// server installed and nginx is not. ok is false when the Agent has no
+// support or where it is not installed. nginx is found exactly as before
+// this slice. ok is false when the Agent has no
 // generator for nginx (the callers' own "not available" answers, as before).
 //
 // Sitenin kaydındaki web sunucusunun bağdaştırıcısı; yazıcıyı kurulu olan
@@ -154,10 +171,9 @@ var apacheSystemSupported = func() bool {
 func (a *Agent) webServerFor(id string) (webServerAdapter, bool, error) {
 	switch id {
 	case "", webServerNginx:
-		if webServerInstalled(webServerApache) && !webServerInstalled(webServerNginx) {
-			return nil, false, &webServerChoiceError{Code: transport.SiteWebServerNotInstalled, WebServer: webServerNginx,
-				Detail: "but nginx is not installed here and Apache is"}
-		}
+		// Finding nginx is exactly what it was before D-055 (review 1, S8),
+		// whatever else is installed: an owner-built nginx outside /usr/sbin
+		// and /usr/bin beside an Apache package is still nginx's.
 		web, ok := a.webServer()
 		return web, ok, nil
 	case webServerApache:

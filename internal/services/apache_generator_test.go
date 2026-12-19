@@ -81,7 +81,7 @@ func TestApachePHPSiteIsolationAndHandOff(t *testing.T) {
 		"ServerName a.example\n", "ServerAlias www.a.example\n",
 		"DocumentRoot /var/www/celikpanel/sites/a.example/public_html\n",
 		"<Directory /var/www/celikpanel/sites/a.example>\n        Options None\n        AllowOverride None\n        Require all denied\n",
-		"<Directory /var/www/celikpanel/sites/a.example/public_html>\n        Options None\n        AllowOverride None\n        Require all granted\n        DirectoryIndex index.php index.html index.htm\n",
+		"<Directory /var/www/celikpanel/sites/a.example/public_html>\n        Options None\n        AllowOverride None\n        Require all granted\n        DirectoryIndex index.php index.html index.htm\n        CGIPassAuth On\n    </Directory>\n",
 		"<FilesMatch \"\\.php$\">\n        <If \"-f %{REQUEST_FILENAME}\">\n            SetHandler \"proxy:unix:/run/php/php8.4-fpm-site7.sock|fcgi://localhost\"\n",
 		"RewriteCond %{REQUEST_URI} !\\.php$\n",
 		"RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f\n",
@@ -118,7 +118,42 @@ func TestApacheStaticSiteRefusesPHPAndDotfiles(t *testing.T) {
 		"<FilesMatch \"\\.(php|phtml|phps|php[0-9])$\">\n        Require all denied\n",
 		"<LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n",
 	)
-	mustNotContain(t, text, "SetHandler", "index.php")
+	mustNotContain(t, text, "SetHandler", "index.php", "CGIPassAuth")
+}
+
+// Review 1, S7: a page text goes into an ErrorDocument string (ap_expr): a
+// %, $, \, double quote or line break in it is refused, never written.
+func TestApachePageTextsAreRefusedWhenApacheWouldReadThemAsMore(t *testing.T) {
+	for name, page := range apachePages {
+		if err := apacheSafePageText(page.marker, page.retry, htmlCharacterReferences(page.html)); err != nil {
+			t.Fatalf("%s: CelikPanel's own page is refused: %v", name, err)
+		}
+	}
+	for _, bad := range []string{"50% off", "%{HTTP_HOST}", "cost $1", `a\b`, `say "hi"`, "two\nlines"} {
+		if err := apacheSafePageText("m", "60", bad); err == nil {
+			t.Fatalf("%q must be refused", bad)
+		}
+	}
+	for _, retry := range []string{"", "1h", "60\n"} {
+		if err := apacheSafePageText("m", retry, "ok"); err == nil {
+			t.Fatalf("Retry-After %q must be refused", retry)
+		}
+	}
+	if err := apacheSafePageText("a\nb", "60", "ok"); err == nil {
+		t.Fatal("a marker with a line break must be refused")
+	}
+	saved := apachePages["suspended"]
+	t.Cleanup(func() { apachePages["suspended"] = saved })
+	apachePages["suspended"] = struct{ marker, retry, html string }{saved.marker, saved.retry, "<p>100%{HTTP_COOKIE}</p>"}
+	data := apacheTestData("p.example")
+	data.Suspended = true
+	gen, err := NewApacheGenerator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gen.Render(data); err == nil || !strings.Contains(err.Error(), "ErrorDocument") {
+		t.Fatalf("a page text with %% must refuse the render, got %v", err)
+	}
 }
 
 func TestApacheWWWChoiceAndForcedHTTPSWithHSTSAndHTTP2(t *testing.T) {

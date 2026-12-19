@@ -21,7 +21,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -89,6 +91,11 @@ func a1aCommand(name string, args ...string) (string, error) {
 // a1aGet is one request to the guest's loopback with the Host given; no
 // redirect is followed.
 func a1aGet(method, scheme, host, path string) (int, http.Header, string, error) {
+	return a1aRequest(method, scheme, host, path, nil, 10*time.Second)
+}
+
+// a1aRequest is a1aGet with request headers and a timeout.
+func a1aRequest(method, scheme, host, path string, header http.Header, timeout time.Duration) (int, http.Header, string, error) {
 	port := "80"
 	if scheme == "https" {
 		port = "443"
@@ -100,11 +107,14 @@ func a1aGet(method, scheme, host, path string) (int, http.Header, string, error)
 		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true, ServerName: host}, // lab: self-signed
 		DisableKeepAlives: true,
 	}
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second,
+	client := &http.Client{Transport: transport, Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequest(method, scheme+"://"+host+path, nil)
 	if err != nil {
 		return 0, nil, "", err
+	}
+	for key, values := range header {
+		req.Header[key] = values
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -278,25 +288,46 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		return exec.CommandContext(ctx, name, args...).CombinedOutput()
 	}
 
-	// h (first half): the readiness step, twice; the second run changes
-	// nothing and restarts nothing (the master keeps its process).
-	if _, err := prepareHostingRoot(); err != nil {
-		t.Fatalf("hosting root: %v", err)
+	// h (first half): Apache installed by the Agent's own install step in
+	// this job (it records that it installs the package; review 1 M1), then
+	// the readiness step; a second install job on CelikPanel's Apache, whose
+	// readiness changes nothing and restarts nothing (the master keeps its
+	// process).
+	if out, err := a1aCommand("dpkg-query", "-W", "-f=${Status}", "apache2"); err == nil && strings.Contains(out, "ok installed") {
+		t.Fatalf("apache2 must not be installed before the Agent's install step (%s)", out)
 	}
-	changes, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
+	install := a1aInstallApache(t, r.agent, "a1a-h")
+	if install.Error != "" || !install.Installed || !apacheFreshInstallEvidence("a1a-h") {
+		t.Fatalf("the Agent's install step: %+v evidence %v", install, apacheFreshInstallEvidence("a1a-h"))
+	}
+	r.note("h", "the Agent's install step: %s; it recorded that this job installs Apache", install.Detail)
+	if value, err := apacheProtectedHardlinks(); err != nil || value != "1" {
+		r.fail("h", "fs.protected_hardlinks %q %v", value, err)
+	} else {
+		r.note("h", "fs.protected_hardlinks is 1 (read, never set)")
+	}
+	changes, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run, apacheFreshInstallEvidence("a1a-h"))
+	forgetApacheFreshInstall("a1a-h")
 	if err != nil {
 		t.Fatalf("readiness: %v", err)
 	}
 	r.note("h", "first readiness run changed %d things: %s", len(changes), strings.Join(changes, "; "))
+	if !slices.Contains(changes, "Apache restarted, and shown running in its protected view") ||
+		!slices.ContainsFunc(changes, func(c string) bool { return strings.HasPrefix(c, "module configuration alias off") }) {
+		r.fail("h", "the restart and alias.conf must be among the changes: %v", changes)
+	}
 	treeBefore := a1aViewDigest()
 	pidBefore, _ := apacheMasterPID()
-	again, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
+	second := a1aInstallApache(t, r.agent, "a1a-h2")
+	again, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run, apacheFreshInstallEvidence("a1a-h2"))
 	treeAfter := a1aViewDigest()
 	pidAfter, _ := apacheMasterPID()
-	if err != nil || len(again) != 0 || treeBefore != treeAfter || pidBefore != pidAfter || pidBefore == 0 {
-		r.fail("h", "second readiness run: changes %v err %v tree same %v master %d -> %d", again, err, treeBefore == treeAfter, pidBefore, pidAfter)
+	if second.Error != "" || apacheFreshInstallEvidence("a1a-h2") || err != nil || len(again) != 0 || treeBefore != treeAfter ||
+		pidBefore != pidAfter || pidBefore == 0 {
+		r.fail("h", "second install job: %+v; readiness changes %v err %v tree same %v master %d -> %d", second, again, err, treeBefore == treeAfter, pidBefore, pidAfter)
 	} else {
-		r.note("h", "second readiness run changed nothing and restarted nothing (digest %s, master process %d before and after)", treeBefore[:16], pidAfter)
+		r.note("h", "second install job on CelikPanel's Apache (%s): readiness changed nothing and restarted nothing (digest %s, master %d before and after)",
+			second.Detail, treeBefore[:16], pidAfter)
 	}
 	r.noteView("h")
 
@@ -575,6 +606,73 @@ func TestA1AApacheRealSystem(t *testing.T) {
 	} else {
 		r.note("f", "unknown Host on port 80 -> %d, no customer site", code)
 	}
+	// Review 1, R2 (A1b turns this): today's answer to a name no site has on
+	// port 443, documented, not judged.
+	if code, _, body, err := a1aGet("GET", "https", "unknown.test", "/who.php"); err != nil {
+		r.note("f", "DOCUMENTED (A1b turns this): unknown Host on port 443 -> %v", a1aShort(err.Error()))
+	} else {
+		r.note("f", "DOCUMENTED (A1b turns this): unknown Host on port 443 -> %d %q (the first HTTPS site in Apache's order answers)", code, a1aShort(body))
+	}
+
+	// r4. PHP receives the Authorization header (review 1, R4).
+	a1aWrite(t, filepath.Join(a.docroot, "auth.php"), `<?php echo 'AUTH:' . ($_SERVER['HTTP_AUTHORIZATION'] ?? '-');`, a.user+":"+a.user, 0o644)
+	for _, value := range []string{"Basic YTFhOmxhYi1vbmx5", "Bearer a1a-lab-token"} {
+		code, _, body, err := a1aRequest("GET", "http", a.domain, "/auth.php", http.Header{"Authorization": {value}}, 10*time.Second)
+		if err != nil || code != 200 || body != "AUTH:"+value {
+			r.fail("r4", "Authorization %q: %d %q %v", strings.Fields(value)[0], code, a1aShort(body), err)
+		} else {
+			r.note("r4", "Authorization %s ... -> PHP's HTTP_AUTHORIZATION is the header sent", strings.Fields(value)[0])
+		}
+	}
+	if code, _, body, err := a1aGet("GET", "http", a.domain, "/auth.php"); err != nil || code != 200 || body != "AUTH:-" {
+		r.fail("r4", "no Authorization: %d %q %v", code, a1aShort(body), err)
+	} else {
+		r.note("r4", "no Authorization header -> none in PHP")
+	}
+
+	// s1. A site's own /icons/ folder answers; the package's icons do not.
+	if err := os.MkdirAll(filepath.Join(a.docroot, "icons"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a1aCommand("chown", a.user+":"+a.user, filepath.Join(a.docroot, "icons"))
+	a1aWrite(t, filepath.Join(a.docroot, "icons", "own.txt"), "A-ICONS", a.user+":"+a.user, 0o644)
+	if code, _, body, err := a1aGet("GET", "http", a.domain, "/icons/own.txt"); err != nil || code != 200 || body != "A-ICONS" {
+		r.fail("s1", "site's own /icons/own.txt: %d %q %v", code, a1aShort(body), err)
+	} else {
+		r.note("s1", "site A's own /icons/own.txt -> 200 %q", body)
+	}
+	if code, _, _, err := a1aGet("GET", "http", a.domain, "/icons/apache_pb.png"); err != nil || code == 200 {
+		r.fail("s1", "the package's /icons/apache_pb.png on a site: %d %v", code, err)
+	} else {
+		r.note("s1", "the package's /icons/apache_pb.png on site A -> %d (alias.conf is off)", code)
+	}
+
+	// s6. The sites' folder's mount flags: the server's own, and in
+	// Apache's view (review 1, S6).
+	if master, err := apacheMasterPID(); err != nil {
+		r.fail("s6", "master: %v", err)
+	} else {
+		sitesRoot := hostingpath.SitesRoot()
+		host, _ := a1aCommand("sh", "-c", "findmnt -n -o TARGET,OPTIONS -T "+sitesRoot)
+		view, _ := a1aCommand("sh", "-c", "awk '$5==\""+sitesRoot+"\"' /proc/"+strconv.Itoa(master)+"/mountinfo | tail -n 1")
+		fields := strings.Fields(view)
+		options := ""
+		if len(fields) > 5 {
+			options = fields[5]
+		}
+		missing := []string{}
+		for _, flag := range []string{"nosymfollow", "nosuid", "nodev"} {
+			if !slices.Contains(strings.Split(options, ","), flag) {
+				missing = append(missing, flag)
+			}
+		}
+		if len(missing) > 0 {
+			r.fail("s6", "in the view the sites' folder lacks %v: %s", missing, a1aShort(view))
+		} else {
+			r.note("s6", "server's own mount of the folder: %s; in Apache's view: %s (nosymfollow,nosuid,nodev); PHP, static and pages answered above",
+				a1aShort(host), options)
+		}
+	}
 	logs, _ := filepath.Glob("/var/log/apache2/a1a-a.test-*.log")
 	sort.Strings(logs)
 	r.note("logs", "site A's own logs: %v", logs)
@@ -672,7 +770,7 @@ func TestA1AApacheRealSystem(t *testing.T) {
 
 	r.outsideTheView(run, []*a1aSite{a, b, s, w, f, pages["suspended"], pages["maintenance"], pages["traffic"]}, a)
 
-	checks := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "ii", "iii", "at"}
+	checks := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "ii", "iii", "at", "r4", "s1", "s6"}
 	for _, check := range checks {
 		state := "PASS"
 		if r.failed[check] {

@@ -946,6 +946,9 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 			TrafficLog:        &services.TrafficLogItem{DomainID: vhostReq.DomainID, Counted: true},
 		}
 		if ops.apache {
+			// Not written for Apache yet (A1b): the site's traffic is not
+			// counted against its monthly limit until then (vhost_rpc.go,
+			// managedVhostItem; review 1, R3).
 			item.TrafficLog = nil
 		}
 		result, applyErr := ops.applySiteVhost(item)
@@ -1142,7 +1145,9 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 	// recorded on; nothing is closed or removed when that one cannot.
 	ops, err := a.resolvedSiteLifecycleOpsFor(req.WebServer)
 	if err != nil {
-		resp.Error = "refusing to delete a site whose recorded web server cannot remove its file here: " + err.Error()
+		// webServerChoiceError carries who acts and the next step (S2); the
+		// site stays as it is and the deletion can be asked again.
+		resp.Error = "refusing to delete a site whose recorded web server cannot remove its file here; nothing of the site was closed or removed: " + err.Error()
 		return nil
 	}
 	var failures []siteLifecycleFailure

@@ -91,6 +91,13 @@
         AllowOverride None
         Require all granted
         DirectoryIndex {{.IndexFiles}}
+{{- if eq .ProjectType "php"}}
+        {{- /* PHP receives the Authorization header as HTTP_AUTHORIZATION,
+            as nginx's fastcgi_params give it (review 1, R4): Apache keeps
+            it from scripts unless the site's own folder says otherwise.
+            PHP, Authorization başlığını alır. */}}
+        CGIPassAuth On
+{{- end}}
     </Directory>
 {{- end}}
 

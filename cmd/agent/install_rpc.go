@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -438,6 +439,17 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	for _, pkg := range pkgs {
 		if !packageInstalledForProfile(profile, pkg) {
 			missingPackages = append(missingPackages, pkg)
+		}
+	}
+	// D-055 (A1a, review 1 M1): the evidence that this very job installs
+	// Apache's package, recorded before it is installed; readiness changes
+	// Apache only with it, or where CelikPanel's own readiness is there
+	// (apache_ready_authority.go).
+	if svc.ID == webServerApache && slices.Contains(missingPackages, "apache2") {
+		if err := recordApacheFreshInstall(req.MutationRequestID); err != nil {
+			resp.Error = fmt.Sprintf("Apache was not installed: this job could not record that it installs Apache (%v). "+
+				"Who acts: the server's administrator. Next: check that %s is writable by root, then install Apache again", err, apacheFreshInstallDir)
+			return nil
 		}
 	}
 	if len(missingPackages) > 0 {

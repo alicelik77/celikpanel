@@ -184,5 +184,9 @@ func (e *WebServerFeatureRefusedError) Error() string {
 	if e.Detail != "" {
 		text += " (" + e.Detail + ")"
 	}
+	// D-024: who acts and the next step (review 1, S2). The site stays as
+	// it was; the same change can be saved again once it is resolved.
+	text += ". Who acts: the server's administrator. Next: turn this setting off for the site and save again, " +
+		"or keep the site on Nginx, which writes it; the site goes on serving its last written file meanwhile"
 	return text
 }

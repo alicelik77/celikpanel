@@ -100,11 +100,16 @@ func apacheLinkViewDropIn(sitesRoot string) (string, error) {
 	if !apacheLinkViewSafePath.MatchString(sitesRoot) || strings.Contains(sitesRoot, "..") {
 		return "", fmt.Errorf("the sites' folder %q cannot be written into Apache's start line", sitesRoot)
 	}
-	mount := fmt.Sprintf("mount --bind %[1]s %[1]s && mount -o remount,bind,nosymfollow %[1]s %[1]s", sitesRoot)
+	// nosuid,nodev (review 1, S6): a bind remount sets the per-mount flags it
+	// names and clears the others, so the view's mount carries them itself
+	// whatever the server's own mount of the folder has. Apache only reads
+	// files there; nothing it runs is a set-id program or a device in a site.
+	mount := fmt.Sprintf("mount --bind %[1]s %[1]s && mount -o remount,bind,nosymfollow,nosuid,nodev %[1]s %[1]s", sitesRoot)
 	return "# Written by CelikPanel when it installed Apache (D-055). Apache runs in\n" +
 		"# its own mount namespace in which the sites' folder is mounted with\n" +
 		"# nosymfollow: the kernel follows no link there, so no site can serve\n" +
-		"# another's files through one. Apache may make mount namespaces only.\n" +
+		"# another's files through one (and nosuid,nodev). Apache may make\n" +
+		"# mount namespaces only.\n" +
 		"# Removing CelikPanel leaves this file; Apache keeps running protected.\n" +
 		"# CelikPanel yazdi: Apache, sitelerin klasorunde hicbir baglantiyi izlemez.\n" +
 		"# Stock start command replaced: " + apacheStockStartCommand + "\n" +
@@ -210,12 +215,19 @@ func viewInMountInfo(data []byte, folder string) bool {
 	return inForce
 }
 
+// apacheNotRunningError is Apache's master not running (yet): after a boot
+// it may still be starting. Review 1, S4: its own state, not "outside the
+// view".
+type apacheNotRunningError struct{ reason string }
+
+func (e *apacheNotRunningError) Error() string { return e.reason }
+
 // apacheMasterPID is the running master's process, from its pid file.
 func apacheMasterPID() (int, error) {
 	data, err := os.ReadFile(apacheMasterPIDFile)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return 0, errors.New("Apache is not running (it has no pid file)")
+			return 0, &apacheNotRunningError{reason: "Apache is not running (it has no pid file)"}
 		}
 		return 0, fmt.Errorf("Apache's pid file could not be read: %w", err)
 	}
@@ -224,7 +236,7 @@ func apacheMasterPID() (int, error) {
 		return 0, fmt.Errorf("Apache's pid file does not hold a process number")
 	}
 	if !apacheProcessIsApache(pid) {
-		return 0, fmt.Errorf("Apache is not running (its pid file names process %d, which is not Apache)", pid)
+		return 0, &apacheNotRunningError{reason: fmt.Sprintf("Apache is not running (its pid file names process %d, which is not Apache)", pid)}
 	}
 	return pid, nil
 }
@@ -249,10 +261,10 @@ func processViewInForce(pid int, sitesRoot string) (bool, error) {
 
 // apacheLinkViewInForce is the "one read": nil when Apache's master runs
 // and its mount table holds the sites' folder with nosymfollow; otherwise
-// the reason. A master that is not running is "not in force": every write
-// of an Apache site's file ends in a reload, and a stopped Apache cannot be
-// reloaded (the write would be put back anyway); the refusal says what to
-// do instead of a failed reload.
+// the reason. A master that is not running is its own state
+// (apacheNotRunningError): every write of an Apache site's file ends in a
+// reload, and a stopped Apache cannot be reloaded (the write would be put
+// back anyway); the refusal says what to do instead of a failed reload.
 func apacheLinkViewInForce(sitesRoot string) error {
 	pid, err := apacheMasterPID()
 	if err != nil {
@@ -351,20 +363,77 @@ func (e *apacheLinkViewError) Error() string {
 
 func (e *apacheLinkViewError) Unwrap() error { return e.reason }
 
+// apacheNotRunningRefusal is the refusal of a write while Apache is not
+// running: a prerequisite not met yet, not a verified failure of the view
+// (review 1, S4). The site keeps the file it was last written with.
+type apacheNotRunningRefusal struct {
+	reason error
+	waited time.Duration
+}
+
+func (e *apacheNotRunningRefusal) Error() string {
+	waited := ""
+	if e.waited > 0 {
+		waited = fmt.Sprintf(" (waited %s for it to start)", e.waited)
+	}
+	return transport.SiteWebServerNotRunning + ": " + e.reason.Error() + waited +
+		"; the site's Apache file was not written and the site keeps the file it was last written with. " +
+		"Who acts: nobody while Apache is starting; if it stays stopped, the server's administrator. " +
+		"Next: start Apache with `systemctl start apache2` (it starts in its protected view); " +
+		"the Panel writes the file again at its next start, or save the same change again."
+}
+
+func (e *apacheNotRunningRefusal) Unwrap() error { return e.reason }
+
+// apacheNotRunningWait is how long a start batch (the Panel's re-render
+// after a boot) waits for an Apache that is not running yet; apacheNotRunningPoll
+// is how often it looks (test seams).
+var (
+	apacheNotRunningWait = 60 * time.Second
+	apacheNotRunningPoll = time.Second
+)
+
 // apacheLinkViewRefusal is the refusal for a batch: every item is answered
-// with the code and nothing is written.
-func apacheLinkViewRefusal() error {
-	if err := apacheLinkViewCheck(); err != nil {
+// with the code and nothing is written. Apache not running is its own coded
+// state; a batch of the Panel's start (every item SiteFileTriggerStartup)
+// waits up to apacheNotRunningWait for it to come up, so the re-render after
+// a boot resumes by itself once Apache is up instead of being refused.
+func apacheLinkViewRefusal(items []services.ManagedVhostItem) error {
+	err := apacheLinkViewCheck()
+	var notRunning *apacheNotRunningError
+	if errors.As(err, &notRunning) && apacheStartBatch(items) {
+		started := time.Now()
+		for errors.As(err, &notRunning) && time.Since(started) < apacheNotRunningWait {
+			time.Sleep(apacheNotRunningPoll)
+			err = apacheLinkViewCheck()
+		}
+		if errors.As(err, &notRunning) {
+			return &apacheNotRunningRefusal{reason: err, waited: apacheNotRunningWait}
+		}
+	}
+	if errors.As(err, &notRunning) {
+		return &apacheNotRunningRefusal{reason: err}
+	}
+	if err != nil {
 		return &apacheLinkViewError{reason: err}
 	}
 	return nil
+}
+
+func apacheStartBatch(items []services.ManagedVhostItem) bool {
+	for _, item := range items {
+		if item.Trigger != transport.SiteFileTriggerStartup {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 // ApplyManagedVhosts refuses the whole batch while Apache's view is not in
 // force; otherwise the generator writes it. Removing a site's file
 // (RemoveSiteVhost) is never refused by this.
 func (w apacheWebServer) ApplyManagedVhosts(items []services.ManagedVhostItem) ([]transport.SiteFileResult, error) {
-	if err := apacheLinkViewRefusal(); err != nil {
+	if err := apacheLinkViewRefusal(items); err != nil {
 		return nil, err
 	}
 	return w.ApacheGenerator.ApplyManagedVhosts(items)
@@ -372,7 +441,7 @@ func (w apacheWebServer) ApplyManagedVhosts(items []services.ManagedVhostItem) (
 
 // ApplyManagedVhost is ApplyManagedVhosts for one site.
 func (w apacheWebServer) ApplyManagedVhost(item services.ManagedVhostItem) (transport.SiteFileResult, error) {
-	if err := apacheLinkViewRefusal(); err != nil {
+	if err := apacheLinkViewRefusal([]services.ManagedVhostItem{item}); err != nil {
 		return transport.SiteFileResult{}, err
 	}
 	return w.ApacheGenerator.ApplyManagedVhost(item)
@@ -448,8 +517,10 @@ func unitServiceValues(data []byte, key string) []string {
 // stock file's Type and ExecStart, and no other drop-in that changes them.
 func checkApacheUnitForm(form apacheUnitForm, ourDropIn string) error {
 	refuse := func(format string, args ...any) error {
-		return fmt.Errorf("%s: %s; CelikPanel does not guess how to start Apache, and nothing was changed",
-			transport.ApacheReadyUnitNotMeasured, fmt.Sprintf(format, args...))
+		return &apacheReadyRefusal{code: transport.ApacheReadyUnitNotMeasured,
+			reason: fmt.Sprintf(format, args...) + "; CelikPanel starts Apache in its protected view only from the unit the package ships and does not guess another start command",
+			who:    "the server's administrator",
+			next:   "remove the drop-in or the unit file that changes apache2.service's Type or ExecStart (see `systemctl cat apache2`), run `systemctl daemon-reload`, then install or repair Apache from Components"}
 	}
 	data, err := os.ReadFile(form.fragment)
 	if err != nil {
@@ -515,7 +586,10 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 		return nil, false, err
 	}
 	if _, err := os.Stat(apacheUnsharePath); err != nil {
-		return nil, false, fmt.Errorf("%s is not on this server (util-linux); Apache's protected view cannot be made and nothing was changed", apacheUnsharePath)
+		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyUnshareMissing,
+			reason: apacheUnsharePath + " is not on this server (util-linux): Apache's protected view cannot be made",
+			who:    "the server's administrator",
+			next:   "install util-linux (`apt-get install util-linux`), then install or repair Apache from Components"}
 	}
 	dropIn, err := apacheLinkViewDropIn(env.sitesRoot)
 	if err != nil {

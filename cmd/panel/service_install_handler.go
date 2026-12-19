@@ -267,10 +267,15 @@ func (p *Panel) runServiceInstall(
 			return result, serviceInstallFailure(errors.New("agent did not confirm nginx readiness"))
 		}
 	}
-	// D-055 (A1a): an Apache CelikPanel just installed is made ready for
-	// sites in the same job (the Agent's EnsureApacheReady); an Apache that
-	// was there before is never configured by it (D-022). Unreachable while
-	// Apache's catalogue row is closed (InstallDisabledReason).
+	// D-055 (A1a): Apache is made ready for sites in the same job (the
+	// Agent's EnsureApacheReady). The D-022 boundary is the Agent's, not this
+	// call's (review 1, M1): the Agent changes Apache only when this job
+	// installed the package and it is in the package's own state, or when
+	// CelikPanel's own earlier readiness is there (a repair); an Apache that
+	// was there before is a coded refusal before any change. Every change
+	// the Agent made is kept in the job's result and its audit row
+	// (apache_readiness_changes). Unreachable while Apache's catalogue row is
+	// closed (InstallDisabledReason).
 	if req.ServiceID == "apache" {
 		var arResp transport.EnsureApacheReadyResponse
 		if err := p.callAgentContext(ctx, "Agent.EnsureApacheReady", &mutationRequest, &arResp); err != nil {
@@ -281,6 +286,9 @@ func (p *Panel) runServiceInstall(
 		}
 		if !arResp.Ready {
 			return result, serviceInstallFailure(errors.New("agent did not confirm apache readiness"))
+		}
+		if len(arResp.Changes) > 0 {
+			result["apache_readiness_changes"] = append([]string(nil), arResp.Changes...)
 		}
 	}
 

@@ -47,6 +47,11 @@ const (
 	// protected view, where the kernel follows no link in the sites' folder
 	// (D-055, A1a fix round 1); a write, which reloads Apache, is refused.
 	SiteWebServerLinkViewNotInForce = "WEB_SERVER_LINK_VIEW_NOT_IN_FORCE"
+	// SiteWebServerNotRunning: Apache is not running (yet): after a boot it
+	// may still be starting. A startup batch waits a bounded time for it.
+	SiteWebServerNotRunning = "WEB_SERVER_NOT_RUNNING"
+	// SiteWebServerMixedBatch: one batch names sites on two web servers.
+	SiteWebServerMixedBatch = "WEB_SERVER_MIXED_BATCH"
 )
 
 // The codes of Apache's readiness step refusing to set up the protected view
@@ -63,6 +68,27 @@ const (
 	// ApacheReadyLinkViewNotProven: Apache did not come up in its protected
 	// view; it was stopped and stays stopped.
 	ApacheReadyLinkViewNotProven = "APACHE_LINK_VIEW_NOT_PROVEN"
+	// ApacheReadyLinkViewUnknown: the restart failed or timed out, or Apache
+	// could not be shown stopped: whether Apache runs, and in which view, is
+	// not known (an unknown result, not a verified failure; review 1, S3).
+	ApacheReadyLinkViewUnknown = "APACHE_LINK_VIEW_UNKNOWN"
+	// ApacheReadyNotTakenOver: an Apache that was on the server before
+	// CelikPanel's install of it, and that CelikPanel did not set up, is not
+	// configured by CelikPanel (D-022; review 1, M1).
+	ApacheReadyNotTakenOver = "APACHE_NOT_TAKEN_OVER"
+	// ApacheReadyNotThePackagesState: Apache was installed by this job but
+	// its configuration is not the package's own (leftovers, an owner's
+	// entries); they are named, nothing is turned off (review 1, M1).
+	ApacheReadyNotThePackagesState = "APACHE_NOT_THE_PACKAGES_STATE"
+	// ApacheReadyHardlinksUnprotected: fs.protected_hardlinks is not 1
+	// (read, never set; review 1, S5).
+	ApacheReadyHardlinksUnprotected = "APACHE_HARDLINKS_UNPROTECTED"
+	// ApacheReadyNotInstalled: readiness was asked where Apache's package
+	// is not installed.
+	ApacheReadyNotInstalled = "APACHE_NOT_INSTALLED"
+	// ApacheReadyUnshareMissing: util-linux's unshare, which starts Apache
+	// in its protected view, is not on the server.
+	ApacheReadyUnshareMissing = "APACHE_UNSHARE_MISSING"
 )
 
 // The classifier's verdict on the file found on disk before an operation.

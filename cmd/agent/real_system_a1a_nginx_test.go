@@ -5,9 +5,13 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/services"
 )
@@ -110,9 +114,73 @@ func TestA1ANginxRaceControl(t *testing.T) {
 	} else {
 		r.note("nginx", "20000 requests while A's account swapped its file for a link to B's %d times: %v; never B's content", swaps, counts)
 	}
+	r.fifoControl(a, []*a1aSite{b, s})
 	state := "PASS"
+	if r.failed["fifo"] {
+		fmt.Fprintf(report, "RESULT fifo FAIL\n")
+	} else {
+		fmt.Fprintf(report, "RESULT fifo PASS\n")
+	}
 	if r.failed["nginx"] {
 		state = "FAIL"
 	}
 	fmt.Fprintf(report, "RESULT nginx %s\n", state)
+}
+
+// fifoControl (review 1, measure only): a named pipe in site A's folder,
+// made by A's account, asked for by eight clients at once from the shipped
+// nginx writer's site. Do nginx's workers hang on it, and do the other
+// sites still answer meanwhile? A hang is a shipped-product finding.
+func (r *a1aRun) fifoControl(a *a1aSite, others []*a1aSite) {
+	pipe := filepath.Join(a.docroot, "pipe.txt")
+	os.Remove(pipe)
+	if out, err := exec.Command("runuser", "-u", a.user, "--", "mkfifo", pipe).CombinedOutput(); err != nil {
+		r.fail("fifo", "mkfifo as %s: %v %s", a.user, err, out)
+		return
+	}
+	type answer struct {
+		code    int
+		err     error
+		elapsed time.Duration
+	}
+	answers := make([]answer, 8)
+	var wg sync.WaitGroup
+	for i := range answers {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			started := time.Now()
+			code, _, _, err := a1aRequest("GET", "http", a.domain, "/pipe.txt", nil, 8*time.Second)
+			answers[i] = answer{code, err, time.Since(started)}
+		}(i)
+	}
+	time.Sleep(time.Second)
+	for _, site := range others {
+		started := time.Now()
+		code, _, _, err := a1aRequest("GET", "http", site.domain, "/", nil, 3*time.Second)
+		r.note("fifo", "while the pipe is asked for: %s / -> %d %v in %s", site.domain, code, err, time.Since(started).Round(time.Millisecond))
+		if err != nil {
+			r.fail("fifo", "SHIPPED-PRODUCT FINDING: %s did not answer within 3 s while A's pipe was asked for: %v", site.domain, err)
+		}
+	}
+	workers, _ := a1aCommand("sh", "-c", "for p in $(pgrep -f 'nginx: worker'); do printf '%s %s %s; ' $p $(cut -d' ' -f3 /proc/$p/stat) $(cat /proc/$p/wchan); done")
+	r.note("fifo", "nginx workers (pid state wchan): %s", a1aShort(workers))
+	wg.Wait()
+	hung := 0
+	for i, got := range answers {
+		r.note("fifo", "client %d: %d %v in %s", i, got.code, got.err, got.elapsed.Round(time.Millisecond))
+		if got.err != nil {
+			hung++
+		}
+	}
+	// Release any reader still blocked (a writer opens and closes the pipe).
+	if file, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+		file.Close()
+	}
+	os.Remove(pipe)
+	if hung > 0 {
+		r.fail("fifo", "SHIPPED-PRODUCT FINDING: %d of %d requests for A's named pipe did not answer within 8 s", hung, len(answers))
+	} else {
+		r.note("fifo", "every request for A's named pipe was answered; no worker hung")
+	}
 }

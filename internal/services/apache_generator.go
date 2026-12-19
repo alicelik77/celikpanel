@@ -139,7 +139,8 @@ type apacheVhostData struct {
 }
 
 // apachePages are the three CelikPanel pages, the texts nginx's template
-// answers with. Rendered with every non-ASCII letter as an HTML character
+// answers with. They are constants of this file: only a release changes
+// them (apacheSafePageText checks every one when a file is rendered). Rendered with every non-ASCII letter as an HTML character
 // reference and attributes in single quotes, so the page reads the same
 // whatever charset Apache's error response names and needs no escaping in
 // the ErrorDocument string.
@@ -156,6 +157,33 @@ var apachePages = map[string]struct{ marker, retry, html string }{
 		"celikpanel-traffic-limit: the monthly traffic of this site is used up / aylık trafik doldu", "3600",
 		`<!doctype html><html><head><meta charset='utf-8'><meta name='robots' content='noindex'><title>Traffic limit reached</title></head><body style='font-family:sans-serif;max-width:40em;margin:4em auto;padding:0 1em'><h1>This site has used its monthly traffic</h1><p>Bu site aylık trafik hakkını doldurdu.</p><p>The site opens again on the 1st of next month, or as soon as its owner raises the limit with the hosting provider. / Site, gelecek ayın 1. günü ya da site sahibi barındırma sağlayıcısından sınırı yükselttiğinde kendiliğinden yeniden açılır.</p></body></html>`,
 	},
+}
+
+// apacheSafePageText refuses a page text Apache would read as more than
+// text (review 1, S7). The HTML goes into an ErrorDocument string, which
+// Apache evaluates as an ap_expr string: % starts a variable (%{...}), $ a
+// back reference, \ an escape, and " ends the string; a newline ends the
+// directive in every one of the three lines. The texts are the constants in
+// apachePages, written by CelikPanel's developers and changed only by a new
+// release; no site owner, customer or administrator can change them. The
+// check keeps a future edit of them from turning a page into an
+// expression.
+func apacheSafePageText(marker, retry, html string) error {
+	if strings.ContainsAny(marker, "\r\n") {
+		return fmt.Errorf("the page's marker %q holds a line break", marker)
+	}
+	for _, r := range retry {
+		if r < '0' || r > '9' {
+			return fmt.Errorf("the page's Retry-After %q is not a number of seconds", retry)
+		}
+	}
+	if retry == "" {
+		return fmt.Errorf("the page has no Retry-After")
+	}
+	if strings.ContainsAny(html, "%$\\\"\r\n") {
+		return fmt.Errorf("the page's text holds %%, $, \\, a double quote or a line break, which an ErrorDocument string would not keep as text")
+	}
+	return nil
 }
 
 // htmlCharacterReferences writes every rune outside printable ASCII as
@@ -270,6 +298,9 @@ func (ag *ApacheGenerator) prepare(data VhostData) (*apacheVhostData, error) {
 		out.PageMarker = apachePages[page].marker
 		out.PageRetryAfter = apachePages[page].retry
 		out.PageHTML = htmlCharacterReferences(apachePages[page].html)
+		if err := apacheSafePageText(out.PageMarker, out.PageRetryAfter, out.PageHTML); err != nil {
+			return nil, fmt.Errorf("%s page: %w", page, err)
+		}
 	}
 	https := *out
 	https.HTTPSBlock = true

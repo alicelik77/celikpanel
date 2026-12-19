@@ -212,8 +212,8 @@ func (r *a1aRun) outsideTheView(run apacheReadyRunner, sites []*a1aSite, a *a1aS
 	r.closedEverywhere("ii", sites)
 	r.applyRefused("ii", a)
 	a1aCommand("systemctl", "reset-failed", "apache2")
-	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run)
-	if err != nil || len(changes) != 1 || !strings.Contains(changes[0], apacheLinkViewDropInName) {
+	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run, false)
+	if err != nil || len(changes) != 3 || !strings.Contains(changes[0], apacheLinkViewDropInName) || !strings.Contains(changes[2], "Apache restarted") {
 		r.fail("ii", "readiness again: %v %v", changes, err)
 	} else {
 		r.note("ii", "readiness run again: %s", strings.Join(changes, "; "))
@@ -237,7 +237,7 @@ func (r *a1aRun) outsideTheView(run apacheReadyRunner, sites []*a1aSite, a *a1aS
 	os.Remove(viewLink)
 	digestBefore := a1aViewDigest()
 	pidBefore, _ := apacheMasterPID()
-	_, err = ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run)
+	_, err = ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run, false)
 	digestAfter := a1aViewDigest()
 	pidAfter, _ := apacheMasterPID()
 	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadySitesRootHasMount) || !strings.Contains(err.Error(), point) ||
@@ -256,7 +256,7 @@ func (r *a1aRun) outsideTheView(run apacheReadyRunner, sites []*a1aSite, a *a1aS
 	os.MkdirAll(at, 0o755)
 	out, _ := a1aCommand("unshare", "--mount", "--propagation", "private", "sh", "-ec",
 		"mount -t tmpfs -o size=1m tmpfs "+at+"; echo AT-OWN > "+at+"/t; ln -s /etc/hostname "+at+"/l; "+
-			"mount --bind "+at+" "+at+" && mount -o remount,bind,nosymfollow "+at+" "+at+"; "+
+			"mount --bind "+at+" "+at+" && mount -o remount,bind,nosymfollow,nosuid,nodev "+at+" "+at+"; "+
 			"cat "+at+"/t; if cat "+at+"/l 2>&1; then echo FOLLOWED; else echo REFUSED; fi; "+
 			"awk '$5==\""+at+"\"' /proc/self/mountinfo | tail -n 1")
 	os.Remove(at)

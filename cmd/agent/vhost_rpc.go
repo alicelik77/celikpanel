@@ -199,8 +199,12 @@ func (a *Agent) managedVhostItem(
 		return services.ManagedVhostItem{}, err
 	}
 	if isApache(web) {
-		// The traffic log is not written for Apache yet (A1b), and the
-		// frozen earlier renders are nginx's: an Apache file has none.
+		// The traffic log is not written for Apache yet (A1b): an Apache
+		// site's traffic is NOT counted against its monthly limit (D-044)
+		// until then, one reason Apache's row stays closed. It is not a
+		// coded refusal because every site carries a traffic log: refusing
+		// it would refuse every Apache site (review 1, R3). The frozen
+		// earlier renders are nginx's: an Apache file has none.
 		item.TrafficLog = nil
 		item.Legacy = nil
 	}
@@ -438,8 +442,8 @@ func (a *Agent) ApplyVhosts(
 		var rendered services.RenderedVhost
 		var data services.VhostData
 		if err == nil && normalizedWebServerID(request.WebServer) != batchWebServer {
-			err = &webServerChoiceError{Code: transport.SiteWebServerNotInstalled, WebServer: normalizedWebServerID(request.WebServer),
-				Detail: "but this batch is written by " + batchWebServer}
+			err = &webServerChoiceError{Code: transport.SiteWebServerMixedBatch, WebServer: normalizedWebServerID(request.WebServer),
+				Detail: "but this batch is written by " + batchWebServer + " (one batch names sites on two web servers)"}
 		}
 		if err == nil {
 			rendered, data, err = a.renderValidatedVhostData(request)

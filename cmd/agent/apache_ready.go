@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -40,6 +40,9 @@ import (
 //     sites' folder mounted nosymfollow, the probe link and the
 //     configuration that answers 403 everywhere outside the view.
 //
+//   - alias.conf off (alias.load stays): the package's /icons/ alias would
+//     answer on every site instead of the site's own /icons/ folder.
+//
 // proxy_http is not turned on (nothing of this slice proxies). Every change
 // is planned first, from what is there; then made; then `apache2ctl -t`, a
 // restart, and the proof that the master and a worker run in the view. A
@@ -48,21 +51,25 @@ import (
 // stops Apache (ensureApacheReadyAt). Running it again changes nothing and
 // restarts nothing.
 //
-// The D-022 boundary: this step runs only inside the durable job of
-// CelikPanel's own installation of Apache (service_mutation_step_policy.go:
-// serviceMutationStepEnsureApacheReady is authorized for a "service_install"
-// job of "apache" and nothing else), and the Panel calls it only right after
-// that installation (cmd/panel/service_install_handler.go). An Apache that
-// was on the server before is never configured by it. A file of the owner in
-// the places it changes (a regular file where Debian keeps links, a
-// different apacheReadyConfName) is refused before anything is changed.
+// The D-022 boundary is enforced here, in the Agent (review 1, M1;
+// apache_ready_authority.go), not by who calls the step: the step policy
+// lets any "service_install" job of "apache" run it
+// (service_mutation_step_policy.go), and such a job also runs when Apache
+// was there before (a repair). Readiness changes the server only when this
+// very job installed the package (the install step's evidence) and what is
+// there is the package's own state, or when CelikPanel's own earlier
+// readiness is provably there; anything else is a coded refusal before any
+// change. A file of the owner in the places it changes (a regular file
+// where Debian keeps links, a different apacheReadyConfName) is refused
+// before anything is changed.
 //
 // CelikPanel'in kendi kurduğu Apache'yi sitelere hazırlar: event MPM, şablonun
 // gereken modülleri; PHP modülleri, CGI, durum sayfaları, dizin listesi ve
 // benzerleri kapalı; sürüm bilgisi gizli; bilinmeyen ad müşteri sitesine
 // düşmez. Önce plan, sonra değişiklik, doğrulama ve yeniden yükleme; hata
 // olursa her şey olduğu gibi geri konur. İkinci çalıştırma hiçbir şey
-// değiştirmez. Önceden kurulu bir Apache'ye dokunulmaz (D-022).
+// değiştirmez. Önceden kurulu bir Apache'ye dokunulmaz (D-022); bu sınırı
+// ajan kendisi uygular.
 
 type EnsureApacheReadyResponse = transport.EnsureApacheReadyResponse
 
@@ -93,6 +100,14 @@ var apacheReadyOffModules = []string{
 	"php*", "mpm_prefork", "mpm_worker", "mpm_itk", "cgi", "cgid", "status", "info",
 	"userdir", "include", "autoindex", "negotiation", "dav*",
 }
+
+// apacheReadyOffModuleConfs are modules kept on whose own configuration is
+// turned off: Debian's alias.conf maps /icons/ to /usr/share/apache2/icons
+// on every site, so a site's own /icons/ folder never answered (review 1,
+// S1; measured on Debian 13 and Ubuntu 26.04: GET /icons/apache_pb.png 200
+// from the package, a site's /icons/own.txt 404). alias.load stays (the
+// challenge path needs Alias).
+var apacheReadyOffModuleConfs = []string{"alias"}
 
 // apacheReadyOffConfs are the configurations turned off (conf-enabled).
 var apacheReadyOffConfs = []string{"php*-fpm", "serve-cgi-bin", "other-vhosts-access-log"}
@@ -168,6 +183,9 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 			if _, err := os.Stat(filepath.Join(root, "mods-available", module+ext)); err != nil {
 				continue
 			}
+			if ext == ".conf" && slices.Contains(apacheReadyOffModuleConfs, module) {
+				continue
+			}
 			enabled := filepath.Join(root, "mods-enabled", module+ext)
 			if _, err := os.Lstat(enabled); err == nil {
 				continue
@@ -191,6 +209,15 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 		}
 	}
 	ops = append(ops, offModules...)
+	offModuleConfs, err := apacheReadyOff(root, "mods-enabled", apacheReadyOffModuleConfs, []string{".conf"}, "module configuration")
+	if err != nil {
+		return nil, false, err
+	}
+	for index := range offModuleConfs {
+		offModuleConfs[index].what += " (" + strings.TrimSuffix(filepath.Base(offModuleConfs[index].path), ".conf") +
+			".conf: the package's /icons/ on every site; a site's own /icons/ folder answers)"
+	}
+	ops = append(ops, offModuleConfs...)
 	offConfs, err := apacheReadyOff(root, "conf-enabled", apacheReadyOffConfs, []string{".conf"}, "configuration")
 	if err != nil {
 		return nil, false, err
@@ -355,6 +382,13 @@ type apacheReadyEnv struct {
 	hostMountInfo string // the server's own mount table
 	// proof is the one read on the master and on one worker.
 	proof func(ctx context.Context) error
+	// hardlinks reads fs.protected_hardlinks (never sets it).
+	hardlinks func() (string, error)
+	// prepare makes the hosting folder ready; it runs after every refusal
+	// that needs only reads, so a refused Apache changes nothing at all.
+	prepare func() error
+	// masterGone says Apache's master is not running (the stop's proof).
+	masterGone func() bool
 }
 
 func defaultApacheReadyEnv() apacheReadyEnv {
@@ -365,23 +399,46 @@ func defaultApacheReadyEnv() apacheReadyEnv {
 		dropInDir:     apacheLinkViewDropInDir,
 		hostMountInfo: apacheHostMountInfo,
 		proof:         func(ctx context.Context) error { return apacheLinkViewProof(ctx, sitesRoot) },
+		hardlinks:     apacheProtectedHardlinks,
+		prepare: func() error {
+			block, err := prepareHostingRoot()
+			if block != nil {
+				err = errors.New(hostingRootRefusal(block))
+			}
+			if err != nil {
+				return fmt.Errorf("the hosting folder could not be prepared for Apache's protected view; nothing of Apache was changed: %w", err)
+			}
+			return nil
+		},
+		masterGone: func() bool {
+			_, err := apacheMasterPID()
+			var notRunning *apacheNotRunningError
+			return errors.As(err, &notRunning)
+		},
 	}
 }
 
 // ensureApacheReadyAt is the step in env, with its commands run by run. It
 // returns the changes made (none when everything was already in place).
+// freshInstall is the install step's evidence that this job installed the
+// package (review 1, M1).
 //
-// Order: every refusal before any change (an owner's file, a mount under the
-// sites' folder, a unit of another form); then the changes; daemon-reload
-// when the drop-in changed; apache2ctl -t; a restart only when something
-// changed (the view is made when Apache starts; a reload keeps the old one);
-// then the proof. When nothing changed and the proof holds, nothing is run
-// but the reads. When nothing changed but the running Apache is outside its
-// view (started by hand, or before the drop-in), the step restarts it once:
-// the running server is the thing not in place. A failure puts every change
-// back exactly; a failure at or after the restart also stops Apache, which
-// stays stopped: it never runs unprotected.
-func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) ([]string, error) {
+// Order: whether readiness may change this Apache at all
+// (apacheReadyAuthorityAt) and fs.protected_hardlinks, by reads only; then
+// the hosting folder; every other refusal before any change (an owner's
+// file, a mount under the sites' folder, a unit of another form); then the
+// changes; daemon-reload when the drop-in changed; apache2ctl -t; a restart
+// only when something changed (the view is made when Apache starts; a
+// reload keeps the old one); then the proof. When nothing changed and the
+// proof holds, nothing is run but the reads. When nothing changed but the
+// running Apache is outside its view (started by hand, or before the
+// drop-in), the step restarts it once: the running server is the thing not
+// in place. A failure puts every change back exactly; a failure at or after
+// the restart also stops Apache, and says it was stopped only when the stop
+// is shown (apacheReadyRestartAndProve). Every change, the restart and the
+// reload of systemd included, is in the returned list, which reaches the
+// job's result and its audit row.
+func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, freshInstall bool) ([]string, error) {
 	if run == nil {
 		return nil, errors.New("apache readiness command runner is required")
 	}
@@ -391,6 +448,19 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 	apacheReadyMu.Lock()
 	defer apacheReadyMu.Unlock()
 
+	if _, err := apacheReadyAuthorityAt(ctx, env, run, freshInstall); err != nil {
+		return nil, err
+	}
+	if env.hardlinks != nil {
+		if err := apacheHardlinksRefusal(env.hardlinks); err != nil {
+			return nil, err
+		}
+	}
+	if env.prepare != nil {
+		if err := env.prepare(); err != nil {
+			return nil, err
+		}
+	}
 	ops, _, err := planApacheReady(env.root)
 	if err != nil {
 		return nil, err
@@ -406,7 +476,7 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 			return nil, nil
 		}
 		if err := apacheReadyRestartAndProve(ctx, env, run, nil, false); err != nil {
-			return nil, fmt.Errorf("nothing needed changing, but %v", err)
+			return nil, fmt.Errorf("nothing needed changing, but %w", err)
 		}
 		return []string{"Apache restarted into its protected view (" + proofErr.Error() + ")"}, nil
 	}
@@ -430,37 +500,69 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 	if err := apacheReadyRestartAndProve(ctx, env, run, done, dropInChanged); err != nil {
 		return nil, err
 	}
-	changes := make([]string, 0, len(done))
+	changes := make([]string, 0, len(done)+2)
 	for _, op := range done {
 		changes = append(changes, op.what)
 	}
-	sort.Strings(changes)
+	if dropInChanged {
+		changes = append(changes, "systemd reloaded (apache2.service's drop-in changed)")
+	}
+	changes = append(changes, "Apache restarted, and shown running in its protected view")
 	return changes, nil
 }
 
 // apacheReadyRestartAndProve restarts Apache and proves its view. On a
 // failure it puts done back, reloads systemd when the drop-in changed, and
-// stops Apache: a verified failure with its reason.
+// stops Apache. Review 1, S3: "Apache was stopped" is said only when the
+// stop is shown (systemctl stop succeeded, the unit is inactive and the
+// master is gone); a restart that failed or timed out is an unknown result
+// (transport.ApacheReadyLinkViewUnknown), not a verified failure; a proof
+// that failed after a good restart, with the stop shown, is the verified
+// failure transport.ApacheReadyLinkViewNotProven.
 func apacheReadyRestartAndProve(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp, dropInChanged bool) error {
-	fail := func(cause error) error {
+	fail := func(cause error, restartFailed bool) error {
 		putBack := putBackApacheReadyOps(done)
 		reload := apacheReadyDaemonReload(ctx, run, dropInChanged)
-		var stopErr error
-		if output, err := run(ctx, "systemctl", "stop", "apache2"); err != nil {
-			stopErr = fmt.Errorf("Apache could not be stopped (%s): %w", apacheReadyFirstLine(output), err)
+		stopped, stopNote := apacheReadyStop(ctx, env, run)
+		code := transport.ApacheReadyLinkViewNotProven
+		state := "Apache was stopped, is shown stopped, and stays stopped: it never runs without the protection"
+		switch {
+		case restartFailed && stopped:
+			code = transport.ApacheReadyLinkViewUnknown
+			state = "what the restart did is not known; Apache was then stopped, is shown stopped, and stays stopped"
+		case !stopped:
+			code = transport.ApacheReadyLinkViewUnknown
+			state = "whether Apache runs, and in which view, is not known: " + stopNote
 		}
-		return errors.Join(fmt.Errorf("%s: %w; Apache was stopped and stays stopped: it never runs without the protection. "+
+		return errors.Join(fmt.Errorf("%s: %w; %s. "+
 			"Every link and file this step made was put back. Who acts: the server's administrator. "+
-			"Next: read `journalctl -u apache2`; a server that forbids new mount namespaces (some containers do) cannot run Apache for CelikPanel's sites; "+
-			"otherwise install Apache again from Components", transport.ApacheReadyLinkViewNotProven, cause), putBack, reload, stopErr)
+			"Next: read `journalctl -u apache2` and `systemctl status apache2`; if Apache runs, stop it with `systemctl stop apache2`; "+
+			"a server that forbids new mount namespaces (some containers do) cannot run Apache for CelikPanel's sites; "+
+			"otherwise remove Apache in Components and install it again", code, cause, state), putBack, reload)
 	}
 	if output, err := run(ctx, "systemctl", "restart", "apache2"); err != nil {
-		return fail(fmt.Errorf("systemctl restart apache2 failed (%s): %w", apacheReadyFirstLine(output), err))
+		return fail(fmt.Errorf("systemctl restart apache2 failed or did not finish (%s): %w", apacheReadyFirstLine(output), err), true)
 	}
 	if err := env.proof(ctx); err != nil {
-		return fail(fmt.Errorf("Apache is not running in its protected view: %w", err))
+		return fail(fmt.Errorf("Apache is not running in its protected view: %w", err), false)
 	}
 	return nil
+}
+
+// apacheReadyStop stops Apache and says whether the stop is shown.
+func apacheReadyStop(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) (bool, string) {
+	if output, err := run(ctx, "systemctl", "stop", "apache2"); err != nil {
+		return false, fmt.Sprintf("Apache could not be stopped (%s: %v)", apacheReadyFirstLine(output), err)
+	}
+	// is-active exits non-zero for an inactive unit; its word decides.
+	output, _ := run(ctx, "systemctl", "is-active", "apache2")
+	if word := strings.TrimSpace(string(output)); word != "inactive" && word != "failed" {
+		return false, "after the stop, systemd says apache2 is " + apacheReadyFirstLine(output)
+	}
+	if env.masterGone != nil && !env.masterGone() {
+		return false, "after the stop, Apache's master is still running"
+	}
+	return true, ""
 }
 
 // apacheReadyDaemonReload reloads systemd after the drop-in was put back.
@@ -502,23 +604,22 @@ func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApach
 	}
 	defer finishStep()
 	if !apacheSystemSupported() {
-		resp.Error = transport.SiteWebServerNotSupported + ": CelikPanel makes Apache ready on Debian 13 and Ubuntu 26.04 only; nothing was changed"
+		resp.Error = transport.SiteWebServerNotSupported + ": CelikPanel makes Apache ready on Debian 13 and Ubuntu 26.04 only; nothing was changed. " +
+			"Who acts: the server's administrator. Next: serve this server's sites with Nginx; Apache's row stays closed on this system"
 		return nil
 	}
 	if _, err := exec.LookPath("apache2ctl"); err != nil || !webServerInstalled(webServerApache) {
-		resp.Error = "Apache is not installed; nothing was changed"
+		resp.Error = transport.ApacheReadyNotInstalled + ": Apache's package is not installed here (no /usr/sbin/apache2 or no apache2ctl); nothing was changed. " +
+			"Who acts: the server's administrator. Next: install Apache from Components; its install makes it ready"
 		return nil
 	}
-	if block, err := prepareHostingRoot(); err != nil || block != nil {
-		if block != nil {
-			err = errors.New(hostingRootRefusal(block))
-		}
-		resp.Error = "the hosting folder could not be prepared for Apache's protected view; nothing was changed: " + err.Error()
-		return nil
-	}
+	freshInstall := apacheFreshInstallEvidence(req.MutationRequestID)
 	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
 		return runServiceMutationCombinedOutput(commandCtx, name, args...)
-	})
+	}, freshInstall)
+	// The job's evidence is used once: a refusal or a success ends it (the
+	// next install job records its own).
+	forgetApacheFreshInstall(req.MutationRequestID)
 	if err != nil {
 		resp.Error = err.Error()
 		return nil
