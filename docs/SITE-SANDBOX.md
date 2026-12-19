@@ -644,7 +644,8 @@ the server takes back while it restarts.
   - `/etc/apache2` (D-055: Apache's site files name their domains the same
     way): Apache's parent process reads it as root; a site's PHP is reached
     through Apache and never reads its files. Hidden since H1 (19 December
-    2026).
+    2026), with `/etc/httpd`, Apache's folder under its name on other
+    families (absent on Debian and Ubuntu).
   - `/var/log` (per-domain web logs, the mail log): sandboxed units log to the
     journal through `/run/systemd/journal`, which stays; a site's own PHP
     logs with `error_log = syslog`.
@@ -653,9 +654,14 @@ the server takes back while it restarts.
     accounts. A site sends mail by SMTP with a mailbox's login; the server's
     `sendmail` already gained nothing inside a site unit (`NoNewPrivileges`,
     and `/var/spool/postfix` was hidden before R4b).
-  - `/etc/exim4`, `/var/spool/exim4` (H1, 19 December 2026; D-055): the other
-    mail server's routing and lists, and its queue (the messages and their
-    addresses). Exim reads them as root or as its own account; a site sends
+  - `/etc/exim4`, `/var/lib/exim4`, `/var/spool/exim4` (H1, 19 December 2026;
+    D-055): the other mail server's routing and lists, the running
+    configuration Debian builds from them, and its queue (the messages and
+    their addresses); `/etc/exim`, `/etc/mail` and `/var/spool/exim` are the
+    same folders under their names on other families (on Arch `/etc/mail`
+    holds Exim's configuration; on Debian and Ubuntu none of the three exists,
+    and the files `/etc/mailname` and `/etc/mail.rc` beside them stay
+    visible). Exim reads them as root or as its own account; a site sends
     mail by SMTP as above. Exim's `sendmail` already gained nothing inside a
     site unit (`NoNewPrivileges`: measured in S2, it stopped at Exim's log
     folder and accepted nothing).
@@ -858,6 +864,27 @@ version 6); a running task keeps its view until its next run. A unit whose line
 the owner changed is left and named as before. A release published with a
 changed list has its line frozen there by its release record
 (OPERATIONS.md §3); a test fails until it is.
+
+A newer release's line (this release's line with further `-/absolute/path`
+words after it, under CelikPanel's valid seal) is left as it is: not written,
+not restarted, not named, counted as already in the view. So a server taken
+back to this release from a later one whose list grew again shows nothing.
+Anything else (a word removed, moved or without its dash, a second line) is
+refused as before, and a line the owner changed by hand fails the seal first.
+
+Going back to beta.2 (or beta.1) after the step ran: the units keep this
+release's wider line and stay protected until an operation writes them again.
+beta.2's own step knows only its own line, so it names every site unit
+"unexpected_form" at each Panel start and every hour, in one warning for the
+administrator that advises writing the program again from its page; doing so
+would bring that unit back to beta.2's narrower line. Nothing needs to be
+done, and updating again clears the warning. beta.2 renders scheduled tasks
+back to its own line. Such a return is always one the owner starts: the update
+marks completion before it starts the new Agent and Panel, the new Panel's
+start check runs before that and never reaches this step, and this step runs
+only about three minutes after a Panel's ordinary start; after completion an
+update is completed forward, never rolled back by itself (RESILIENCE-CONTRACT,
+the owner-started update cells).
 
 **What CelikPanel runs with a site's account (R4c3, 17 December 2026).** A
 database file loaded into a site's database (an import, a restore, a move),

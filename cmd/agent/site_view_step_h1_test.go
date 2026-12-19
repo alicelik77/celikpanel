@@ -11,15 +11,24 @@ import (
 )
 
 // betaHiddenLine is the one line v0.1.0-beta.1 and v0.1.0-beta.2 wrote: this
-// release's line without H1's three paths (sitesandbox pins it against the
+// release's line without H1's paths (sitesandbox pins it against the
 // tags' renders).
 func betaHiddenLine() string {
-	line := sitesandbox.SiteHiddenPathsLine()
-	for _, p := range []string{"/etc/apache2", "/etc/exim4", "/var/spool/exim4"} {
-		line = strings.Replace(line, " -"+p, "", 1)
+	h1 := map[string]bool{}
+	for _, p := range h1HiddenPaths {
+		h1["-"+p] = true
 	}
-	return line
+	var kept []string
+	for _, w := range strings.Fields(strings.TrimPrefix(sitesandbox.SiteHiddenPathsLine(), "InaccessiblePaths=")) {
+		if !h1[w] {
+			kept = append(kept, w)
+		}
+	}
+	return "InaccessiblePaths=" + strings.Join(kept, " ")
 }
+
+// h1HiddenPaths are the paths H1 added to the one list.
+var h1HiddenPaths = []string{"/etc/apache2", "/etc/httpd", "/etc/exim4", "/var/spool/exim4", "/var/lib/exim4", "/etc/exim", "/etc/mail", "/var/spool/exim"}
 
 // betaUnitBody is a site unit's body as beta.1 and beta.2 wrote it: the
 // account's files right before the one line, the io_uring line after the
@@ -99,5 +108,47 @@ func TestTheSiteViewStepBringsBetaUnitsToTheGrownList(t *testing.T) {
 	}
 	if len(h.verbs("daemon-reload")) != 0 || len(h.verbs("try-restart")) != 0 {
 		t.Fatalf("the second run changed something: %v", h.calls)
+	}
+}
+
+// TestTheSiteViewStepLeavesANewerReleasesUnit (H1 fix round): on a server
+// taken back to this release from a newer one whose list grew again, a sealed
+// unit with this release's line and further paths after it is a newer
+// release's form: left byte for byte, not reloaded or restarted, not named
+// (the Problems line shows nothing for it) and not in the step's record; it
+// counts as already in the view. The same text changed by hand after its seal
+// (an owner who appended a path himself) is still the owner's (D-022).
+func TestTheSiteViewStepLeavesANewerReleasesUnit(t *testing.T) {
+	h := newSiteViewHost(t)
+	newer := sitesandbox.SiteHiddenPathsLine() + " -/var/lib/newer"
+	newerBody := strings.Replace(betaUnitBody("celikrt-5.service", "shop_test"), betaHiddenLine(), newer, 1)
+	newerText := siteUnitSeal("celikrt-5.service", newerBody)
+	newerFile := writeAddressBlockUnit(t, h.units, "celikrt-5.service", newerText)
+	phpUnit := services.PerSitePHPUnit(12)
+	phpBody := strings.Replace(betaUnitBody(phpUnit, "shop_test"), betaHiddenLine(), newer, 1)
+	phpText := siteUnitSeal(phpUnit, phpBody)
+	phpFile := writeAddressBlockUnit(t, h.php, phpUnit, phpText)
+	ownerText := siteUnitSeal("celikrt-6.service", strings.Replace(betaUnitBody("celikrt-6.service", "other_test"), betaHiddenLine(), sitesandbox.SiteHiddenPathsLine(), 1))
+	ownerText = strings.Replace(ownerText, sitesandbox.SiteHiddenPathsLine(), newer, 1)
+	ownerFile := writeAddressBlockUnit(t, h.units, "celikrt-6.service", ownerText)
+	h.active["celikrt-5.service"], h.active[phpUnit], h.active["celikrt-6.service"] = true, true, true
+
+	for run := 1; run <= 2; run++ {
+		got := bringSiteViewToUnits()
+		if got.Written != 0 || got.Already != 2 || len(got.Restarted) != 0 || len(got.Pending) != 0 || got.ReloadFailed != "" {
+			t.Fatalf("run %d: state = %+v", run, got)
+		}
+		if len(got.Units) != 1 || got.Units[0] != (transport.SideDoorsAddressBlockUnit{Unit: "celikrt-6.service", Reason: transport.SiteViewOwnerChanged}) {
+			t.Fatalf("run %d: named units = %+v (only the hand-changed one is the owner's)", run, got.Units)
+		}
+		if readAddressBlockUnit(t, newerFile) != newerText || readAddressBlockUnit(t, phpFile) != phpText || readAddressBlockUnit(t, ownerFile) != ownerText {
+			t.Fatalf("run %d: a unit was changed", run)
+		}
+		if len(h.verbs("daemon-reload")) != 0 || len(h.verbs("try-restart")) != 0 {
+			t.Fatalf("run %d: systemd was asked: %v", run, h.calls)
+		}
+		if len(readSiteViewRecord()) != 0 {
+			t.Fatalf("run %d: the step's record holds %v", run, readSiteViewRecord())
+		}
 	}
 }

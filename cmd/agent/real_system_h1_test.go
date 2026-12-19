@@ -45,7 +45,8 @@ import (
 
 const h1Marker = "/etc/celikpanel-h1-lab"
 
-var h1Folders = []string{"/etc/apache2", "/etc/exim4", "/var/spool/exim4"}
+// h1Folders are the folders H1 hides (site_view_step_h1_test.go).
+var h1Folders = h1HiddenPaths
 
 type h1Unit struct {
 	Unit, Kind, Domain, Account string
@@ -139,7 +140,7 @@ func h1Get(port int, path string) string {
 	return strings.TrimSpace(string(body))
 }
 
-// h1View is what one unit shows of the three folders, from its own code and
+// h1View is what one unit shows of the folders H1 hides, from its own code and
 // from its namespace as its account.
 func (r *h1Run) h1View(u h1Unit, docroot string) (own, ns string) {
 	pid := h1Prop(u.Unit, "MainPID")
@@ -232,18 +233,21 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		t.Fatal(err)
 	}
 	var made []h1Unit
-	if err := json.Unmarshal(raw, &made); err != nil || len(made) != 3 {
+	if err := json.Unmarshal(raw, &made); err != nil || len(made) != 4 {
 		t.Fatalf("made.json: %v (%d units)", err, len(made))
 	}
 	byKind := map[string]h1Unit{}
 	for _, u := range made {
 		key := u.Kind
-		if u.SiteID == 403 {
+		switch u.SiteID {
+		case 403:
 			key = "hand"
+		case 404:
+			key = "newer"
 		}
 		byKind[key] = u
 	}
-	program, php, hand := byKind["program"], byKind["php"], byKind["hand"]
+	program, php, hand, newer := byKind["program"], byKind["php"], byKind["hand"], byKind["newer"]
 	file := func(u h1Unit) string {
 		if u.Kind == "php" {
 			return filepath.Join(perSitePHPUnitDir, u.Unit)
@@ -255,7 +259,7 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		return string(b)
 	}
 	phpDocroot, _ := hostingpath.DocumentRoot(php.Domain)
-	betaLine := strings.Replace(strings.Replace(strings.Replace(sitesandbox.SiteHiddenPathsLine(), " -/etc/apache2", "", 1), " -/etc/exim4", "", 1), " -/var/spool/exim4", "", 1)
+	betaLine := betaHiddenLine()
 
 	// a. The units beta.2 wrote, running, with beta's line; the folders made.
 	pids := map[string]string{}
@@ -265,10 +269,17 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		r.expect("a", strings.Count(text, "\n"+betaLine+"\n") == 1 && !strings.Contains(text, "/etc/apache2") && h1Prop(u.Unit, "ActiveState") == "active",
 			"%s (%s, written by beta.2) runs (pid %s) and carries beta's line", u.Unit, file(u), pids[u.Unit])
 	}
+	// A folder a package made (Exim's on Debian) keeps its owner and mode; a
+	// missing one is made 0755. Each gets a world-readable file of the test.
+	var made1 []string
 	for _, d := range h1Folders {
-		h1Sh("mkdir -p " + d + " && chmod 0755 " + d + " && echo H1-SECRET-" + filepath.Base(d) + " > " + d + "/h1-secret && chmod 0644 " + d + "/h1-secret")
+		if _, err := os.Stat(d); err != nil {
+			h1Sh("mkdir -p " + d + " && chmod 0755 " + d)
+			made1 = append(made1, d)
+		}
+		h1Sh("echo H1-SECRET-" + filepath.Base(d) + " > " + d + "/h1-secret && chmod 0644 " + d + "/h1-secret")
 	}
-	r.note("a", "made for the test: %s", strings.ReplaceAll(h1Sh("ls -ld /etc/apache2 /etc/exim4 /var/spool/exim4; ls -l /etc/apache2/h1-secret /etc/exim4/h1-secret /var/spool/exim4/h1-secret"), "\n", " | "))
+	r.note("a", "made for the test: %v; the folders now: %s", made1, strings.ReplaceAll(h1Sh("ls -ld "+strings.Join(h1Folders, " ")), "\n", " | "))
 	for _, u := range made {
 		own, ns := r.h1View(u, phpDocroot)
 		r.note("a", "before the step, %s sees: own code: %s ; its namespace as %s: %s", u.Unit, own, u.Account, ns)
@@ -284,6 +295,29 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 	h1Sh("systemctl daemon-reload")
 	r.note("a", "%s changed by hand: its line now ends with -/srv/owner-added", hand.Unit)
 
+	// A newer release wrote the fourth program: this release's line and one
+	// path more, sealed as CelikPanel's own text; it was started with it.
+	newerBody, ours := siteUnitSealedBody(newer.Unit, read(newer))
+	newerLine := sitesandbox.SiteHiddenPathsLine() + " -/var/lib/h1-newer"
+	newerText := siteUnitSeal(newer.Unit, strings.Replace(newerBody, betaLine, newerLine, 1))
+	if !ours || !strings.Contains(newerText, "\n"+newerLine+"\n") {
+		t.Fatalf("%s: beta.2's text is not sealed as CelikPanel's or carries no beta line", newer.Unit)
+	}
+	if err := os.WriteFile(file(newer), []byte(newerText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h1Sh("systemctl daemon-reload && systemctl restart " + newer.Unit + " && sleep 1")
+	pids[newer.Unit] = h1Prop(newer.Unit, "MainPID")
+	r.expect("g", h1Prop(newer.Unit, "ActiveState") == "active" && strings.Contains(h1Prop(newer.Unit, "InaccessiblePaths"), "/var/lib/h1-newer"),
+		"%s runs (pid %s) with a newer release's line (this release's and -/var/lib/h1-newer), sealed", newer.Unit, pids[newer.Unit])
+
+	// 6a of the fix round: what a site's unit sees of the PHP pool folders
+	// and of the site PHP services' configurations.
+	pools := "ls -la /etc/php/*/fpm/pool.d /etc/celikpanel-php; cat /etc/celikpanel-php/*.conf | head -3"
+	r.note("pools", "as root on the server: %s", strings.ReplaceAll(h1Sh(pools+" 2>&1"), "\n", " | "))
+	r.note("pools", "inside %s as %s: %s", php.Unit, php.Account, strings.ReplaceAll(h1Inside(h1Prop(php.Unit, "MainPID"), php.Account, pools), "\n", " | "))
+	r.note("pools", "from %s's own code: %s", program.Unit, strings.ReplaceAll(h1Get(program.Port, "/list"), "\n", " | "))
+
 	// The update: this build's Agent refreshes the helper's copies at its start.
 	refreshSandboxHelpersAtStartup()
 	r.note("b", "helper copies: %s", strings.ReplaceAll(h1Sh("sha256sum "+sandboxHelperSource+" /usr/lib/celikpanel-sandbox/* 2>&1 | cut -c1-16,65-"), "\n", " | "))
@@ -293,7 +327,7 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 	first := bringSiteViewToUnits()
 	firstJSON, _ := json.Marshal(first)
 	r.note("b", "first run (%s): %s", time.Since(started).Round(time.Millisecond), firstJSON)
-	r.expect("b", first.Written == 2 && first.ReloadFailed == "" && first.Run == "", "two units written (%d), the reload done", first.Written)
+	r.expect("b", first.Written == 2 && first.Already == 1 && first.ReloadFailed == "" && first.Run == "", "two units written (%d), the newer one already in the view (%d), the reload done", first.Written, first.Already)
 	sort.Strings(first.Restarted)
 	r.expect("b", strings.Join(first.Restarted, ",") == php.Unit+","+program.Unit, "the two running units restarted once each: %v", first.Restarted)
 	var named []string
@@ -316,7 +350,7 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		for _, d := range h1Folders {
 			ok = ok && strings.Contains(live, d)
 		}
-		r.expect("c", ok, "%s runs again (pid %s -> %s) and systemd hides the three folders in it", u.Unit, pids[u.Unit], pid)
+		r.expect("c", ok, "%s runs again (pid %s -> %s) and systemd hides the folders in it", u.Unit, pids[u.Unit], pid)
 	}
 
 	// d. The sites still answer.
@@ -326,7 +360,7 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 	out, err := h1FastCGI(services.PerSitePHPSocketPath(php.SiteID), filepath.Join(phpDocroot, "h1probe.php"))
 	r.expect("d", phpErr == nil && err == nil && strings.Contains(out, "uid="), "the PHP service answers its ping (%v) and runs a page (%v)", phpErr, err)
 
-	// e. From inside each unit the three folders cannot be listed or read.
+	// e. From inside each unit the folders cannot be listed or read.
 	for _, u := range []h1Unit{program, php} {
 		own, ns := r.h1View(u, phpDocroot)
 		r.expect("e", h1Denied(own, ns), "%s: own code: %s ; its namespace as %s: %s", u.Unit, own, u.Account, ns)
@@ -335,6 +369,15 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		"%s is left byte for byte and was not restarted (pid %s)", hand.Unit, h1Prop(hand.Unit, "MainPID"))
 	own, _ := r.h1View(hand, phpDocroot)
 	r.note("e", "%s (the owner's, left as it is) still sees: %s", hand.Unit, own)
+	// g. The newer release's unit is left as it is: not written, not
+	// restarted, not named; its own code still sees nothing of the folders.
+	newerNamed := false
+	for _, u := range first.Units {
+		newerNamed = newerNamed || u.Unit == newer.Unit
+	}
+	newerOwn, _ := r.h1View(newer, phpDocroot)
+	r.expect("g", read(newer) == newerText && h1Prop(newer.Unit, "MainPID") == pids[newer.Unit] && !newerNamed && h1Denied(newerOwn, "failed to execute"),
+		"%s is left byte for byte, not restarted (pid %s), not named; its own code: %s", newer.Unit, h1Prop(newer.Unit, "MainPID"), newerOwn)
 
 	// f. A second run changes nothing.
 	files := map[string]string{}
@@ -350,7 +393,7 @@ func TestH1HiddenPathsRealSystem(t *testing.T) {
 		same = same && read(u) == files[u.Unit] && h1Prop(u.Unit, "MainPID") == pids[u.Unit]
 	}
 	_, recordErr := os.Stat(siteViewRestartRecordPath())
-	r.expect("f", second.Written == 0 && second.Already == 2 && len(second.Restarted) == 0 && same && os.IsNotExist(recordErr),
+	r.expect("f", second.Written == 0 && second.Already == 3 && len(second.Restarted) == 0 && same && os.IsNotExist(recordErr),
 		"nothing written, restarted or changed; the restart record is gone (%v)", recordErr)
 	r.note("end", "failed checks: %v", r.failed)
 }

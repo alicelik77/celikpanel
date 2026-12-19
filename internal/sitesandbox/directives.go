@@ -121,11 +121,16 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 //     (measured on systemd 257, read in systemd 249's namespace.c). Nothing a
 //     site's program, PHP, task or step needs lies there;
 //   - (H1, 19 December 2026) the other web server's and mail server's own
-//     folders (D-055): /etc/apache2 (every site's virtual host names its
-//     domain), /etc/exim4 (the mail routing and its lists) and
-//     /var/spool/exim4 (Exim's queue: the messages and their addresses).
-//     Apache and Exim read them as root or as their own accounts; a site's
-//     code reaches them over the network or the sendmail program, never by
+//     folders (D-055), under their names on every family: /etc/apache2 and
+//     /etc/httpd (every site's virtual host names its domain), /etc/exim4,
+//     /etc/exim and /etc/mail (the mail routing and its lists; /etc/mail is
+//     Exim's on Arch, absent on Debian and Ubuntu, where /etc/mailname and
+//     /etc/mail.rc are files beside it and stay), /var/lib/exim4 (the running
+//     configuration Debian builds from /etc/exim4) and /var/spool/exim4 and
+//     /var/spool/exim (Exim's queue: the messages and their addresses). Each
+//     is skipped where it does not exist. Apache and Exim read them as root
+//     or as their own accounts; a site's code reaches Apache over the network
+//     and sends mail only by SMTP with a mailbox's login (D-046), never by
 //     their files.
 //
 // The rule for this list (H1): a published release's line is frozen text. The
@@ -142,8 +147,8 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 // the site's account; the same holds). The filtered /etc/passwd and /etc/group
 // (AccountViewLine) show only the system's accounts and the site's own.
 var NameHiddenPaths = []string{
-	"/etc/nginx", "/etc/apache2", "/var/log",
-	"/etc/postfix", "/etc/exim4", "/var/spool/exim4", "/etc/postfwd", "/etc/dovecot", "/etc/opendkim", "/var/mail", "/etc/letsencrypt",
+	"/etc/nginx", "/etc/apache2", "/etc/httpd", "/var/log",
+	"/etc/postfix", "/etc/exim4", "/var/spool/exim4", "/var/lib/exim4", "/etc/exim", "/etc/mail", "/var/spool/exim", "/etc/postfwd", "/etc/dovecot", "/etc/opendkim", "/var/mail", "/etc/letsencrypt",
 	"/etc/bind", "/var/cache/bind", "/etc/named.conf", "/var/named", "/etc/powerdns", "/var/lib/powerdns",
 	"/etc/systemd/system", "/run/systemd/transient", "/run/systemd/userdb", PHPHiddenBus,
 	"/etc/ssh/sshd_config.d", "/etc/vsftpd", "/etc/cron.allow", "/etc/at.allow",

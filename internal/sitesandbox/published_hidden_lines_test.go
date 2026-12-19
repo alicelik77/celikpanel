@@ -12,11 +12,11 @@ import (
 )
 
 // H1 (19 December 2026): the lines published releases wrote are frozen text,
-// the three paths of Apache and Exim join the one list, and a guard keeps a
+// the folders of Apache and Exim join the one list, and a guard keeps a
 // published release's line from being forgotten.
 
 // h1Paths are the paths H1 adds to NameHiddenPaths, written out here.
-var h1Paths = []string{"/etc/apache2", "/etc/exim4", "/var/spool/exim4"}
+var h1Paths = []string{"/etc/apache2", "/etc/httpd", "/etc/exim4", "/var/spool/exim4", "/var/lib/exim4", "/etc/exim", "/etc/mail", "/var/spool/exim"}
 
 // TestThePublishedHiddenLinesAreTheTagsRenders: every frozen line is a line
 // its releases rendered, and every line a release rendered for the kinds that
@@ -75,7 +75,7 @@ func TestThePublishedHiddenLinesAreTheTagsRenders(t *testing.T) {
 // TestAlpha170sLinesAreTheFamilysAndBetasTheListWithoutH1sPaths: alpha.170's
 // two lines are what earlierHiddenLines() rendered on main before H1 (the
 // family list, unchanged, written out here); this release's line is beta's
-// with exactly the three paths of H1 at their places, and nothing else
+// with exactly the paths of H1 at their places, and nothing else
 // changed in any list.
 func TestAlpha170sLinesAreTheFamilysAndBetasTheListWithoutH1sPaths(t *testing.T) {
 	family := []string{"/run/celikpanel", "/run/php", "/run/php-fpm", "/etc/celikpanel", "/var/lib/celikpanel",
@@ -106,11 +106,11 @@ func TestAlpha170sLinesAreTheFamilysAndBetasTheListWithoutH1sPaths(t *testing.T)
 	}
 }
 
-// TestTheThreePathsAreInTheLineOnceWithTheirDash: Apache's and Exim's folders
+// TestH1sPathsAreInTheLineOnceWithTheirDash: Apache's and Exim's folders
 // are each once in the one list, with the "-" of a path that may be missing,
 // in every kind that runs a site's code and in a task; the database tool's
 // own list (§D.2) does not change.
-func TestTheThreePathsAreInTheLineOnceWithTheirDash(t *testing.T) {
+func TestH1sPathsAreInTheLineOnceWithTheirDash(t *testing.T) {
 	count := func(line, path string) (dashed, bare int) {
 		for _, w := range strings.Fields(strings.TrimPrefix(line, "InaccessiblePaths=")) {
 			switch w {
@@ -240,15 +240,20 @@ func TestTheFrozenLinesDidNotWidenWhatIsCelikPanels(t *testing.T) {
 	var changedByHand []string
 	for _, base := range []string{hiddenLineBeta1, SiteHiddenPathsLine()} {
 		w := words(base)
-		// One path less, one more, two swapped, a dash removed, a space added.
+		// One path less, two swapped, a dash removed, a space added.
 		changedByHand = append(changedByHand,
 			line(w[1:]),
-			line(append(append([]string{}, w...), "-/srv/mine")),
 			line(append([]string{w[1], w[0]}, w[2:]...)),
 			strings.Replace(base, "-/etc/nginx", "/etc/nginx", 1),
 			base+" ",
 		)
 	}
+	// One path more: after beta's line it is refused; after this release's
+	// it is a newer release's form, left as it is and never written
+	// (TestANewerReleasesLineIsLeftAsItIs). Either way nothing more is taken:
+	// an owner who appends a path by hand breaks the seal, which the step
+	// checks first (cmd/agent's TestTheSiteViewStepLeavesANewerReleasesUnit).
+	changedByHand = append(changedByHand, line(append(words(hiddenLineBeta1), "-/srv/mine")))
 	// The owner added Apache's or Exim's folders himself to beta's line, or
 	// took one of them out of this release's.
 	for _, p := range h1Paths {
@@ -264,25 +269,102 @@ func TestTheFrozenLinesDidNotWidenWhatIsCelikPanels(t *testing.T) {
 	}
 }
 
-// publishedRow is the release record's "Published" row in ROADMAP.md (the
-// same row internal/recoveryruntime's declarations test reads).
-var publishedRow = regexp.MustCompile("Release review of `(v0\\.1\\.0-(alpha|beta|rc)\\.([0-9]+))`[^|]*?\\*\\*Published [0-9]{4}-[0-9]{2}-[0-9]{2} \\(release commit `([0-9a-f]{7,40})`")
+// TestANewerReleasesLineIsLeftAsItIs (H1 fix round): a body in this
+// release's form whose one line is this release's line followed by further
+// "-/absolute/path" words is a newer release's form, given back unchanged
+// (nothing to write, so nothing restarted and nothing named). Only that exact
+// shape: a word of this release's line removed, moved or without its dash, a
+// word put in the middle, a word that is not an optional absolute path, a
+// word this release already names, a double space, a second line, or the
+// newer line without the account files or the io_uring line, are refused as
+// today.
+func TestANewerReleasesLineIsLeftAsItIs(t *testing.T) {
+	want := SiteHiddenPathsLine()
+	for _, l := range []string{
+		want + " -/var/lib/newer",
+		want + " -/var/lib/newer -/etc/newer.d -/run/newer_x-1.2@a:b+c=d",
+	} {
+		body := betaBody(l)
+		got, changed, err := SiteViewForm(body)
+		if err != nil || changed || got != body {
+			t.Fatalf("a newer release's line is not left as it is (%v %v):\n%s", changed, err, l)
+		}
+	}
+	w := strings.Fields(strings.TrimPrefix(want, "InaccessiblePaths="))
+	line := func(words ...string) string { return "InaccessiblePaths=" + strings.Join(words, " ") }
+	refused := []string{
+		line(append(append([]string{}, w[1:]...), "-/var/lib/newer")...),           // a word removed
+		line(append(append([]string{w[1], w[0]}, w[2:]...), "-/var/lib/newer")...), // two words moved
+		strings.Replace(want, "-/etc/nginx", "/etc/nginx", 1) + " -/var/lib/newer", // a dash removed
+		strings.Replace(want, " -/etc/nginx", " -/var/lib/newer -/etc/nginx", 1),   // a word in the middle
+		want + " /var/lib/newer",                                                                   // without its dash
+		want + " -var/lib/newer", want + " -/", want + " -/var/lib/../newer", want + " -/var//lib", // not a clean absolute path
+		want + " -/var/lib/new%er", want + " -/var/lib/\"x\"", want + " -/var/lib/x\\y", // characters systemd expands or splits
+		want + " -/etc/nginx",             // a word this release names
+		want + " -/var/lib/x -/var/lib/x", // the same word twice
+		want + "  -/var/lib/newer",        // two spaces
+		want + " ",                        // a space
+		want + " -/var/lib/newer ",        // a trailing space
+	}
+	for _, l := range refused {
+		if _, _, err := SiteViewForm(betaBody(l)); !errors.Is(err, ErrSiteViewHiddenOther) {
+			t.Errorf("not refused (%v):\n%s", err, l)
+		}
+	}
+	// A second line, and the newer line without the account files or the
+	// io_uring line where this release writes them.
+	newer := want + " -/var/lib/newer"
+	if _, _, err := SiteViewForm(betaBody(newer) + newer + "\n"); !errors.Is(err, ErrSiteViewHiddenLine) {
+		t.Errorf("a second line: %v", err)
+	}
+	noView := strings.Replace(betaBody(newer), AccountViewLine("shop_example_com")+"\n", "", 1)
+	if _, _, err := SiteViewForm(noView); !errors.Is(err, ErrSiteViewHiddenOther) {
+		t.Errorf("without the account files: %v", err)
+	}
+	noURing := strings.Replace(betaBody(newer), NoIOURingLine+"\n", "", 1)
+	if _, _, err := SiteViewForm(noURing); !errors.Is(err, ErrSiteViewHiddenOther) {
+		t.Errorf("without the io_uring line: %v", err)
+	}
+}
+
+// The release record's rows in ROADMAP.md: a row of a release review
+// (reviewRow, its version) that says the release was published must be
+// one the guard reads whole (publishedRow: the version form this guard
+// orders and the "**Published <date> (release commit|tag on `<commit>`"
+// wording); a published row it cannot read fails the guard (H1 fix round)
+// instead of leaving it to the last release it understood.
+var (
+	reviewRow     = regexp.MustCompile("Release review of `([^`]*)`")
+	publishedWord = regexp.MustCompile(`\bPublished\b`)
+	publishedRow  = regexp.MustCompile("^Release review of `(v0\\.1\\.0-(alpha|beta|rc)\\.([1-9][0-9]*))`[^|]*?\\*\\*Published [0-9]{4}-[0-9]{2}-[0-9]{2} \\((release commit|tag on) `([0-9a-f]{7,40})`")
+)
 
 // newestPublished is the newest "Published" release of a ROADMAP text (an rc
-// is newer than every beta, a beta than every alpha).
-func newestPublished(roadmap string) string {
+// is newer than every beta, a beta than every alpha), or an error that names
+// a published row the guard cannot read and says what to do.
+func newestPublished(roadmap string) (string, error) {
 	stages := map[string]int{"alpha": 0, "beta": 1, "rc": 2}
 	newest, stage, number := "", -1, -1
-	for _, m := range publishedRow.FindAllStringSubmatch(roadmap, -1) {
-		n, err := strconv.Atoi(m[3])
-		if err != nil {
+	for i, l := range strings.Split(roadmap, "\n") {
+		at := reviewRow.FindStringIndex(l)
+		if at == nil || !publishedWord.MatchString(l[at[0]:]) {
 			continue
 		}
+		m := publishedRow.FindStringSubmatch(l[at[0]:])
+		if m == nil {
+			version := reviewRow.FindStringSubmatch(l)[1]
+			return "", errors.New("ROADMAP.md line " + strconv.Itoa(i+1) + " reviews the published release `" + version +
+				"`, but the guard of the frozen hidden-paths lines cannot read the row (a version outside v0.1.0-(alpha|beta|rc).N, " +
+				"or a row not worded \"**Published YYYY-MM-DD (release commit `<commit>`\"): word the row that way, or teach " +
+				"newestPublished in internal/sitesandbox/published_hidden_lines_test.go the new version form and its order, " +
+				"then freeze that release's InaccessiblePaths= line as docs/OPERATIONS.md §3 says")
+		}
+		n, _ := strconv.Atoi(m[3])
 		if s := stages[m[2]]; s > stage || (s == stage && n > number) {
 			newest, stage, number = m[1], s, n
 		}
 	}
-	return newest
+	return newest, nil
 }
 
 // hiddenLineGuard is the guard of H1: this release's line may differ from the
@@ -320,7 +402,10 @@ func TestTheNewestPublishedHiddenLineIsFrozen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newest := newestPublished(string(roadmap))
+	newest, err := newestPublished(string(roadmap))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := hiddenLineGuard(SiteHiddenPathsLine(), publishedHiddenLines, newest); err != nil {
 		t.Fatal(err)
 	}
@@ -346,9 +431,30 @@ func TestTheNewestPublishedHiddenLineIsFrozen(t *testing.T) {
 	}
 	rows := "| 1 | Release review of `v0.1.0-beta.2`. **Published 2026-12-18 (release commit `2436d0b1c`; x).** |\n" +
 		"| 2 | Release review of `v0.1.0-beta.10`. **Published 2026-12-30 (release commit `1234567`; x).** |\n" +
-		"| 3 | Release review of `v0.1.0-alpha.170`. **Published 2026-12-16 (release commit `e396b5219`; x).** |\n"
-	if got := newestPublished(rows); got != "v0.1.0-beta.10" {
-		t.Fatalf("the newest published row: %s", got)
+		"| 3 | Release review of `v0.1.0-alpha.170`. **Published 2026-12-16 (release commit `e396b5219`; x).** |\n" +
+		"| 4 | Release review of `v0.1.0-alpha.82` (x). **Published 2026-10-10 (tag on `2a0af8866`; x).** |\n" +
+		"| 5 | Release review of `v0.1.0-alpha.91` (x). **Tagged 2026-10-16 (tag on `356109b5`), not put on the portal.** |\n" +
+		"| 6 | Release review of `v0.1.0-beta.3`: being prepared. |\n"
+	if got, err := newestPublished(rows); err != nil || got != "v0.1.0-beta.10" {
+		t.Fatalf("the newest published row: %s %v", got, err)
+	}
+	// A published row the guard cannot read fails it with what to do,
+	// never leaving the guard to the last release it understood.
+	for _, row := range []string{
+		"| 7 | Release review of `v0.1.0-beta.11`. **Published on 2026-12-31 (release commit `1234567`).** |", // reworded
+		"| 7 | Release review of `v0.1.0-beta.11`. Published 2026-12-31 (release commit `1234567`). |",        // another bold
+		"| 7 | Release review of `v0.1.0`. **Published 2027-01-10 (release commit `1234567`).** |",            // the first stable release
+		"| 7 | Release review of `v0.2.0-beta.1`. **Published 2027-03-01 (release commit `1234567`).** |",     // another series
+		"| 7 | Release review of `v0.1.0-beta.11`. **Published 2026-12-31 (commit `1234567`).** |",            // another commit wording
+	} {
+		got, err := newestPublished(rows + row + "\n")
+		if err == nil || got != "" {
+			t.Errorf("an unreadable published row passed (%q): %s", got, row)
+			continue
+		}
+		if !strings.Contains(err.Error(), "line 7 ") || !strings.Contains(err.Error(), "freeze that release's InaccessiblePaths= line") {
+			t.Errorf("the failure does not say where and what to do: %v", err)
+		}
 	}
 	var names []string
 	for _, p := range publishedHiddenLines {

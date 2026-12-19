@@ -2,6 +2,7 @@ package sitesandbox
 
 import (
 	"errors"
+	"path"
 	"strings"
 )
 
@@ -160,6 +161,15 @@ func SiteViewForm(body string) (string, bool, error) {
 	if lines[hidden] == want && bound == hidden-1 && uring >= 0 {
 		return body, false, nil
 	}
+	// A newer release's form (H1 fix round, 19 December 2026): this
+	// release's line with further paths after it, the account files bound
+	// and io_uring refused where this release writes them. It hides more,
+	// never less, and only CelikPanel's own text reaches here (the step
+	// checks the seal first), so a server taken back to this release leaves
+	// it as it is: unchanged, not restarted, not named.
+	if newerHiddenLine(lines[hidden], want) && bound == hidden-1 && uring >= 0 {
+		return body, false, nil
+	}
 	known := lines[hidden] == want
 	for _, earlier := range earlierHiddenLines() {
 		if lines[hidden] == earlier {
@@ -187,6 +197,31 @@ func SiteViewForm(body string) (string, bool, error) {
 		}
 	}
 	return strings.Join(out, "\n"), true, nil
+}
+
+// newerHiddenLine says whether line is want followed by one or more further
+// words, each an optional absolute path ("-/a/b": a dash, a clean absolute
+// path, no space, quote, backslash, control character or "%", and not "/"
+// itself) that want does not already name. Anything else (a word of want
+// removed, moved or without its dash, a word in the middle, a second space)
+// is not this shape.
+func newerHiddenLine(line, want string) bool {
+	rest, ok := strings.CutPrefix(line, want+" ")
+	if !ok || rest == "" {
+		return false
+	}
+	known := map[string]bool{}
+	for _, w := range strings.Split(strings.TrimPrefix(want, "InaccessiblePaths="), " ") {
+		known[w] = true
+	}
+	for _, w := range strings.Split(rest, " ") {
+		p, ok := strings.CutPrefix(w, "-")
+		if !ok || len(p) < 2 || p[0] != '/' || path.Clean(p) != p || known[w] || CheckValue(p) != nil {
+			return false
+		}
+		known[w] = true
+	}
+	return true
 }
 
 // ErrSiteViewCallLine: the unit has not exactly one line of the family's call
