@@ -682,17 +682,6 @@ func siteFileKeptState(state string) bool {
 	return false
 }
 
-// describeKeptFile fills the kept-file fields of a result that need only the
-// file's bytes.
-func describeKeptFile(result *transport.SiteFileResult, inspected siteFileInspection, item ManagedVhostItem) {
-	if !siteFileKeptState(inspected.state) {
-		return
-	}
-	if item.SSLCert != "" {
-		result.CertificateReferenced = fileHasDirective(inspected.content, "ssl_certificate "+item.SSLCert+";")
-	}
-}
-
 // plannedChallengeFile is the Panel's challenge file of one item.
 type plannedChallengeFile struct {
 	index     int
@@ -758,13 +747,22 @@ type plannedSiteFileWrite struct {
 // yazar, nginx'i bir kez doğrular ve yalnız bir şey yazıldıysa bir kez yeniden
 // yükler. Bir öğenin yazma hatası yalnız o öğenin sonucudur.
 func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transport.SiteFileResult, error) {
+	return applyManagedSiteFiles(ng.siteFileServer(), items)
+}
+
+// applyManagedSiteFiles is ApplyManagedVhosts for the web server s: the one
+// engine both web servers' site files go through (D-055, A1a; D-031).
+func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transport.SiteFileResult, error) {
 	results := make([]transport.SiteFileResult, len(items))
 	if len(items) == 0 {
 		return results, nil
 	}
+	if err := s.refuseUnrendered(items); err != nil {
+		return nil, err
+	}
 
-	nginxMutationMu.Lock()
-	defer nginxMutationMu.Unlock()
+	s.lock.Lock()
+	defer s.lock.Unlock()
 
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {
@@ -780,13 +778,13 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 	// written by this call.
 	keptContent := make([][]byte, len(items))
 	for index, item := range items {
-		available, enabled := vhostPaths(item.Domain)
+		available, enabled := s.paths(item.Domain)
 		sealed := []byte(SealManagedText(item.Body))
 		trigger := normalizedSiteFileTrigger(item.Trigger)
 		inspected := inspectSiteFile(available, item.Legacy, item.RecordedSHA256)
 		result := &results[index]
 		*result = transport.SiteFileResult{
-			Kind:           transport.SiteFileKindNginxVhost,
+			Kind:           s.kind,
 			Path:           available,
 			State:          inspected.state,
 			Reason:         inspected.reason,
@@ -794,12 +792,12 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 			AdoptedFrom:    inspected.adoptedFrom,
 			RenderSHA256:   sha256Hex([]byte(item.Body)),
 			FileSHA256:     inspected.fileSHA,
-			IncludeDir:     OwnerIncludeDir(item.Domain),
+			IncludeDir:     s.ownerDir(item.Domain),
 			Enabled:        enabledVhostState(enabled, available),
-			ManagedDir:     PanelManagedDir(item.Domain),
-			ManagedInclude: PanelManagedIncludeLine(item.Domain),
+			ManagedDir:     s.panelDir(item.Domain),
+			ManagedInclude: s.panelIncludeLine(item.Domain),
 		}
-		describeKeptFile(result, inspected, item)
+		s.describeKeptFile(result, inspected, item)
 		plan := plannedSiteFileWrite{
 			index: index, domain: item.Domain, available: available,
 			enabled: enabled, sealed: sealed, inspected: inspected,
@@ -866,7 +864,7 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 	// (set12 cell RP1).
 	nginxBefore := transport.SiteFileServiceActiveUnknown
 	if len(writes) > 0 {
-		nginxBefore = ng.nginxServiceActive()
+		nginxBefore = s.active()
 	}
 	for _, plan := range writes {
 		result := &results[plan.index]
@@ -885,7 +883,7 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 			}
 			result.BackupPath = backup
 		}
-		if err := ensureOwnerIncludeDir(plan.domain); err != nil {
+		if err := ensureSiteIncludeDir(s.ownerDir(plan.domain)); err != nil {
 			// nginx accepts an include pattern that matches nothing; the
 			// directory is a convenience, its absence is only reported.
 			result.Detail = boundedSiteFileDetail("owner include directory: " + err.Error())
@@ -958,10 +956,10 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 		if !readsDirectory {
 			continue
 		}
-		challenge, state := challengeFileState(item)
+		challenge, state := s.challengeFileState(item)
 		switch state {
 		case transport.SiteFileChallengeAbsent, transport.SiteFileChallengeDiffers:
-			err := ensurePanelManagedDir(item.Domain)
+			err := ensureSiteIncludeDir(s.panelDir(item.Domain))
 			if err == nil {
 				err = writeManagedSiteFile(challenge.path, challenge.sealed, challenge.inspected)
 			}
@@ -984,10 +982,10 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 	setValidation := func() {
 		for index, item := range items {
 			result := &results[index]
-			if result.Outcome != transport.SiteFileOutcomeKept || item.Probe.empty() {
+			if result.Outcome != transport.SiteFileOutcomeKept || item.Probe.empty() || s.measureKept == nil {
 				continue
 			}
-			ng.measureKeptFileValidation(item, result.ChallengeFile).apply(result)
+			s.measureKept(item, result.ChallengeFile).apply(result)
 		}
 	}
 
@@ -1103,20 +1101,19 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 		setValidation()
 	}
 	everything := append(append([]plannedSiteFileWrite(nil), challenges...), touched...)
-	if err := ng.ValidateNginx(); err != nil {
+	if err := s.validate(); err != nil {
 		detail := err.Error()
-		var refused *NginxConfigRefusedError
-		if errors.As(err, &refused) {
-			detail = refused.FirstLine()
+		if line, ok := s.refusedLine(err); ok {
+			detail = line
 		}
 		rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
-		failTouched(transport.SiteFileReasonNginxRefused, detail)
-		return results, ng.markManagedRestore(results, touched, ng.finishManagedRollbackFrom(fmt.Errorf("nginx validation failed: %w", err), rollbackErr, nginxBefore))
+		failTouched(s.refusedReason, detail)
+		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s validation failed: %w", s.name, err), rollbackErr, nginxBefore))
 	}
-	if err := ng.ReloadNginx(); err != nil {
+	if err := s.reload(); err != nil {
 		rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 		failTouched(transport.SiteFileReasonReloadFailed, err.Error())
-		return results, ng.markManagedRestore(results, touched, ng.finishManagedRollbackFrom(fmt.Errorf("nginx reload failed: %w", err), rollbackErr, nginxBefore))
+		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s reload failed: %w", s.name, err), rollbackErr, nginxBefore))
 	}
 	for _, plan := range touched {
 		result := &results[plan.index]
@@ -1146,6 +1143,11 @@ func (ng *NginxGenerator) ApplyManagedVhosts(items []ManagedVhostItem) ([]transp
 // ("rollback incomplete"), what happened to nginx, and whether nginx runs
 // now. It returns the rollback's error unchanged.
 func (ng *NginxGenerator) markManagedRestore(results []transport.SiteFileResult, touched []plannedSiteFileWrite, rollback error) error {
+	return markSiteFileRestore(ng.siteFileServer(), results, touched, rollback)
+}
+
+// markSiteFileRestore is markManagedRestore for the web server s.
+func markSiteFileRestore(s siteFileServer, results []transport.SiteFileResult, touched []plannedSiteFileWrite, rollback error) error {
 	restore := transport.SiteFileRestoreUnconfirmed
 	service, reason, check := "", "", ""
 	var restored *VhostRestoredError
@@ -1161,7 +1163,7 @@ func (ng *NginxGenerator) markManagedRestore(results []transport.SiteFileResult,
 	} else if rollback != nil && strings.Contains(rollback.Error(), "rollback reload") {
 		service = transport.SiteFileServiceReloadFailed
 	}
-	active := ng.nginxServiceActive()
+	active := s.active()
 	for _, plan := range touched {
 		result := &results[plan.index]
 		result.Restore = restore
@@ -1182,23 +1184,27 @@ func (ng *NginxGenerator) finishManagedRollback(cause, rollbackErr error) error 
 // (set12 cell RP1). A check that could not run, or a reload that failed, is a
 // rollback incomplete as before.
 func (ng *NginxGenerator) finishManagedRollbackFrom(cause, rollbackErr error, before string) error {
+	return finishSiteFileRollback(ng.siteFileServer(), cause, rollbackErr, before)
+}
+
+// finishSiteFileRollback is finishManagedRollbackFrom for the web server s.
+func finishSiteFileRollback(s siteFileServer, cause, rollbackErr error, before string) error {
 	if rollbackErr != nil {
 		return fmt.Errorf("%w; rollback incomplete: %v", cause, rollbackErr)
 	}
 	if before == transport.SiteFileServiceActiveFalse {
-		return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotRunning}
+		return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotRunning, Server: s.restoredServer}
 	}
-	if err := ng.ValidateNginx(); err != nil {
-		var refused *NginxConfigRefusedError
-		if errors.As(err, &refused) {
-			return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotReloaded, Check: SiteFileCheckLine(err)}
+	if err := s.validate(); err != nil {
+		if line, ok := s.refusedLine(err); ok {
+			return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotReloaded, Check: boundedSiteFileDetail(line), Server: s.restoredServer}
 		}
 		return fmt.Errorf("%w; rollback incomplete: rollback validation: %v", cause, err)
 	}
-	if err := ng.ReloadNginx(); err != nil {
+	if err := s.reload(); err != nil {
 		return fmt.Errorf("%w; rollback incomplete: rollback reload: %v", cause, err)
 	}
-	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceReloaded}
+	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceReloaded, Server: s.restoredServer}
 }
 
 func restorePlannedSiteFiles(touched []plannedSiteFileWrite) error {
@@ -1257,14 +1263,19 @@ const (
 // InspectManagedVhost dosyayı sınıflandırır ve farkı hesaplar; hiçbir şey
 // yazmaz.
 func (ng *NginxGenerator) InspectManagedVhost(item ManagedVhostItem) (transport.SiteFileResult, string, bool) {
-	nginxMutationMu.Lock()
-	defer nginxMutationMu.Unlock()
+	return inspectManagedSiteFile(ng.siteFileServer(), item)
+}
 
-	available, enabled := vhostPaths(item.Domain)
+// inspectManagedSiteFile is InspectManagedVhost for the web server s.
+func inspectManagedSiteFile(s siteFileServer, item ManagedVhostItem) (transport.SiteFileResult, string, bool) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+
+	available, enabled := s.paths(item.Domain)
 	sealed := SealManagedText(item.Body)
 	inspected := inspectSiteFile(available, item.Legacy, item.RecordedSHA256)
 	result := transport.SiteFileResult{
-		Kind:           transport.SiteFileKindNginxVhost,
+		Kind:           s.kind,
 		Path:           available,
 		State:          inspected.state,
 		Outcome:        transport.SiteFileOutcomeInspected,
@@ -1273,25 +1284,25 @@ func (ng *NginxGenerator) InspectManagedVhost(item ManagedVhostItem) (transport.
 		AdoptedFrom:    inspected.adoptedFrom,
 		RenderSHA256:   sha256Hex([]byte(item.Body)),
 		FileSHA256:     inspected.fileSHA,
-		IncludeDir:     OwnerIncludeDir(item.Domain),
+		IncludeDir:     s.ownerDir(item.Domain),
 		Enabled:        enabledVhostState(enabled, available),
-		ManagedDir:     PanelManagedDir(item.Domain),
-		ManagedInclude: PanelManagedIncludeLine(item.Domain),
+		ManagedDir:     s.panelDir(item.Domain),
+		ManagedInclude: s.panelIncludeLine(item.Domain),
 	}
-	describeKeptFile(&result, inspected, item)
+	s.describeKeptFile(&result, inspected, item)
 	if item.ACMEChallengeRoot != "" {
-		_, result.ChallengeFile = challengeFileState(item)
+		_, result.ChallengeFile = s.challengeFileState(item)
 	}
-	if siteFileKeptState(inspected.state) && !item.Probe.empty() && item.ACMEChallengeRoot != "" {
+	if siteFileKeptState(inspected.state) && !item.Probe.empty() && item.ACMEChallengeRoot != "" && s.measureKept != nil {
 		// What a certificate operation would find now, measured. CelikPanel's
 		// challenge file is published first when it is absent or out of date,
 		// as that operation would; nothing of the owner's file is touched.
-		challenge, detail := ng.publishChallengeForProbe(item)
+		challenge, detail := s.publishForProbe(item)
 		result.ChallengeFile = challenge
 		if detail != "" {
 			result.Detail = boundedSiteFileDetail(detail)
 		}
-		ng.measureKeptFileValidation(item, challenge).apply(&result)
+		s.measureKept(item, challenge).apply(&result)
 	}
 	if inspected.state == transport.SiteFileManagedUnchanged && inspected.adoptedFrom == "" {
 		if declared, _, ok := splitManagedHeader(inspected.content); ok {

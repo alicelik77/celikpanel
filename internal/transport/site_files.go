@@ -18,6 +18,31 @@ const (
 	SiteFileKindNginxVhost = "nginx_vhost"
 	SiteFileKindPHPPool    = "php_pool"
 	SiteFileKindAppUnit    = "app_unit"
+	// SiteFileKindApacheVhost (D-055, A1a) is the site's Apache file in
+	// /etc/apache2/sites-available, under the same states.
+	SiteFileKindApacheVhost = "apache_vhost"
+)
+
+// SiteWebServerFeatureRefused (D-055, slice A1a) is the code of a site
+// request the site's web server's writer does not render: a project type or
+// a part (a protected folder, a redirect list, web settings, ...) it cannot
+// write yet, or a web server that is not the one installed. The request is
+// refused as a whole; nothing is written without the part.
+// Sitenin web sunucusunun yazmadığı bir istek bütünüyle reddedilir.
+const SiteWebServerFeatureRefused = "WEB_SERVER_FEATURE_REFUSED"
+
+// The codes of a site request whose recorded web server cannot write the
+// site on this server (D-055, A1a). Nothing was written.
+const (
+	// SiteWebServerUnknown: the record names no web server CelikPanel
+	// writes sites for.
+	SiteWebServerUnknown = "WEB_SERVER_UNKNOWN"
+	// SiteWebServerNotInstalled: the recorded web server is not the one
+	// installed here.
+	SiteWebServerNotInstalled = "WEB_SERVER_NOT_INSTALLED"
+	// SiteWebServerNotSupported: CelikPanel does not write that web
+	// server's sites on this system (Apache: Debian 13 and Ubuntu 26.04).
+	SiteWebServerNotSupported = "WEB_SERVER_NOT_SUPPORTED"
 )
 
 // The classifier's verdict on the file found on disk before an operation.
@@ -94,14 +119,17 @@ const (
 
 // Typed reasons for unreadable, refused and failed outcomes.
 const (
-	SiteFileReasonSymlink       = "symlink"
-	SiteFileReasonNotRegular    = "not_regular"
-	SiteFileReasonPermission    = "permission"
-	SiteFileReasonTooLarge      = "too_large"
-	SiteFileReasonReadFailed    = "read_failed"
-	SiteFileReasonWriteRefused  = "write_refused"
-	SiteFileReasonChanged       = "changed_since_shown"
-	SiteFileReasonNginxRefused  = "nginx_refused"
+	SiteFileReasonSymlink      = "symlink"
+	SiteFileReasonNotRegular   = "not_regular"
+	SiteFileReasonPermission   = "permission"
+	SiteFileReasonTooLarge     = "too_large"
+	SiteFileReasonReadFailed   = "read_failed"
+	SiteFileReasonWriteRefused = "write_refused"
+	SiteFileReasonChanged      = "changed_since_shown"
+	SiteFileReasonNginxRefused = "nginx_refused"
+	// SiteFileReasonApacheRefused: apache2ctl -t refused the configuration
+	// with the site's Apache file in it (D-055, A1a).
+	SiteFileReasonApacheRefused = "apache_refused"
 	SiteFileReasonReloadFailed  = "reload_failed"
 	SiteFileReasonRenderFailed  = "render_failed"
 	SiteFileReasonNotApplicable = "not_applicable"
@@ -635,6 +663,11 @@ type SiteSettingsIncludeRequest struct {
 	DomainID int `json:",omitempty"`
 	UploadMB int `json:",omitempty"`
 	TimeoutS int `json:",omitempty"`
+	// WebServer (D-055, A1a, additive) is the web server the site is
+	// recorded on (sites.web_server). The Agent writes the site's files with
+	// that web server's writer and refuses, with a code, when it is not the
+	// one installed. "" is nginx (an older Panel).
+	WebServer string `json:",omitempty"`
 }
 
 // Outcomes of SiteSettingsIncludeResponse.

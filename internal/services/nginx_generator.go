@@ -519,14 +519,22 @@ type VhostRestoredError struct {
 	Cause   error
 	Service string
 	Check   string
+	// Server is the web server whose files were put back when it is not
+	// nginx (D-055, A1a: "apache"); "" is nginx, and the words are the ones
+	// this error always had.
+	Server string
 }
 
 func (e *VhostRestoredError) Error() string {
+	name, check := "nginx", "nginx -t"
+	if e.Server == apacheServerName {
+		name, check = "apache2", "apache2ctl -t"
+	}
 	switch e.Service {
 	case transport.SiteFileServiceNotReloaded:
-		return e.Cause.Error() + "; rollback restored the previous vhost; nginx was not reloaded, because nginx -t refuses the configuration elsewhere: " + e.Check
+		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was not reloaded, because " + check + " refuses the configuration elsewhere: " + e.Check
 	case transport.SiteFileServiceNotRunning:
-		return e.Cause.Error() + "; rollback restored the previous vhost; nginx was not running before and was neither reloaded nor started"
+		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was not running before and was neither reloaded nor started"
 	}
 	return e.Cause.Error() + "; rollback restored and reloaded the previous vhost"
 }
