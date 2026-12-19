@@ -532,6 +532,10 @@ const (
 	// in its view after the reload; after the put-back it was started again
 	// and shown running in its protected view.
 	SiteFileServiceRestarted = "restarted"
+	// SiteFileServiceStoppedDuringChange (fix round 4, review 3B, S1): Apache
+	// was stopped by someone else during the change (its unit inactive, not
+	// failed); after the put-back it was not started and stays stopped.
+	SiteFileServiceStoppedDuringChange = "stopped_during_change"
 )
 
 // Why a service was not reloaded after a put-back (SiteFileResult.ServiceReason).

@@ -1255,9 +1255,26 @@ func finishSiteFileRestart(s siteFileServer, cause, rollbackErr error) error {
 		return fmt.Errorf("%w; rollback incomplete: no start was possible; %s", cause, unknown)
 	}
 	if err := s.restart(); err != nil {
+		// Fix round 4 (review 3B, S1): stopped by someone else during the
+		// change; not started, and the put-back is confirmed.
+		var stopped *SiteFileServerStoppedError
+		if errors.As(err, &stopped) {
+			return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceStoppedDuringChange, Check: boundedSiteFileDetail(stopped.Detail), Server: s.restoredServer}
+		}
 		return fmt.Errorf("%w; rollback incomplete: after the put-back %s was not shown running in its protected view (%v); %s", cause, s.name, err, unknown)
 	}
 	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceRestarted, Server: s.restoredServer}
+}
+
+// SiteFileServerStoppedError is a server's restart answer (fix round 4,
+// review 3B, S1): the server was stopped by someone else during the change
+// (its unit inactive, not failed), so it was not started; it stays stopped.
+type SiteFileServerStoppedError struct {
+	Detail string
+}
+
+func (e *SiteFileServerStoppedError) Error() string {
+	return "the web server was stopped by someone else during the change (" + e.Detail + ") and was not started"
 }
 
 func restorePlannedSiteFiles(touched []plannedSiteFileWrite) error {

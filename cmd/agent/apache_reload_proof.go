@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
@@ -31,7 +32,11 @@ func newAgentApacheGenerator() (*services.ApacheGenerator, error) {
 // 2026 with a site whose key did not match its certificate, exits
 // ("AH00020: Configuration Failed, exiting") while the reload had already
 // returned success. A worker the master did not have before the reload shows
-// that it applied the new configuration.
+// only that the master forked after the list of workers was taken, not that
+// the worker runs the new configuration's generation: an old-generation
+// worker started in place of one that exited also passes. Tying the proof to
+// the new generation is RB2, open, and must be closed before Apache's row
+// opens.
 //
 // Apache'nin site dosyası yazımı, yeniden yüklemeden sonra ana süreç korumalı
 // görünümünde ve yeni yapılandırmanın işçileriyle çalışırken uygulanmış sayılır.
@@ -58,7 +63,8 @@ func apacheReloadProof() func() error {
 
 // apacheAfterReload is the proof after a reload: the same master (a graceful
 // restart keeps it) still running in its view, with a worker it did not have
-// before; a master that is gone fails at once.
+// before (forked after the list was taken; which generation it runs is not
+// shown: RB2, open); a master that is gone fails at once.
 func apacheAfterReload(sitesRoot string, master int, before []int) error {
 	deadline := time.Now().Add(apacheAfterReloadWait)
 	for {
@@ -98,8 +104,58 @@ func apacheAfterReload(sitesRoot string, master int, before []int) error {
 func apacheRestartIntoView() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if output, err := runServiceMutationCombinedOutput(ctx, "systemctl", "restart", "apache2"); err != nil {
+	return apacheRestartIntoViewWith(ctx, func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
+		return runServiceMutationCombinedOutput(commandCtx, name, args...)
+	}, func(proofCtx context.Context) error { return apacheLinkViewProof(proofCtx, hostingpath.SitesRoot()) })
+}
+
+// apacheReadyUnitWord is systemctl's one word about apache2 (is-active,
+// is-enabled), whatever its exit status (both exit non-zero for the
+// negative words); "" when it gives none.
+func apacheReadyUnitWord(ctx context.Context, run apacheReadyRunner, verb string) string {
+	output, _ := run(ctx, "systemctl", verb, "apache2")
+	fields := strings.Fields(string(output))
+	if len(fields) != 1 {
+		return ""
+	}
+	return fields[0]
+}
+
+// apacheUnitSettleWait bounds the wait for apache2's unit to leave a
+// transitional state; apacheUnitSettlePoll is how often it looks (test
+// seams).
+var (
+	apacheUnitSettleWait = 5 * time.Second
+	apacheUnitSettlePoll = 200 * time.Millisecond
+)
+
+// apacheRestartIntoViewWith (fix round 4, review 3B, S1) reads the unit's
+// state first and starts nothing an administrator stopped:
+//   - failed (Apache's master exited on the reload): restart and prove;
+//   - inactive (stopped by someone else during the change): nothing is
+//     started; services.SiteFileServerStoppedError, and the batch stays put
+//     back;
+//   - any other word, or none, after a short wait for a transitional state
+//     to settle: not known, without a start.
+func apacheRestartIntoViewWith(ctx context.Context, run apacheReadyRunner, proof func(context.Context) error) error {
+	deadline := time.Now().Add(apacheUnitSettleWait)
+	word := apacheReadyUnitWord(ctx, run, "is-active")
+	for (word == "activating" || word == "deactivating" || word == "reloading" || word == "refreshing") && time.Now().Before(deadline) {
+		time.Sleep(apacheUnitSettlePoll)
+		word = apacheReadyUnitWord(ctx, run, "is-active")
+	}
+	switch word {
+	case "failed":
+	case "inactive":
+		return &services.SiteFileServerStoppedError{Detail: "systemd says apache2 is inactive"}
+	default:
+		if word == "" {
+			word = "no answer"
+		}
+		return fmt.Errorf("systemctl is-active apache2 said %q, so whether Apache runs is not known; it was not started", word)
+	}
+	if output, err := run(ctx, "systemctl", "restart", "apache2"); err != nil {
 		return fmt.Errorf("systemctl restart apache2 failed or did not finish (%s): %w", apacheReadyFirstLine(output), err)
 	}
-	return apacheLinkViewProof(ctx, hostingpath.SitesRoot())
+	return proof(ctx)
 }

@@ -297,14 +297,25 @@ func TestA1AApacheFixRound3(t *testing.T) {
 	r.note("vii-b", "the owner's %s (Listen 127.0.0.1:22, held by sshd): apache2ctl -t %v %s", listen, testErr, a1aShort(testOut))
 	k := r.makeSite(121, 221, "a1a-rb.test", "static")
 	a1aWrite(t, filepath.Join(k.docroot, "index.html"), "RB-OK", k.user+":"+k.user, 0o644)
+	// Fix round 4 (review 3B, S1): the unit's words when the restart seam is
+	// reached, read just before the Agent's own seam reads them.
+	unitWords := ""
+	apacheGen.SetApacheRunningProof(apacheReloadProof, func() error {
+		active, _ := a1aCommand("systemctl", "is-active", "apache2")
+		failed, _ := a1aCommand("systemctl", "is-failed", "apache2")
+		unitWords = "is-active " + strings.TrimSpace(active) + ", is-failed " + strings.TrimSpace(failed)
+		return apacheRestartIntoView()
+	})
 	started := time.Now()
 	file, writeErr := r.apply(k)
 	elapsed := time.Since(started).Round(time.Millisecond)
 	_, statErr := os.Stat(services.ApacheSiteVhostPath(k.domain))
 	_, masterErr := apacheMasterPID()
+	apacheGen.SetApacheRunningProof(apacheReloadProof, apacheRestartIntoView)
 	r.note("vii-b", "the write answered in %s: %v", elapsed, writeErr)
+	r.note("vii-b", "systemd's words when the restart seam was reached: %s", unitWords)
 	if file != nil {
-		r.note("vii-b", "result: outcome %s reason %s restore %q", file.Outcome, file.Reason, file.Restore)
+		r.note("vii-b", "result: outcome %s reason %s restore %q service %q", file.Outcome, file.Reason, file.Restore, file.Service)
 	}
 	switch {
 	case writeErr == nil:
