@@ -126,11 +126,13 @@
     RewriteEngine On
 {{- template "www-redirect-content" .}}
     # Every other address goes to index.php / Diğer her adres index.php'ye
+    # (NS: not the lookups of a folder's index files, so a folder without one
+    # is refused as nginx refuses it, real check d13 A1a)
     RewriteCond %{REQUEST_URI} !\.php$
     RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
     RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
     RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d
-    RewriteRule ^ /index.php [L]
+    RewriteRule ^ /index.php [L,NS]
 {{template "dotfiles" .}}
 {{- else}}
 {{template "folders" .}}

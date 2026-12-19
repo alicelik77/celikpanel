@@ -86,7 +86,7 @@ func TestApachePHPSiteIsolationAndHandOff(t *testing.T) {
 		"RewriteCond %{REQUEST_URI} !\\.php$\n",
 		"RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f\n",
 		"RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d\n",
-		"RewriteRule ^ /index.php [L]\n",
+		"RewriteRule ^ /index.php [L,NS]\n",
 		"<LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n",
 		"ErrorLog /var/log/apache2/a.example-error.log\n",
 		"CustomLog /var/log/apache2/a.example-access.log combined\n",
