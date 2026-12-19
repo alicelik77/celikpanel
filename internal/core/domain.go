@@ -197,8 +197,12 @@ type Site struct {
 	SSLCertPath  *string
 	SSLKeyPath   *string
 	Status       string // active, suspended
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// ForwardTo and ForwardCode are a forwarding site's target and kind
+	// (sites.forward_to, sites.forward_code); empty for other types.
+	ForwardTo   string
+	ForwardCode int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Database represents a MariaDB database

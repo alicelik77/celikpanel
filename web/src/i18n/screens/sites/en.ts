@@ -29,6 +29,8 @@ export const enSitesScreens = {
     'domains.add.purpose': 'What is this domain for?',
     'domains.add.purpose.website': 'Website',
     'domains.add.purpose.website.desc': 'A website hosted on this server. You can turn PHP on and pick its version afterwards in the site settings.',
+    'domains.add.purpose.forwarding': 'Forwarding',
+    'domains.add.purpose.forwarding.desc': 'Sends visitors to another address; no site is served here.',
     'domains.add.purpose.dnsonly': 'DNS only (no website)',
     'domains.add.purpose.dnsonly.desc': 'No website on this server — just the domain and its DNS zone. You can add hosting later.',
     'domains.add.needsWebServer': 'Requires a web server — install Nginx or Apache from Components.',
@@ -698,6 +700,9 @@ export const enSitesScreens = {
     'err.SITE_HAS_NO_PHP': '{domain} does not run PHP (its hosting type is not PHP), so it has no PHP version to change. Nothing was changed. To run PHP on it, open the site’s Site section and change its site type to PHP, then choose the version here.',
     'err.SITE_HAS_NO_PHP.static': '{domain} is a static site: it serves files as they are and has no PHP, so there is no PHP version to change. Nothing was changed. To run PHP on it, open the site’s Site section and change its site type to PHP, then choose the version here.',
     'err.SITE_HAS_NO_PHP.action': 'Open Site',
+    'err.FORWARD_TARGET_INVALID': 'The target address must start with http:// or https://.',
+    'err.FORWARD_TARGET_INVALID.address': 'The target address is not a valid web address: it cannot hold spaces, quotes, ; { } $ \\ `, a user name or a # part.',
+    'err.FORWARD_TARGET_INVALID.apache': 'An address forwarded by Apache cannot hold ? or %.',
     // --- alpha.132 shared kit (components/kit/words.ts, components/kit/rows/*): kinds and
     // states in words, the row's "More" menu and the guidance block's labels. ---
     'kind.php': 'PHP site',

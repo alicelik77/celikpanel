@@ -205,14 +205,14 @@ func (p *Panel) handleUpdateHosting(w http.ResponseWriter, r *http.Request, doma
 			return
 		}
 	case "forwarding":
-		if !strings.HasPrefix(req.ForwardTo, "http://") &&
-			!strings.HasPrefix(req.ForwardTo, "https://") {
-			writeClientError(w, http.StatusBadRequest, "forward_to must be an http(s) URL")
+		// The one check Add domain's Forwarding choice runs too
+		// (forwarding_settings.go).
+		settings, reason := checkForwardingSettings(req.ForwardTo, req.ForwardCode, p.siteWebServerOf(r.Context(), domainID))
+		if reason != "" {
+			writeForwardTargetRefusal(w, reason)
 			return
 		}
-		if req.ForwardCode != 301 && req.ForwardCode != 302 {
-			req.ForwardCode = 301
-		}
+		req.ForwardTo, req.ForwardCode = settings.To, settings.Code
 	case "proxy":
 		// alpha.117 (D-042): the proxy type is a right of the subscription.
 		if !p.requireDomainRight(w, r, domainID, rightSiteProxy) {

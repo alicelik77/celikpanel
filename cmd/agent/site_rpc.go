@@ -466,9 +466,20 @@ func (a *Agent) validatedCreateSiteRequest(
 	if req.ProjectType == "" {
 		req.ProjectType = "php"
 	}
-	if req.ProjectType != "php" && req.ProjectType != "static" {
+	// 19 December 2026: a forwarding site is created as one directly (Add
+	// domain's third choice). It is made like a static site, folder and
+	// placeholder page included, so that its hosting type can later become a
+	// website; only its web server file forwards. Its target is checked
+	// below by the render's own validation (validatedVhostData).
+	if req.ProjectType != "php" && req.ProjectType != "static" && req.ProjectType != "forwarding" {
 		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
 			fmt.Errorf("unsupported site creation project type")
+	}
+	if req.ProjectType != "forwarding" {
+		req.ForwardTo, req.ForwardCode = "", 0
+	} else if req.ForwardCode != 301 && req.ForwardCode != 302 {
+		return transport.CreateSiteRequest{}, nil, services.RenderedVhost{},
+			fmt.Errorf("a forwarding site's kind must be 301 or 302")
 	}
 
 	phpSocket := ""
@@ -494,6 +505,8 @@ func (a *Agent) validatedCreateSiteRequest(
 		PHPSocket:           phpSocket,
 		SSLType:             "none",
 		ProjectType:         req.ProjectType,
+		ForwardTo:           req.ForwardTo,
+		ForwardCode:         req.ForwardCode,
 		FileTrigger:         transport.SiteFileTriggerCreate,
 		WebServer:           req.WebServer,
 	}
@@ -875,7 +888,13 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	// bulan herkese yolları, modülleri ve ayarları sızdırır. php sitelerinde
 	// küçük PHP ifadesi PHP'nin uçtan uca çalıştığını yine de kanıtlar; statik
 	// siteler düz HTML alır (yollarında hiç PHP yok).
-	placeholderName, indexContent := celikPanelSitePlaceholder(req.Domain, req.ProjectType)
+	// A forwarding site gets the static site's page: its folder is the one
+	// "add as a website, then forward" leaves (19 December 2026).
+	placeholderType := req.ProjectType
+	if placeholderType == "forwarding" {
+		placeholderType = "static"
+	}
+	placeholderName, indexContent := celikPanelSitePlaceholder(req.Domain, placeholderType)
 	placeholderPath := filepath.Join(req.DocumentRoot, placeholderName)
 	if err := ops.writeFileExclusive(placeholderPath, indexContent, 0o640); err != nil {
 		fail("placeholder creation", err)

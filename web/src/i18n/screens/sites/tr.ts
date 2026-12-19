@@ -27,6 +27,8 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'domains.add.purpose': 'Bu alan adı ne için?',
     'domains.add.purpose.website': 'Web sitesi',
     'domains.add.purpose.website.desc': 'Bu sunucuda barındırılan bir web sitesi. PHP açma ve sürüm seçimi sonradan site ayarlarından yapılır.',
+    'domains.add.purpose.forwarding': 'Yönlendirme',
+    'domains.add.purpose.forwarding.desc': 'Ziyaretçileri başka bir adrese gönderir; burada site sunulmaz.',
     'domains.add.purpose.dnsonly': 'Yalnız DNS (web sitesi yok)',
     'domains.add.purpose.dnsonly.desc': 'Bu sunucuda site yok — yalnız alan adı ve DNS bölgesi. Barındırmayı sonra ekleyebilirsiniz.',
     'domains.add.needsWebServer': 'Web sunucusu gerekir — Bileşenler sayfasından Nginx veya Apache kurun.',
@@ -686,6 +688,9 @@ export const trSitesScreens: Record<SitesScreenKey, string> = {
     'err.SITE_HAS_NO_PHP': '{domain} PHP çalıştırmıyor (barındırma tipi PHP değil), bu yüzden değiştirilecek bir PHP sürümü yok. Hiçbir şey değiştirilmedi. PHP çalıştırmak için sitenin Site bölümünü açıp site türünü PHP yapın, sonra sürümü burada seçin.',
     'err.SITE_HAS_NO_PHP.static': '{domain} statik bir site: dosyaları olduğu gibi sunar ve PHP’si yoktur, bu yüzden değiştirilecek bir PHP sürümü yok. Hiçbir şey değiştirilmedi. PHP çalıştırmak için sitenin Site bölümünü açıp site türünü PHP yapın, sonra sürümü burada seçin.',
     'err.SITE_HAS_NO_PHP.action': 'Site bölümünü aç',
+    'err.FORWARD_TARGET_INVALID': 'Hedef adres http:// ya da https:// ile başlamalı.',
+    'err.FORWARD_TARGET_INVALID.address': 'Hedef adres geçerli bir web adresi değil: boşluk, tırnak, ; { } $ \\ `, kullanıcı adı ya da # içeremez.',
+    'err.FORWARD_TARGET_INVALID.apache': 'Apache ile yönlendirilen adres ? ya da % içeremez.',
     // --- alpha.132 ortak parçalar: tür ve durum sözcükleri, satırın "Diğer" menüsü, yol gösterme kutusu ---
     'kind.php': 'PHP sitesi',
     'kind.static': 'Statik site',

@@ -164,6 +164,12 @@ type CreateSiteRequest struct {
 	SSLType     string
 	Username    string
 	Password    string
+	// ForwardTo and ForwardCode (19 December 2026, additive) are a forwarding
+	// site's target and kind (301 or 302) when ProjectType is "forwarding":
+	// the site is created forwarding, its folder made as a static site's.
+	// Empty for every other type.
+	ForwardTo   string `json:",omitempty"`
+	ForwardCode int    `json:",omitempty"`
 	// ServerNames are the site's managed host names, from the same Panel
 	// function the start and every save use (D-031; set8 measured that the
 	// creation render named only the domain while the next start added
