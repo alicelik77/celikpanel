@@ -138,3 +138,76 @@ func TestPostfwdPackageConfigIsLeftToThePackageManager(t *testing.T) {
 		t.Fatal("an owner's rule file is the owner's")
 	}
 }
+
+// D-055 A1a fix round 1: Apache's removal takes CelikPanel's configuration,
+// the protected view's drop-in, configuration and probe link along (then
+// systemd is reloaded), and keeps what the owner changed.
+func TestApacheRemovalTakesTheProtectedViewAlong(t *testing.T) {
+	base := t.TempDir()
+	root, dropInDir, sites := filepath.Join(base, "apache2"), filepath.Join(base, "apache2.service.d"), filepath.Join(base, "sites")
+	for _, dir := range []string{filepath.Join(root, "conf-available"), filepath.Join(root, "conf-enabled"), dropInDir, sites} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropIn, err := apacheLinkViewDropIn(sites)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, path string) {
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "conf-available", apacheReadyConfName), apacheReadyConf)
+	link("../conf-available/"+apacheReadyConfName, filepath.Join(root, "conf-enabled", apacheReadyConfName))
+	write(filepath.Join(root, "conf-available", apacheLinkViewConfName), apacheLinkViewConf(sites))
+	link("../conf-available/"+apacheLinkViewConfName, filepath.Join(root, "conf-enabled", apacheLinkViewConfName))
+	write(filepath.Join(dropInDir, apacheLinkViewDropInName), dropIn)
+	link(apacheLinkViewProbeTarget, filepath.Join(sites, apacheLinkViewProbeName))
+
+	cleanup := apacheRemovalCleanup(root, dropInDir, sites)
+	var calls []string
+	systemctl := removalCleanupOps{systemctl: func(_ context.Context, args ...string) error {
+		calls = append(calls, strings.Join(args, " "))
+		return nil
+	}}
+	removed, kept, notes := runRemovalCleanup(context.Background(), cleanup, systemctl)
+	if len(notes) != 0 || len(kept) != 0 || len(removed) != 7 {
+		t.Fatalf("removed %v kept %v notes %v", removed, kept, notes)
+	}
+	for _, path := range removed {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("%s stayed", path)
+		}
+	}
+	if !reflect.DeepEqual(calls, []string{"daemon-reload"}) {
+		t.Fatalf("systemctl %v", calls)
+	}
+	if _, err := os.Lstat(sites); err != nil {
+		t.Fatal("the sites' folder itself is never removed")
+	}
+
+	// The owner's changes stay: an edited drop-in, a probe pointing elsewhere.
+	if err := os.MkdirAll(dropInDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(dropInDir, apacheLinkViewDropInName), dropIn+"# mine\n")
+	link("/etc/hostname", filepath.Join(sites, apacheLinkViewProbeName))
+	calls = nil
+	_, kept, _ = runRemovalCleanup(context.Background(), cleanup, systemctl)
+	if want := []string{filepath.Join(dropInDir, apacheLinkViewDropInName), filepath.Join(sites, apacheLinkViewProbeName)}; !reflect.DeepEqual(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("nothing of systemd's went, so nothing is reloaded: %v", calls)
+	}
+	if got := removalCleanupFor(webServerApache, "apt"); len(got.files) != 6 {
+		t.Fatalf("Apache's removal names %d files", len(got.files))
+	}
+}

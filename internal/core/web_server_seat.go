@@ -32,6 +32,18 @@ func WritesSitesFor(id string) bool {
 	return slices.Contains(siteWebServers, id)
 }
 
+// SiteWebServerOnTheWire is a site's recorded web server as the Agent's
+// requests carry it (D-055, A1a): "" for nginx and for a record without one,
+// the Agent's default, so the requests of a site on Nginx are unchanged; the
+// recorded id otherwise, which the Agent writes the site with or refuses with
+// a code.
+func SiteWebServerOnTheWire(recorded string) string {
+	if recorded == "" || recorded == "nginx" {
+		return ""
+	}
+	return recorded
+}
+
 // WebServerSeatHolder answers which web server holds the web-server seat
 // here: the first installed one CelikPanel writes sites for, or "" when none
 // is installed. isInstalled may be nil (nothing is known to be installed).

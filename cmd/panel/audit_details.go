@@ -91,6 +91,17 @@ func operationAuditDetails(op serviceOperation, result serviceOperationResult) m
 	if version, ok := result["version"].(string); ok && version != "" {
 		details["installed_version"] = version
 	}
+	// D-055 (A1a, review 1 M1): what Apache's readiness changed on the server.
+	switch changes := result["apache_readiness_changes"].(type) {
+	case []string:
+		if len(changes) > 0 {
+			details["apache_readiness_changes"] = changes
+		}
+	case []any:
+		if len(changes) > 0 {
+			details["apache_readiness_changes"] = changes
+		}
+	}
 	return details
 }
 
