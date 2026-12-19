@@ -56,7 +56,7 @@ interface ComponentLite {
     conflict_with?: string;
     requires_missing?: string[];
 }
-interface ProfileLite { id: string; name: string; warning?: string; latest_attempt_error?: string }
+interface ProfileLite { id: string; name: string; warning?: string; latest_attempt_error?: string; latest_attempt_unconfirmed?: boolean }
 
 // Why a sequence stopped before its last component:
 // - failed: the component's install failed; the tracker shows its guidance;

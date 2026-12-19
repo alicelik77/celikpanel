@@ -147,3 +147,39 @@ test('real mail profile and service scan stages are readable, unknown phases nev
     assert.equal(componentOperationPhaseKey('constructor'),'services.operation.running');
     assert.equal(componentOperationPhaseKey('profile/untrusted/service/installing'),'services.operation.running');
 });
+
+// Finding D4-1: an install whose step result CelikPanel could not confirm is
+// not "installation failed": the window says to start the same installation
+// again, and the server's line is the banner's raw text (under Details).
+const unknownLine='mail TLS synchronization: durable mail_tls_sync terminal state is uncertain: agent service mutation response identity does not match the requested durable operation';
+const unknownError={code:'mail_profile_install_failed',message:'The mail profile could not be installed and verified.',component:'webmail',step:'result_unknown',detail:unknownLine};
+test('a step whose result could not be confirmed loses the install code and keeps the server line as its message',()=>{
+    assert.deepEqual(operationError(unknownError,'failed'),{message:unknownLine,reason:'result_unknown'});
+    assert.equal(operationError({...unknownError,detail:undefined},'failed').message,unknownError.message);
+    // Any other step keeps the code and its words.
+    assert.equal(operationError({...unknownError,step:'configure'},'failed').code,'mail_profile_install_failed');
+});
+for (const [locale,catalog] of Object.entries({en,tr})) {
+    test(`${locale}: the operation window says to start again for an unconfirmed result, in both of its failure paths`,async()=>{
+        globalThis.operationGuidanceCatalog=catalog;
+        await withOverlay({operation:operation('failed',{error:unknownError})},tree=>{
+            const banner=tree.root.findByType('error-banner').props;
+            assert.equal(banner.sentence,'services.operation.resultUnknown');
+            assert.equal(banner.error.message,unknownLine);
+            assert.equal(banner.error.code,undefined);
+            const text=JSON.stringify(tree.toJSON());
+            assert.ok(text.includes(catalog['services.operation.stoppedTitle'].replace('{name}','Nginx')));
+            assert.ok(!text.includes(catalog['services.operation.failedTitle'].replace('{name}','Nginx')));
+        });
+        await withOverlay({failure:operationError(unknownError,'failed'),dismissLabel:'Dismiss',onDismiss:()=>{}},tree=>{
+            assert.equal(tree.root.findByType('error-banner').props.sentence,'services.operation.resultUnknown');
+        });
+        // Another failure keeps its own words (no sentence override).
+        await withOverlay({failure:{code:'service_install_failed',message:'x'},dismissLabel:'Dismiss',onDismiss:()=>{}},tree=>{
+            assert.equal(tree.root.findByType('error-banner').props.sentence,undefined);
+        });
+        const sentence=catalog['services.operation.resultUnknown'];
+        assert.ok(sentence.length>100 && !/\{[a-z]+\}/.test(sentence));
+        assert.match(sentence,locale==='en'?/could not confirm the result.*Nothing needs to be checked or repaired on the server.*start the same installation again.*second time/:/sonucunu doğrulayamadı.*sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor.*aynı kurulumu yeniden başlatın.*ikinci kez/);
+    });
+}

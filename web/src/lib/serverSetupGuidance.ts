@@ -232,6 +232,8 @@ export function setupHostBusyGuidance(error?: { code: string; message?: string; 
 export type SetupComponentNamer = (id: string) => string;
 
 const installSteps = ['preflight', 'package_install', 'configure', 'unit_start', 'verify'] as const;
+// Not an install step: the result of the step could not be confirmed.
+export const setupResultUnknownStep = 'result_unknown';
 type InstallStep = typeof installSteps[number];
 const mailComponents = ['postfix', 'dovecot', 'rspamd', 'roundcube', 'webmail', 'core-mail', 'protected-mail'];
 
@@ -241,6 +243,14 @@ const mailComponents = ['postfix', 'dovecot', 'rspamd', 'roundcube', 'webmail', 
 // ne yapacagini ve kurulumun nasil surecegini adim listesinden once soyler.
 function installFailureMessages(execution: ServerSetupExecution, componentName: SetupComponentNamer): SetupGuidanceText[] | null {
     const error = execution.error;
+    // CelikPanel could not confirm one step's result (cmd/panel
+    // serviceFailureResultUnconfirmed, finding D4-1): nothing on the server is
+    // to be checked; the owner starts setup again. The step is named by its own
+    // label above and the server's line stays under Technical details.
+    // Adımın sonucu doğrulanamadı: sunucuda bakılacak bir şey yok, kurulum yeniden başlatılır.
+    if (execution.status === 'failed' && error?.component && error.step === setupResultUnknownStep) {
+        return [text('setup.guide.resultUnknown'), text('setup.guide.resultUnknownNext'), text('setup.guide.resultUnknownAgain')];
+    }
     if (execution.status !== 'failed' || !error?.component || !installSteps.includes(error.step as InstallStep)) return null;
     const step = error.step as InstallStep;
     const component = componentName(error.component);

@@ -91,3 +91,53 @@ test('English and Turkish name the actor and the next action for every step', ()
     assert.match(enScreens['setup.guide.installFailedWithoutMail'], /Web hosting/);
     assert.match(trScreens['setup.guide.installFailedWithoutMail'], /Web barındırma/);
 });
+
+// Finding D4-1: CelikPanel could not confirm a step's result (the mail TLS
+// sub-step's Finish was answered with another request's job). The card says
+// so, that nothing on the server is to be checked, who acts, the next action,
+// how setup resumes and what to do the second time; the server's line stays
+// under Technical details, and no product or step name is fixed in the text.
+const unknownLine = 'mail TLS synchronization: durable mail_tls_sync terminal state is uncertain: agent service mutation response identity does not match the requested durable operation';
+const unknown = () => failed({ code: 'mail_profile_install_failed', message: 'The mail profile could not be installed and verified.',
+    component: 'webmail', step: 'result_unknown', detail: unknownLine });
+
+for (const [locale, catalog, button, details] of [['en', enScreens, 'Review a revised plan', 'Technical details'], ['tr', trScreens, 'Düzeltilmiş planı incele', 'Teknik ayrıntılar']]) {
+    test(`${locale}: a step whose result could not be confirmed says to start setup again, not to check the server`, () => {
+        const guide = setupExecutionGuidance(operations.decodeSetupExecution(unknown()));
+        assert.equal(guide.title, 'setup.guide.failedTitle');
+        assert.deepEqual(keys(guide), ['setup.guide.resultUnknown', 'setup.guide.resultUnknownNext', 'setup.guide.resultUnknownAgain']);
+        const said = guide.messages.map(item => render(catalog, item)).join(' ');
+        assert.ok(!said.includes(unknownLine) && !said.includes('mail_tls_sync'), 'the server line is not in the sentence');
+        assert.ok(!said.includes(catalog['setup.guide.installFailedAction.other']), 'no "check the reason on this server"');
+        assert.ok(!/webmail|Webmail|Roundcube|TLS/.test(said), 'no product or step name is fixed in the sentence');
+        assert.equal(catalog['setup.revise'], button);
+        assert.ok(said.includes(button), 'the exact button text');
+        assert.equal(catalog['setup.details'], details);
+        assert.ok(said.includes(details), 'the technical line is pointed at by its label');
+        assert.ok(!/\{[a-z]+\}/.test(said));
+    });
+}
+
+test('the sentences say what is required, in both languages', () => {
+    assert.match(enScreens['setup.guide.resultUnknown'], /could not confirm the result of this step/);
+    assert.match(enScreens['setup.guide.resultUnknown'], /Nothing needs to be checked or repaired on the server/);
+    assert.match(enScreens['setup.guide.resultUnknownNext'], /keeps what is already finished and applies this step once more/);
+    assert.match(enScreens['setup.guide.resultUnknownAgain'], /second time/);
+    assert.match(trScreens['setup.guide.resultUnknown'], /sonucunu doğrulayamadı/);
+    assert.match(trScreens['setup.guide.resultUnknown'], /sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor/);
+    assert.match(trScreens['setup.guide.resultUnknownNext'], /tamamlanan işleri korur ve bu adımı bir kez daha uygular/);
+    assert.match(trScreens['setup.guide.resultUnknownAgain'], /ikinci kez/);
+    assert.ok(!/its settings were sent|ayarları gönderildi/i.test(enScreens['setup.guide.resultUnknown'] + trScreens['setup.guide.resultUnknown']));
+});
+
+test('another step keeps its own guidance, and the card keeps the line only under Technical details', () => {
+    const configure = setupExecutionGuidance(failed({ code: 'mail_profile_install_failed', component: 'webmail', step: 'configure', detail: unknownLine }));
+    assert.deepEqual(keys(configure), ['setup.guide.installFailed.configure', 'setup.guide.installFailedDetail',
+        'setup.guide.installFailedAction.other', 'setup.guide.installFailedResume', 'setup.guide.installFailedWithoutMail']);
+    // Without a component the guidance is not drawn (as for every install step).
+    assert.deepEqual(keys(setupExecutionGuidance(failed({ step: 'result_unknown', detail: unknownLine }))), ['setup.guide.failed', 'setup.guide.component']);
+    const card = readFileSync(new URL('../src/components/ServerSetup.tsx', import.meta.url), 'utf8');
+    assert.match(card, /const resultUnknown = execution\?\.status === 'failed' && !!guidance && execution\.error\?\.step === setupResultUnknownStep;/);
+    assert.match(card, /const failureAlreadySaid = [^\n]*\) \|\| resultUnknown;/, 'the red "could not be installed and verified" line is not drawn for it');
+    assert.match(card, /\{resultUnknown && execution\.error\.detail && <p [^>]*data-setup-technical-line="">\{execution\.error\.detail\}<\/p>\}<\/details>/);
+});

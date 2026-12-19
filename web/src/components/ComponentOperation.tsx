@@ -64,6 +64,7 @@ export interface ManagedMailProfile {
     verified: boolean;
     latest_attempt_status: MailProfileAttemptStatus;
     latest_attempt_error?: string;
+    latest_attempt_unconfirmed?: boolean;
     blocked_reason?: string;
     warning?: string;
     // Additive (2026-10-14): the typed form of the two sentences above
@@ -889,6 +890,18 @@ export function operationError(value: unknown, fallback: string): ApiError {
     }
     if (value && typeof value === 'object') {
         const raw = value as Record<string, unknown>;
+        // CelikPanel could not confirm one step's result (step result_unknown,
+        // cmd/panel serviceFailureResultUnconfirmed): not the install code's
+        // "could not be installed" words. The server's line is the message,
+        // shown under Details beside the sentence of operationFailureSentence
+        // (lib/componentOperationGuidance.ts).
+        // Sonucu doğrulanamayan adım: kurulamadı denmez, sunucunun satırı Ayrıntı altında kalır.
+        if (raw.step === 'result_unknown') {
+            return {
+                message: (typeof raw.detail === 'string' && raw.detail) || (typeof raw.message === 'string' && raw.message) || fallback,
+                reason: 'result_unknown',
+            };
+        }
         const details = Array.isArray(raw.details)
             ? raw.details.filter((item): item is string => typeof item === 'string')
             : undefined;
