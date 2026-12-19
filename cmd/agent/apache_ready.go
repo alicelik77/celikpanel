@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
+	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -154,7 +155,32 @@ TraceEnable Off
         Require all denied
     </Location>
 </VirtualHost>
+
+# The first virtual host on port 443: a name no site has (or no name) is
+# answered here with 403 and CelikPanel's own placeholder certificate, made
+# on this server for celikpanel-default.invalid, never with a customer's
+# certificate or site. Apache cannot refuse the handshake itself.
+<IfModule ssl_module>
+<VirtualHost *:443>
+    ServerName celikpanel-default.invalid
+    SSLEngine on
+    SSLCertificateFile /etc/apache2/celikpanel-default-https.crt
+    SSLCertificateKeyFile /etc/apache2/celikpanel-default-https.key
+    <Location "/">
+        Require all denied
+    </Location>
+</VirtualHost>
+</IfModule>
 `
+
+// The default HTTPS host's placeholder pair (A1b, item 12): made by
+// readiness when both files are absent (ECDSA P-256, self-signed, named
+// celikpanel-default.invalid; the key 0600); kept when both are there; one
+// without the other is a refusal. The names are apacheReadyConf's.
+const (
+	apacheDefaultHTTPSCertName = "celikpanel-default-https.crt"
+	apacheDefaultHTTPSKeyName  = "celikpanel-default-https.key"
+)
 
 // apacheReadyOp is one planned change: a link made, a link removed (its
 // target kept for the put-back), or CelikPanel's file written.
@@ -163,7 +189,7 @@ type apacheReadyOp struct {
 	path    string
 	target  string      // the link's target (link and unlink)
 	content string      // the file's text (write)
-	mode    os.FileMode // the folder's mode (mkdir)
+	mode    os.FileMode // the folder's mode (mkdir); a written file's (0644 when 0)
 	what    string      // the change in words, for the answer
 }
 
@@ -244,6 +270,11 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 	case err != nil:
 		return nil, false, apacheReadyReadRefusal(confPath, err)
 	}
+	pairOps, err := planApacheDefaultHTTPSPair(root)
+	if err != nil {
+		return nil, false, err
+	}
+	ops = append(ops, pairOps...)
 	confLink := filepath.Join(root, "conf-enabled", apacheReadyConfName)
 	switch target, err := os.Readlink(confLink); {
 	case err == nil && target != "../conf-available/"+apacheReadyConfName:
@@ -256,6 +287,41 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 		return nil, false, apacheOwnerFileRefusal(confLink, "is not a link")
 	}
 	return ops, mpmChanged, nil
+}
+
+// planApacheDefaultHTTPSPair plans the default HTTPS host's placeholder pair.
+func planApacheDefaultHTTPSPair(root string) ([]apacheReadyOp, error) {
+	certPath, keyPath := filepath.Join(root, apacheDefaultHTTPSCertName), filepath.Join(root, apacheDefaultHTTPSKeyName)
+	_, certErr := os.Lstat(certPath)
+	_, keyErr := os.Lstat(keyPath)
+	switch {
+	case certErr == nil && keyErr == nil:
+		return nil, nil
+	case certErr != nil && !errors.Is(certErr, os.ErrNotExist):
+		return nil, apacheReadyReadRefusal(certPath, certErr)
+	case keyErr != nil && !errors.Is(keyErr, os.ErrNotExist):
+		return nil, apacheReadyReadRefusal(keyPath, keyErr)
+	case certErr == nil || keyErr == nil:
+		present, absent := certPath, keyPath
+		if certErr != nil {
+			present, absent = keyPath, certPath
+		}
+		return nil, &apacheReadyRefusal{code: transport.ApacheReadyOwnerFileInPlace,
+			reason: present + " is there without " + absent + " (the default HTTPS host's placeholder pair); it was kept as it is",
+			who:    "the server's administrator",
+			next:   "remove " + present + " (CelikPanel makes a new placeholder pair for names no site has), then repair Apache from Components"}
+	}
+	certPEM, keyPEM, err := services.NewDefaultHTTPSPlaceholderPair()
+	if err != nil {
+		return nil, &apacheReadyRefusal{code: transport.ApacheReadyReadFailed,
+			reason: "the default HTTPS host's placeholder certificate could not be made (" + err.Error() + ")",
+			who:    "the server's administrator",
+			next:   "repair Apache from Components again; if it stays so, report this line"}
+	}
+	return []apacheReadyOp{
+		{kind: "write", path: keyPath, content: string(keyPEM), mode: 0o600, what: "the default HTTPS host's placeholder key " + keyPath + " made"},
+		{kind: "write", path: certPath, content: string(certPEM), what: "the default HTTPS host's placeholder certificate " + certPath + " made"},
+	}, nil
 }
 
 // apacheReadyOff plans the removal of the enabled links whose names match.
@@ -418,7 +484,7 @@ func applyApacheReadyOps(ops []apacheReadyOp) ([]apacheReadyOp, error) {
 		case "unlink":
 			err = os.Remove(op.path)
 		case "write":
-			err = writeApacheReadyFile(op.path, op.content)
+			err = writeApacheReadyFileMode(op.path, op.content, op.mode)
 		case "mkdir":
 			err = os.Mkdir(op.path, op.mode)
 			if err == nil {
@@ -435,9 +501,17 @@ func applyApacheReadyOps(ops []apacheReadyOp) ([]apacheReadyOp, error) {
 }
 
 func writeApacheReadyFile(path, content string) error {
+	return writeApacheReadyFileMode(path, content, 0)
+}
+
+// writeApacheReadyFileMode writes a file of readiness with mode (0644 when 0).
+func writeApacheReadyFileMode(path, content string, mode os.FileMode) error {
+	if mode == 0 {
+		mode = 0o644
+	}
 	pending := path + ".celikpanel-pending"
 	_ = os.Remove(pending)
-	file, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	file, err := os.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
@@ -497,6 +571,13 @@ type apacheReadyEnv struct {
 	prepare func() error
 	// masterGone says Apache's master is not running (the stop's proof).
 	masterGone func() bool
+	// inView says Apache's master runs in its protected view now (the one
+	// read, without a wait); checkPairs loads every certificate and key the
+	// configuration names (A1b, RB3); reloadProof is the proof of a reload's
+	// new generation (RB2). nil: not read (component tests of other parts).
+	inView      func() bool
+	checkPairs  func() error
+	reloadProof func() func() error
 }
 
 func defaultApacheReadyEnv() apacheReadyEnv {
@@ -524,6 +605,9 @@ func defaultApacheReadyEnv() apacheReadyEnv {
 			var notRunning *apacheNotRunningError
 			return errors.As(err, &notRunning)
 		},
+		inView:      func() bool { return apacheLinkViewInForce(sitesRoot) == nil },
+		checkPairs:  func() error { return services.ApacheCheckConfiguredKeyPairsAt(apacheReadyRoot) },
+		reloadProof: apacheReloadProof,
 	}
 }
 
@@ -652,12 +736,32 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 				apacheReadyFirstLine(output), err),
 			putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, dropInChanged))
 	}
-	if err := apacheReadyRestartAndProve(ctx, env, run, done, dropInChanged); err != nil {
-		return nil, err
+	// A1b (RB3): apache2ctl -t does not load certificates; a pair that does
+	// not load would stop Apache on this restart or reload.
+	if env.checkPairs != nil {
+		if err := env.checkPairs(); err != nil {
+			return nil, errors.Join(
+				fmt.Errorf("the readiness changes were put back and Apache was neither restarted nor reloaded, because %w", err),
+				putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, dropInChanged))
+		}
 	}
+	// A1b (items 19 and 22): whether Apache ran in its protected view before
+	// this step decides what follows a failure (a start into the state put
+	// back) and whether a reload suffices.
+	inViewBefore := env.inView != nil && env.inView()
 	changes := make([]string, 0, len(done)+2)
 	for _, op := range done {
 		changes = append(changes, op.what)
+	}
+	if inViewBefore && !dropInChanged && env.reloadProof != nil && apacheReadyLinksOnly(env.root, done) {
+		if err := apacheReadyReloadAndProve(ctx, env, run, done); err != nil {
+			return nil, err
+		}
+		changes = append(changes, "Apache reloaded (only enabled links changed), and shown running its new configuration in its protected view")
+		return finish(changes)
+	}
+	if err := apacheReadyRestartAndProveFrom(ctx, env, run, done, dropInChanged, inViewBefore); err != nil {
+		return nil, err
 	}
 	if dropInChanged {
 		changes = append(changes, "systemd reloaded (apache2.service's drop-in changed)")
@@ -666,42 +770,146 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 	return finish(changes)
 }
 
-// apacheReadyRestartAndProve restarts Apache and proves its view. On a
+// apacheReadyLinksOnly (A1b, item 22): every change is an enabling link in
+// mods-enabled, conf-enabled or sites-enabled, and none is an MPM's (a
+// graceful restart cannot change the MPM). Such a repair is loaded by a
+// reload; anything else (a written file, a folder, a link removed, the
+// view's probe) restarts Apache.
+func apacheReadyLinksOnly(root string, done []apacheReadyOp) bool {
+	if len(done) == 0 {
+		return false
+	}
+	for _, op := range done {
+		if op.kind != "link" {
+			return false
+		}
+		dir := filepath.Dir(op.path)
+		switch dir {
+		case filepath.Join(root, "mods-enabled"), filepath.Join(root, "conf-enabled"), filepath.Join(root, "sites-enabled"):
+		default:
+			return false
+		}
+		if strings.HasPrefix(filepath.Base(op.path), "mpm_") {
+			return false
+		}
+	}
+	return true
+}
+
+// apacheReadyReloadAndProve (A1b, item 22) reloads Apache for a repair that
+// only turned links on, and proves the reload's new generation in the view
+// (RB2). On a failure the links are put back: when Apache did not take the
+// reload it keeps serving what it served before and nothing more is done;
+// otherwise it is started into the state put back (it ran in its view
+// before, and its drop-in did not change) and shown in its view, or stopped
+// as after a failed restart.
+func apacheReadyReloadAndProve(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp) error {
+	proof := env.reloadProof()
+	cause := error(nil)
+	if output, err := run(ctx, "systemctl", "reload", "apache2"); err != nil {
+		cause = fmt.Errorf("systemctl reload apache2 failed or did not finish (%s): %w", apacheReadyFirstLine(output), err)
+		var notTaken *services.SiteFileReloadNotTakenError
+		if proofErr := proof(); errors.As(proofErr, &notTaken) {
+			cause = fmt.Errorf("%w (%w)", cause, proofErr)
+		}
+	} else if err := proof(); err != nil {
+		cause = fmt.Errorf("Apache was not shown running its new configuration in its protected view after the reload: %w", err)
+	}
+	if cause == nil {
+		return nil
+	}
+	var notTaken *services.SiteFileReloadNotTakenError
+	if errors.As(cause, &notTaken) {
+		return errors.Join(fmt.Errorf("%s: %w; every link this step made was put back, and Apache keeps serving as before in its protected view. "+
+			"Who acts: the server's administrator. Next: read `journalctl -u apache2` for why the reload was not taken, correct it, then repair Apache from Components",
+			transport.ApacheReadyLinkViewNotProven, cause), putBackApacheReadyOps(done))
+	}
+	return apacheReadyFailAndRestore(ctx, env, run, done, false, true, cause, false)
+}
+
+// apacheReadyRestartAndProve is apacheReadyRestartAndProveFrom for an Apache
+// that did not run in its view before (a failure stops it).
+func apacheReadyRestartAndProve(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp, dropInChanged bool) error {
+	return apacheReadyRestartAndProveFrom(ctx, env, run, done, dropInChanged, false)
+}
+
+// apacheReadyRestartAndProveFrom restarts Apache and proves its view. On a
 // failure it puts done back, reloads systemd when the drop-in changed, and
-// stops Apache. Review 1, S3: "Apache was stopped" is said only when the
-// stop is shown (systemctl stop succeeded, the unit is inactive and the
-// master is gone); a restart that failed or timed out is an unknown result
+// (A1b, item 19) starts Apache into the state put back when it ran in its
+// view before this step and its drop-in did not change (that unit starts it
+// in its view), showing it there; otherwise, or when that fails, it stops
+// Apache. Review 1, S3: "Apache was stopped" is said only when the stop is
+// shown (systemctl stop succeeded, the unit is inactive and the master is
+// gone); a restart that failed or timed out is an unknown result
 // (transport.ApacheReadyLinkViewUnknown), not a verified failure; a proof
 // that failed after a good restart, with the stop shown, is the verified
 // failure transport.ApacheReadyLinkViewNotProven.
-func apacheReadyRestartAndProve(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp, dropInChanged bool) error {
-	fail := func(cause error, restartFailed bool) error {
-		putBack := putBackApacheReadyOps(done)
-		reload := apacheReadyDaemonReload(ctx, run, dropInChanged)
-		stopped, stopNote := apacheReadyStop(ctx, env, run)
-		code := transport.ApacheReadyLinkViewNotProven
-		state := "Apache was stopped, is shown stopped, and stays stopped: it never runs without the protection"
-		switch {
-		case restartFailed && stopped:
-			code = transport.ApacheReadyLinkViewUnknown
-			state = "what the restart did is not known; Apache was then stopped, is shown stopped, and stays stopped"
-		case !stopped:
-			code = transport.ApacheReadyLinkViewUnknown
-			state = "whether Apache runs, and in which view, is not known: " + stopNote
-		}
-		return errors.Join(fmt.Errorf("%s: %w; %s. "+
-			"Every link and file this step made was put back. Who acts: the server's administrator. "+
-			"Next: read `journalctl -u apache2` and `systemctl status apache2`; if Apache runs, stop it with `systemctl stop apache2`; "+
-			"a server that forbids new mount namespaces (some containers do) cannot run Apache for CelikPanel's sites; "+
-			"otherwise remove Apache in Components and install it again", code, cause, state), putBack, reload)
-	}
+func apacheReadyRestartAndProveFrom(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp, dropInChanged, inViewBefore bool) error {
 	if output, err := run(ctx, "systemctl", "restart", "apache2"); err != nil {
-		return fail(fmt.Errorf("systemctl restart apache2 failed or did not finish (%s): %w", apacheReadyFirstLine(output), err), true)
+		return apacheReadyFailAndRestore(ctx, env, run, done, dropInChanged, inViewBefore,
+			fmt.Errorf("systemctl restart apache2 failed or did not finish (%s): %w", apacheReadyFirstLine(output), err), true)
 	}
 	if err := env.proof(ctx); err != nil {
-		return fail(fmt.Errorf("Apache is not running in its protected view: %w", err), false)
+		return apacheReadyFailAndRestore(ctx, env, run, done, dropInChanged, inViewBefore,
+			fmt.Errorf("Apache is not running in its protected view: %w", err), false)
 	}
 	return nil
+}
+
+// apacheReadyFailAndRestore ends a failed restart or reload of readiness:
+// done is put back; Apache is started into the state put back when it ran in
+// its view before and its drop-in did not change, and shown in its view;
+// otherwise (or when that start fails) it is stopped.
+func apacheReadyFailAndRestore(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, done []apacheReadyOp, dropInChanged, inViewBefore bool, cause error, restartFailed bool) error {
+	putBack := putBackApacheReadyOps(done)
+	reload := apacheReadyDaemonReload(ctx, run, dropInChanged)
+	next := "Next: read `journalctl -u apache2` and `systemctl status apache2`; if Apache runs, stop it with `systemctl stop apache2`; " +
+		"a server that forbids new mount namespaces (some containers do) cannot run Apache for CelikPanel's sites; " +
+		"otherwise remove Apache in Components and install it again"
+	restoreNote := ""
+	if inViewBefore && !dropInChanged && putBack == nil {
+		restored, note := apacheReadyStartPutBack(ctx, env, run)
+		if restored {
+			return errors.Join(fmt.Errorf("%s: %w; every link and file this step made was put back, and Apache was started again in the state it was in "+
+				"before this step and is shown running in its protected view. Who acts: the server's administrator. Next: read `journalctl -u apache2` "+
+				"for why the repair did not hold, correct it, then repair Apache from Components", transport.ApacheReadyLinkViewNotProven, cause), reload)
+		}
+		restoreNote = " (the start into the state put back did not hold: " + note + ")"
+	}
+	stopped, stopNote := apacheReadyStop(ctx, env, run)
+	code := transport.ApacheReadyLinkViewNotProven
+	state := "Apache was stopped, is shown stopped, and stays stopped: it never runs without the protection"
+	switch {
+	case restartFailed && stopped:
+		code = transport.ApacheReadyLinkViewUnknown
+		state = "what the restart did is not known; Apache was then stopped, is shown stopped, and stays stopped"
+	case !stopped:
+		code = transport.ApacheReadyLinkViewUnknown
+		state = "whether Apache runs, and in which view, is not known: " + stopNote
+	}
+	return errors.Join(fmt.Errorf("%s: %w; %s%s. "+
+		"Every link and file this step made was put back. Who acts: the server's administrator. %s", code, cause, state, restoreNote, next), putBack, reload)
+}
+
+// apacheReadyStartPutBack starts Apache into the state put back: its check,
+// every pair loaded, a restart, and the proof of its view. It says whether
+// Apache is shown running in its view, or why not.
+func apacheReadyStartPutBack(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) (bool, string) {
+	if output, err := run(ctx, "apache2ctl", "-t"); err != nil {
+		return false, "apache2ctl -t refused the state put back (" + apacheReadyFirstLine(output) + ")"
+	}
+	if env.checkPairs != nil {
+		if err := env.checkPairs(); err != nil {
+			return false, err.Error()
+		}
+	}
+	if output, err := run(ctx, "systemctl", "restart", "apache2"); err != nil {
+		return false, "systemctl restart apache2 failed (" + apacheReadyFirstLine(output) + ")"
+	}
+	if err := env.proof(ctx); err != nil {
+		return false, err.Error()
+	}
+	return true, ""
 }
 
 // apacheReadyStop stops Apache and says whether the stop is shown.

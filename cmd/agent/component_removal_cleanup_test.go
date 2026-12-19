@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/services"
 )
 
 // alpha.130 (no leftovers): a mail component's removal takes the files
@@ -171,6 +173,14 @@ func TestApacheRemovalTakesTheProtectedViewAlong(t *testing.T) {
 	write(filepath.Join(dropInDir, apacheLinkViewDropInName), dropIn)
 	link(apacheLinkViewProbeTarget, filepath.Join(sites, apacheLinkViewProbeName))
 
+	// A1b: the default HTTPS host's placeholder pair goes along.
+	placeholderCert, placeholderKey, err := services.NewDefaultHTTPSPlaceholderPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(root, apacheDefaultHTTPSCertName), string(placeholderCert))
+	write(filepath.Join(root, apacheDefaultHTTPSKeyName), string(placeholderKey))
+
 	cleanup := apacheRemovalCleanup(root, dropInDir, sites)
 	var calls []string
 	systemctl := removalCleanupOps{systemctl: func(_ context.Context, args ...string) error {
@@ -178,7 +188,7 @@ func TestApacheRemovalTakesTheProtectedViewAlong(t *testing.T) {
 		return nil
 	}}
 	removed, kept, notes := runRemovalCleanup(context.Background(), cleanup, systemctl)
-	if len(notes) != 0 || len(kept) != 0 || len(removed) != 7 {
+	if len(notes) != 0 || len(kept) != 0 || len(removed) != 9 {
 		t.Fatalf("removed %v kept %v notes %v", removed, kept, notes)
 	}
 	for _, path := range removed {
@@ -207,7 +217,20 @@ func TestApacheRemovalTakesTheProtectedViewAlong(t *testing.T) {
 	if len(calls) != 0 {
 		t.Fatalf("nothing of systemd's went, so nothing is reloaded: %v", calls)
 	}
-	if got := removalCleanupFor(webServerApache, "apt"); len(got.files) != 6 {
+	// An owner's certificate under the placeholder's name stays.
+	other, _, err := services.NewDefaultHTTPSPlaceholderPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(root, apacheDefaultHTTPSCertName), string(other)+string(other))
+	write(filepath.Join(root, apacheDefaultHTTPSKeyName), string(placeholderKey))
+	_, kept, _ = runRemovalCleanup(context.Background(), apacheRemovalCleanup(root, dropInDir, sites), systemctl)
+	for _, name := range []string{apacheDefaultHTTPSCertName, apacheDefaultHTTPSKeyName} {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Fatalf("%s is not CelikPanel's placeholder pair and stays: %v (kept %v)", name, err, kept)
+		}
+	}
+	if got := removalCleanupFor(webServerApache, "apt"); len(got.files) != 8 {
 		t.Fatalf("Apache's removal names %d files", len(got.files))
 	}
 }

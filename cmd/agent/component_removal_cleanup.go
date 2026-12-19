@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io/fs"
 	"os"
@@ -11,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
+	"github.com/alicelik/celikpanel/internal/services"
 )
 
 // What a mail component's removal takes with it (alpha.130; the owner's rule
@@ -195,11 +199,41 @@ func apacheRemovalCleanup(root, dropInDir, sitesRoot string) componentRemovalCle
 		{path: filepath.Join(root, "conf-enabled", apacheLinkViewConfName), link: "../conf-available/" + apacheLinkViewConfName},
 		{path: filepath.Join(root, "conf-available", apacheLinkViewConfName), owned: exact(apacheLinkViewConf(sitesRoot))},
 		{path: filepath.Join(sitesRoot, apacheLinkViewProbeName), link: apacheLinkViewProbeTarget},
+		// A1b: the default HTTPS host's placeholder pair, while it is
+		// CelikPanel's (a self-signed certificate for the placeholder name,
+		// and the key that belongs to it); the key goes first.
+		{path: filepath.Join(root, apacheDefaultHTTPSKeyName), owned: func(content []byte) bool {
+			cert, err := os.ReadFile(filepath.Join(root, apacheDefaultHTTPSCertName))
+			return err == nil && apacheDefaultHTTPSPlaceholder(cert, content)
+		}},
+		{path: filepath.Join(root, apacheDefaultHTTPSCertName), owned: func(content []byte) bool {
+			return apacheDefaultHTTPSPlaceholder(content, nil)
+		}},
 	}
 	if dropIn, err := apacheLinkViewDropIn(sitesRoot); err == nil {
 		files = append(files, ownedRemovalFile{path: filepath.Join(dropInDir, apacheLinkViewDropInName), owned: exact(dropIn), systemd: true})
 	}
 	return componentRemovalCleanup{files: files, parents: []string{dropInDir}}
+}
+
+// apacheDefaultHTTPSPlaceholder: certPEM is one self-signed certificate for
+// the placeholder name only, and keyPEM (when given) its key.
+func apacheDefaultHTTPSPlaceholder(certPEM, keyPEM []byte) bool {
+	block, rest := pem.Decode(certPEM)
+	if block == nil || block.Type != "CERTIFICATE" || len(bytes.TrimSpace(rest)) != 0 {
+		return false
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil || cert.Subject.CommonName != services.DefaultHTTPSPlaceholderName ||
+		len(cert.DNSNames) != 1 || cert.DNSNames[0] != services.DefaultHTTPSPlaceholderName ||
+		!bytes.Equal(cert.RawSubject, cert.RawIssuer) {
+		return false
+	}
+	if keyPEM == nil {
+		return true
+	}
+	_, err = tls.X509KeyPair(certPEM, keyPEM)
+	return err == nil
 }
 
 // removalCleanupOps is the host side (a variable for tests).
