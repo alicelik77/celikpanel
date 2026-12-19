@@ -208,7 +208,7 @@ func serverSetupPresetComponents(draft serverSetupDraft) []string {
 	case "web":
 		return []string{"nginx", "php-fpm", "mariadb"}
 	case "web_mail":
-		return []string{"nginx", "php-fpm", "mariadb", "postfix", "dovecot", "roundcube", "rspamd"}
+		return []string{"nginx", "php-fpm", "mariadb", core.SMTPServerForSeat(nil), "dovecot", "roundcube", "rspamd"}
 	case "application":
 		ids := []string{"nginx", "node"}
 		if draft.Database != "" {
@@ -310,18 +310,20 @@ func serverSetupComponentDependencies(id string) []string {
 			// The plan reads no server here: the web server a setup
 			// installs for the seat (web_server_seat.go).
 			dependency = core.WebServerForSeat(nil)
-		case "smtp-server":
-			dependency = "postfix"
+		case core.SeatSMTPServer:
+			// Likewise the SMTP server a setup installs for the seat
+			// (smtp_server_seat.go).
+			dependency = core.SMTPServerForSeat(nil)
 		case "imap-server":
 			dependency = "dovecot"
 		}
 		dependencies = append(dependencies, dependency)
 	}
-	switch id {
-	case "postfix":
+	switch {
+	case core.ManagesMailFor(id):
 		dependencies = append(dependencies, "dovecot")
-	case "dovecot":
-		dependencies = append(dependencies, "postfix")
+	case id == "dovecot":
+		dependencies = append(dependencies, core.SMTPServerForSeat(nil))
 	}
 	slices.Sort(dependencies)
 	return slices.Compact(dependencies)
@@ -348,7 +350,7 @@ func serverSetupRequiredDependent(id string) bool {
 // the mail profile that installs Postfix and Dovecot.
 // Posta sunucusuna ihtiyac duyan genel servis; posta profilinden sonra kurulur.
 func serverSetupMailDependent(id string) bool {
-	if slices.Contains([]string{"postfix", "dovecot", "rspamd", "roundcube"}, id) {
+	if serverSetupMailProfileComponent(id) {
 		return false
 	}
 	managed := core.GetManagedServiceByID(id)
@@ -404,6 +406,20 @@ func serverSetupHasComponent(draft serverSetupDraft, id string) bool {
 	return err == nil && slices.Contains(resolved, id)
 }
 
+// serverSetupHasSMTPServer reports whether the reviewed selection holds the
+// SMTP-server seat (smtp_server_seat.go): it installs, or keeps, an SMTP
+// server CelikPanel manages mail for.
+func serverSetupHasSMTPServer(draft serverSetupDraft) bool {
+	resolved, err := serverSetupResolvedComponents(draft)
+	return err == nil && serverSetupResolvedSMTPServer(resolved) != ""
+}
+
+// serverSetupResolvedSMTPServer is the SMTP server that holds the seat among
+// resolved components ("" when none does).
+func serverSetupResolvedSMTPServer(resolved []string) string {
+	return core.SMTPServerSeatHolder(func(id string) bool { return slices.Contains(resolved, id) })
+}
+
 // serverSetupNeedsNativeCron reports whether the reviewed profile hosts sites,
 // whose Scheduled tasks screen writes native user crontabs. Those profiles
 // prepare the platform's own cron (cron on Debian/Ubuntu, cronie on Arch)
@@ -430,7 +446,7 @@ func serverSetupMailProfileIDs(draft serverSetupDraft) []string {
 		return nil
 	}
 	resolved, err := serverSetupResolvedComponents(draft)
-	if err != nil || !slices.Contains(resolved, "postfix") {
+	if err != nil || serverSetupResolvedSMTPServer(resolved) == "" {
 		return nil
 	}
 	profiles := []string{}
@@ -450,12 +466,12 @@ func serverSetupNeedsDNSPublisher(draft serverSetupDraft) bool {
 	if draft.Customization == nil {
 		return draft.Purpose != "dns"
 	}
-	for _, id := range []string{"nginx", "node", "postfix", "roundcube"} {
+	for _, id := range []string{"nginx", "node", "roundcube"} {
 		if serverSetupHasComponent(draft, id) {
 			return true
 		}
 	}
-	return false
+	return serverSetupHasSMTPServer(draft)
 }
 
 // serverSetupRepoObservation is one vendor repository as the Agent reported

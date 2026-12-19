@@ -272,7 +272,8 @@ func (p *Panel) runServiceInstall(
 	// dovecot are wired to the panel's virtual mailboxes.
 	// Mail yığınını kurmak da, postfix ve dovecot panelin sanal posta
 	// kutularına bağlanana dek yarım kalır.
-	if req.ServiceID == "postfix" || req.ServiceID == "dovecot" {
+	// The SMTP server is one CelikPanel manages mail for (smtp_server_seat.go).
+	if core.ManagesMailFor(req.ServiceID) || req.ServiceID == "dovecot" {
 		var mailResp transport.ConfigureMailStackResponse
 		mailRequest := p.configureMailStackRequest(ctx, binding)
 		mailErr := p.callAgentContext(ctx, "Agent.ConfigureMailStack", &mailRequest, &mailResp)

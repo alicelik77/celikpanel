@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -53,11 +54,12 @@ const (
 	mailAutoconfigReasonSuspended   = "suspended"
 )
 
-// mailAutoconfigMailHere: Postfix and Dovecot are on this server, read from
-// the last component scan (no host command). Swapped by tests.
+// mailAutoconfigMailHere: the SMTP server that holds the seat (Postfix,
+// smtp_server_seat.go) and Dovecot are on this server, read from the last
+// component scan (no host command). Swapped by tests.
 var mailAutoconfigMailHere = func(p *Panel, ctx context.Context) bool {
 	installed := p.cachedInstalledSet(ctx)
-	return installed["postfix"] && installed["dovecot"]
+	return core.SMTPServerSeatHolder(func(id string) bool { return installed[id] }) != "" && installed["dovecot"]
 }
 
 // mailAutoconfigPlan says whether a domain's site file answers mail programs.
