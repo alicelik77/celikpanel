@@ -3780,6 +3780,146 @@ Agent'ın adlandırdığı systemd birimi, `{detail}` sunucunun kendi satırıd�
   TR: "Geçerli posta politikası sunucudan okunamadı; bu yüzden ayarlar
   gösterilmiyor ve buradan kayıt yapılamıyor. Hiçbir şey değiştirilmedi. Tekrar
   deneyin."
+- Posta teslimini durduran mesaj boyutu (19 Ara 2026; aynı gün düzeltme turu
+  1). Sıfır olmayan bir `virtual_mailbox_limit` ya da `mailbox_size_limit`,
+  `message_size_limit`'ten küçükse (ya da mesaj boyutu 0, yani sınırsızsa)
+  Postfix'in virtual ve local teslim ajanları başlamaz ve `postfix check` bunu
+  görmez. CelikPanel bu ikisini hiç ayarlamıyordu ve Postfix'in varsayılanı
+  51200000 bayttır; bu yüzden 49 MB ya da daha büyük bir kayıt "uygulandı"
+  yanıtlarken barındırılan posta kutularına gelen her mesaj kuyrukta bekliyordu
+  (Debian 13 ve Ubuntu 26.04'te ölçüldü). İkisi main.cf'teki yazılışıyla
+  (`postconf -h`) ve Postfix'in kullandığı değerle (`postconf -xh`, ifadeler
+  açılmış) okunur. Boyut yazan kayıt, teslimi durduracak olan her birini aynı
+  `postconf -e` içinde o boyuta yükseltir; 0 ya da zaten yeterince büyük değer
+  sahibinindir ve kalır, hiçbiri düşürülmez, yalnız `$message_size_limit` olan
+  değer boyutu, yalnız öteki sınırın adı olan değer o sınırı kendiliğinden
+  izler. Çok küçük açılan başka bir ifadenin yerine sayı yazılır ve yanıt bunu
+  adlandırır. Her yükseltme başarı satırında ve denetim kaydında söylenir.
+  Postfix'in sayı olarak kabul etmediği değerin (50M gibi bir birim, bir sözcük,
+  hiçbir şeyi adlandırmayan ifade) üstüne asla yazılmaz ve hiçbir kaydı
+  reddettirmez; okuma onu sunucu sahibi için `mailbox_file_limit_invalid` olarak
+  bildirir. Sunucu bu durumdaysa okuma `delivery_blocked: mailbox_file_limit` ve
+  `blocked_by` (adlar) döndürür; Postfix sayfası aşağıdaki uyarıyı en üstte,
+  kuyruğun üstünde tek düğmeyle gösterir ve Şu anki sorunlar onu o sayfayı açan
+  kendi satırı olarak gösterir. Düğme, sunucunun tuttuğu değerlerin
+  `repair_delivery` ile kaydını kendi istek kimliği ve kendi adımıyla, ilerleme
+  penceresinde gönderir. Bekleyen posta Postfix'in etkin kuyruğunda kalır; ana
+  süreç duran ajanı 60 sn'de bir yeniden dener, bu yüzden onarımdan sonra
+  Postfix onu yaklaşık bir dakika içinde kendisi teslim eder (3 sn ile 55 sn
+  arası ölçüldü); kuyruğu boşaltmak ya da yeniden başlatmak gerekmez. Başarısız
+  kayıt main.cf'i olduğu gibi bırakır (tek `postconf -e`); yeniden yüklemesi
+  başarısız olan kayıt yukarıdaki gibi yanıtlanır. Yalnız main.cf okunur:
+  master.cf'te virtual ya da local hizmetindeki bir `-o` geçersiz kılması
+  görülmez (ölçüldü: o ajan için o karar verir).
+- `postfix.blocked.title`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server with these
+  settings: the largest message allowed is bigger than the largest mailbox file
+  Postfix may write. Mail that arrives waits in the queue until this is fixed."
+  TR: "Postfix bu ayarlarla bu sunucudaki posta kutularına posta teslim edemez:
+  izin verilen en büyük mesaj, Postfix’in yazabileceği en büyük posta kutusu
+  dosyasından büyük. Gelen posta, bu düzeltilene kadar kuyrukta bekler."
+- `postfix.blocked.action`
+  EN: "You, the server administrator, can fix it here: “Fix mail delivery”
+  raises that file limit to the largest message size and changes nothing else.
+  Postfix then delivers the waiting mail by itself within about a minute."
+  TR: "Sunucu yöneticisi olarak bunu buradan düzeltebilirsiniz: “Posta teslimini
+  düzelt” düğmesi bu dosya sınırını en büyük mesaj boyutuna yükseltir ve başka
+  hiçbir şeyi değiştirmez. Postfix bekleyen postayı ardından yaklaşık bir dakika
+  içinde kendisi teslim eder."
+- `postfix.blocked.detail`
+  EN: "In /etc/postfix/main.cf, message_size_limit is above: {names}."
+  TR: "/etc/postfix/main.cf içinde message_size_limit şunlardan büyük: {names}."
+- `postfix.blocked.fix`
+  EN: "Fix mail delivery"
+  TR: "Posta teslimini düzelt"
+- `postfix.blocked.progress`
+  EN: "Fixing mail delivery"
+  TR: "Posta teslimi düzeltiliyor"
+- `postfix.blocked.done`
+  EN: "Mail delivery is fixed: Postfix’s limit on one mailbox file now matches
+  the largest message, and Postfix was reloaded. It delivers the waiting mail by
+  itself within about a minute; the queue below shows it leave."
+  TR: "Posta teslimi düzeltildi: Postfix’in tek posta kutusu dosyası sınırı
+  artık en büyük mesaja eşit ve Postfix yeniden yüklendi. Bekleyen postayı
+  yaklaşık bir dakika içinde kendisi teslim eder; aşağıdaki kuyrukta çıktığını
+  görürsünüz."
+- `postfix.blocked.still`
+  EN: "The limit was saved, but a mailbox file limit in Postfix is still below
+  the largest message, so mail cannot be delivered; it may have been changed on
+  the server meanwhile. On the server, check the value this notice names in
+  /etc/postfix/main.cf."
+  TR: "Sınır kaydedildi, ancak Postfix’teki bir posta kutusu dosyası sınırı hâlâ
+  en büyük mesajdan küçük; bu yüzden posta teslim edilemiyor. Değer bu arada
+  sunucuda değiştirilmiş olabilir. Sunucuda /etc/postfix/main.cf içinde bu
+  uyarının adlandırdığı değere bakın."
+- `postfix.blocked.invalidTitle`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server: a limit on
+  one mailbox file in /etc/postfix/main.cf is not a whole number, so Postfix
+  refuses it. Mail that arrives waits in the queue until it is corrected."
+  TR: "Postfix bu sunucudaki posta kutularına posta teslim edemez:
+  /etc/postfix/main.cf içindeki bir tek posta kutusu dosyası sınırı tam sayı
+  değil, bu yüzden Postfix onu kabul etmiyor. Gelen posta, bu düzeltilene kadar
+  kuyrukta bekler."
+- `postfix.blocked.invalidAction`
+  EN: "The server owner corrects {names} in /etc/postfix/main.cf on the server
+  to a whole number of bytes (0 for no limit; units such as 50M are not
+  accepted), then runs sudo postfix reload. Postfix then delivers the waiting
+  mail by itself within about a minute; reload this page to check."
+  TR: "Sunucu sahibi, sunucuda /etc/postfix/main.cf içindeki {names} değerini
+  bayt cinsinden bir tam sayıya düzeltir (sınırsız için 0; 50M gibi birimler
+  kabul edilmez), ardından sudo postfix reload komutunu çalıştırır. Postfix
+  bekleyen postayı sonra yaklaşık bir dakika içinde kendisi teslim eder;
+  denetlemek için bu sayfayı yeniden yükleyin."
+- `postfix.raised.virtual_mailbox_limit`
+  EN: "The largest mailbox file Postfix allows was raised with it, from {from}
+  to {to}."
+  TR: "Postfix’in izin verdiği en büyük posta kutusu dosyası da bununla birlikte
+  {from} değerinden {to} değerine yükseltildi."
+- `postfix.raised.mailbox_size_limit`
+  EN: "The largest mailbox file Postfix allows for local accounts was raised
+  with it, from {from} to {to}."
+  TR: "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyası
+  da bununla birlikte {from} değerinden {to} değerine yükseltildi."
+- `pnow.mail_delivery_blocked.title`
+  EN: "Postfix cannot deliver mail to the mailboxes on this server"
+  TR: "Postfix bu sunucudaki posta kutularına posta teslim edemiyor"
+- `pnow.mail_delivery_blocked.body`
+  EN: "The largest message allowed is bigger than the largest mailbox file
+  Postfix may write ({other}). Mail that arrives waits in the queue until this
+  is fixed. The administrator fixes it on the Postfix page with Fix mail
+  delivery; this line clears within five minutes of the fix."
+  TR: "İzin verilen en büyük mesaj, Postfix’in yazabileceği en büyük posta
+  kutusu dosyasından büyük ({other}). Gelen posta, bu düzeltilene kadar kuyrukta
+  bekler. Yönetici bunu Postfix sayfasında “Posta teslimini düzelt” düğmesiyle
+  düzeltir; bu satır düzeltmeden sonra beş dakika içinde kalkar."
+- `pnow.mail_delivery_blocked.body_invalid`
+  EN: "A limit on one mailbox file in /etc/postfix/main.cf is not a whole
+  number, so Postfix refuses it ({other}). Mail that arrives waits in the queue
+  until the server owner corrects it on the server; the Postfix page says how.
+  This line clears within five minutes of the correction."
+  TR: "/etc/postfix/main.cf içindeki bir tek posta kutusu dosyası sınırı tam
+  sayı değil, bu yüzden Postfix onu kabul etmiyor ({other}). Gelen posta, sunucu
+  sahibi bunu sunucuda düzeltene kadar kuyrukta bekler; nasıl yapılacağını
+  Postfix sayfası söyler. Bu satır düzeltmeden sonra beş dakika içinde kalkar."
+- `pnow.mail_delivery_blocked.action`
+  EN: "Open the Postfix page"
+  TR: "Postfix sayfasını aç"
+- `pnow.source.mail_policy`
+  EN: "mail delivery settings"
+  TR: "posta teslim ayarları"
+- `life.audit.key.mailbox_file_limit_raised`
+  EN: "the largest mailbox file Postfix allows, raised with it (bytes)"
+  TR: "Postfix’in izin verdiği en büyük posta kutusu dosyası, bununla
+  yükseltildi (bayt)"
+- `life.audit.key.local_mailbox_file_limit_raised`
+  EN: "the largest mailbox file Postfix allows for local accounts, raised with
+  it (bytes)"
+  TR: "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu
+  dosyası, bununla yükseltildi (bayt)"
+- `opstep.mailPolicy.repair`
+  EN: "Raising Postfix’s mailbox file limit and reloading Postfix"
+  TR: "Postfix’in posta kutusu dosyası sınırı yükseltiliyor ve Postfix yeniden
+  yükleniyor"
 
 **Configuration save (`POST /api/v1/config`), `502 CONFIG_RELOAD_FAILED`.**
 
@@ -11585,3 +11725,99 @@ Kod: `cmd/panel/dns_engine_follow_up.go`, `cmd/panel/dns_engine_post_commit.go`
 (`reconcileDNSEnginePostCommitLocked`), `web/src/components/DNSEngineCard.tsx`.
 Testler: `cmd/panel/dns_engine_follow_up_test.go`,
 `web/tests/dns-engine-follow-up.test.mjs`.
+
+## Bir hesabın kullanıcı adını değiştirmek (19 Aralık 2026)
+
+Kaynakta; kurulu bir sunucuda ölçülmedi. Bir hesabın giriş yaptığı adın nasıl
+değiştirileceğini anlatmadan önce bunu okuyun.
+
+**Nerede.**
+- Kişinin kendi adı: Hesabım → "Kullanıcı adı" kartı (`/account#username`),
+  Parola'nın üstünde. "Kullanıcı adını değiştir" panelin kendi penceresini açar:
+  mevcut ad, yeni ad ve mevcut parola.
+- Yönetilen bir hesap: Kullanıcılar → satırdaki "Kullanıcı adını değiştir".
+  Yönetici, yönetici hesapları dışındaki her hesabı; bayi yalnız kendi
+  müşterilerini değiştirir. Yöneticinin parolası, parola sıfırlamada olduğu gibi
+  sorulmaz.
+
+**Kural.** Hesap açılırkenki kuralın aynısı (`internal/auth/validate.go`): 3 ile
+32 karakter, İngilizce harfler, rakamlar, nokta, tire ya da alt çizgi; bir harf
+ya da rakamla başlar; "system" panele ayrılmıştır. Adlar girişteki gibi tam
+karşılaştırılır: büyük/küçük harf fark eder, yalnız harf büyüklüğünü değiştirmek
+de bir değişikliktir. Kaydet yalnız yeni ad mevcut addan farklıyken (kendi
+değişiklikte parola da girilmişken) açıktır; Vazgeç hiçbir şeyi değiştirmez.
+
+**Değişiklikten sonra.**
+- Yeni ad hemen görünür: kart ve üst bilgi kimliği sayfa yenilenmeden yeniden okur.
+- Sonraki giriş yeni adla yapılır; eski ad kimseyi içeri almaz ve başka bir
+  hesaba verilebilir.
+- Kendi değişiklik: değişikliği yapan tarayıcının oturumu sürer; hesabın diğer
+  bütün oturumları kapanır. Yöneticinin değişikliği: adı değişen hesabın bütün
+  oturumları kapanır, açtığı "Olarak giriş yap" oturumu da. İki adımlı kodunu
+  bekleyen girişler baştan başlar; hesabın açık CelikDBManager pencereleri kapanır.
+- Hesabın etkinliğine eski ve yeni adla bir `user.rename` kaydı düşer ("bir
+  kullanıcı adını … olarak değiştirdi"). Önceki kayıtlar yazıldıkları adı korur.
+
+**Kaydederken (D-033).** Alanlar ve düğmeler kilitlenir, değişikliğin
+kaydedildiği ve başka bir şey gerekmediği yazılır. Kim işlem yapar: kimse;
+beklenir. 20 saniye sonra ya da yanıt kaybolduğunda pencere sonucun henüz
+bilinmediğini söyler (hata değildir) ve ad yeniden okunur. Sonraki adım: ada
+bakın; hâlâ eskisiyse yeniden deneyin. Kendi değişiklikte her basış bir istek
+kimliği taşır (D-029): kaybolan yanıt aynı kimlikle bir kez yeniden sorulur, ad
+iki kez değişmez.
+
+**Retler.** Hiçbir ret bir şeyi değiştirmez.
+
+| Kod | Ekranın söylediği (Türkçe) | Kim işlem yapar, sonraki adım |
+| --- | --- | --- |
+| `account_username_invalid` (400) | "Bu kullanıcı adı kullanılamaz; hiçbir şey değiştirilmedi. Kullanıcı adı 3 ile 32 karakter arasıdır: …" | Kişi: kurala uyan bir ad; yeniden kaydeder. |
+| `account_username_reserved` (400) | "Bu kullanıcı adı panelin kendisine ayrılmıştır; hiçbir şey değiştirilmedi. Başka bir ad girin." | Kişi: başka bir ad. |
+| `account_username_unchanged` (409) | "Bu zaten hesabın kullanıcı adı; hiçbir şey değiştirilmedi." | Kimse; pencere kapatılır. |
+| `account_username_taken` (409) | "Bu kullanıcı adını başka bir hesap kullanıyor; hiçbir şey değiştirilmedi. Başka bir ad girin." | Kişi: başka bir ad. Aynı ad için yarışan iki değişiklikten biri kazanır, öteki bunu alır. |
+| `account_username_wrong_password` (403) | "Mevcut parolanız doğru değil; hiçbir şey değiştirilmedi. Giriş yaptığınız parolayı girin." | Kişi (yalnız kendi değişiklik): parola; yanlış denemeler parola değişikliğininkilerle birlikte sayılır. |
+| `account_username_too_many_attempts` (429) | "Çok fazla deneme yapıldı; hiçbir şey değiştirilmedi. Birkaç dakika bekleyip yeniden deneyin." | Kişi: birkaç dakika bekler. |
+| `account_username_changed_elsewhere` (409) | "Bu kaydedilirken hesap başka bir yerde değiştirildi; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | Kişi: sayfayı yeniler, yeniden dener. |
+| `account_username_request_invalid` (400) | "İstek okunamadı; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | Kişi: sayfayı yeniler, yeniden dener. |
+
+Hesabı yönetemeyen biri Kullanıcılar'ın olağan retlerini alır (müşteri ya da
+ekip üyesi için 403, kendisinin olmayan hesap için 404). Böyle bir yanıt ya da
+yukarıdaki kodlardan birini taşımayan başka bir yanıt hiçbir zaman sunucunun
+kendi sözüyle gösterilmez: pencere panelin cümlesini söyler, sunucunun satırı
+varsa Ayrıntılar altındadır.
+- 404: "Bu hesap şu an değiştirebileceğiniz bir hesap değil ya da artık yok; hiçbir şey değiştirilmedi. Hesapları şimdiki hâliyle görmek için sayfayı yenileyin."
+- 403: "Hesabınız bu kullanıcı adını değiştiremez; hiçbir şey değiştirilmedi. Bunu bir yönetici ya da hesabın bağlı olduğu bayi değiştirebilir."
+- Diğerleri: "Kullanıcı adı kaydedilemedi; hiçbir şey değiştirilmedi. Yeniden deneyin; sürerse sunucunun yöneticisi nedeni Ayrıntılar altında okuyabilir."
+
+**"Farklı giriş yap".** "Farklı giriş yap" oturumunda hesap, girilen hesaptır:
+Hesabım o hesabın adını değiştirir ve operatörün değil o hesabın parolasını
+sorar; Kullanıcılar o hesabın yetkileriyle çalışır. Etkinlik kaydı operatörü ve
+adına işlem yapılan hesabı yazar.
+
+**Eski adı koruyanlar.** Sunucuda hiçbir şey panel
+hesabının adını taşımaz: site, FTP, SSH ve veritabanı hesapları alan adından
+adlandırılır; hiçbir parola ya da yol bu adı içermez. Bir abonelik devri isteği,
+alacak hesabın adını müşterinin yazdığı gibi korur; o hesabın adı sonradan
+değişse de: müşteri bu metni kendi listesinde okur, değiştirmek ona hesabın yeni
+giriş adını söylerdi. Onaylayanın penceresi onu "Müşterinin yazdığı ad: …"
+olarak gösterir ve ondan hiçbir şey seçilmez: devri alacak hesabı onaylayan
+listeden seçer ve kastedilen hesap olduğunu kontrol eder (yeniden adlandırmalardan
+sonra bir adı şu an taşıyan hesap, müşterinin kastettiği hesap olmayabilir).
+Geçmiş kayıtlar yazıldıkları adı korur: etkinlik kayıtları, saklanmış
+bildirimler, devir istekleri ve bir devrin önceki sahip kaydı, gönderilmiş
+e-postalar. Doğrulama uygulaması etiket olarak eski adı göstermeye devam eder;
+kod çalışır.
+
+**Boşalan ad ve komut satırı.** `celikpanel create-admin`, adı şu an bir müşteri
+ya da bayi hesabının taşıdığı bir adla çalıştırılırsa hiçbir şeyi değiştirmez ve
+"Bu kullanıcı adını bir müşteri hesabı kullanıyor; hiçbir şey değiştirilmedi.
+Komuta başka bir ad verin ya da önce o hesabın adını panelde değiştirin."
+cümlesiyle (aynı satırda İngilizcesiyle) durur; bir hesabı yalnız o hesap zaten
+yöneticiyse günceller. Adla hesap kurtarma bağlantısını adın şimdiki sahibinin
+kendi doğrulanmış adresine gönderir; boşalan bir ad onu başka birine
+gönderemez.
+
+Kod: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src/components/ChangeUsernameModal.tsx`,
+`web/src/components/AccountPage.tsx`, `web/src/components/UsersPage.tsx`,
+`web/src/lib/ownIdentity.ts`. Testler: `cmd/panel/account_username_handler_test.go`,
+`cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
+`web/tests/access-hold-runtime.test.mjs`.

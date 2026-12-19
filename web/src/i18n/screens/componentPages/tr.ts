@@ -156,6 +156,7 @@ export const trComponentPagesScreens: Record<ComponentPagesScreenKey, string> = 
     'postfix.queue.unreadable': "Mail kuyruğu okunamadı; bu yüzden gösterilmiyor. Bu, kuyruğun boş olduğu anlamına gelmez. Hiçbir şey değiştirilmedi. Tekrar deneyin; sorun sürerse nedeni görmek için sunucuda sudo postqueue -j komutunu çalıştırın.",
     'postfix.queue.unreadable.postfix_config': "Mail kuyruğu okunamadı, çünkü Postfix kendi yapılandırmasını reddediyor: /etc/postfix/main.cf ya da master.cf içindeki bir ayar hatalı ve Postfix’in programları onda duruyor. Bu, kuyruğun boş olduğu anlamına gelmez. Hiçbir şey değiştirilmedi. Sunucuda Postfix’in adını verdiği ayarı düzeltin, hata yazmayana kadar sudo postfix check komutunu çalıştırın, sonra tekrar deneyin.",
     'postfix.queue.said': "Postfix’in yanıtı: {detail}",
+    // 19 Ara 2026.
     'component.phpTool.title': 'PHP sürümü',
     'component.phpTool.checking': '{tool} aracının hangi PHP sürümünde çalıştığı okunuyor…',
     'component.phpTool.unknown': '{tool} aracının hangi PHP sürümünde çalıştığı şu anda okunamadı. Hiçbir şey değiştirilmedi.',

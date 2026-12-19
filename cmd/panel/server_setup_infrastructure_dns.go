@@ -407,7 +407,7 @@ func serverSetupInfrastructureDNSDesired(d serverSetupDraft) ([]serverSetupInfra
 	if err := addAddress(d.PanelDomain, d.LocalIP); err != nil {
 		return nil, err
 	}
-	if serverSetupHasComponent(d, "postfix") && d.MailHostname != "" {
+	if serverSetupHasSMTPServer(d) && d.MailHostname != "" {
 		if err := addAddress(d.MailHostname, d.LocalIP); err != nil {
 			return nil, err
 		}

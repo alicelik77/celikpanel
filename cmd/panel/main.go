@@ -1821,6 +1821,7 @@ func main() {
 	http.HandleFunc(serverSetupPath+"/operation", panel.handleServerSetupOperation)
 	http.HandleFunc("/api/v1/auth/password", panel.handleChangeOwnPassword)
 	http.HandleFunc(ownEmailPath, panel.handleChangeOwnEmail)
+	http.HandleFunc(ownUsernamePath, panel.handleChangeOwnUsername)
 	// alpha.119: the first-login tour's state, the signed-in person's own row.
 	http.HandleFunc(guideStatePath, panel.handleGuideState)
 	// alpha.128 ops: G23 the account's own action log (read only, filtered by rights).
@@ -2025,7 +2026,7 @@ func main() {
 	http.HandleFunc("/api/v1/dns/engine/switch/preview", panel.handleDNSEngineSwitchPreview)
 	http.HandleFunc("/api/v1/dns/engine/switch", panel.handleDNSEngineSwitch)
 	http.HandleFunc("/api/v1/mail/configure", panel.handleMailConfigure)
-	http.HandleFunc("/api/v1/mail/policy", panel.handleMailPolicy)
+	http.HandleFunc(mailPolicyPath, panel.handleMailPolicy)
 	// alpha.128: outgoing mail limits (administrator) and their notices.
 	http.HandleFunc(mailOutgoingPath, panel.handleMailOutgoing)
 	http.HandleFunc(mailRelayPath, panel.handleMailRelay)

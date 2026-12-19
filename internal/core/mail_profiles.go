@@ -8,16 +8,18 @@ const (
 
 // MailProfileServiceIDs returns the immutable release policy for one managed
 // mail profile. The returned slice is a copy so callers cannot widen the
-// privileged plan at runtime.
+// privileged plan at runtime. Its SMTP server is the one a setup installs for
+// the seat (smtp_server_seat.go).
 func MailProfileServiceIDs(profileID string) ([]string, bool) {
 	var services []string
+	smtp := SMTPServerForSeat(nil)
 	switch profileID {
 	case MailProfileCore:
-		services = []string{"postfix", "dovecot"}
+		services = []string{smtp, "dovecot"}
 	case MailProfileWebmail:
-		services = []string{"postfix", "dovecot", "nginx", "php-fpm", "roundcube"}
+		services = []string{smtp, "dovecot", "nginx", "php-fpm", "roundcube"}
 	case MailProfileProtected:
-		services = []string{"postfix", "dovecot", "rspamd"}
+		services = []string{smtp, "dovecot", "rspamd"}
 	default:
 		return nil, false
 	}

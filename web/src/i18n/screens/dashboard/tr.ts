@@ -533,6 +533,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.user.suspend': '{target} hesabını askıya aldı',
     'dashboard.audit.action.user.resume': '{target} hesabını yeniden etkinleştirdi',
     'dashboard.audit.action.user.password_reset': '{target} için yeni parola belirledi',
+    'dashboard.audit.action.user.rename': 'bir kullanıcı adını {target} olarak değiştirdi',
     'dashboard.audit.action.impersonate.start': '{target} olarak giriş yaptı',
     'dashboard.audit.action.impersonate.stop': 'kendi hesabına döndü',
     'dashboard.audit.action.plan.create': '{target} planını oluşturdu',

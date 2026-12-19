@@ -36,3 +36,5 @@ Alan adını silmek geri alınamaz. Önce yedek alın ya da silmek yerine askıy
 :::
 
 **Olarak giriş yap**, bir sorunu birlikte görmek için paneli o müşterinin gözünden açar. Denetim günlüğü bunu iki adla birlikte kaydeder.
+
+**Kullanıcı adını değiştir**, müşteriye giriş yapacağı yeni bir ad verir. Eski ad artık giriş yapmaz ve müşterinin açık oturumları kapanır; ona yeni kullanıcı adını bildirin.

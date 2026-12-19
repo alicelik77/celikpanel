@@ -168,6 +168,7 @@ export const enComponentPagesScreens = {
     'postfix.queue.unreadable': "The mail queue could not be read, so it is not shown. This does not mean the queue is empty. Nothing was changed. Try again; if it keeps failing, run sudo postqueue -j on the server to see the reason.",
     'postfix.queue.unreadable.postfix_config': "The mail queue could not be read because Postfix refuses its own configuration: a setting in /etc/postfix/main.cf or master.cf has an error, and Postfix’s programs stop on it. This does not mean the queue is empty. Nothing was changed. On the server, correct the setting Postfix names, run sudo postfix check until it prints no error, then try again.",
     'postfix.queue.said': "Postfix said: {detail}",
+    // 19 Dec 2026: the mail policy's notice when a message size above Postfix's limit on one mailbox file stops delivery.
     'component.phpTool.title': 'PHP version',
     'component.phpTool.checking': 'Reading which PHP version {tool} runs on…',
     'component.phpTool.unknown': 'Which PHP version {tool} runs on could not be read now. Nothing was changed.',

@@ -20,6 +20,7 @@ const chapter = {
     ["p",[["b","Delete"]," works only when the account holds nothing live; otherwise the panel names what is left. The ",["b","Deletable"]," tab lists suspended subscriptions and what they still hold. Delete their domains and databases first."]],
     ["warn",[["p","Deleting a domain cannot be undone. Take a backup first, or suspend instead."]]],
     ["p",[["b","Log in as"]," opens the panel as that customer, to look at a problem together. The audit log records it with both names."]],
+    ["p",[["b","Change user name"]," gives the customer a new name to sign in with. The old name no longer signs in, and the customer's open sessions end; tell them their new user name."]],
   ],
 } as unknown as GuideChapter;
 

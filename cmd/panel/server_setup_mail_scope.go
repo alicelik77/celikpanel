@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/alicelik/celikpanel/internal/core"
 )
 
 // A mail-only extension (alpha.114, owner decision 2026-10-31).
@@ -64,7 +66,14 @@ func serverSetupDraftHasMailProfile(d serverSetupDraft) bool {
 }
 
 func serverSetupMailComponent(id string) bool {
-	return stringIn(id, "postfix", "dovecot", "rspamd", "roundcube") || serverSetupMailDependent(id)
+	return serverSetupMailProfileComponent(id) || serverSetupMailDependent(id)
+}
+
+// serverSetupMailProfileComponent reports a component that only the audited
+// mail profile installs: the SMTP server of the seat (smtp_server_seat.go),
+// Dovecot, Rspamd and Roundcube.
+func serverSetupMailProfileComponent(id string) bool {
+	return core.ManagesMailFor(id) || stringIn(id, "dovecot", "rspamd", "roundcube")
 }
 
 func serverSetupComponentSet(d serverSetupDraft) map[string]bool {

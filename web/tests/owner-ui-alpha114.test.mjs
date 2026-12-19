@@ -68,11 +68,13 @@ test('the webmail cleanup link always ends in a dialog that says why, or a sente
   const list = source('components/ServiceList.tsx');
   assert.match(list, /showToast\('info', t\('services\.cleanupWebmailNotNeeded'\)\)/);
   assert.match(list, /data-webmail-cleanup-why/);
-  assert.match(list, /data-builtin-sftp/, 'the built-in SFTP explanation is still only a tooltip');
-  for (const key of ['services.cleanupWebmailWhy', 'services.cleanupWebmailNotNeeded', 'services.useBuiltInSFTPHint']) {
+  // D-055: a component closed in the catalogue is not listed while it is not
+  // installed, so the closed-vsftpd branch with its built-in SFTP pointer
+  // (alpha.114) is gone with its two texts.
+  assert.doesNotMatch(list, /data-builtin-sftp/);
+  for (const key of ['services.cleanupWebmailWhy', 'services.cleanupWebmailNotNeeded']) {
     assert.ok(enScreens[key] && trScreens[key], key);
   }
-  assert.doesNotMatch(enScreens['services.useBuiltInSFTPHint'], /still being completed/);
 });
 
 test('a complete import offers the site, its DNS and its mailboxes; the import tells every reader', () => {

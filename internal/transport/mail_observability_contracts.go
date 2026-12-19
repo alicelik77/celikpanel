@@ -78,7 +78,40 @@ type MailPolicy struct {
 	// DNSBLLocked, Panel sunucudaki alıcı kısıtlarını yeniden yazmayacaksa
 	// okumada dolar. DNSBL ayarı salt okunur olur; boyut ve hız düzenlenebilir.
 	DNSBLLocked string `json:"dnsbl_locked,omitempty"`
+	// DeliveryBlocked is set on a read when Postfix cannot deliver to the
+	// mailboxes on this server (a MailPolicyBlocked* value, 19 Dec 2026);
+	// BlockedBy names the Postfix parameters that cause it. Additive.
+	// DeliveryBlocked, Postfix bu sunucudaki posta kutularına teslim
+	// edemiyorsa okumada dolar; BlockedBy buna yol açan Postfix ayarlarıdır.
+	DeliveryBlocked string   `json:"delivery_blocked,omitempty"`
+	BlockedBy       []string `json:"blocked_by,omitempty"`
+	// RepairDelivery, on a write, raises the limits on one mailbox file to
+	// the message size the save leaves, also when the size itself does not
+	// change: the screen's repair of DeliveryBlocked (19 Dec 2026).
+	// RepairDelivery, yazmada tek posta dosyası sınırlarını kaydın bıraktığı
+	// mesaj boyutuna yükseltir; boyut değişmese de.
+	RepairDelivery bool `json:"repair_delivery,omitempty"`
 }
+
+// Why Postfix cannot deliver to the mailboxes on this server
+// (MailPolicy.DeliveryBlocked).
+// Postfix'in bu sunucudaki posta kutularına neden teslim edemediği.
+const (
+	// The largest message is above a non-zero limit on one mailbox file
+	// (virtual_mailbox_limit, mailbox_size_limit). Postfix's virtual and
+	// local delivery agents then refuse to start ("fatal: configuration
+	// error: virtual_mailbox_limit is smaller than message_size_limit"),
+	// and mail for them waits in the queue. `postfix check` does not see it.
+	MailPolicyBlockedFileLimit = "mailbox_file_limit"
+	// A limit on one mailbox file is a value Postfix refuses as a number (a
+	// unit such as 50M, a word, or an expression that names nothing);
+	// Postfix's delivery agent then stops with "bad numerical configuration".
+	// Measured on Debian 13 and Ubuntu 26.04 (19 Dec 2026). The panel does
+	// not know what was meant, so the server owner corrects it.
+	// Tek posta dosyası sınırı Postfix'in sayı olarak kabul etmediği bir
+	// değerdir; teslim ajanı durur. Sunucu sahibi düzeltir.
+	MailPolicyBlockedFileLimitInvalid = "mailbox_file_limit_invalid"
+)
 
 // Mail policy refusal codes, carried in MailPolicyResponse.Code. The Panel
 // turns each into its typed HTTP answer. Error stays a fixed sentence and
@@ -194,6 +227,24 @@ type MailPolicyResponse struct {
 	// Unwritten, bu istek hiçbir şey yazmadığında doğrudur: main.cf değerleri
 	// zaten tutuyordu ve Postfix'ten yalnız yeniden yükleme istendi.
 	Unwritten bool `json:"unwritten,omitempty"`
+	// Raised names each limit on one mailbox file this write raised with the
+	// message size, from what main.cf held to what it holds now (D-022: a
+	// change of the owner's value is said). Empty when none was. Additive
+	// (19 Dec 2026).
+	// Raised, bu yazının mesaj boyutuyla birlikte yükselttiği her tek posta
+	// dosyası sınırını, main.cf'in tuttuğu değerden şimdikine adlandırır.
+	Raised []MailPolicyRaise `json:"raised,omitempty"`
+}
+
+// MailPolicyRaise is one limit on one mailbox file a save raised. From is
+// the value as main.cf held it (a number, or an expression such as
+// $my_limit), FromBytes what Postfix made of it, To the number written.
+// MailPolicyRaise, bir kaydın yükselttiği tek posta dosyası sınırıdır.
+type MailPolicyRaise struct {
+	Name      string `json:"name"`
+	From      string `json:"from"`
+	FromBytes int    `json:"from_bytes"`
+	To        int    `json:"to"`
 }
 
 type MailHealthResponse struct {

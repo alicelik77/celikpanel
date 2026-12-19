@@ -92,6 +92,8 @@ const eagerModules = [
   'src/lib/apiError.ts',
   'src/lib/remote.ts',
   'src/lib/requestIdentity.ts',
+  // 19 Dec 2026: the gate's "own user name changed" announcement (no copy).
+  'src/lib/ownIdentity.ts',
   'src/lib/componentCensus.ts',
   'src/lib/infrastructureZones.ts',
   'src/lib/panelUpdateDiscovery.ts',

@@ -507,7 +507,7 @@ func dnsOverviewAddressRows(in dnsOverviewInput) []dnsOverviewName {
 		}
 	}
 	add(d.PanelDomain, "panel", "this", "A", thisIP)
-	if serverSetupHasComponent(d, "postfix") && d.MailHostname != "" {
+	if serverSetupHasSMTPServer(d) && d.MailHostname != "" {
 		add(d.MailHostname, "mail", "this", "A", thisIP)
 	}
 	if in.Peer.Bound && in.Peer.IPv4 != "" {
