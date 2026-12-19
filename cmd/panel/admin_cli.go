@@ -135,6 +135,15 @@ func createOrUpdateAdmin(database *db.SQLiteDB, credentials adminCredentials, ou
 	repo := repositories.NewPostgresUserRepository(database.GetDB())
 
 	if existing, err := repo.GetByUsername(ctx, credentials.username); err == nil {
+		// Only an administrator is updated (19 December 2026). Since a user
+		// name can be changed, an administrator's former name can be given to
+		// a customer or a reseller; the command must never turn that account
+		// into an administrator with the owner's password and address.
+		// Yalnızca yönetici güncellenir: yöneticinin eski adı başka bir hesaba
+		// verilmiş olabilir; komut o hesabı asla yöneticiye çevirmez.
+		if existing.Role != "admin" {
+			return adminNameHeldRefusal(existing.Role)
+		}
 		existing.PasswordHash = hash
 		existing.Email = credentials.email
 		existing.Role = "admin"
@@ -157,6 +166,23 @@ func createOrUpdateAdmin(database *db.SQLiteDB, credentials adminCredentials, ou
 	}
 	fmt.Fprintln(out, "Created administrator / Yönetici oluşturuldu.")
 	return nil
+}
+
+// adminNameHeldRefusal says, in the command's two languages, that the name
+// belongs to an account that is not an administrator, that nothing was
+// changed, and what to do. It names the role, never the account's data.
+// Adın yönetici olmayan bir hesaba ait olduğunu, hiçbir şeyin değişmediğini ve
+// ne yapılacağını iki dilde söyler.
+func adminNameHeldRefusal(role string) error {
+	held, heldTR := "an account that is not an administrator", "yönetici olmayan bir hesap"
+	switch role {
+	case "customer":
+		held, heldTR = "a customer account", "bir müşteri hesabı"
+	case "reseller":
+		held, heldTR = "a reseller account", "bir bayi hesabı"
+	}
+	return fmt.Errorf("%s holds this user name, so nothing was changed. Give the command a different name, or rename that account in the panel first. / "+
+		"Bu kullanıcı adını %s kullanıyor; hiçbir şey değiştirilmedi. Komuta başka bir ad verin ya da önce o hesabın adını panelde değiştirin.", held, heldTR)
 }
 
 func parseAdminCredentialsJSON(content []byte) (adminCredentials, error) {

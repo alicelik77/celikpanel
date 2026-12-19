@@ -11774,15 +11774,39 @@ identity and never changes the name twice.
 
 A manager who may not manage the account gets the usual refusals of Users
 (403 for a customer or a team member, 404 for an account that is not theirs).
+Such an answer, or any other without one of the codes above, is never shown in
+the server's own words: the window says the panel's sentence, and the server's
+line, if any, sits under Details.
+- 404: "This account is not one you can change now, or it no longer exists, so nothing was changed. Reload the page to see the accounts as they are now." / "Bu hesap şu an değiştirebileceğiniz bir hesap değil ya da artık yok; hiçbir şey değiştirilmedi. Hesapları şimdiki hâliyle görmek için sayfayı yenileyin."
+- 403: "Your account may not change this user name, so nothing was changed. An administrator, or the reseller the account belongs to, can change it." / "Hesabınız bu kullanıcı adını değiştiremez; hiçbir şey değiştirilmedi. Bunu bir yönetici ya da hesabın bağlı olduğu bayi değiştirebilir."
+- Anything else: "The user name could not be saved, so nothing was changed. Try again; if it keeps happening, the server's administrator can read the reason under Details." / "Kullanıcı adı kaydedilemedi; hiçbir şey değiştirilmedi. Yeniden deneyin; sürerse sunucunun yöneticisi nedeni Ayrıntılar altında okuyabilir."
 
-**What keeps the old name.** Nothing on the server is named after a panel
-account: site, FTP, SSH and database accounts are named after the domain, and
-no password or path holds the name. Past records keep the name they were
-written with: activity entries, notices already stored, a transfer's record of
-the previous owner, and mail already sent. An authenticator app keeps showing
-the old name as its label; the code still works.
+**"Log in as".** Inside a "Log in as" session the account is the one signed in
+as: My account changes that account's name and asks that account's password,
+not the operator's; Users acts with that account's rights. The activity entry
+names the operator and the account acted as.
 
-Code: `cmd/panel/account_username_handler.go`, `web/src/components/ChangeUsernameModal.tsx`,
+**What follows the account, and what keeps the old name.** Nothing on the
+server is named after a panel account: site, FTP, SSH and database accounts are
+named after the domain, and no password or path holds the name. A subscription
+transfer that is still waiting for a decision and names the account as its
+receiver follows it to the new name, in the same save; an account that later
+takes the old name is not named by it. Past records keep the name they were
+written with: activity entries, notices already stored, decided transfers and a
+transfer's record of the previous owner, and mail already sent. An
+authenticator app keeps showing the old name as its label; the code still works.
+
+**A freed name and the command line.** `celikpanel create-admin` with a name
+that a customer or a reseller account now holds changes nothing and stops with
+"a customer account holds this user name, so nothing was changed. Give the
+command a different name, or rename that account in the panel first." (and the
+Turkish sentence in the same line); it updates an account only when that account
+already is an administrator. The account recovery by name sends its link to the
+current holder's own verified address, so a freed name cannot send it to anyone
+else.
+
+Code: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src/components/ChangeUsernameModal.tsx`,
 `web/src/components/AccountPage.tsx`, `web/src/components/UsersPage.tsx`,
 `web/src/lib/ownIdentity.ts`. Tests: `cmd/panel/account_username_handler_test.go`,
-`web/tests/username-change-mounted.test.mjs`.
+`cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
+`web/tests/access-hold-runtime.test.mjs`.

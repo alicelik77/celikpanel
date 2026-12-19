@@ -11640,15 +11640,39 @@ iki kez değişmez.
 | `account_username_request_invalid` (400) | "İstek okunamadı; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | Kişi: sayfayı yeniler, yeniden dener. |
 
 Hesabı yönetemeyen biri Kullanıcılar'ın olağan retlerini alır (müşteri ya da
-ekip üyesi için 403, kendisinin olmayan hesap için 404).
+ekip üyesi için 403, kendisinin olmayan hesap için 404). Böyle bir yanıt ya da
+yukarıdaki kodlardan birini taşımayan başka bir yanıt hiçbir zaman sunucunun
+kendi sözüyle gösterilmez: pencere panelin cümlesini söyler, sunucunun satırı
+varsa Ayrıntılar altındadır.
+- 404: "Bu hesap şu an değiştirebileceğiniz bir hesap değil ya da artık yok; hiçbir şey değiştirilmedi. Hesapları şimdiki hâliyle görmek için sayfayı yenileyin."
+- 403: "Hesabınız bu kullanıcı adını değiştiremez; hiçbir şey değiştirilmedi. Bunu bir yönetici ya da hesabın bağlı olduğu bayi değiştirebilir."
+- Diğerleri: "Kullanıcı adı kaydedilemedi; hiçbir şey değiştirilmedi. Yeniden deneyin; sürerse sunucunun yöneticisi nedeni Ayrıntılar altında okuyabilir."
 
-**Eski adı koruyanlar.** Sunucuda hiçbir şey panel hesabının adını taşımaz: site,
-FTP, SSH ve veritabanı hesapları alan adından adlandırılır; hiçbir parola ya da
-yol bu adı içermez. Geçmiş kayıtlar yazıldıkları adı korur: etkinlik kayıtları,
-saklanmış bildirimler, bir devrin önceki sahip kaydı ve gönderilmiş e-postalar.
-Doğrulama uygulaması etiket olarak eski adı göstermeye devam eder; kod çalışır.
+**"Farklı giriş yap".** "Farklı giriş yap" oturumunda hesap, girilen hesaptır:
+Hesabım o hesabın adını değiştirir ve operatörün değil o hesabın parolasını
+sorar; Kullanıcılar o hesabın yetkileriyle çalışır. Etkinlik kaydı operatörü ve
+adına işlem yapılan hesabı yazar.
 
-Kod: `cmd/panel/account_username_handler.go`, `web/src/components/ChangeUsernameModal.tsx`,
+**Hesapla birlikte gelenler ve eski adı koruyanlar.** Sunucuda hiçbir şey panel
+hesabının adını taşımaz: site, FTP, SSH ve veritabanı hesapları alan adından
+adlandırılır; hiçbir parola ya da yol bu adı içermez. Hâlâ karar bekleyen ve
+hesabı alıcı olarak anan bir abonelik devri, aynı kayıtta yeni ada geçer; eski
+adı sonradan alan bir hesap bu devirde anılmaz. Geçmiş kayıtlar yazıldıkları adı
+korur: etkinlik kayıtları, saklanmış bildirimler, karara bağlanmış devirler ve
+bir devrin önceki sahip kaydı, gönderilmiş e-postalar. Doğrulama uygulaması
+etiket olarak eski adı göstermeye devam eder; kod çalışır.
+
+**Boşalan ad ve komut satırı.** `celikpanel create-admin`, adı şu an bir müşteri
+ya da bayi hesabının taşıdığı bir adla çalıştırılırsa hiçbir şeyi değiştirmez ve
+"Bu kullanıcı adını bir müşteri hesabı kullanıyor; hiçbir şey değiştirilmedi.
+Komuta başka bir ad verin ya da önce o hesabın adını panelde değiştirin."
+cümlesiyle (aynı satırda İngilizcesiyle) durur; bir hesabı yalnız o hesap zaten
+yöneticiyse günceller. Adla hesap kurtarma bağlantısını adın şimdiki sahibinin
+kendi doğrulanmış adresine gönderir; boşalan bir ad onu başka birine
+gönderemez.
+
+Kod: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src/components/ChangeUsernameModal.tsx`,
 `web/src/components/AccountPage.tsx`, `web/src/components/UsersPage.tsx`,
 `web/src/lib/ownIdentity.ts`. Testler: `cmd/panel/account_username_handler_test.go`,
-`web/tests/username-change-mounted.test.mjs`.
+`cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
+`web/tests/access-hold-runtime.test.mjs`.

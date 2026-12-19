@@ -368,7 +368,7 @@ function AppRoutes() {
 // da çıkış. Yalnızca bilinmeyen oturum ya da hazır olma yanıtı sayfaları bağlı ve
 // erişilmez tutar; tam kurtarma sayfası uygulamanın hiç başlayamadığı yükleme içindir.
 function AuthGate() {
-  const { user, state, checking, unanswered, afterAnswer, failure, generation: authGenerationRef, retry, transitionAuthentication, markUnavailable, signinUnconfirmed } = usePanelSession();
+  const { user, state, checking, unanswered, afterAnswer, failure, generation: authGenerationRef, retry, rereadIdentity, transitionAuthentication, markUnavailable, signinUnconfirmed } = usePanelSession();
   // When the last suspension answer made the gate read who the person is again.
   const suspensionRead = useRef(0);
   const [observationRecovery, setObservationRecovery] = useState(false);
@@ -408,10 +408,10 @@ function AuthGate() {
   // reload. A read, never a repeat of the change.
   // Kişi kendi kullanıcı adını değiştirdi: kimlik yeniden okunur, sayfa yenilenmez.
   useEffect(() => {
-    const reread = () => { void retry(); };
+    const reread = () => { rereadIdentity(); };
     window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
     return () => window.removeEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);
-  }, [retry]);
+  }, [rereadIdentity]);
 
   // Watch every API response; a 401 means the session is gone, so return
   // to the login screen instead of showing broken pages.
@@ -492,7 +492,10 @@ function AuthGate() {
         <SuspendedScreen username={shown.username} suspended={shown.suspended} onSignedOut={signOut} />
       </Suspense>
     ) : (
-    <AuthProvider key={shown.username} user={shown} onLogout={signOut}>
+    // Drawn afresh only for another account ("Log in as" starts and ends with a full reload), never for the same
+    // account's new user name: that is shown in place and nothing typed is lost. An older answer: the name.
+    // Sayfalar yalnız başka bir hesap için baştan çizilir; aynı hesabın yeni adı yerinde gösterilir.
+    <AuthProvider key={shown.account_id ?? shown.username} user={shown} onLogout={signOut}>
         <LicenseOnboarding onRecoveryChange={setObservationRecovery} suspended={state !== 'ready'}>
         <Suspense fallback={<PageLoading />}>
           <ComponentOperationProvider>

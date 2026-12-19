@@ -653,8 +653,9 @@ const screenPartBudgets = {
   // users.renamed, err.account_username_*): My account's card and window, the manager's
   // window on Users and their refusals. A new part, since "settings" and "errors" are at
   // their budgets; no existing part's budget is raised; set with at least 25% headroom
-  // from its Turkish file (measured 3.19 / 0.96 KiB).
-  accountName: kib(4.5, 1.5),
+  // from its Turkish file (measured 3.76 / 1.14 KiB with the three sentences for a refusal
+  // that carries no known code, review of PR #498).
+  accountName: kib(5.25, 1.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

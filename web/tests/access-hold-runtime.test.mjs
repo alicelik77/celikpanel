@@ -575,22 +575,78 @@ test('the first session and readiness reads are a checking state; could not be c
 
 // 19 December 2026: a person who changed their own user name sees the new name at once. The
 // change's page announces it; the gate reads who is signed in again (a read, never a repeat of
-// the change) and the pages are drawn for the new name, without a reload.
-test('a changed own user name is read again on its announcement and shown without a reload', async () => {
+// the change) and shows the new name in place: the pages are not drawn again, so what was typed
+// elsewhere on the page stays (review of PR #498, S4).
+test('a changed own user name is read again on its announcement and shown in place, without a reload or a rebuilt page', async () => {
   let name = 'admin';
-  const replies = { me: async () => ({ ...admin, username: name }), availability: async () => available('ready'), management: async () => Response.json({}) };
+  const replies = { me: async () => ({ ...admin, account_id: 1, username: name }), availability: async () => available('ready'), management: async () => Response.json({}) };
   mounts = 0;
   try {
     await gate(replies);
+    await useThePage();
     assert.equal(tree.root.findByType('section').props['data-user'], 'admin');
     assert.equal(OWN_IDENTITY_CHANGED_EVENT, 'celikpanel:own-identity-changed');
     name = 'admin.k';
     await act(async () => { announceOwnIdentityChanged(); });
     await act(async () => {});
     assert.equal(tree.root.findByType('section').props['data-user'], 'admin.k', 'the new name is not shown');
+    assertPageAsLeft('after the own rename');
     assert.equal(reloads, 0, 'the page was reloaded');
     assert.equal(tree.root.findAllByType('aside').length, 0, 'the page was replaced while reading');
     assert.equal((globalThis.holdTest.requests ?? []).filter(([, method]) => method !== 'GET').length, 0, 'the announcement sent a change');
+  } finally { await clean(); }
+});
+
+// The rename can finish while an earlier read of who is signed in is still running; that read began before the
+// change and may answer with the old name. The announcement sets it aside and reads again, so the screen always ends
+// with the new name, also when the old read answers last (review of PR #498, S4).
+test('a rename announced while a read is in flight still ends with the new name', async () => {
+  let name = 'admin', reads = 0;
+  const late = [];
+  const replies = {
+    me: () => { reads++; if (reads === 1) return Promise.resolve({ ...admin, account_id: 1, username: name }); const said = name; return new Promise(done => late.push(() => done({ ...admin, account_id: 1, username: said }))); },
+    availability: async () => available('ready'), management: async () => Response.json({}),
+  };
+  mounts = 0;
+  try {
+    await gate(replies);
+    await useThePage();
+    // A read of who is signed in starts and has not answered yet.
+    await act(async () => { announceOwnIdentityChanged(); });
+    assert.equal(reads, 2);
+    // Meanwhile the rename is saved and announced: a new read starts.
+    name = 'admin.k';
+    await act(async () => { announceOwnIdentityChanged(); });
+    assert.equal(reads, 3, 'the announcement made while a read ran was lost');
+    // The new read answers first, the old one (with the name from before the change) last: the new name stays.
+    await act(async () => { late[1](); });
+    await act(async () => {});
+    await act(async () => { late[0](); });
+    await act(async () => {});
+    assert.equal(tree.root.findByType('section').props['data-user'], 'admin.k', 'the read from before the change was shown');
+    assertPageAsLeft('after the second read');
+    assert.equal(reads, 3, 'more reads than announcements');
+    assert.equal(tree.root.findAllByType('aside').length, 0);
+  } finally { await clean(); }
+});
+
+// Another account is a different page tree: a sign-in as someone else draws the pages afresh; "Log in as" starts and
+// ends with a full reload. A new name of the same account does not.
+test('the page tree is drawn afresh for another account, not for a new name of the same account', async () => {
+  const gateSource = app.slice(app.indexOf('function AuthGate()'), app.indexOf('function StandaloneRecovery('));
+  assert.match(gateSource, /<AuthProvider key=\{shown\.account_id \?\? shown\.username\}/);
+  assert.match(source('../src/components/UsersPage.tsx'), /Full reload: the whole shell re-derives from the new session/);
+  assert.match(source('../src/components/Layout.tsx'), /fetch\('\/api\/v1\/auth\/unimpersonate', \{ method: 'POST' \}\);\s*window\.location\.assign\('\/'\);/);
+  // A different account that took a freed name is a new page tree.
+  let who = { ...admin, account_id: 1, username: 'admin' };
+  const replies = { me: async () => who, availability: async () => available('ready'), management: async () => Response.json({}) };
+  mounts = 0;
+  try {
+    await gate(replies);
+    who = { ...admin, account_id: 2, username: 'admin' };
+    await act(async () => { announceOwnIdentityChanged(); });
+    await act(async () => {});
+    assert.equal(mounts, 2, 'the pages of one account were kept for another');
   } finally { await clean(); }
 });
 

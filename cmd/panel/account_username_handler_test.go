@@ -462,24 +462,170 @@ func TestOwnUsernameRouteGatesFollowTheEmailChange(t *testing.T) {
 	}
 }
 
-// An administrator who impersonates a customer holds the customer's session;
-// the customer's name changes only with the customer's own password.
-func TestOwnUsernameImpersonatingAdministratorNeedsTheCustomersPassword(t *testing.T) {
+// actingAsOf reads the audit row's acting_as (0 when the person acted as
+// themselves).
+func (f *usernameFixture) actingAsOf(t *testing.T, resourceID int) int {
+	t.Helper()
+	var acting int
+	if err := f.panel.db.GetDB().QueryRow(
+		`SELECT COALESCE(acting_as, 0) FROM audit_logs WHERE action LIKE 'user.rename:%' AND resource_type = 'user' AND resource_id = ? ORDER BY id DESC LIMIT 1`,
+		resourceID).Scan(&acting); err != nil {
+		t.Fatal(err)
+	}
+	return acting
+}
+
+// Inside a real "Log in as" session (sessions.CreateImpersonation, as the
+// panel opens one), the own route renames the account being looked at and asks
+// that account's password, never the operator's. The operator's own session
+// and the "Log in as" session both stay; the audit names the operator acting
+// as the account.
+func TestOwnUsernameInsideLogInAsNeedsTheAccountsPassword(t *testing.T) {
 	f := newUsernameFixture(t)
-	customerHash, err := auth.HashPassword("the customer's own password")
+	ctx := context.Background()
+	const customerPassword = "the customer's own password"
+	customerHash, err := auth.HashPassword(customerPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.panel.db.GetDB().Exec(`UPDATE users SET password_hash = ? WHERE id = ?`, customerHash, authzMatrixCustomerID); err != nil {
 		t.Fatal(err)
 	}
+	logInAs, err := f.panel.sessions.CreateImpersonation(ctx, authzMatrixCustomerID, authzMatrixAdminID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := f.nameOf(t, authzMatrixCustomerID)
-	recorder := f.send(t, authzMatrixCustomerID, usernameSend{body: usernameBody("taken-over", usernameTestPassword)})
+	// The operator's own password is not the account's.
+	recorder := f.send(t, authzMatrixCustomerID, usernameSend{body: usernameBody("taken-over", usernameTestPassword), token: logInAs})
 	if recorder.Code != http.StatusForbidden || usernameCode(t, recorder) != errCodeUsernameWrongPassword {
-		t.Fatalf("administrator's password on the customer's session: %d %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("the operator's password inside Log in as: %d %s", recorder.Code, recorder.Body.String())
 	}
 	if got := f.nameOf(t, authzMatrixCustomerID); got != before {
 		t.Fatalf("the customer's name changed to %q", got)
+	}
+	// The account's own password renames it.
+	recorder = f.send(t, authzMatrixCustomerID, usernameSend{body: usernameBody("seen-by-operator", customerPassword), token: logInAs})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("the customer's password inside Log in as: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if got := f.nameOf(t, authzMatrixCustomerID); got != "seen-by-operator" {
+		t.Fatalf("stored %q", got)
+	}
+	if !f.sessionLives(logInAs) {
+		t.Fatal("the Log in as session that made the change ended")
+	}
+	if !f.sessionLives(f.tokens[authzMatrixAdminID]) {
+		t.Fatal("the operator's own session ended")
+	}
+	if f.sessionLives(f.tokens[authzMatrixCustomerID]) {
+		t.Fatal("the customer's own other session survived")
+	}
+	rows := f.renameRows(t, authzMatrixCustomerID)
+	if last := rows[len(rows)-1]; last.actor != authzMatrixAdminID || f.actingAsOf(t, authzMatrixCustomerID) != authzMatrixCustomerID {
+		t.Fatalf("audit row %+v acting_as %d", last, f.actingAsOf(t, authzMatrixCustomerID))
+	}
+}
+
+// The managed route called from inside a real "Log in as" session acts with
+// the rights of the account being looked at: an administrator looking at a
+// reseller may rename that reseller's customer (audited as the administrator
+// acting as the reseller), and nothing outside the reseller's own accounts.
+func TestManagedUsernameInsideLogInAsUsesTheAccountsRights(t *testing.T) {
+	f := newUsernameFixture(t)
+	logInAs, err := f.panel.sessions.CreateImpersonation(context.Background(), authzMatrixResellerID, authzMatrixAdminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := f.send(t, authzMatrixResellerID, usernameSend{path: managedUsernamePath(authzMatrixCustomerID), body: managedUsernameBody("via-log-in-as"), token: logInAs})
+	if recorder.Code != http.StatusOK || f.nameOf(t, authzMatrixCustomerID) != "via-log-in-as" {
+		t.Fatalf("the reseller's customer inside Log in as: %d %s", recorder.Code, recorder.Body.String())
+	}
+	rows := f.renameRows(t, authzMatrixCustomerID)
+	if last := rows[len(rows)-1]; last.actor != authzMatrixAdminID || f.actingAsOf(t, authzMatrixCustomerID) != authzMatrixResellerID {
+		t.Fatalf("audit row %+v acting_as %d", last, f.actingAsOf(t, authzMatrixCustomerID))
+	}
+	for _, target := range []int{authzMatrixOutsiderID, authzMatrixResellerID, authzMatrixAdminID} {
+		before := f.nameOf(t, target)
+		recorder := f.send(t, authzMatrixResellerID, usernameSend{path: managedUsernamePath(target), body: managedUsernameBody(fmt.Sprintf("outside-%d", target)), token: logInAs})
+		if recorder.Code != http.StatusNotFound || f.nameOf(t, target) != before {
+			t.Fatalf("target %d inside the reseller's Log in as: %d %s", target, recorder.Code, recorder.Body.String())
+		}
+	}
+	if !f.sessionLives(logInAs) || !f.sessionLives(f.tokens[authzMatrixAdminID]) {
+		t.Fatal("a session of the operator ended")
+	}
+}
+
+// A manager's rename ends the "Log in as" sessions the renamed account had
+// opened as an operator, as a password change does.
+func TestManagedUsernameEndsTheRenamedAccountsLogInAsSessions(t *testing.T) {
+	f := newUsernameFixture(t)
+	opened, err := f.panel.sessions.CreateImpersonation(context.Background(), authzMatrixCustomerID, authzMatrixResellerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.sessionLives(opened) {
+		t.Fatal("the reseller's Log in as session is not valid to begin with")
+	}
+	recorder := f.send(t, authzMatrixAdminID, usernameSend{path: managedUsernamePath(authzMatrixResellerID), body: managedUsernameBody("renamed-reseller")})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("rename the reseller: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if f.sessionLives(opened) {
+		t.Fatal("the renamed reseller's Log in as session survived")
+	}
+	if !f.sessionLives(f.tokens[authzMatrixCustomerID]) {
+		t.Fatal("the customer's own session ended with the reseller's rename")
+	}
+}
+
+// Open transfer requests name the receiver as text. In the rename's own
+// transaction, the open ones naming the old name follow the account to its new
+// name; decided ones keep the name they were decided with; an account that
+// later takes the old name is never the one an open request means.
+func TestUsernameChangeMovesOpenTransferRequestsToTheNewName(t *testing.T) {
+	f := newUsernameFixture(t)
+	db := f.panel.db.GetDB()
+	old := f.nameOf(t, authzMatrixOutsiderID)
+	if _, err := db.Exec(`
+		INSERT INTO subscription_transfers (request_id, subscription_id, status, from_owner_id, requested_to, requested_by, decided_at)
+		VALUES ('open-to-outsider', ?, 'requested', ?, ?, ?, NULL),
+		       ('decided-to-outsider', ?, 'rejected', ?, ?, ?, datetime('now')),
+		       ('open-to-someone-else', ?, 'requested', ?, 'someone-else', ?, NULL)`,
+		authzMatrixCustomerSubID, authzMatrixCustomerID, old, authzMatrixCustomerID,
+		authzMatrixCustomerSubID, authzMatrixCustomerID, old, authzMatrixCustomerID,
+		authzMatrixResellerSubID, authzMatrixResellerID, authzMatrixResellerID); err != nil {
+		t.Fatal(err)
+	}
+	requestedTo := func(requestID string) string {
+		var name string
+		if err := db.QueryRow(`SELECT requested_to FROM subscription_transfers WHERE request_id = ?`, requestID).Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		return name
+	}
+	recorder := f.send(t, authzMatrixAdminID, usernameSend{path: managedUsernamePath(authzMatrixOutsiderID), body: managedUsernameBody("outsider-new")})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("rename: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if got := requestedTo("open-to-outsider"); got != "outsider-new" {
+		t.Fatalf("the open request names %q, want the new name", got)
+	}
+	if got := requestedTo("decided-to-outsider"); got != old {
+		t.Fatalf("the decided request was rewritten to %q", got)
+	}
+	if got := requestedTo("open-to-someone-else"); got != "someone-else" {
+		t.Fatalf("a request naming another receiver was rewritten to %q", got)
+	}
+	// Another account takes the freed name: the open request still means the
+	// renamed account, never the new holder.
+	recorder = f.send(t, authzMatrixAdminID, usernameSend{path: managedUsernamePath(authzMatrixCustomerID), body: managedUsernameBody(old)})
+	if recorder.Code != http.StatusOK || f.nameOf(t, authzMatrixCustomerID) != old {
+		t.Fatalf("give the old name to another account: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if got := requestedTo("open-to-outsider"); got != "outsider-new" {
+		t.Fatalf("the open request now names %q, the new holder of the old name", got)
 	}
 }
 

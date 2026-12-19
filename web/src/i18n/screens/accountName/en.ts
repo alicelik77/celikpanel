@@ -29,6 +29,10 @@ export const enAccountNameScreens = {
     'account.username.saving': 'Saving your new user name. Nothing else is needed; this takes a few seconds.',
     'account.username.outcomeUnknown': 'It is not known yet whether your new user name was saved. This is not a failure. The name shown on this page was read again; if it is still the old one, try again.',
     'account.username.changed': 'Your user name was changed. From now on you sign in with {name}.',
+    // A refusal that carries no code the window knows (D-024 order).
+    'account.username.refusedNotFound': 'This account is not one you can change now, or it no longer exists, so nothing was changed. Reload the page to see the accounts as they are now.',
+    'account.username.refusedForbidden': 'Your account may not change this user name, so nothing was changed. An administrator, or the reseller the account belongs to, can change it.',
+    'account.username.refusedOther': 'The user name could not be saved, so nothing was changed. Try again; if it keeps happening, the server\'s administrator can read the reason under Details.',
     'err.account_username_request_invalid': 'The request could not be read, so nothing was changed. Reload the page and try again.',
     'err.account_username_invalid': 'This user name cannot be used, so nothing was changed. A user name has 3 to 32 characters: English letters, digits, dot (.), hyphen (-) or underscore (_), and begins with a letter or a digit.',
     'err.account_username_reserved': 'This user name is kept for the panel itself, so nothing was changed. Enter a different name.',

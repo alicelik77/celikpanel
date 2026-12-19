@@ -219,12 +219,15 @@ test('The window sends one identity, visibly waits, then the card and the whole 
   } finally { await cleanup(); }
 });
 
-test('The sign-in gate reads who is signed in again when the name changes (no reload)', () => {
+test('The sign-in gate reads who is signed in again when the name changes (no reload, no rebuilt page)', () => {
   const app = source('App.tsx');
   assert.ok(app.includes("import { OWN_IDENTITY_CHANGED_EVENT } from './lib/ownIdentity';"));
   assert.ok(app.includes('window.addEventListener(OWN_IDENTITY_CHANGED_EVENT, reread);'));
-  assert.ok(app.includes('const reread = () => { void retry(); };'));
-  assert.ok(app.includes('<AuthProvider key={shown.username}'), 'the pages are not drawn again for the new name');
+  // A read that is already running is followed by one more (auth/usePanelSession.ts), and the pages are keyed by the
+  // account, not by its name, so they are not drawn again (both mounted in tests/access-hold-runtime.test.mjs).
+  assert.ok(app.includes('const reread = () => { rereadIdentity(); };'));
+  assert.ok(app.includes('<AuthProvider key={shown.account_id ?? shown.username}'), 'the pages are drawn again for the new name');
+  assert.ok(!app.includes('key={shown.username}'));
   assert.ok(!source('components/AccountPage.tsx').includes('location.reload'));
   assert.ok(!source('components/ChangeUsernameModal.tsx').includes('location.reload'));
 });
@@ -378,6 +381,47 @@ for (const locale of ['en', 'tr']) {
         assert.deepEqual(changed, [], `${code}: the list was told of a change`);
         assert.equal(dialog().length, 1);
         assert.equal(field('username').props.disabled, false);
+      } finally { await cleanup(); }
+    }
+  });
+}
+
+// Review of PR #498, S3: an answer that carries no code this window knows (a refusal from before the handler runs,
+// such as 403 or 404, or a server error) says the panel's own sentence in the reader's language: what happened, that
+// nothing was changed, what to do. The server's own line is never the sentence; it may only sit under Details.
+const uncoded = [
+  [404, () => Response.json({ error: 'user not found' }, { status: 404 }), 'account.username.refusedNotFound', 'user not found'],
+  [403, () => Response.json({ error: 'forbidden' }, { status: 403 }), 'account.username.refusedForbidden', 'forbidden'],
+  [500, () => new Response('internal error', { status: 500 }), 'account.username.refusedOther', 'internal error'],
+];
+const bannerSentence = () => {
+  const alert = tree.root.find((node) => node.props['data-username-refusal'] !== undefined);
+  const banner = alert.find((node) => node.props.role === 'alert');
+  return { alert, sentence: labelOf(banner.findByType('span')), details: banner.findAllByType('details').map(labelOf).join(' ') };
+};
+for (const [status, answer, key, raw] of uncoded) {
+  test(`An uncoded ${status} in either window says the panel's own Turkish sentence, never the server's line`, async () => {
+    const sentence = catalogue.tr[key];
+    assert.ok(sentence && catalogue.en[key], `no words for ${key}`);
+    assert.match(sentence, /hiçbir şey değiştirilmedi/);
+    assert.match(catalogue.en[key], /nothing was changed/);
+    for (const managed of [true, false]) {
+      const changed = [];
+      serve({ locale: 'tr', change: answer });
+      try {
+        if (managed) { await mountManaged(changed); await type('username', 'bora.y'); }
+        else { await mount(); await openDialog(); await type('username', 'other.name'); await type('current-password', 'secret password'); }
+        await submit();
+        const shown = bannerSentence();
+        assert.equal(shown.alert.props['data-username-refusal'], '', `${status}: called a coded refusal`);
+        assert.ok(shown.sentence.includes(sentence), `${status} (${managed ? 'managed' : 'own'}): the Turkish sentence is not shown: ${shown.sentence}`);
+        assert.ok(!shown.sentence.includes(raw), `${status}: the server's line is the sentence`);
+        // The server's line, when shown at all, is under Details.
+        assert.equal(text().split(raw).length - 1, shown.details.split(raw).length - 1, `${status}: the server's line is outside Details`);
+        assert.equal(dialog().length, 1, `${status}: the window closed`);
+        assert.deepEqual(changed, [], `${status}: the list was told of a change`);
+        assert.equal(globalThis.currentTest.events.length, 0, `${status}: a change was announced`);
+        assert.equal(globalThis.currentTest.toasts.length, 0);
       } finally { await cleanup(); }
     }
   });

@@ -6,6 +6,7 @@ import { readApiError, type ApiError } from '../lib/apiError';
 import { REQUEST_ID_HEADER, answerWasLost, newRequestId } from '../lib/requestIdentity';
 import { Button, Dialog, ErrorBanner, Spinner, inputClass } from './ui';
 import { PasswordInput } from './PasswordInput';
+import type { TranslationKey } from '../i18n/en';
 
 export const OWN_USERNAME_URL = '/api/v1/auth/username';
 export const managedUsernameURL = (id: number) => `/api/v1/users/${id}/username`;
@@ -21,6 +22,17 @@ const USERNAME_MAX = 32;
 
 // The Panel's own word that the result is not known (D-029).
 const OPEN_OUTCOMES = new Set(['REQUEST_OUTCOME_UNKNOWN', 'REQUEST_IN_PROGRESS']);
+
+// The window's own sentence for a refusal that carries no code it knows, such
+// as the 404 or 403 answered before the change is looked at (D-024): what
+// happened, that nothing was changed, what to do. The server's own line goes
+// under Details (ErrorBanner), never in its place.
+// Penceredeki, bilinen bir kodu olmayan retlerin cümlesi; sunucunun satırı Ayrıntılar'dadır.
+function refusalSentence(status: number): TranslationKey {
+    if (status === 404) return 'account.username.refusedNotFound';
+    if (status === 403) return 'account.username.refusedForbidden';
+    return 'account.username.refusedOther';
+}
 
 // A panel account's user name is changed (19 December 2026). Two dialogues,
 // one field:
@@ -90,7 +102,7 @@ export function ChangeUsernameModal({
     const [name, setName] = useState('');
     const [password, setPassword] = useState('');
     const [saving, setSaving] = useState(false);
-    const [refusal, setRefusal] = useState<ApiError | null>(null);
+    const [refusal, setRefusal] = useState<{ problem: ApiError; status: number } | null>(null);
     const [unknown, setUnknown] = useState(false);
     const alive = useRef(true);
     // The identity of a send whose result is not known, and its name.
@@ -148,7 +160,7 @@ export function ChangeUsernameModal({
             }
             pending.current = null;
             if (!alive.current) return;
-            setRefusal(problem);
+            setRefusal({ problem, status: res.status });
             if (problem.code === 'account_username_wrong_password') setPassword('');
         } catch {
             // The connection failed or the bound passed: whether the name was
@@ -206,8 +218,8 @@ export function ChangeUsernameModal({
                     </p>
                 )}
                 {refusal && !saving && (
-                    <div role="alert" data-username-refusal={refusal.code ?? ''}>
-                        <ErrorBanner error={refusal} />
+                    <div role="alert" data-username-refusal={refusal.problem.code ?? ''}>
+                        <ErrorBanner error={refusal.problem} sentence={refusalSentence(refusal.status)} />
                     </div>
                 )}
             </div>
@@ -229,7 +241,7 @@ export function ManagedUsernameModal({
     const { t } = useI18n();
     const [name, setName] = useState('');
     const [saving, setSaving] = useState(false);
-    const [refusal, setRefusal] = useState<ApiError | null>(null);
+    const [refusal, setRefusal] = useState<{ problem: ApiError; status: number } | null>(null);
     const [unknown, setUnknown] = useState(false);
     const alive = useRef(true);
     useEffect(() => () => {
@@ -272,7 +284,7 @@ export function ManagedUsernameModal({
             }
             const problem = await readApiError(res);
             if (!alive.current) return;
-            setRefusal(problem);
+            setRefusal({ problem, status: res.status });
         } catch {
             // Nothing is sent again; the list is read so the person can look.
             outcomeUnknown();
@@ -317,8 +329,8 @@ export function ManagedUsernameModal({
                     </p>
                 )}
                 {refusal && !saving && (
-                    <div role="alert" data-username-refusal={refusal.code ?? ''}>
-                        <ErrorBanner error={refusal} />
+                    <div role="alert" data-username-refusal={refusal.problem.code ?? ''}>
+                        <ErrorBanner error={refusal.problem} sentence={refusalSentence(refusal.status)} />
                     </div>
                 )}
             </div>
