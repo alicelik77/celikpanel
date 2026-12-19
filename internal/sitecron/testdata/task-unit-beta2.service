@@ -1,0 +1,39 @@
+# CelikPanel scheduled task 3 of site 7 (docs/SITE-SANDBOX.md section 9).
+# celikpanel-task: 0123456789abcdef
+# Made from line 4 of /etc/celikpanel-cron/7.crontab: change the task there (or on the
+# site's Scheduled tasks screen), not here. It runs without CelikPanel:
+#   systemctl status celikcron-7-3.service ; journalctl -u celikcron-7-3.service
+#
+# CelikPanel zamanlanmis gorevi: sitenin kendi sinirlari icinde calisir.
+[Unit]
+Description=CelikPanel task 3 of site 7
+ConditionPathExists=/etc/systemd/system/celiksite_7.slice
+
+[Service]
+Type=oneshot
+KillMode=process
+NoNewPrivileges=yes
+User=shop_example_test
+Group=shop_example_test
+Slice=celiksite_7.slice
+WorkingDirectory=/var/www/celikpanel/sites/shop.example.test
+UMask=0002
+Environment=PATH=/usr/bin:/bin SHELL=/bin/sh
+EnvironmentFile=-/etc/environment
+EnvironmentFile=-/etc/default/locale
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-task-helper egress-add --unit=celikcron-7-3.service
+ExecStart=/bin/sh /etc/celikpanel-cron/7.d/3.sh
+ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-task-helper egress-remove --unit=celikcron-7-3.service
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+PrivateTmp=yes
+ProtectProc=invisible
+BindReadOnlyPaths=/etc/celikpanel-passwd/shop_example_test/passwd:/etc/passwd /etc/celikpanel-passwd/shop_example_test/group:/etc/group
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail -/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns -/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd -/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid -/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim -/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd -/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports -/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp -/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-sandbox -/run/celikpanel-ftp
+SocketBindDeny=any
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
+LimitCORE=0
+IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32

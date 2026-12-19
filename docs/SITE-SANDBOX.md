@@ -687,6 +687,14 @@ the server takes back while it restarts.
     `BindPaths=` source lies below it and keeps working (systemd resolves a
     bind's source on the host's tree: measured on systemd 257, read in
     systemd 249's `namespace.c`).
+  - `/etc/apache2`, `/etc/exim4`, `/var/spool/exim4` (H1, 19 December 2026):
+    the other web server's and mail server's own folders (D-055). Every
+    site's virtual host under `/etc/apache2` names its domain, `/etc/exim4`
+    holds the mail routing and its lists, and `/var/spool/exim4` is Exim's
+    queue (the messages and their addresses). Apache and Exim read them as
+    root or as their own accounts; a site reaches them over the network. Exim's
+    `sendmail` already gained nothing inside a site unit (`NoNewPrivileges`:
+    measured in S2, it stopped at Exim's log folder and accepted nothing).
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`,
     `/etc/at.allow`: the sign-in and job rules, which name accounts; the
     servers that read them (sshd, vsftpd, cron, at) are not site units. An
@@ -832,6 +840,22 @@ for a later check. The state read of a site's
 own PHP service proves a file without the bind without that line
 (`Caps.UnitWithoutAccountView`, as for the address block); a program's status
 proof reports the missing bind as what it is.
+
+**When the list grows (H1, 19 December 2026).** The step recognises a unit's
+hidden-paths line only as this release's line or as a line a published
+release wrote, and those are kept as frozen text
+(`sitesandbox.publishedHiddenLines`: alpha.170's two lines and the one line
+beta.1 and beta.2 wrote for every kind), never computed from today's lists. So
+on a server updated from beta.1 or beta.2 the same step, with no button, gives
+CelikPanel's own unchanged units the line with Apache's and Exim's folders, in
+place and sealed again, and restarts each one that was running once; until that
+restart a running unit keeps the view it started with, and a restarted unit
+that does not run again is named critical (`start_failed`) until it runs, as
+above. Scheduled tasks are written again once at the first start (render
+version 6); a running task keeps its view until its next run. A unit whose line
+the owner changed is left and named as before. A release published with a
+changed list has its line frozen there by its release record
+(OPERATIONS.md §3); a test fails until it is.
 
 **What CelikPanel runs with a site's account (R4c3, 17 December 2026).** A
 database file loaded into a site's database (an import, a restore, a move),

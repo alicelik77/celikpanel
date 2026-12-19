@@ -53,6 +53,14 @@ package main
 // release's line exist (the R4b forms of this branch were never published), so
 // sitesandbox.earlierHiddenLines is unchanged.
 //
+// H1 (19 December 2026): the one list grew by Apache's and Exim's folders
+// (/etc/apache2, /etc/exim4, /var/spool/exim4). The lines published releases
+// wrote are frozen text (sitesandbox.publishedHiddenLines: alpha.170's two and
+// the one of beta.1 and beta.2), so a unit beta.1 or beta.2 wrote is
+// recognised and given this release's line by this step, sealed again, and
+// restarted once if it ran, exactly as alpha.170's units are; nothing else of
+// the step changes.
+//
 // Going back (D-025): an earlier release renders its own text for a unit at
 // its next operation on it, and its own address block step leaves a unit in
 // this form as it is (it changes only its one line). The filtered files stay

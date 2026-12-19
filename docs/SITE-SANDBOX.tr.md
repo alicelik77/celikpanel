@@ -551,6 +551,13 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     başladıktan sonra yapılan bir bağlama da ona ulaşmaz; birimin kendi `BindPaths=` kaynağı onun altındadır ve çalışmaya devam eder
     (systemd bir bağlamanın kaynağını ana sistemin ağacında çözer: systemd 257'de ölçüldü, systemd
     249'un `namespace.c` dosyasında okundu).
+  - `/etc/apache2`, `/etc/exim4`, `/var/spool/exim4` (H1, 19 Aralık 2026): öteki web sunucusunun ve
+    posta sunucusunun kendi klasörleri (D-055). `/etc/apache2` altındaki her sitenin sanal sunucusu
+    alan adını adlandırır, `/etc/exim4` posta yönlendirmesini ve listelerini tutar, `/var/spool/exim4`
+    Exim'in kuyruğudur (iletiler ve adresleri). Apache ve Exim onları root olarak ya da kendi
+    hesaplarıyla okur; bir site onlara ağ üzerinden ulaşır. Exim'in `sendmail` programı bir site
+    biriminin içinde zaten bir şey kazanmıyordu (`NoNewPrivileges`: S2'de ölçüldü, Exim'in günlük
+    klasöründe durdu ve hiçbir şey kabul etmedi).
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`, `/etc/at.allow`: hesapları adlandıran
     giriş ve iş kuralları; onları okuyan sunucular (sshd, vsftpd, cron, at) site birimi değildir. Bir
     görevdeki SSH istemcisi kalan `/etc/ssh/ssh_config` dosyasını okur.
@@ -672,6 +679,20 @@ adımı yeniden çalıştırır. Sitenin kendi
 PHP hizmetinin durum okuması, bağlamayı taşımayan bir dosyayı o satır olmadan kanıtlar
 (`Caps.UnitWithoutAccountView`, adres engelinde olduğu gibi); bir programın durum kanıtı ise eksik
 bağlamayı olduğu gibi bildirir.
+
+**Liste büyüdüğünde (H1, 19 Aralık 2026).** Adım bir birimin gizli yollar satırını yalnız bu sürümün
+satırı ya da yayımlanmış bir sürümün yazdığı bir satır olarak tanır; bunlar bugünkü listelerden
+hesaplanmaz, sabit metin olarak tutulur (`sitesandbox.publishedHiddenLines`: alpha.170'in iki satırı ve
+beta.1 ile beta.2'nin her tür için yazdığı tek satır). Böylece beta.1 ya da beta.2'den güncellenen bir
+sunucuda aynı adım, hiçbir düğme olmadan, CelikPanel'in kendi değişmemiş birimlerine Apache'nin ve
+Exim'in klasörlerini de gizleyen satırı yerinde ve yeniden mühürlenmiş olarak verir ve çalışan her
+birimi bir kez yeniden başlatır; bu yeniden başlatmaya kadar çalışan bir birim başladığı görünümü korur,
+yeniden başlatılıp yeniden çalışmayan bir birim, yukarıdaki gibi, çalışana kadar kritik
+(`start_failed`) olarak adlandırılır. Zamanlanmış görevler ilk başlangıçta bir kez yeniden yazılır
+(çizim sürümü 6); çalışan bir görev sonraki çalışmasına kadar görünümünü korur. Satırını sahibin
+değiştirdiği bir birim önceki gibi bırakılır ve adlandırılır. Listesi değişmiş olarak yayımlanan bir
+sürümün satırı, o sürümün yayın kaydıyla oraya sabitlenir (OPERATIONS.tr.md §3); sabitlenene kadar bir
+test başarısız olur.
 
 **CelikPanel'in bir sitenin hesabıyla çalıştırdıkları (R4c3, 17 Aralık 2026).** Bir sitenin
 veritabanına yüklenen veritabanı dosyası (içe aktarma, geri yükleme, taşıma), bir uygulamanın kurulum
