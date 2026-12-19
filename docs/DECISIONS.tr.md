@@ -19,6 +19,48 @@ git'te yaşar; bu dosya strateji içindir. En yeni en üstte.
 > kayıtlar saat tarihini kullanır; D-029 dışında 10, 11 veya 12 Ekim 2026 tarihli bir
 > kayıt gerçektir.
 
+## D-056 · Her hizmet, birden çok programın doldurabileceği bir görevdir
+
+*2026-12-19 · Sahibin 19 Aralık 2026 yönü · yeni kod için bir kural; bu kayıtla kişinin gördüğü hiçbir şey değişmez; kurulu hiçbir panel değişmedi*
+
+**Sahibin sözleri** (19 Aralık 2026): "Sistemdeki her servisin alternatifi olabilir. hiçbirşey
+vazgeçilmez değildir. postfix gibi bir servise bağlı sistem kurman hata idi. her zaman alternatifler
+gelebilir. Bunu unutma."
+
+**Sahibin gerekçesi**, aynı gün: "bizim felsefemiz özgürlük." Sunucunun sahibi her iş için programı
+kendisi seçer; tek bir programa, tek bir sağlayıcıya ya da CelikPanel'in kendisine bağlanmaz (D-022).
+Kapalı duran bir seçeneğin ekranda gösterilen gerçek bir nedeni olur.
+
+**Karar.**
+
+1. Panelin yönettiği her hizmet bir program değil, bir görevdir: posta teslimi, posta kutuları, web
+   sunucusu, DNS, dosya aktarımı, istenmeyen posta süzme, posta imzası, web postası, güvenlik duvarı,
+   saldırganların engellenmesi, sertifikalar, veritabanları, PHP çalışma ortamı, zamanlanmış işler.
+   Hiçbir program vazgeçilmez değildir.
+2. Bir özellik, panelin ne istediğini panelin kendi terimleriyle söyler. Her görev için tek bir yer
+   bunu kurulu programın kendi yapılandırmasına çevirir. Özelliğin kendi kodu bir programın
+   dosyalarını yazmaz, komutlarını çalıştırmaz.
+3. Yeni kod tek bir programa doğrudan bağımlılık eklemez. Bir göreve dokunan dilim ya o görevin tek
+   yerinden geçer ya da dokunduğu kısım için o yeri kurar; inceleyen bunu denetler.
+4. Bir görevin ikinci programı yalnız kendi yarısının bedelini öder; ilk programın testleri onun
+   kabul ölçütleridir.
+5. Var olan kod bir anda yeniden yazılmaz. Bir görev tek yerine, ikinci bir program istendiğinde ya
+   da göreve yeniden dokunulduğunda kavuşur. Sahip bunu 19 Aralık 2026'da onayladı ("bu yapısal
+   sorunu zamanla çözmemiz lazım"): tek programa bağlılık, görev görev, zamanla kapatılacak yapısal
+   bir borçtur ve bırakılmaz.
+
+**Neden.** Panel yalnız Postfix ve Nginx'e göre yazılmıştı; Exim ile Apache'yi gerçek seçenek
+yapmak (D-055) her posta ve web özelliğinin ikiye ayrılmasına mal oldu.
+
+**Değişmeyenler.** O tek yer programın kendi yapılandırmasını yazar ve hizmet panel olmadan çalışır
+(D-022); dağıtımın resmî paketleri ve önce güvenlik; panelin kurup yönetemediği program için
+Bileşenler satırı yoktur, satır yalnız paket kuran düğme olarak açılmaz (D-055).
+
+**Yayımlanmış bir yetenek beyanı değildir.** 19 Aralık 2026'da posta sunucusunun, hangi programın
+yönetildiğini yanıtlayan tek yeri vardır; web sunucusununki yapılmaktadır (D-055'in dilimleri);
+DNS'in iki programı vardır; öteki görevlerin tek programı vardır ve henüz böyle bir yeri yoktur. Bu
+kayıt canlı yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez.
+
 ## D-055 · Bileşenler'de listelenen her program kurulabilir; Exim ve Apache gerçek seçenek olur
 
 *2026-12-19 · Sahibin 19 Aralık 2026 kararı · yön ve plan; bu kayıtla kişinin gördüğü hiçbir şey değişmez; iki satır da işleri tamamlanana kadar kapalı kalır; kurulu hiçbir panel değişmedi*

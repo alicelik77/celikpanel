@@ -644,7 +644,9 @@ func packageInstalledForProfile(profile hostplatform.Profile, pkg string) bool {
 			return false
 		}
 		out, err := serviceMutationCommand(context.Background(), dpkgQuery, "-W", "-f", "${Status}", pkg).Output()
-		return err == nil && strings.Contains(string(out), "install ok installed")
+		// A held package, or one marked for removal and still installed, is
+		// installed (dpkg_status.go).
+		return err == nil && dpkgStatusAnswerInstalled(string(out))
 	case "pacman":
 		pacman, err := executableForProfile(profile, family, "pacman")
 		return err == nil && serviceMutationCommand(context.Background(), pacman, "-Q", pkg).Run() == nil

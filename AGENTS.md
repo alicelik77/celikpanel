@@ -251,3 +251,24 @@ bu kısım ve incelemelerin önce kapanması gerekenler listesi `main`'e girip g
 denendiğinde. Web sunucusunun arkasındaki uygulamalar ve web postası Apache sunucularında sonra gelir;
 o zamana kadar orada nedeni belirtilerek reddedilir. Exim, bütün işi `main`'e girip denenene kadar
 kapalı kalır.
+
+## Every service is replaceable — owner direction, 19 December 2026
+
+The owner directed on 19 December 2026 ("Sistemdeki her servisin alternatifi olabilir. hiçbirşey
+vazgeçilmez değildir. ... Bunu unutma."; "bizim felsefemiz özgürlük") that no program the panel manages is indispensable. D-056
+(docs/DECISIONS.md) records it. Read it before adding or changing a feature that configures a
+service. A feature says what the panel wants; one place per role turns that into the installed
+program's native configuration; new code never writes one program's files or runs its commands from
+the feature's own code. What exists is not rewritten at once: a role gets its one place when it is
+touched or when a second program is wanted. This direction is not a statement of shipped capability
+and does not authorize live configuration or assistant-side updates of installed panels.
+
+Sahip 19 Aralık 2026'da ("Sistemdeki her servisin alternatifi olabilir. hiçbirşey vazgeçilmez
+değildir. ... Bunu unutma."; "bizim felsefemiz özgürlük") panelin yönettiği hiçbir programın vazgeçilmez olmadığını bildirdi.
+Karar D-056'dadır (docs/DECISIONS.tr.md). Bir hizmeti yapılandıran özellik eklenmeden ya da
+değiştirilmeden önce okunur. Özellik panelin ne istediğini söyler; her görev için tek bir yer bunu
+kurulu programın kendi yapılandırmasına çevirir; yeni kod, özelliğin kendi kodundan tek bir programın
+dosyalarını yazmaz, komutlarını çalıştırmaz. Var olan kod bir anda yeniden yazılmaz: bir görev tek
+yerine, ona dokunulduğunda ya da ikinci bir program istendiğinde kavuşur. Bu yön yayımlanmış bir
+yetenek beyanı değildir; canlı yapılandırmaya ya da kurulu panellerin asistan tarafından
+güncellenmesine izin vermez.

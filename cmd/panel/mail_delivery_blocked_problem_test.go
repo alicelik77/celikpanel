@@ -72,7 +72,7 @@ func TestMailDeliveryBlockedIsAProblemAndAFailedReadKeepsIt(t *testing.T) {
 		DeliveryBlocked: transport.MailPolicyBlockedFileLimit, BlockedBy: []string{"virtual_mailbox_limit", "mailbox_size_limit"},
 	}}
 	problems, unknown := round()
-	want := monitoringProblem{Key: "mail_delivery_blocked", Kind: "mail_delivery_blocked", Severity: "critical", Actor: "administrator",
+	want := monitoringProblem{Key: "mail_delivery_blocked:mailbox_file_limit", Kind: "mail_delivery_blocked", Severity: "critical", Actor: "administrator",
 		Subject: "mailbox_file_limit", Reason: "mailbox_file_limit", Name: "virtual_mailbox_limit, mailbox_size_limit",
 		Action: monitoringProblemAction{Kind: "open", To: "/components/postfix"}}
 	if unknown != nil || len(problems) != 1 {
@@ -121,6 +121,71 @@ func TestMailDeliveryBlockedIsAProblemAndAFailedReadKeepsIt(t *testing.T) {
 	}
 }
 
+// Review of #501, should-fix 1: the alert's mail is chosen from the subject
+// the row was opened with, so each case has its own key. A change of case
+// opens a new alert with the right words, and the row an earlier release
+// stored under the bare kind closes as any alert that is gone does.
+func TestMailDeliveryBlockedAlertKeyCarriesTheCase(t *testing.T) {
+	_, db := metricsTestDB(t)
+	ctx := context.Background()
+	settings := alertSettings{DelayMinutes: 5, Email: true}
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	step := func(at time.Time, problems ...monitoringProblem) {
+		t.Helper()
+		if err := applyAlertProblems(ctx, db, problemsWith(problems...), settings, at, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mailQueueProblemReading = mailQueueReading{}
+	t.Cleanup(func() { mailQueueProblemReading = mailQueueReading{} })
+	line := func(code string) monitoringProblem {
+		t.Helper()
+		c := &mailQueueProblemReading
+		c.mu.Lock()
+		c.at, c.installed, c.policyAt, c.policyFailed = now, true, now, false
+		c.blocked, c.blockedBy = code, []string{"virtual_mailbox_limit"}
+		c.mu.Unlock()
+		problems, unknown := mailDeliveryProblems([]serviceObservation{{ID: "postfix", IsInstalled: true}})
+		if len(problems) != 1 || unknown != nil {
+			t.Fatalf("%s: %+v %+v", code, problems, unknown)
+		}
+		return problems[0]
+	}
+	fileLimit, invalid := line(transport.MailPolicyBlockedFileLimit), line(transport.MailPolicyBlockedFileLimitInvalid)
+	if fileLimit.Key == invalid.Key {
+		t.Fatalf("both cases share the key %q", fileLimit.Key)
+	}
+	// An earlier release's row: the bare kind as its key, open.
+	old := fileLimit
+	old.Key = "mail_delivery_blocked"
+	step(now, old)
+	step(now.Add(6*time.Minute), old)
+	if state, _ := alertState(t, db, "mail_delivery_blocked"); state != "open" {
+		t.Fatalf("old row: %q", state)
+	}
+	// After the update the read says the value is refused: a new row with
+	// that subject; the old row clears and resolves after the clear delay.
+	at := now.Add(7 * time.Minute)
+	for minute := 0; minute <= 16; minute++ {
+		step(at.Add(time.Duration(minute)*time.Minute), invalid)
+	}
+	if state, _ := alertState(t, db, "mail_delivery_blocked"); state != "resolved" {
+		t.Fatalf("the old key stayed %q", state)
+	}
+	var subject, state string
+	if err := db.QueryRow(`SELECT subject, state FROM monitoring_alerts WHERE key = ?`, invalid.Key).Scan(&subject, &state); err != nil {
+		t.Fatal(err)
+	}
+	if subject != transport.MailPolicyBlockedFileLimitInvalid || state != "open" {
+		t.Fatalf("new row: %q %q", subject, state)
+	}
+	refused, _ := alertLine(pendingAlertMail{kind: "mail_delivery_blocked", subject: subject})
+	repairable, _ := alertLine(pendingAlertMail{kind: "mail_delivery_blocked", subject: transport.MailPolicyBlockedFileLimit})
+	if refused == "" || refused == repairable {
+		t.Fatalf("the refused case's mail names the other case: %q", refused)
+	}
+}
+
 func TestMailDeliveryBlockedHasAnAlertSourceAndWords(t *testing.T) {
 	if problemSource["mail_delivery_blocked"] != "mail_policy" {
 		t.Fatal("a failed read would clear the alert")
@@ -151,6 +216,17 @@ func TestMailPolicySaveSaysWhatItRaised(t *testing.T) {
 	}
 	if mailPolicyRaisedDetails(nil) != nil {
 		t.Fatal("details without a raise")
+	}
+	// Review of #501, should-fix 2: a message size of 0 sets the limits to 0,
+	// which is "no limit"; the row says so and never "→ 0".
+	if got := mailPolicyRaisedDetails([]transport.MailPolicyRaise{
+		{Name: "virtual_mailbox_limit", From: "51200000", FromBytes: 51200000, To: 0},
+		{Name: "mailbox_size_limit", From: "$my_limit", FromBytes: 40000000, To: 0},
+	}); !reflect.DeepEqual(got, map[string]any{
+		"mailbox_file_limit_unlimited":       "51200000",
+		"local_mailbox_file_limit_unlimited": "$my_limit (40000000)",
+	}) {
+		t.Fatalf("details for no limit = %v", got)
 	}
 	for _, tc := range []struct {
 		raised []transport.MailPolicyRaise

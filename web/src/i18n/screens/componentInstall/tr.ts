@@ -65,6 +65,8 @@ export const trComponentInstallScreens: Record<ComponentInstallScreenKey, string
     'postfix.blocked.invalidAction': "Sunucu sahibi, sunucuda /etc/postfix/main.cf içindeki {names} değerini bayt cinsinden bir tam sayıya düzeltir (sınırsız için 0; 50M gibi birimler kabul edilmez), ardından sudo postfix reload komutunu çalıştırır. Postfix bekleyen postayı sonra yaklaşık bir dakika içinde kendisi teslim eder; denetlemek için bu sayfayı yeniden yükleyin.",
     'postfix.raised.virtual_mailbox_limit': "Postfix’in izin verdiği en büyük posta kutusu dosyası da bununla birlikte {from} değerinden {to} değerine yükseltildi.",
     'postfix.raised.mailbox_size_limit': "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyası da bununla birlikte {from} değerinden {to} değerine yükseltildi.",
+    'postfix.unlimited.virtual_mailbox_limit': "Postfix’in izin verdiği en büyük posta kutusu dosyasının da artık en büyük mesaj gibi bir sınırı yok; eski değeri {from} idi.",
+    'postfix.unlimited.mailbox_size_limit': "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyasının da artık en büyük mesaj gibi bir sınırı yok; eski değeri {from} idi.",
     'pnow.mail_delivery_blocked.title': "Postfix bu sunucudaki posta kutularına posta teslim edemiyor",
     'pnow.mail_delivery_blocked.body': "İzin verilen en büyük mesaj, Postfix’in yazabileceği en büyük posta kutusu dosyasından büyük ({other}). Gelen posta, bu düzeltilene kadar kuyrukta bekler. Yönetici bunu Postfix sayfasında “Posta teslimini düzelt” düğmesiyle düzeltir; bu satır düzeltmeden sonra beş dakika içinde kalkar.",
     'pnow.mail_delivery_blocked.body_invalid': "/etc/postfix/main.cf içindeki bir tek posta kutusu dosyası sınırı tam sayı değil, bu yüzden Postfix onu kabul etmiyor ({other}). Gelen posta, sunucu sahibi bunu sunucuda düzeltene kadar kuyrukta bekler; nasıl yapılacağını Postfix sayfası söyler. Bu satır düzeltmeden sonra beş dakika içinde kalkar.",
@@ -72,4 +74,6 @@ export const trComponentInstallScreens: Record<ComponentInstallScreenKey, string
     'pnow.source.mail_policy': "posta teslim ayarları",
     'life.audit.key.mailbox_file_limit_raised': "Postfix’in izin verdiği en büyük posta kutusu dosyası, bununla yükseltildi (bayt)",
     'life.audit.key.local_mailbox_file_limit_raised': "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyası, bununla yükseltildi (bayt)",
+    'life.audit.key.mailbox_file_limit_unlimited': "Postfix’in izin verdiği en büyük posta kutusu dosyası, artık mesaj boyutu gibi sınırsız (önceki değer, bayt)",
+    'life.audit.key.local_mailbox_file_limit_unlimited': "Postfix’in yerel hesaplar için izin verdiği en büyük posta kutusu dosyası, artık mesaj boyutu gibi sınırsız (önceki değer, bayt)",
 };
