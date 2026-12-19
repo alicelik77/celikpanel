@@ -36,7 +36,8 @@ test('an old /services address leads to /components with its path tail, query an
 });
 
 test('the routes: /components is the page, /services only redirects (replaced, outside the layout guard)', () => {
-  const app = read('../src/App.tsx');
+  // The routes are in the signed-in part since 19 Dec 2026.
+  const app = read('../src/SignedIn.tsx');
   assert.match(app, /<Route path="\/components" element=\{<PageWithLayout><ServicesPage \/><\/PageWithLayout>\} \/>/);
   assert.match(app, /<Route path="\/components\/:serviceId" element=\{<PageWithLayout><ServiceManagementPage \/><\/PageWithLayout>\} \/>/);
   assert.match(app, /<Route path="\/services" element=\{<MovedToComponents \/>\} \/>/);
