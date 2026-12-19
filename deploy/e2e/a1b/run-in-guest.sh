@@ -3,8 +3,10 @@
 # booted from a Debian 13 or Ubuntu 26.04 cloud image whose only route out is
 # to its package mirrors. Never run it on an installed server.
 #
-# Usage: run-in-guest.sh /path/to/agent.test
+# Usage: run-in-guest.sh /path/to/agent.test /path/to/services.test /path/to/load_pair.py
 #   agent.test: `go test -c -tags realsystem ./cmd/agent/`
+#   services.test: `go test -c ./internal/services/` (fix round 2: the forms
+#   and the property)
 #
 # The certificate authority is a local Pebble test server (the distribution's
 # pebble package, the D-040 method): its API on 127.0.0.1:14000 with a
@@ -22,8 +24,14 @@
 # "the installed web server" (review A M1, review B M3); both are purged
 # before the Agent installs Apache. After phase 2, an Apache that stops on
 # the hook's reload is recorded as stopped (review A S1).
+#
+# Fix round 2: before phase 1, the allow list's forms are written by the
+# services test and loaded by this system's libssl (load_pair.py), and the
+# property's accepted pairs too; phase 1 writes each form through the Agent.
 set -u
 bin=$1
+svc=$2
+loader=$3
 out=/root/a1b-out
 mkdir -p "$out"
 log() { echo "$(date -u +%H:%M:%SZ) $*" | tee -a "$out/run.log"; }
@@ -94,8 +102,20 @@ apt-get -q -y autoremove --purge >>"$out/apt.log" 2>&1
 rm -rf /etc/apache2 /var/lib/apache2 /var/log/apache2 /var/cache/apache2 /var/www/html /run/apache2
 log "purged before the Agent's install: $(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' apache2 apache2-bin 2>&1 | tr '\n' ' ')"
 
+log "--- fix round 2: the allow list's forms and the property, loaded by this system's libssl as mod_ssl loads them"
+rm -rf /root/a1b-forms
+CELIKPANEL_A1B_FORMS_OUT=/root/a1b-forms "$svc" -test.run '^(TestApacheAllowListAcceptsEachAllowedForm|TestApacheStatedLimitsAreRefusedInWords)$' >"$out/forms.log" 2>&1 </dev/null || fail "the forms"
+cut -f3,4 /root/a1b-forms/forms.tsv >/root/a1b-forms/load.tsv
+paste <(cut -f1,2 /root/a1b-forms/forms.tsv) <(timeout 120 python3 "$loader" /root/a1b-forms/load.tsv </dev/null) >"$out/forms-libssl.txt"
+if awk -F'\t' '$2 == "accept" && $3 != "ok" {bad = 1} END {exit !bad}' "$out/forms-libssl.txt"; then fail "an allowed form is refused by this system's libssl"; else log "every allowed form loads in this system's libssl"; fi
+CELIKPANEL_A1B_LOADER=$loader CELIKPANEL_A1B_PROPERTY_REPORT="$out/property.txt" timeout 600 "$svc" -test.run '^TestApacheAllowListProperty$' -test.v >"$out/property.log" 2>&1 </dev/null
+rc=$?
+cat "$out/property.txt" >>"$out/report.txt" 2>/dev/null
+if [ "$rc" = 0 ] && [ -s "$out/property.txt" ]; then echo "RESULT property PASS" >>"$out/report.txt"; else echo "RESULT property FAIL" >>"$out/report.txt"; fi
+log "property exit $rc: $(cat "$out/property.txt" 2>/dev/null)"
+
 log "phase 1: the Agent's own code"
-CELIKPANEL_REAL_SYSTEM_A1B=1 CELIKPANEL_A1B_REPORT="$out/report.txt" A1B_ACME_SERVER=$server A1B_EAB_KID=kid-a1b A1B_EAB_HMAC=$hmac \
+CELIKPANEL_REAL_SYSTEM_A1B=1 CELIKPANEL_A1B_REPORT="$out/report.txt" CELIKPANEL_A1B_FORMS=/root/a1b-forms A1B_ACME_SERVER=$server A1B_EAB_KID=kid-a1b A1B_EAB_HMAC=$hmac \
   "$bin" -test.run '^TestA1BApacheRealSystem$' -test.v -test.timeout 40m >"$out/phase1.log" 2>&1
 log "phase 1 exit $?"
 lineage=$(cat /root/a1b.lineage 2>/dev/null)

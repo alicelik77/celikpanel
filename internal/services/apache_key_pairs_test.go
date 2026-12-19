@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -17,7 +18,6 @@ import (
 	"errors"
 	"math/big"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,6 +51,10 @@ func testKey(t *testing.T, kind string) crypto.Signer {
 		key, err = ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
 	case "p256":
 		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	case "p384":
+		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "p521":
+		key, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	case "ed25519":
 		_, key, err = ed25519.GenerateKey(rand.Reader)
 	default:
@@ -102,7 +106,7 @@ func testCert(t *testing.T, name string, key crypto.Signer, issuer *testIssuer, 
 // sha1WithRSA identifier, which Go cannot name).
 func resignWithWeakDigest(t *testing.T, der []byte, signer crypto.Signer, digest string) []byte {
 	t.Helper()
-	if digest == "ecdsa-sha1" || digest == "pss-sha1" || digest == "oiw-sha1" {
+	if digest == "ecdsa-sha1" || digest == "pss-sha1" || digest == "oiw-sha1" || digest == "sha224" {
 		return resignWithOtherAlgorithm(t, der, signer, digest)
 	}
 	rsaKey, ok := signer.(*rsa.PrivateKey)
@@ -186,6 +190,10 @@ func resignWithOtherAlgorithm(t *testing.T, der []byte, signer crypto.Signer, di
 			Parameters: asn1.RawValue{FullBytes: []byte{0x30, 0x00}}})
 	case "oiw-sha1":
 		alg, err = asn1.Marshal(pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 3, 14, 3, 2, 29}, Parameters: asn1.NullRawValue})
+	case "sha224":
+		// sha224WithRSAEncryption (fix round 2: a stated limit), which Go
+		// cannot name.
+		alg, err = asn1.Marshal(pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 14}, Parameters: asn1.NullRawValue})
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +206,9 @@ func resignWithOtherAlgorithm(t *testing.T, der []byte, signer crypto.Signer, di
 	value := sha1.Sum(tbs)
 	var signature []byte
 	switch digest {
+	case "sha224":
+		sum := sha256.Sum224(tbs)
+		signature, err = rsa.SignPKCS1v15(rand.Reader, signer.(*rsa.PrivateKey), crypto.SHA224, sum[:])
 	case "ecdsa-sha1":
 		key, ok := signer.(*ecdsa.PrivateKey)
 		if !ok {
@@ -297,6 +308,7 @@ func TestApacheKeyPairCheckRefusesWhatStopsApache(t *testing.T) {
 		chain         []*pem.Block
 		expired       bool
 		refused       bool
+		kind          string
 		cause         string
 	}
 	garbage := &pem.Block{Type: "CERTIFICATE", Bytes: []byte("not a certificate")}
@@ -306,24 +318,28 @@ func TestApacheKeyPairCheckRefusesWhatStopsApache(t *testing.T) {
 		{name: "good-p256", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter)}},
 		{name: "good-ed25519", keyKind: "ed25519", issuer: inter, chain: []*pem.Block{certBlock(inter)}},
 		{name: "good-leaf-only", keyKind: "p256", issuer: inter},
-		{name: "leaf-rsa1024 (stops both)", keyKind: "rsa1024", issuer: inter, chain: []*pem.Block{certBlock(inter)}, refused: true, cause: "an RSA key of 1024 bits"},
-		{name: "leaf-p224 (never served)", keyKind: "p224", issuer: inter, refused: true, cause: "an elliptic-curve key of 224 bits"},
+		{name: "leaf-rsa1024 (stops both)", keyKind: "rsa1024", issuer: inter, chain: []*pem.Block{certBlock(inter)}, refused: true, cause: "has an RSA key of 1024 bits"},
+		{name: "leaf-p224 (never served)", keyKind: "p224", issuer: inter, refused: true, cause: "has an elliptic-curve key on P-224 (CelikPanel accepts only P-256, P-384 and P-521)"},
 		{name: "leaf signed with SHA-1 (stops Ubuntu)", keyKind: "p256", issuer: inter, digest: "sha1", refused: true, cause: "signed with SHA1-RSA"},
 		{name: "leaf signed with MD5 (stops Ubuntu)", keyKind: "p256", issuer: inter, digest: "md5", refused: true, cause: "signed with MD5-RSA"},
-		{name: "chain certificate signed with SHA-1 (stops Ubuntu)", keyKind: "p256", issuer: interSHA1, chain: []*pem.Block{certBlock(interSHA1)}, refused: true, cause: "signed with SHA1-RSA"},
+		{name: "chain certificate signed with SHA-1 (stops Ubuntu)", keyKind: "p256", issuer: interSHA1, chain: []*pem.Block{certBlock(interSHA1)}, refused: true, cause: "certificate 2 of the file"},
 		{name: "chain certificate signed with MD5 (stops Ubuntu)", keyKind: "p256", issuer: interMD5, chain: []*pem.Block{certBlock(interMD5)}, refused: true, cause: "signed with MD5-RSA"},
 		{name: "chain certificate with a 1024-bit key (stops both)", keyKind: "p256", issuer: interWeak, chain: []*pem.Block{certBlock(interWeak)}, refused: true, cause: "an RSA key of 1024 bits"},
 		{name: "unrelated SHA-1 chain certificate (stops Ubuntu)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(interSHA1)}, refused: true, cause: "signed with SHA1-RSA"},
-		{name: "self-signed SHA-1 root in the chain (served)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), certBlock(rootSHA1)}},
-		{name: "self-signed SHA-1 leaf (served)", keyKind: "rsa2048", digest: "sha1"},
+		// Fix round 2: one list for every certificate, a self-signed one too
+		// (Debian serves these two, a stated limit).
+		{name: "self-signed SHA-1 root in the chain (a stated limit)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), certBlock(rootSHA1)}, refused: true,
+			cause: "signed with SHA1-RSA (CelikPanel accepts SHA-256, SHA-384 and SHA-512 with RSA or ECDSA, and Ed25519); it is the chain's root, which a chain file does not need: remove that block, from its -----BEGIN line on line "},
+		{name: "self-signed SHA-1 leaf (a stated limit)", keyKind: "rsa2048", digest: "sha1", refused: true, cause: "the site's own certificate (the file "},
 		{name: "self-signed 1024-bit leaf (stops both)", keyKind: "rsa1024", refused: true, cause: "an RSA key of 1024 bits"},
-		{name: "a chain block that does not parse (stops both)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), garbage}, refused: true, cause: "does not parse"},
-		{name: "a CRL in the file (served)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), crl}},
+		{name: "a chain block that does not parse (stops both)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), garbage}, refused: true, cause: "does not parse as a certificate"},
+		{name: "a CRL in the file (a stated limit)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter), crl}, refused: true, kind: siteKeyPairUndecodable,
+			cause: "a block named X509 CRL, which CelikPanel does not accept here"},
 		{name: "an expired certificate (served)", keyKind: "p256", issuer: inter, chain: []*pem.Block{certBlock(inter)}, expired: true},
 		// Fix round 1 (review B M2): RSA-PSS with SHA-1, which Go cannot name
 		// (measured with OpenSSL 3.5.10 by review B: 64 bits), and the old
 		// OIW SHA-1 identifier (Go reads it as SHA1-RSA).
-		{name: "chain certificate signed RSA-PSS with SHA-1", keyKind: "p256", issuer: interPSS, chain: []*pem.Block{certBlock(interPSS)}, refused: true, cause: "signed with an algorithm CelikPanel cannot name (algorithm 1.2.840.113549.1.1.10)"},
+		{name: "chain certificate signed RSA-PSS with SHA-1", keyKind: "p256", issuer: interPSS, chain: []*pem.Block{certBlock(interPSS)}, refused: true, cause: "signed with an algorithm CelikPanel does not accept"},
 		{name: "chain certificate signed with the OIW SHA-1 identifier", keyKind: "p256", issuer: interOIW, chain: []*pem.Block{certBlock(interOIW)}, refused: true, cause: "signed with SHA1-RSA"},
 	}
 	for _, tc := range rows {
@@ -336,6 +352,10 @@ func TestApacheKeyPairCheckRefusesWhatStopsApache(t *testing.T) {
 			leaf := testCert(t, "leaf.example", key, tc.issuer, false, tc.digest, notAfter)
 			certPath := writePEM(t, filepath.Join(dir, "c.pem"), append([]*pem.Block{certBlock(leaf)}, tc.chain...)...)
 			keyPath := writePEM(t, filepath.Join(dir, "k.pem"), keyBlock(t, key))
+			if tc.kind != "" {
+				checkKind(t, certPath, keyPath, tc.kind, tc.cause)
+				return
+			}
 			check(t, certPath, keyPath, tc.refused, tc.cause)
 		})
 	}
@@ -370,12 +390,33 @@ func check(t *testing.T, certPath, keyPath string, refused bool, cause string) {
 		t.Fatalf("want a %q refusal, got %s %v", cause, kind, err)
 	}
 	refusal := &SiteKeyPairRefusedError{Domain: "w.example", Cert: certPath, Key: keyPath, Kind: kind, Cause: err}
-	for _, part := range []string{transport.SiteWebServerKeyPairRefused, "is refused by Apache's TLS library", cause,
+	for _, part := range []string{transport.SiteWebServerKeyPairRefused, "the certificate and key of w.example are refused (", cause,
+		"CelikPanel accepts on Apache only the forms its TLS library is measured to load, so Apache was not reloaded with this change",
 		"Who acts: whoever set this site's certificate (the one who uploaded it replaces it)",
-		"Next: replace it with a certificate whose keys are at least 2048-bit RSA or a 256-bit elliptic curve"} {
+		"Next: replace it with a certificate whose keys are RSA of at least 2048 bits, ECDSA on P-256, P-384 or P-521, or Ed25519, and that is signed with SHA-256, SHA-384 or SHA-512"} {
 		if !strings.Contains(refusal.Error(), part) {
 			t.Fatalf("the refusal lacks %q: %v", part, refusal)
 		}
+	}
+}
+
+// checkKind is check for a refusal of another kind (fix round 2): the kind,
+// the cause and the next action that fits it.
+func checkKind(t *testing.T, certPath, keyPath, want, cause string) {
+	t.Helper()
+	kind, _, err := checkApacheKeyPair(certPath, keyPath)
+	if err == nil || kind != want || !strings.Contains(err.Error(), cause) {
+		t.Fatalf("want a %s refusal %q, got %s %v", want, cause, kind, err)
+	}
+	next := map[string]string{
+		siteKeyPairUndecodable: "Next: save the certificate file as CERTIFICATE blocks only (the site's certificate first, then its chain) and the key file as one PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block without a passphrase",
+		siteKeyPairPassphrase:  "is protected by a passphrase, and Apache cannot start with it unattended",
+		siteKeyPairMismatch:    "Next: put the key that belongs to the certificate beside it",
+		siteKeyPairWeak:        "Next: replace it with a certificate whose keys are RSA of at least 2048 bits",
+	}[want]
+	refusal := &SiteKeyPairRefusedError{Domain: "w.example", Cert: certPath, Key: keyPath, Kind: kind, Cause: err}
+	if !strings.Contains(refusal.Error(), cause) || !strings.Contains(refusal.Error(), next) {
+		t.Fatalf("the refusal lacks %q or %q: %v", cause, next, refusal)
 	}
 }
 
@@ -677,116 +718,6 @@ func noRunner(context.Context, string, ...string) ([]byte, error) {
 	return nil, errors.New("the test harness validates and reloads")
 }
 
-// Fix round 1 (review B M2): a certificate counts as self-signed only as
-// OpenSSL counts it. Both refused cases were measured by review B with
-// OpenSSL 3.5.10 (not self-signed there, 63 bits) and accepted by the
-// earlier check.
-func TestApacheSelfSignedIsCountedAsOpenSSLCountsIt(t *testing.T) {
-	dir := t.TempDir()
-	later := time.Now().Add(30 * 24 * time.Hour)
-	write := func(name string, leaf *testIssuer, key crypto.Signer, chain ...*pem.Block) (string, string) {
-		return writePEM(t, filepath.Join(dir, name+".crt"), append([]*pem.Block{certBlock(leaf)}, chain...)...),
-			writePEM(t, filepath.Join(dir, name+".key"), keyBlock(t, key))
-	}
-	// An RSA leaf "CN=same" signed ecdsa-with-SHA1 by an EC CA also named
-	// "CN=same": the names match, the signature's key type does not.
-	ca := testCert(t, "same", testKey(t, "p256"), nil, true, "", later)
-	rsaKey := testKey(t, "rsa2048")
-	leaf := testCert(t, "same", rsaKey, ca, false, "ecdsa-sha1", later)
-	cert, key := write("same-name", leaf, rsaKey, certBlock(ca))
-	check(t, cert, key, true, "signed with ECDSA-SHA1")
-
-	// A self-signed SHA-1 certificate whose authority key id is its own key
-	// id but whose authority serial is not its serial.
-	own := testKey(t, "rsa2048").(*rsa.PrivateKey)
-	mismatch := selfSignedWithAuthorityKeyID(t, "akid.example", own, big.NewInt(999999))
-	cert, key = write("akid-serial", mismatch, own)
-	check(t, cert, key, true, "signed with SHA1-RSA")
-
-	// Controls: the same with its own serial, and with no authority key id,
-	// are self-signed (Apache serves them; measured for the second).
-	itself := selfSignedWithAuthorityKeyID(t, "akid-own.example", own, nil)
-	cert, key = write("akid-own", itself, own)
-	check(t, cert, key, false, "")
-	plain := testCert(t, "plain.example", own, nil, false, "sha1", later)
-	cert, key = write("plain", plain, own)
-	check(t, cert, key, false, "")
-	// The key usage is not weighed (OpenSSL 3 does not weigh it; measured on
-	// Debian 13 in fix round 1): a self-signed SHA-1 site certificate whose
-	// key usage is digitalSignature only is served, so it is accepted.
-	testSerial++
-	template := &x509.Certificate{SerialNumber: big.NewInt(testSerial), Subject: pkix.Name{CommonName: "ku.example"}, DNSNames: []string{"ku.example"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: later, KeyUsage: x509.KeyUsageDigitalSignature, BasicConstraintsValid: true,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, own.Public(), own)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der = resignWithWeakDigest(t, der, own, "sha1")
-	parsed, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, key = write("ku", &testIssuer{cert: parsed, der: der, key: own}, own)
-	check(t, cert, key, false, "")
-}
-
-// Fix round 1 (review B M1): a file whose BEGIN lines are not all valid
-// blocks is refused, naming the file; Go's reader would skip the block,
-// OpenSSL refuses the whole file (measured by review B with OpenSSL 3.5.10:
-// BAD_END_LINE, BAD_BASE64_DECODE).
-func TestApacheFileWithABlockThatDoesNotDecodeIsRefused(t *testing.T) {
-	dir := t.TempDir()
-	later := time.Now().Add(30 * 24 * time.Hour)
-	root := testCert(t, "root", testKey(t, "rsa2048"), nil, true, "", later)
-	key := testKey(t, "p256")
-	leaf := testCert(t, "leaf.example", key, root, false, "", later)
-	leafPEM, rootPEM := string(pem.EncodeToMemory(certBlock(leaf))), string(pem.EncodeToMemory(certBlock(root)))
-	keyPath := writePEM(t, filepath.Join(dir, "k.pem"), keyBlock(t, key))
-	noEnd := "-----BEGIN CERTIFICATE-----\nTm90IGEgY2VydGlmaWNhdGU=\n"
-	badBase64 := "-----BEGIN CERTIFICATE-----\n!!!!not base64!!!!\n-----END CERTIFICATE-----\n"
-	for name, text := range map[string]string{
-		"a block with no END line after the chain":         leafPEM + rootPEM + noEnd,
-		"a block that is not base64 after the chain":       leafPEM + rootPEM + badBase64,
-		"a block that does not decode between leaf and CA": leafPEM + badBase64 + rootPEM,
-	} {
-		t.Run(name, func(t *testing.T) {
-			certPath := filepath.Join(dir, "c.pem")
-			if err := os.WriteFile(certPath, []byte(text), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			kind, _, err := checkApacheKeyPair(certPath, keyPath)
-			if err == nil || kind != siteKeyPairUndecodable || !strings.Contains(err.Error(), "the file "+certPath+" has a block that does not decode") {
-				t.Fatalf("%s %v", kind, err)
-			}
-			refusal := &SiteKeyPairRefusedError{Domain: "w.example", Cert: certPath, Key: keyPath, Kind: kind, Cause: err}
-			for _, part := range []string{"is refused by Apache's TLS library", "Next: upload the certificate, its chain and its key again, each block copied whole"} {
-				if !strings.Contains(refusal.Error(), part) {
-					t.Fatalf("the refusal lacks %q: %v", part, refusal)
-				}
-			}
-		})
-	}
-	// The key file too.
-	certPath := writePEM(t, filepath.Join(dir, "good.pem"), certBlock(leaf), certBlock(root))
-	brokenKey := filepath.Join(dir, "broken.key")
-	keyData, _ := os.ReadFile(keyPath)
-	if err := os.WriteFile(brokenKey, append(keyData, []byte(noEnd)...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if kind, _, err := checkApacheKeyPair(certPath, brokenKey); kind != siteKeyPairUndecodable || !strings.Contains(err.Error(), brokenKey) {
-		t.Fatalf("a key file with a block that does not decode: %s %v", kind, err)
-	}
-	// Text outside blocks and a CRLF file still load.
-	crlf := strings.ReplaceAll("a comment\n"+leafPEM+rootPEM, "\n", "\r\n")
-	if err := os.WriteFile(certPath, []byte(crlf), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := checkApacheKeyPair(certPath, keyPath); err != nil {
-		t.Fatalf("a good file with text before its blocks: %v", err)
-	}
-}
-
 // Fix round 1 (review A, M2): a batch's own pair is checked before anything
 // is written; Apache's configuration never names it while `apache2ctl -t`
 // runs or an outside reload comes. Fails on the earlier code, which wrote
@@ -905,65 +836,5 @@ func TestApachePutBackSaysUnchangedOnlyWhileApacheRuns(t *testing.T) {
 		if h.reloads != 0 {
 			t.Fatalf("%s: reloads %d", tc.active, h.reloads)
 		}
-	}
-}
-
-// Fix round 1 (review B, S1): an Ed448 pair, which Apache serves and Go's TLS
-// package cannot read, is matched and accepted; one with another Ed448 key is
-// refused as a pair that does not match. The pairs are made by the system's
-// OpenSSL (the library Apache uses); without the openssl program the test is
-// skipped. The other key types Go cannot read stay refused (a stated limit):
-// a Brainpool key here.
-func TestApacheEd448PairIsMatchedAsApacheLoadsIt(t *testing.T) {
-	openssl, err := exec.LookPath("openssl")
-	if err != nil {
-		t.Skip("no openssl program to make the Ed448 pairs")
-	}
-	dir := t.TempDir()
-	run := func(args ...string) {
-		t.Helper()
-		if out, err := exec.Command(openssl, args...).CombinedOutput(); err != nil {
-			t.Fatalf("openssl %s: %v %s", args[0], err, out)
-		}
-	}
-	path := func(name string) string { return filepath.Join(dir, name) }
-	for _, name := range []string{"ca", "leaf", "other", "self"} {
-		run("genpkey", "-algorithm", "ED448", "-out", path(name+".key"))
-	}
-	run("req", "-x509", "-new", "-key", path("self.key"), "-subj", "/CN=self.example", "-days", "2", "-out", path("self.crt"))
-	run("req", "-x509", "-new", "-key", path("ca.key"), "-subj", "/CN=Ed448 CA", "-days", "2", "-addext", "basicConstraints=critical,CA:TRUE",
-		"-addext", "keyUsage=critical,keyCertSign", "-out", path("ca.crt"))
-	run("req", "-new", "-key", path("leaf.key"), "-subj", "/CN=leaf.example", "-out", path("leaf.csr"))
-	run("x509", "-req", "-in", path("leaf.csr"), "-CA", path("ca.crt"), "-CAkey", path("ca.key"), "-CAcreateserial", "-days", "2", "-out", path("leaf.crt"))
-	chain, _ := os.ReadFile(path("leaf.crt"))
-	ca, _ := os.ReadFile(path("ca.crt"))
-	if err := os.WriteFile(path("leaf.full"), append(chain, ca...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	check(t, path("self.crt"), path("self.key"), false, "")
-	check(t, path("leaf.full"), path("leaf.key"), false, "")
-	// The key in the certificate file (Apache reads it there when no key file
-	// is named).
-	self, _ := os.ReadFile(path("self.crt"))
-	selfKey, _ := os.ReadFile(path("self.key"))
-	if err := os.WriteFile(path("both.pem"), append(self, selfKey...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	check(t, path("both.pem"), "", false, "")
-	for _, wrong := range []string{path("other.key"), path("ca.key")} {
-		if kind, _, err := checkApacheKeyPair(path("leaf.full"), wrong); err == nil || kind != siteKeyPairMismatch {
-			t.Fatalf("another Ed448 key: %s %v", kind, err)
-		}
-	}
-	// An Ed25519 key beside an Ed448 certificate: refused, not matched.
-	edKey := writePEM(t, path("ed25519.key"), keyBlock(t, testKey(t, "ed25519")))
-	if kind, _, err := checkApacheKeyPair(path("self.crt"), edKey); err == nil || kind != siteKeyPairMismatch {
-		t.Fatalf("an Ed25519 key beside an Ed448 certificate: %s %v", kind, err)
-	}
-	// A Brainpool pair: still refused (Go cannot read it; stated limit).
-	run("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:brainpoolP256r1", "-out", path("bp.key"))
-	run("req", "-x509", "-new", "-key", path("bp.key"), "-subj", "/CN=bp.example", "-days", "2", "-out", path("bp.crt"))
-	if _, _, err := checkApacheKeyPair(path("bp.crt"), path("bp.key")); err == nil {
-		t.Fatal("a Brainpool pair is refused (a stated limit)")
 	}
 }

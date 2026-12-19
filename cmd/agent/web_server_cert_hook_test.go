@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/md5"
 	"crypto/rand"
@@ -78,9 +79,10 @@ func TestNativeSiteDeployHookTextsArePinnedPerWebServer(t *testing.T) {
 	}
 }
 
-// Fix round 1 (review A, S1): the stopped outcome; no release published the
-// earlier text (b5fb249a...), so there is no transition from it.
-const apacheDeployHookSHA256 = "747d5348d459a145f5b9dc6302b8927eb4a3309ccc27eb8a2479ab52b5722bac"
+// Fix round 2 (point 9): the allow list in the pair check; fix round 1
+// (review A, S1): the stopped outcome. No release published the earlier
+// texts (b5fb249a..., 747d5348...), so there is no transition from them.
+const apacheDeployHookSHA256 = "75583b7f4ff4dac34091c71e553924e76845b7a96b28d2229d1912293a0b304a"
 
 // apacheHookForTest is Apache's hook with its fixed paths moved into root.
 func apacheHookForTest(t *testing.T, root string, wait string) string {
@@ -163,6 +165,72 @@ func hookTestPair(t *testing.T, dir, kind string) {
 		key := newKey("p256")
 		der, _ := cert("site.example", key, ca, caKey, false)
 		chain, privkey = append(block("CERTIFICATE", resignSHA1(t, der, caKey.(*rsa.PrivateKey))), block("CERTIFICATE", caDER)...), keyPEM(key)
+	// Fix round 2 (point 9): the forms of the Agent's allow list, and some
+	// outside it, as the hook reads them.
+	case "p384", "ed25519", "pss-sha256", "rsa-pkcs1", "ec-params":
+		caKey := newKey("rsa2048")
+		caDER, ca := cert("issuer.example", caKey, nil, nil, true)
+		var key crypto.Signer
+		switch kind {
+		case "p384":
+			key, _ = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		case "ed25519":
+			_, key, _ = ed25519.GenerateKey(rand.Reader)
+		case "rsa-pkcs1":
+			key = newKey("rsa2048")
+		default:
+			key = newKey("p256")
+		}
+		template := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "site.example"},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour)}
+		if kind == "pss-sha256" {
+			template.SignatureAlgorithm = x509.SHA256WithRSAPSS
+		}
+		der, err := x509.CreateCertificate(rand.Reader, template, ca, key.Public(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chain, privkey = append(block("CERTIFICATE", der), block("CERTIFICATE", caDER)...), keyPEM(key)
+		switch kind {
+		case "rsa-pkcs1":
+			privkey = block("RSA PRIVATE KEY", x509.MarshalPKCS1PrivateKey(key.(*rsa.PrivateKey)))
+		case "ec-params":
+			params, _ := asn1.Marshal(asn1.ObjectIdentifier{1, 2, 840, 10045, 3, 1, 7})
+			sec1, _ := x509.MarshalECPrivateKey(key.(*ecdsa.PrivateKey))
+			privkey = append(block("EC PARAMETERS", params), block("EC PRIVATE KEY", sec1)...)
+		}
+	case "x509-block", "header", "two-keys":
+		key := newKey("p256")
+		der, _ := cert("site.example", key, nil, nil, false)
+		chain, privkey = block("CERTIFICATE", der), keyPEM(key)
+		switch kind {
+		case "x509-block":
+			chain = block("X509 CERTIFICATE", der)
+		case "header":
+			chain = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: map[string]string{"Comment": "mine"}, Bytes: der})
+		default:
+			privkey = append(privkey, keyPEM(newKey("p256"))...)
+		}
+	case "brainpool", "secp256k1", "dsa":
+		run := func(args ...string) {
+			if out, err := exec.Command("openssl", args...).CombinedOutput(); err != nil {
+				t.Skipf("openssl %s: %v %s", args[0], err, out)
+			}
+		}
+		keyPath, certPath := filepath.Join(dir, "privkey.pem"), filepath.Join(dir, "fullchain.pem")
+		if kind == "dsa" {
+			params := filepath.Join(dir, "dsa.params")
+			run("genpkey", "-genparam", "-algorithm", "DSA", "-pkeyopt", "dsa_paramgen_bits:2048", "-out", params)
+			run("genpkey", "-paramfile", params, "-out", keyPath)
+			if err := os.Remove(params); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			curve := map[string]string{"brainpool": "brainpoolP256r1", "secp256k1": "secp256k1"}[kind]
+			run("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:"+curve, "-out", keyPath)
+		}
+		run("req", "-x509", "-new", "-key", keyPath, "-subj", "/CN=site.example", "-days", "2", "-sha256", "-out", certPath)
+		return
 	default:
 		t.Fatalf("kind %s", kind)
 	}
@@ -246,6 +314,17 @@ func TestApacheDeployHookChecksThePairThenReloadsAndRecords(t *testing.T) {
 		{name: "a key of another certificate", pair: "mismatch", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
 		{name: "a 1024-bit key", pair: "rsa1024", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
 		{name: "signed with SHA-1", pair: "sha1", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "allowed: P-384", pair: "p384", openssl: true, apachectl: true, configTest: "0", active: "0", reloadWrites: true, want: "reloaded", reloaded: true},
+		{name: "allowed: Ed25519", pair: "ed25519", openssl: true, apachectl: true, configTest: "0", active: "0", reloadWrites: true, want: "reloaded", reloaded: true},
+		{name: "allowed: RSA-PSS with SHA-256", pair: "pss-sha256", openssl: true, apachectl: true, configTest: "0", active: "0", reloadWrites: true, want: "reloaded", reloaded: true},
+		{name: "allowed: an RSA PRIVATE KEY block", pair: "rsa-pkcs1", openssl: true, apachectl: true, configTest: "0", active: "0", reloadWrites: true, want: "reloaded", reloaded: true},
+		{name: "allowed: EC PARAMETERS before the key", pair: "ec-params", openssl: true, apachectl: true, configTest: "0", active: "0", reloadWrites: true, want: "reloaded", reloaded: true},
+		{name: "outside the list: an X509 CERTIFICATE block", pair: "x509-block", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "outside the list: a header line", pair: "header", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "outside the list: two keys", pair: "two-keys", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "outside the list: Brainpool", pair: "brainpool", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "outside the list: secp256k1", pair: "secp256k1", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
+		{name: "outside the list: DSA", pair: "dsa", openssl: true, apachectl: true, configTest: "0", active: "0", want: "key_pair_refused", failed: true},
 		{name: "configuration test failed", pair: "good", openssl: true, apachectl: true, configTest: "1", active: "0", want: "config_test_failed", failed: true},
 		{name: "Apache stopped", pair: "good", openssl: true, apachectl: true, configTest: "0", active: "3", want: "not_running"},
 		{name: "the reload not shown taken", pair: "good", openssl: true, apachectl: true, configTest: "0", active: "0", want: "not_shown_running", failed: true, reloaded: true},
@@ -413,6 +492,32 @@ func TestNativeSiteDeployHookTransitionBetweenWebServers(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(nativeSiteHookPath); string(got) != owner {
 		t.Fatal("the owner's hook was overwritten")
+	}
+	// Fix round 2 (review A, N1, its probe): Apache's hook while
+	// installedWebServer answers "" (a CelikPanel Apache whose readiness text
+	// is not the pinned one, or no web server found): the wanted text is
+	// nginx's only as main's default, so Apache's hook is never rewritten to
+	// it; it reads "changed" (kept as it is), as on main.
+	if err := os.WriteFile(nativeSiteHookPath, []byte(nativeSiteDeployHookApache), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installedWebServer = func() string { return "" }
+	replaced = nil
+	if state, err := ensureNativeSiteDeployHook(); err != nil || state != "changed" || replaced != nil {
+		t.Fatalf("an answer of \"\" rewrote the hook: %s %v %v", state, err, replaced)
+	}
+	if state := nativeSiteHookState(); state != "changed" {
+		t.Fatalf("status read: %s", state)
+	}
+	if got, _ := os.ReadFile(nativeSiteHookPath); string(got) != nativeSiteDeployHookApache {
+		t.Fatal("Apache's hook was rewritten while no web server was named")
+	}
+	// Absent with "": written as on main (nginx's text).
+	if err := os.Remove(nativeSiteHookPath); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := ensureNativeSiteDeployHook(); err != nil || state != "installed" || !reflect.DeepEqual(replaced, []string{""}) {
+		t.Fatalf("an absent hook with \"\": %s %v %v", state, err, replaced)
 	}
 }
 

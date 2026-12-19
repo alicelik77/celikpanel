@@ -134,7 +134,10 @@ func (ag *ApacheGenerator) ApplyVhostWithCommandRunner(ctx context.Context, name
 	if err := validate(); err != nil {
 		return finishSiteFileUnloaded(s, fmt.Errorf("apache validation of the panel certificate's challenge site failed: %w", err), restore(), "")
 	}
-	if err := apacheKeyPairCheck(apacheBase(), nil, nil); err != nil {
+	// Fix round 2 (review A): the challenge site is written for the server's
+	// administrator (the panel's own certificate), so a refusal names the other
+	// site, its file and the cause, as readiness's does.
+	if err := ApacheCheckConfiguredKeyPairsAt(apacheBase()); err != nil {
 		return finishSiteFileUnloaded(s, err, restore(), "")
 	}
 	var prove func() error

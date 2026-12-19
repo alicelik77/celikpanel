@@ -387,8 +387,7 @@ func verifyNativeSiteCertificatePaths(certPath, keyPath, chainPath string) error
 // reads what is there: installed (CelikPanel's bytes for this web server),
 // changed (kept as the owner left it), missing or unreadable.
 func ensureNativeSiteDeployHook() (string, error) {
-	want := nativeSiteDeployHookFor(installedWebServer())
-	state, old := nativeSiteHookReadFor(want)
+	want, state, old := nativeSiteHookReadHere(installedWebServer())
 	if state != "missing" && state != "outdated" {
 		return state, nil
 	}
@@ -408,7 +407,24 @@ var errNativeSiteHookChangedMeanwhile = errors.New("the deploy hook changed afte
 
 // nativeSiteHookState is the hook's state for the web server installed here.
 func nativeSiteHookState() string {
-	return nativeSiteHookStateFor(nativeSiteDeployHookFor(installedWebServer()))
+	_, state, _ := nativeSiteHookReadHere(installedWebServer())
+	return state
+}
+
+// nativeSiteHookReadHere is nativeSiteHookReadFor for the web server id
+// (installedWebServer) with its wanted text. Fix round 2 (review A, N1): with
+// no web server named ("") the wanted text is nginx's, as on main, and main
+// writes the hook only when it is absent; CelikPanel's text for another web
+// server then reads "changed" (kept as it is), as on main, and is never
+// rewritten. An "outdated" hook is rewritten only where a web server is
+// named.
+func nativeSiteHookReadHere(server string) (want, state, old string) {
+	want = nativeSiteDeployHookFor(server)
+	state, old = nativeSiteHookReadFor(want)
+	if server == "" && state == "outdated" {
+		return want, "changed", ""
+	}
+	return want, state, old
 }
 
 // nativeSiteHookStateFor reads the hook against want: installed, outdated
@@ -939,7 +955,7 @@ func nativeSiteRenewalState(ctx context.Context, req transport.SiteCertificateRe
 	facts.CertErr = err
 	facts.Leaf = leaf
 	facts.WebServer = installedWebServer()
-	facts.Hook = nativeSiteHookStateFor(nativeSiteDeployHookFor(facts.WebServer))
+	_, facts.Hook, _ = nativeSiteHookReadHere(facts.WebServer)
 	facts.Scheduler = readNativeSiteScheduler(ctx)
 	if deploy, err := readNativeSiteDeployStatus(lineage); err == nil {
 		facts.Deploy = deploy

@@ -421,7 +421,7 @@ func a1bUnguarded(t *testing.T, cert, key string) string {
 	}
 	want := a1bFirstCertSum(cert)
 	if served := a1bServedByOpenSSL("a1b-unguarded.test"); served != "" && served == want {
-		return "SERVED by Apache (refused although this system's Apache serves it)"
+		return "SERVED by Apache"
 	} else if served != "" {
 		return "Apache keeps running and offers another certificate for the name (not served)"
 	}
@@ -593,7 +593,10 @@ func TestA1BApacheRealSystem(t *testing.T) {
 	// pair never appears in it.
 	kinds := []string{"rsa1024", "self1024", "ca1024", "garbage", "p224", "sha1-leaf", "md5-leaf", "sha1-inter", "md5-inter",
 		"sha1-unrelated", "mismatch", "noend", "badbase64", "badmiddle", "same-name-ecdsa-sha1", "akid-serial", "pss-sha1-inter",
-		"oiw-sha1-inter", "brainpool", "secp256k1", "rsa-pss-key", "dsa2048"}
+		"oiw-sha1-inter", "brainpool", "secp256k1", "rsa-pss-key", "dsa2048",
+		// Fix round 2: one allow list for every certificate (self-signed ones
+		// too); Ed448 is a stated limit.
+		"self-sha1", "akid-own", "ed448"}
 	watch := a1bStartWatch(services.ApacheSiteVhostPath(y.domain), "SSLCertificateFile")
 	for _, kind := range kinds {
 		masterBefore, _ := apacheMasterPID()
@@ -630,7 +633,7 @@ func TestA1BApacheRealSystem(t *testing.T) {
 	} else {
 		r.note("1", "point 2: y's file was read %d times (every millisecond) during the %d refusals; it named a certificate in none", reads, len(kinds))
 	}
-	for i, kind := range []string{"good", "self-sha1", "akid-own", "ed448"} {
+	for i, kind := range []string{"good"} {
 		cert, key := a1bPair(t, y.domain, kind)
 		y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "letsencrypt", cert, key
 		// The same paths: a changed site file makes the write reload (a name
@@ -651,6 +654,118 @@ func TestA1BApacheRealSystem(t *testing.T) {
 	y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "none", "", ""
 	if _, err := r.apply(y); err != nil {
 		t.Fatal(err)
+	}
+
+	// f. Fix round 2: the allow list's forms, written by the services test
+	// into CELIKPANEL_A1B_FORMS with a manifest. Each allowed form is written
+	// by the Agent and served, and served unguarded; each stated limit is
+	// refused by the Agent before any reload, Apache's master kept and another
+	// site answering, and what it does to this system's Apache unguarded is
+	// measured. The key kinds Go cannot make are made here by OpenSSL (the
+	// services test's are certificates with another key put in, for the
+	// check's words only). y has no HTTPS between two forms, so an unguarded
+	// reload never loads a refused pair through y's own file.
+	if forms := os.Getenv("CELIKPANEL_A1B_FORMS"); forms == "" {
+		r.fail("f", "no forms (CELIKPANEL_A1B_FORMS is not set)")
+	} else if manifest, err := os.ReadFile(filepath.Join(forms, "forms.tsv")); err != nil {
+		r.fail("f", "the manifest: %v", err)
+	} else {
+		byOpenSSL := map[string]string{"ed448": "ed448", "brainpool": "brainpool", "secp256k1": "secp256k1", "rsa-pss-key": "rsa-pss-key", "dsa": "dsa2048"}
+		dir := filepath.Join(legacyCertbotConfigDir, "live", y.domain)
+		for i, line := range strings.Split(strings.TrimSpace(string(manifest)), "\n") {
+			fields := strings.Split(line, "\t")
+			if len(fields) != 4 {
+				r.fail("f", "manifest line %q", line)
+				continue
+			}
+			name, want, certSource, keySource := fields[0], fields[1], fields[2], fields[3]
+			if keySource == "" {
+				r.note("f", "%s: the key in the certificate's file: loaded by libssl in the forms run only (a site's request names a key file)", name)
+				continue
+			}
+			var cert, key string
+			if kind, ok := byOpenSSL[name]; ok {
+				cert, key = a1bPair(t, y.domain, kind)
+			} else {
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				cert, key = filepath.Join(dir, "fullchain.pem"), filepath.Join(dir, "privkey.pem")
+				for from, to := range map[string]string{certSource: cert, keySource: key} {
+					data, err := os.ReadFile(from)
+					if err != nil {
+						t.Fatal(err)
+					}
+					a1aWrite(t, to, string(data), "", 0o600)
+				}
+			}
+			unguarded := func() string {
+				if strings.HasPrefix(name, "encrypted") {
+					return "not measured (Apache would ask for the key's passphrase on its reload)"
+				}
+				return a1bUnguarded(t, cert, key)
+			}
+			masterBefore, _ := apacheMasterPID()
+			fileBefore := a1aSHA(t, services.ApacheSiteVhostPath(y.domain))
+			y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "letsencrypt", cert, key
+			y.req.ServerNames = []string{y.domain, "www." + y.domain, fmt.Sprintf("f%d.%s", i, y.domain)}
+			file, err := r.apply(y)
+			masterAfter, masterErr := apacheMasterPID()
+			code, _, _, getErr := a1aGet("GET", "http", o.domain, "/")
+			if want == "accept" {
+				served, wantSum := a1bServedByOpenSSL(y.domain), a1bFirstCertSum(cert)
+				switch {
+				case err != nil:
+					r.fail("f", "%s: an allowed form was refused: %s (unguarded here: %s)", name, a1aShort(err.Error()), unguarded())
+				case served == "" || served != wantSum:
+					r.fail("f", "%s: written but not served: %q, want %s", name, served, wantSum)
+				default:
+					outside := unguarded()
+					if !strings.HasPrefix(outside, "SERVED") {
+						r.fail("f", "%s: written and served by the Agent's write, but unguarded: %s", name, outside)
+					} else {
+						r.note("f", "%s: allowed: written by the Agent and served (%s...); unguarded: %s", name, served[:16], outside)
+					}
+				}
+				y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "none", "", ""
+				if _, err := r.apply(y); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			switch {
+			case err == nil:
+				r.fail("f", "%s: a stated limit was not refused (unguarded here: %s)", name, unguarded())
+				y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "none", "", ""
+				if _, err := r.apply(y); err != nil {
+					t.Fatal(err)
+				}
+			case file == nil || file.Reason != transport.SiteFileReasonKeyPairRefused || !strings.Contains(err.Error(), "Who acts: "):
+				r.fail("f", "%s: refused, but not as the pair's refusal: %v", name, a1aShort(err.Error()))
+			case masterErr != nil || masterAfter != masterBefore || code != 200 || getErr != nil:
+				r.fail("f", "%s: Apache was not left serving: master %d -> %d (%v), %s / %d %v", name, masterBefore, masterAfter, masterErr, o.domain, code, getErr)
+			case a1aSHA(t, services.ApacheSiteVhostPath(y.domain)) != fileBefore:
+				r.fail("f", "%s: the site's file changed", name)
+			default:
+				cause := err.Error()
+				if i := strings.Index(cause, " are refused ("); i >= 0 {
+					cause = cause[i+len(" are refused ("):]
+				}
+				if i := strings.Index(cause, "): CelikPanel accepts"); i > 0 {
+					cause = cause[:i]
+				}
+				r.note("f", "%s: stated limit: refused before any reload, master %d kept, %s answers 200: %s | unguarded on this system: %s",
+					name, masterAfter, o.domain, a1aShort(cause), unguarded())
+			}
+			// A refusal wrote nothing, so y's file still serves no certificate;
+			// its request must stop naming the refused files, or every later
+			// write of y is refused for them.
+			y.req.SSLType, y.req.SSLCert, y.req.SSLKey = "none", "", ""
+		}
+		y.req.ServerNames = []string{y.domain, "www." + y.domain}
+		if _, err := r.apply(y); err != nil {
+			t.Fatalf("y after the forms: %v", err)
+		}
 	}
 
 	// b. Another site's pair broken outside CelikPanel: a batch that does not
@@ -931,7 +1046,36 @@ func TestA1BApacheRealSystem(t *testing.T) {
 		}
 	}
 
-	for _, check := range []string{"setup", "1", "b", "u", "g", "p", "c", "panel"} {
+	// h. Fix round 2, point 7 (review A, N1): an answer of "" never rewrites
+	// the hook. CelikPanel's readiness text is changed by hand, so
+	// installedWebServer answers ""; the issuance's hook step leaves Apache's
+	// hook byte for byte, and the panel certificate takes main's path; the
+	// text is put back.
+	{
+		conf := filepath.Join("/etc/apache2/conf-available", apacheReadyConfName)
+		before, confErr := os.ReadFile(conf)
+		hookBefore, hookErr := os.ReadFile(nativeSiteHookPath)
+		if confErr != nil || hookErr != nil || string(hookBefore) != nativeSiteDeployHookApache {
+			r.fail("h", "no readiness text or no Apache hook to begin with: %v %v %v", confErr, hookErr, string(hookBefore) == nativeSiteDeployHookApache)
+		} else {
+			a1aWrite(t, conf, string(before)+"# a line of the owner's\n", "", 0o644)
+			server := installedWebServer()
+			state, ensureErr := ensureNativeSiteDeployHook()
+			hookAfter, _ := os.ReadFile(nativeSiteHookPath)
+			args, argsErr := r.agent.panelCertificateChallengeArgs(context.Background(), "panel.test")
+			a1aWrite(t, conf, string(before), "", 0o644)
+			back := installedWebServer()
+			if server != "" || ensureErr != nil || state != "changed" || string(hookAfter) != nativeSiteDeployHookApache || back != webServerApache {
+				r.fail("h", "installedWebServer %q, the hook step %q %v, Apache's hook kept %v, after the text was put back %q", server, state, ensureErr,
+					string(hookAfter) == nativeSiteDeployHookApache, back)
+			} else {
+				r.note("h", "readiness text changed by hand: installedWebServer %q; the hook step answered %q and left Apache's hook byte for byte; "+
+					"the panel certificate's challenge %v %v (main's path); the text put back: installedWebServer %q", server, state, args, argsErr, back)
+			}
+		}
+	}
+
+	for _, check := range []string{"setup", "1", "f", "b", "u", "g", "p", "c", "panel", "h"} {
 		state := "PASS"
 		if r.failed[check] {
 			state = "FAIL"

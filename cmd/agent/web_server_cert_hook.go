@@ -39,10 +39,13 @@ const nativeSiteHookVersionLineApache = "# celikpanel-site-deploy-hook apache v1
 
 // nativeSiteDeployHookApache is the deploy hook on an Apache server. For a
 // celikpanel-site-* lineage it checks, before any reload, that the renewed
-// certificate and key belong together and that every certificate of the full
-// chain passes what Apache's TLS library requires (RSA at least 2048 bits,
-// an elliptic curve at least 256 bits, no MD5 or SHA-1 signature: measured
-// on Debian 13 and Ubuntu 26.04, A1b), then `apache2ctl -t`, then a reload,
+// certificate and key belong together and that both files and every
+// certificate of the full chain are within the Agent's allow list (fix round
+// 2, internal/services/site_key_pair.go: CERTIFICATE blocks, one key block
+// of three kinds, no header lines; RSA of at least 2048 bits, ECDSA on P-256,
+// P-384 or P-521, Ed25519; signed with SHA-256, SHA-384 or SHA-512 with RSA,
+// RSA-PSS or ECDSA, or Ed25519; where the hook and the Agent still differ is
+// listed in the pull request under A-R3), then `apache2ctl -t`, then a reload,
 // and shows the reload taken: Apache's pid file written again (every new
 // generation writes it after its whole configuration loaded) with the unit
 // still active, within 15 seconds. The outcome goes to the record file:
@@ -85,16 +88,27 @@ reload_unit() {
 }
 pair_check() {
   command -v openssl >/dev/null 2>&1 || { echo check_unavailable; return; }
+  # Only the forms CelikPanel's own check accepts: CERTIFICATE blocks; one
+  # PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block, after an optional
+  # EC PARAMETERS block; no header lines.
+  if grep -q -v -x -E -e '-----(BEGIN|END) CERTIFICATE-----' -e '[A-Za-z0-9+/=]{1,64}' -e '' "${live}fullchain.pem" 2>/dev/null ||
+    grep -q -v -x -E -e '-----(BEGIN|END) ((RSA |EC )?PRIVATE KEY|EC PARAMETERS)-----' -e '[A-Za-z0-9+/=]{1,64}' -e '' "${live}privkey.pem" 2>/dev/null ||
+    [ "$(grep -c -x -E -e '-----BEGIN ((RSA |EC )?PRIVATE KEY)-----' "${live}privkey.pem" 2>/dev/null)" != 1 ]; then
+    echo key_pair_refused; return
+  fi
   cert=$(openssl x509 -in "${live}fullchain.pem" -noout -pubkey 2>/dev/null) || { echo key_pair_refused; return; }
   key=$(openssl pkey -in "${live}privkey.pem" -pubout 2>/dev/null) || { echo key_pair_refused; return; }
   if [ -z "$cert" ] || [ "$cert" != "$key" ]; then echo key_pair_refused; return; fi
   text=$(openssl crl2pkcs7 -nocrl -certfile "${live}fullchain.pem" 2>/dev/null | openssl pkcs7 -print_certs -text -noout 2>/dev/null) || { echo key_pair_refused; return; }
   weak=$(printf '%s\n' "$text" | awk '
-    /Public Key Algorithm:/ { alg = $NF }
-    /Public-Key: \(/ { n = $0; sub(/.*\(/, "", n); sub(/ bit.*/, "", n)
-      if ((alg ~ /rsaEncryption|dsaEncryption/ && n + 0 < 2048) || (alg ~ /id-ecPublicKey/ && n + 0 < 256)) w = 1 }
-    /Signature Algorithm:/ { s = tolower($0); if (s ~ /(md2|md5|sha1)with/ || s ~ /ecdsa-with-sha1/) w = 1 }
-    END { if (w) print "weak" }')
+    /Public Key Algorithm:/ { if (ec && !curve) w = 1; alg = $NF; ec = alg == "id-ecPublicKey"; curve = 0
+      if (alg != "rsaEncryption" && !ec && alg != "ED25519") w = 1 }
+    /Public-Key: \(/ { n = $0; sub(/.*\(/, "", n); sub(/ bit.*/, "", n); if (alg == "rsaEncryption" && n + 0 < 2048) w = 1 }
+    /NIST CURVE:/ { if ($NF ~ /^P-(256|384|521)$/) curve = 1 }
+    /Signature Algorithm:/ { pss = $NF == "rsassaPss"
+      if (!pss && $NF !~ /^(sha(256|384|512)WithRSAEncryption|ecdsa-with-SHA(256|384|512)|ED25519)$/) w = 1 }
+    /(Hash|Mask) Algorithm:/ { if (pss && $NF !~ /^sha(256|384|512)$/) w = 1 }
+    END { if (ec && !curve) w = 1; if (w) print "weak" }')
   if [ -n "$weak" ]; then echo key_pair_refused; return; fi
   echo ok
 }

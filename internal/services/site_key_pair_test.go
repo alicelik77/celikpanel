@@ -232,8 +232,11 @@ func TestSiteKeyPairRefusalNamesTheNextActionForItsCause(t *testing.T) {
 			[]string{"is protected by a passphrase, and Apache cannot start with it unattended"}, nil},
 		{"mismatch", otherKey, siteKeyPairMismatch,
 			[]string{"Next: put the key that belongs to the certificate beside it, or issue the site's certificate again"}, []string{"passphrase"}},
-		{"anything else", garbled, siteKeyPairOther,
-			[]string{"Next: the cause is as given above; issue the site's certificate again"}, []string{"passphrase", "belongs to the certificate"}},
+		// Fix round 2: a block that does not parse as a key is outside the
+		// allow list, with the words for its form.
+		{"a key block that is no key", garbled, siteKeyPairUndecodable,
+			[]string{"line 1: the PRIVATE KEY block does not parse as a key CelikPanel accepts", "Next: save the certificate file as CERTIFICATE blocks only"},
+			[]string{"belongs to the certificate"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

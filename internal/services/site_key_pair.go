@@ -2,19 +2,18 @@ package services
 
 import (
 	"bytes"
-	"crypto/dsa" //nolint:staticcheck // only read, to refuse a DSA key Apache's TLS library refuses
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
-	"crypto/tls"
 	"crypto/x509"
-	"encoding/asn1"
-	"encoding/pem"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
-	"math/big"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -46,25 +45,15 @@ import (
 //     block (a CRL) in the file, Ed25519, P-256, RSA 2048 and 4096;
 //   - a P-224 key does not stop Apache but is not served (no handshake
 //     completed on either system).
-// So this check refuses: an RSA or DSA key under 2048 bits, an elliptic
-// curve under 256 bits (P-224 too: it never serves; Go cannot even read a
-// curve smaller than P-224), a certificate of the file that is not
-// self-signed and is signed with MD5 or SHA-1 (on both systems, so a pair
-// accepted on Debian does not stop the same site moved to Ubuntu), and a
-// certificate block that does not parse. A DSA key is refused by derivation
-// (OpenSSL applies the same size rule; not measured). These rules are the
-// Apache check's only (Nginx's `nginx -t` loads the pairs itself and its
-// answer is unchanged). An expired certificate is not refused here.
-//
-// Fix round 1 (review B, S1): an Ed448 pair, which Apache serves and Go's TLS
-// package cannot read, is matched by apache_ed448.go and accepted. The other
-// keys Go cannot read (Brainpool and secp256k1 curves, RSA-PSS keys, DSA)
-// are still refused as a pair that does not load: a stated limit, refused
-// although Apache may serve them.
+// Fix round 2 (both re-checks of fix round 1) replaced a list of what is
+// refused, written to follow OpenSSL's parser, with an allow list (below,
+// before apachePEMBlocks). These rules are the Apache check's only (Nginx's
+// `nginx -t` loads the pairs itself and its answer is unchanged). An expired
+// certificate is not refused here.
 //
 // Apache yeniden yüklenmeden önce etkin yapılandırmanın andığı her sertifika
 // ve anahtar birlikte yüklenir; Apache'nin TLS kitaplığının reddettiği her
-// çift (2048 bitten kısa RSA, SHA-1/MD5 imza, okunamayan zincir) reddedilir.
+// çift, izin listesinin dışındaki her biçim gibi, reddedilir.
 
 // SiteKeyPairRefusedError is a certificate and key that do not load
 // together, or that Apache's TLS library refuses. Kind is the cause (fix
@@ -98,18 +87,17 @@ const (
 	siteKeyPairPassphrase = "passphrase"
 	siteKeyPairMismatch   = "mismatch"
 	siteKeyPairOther      = "other"
-	// siteKeyPairWeak (A1b, RB1): the pair loads in Go, but Apache's TLS
-	// library refuses it (key size, signature, a chain block that does not
-	// parse); the Cause names which certificate of which file.
+	// siteKeyPairWeak (A1b, RB1; fix round 2): a certificate of the file has
+	// a key kind or a signature outside the allow list; the Cause names which
+	// certificate of which file.
 	siteKeyPairWeak = "weak"
 	// siteKeyPairUnchecked: the configuration names the pair in a form
 	// CelikPanel cannot check (a path with a variable).
 	siteKeyPairUnchecked = "unchecked"
-	// siteKeyPairUndecodable (fix round 1, review B M1): a certificate,
-	// chain or key file holds a block that does not decode (a BEGIN line
-	// with no END line, contents that are not base64), which Go skips and
-	// OpenSSL's whole-file read refuses; the Cause names the file and the
-	// line.
+	// siteKeyPairUndecodable (fix round 1, review B M1; fix round 2): a
+	// certificate, chain or key file is not in a form the allow list
+	// accepts (a block that does not decode, another block name, a header
+	// line, a second key); the Cause names the file and the line.
 	siteKeyPairUndecodable = "undecodable"
 )
 
@@ -124,9 +112,12 @@ func (e *SiteKeyPairRefusedError) Error() string {
 		" do not load together (" + strings.TrimSpace(e.Cause.Error()) + "): Apache would stop on its reload, so it was not reloaded with this change. " +
 		"Who acts: the server's administrator, or whoever set this site's certificate. Next: "
 	if e.Kind == siteKeyPairWeak || e.Kind == siteKeyPairUndecodable {
-		text = transport.SiteWebServerKeyPairRefused + ": the certificate " + e.Cert + " of " + e.Domain + " is refused by Apache's TLS library (" +
-			strings.TrimSpace(e.Cause.Error()) + "): Apache would stop on its reload, so it was not reloaded with this change and the site keeps " +
-			"what it served. Who acts: whoever set this site's certificate (the one who uploaded it replaces it), or the server's administrator. Next: "
+		// The cause names the file and the line (kept within the 300
+		// characters a result's Detail carries).
+		text = transport.SiteWebServerKeyPairRefused + ": the certificate and key of " + e.Domain + " are refused (" +
+			strings.TrimSpace(e.Cause.Error()) + "): CelikPanel accepts on Apache only the forms its TLS library is measured to load, so Apache was " +
+			"not reloaded with this change and the site keeps what it served. Who acts: whoever set this site's certificate (the one who uploaded " +
+			"it replaces it), or the server's administrator. Next: "
 	}
 	return text + e.nextAction() + ", then save the change again"
 }
@@ -142,12 +133,14 @@ func (e *SiteKeyPairRefusedError) nextAction() string {
 	case siteKeyPairMismatch:
 		return "put the key that belongs to the certificate beside it, or issue the site's certificate again"
 	case siteKeyPairWeak:
-		return "replace it with a certificate whose keys are at least 2048-bit RSA or a 256-bit elliptic curve and that is signed with SHA-256 or stronger, " +
-			"every certificate of its chain file included (a Let's Encrypt certificate is), or turn this site's HTTPS off first and then issue a " +
+		return "replace it with a certificate whose keys are RSA of at least 2048 bits, ECDSA on P-256, P-384 or P-521, or Ed25519, and that is " +
+			"signed with SHA-256, SHA-384 or SHA-512, every certificate of its chain file included (a Let's Encrypt certificate is), or turn this site's HTTPS off first and then issue a " +
 			"Let's Encrypt certificate for it (while its HTTPS still names this certificate, an issuance's own write is refused for it)"
 	case siteKeyPairUndecodable:
-		return "upload the certificate, its chain and its key again, each block copied whole from its -----BEGIN line to its -----END line " +
-			"with nothing changed inside, or turn this site's HTTPS off first and then issue a Let's Encrypt certificate for it"
+		return "save the certificate file as CERTIFICATE blocks only (the site's certificate first, then its chain) and the key file as one " +
+			"PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block without a passphrase, each block copied whole from its -----BEGIN line to its " +
+			"-----END line (`openssl x509 -in FILE` and `openssl pkey -in FILE` print these forms), and upload them again, or turn this site's " +
+			"HTTPS off first and then issue a Let's Encrypt certificate for it"
 	case siteKeyPairUnchecked:
 		return "write the certificate's and the key's paths out in full in that file (CelikPanel does not read variables there)"
 	}
@@ -218,334 +211,317 @@ func SiteKeyPairAdministratorDetail(err error) string {
 
 func (e *SiteKeyPairRefusedError) Unwrap() error { return e.Cause }
 
-// siteKeyPairKind is the cause of a pair that did not load: a file that
-// could not be read (the path), a key with a passphrase, a key that is not
-// the certificate's, or anything else.
-func siteKeyPairKind(key string, err error) (string, string) {
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) {
-		return siteKeyPairUnreadable, pathErr.Path
-	}
-	if strings.Contains(err.Error(), "private key does not match public key") {
-		return siteKeyPairMismatch, ""
-	}
-	if siteKeyHasPassphrase(key) {
-		return siteKeyPairPassphrase, ""
-	}
-	return siteKeyPairOther, ""
+// The Apache pair check is an allow list (fix round 2, both re-checks of
+// fix round 1): it accepts only forms read and understood here in full, each
+// measured to load in Apache's TLS library on Debian 13 and Ubuntu 26.04,
+// and refuses every other form with words the file's owner can act on. A
+// pair outside the list that Apache would serve is a stated limit, never a
+// silent difference. Accepted:
+//   - the certificate file: blocks named exactly CERTIFICATE, without header
+//     lines, each one certificate, the site's own first, its base64 wrapped
+//     at 64 characters a line; lines outside the blocks only when they hold
+//     no "-----" and no control character; lines may end in CRLF;
+//   - the key file: one block named PRIVATE KEY (PKCS #8), RSA PRIVATE KEY or
+//     EC PRIVATE KEY, without header lines (so never an encrypted key), for
+//     an EC key optionally after one EC PARAMETERS block; the same rules for
+//     a certificate file that holds its key;
+//   - every certificate of the file, a self-signed one too: an RSA key of at
+//     least 2048 bits, an ECDSA key on P-256, P-384 or P-521, or Ed25519;
+//     signed with SHA-256, SHA-384 or SHA-512 with RSA (PKCS #1 v1.5 or PSS),
+//     ECDSA with SHA-256, SHA-384 or SHA-512, or Ed25519;
+//   - the key is the first certificate's.
+// Bütün çift biçimleri bir izin listesine göre denetlenir; listede olmayan
+// her biçim nedeni yazılarak reddedilir.
+
+// apachePEMMaxBytes bounds a certificate or key file read for the check.
+const apachePEMMaxBytes = 1 << 20
+
+// apachePEMBlock is one block of a file: its name, contents and first line.
+type apachePEMBlock struct {
+	name string
+	der  []byte
+	line int
 }
 
-// siteKeyHasPassphrase says whether the key file holds a PEM key protected
-// by a passphrase: PKCS#8's ENCRYPTED PRIVATE KEY, or the older form's
-// Proc-Type header with ENCRYPTED.
-func siteKeyHasPassphrase(key string) bool {
-	data, err := os.ReadFile(key)
+// apachePEMBlocks reads path strictly: every line outside a block holds no
+// "-----", every block is "-----BEGIN NAME-----", base64 lines with no
+// header, blank line or other character, and "-----END NAME-----". It
+// returns the blocks, or the refusal naming the file and the line; err is a
+// file that could not be read.
+func apachePEMBlocks(path string) ([]apachePEMBlock, string, error) {
+	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return nil, "", err
 	}
-	for {
-		var block *pem.Block
-		block, data = pem.Decode(data)
-		if block == nil {
-			return false
-		}
-		if block.Type == "ENCRYPTED PRIVATE KEY" || strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED") {
-			return true
-		}
-	}
-}
-
-// siteKeyPairLoader loads a pair (a test seam). A key "" is a certificate
-// file that holds its key too, as Apache reads it then.
-var siteKeyPairLoader = func(cert, key string) error {
-	if key == "" {
-		key = cert
-	}
-	_, err := tls.LoadX509KeyPair(cert, key)
-	return err
-}
-
-// apacheMinimumKeyBits is OpenSSL's security level 2 (112 bits of security):
-// RSA and DSA keys of 2048 bits; elliptic curves of 256 bits (level 2
-// accepts P-224 when loading, but no handshake with it was measured to
-// complete, so a site with it would serve nothing over HTTPS).
-const (
-	apacheMinimumRSABits   = 2048
-	apacheMinimumCurveBits = 256
-)
-
-// apacheTLSLibraryRefusal reads every certificate block of a certificate
-// file (the leaf, then its chain, as mod_ssl's
-// SSL_CTX_use_certificate_chain_file reads them) and says what Apache's TLS
-// library would refuse at its security level 2, or "" when nothing. Blocks
-// of another type are skipped, as OpenSSL skips them.
-func apacheTLSLibraryRefusal(certPath string) string {
-	data, err := os.ReadFile(certPath)
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, apachePEMMaxBytes+1))
 	if err != nil {
-		return "" // the loader names the unreadable file
+		return nil, "", err
 	}
-	position := 0
-	for {
-		var block *pem.Block
-		block, data = pem.Decode(data)
-		if block == nil {
-			return ""
-		}
-		if block.Type != "CERTIFICATE" && block.Type != "TRUSTED CERTIFICATE" {
+	if len(data) > apachePEMMaxBytes {
+		return nil, fmt.Sprintf("the file %s is larger than %d bytes", path, apachePEMMaxBytes), nil
+	}
+	var blocks []apachePEMBlock
+	var current *apachePEMBlock
+	var body strings.Builder
+	lines := strings.Split(string(data), "\n")
+	if lines[len(lines)-1] == "" {
+		// The file's last line end.
+		lines = lines[:len(lines)-1]
+	}
+	for index, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
+		number := index + 1
+		at := func(what string) string { return fmt.Sprintf("the file %s, line %d: %s", path, number, what) }
+		if current == nil {
+			if strings.IndexFunc(line, func(r rune) bool { return r < 0x20 && r != '\t' || r == 0x7f }) >= 0 {
+				return nil, at("a line outside the blocks holds a control character"), nil
+			}
+			if !strings.Contains(line, "-----") {
+				continue
+			}
+			name, begins := strings.CutPrefix(line, "-----BEGIN ")
+			name, ends := strings.CutSuffix(name, "-----")
+			if !begins || !ends || name == "" {
+				return nil, at("a line outside the blocks holds \"-----\" but is not a -----BEGIN line"), nil
+			}
+			current = &apachePEMBlock{name: name, line: number}
+			body.Reset()
 			continue
 		}
-		position++
-		which := "the site's own certificate"
-		if position > 1 {
-			which = fmt.Sprintf("certificate %d of the file (its chain)", position)
+		if line == "-----END "+current.name+"-----" {
+			der, err := base64.StdEncoding.DecodeString(body.String())
+			if err != nil || len(der) == 0 {
+				return nil, at("the block " + current.name + " that begins on line " + strconv.Itoa(current.line) + " is not base64"), nil
+			}
+			current.der = der
+			blocks = append(blocks, *current)
+			current = nil
+			continue
 		}
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err != nil {
-			return which + " does not parse (" + strings.TrimSpace(err.Error()) + ")"
+		switch {
+		case strings.Contains(line, ":"):
+			return nil, at("a header line inside the block " + current.name + " (CelikPanel accepts blocks without headers)"), nil
+		case strings.Contains(line, "-----"):
+			return nil, at("the block " + current.name + " that begins on line " + strconv.Itoa(current.line) + " has no matching -----END line"), nil
+		case line == "" || strings.Trim(line, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "":
+			return nil, at("the block " + current.name + " holds a line that is not base64"), nil
+		case len(line) > 64 || body.Len()%64 != 0:
+			// The form OpenSSL and Go write: 64 characters a line, the last
+			// shorter.
+			return nil, at("the block " + current.name + " is not wrapped at 64 characters a line"), nil
 		}
-		name := cert.Subject.CommonName
-		if name == "" {
-			name = cert.Subject.String()
-		}
-		if reason := apacheWeakPublicKey(cert.PublicKey); reason != "" {
-			return fmt.Sprintf("%s, %q, has %s", which, name, reason)
-		}
-		if reason := apacheWeakSignature(cert); reason != "" {
-			return fmt.Sprintf("%s, %q, is %s", which, name, reason)
-		}
+		body.WriteString(line)
 	}
+	if current != nil {
+		return nil, fmt.Sprintf("the file %s: the block %s that begins on line %d has no -----END line", path, current.name, current.line), nil
+	}
+	return blocks, "", nil
 }
 
-// apacheWeakPublicKey: a key size under security level 2, or "".
-func apacheWeakPublicKey(key any) string {
+// apacheKeyNames are the key blocks the allow list accepts.
+var apacheKeyNames = map[string]bool{"PRIVATE KEY": true, "RSA PRIVATE KEY": true, "EC PRIVATE KEY": true}
+
+// apacheSplitBlocks sorts a file's blocks into certificates and keys;
+// withKey says the file may hold the key. It returns the refusal's kind and
+// words for a block outside the list.
+func apacheSplitBlocks(path string, blocks []apachePEMBlock, withKey bool) (certs, keys []apachePEMBlock, kind, reason string) {
+	for index, block := range blocks {
+		switch {
+		case block.name == "CERTIFICATE":
+			certs = append(certs, block)
+		case withKey && apacheKeyNames[block.name]:
+			keys = append(keys, block)
+		case withKey && block.name == "EC PARAMETERS" && index+1 < len(blocks) && apacheKeyNames[blocks[index+1].name]:
+			// Only directly before the key; whether the key is an EC key is
+			// checked when it is read.
+		case withKey && block.name == "ENCRYPTED PRIVATE KEY":
+			return nil, nil, siteKeyPairPassphrase, fmt.Sprintf("the file %s, line %d: an encrypted key", path, block.line)
+		default:
+			return nil, nil, siteKeyPairUndecodable, fmt.Sprintf("the file %s, line %d: a block named %s, which CelikPanel does not accept here "+
+				"(only CERTIFICATE blocks, and one PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block)", path, block.line, block.name)
+		}
+	}
+	return certs, keys, "", ""
+}
+
+// apacheReadKey reads the one key block; params says an EC PARAMETERS block
+// stands before it.
+func apacheReadKey(path string, block apachePEMBlock, params bool) (crypto.PublicKey, string) {
+	var key any
+	var err error
+	switch block.name {
+	case "RSA PRIVATE KEY":
+		key, err = x509.ParsePKCS1PrivateKey(block.der)
+	case "EC PRIVATE KEY":
+		key, err = x509.ParseECPrivateKey(block.der)
+	default:
+		key, err = x509.ParsePKCS8PrivateKey(block.der)
+	}
+	where := fmt.Sprintf("the file %s, line %d: the %s block", path, block.line, block.name)
+	if err != nil {
+		return nil, where + " does not parse as a key CelikPanel accepts (" + strings.TrimSpace(err.Error()) + ")"
+	}
 	switch k := key.(type) {
+	case *rsa.PrivateKey:
+		if !params {
+			return k.Public(), ""
+		}
+	case *ecdsa.PrivateKey:
+		return k.Public(), ""
+	case ed25519.PrivateKey:
+		if !params {
+			return k.Public(), ""
+		}
+	default:
+		return nil, where + " holds a key of a kind CelikPanel does not accept"
+	}
+	return nil, where + " follows an EC PARAMETERS block but is not an EC key"
+}
+
+// apacheAllowedSignatures are the signature algorithms the allow list
+// accepts.
+var apacheAllowedSignatures = map[x509.SignatureAlgorithm]bool{
+	x509.SHA256WithRSA: true, x509.SHA384WithRSA: true, x509.SHA512WithRSA: true,
+	x509.SHA256WithRSAPSS: true, x509.SHA384WithRSAPSS: true, x509.SHA512WithRSAPSS: true,
+	x509.ECDSAWithSHA256: true, x509.ECDSAWithSHA384: true, x509.ECDSAWithSHA512: true, x509.PureEd25519: true,
+}
+
+// apacheCertificateRefusal applies the key and signature list to one
+// certificate of the file (position from 1), or "".
+func apacheCertificateRefusal(path string, block apachePEMBlock, position int) (*x509.Certificate, string) {
+	which := fmt.Sprintf("the site's own certificate (the file %s, line %d)", path, block.line)
+	if position > 1 {
+		which = fmt.Sprintf("certificate %d of the file %s (line %d, its chain)", position, path, block.line)
+	}
+	cert, err := x509.ParseCertificate(block.der)
+	if err != nil {
+		if strings.Contains(err.Error(), "unsupported elliptic curve") {
+			return nil, which + " has an elliptic-curve key on a curve CelikPanel does not accept (only P-256, P-384 and P-521)"
+		}
+		return nil, which + " does not parse as a certificate (" + strings.TrimSpace(err.Error()) + ")"
+	}
+	switch k := cert.PublicKey.(type) {
 	case *rsa.PublicKey:
 		if bits := k.N.BitLen(); bits < apacheMinimumRSABits {
-			return fmt.Sprintf("an RSA key of %d bits (Apache's TLS library refuses RSA keys under %d bits)", bits, apacheMinimumRSABits)
-		}
-	case *dsa.PublicKey:
-		if bits := k.P.BitLen(); bits < apacheMinimumRSABits {
-			return fmt.Sprintf("a DSA key of %d bits (Apache's TLS library refuses DSA keys under %d bits)", bits, apacheMinimumRSABits)
+			return nil, fmt.Sprintf("%s has an RSA key of %d bits (CelikPanel accepts RSA keys of %d bits or more)", which, bits, apacheMinimumRSABits)
 		}
 	case *ecdsa.PublicKey:
-		if bits := k.Curve.Params().BitSize; bits < apacheMinimumCurveBits {
-			return fmt.Sprintf("an elliptic-curve key of %d bits (Apache's TLS library does not serve curves under %d bits)", bits, apacheMinimumCurveBits)
+		if name := k.Curve.Params().Name; name != "P-256" && name != "P-384" && name != "P-521" {
+			return nil, which + " has an elliptic-curve key on " + name + " (CelikPanel accepts only P-256, P-384 and P-521)"
 		}
 	case ed25519.PublicKey:
-	}
-	return ""
-}
-
-// apacheWeakSignature: a certificate signed with MD5 or SHA-1 (or MD2), or
-// with an algorithm Go cannot name (fix round 1, review B M2: RSA-PSS with
-// SHA-1, MD4, the old OIW SHA-1 identifiers), that is not self-signed, or "".
-// OpenSSL does not weigh a self-signed certificate's own signature
-// (EXFLAG_SS); apacheSelfSigned counts it as OpenSSL does, or more strictly.
-func apacheWeakSignature(cert *x509.Certificate) string {
-	switch cert.SignatureAlgorithm {
-	case x509.MD2WithRSA, x509.MD5WithRSA, x509.SHA1WithRSA, x509.DSAWithSHA1, x509.ECDSAWithSHA1, x509.UnknownSignatureAlgorithm:
 	default:
-		return ""
+		kind := "a " + cert.PublicKeyAlgorithm.String() + " key, a kind"
+		if cert.PublicKeyAlgorithm == x509.UnknownPublicKeyAlgorithm {
+			kind = "a key of another kind, which"
+		}
+		return nil, which + " has " + kind + " CelikPanel does not accept (RSA, ECDSA on P-256, P-384 or P-521, Ed25519)"
 	}
-	if apacheSelfSigned(cert) {
-		return ""
+	if !apacheAllowedSignatures[cert.SignatureAlgorithm] {
+		signed := "signed with " + cert.SignatureAlgorithm.String()
+		if cert.SignatureAlgorithm == x509.UnknownSignatureAlgorithm {
+			signed = "signed with an algorithm CelikPanel does not accept"
+		}
+		reason := which + " is " + signed + " (CelikPanel accepts SHA-256, SHA-384 and SHA-512 with RSA or ECDSA, and Ed25519)"
+		if position > 1 && bytes.Equal(cert.RawSubject, cert.RawIssuer) {
+			reason += "; it is the chain's root, which a chain file does not need: remove that block, from its -----BEGIN line on line " +
+				strconv.Itoa(block.line) + " to its -----END line, and save the file again"
+		}
+		return nil, reason
 	}
-	if cert.SignatureAlgorithm == x509.UnknownSignatureAlgorithm && certificateSignatureOID(cert) == "algorithm "+oidEd448.String() {
-		return "" // Ed448 (fix round 1, review B S1): no digest to weigh
-	}
-	if cert.SignatureAlgorithm == x509.UnknownSignatureAlgorithm {
-		return "signed with an algorithm CelikPanel cannot name (" + certificateSignatureOID(cert) +
-			"), which may be SHA-1 or MD5 (Apache's TLS library refuses MD5 and SHA-1 signatures; only SHA-256 or stronger is accepted here)"
-	}
-	return "signed with " + cert.SignatureAlgorithm.String() + " (Apache's TLS library refuses MD5 and SHA-1 signatures)"
+	return cert, ""
 }
 
-// apacheSelfSigned counts a certificate as self-signed only as OpenSSL 3
-// does (its EXFLAG_SS: issuer equal to subject, X509_check_akid against
-// itself, and a signature whose key type is its own key's), or more strictly:
-// the names are compared byte for byte, an authority key id needs the
-// certificate's own subject key id, and an authority issuer needs a
-// directory name equal to its issuer. A signature algorithm Go cannot name
-// never counts as self-signed. The key usage is not weighed, as OpenSSL 3
-// does not weigh it: measured on Debian 13 (OpenSSL 3.5.10) in fix round 1,
-// a self-signed SHA-1 site certificate whose key usage is digitalSignature
-// only is served.
-func apacheSelfSigned(cert *x509.Certificate) bool {
-	if !bytes.Equal(cert.RawSubject, cert.RawIssuer) || !apacheSignatureKeyMatches(cert) {
-		return false
-	}
-	return apacheAuthorityKeyIDNamesItself(cert)
-}
+// apacheMinimumRSABits is OpenSSL's security level 2 for RSA keys.
+const apacheMinimumRSABits = 2048
 
-var oidAuthorityKeyIdentifier = asn1.ObjectIdentifier{2, 5, 29, 35}
-
-// apacheSignatureKeyMatches: the signature algorithm's key type is the
-// certificate's own key's.
-func apacheSignatureKeyMatches(cert *x509.Certificate) bool {
-	switch cert.SignatureAlgorithm {
-	case x509.MD2WithRSA, x509.MD5WithRSA, x509.SHA1WithRSA, x509.SHA256WithRSA, x509.SHA384WithRSA, x509.SHA512WithRSA,
-		x509.SHA256WithRSAPSS, x509.SHA384WithRSAPSS, x509.SHA512WithRSAPSS:
-		_, ok := cert.PublicKey.(*rsa.PublicKey)
-		return ok
-	case x509.DSAWithSHA1, x509.DSAWithSHA256:
-		_, ok := cert.PublicKey.(*dsa.PublicKey)
-		return ok
-	case x509.ECDSAWithSHA1, x509.ECDSAWithSHA256, x509.ECDSAWithSHA384, x509.ECDSAWithSHA512:
-		_, ok := cert.PublicKey.(*ecdsa.PublicKey)
-		return ok
-	case x509.PureEd25519:
-		_, ok := cert.PublicKey.(ed25519.PublicKey)
-		return ok
-	}
-	return false
-}
-
-// apacheAuthorityKeyIDNamesItself: no authority key identifier, or one
-// whose every part names the certificate itself (key id equal to its own
-// subject key id, issuer a directory name equal to its issuer, serial its
-// own serial).
-func apacheAuthorityKeyIDNamesItself(cert *x509.Certificate) bool {
-	for _, ext := range cert.Extensions {
-		if !ext.Id.Equal(oidAuthorityKeyIdentifier) {
-			continue
-		}
-		var outer asn1.RawValue
-		if rest, err := asn1.Unmarshal(ext.Value, &outer); err != nil || len(rest) > 0 || outer.Tag != asn1.TagSequence {
-			return false
-		}
-		data := outer.Bytes
-		for len(data) > 0 {
-			var part asn1.RawValue
-			rest, err := asn1.Unmarshal(data, &part)
-			if err != nil || part.Class != asn1.ClassContextSpecific {
-				return false
-			}
-			data = rest
-			switch part.Tag {
-			case 0:
-				if len(cert.SubjectKeyId) == 0 || !bytes.Equal(part.Bytes, cert.SubjectKeyId) {
-					return false
-				}
-			case 1:
-				if !generalNamesHoldDirectoryName(part.Bytes, cert.RawIssuer) {
-					return false
-				}
-			case 2:
-				if len(part.Bytes) == 0 || part.Bytes[0]&0x80 != 0 || cert.SerialNumber == nil ||
-					new(big.Int).SetBytes(part.Bytes).Cmp(cert.SerialNumber) != 0 {
-					return false
-				}
-			default:
-				return false
-			}
-		}
-		return true
-	}
-	return true
-}
-
-// generalNamesHoldDirectoryName: the GeneralNames content holds a
-// directoryName whose Name is name byte for byte.
-func generalNamesHoldDirectoryName(content, name []byte) bool {
-	for len(content) > 0 {
-		var general asn1.RawValue
-		rest, err := asn1.Unmarshal(content, &general)
-		if err != nil {
-			return false
-		}
-		content = rest
-		if general.Class == asn1.ClassContextSpecific && general.Tag == 4 && bytes.Equal(general.Bytes, name) {
-			return true
-		}
-	}
-	return false
-}
-
-// certificateSignatureOID is the signature algorithm's object identifier
-// as written in the certificate, for a sentence.
-func certificateSignatureOID(cert *x509.Certificate) string {
-	var outer struct {
-		TBS asn1.RawValue
-		Alg struct {
-			Algorithm asn1.ObjectIdentifier
-			Rest      asn1.RawValue `asn1:"optional"`
-		}
-	}
-	if _, err := asn1.Unmarshal(cert.Raw, &outer); err != nil {
-		return "unreadable"
-	}
-	return "algorithm " + outer.Alg.Algorithm.String()
-}
-
-// apachePEMFileRefusal (fix round 1, review B M1): every -----BEGIN line of
-// a certificate, chain or key file must begin a block that decodes; Go's
-// reader skips one that does not, while OpenSSL's read of the file (mod_ssl's
-// SSL_CTX_use_certificate_chain_file) refuses the whole file. "" when every
-// block decodes, or when the file cannot be read (the loader names that).
-func apachePEMFileRefusal(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	marker := []byte("-----BEGIN")
-	var starts []int
-	for at := 0; at < len(data); {
-		i := bytes.Index(data[at:], marker)
-		if i < 0 {
-			break
-		}
-		position := at + i
-		if position == 0 || data[position-1] == '\n' {
-			starts = append(starts, position)
-		}
-		at = position + len(marker)
-	}
-	for n, start := range starts {
-		end := len(data)
-		if n+1 < len(starts) {
-			end = starts[n+1]
-		}
-		if block, _ := pem.Decode(data[start:end]); block == nil {
-			line := bytes.Count(data[:start], []byte("\n")) + 1
-			return fmt.Sprintf("the file %s has a block that does not decode: the -----BEGIN line on line %d has no matching -----END line, "+
-				"or what lies between them is not base64; Apache's TLS library refuses the whole file", path, line)
-		}
-	}
-	return ""
-}
-
-// checkApacheKeyPair loads one pair and applies the TLS library's rules.
-func checkApacheKeyPair(cert, key string) (kind, path string, cause error) {
-	if strings.Contains(cert, "${") || strings.Contains(key, "${") {
+// checkApacheKeyPair applies the allow list to one pair; a key "" is a
+// certificate file that holds its key too, as Apache reads it then.
+func checkApacheKeyPair(certPath, keyPath string) (kind, path string, cause error) {
+	if strings.Contains(certPath, "${") || strings.Contains(keyPath, "${") {
 		return siteKeyPairUnchecked, "", errors.New("its path holds a variable, which CelikPanel does not read")
 	}
-	for _, file := range []string{cert, key} {
-		if file == "" {
-			continue
+	read := func(file string) ([]apachePEMBlock, string, string, error) {
+		blocks, reason, err := apachePEMBlocks(file)
+		if err != nil {
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				return nil, siteKeyPairUnreadable, pathErr.Path, err
+			}
+			return nil, siteKeyPairUnreadable, file, err
 		}
-		if reason := apachePEMFileRefusal(file); reason != "" {
-			return siteKeyPairUndecodable, "", errors.New(reason)
+		if reason != "" {
+			kind := siteKeyPairUndecodable
+			if strings.Contains(reason, "a header line") && apacheHasEncryptionHeader(file) {
+				kind = siteKeyPairPassphrase
+			}
+			return nil, kind, "", errors.New(reason)
+		}
+		return blocks, "", "", nil
+	}
+	certBlocks, kind, path, err := read(certPath)
+	if err != nil {
+		return kind, path, err
+	}
+	certs, keys, kind, reason := apacheSplitBlocks(certPath, certBlocks, keyPath == "")
+	if reason != "" {
+		return kind, "", errors.New(reason)
+	}
+	keyFile, keyBlocks := certPath, certBlocks
+	if keyPath != "" {
+		keyFile = keyPath
+		if keyBlocks, kind, path, err = read(keyPath); err != nil {
+			return kind, path, err
+		}
+		var stray []apachePEMBlock
+		if stray, keys, kind, reason = apacheSplitBlocks(keyPath, keyBlocks, true); reason != "" {
+			return kind, "", errors.New(reason)
+		}
+		if len(stray) > 0 {
+			return siteKeyPairUndecodable, "", fmt.Errorf("the key file %s, line %d: a CERTIFICATE block (a key file holds only its key)", keyPath, stray[0].line)
 		}
 	}
-	readKey := key
-	if readKey == "" {
-		readKey = cert
+	if len(certs) == 0 {
+		return siteKeyPairUndecodable, "", fmt.Errorf("the file %s holds no CERTIFICATE block", certPath)
 	}
-	// Fix round 1 (review B, S1): an Ed448 pair, which Go's TLS package
-	// cannot read and Apache serves, is matched here.
-	if public, ok := apacheEd448Certificate(cert); ok {
-		if err := apacheEd448KeyMatches(readKey, public); err != nil {
-			kind, path := siteKeyPairKind(readKey, err)
-			return kind, path, fmt.Errorf("%w", err)
+	if len(keys) == 0 {
+		return siteKeyPairUndecodable, "", fmt.Errorf("the file %s holds no PRIVATE KEY, RSA PRIVATE KEY or EC PRIVATE KEY block", keyFile)
+	}
+	if len(keys) != 1 {
+		return siteKeyPairUndecodable, "", fmt.Errorf("the file %s holds %d key blocks (CelikPanel accepts exactly one)", keyFile, len(keys))
+	}
+	var leaf *x509.Certificate
+	for index, block := range certs {
+		cert, reason := apacheCertificateRefusal(certPath, block, index+1)
+		if reason != "" {
+			return siteKeyPairWeak, "", errors.New(reason)
 		}
-	} else if err := siteKeyPairLoader(cert, key); err != nil {
-		kind, path := siteKeyPairKind(readKey, err)
-		return kind, path, fmt.Errorf("%w", err)
+		if index == 0 {
+			leaf = cert
+		}
 	}
-	if reason := apacheTLSLibraryRefusal(cert); reason != "" {
-		return siteKeyPairWeak, "", errors.New(reason)
+	params := false
+	for index, block := range keyBlocks {
+		if block.name == "EC PARAMETERS" && index+1 < len(keyBlocks) && keyBlocks[index+1].line == keys[0].line {
+			params = true
+		}
+	}
+	public, reason := apacheReadKey(keyFile, keys[0], params)
+	if reason != "" {
+		return siteKeyPairUndecodable, "", errors.New(reason)
+	}
+	if equal, ok := public.(interface{ Equal(crypto.PublicKey) bool }); !ok || !equal.Equal(leaf.PublicKey) {
+		return siteKeyPairMismatch, "", errors.New("the key is not the site's certificate's (private key does not match public key)")
 	}
 	return "", "", nil
+}
+
+// apacheHasEncryptionHeader: a key block's header says it is encrypted
+// (the older form's Proc-Type: 4,ENCRYPTED).
+func apacheHasEncryptionHeader(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && bytes.Contains(data, []byte("Proc-Type: 4,ENCRYPTED"))
 }
 
 // checkSiteKeyPairs loads every certificate and key the batch names, in the
