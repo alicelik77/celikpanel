@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/md5" // #nosec G501 -- dpkg's own record of conffiles
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
 
@@ -131,12 +133,16 @@ type fakeApacheRunner struct {
 	conffiles string
 	// active is `systemctl is-active apache2`'s word after a stop.
 	active string
+	// version is dpkg's version of apache2; status its three words.
+	version, status string
 }
 
 const (
 	apacheShowCall      = "systemctl show apache2.service --property=LoadState --property=FragmentPath --property=DropInPaths"
 	apacheConffilesCall = "dpkg-query -W -f=${Conffiles}\\n apache2"
 	apacheIsActiveCall  = "systemctl is-active apache2"
+	apacheVersionCall   = "dpkg-query -W -f=${Version} apache2"
+	apacheStatusCall    = "dpkg-query -W -f=${db:Status-Want} ${db:Status-Eflag} ${db:Status-Status} apache2"
 )
 
 // apacheConffilesOf is dpkg's record of every file of the tree as it is now,
@@ -182,6 +188,13 @@ func (f *fakeApacheRunner) run(_ context.Context, name string, args ...string) (
 			return []byte("inactive\n"), errors.New("exit status 3")
 		}
 		return []byte(f.active + "\n"), nil
+	case apacheVersionCall:
+		return []byte(f.version), nil
+	case apacheStatusCall:
+		if f.status == "" {
+			return []byte("dpkg-query: no packages found matching apache2\n"), errors.New("exit status 1")
+		}
+		return []byte(f.status), nil
 	}
 	return []byte("Syntax OK\n"), nil
 }
@@ -191,7 +204,8 @@ func (f *fakeApacheRunner) run(_ context.Context, name string, args ...string) (
 func (f *fakeApacheRunner) mutations() []string {
 	var out []string
 	for _, call := range f.calls {
-		if call != apacheShowCall && call != apacheConffilesCall && call != apacheIsActiveCall {
+		if call != apacheShowCall && call != apacheConffilesCall && call != apacheIsActiveCall &&
+			call != apacheVersionCall && call != apacheStatusCall {
 			out = append(out, call)
 		}
 	}
@@ -244,8 +258,6 @@ type apacheTestSetup struct {
 	runner *fakeApacheRunner
 	proof  *fakeApacheProof
 	unit   string
-	// fresh is the install step's evidence (this job installed Apache).
-	fresh bool
 	// hardlinks is fs.protected_hardlinks as read.
 	hardlinks string
 	// masterAlive keeps Apache's master running after a stop.
@@ -268,6 +280,7 @@ func newApacheTestSetup(t *testing.T) *apacheTestSetup {
 		t.Fatal(err)
 	}
 	proof := &fakeApacheProof{}
+	useApacheInstallRecordAt(t)
 	root := writeApacheStockTree(t)
 	setup := &apacheTestSetup{
 		env: apacheReadyEnv{
@@ -278,19 +291,66 @@ func newApacheTestSetup(t *testing.T) *apacheTestSetup {
 			proof:         proof.proof,
 		},
 		runner: &fakeApacheRunner{show: "LoadState=loaded\nFragmentPath=" + unit + "\nDropInPaths=\n",
-			conffiles: apacheConffilesOf(t, root)},
+			conffiles: apacheConffilesOf(t, root), version: "2.4.66-1\n", status: "install ok installed\n"},
 		proof:     proof,
 		unit:      unit,
-		fresh:     true,
 		hardlinks: "1",
 	}
 	setup.env.hardlinks = func() (string, error) { return setup.hardlinks, nil }
 	setup.env.masterGone = func() bool { return !setup.masterAlive }
+	// This Apache was installed by CelikPanel's install job: the record was
+	// begun before the package and completed after it.
+	setup.installedByJob(t, "job-1")
 	return setup
 }
 
+// useApacheInstallRecordAt puts the install record and dpkg's list of
+// apache2's files in temporary folders, with an installation's list.
+func useApacheInstallRecordAt(t *testing.T) {
+	t.Helper()
+	oldRecord, oldInfo := apacheInstallRecordDir, apacheDpkgInfoDir
+	apacheInstallRecordDir = filepath.Join(t.TempDir(), "service-mutations", "apache-install")
+	apacheDpkgInfoDir = t.TempDir()
+	t.Cleanup(func() { apacheInstallRecordDir, apacheDpkgInfoDir = oldRecord, oldInfo })
+	if err := os.WriteFile(filepath.Join(apacheDpkgInfoDir, "apache2.list"), []byte("/usr/sbin/apache2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// installedByJob is the install step of job: the record begun, the package
+// "installed", the record completed.
+func (s *apacheTestSetup) installedByJob(t *testing.T, job string) {
+	t.Helper()
+	if err := beginApacheInstallRecord(job); err != nil {
+		t.Fatal(err)
+	}
+	if err := completeApacheInstallStep(context.Background(), s.runner.run); err != nil {
+		t.Fatal(err)
+	}
+	s.runner.calls = nil
+}
+
+// reinstallPackage is dpkg writing apache2's list again (an install,
+// reinstall or purge and install, measured).
+func reinstallPackage(t *testing.T) {
+	t.Helper()
+	path := filepath.Join(apacheDpkgInfoDir, "apache2.list")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("/usr/sbin/apache2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func apacheInstallRecordGone(t *testing.T) bool {
+	t.Helper()
+	_, err := os.Stat(apacheInstallRecordDir)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 func (s *apacheTestSetup) ensure() ([]string, error) {
-	return ensureApacheReadyAt(context.Background(), s.env, s.runner.run, s.fresh)
+	return ensureApacheReadyAt(context.Background(), s.env, s.runner.run)
 }
 
 // state is the Apache tree plus the view's files.
@@ -325,7 +385,7 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 	if len(changes) == 0 {
 		t.Fatal("the first run must change the stock install")
 	}
-	if want := []string{apacheConffilesCall, apacheShowCall, "systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
+	if want := []string{apacheVersionCall, apacheConffilesCall, apacheShowCall, "systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
 		t.Fatalf("commands %v, want %v", runner.calls, want)
 	}
 	// Every change is reported, the reload of systemd and the restart
@@ -339,6 +399,9 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 	}
 	if setup.proof.calls != 1 {
 		t.Fatalf("the proof must be read once after the restart, read %d times", setup.proof.calls)
+	}
+	if !apacheInstallRecordGone(t) {
+		t.Fatal("readiness succeeded: CelikPanel's install record and its folder must be gone")
 	}
 	want := []string{"access_compat", "alias", "auth_basic", "authn_core", "authn_file", "authz_core", "authz_host",
 		"authz_user", "deflate", "dir", "env", "filter", "headers", "http2", "mime", "mpm_event", "proxy", "proxy_fcgi",
@@ -377,10 +440,9 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 	}
 
 	// The second run (a second install job on a CelikPanel Apache: no
-	// install evidence, CelikPanel's readiness there) changes nothing and
+	// install record, CelikPanel's readiness there) changes nothing and
 	// restarts nothing: it reads the unit and proves the view, nothing more.
 	runner.calls = nil
-	setup.fresh = false
 	again, err := setup.ensure()
 	if err != nil || len(again) != 0 || len(runner.mutations()) != 0 {
 		t.Fatalf("second run: changes %v err %v commands %v", again, err, runner.calls)
@@ -393,16 +455,52 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestApacheReadinessRestartsWhenTheMPMChanges(t *testing.T) {
-	// A repair: CelikPanel's readiness is there, then the MPM is changed
-	// on the server; readiness puts its own state back and says so.
+// Review 2, M2: a repair only puts CelikPanel's own missing pieces back.
+// CelikPanel's readiness is there; the owner removed a module of its list and
+// the link of its configuration: both are made again and Apache restarted.
+func TestApacheRepairPutsBackCelikPanelsOwnMissingPieces(t *testing.T) {
 	setup := newApacheTestSetup(t)
 	root := setup.env.root
 	if _, err := setup.ensure(); err != nil {
 		t.Fatal(err)
 	}
-	setup.fresh = false
 	setup.runner.calls = nil
+	for _, path := range []string{"mods-enabled/headers.load", "conf-enabled/" + apacheReadyConfName} {
+		if err := os.Remove(filepath.Join(root, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changes, err := setup.ensure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(setup.runner.mutations(), want) {
+		t.Fatalf("commands %v, want %v", setup.runner.calls, want)
+	}
+	for _, want := range []string{"module headers on", "Apache restarted, and shown running in its protected view"} {
+		if !contains(changes, want) {
+			t.Fatalf("changes lack %q: %v", want, changes)
+		}
+	}
+	if !contains(enabledModules(t, root), "headers") {
+		t.Fatal("headers must be on again")
+	}
+	if target, err := os.Readlink(filepath.Join(root, "conf-enabled", apacheReadyConfName)); err != nil || target != "../conf-available/"+apacheReadyConfName {
+		t.Fatalf("CelikPanel's configuration must be linked again: %q %v", target, err)
+	}
+}
+
+// Review 2, M2: a repair that would switch the MPM (the owner turned
+// mpm_prefork on, mpm_event off) is refused before any change, with the
+// commands.
+func TestApacheRepairRefusesToSwitchTheMPM(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	root := setup.env.root
+	if _, err := setup.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	setup.runner.calls = nil
+	setup.proof.calls = 0
 	for _, name := range []string{"mpm_event.load", "mpm_event.conf"} {
 		if err := os.Remove(filepath.Join(root, "mods-enabled", name)); err != nil {
 			t.Fatal(err)
@@ -413,22 +511,16 @@ func TestApacheReadinessRestartsWhenTheMPMChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runner := setup.runner
-	changes, err := setup.ensure()
-	if err != nil {
-		t.Fatal(err)
+	before := setup.state(t)
+	_, err := setup.ensure()
+	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyRepairWouldTurnOff+": ") ||
+		!strings.Contains(err.Error(), "MPM mpm_prefork (`a2dismod mpm_prefork` and `a2enmod mpm_event`)") ||
+		!strings.Contains(err.Error(), "nothing was changed") || strings.Contains(err.Error(), "not kept apart") ||
+		strings.Contains(err.Error(), "sent as text") {
+		t.Fatalf("want the repair refusal naming the MPM, got %v", err)
 	}
-	if want := []string{"apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.mutations(), want) {
-		t.Fatalf("commands %v, want %v", runner.calls, want)
-	}
-	for _, want := range []string{"module mpm_event on", "module mpm_prefork off", "Apache restarted, and shown running in its protected view"} {
-		if !contains(changes, want) {
-			t.Fatalf("changes lack %q: %v", want, changes)
-		}
-	}
-	modules := enabledModules(t, root)
-	if !contains(modules, "mpm_event") || contains(modules, "mpm_prefork") {
-		t.Fatalf("modules %v", modules)
+	if len(setup.runner.mutations()) != 0 || setup.proof.calls != 0 || !reflect.DeepEqual(setup.state(t), before) {
+		t.Fatalf("something ran or changed: %v", setup.runner.calls)
 	}
 }
 
@@ -565,7 +657,9 @@ func TestApachePackageEnabledSetIsTheMeasuredOne(t *testing.T) {
 // change: nothing changes byte for byte, no command but the reads runs.
 func TestApacheReadinessNeverTakesOverAnApacheThatWasThere(t *testing.T) {
 	setup := newApacheTestSetup(t)
-	setup.fresh = false
+	if err := forgetApacheInstallRecord(); err != nil {
+		t.Fatal(err)
+	}
 	// The owner's own module and site.
 	root := setup.env.root
 	if err := os.Symlink("../mods-available/info.load", filepath.Join(root, "mods-enabled", "info.load")); err != nil {
@@ -585,8 +679,8 @@ func TestApacheReadinessNeverTakesOverAnApacheThatWasThere(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") {
 		t.Fatalf("want %s, got %v", transport.ApacheReadyNotTakenOver, err)
 	}
-	for _, part := range []string{"was on the server before", "is not taken over", "nothing was changed", "Who acts: the server's administrator",
-		"Next: ", "install Apache again from Components"} {
+	for _, part := range []string{"CelikPanel has no record that it installed this Apache", "was on the server before", "is not taken over",
+		"nothing was changed", "Who acts: the server's administrator", "Next: ", "remove it yourself (`apt-get purge apache2`), then install Apache from Components"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Fatalf("the refusal lacks %q: %v", part, err)
 		}
@@ -600,9 +694,9 @@ func TestApacheReadinessNeverTakesOverAnApacheThatWasThere(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "conf-available", apacheReadyConfName), []byte("ServerTokens Full\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") ||
-		!strings.Contains(err.Error(), "is not CelikPanel's text") {
-		t.Fatalf("a changed CelikPanel file without the job's evidence: %v", err)
+	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyOwnFileChanged+": ") ||
+		!strings.Contains(err.Error(), "not CelikPanel's text") || !strings.Contains(err.Error(), "delete the files named here") {
+		t.Fatalf("a changed CelikPanel file without an install record: %v", err)
 	}
 }
 
@@ -646,34 +740,67 @@ func TestApacheReadinessNamesLeftoversOfAnEarlierApache(t *testing.T) {
 	}
 }
 
-// Review 1, M1: a repair on CelikPanel's Apache where the owner enabled a
-// module of the off list: it is turned off and named, and the restart is
-// reported.
-func TestApacheReadinessRepairTurnsOffAnOwnersOffListModuleAndNamesIt(t *testing.T) {
+// Review 2, M2 (the opposite of review 1's test): a repair on CelikPanel's
+// Apache where the owner turned on a module of the off list, a global
+// php-fpm configuration and a site of his own: nothing is turned off,
+// unlinked or restarted; what a repair would turn off is named with its
+// command, and the isolation breakers as such. The owner's own site is never
+// something readiness turns off, so it is not named and stays. After the
+// owner turned the two off, the repair succeeds in one step, his site on.
+func TestApacheRepairNeverTurnsOffWhatTheOwnerTurnedOn(t *testing.T) {
 	setup := newApacheTestSetup(t)
 	if _, err := setup.ensure(); err != nil {
 		t.Fatal(err)
 	}
-	setup.fresh = false
 	setup.runner.calls = nil
+	setup.proof.calls = 0
 	root := setup.env.root
-	for _, name := range []string{"info.load", "info.conf"} {
-		if err := os.Symlink("../mods-available/"+name, filepath.Join(root, "mods-enabled", name)); err != nil {
+	links := []string{"mods-enabled/info.load", "mods-enabled/info.conf", "conf-enabled/php8.4-fpm.conf", "sites-enabled/owner.conf"}
+	if err := os.WriteFile(filepath.Join(root, "sites-available", "owner.conf"), []byte("<VirtualHost *:80>\n</VirtualHost>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range links {
+		dir := strings.TrimSuffix(filepath.Dir(path), "-enabled") + "-available"
+		if err := os.Symlink("../"+dir+"/"+filepath.Base(path), filepath.Join(root, path)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	changes, err := setup.ensure()
-	if err != nil {
-		t.Fatal(err)
+	prepared := false
+	setup.env.prepare = func() error { prepared = true; return nil }
+	before := setup.state(t)
+	_, err := setup.ensure()
+	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyRepairWouldTurnOff+": ") {
+		t.Fatalf("want %s, got %v", transport.ApacheReadyRepairWouldTurnOff, err)
 	}
-	if !reflect.DeepEqual(changes, []string{"module info off", "module info off", "Apache restarted, and shown running in its protected view"}) {
-		t.Fatalf("changes %v", changes)
+	for _, part := range []string{"module info (`a2dismod info`)", "configuration php8.4-fpm (`a2disconf php8.4-fpm`)",
+		"turns nothing off", "Of them, module info, configuration php8.4-fpm break the isolation between customers",
+		"while one of them is on, CelikPanel's sites on Apache are not kept apart", "nothing was changed",
+		"Who acts: the server's administrator", "Next: turn them off yourself",
+		"its .php files sent as text (their source, passwords included); give such a site its own PHP handler first"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Fatalf("the refusal lacks %q: %v", part, err)
+		}
 	}
-	if contains(enabledModules(t, root), "info") {
-		t.Fatal("info must be off")
+	if strings.Count(err.Error(), "module info (") != 1 {
+		t.Fatalf("info's .load and .conf are one entry: %v", err)
 	}
-	if want := []string{"apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(setup.runner.mutations(), want) {
-		t.Fatalf("commands %v", setup.runner.calls)
+	if strings.Contains(err.Error(), "owner") {
+		t.Fatalf("the owner's own site is not readiness's to turn off: %v", err)
+	}
+	if len(setup.runner.mutations()) != 0 || setup.proof.calls != 0 || prepared || !reflect.DeepEqual(setup.state(t), before) {
+		t.Fatalf("something ran or changed: calls %v proofs %d prepared %v", setup.runner.calls, setup.proof.calls, prepared)
+	}
+	// The owner turns the two off; the next repair succeeds in one step.
+	for _, path := range links[:3] {
+		if err := os.Remove(filepath.Join(root, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if changes, err := setup.ensure(); err != nil || len(changes) != 0 {
+		t.Fatalf("after the owner's own change: changes %v err %v", changes, err)
+	}
+	if target, err := os.Readlink(filepath.Join(root, "sites-enabled", "owner.conf")); err != nil || target != "../sites-available/owner.conf" {
+		t.Fatalf("the owner's site must stay on: %q %v", target, err)
 	}
 }
 
@@ -695,39 +822,318 @@ func TestApacheReadinessRefusesUnprotectedHardlinks(t *testing.T) {
 	}
 }
 
-// The install step's evidence is per job: another job's, or none, is no
-// evidence; it is used once.
-func TestApacheFreshInstallEvidenceIsThisJobsOnly(t *testing.T) {
-	old := apacheFreshInstallDir
-	apacheFreshInstallDir = filepath.Join(t.TempDir(), "apache-fresh-install")
-	t.Cleanup(func() { apacheFreshInstallDir = old })
-	if apacheFreshInstallEvidence("job-1") {
-		t.Fatal("no evidence before the install step")
+// Review 2, M1: dpkg's three words of apache2 at the install step, one case
+// per state. Absent: the record is begun with the job, nothing else. There:
+// no record, and the package is not missing for this job. Anything else: a
+// coded refusal before apt, no record.
+func TestApacheInstallStepReadsEveryDpkgState(t *testing.T) {
+	cases := []struct {
+		answer string // "" is dpkg's "no packages found" (exit 1)
+		fail   bool   // dpkg failed otherwise
+		want   string // "absent", "installed", or the refusal's code
+	}{
+		{answer: "", want: "absent"},
+		{answer: "unknown ok not-installed", want: "absent"},
+		{answer: "purge ok not-installed", want: "absent"},
+		{answer: "deinstall ok config-files", want: "absent"},
+		{answer: "install ok config-files", want: "absent"},
+		{answer: "install ok installed", want: "installed"},
+		{answer: "hold ok installed", want: "installed"},
+		{answer: "deinstall ok installed", want: "installed"},
+		{answer: "purge ok installed", want: "installed"},
+		{answer: "install ok half-installed", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install ok unpacked", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install ok half-configured", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install ok triggers-awaited", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install ok triggers-pending", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install reinstreq installed", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "hold reinstreq half-installed", want: transport.ApacheInstallPackageUnfinished},
+		{answer: "install ok", want: transport.ApacheReadyReadFailed},
+		{fail: true, want: transport.ApacheReadyReadFailed},
 	}
-	if err := recordApacheFreshInstall("job-1"); err != nil {
+	for _, tc := range cases {
+		t.Run(tc.answer+map[bool]string{true: "dpkg fails"}[tc.fail], func(t *testing.T) {
+			useApacheInstallRecordAt(t)
+			runner := &fakeApacheRunner{status: tc.answer}
+			if tc.fail {
+				runner.fail = map[string]error{apacheStatusCall: errors.New("exit status 2")}
+			}
+			begun, installed, err := apacheInstallStepBegin(context.Background(), runner.run, "job-7")
+			record, readErr := readApacheInstallRecord()
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			switch tc.want {
+			case "absent":
+				if err != nil || !begun || installed || !record.present || record.job != "job-7" || record.identity != "" {
+					t.Fatalf("begun %v installed %v err %v record %+v", begun, installed, err, record)
+				}
+			case "installed":
+				if err != nil || begun || !installed || record.present {
+					t.Fatalf("begun %v installed %v err %v record %+v", begun, installed, err, record)
+				}
+			default:
+				if err == nil || !strings.HasPrefix(err.Error(), tc.want+": ") || begun || installed || record.present ||
+					!strings.Contains(err.Error(), "Who acts: the server's administrator") || !strings.Contains(err.Error(), "Next: ") {
+					t.Fatalf("want %s and no record, got begun %v installed %v err %v record %+v", tc.want, begun, installed, err, record)
+				}
+			}
+			if !reflect.DeepEqual(runner.calls, []string{apacheStatusCall}) {
+				t.Fatalf("the install step reads dpkg's words only: %v", runner.calls)
+			}
+		})
+	}
+}
+
+// The record is root's only and one per server; a job without a name records
+// nothing; only a begun record is completed; its removal leaves nothing.
+func TestApacheInstallRecordIsOnePerServerAndRootsOnly(t *testing.T) {
+	useApacheInstallRecordAt(t)
+	if err := beginApacheInstallRecord(""); err == nil {
+		t.Fatal("an install without a job records nothing")
+	}
+	if err := completeApacheInstallRecord("version=1"); err == nil {
+		t.Fatal("only a begun record is completed")
+	}
+	if err := beginApacheInstallRecord("job-1"); err != nil {
 		t.Fatal(err)
 	}
-	if !apacheFreshInstallEvidence("job-1") || apacheFreshInstallEvidence("job-2") || apacheFreshInstallEvidence("") {
-		t.Fatal("evidence must be job-1's only")
-	}
-	if err := recordApacheFreshInstall("job-2"); err != nil {
+	if err := beginApacheInstallRecord("job-2"); err != nil {
 		t.Fatal(err)
 	}
-	if apacheFreshInstallEvidence("job-1") || !apacheFreshInstallEvidence("job-2") {
-		t.Fatal("a new install job replaces the earlier one's evidence")
+	runner := &fakeApacheRunner{version: "2.4.66-1\n"}
+	if err := completeApacheInstallStep(context.Background(), runner.run); err != nil {
+		t.Fatal(err)
 	}
-	if info, err := os.Stat(apacheFreshInstallDir); err != nil || info.Mode().Perm() != 0o700 {
-		t.Fatalf("the evidence folder is root's only: %v %v", info, err)
+	record, err := readApacheInstallRecord()
+	if err != nil || record.job != "job-2" || !strings.HasPrefix(record.identity, "version=2.4.66-1 list-inode=") {
+		t.Fatalf("record %+v err %v", record, err)
 	}
-	forgetApacheFreshInstall("job-2")
-	if apacheFreshInstallEvidence("job-2") {
-		t.Fatal("used once")
+	dir, err := os.Stat(apacheInstallRecordDir)
+	if err != nil || dir.Mode().Perm() != 0o700 {
+		t.Fatalf("folder %v %v", dir, err)
 	}
-	if _, err := os.Stat(apacheFreshInstallDir); !errors.Is(err, os.ErrNotExist) {
+	file, err := os.Stat(apacheInstallRecordPath())
+	if err != nil || file.Mode().Perm() != 0o600 {
+		t.Fatalf("file %v %v", file, err)
+	}
+	// The identity follows dpkg's list: written again, it differs.
+	before := record.identity
+	reinstallPackage(t)
+	if now, err := apacheInstalledIdentity(context.Background(), runner.run); err != nil || now == before {
+		t.Fatalf("a new installation must have a new identity: %q %q %v", before, now, err)
+	}
+	runner.fail = map[string]error{apacheVersionCall: errors.New("exit status 1")}
+	if _, err := apacheInstalledIdentity(context.Background(), runner.run); err == nil {
+		t.Fatal("no version, no identity")
+	}
+	if err := forgetApacheInstallRecord(); err != nil || !apacheInstallRecordGone(t) {
 		t.Fatalf("nothing is left behind: %v", err)
 	}
-	if err := recordApacheFreshInstall(""); err == nil {
-		t.Fatal("an install without a job records nothing")
+}
+
+// Review 2, M1: a record begun and never completed (the job was interrupted,
+// or apt failed) is its own refusal. It stays through any number of later
+// install jobs (the package is there, so none begins a new one) until the
+// Agent's removal of Apache removed the package; then an install succeeds in
+// one step.
+func TestApacheReadinessRefusesAnInterruptedInstallUntilRemoved(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	if err := beginApacheInstallRecord("job-1"); err != nil {
+		t.Fatal(err)
+	}
+	before := setup.state(t)
+	for job := 2; job <= 3; job++ {
+		begun, installed, err := apacheInstallStepBegin(context.Background(), setup.runner.run, "job-x")
+		if err != nil || begun || !installed {
+			t.Fatalf("a later install job finds the package there: %v %v %v", begun, installed, err)
+		}
+		_, err = setup.ensure()
+		if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyInstallInterrupted+": ") ||
+			!strings.Contains(err.Error(), "whether CelikPanel installed this Apache is not known") ||
+			!strings.Contains(err.Error(), "Next: remove Apache in Components") || !strings.Contains(err.Error(), "nothing was changed") {
+			t.Fatalf("job %d: %v", job, err)
+		}
+		if len(setup.runner.mutations()) != 0 || !reflect.DeepEqual(setup.state(t), before) {
+			t.Fatalf("job %d changed something: %v", job, setup.runner.calls)
+		}
+		if record, _ := readApacheInstallRecord(); !record.present || record.job != "job-1" {
+			t.Fatalf("job %d: the record must stay: %+v", job, record)
+		}
+	}
+	// The removal while the package is still there keeps the record.
+	if note := apacheAfterRemoval(context.Background(), setup.runner.run); note != "" || apacheInstallRecordGone(t) {
+		t.Fatalf("the package is there: the record stays (%q)", note)
+	}
+	// The Agent's removal purged the package: the record goes.
+	setup.runner.status = "purge ok not-installed\n"
+	if note := apacheAfterRemoval(context.Background(), setup.runner.run); note != "" || !apacheInstallRecordGone(t) {
+		t.Fatalf("after the removal the record must be gone (%q)", note)
+	}
+	// Installed again by CelikPanel: one step.
+	begun, _, err := apacheInstallStepBegin(context.Background(), setup.runner.run, "job-4")
+	if err != nil || !begun {
+		t.Fatalf("%v %v", begun, err)
+	}
+	setup.runner.status = "install ok installed\n"
+	reinstallPackage(t)
+	setup.installedByJob(t, "job-4")
+	if _, err := setup.ensure(); err != nil || !apacheInstallRecordGone(t) {
+		t.Fatalf("the install after the removal succeeds and its record goes: %v", err)
+	}
+}
+
+// Review 2, M1: the package was installed again (or upgraded) after
+// CelikPanel recorded its installation: refused as such, nothing changed,
+// the record kept; an unreadable identity is a read failure.
+func TestApacheReadinessRefusesAnApacheInstalledAgain(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	before := setup.state(t)
+	reinstallPackage(t)
+	_, err := setup.ensure()
+	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyInstalledAgain+": ") ||
+		!strings.Contains(err.Error(), "was installed again or upgraded") || !strings.Contains(err.Error(), "Next: remove Apache in Components") {
+		t.Fatalf("want %s, got %v", transport.ApacheReadyInstalledAgain, err)
+	}
+	if len(setup.runner.mutations()) != 0 || !reflect.DeepEqual(setup.state(t), before) || apacheInstallRecordGone(t) {
+		t.Fatalf("something changed: %v", setup.runner.calls)
+	}
+	setup.runner.version = "2.4.67-1\n"
+	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyInstalledAgain+": ") {
+		t.Fatalf("another version: %v", err)
+	}
+	if err := os.Remove(filepath.Join(apacheDpkgInfoDir, "apache2.list")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyReadFailed+": ") {
+		t.Fatalf("no list: %v", err)
+	}
+	if !reflect.DeepEqual(setup.state(t), before) {
+		t.Fatal("something changed")
+	}
+}
+
+// Review 2, M1: after every refusal before a change, the record stays, and
+// the next install job (which finds the package there and writes no record)
+// succeeds in one step once the cause is gone; then the record goes.
+func TestApacheReadinessRetryAfterEachRefusalSucceedsInOneStep(t *testing.T) {
+	cases := map[string]struct {
+		cause, fix func(s *apacheTestSetup)
+		code       string
+	}{
+		"hard links unprotected": {
+			cause: func(s *apacheTestSetup) { s.hardlinks = "0" },
+			fix:   func(s *apacheTestSetup) { s.hardlinks = "1" },
+			code:  transport.ApacheReadyHardlinksUnprotected},
+		"a mount under the sites' folder": {
+			cause: func(s *apacheTestSetup) {
+				_ = os.WriteFile(s.env.hostMountInfo, []byte("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n40 22 0:40 / "+s.env.sitesRoot+"/a/b rw - nfs4 f:/a rw\n"), 0o644)
+			},
+			fix: func(s *apacheTestSetup) {
+				_ = os.WriteFile(s.env.hostMountInfo, []byte("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"), 0o644)
+			},
+			code: transport.ApacheReadySitesRootHasMount},
+		"a unit of another form": {
+			cause: func(s *apacheTestSetup) {
+				_ = os.WriteFile(s.unit, []byte(strings.Replace(apacheStockUnit, "Type=forking", "Type=simple", 1)), 0o644)
+			},
+			fix:  func(s *apacheTestSetup) { _ = os.WriteFile(s.unit, []byte(apacheStockUnit), 0o644) },
+			code: transport.ApacheReadyUnitNotMeasured},
+		"an owner's file where CelikPanel's configuration goes": {
+			cause: func(s *apacheTestSetup) {
+				_ = os.WriteFile(filepath.Join(s.env.root, "conf-available", apacheReadyConfName), []byte("# mine\n"), 0o644)
+			},
+			fix: func(s *apacheTestSetup) {
+				_ = os.Remove(filepath.Join(s.env.root, "conf-available", apacheReadyConfName))
+			},
+			code: transport.ApacheReadyOwnFileChanged},
+		"the hosting folder cannot be prepared": {
+			cause: func(s *apacheTestSetup) {
+				s.env.prepare = func() error { return errors.New("the hosting folder is refused") }
+			},
+			fix: func(s *apacheTestSetup) { s.env.prepare = nil },
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			setup := newApacheTestSetup(t)
+			tc.cause(setup)
+			before := setup.state(t)
+			_, err := setup.ensure()
+			if err == nil || tc.code != "" && !strings.HasPrefix(err.Error(), tc.code+": ") {
+				t.Fatalf("want %s, got %v", tc.code, err)
+			}
+			if len(setup.runner.mutations()) != 0 || !reflect.DeepEqual(setup.state(t), before) {
+				t.Fatalf("the refusal changed something: %v", setup.runner.calls)
+			}
+			if record, _ := readApacheInstallRecord(); record.job != "job-1" || record.identity == "" {
+				t.Fatalf("the record must stay complete: %+v", record)
+			}
+			tc.fix(setup)
+			if begun, installed, err := apacheInstallStepBegin(context.Background(), setup.runner.run, "job-2"); err != nil || begun || !installed {
+				t.Fatalf("the next install job: %v %v %v", begun, installed, err)
+			}
+			setup.runner.calls = nil
+			changes, err := setup.ensure()
+			if err != nil || len(changes) == 0 || !contains(changes, "Apache restarted, and shown running in its protected view") {
+				t.Fatalf("the retry must succeed in one step: %v %v", changes, err)
+			}
+			if !apacheInstallRecordGone(t) {
+				t.Fatal("the record goes on success")
+			}
+		})
+	}
+}
+
+// Review 2, M1: after a failure that put everything back (apache2ctl -t, the
+// restart or the proof), the record stays and the next install job succeeds
+// in one step.
+func TestApacheReadinessRetryAfterAPutBackSucceedsInOneStep(t *testing.T) {
+	for _, fail := range []string{"apache2ctl -t", "systemctl restart apache2", "proof"} {
+		t.Run(fail, func(t *testing.T) {
+			setup := newApacheTestSetup(t)
+			before := setup.state(t)
+			if fail == "proof" {
+				setup.proof.results = []error{errors.New("Apache's worker 9 is outside the protected view"), nil}
+			} else {
+				setup.runner.fail = map[string]error{fail: errors.New("exit status 1")}
+			}
+			if _, err := setup.ensure(); err == nil || !strings.Contains(err.Error(), "put back") {
+				t.Fatalf("want a put-back failure, got %v", err)
+			}
+			if !reflect.DeepEqual(setup.state(t), before) || apacheInstallRecordGone(t) {
+				t.Fatal("put back exactly, the record kept")
+			}
+			setup.runner.fail = nil
+			if _, err := setup.ensure(); err != nil || !apacheInstallRecordGone(t) {
+				t.Fatalf("the retry: %v", err)
+			}
+		})
+	}
+}
+
+// Two install jobs: the first is refused, the second finds the package there
+// (no new record), uses the first job's record and succeeds; a third finds
+// CelikPanel's readiness and changes nothing.
+func TestApacheReadinessTwoInstallJobsShareTheRecord(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	setup.hardlinks = "2"
+	if _, err := setup.ensure(); err == nil {
+		t.Fatal("job-1's readiness must be refused")
+	}
+	setup.hardlinks = "1"
+	if _, _, err := apacheInstallStepBegin(context.Background(), setup.runner.run, "job-2"); err != nil {
+		t.Fatal(err)
+	}
+	if record, _ := readApacheInstallRecord(); record.job != "job-1" {
+		t.Fatalf("job-2 must not replace the record: %+v", record)
+	}
+	if _, err := setup.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	setup.runner.calls = nil
+	if changes, err := setup.ensure(); err != nil || len(changes) != 0 || len(setup.runner.mutations()) != 0 || !apacheInstallRecordGone(t) {
+		t.Fatalf("job-3: %v %v %v", changes, err, setup.runner.calls)
 	}
 }
 
@@ -738,5 +1144,72 @@ func TestApacheFreshInstallEvidenceIsThisJobsOnly(t *testing.T) {
 func TestTodayAnUnknownNameOn443HasNoCelikPanelDefault_A1bTurnsThis(t *testing.T) {
 	if !strings.Contains(apacheReadyConf, "<VirtualHost *:80>") || strings.Contains(apacheReadyConf, ":443") {
 		t.Fatalf("today's configuration has its default host on port 80 only:\n%s", apacheReadyConf)
+	}
+}
+
+// Review 2, S5: the texts CelikPanel writes for Apache, pinned. Readiness,
+// the guard and the removal recognise CelikPanel's Apache by these exact
+// texts. From the release that opens Apache's row, changing one of these
+// texts means adding the old one to a list of published texts that
+// readiness, the guard and removal recognise; that list must exist before
+// the row opens.
+func TestApacheCelikPanelTextsArePinned(t *testing.T) {
+	sum := func(text string) string {
+		digest := sha256.Sum256([]byte(text))
+		return hex.EncodeToString(digest[:])
+	}
+	sites := hostingpath.SitesRoot()
+	dropIn, err := apacheLinkViewDropIn(sites)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]string{
+		"apacheReadyConf":    sum(apacheReadyConf),
+		"apacheLinkViewConf": sum(apacheLinkViewConf(sites)),
+		"the drop-in":        sum(dropIn),
+	} {
+		want := map[string]string{
+			"apacheReadyConf":    "0e2a9fd75fd5d279fcd8cbb72920a92dfe7f75600f8deb751c28d31a0ec2e460",
+			"apacheLinkViewConf": "ee07dfdd004794c02875533697f815e94808b5cfc5a2efc1d87e3d5e5c620b37",
+			"the drop-in":        "f2aa2c36d6c4c31fb1419b1bf3e7300320fd68cb599e8982f45e9d87bc9382d2",
+		}[name]
+		if got != want {
+			t.Fatalf("%s's SHA-256 is %s, pinned %s: see this test's comment before changing it", name, got, want)
+		}
+	}
+}
+
+// Review 2, S8: readiness keeps no journal. An Agent stopped in the middle
+// of its changes (here: the first half of the plan made, nothing put back)
+// leaves that partial change, and the install record; the next install job
+// of Apache finishes it in one step, and a run after that changes nothing.
+func TestApacheReadinessFinishesAPartialChangeOnTheNextInstallJob(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	ops, _, err := planApacheReady(setup.env.root)
+	if err != nil || len(ops) < 4 {
+		t.Fatalf("plan %d ops %v", len(ops), err)
+	}
+	if _, err := applyApacheReadyOps(ops[:len(ops)/2]); err != nil {
+		t.Fatal(err)
+	}
+	if record, _ := readApacheInstallRecord(); record.identity == "" {
+		t.Fatal("the record stays through the stop")
+	}
+	if begun, installed, err := apacheInstallStepBegin(context.Background(), setup.runner.run, "job-2"); err != nil || begun || !installed {
+		t.Fatalf("the next install job: %v %v %v", begun, installed, err)
+	}
+	changes, err := setup.ensure()
+	if err != nil || !contains(changes, "Apache restarted, and shown running in its protected view") || !apacheInstallRecordGone(t) {
+		t.Fatalf("the next install job must finish it: %v %v", changes, err)
+	}
+	want := []string{"access_compat", "alias", "auth_basic", "authn_core", "authn_file", "authz_core", "authz_host",
+		"authz_user", "deflate", "dir", "env", "filter", "headers", "http2", "mime", "mpm_event", "proxy", "proxy_fcgi",
+		"reqtimeout", "rewrite", "setenvif", "socache_shmcb", "ssl"}
+	if got := enabledModules(t, setup.env.root); !reflect.DeepEqual(got, want) {
+		t.Fatalf("modules %v", got)
+	}
+	setup.runner.calls = nil
+	if again, err := setup.ensure(); err != nil || len(again) != 0 || len(setup.runner.mutations()) != 0 {
+		t.Fatalf("after finishing: %v %v %v", again, err, setup.runner.calls)
 	}
 }

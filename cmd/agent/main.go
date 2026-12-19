@@ -880,7 +880,7 @@ func main() {
 	startClock.step("nginx generator")
 	// D-055 (A1a): Apache's site writer, used only for a site whose record
 	// names Apache, on a server where Apache is installed.
-	apacheGen, err := services.NewApacheGenerator()
+	apacheGen, err := newAgentApacheGenerator()
 	if err != nil {
 		log.Fatalf("Failed to create the Apache generator: %v", err)
 	}

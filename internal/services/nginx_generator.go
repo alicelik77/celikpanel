@@ -535,6 +535,9 @@ func (e *VhostRestoredError) Error() string {
 		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was not reloaded, because " + check + " refuses the configuration elsewhere: " + e.Check
 	case transport.SiteFileServiceNotRunning:
 		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was not running before and was neither reloaded nor started"
+	case transport.SiteFileServiceRestarted:
+		return e.Cause.Error() + "; rollback restored the previous vhost; " + name + " was started again and is shown running in its protected view. " +
+			"Who acts: the server's administrator. Next: read `journalctl -u apache2` for why it stopped on the reload, correct it, then save the change again"
 	}
 	return e.Cause.Error() + "; rollback restored and reloaded the previous vhost"
 }

@@ -252,6 +252,11 @@ func managedVhostItemFor(
 	}
 	if data.SSLType != "none" {
 		item.SSLCert = data.SSLCert
+		// Apache loads the pair before its reload (fix round 3, decision
+		// 3); nginx's item is as before.
+		if normalizedWebServerID(req.WebServer) == webServerApache {
+			item.SSLKey = data.SSLKey
+		}
 	}
 	if req.ProbeValidation {
 		item.Probe = validationProbeFor(data)

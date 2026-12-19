@@ -57,6 +57,19 @@ type ApacheGenerator struct {
 	validate func() error
 	reload   func() error
 	active   func() string
+	// reloadProof and restart are the Agent's (fix round 3, decision 3):
+	// taken before a reload, the proof after it that Apache's master runs
+	// in its protected view with workers of the new configuration; restart
+	// starts Apache again after a put-back and shows it in its view.
+	reloadProof func() func() error
+	restart     func() error
+}
+
+// SetApacheRunningProof sets the proof after a reload and the start after a
+// put-back (the Agent's; nil leaves a write applied once the reload
+// returned, as component tests of the engine do).
+func (ag *ApacheGenerator) SetApacheRunningProof(reloadProof func() func() error, restart func() error) {
+	ag.reloadProof, ag.restart = reloadProof, restart
 }
 
 // NewApacheGenerator parses Apache's template.
@@ -333,6 +346,9 @@ func (ag *ApacheGenerator) siteFileServer() siteFileServer {
 		refusedReason:  transport.SiteFileReasonApacheRefused,
 		restoredServer: apacheServerName,
 		lock:           &apacheMutationMu,
+		keyPairs:       true,
+		reloadProof:    ag.reloadProof,
+		restart:        ag.restart,
 	}
 }
 

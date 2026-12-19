@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 
@@ -423,6 +422,29 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		}
 	}
 
+	// D-055 (A1a, review 2 M1 and M3): before apt, dpkg's own three words
+	// for apache2 decide. Truly absent: CelikPanel's install record is begun
+	// (it replaces an earlier one) and completed after the package install
+	// with the identity of this installation; readiness changes Apache only
+	// with it, or where CelikPanel's own readiness is there
+	// (apache_ready_authority.go). Installed with any want word (a hold
+	// included): the package is there, not missing for this job, and no
+	// record is written. Any other state: refused here, nothing installed or
+	// recorded.
+	apacheRecordBegun, apacheInstalled := false, false
+	if svc.ID == webServerApache && family == "apt" {
+		var err error
+		apacheRecordBegun, apacheInstalled, err = apacheInstallStepBegin(ctx, apacheHostRunner, req.MutationRequestID)
+		if err != nil {
+			var refusal *apacheReadyRefusal
+			if errors.As(err, &refusal) {
+				resp.ErrorCode = refusal.code
+			}
+			resp.Error = err.Error()
+			return nil
+		}
+	}
+
 	// An unfinished guarded install of this service is continued: its units
 	// are still masked and its preparation runs again as a fresh install.
 	var startGuard *packageStartGuard
@@ -437,19 +459,11 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 
 	missingPackages := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
+		if pkg == "apache2" && apacheInstalled {
+			continue
+		}
 		if !packageInstalledForProfile(profile, pkg) {
 			missingPackages = append(missingPackages, pkg)
-		}
-	}
-	// D-055 (A1a, review 1 M1): the evidence that this very job installs
-	// Apache's package, recorded before it is installed; readiness changes
-	// Apache only with it, or where CelikPanel's own readiness is there
-	// (apache_ready_authority.go).
-	if svc.ID == webServerApache && slices.Contains(missingPackages, "apache2") {
-		if err := recordApacheFreshInstall(req.MutationRequestID); err != nil {
-			resp.Error = fmt.Sprintf("Apache was not installed: this job could not record that it installs Apache (%v). "+
-				"Who acts: the server's administrator. Next: check that %s is writable by root, then install Apache again", err, apacheFreshInstallDir)
-			return nil
 		}
 	}
 	if len(missingPackages) > 0 {
@@ -509,6 +523,12 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		// keeps following it; everything else stays with the distribution.
 		if family == "apt" && svc.Repo != nil {
 			refreshRepoConfinement(svc.Repo)
+		}
+	}
+	if apacheRecordBegun {
+		if err := completeApacheInstallStep(ctx, apacheHostRunner); err != nil {
+			resp.Error = err.Error()
+			return nil
 		}
 	}
 	// A tool installed for the first time for a chosen PHP version is bound
@@ -1155,6 +1175,12 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 		return nil
 	}
 	defer finishStep()
+	return a.uninstallServiceHeld(ctx, req, svc, packageName, resp)
+}
+
+// uninstallServiceHeld is UninstallService inside its held step (the
+// real-system lab drives it directly, as it drives installServiceWith).
+func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceRequest, svc *core.ManagedService, packageName string, resp *UninstallServiceResponse) error {
 	if svc.Carried() {
 		carriedRemoveAnswer(dbManagerSys.Remove(ctx), resp)
 		return nil
@@ -1193,6 +1219,14 @@ func (a *Agent) UninstallService(req *InstallServiceRequest, resp *UninstallServ
 			if detail := removalCleanupDetail(removed, kept, notes); detail != "" {
 				resp.Detail += " — " + detail
 			}
+		}
+	}
+	// D-055 (A1a, fix round 3): once the Agent's own removal of Apache has
+	// removed the package, CelikPanel's install record goes with it (the next
+	// install begins a new one).
+	if err == nil && resp.Removed && packageName == "" && svc.ID == webServerApache {
+		if note := apacheAfterRemoval(ctx, apacheHostRunner); note != "" {
+			resp.Detail += " — " + note
 		}
 	}
 	if err == nil && resp.Removed && svc.ID == "clamav" {

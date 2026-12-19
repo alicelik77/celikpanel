@@ -171,7 +171,7 @@ func TestApacheSiteFileWritesAreRefusedOutsideTheView(t *testing.T) {
 		}
 		// D-024: the reason, who acts, the next action, how work resumes.
 		for _, part := range []string{"started outside its protected view", "was not written", "Who acts: the server's administrator",
-			"systemctl restart apache2", "install or repair Apache from Components", "save the same change again"} {
+			"systemctl restart apache2", "repair Apache from Components", "save the same change again"} {
 			if !strings.Contains(err.Error(), part) {
 				t.Fatalf("the refusal lacks %q: %v", part, err)
 			}

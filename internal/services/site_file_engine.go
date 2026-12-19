@@ -58,6 +58,16 @@ type siteFileServer struct {
 	// (managed_vhost_probe.go); nil where the server has no probe.
 	measureKept     func(item ManagedVhostItem, challenge string) validationProbeResult
 	publishForProbe func(item ManagedVhostItem) (string, string)
+	// keyPairs: every certificate and key the batch names are loaded
+	// together before the reload (Apache, fix round 3: apache2ctl -t does not
+	// load them, and a bad pair stops Apache on the reload). nginx: false.
+	keyPairs bool
+	// reloadProof, when set, is taken right before the reload; the function
+	// it returns says after the reload whether the server runs as it must.
+	// restart starts it again after a put-back and shows it running. nginx:
+	// nil (its path is unchanged).
+	reloadProof func() func() error
+	restart     func() error
 	// extraParts: the traffic log, the web server settings files and the
 	// probe are rendered for this server (nginx). Without it an item that
 	// carries one is refused, never dropped (refuseUnrendered).

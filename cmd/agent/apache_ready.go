@@ -55,13 +55,14 @@ import (
 // apache_ready_authority.go), not by who calls the step: the step policy
 // lets any "service_install" job of "apache" run it
 // (service_mutation_step_policy.go), and such a job also runs when Apache
-// was there before (a repair). Readiness changes the server only when this
-// very job installed the package (the install step's evidence) and what is
-// there is the package's own state, or when CelikPanel's own earlier
-// readiness is provably there; anything else is a coded refusal before any
-// change. A file of the owner in the places it changes (a regular file
-// where Debian keeps links, a different apacheReadyConfName) is refused
-// before anything is changed.
+// was there before (a repair). Readiness changes the server only when
+// CelikPanel's install record names the installation that is there and what
+// is there is the package's own state, or when CelikPanel's own earlier
+// readiness is provably there, and then a repair only puts CelikPanel's own
+// missing pieces back (fix round 3; apache_ready_authority.go); anything else
+// is a coded refusal before any change. A file of the owner in the places it
+// changes (a regular file where Debian keeps links, a different
+// apacheReadyConfName) is refused before anything is changed.
 //
 // CelikPanel'in kendi kurduğu Apache'yi sitelere hazırlar: event MPM, şablonun
 // gereken modülleri; PHP modülleri, CGI, durum sayfaları, dizin listesi ve
@@ -177,7 +178,11 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 	for _, module := range apacheReadyModules {
 		available := filepath.Join(root, "mods-available", module+".load")
 		if info, err := os.Stat(available); err != nil || !info.Mode().IsRegular() {
-			return nil, false, fmt.Errorf("Apache's module %s is not available in %s; nothing was changed", module, filepath.Join(root, "mods-available"))
+			return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyModuleMissing,
+				reason: "Apache's module " + module + " is not available in " + filepath.Join(root, "mods-available") + " (CelikPanel's sites need it)",
+				who:    "the server's administrator",
+				next: "put the package's own file back (`apt-get install --reinstall -o Dpkg::Options::=--force-confmiss apache2`: a plain reinstall " +
+					"does not restore a deleted configuration file), then repair Apache from Components"}
 		}
 		for _, ext := range []string{".load", ".conf"} {
 			if _, err := os.Stat(filepath.Join(root, "mods-available", module+ext)); err != nil {
@@ -190,7 +195,7 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 			if _, err := os.Lstat(enabled); err == nil {
 				continue
 			} else if !errors.Is(err, os.ErrNotExist) {
-				return nil, false, fmt.Errorf("read %s: %w", enabled, err)
+				return nil, false, apacheReadyReadRefusal(enabled, err)
 			}
 			ops = append(ops, apacheReadyOp{kind: "link", path: enabled, target: "../mods-available/" + module + ext,
 				what: "module " + module + " on"})
@@ -232,23 +237,23 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 	confPath := filepath.Join(root, "conf-available", apacheReadyConfName)
 	switch data, err := os.ReadFile(confPath); {
 	case err == nil && !bytes.Equal(data, []byte(apacheReadyConf)):
-		return nil, false, fmt.Errorf("%s is not CelikPanel's text (changed on the server); it was kept and nothing was changed", confPath)
+		return nil, false, apacheOwnFileChangedRefusal(confPath)
 	case errors.Is(err, os.ErrNotExist):
 		ops = append(ops, apacheReadyOp{kind: "write", path: confPath, content: apacheReadyConf,
 			what: "CelikPanel's configuration " + apacheReadyConfName + " written"})
 	case err != nil:
-		return nil, false, fmt.Errorf("read %s: %w", confPath, err)
+		return nil, false, apacheReadyReadRefusal(confPath, err)
 	}
 	confLink := filepath.Join(root, "conf-enabled", apacheReadyConfName)
 	switch target, err := os.Readlink(confLink); {
 	case err == nil && target != "../conf-available/"+apacheReadyConfName:
-		return nil, false, fmt.Errorf("%s points to %s, not to CelikPanel's configuration; it was kept and nothing was changed", confLink, target)
+		return nil, false, apacheOwnerFileRefusal(confLink, "points to "+target+", not to CelikPanel's configuration")
 	case err == nil:
 	case errors.Is(err, os.ErrNotExist):
 		ops = append(ops, apacheReadyOp{kind: "link", path: confLink, target: "../conf-available/" + apacheReadyConfName,
 			what: "configuration " + strings.TrimSuffix(apacheReadyConfName, ".conf") + " on"})
 	default:
-		return nil, false, fmt.Errorf("%s is not a link; it was kept and nothing was changed", confLink)
+		return nil, false, apacheOwnerFileRefusal(confLink, "is not a link")
 	}
 	return ops, mpmChanged, nil
 }
@@ -257,7 +262,7 @@ func planApacheReady(root string) ([]apacheReadyOp, bool, error) {
 func apacheReadyOff(root, dir string, names, exts []string, what string) ([]apacheReadyOp, error) {
 	entries, err := os.ReadDir(filepath.Join(root, dir))
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", filepath.Join(root, dir), err)
+		return nil, apacheReadyReadRefusal(filepath.Join(root, dir), err)
 	}
 	var ops []apacheReadyOp
 	for _, entry := range entries {
@@ -274,7 +279,7 @@ func apacheReadyOff(root, dir string, names, exts []string, what string) ([]apac
 		path := filepath.Join(root, dir, name)
 		target, err := os.Readlink(path)
 		if err != nil {
-			return nil, fmt.Errorf("%s is not a link (the server owner's file?); it was kept and nothing was changed", path)
+			return nil, apacheOwnerFileRefusal(path, "is not a link (where Debian keeps the link a2en* makes)")
 		}
 		ops = append(ops, apacheReadyOp{kind: "unlink", path: path, target: target, what: what + " " + base + " off"})
 	}
@@ -296,6 +301,109 @@ func apacheReadyNameMatches(base string, names []string) bool {
 		}
 	}
 	return false
+}
+
+// apacheOwnFileChangedRefusal: a file CelikPanel writes for Apache is there
+// with another text. Deleting it is enough: CelikPanel's other files or its
+// install record still show it set this Apache up, so a repair writes its
+// text again.
+func apacheOwnFileChangedRefusal(path string) error {
+	return &apacheReadyRefusal{code: transport.ApacheReadyOwnFileChanged,
+		reason: path + " is not CelikPanel's text (changed on the server); it was kept as it is",
+		who:    "the server's administrator",
+		next: "move any line of yours to a configuration of your own, then delete " + path +
+			" (or put CelikPanel's text back) and repair Apache from Components, which writes CelikPanel's text again"}
+}
+
+// apacheOwnerFileRefusal: where CelikPanel keeps a link or a folder of its
+// own there is something else.
+func apacheOwnerFileRefusal(path, what string) error {
+	return &apacheReadyRefusal{code: transport.ApacheReadyOwnerFileInPlace,
+		reason: path + " " + what + "; it was kept as it is",
+		who:    "the server's administrator",
+		next:   "move it away if it is yours (CelikPanel makes its own in its place), then repair Apache from Components"}
+}
+
+// apacheIsolationBreakers are entries that, while on, let one customer's
+// site reach what is another's or the server's: a PHP module (every site's
+// PHP as www-data), a global php*-fpm configuration (every site's .php,
+// .phtml and .phar to the stock www-data pool, past the site's own pool),
+// userdir (any account's public_html), CGI and server-side includes (run as
+// www-data), WebDAV (writes as www-data), status and info (every site's
+// requests and the whole configuration to any visitor).
+var (
+	apacheIsolationBreakingModules = []string{"php*", "userdir", "cgi", "cgid", "include", "dav*", "status", "info"}
+	apacheIsolationBreakingConfs   = []string{"php*-fpm"}
+)
+
+// apacheRepairRefusal (review 2, M2): under CelikPanel's authority a repair
+// only puts CelikPanel's own missing pieces back (module links on its list,
+// its configurations and their links, the drop-in, the probe, a restart into
+// the view). Anything the plan would turn off, unlink or switch was turned on
+// after CelikPanel set Apache up; it is refused before any change, each
+// entry named with its command.
+func apacheRepairRefusal(ops []apacheReadyOp) error {
+	var entries, breakers []string
+	phpHandler := false
+	seen := map[string]bool{}
+	for _, op := range ops {
+		if op.kind != "unlink" {
+			continue
+		}
+		dir, name := filepath.Base(filepath.Dir(op.path)), filepath.Base(op.path)
+		base := strings.TrimSuffix(strings.TrimSuffix(name, ".load"), ".conf")
+		entry, breaks := "", false
+		switch dir {
+		case "mods-enabled":
+			switch {
+			case strings.HasSuffix(name, ".conf") && slices.Contains(apacheReadyOffModuleConfs, base):
+				entry = "module configuration " + name + " (`rm " + op.path + "`; keep " + base + ".load)"
+			case strings.HasPrefix(base, "mpm_"):
+				entry = "MPM " + base + " (`a2dismod " + base + "` and `a2enmod mpm_event`)"
+			default:
+				entry = "module " + base + " (`a2dismod " + base + "`)"
+			}
+			breaks = apacheReadyNameMatches(base, apacheIsolationBreakingModules) && !strings.HasSuffix(entry, ".load)")
+		case "conf-enabled":
+			entry = "configuration " + base + " (`a2disconf " + base + "`)"
+			breaks = apacheReadyNameMatches(base, apacheIsolationBreakingConfs)
+		case "sites-enabled":
+			entry = "site " + base + " (`a2dissite " + base + "`)"
+		default:
+			entry = op.path + " (remove it)"
+		}
+		if seen[entry] {
+			continue
+		}
+		seen[entry] = true
+		entries = append(entries, entry)
+		if breaks {
+			breakers = append(breakers, strings.SplitN(entry, " (", 2)[0])
+			if strings.HasPrefix(base, "php") {
+				phpHandler = true
+			}
+		}
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	reason := "CelikPanel set this Apache up, and since then these were turned on: " + strings.Join(entries, "; ") +
+		"; a repair only puts CelikPanel's own missing pieces back and turns nothing off, so nothing was turned off or restarted"
+	if len(breakers) > 0 {
+		reason += ". Of them, " + strings.Join(breakers, ", ") + " break the isolation between customers: " +
+			"while one of them is on, CelikPanel's sites on Apache are not kept apart"
+	}
+	next := "turn them off yourself with the commands named here, then repair Apache from Components; " +
+		"or keep them, and CelikPanel does not repair this Apache"
+	if phpHandler {
+		// Measured in fix round 3's real check vi (Debian 13): after the
+		// owner's `a2disconf php8.4-fpm`, his own site's index.php was
+		// answered as its source text.
+		next += ". Before you turn a PHP entry off: a site of your own whose PHP runs through it would then have its .php files " +
+			"sent as text (their source, passwords included); give such a site its own PHP handler first, or serve it elsewhere"
+	}
+	return &apacheReadyRefusal{code: transport.ApacheReadyRepairWouldTurnOff, reason: reason,
+		who: "the server's administrator", next: next}
 }
 
 // applyApacheReadyOps makes the planned changes; it returns the ones made, so
@@ -384,8 +492,8 @@ type apacheReadyEnv struct {
 	proof func(ctx context.Context) error
 	// hardlinks reads fs.protected_hardlinks (never sets it).
 	hardlinks func() (string, error)
-	// prepare makes the hosting folder ready; it runs after every refusal
-	// that needs only reads, so a refused Apache changes nothing at all.
+	// prepare makes the hosting folder ready; it runs after both plans, so
+	// every refusal that says "nothing was changed" comes before it.
 	prepare func() error
 	// masterGone says Apache's master is not running (the stop's proof).
 	masterGone func() bool
@@ -406,7 +514,8 @@ func defaultApacheReadyEnv() apacheReadyEnv {
 				err = errors.New(hostingRootRefusal(block))
 			}
 			if err != nil {
-				return fmt.Errorf("the hosting folder could not be prepared for Apache's protected view; nothing of Apache was changed: %w", err)
+				return fmt.Errorf("the hosting folder could not be prepared for Apache's protected view; nothing of Apache was changed: %w. "+
+					"Who acts: the server's administrator. Next: correct what this names, then repair Apache from Components", err)
 			}
 			return nil
 		},
@@ -420,25 +529,27 @@ func defaultApacheReadyEnv() apacheReadyEnv {
 
 // ensureApacheReadyAt is the step in env, with its commands run by run. It
 // returns the changes made (none when everything was already in place).
-// freshInstall is the install step's evidence that this job installed the
-// package (review 1, M1).
 //
 // Order: whether readiness may change this Apache at all
-// (apacheReadyAuthorityAt) and fs.protected_hardlinks, by reads only; then
-// the hosting folder; every other refusal before any change (an owner's
-// file, a mount under the sites' folder, a unit of another form); then the
-// changes; daemon-reload when the drop-in changed; apache2ctl -t; a restart
-// only when something changed (the view is made when Apache starts; a
-// reload keeps the old one); then the proof. When nothing changed and the
-// proof holds, nothing is run but the reads. When nothing changed but the
-// running Apache is outside its view (started by hand, or before the
-// drop-in), the step restarts it once: the running server is the thing not
-// in place. A failure puts every change back exactly; a failure at or after
-// the restart also stops Apache, and says it was stopped only when the stop
-// is shown (apacheReadyRestartAndProve). Every change, the restart and the
-// reload of systemd included, is in the returned list, which reaches the
-// job's result and its audit row.
-func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner, freshInstall bool) ([]string, error) {
+// (apacheReadyAuthorityAt) and fs.protected_hardlinks, by reads only; both
+// plans, which hold every other refusal before any change (an owner's file,
+// a mount under the sites' folder, a unit of another form); under
+// CelikPanel's authority, anything the plans would turn off (a refusal);
+// then the hosting folder (review 2, S2: it runs after every refusal that
+// says "nothing was changed"); then the changes; daemon-reload when the
+// drop-in changed; apache2ctl -t; a restart only when something changed (the
+// view is made when Apache starts; a reload keeps the old one); then the
+// proof. When nothing changed and the proof holds, nothing is run but the
+// reads. When nothing changed but the running Apache is outside its view
+// (started by hand, or before the drop-in), the step restarts it once: the
+// running server is the thing not in place. A failure puts every change back
+// exactly; a failure at or after the restart also stops Apache, and says it
+// was stopped only when the stop is shown (apacheReadyRestartAndProve).
+// Every change, the restart and the reload of systemd included, is in the
+// returned list, which reaches the job's result and its audit row. On
+// success CelikPanel's install record goes; on a refusal or a failure it
+// stays, so the next install job of Apache can finish the work.
+func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) ([]string, error) {
 	if run == nil {
 		return nil, errors.New("apache readiness command runner is required")
 	}
@@ -448,16 +559,12 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 	apacheReadyMu.Lock()
 	defer apacheReadyMu.Unlock()
 
-	if _, err := apacheReadyAuthorityAt(ctx, env, run, freshInstall); err != nil {
+	authority, err := apacheReadyAuthorityAt(ctx, env, run)
+	if err != nil {
 		return nil, err
 	}
 	if env.hardlinks != nil {
 		if err := apacheHardlinksRefusal(env.hardlinks); err != nil {
-			return nil, err
-		}
-	}
-	if env.prepare != nil {
-		if err := env.prepare(); err != nil {
 			return nil, err
 		}
 	}
@@ -470,30 +577,59 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 		return nil, err
 	}
 	ops = append(ops, viewOps...)
+	if authority == apacheAuthorityCelikPanel {
+		if err := apacheRepairRefusal(ops); err != nil {
+			return nil, err
+		}
+	}
+	if env.prepare != nil {
+		if err := env.prepare(); err != nil {
+			return nil, err
+		}
+		// The hosting folder's preparation makes the sites' folder; the
+		// plan's own folder for it is then not needed.
+		if info, err := os.Lstat(env.sitesRoot); err == nil && info.IsDir() {
+			ops = slices.DeleteFunc(ops, func(op apacheReadyOp) bool { return op.kind == "mkdir" && op.path == env.sitesRoot })
+		}
+	}
+	finish := func(changes []string) ([]string, error) {
+		if err := forgetApacheInstallRecord(); err != nil {
+			return changes, fmt.Errorf("Apache is ready and runs in its protected view, but CelikPanel's install record %s could not be removed (%v). "+
+				"Who acts: the server's administrator. Next: remove that file as root; nothing else is needed", apacheInstallRecordPath(), err)
+		}
+		return changes, nil
+	}
 	if len(ops) == 0 {
 		proofErr := env.proof(ctx)
 		if proofErr == nil {
-			return nil, nil
+			return finish(nil)
 		}
 		if err := apacheReadyRestartAndProve(ctx, env, run, nil, false); err != nil {
 			return nil, fmt.Errorf("nothing needed changing, but %w", err)
 		}
-		return []string{"Apache restarted into its protected view (" + proofErr.Error() + ")"}, nil
+		return finish([]string{"Apache restarted into its protected view (" + proofErr.Error() + ")"})
 	}
 	done, err := applyApacheReadyOps(ops)
 	if err != nil {
-		return nil, errors.Join(err, putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, dropInChanged))
+		return nil, errors.Join(
+			fmt.Errorf("a readiness change could not be made (%w); every link and file this step made was put back and Apache was not restarted. "+
+				"Who acts: the server's administrator. Next: check that %s and the sites' folder are writable by root and the disk has room, "+
+				"then repair Apache from Components", err, env.root),
+			putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, dropInChanged))
 	}
 	if dropInChanged {
 		if output, err := run(ctx, "systemctl", "daemon-reload"); err != nil {
 			return nil, errors.Join(
-				fmt.Errorf("systemctl daemon-reload failed (%s); every link and file was put back: %w", apacheReadyFirstLine(output), err),
+				fmt.Errorf("systemctl daemon-reload failed (%s); every link and file was put back and Apache was not restarted. "+
+					"Who acts: the server's administrator. Next: run `systemctl daemon-reload` to see why systemd refuses, correct it, "+
+					"then repair Apache from Components: %w", apacheReadyFirstLine(output), err),
 				putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, true))
 		}
 	}
 	if output, err := run(ctx, "apache2ctl", "-t"); err != nil {
 		return nil, errors.Join(
-			fmt.Errorf("apache2ctl -t refused the readiness changes (%s); every link and file was put back and Apache was not restarted: %w",
+			fmt.Errorf("apache2ctl -t refused the readiness changes (%s); every link and file was put back and Apache was not restarted. "+
+				"Who acts: the server's administrator. Next: run `apache2ctl -t` to see the line Apache names, correct it, then repair Apache from Components: %w",
 				apacheReadyFirstLine(output), err),
 			putBackApacheReadyOps(done), apacheReadyDaemonReload(ctx, run, dropInChanged))
 	}
@@ -508,7 +644,7 @@ func ensureApacheReadyAt(ctx context.Context, env apacheReadyEnv, run apacheRead
 		changes = append(changes, "systemd reloaded (apache2.service's drop-in changed)")
 	}
 	changes = append(changes, "Apache restarted, and shown running in its protected view")
-	return changes, nil
+	return finish(changes)
 }
 
 // apacheReadyRestartAndProve restarts Apache and proves its view. On a
@@ -613,13 +749,9 @@ func (a *Agent) EnsureApacheReady(req *ServiceMutationRequest, resp *EnsureApach
 			"Who acts: the server's administrator. Next: install Apache from Components; its install makes it ready"
 		return nil
 	}
-	freshInstall := apacheFreshInstallEvidence(req.MutationRequestID)
 	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), func(commandCtx context.Context, name string, args ...string) ([]byte, error) {
 		return runServiceMutationCombinedOutput(commandCtx, name, args...)
-	}, freshInstall)
-	// The job's evidence is used once: a refusal or a success ends it (the
-	// next install job records its own).
-	forgetApacheFreshInstall(req.MutationRequestID)
+	})
 	if err != nil {
 		resp.Error = err.Error()
 		return nil

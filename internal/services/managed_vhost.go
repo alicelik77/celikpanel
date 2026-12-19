@@ -222,6 +222,9 @@ type ManagedVhostItem struct {
 	ValidationBlock string
 	// SSLCert is the certificate path this render uses ("" without one).
 	SSLCert string
+	// SSLKey is its key's path (Apache loads the pair before a reload;
+	// nginx's own test loads it, and nginx does not read this field).
+	SSLKey string
 	// Probe, when set, asks for a kept file's validation to be measured
 	// (managed_vhost_probe.go): certificate operations and the site-config
 	// read. Without it a kept file's Validation is not evaluated ("").
@@ -1110,10 +1113,37 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		failTouched(s.refusedReason, detail)
 		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s validation failed: %w", s.name, err), rollbackErr, nginxBefore))
 	}
+	// Fix round 3, decision 3 (Apache only; nginx has neither part, so its
+	// path is the one above, unchanged): apache2ctl -t does not load a
+	// site's certificate and key, and a pair that does not match stops
+	// Apache on its reload. Every pair the batch names is loaded first.
+	if s.keyPairs {
+		if err := checkSiteKeyPairs(items); err != nil {
+			rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
+			failTouched(transport.SiteFileReasonKeyPairRefused, err.Error())
+			return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, err, rollbackErr, nginxBefore))
+		}
+	}
+	var proveAfterReload func() error
+	if s.reloadProof != nil {
+		proveAfterReload = s.reloadProof()
+	}
 	if err := s.reload(); err != nil {
 		rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 		failTouched(transport.SiteFileReasonReloadFailed, err.Error())
 		return results, markSiteFileRestore(s, results, touched, finishSiteFileRollback(s, fmt.Errorf("%s reload failed: %w", s.name, err), rollbackErr, nginxBefore))
+	}
+	// A write counts as applied only when the server is shown running as it
+	// must after the reload (Apache: its master in its protected view with
+	// workers of the new configuration); otherwise its files are put back
+	// and it is started again.
+	if proveAfterReload != nil {
+		if err := proveAfterReload(); err != nil {
+			rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
+			failTouched(transport.SiteFileReasonNotRunningAfterReload, err.Error())
+			cause := fmt.Errorf("%s was not shown running in its protected view after the reload (%v); this batch's site files were put back", s.name, err)
+			return results, markSiteFileRestore(s, results, touched, finishSiteFileRestart(s, cause, rollbackErr))
+		}
 	}
 	for _, plan := range touched {
 		result := &results[plan.index]
@@ -1205,6 +1235,29 @@ func finishSiteFileRollback(s siteFileServer, cause, rollbackErr error, before s
 		return fmt.Errorf("%w; rollback incomplete: rollback reload: %v", cause, err)
 	}
 	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceReloaded, Server: s.restoredServer}
+}
+
+// finishSiteFileRestart ends a put-back after the server was not shown
+// running after its reload: the put-back configuration is checked, the
+// server is started again and shown running (VhostRestoredError, Service
+// restarted: a verified failure); otherwise the result is not known.
+func finishSiteFileRestart(s siteFileServer, cause, rollbackErr error) error {
+	unknown := "whether " + s.name + " runs is not known. Who acts: the server's administrator. " +
+		"Next: run `systemctl status apache2` and `journalctl -u apache2`, correct what they name, then start it with `systemctl restart apache2` " +
+		"(it starts in its protected view) and save the change again"
+	if rollbackErr != nil {
+		return fmt.Errorf("%w; rollback incomplete: %v; %s", cause, rollbackErr, unknown)
+	}
+	if err := s.validate(); err != nil {
+		return fmt.Errorf("%w; rollback incomplete: rollback validation: %v; %s", cause, err, unknown)
+	}
+	if s.restart == nil {
+		return fmt.Errorf("%w; rollback incomplete: no start was possible; %s", cause, unknown)
+	}
+	if err := s.restart(); err != nil {
+		return fmt.Errorf("%w; rollback incomplete: after the put-back %s was not shown running in its protected view (%v); %s", cause, s.name, err, unknown)
+	}
+	return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceRestarted, Server: s.restoredServer}
 }
 
 func restorePlannedSiteFiles(touched []plannedSiteFileWrite) error {

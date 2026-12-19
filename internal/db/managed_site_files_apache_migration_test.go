@@ -99,6 +99,7 @@ func TestMigration83KeepsEveryLedgerRowAndAcceptsApachesSiteFile(t *testing.T) {
 	digest := strings.Repeat("b", 64)
 	if _, err := raw.Exec(`
 		INSERT INTO users (id, username, password_hash, email, role) VALUES (600, 'owner83', 'h', 'owner83@example.test', 'admin');
+		INSERT INTO users (id, username, password_hash, email, role) VALUES (604, 'decider83', 'h', 'decider83@example.test', 'admin');
 		INSERT INTO subscriptions (id, owner_id, name) VALUES (601, 600, 'sub83');
 		INSERT INTO domains (id, subscription_id, name) VALUES (602, 601, 'site83.example');
 		INSERT INTO sites (id, domain_id, document_root) VALUES (603, 602, '/var/www/celikpanel/sites/site83.example/public_html');
@@ -108,7 +109,7 @@ func TestMigration83KeepsEveryLedgerRowAndAcceptsApachesSiteFile(t *testing.T) {
 			(10, 603, 602, 'nginx_vhost', '/etc/nginx/sites-available/site83.example.conf', 'celikpanel-render v2', '` + digest + `',
 			 'v0.1.0-beta.2', 1766000000, 'legacy', 'owner_edited', 'body differs', '` + digest + `', 1766000100,
 			 '/etc/nginx/sites-available/site83.example.conf.celikpanel-pending', '` + digest + `',
-			 '/etc/nginx/sites-available/site83.example.conf.celikpanel-backup-1', 'keep_mine', '` + digest + `', 600, 1766000200),
+			 '/etc/nginx/sites-available/site83.example.conf.celikpanel-backup-1', 'keep_mine', '` + digest + `', 604, 1766000200),
 			(11, 603, 602, 'php_pool', '/etc/php/8.4/fpm/pool.d/site83.example.conf', '', '', '', 0, '', 'absent', '', '', 0, '', '', '', '', '', NULL, 0),
 			(12, 603, 602, 'app_unit', '/etc/systemd/system/celikpanel-app-603.service', '', '', '', 0, '', 'unknown', '', '', 0, '', '', '', 'recreate', '', NULL, 0),
 			(13, 603, 602, 'php_pool', '/etc/php/8.4/fpm/pool.d/gone.conf', '', '', '', 0, '', 'missing', '', '', 0, '', '', '', '', '', NULL, 0);
@@ -161,9 +162,19 @@ func TestMigration83KeepsEveryLedgerRowAndAcceptsApachesSiteFile(t *testing.T) {
 	if _, err := raw.Exec(`INSERT INTO managed_site_files (site_id, domain_id, kind, path, state) VALUES (999, 602, 'apache_vhost', '/y', 'absent')`); err == nil {
 		t.Fatal("a row for a site that does not exist was accepted")
 	}
-	// The foreign keys are the table's again: deleting the user keeps the
-	// row with no decider; deleting the site removes its rows.
-	if _, err := raw.Exec(`UPDATE managed_site_files SET decided_by = NULL WHERE decided_by = 600; DELETE FROM sites WHERE id = 603`); err != nil {
+	// The foreign keys are the table's again (review 2, S6): deleting the
+	// user who decided keeps the row with no decider (ON DELETE SET NULL, read
+	// back); deleting the site removes its rows.
+	if _, err := raw.Exec(`DELETE FROM users WHERE id = 604`); err != nil {
+		t.Fatal(err)
+	}
+	var decidedBy sql.NullInt64
+	var kept int
+	if err := raw.QueryRow(`SELECT decided_by, (SELECT COUNT(*) FROM managed_site_files) FROM managed_site_files WHERE id = 10`).Scan(&decidedBy, &kept); err != nil ||
+		decidedBy.Valid || kept != 4 {
+		t.Fatalf("after the decider was deleted: decided_by %v, rows %d, %v", decidedBy, kept, err)
+	}
+	if _, err := raw.Exec(`DELETE FROM sites WHERE id = 603`); err != nil {
 		t.Fatal(err)
 	}
 	var rows int

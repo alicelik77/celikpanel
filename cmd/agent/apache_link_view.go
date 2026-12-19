@@ -282,10 +282,20 @@ func apacheLinkViewInForce(sitesRoot string) error {
 
 // apacheWorkerOf is one child process of the master that is Apache.
 func apacheWorkerOf(master int) (int, bool) {
-	entries, err := os.ReadDir(apacheProcRoot)
-	if err != nil {
+	workers := apacheWorkersOf(master)
+	if len(workers) == 0 {
 		return 0, false
 	}
+	return workers[0], true
+}
+
+// apacheWorkersOf is every child process of the master that is Apache.
+func apacheWorkersOf(master int) []int {
+	entries, err := os.ReadDir(apacheProcRoot)
+	if err != nil {
+		return nil
+	}
+	var workers []int
 	for _, entry := range entries {
 		pid, err := strconv.Atoi(entry.Name())
 		if err != nil || pid == master {
@@ -305,10 +315,10 @@ func apacheWorkerOf(master int) (int, bool) {
 			continue
 		}
 		if parent, err := strconv.Atoi(fields[1]); err == nil && parent == master && apacheProcessIsApache(pid) {
-			return pid, true
+			workers = append(workers, pid)
 		}
 	}
-	return 0, false
+	return workers
 }
 
 // apacheLinkViewProof is readiness's proof: the one read on the master and
@@ -358,7 +368,7 @@ func (e *apacheLinkViewError) Error() string {
 	return transport.SiteWebServerLinkViewNotInForce + ": " + e.reason.Error() +
 		"; the site's Apache file was not written. Apache must run in its protected view, where no link in the sites' folder is followed. " +
 		"Who acts: the server's administrator. Next: restart Apache with `systemctl restart apache2`; " +
-		"if it stays so, install or repair Apache from Components. Then save the same change again."
+		"if it stays so, repair Apache from Components. Then save the same change again."
 }
 
 func (e *apacheLinkViewError) Unwrap() error { return e.reason }
@@ -520,7 +530,7 @@ func checkApacheUnitForm(form apacheUnitForm, ourDropIn string) error {
 		return &apacheReadyRefusal{code: transport.ApacheReadyUnitNotMeasured,
 			reason: fmt.Sprintf(format, args...) + "; CelikPanel starts Apache in its protected view only from the unit the package ships and does not guess another start command",
 			who:    "the server's administrator",
-			next:   "remove the drop-in or the unit file that changes apache2.service's Type or ExecStart (see `systemctl cat apache2`), run `systemctl daemon-reload`, then install or repair Apache from Components"}
+			next:   "remove the drop-in or the unit file that changes apache2.service's Type or ExecStart (see `systemctl cat apache2`), run `systemctl daemon-reload`, then repair Apache from Components"}
 	}
 	data, err := os.ReadFile(form.fragment)
 	if err != nil {
@@ -570,12 +580,13 @@ func hasServiceKey(data []byte, key string) bool {
 func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReadyRunner) ([]apacheReadyOp, bool, error) {
 	mounts, err := os.ReadFile(env.hostMountInfo)
 	if err != nil {
-		return nil, false, fmt.Errorf("the server's mount table (%s) could not be read; nothing was changed: %w", env.hostMountInfo, err)
+		return nil, false, apacheReadyReadRefusal(env.hostMountInfo, err)
 	}
 	if under := mountsUnder(mounts, env.sitesRoot); len(under) > 0 {
-		return nil, false, fmt.Errorf("%s: %s is mounted under the sites' folder %s; Apache's protected view binds that folder alone and would not see it. "+
-			"Who acts: the server's administrator. Next: unmount it (or mount it at the sites' folder itself), then install Apache again from Components; nothing was changed",
-			transport.ApacheReadySitesRootHasMount, strings.Join(under, ", "), env.sitesRoot)
+		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadySitesRootHasMount,
+			reason: strings.Join(under, ", ") + " is mounted under the sites' folder " + env.sitesRoot + "; Apache's protected view binds that folder alone and would not see it",
+			who:    "the server's administrator",
+			next:   "unmount it (or mount it at the sites' folder itself), then repair Apache from Components"}
 	}
 	dropInPath := filepath.Join(env.dropInDir, apacheLinkViewDropInName)
 	form, err := readApacheUnitForm(ctx, run)
@@ -583,7 +594,7 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyUnitNotMeasured,
 			reason: "systemd could not say where apache2.service's files are (" + err.Error() + ")",
 			who:    "the server's administrator",
-			next:   "check `systemctl status apache2` and `systemctl cat apache2`, then install or repair Apache from Components"}
+			next:   "check `systemctl status apache2` and `systemctl cat apache2`, then repair Apache from Components"}
 	}
 	if err := checkApacheUnitForm(form, dropInPath); err != nil {
 		return nil, false, err
@@ -592,11 +603,14 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyUnshareMissing,
 			reason: apacheUnsharePath + " is not on this server (util-linux): Apache's protected view cannot be made",
 			who:    "the server's administrator",
-			next:   "install util-linux (`apt-get install util-linux`), then install or repair Apache from Components"}
+			next:   "install util-linux (`apt-get install util-linux`), then repair Apache from Components"}
 	}
 	dropIn, err := apacheLinkViewDropIn(env.sitesRoot)
 	if err != nil {
-		return nil, false, fmt.Errorf("%v; nothing was changed", err)
+		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyReadFailed,
+			reason: "the start in the protected view cannot be written for this sites' folder (" + err.Error() + ")",
+			who:    "the server's administrator",
+			next:   "report this to CelikPanel's support with this line; the sites' folder is CelikPanel's own and is not changed on a server"}
 	}
 
 	var ops []apacheReadyOp
@@ -605,9 +619,9 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 	case errors.Is(err, os.ErrNotExist):
 		ops = append(ops, apacheReadyOp{kind: "mkdir", path: env.dropInDir, mode: 0o755, what: "folder " + env.dropInDir + " made"})
 	case err != nil:
-		return nil, false, fmt.Errorf("read %s: %w", env.dropInDir, err)
+		return nil, false, apacheReadyReadRefusal(env.dropInDir, err)
 	case !info.IsDir():
-		return nil, false, fmt.Errorf("%s is not a folder; it was kept and nothing was changed", env.dropInDir)
+		return nil, false, apacheOwnerFileRefusal(env.dropInDir, "is not a folder")
 	}
 	writeOp, err := planApacheReadyFile(dropInPath, dropIn, "Apache's start in its protected view ("+apacheLinkViewDropInName+") written")
 	if err != nil {
@@ -622,19 +636,19 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 	case errors.Is(err, os.ErrNotExist):
 		ops = append(ops, apacheReadyOp{kind: "mkdir", path: env.sitesRoot, mode: hostingBaseMode, what: "the sites' folder " + env.sitesRoot + " made"})
 	case err != nil:
-		return nil, false, fmt.Errorf("read %s: %w", env.sitesRoot, err)
+		return nil, false, apacheReadyReadRefusal(env.sitesRoot, err)
 	case !info.IsDir():
-		return nil, false, fmt.Errorf("%s is not a folder; nothing was changed", env.sitesRoot)
+		return nil, false, apacheOwnerFileRefusal(env.sitesRoot, "is not a folder")
 	}
 	probe := filepath.Join(env.sitesRoot, apacheLinkViewProbeName)
 	switch target, err := os.Readlink(probe); {
 	case err == nil && target == apacheLinkViewProbeTarget:
 	case err == nil:
-		return nil, false, fmt.Errorf("%s points to %s, not to %s; it was kept and nothing was changed", probe, target, apacheLinkViewProbeTarget)
+		return nil, false, apacheOwnerFileRefusal(probe, "points to "+target+", not to "+apacheLinkViewProbeTarget)
 	case errors.Is(err, os.ErrNotExist):
 		ops = append(ops, apacheReadyOp{kind: "link", path: probe, target: apacheLinkViewProbeTarget, what: "the view's probe link " + probe + " made"})
 	default:
-		return nil, false, fmt.Errorf("%s is not a link; it was kept and nothing was changed", probe)
+		return nil, false, apacheOwnerFileRefusal(probe, "is not a link")
 	}
 
 	confPath := filepath.Join(env.root, "conf-available", apacheLinkViewConfName)
@@ -663,11 +677,11 @@ func planApacheReadyFile(path, content, what string) (*apacheReadyOp, error) {
 	case err == nil && bytes.Equal(data, []byte(content)):
 		return nil, nil
 	case err == nil:
-		return nil, fmt.Errorf("%s is not CelikPanel's text (changed on the server); it was kept and nothing was changed", path)
+		return nil, apacheOwnFileChangedRefusal(path)
 	case errors.Is(err, os.ErrNotExist):
 		return &apacheReadyOp{kind: "write", path: path, content: content, what: what}, nil
 	default:
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, apacheReadyReadRefusal(path, err)
 	}
 }
 
@@ -677,10 +691,10 @@ func planApacheReadyLink(path, target, what string) (*apacheReadyOp, error) {
 	case err == nil && got == target:
 		return nil, nil
 	case err == nil:
-		return nil, fmt.Errorf("%s points to %s, not to CelikPanel's configuration; it was kept and nothing was changed", path, got)
+		return nil, apacheOwnerFileRefusal(path, "points to "+got+", not to CelikPanel's configuration")
 	case errors.Is(err, os.ErrNotExist):
 		return &apacheReadyOp{kind: "link", path: path, target: target, what: what}, nil
 	default:
-		return nil, fmt.Errorf("%s is not a link; it was kept and nothing was changed", path)
+		return nil, apacheOwnerFileRefusal(path, "is not a link")
 	}
 }
