@@ -351,8 +351,22 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 		req.ProjectType = "php"
 	}
 	if !services.CreationProjectTypes[req.ProjectType] {
-		writeClientError(w, http.StatusBadRequest, "project_type must be php, static or dnsonly")
+		writeClientError(w, http.StatusBadRequest, "project_type must be php, static, forwarding or dnsonly")
 		return
+	}
+	// 19 December 2026: a forwarding domain is created with its target and
+	// kind, checked by the hosting page's own check (forwarding_settings.go)
+	// for the web server the new site is recorded on, before anything is
+	// created. Every other type carries neither.
+	if req.ProjectType == "forwarding" {
+		settings, reason := checkForwardingSettings(req.ForwardTo, req.ForwardCode, core.WebServerForSeat(nil))
+		if reason != "" {
+			writeForwardTargetRefusal(w, reason)
+			return
+		}
+		req.ForwardTo, req.ForwardCode = settings.To, settings.Code
+	} else {
+		req.ForwardTo, req.ForwardCode = "", 0
 	}
 	caps, err := p.hostingCaps(r.Context())
 	if err != nil {
@@ -423,7 +437,7 @@ func (p *Panel) handleCreateDomain(w http.ResponseWriter, r *http.Request) {
 			"/dns-infrastructure")
 		return
 	}
-	if req.ProjectType == "php" || req.ProjectType == "static" {
+	if req.ProjectType == "php" || req.ProjectType == "static" || req.ProjectType == "forwarding" {
 		if caps.WebServer == "" {
 			writeCodedError(w, http.StatusConflict, errCodeWebServerRequired,
 				"no web server is installed — install Nginx or Apache from Components, or choose the DNS-only type",

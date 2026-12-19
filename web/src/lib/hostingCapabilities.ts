@@ -119,7 +119,9 @@ export function useHostingCapabilities(options: { enabled?: boolean } = {}): Rem
 // A DNS-only domain still requires a proven local authoritative service.
 // Açık harici ya da uzak DNS, yerel yayıncı olmadan web sitesine izin verir.
 // Yalnız-DNS alan adı ise kanıtlanmış yerel bir yetkili hizmet ister.
-export type DomainPurpose = 'website' | 'dnsonly';
+// A forwarding domain is served by the web server like a website
+// (19 December 2026), so it needs what a website needs.
+export type DomainPurpose = 'website' | 'forwarding' | 'dnsonly';
 
 /** Which half is missing: no active engine, or an engine without its identity. */
 export type DNSBlocker = 'engine' | 'identity';

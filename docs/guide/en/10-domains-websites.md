@@ -3,7 +3,7 @@ id: domains-websites
 title: Domains and websites
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [domain, website, subdomain, php version, certificate, https, ssl, lets encrypt, nameservers, static, node.js]
+keywords: [domain, website, forwarding, subdomain, php version, certificate, https, ssl, lets encrypt, nameservers, static, node.js]
 ---
 
 Everything you host lives under a domain: the website, its mail, its databases and its DNS. This chapter covers adding a domain, its page, its site settings and its certificate.
@@ -16,7 +16,7 @@ Everything you host lives under a domain: the website, its mail, its databases a
 
 1. Press **Add domain**.
 2. Type the **Domain name** without `www`, for example `magaza.celikpanel.net`. A subdomain is added the same way: `blog.magaza.celikpanel.net`.
-3. Under **What is this domain for?** choose **Website**, or **DNS only (no website)** if the site is hosted elsewhere.
+3. Under **What is this domain for?** choose **Website**; **Forwarding** if the domain only sends its visitors to another address, then write the **Target URL** and pick the **Redirect type** (301 or 302); or **DNS only (no website)** if the site is hosted elsewhere. A forwarding domain can become a website later under **Site type**.
 4. Leave **Enable SSL (Let’s Encrypt)** ticked if the domain already points to this server.
 5. Press **Create domain**.
 

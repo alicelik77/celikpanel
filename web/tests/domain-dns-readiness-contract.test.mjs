@@ -117,7 +117,7 @@ test('the Add domain dialogue shows the blocker only for a known answer and neve
   assert.match(modal, /const capabilities = useHostingCapabilities\(\);/);
   assert.match(modal, /const dns = gateOn\(capabilities\.remote, \(value\) => dnsBlocker\(value, purpose\)\);/);
   assert.match(modal, /if \(dns\.state !== 'open'\) return;/);
-  assert.match(modal, /disabled=\{loading \|\| dns\.state !== 'open'\}/);
+  assert.match(modal, /disabled=\{loading \|\| dns\.state !== 'open' \|\| !!forwardMissing\}/);
   assert.match(modal, /\{dns\.state === 'blocked' && \(/);
   assert.match(modal, /\{dns\.state === 'unknown' && \(\s*<CouldNotCheck\s+text=\{t\('domains\.add\.dnsUnknown'\)\}\s+onRetry=\{\(\) => void capabilities\.retry\(\)\}/);
   assert.match(modal, /\{dns\.state === 'checking' && <Checking label=\{t\('dns\.checkingServer'\)\} \/>\}/);

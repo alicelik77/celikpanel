@@ -46,7 +46,7 @@ const guide: GuideIndex = {
     [2,"ssh","The command line (SSH)",""],
     [2,"ssh-tools","When SSH cannot be turned on yet",""],
     [2,"messages","Common messages",""],
-    [3,"","Domains and websites","domain website subdomain php version certificate https ssl lets encrypt nameservers static node"],
+    [3,"","Domains and websites","domain website forwarding subdomain php version certificate https ssl lets encrypt nameservers static node"],
     [3,"domain-list","The domain list",""],
     [3,"adding","Adding a domain",""],
     [3,"overview","The overview",""],

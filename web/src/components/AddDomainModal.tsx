@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from '../router';
-import { Globe, Lock, Server, Network } from 'lucide-react';
+import { ExternalLink, Globe, Lock, Server, Network } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
-import { Button, Checking, CouldNotCheck, Dialog, ErrorBanner } from './ui';
+import { Button, Checking, CouldNotCheck, Dialog, ErrorBanner, inputClass } from './ui';
 import { readApiError, apiErrorText, type ApiError } from '../lib/apiError';
 import { isSiteWebServerRefused, siteWebServerRefusedIn } from '../lib/siteWebServerRefused';
 import { gateOn, invalidate } from '../lib/remote';
@@ -78,7 +78,9 @@ interface AddDomainModalProps {
 // Runtime (PHP on/off, version, Node…) is a SITE SETTING chosen afterwards on
 // the site's own page, not a creation-time decision: a person adding a domain
 // knows their purpose, not their interpreter. "website" creates a site the
-// panel serves; "dnsonly" creates just the zone. `static` and `php` are the
+// panel serves; "forwarding" (19 December 2026) creates one that sends every
+// visitor to another address, with the hosting page's two fields; "dnsonly"
+// creates just the zone. `static` and `php` are the
 // same thing with the PHP switch off and on, so they stopped being separate
 // choices here.
 // Domain NE İÇİN — bu ekranın sorduğu tek soru (D-013). Runtime (PHP açık/kapalı,
@@ -212,6 +214,11 @@ export function AddDomainModal({ onClose, onSuccess, initialDomain = '', sslByDe
     // kişinindir ve korunur.
     const [chosenPurpose, setPurpose] = useState<Purpose | null>(null);
     const purpose: Purpose = chosenPurpose ?? (caps && caps.web_server === '' ? 'dnsonly' : 'website');
+    // Forwarding's two fields, the hosting page's own (HostingTypePanel):
+    // the target address and the kind, 301 unless the person picks 302.
+    // Yönlendirmenin iki alanı: hedef adres ve tür (301 ya da 302).
+    const [forwardTo, setForwardTo] = useState('');
+    const [forwardCode, setForwardCode] = useState<301 | 302>(301);
     const [sslChoice, setSSLChoice] = useState<boolean | null>(null);
     const sslEnabled = sslChoice ?? sslByDefault;
     const [loading, setLoading] = useState(false);
@@ -266,14 +273,32 @@ export function AddDomainModal({ onClose, onSuccess, initialDomain = '', sslByDe
         requirement: string | null;
     }[] = [
         { id: 'website', icon: Server, available: websiteAvailable, requirement: !caps || dns.state === 'blocked' || websiteAvailable ? null : t('domains.add.needsWebServer') },
+        // The web server forwards, so Forwarding needs what a website needs.
+        { id: 'forwarding', icon: ExternalLink, available: websiteAvailable, requirement: !caps || dns.state === 'blocked' || websiteAvailable ? null : t('domains.add.needsWebServer') },
         { id: 'dnsonly', icon: Network, available: dnsOnlyAvailable, requirement: null },
     ];
+
+    // What keeps a forwarding domain from being sent: no target yet, or one
+    // that is not an http:// or https:// address (the server's first check,
+    // checkForwardingSettings). Said beside the closed button.
+    // Yönlendirme gönderilmeden önce: hedef yok ya da http(s):// değil.
+    const target = forwardTo.trim();
+    const forwardMissing = purpose !== 'forwarding'
+        ? ''
+        : target === ''
+          ? t('hosting.needsTarget')
+          : !target.startsWith('http://') && !target.startsWith('https://')
+            ? t('err.FORWARD_TARGET_INVALID')
+            : '';
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         // Nothing is sent unless this server is known to be able to publish it.
         // Sunucunun bunu yayımlayabildiği bilinmeden hiçbir şey gönderilmez.
         if (dns.state !== 'open') return;
+        // A forwarding domain needs its target first; the sentence beside the button says so.
+        // Yönlendirme alanı önce hedefini ister; düğmenin yanındaki cümle bunu söyler.
+        if (forwardMissing) return;
         setLoading(true);
         setError(null);
 
@@ -288,9 +313,15 @@ export function AddDomainModal({ onClose, onSuccess, initialDomain = '', sslByDe
             // sorulan soru değişti.
             const body: Record<string, unknown> = {
                 domain: domainName,
-                project_type: purpose === 'website' ? 'static' : 'dnsonly',
+                project_type: purpose === 'website' ? 'static' : purpose,
                 ssl_type: purpose !== 'dnsonly' && sslEnabled ? 'letsencrypt' : 'none',
             };
+            // A forwarding domain is created forwarding, in one request: the
+            // server checks the target as the hosting page does.
+            if (purpose === 'forwarding') {
+                body.forward_to = target;
+                body.forward_code = forwardCode;
+            }
 
             const res = await fetch(`${API_BASE}/domains/create`, {
                 method: 'POST',
@@ -418,10 +449,15 @@ export function AddDomainModal({ onClose, onSuccess, initialDomain = '', sslByDe
                     )
                 ) : (
                     <>
+                        {forwardMissing && (
+                            <span data-forward-missing="" className="mr-auto max-w-[45ch] text-sm text-fg-muted" aria-live="polite">
+                                {forwardMissing}
+                            </span>
+                        )}
                         <Button type="button" variant="secondary" onClick={onClose}>
                             {t('common.cancel')}
                         </Button>
-                        <Button type="submit" variant="primary" disabled={loading || dns.state !== 'open'}>
+                        <Button type="submit" variant="primary" disabled={loading || dns.state !== 'open' || !!forwardMissing}>
                             {loading ? t('domains.add.creating') : t('domains.add.create')}
                         </Button>
                     </>
@@ -536,6 +572,35 @@ export function AddDomainModal({ onClose, onSuccess, initialDomain = '', sslByDe
                         ))}
                     </div>
                 </div>
+
+                {/* Forwarding's two fields, right under the choice, with the
+                    hosting page's words and widths.
+                    Yönlendirmenin iki alanı, seçimin hemen altında. */}
+                {purpose === 'forwarding' && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="block">
+                            <span className="mb-1 block text-xs text-fg-muted">{t('hosting.forwardTo')}</span>
+                            <input
+                                value={forwardTo}
+                                onChange={(e) => setForwardTo(e.target.value)}
+                                placeholder="https://example.com"
+                                className={`${inputClass} font-mono field-xl`}
+                                required
+                            />
+                        </label>
+                        <label className="block">
+                            <span className="mb-1 block text-xs text-fg-muted">{t('hosting.forwardCode')}</span>
+                            <select
+                                value={forwardCode}
+                                onChange={(e) => setForwardCode(Number(e.target.value) === 302 ? 302 : 301)}
+                                className={`${inputClass} field-md`}
+                            >
+                                <option value={301}>{t('hosting.code301')}</option>
+                                <option value={302}>{t('hosting.code302')}</option>
+                            </select>
+                        </label>
+                    </div>
+                )}
 
                 {/* The PHP version picker used to live here. It moved to the
                     site's own settings (D-013): choosing an interpreter is
