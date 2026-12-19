@@ -97,8 +97,10 @@ function rowReason(row: SetupComponent): TranslationKey | null {
 // choice here. A selected component with versions shows its version and, on
 // request, the alternatives: the distribution's (recommended) and a vendor's
 // from an enabled repository, or a locked line saying where to enable it.
-export function ServerSetupComponents({ catalog, selected, onChange, disabled, versions = {}, onVersions }: {
+export function ServerSetupComponents({ catalog, selected, onChange, disabled, versions = {}, onVersions, onMailServerRemoved }: {
     catalog: SetupComponentCatalog;
+    /** D-055's amendment: the first setup removed the mail server on the owner's confirmation (or tried to). */
+    onMailServerRemoved?: (removed: boolean) => void;
     selected: string[];
     onChange: (selected: string[]) => void;
     disabled: boolean;
@@ -132,7 +134,7 @@ export function ServerSetupComponents({ catalog, selected, onChange, disabled, v
     };
     return <fieldset disabled={disabled} className="space-y-4">
         <legend className="text-xl font-semibold">{t('setup.components.title')}</legend>
-        {setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} /></div>}
+        {setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} onRemoved={onMailServerRemoved} /></div>}
         <p className="pt-2 text-sm leading-6 text-fg-muted">{t('setup.components.help')}</p>
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm" data-setup-components-summary="">
             <span>{t('setup.components.summary', { count: toInstall.length })}</span>

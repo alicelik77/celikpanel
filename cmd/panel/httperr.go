@@ -289,6 +289,9 @@ const (
 	errCodeRemovalToolsBound        = "REMOVAL_TOOLS_BOUND"
 	errCodeRemovalSimulationFailed  = "REMOVAL_SIMULATION_FAILED"
 	errCodeRemovalPlanChanged       = "REMOVAL_PLAN_CHANGED"
+	// REMOVAL_NOT_CONFIRMABLE: the removal's confirmation named a package
+	// the Agent never takes along with it; nothing was changed.
+	errCodeRemovalNotConfirmable = "REMOVAL_NOT_CONFIRMABLE"
 	// REMOVAL_CHECK_UNAVAILABLE: before moving PHP tools for a version
 	// removal, the package manager's answer could not be read (busy or no
 	// answer), so nothing was moved or removed. REMOVAL_UNKNOWN_AFTER_MOVES:

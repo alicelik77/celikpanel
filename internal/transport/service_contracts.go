@@ -281,6 +281,15 @@ type InstallServiceRequest struct {
 	// AcceptedPointUpdates: incelemenin listelediği tam "paket=sürüm" yama
 	// güncellemeleri; yalnız birebir eşleşen kabul edilir.
 	AcceptedPointUpdates []string `json:"accepted_point_updates,omitempty"`
+	// ConfirmedRemovals (an uninstall; the ruling on the first setup's
+	// removal of Exim, 19 December 2026): the packages outside the removal's
+	// own set that the owner confirmed to go with it, as the removal preview's
+	// ConfirmRemovals named them. The Agent accepts only those on its own
+	// list for the removal and removes only when its plan and both re-checks
+	// take exactly these. Additive: an older Agent ignores it and refuses
+	// as before.
+	// ConfirmedRemovals: sahibin birlikte gitmesini onayladığı paketler.
+	ConfirmedRemovals []string `json:"confirmed_removals,omitempty"`
 }
 
 // NotableInstall is one package an install would bring beyond what it
@@ -445,6 +454,16 @@ type UninstallServiceResponse struct {
 	// the purge emptied: not put back, copied to OwnerFilesCopyDir.
 	OwnerFilesCopied  []string `json:"owner_files_copied,omitempty"`
 	OwnerFilesCopyDir string   `json:"owner_files_copy_dir,omitempty"`
+	// RemovedWithConfirmation are the packages that went with the removal
+	// on the owner's confirmation (ConfirmedRemovals). Additive.
+	RemovedWithConfirmation []string `json:"removed_with_confirmation,omitempty"`
+	// RemovedPackages are the packages the removal took, as its checked
+	// plan named them for the package manager: the requested ones, those it
+	// took on the owner's confirmation, and every automatically installed
+	// package the removal left unused (E1 fix round 2). Before it, the list
+	// was only inside Detail's English sentence. Additive.
+	// RemovedPackages: kaldırmanın götürdüğü paketlerin tamamı; eklemelidir.
+	RemovedPackages []string `json:"removed_packages,omitempty"`
 }
 
 // PackageRemovalCollateral is one package a removal would take that it did
@@ -513,15 +532,24 @@ type ServiceRemovalPreviewResponse struct {
 	// confirms. Set for Exim on Debian and Ubuntu, also when the package
 	// manager's simulation could not run. Additive.
 	MailServerRemoval *MailServerRemovalFacts `json:"mail_server_removal,omitempty"`
+	// ConfirmRemovals (the ruling on the first setup's removal of Exim, 19
+	// December 2026) are those of Collateral that the removal takes along
+	// when the owner's confirmation names them (ConfirmedRemovals): only
+	// packages on the Agent's own list for this removal (for Exim on apt,
+	// bsd-mailx). Any other package in Collateral still refuses it. Additive.
+	// ConfirmRemovals: onayla birlikte gidebilecek paketler.
+	ConfirmRemovals []string `json:"confirm_removals,omitempty"`
 }
 
 // MailServerRemovalFacts is what the removal of an SMTP server takes beyond
 // its packages: Packages are the packages it purges; ConfigDir is emptied
 // and removed, any file the owner may have added there being copied first
-// to a new folder under KeptFilesDir (root only); the messages waiting in
-// QueueDir are deleted with the purge. QueueKnown false: the count could
-// not be read (QueueUnread says why) and QueuedMessages means nothing. The
-// first setup's later step that removes Exim for Postfix reads this answer.
+// to a new folder under KeptFilesDir (root only). QueuedMessages wait in
+// QueueDir and are never delivered: Debian's purge leaves their files there
+// until the owner deletes them (measured on Debian 13, 19 December 2026).
+// QueueKnown false: the count could not be read (QueueUnread says why) and
+// QueuedMessages means nothing. The first setup's removal of Exim for
+// Postfix reads this answer.
 // MailServerRemovalFacts, bir SMTP sunucusunun kaldırılmasının paketleri
 // dışında aldıklarıdır: klasör, saklanan dosyaların yeri, kuyruktaki ileti
 // sayısı (okunamadıysa bilinmiyor).

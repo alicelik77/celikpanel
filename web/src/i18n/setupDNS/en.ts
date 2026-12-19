@@ -49,5 +49,8 @@ export const enSetupDNS = {
     "setup.guide.infrastructureDNSWaiting": "DNS publication is waiting for its required DNS service or verification by the paired server. Check the reported requirement before changing existing records.",
     "setup.guide.infrastructureDNSPeer": "If the backup DNS server {peer} ({peerIP}) has not been configured, start its DNS setup now. If it is already configured, check its transfer relationship and DNS connectivity.",
     "setup.guide.primaryDNSWaiting": "This backup DNS server is waiting for the main DNS server {primary} ({primaryIP}). Start or finish the main DNS server’s DNS configuration and allow this backup DNS server to transfer its zones. The main DNS server’s complete hosting setup does not need to finish first.",
+    // The first setup’s mail server question while its own module loads, or when it could not be loaded (D-055’s amendment; review should-fix 4).
+    "setup.mailChoice.loading": "Loading the mail server question…",
+    "setup.mailChoice.loadFailed": "This part of the page, the question about the mail server, could not be loaded. Nothing was changed. Press “Retry”; you can also remove Exim yourself in a terminal with the command below, and the rest of the setup works as usual.",
 } as const;
 export type SetupDNSKey = keyof typeof enSetupDNS;
