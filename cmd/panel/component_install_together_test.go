@@ -135,6 +135,18 @@ func TestInstallTogetherInstallsRequirementsFirstOnTheServer(t *testing.T) {
 		t.Fatalf("install order = %v", order)
 	}
 
+	// The runner writes the row as succeeded and then releases the process
+	// lock (launchServiceOperationWithAuditMode); a request in between is
+	// refused as busy (CI, 19 Dec 2026). The next request waits for the
+	// release, as the D1 tests do.
+	waitFor(t, "the process lock's release", func() bool {
+		if f.panel.serviceMutationMu.TryLock() {
+			f.panel.serviceMutationMu.Unlock()
+			return true
+		}
+		return false
+	})
+
 	// Asked again with nftables installed now: the plan has nothing to
 	// install together, so the old list is refused with the new plan.
 	f.agent.mu.Lock()
