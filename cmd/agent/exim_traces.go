@@ -213,8 +213,9 @@ func eximTraceActions(traces []eximTrace) []string {
 	}
 	var actions []string
 	if len(packages) > 0 {
-		actions = append(actions, fmt.Sprintf("remove its packages completely with `sudo apt-get purge %s` (this deletes their configuration files, "+
-			"the start script %s and Exim's queue)", strings.Join(packages, " "), eximInitScript))
+		actions = append(actions, fmt.Sprintf("remove its packages completely with `sudo apt-get purge %s` (this deletes their configuration files "+
+			"and the start script %s; the files of any message still waiting in Exim's queue stay in %s, never delivered, until you delete them)",
+			strings.Join(packages, " "), eximInitScript, core.EximQueueDir))
 	} else if len(traces) > 0 && traces[0].kind == "package" {
 		actions = append(actions, "remove its packages completely with the package manager (`dpkg -l 'exim4*'` lists them)")
 	}

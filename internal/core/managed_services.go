@@ -642,7 +642,9 @@ var EximAptDaemonPackages = []string{"exim4-daemon-heavy", "exim4-daemon-light"}
 
 // Exim's places on Debian and Ubuntu that its removal names before the owner
 // confirms it (D-055 slice S2, fix round 1): the configuration folder the
-// removal empties and removes, the queue the purge deletes, and the root
+// removal empties and removes, the queue whose waiting messages are never
+// delivered (Debian's purge leaves their files there until the owner
+// deletes them; measured on Debian 13, 19 December 2026), and the root
 // folder under which a removal first copies the files the owner may have
 // added to a component's own folder (cmd/agent/removal_owner_files.go).
 // Exim'in kaldırmanın onaydan önce adını verdiği yerleri.
