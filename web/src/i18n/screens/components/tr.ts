@@ -173,6 +173,12 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.removal.removed.allVersions': 'Kurulu her sürümü de, her sürümün yanında kurulan paketlerle birlikte kaldırılır.',
     'services.removal.removed.mailFilter': 'Postfix, postayı artık ondan geçirmeyecek biçimde ayarlanır.',
     'services.removal.removed.databaseTools': 'Panel onun sayfalarını artık sunmaz.',
+    // D-055 dilim S2, düzeltme turu 1: posta sunucusunu kaldırmanın sildikleri, sahip onaylamadan önce söylenir.
+    'services.removal.removed.mailConfigFolder': 'Yapılandırma klasörü {folder} silinir. Oraya sizin eklediğiniz her dosya önce {kept} altında, yalnız root’un okuyabildiği yeni bir klasöre kopyalanır.',
+    'services.removal.removed.mailQueueCount': 'Kuyruğunda ({queue}) bekleyen {count} ileti onunla birlikte silinir ve hiç teslim edilmez.',
+    'services.removal.removed.mailQueueOne': 'Kuyruğunda ({queue}) bekleyen 1 ileti onunla birlikte silinir ve hiç teslim edilmez.',
+    'services.removal.removed.mailQueueEmpty': 'Kuyruğunda ({queue}) bekleyen ileti yok.',
+    'services.removal.removed.mailQueueUnknown': 'Kuyruğunda ({queue}) kaç ileti beklediği okunamadı. Bekleyen varsa onunla birlikte silinir ve hiç teslim edilmez.',
     'services.uninstalledOwnerCopied': '{name} yapılandırma klasörleriyle birlikte kaldırıldı. Eklemiş olabileceğiniz {n} dosyanın kopyası {dir} içinde. Korunan kendi systemd eklentileriniz: {files}.',
     'services.uninstalledOwnerKept': '{name} kaldırıldı. Yanındaki kendi dosyalarınız korundu: {files}.',
     'services.removal.removed.pgClusters': 'Kümeleri ({clusters}) da onunla birlikte silinir: PostgreSQL’in yapılandırması, veri dizini ve günlükleri. Böylece geride port tutan hiçbir şey kalmaz. Kümelerden birinde veritabanı varken kaldırma reddedilir. PostgreSQL’in kurulumda oluşturduklarının dışında kalan her şey (örneğin roller) önce /var/backups/celikpanel altında bir arşivde saklanır.',

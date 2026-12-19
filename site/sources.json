@@ -1038,7 +1038,7 @@
     ],
     "sep.dbtool": [
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new."
       },
       {
@@ -1046,7 +1046,7 @@
         "says": "new server's first setup that installs MariaDB or PostgreSQL turns it on"
       },
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "the server administrator removes it in Components when it is no longer used"
       }
     ],
@@ -1286,7 +1286,7 @@
     ],
     "systems.arch.big.text": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10923",
+        "cite": "docs/OPERATION-GUIDANCE.md:11062",
         "says": "Syu`, failed units, `nginx -t`, PHP-FPM"
       }
     ],
@@ -1298,7 +1298,7 @@
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new."
       },
       {
@@ -1332,7 +1332,7 @@
     ],
     "systems.arch.updates.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10922",
+        "cite": "docs/OPERATION-GUIDANCE.md:11061",
         "says": "Arch.** No switch. The card lists"
       },
       {
@@ -1342,7 +1342,7 @@
     ],
     "systems.deb.major.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10929",
+        "cite": "docs/OPERATION-GUIDANCE.md:11068",
         "says": "(PostgreSQL 17 after 16,"
       }
     ],
@@ -1386,19 +1386,19 @@
     ],
     "systems.deb.offered.text_html": [
       {
-        "cite": "internal/core/managed_services.go:690",
+        "cite": "internal/core/managed_services.go:703",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://packages.sury.org/php/dists/resolute/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:837",
+        "cite": "internal/core/managed_services.go:850",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:1418",
+        "cite": "internal/core/managed_services.go:1445",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:1380",
+        "cite": "internal/core/managed_services.go:1407",
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
@@ -1416,15 +1416,15 @@
     ],
     "systems.deb.updates.text_html": [
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10898",
+        "cite": "docs/OPERATION-GUIDANCE.md:11037",
         "says": "Automatic or manual (Debian, Ubuntu)"
       },
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10902",
+        "cite": "docs/OPERATION-GUIDANCE.md:11041",
         "says": "installs what"
       },
       {
-        "cite": "docs/OPERATION-GUIDANCE.md:10903",
+        "cite": "docs/OPERATION-GUIDANCE.md:11042",
         "says": "by default the security updates"
       },
       {

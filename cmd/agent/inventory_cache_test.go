@@ -445,7 +445,7 @@ func TestSplitAptPolicyBlocksAndBatchCandidates(t *testing.T) {
 			switch pkg {
 			case "apache2":
 				out.WriteString("apache2:\n  Installed: (none)\n  Candidate: 2.4.65-2\n")
-			case "exim4", "exim4-daemon-light":
+			case "exim4", "exim4-daemon-light", "exim4-daemon-heavy":
 				out.WriteString(pkg + ":\n  Installed: (none)\n  Candidate: (none)\n")
 			default:
 				// A package apt does not know has no block at all.

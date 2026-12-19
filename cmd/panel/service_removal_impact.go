@@ -164,6 +164,47 @@ type serviceRemovalImpactResponse struct {
 	// moved or removed first, what is removed together, what stops and which
 	// offerings are withdrawn. The uninstall enforces the same plan.
 	Plan *removalPlan `json:"plan,omitempty"`
+	// MailServerRemoval (D-055 slice S2, fix round 1, M3) is what removing
+	// Exim on Debian or Ubuntu takes besides its packages: the packages
+	// purged, its configuration folder and where the owner's files are kept,
+	// and the messages waiting in its queue (unknown when they could not be
+	// counted). Nil for every other removal.
+	MailServerRemoval *transport.MailServerRemovalFacts `json:"mail_server_removal,omitempty"`
+}
+
+// eximRemovalFacts is the Exim part of the dialog's answer: the Agent's own
+// reading when it gave one, otherwise the places with the packages the last
+// scan saw (its daemon package with exim4-base and exim4-config, or the
+// whole set the owner's command names) and the queue said as unknown.
+// Exim kaldırmasının pencereye giden bilgisi.
+func eximRemovalFacts(svc *core.ManagedService, family, packageName string, preview transport.ServiceRemovalPreviewResponse, observations []serviceObservation) *transport.MailServerRemovalFacts {
+	if svc == nil || svc.ID != core.EximServiceID || family != "apt" || packageName != "" {
+		return nil
+	}
+	if preview.MailServerRemoval != nil {
+		facts := *preview.MailServerRemoval
+		facts.Packages = append([]string{}, facts.Packages...)
+		return &facts
+	}
+	var daemons []string
+	for _, observation := range observations {
+		if observation.ID != core.EximServiceID {
+			continue
+		}
+		for _, installed := range observation.PackageVersions {
+			if slices.Contains(core.EximAptDaemonPackages, installed.Package) && !slices.Contains(daemons, installed.Package) {
+				daemons = append(daemons, installed.Package)
+			}
+		}
+	}
+	return &transport.MailServerRemovalFacts{
+		Server:       core.EximServiceID,
+		Packages:     core.EximAptRemovalPackagesFor(daemons),
+		ConfigDir:    core.EximConfigDir,
+		KeptFilesDir: core.RemovalKeptFilesRoot,
+		QueueDir:     core.EximQueueDir,
+		QueueUnread:  "the server could not be asked",
+	}
 }
 
 // serviceRemovalSimulation is what the package manager says the removal
@@ -576,6 +617,7 @@ func (p *Panel) handleServiceRemovalImpact(w http.ResponseWriter, r *http.Reques
 		}
 		response.Simulation = removalSimulationFrom(svc.ID, preview, previewErr)
 		response.Simulation.Traces = p.unknownRemovalTraces(r.Context(), response.Simulation.Traces)
+		response.MailServerRemoval = eximRemovalFacts(svc, host.PackageFamily, packageName, preview, snapshot.Observations)
 	}
 	json.NewEncoder(w).Encode(response)
 }

@@ -45,6 +45,11 @@ var packageStartGuardUnits = map[string][]string{
 	"postfix": {"postfix.service", "postfix@-.service"},
 	"dovecot": {"dovecot.service", "dovecot.socket"},
 	"vsftpd":  {"vsftpd.service"},
+	// D-055 slice S2: Exim's daemon (exim4-base's native unit). The
+	// configuration the package writes is validated and the daemon started
+	// and verified by the install step itself (exim_service.go); the
+	// housekeeping timer exim4-base.timer opens no port and is not held.
+	"exim": {"exim4.service"},
 }
 
 func packageStartGuardApplies(serviceID, family string) bool {

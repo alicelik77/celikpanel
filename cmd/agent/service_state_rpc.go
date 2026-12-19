@@ -170,6 +170,29 @@ func (p hostStrictServiceStateProbe) InstalledPackages(family string) (map[strin
 	return packages, nil
 }
 
+// PackageStatuses is the dpkg Status of every package dpkg knows (apt only).
+func (p hostStrictServiceStateProbe) PackageStatuses(family string) (map[string]string, error) {
+	if family != "apt" {
+		return nil, fmt.Errorf("package states: unsupported package family %q", family)
+	}
+	dpkgQuery, err := executableForProfile(p.profile, family, "dpkg-query")
+	if err != nil {
+		return nil, err
+	}
+	out, err := serviceMutationCommand(context.Background(), dpkgQuery, "-W", "-f=${Package}\t${Status}\n").Output()
+	if err != nil {
+		return nil, fmt.Errorf("query package states with dpkg: %w", err)
+	}
+	statuses := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		name, status, found := strings.Cut(strings.TrimRight(line, "\r"), "\t")
+		if found && name != "" {
+			statuses[name] = status
+		}
+	}
+	return statuses, nil
+}
+
 func (hostStrictServiceStateProbe) RoundcubeInstalled() (bool, error) {
 	return roundcubeInstallState()
 }
@@ -245,36 +268,35 @@ func discoverInstalledServiceIDsStrict(probe strictServiceStateProbe, family str
 				return nil, fmt.Errorf("strict service discovery for %s: %w", svc.ID, err)
 			}
 		case core.EvidenceSystemdUnit:
-			for _, unit := range svc.SystemNames {
-				lookup := unit
-				if at := strings.IndexByte(unit, '@'); at >= 0 {
-					lookup = unit[:at+1]
-				}
-				if _, ok := units[lookup]; !ok {
-					continue
-				}
-				canonical, err := probe.CanonicalUnit(unit)
-				if err != nil {
-					return nil, fmt.Errorf("strict service discovery for %s: %w", svc.ID, err)
-				}
-				if unitProvesInstalled(unit, canonical, svc.SystemNames) {
-					installed = true
-					break
-				}
-			}
-			if !installed && svc.SystemNamePattern != "" {
-				re, err := regexp.Compile(svc.SystemNamePattern)
-				if err != nil {
-					return nil, fmt.Errorf("strict service discovery for %s: invalid unit pattern: %w", svc.ID, err)
-				}
-				for unit := range units {
-					if re.MatchString(unit) {
-						installed = true
-						break
-					}
-				}
+			installed, err = strictUnitsProveInstalled(probe, svc, units)
+			if err != nil {
+				return nil, err
 			}
 		case core.EvidencePackage:
+			if svc.ID == core.EximServiceID {
+				// D-055 slice S2: the chooser's rule over the package states
+				// (smtp_server.go). Fix round 1 (M1): an Exim whose state
+				// cannot be told (a daemon package in between two states, a
+				// read that failed) keeps the unit's answer, the one the
+				// firewall had before this slice: its ports never close for
+				// an unknown.
+				statuses, readErr := strictPackageStatuses(probe, family)
+				exim, unknown := false, ""
+				if readErr != nil {
+					unknown = readErr.Error()
+				} else {
+					exim, unknown = eximPresenceFrom(statuses, smtpServerProgramPresent)
+				}
+				if unknown == "" {
+					installed = exim
+					break
+				}
+				installed, err = strictUnitsProveInstalled(probe, svc, units)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
 			if !packagesLoaded {
 				packages, err = probe.InstalledPackages(family)
 				if err != nil {
@@ -295,4 +317,37 @@ func discoverInstalledServiceIDsStrict(probe strictServiceStateProbe, family str
 		}
 	}
 	return ids, nil
+}
+
+// strictUnitsProveInstalled is the unit evidence of one service: one of its
+// units is present and resolves to itself, or a unit matches its pattern.
+func strictUnitsProveInstalled(probe strictServiceStateProbe, svc *core.ManagedService, units map[string]struct{}) (bool, error) {
+	for _, unit := range svc.SystemNames {
+		lookup := unit
+		if at := strings.IndexByte(unit, '@'); at >= 0 {
+			lookup = unit[:at+1]
+		}
+		if _, ok := units[lookup]; !ok {
+			continue
+		}
+		canonical, err := probe.CanonicalUnit(unit)
+		if err != nil {
+			return false, fmt.Errorf("strict service discovery for %s: %w", svc.ID, err)
+		}
+		if unitProvesInstalled(unit, canonical, svc.SystemNames) {
+			return true, nil
+		}
+	}
+	if svc.SystemNamePattern != "" {
+		re, err := regexp.Compile(svc.SystemNamePattern)
+		if err != nil {
+			return false, fmt.Errorf("strict service discovery for %s: invalid unit pattern: %w", svc.ID, err)
+		}
+		for unit := range units {
+			if re.MatchString(unit) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

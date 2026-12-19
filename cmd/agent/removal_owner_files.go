@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/alicelik/celikpanel/internal/core"
 )
 
 // The owner's files around a purged package (alpha.130 lab, Ubuntu 24.04).
@@ -53,7 +55,7 @@ import (
 var (
 	dpkgInfoDir     = "/var/lib/dpkg/info"
 	ucfRegistryPath = "/var/lib/ucf/registry"
-	keptFilesRoot   = "/var/backups/celikpanel/kept"
+	keptFilesRoot   = core.RemovalKeptFilesRoot
 	systemdEtcDir   = "/etc/systemd/system"
 	etcDir          = "/etc"
 )
@@ -67,6 +69,8 @@ var componentOwnDirs = map[string][]string{
 	"postfix":    {"postfix"},
 	"dovecot":    {"dovecot"},
 	"postgresql": {"postgresql-common"},
+	// D-055 slice S2: Debian's and Ubuntu's Exim (exim4-base, exim4-config).
+	"exim": {"exim4"},
 }
 
 // componentWrittenFiles are the files in a component's own folders that the
@@ -84,6 +88,8 @@ var componentWrittenFiles = map[string][]string{
 	// postgresql-common's postinst writes these.
 	"postgresql-common": {"createcluster.conf", "root.crt", "user_clusters", "environment", "pg_ctl.conf",
 		"start.conf", "supported_versions", "pg_upgradecluster.d/*"},
+	// exim4-config's postinst writes its debconf answers here.
+	"exim4": {"update-exim4.conf.conf"},
 }
 
 // sharedEtcDirs are /etc folders many packages share.
