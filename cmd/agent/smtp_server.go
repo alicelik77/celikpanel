@@ -89,15 +89,6 @@ func (r smtpServerReading) installed() string {
 // eximAbsent: the reading says, as a fact, that Exim is not installed.
 func (r smtpServerReading) eximAbsent() bool { return !r.exim && r.eximUnknown == "" }
 
-// dpkgStatusFields splits a dpkg Status ("install ok installed").
-func dpkgStatusFields(status string) (want, flag, state string, ok bool) {
-	fields := strings.Fields(status)
-	if len(fields) != 3 {
-		return "", "", "", false
-	}
-	return fields[0], fields[1], fields[2], true
-}
-
 // eximDaemonPackageState classifies one daemon package's dpkg Status:
 // "installed", "absent" or "between" (any other state; an unreadable status
 // too).

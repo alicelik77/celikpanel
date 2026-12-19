@@ -49,7 +49,7 @@ func parseDpkgStates(r io.Reader) ([]dpkgPackageState, error) {
 	flush := func() {
 		switch {
 		case name == "":
-		case strings.HasSuffix(status, " ok installed"):
+		case dpkgStatusInstalled(status):
 			out = append(out, dpkgPackageState{Name: name, State: "ii"})
 		case strings.HasSuffix(status, " ok config-files"):
 			out = append(out, dpkgPackageState{Name: name, State: "rc"})

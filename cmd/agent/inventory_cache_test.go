@@ -374,12 +374,13 @@ func TestPackageInventoryViewsMatchTheHistoricQueries(t *testing.T) {
 	strict := map[string]struct{}{}
 	for _, line := range strings.Split(inventory.statusText(), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 4 && strings.Join(fields[len(fields)-3:], " ") == "install ok installed" {
+		if len(fields) >= 4 && dpkgStatusInstalled(strings.Join(fields[len(fields)-3:], " ")) {
 			strict[strings.SplitN(fields[0], ":", 2)[0]] = struct{}{}
 		}
 	}
-	if _, held := strict["redis-server"]; held || len(strict) != 2 {
-		t.Fatalf("strict view = %v (a held package was never strict proof)", strict)
+	// 19 Dec 2026: a held package is installed; an unpacked one is not.
+	if _, held := strict["redis-server"]; !held || len(strict) != 3 {
+		t.Fatalf("strict view = %v (a held package is installed)", strict)
 	}
 	repo := installedPackagesMatchingPattern(inventory.abbrevText(), regexp.MustCompile(`postgresql-[0-9]+`))
 	if !reflect.DeepEqual(repo, []string{"postgresql-17"}) {
@@ -397,14 +398,19 @@ func TestStrictProbeReadsTheSharedPackageQueryOnce(t *testing.T) {
 		if executable != "/usr/bin/dpkg-query" || !reflect.DeepEqual(args, dpkgInventoryArgs()) {
 			t.Fatalf("query = %s %v", executable, args)
 		}
-		return []byte("nginx\tnginx\tii \t1.26.3-3\tinstall ok installed\nfail2ban\tfail2ban\thi \t1.1.0-8\thold ok installed\n"), nil
+		return []byte("nginx\tnginx\tii \t1.26.3-3\tinstall ok installed\nfail2ban\tfail2ban\thi \t1.1.0-8\thold ok installed\n" +
+			"redis-server\tredis-server\tiF \t5:8.0.2-3\tinstall ok half-configured\n"), nil
 	}
 	probe := newStrictServiceStateProbe(testInventoryProfile)
 	packages, err := probe.InstalledPackages("apt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := packages["nginx"]; !ok || len(packages) != 1 || queries != 1 {
+	if _, held := packages["fail2ban"]; !held {
+		t.Fatalf("a held package read as absent: %v", packages)
+	}
+	// 19 Dec 2026: the held fail2ban counts as installed.
+	if _, ok := packages["nginx"]; !ok || len(packages) != 2 || queries != 1 {
 		t.Fatalf("packages = %v, queries = %d", packages, queries)
 	}
 	packageVersionQuery = func(context.Context, string, ...string) ([]byte, error) {
