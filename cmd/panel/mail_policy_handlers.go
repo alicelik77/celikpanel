@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -167,9 +169,42 @@ func writeSettingsRefusalWithReason(w http.ResponseWriter, status int, code, mes
 	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: code, Reason: reason})
 }
 
+const mailPolicyPath = "/api/v1/mail/policy"
+
+// mailPolicyRaisedDetails is the audit row's account of the owner's limits a
+// save raised with the message size (D-022), one detail per limit, which the
+// audit page labels in its own language ("the largest mailbox file Postfix
+// allows, raised with it (bytes): 51200000 → 62914560"; life.audit.key.*);
+// an expression the number replaced is named with what it was. nil when none
+// was raised, so the row says nothing more.
+// mailPolicyRaisedDetails, bir kaydın mesaj boyutuyla yükselttiği sahibin
+// sınırlarını denetim satırında söyler; denetim sayfası etiketi kendi dilinde
+// koyar. Hiçbiri yükseltilmediyse nil.
+func mailPolicyRaisedDetails(raised []transport.MailPolicyRaise) map[string]any {
+	if len(raised) == 0 {
+		return nil
+	}
+	details := map[string]any{}
+	for _, r := range raised {
+		key := "mailbox_file_limit_raised"
+		if r.Name == "mailbox_size_limit" {
+			key = "local_mailbox_file_limit_raised"
+		}
+		from := strconv.Itoa(r.FromBytes)
+		if r.From != from {
+			from = r.From + " (" + from + ")"
+		}
+		details[key] = fmt.Sprintf("%s → %d", from, r.To)
+	}
+	return details
+}
+
 // Admin-only server mail policy: message size, inbound DNSBL protection and
 // the outgoing rate limit. A read returns the version of the Postfix values it
-// saw; a write must carry it back (8 Oct 2026).
+// saw; a write must carry it back (8 Oct 2026). A read also says when Postfix
+// cannot deliver to this server's mailboxes because the message size is above
+// a limit on one mailbox file (delivery_blocked, 19 Dec 2026); a write with
+// repair_delivery raises those limits to the message size.
 // Yalnız yönetici sunucu posta politikası. Okuma, gördüğü Postfix değerlerinin
 // sürümünü döndürür; yazma onu geri taşımak zorundadır.
 func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +242,18 @@ func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
 			writeSettingsVersionRequired(w, settingsResourceMailPolicy)
 			return
 		}
-		req.DNSBLLocked = ""
+		req.DNSBLLocked, req.DeliveryBlocked, req.BlockedBy = "", "", nil
+		// One step: the Agent reads, writes and reloads Postfix in one call.
+		// When the page sent an identity the progress window follows it. The
+		// repair has its own step, so its words are never an ordinary save's.
+		// Tek adım: Agent tek çağrıda okur, yazar ve Postfix'i yeniden yükler.
+		// Onarımın kendi adımı vardır.
+		step := "save"
+		if req.RepairDelivery {
+			step = "repair"
+		}
+		reportOperationPlan(r.Context(), step)
+		reportOperationStep(r.Context(), step)
 		var resp transport.MailPolicyResponse
 		if err := p.callAgent("Agent.SetMailPolicy", &req, &resp); err != nil {
 			writeAgentError(w, err, "mail policy")
@@ -221,9 +267,9 @@ func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
 			case resp.Code == transport.MailPolicyNotReloaded:
 				// main.cf was changed; the ledger says so.
 				// main.cf değişti; defter bunu söyler.
-				p.audit(r, "mail.policy.written-not-reloaded", "", 0)
+				p.auditDetailed(r, "mail.policy.written-not-reloaded", "", 0, mailPolicyRaisedDetails(resp.Raised))
 			case resp.Code == transport.MailPolicyReloadUnknown:
-				p.audit(r, "mail.policy.written-reload-unknown", "", 0)
+				p.auditDetailed(r, "mail.policy.written-reload-unknown", "", 0, mailPolicyRaisedDetails(resp.Raised))
 			}
 			writeMailPolicyAgentAnswer(w, resp)
 			return
@@ -231,7 +277,7 @@ func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
 		if resp.Policy.DNSBLZones == nil {
 			resp.Policy.DNSBLZones = []string{}
 		}
-		p.audit(r, "mail.policy", "", 0)
+		p.auditDetailed(r, "mail.policy", "", 0, mailPolicyRaisedDetails(resp.Raised))
 		// `applied` says what the save came to: reloaded, not_running (Postfix
 		// is stopped and was left stopped), unchanged (nothing to write and
 		// Postfix is stopped) or unchanged_reloaded (nothing to write; the
@@ -243,6 +289,11 @@ func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
 		case transport.MailPolicyAppliedReloaded, transport.MailPolicyAppliedNotRunning,
 			transport.MailPolicyAppliedUnchanged, transport.MailPolicyAppliedUnchangedReloaded:
 			answer["applied"] = resp.Applied
+		}
+		// The owner's limits this save raised, for the screen's success line.
+		// Bu kaydın yükselttiği sahibin sınırları, ekranın başarı satırı için.
+		if len(resp.Raised) > 0 {
+			answer["raised"] = resp.Raised
 		}
 		json.NewEncoder(w).Encode(answer)
 

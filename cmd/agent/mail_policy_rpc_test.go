@@ -31,6 +31,17 @@ func (f *fakePostfix) postconf(args ...string) ([]byte, error) {
 			return nil, nil
 		}
 		return []byte(f.values[name] + "\n"), nil
+	case "-xh":
+		// As Postfix expands: $name, ${name} and $(name), ${name:default};
+		// an undefined parameter expands to nothing.
+		name := args[1]
+		if f.failRead[name] {
+			return nil, errors.New("exit status 1")
+		}
+		if f.noLine[name] {
+			return nil, nil
+		}
+		return []byte(f.expand(f.values[name], 0) + "\n"), nil
 	case "-e":
 		if f.failWrite {
 			return []byte("postconf: fatal: open /etc/postfix/main.cf.tmp: Permission denied"), errors.New("exit status 1")
@@ -45,6 +56,47 @@ func (f *fakePostfix) postconf(args ...string) ([]byte, error) {
 	return nil, errors.New("unexpected postconf call")
 }
 
+func (f *fakePostfix) expand(value string, depth int) string {
+	if depth > 10 {
+		return ""
+	}
+	var out strings.Builder
+	for i := 0; i < len(value); i++ {
+		if value[i] != '$' || i+1 == len(value) {
+			out.WriteByte(value[i])
+			continue
+		}
+		rest, closer := value[i+1:], byte(0)
+		switch rest[0] {
+		case '{':
+			closer = '}'
+		case '(':
+			closer = ')'
+		}
+		var name, fallback string
+		var width int
+		if closer != 0 {
+			end := strings.IndexByte(rest, closer)
+			if end < 0 {
+				out.WriteString(value[i:])
+				break
+			}
+			name, width = rest[1:end], end+1
+			name, fallback, _ = strings.Cut(name, ":")
+		} else {
+			width = len(rest) - len(strings.TrimLeft(rest, "abcdefghijklmnopqrstuvwxyz0123456789_"))
+			name = rest[:width]
+		}
+		if inner, ok := f.values[name]; ok {
+			out.WriteString(f.expand(inner, depth+1))
+		} else {
+			out.WriteString(fallback)
+		}
+		i += width
+	}
+	return out.String()
+}
+
 // stockPostfix is what `postconf -h` prints on a Debian or Ubuntu Postfix that
 // nobody configured: the built-in defaults.
 func stockPostfix() map[string]string {
@@ -54,6 +106,9 @@ func stockPostfix() map[string]string {
 		"smtpd_client_message_rate_limit":     "0",
 		"anvil_rate_time_unit":                "60s",
 		"smtpd_client_connection_count_limit": "50",
+		// Postfix's default, and the value Debian's and Ubuntu's main.cf sets.
+		"virtual_mailbox_limit": "51200000",
+		"mailbox_size_limit":    "0",
 	}
 }
 
@@ -232,7 +287,7 @@ func TestSetMailPolicyWritesOnlyTheValuesThatChanged(t *testing.T) {
 	if resp.Code != "" {
 		t.Fatalf("refused: %+v", resp)
 	}
-	if want := [][]string{{"message_size_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) || fake.reloads != 1 {
+	if want := [][]string{{"message_size_limit=52428800", "virtual_mailbox_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) || fake.reloads != 1 {
 		t.Fatalf("writes = %v reloads = %d, want %v and one reload", fake.writes, fake.reloads, want)
 	}
 	if fake.values["smtpd_recipient_restrictions"] != ownerExtended || fake.values["anvil_rate_time_unit"] != "1h" {
@@ -328,7 +383,7 @@ func TestSetMailPolicyRefusesToRewriteRestrictionsItCannotPlace(t *testing.T) {
 	if resp := setMailPolicyForTest(t, loaded); resp.Code != "" {
 		t.Fatalf("message size alone was refused: %+v", resp)
 	}
-	if want := [][]string{{"message_size_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) {
+	if want := [][]string{{"message_size_limit=52428800", "virtual_mailbox_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) {
 		t.Fatalf("writes = %v, want %v", fake.writes, want)
 	}
 	if fake.values["smtpd_recipient_restrictions"] != handWritten {

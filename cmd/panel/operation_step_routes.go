@@ -77,6 +77,10 @@ var (
 		digest: requestIdentityMailboxCreateDigest,
 	}
 	requestIdentityRouteMailAutoresponder = operationStepRoute("/api/v1/domains/{id}/mail/autoresponder")
+	// 19 Dec 2026: the server mail policy save (mail_policy_handlers.go); the
+	// repair of a limit that stops mail delivery follows its step, and a
+	// replay is answered from the first run.
+	requestIdentityRouteMailPolicy = operationStepRoute(mailPolicyPath)
 	// The administrator's adoption of an empty mailbox found on the server
 	// without a record (it reads the server, writes one row and sets the new
 	// password); the stored digest leaves the password out.
@@ -117,6 +121,12 @@ func operationStepRouteFor(r *http.Request) (requestIdentityRoute, bool) {
 		return requestIdentityRoute{}, false
 	}
 	switch r.Method {
+	case http.MethodPut:
+		// 19 Dec 2026: the server mail policy save, and the mail policy
+		// screen's repair of a limit that stops mail delivery.
+		if path == mailPolicyPath {
+			return requestIdentityRouteMailPolicy, true
+		}
 	case http.MethodPost:
 		switch path {
 		case "/api/v1/pdns/enable":

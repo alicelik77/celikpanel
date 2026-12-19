@@ -2026,7 +2026,7 @@ func main() {
 	http.HandleFunc("/api/v1/dns/engine/switch/preview", panel.handleDNSEngineSwitchPreview)
 	http.HandleFunc("/api/v1/dns/engine/switch", panel.handleDNSEngineSwitch)
 	http.HandleFunc("/api/v1/mail/configure", panel.handleMailConfigure)
-	http.HandleFunc("/api/v1/mail/policy", panel.handleMailPolicy)
+	http.HandleFunc(mailPolicyPath, panel.handleMailPolicy)
 	// alpha.128: outgoing mail limits (administrator) and their notices.
 	http.HandleFunc(mailOutgoingPath, panel.handleMailOutgoing)
 	http.HandleFunc(mailRelayPath, panel.handleMailRelay)

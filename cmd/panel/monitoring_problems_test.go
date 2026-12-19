@@ -170,12 +170,15 @@ func TestSecurityUpdateProblemsNeverClaimNoneWhenUnknown(t *testing.T) {
 }
 
 func TestMailQueueIsReadInTheBackgroundAndOnlyWherePostfixIsInstalled(t *testing.T) {
-	restoreRead, restoreStart := readMailQueueSummary, startMailQueueRead
+	restoreRead, restoreStart, restorePolicy := readMailQueueSummary, startMailQueueRead, readMailPolicyBlocked
 	mailQueueProblemReading = mailQueueReading{}
 	t.Cleanup(func() {
-		readMailQueueSummary, startMailQueueRead = restoreRead, restoreStart
+		readMailQueueSummary, startMailQueueRead, readMailPolicyBlocked = restoreRead, restoreStart, restorePolicy
 		mailQueueProblemReading = mailQueueReading{}
 	})
+	readMailPolicyBlocked = func(*Panel, context.Context) (transport.MailPolicyResponse, error) {
+		return transport.MailPolicyResponse{}, nil
+	}
 	reads := 0
 	deferred := 120
 	var failure error
