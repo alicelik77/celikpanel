@@ -74,7 +74,7 @@ func TestManagedSiteFilesMigrationContracts(t *testing.T) {
 
 	for name, args := range map[string][]any{
 		"the same file twice": {siteID, domainID, "nginx_vhost", "/etc/nginx/sites-available/site44.example.conf", "managed_unchanged", digest},
-		"an unknown kind":     {siteID, domainID, "apache_vhost", "/x", "managed_unchanged", ""},
+		"an unknown kind":     {siteID, domainID, "litespeed_vhost", "/x", "managed_unchanged", ""},
 		"an unknown state":    {siteID, domainID, "php_pool", "/y", "edited", ""},
 		"a short digest":      {siteID, domainID, "php_pool", "/z", "managed_unchanged", strings.Repeat("a", 63)},
 		"an empty path":       {siteID, domainID, "php_pool", "", "managed_unchanged", ""},
