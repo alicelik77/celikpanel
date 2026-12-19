@@ -16,10 +16,13 @@ import { en as enShell } from '../src/i18n/en.ts';
 import { tr as trShell } from '../src/i18n/tr.ts';
 import { enSetupMailChoice as enPart } from '../src/i18n/setupMailChoice/en.ts';
 import { trSetupMailChoice as trPart } from '../src/i18n/setupMailChoice/tr.ts';
+import { enSetupDNS } from '../src/i18n/setupDNS/en.ts';
+import { trSetupDNS } from '../src/i18n/setupDNS/tr.ts';
 
 // The question's own words load with its module; the test's catalogue holds them too, for say().
-const words = { ...enShell, ...enScreens, ...enPart };
-const trWords = { ...trShell, ...trScreens, ...trPart };
+// The setup wizard's route words (its loading line and failed load) are setupDNS's.
+const words = { ...enShell, ...enScreens, ...enSetupDNS, ...enPart };
+const trWords = { ...trShell, ...trScreens, ...trSetupDNS, ...trPart };
 globalThis.bundleWords = words;
 const fill = (text, vars = {}) => Object.entries(vars).reduce((out, [name, value]) => out.split('{' + name + '}').join(String(value)), text);
 const say = (key, vars = {}) => fill(globalThis.bundleWords[key] ?? key, vars);
@@ -49,6 +52,14 @@ const choiceURL = replaceLazyImport(shared.compile('components/SetupMailChoice.t
 const { SetupMailChoice } = await import(choiceURL);
 const stepsURL = replaceLazyImport(shared.compile('components/ServerSetupWizardSteps.tsx'), './SetupMailChoice', choiceURL);
 const { SetupBlockers } = await import(stepsURL);
+// The same steps module whose question loads through globalThis.loadChoice(): a load can hang or fail (review should-fix 4).
+const loadingSteps = (() => {
+  const source = Buffer.from(stepsURL.slice(stepsURL.indexOf(',') + 1), 'base64').toString();
+  const replaced = source.split(`import('${choiceURL}')`).join('globalThis.loadChoice()');
+  assert.notEqual(replaced, source, 'the question is not loaded lazily');
+  return 'data:text/javascript;base64,' + Buffer.from(replaced).toString('base64');
+})();
+const { SetupBlockers: LoadingBlockers } = await import(loadingSteps);
 const { decodeSetupComponentCatalog } = await import(setupComponentsURL);
 const { decodeSetupMailRemovalPreview } = await import(shared.compile('lib/mailServerRemoval.ts'));
 
@@ -170,8 +181,8 @@ test('an unread or refused preview keeps Confirm closed, says why, and Try again
       assert.equal(changes().length, 0);
     } finally { await unmount(); }
   }
-  // A scan the server refuses is unread too.
-  await mount({ scan: () => answer({ error: 'busy', code: 'server_setup_busy' }, 409) });
+  // A scan that failed is unread too (one another change holds is "held": its own test).
+  await mount({ scan: () => answer({ error: 'scan failed' }, 500) });
   try {
     await press('data-setup-mail-remove');
     await settle();
@@ -205,7 +216,7 @@ test('an unread or refused preview keeps Confirm closed, says why, and Try again
   } finally { await unmount(); }
 });
 
-test('a busy package manager is read again a few times; still busy, the preview is unread and Confirm stays closed', async () => {
+test('a busy package manager is read again a few times; still busy, it is said as busy and Confirm stays closed', async () => {
   let reads = 0;
   const busy = preview({ simulation: { ...preview().simulation, state: 'busy', remove: [], refuses: false } });
   await mount({ impact: () => { reads += 1; return reads === 1 ? busy : preview(); } });
@@ -224,7 +235,7 @@ test('a busy package manager is read again a few times; still busy, the preview 
     await press('data-setup-mail-remove');
     await settle(6500);
     assert.equal(reads, 4, 'the busy answer was not read again, or read without end');
-    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'unknown');
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'busy');
     assert.ok(confirmButton().props.disabled);
     assert.equal(byData('data-setup-mail-packages').length, 0);
     assert.equal(changes().length, 0);
@@ -253,23 +264,249 @@ test('Confirm sends one removal with its request identity, follows the steps and
   } finally { await unmount(); }
 });
 
-test('a refusal at the check is an unmet prerequisite; after it a verified failure; each says who acts and how the setup resumes', async () => {
+const confirmNow = async () => {
+  await press('data-setup-mail-remove');
+  await settle();
+  await act(async () => { confirmButton().props.onClick(); });
+  await settle(30);
+};
+const sentRemovals = () => requests.filter((request) => request.path === '/api/v1/service/uninstall');
+
+test('a refusal that changed nothing is an unmet prerequisite; a failure before the change says so; each says who acts and how the setup resumes', async () => {
   for (const [step, state, next, code, status] of [['check', 'blocked', 'setup.mailChoice.blockedNext', 'REMOVAL_NEEDS_TOGETHER', 409],
-    ['remove', 'failed', 'setup.mailChoice.failedNext', 'SERVICE_UNINSTALL_FAILED', 500],
+    // Failed before anything changed (the check step): a verified failure, with what to do next.
+    ['check', 'failed', 'setup.mailChoice.failedBeforeChange', 'SERVICE_UNINSTALL_FAILED', 500],
     // Refused by the package manager's check inside the removal step, before anything changed: the owner decides.
-    ['remove', 'blocked', 'setup.mailChoice.refusedOthers', 'REMOVAL_WOULD_REMOVE_OTHERS', 409]]) {
+    ['remove', 'blocked', 'setup.mailChoice.refusedOthers', 'REMOVAL_WOULD_REMOVE_OTHERS', 409],
+    // The package manager could not show what it takes, or the request named a package the Agent never takes: nothing changed.
+    ['remove', 'blocked', 'setup.mailChoice.simFailed', 'REMOVAL_SIMULATION_FAILED', 409],
+    ['check', 'blocked', 'setup.mailChoice.notConfirmable', 'REMOVAL_NOT_CONFIRMABLE', 409]]) {
     await mount({ uninstall: () => answer({ error: 'refused', code, details: ['bsd-mailx'] }, status, { 'X-CelikPanel-Operation-Step': step }) });
+    try {
+      await confirmNow();
+      const end = globalThis.operationEnds.at(-1);
+      assert.equal(end.state, state, code);
+      assert.ok(end.reason.includes(say(next)), code);
+      if (state === 'blocked') assert.equal(end.actor, 'administrator', code);
+      if (code === 'REMOVAL_WOULD_REMOVE_OTHERS') assert.ok(end.reason.includes('bsd-mailx'), end.reason);
+      assert.deepEqual(removals, [false], code);
+      assert.equal(sentRemovals().length, 1);
+      assert.equal(byData('data-setup-mail-pending').length, 0, `${code}: told as not known`);
+      // A package the window had not shown means what the removal takes changed: the window reads again (never sends again).
+      await settle(30);
+      assert.equal(byData('data-setup-mail-preview').length, code === 'REMOVAL_WOULD_REMOVE_OTHERS' ? 1 : 0, `${code}: the window opened again or did not`);
+      assert.equal(sentRemovals().length, 1);
+    } finally { await unmount(); }
+  }
+});
+
+// Review M2: after Exim really was removed, a later step's failure (502 with
+// mutation_applied) is never "Exim was not removed": each code its own
+// sentence, the catalogue is read again, and the server's English stays off
+// the Turkish screen.
+test('after the removal changed the server, a later step\'s failure says so in its own words and the catalogue is read again', async () => {
+  const cases = [['FIREWALL_SYNC_FAILED', 'setup.mailChoice.after.firewall', 'failed', 'firewall'], ['MAIL_FILTER_SYNC_FAILED', 'setup.mailChoice.after.mailFilter', 'failed', 'firewall'],
+    ['SERVICE_STATE_REFRESH_FAILED', 'setup.mailChoice.after.refresh', 'unknown', 'refresh'], ['SERVICE_UNINSTALL_PARTIAL', 'setup.mailChoice.after.partial', 'failed', 'remove'],
+    ['SOMETHING_NEW_FAILED', 'setup.mailChoice.after.other', 'failed', 'refresh']];
+  for (const catalogue of [words, trWords]) {
+    for (const [code, key, state, step] of cases) {
+      const raw = 'firewall apply: nft exited 1 after the service mutation';
+      await mount({ uninstall: () => answer({ error: raw, code, mutation_applied: true }, 502, { 'X-CelikPanel-Operation-Step': step }) }, { catalogue });
+      try {
+        await confirmNow();
+        const end = globalThis.operationEnds.at(-1);
+        assert.equal(end.state, state, code);
+        assert.equal(end.reason, catalogue[key], `${code}: ${end.reason}`);
+        assert.ok(!end.reason.includes(catalogue['setup.mailChoice.refusedNow']), `${code}: told as not removed`);
+        if (state === 'failed') assert.equal(end.actor, 'administrator');
+        assert.ok(!end.reason.includes(raw), `${code}: the server's English was shown`);
+        assert.deepEqual(removals, [true], `${code}: the catalogue was not read again`);
+        assert.equal(sentRemovals().length, 1);
+      } finally { await unmount(); }
+    }
+  }
+  for (const [code, key] of cases.map(([code, key]) => [code, key])) assert.ok(trPart[key] && trPart[key] !== enPart[key], `${code}: no Turkish sentence`);
+});
+
+test('a late or failed answer after the check is not known: Remove stays closed, the request is followed, and nothing is sent again', async () => {
+  for (const status of [500, 502, 503, 504]) {
+    await mount({ uninstall: () => answer({ error: 'agent: context deadline exceeded', code: 'AGENT_UNAVAILABLE' }, status, { 'X-CelikPanel-Operation-Step': 'remove' }),
+      progress: () => answer({ state: 'running', step: 'remove' }) });
+    try {
+      await confirmNow();
+      const end = globalThis.operationEnds.at(-1);
+      assert.equal(end.state, 'unknown', String(status));
+      assert.equal(end.reason, say('setup.mailChoice.unknownAnswer'));
+      assert.equal(byData('data-setup-mail-pending').length, 1, `${status}: not followed`);
+      assert.ok(byData('data-setup-mail-remove')[0].props.disabled, `${status}: a second removal was offered`);
+      assert.ok(globalThis.sessionStorage.getItem('celikpanel.op.setup.mailRemoval'), `${status}: a reload would not follow it`);
+      assert.deepEqual(removals, [true]);
+      assert.equal(sentRemovals().length, 1);
+    } finally { await unmount(); }
+  }
+  // Followed until that request ended; then the catalogue is read again and Remove opens.
+  let done = false;
+  await mount({ uninstall: () => answer({ error: 'late', code: 'AGENT_UNAVAILABLE' }, 504, { 'X-CelikPanel-Operation-Step': 'remove' }),
+    progress: () => answer(done ? { state: 'done', response_status: 200, step: 'refresh', answer: { removed: true } } : { state: 'running', step: 'remove' }) });
+  try {
+    await confirmNow();
+    assert.equal(byData('data-setup-mail-pending').length, 1);
+    done = true;
+    await settle(5300);
+    assert.equal(byData('data-setup-mail-pending').length, 0, 'still pending after the request ended');
+    assert.ok(!byData('data-setup-mail-remove')[0].props.disabled);
+    assert.deepEqual(removals, [true, true]);
+    assert.equal(globalThis.sessionStorage.getItem('celikpanel.op.setup.mailRemoval'), null);
+    assert.equal(sentRemovals().length, 1);
+  } finally { await unmount(); }
+});
+
+test('what the removal takes changed after it was shown: nothing changed, the window reads again by itself and nothing is sent again', async () => {
+  let reads = 0;
+  await mount({ impact: () => { reads += 1; return preview(); },
+    uninstall: () => answer({ error: 'what removing exim takes with it changed', code: 'REMOVAL_PLAN_CHANGED' }, 409, { 'X-CelikPanel-Operation-Step': 'remove' }) });
+  try {
+    await confirmNow();
+    const end = globalThis.operationEnds.at(-1);
+    assert.equal(end.state, 'blocked');
+    assert.equal(end.reason, say('setup.mailChoice.changed'));
+    await settle(30);
+    assert.equal(byData('data-setup-mail-preview').length, 1, 'the window did not open again');
+    assert.equal(reads, 2, 'the window did not read again');
+    assert.equal(sentRemovals().length, 1, 'the removal was sent again');
+    assert.deepEqual(removals, [false]);
+  } finally { await unmount(); }
+});
+
+// The ruling of 19 December 2026: Debian's bsd-mailx goes with Exim on the
+// same confirmation, named first; anything else keeps Confirm closed.
+const withMailx = (extra = {}) => preview({ simulation: { ...preview().simulation, remove: [...EXIM_LIGHT, 'bsd-mailx'],
+  collateral: [{ package: 'bsd-mailx', reason: 'reverse_dependency' }], refuses: true, refuses_confirmed: false, confirm_removals: ['bsd-mailx'], ...extra } });
+
+test('bsd-mailx: named as going with Exim, explained with its reinstall command, Confirm opens and the confirmed set is sent as shown', async () => {
+  await mount({ impact: withMailx(), uninstall: () => answer({ removed: true, success: true, removed_with_confirmation: ['bsd-mailx'] }, 200, { 'X-CelikPanel-Operation-Step': 'refresh' }) });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'known');
+    assert.equal(byData('data-setup-mail-refused').length, 0, 'bsd-mailx was told as a refusal');
+    assert.deepEqual(byData('data-setup-mail-packages')[0].findAll((node) => node.type === 'span').map(label), [...EXIM_LIGHT, 'bsd-mailx']);
+    const [also] = byData('data-setup-mail-also');
+    assert.ok(also, 'bsd-mailx is not explained');
+    assert.ok(label(also).includes(say('setup.mailChoice.alsoBsdMailx')) && label(also).includes('sudo apt install bsd-mailx'));
+    assert.ok(!confirmButton().props.disabled, 'Confirm stayed closed for bsd-mailx');
+    await act(async () => { confirmButton().props.onClick(); });
+    await settle(30);
+    assert.deepEqual(JSON.parse(sentRemovals()[0].body), { service_id: 'exim', confirmed_removals: ['bsd-mailx'] });
+    const end = globalThis.operationEnds.at(-1);
+    assert.equal(end.state, 'done');
+    assert.equal(end.message, `${say('setup.mailChoice.done')} ${say('setup.mailChoice.doneAlso', { packages: 'bsd-mailx' })}`);
+    assert.deepEqual(removals, [true]);
+  } finally { await unmount(); }
+  // Without bsd-mailx going along, nothing extra is sent.
+  await mount();
+  try {
+    await confirmNow();
+    assert.deepEqual(JSON.parse(sentRemovals()[0].body), { service_id: 'exim' });
+  } finally { await unmount(); }
+  // Anything else keeps Confirm closed and is named: another package, a second one beside bsd-mailx, a name the screen has no words for,
+  // the Panel's refusal of the confirmed set, or bsd-mailx offered without being in what the package manager takes.
+  for (const impact of [
+    withMailx({ collateral: [{ package: 'bsd-mailx', reason: 'reverse_dependency' }, { package: 'mutt', reason: 'reverse_dependency' }], refuses_confirmed: true }),
+    withMailx({ collateral: [{ package: 's-nail', reason: 'reverse_dependency' }], confirm_removals: ['s-nail'], refuses_confirmed: false }),
+    withMailx({ refuses_confirmed: true }),
+    withMailx({ refuses_confirmed: undefined }),
+    withMailx({ collateral: [{ package: 'mutt', reason: 'reverse_dependency' }] }),
+  ]) {
+    await mount({ impact });
     try {
       await press('data-setup-mail-remove');
       await settle();
-      await act(async () => { confirmButton().props.onClick(); });
-      await settle(30);
-      const end = globalThis.operationEnds.at(-1);
-      assert.equal(end.state, state, step);
-      assert.ok(end.reason.includes(say(next)), step);
-      if (code === 'REMOVAL_WOULD_REMOVE_OTHERS') assert.ok(end.reason.includes('bsd-mailx') && end.actor === 'administrator', end.reason);
-      assert.deepEqual(removals, [false]);
-      assert.equal(requests.filter((request) => request.path === '/api/v1/service/uninstall').length, 1);
+      assert.ok(confirmButton().props.disabled, JSON.stringify(impact.simulation));
+      assert.equal(byData('data-setup-mail-refused').length, 1, JSON.stringify(impact.simulation));
+      assert.equal(byData('data-setup-mail-also').length, 0);
+      assert.equal(changes().length, 0);
+    } finally { await unmount(); }
+  }
+  // The decoder takes along only what the Panel names, the package manager takes, and the screen has words for.
+  assert.deepEqual(decodeSetupMailRemovalPreview(withMailx()).also, ['bsd-mailx']);
+  assert.deepEqual(decodeSetupMailRemovalPreview(withMailx({ confirm_removals: ['bsd-mailx', 'mutt'] })).also, ['bsd-mailx']);
+  assert.deepEqual(decodeSetupMailRemovalPreview(withMailx({ confirm_removals: undefined })).others, ['bsd-mailx']);
+});
+
+test('the package manager busy and the server held each have their own sentence; opening again starts at the first frame', async () => {
+  const busy = preview({ simulation: { ...preview().simulation, state: 'busy', remove: [], refuses: false } });
+  let reads = 0;
+  await mount({ impact: () => { reads += 1; return busy; } });
+  try {
+    await press('data-setup-mail-remove');
+    await settle(6500);
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'busy');
+    assert.ok(label(byData('data-setup-mail-busy')[0]).includes(say('setup.mailChoice.busy')));
+    assert.ok(confirmButton().props.disabled);
+    // The window reads again by itself while it is open, the sentence staying meanwhile.
+    await settle(4200);
+    assert.ok(reads > 4, 'the busy window did not read again');
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'busy');
+    assert.equal(changes().length, 0);
+  } finally { await unmount(); }
+  // Another change holds the server and the stored record has no preview: held, with Retry.
+  await mount({ scan: () => answer({ error: 'busy', code: 'server_setup_busy' }, 409), impact: { __status: 409, body: { error: 'held' } } });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'held');
+    assert.ok(label(tree.root).includes(say('setup.mailChoice.held')));
+    assert.ok(confirmButton().props.disabled);
+  } finally { await unmount(); }
+  // Held scan but the stored record answers: the preview is still shown.
+  await mount({ scan: () => answer({ error: 'busy', code: 'server_setup_busy' }, 409) });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'known');
+  } finally { await unmount(); }
+  // Cancel, then open again while the read hangs: the first frame, not the earlier answer.
+  let hang = false;
+  await mount({ impact: () => (hang ? new Promise(() => {}) : preview()) });
+  try {
+    await press('data-setup-mail-remove');
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'known');
+    const cancel = tree.root.findAll((node) => node.type === 'button' && label(node) === say('common.cancel'))[0];
+    await act(async () => { cancel.props.onClick(); });
+    hang = true;
+    await press('data-setup-mail-remove');
+    assert.equal(byData('data-setup-mail-preview')[0].props['data-setup-mail-preview'], 'checking');
+    assert.ok(confirmButton().props.disabled);
+    assert.equal(changes().length, 0);
+  } finally { await unmount(); }
+});
+
+test('after a reload in the middle of the removal the locked window follows it to its end and the setup reads the catalogue again', async () => {
+  const id = 'a'.repeat(32);
+  for (const [record, state, removed] of [[{ state: 'done', response_status: 200, step: 'refresh', answer: { removed: true, success: true } }, 'done', [true]],
+    [{ state: 'done', response_status: 502, step: 'firewall', answer: { error: 'x', code: 'FIREWALL_SYNC_FAILED', mutation_applied: true } }, 'failed', [true]],
+    [{ state: 'done', response_status: 409, step: 'check', answer: { error: 'x', code: 'REMOVAL_NEEDS_TOGETHER' } }, 'blocked', [false]]]) {
+    let reads = 0;
+    const server = { progress: () => { reads += 1; return answer(reads < 2 ? { state: 'running', step: 'remove' } : record); } };
+    globalThis.bundleWords = words;
+    globalThis.bundleLocale = 'en';
+    globalThis.operationEnds = [];
+    globalThis.operationSteps = [];
+    globalThis.window = globalThis;
+    globalThis.sessionStorage = storage();
+    globalThis.sessionStorage.setItem('celikpanel.op.setup.mailRemoval', JSON.stringify({ id, at: Date.now() }));
+    globalThis.document = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null, body: { style: {} } };
+    removals = [];
+    serve(server);
+    await act(async () => { tree = Renderer.create(React.createElement(SetupMailChoice, { row: eximRow(), onRemoved: (value) => removals.push(value) })); });
+    try {
+      await settle(2000);
+      assert.ok(reads >= 2, 'the request was not followed');
+      assert.equal(globalThis.operationEnds.at(-1)?.state, state, JSON.stringify(record));
+      assert.deepEqual(removals, removed);
+      assert.equal(sentRemovals().length, 0, 'a reload sent the removal');
+      assert.ok(globalThis.operationSteps.length > 0, 'the window showed no steps');
     } finally { await unmount(); }
   }
 });
@@ -352,4 +589,61 @@ test('the setup blocks: a row the Panel offers becomes the question; every other
   assert.equal(decodeSetupMailRemovalPreview(preview()).refused, false);
   assert.equal(decodeSetupMailRemovalPreview(preview({ mail_server_removal: undefined })), null);
   assert.equal(decodeSetupMailRemovalPreview({ removal: 'everything', mail_server_removal: facts() }), null);
+});
+
+test('the question loads on its own: its place shows a loading line, a failed load says so there with Retry and the owner\'s command, and the page stays', async () => {
+  const catalog = { version: 1, inventory_state: 'ready', presets: { web: [], web_mail: ['postfix'], application: [], dns: [], custom: [] }, required_components: [],
+    components: [eximRow(), { id: 'postfix', name: 'Postfix', category: 'email', dependencies: [], conflicts: ['exim'], supported: false, installed: false, wizard: 'choice' },
+      { id: 'roundcube', name: 'Roundcube', category: 'email', dependencies: [], conflicts: [], supported: true, installed: false },
+      { id: 'rspamd', name: 'Rspamd', category: 'email', dependencies: [], conflicts: [], supported: true, installed: false }] };
+  const choice = await import(choiceURL);
+  const errors = console.error;
+  console.error = () => {};
+  globalThis.bundleWords = words;
+  serve();
+  try {
+    // A load still under way: the usual loading line, nothing else.
+    globalThis.loadChoice = () => new Promise(() => {});
+    await act(async () => { tree = Renderer.create(React.createElement(LoadingBlockers, { catalog, onRemoved: () => {} })); });
+    await settle();
+    assert.equal(byData('data-setup-mail-loading').length, 1, 'no loading line');
+    assert.ok(label(tree.root).includes(say('setup.mailChoice.loading')));
+    await act(async () => tree.unmount());
+    // A failed load: said in its place, with Retry and today's block (the owner's command); the page did not fall.
+    let loads = 0;
+    let fail = true;
+    globalThis.loadChoice = () => { loads += 1; return fail ? Promise.reject(new TypeError('Failed to fetch dynamically imported module')) : Promise.resolve(choice); };
+    await act(async () => { tree = Renderer.create(React.createElement(LoadingBlockers, { catalog, onRemoved: () => {} })); });
+    await settle();
+    const [failed] = byData('data-setup-mail-load-failed');
+    assert.ok(failed, 'the failed load is not said in its place');
+    assert.ok(label(failed).includes(say('setup.mailChoice.loadFailed')));
+    assert.ok(label(failed).includes(COMMAND), 'the owner\'s command is not beside it');
+    assert.equal(byData('data-setup-blocker').length, 1);
+    assert.ok(!/setup\.mailChoice\./.test(label(tree.root)), 'a key rendered as its name');
+    // Retry loads again (a new load, not the failed one kept) and the question appears.
+    fail = false;
+    const retry = failed.findAll((node) => node.type === 'button' && label(node) === say('common.retry'))[0];
+    await act(async () => { retry.props.onClick(); });
+    await settle(30);
+    assert.equal(loads, 2, 'Retry did not load again');
+    assert.equal(byData('data-setup-mail-load-failed').length, 0);
+    assert.equal(byData('data-setup-mail-choice').length, 1, 'the question did not appear after Retry');
+    assert.equal(requests.length, 0, 'loading the question read or sent something');
+    await act(async () => tree.unmount());
+    // Turkish: the loading line and the failure are Turkish.
+    globalThis.bundleWords = trWords;
+    fail = true;
+    await act(async () => { tree = Renderer.create(React.createElement(LoadingBlockers, { catalog, onRemoved: () => {} })); });
+    await settle();
+    assert.ok(label(tree.root).includes(trSetupDNS['setup.mailChoice.loadFailed']));
+    assert.ok(!label(tree.root).includes(enSetupDNS['setup.mailChoice.loadFailed']));
+    assert.notEqual(trSetupDNS['setup.mailChoice.loading'], enSetupDNS['setup.mailChoice.loading']);
+  } finally {
+    console.error = errors;
+    if (tree) await act(async () => tree.unmount());
+    tree = undefined;
+    globalThis.bundleWords = words;
+    delete globalThis.loadChoice;
+  }
 });

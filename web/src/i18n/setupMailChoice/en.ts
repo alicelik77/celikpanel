@@ -34,13 +34,29 @@ export const enSetupMailChoice = {
     'setup.mailChoice.step.removeNote': 'This usually takes under a minute. You do not need to do anything.',
     'setup.mailChoice.step.firewall': 'Updating the firewall',
     'setup.mailChoice.step.refresh': 'Reading this server’s programs again',
-    'setup.mailChoice.done': 'Exim was removed. Email is now chosen, and this setup sets it up with Postfix.',
-    'setup.mailChoice.doneKept': 'A copy of {n} file(s) you had in Exim’s settings is in {dir}, which only root can read.',
+    'setup.mailChoice.done': 'Exim was removed. This page now reads the server’s programs again; as soon as they show that nothing else holds the mail server’s place, Email is chosen, and this setup sets it up with Postfix.',
+    'setup.mailChoice.doneAlso': '{packages} went with it, as you confirmed.',
+    'setup.mailChoice.doneKept': 'A copy of {n} file(s) you had in the removed packages’ settings is in {dir}, which only root can read.',
     'setup.mailChoice.keptTitle': 'Kept',
     'setup.mailChoice.refusedNow': 'Exim was not removed.',
     'setup.mailChoice.blockedNext': 'Nothing was changed. Who acts: you, the server’s owner. Next: do what the reason says, then press “Remove Exim…” again, or remove Exim yourself in a terminal. The setup goes on by itself once Exim is gone.',
-    'setup.mailChoice.failedNext': 'Who acts: you, the server’s owner. Next: the setup page shows whether Exim is still installed. If the question is still there, press “Remove Exim…” again or remove it yourself in a terminal; if it is gone, Email can be chosen.',
     'setup.mailChoice.unknown': 'The connection to the panel was lost while Exim was being removed, and how it ended could not be read yet. Nothing was sent again. Who acts: nobody yet. This page keeps checking and offers the removal again only once that removal’s end is known.',
+    // While the dialog reads (should-fix 3 of the review of 19 December 2026).
+    'setup.mailChoice.busy': 'Another program is using the package manager right now (for example the panel’s update check or an install), so what removing Exim takes could not be checked yet. Nothing was changed, and you do not need to do anything: this window checks again by itself every few seconds.',
+    'setup.mailChoice.held': 'Another change is running on this server (for example a change in Components), so its programs could not be read again just now. Nothing was changed. Who acts: nobody; once that change has ended, press “Retry”.',
+    // The one package the removal takes along on this confirmation (the ruling of 19 December 2026).
+    'setup.mailChoice.alsoBsdMailx': 'On this same confirmation the removal also takes bsd-mailx. It gives the terminal its mail command and needs a mail server on this server, so the package manager removes it with Exim. If you changed its settings file /etc/mail.rc, a copy is kept first in the same place. Once Postfix is set up, you can install it again with this command:',
+    // How the removal ended (D-024; M2 and should-fix 2 of the review).
+    'setup.mailChoice.after.firewall': 'Exim was removed. Then the firewall could not be updated, so it may still allow the ports Exim used. Who acts: you, the server’s owner. Next: open Components and review the firewall there before you go on. This page reads the server’s programs again by itself.',
+    'setup.mailChoice.after.mailFilter': 'Exim was removed. Then the mail filters could not be connected again. Who acts: you, the server’s owner. Next: open Components and review mail flow there before you go on. This page reads the server’s programs again by itself.',
+    'setup.mailChoice.after.refresh': 'The removal of Exim changed the server, but the panel could not read the server’s programs again, so whether Exim is completely gone is not known yet. Who acts: nobody yet. This page reads them again by itself; the question goes away once they show that Exim is gone.',
+    'setup.mailChoice.after.partial': 'Exim was stopped, but its packages could not all be removed. Who acts: you, the server’s owner. Next: remove Exim yourself in a terminal with the command under the question. This page notices by itself when Exim is gone.',
+    'setup.mailChoice.after.other': 'The removal of Exim changed the server, but a later step did not finish. Who acts: you, the server’s owner. Next: open Components and check Exim there. This page reads the server’s programs again by itself.',
+    'setup.mailChoice.changed': 'Nothing was changed: what removing Exim takes changed after the window showed it (another package operation ran, or a package was installed or removed). Who acts: you. Next: read what the window says now; it opens again by itself. Confirm only if it still suits you.',
+    'setup.mailChoice.simFailed': 'Nothing was changed: the package manager could not show what removing Exim takes. Who acts: you, the server’s owner. Next: press “Remove Exim…” again in a minute. If it keeps failing, run the package manager’s own check on the server (apt-get check) and fix what it reports.',
+    'setup.mailChoice.notConfirmable': 'Nothing was changed: the removal was asked to take along a package that CelikPanel never removes with Exim. Who acts: you. Next: press “Remove Exim…” again; the window reads again what the removal takes.',
+    'setup.mailChoice.unknownAnswer': 'The panel’s answer about the removal did not arrive, so whether Exim was removed is not known yet. Nothing was sent again. Who acts: nobody yet. This page keeps checking that removal and reads the server’s programs again; “Remove Exim…” stays closed until its end is known.',
+    'setup.mailChoice.failedBeforeChange': 'Nothing was changed. Who acts: you, the server’s owner. Next: press “Remove Exim…” again in a minute; if it fails again, remove Exim yourself in a terminal with the command under the question.',
 } as const;
 
 export type SetupMailChoiceKey = keyof typeof enSetupMailChoice;

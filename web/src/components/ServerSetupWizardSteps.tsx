@@ -1,14 +1,14 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { formatDateTime, formatTime } from '../lib/dateFormat';
 import { setupDNSTranslation } from '../i18n/setupDNS';
 import type { TranslationKey } from '../i18n/en';
 import { componentName } from '../lib/componentName';
-import { setupBlockers, setupComponentClosure, setupRoleBlockers, setupRolePreset, type SetupComponentCatalog, type SetupDNSEngineChoice, type SetupRoles } from '../lib/serverSetupComponents';
+import { setupBlockers, setupComponentClosure, setupRoleBlockers, setupRolePreset, type SetupComponent, type SetupComponentCatalog, type SetupDNSEngineChoice, type SetupRoles } from '../lib/serverSetupComponents';
 import { mergeSetupSPF, setupDNSNames, setupStandaloneDNS, setupImportedDMARC, setupImportedMX, setupImportedSPF, setupJoinedMailTaken, setupNameWithin, type ServerSetupDraft, type SetupImportedRecord, type SetupJoinedNames } from '../lib/serverSetup';
 import { useRefreshEvery, useRemote } from '../lib/remote';
 import { CopyCommand } from './CopyCommand';
-import { Button, inputClass, KeepWords, type FieldSize } from './ui';
+import { Button, Checking, CouldNotCheck, inputClass, KeepWords, type FieldSize } from './ui';
 import { Guidance } from './kit/rows/Guidance';
 
 // Setup wizard v2 (alpha.111): the editing steps and the guidance cards of the
@@ -96,8 +96,32 @@ export function SetupNameStep({ value, suggestion, mainDomain, onChange, invalid
 
 // The first setup's question when the server came with Exim (D-055's
 // amendment): its own module, loaded only where the Panel offers the removal.
+// While it loads its place shows the usual loading line; a failed load shows,
+// in that place only, that this part could not be loaded, with Retry and the
+// owner's command, and never takes the page down (review should-fix 4). A
+// new lazy component on Retry: a lazy one keeps its failed load.
 // İlk kurulumun Exim sorusu; yalnız Panel kaldırmayı önerdiğinde yüklenir.
-const SetupMailChoice = lazy(() => import('./SetupMailChoice').then(module => ({ default: module.SetupMailChoice })));
+// Yüklenemezse yalnız kendi yerinde söyler; sayfa düşmez.
+const loadSetupMailChoice = () => lazy(() => import('./SetupMailChoice').then(module => ({ default: module.SetupMailChoice })));
+
+class SetupMailChoiceBoundary extends Component<{ failed: (retry: () => void) => ReactNode; children: ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+    static getDerivedStateFromError() { return { failed: true }; }
+    render() { return this.state.failed ? this.props.failed(() => this.setState({ failed: false })) : this.props.children; }
+}
+
+function SetupMailChoiceSlot({ row, onRemoved, block }: { row: SetupComponent; onRemoved: (removed: boolean) => void; block: ReactNode }) {
+    const { t } = useSetupWizardI18n();
+    const [Choice, setChoice] = useState(() => loadSetupMailChoice());
+    return <SetupMailChoiceBoundary failed={retry => <div className="space-y-3" data-setup-mail-load-failed="">
+        <CouldNotCheck text={t('setup.mailChoice.loadFailed')} onRetry={() => { setChoice(() => loadSetupMailChoice()); retry(); }} />
+        <div role="alert" className="space-y-4 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm leading-6 text-fg">{block}</div>
+    </div>}>
+        <Suspense fallback={<div data-setup-mail-loading=""><Checking label={t('setup.mailChoice.loading')} /></div>}>
+            <Choice row={row} onRemoved={onRemoved} />
+        </Suspense>
+    </SetupMailChoiceBoundary>;
+}
 
 // One block for each installed program that keeps a choice from being set up
 // (bag 1). It says what cannot be set up, why, that the server's owner
@@ -118,25 +142,26 @@ export function SetupBlockers({ catalog, onRemoved }: { catalog: SetupComponentC
     const blockers = found.filter(row => !offered.includes(row));
     const lookup = new Map(catalog.components.map(row => [row.id, row]));
     const name = (id: string) => componentName(lookup.get(id) ?? id, t);
+    const block = (row: SetupComponent) => {
+        const program = componentName(row, t);
+        const roles = (['mail', 'web'] as const).filter(role => setupRoleBlockers(role, catalog).includes(row));
+        return <div key={row.id} className="space-y-1" data-setup-blocker={row.id}>
+            {roles.length > 0
+                ? roles.map(role => <p key={role} className="font-semibold">{t(role === 'mail' ? 'setup.seat.mail' : 'setup.seat.web', { program })}</p>)
+                : <p className="font-semibold">{t('setup.seat.other', { program, blocked: (row.blocks || []).map(name).join(', ') })}</p>}
+            {row.conflicts.length > 0 && <p>{t('setup.seat.why', { program, needed: row.conflicts.map(name).join(', ') })}</p>}
+            <p>{t('setup.seat.owner')}</p>
+            {/* What the command deletes besides the program, said before it is copied (correction round, S2).
+                A command is sent only where it was checked; otherwise no command and no copy button (S3). */}
+            {row.remove_command && row.remove_deletes && <p data-setup-blocker-deletes="">{t('setup.seat.deletes', { program, path: row.remove_deletes })}</p>}
+            {row.remove_command ? <CopyCommand command={row.remove_command} /> : <p>{t('setup.seat.noCommand')}</p>}
+            <p className="text-fg-muted">{t('setup.seat.resume')}</p>
+        </div>;
+    };
     return <div className="space-y-4">
-        {offered.map(row => <Suspense key={row.id} fallback={null}><SetupMailChoice row={row} onRemoved={onRemoved!} /></Suspense>)}
+        {offered.map(row => <SetupMailChoiceSlot key={row.id} row={row} onRemoved={onRemoved!} block={block(row)} />)}
         {blockers.length > 0 && <div role="alert" data-setup-blockers="" className="space-y-4 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm leading-6 text-fg">
-        {blockers.map(row => {
-            const program = componentName(row, t);
-            const roles = (['mail', 'web'] as const).filter(role => setupRoleBlockers(role, catalog).includes(row));
-            return <div key={row.id} className="space-y-1" data-setup-blocker={row.id}>
-                {roles.length > 0
-                    ? roles.map(role => <p key={role} className="font-semibold">{t(role === 'mail' ? 'setup.seat.mail' : 'setup.seat.web', { program })}</p>)
-                    : <p className="font-semibold">{t('setup.seat.other', { program, blocked: (row.blocks || []).map(name).join(', ') })}</p>}
-                {row.conflicts.length > 0 && <p>{t('setup.seat.why', { program, needed: row.conflicts.map(name).join(', ') })}</p>}
-                <p>{t('setup.seat.owner')}</p>
-                {/* What the command deletes besides the program, said before it is copied (correction round, S2).
-                    A command is sent only where it was checked; otherwise no command and no copy button (S3). */}
-                {row.remove_command && row.remove_deletes && <p data-setup-blocker-deletes="">{t('setup.seat.deletes', { program, path: row.remove_deletes })}</p>}
-                {row.remove_command ? <CopyCommand command={row.remove_command} /> : <p>{t('setup.seat.noCommand')}</p>}
-                <p className="text-fg-muted">{t('setup.seat.resume')}</p>
-            </div>;
-        })}
+        {blockers.map(block)}
     </div>}
     </div>;
 }

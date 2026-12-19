@@ -68,7 +68,17 @@ export interface SetupMailRemovalPreview {
     facts: MailServerRemoval;
     refused: boolean;
     others: string[];
+    /** What goes with it on this confirmation (the Agent's own list; the setup has words for bsd-mailx only). */
+    also: string[];
 }
+
+// The packages the setup's dialog can name and send as confirmed (the ruling
+// of 19 December 2026): Debian's bsd-mailx, the terminal's mail command. Any
+// other package the Agent would take along keeps Confirm closed here.
+// Kurulum penceresinin adını söyleyip onaylı gönderebildiği paket: bsd-mailx.
+const SETUP_TAKES_ALONG = ['bsd-mailx'];
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string' && name !== '') : [];
 
 export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalPreview | null {
     if (!value || typeof value !== 'object') return null;
@@ -77,17 +87,21 @@ export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalP
     const facts = decodeMailServerRemoval(v.mail_server_removal);
     if (!facts) return null;
     const hosted = v.hosted as { blocks_removal?: unknown; count?: unknown } | null | undefined;
-    const simulation = v.simulation as { state?: unknown; refuses?: unknown; collateral?: unknown } | null | undefined;
+    const simulation = v.simulation as { state?: unknown; refuses?: unknown; refuses_confirmed?: unknown; collateral?: unknown; confirm_removals?: unknown } | null | undefined;
     if (v.removal === 'packages' && (!simulation || simulation.state !== 'checked')) return null;
-    const others = simulation && Array.isArray(simulation.collateral)
-        ? simulation.collateral.map((item) => (item && typeof item === 'object' ? (item as { package?: unknown }).package : undefined))
-            .filter((name): name is string => typeof name === 'string' && name !== '')
+    const named = simulation && Array.isArray(simulation.collateral)
+        ? strings(simulation.collateral.map((item) => (item && typeof item === 'object' ? (item as { package?: unknown }).package : undefined)))
         : [];
+    // Taken along only when the Panel names it as such, it is in the
+    // collateral, and this screen has words for it.
+    const also = strings(simulation?.confirm_removals).filter((name) => SETUP_TAKES_ALONG.includes(name) && named.includes(name));
+    const others = named.filter((name) => !also.includes(name));
     const plan = v.plan as { blockers?: unknown; together?: unknown } | null | undefined;
     const refused = v.removal === 'unsupported'
         || Boolean(hosted && hosted.blocks_removal === true && typeof hosted.count === 'number' && hosted.count > 0)
-        || Boolean(simulation && simulation.refuses === true)
+        // With packages taken along, the Panel's answer for a removal that confirms exactly them.
+        || Boolean(simulation && (also.length > 0 ? simulation.refuses_confirmed !== false : simulation.refuses === true))
         // Something that would go with it is the Components page's removal, not the setup's.
         || Boolean(plan && ((Array.isArray(plan.blockers) && plan.blockers.length > 0) || (Array.isArray(plan.together) && plan.together.length > 0)));
-    return { facts, refused: refused || others.length > 0, others };
+    return { facts, refused: refused || others.length > 0, others, also };
 }

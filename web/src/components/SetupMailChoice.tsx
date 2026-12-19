@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { setupMailChoiceTranslation } from '../i18n/setupMailChoice';
 import type { TranslationKey } from '../i18n/en';
-import { readApiError, refusalText } from '../lib/apiError';
+import { readApiError, refusalParts, type ApiError } from '../lib/apiError';
 import { componentName } from '../lib/componentName';
 import { followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import type { SetupMailRemovalPreview } from '../lib/mailServerRemoval';
 import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
-import { followRequestProgress, forget, readRequestProgress, remember, remembered, resumeRequestProgress, type StepLabel } from '../lib/requestProgress';
+import { followRequestProgress, forget, OPERATION_STEP_HEADER, progressSteps, readRequestProgress, remember, remembered, type StepLabel } from '../lib/requestProgress';
 import type { SetupComponent } from '../lib/serverSetupComponents';
 import { CopyCommand } from './CopyCommand';
 import { Button, Checking, CouldNotCheck, Dialog, KeepWords } from './ui';
@@ -20,7 +20,8 @@ import { Button, Checking, CouldNotCheck, Dialog, KeepWords } from './ui';
 // nothing. The removal is the one Components runs (POST
 // /api/v1/service/uninstall); this screen only asks, shows what it deletes,
 // follows the server's steps and reads the catalogue again. Polling only
-// reads: a removal is sent once, by the confirm button.
+// reads: a removal is sent once, by the confirm button, and never again by
+// itself (a changed answer opens the dialog to be read again).
 // İlk kurulumun, sunucu Exim ile geldiğinde sorduğu soru. Kaldırma yalnız
 // sahibin burada onayıyla, sildikleri önce gösterilerek çalışır; durum
 // sorgusu yalnız okur, kaldırmayı bir kez onay düğmesi gönderir.
@@ -33,10 +34,21 @@ const RECONCILE_LIMIT_MS = 60_000;
 const PENDING_POLL_MS = 5_000;
 const BUSY_READS = 4;
 const BUSY_PAUSE_MS = 2_000;
+const PROGRESS_POLL_MS = 1_500;
 
 type T = (key: TranslationKey, vars?: Record<string, string | number>) => string;
-// A known preview carries the Components dialog's sentences for its facts, already chosen.
-type Preview = { state: 'checking' } | { state: 'known'; preview: SetupMailRemovalPreview; sentences: TranslationKey[]; vars: Record<string, string | number> } | { state: 'unknown' };
+// A known preview carries the Components dialog's sentences for its facts,
+// already chosen. busy: the package manager was in use at every read (read
+// again by itself); held: another change holds the server, so its programs
+// could not be read again (read again with Retry).
+type Preview = { state: 'checking' } | { state: 'known'; preview: SetupMailRemovalPreview; sentences: TranslationKey[]; vars: Record<string, string | number> }
+    | { state: 'unknown' } | { state: 'busy' } | { state: 'held' };
+
+// How a removal ended for the page: Exim removed (or the server changed and
+// the catalogue tells the rest), left as it was, not known yet, or refused
+// because what it takes changed (the dialog opens again to be read).
+type Outcome = 'removed' | 'kept' | 'unknown' | 'changed';
+type Ended = { end: OperationEnd; outcome: Outcome };
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
@@ -49,10 +61,12 @@ export const setupMailRemovalSteps = (t: T): StepLabel[] => [
 
 // Reads what the removal deletes: a fresh component record first when the
 // stored one is older than five minutes (the preview reads only that record;
-// a panel before its first setup may have none), then the preview. While
-// another package operation holds the package manager (the setup's own
-// install preview, the update check), its simulation answers "busy": the
-// preview is read again a few times before it is called unread. Reads only.
+// a panel before its first setup may have none), then the preview. A scan
+// refused because another change holds the server still asks the preview
+// (the stored record may do); only when that has none is it "held". While
+// another package operation holds the package manager its simulation answers
+// "busy": read again a few times, then said as busy (and read again by the
+// dialog). Reads only.
 // The decoding and the sentences are the Components dialog's, taken from its
 // module when the dialog opens (see ServiceList.tsx): loaded with the page
 // they would put it over its route budget, and as a small shared module of
@@ -62,12 +76,17 @@ async function readPreview(serviceId: string, signal?: AbortSignal): Promise<Pre
     try {
         const { decodeSetupMailRemovalPreview, mailQueueSentence, mailServerVars } = await import('./ServiceList');
         const scan = await fetch(SCAN_URL, { method: 'POST', cache: 'no-store', ...(signal ? { signal } : {}) });
-        if (!scan.ok) return { state: 'unknown' };
+        const held = scan.status === 409;
+        if (!scan.ok && !held) return { state: 'unknown' };
         for (let attempt = 1; ; attempt += 1) {
             const res = await fetch(IMPACT_URL + encodeURIComponent(serviceId), { cache: 'no-store', ...(signal ? { signal } : {}) });
-            if (!res.ok) return { state: 'unknown' };
+            if (!res.ok) return { state: held ? 'held' : 'unknown' };
             const body = await res.json() as { simulation?: { state?: unknown } | null };
-            if (body?.simulation?.state === 'busy' && attempt < BUSY_READS) { await pause(BUSY_PAUSE_MS); continue; }
+            if (body?.simulation?.state === 'busy') {
+                if (attempt >= BUSY_READS) return { state: 'busy' };
+                await pause(BUSY_PAUSE_MS);
+                continue;
+            }
             const preview = decodeSetupMailRemovalPreview(body);
             return preview
                 ? { state: 'known', preview, sentences: ['services.removal.removed.mailConfigFolder', mailQueueSentence(preview.facts)], vars: mailServerVars(preview.facts) }
@@ -78,42 +97,78 @@ async function readPreview(serviceId: string, signal?: AbortSignal): Promise<Pre
     }
 }
 
-// How the removal's answer ended, in the setup's words (D-024): done, a
-// refusal at the check before anything changed (blocked), a verified
-// failure after it, or not known.
+// The server's own words are kept beside the sentence only on the English
+// screen: they are English (review M2: no raw English on the Turkish screen).
+// Sunucunun İngilizce sözü yalnız İngilizce ekranda cümlenin yanında kalır.
+function reasonOf(problem: ApiError, t: T, locale: string): string {
+    const { text, raw } = refusalParts(problem, t, 'setup.mailChoice.refusedNow');
+    return raw && locale === 'en' ? t('problem.failedBecause', { sentence: text, reason: raw }) : text;
+}
+
+// After the removal changed the server, a later step's failure says so, in
+// this screen's words (review M2). The code names the step.
+// Kaldırma sunucuyu değiştirdikten sonra bir adımın hatası böyle söylenir.
+const AFTER: Record<string, { key: TranslationKey; state: 'failed' | 'unknown' }> = {
+    FIREWALL_SYNC_FAILED: { key: 'setup.mailChoice.after.firewall', state: 'failed' },
+    MAIL_FILTER_SYNC_FAILED: { key: 'setup.mailChoice.after.mailFilter', state: 'failed' },
+    SERVICE_STATE_REFRESH_FAILED: { key: 'setup.mailChoice.after.refresh', state: 'unknown' },
+    SERVICE_UNINSTALL_PARTIAL: { key: 'setup.mailChoice.after.partial', state: 'failed' },
+};
+
+// How the removal's answer ended, in the setup's words (D-024): done; the
+// server changed and a later step failed (Exim's own state is then the
+// catalogue's to tell); a refusal that changed nothing (an unmet
+// prerequisite, with its next step); a failure before anything changed; or
+// not known (a lost or late answer after the check). `step` is the server's
+// step the answer ended at ('' before the first).
 // Kaldırmanın yanıtının nasıl bittiği.
-async function endOf(res: Response, t: T, prerequisite: boolean): Promise<OperationEnd> {
+export async function endOf(res: Response, t: T, step: string, locale: string): Promise<Ended> {
     if (res.ok) {
         // The Components module was loaded when the dialog read what the removal deletes (Confirm opens only after it).
         const { answerBody } = await import('./ServiceList');
-        const body = (await answerBody(res)) as { owner_files_copied?: unknown; owner_files_copy_dir?: unknown } | null;
+        const body = (await answerBody(res)) as { owner_files_copied?: unknown; owner_files_copy_dir?: unknown; removed_with_confirmation?: unknown } | null;
         const copied = Array.isArray(body?.owner_files_copied) ? body.owner_files_copied.length : 0;
         const dir = typeof body?.owner_files_copy_dir === 'string' ? body.owner_files_copy_dir : '';
+        const also = Array.isArray(body?.removed_with_confirmation) ? body.removed_with_confirmation.filter((name): name is string => typeof name === 'string') : [];
+        const message = also.length > 0 ? `${t('setup.mailChoice.done')} ${t('setup.mailChoice.doneAlso', { packages: also.join(', ') })}` : t('setup.mailChoice.done');
         return {
-            state: 'done', message: t('setup.mailChoice.done'),
-            ...(copied > 0 && dir ? { kept: { title: t('setup.mailChoice.keptTitle'), rows: [t('setup.mailChoice.doneKept', { n: copied, dir })] } } : {}),
+            outcome: 'removed',
+            end: { state: 'done', message, ...(copied > 0 && dir ? { kept: { title: t('setup.mailChoice.keptTitle'), rows: [t('setup.mailChoice.doneKept', { n: copied, dir })] } } : {}) },
         };
     }
     const problem = await readApiError(res);
+    if (problem.mutationApplied) {
+        const after = AFTER[problem.code ?? ''] ?? { key: 'setup.mailChoice.after.other', state: 'failed' };
+        return { outcome: 'removed', end: { state: after.state, reason: t(after.key), ...(after.state === 'failed' ? { actor: 'administrator' as const } : {}) } };
+    }
+    const blocked = (reason: string, outcome: Outcome = 'kept'): Ended => ({ outcome, end: { state: 'blocked', actor: 'administrator', reason } });
+    switch (problem.code) {
     // The package manager would also have taken packages the removal does not
     // name: refused before anything changed, and the owner decides about them.
-    if (problem.code === 'REMOVAL_WOULD_REMOVE_OTHERS') {
-        const names = (problem.details ?? []).join(', ');
-        return {
-            state: 'blocked', actor: 'administrator',
-            reason: `${t('setup.mailChoice.refusedNow')} ${t('services.removal.sim.refused')} ${names}. ${t('setup.mailChoice.refusedOthers')}`,
-        };
+    // The window had shown none (it keeps Confirm closed for any), so what the
+    // removal takes changed since: it opens again to be read, naming them.
+    case 'REMOVAL_WOULD_REMOVE_OTHERS':
+        return blocked(`${t('setup.mailChoice.refusedNow')} ${t('services.removal.sim.refused')} ${(problem.details ?? []).join(', ')}. ${t('setup.mailChoice.refusedOthers')}`, 'changed');
+    // What it takes changed after the owner read it: read again, never sent again.
+    case 'REMOVAL_PLAN_CHANGED':
+        return blocked(t('setup.mailChoice.changed'), 'changed');
+    case 'REMOVAL_SIMULATION_FAILED':
+        return blocked(t('setup.mailChoice.simFailed'));
+    case 'REMOVAL_NOT_CONFIRMABLE':
+        return blocked(t('setup.mailChoice.notConfirmable'));
     }
-    const reason = refusalText(problem, t, 'setup.mailChoice.refusedNow');
-    if (res.status === 502 || res.status === 504) return { state: 'unknown', reason: `${reason} ${t('setup.mailChoice.failedNext')}` };
-    if (prerequisite) return { state: 'blocked', actor: 'administrator', reason: `${reason} ${t('setup.mailChoice.blockedNext')}` };
-    return { state: 'failed', reason: `${reason} ${t('setup.mailChoice.failedNext')}` };
+    const beforeChange = step === '' || step === 'check';
+    // A late or lost answer once the removal had started: not known.
+    if (res.status >= 500 && !beforeChange) return { outcome: 'unknown', end: { state: 'unknown', reason: t('setup.mailChoice.unknownAnswer') } };
+    if (res.status >= 400 && res.status < 500) return blocked(`${reasonOf(problem, t, locale)} ${t('setup.mailChoice.blockedNext')}`);
+    return { outcome: 'kept', end: { state: 'failed', reason: `${reasonOf(problem, t, locale)} ${t('setup.mailChoice.failedBeforeChange')}` } };
 }
 
 // Sends the removal once and follows it. A lost answer is reconciled from
-// the same request's record on the server; nothing is sent again.
+// the same request's record on the server; nothing is sent again. An end
+// that is not known is remembered and followed (onPending) until it is.
 // Kaldırmayı bir kez gönderir ve izler; kaybolan yanıt aynı isteğin kaydından okunur.
-async function runRemoval(report: OperationReport, serviceId: string, t: T, onPending: (id: string) => void): Promise<OperationEnd> {
+async function runRemoval(report: OperationReport, serviceId: string, confirmed: string[], t: T, locale: string, onPending: (id: string) => void): Promise<Ended> {
     const labels = setupMailRemovalSteps(t);
     const progress = followRequestProgress(report, labels, t, KEY);
     const id = progress.headers[REQUEST_ID_HEADER];
@@ -122,18 +177,19 @@ async function runRemoval(report: OperationReport, serviceId: string, t: T, onPe
         res = await fetch('/api/v1/service/uninstall', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...progress.headers },
-            body: JSON.stringify({ service_id: serviceId }),
+            // The packages it takes along go only as the preview named them (the Agent checks them against its own list).
+            body: JSON.stringify(confirmed.length > 0 ? { service_id: serviceId, confirmed_removals: confirmed } : { service_id: serviceId }),
         });
     } catch {
         const lostAt = Date.now();
         while (Date.now() - lostAt < RECONCILE_LIMIT_MS) {
             const read = await readRequestProgress(id);
             if (read.state === 'done') {
-                res = new Response(read.answer === undefined ? '{}' : JSON.stringify(read.answer), { status: read.status, headers: read.step ? { 'X-CelikPanel-Operation-Step': read.step } : {} });
+                res = new Response(read.answer === undefined ? '{}' : JSON.stringify(read.answer), { status: read.status, headers: read.step ? { [OPERATION_STEP_HEADER]: read.step } : {} });
                 break;
             }
             if (read.state === 'unknown' || read.state === 'gone') break;
-            await pause(1500);
+            await pause(PROGRESS_POLL_MS);
         }
     }
     if (!res) {
@@ -141,11 +197,48 @@ async function runRemoval(report: OperationReport, serviceId: string, t: T, onPe
         // Kept for a reload, and followed on this page until its end is known.
         remember(KEY, id);
         onPending(id);
-        return { state: 'unknown', reason: t('setup.mailChoice.unknown') };
+        return { outcome: 'unknown', end: { state: 'unknown', reason: t('setup.mailChoice.unknown') } };
     }
-    const step = res.headers.get('X-CelikPanel-Operation-Step') ?? '';
+    const step = res.headers.get(OPERATION_STEP_HEADER) ?? '';
     progress.settle(res);
-    return endOf(res, t, !res.ok && (step === '' || step === 'check'));
+    const ended = await endOf(res, t, step, locale);
+    if (ended.outcome === 'unknown') {
+        // The server may still be at it: Remove stays closed until that request ends.
+        remember(KEY, id);
+        onPending(id);
+    }
+    return ended;
+}
+
+// After a reload in the middle of a removal: the locked window reopens at
+// the server's step, follows it to its end and says how it ended in this
+// screen's words. Reads only.
+// Kaldırmanın ortasında sayfa yenilenirse pencere sunucunun adımında yeniden açılır.
+async function resumeRemoval(report: OperationReport, id: string, t: T, locale: string): Promise<Ended> {
+    const labels = setupMailRemovalSteps(t);
+    let since = Date.now();
+    let step: string | undefined;
+    let unreadSince: number | null = null;
+    for (;;) {
+        const read = await readRequestProgress(id);
+        if (read.state === 'running') {
+            unreadSince = null;
+            if (read.step && read.step !== step) { step = read.step; since = read.since ?? Date.now(); }
+            report.steps(progressSteps(labels, t, read.plan, read.step, since, 'running'));
+        } else if (read.state === 'done') {
+            const ok = read.status >= 200 && read.status < 300;
+            report.steps(progressSteps(labels, t, read.plan, read.step, since, ok ? 'done' : 'failed', read.status));
+            const res = new Response(read.answer === undefined ? '{}' : JSON.stringify(read.answer), { status: read.status });
+            return endOf(res, t, read.step ?? '', locale);
+        } else if (read.state === 'unknown' || read.state === 'gone') {
+            report.steps(progressSteps(labels, t, read.state === 'unknown' ? read.plan : undefined, read.state === 'unknown' ? read.step : undefined, since, 'unknown'));
+            return { outcome: 'unknown', end: { state: 'unknown', reason: t('setup.mailChoice.unknownAnswer') } };
+        } else {
+            unreadSince ??= Date.now();
+            if (Date.now() - unreadSince > RECONCILE_LIMIT_MS) return { outcome: 'unknown', end: { state: 'unknown', reason: t('setup.mailChoice.unknownAnswer') } };
+        }
+        await pause(PROGRESS_POLL_MS);
+    }
 }
 
 export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRemoved: (removed: boolean) => void }) {
@@ -157,20 +250,46 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
     const [attempt, setAttempt] = useState(0);
     const [pending, setPending] = useState<string | null>(null);
     const program = componentName(row, t);
+    const latest = useRef({ onRemoved, locale: i18n.locale });
+    useEffect(() => { latest.current = { onRemoved, locale: i18n.locale }; }, [onRemoved, i18n.locale]);
 
-    // After a reload while the removal may still run: the locked window
-    // reopens at the server's step and stays until it ends. Reads only.
+    // Opens the dialog at its first frame and reads again (review should-fix 8: reset here, not only in the effect).
+    const openDialog = useCallback(() => { setPreview({ state: 'checking' }); setAttempt((value) => value + 1); setOpen(true); }, []);
+
+    // How the page goes on after a removal's window closed: the catalogue is
+    // read again every time; Email is chosen (ServerSetup) only once that read
+    // shows the mail server's place is free. A changed answer opens the
+    // dialog to be read again, never sends again.
+    // Kaldırmadan sonra katalog her zaman yeniden okunur; değişen yanıt pencereyi yeniden açar.
+    const finish = useCallback((outcome: Outcome) => {
+        latest.current.onRemoved(outcome === 'removed' || outcome === 'unknown');
+        if (outcome === 'changed') openDialog();
+    }, [openDialog]);
+
+    // After a reload while the removal may still run (review should-fix 5).
     useEffect(() => {
-        if (!remembered(KEY)) return;
-        resumeRequestProgress({
-            key: KEY, t, labels: () => setupMailRemovalSteps(t), progressTitle: () => t('setup.mailChoice.progress'),
-            refusedSentence: 'setup.mailChoice.refusedNow', ended: () => { setPending(null); onRemoved(false); },
-        });
+        const kept = remembered(KEY);
+        if (!kept) return;
+        let outcome: Outcome = 'unknown';
+        void (async () => {
+            await followOperation({
+                progressTitle: t('setup.mailChoice.progress'), tone: 'danger',
+                action: async (report) => {
+                    const ended = await resumeRemoval(report, kept.id, t, latest.current.locale);
+                    outcome = ended.outcome;
+                    return ended.end;
+                },
+            });
+            // Still not known: followed on the page, and Remove stays closed.
+            if (outcome === 'unknown') setPending(kept.id);
+            else forget(KEY);
+            finish(outcome);
+        })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // A removal whose end is not known yet is read until it is; no new
-    // removal is offered meanwhile.
+    // removal is offered meanwhile, and the catalogue is read again at its end.
     useEffect(() => {
         if (!pending) return;
         let alive = true;
@@ -181,39 +300,48 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
                 const read = await readRequestProgress(pending);
                 if (read.state === 'done' || read.state === 'unknown' || read.state === 'gone') {
                     forget(KEY);
-                    if (alive) { setPending(null); onRemoved(read.state === 'done' && read.status >= 200 && read.status < 300); }
+                    if (alive) { setPending(null); latest.current.onRemoved(true); }
                     return;
                 }
             }
         })();
         return () => { alive = false; };
-    }, [pending, onRemoved]);
+    }, [pending]);
 
     useEffect(() => {
         if (!open) return;
         let settled = false;
         const controller = typeof AbortController === 'undefined' ? null : new AbortController();
-        setPreview({ state: 'checking' });
+        let again: ReturnType<typeof setTimeout> | undefined;
+        // A busy answer stays on screen while it is read again.
+        setPreview((current) => (current.state === 'busy' ? current : { state: 'checking' }));
         const bound = setTimeout(() => { controller?.abort(); if (!settled) { settled = true; setPreview({ state: 'unknown' }); } }, READ_BOUND_MS);
-        void readPreview(row.id, controller?.signal).then((next) => { if (!settled) { settled = true; setPreview(next); } }).finally(() => clearTimeout(bound));
-        return () => { settled = true; clearTimeout(bound); controller?.abort(); };
+        void readPreview(row.id, controller?.signal).then((next) => {
+            if (settled) return;
+            settled = true;
+            setPreview(next);
+            // The package manager in use: the window reads again by itself (reads only).
+            if (next.state === 'busy') again = setTimeout(() => setAttempt((value) => value + 1), BUSY_PAUSE_MS * 2);
+        }).finally(() => clearTimeout(bound));
+        return () => { settled = true; clearTimeout(bound); if (again) clearTimeout(again); controller?.abort(); };
     }, [open, attempt, row.id]);
 
+    const known = preview.state === 'known' ? preview.preview : null;
     const confirm = useCallback(async () => {
+        const confirmed = known?.also ?? [];
         setOpen(false);
-        let removed = false;
+        let outcome: Outcome = 'kept';
         await followOperation({
             progressTitle: t('setup.mailChoice.progress'), tone: 'danger',
             action: async (report) => {
-                const end = await runRemoval(report, row.id, t, setPending);
-                removed = end.state === 'done';
-                return end;
+                const ended = await runRemoval(report, row.id, confirmed, t, latest.current.locale, setPending);
+                outcome = ended.outcome;
+                return ended.end;
             },
         });
-        onRemoved(removed);
-    }, [onRemoved, row.id, t]);
+        finish(outcome);
+    }, [finish, known, row.id, t]);
 
-    const known = preview.state === 'known' ? preview.preview : null;
     const facts = known?.facts;
     return <div className="space-y-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-fg" data-setup-mail-choice={row.id}>
         <p className="font-semibold">{t('setup.mailChoice.title')}</p>
@@ -221,7 +349,7 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
             <div className="space-y-2 rounded-lg border border-primary/40 p-3" data-setup-mail-option="postfix">
                 <p className="font-medium">{t('setup.mailChoice.postfix')}</p>
                 <p className="text-fg-muted">{t('setup.mailChoice.postfixHelp')}</p>
-                <Button type="button" variant="primary" disabled={pending !== null} onClick={() => { setAttempt((value) => value + 1); setOpen(true); }} data-setup-mail-remove="">
+                <Button type="button" variant="primary" disabled={pending !== null} onClick={openDialog} data-setup-mail-remove="">
                     {t('setup.mailChoice.remove')}
                 </Button>
                 {pending !== null && <p className="text-fg-muted" data-setup-mail-pending="">{t('setup.mailChoice.pending')}</p>}
@@ -247,6 +375,8 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
             <div className="space-y-3 text-sm" data-setup-mail-preview={preview.state}>
                 {preview.state === 'checking' && <Checking label={t('services.removal.checking', { name: program })} />}
                 {preview.state === 'unknown' && <CouldNotCheck text={t('services.removal.factsUnread', { name: program })} onRetry={() => setAttempt((value) => value + 1)} />}
+                {preview.state === 'busy' && <p role="status" data-setup-mail-busy="">{t('setup.mailChoice.busy')}</p>}
+                {preview.state === 'held' && <CouldNotCheck text={t('setup.mailChoice.held')} onRetry={() => setAttempt((value) => value + 1)} />}
                 {known && known.refused && <div role="alert" className="space-y-2" data-setup-mail-refused="">
                     {known.others.length > 0 ? <>
                         <p>{t('services.removal.sim.refused')}</p>
@@ -259,10 +389,14 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
                 {known && !known.refused && facts && <>
                     <p>{t('setup.mailChoice.confirmIntro')}</p>
                     <div className="flex flex-wrap gap-1.5" data-setup-mail-packages="">
-                        {facts.packages.map((pkg) => <span key={pkg} className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-fg">{pkg}</span>)}
+                        {[...facts.packages, ...known.also].map((pkg) => <span key={pkg} className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-fg">{pkg}</span>)}
                     </div>
                     {preview.state === 'known' && preview.sentences.map((key) =>
                         <p key={key} data-removal-sentence={key}><KeepWords text={t(key, preview.vars)} /></p>)}
+                    {known.also.includes('bsd-mailx') && <div className="space-y-2" data-setup-mail-also="bsd-mailx">
+                        <p><KeepWords text={t('setup.mailChoice.alsoBsdMailx')} /></p>
+                        <CopyCommand command="sudo apt install bsd-mailx" />
+                    </div>}
                     <p data-setup-mail-stays="">{t('setup.mailChoice.stays')}</p>
                     <p className="text-fg-muted">{t('setup.mailChoice.after')}</p>
                 </>}
