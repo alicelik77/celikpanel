@@ -24,7 +24,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -279,23 +278,27 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		return exec.CommandContext(ctx, name, args...).CombinedOutput()
 	}
 
-	// h (first half): the readiness step, twice.
-	changes, err := ensureApacheReadyAt(context.Background(), apacheReadyRoot, run)
+	// h (first half): the readiness step, twice; the second run changes
+	// nothing and restarts nothing (the master keeps its process).
+	if _, err := prepareHostingRoot(); err != nil {
+		t.Fatalf("hosting root: %v", err)
+	}
+	changes, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
 	if err != nil {
 		t.Fatalf("readiness: %v", err)
 	}
 	r.note("h", "first readiness run changed %d things: %s", len(changes), strings.Join(changes, "; "))
-	treeBefore, _ := a1aCommand("sh", "-c", "ls -l /etc/apache2/mods-enabled /etc/apache2/conf-enabled /etc/apache2/sites-enabled | sha256sum")
-	again, err := ensureApacheReadyAt(context.Background(), apacheReadyRoot, run)
-	treeAfter, _ := a1aCommand("sh", "-c", "ls -l /etc/apache2/mods-enabled /etc/apache2/conf-enabled /etc/apache2/sites-enabled | sha256sum")
-	if err != nil || len(again) != 0 || treeBefore != treeAfter {
-		r.fail("h", "second readiness run: changes %v err %v tree same %v", again, err, treeBefore == treeAfter)
+	treeBefore := a1aViewDigest()
+	pidBefore, _ := apacheMasterPID()
+	again, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
+	treeAfter := a1aViewDigest()
+	pidAfter, _ := apacheMasterPID()
+	if err != nil || len(again) != 0 || treeBefore != treeAfter || pidBefore != pidAfter || pidBefore == 0 {
+		r.fail("h", "second readiness run: changes %v err %v tree same %v master %d -> %d", again, err, treeBefore == treeAfter, pidBefore, pidAfter)
 	} else {
-		r.note("h", "second readiness run changed nothing (enabled folders' listing digest %s)", strings.Fields(treeAfter)[0][:16])
+		r.note("h", "second readiness run changed nothing and restarted nothing (digest %s, master process %d before and after)", treeBefore[:16], pidAfter)
 	}
-	if _, err := prepareHostingRoot(); err != nil {
-		t.Fatalf("hosting root: %v", err)
-	}
+	r.noteView("h")
 
 	a := r.makeSite(101, 201, "a1a-a.test", "php")
 	b := r.makeSite(102, 202, "a1a-b.test", "php")
@@ -390,60 +393,80 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		}
 	}
 
-	// c. Links are not followed, also while one is swapped.
+	// c. Links are not followed, also while one is swapped: the kernel
+	// refuses every open through a link in the sites' folder (nosymfollow in
+	// Apache's view). A PHP site's address that is a link is not a file to
+	// mod_rewrite, so its front controller answers (the site's own
+	// index.php, 200); a static site's, a .php behind a link, a link as a
+	// middle folder and a link as the document root are 403. Never the
+	// target.
+	l := r.makeSite(109, 209, "a1a-l.test", "static")
+	if file, err := r.apply(l); err != nil {
+		t.Fatalf("apply %s: %v (file %+v)", l.domain, err, file)
+	}
+	if err := os.RemoveAll(l.docroot); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(b.docroot, l.docroot)
 	os.Symlink(bSecret, filepath.Join(a.docroot, "lnk-b.txt"))
 	os.Symlink("/etc/passwd", filepath.Join(a.docroot, "lnk-passwd.txt"))
-	for _, path := range []string{"/lnk-b.txt", "/lnk-passwd.txt"} {
-		code, _, body, err := a1aGet("GET", "http", a.domain, path)
-		if err != nil || code != 403 || strings.Contains(body, "B-SECRET") || strings.Contains(body, "root:") {
-			r.fail("c", "%s: %d %q %v", path, code, a1aShort(body), err)
-		} else {
-			r.note("c", "%s -> 403", path)
+	os.Symlink(filepath.Join(b.docroot, "who.php"), filepath.Join(a.docroot, "lnk-b.php"))
+	os.Symlink(b.docroot, filepath.Join(a.docroot, "mid"))
+	os.Symlink(bSecret, filepath.Join(s.docroot, "lnk-b.txt"))
+	os.Symlink(b.docroot, filepath.Join(s.docroot, "mid"))
+	frontA := "INDEX:" + a.user
+	// The status each case was measured with (study section 4) is the
+	// expectation reported; the check is "never the target": a refusal, or
+	// on a PHP site its own front controller.
+	for _, probe := range []struct {
+		host, path, what string
+		want             int
+	}{
+		{a.domain, "/lnk-b.txt", "fixed link, PHP site", 200},
+		{a.domain, "/lnk-passwd.txt", "fixed link to /etc/passwd, PHP site", 200},
+		{a.domain, "/lnk-b.php", ".php behind a link", 403},
+		{a.domain, "/mid/b-private.txt", "link as a middle folder, PHP site", 200},
+		{s.domain, "/lnk-b.txt", "fixed link, static site", 403},
+		{s.domain, "/mid/b-private.txt", "link as a middle folder, static site", 403},
+		{l.domain, "/b-private.txt", "link as the document root", 403},
+		{l.domain, "/", "link as the document root", 403},
+	} {
+		code, _, body, err := a1aGet("GET", "http", probe.host, probe.path)
+		leak := strings.Contains(body, "B-SECRET") || strings.Contains(body, "root:") || strings.Contains(body, "WHO:"+b.user) || strings.Contains(body, "INDEX:"+b.user)
+		safe := code == 403 || code == 404 || (code == 200 && probe.host == a.domain && body == frontA)
+		if err != nil || leak || !safe {
+			r.fail("c", "%s %s (%s): %d %q %v", probe.host, probe.path, probe.what, code, a1aShort(body), err)
+			continue
 		}
+		as := "as measured in the study"
+		if code != probe.want {
+			as = fmt.Sprintf("the study measured %d", probe.want)
+		}
+		r.note("c", "%s %s (%s) -> %d %q (%s), never the target", probe.host, probe.path, probe.what, code, a1aShort(body), as)
 	}
-	swap := filepath.Join(a.docroot, "swap.txt")
-	a1aWrite(t, swap, "A-OWN-FILE", a.user+":"+a.user, 0o644)
-	stop := make(chan struct{})
-	var swaps atomic.Int64
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			tmp := swap + ".tmp"
-			os.Remove(tmp)
-			if swaps.Load()%2 == 0 {
-				os.Symlink(bSecret, tmp)
-			} else {
-				os.WriteFile(tmp, []byte("A-OWN-FILE"), 0o644)
-			}
-			os.Rename(tmp, swap)
-			swaps.Add(1)
-		}
-	}()
-	counts := map[string]int{}
-	for i := 0; i < 2000; i++ {
-		code, _, body, err := a1aGet("GET", "http", a.domain, "/swap.txt")
+	counts, swaps := a1aSwapRace(t, a, bSecret, 20000, func(code int, body string) string {
 		switch {
-		case err != nil:
-			counts["error"]++
 		case strings.Contains(body, "B-SECRET"):
-			counts["leaked"]++
-		case code == 200:
-			counts["own"]++
+			return "leaked"
+		case code == 200 && body == "A-OWN-FILE":
+			return "own"
+		case code == 200 && body == frontA:
+			return "front-controller"
 		case code == 403:
-			counts["forbidden"]++
-		default:
-			counts[fmt.Sprint(code)]++
+			return "refused"
+		}
+		return fmt.Sprintf("other-%d", code)
+	})
+	unexpected := 0
+	for key, n := range counts {
+		if key != "own" && key != "front-controller" && key != "refused" {
+			unexpected += n
 		}
 	}
-	close(stop)
-	if counts["leaked"] != 0 || counts["error"] != 0 {
-		r.fail("c", "2000 requests while swapping: %v (swaps %d)", counts, swaps.Load())
+	if unexpected != 0 || counts["own"] == 0 || counts["refused"]+counts["front-controller"] == 0 || swaps == 0 {
+		r.fail("c", "20000 requests while swapping: %v (swaps %d)", counts, swaps)
 	} else {
-		r.note("c", "2000 requests while a second process swapped the link %d times: %v, never B's secret", swaps.Load(), counts)
+		r.note("c", "20000 requests while a second process swapped A's file for a link to B's %d times: %v; never B's content, never a link's target", swaps, counts)
 	}
 
 	// d. No path-info script, no missing script, dotfiles, .well-known,
@@ -647,7 +670,9 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		r.note("h", "a .php under an unknown Host -> 403, no pool answers")
 	}
 
-	checks := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	r.outsideTheView(run, []*a1aSite{a, b, s, w, f, pages["suspended"], pages["maintenance"], pages["traffic"]}, a)
+
+	checks := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "ii", "iii", "at"}
 	for _, check := range checks {
 		state := "PASS"
 		if r.failed[check] {

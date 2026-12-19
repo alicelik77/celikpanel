@@ -43,6 +43,25 @@ const (
 	// SiteWebServerNotSupported: CelikPanel does not write that web
 	// server's sites on this system (Apache: Debian 13 and Ubuntu 26.04).
 	SiteWebServerNotSupported = "WEB_SERVER_NOT_SUPPORTED"
+	// SiteWebServerLinkViewNotInForce: Apache is not running in its
+	// protected view, where the kernel follows no link in the sites' folder
+	// (D-055, A1a fix round 1); a write, which reloads Apache, is refused.
+	SiteWebServerLinkViewNotInForce = "WEB_SERVER_LINK_VIEW_NOT_IN_FORCE"
+)
+
+// The codes of Apache's readiness step refusing to set up the protected view
+// (D-055, A1a fix round 1). Nothing was changed.
+const (
+	// ApacheReadySitesRootHasMount: something is mounted under the sites'
+	// folder; Apache's view binds the folder alone and would not see it.
+	ApacheReadySitesRootHasMount = "APACHE_SITES_ROOT_HAS_MOUNT"
+	// ApacheReadyUnitNotMeasured: apache2.service does not start Apache the
+	// way the view was measured with (Type=forking, /usr/sbin/apachectl
+	// start); the panel does not guess a start command.
+	ApacheReadyUnitNotMeasured = "APACHE_UNIT_NOT_THE_MEASURED_FORM"
+	// ApacheReadyLinkViewNotProven: Apache did not come up in its protected
+	// view; it was stopped and stays stopped.
+	ApacheReadyLinkViewNotProven = "APACHE_LINK_VIEW_NOT_PROVEN"
 )
 
 // The classifier's verdict on the file found on disk before an operation.

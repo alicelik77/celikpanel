@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/alicelik/celikpanel/internal/hostingpath"
 )
 
 // What a mail component's removal takes with it (alpha.130; the owner's rule
@@ -50,6 +52,12 @@ type ownedRemovalFile struct {
 	// packages says the file is the package's own text (left to the
 	// package manager, not reported as the owner's).
 	packages func(content []byte) bool
+	// link, when set, says the entry is CelikPanel's link to this target:
+	// removed while it still points there, kept otherwise.
+	link string
+	// systemd says the file is a unit's drop-in: systemd is reloaded after
+	// it goes (as for every file under /etc/systemd).
+	systemd bool
 }
 
 // componentRemovalCleanup is what a removal of one component takes along.
@@ -161,12 +169,37 @@ func removalCleanupFor(serviceID, family string) componentRemovalCleanup {
 			cleanup.dirs = append(cleanup.dirs, aptPostfwdRateDir)
 		}
 		return cleanup
+	case webServerApache:
+		return apacheRemovalCleanup(apacheReadyRoot, apacheLinkViewDropInDir, hostingpath.SitesRoot())
 	case "wireguard":
 		// alpha.165: the VPN's removal takes the VPN rules guard along
 		// (vpn_rules_guard.go): its unchanged files, its state and its record.
 		return componentRemovalCleanup{files: vpnGuardRemovalFiles()}
 	}
 	return componentRemovalCleanup{}
+}
+
+// apacheRemovalCleanup (D-055, A1a): Apache's removal takes CelikPanel's
+// files for it along: its configuration and its link, the protected view's
+// systemd drop-in (systemd is reloaded), the view's configuration and its
+// link, and the probe link in the sites' folder. Each goes only while it is
+// CelikPanel's unchanged text or link. A panel that is removed while Apache
+// stays leaves all of them in place, and Apache keeps running protected.
+func apacheRemovalCleanup(root, dropInDir, sitesRoot string) componentRemovalCleanup {
+	exact := func(text string) func([]byte) bool {
+		return func(content []byte) bool { return string(content) == text }
+	}
+	files := []ownedRemovalFile{
+		{path: filepath.Join(root, "conf-enabled", apacheReadyConfName), link: "../conf-available/" + apacheReadyConfName},
+		{path: filepath.Join(root, "conf-available", apacheReadyConfName), owned: exact(apacheReadyConf)},
+		{path: filepath.Join(root, "conf-enabled", apacheLinkViewConfName), link: "../conf-available/" + apacheLinkViewConfName},
+		{path: filepath.Join(root, "conf-available", apacheLinkViewConfName), owned: exact(apacheLinkViewConf(sitesRoot))},
+		{path: filepath.Join(sitesRoot, apacheLinkViewProbeName), link: apacheLinkViewProbeTarget},
+	}
+	if dropIn, err := apacheLinkViewDropIn(sitesRoot); err == nil {
+		files = append(files, ownedRemovalFile{path: filepath.Join(dropInDir, apacheLinkViewDropInName), owned: exact(dropIn), systemd: true})
+	}
+	return componentRemovalCleanup{files: files, parents: []string{dropInDir}}
 }
 
 // removalCleanupOps is the host side (a variable for tests).
@@ -186,6 +219,18 @@ func runRemovalCleanup(ctx context.Context, cleanup componentRemovalCleanup, ops
 		}
 		if err != nil {
 			notes = append(notes, file.path+" could not be read: "+err.Error())
+			continue
+		}
+		if file.link != "" {
+			if target, err := os.Readlink(file.path); err != nil || target != file.link {
+				kept = append(kept, file.path)
+				continue
+			}
+			if err := os.Remove(file.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				notes = append(notes, file.path+" could not be removed: "+err.Error())
+				continue
+			}
+			removed = append(removed, file.path)
 			continue
 		}
 		if !info.Mode().IsRegular() {
@@ -213,7 +258,7 @@ func runRemovalCleanup(ctx context.Context, cleanup componentRemovalCleanup, ops
 			notes = append(notes, file.path+" could not be removed: "+err.Error())
 			continue
 		}
-		if strings.HasPrefix(file.path, "/etc/systemd/") || file.unit != "" {
+		if strings.HasPrefix(file.path, "/etc/systemd/") || file.unit != "" || file.systemd {
 			unitsChanged = true
 		}
 		removed = append(removed, file.path)

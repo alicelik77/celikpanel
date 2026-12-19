@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/alicelik/celikpanel/internal/transport"
 )
 
 // D-055 slice A1a, decision 3: Apache's readiness step, on a copy of the
@@ -120,7 +122,11 @@ func enabledModules(t *testing.T, root string) []string {
 type fakeApacheRunner struct {
 	calls []string
 	fail  map[string]error
+	// show is systemctl show's answer about apache2.service.
+	show string
 }
+
+const apacheShowCall = "systemctl show apache2.service --property=LoadState --property=FragmentPath --property=DropInPaths"
 
 func (f *fakeApacheRunner) run(_ context.Context, name string, args ...string) ([]byte, error) {
 	call := strings.Join(append([]string{name}, args...), " ")
@@ -128,21 +134,142 @@ func (f *fakeApacheRunner) run(_ context.Context, name string, args ...string) (
 	if err := f.fail[call]; err != nil {
 		return []byte("AH00526: Syntax error on line 1\n"), err
 	}
+	if call == apacheShowCall {
+		return []byte(f.show), nil
+	}
 	return []byte("Syntax OK\n"), nil
 }
 
+// mutations are the calls that change something (systemctl show is a read).
+func (f *fakeApacheRunner) mutations() []string {
+	var out []string
+	for _, call := range f.calls {
+		if call != apacheShowCall {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
+// apacheStockUnit is Debian 13's apache2.service as the package ships it.
+const apacheStockUnit = `[Unit]
+Description=The Apache HTTP Server
+After=network.target remote-fs.target nss-lookup.target
+Documentation=https://httpd.apache.org/docs/2.4/
+
+[Service]
+Type=forking
+Environment=APACHE_STARTED_BY_SYSTEMD=true
+ExecStart=/usr/sbin/apachectl start
+ExecStop=/usr/sbin/apachectl graceful-stop
+ExecReload=/usr/sbin/apachectl graceful
+KillMode=mixed
+PrivateTmp=true
+Restart=on-abort
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target
+`
+
+// fakeApacheProof answers the one read on the master and a worker.
+type fakeApacheProof struct {
+	results []error // one per call; the last repeats
+	calls   int
+}
+
+func (p *fakeApacheProof) proof(context.Context) error {
+	p.calls++
+	if len(p.results) == 0 {
+		return nil
+	}
+	i := p.calls - 1
+	if i >= len(p.results) {
+		i = len(p.results) - 1
+	}
+	return p.results[i]
+}
+
+// apacheTestSetup is a stock Apache tree, a stock unit, a sites' folder and
+// a mount table, all in temporary folders.
+type apacheTestSetup struct {
+	env    apacheReadyEnv
+	runner *fakeApacheRunner
+	proof  *fakeApacheProof
+	unit   string
+}
+
+func newApacheTestSetup(t *testing.T) *apacheTestSetup {
+	t.Helper()
+	base := t.TempDir()
+	unit := filepath.Join(base, "apache2.service")
+	if err := os.WriteFile(unit, []byte(apacheStockUnit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sites := filepath.Join(base, "www", "sites")
+	if err := os.MkdirAll(sites, 0o711); err != nil {
+		t.Fatal(err)
+	}
+	mounts := filepath.Join(base, "mountinfo")
+	if err := os.WriteFile(mounts, []byte("22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proof := &fakeApacheProof{}
+	return &apacheTestSetup{
+		env: apacheReadyEnv{
+			root:          writeApacheStockTree(t),
+			sitesRoot:     sites,
+			dropInDir:     filepath.Join(base, "apache2.service.d"),
+			hostMountInfo: mounts,
+			proof:         proof.proof,
+		},
+		runner: &fakeApacheRunner{show: "LoadState=loaded\nFragmentPath=" + unit + "\nDropInPaths=\n"},
+		proof:  proof,
+		unit:   unit,
+	}
+}
+
+func (s *apacheTestSetup) ensure() ([]string, error) {
+	return ensureApacheReadyAt(context.Background(), s.env, s.runner.run)
+}
+
+// state is the Apache tree plus the view's files.
+func (s *apacheTestSetup) state(t *testing.T) map[string]string {
+	t.Helper()
+	state := apacheTreeState(t, s.env.root)
+	if entries, err := os.ReadDir(s.env.dropInDir); err == nil {
+		state["dropin-dir"] = "present"
+		for _, entry := range entries {
+			data, _ := os.ReadFile(filepath.Join(s.env.dropInDir, entry.Name()))
+			state["dropin/"+entry.Name()] = string(data)
+		}
+	}
+	entries, err := os.ReadDir(s.env.sitesRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		target, _ := os.Readlink(filepath.Join(s.env.sitesRoot, entry.Name()))
+		state["sites/"+entry.Name()] = "-> " + target
+	}
+	return state
+}
+
 func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
-	root := writeApacheStockTree(t)
-	runner := &fakeApacheRunner{}
-	changes, err := ensureApacheReadyAt(context.Background(), root, runner.run)
+	setup := newApacheTestSetup(t)
+	root, runner := setup.env.root, setup.runner
+	changes, err := setup.ensure()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(changes) == 0 {
 		t.Fatal("the first run must change the stock install")
 	}
-	if want := []string{"apache2ctl -t", "systemctl reload-or-restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
+	if want := []string{apacheShowCall, "systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
 		t.Fatalf("commands %v, want %v", runner.calls, want)
+	}
+	if setup.proof.calls != 1 {
+		t.Fatalf("the proof must be read once after the restart, read %d times", setup.proof.calls)
 	}
 	want := []string{"access_compat", "alias", "auth_basic", "authn_core", "authn_file", "authz_core", "authz_host",
 		"authz_user", "deflate", "dir", "env", "filter", "headers", "http2", "mime", "mpm_event", "proxy", "proxy_fcgi",
@@ -171,19 +298,33 @@ func TestApacheReadinessMakesTheStockInstallReadyAndIsIdempotent(t *testing.T) {
 		}
 	}
 
-	// The second run changes nothing and runs no command.
+	view := setup.state(t)
+	wantDropIn, _ := apacheLinkViewDropIn(setup.env.sitesRoot)
+	if view["dropin/"+apacheLinkViewDropInName] != wantDropIn ||
+		view["sites/"+apacheLinkViewProbeName] != "-> "+apacheLinkViewProbeTarget ||
+		view["conf-available/"+apacheLinkViewConfName] != apacheLinkViewConf(setup.env.sitesRoot) ||
+		view["conf-enabled/"+apacheLinkViewConfName] != "-> ../conf-available/"+apacheLinkViewConfName {
+		t.Fatalf("the view's files are not in place: %v", view)
+	}
+
+	// The second run changes nothing and restarts nothing: it reads the
+	// unit and proves the view, nothing more.
 	runner.calls = nil
-	again, err := ensureApacheReadyAt(context.Background(), root, runner.run)
-	if err != nil || len(again) != 0 || len(runner.calls) != 0 {
+	again, err := setup.ensure()
+	if err != nil || len(again) != 0 || len(runner.mutations()) != 0 {
 		t.Fatalf("second run: changes %v err %v commands %v", again, err, runner.calls)
 	}
-	if !reflect.DeepEqual(apacheTreeState(t, root), state) {
-		t.Fatal("the second run changed the tree")
+	if setup.proof.calls != 2 {
+		t.Fatalf("the second run must prove the view too (%d proofs)", setup.proof.calls)
+	}
+	if !reflect.DeepEqual(setup.state(t), view) || !reflect.DeepEqual(apacheTreeState(t, root), state) {
+		t.Fatal("the second run changed something")
 	}
 }
 
 func TestApacheReadinessRestartsWhenTheMPMChanges(t *testing.T) {
-	root := writeApacheStockTree(t)
+	setup := newApacheTestSetup(t)
+	root := setup.env.root
 	for _, name := range []string{"mpm_event.load", "mpm_event.conf"} {
 		if err := os.Remove(filepath.Join(root, "mods-enabled", name)); err != nil {
 			t.Fatal(err)
@@ -194,11 +335,11 @@ func TestApacheReadinessRestartsWhenTheMPMChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runner := &fakeApacheRunner{}
-	if _, err := ensureApacheReadyAt(context.Background(), root, runner.run); err != nil {
+	runner := setup.runner
+	if _, err := setup.ensure(); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.calls, want) {
+	if want := []string{"systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2"}; !reflect.DeepEqual(runner.mutations(), want) {
 		t.Fatalf("commands %v, want %v", runner.calls, want)
 	}
 	modules := enabledModules(t, root)
@@ -208,23 +349,49 @@ func TestApacheReadinessRestartsWhenTheMPMChanges(t *testing.T) {
 }
 
 func TestApacheReadinessPutsEverythingBackWhenRefused(t *testing.T) {
-	for _, failing := range []string{"apache2ctl -t", "systemctl reload-or-restart apache2"} {
-		t.Run(failing, func(t *testing.T) {
-			root := writeApacheStockTree(t)
-			before := apacheTreeState(t, root)
-			runner := &fakeApacheRunner{fail: map[string]error{failing: errors.New("exit status 1")}}
-			changes, err := ensureApacheReadyAt(context.Background(), root, runner.run)
+	cases := []struct {
+		name    string
+		fail    string
+		proof   error
+		want    []string
+		stopped bool
+	}{
+		{name: "validation refused", fail: "apache2ctl -t",
+			want: []string{"systemctl daemon-reload", "apache2ctl -t", "systemctl daemon-reload"}},
+		{name: "restart failed", fail: "systemctl restart apache2", stopped: true,
+			want: []string{"systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2", "systemctl daemon-reload", "systemctl stop apache2"}},
+		{name: "unshare refused: no proof", proof: errors.New("Apache (process 812) was started outside its protected view"), stopped: true,
+			want: []string{"systemctl daemon-reload", "apache2ctl -t", "systemctl restart apache2", "systemctl daemon-reload", "systemctl stop apache2"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setup := newApacheTestSetup(t)
+			before := setup.state(t)
+			if tc.fail != "" {
+				setup.runner.fail = map[string]error{tc.fail: errors.New("exit status 1")}
+			}
+			if tc.proof != nil {
+				setup.proof.results = []error{tc.proof}
+			}
+			changes, err := setup.ensure()
 			if err == nil || changes != nil {
 				t.Fatalf("want a refusal, got %v %v", changes, err)
 			}
-			if !strings.Contains(err.Error(), "put back") || !strings.Contains(err.Error(), "AH00526") {
-				t.Fatalf("the refusal must say what failed and that everything was put back: %v", err)
+			if !strings.Contains(err.Error(), "put back") {
+				t.Fatalf("the refusal must say everything was put back: %v", err)
 			}
-			if after := apacheTreeState(t, root); !reflect.DeepEqual(after, before) {
+			if tc.fail != "" && !strings.Contains(err.Error(), "AH00526") {
+				t.Fatalf("the refusal must say what failed: %v", err)
+			}
+			if tc.stopped != strings.Contains(err.Error(), transport.ApacheReadyLinkViewNotProven) ||
+				tc.stopped != strings.Contains(err.Error(), "stays stopped") {
+				t.Fatalf("stopped=%v, refusal %v", tc.stopped, err)
+			}
+			if after := setup.state(t); !reflect.DeepEqual(after, before) {
 				t.Fatalf("not put back exactly:\nbefore %v\nafter  %v", before, after)
 			}
-			if failing == "apache2ctl -t" && len(runner.calls) != 1 {
-				t.Fatalf("nothing is reloaded after a refused validation: %v", runner.calls)
+			if got := setup.runner.mutations(); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("commands %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -246,16 +413,15 @@ func TestApacheReadinessRefusesTheOwnersFilesBeforeChangingAnything(t *testing.T
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			root := writeApacheStockTree(t)
-			change(root)
-			before := apacheTreeState(t, root)
-			runner := &fakeApacheRunner{}
-			if _, err := ensureApacheReadyAt(context.Background(), root, runner.run); err == nil ||
+			setup := newApacheTestSetup(t)
+			change(setup.env.root)
+			before := setup.state(t)
+			if _, err := setup.ensure(); err == nil ||
 				!strings.Contains(err.Error(), "nothing was changed") {
 				t.Fatalf("want a refusal that changed nothing, got %v", err)
 			}
-			if len(runner.calls) != 0 || !reflect.DeepEqual(apacheTreeState(t, root), before) {
-				t.Fatalf("something changed: %v", runner.calls)
+			if len(setup.runner.mutations()) != 0 || setup.proof.calls != 0 || !reflect.DeepEqual(setup.state(t), before) {
+				t.Fatalf("something changed: %v", setup.runner.calls)
 			}
 		})
 	}

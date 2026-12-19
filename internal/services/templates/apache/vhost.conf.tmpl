@@ -16,14 +16,19 @@
     file serves: AllowOverride None (a site's .htaccess is never read: with
     it, one SetHandler or RewriteRule line hands this site's scripts to
     another site's PHP pool), no AllowOverrideList, and Options None (no
-    folder listings, no links of either kind: SymLinksIfOwnerMatch loses a
-    race, measured; no CGI, no server-side includes, no MultiViews). The
-    site's home above its document root is closed too, so a site that
-    replaces its document root with a link is not followed.
+    folder listings, no CGI, no server-side includes, no MultiViews).
+    Options None is not the boundary for links: Apache checks it by a path
+    walk before the open, and a site that swaps a file for a link between
+    the two was served another site's file (measured, A1a fix round 1).
+    The boundary is the kernel's: Apache runs in its own mount namespace in
+    which the sites' folder is mounted nosymfollow, so no open follows a
+    link there (cmd/agent/apache_link_view.go), and an Apache started
+    outside that view answers 403 everywhere (zz-celikpanel-view.conf).
     Rewrites live in this virtual host only: a rewrite inside a Directory
     would need a link option.
-    Müşteriler arası yalıtım: .htaccess hiç okunmaz, Options None (bağlantı,
-    listeleme, CGI yok); yeniden yazmalar yalnız sanal konak bağlamında. */}}
+    Müşteriler arası yalıtım: .htaccess hiç okunmaz, Options None; bağlantı
+    sınırı çekirdeğin nosymfollow bayrağıdır; yeniden yazmalar yalnız sanal
+    konak bağlamında. */}}
 {{- define "names"}}
     ServerName {{.Domain}}
 {{- if .Aliases}}
