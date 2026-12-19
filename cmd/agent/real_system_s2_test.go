@@ -400,6 +400,11 @@ func TestS2EximRealSystem(t *testing.T) {
 	r.expect("d", s.chooser == "exim" && s.strictExim && s.bestExim, "chooser and scan say Exim is installed")
 	// m1 (fix round 1, M1): held, unpacked and half-configured.
 	r.eximInBetween("m1")
+	// A failed unit at the removal: none of it may stay listed afterwards.
+	if err := os.WriteFile("/etc/exim4/exim4.conf.localmacros", []byte("s2_not_an_exim_option = yes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.note("d", "unit made to fail before the removal: %s", s2OneLine(s2Sh("systemctl restart exim4.service; systemctl is-active exim4.service")))
 	r.remove("d", "exim")
 	r.eximGone("d", "after the Agent's removal of light")
 	r.install("d", "postfix")
@@ -413,12 +418,18 @@ func TestS2EximRealSystem(t *testing.T) {
 	s = r.scan("e", "Postfix by hand over Exim")
 	r.expect("e", s.chooser == "postfix" && s.strictPostfix && !s.strictExim && !s.bestExim && len(s.unitsExim) == 0 && s.postfixTakenBy == "",
 		"Postfix installed, Exim not, and Postfix's row is not blocked by Exim")
-	// s1 (fix round 1, S1): the install refuses over what apt's swap left.
-	r.installRefused("s1")
+	// With Postfix installed the seat refuses the install first.
+	r.installRefused("s1", "Postfix installed")
 	r.s2Apt("e", "install --no-install-recommends exim4-daemon-heavy")
 	s = r.scan("e", "Exim by hand over Postfix")
 	r.expect("e", s.chooser == "exim" && s.strictExim && !s.strictPostfix && !s.bestPostfix && len(s.unitsPostfix) == 0 && s.eximTaken == "",
 		"Exim installed, Postfix not, and Exim's row is not blocked by Postfix")
+
+	// s1 (fix round 1, S1): what a plain apt-get remove of the daemon
+	// leaves (exim4-base, exim4-config, /etc/exim4) refuses the install.
+	r.s2Apt("s1", "remove exim4-daemon-heavy")
+	r.scan("s1", "after apt-get remove exim4-daemon-heavy")
+	r.installRefused("s1", "Exim's leftovers")
 
 	r.note("end", "egress guard: %s", s2OneLine(s2Sh("nft list table inet s2lab | grep counter")))
 	var failed []string
@@ -584,6 +595,8 @@ func (r *s2Run) eximDaemonOptions(check string) {
 		if err := os.WriteFile(defaults, append(append([]byte{}, original...), []byte("\n"+c.line+"\n")...), 0o644); err != nil {
 			r.t.Fatal(err)
 		}
+		// Lab: check b's many actions reach systemd's start rate limit.
+		s2Sh("systemctl reset-failed exim4.service")
 		result := r.action(check, "restart")
 		held := r.eximHeld(check)
 		r.note(check, "%s: daemon %s; -bP %s", c.label, s2OneLine(s2Sh("tr '\\0' ' ' < /proc/$(systemctl show -p MainPID --value exim4.service)/cmdline")),
@@ -594,6 +607,7 @@ func (r *s2Run) eximDaemonOptions(check string) {
 	if err := os.WriteFile(defaults, original, 0o644); err != nil {
 		r.t.Fatal(err)
 	}
+	s2Sh("systemctl reset-failed exim4.service")
 	result := r.action(check, "restart")
 	r.expect(check, result.Success && result.Outcome == transport.ServiceActionVerified && strings.Join(r.eximHeld(check), ",") == "127.0.0.1:25,[::1]:25",
 		"with the file restored the restart is verified and Exim holds the loopback pair")
@@ -627,12 +641,12 @@ func (r *s2Run) eximInBetween(check string) {
 	state := func() string { return strings.TrimSpace(s2Sh("dpkg-query -W -f='${Status}' exim4-daemon-light")) }
 	r.note(check, "hold: %s; state %q", s2OneLine(s2Sh("apt-mark hold exim4-daemon-light")), state())
 	s := r.scan(check, "light held")
-	r.expect(check, s.chooser == "exim" && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "exim",
+	r.expect(check, s.chooser == "exim" && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "Exim",
 		"a held Exim is Exim: the chooser, the scans, its Services row and the seat")
 	r.note(check, "unhold: %s", s2OneLine(s2Sh("apt-mark unhold exim4-daemon-light")))
 	unknownKeeps := func(label string) {
 		s := r.scan(check, label)
-		r.expect(check, s.eximUnknown != "" && !s.chooserExim && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "exim",
+		r.expect(check, s.eximUnknown != "" && !s.chooserExim && s.strictExim && s.bestExim && len(s.unitsExim) > 0 && s.postfixTakenBy == "Exim",
 			"%s: Exim is unknown (%q) and keeps the unit answer, its Services row and the seat", label, s.eximUnknown)
 	}
 	r.note(check, "the owner unpacks the package again: %s; state %q", s2OneLine(s2Sh("cd /var/tmp && apt-get -q download exim4-daemon-light 2>&1 | tail -1; dpkg --unpack /var/tmp/exim4-daemon-light_*.deb 2>&1 | tail -2")), state())
@@ -663,7 +677,7 @@ func (r *s2Run) eximInBetween(check string) {
 
 // installRefused is fix round 1's S1 check: what apt's swap to Postfix left
 // of Exim (rc packages, /etc/exim4) refuses the install before apt.
-func (r *s2Run) installRefused(check string) {
+func (r *s2Run) installRefused(check, label string) {
 	svc := *core.GetManagedServiceByID("exim")
 	svc.InstallDisabledReason = ""
 	packages := func() string {
@@ -675,8 +689,12 @@ func (r *s2Run) installRefused(check string) {
 	var resp InstallServiceResponse
 	err := r.agent.installServiceWith(ctx, &InstallServiceRequest{ID: "exim"}, &svc, nil, "", "", &resp)
 	after := packages()
-	r.note(check, "Agent install step over the leftovers: err %v installed %t code %q error %q; dpkg and apt history before %s, after %s", err, resp.Installed, resp.ErrorCode, resp.Error, before, after)
+	r.note(check, "%s: Agent install step: err %v installed %t code %q error %q; dpkg and apt history before %s, after %s", label, err, resp.Installed, resp.ErrorCode, resp.Error, before, after)
+	if label == "Postfix installed" {
+		r.expect(check, err == nil && !resp.Installed && resp.Error != "" && before == after, "%s: the install refuses before apt and nothing changed", label)
+		return
+	}
 	r.expect(check, err == nil && !resp.Installed && resp.ErrorCode == errCodeInstallEarlierExim && before == after &&
 		strings.Contains(resp.Error, "sudo apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy") && strings.Contains(resp.Error, "Who acts"),
-		"the install refuses before apt, says who acts and the purge command, and nothing changed")
+		"%s: the install refuses before apt, says who acts and the purge command, and nothing changed", label)
 }

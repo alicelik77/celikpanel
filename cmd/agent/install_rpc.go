@@ -1245,6 +1245,13 @@ func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceReq
 	// D-055 slice S2: after Exim's removal the chooser must read no Exim;
 	// what it reads otherwise is said, never left as a silent success.
 	if err == nil && resp.Removed && svc.ID == eximServiceID {
+		// A unit that had failed before its removal stays listed by systemd
+		// as "not-found failed" until its failed state is reset (measured on
+		// Debian 13, fix round 1); nothing is left to stop, so this only
+		// clears that record.
+		if systemctl, resolveErr := serviceMutationSystemctlResolver(); resolveErr == nil {
+			_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+		}
 		if note := a.eximAfterRemoval(); note != "" {
 			resp.Detail += " — " + note
 		}
