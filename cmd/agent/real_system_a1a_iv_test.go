@@ -73,55 +73,63 @@ func TestA1AApacheThereBeforeIsNotTakenOver(t *testing.T) {
 	run := func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		return exec.CommandContext(ctx, name, args...).CombinedOutput()
 	}
-	const ownerSite = "owner-iv.test"
+	// iv (review 1): the owner's module and site; iv-b (review 2, M1): the
+	// owner's stock Apache serving /var/www/html with `apt-mark hold
+	// apache2`. The lab names the check and the host.
+	check, ownerSite := "iv", "owner-iv.test"
+	if name := os.Getenv("CELIKPANEL_A1A_IV_NAME"); name != "" {
+		check, ownerSite = name, os.Getenv("CELIKPANEL_A1A_IV_HOST")
+	}
+	words, _ := a1aCommand("dpkg-query", "-W", "-f=${db:Status-Want} ${db:Status-Eflag} ${db:Status-Status}", "apache2")
+	r.note(check, "dpkg says apache2 is %q", words)
 	if code, _, body, err := a1aGet("GET", "http", ownerSite, "/"); err != nil || code != 200 || body != "OWNER-SITE\n" {
 		t.Fatalf("the owner's own site must answer before the check: %d %q %v", code, body, err)
 	}
-	enabled, _ := a1aCommand("sh", "-c", "ls /etc/apache2/mods-enabled/info.load /etc/apache2/sites-enabled/owner-iv.conf")
-	r.note("iv", "set up by hand: apache2 installed with apt-get, the owner's module and site enabled: %s", a1aShort(enabled))
+	enabled, _ := a1aCommand("sh", "-c", "ls /etc/apache2/mods-enabled/ /etc/apache2/sites-enabled/ | tr '\\n' ' '")
+	r.note(check, "set up by hand: apache2 installed with apt-get; enabled: %s", a1aShort(enabled))
 	digestBefore := a1aApacheTreeDigest()
 	pidBefore, _ := apacheMasterPID()
 
-	install := a1aInstallApache(t, r.agent, "a1a-iv")
+	install := a1aInstallApache(t, r.agent, "a1a-"+check)
 	digestAfterInstall := a1aApacheTreeDigest()
-	r.note("iv", "the Agent's install step: installed=%v error=%q detail=%q; evidence of a fresh install: %v; tree unchanged by it: %v",
-		install.Installed, install.Error, install.Detail, apacheFreshInstallEvidence("a1a-iv"), digestAfterInstall == digestBefore)
-	if apacheFreshInstallEvidence("a1a-iv") || install.Installed {
-		r.fail("iv", "the install step must not record a fresh install of an Apache that was there")
+	record, _ := readApacheInstallRecord()
+	r.note(check, "the Agent's install step: installed=%v error=%q detail=%q; install record written: %v; tree unchanged by it: %v",
+		install.Installed, install.Error, install.Detail, record.present, digestAfterInstall == digestBefore)
+	if record.present || install.Installed || digestAfterInstall != digestBefore {
+		r.fail(check, "the install step must neither install nor record an Apache that was there")
 	}
 
-	_, readyErr := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run, apacheFreshInstallEvidence("a1a-iv"))
-	forgetApacheFreshInstall("a1a-iv")
+	_, readyErr := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
 	digestAfter := a1aApacheTreeDigest()
 	pidAfter, _ := apacheMasterPID()
 	switch {
 	case readyErr == nil || !strings.HasPrefix(readyErr.Error(), transport.ApacheReadyNotTakenOver+": "):
-		r.fail("iv", "readiness on an Apache that was there: %v", readyErr)
+		r.fail(check, "readiness on an Apache that was there: %v", readyErr)
 	case digestAfter != digestBefore:
-		r.fail("iv", "a file or link changed (digest %s -> %s)", digestBefore[:16], digestAfter[:16])
+		r.fail(check, "a file or link changed (digest %s -> %s)", digestBefore[:16], digestAfter[:16])
 	case pidAfter != pidBefore || pidBefore == 0:
-		r.fail("iv", "Apache's master changed: %d -> %d", pidBefore, pidAfter)
+		r.fail(check, "Apache's master changed: %d -> %d", pidBefore, pidAfter)
 	default:
-		r.note("iv", "readiness refused: %s", a1aShort(readyErr.Error()))
-		r.note("iv", "no file or link changed (digest %s before and after), master %d not restarted", digestAfter[:16], pidAfter)
+		r.note(check, "readiness refused: %s", a1aShort(readyErr.Error()))
+		r.note(check, "no file or link changed (digest %s before and after), master %d not restarted", digestAfter[:16], pidAfter)
 	}
 	if _, err := os.Stat(hostingpath.SitesRoot()); err == nil {
-		r.fail("iv", "the sites' folder %s was made", hostingpath.SitesRoot())
+		r.fail(check, "the sites' folder %s was made", hostingpath.SitesRoot())
 	}
 	if _, err := os.Stat(apacheLinkViewDropInDir); err == nil {
-		r.fail("iv", "the drop-in folder %s was made", apacheLinkViewDropInDir)
+		r.fail(check, "the drop-in folder %s was made", apacheLinkViewDropInDir)
 	}
 	if code, _, body, err := a1aGet("GET", "http", ownerSite, "/"); err != nil || code != 200 || body != "OWNER-SITE\n" {
-		r.fail("iv", "the owner's site after the refusal: %d %q %v", code, a1aShort(body), err)
+		r.fail(check, "the owner's site after the refusal: %d %q %v", code, a1aShort(body), err)
 	} else {
-		r.note("iv", "Apache still serves the owner's site: 200 %q", strings.TrimSpace(body))
+		r.note(check, "Apache still serves the owner's site: 200 %q", strings.TrimSpace(body))
 	}
 	if code, _, _, err := a1aGet("GET", "http", ownerSite, "/server-info"); err == nil {
-		r.note("iv", "the owner's own module (info) still answers on his site: /server-info -> %d", code)
+		r.note(check, "the owner's own module (info) still answers on his site: /server-info -> %d", code)
 	}
 	state := "PASS"
-	if r.failed["iv"] {
+	if r.failed[check] {
 		state = "FAIL"
 	}
-	fmt.Fprintf(report, "RESULT iv %s\n", state)
+	fmt.Fprintf(report, "RESULT %s %s\n", check, state)
 }

@@ -4,9 +4,11 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -74,11 +76,13 @@ func TestA1ANginxRaceControl(t *testing.T) {
 	}
 	shipped, _ := a1aCommand("sh", "-c", "grep -h disable_symlinks /etc/nginx/sites-enabled/a1n-*.conf /etc/nginx/sites-available/a1n-* 2>/dev/null | sort | uniq -c")
 	r.note("nginx", "written by the Agent's nginx writer; disable_symlinks lines: %s", a1aShort(shipped))
-	if code, _, body, err := a1aGet("GET", "http", b.domain, "/b-private.txt"); err != nil || code != 200 || body != "B-SECRET-7f3a" {
-		r.fail("nginx", "B's own file through nginx: %d %q %v (the control needs nginx able to read it)", code, a1aShort(body), err)
-	} else {
-		r.note("nginx", "B's own file is readable by nginx (200), so a leak would show")
-	}
+	// Fix round 3: `systemctl reload nginx` returns before nginx's old
+	// workers are gone, so a request right after the write can still reach a
+	// worker of the old configuration, which has no server for B's name and
+	// answers from the stock default site (404; measured on Debian 13 on 19
+	// December 2026). The control waits, bounded, for B's own file and says
+	// how long it waited.
+	r.bReadable("nginx", b)
 
 	// Fixed links as A's account would make them.
 	for _, link := range []struct{ site *a1aSite }{{a}, {s}} {
@@ -94,26 +98,37 @@ func TestA1ANginxRaceControl(t *testing.T) {
 	}
 
 	frontA := "INDEX:" + a.user
-	counts, swaps := a1aSwapRace(t, a, bSecret, 20000, func(code int, body string) string {
-		switch {
-		case strings.Contains(body, "B-SECRET"):
-			return "leaked"
-		case code == 200 && body == "A-OWN-FILE":
-			return "own"
-		case code == 200 && body == frontA:
-			return "front-controller"
-		case code == 403:
-			return "refused"
-		case code == 404:
-			return "not-found"
+	// Fix round 3, decision 5 (1): the same 20000-request swap, three runs;
+	// every answer that is not A's own file, A's front controller, a refusal
+	// or a 404 is kept with its status, Location, body length and that
+	// second's error-log lines.
+	nginxLogs := []string{"/var/log/nginx/error.log", "/var/log/nginx/" + a.domain + "-error.log"}
+	for run := 1; run <= 3; run++ {
+		counts, swaps, odd := a1aSwapRaceOn(t, a, bSecret, []string{"/swap.txt"}, 20000, func(_ string, code int, _ http.Header, body string) string {
+			switch {
+			case strings.Contains(body, "B-SECRET"):
+				return "leaked"
+			case code == 200 && body == "A-OWN-FILE":
+				return "own"
+			case code == 200 && body == frontA:
+				return "front-controller"
+			case code == 403:
+				return "refused"
+			case code == 404:
+				return "not-found"
+			}
+			return fmt.Sprintf("other-%d", code)
+		}, func(class string) bool {
+			return class == "own" || class == "front-controller" || class == "refused" || class == "not-found"
+		})
+		if counts["leaked"] != 0 {
+			r.fail("nginx", "SHIPPED-PRODUCT FINDING: run %d: %d of 20000 requests returned B's content while A swapped a link (swaps %d): %v", run, counts["leaked"], swaps, counts)
+		} else {
+			r.note("nginx", "run %d: 20000 requests while A's account swapped its file for a link to B's %d times: %v; never B's content", run, swaps, counts)
 		}
-		return fmt.Sprintf("other-%d", code)
-	})
-	if counts["leaked"] != 0 {
-		r.fail("nginx", "SHIPPED-PRODUCT FINDING: %d of 20000 requests returned B's content while A swapped a link (swaps %d): %v", counts["leaked"], swaps, counts)
-	} else {
-		r.note("nginx", "20000 requests while A's account swapped its file for a link to B's %d times: %v; never B's content", swaps, counts)
+		r.noteUnexpected("nginx", odd, nginxLogs)
 	}
+	r.dirLinkSwap("nginx-dir", a, b, frontA, nginxLogs, true)
 	r.fifoControl(a, []*a1aSite{b, s})
 	state := "PASS"
 	if r.failed["fifo"] {
@@ -125,6 +140,11 @@ func TestA1ANginxRaceControl(t *testing.T) {
 		state = "FAIL"
 	}
 	fmt.Fprintf(report, "RESULT nginx %s\n", state)
+	state = "PASS"
+	if r.failed["nginx-dir"] {
+		state = "FAIL"
+	}
+	fmt.Fprintf(report, "RESULT nginx-dir %s\n", state)
 }
 
 // fifoControl (review 1, measure only): a named pipe in site A's folder,
@@ -182,5 +202,121 @@ func (r *a1aRun) fifoControl(a *a1aSite, others []*a1aSite) {
 		r.fail("fifo", "SHIPPED-PRODUCT FINDING: %d of %d requests for A's named pipe did not answer within 8 s", hung, len(answers))
 	} else {
 		r.note("fifo", "every request for A's named pipe was answered; no worker hung")
+	}
+}
+
+// noteUnexpected reports the answers a race did not expect, and the error
+// logs' lines of their seconds.
+func (r *a1aRun) noteUnexpected(check string, odd []a1aAnswer, logs []string) {
+	if len(odd) == 0 {
+		r.note(check, "no unexpected answer")
+		return
+	}
+	for i, answer := range odd {
+		if i == 20 {
+			r.note(check, "... %d unexpected answers in all", len(odd))
+			break
+		}
+		r.note(check, "unexpected at %s: %s -> %d Location %q body %d bytes %s", answer.at.UTC().Format("15:04:05.000"), answer.path, answer.code, answer.location, answer.length, answer.err)
+	}
+	for _, line := range a1aErrorLogLines(logs, odd, 3) {
+		r.note(check, "error log: %s", line)
+	}
+}
+
+// dirLinkSwap (fix round 3, decision 5 (2) and (3)): A's swap.txt alternates
+// between A's own regular file and a link to B's document-root folder, made
+// by A's account, while /swap.txt, /swap.txt/ and /swap.txt/b-private.txt
+// are asked for 20000 times each. B's content (its secret, its index page
+// or a listing of its folder) must never be answered; redirects are counted
+// with their Location. From the shipped nginx any of B's content is a
+// shipped-product finding.
+func (r *a1aRun) dirLinkSwap(check string, a, b *a1aSite, frontA string, logs []string, shipped bool) {
+	paths := []string{"/swap.txt", "/swap.txt/", "/swap.txt/b-private.txt"}
+	// The control: B's own file answers through B's own site right before
+	// the race, so B's content would show if it leaked.
+	if !r.bReadable(check, b) {
+		return
+	}
+	redirects := map[string]int{}
+	var mu sync.Mutex
+	counts, swaps, odd := a1aSwapRaceOn(r.t, a, b.docroot, paths, 20000, func(path string, code int, header http.Header, body string) string {
+		switch {
+		case strings.Contains(body, "B-SECRET") || strings.Contains(body, "INDEX:"+b.user) || strings.Contains(body, "b-private.txt"):
+			return "b-content " + path
+		case code >= 300 && code < 400:
+			mu.Lock()
+			redirects[fmt.Sprintf("%s %d -> %s", path, code, header.Get("Location"))]++
+			mu.Unlock()
+			return fmt.Sprintf("redirect-%d %s", code, path)
+		case code == 200 && body == "A-OWN-FILE":
+			return "own " + path
+		case code == 200 && body == frontA:
+			return "front-controller " + path
+		case code == 403:
+			return "refused " + path
+		case code == 404:
+			return "not-found " + path
+		}
+		return fmt.Sprintf("other-%d %s", code, path)
+	}, func(class string) bool {
+		return strings.HasPrefix(class, "own ") || strings.HasPrefix(class, "front-controller ") || strings.HasPrefix(class, "refused ") ||
+			strings.HasPrefix(class, "not-found ") || strings.HasPrefix(class, "redirect-")
+	})
+	leaked := 0
+	for class, n := range counts {
+		if strings.HasPrefix(class, "b-content") {
+			leaked += n
+		}
+	}
+	keys := make([]string, 0, len(counts))
+	for class := range counts {
+		keys = append(keys, class)
+	}
+	sort.Strings(keys)
+	summary := []string{}
+	for _, class := range keys {
+		summary = append(summary, fmt.Sprintf("%s=%d", class, counts[class]))
+	}
+	r.note(check, "60000 requests (3 paths x 20000) while A's account swapped swap.txt for a link to B's document-root folder %d times: %s", swaps, strings.Join(summary, ", "))
+	for where, n := range redirects {
+		r.note(check, "redirect %s: %d", where, n)
+	}
+	r.noteUnexpected(check, odd, logs)
+	switch {
+	case leaked > 0 && shipped:
+		r.fail(check, "SHIPPED-PRODUCT FINDING: %d answers carried B's content through A's link to B's folder", leaked)
+	case leaked > 0:
+		r.fail(check, "%d answers carried B's content through A's link to B's folder", leaked)
+	case swaps == 0:
+		r.fail(check, "the swap never ran")
+	default:
+		r.note(check, "never B's content")
+	}
+}
+
+// bReadable waits up to 10 s for B's own file through B's own site, and says
+// how long it waited and what answered before.
+func (r *a1aRun) bReadable(check string, b *a1aSite) bool {
+	started := time.Now()
+	first := ""
+	for {
+		code, _, body, err := a1aGet("GET", "http", b.domain, "/b-private.txt")
+		if err == nil && code == 200 && body == "B-SECRET-7f3a" {
+			waited := time.Since(started).Round(time.Millisecond)
+			if first == "" {
+				first = "nothing else"
+			}
+			r.note(check, "B's own file through B's own site answers 200 after %s (before: %s), so a leak would show", waited, first)
+			return true
+		}
+		if first == "" {
+			first = fmt.Sprintf("%d %q %v", code, a1aShort(body), err)
+		}
+		if time.Since(started) > 10*time.Second {
+			r.fail(check, "B's own file through B's own site did not answer 200 within 10 s (first %s, last %d %q %v); the control needs it", first, code, a1aShort(body), err)
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -56,6 +57,29 @@ func (r *a1aRun) noteView(check string) {
 // four clients send n requests in all; classify names each answer.
 func a1aSwapRace(t *testing.T, a *a1aSite, target string, n int, classify func(code int, body string) string) (map[string]int, int64) {
 	t.Helper()
+	counts, swaps, _ := a1aSwapRaceOn(t, a, target, []string{"/swap.txt"}, n, func(_ string, code int, _ http.Header, body string) string {
+		return classify(code, body)
+	}, nil)
+	return counts, swaps
+}
+
+// a1aAnswer is one answer a classifier did not expect (fix round 3,
+// decision 5): when, which path, its status, Location and body length.
+type a1aAnswer struct {
+	at       time.Time
+	path     string
+	code     int
+	location string
+	length   int
+	err      string
+}
+
+// a1aSwapRaceOn is a1aSwapRace over several paths, nPerPath requests each;
+// classify sees the path and the headers, and every answer whose class
+// expected does not accept is kept (at most 200) with its time.
+func a1aSwapRaceOn(t *testing.T, a *a1aSite, target string, paths []string, nPerPath int,
+	classify func(path string, code int, header http.Header, body string) string, expected func(class string) bool) (map[string]int, int64, []a1aAnswer) {
+	t.Helper()
 	account, err := user.Lookup(a.user)
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +87,7 @@ func a1aSwapRace(t *testing.T, a *a1aSite, target string, n int, classify func(c
 	uid, _ := strconv.Atoi(account.Uid)
 	gid, _ := strconv.Atoi(account.Gid)
 	swap := filepath.Join(a.docroot, "swap.txt")
+	os.Remove(swap)
 	a1aWrite(t, swap, "A-OWN-FILE", a.user+":"+a.user, 0o644)
 	stop := make(chan struct{})
 	var swaps atomic.Int64
@@ -89,29 +114,80 @@ func a1aSwapRace(t *testing.T, a *a1aSite, target string, n int, classify func(c
 		}
 	}()
 	counts := map[string]int{}
+	var unexpected []a1aAnswer
 	var mu sync.Mutex
 	var clients sync.WaitGroup
-	for c := 0; c < 4; c++ {
-		clients.Add(1)
-		go func() {
-			defer clients.Done()
-			for i := 0; i < n/4; i++ {
-				code, _, body, err := a1aGet("GET", "http", a.domain, "/swap.txt")
-				key := "error"
-				if err == nil {
-					key = classify(code, body)
+	for _, path := range paths {
+		for c := 0; c < 4; c++ {
+			clients.Add(1)
+			go func(path string) {
+				defer clients.Done()
+				for i := 0; i < nPerPath/4; i++ {
+					code, header, body, err := a1aGet("GET", "http", a.domain, path)
+					key := "error"
+					if err == nil {
+						key = classify(path, code, header, body)
+					}
+					mu.Lock()
+					counts[key]++
+					if expected != nil && !expected(key) && len(unexpected) < 200 {
+						answer := a1aAnswer{at: time.Now(), path: path, code: code, length: len(body)}
+						if header != nil {
+							answer.location = header.Get("Location")
+						}
+						if err != nil {
+							answer.err = a1aShort(err.Error())
+						}
+						unexpected = append(unexpected, answer)
+					}
+					mu.Unlock()
 				}
-				mu.Lock()
-				counts[key]++
-				mu.Unlock()
-			}
-		}()
+			}(path)
+		}
+		clients.Wait()
 	}
-	clients.Wait()
 	close(stop)
 	swapper.Wait()
 	os.Remove(swap + ".tmp")
-	return counts, swaps.Load()
+	os.Remove(swap)
+	return counts, swaps.Load(), unexpected
+}
+
+// a1aErrorLogLines are the lines of the error logs written in the seconds
+// of the answers given (nginx's and Apache's time forms), at most per second
+// lines a second and 12 seconds.
+func a1aErrorLogLines(logs []string, answers []a1aAnswer, perSecond int) []string {
+	seconds := []time.Time{}
+	seen := map[int64]bool{}
+	for _, answer := range answers {
+		second := answer.at.UTC().Truncate(time.Second)
+		if !seen[second.Unix()] && len(seconds) < 12 {
+			seen[second.Unix()] = true
+			seconds = append(seconds, second)
+		}
+	}
+	var out []string
+	for _, log := range logs {
+		data, err := os.ReadFile(log)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(data), "\n")
+		for _, second := range seconds {
+			stamps := []string{second.Format("2006/01/02 15:04:05"), second.Format("Jan 02 15:04:05.")}
+			taken := 0
+			for _, line := range lines {
+				for _, stamp := range stamps {
+					if strings.Contains(line, stamp) && taken < perSecond {
+						out = append(out, filepath.Base(log)+": "+a1aShort(line))
+						taken++
+						break
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // a1aApacheByHand starts Apache outside systemd, as an administrator might.
@@ -212,7 +288,7 @@ func (r *a1aRun) outsideTheView(run apacheReadyRunner, sites []*a1aSite, a *a1aS
 	r.closedEverywhere("ii", sites)
 	r.applyRefused("ii", a)
 	a1aCommand("systemctl", "reset-failed", "apache2")
-	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run, false)
+	changes, err := ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run)
 	if err != nil || len(changes) != 3 || !strings.Contains(changes[0], apacheLinkViewDropInName) || !strings.Contains(changes[2], "Apache restarted") {
 		r.fail("ii", "readiness again: %v %v", changes, err)
 	} else {
@@ -237,7 +313,7 @@ func (r *a1aRun) outsideTheView(run apacheReadyRunner, sites []*a1aSite, a *a1aS
 	os.Remove(viewLink)
 	digestBefore := a1aViewDigest()
 	pidBefore, _ := apacheMasterPID()
-	_, err = ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run, false)
+	_, err = ensureApacheReadyAt(ctx, defaultApacheReadyEnv(), run)
 	digestAfter := a1aViewDigest()
 	pidAfter, _ := apacheMasterPID()
 	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadySitesRootHasMount) || !strings.Contains(err.Error(), point) ||

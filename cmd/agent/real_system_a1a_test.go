@@ -271,7 +271,7 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		t.Fatalf("want exactly one PHP-FPM version, got %v", versions)
 	}
 	php := filepath.Base(filepath.Dir(versions[0]))
-	apacheGen, err := services.NewApacheGenerator()
+	apacheGen, err := newAgentApacheGenerator()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,26 +288,28 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		return exec.CommandContext(ctx, name, args...).CombinedOutput()
 	}
 
-	// h (first half): Apache installed by the Agent's own install step in
-	// this job (it records that it installs the package; review 1 M1), then
-	// the readiness step; a second install job on CelikPanel's Apache, whose
+	// h (first half): Apache installed by the Agent's own install step,
+	// which begins CelikPanel's install record while dpkg says apache2 is
+	// absent and completes it with the installation's identity (fix round
+	// 3, decision 1), then the readiness step, which removes the record; a
+	// second install job on CelikPanel's Apache records nothing, and its
 	// readiness changes nothing and restarts nothing (the master keeps its
 	// process).
 	if out, err := a1aCommand("dpkg-query", "-W", "-f=${Status}", "apache2"); err == nil && strings.Contains(out, "ok installed") {
 		t.Fatalf("apache2 must not be installed before the Agent's install step (%s)", out)
 	}
 	install := a1aInstallApache(t, r.agent, "a1a-h")
-	if install.Error != "" || !install.Installed || !apacheFreshInstallEvidence("a1a-h") {
-		t.Fatalf("the Agent's install step: %+v evidence %v", install, apacheFreshInstallEvidence("a1a-h"))
+	record, _ := readApacheInstallRecord()
+	if install.Error != "" || !install.Installed || !record.present || record.job != "a1a-h" || record.identity == "" {
+		t.Fatalf("the Agent's install step: %+v record %+v", install, record)
 	}
-	r.note("h", "the Agent's install step: %s; it recorded that this job installs Apache", install.Detail)
+	r.note("h", "the Agent's install step: %s; its record: job %s, %s", install.Detail, record.job, record.identity)
 	if value, err := apacheProtectedHardlinks(); err != nil || value != "1" {
 		r.fail("h", "fs.protected_hardlinks %q %v", value, err)
 	} else {
 		r.note("h", "fs.protected_hardlinks is 1 (read, never set)")
 	}
-	changes, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run, apacheFreshInstallEvidence("a1a-h"))
-	forgetApacheFreshInstall("a1a-h")
+	changes, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
 	if err != nil {
 		t.Fatalf("readiness: %v", err)
 	}
@@ -316,17 +318,25 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		!slices.ContainsFunc(changes, func(c string) bool { return strings.HasPrefix(c, "module configuration alias off") }) {
 		r.fail("h", "the restart and alias.conf must be among the changes: %v", changes)
 	}
+	if after, _ := readApacheInstallRecord(); after.present {
+		r.fail("h", "the install record is still there after readiness succeeded: %+v", after)
+	} else if _, err := os.Stat(apacheInstallRecordDir); err == nil {
+		r.fail("h", "the install record's folder %s is still there", apacheInstallRecordDir)
+	} else {
+		r.note("h", "after readiness the install record and its folder are gone")
+	}
 	treeBefore := a1aViewDigest()
 	pidBefore, _ := apacheMasterPID()
 	second := a1aInstallApache(t, r.agent, "a1a-h2")
-	again, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run, apacheFreshInstallEvidence("a1a-h2"))
+	secondRecord, _ := readApacheInstallRecord()
+	again, err := ensureApacheReadyAt(context.Background(), defaultApacheReadyEnv(), run)
 	treeAfter := a1aViewDigest()
 	pidAfter, _ := apacheMasterPID()
-	if second.Error != "" || apacheFreshInstallEvidence("a1a-h2") || err != nil || len(again) != 0 || treeBefore != treeAfter ||
+	if second.Error != "" || secondRecord.present || err != nil || len(again) != 0 || treeBefore != treeAfter ||
 		pidBefore != pidAfter || pidBefore == 0 {
-		r.fail("h", "second install job: %+v; readiness changes %v err %v tree same %v master %d -> %d", second, again, err, treeBefore == treeAfter, pidBefore, pidAfter)
+		r.fail("h", "second install job: %+v record %+v; readiness changes %v err %v tree same %v master %d -> %d", second, secondRecord, again, err, treeBefore == treeAfter, pidBefore, pidAfter)
 	} else {
-		r.note("h", "second install job on CelikPanel's Apache (%s): readiness changed nothing and restarted nothing (digest %s, master %d before and after)",
+		r.note("h", "second install job on CelikPanel's Apache (%s): no record written; readiness changed nothing and restarted nothing (digest %s, master %d before and after)",
 			second.Detail, treeBefore[:16], pidAfter)
 	}
 	r.noteView("h")
@@ -499,6 +509,9 @@ func TestA1AApacheRealSystem(t *testing.T) {
 	} else {
 		r.note("c", "20000 requests while a second process swapped A's file for a link to B's %d times: %v; never B's content, never a link's target", swaps, counts)
 	}
+	// Fix round 3, decision 5 (3): A's swap.txt alternates with a link to
+	// B's document-root folder (expected: never B's content).
+	r.dirLinkSwap("apache-dir", a, b, frontA, []string{"/var/log/apache2/error.log", "/var/log/apache2/" + a.domain + "-error.log"}, false)
 
 	// d. No path-info script, no missing script, dotfiles, .well-known,
 	// .php on a static site.
@@ -727,6 +740,11 @@ func TestA1AApacheRealSystem(t *testing.T) {
 		r.note("g", "after the kept file Apache still serves A: 200 %q", body)
 	}
 
+	// vii (decision 3, with the fix): an HTTPS site whose certificate and
+	// key do not match is refused before the reload; Apache keeps running in
+	// its view and the other sites answer.
+	r.badKeyPair("vii", r.makeSite(110, 210, "a1a-k.test", "php"), []*a1aSite{a, b, s}, true)
+
 	// h (second half): what Apache has loaded matches the readiness list;
 	// the stock PHP pool is not reachable through Apache.
 	modules, _ := a1aCommand("apache2ctl", "-M")
@@ -777,7 +795,7 @@ func TestA1AApacheRealSystem(t *testing.T) {
 
 	r.outsideTheView(run, []*a1aSite{a, b, s, w, f, pages["suspended"], pages["maintenance"], pages["traffic"]}, a)
 
-	checks := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "ii", "iii", "at", "r4", "s1", "s6"}
+	checks := []string{"a", "b", "c", "apache-dir", "d", "e", "f", "g", "vii", "h", "i", "ii", "iii", "at", "r4", "s1", "s6"}
 	for _, check := range checks {
 		state := "PASS"
 		if r.failed[check] {
