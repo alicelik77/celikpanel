@@ -103,6 +103,12 @@ type ManagedServiceResponse struct {
 	NotOffered       bool                                `json:"not_offered,omitempty"`
 	NotOfferedKind   core.ManagedServiceInstallBlockKind `json:"not_offered_kind,omitempty"`
 	NotOfferedReason string                              `json:"not_offered_reason,omitempty"`
+	// Unmanaged (D-055): on an installed program the panel cannot install or
+	// manage on this server (Exim from the distribution), what it keeps from
+	// being installed. Set only on the Components answer
+	// (components_listed.go).
+	// Panelin yönetmediği kurulu program; yalnız Bileşenler yanıtında.
+	Unmanaged *unmanagedComponentView `json:"unmanaged,omitempty"`
 	// DBManager is the database tool's own block, on its entry only (slice
 	// S3, dbmanager_card.go): it comes with the panel, the door's state, the
 	// Agent's last findings and the firewall note.
@@ -849,7 +855,7 @@ func (p *Panel) handleManagedServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payload.Services = p.dbmDecorateServices(r.Context(), payload.Services)
+	p.componentsAnswer(r.Context(), &payload, host)
 	payload.stampScanAge(time.Now())
 	json.NewEncoder(w).Encode(payload)
 }
@@ -909,7 +915,7 @@ func (p *Panel) handleManagedServicesScan(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if fresh {
-			cached.Services = p.dbmDecorateServices(r.Context(), cached.Services)
+			p.componentsAnswer(r.Context(), &cached, p.managedServiceHostProfile())
 			cached.stampScanAge(time.Now())
 			json.NewEncoder(w).Encode(cached)
 			return
@@ -997,7 +1003,7 @@ func (p *Panel) handleManagedServicesScan(w http.ResponseWriter, r *http.Request
 	}
 	payload.Bundles = bundlesView(payload.Services, true, p.packageFamily(), payload.Profiles,
 		withWebmailSending(mailProfilesView(services, true, p.packageFamily(), "", webmailReady, webmailProven, profileAttempts), webmail.WebmailCannotSend))
-	payload.Services = p.dbmDecorateServices(r.Context(), payload.Services)
+	p.componentsAnswer(r.Context(), &payload, p.managedServiceHostProfile())
 	payload.stampScanAge(time.Now())
 	json.NewEncoder(w).Encode(payload)
 }

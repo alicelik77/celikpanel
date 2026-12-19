@@ -337,31 +337,76 @@ test('the Roundcube row says the installed version the update offer reads', asyn
   }
 });
 
-// First-day corrections: a server that never had the PHP database tools shows
-// no row for them; where one is installed its row stays with its removal offer.
-// PHP veritabanı araçları kurulu değilse satırları yok; kuruluysa satır kalır.
-test('the PHP database tool rows are drawn only where the tool is installed', async () => {
-  const replaced = { kind: 'tool', not_offered: true, not_offered_reason: 'replaced' };
+// D-055 (replaces the first-day correction that hid the PHP database tools in
+// the page): the Panel leaves out what cannot be installed here and is not
+// installed (cmd/panel components_listed.go), so the page draws the rows it
+// receives and counts them; an installed PHP tool keeps its row with its
+// removal offer and no "not managed" line.
+// Panel kurulamayanı göndermez; sayfa gelen satırları çizer ve sayar.
+test('the page draws the rows the Panel lists; an installed PHP tool keeps its row and its removal', async () => {
   await mount(payload([
     component('nginx', 'web', true, nginxVersion),
-    component('phpmyadmin', 'database', false, replaced),
-    component('phppgadmin', 'database', false, replaced),
     component('mariadb', 'database', true, mariadbVersion),
+    component('postgresql', 'database', false),
   ]));
   try {
-    assert.equal(rowOf('phpmyadmin'), undefined, 'no phpMyAdmin row on a server that never had it');
-    assert.equal(rowOf('phppgadmin'), undefined, 'no phpPgAdmin row on a server that never had it');
+    assert.equal(rowOf('phpmyadmin'), undefined, 'no phpMyAdmin row when the Panel does not list it');
     assert.ok(rowOf('mariadb'), 'the other database rows stay');
-    assert.equal(tree.root.findAll((node) => node.props && node.props['data-replaced'] !== undefined).length, 0);
     const count = tree.root.findAll((node) => node.props && node.props['data-component-count'] !== undefined)[0];
-    assert.equal(label(count), say('services.countInstalled', { total: 3, installed: 2 }), 'the count leaves the hidden rows out');
+    // Four listed rows: the three above and Postfix, which payload() adds.
+    assert.equal(label(count), say('services.countInstalled', { total: 4, installed: 2 }), 'the count is the listed rows');
   } finally { await unmount(); }
   await mount(payload([
     component('phpmyadmin', 'database', true, { kind: 'tool', status: 'installed' }),
-    component('phppgadmin', 'database', false, replaced),
+    component('mariadb', 'database', true, mariadbVersion),
   ]));
   try {
-    assert.ok(rowOf('phpmyadmin'), 'an installed PHP tool keeps its row');
-    assert.equal(rowOf('phppgadmin'), undefined);
+    const tool = rowOf('phpmyadmin');
+    assert.ok(tool, 'an installed PHP tool keeps its row');
+    assert.ok(tool.findAll((node) => node.props && node.props.title === say('services.uninstall')).length > 0, 'its removal stays on the row');
+    assert.equal(tool.findAll((node) => node.props && node.props['data-row-unmanaged'] !== undefined).length, 0, 'no "not managed" line on it');
   } finally { await unmount(); }
+});
+
+// D-055: an installed program CelikPanel does not manage says so in plain
+// words, what it keeps from being installed, and that it is removed on its row.
+// Panelin yönetmediği kurulu program bunu düz sözle söyler.
+test('an installed program the panel does not manage says so, names what it blocks and where it is removed', async () => {
+  await mount(payload([
+    component('exim', 'email', true, { name: 'Exim', status: 'active (running)', unmanaged: { blocks: ['postfix'] } }),
+    component('postfix', 'email', false, { name: 'Postfix', conflict_with: 'Exim' }),
+  ]));
+  try {
+    const exim = rowOf('exim');
+    const lines = exim.findAll((node) => node.props && node.props['data-row-unmanaged'] !== undefined);
+    assert.equal(lines.length, 1, 'one line on the Exim row');
+    assert.equal(lines[0].props['data-row-unmanaged'], 'postfix');
+    const text = label(lines[0]);
+    for (const sentence of [say('services.unmanaged.line', { name: 'Exim' }), say('services.unmanaged.blocks', { names: 'Postfix' }), say('services.unmanaged.remove')]) {
+      assert.ok(text.includes(sentence), `${text} says ${sentence}`);
+    }
+    assert.ok(exim.findAll((node) => node.props && node.props.title === say('services.uninstall')).length > 0, 'the row offers its removal');
+    const postfix = rowOf('postfix');
+    assert.ok(label(postfix).includes(say('services.conflictWith', { name: 'Exim' })), label(postfix));
+    assert.equal(postfix.findAll((node) => node.props && node.props['data-row-unmanaged'] !== undefined).length, 0);
+  } finally { await unmount(); }
+  // An installed program that blocks nothing says only the first and last sentences.
+  await mount(payload([component('apache', 'web', true, { name: 'Apache', status: 'active (running)', unmanaged: { blocks: [] } })]));
+  try {
+    const text = label(rowOf('apache').findAll((node) => node.props && node.props['data-row-unmanaged'] !== undefined)[0]);
+    assert.equal(text, `${say('services.unmanaged.line', { name: 'Apache' })} ${say('services.unmanaged.remove')}`);
+  } finally { await unmount(); }
+});
+
+test('the "not managed" texts exist in English and Turkish, Turkish not English; the removed ones are gone', () => {
+  for (const key of ['services.unmanaged.line', 'services.unmanaged.blocks', 'services.unmanaged.remove']) {
+    assert.equal(typeof enComponents[key], 'string', key);
+    assert.equal(typeof trComponents[key], 'string', key);
+    assert.notEqual(trComponents[key], enComponents[key], key);
+  }
+  for (const key of ['services.integrationPending', 'services.integrationPendingHint', 'services.replacedByDatabaseTool',
+    'services.replacedByDatabaseToolHint', 'services.useBuiltInSFTP', 'services.useBuiltInSFTPHint']) {
+    assert.equal(enComponents[key], undefined, key);
+    assert.equal(trComponents[key], undefined, key);
+  }
 });

@@ -630,6 +630,7 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 	}
 	// The installed seat holder of each choice it blocks (filled below).
 	blocks := map[string][]string{}
+	named := serverSetupCatalogNamed(catalog)
 	for index := range core.ManagedServices {
 		managed := &core.ManagedServices[index]
 		if managed.AdminOnly {
@@ -637,6 +638,15 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 		}
 		if serverSetupReplacedComponent(managed.ID) {
 			continue // S4: replaced by the database tool; the wizard does not list them
+		}
+		// D-055: a program that cannot be installed on this server and is not
+		// installed is not listed (components_listed.go, the same rule as
+		// Components). One the catalogue's presets, required components or a
+		// choice's dependencies name stays, so the list keeps naming only rows
+		// it carries; on Debian, Ubuntu and Arch they can all be installed.
+		// Bu sunucuda kurulamayan ve kurulu olmayan program listelenmez.
+		if !named[managed.ID] && componentLeftOut(managed, inventoryReady && !installed[managed.ID], host) {
+			continue
 		}
 		id := managed.ID
 		role := serverSetupComponentWizardRole(managed)
@@ -712,6 +722,32 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 	}
 	catalog.DNSEngines = serverSetupDNSEngineChoices(inputs)
 	return catalog
+}
+
+// serverSetupCatalogNamed is every component the catalogue names outside its
+// own rows: its presets, its required components and the dependencies of its
+// choices. The wizard's page refuses a catalogue that names a row it does not
+// carry.
+// Katalogun satırları dışında adını verdiği bileşenler.
+func serverSetupCatalogNamed(catalog serverSetupComponentCatalog) map[string]bool {
+	named := map[string]bool{}
+	for _, ids := range catalog.Presets {
+		for _, id := range ids {
+			named[id] = true
+		}
+	}
+	for _, id := range catalog.RequiredComponents {
+		named[id] = true
+	}
+	for index := range core.ManagedServices {
+		managed := &core.ManagedServices[index]
+		if role := serverSetupComponentWizardRole(managed); role == "choice" || role == "required" {
+			for _, id := range serverSetupComponentDependencies(managed.ID) {
+				named[id] = true
+			}
+		}
+	}
+	return named
 }
 
 // serverSetupComponentVersions lists the distribution's version and, for a
