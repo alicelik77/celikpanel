@@ -1,0 +1,99 @@
+{
+  "version": "v0.1.0-beta.3",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.3.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:5",
+    "says": "The first setup asks which mail server to use"
+  },
+  "lines": [
+    {
+      "kind": "security",
+      "text": {
+        "en": "A site’s own PHP, programs and scheduled tasks no longer see the folders of a second web server or a second mail server (Apache’s and Exim’s).",
+        "tr": "Bir sitenin kendi PHP’si, programları ve zamanlanmış işleri artık ikinci bir web sunucusunun ya da ikinci bir posta sunucusunun (Apache’nin ve Exim’in) klasörlerini görmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:165",
+        "says": "A site's own code no longer sees the folders of a second web server or a"
+      }
+    },
+    {
+      "kind": "security",
+      "text": {
+        "en": "The server’s command that creates an administrator no longer turns a customer’s or a reseller’s account into one; it refuses and changes nothing.",
+        "tr": "Sunucuda yönetici oluşturan komut artık bir müşterinin ya da bayinin hesabını yöneticiye çevirmez; reddeder ve hiçbir şeyi değiştirmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:130",
+        "says": "The server's command that creates an administrator no longer turns"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "On a server where Exim is installed, the first setup asks which mail server to use and recommends Postfix. Exim is removed only on your confirmation, after the window lists what is deleted; a removal never installs anything, and waiting mail is not deleted.",
+        "tr": "Exim kurulu bir sunucuda ilk kurulum hangi posta sunucusunun kullanılacağını sorar ve Postfix’i önerir. Exim yalnız pencere neyin silineceğini listeledikten sonra sizin onayınızla kaldırılır; bir kaldırma hiçbir şey kurmaz, bekleyen posta silinmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:27",
+        "says": "whether it came with the system"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Add domain offers Forwarding with a target address and 301 or 302; the server checks the target exactly as the Site section does.",
+        "tr": "Alan adı ekle, hedef adres ve 301 ya da 302 ile Yönlendirme sunar; sunucu hedefi Site bölümündeki gibi denetler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:77",
+        "says": "Add domain offers Forwarding"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "An account’s user name can be changed: your own on My account with your current password, and an account you manage on Users.",
+        "tr": "Bir hesabın kullanıcı adı değiştirilebilir: kendi adınız Hesabım’da mevcut parolanızla, yönettiğiniz bir hesabın adı Kullanıcılar’da."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:119",
+        "says": "An account's user name can be changed."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "CelikDBManager v0.1.0-beta.4: an empty database or schema offers a “New table” button that opens the table designer.",
+        "tr": "CelikDBManager v0.1.0-beta.4: boş bir veritabanı ya da şema, tablo tasarımcısını açan bir “Yeni tablo” düğmesi sunar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:159",
+        "says": "a database or schema with nothing in it"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "Saving a larger message size no longer stops mail delivery: Postfix’s mailbox file limit is raised with it, and the Postfix page offers “Fix mail delivery” when delivery is stopped. A message larger than the mailbox quota plus Dovecot’s allowance (10 MB by default) is refused while the sender is connected.",
+        "tr": "Daha büyük bir ileti boyutu kaydetmek posta teslimini artık durdurmaz: Postfix’in posta kutusu dosya sınırı onunla birlikte yükseltilir ve teslim durmuşsa Postfix sayfası “Posta teslimini düzelt” düğmesini sunar. Posta kutusu kotasıyla Dovecot’un payının (varsayılanı 10 MB) toplamından büyük bir ileti, gönderen bağlıyken reddedilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:87",
+        "says": "A larger message size no longer stops mail delivery."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "Components lists only what can be installed on this server, or is installed, and a package put on hold counts as installed.",
+        "tr": "Bileşenler yalnız bu sunucuya kurulabilenleri ya da kurulu olanları listeler; beklemeye alınmış bir paket kurulu sayılır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:140",
+        "says": "Components lists only what can be installed on this server, or is"
+      }
+    }
+  ]
+}
