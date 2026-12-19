@@ -91,6 +91,11 @@ func verifiedServiceAction(run mailServiceRunner, serviceID, unit, action string
 		result = postfixServiceAction(run, action)
 	case serviceID == "dovecot" && unit == "dovecot":
 		result = dovecotServiceAction(run, action)
+	case serviceID == eximServiceID && unit == eximUnitName:
+		// D-055 slice S2: Exim's own check, its unit, its daemon and the
+		// listeners its configuration names (exim_service.go).
+		state, err := eximServiceAction(run, action)
+		result = mailServiceActionResult(eximServiceName, action, state, err)
 	default:
 		result = unitServiceAction(run, serviceID, unit, action)
 	}

@@ -282,6 +282,12 @@ func discoverInstalledServiceIDsStrict(probe strictServiceStateProbe, family str
 				}
 				packagesLoaded = true
 			}
+			if svc.ID == core.EximServiceID {
+				// D-055 slice S2: the chooser's rule over the same reading
+				// (smtp_server.go): a daemon package and its program.
+				installed = eximInstalledFrom(packages, smtpServerProgramPresent)
+				break
+			}
 			for _, candidate := range svc.Packages[family] {
 				if _, ok := packages[candidate]; ok {
 					installed = true

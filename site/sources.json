@@ -119,11 +119,11 @@
         "says": "🌐 BIND | Service | `bind9`"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:784",
+        "cite": "cmd/panel/server_setup_components.go:822",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:764",
+        "cite": "cmd/panel/server_setup_components.go:802",
         "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1038,7 +1038,7 @@
     ],
     "sep.dbtool": [
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new."
       },
       {
@@ -1046,7 +1046,7 @@
         "says": "new server's first setup that installs MariaDB or PostgreSQL turns it on"
       },
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "the server administrator removes it in Components when it is no longer used"
       }
     ],
@@ -1158,7 +1158,7 @@
     ],
     "spec.dns.v_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:784",
+        "cite": "cmd/panel/server_setup_components.go:822",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1298,7 +1298,7 @@
     ],
     "systems.arch.notoffered.1": [
       {
-        "cite": "internal/core/managed_services.go:1541",
+        "cite": "internal/core/managed_services.go:1568",
         "says": "CelikDBManager, which comes with CelikPanel, replaces this tool: it is no longer installed new."
       },
       {
@@ -1348,7 +1348,7 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:784",
+        "cite": "cmd/panel/server_setup_components.go:822",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1386,23 +1386,23 @@
     ],
     "systems.deb.offered.text_html": [
       {
-        "cite": "internal/core/managed_services.go:690",
+        "cite": "internal/core/managed_services.go:703",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://packages.sury.org/php/dists/resolute/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:837",
+        "cite": "internal/core/managed_services.go:850",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://apt.postgresql.org/pub/repos/apt/dists/resolute-pgdg/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:1418",
+        "cite": "internal/core/managed_services.go:1445",
         "says": "// Read for Ubuntu 26.04 on 17 Dec 2026: https://repository.netdata.cloud/repos/stable/ubuntu/resolute/Release"
       },
       {
-        "cite": "internal/core/managed_services.go:1380",
+        "cite": "internal/core/managed_services.go:1407",
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:784",
+        "cite": "cmd/panel/server_setup_components.go:822",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {

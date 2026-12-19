@@ -93,6 +93,19 @@ func serviceActionCommand(unit, action string, reply *transport.ServiceActionRes
 		}
 		return "sudo postfix status"
 	}
+	if unit == "exim4" {
+		// D-055 slice S2: Exim's own check of its configuration; its own log
+		// for a daemon that runs but does not listen as configured (Exim logs
+		// to its mainlog, not to the journal); otherwise the unit, whose
+		// status shows update-exim4.conf's refusal of a broken source.
+		switch {
+		case reply.Stage == "check":
+			return "sudo exim4 -bV"
+		case reply.Stage == "verify" && reply.Outcome == transport.ServiceActionFailed:
+			return "sudo tail -n 20 /var/log/exim4/mainlog"
+		}
+		return "sudo systemctl status exim4"
+	}
 	target := unit
 	if reply.Unit != "" && serviceActionUnitName.MatchString(reply.Unit) {
 		target = reply.Unit

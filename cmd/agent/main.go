@@ -48,6 +48,7 @@ func (a *Agent) GetServices(args *transport.Empty, reply *[]core.Service) error 
 	if err != nil {
 		return err
 	}
+	services = a.withoutLeftoverEximUnits(services)
 	if serviceVersionsUnknown(services) {
 		fillServiceVersionsFromPackages(services, readInstalledPackageVersions(context.Background()))
 	}

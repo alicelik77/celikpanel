@@ -619,6 +619,19 @@ func OwnerRemovalCommand(svc *ManagedService, family string) string {
 	return ""
 }
 
+// EximServiceID is Exim's catalogue id.
+const EximServiceID = "exim"
+
+// EximAptDaemonPackages are the Debian and Ubuntu packages whose daemon is
+// Exim (D-055 slice S2): CelikPanel installs the heavy one; Debian may bring
+// the light one. Exim is installed there when one of them is fully installed
+// and its program is present (the Agent's chooser, cmd/agent/smtp_server.go);
+// the state a plain `apt-get remove` leaves (the packages' configuration
+// files, exim4-base's init script and the exim4.service systemd generates
+// from it) is not Exim installed.
+// Debian/Ubuntu'da daemon'u Exim olan paketler.
+var EximAptDaemonPackages = []string{"exim4-daemon-heavy", "exim4-daemon-light"}
+
 // OwnerRemovalDeletes is the settings directory OwnerRemovalCommand also
 // deletes on this family, or "" (no command, or nothing documented).
 // OwnerRemovalDeletes: kaldirma komutunun ayrica sildigi ayar dizini.
@@ -933,15 +946,29 @@ var ManagedServices = []ManagedService{
 		// kurarım"). Postfix koltuktayken Exim kurmak grupça reddedilir;
 		// "smtp-server" isteyen her şey (rspamd, SpamAssassin) ikisinden
 		// biriyle tatmin olur.
-		ID:                    "exim",
-		Name:                  "Exim",
-		Description:           "SMTP Server",
-		Icon:                  "📮",
-		Category:              "email",
-		Kind:                  KindService,
-		SystemNames:           []string{"exim4", "exim"}, // Debian unit exim4, Arch exim
-		Packages:              map[string][]string{"apt": {"exim4-daemon-light"}, "pacman": {"exim"}},
-		RemovalPackages:       map[string][]string{"apt": {"exim4-base", "exim4-config", "exim4-daemon-light"}, "pacman": {"exim"}}, // Debian's exim4 unit is exim4-base's init script, a configuration file: only a purge of all three removes it
+		//
+		// D-055 slice S2 (19 Dec 2026): on Debian and Ubuntu CelikPanel's
+		// Exim is exim4-daemon-heavy, the only flavour with the Dovecot
+		// authenticator and content scanning (measured on Debian 13's 4.98.2
+		// and Ubuntu 26.04's 4.99.1). Debian's own exim4-daemon-light is
+		// recognised as Exim too (EximAptDaemonPackages), and the removal
+		// purges whichever of the two is there with exim4-base and
+		// exim4-config. Arch keeps its values; nothing new is built for it.
+		// S2: Debian/Ubuntu'da CelikPanel'in Exim'i heavy pakettir; light de
+		// Exim sayılır, kaldırma ikisinden hangisi varsa onu da temizler.
+		ID:          EximServiceID,
+		Name:        "Exim",
+		Description: "SMTP Server",
+		Icon:        "📮",
+		Category:    "email",
+		Kind:        KindService,
+		SystemNames: []string{"exim4", "exim"}, // Debian unit exim4, Arch exim
+		Packages:    map[string][]string{"apt": {"exim4-daemon-heavy"}, "pacman": {"exim"}},
+		// exim4-base's init script, a configuration file, stays after a plain
+		// remove and systemd then generates an exim4.service from it: only a
+		// purge of the daemon with exim4-base and exim4-config removes it. A
+		// daemon package that is not installed is skipped by apt.
+		RemovalPackages:       map[string][]string{"apt": {"exim4-base", "exim4-config", "exim4-daemon-light", "exim4-daemon-heavy"}, "pacman": {"exim"}},
 		RemovalPurge:          true,
 		RemovalDeletes:        map[string]string{"apt": "/etc/exim4"}, // a purge deletes the packages' configuration files (dpkg); pacman -R keeps changed ones as .pacsave
 		InstallDisabledReason: "Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix.",

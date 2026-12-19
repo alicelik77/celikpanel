@@ -1,0 +1,646 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Starting, stopping, restarting and reloading Exim, and knowing what came
+// of it (D-055 slice S2, 19 Dec 2026; D-024, D-025 invariant 2).
+//
+// Measured on Debian 13 (Exim 4.98.2) and Ubuntu 26.04 (4.99.1): the native
+// exim4.service runs `update-exim4.conf` as ExecStartPre and in ExecReload,
+// so every start, restart and reload builds the running configuration again
+// from the sources; a broken source makes the start or reload job fail and
+// the previous generated configuration stays. The daemon runs as
+// Debian-exim, its process is the unit's main process, and it logs to
+// /var/log/exim4/mainlog, not to the journal. So, as for Postfix
+// (mail_service_verify.go), the outcome is never systemctl's exit status
+// alone:
+//
+//   - `exim4 -bV` first: Exim's own reading of the configuration it would
+//     run with. A refusal is a verified failure with its own line, and
+//     nothing is sent to the unit;
+//   - a start or restart goes through systemd, then the unit must be active
+//     with a main process that is Exim's program (a restart: a new one);
+//   - a reload goes through systemd (the unit's own ExecReload), then the
+//     unit must still be active with a live Exim main process;
+//   - in every case the daemon must hold the listening sockets, and they
+//     must be exactly what the configuration says (`exim4 -bP
+//     local_interfaces daemon_smtp_ports`): the distribution's default is
+//     127.0.0.1:25 and [::1]:25 and nothing else;
+//   - a stop must leave the unit inactive and the daemon process gone.
+//
+// Three answers, never two: verified, a verified failure (Exim's or
+// systemd's own line), or unknown (a command could not be run, a reading
+// could not be made). Unknown is never success.
+//
+// Exim'i başlatmak, durdurmak, yeniden başlatmak, yeniden yüklemek ve
+// sonucunu bilmek: önce Exim'in kendi denetimi, sonra birim, ana süreç ve
+// yapılandırmanın söylediği dinleme adresleri. Üç yanıt: doğrulandı,
+// doğrulanmış hata, bilinmiyor.
+
+const (
+	eximServiceID   = smtpServerExim
+	eximServiceName = "Exim"
+	eximUnitName    = "exim4"
+)
+
+// eximUnitState is what systemd says about exim4.service.
+type eximUnitState struct {
+	loaded bool
+	active string
+	sub    string
+	result string
+	pid    int
+}
+
+func (s eximUnitState) running() bool { return s.active == "active" && s.pid > 0 }
+func (s eximUnitState) stopped() bool { return s.active == "inactive" || s.active == "failed" }
+
+func (s eximUnitState) describe() string {
+	text := s.active
+	if s.sub != "" {
+		text += " (" + s.sub + ")"
+	}
+	if s.result != "" && s.result != "success" {
+		text += ", result " + s.result
+	}
+	return text
+}
+
+// eximUnit reads exim4.service. A reading that could not be made is an
+// unknown outcome.
+func eximUnit(run mailServiceRunner) (eximUnitState, *mailServiceError) {
+	out, err := run("systemctl", "show", eximUnitName+".service",
+		"--property=LoadState", "--property=ActiveState", "--property=SubState",
+		"--property=Result", "--property=MainPID")
+	if err != nil {
+		failure := mailServiceFailure(eximServiceName, mailServiceStageVerify, out, err)
+		failure.unknown = true
+		return eximUnitState{}, failure
+	}
+	values := systemdProperties(out)
+	first := func(name string) string {
+		if len(values[name]) == 0 {
+			return ""
+		}
+		return values[name][0]
+	}
+	state := eximUnitState{loaded: first("LoadState") == "loaded", active: first("ActiveState"),
+		sub: first("SubState"), result: first("Result")}
+	state.pid, _ = strconv.Atoi(first("MainPID"))
+	if state.active == "" {
+		return eximUnitState{}, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+			detail: eximUnitName + ".service did not report its state"}
+	}
+	if !state.loaded {
+		return eximUnitState{}, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+			detail: eximUnitName + ".service is not loaded on this server (LoadState " + first("LoadState") + ")"}
+	}
+	return state, nil
+}
+
+// eximProcRoot is /proc (a variable for tests).
+var eximProcRoot = "/proc"
+
+// eximDaemonProcess reports whether pid is a live Exim program. known is
+// false when /proc could not be read for a reason other than "it is gone".
+func eximDaemonProcess(pid int) (alive bool, known bool) {
+	if pid <= 0 {
+		return false, true
+	}
+	name, err := mailServiceReadFile(filepath.Join(eximProcRoot, strconv.Itoa(pid), "comm"))
+	if err != nil {
+		return false, errors.Is(err, fs.ErrNotExist)
+	}
+	comm := strings.TrimSpace(string(name))
+	return comm == "exim4" || comm == "exim", true
+}
+
+// eximPortNames are the service names Exim's port options take (Debian's
+// /etc/services spelling); anything else is not read.
+var eximPortNames = map[string]int{"smtp": 25, "submission": 587, "submissions": 465, "smtps": 465, "ssmtp": 465, "urd": 465}
+
+// eximListItems splits one of Exim's lists: ":" by default, another
+// separator after "<"; with ":" a doubled "::" is one literal colon.
+func eximListItems(value string) []string {
+	value = strings.TrimSpace(value)
+	sep := ":"
+	if strings.HasPrefix(value, "<") && len(value) > 1 {
+		sep = value[1:2]
+		value = value[2:]
+	}
+	var items []string
+	if sep == ":" {
+		var current strings.Builder
+		for i := 0; i < len(value); i++ {
+			if value[i] == ':' {
+				if i+1 < len(value) && value[i+1] == ':' {
+					current.WriteByte(':')
+					i++
+					continue
+				}
+				items = append(items, current.String())
+				current.Reset()
+				continue
+			}
+			current.WriteByte(value[i])
+		}
+		items = append(items, current.String())
+	} else {
+		items = strings.Split(value, sep)
+	}
+	out := items[:0]
+	for _, item := range items {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// eximPort reads one port: a number or a known service name.
+func eximPort(item string) (int, bool) {
+	if port, err := strconv.Atoi(item); err == nil && port > 0 && port < 65536 {
+		return port, true
+	}
+	port, ok := eximPortNames[strings.ToLower(item)]
+	return port, ok
+}
+
+// eximListenAddress is one "address:port" in the form the listener reading
+// uses: 127.0.0.1:25, [::1]:25.
+func eximListenAddress(ip net.IP, port int) string {
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String() + ":" + strconv.Itoa(port)
+	}
+	return "[" + ip.String() + "]:" + strconv.Itoa(port)
+}
+
+// eximWildcard is the configuration's "every interface" (local_interfaces
+// unset or empty): the daemon binds the IPv6 and IPv4 wildcard, and on a
+// dual-stack system the IPv4 one may be covered by the IPv6 one.
+type eximWildcard struct{ ports []int }
+
+// eximConfiguredListeners reads what Exim's configuration says it listens
+// on, from `exim4 -bP local_interfaces daemon_smtp_ports`. An item this
+// reading does not know leaves the answer unknown (ok false): nothing is
+// claimed then.
+func eximConfiguredListeners(run mailServiceRunner) (exact []string, wildcard *eximWildcard, detail string, ok bool) {
+	out, err := run("exim4", "-bP", "local_interfaces", "daemon_smtp_ports")
+	if err != nil {
+		return nil, nil, "exim4 -bP could not be read: " + mailServiceLine(out), false
+	}
+	values := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		name, value, found := strings.Cut(line, "=")
+		if !found {
+			if trimmed := strings.TrimSpace(line); trimmed != "" {
+				return nil, nil, "exim4 -bP printed a line it was not asked for: " + mailServiceLine([]byte(trimmed)), false
+			}
+			continue
+		}
+		values[strings.TrimSpace(name)] = strings.TrimSpace(value)
+	}
+	interfaces, haveInterfaces := values["local_interfaces"]
+	portsValue, havePorts := values["daemon_smtp_ports"]
+	if !haveInterfaces || !havePorts {
+		return nil, nil, "exim4 -bP did not answer local_interfaces and daemon_smtp_ports", false
+	}
+	var ports []int
+	for _, item := range eximListItems(portsValue) {
+		port, known := eximPort(item)
+		if !known {
+			return nil, nil, "daemon_smtp_ports names a port this check does not read: " + item, false
+		}
+		ports = append(ports, port)
+	}
+	if len(ports) == 0 {
+		ports = []int{25}
+	}
+	items := eximListItems(interfaces)
+	if len(items) == 0 {
+		return nil, &eximWildcard{ports: ports}, "", true
+	}
+	seen := map[string]bool{}
+	for _, item := range items {
+		addresses, err := eximInterfaceItem(item, ports)
+		if err != nil {
+			return nil, nil, err.Error(), false
+		}
+		for _, address := range addresses {
+			if !seen[address] {
+				seen[address] = true
+				exact = append(exact, address)
+			}
+		}
+	}
+	sort.Strings(exact)
+	return exact, nil, "", true
+}
+
+// eximInterfaceItem reads one local_interfaces item: an address (listening
+// on every daemon_smtp_ports port), "address.port" or "[address]:port".
+func eximInterfaceItem(item string, ports []int) ([]string, error) {
+	unknown := fmt.Errorf("local_interfaces names an address this check does not read: %s", item)
+	withPorts := func(ip net.IP, list []int) []string {
+		var out []string
+		for _, port := range list {
+			out = append(out, eximListenAddress(ip, port))
+		}
+		return out
+	}
+	if strings.HasPrefix(item, "[") {
+		end := strings.Index(item, "]")
+		if end < 0 {
+			return nil, unknown
+		}
+		ip := net.ParseIP(item[1:end])
+		if ip == nil {
+			return nil, unknown
+		}
+		rest := item[end+1:]
+		if rest == "" {
+			return withPorts(ip, ports), nil
+		}
+		port, known := eximPort(strings.TrimPrefix(strings.TrimPrefix(rest, ":"), "."))
+		if !known || (rest[0] != ':' && rest[0] != '.') {
+			return nil, unknown
+		}
+		return withPorts(ip, []int{port}), nil
+	}
+	if ip := net.ParseIP(item); ip != nil {
+		return withPorts(ip, ports), nil
+	}
+	dot := strings.LastIndex(item, ".")
+	if dot <= 0 {
+		return nil, unknown
+	}
+	ip := net.ParseIP(item[:dot])
+	port, known := eximPort(item[dot+1:])
+	if ip == nil || !known {
+		return nil, unknown
+	}
+	return withPorts(ip, []int{port}), nil
+}
+
+// procListeners reads every listening TCP socket of /proc/net/tcp{,6} by
+// its inode.
+func procListeners() (map[string]string, error) {
+	byInode := map[string]string{}
+	for _, name := range []string{"tcp", "tcp6"} {
+		data, err := mailServiceReadFile(filepath.Join(eximProcRoot, "net", name))
+		if err != nil {
+			if name == "tcp6" && errors.Is(err, fs.ErrNotExist) {
+				continue // a kernel without IPv6
+			}
+			return nil, err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			fields := strings.Fields(line)
+			if i == 0 || len(fields) < 10 || fields[3] != "0A" { // 0A: LISTEN
+				continue
+			}
+			address, ok := procSocketAddress(fields[1])
+			if !ok {
+				continue
+			}
+			byInode[fields[9]] = address
+		}
+	}
+	return byInode, nil
+}
+
+// procSocketAddress reads /proc/net/tcp's "hexaddress:hexport".
+func procSocketAddress(field string) (string, bool) {
+	hexIP, hexPort, found := strings.Cut(field, ":")
+	if !found {
+		return "", false
+	}
+	port, err := strconv.ParseUint(hexPort, 16, 16)
+	if err != nil {
+		return "", false
+	}
+	raw, err := hex.DecodeString(hexIP)
+	if err != nil || (len(raw) != 4 && len(raw) != 16) {
+		return "", false
+	}
+	ip := make(net.IP, len(raw))
+	// Each 32-bit word is in the host's (little-endian) byte order.
+	for word := 0; word < len(raw); word += 4 {
+		for b := 0; b < 4; b++ {
+			ip[word+b] = raw[word+3-b]
+		}
+	}
+	if len(raw) == 16 && ip.To4() != nil && !ip.Equal(net.IPv6zero) {
+		// An IPv4-mapped IPv6 listener keeps its IPv6 form.
+		return "[::ffff:" + ip.To4().String() + "]:" + strconv.Itoa(int(port)), true
+	}
+	return eximListenAddress(ip, int(port)), true
+}
+
+// processListeners are the listening TCP sockets process pid holds.
+func processListeners(pid int) ([]string, error) {
+	byInode, err := procListeners()
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(eximProcRoot, strconv.Itoa(pid), "fd")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var held []string
+	for _, entry := range entries {
+		target, err := os.Readlink(filepath.Join(dir, entry.Name()))
+		if err != nil || !strings.HasPrefix(target, "socket:[") {
+			continue
+		}
+		inode := strings.TrimSuffix(strings.TrimPrefix(target, "socket:["), "]")
+		if address, ok := byInode[inode]; ok && !seen[address] {
+			seen[address] = true
+			held = append(held, address)
+		}
+	}
+	sort.Strings(held)
+	return held, nil
+}
+
+// eximProcessListeners is processListeners (a variable for tests).
+var eximProcessListeners = processListeners
+
+// eximListenersAgree compares what the daemon holds with the configuration.
+func eximListenersAgree(held, exact []string, wildcard *eximWildcard) bool {
+	if wildcard == nil {
+		return strings.Join(held, ",") == strings.Join(exact, ",")
+	}
+	allowed := map[string]bool{}
+	for _, port := range wildcard.ports {
+		allowed[eximListenAddress(net.IPv4zero, port)] = true
+		allowed[eximListenAddress(net.IPv6unspecified, port)] = true
+	}
+	for _, address := range held {
+		if !allowed[address] {
+			return false
+		}
+	}
+	for _, port := range wildcard.ports {
+		if !slices.Contains(held, eximListenAddress(net.IPv4zero, port)) && !slices.Contains(held, eximListenAddress(net.IPv6unspecified, port)) {
+			return false
+		}
+	}
+	return true
+}
+
+// eximListenersVerified waits for the daemon pid to hold exactly the
+// listeners its configuration names. It returns them on success.
+func eximListenersVerified(run mailServiceRunner, pid int, action string) ([]string, *mailServiceError) {
+	exact, wildcard, detail, known := eximConfiguredListeners(run)
+	if !known {
+		return nil, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+			detail: "the addresses Exim should listen on could not be read, so its listeners were not compared: " + detail}
+	}
+	want := strings.Join(exact, ", ")
+	if wildcard != nil {
+		var ports []string
+		for _, port := range wildcard.ports {
+			ports = append(ports, strconv.Itoa(port))
+		}
+		want = "every address, port " + strings.Join(ports, ", ")
+	}
+	var held []string
+	for attempt := 0; attempt < mailServiceStartPolls; attempt++ {
+		if attempt > 0 {
+			mailServiceSleep(mailServicePollInterval)
+		}
+		var err error
+		if held, err = eximProcessListeners(pid); err != nil {
+			return nil, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+				detail: fmt.Sprintf("the listening sockets of Exim's daemon (%d) could not be read: %v", pid, err)}
+		}
+		if eximListenersAgree(held, exact, wildcard) {
+			return held, nil
+		}
+	}
+	got := strings.Join(held, ", ")
+	if got == "" {
+		got = "nothing"
+	}
+	return nil, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify,
+		detail: fmt.Sprintf("after systemctl %s %s Exim's daemon (%d) listens on %s, but its configuration says %s", action, eximUnitName, pid, got, want)}
+}
+
+// applyEximVerified performs a start, restart or reload of Exim and returns
+// what happened (a mailService* state) and the listeners verified. A nil
+// error means verified; a *mailServiceError says whether the failure is
+// verified or the outcome unknown.
+func applyEximVerified(run mailServiceRunner, mode mailServiceMode) (string, []string, error) {
+	if out, err := run("exim4", "-bV"); err != nil {
+		return "", nil, mailServiceFailure(eximServiceName, mailServiceStageCheck, out, err)
+	}
+	before, unknown := eximUnit(run)
+	if unknown != nil {
+		return "", nil, unknown
+	}
+	beforeAlive := false
+	if before.running() {
+		alive, known := eximDaemonProcess(before.pid)
+		if !known {
+			return "", nil, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+				detail: fmt.Sprintf("the main process (%d) of %s.service could not be looked at", before.pid, eximUnitName)}
+		}
+		beforeAlive = alive
+	}
+	if mode == mailServiceStart && beforeAlive {
+		return mailServiceRunning, nil, nil
+	}
+	if mode == mailServiceReload && !beforeAlive {
+		return mailServiceNotRunning, nil, nil
+	}
+	action, stage, state := "reload", mailServiceStageReload, mailServiceReloaded
+	switch {
+	case mode == mailServiceRestart:
+		action, stage, state = "restart", mailServiceStageStart, mailServiceRestarted
+		if !beforeAlive {
+			state = mailServiceStarted
+		}
+	case !beforeAlive:
+		action, stage, state = "start", mailServiceStageStart, mailServiceStarted
+	}
+	if out, err := run("systemctl", action, eximUnitName); err != nil {
+		return "", nil, mailServiceFailure(eximServiceName, stage, out, err)
+	}
+	if stage == mailServiceStageReload {
+		mailServiceSleep(mailServiceSettle)
+	}
+	var now eximUnitState
+	daemon := false
+	for attempt := 0; attempt < mailServiceStartPolls; attempt++ {
+		if attempt > 0 {
+			mailServiceSleep(mailServicePollInterval)
+		}
+		if now, unknown = eximUnit(run); unknown != nil {
+			return "", nil, unknown
+		}
+		if now.running() {
+			alive, known := eximDaemonProcess(now.pid)
+			if !known {
+				return "", nil, &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+					detail: fmt.Sprintf("the main process (%d) of %s.service could not be looked at", now.pid, eximUnitName)}
+			}
+			fresh := !(action == "restart" && beforeAlive && now.pid == before.pid)
+			if alive && fresh {
+				daemon = true
+				break
+			}
+		}
+		if now.stopped() && attempt > 2 {
+			break
+		}
+	}
+	if !daemon {
+		detail := fmt.Sprintf("systemctl %s %s reported success, but %s.service is %s", action, eximUnitName, eximUnitName, now.describe())
+		if now.running() && action == "restart" && now.pid == before.pid {
+			detail = fmt.Sprintf("systemctl restart %s reported success, but the same main process (%d) is still running: the restart did not reach it", eximUnitName, now.pid)
+		} else if now.running() {
+			detail = fmt.Sprintf("systemctl %s %s reported success, but the main process (%d) of %s.service is not Exim's program", action, eximUnitName, now.pid, eximUnitName)
+		}
+		failStage := mailServiceStageStart
+		if stage == mailServiceStageReload {
+			failStage = mailServiceStageVerify
+		}
+		return "", nil, &mailServiceError{service: eximServiceName, stage: failStage, detail: detail}
+	}
+	held, failure := eximListenersVerified(run, now.pid, action)
+	if failure != nil {
+		return "", nil, failure
+	}
+	return state, held, nil
+}
+
+// stopEximVerified stops Exim through its unit and returns once the unit is
+// stopped and its daemon process is gone.
+func stopEximVerified(run mailServiceRunner) (string, error) {
+	before, unknown := eximUnit(run)
+	if unknown != nil {
+		return "", unknown
+	}
+	if out, err := run("systemctl", "stop", eximUnitName); err != nil {
+		return "", mailServiceFailure(eximServiceName, mailServiceStageStop, out, err)
+	}
+	var now eximUnitState
+	for attempt := 0; attempt < mailServiceStartPolls; attempt++ {
+		if attempt > 0 {
+			mailServiceSleep(mailServicePollInterval)
+		}
+		if now, unknown = eximUnit(run); unknown != nil {
+			return "", unknown
+		}
+		if !now.stopped() {
+			continue
+		}
+		alive, known := eximDaemonProcess(before.pid)
+		if !known {
+			return "", &mailServiceError{service: eximServiceName, stage: mailServiceStageVerify, unknown: true,
+				detail: fmt.Sprintf("systemctl stop %s reported success and the unit is %s, but whether its daemon (%d) is gone could not be read", eximUnitName, now.describe(), before.pid)}
+		}
+		if !alive {
+			return mailServiceStopped, nil
+		}
+	}
+	if !now.stopped() {
+		return "", &mailServiceError{service: eximServiceName, stage: mailServiceStageStop,
+			detail: fmt.Sprintf("systemctl stop %s reported success, but %s.service is %s", eximUnitName, eximUnitName, now.describe())}
+	}
+	return "", &mailServiceError{service: eximServiceName, stage: mailServiceStageStop,
+		detail: fmt.Sprintf("systemctl stop %s reported success, but Exim's daemon (%d) is still running", eximUnitName, before.pid)}
+}
+
+// eximServiceAction is the Services page's Start, Stop, Restart or Reload of
+// Exim (service_action_verify.go).
+func eximServiceAction(run mailServiceRunner, action string) (string, error) {
+	switch action {
+	case "reload":
+		state, _, err := applyEximVerified(run, mailServiceReload)
+		return state, err
+	case "restart":
+		state, _, err := applyEximVerified(run, mailServiceRestart)
+		return state, err
+	case "start":
+		state, _, err := applyEximVerified(run, mailServiceStart)
+		return state, err
+	case "stop":
+		return stopEximVerified(run)
+	}
+	return "", nil
+}
+
+// prepareInstalledExim is the install step's check before its units are
+// released (D-055 slice S2, decision 3): the package's program is in place
+// and the chooser now reads Exim as this server's SMTP server, and Exim
+// accepts the configuration the package wrote (`exim4 -bV`). The
+// distribution's configuration is left exactly as the package wrote it. A
+// failure keeps the units held (the package start guard), so the
+// distribution's configuration cannot serve until the install is repeated.
+func (a *Agent) prepareInstalledExim(ctx context.Context, reading smtpServerReading, readErr error) error {
+	if readErr != nil {
+		return fmt.Errorf("whether Exim is now installed could not be read: %v", readErr)
+	}
+	if got := reading.installed(); got != smtpServerExim {
+		if got == "" {
+			got = "no SMTP server"
+		}
+		return fmt.Errorf("after its package install this server reads as having %s, not Exim: its daemon package or its program %s is missing", got, eximProgram)
+	}
+	out, err := runMailTLSMutationCommand(ctx, "exim4", "-bV")
+	if err != nil {
+		failure := mailServiceFailure(eximServiceName, mailServiceStageCheck, out, err)
+		return failure
+	}
+	return nil
+}
+
+// startInstalledExim starts the installed Exim with the distribution's
+// configuration and verifies it (the unit, the daemon, its listeners), and
+// returns the sentence the install's answer carries.
+func startInstalledExim(ctx context.Context, systemctl string) (string, error) {
+	state, held, err := applyEximVerified(serviceActionRunner(ctx, systemctl), mailServiceStart)
+	if err != nil {
+		return "", err
+	}
+	if state == mailServiceRunning {
+		return "Exim was already running; it was left as it was", nil
+	}
+	return "Exim started and verified: its daemon listens on " + strings.Join(held, ", ") + " as its configuration says", nil
+}
+
+// eximAfterRemoval reads the chooser once Exim's packages are purged: "" when
+// it reads no Exim, otherwise the sentence the removal's answer carries
+// (D-024: an unknown is said as unknown, never as done).
+// Exim kaldırıldıktan sonra seçicinin okuması; Exim hâlâ görünürse söylenir.
+func (a *Agent) eximAfterRemoval() string {
+	profile, err := readHostProfile()
+	if err != nil {
+		return "whether Exim is gone could not be read (" + err.Error() + "); check with dpkg -l 'exim4*'"
+	}
+	reading, err := a.smtpServerOnHost(profile)
+	if err != nil {
+		return "whether Exim is gone could not be read (" + err.Error() + "); check with dpkg -l 'exim4*'"
+	}
+	if reading.exim {
+		return "Exim still reads as installed on this server (a daemon package and " + eximProgram + " are present); check with dpkg -l 'exim4*'"
+	}
+	return ""
+}
