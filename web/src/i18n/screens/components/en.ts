@@ -177,6 +177,7 @@ export const enComponentsScreens = {
     'services.removal.checking': 'Reading what removing {name} affects on this server…',
     'services.removal.unknown': 'What removing {name} affects on this server could not be read. Nothing was changed. You can still remove it, but check first: Domains and Databases show what runs on this server.',
     'services.removal.factsUnread': 'What removing {name} deletes could not be read, so it cannot be removed yet. Nothing was changed. Try again; the removal opens once the panel has read and shown what it deletes.',
+    'services.removal.factsWaiting': 'The package manager could not be asked now what removing {name} takes (another package operation may be running). Nothing was changed, and Remove stays closed until it answers. Who acts: nobody; press Try again in a moment.',
     'services.removal.removedTitle': 'What is removed',
     'services.removal.affectedTitle': 'Affected on this server',
     'services.removal.keptTitle': 'What stays',

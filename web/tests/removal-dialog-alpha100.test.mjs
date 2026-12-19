@@ -764,8 +764,11 @@ const mailFacts = (extra = {}) => ({
   server: 'exim', packages: EXIM_LIGHT, config_dir: '/etc/exim4', kept_files_dir: '/var/backups/celikpanel/kept',
   queue_dir: '/var/spool/exim4', queue_known: true, queued_messages: 3, ...extra,
 });
-const eximImpact = (facts) => impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: facts });
-const chipsShown = () => tree.root.findAll((node) => node.props && node.props['data-removal-packages'] !== undefined)
+// The Panel reads Exim's removal with the package manager's own simulation (D-055 R1).
+const eximSimulation = (extra = {}) => ({ state: 'checked', remove: EXIM_LIGHT, collateral: [], bound_tools: [], default_runtime: false, refuses: false, ...extra });
+const eximImpact = (facts, simulation = eximSimulation()) => impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: facts, simulation });
+// The packages named: the package manager's checked list when there is one, else the mail facts' installed members.
+const chipsShown = () => tree.root.findAll((node) => node.props && (node.props['data-removal-packages'] !== undefined || node.props['data-removal-exact'] !== undefined))
   .flatMap((node) => node.findAll((child) => child.type === 'span')).map(label);
 
 test('Exim: the folder, the kept copy and the queue are said before the owner confirms; the chips are the installed members', async () => {
@@ -827,6 +830,31 @@ test('Exim: a malformed, failed or pending read names nothing and keeps Remove c
       assert.equal(requests.filter((request) => request.method !== 'GET').length, 0, 'Try again changed something');
     } finally { await unmount(); }
   }
+  // Review should-fix 6: the package manager busy, or its simulation not read, keeps Remove closed too, with its own reason.
+  for (const answer of [eximImpact(mailFacts(), eximSimulation({ state: 'busy', remove: [] })), eximImpact(mailFacts(), eximSimulation({ state: 'unknown', remove: [] })),
+    impact({ packages: EXIM_ALL, firewall_ports: ['25/tcp'], mail_server_removal: mailFacts() })]) {
+    await mount({ managed: payload([...SERVER, eximRow()]), impacts: { exim: answer } });
+    try {
+      await openRemoval('exim');
+      assert.equal(dialog().props['data-removal-impact'], 'unknown', JSON.stringify(answer.simulation));
+      assert.ok(dialog().props['data-removal-sim-waiting'] !== undefined);
+      assert.ok(label(dialog()).includes(say('services.removal.factsWaiting', { name: 'Exim' })));
+      assert.ok(!label(dialog()).includes(say('services.removal.sim.busy')), 'told that Remove can still be pressed');
+      assert.deepEqual(chipsShown(), []);
+      assert.ok(removeButton() && removeButton().props.disabled, 'Remove opened on an unchecked simulation');
+      const retry = tree.root.findAll((node) => node.type === 'button' && label(node) === say('common.retry'))[0];
+      await act(async () => { retry.props.onClick(); });
+      await settle();
+      assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    } finally { await unmount(); }
+  }
+  // Another component keeps its behaviour on a busy simulation: Remove stays open, checked again on the server.
+  await mount({ managed: payload([...SERVER, eximRow({ removal_facts_first: undefined })]), impacts: { exim: eximImpact(mailFacts(), eximSimulation({ state: 'busy', remove: [] })) } });
+  try {
+    await openRemoval('exim');
+    assert.equal(dialog().props['data-removal-impact'], 'known');
+    assert.ok(removeButton() && !removeButton().props.disabled);
+  } finally { await unmount(); }
   await mount({ managed: payload([...SERVER, eximRow()]), impacts: () => new Promise(() => {}) });
   try {
     await openRemoval('exim');

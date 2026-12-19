@@ -168,6 +168,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.removal.checking': '{name} kaldırılınca bu sunucuda neyin etkileneceği okunuyor…',
     'services.removal.unknown': '{name} kaldırılınca bu sunucuda neyin etkileneceği okunamadı. Hiçbir şey değiştirilmedi. Yine de kaldırabilirsiniz, ama önce kontrol edin: Alan Adları ve Veritabanları sayfaları bu sunucuda neyin çalıştığını gösterir.',
     'services.removal.factsUnread': '{name} kaldırılınca nelerin silineceği okunamadı; bu yüzden henüz kaldırılamaz. Hiçbir şey değiştirilmedi. Yeniden deneyin; panel silinecekleri okuyup gösterince kaldırma açılır.',
+    'services.removal.factsWaiting': '{name} kaldırılınca nelerin gideceği paket yöneticisine şimdi sorulamadı (başka bir paket işlemi sürüyor olabilir). Hiçbir şey değiştirilmedi; paket yöneticisi yanıt verene kadar Kaldır kapalı kalır. Yapılacak bir şey yok; biraz sonra Yeniden deneyin.',
     'services.removal.removedTitle': 'Silinenler',
     'services.removal.affectedTitle': 'Bu sunucuda etkilenecekler',
     'services.removal.keptTitle': 'Yerinde kalanlar',

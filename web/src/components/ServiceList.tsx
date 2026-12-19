@@ -4827,6 +4827,16 @@ function RemovalImpactSection({
             </div>
         );
     }
+    // Review should-fix 6: a removal whose facts come first waits for the package manager's checked answer,
+    // as the setup does; busy or unread, nothing is named and Remove stays closed.
+    // Bilgisi önce gelen kaldırma, paket yöneticisinin denetlenmiş yanıtını bekler.
+    if (read.state === 'known' && factsFirst && read.impact.simulation?.state !== 'checked') {
+        return (
+            <div className="space-y-3" data-removal-impact="unknown" data-removal-facts-unread="" data-removal-sim-waiting="">
+                <CouldNotCheck text={t('services.removal.factsWaiting', { name })} onRetry={onRetry} />
+            </div>
+        );
+    }
     if (read.state === 'unknown') {
         return (
             <div className="space-y-3" data-removal-impact="unknown">
@@ -5124,7 +5134,8 @@ function UninstallServiceDialog({
     const factsFirst = service.removal_facts_first === true && !retryCleanup;
     const impact = factsFirst && read.read.state === 'known' && !read.read.impact.mail_server_removal
         ? { ...read, read: { state: 'unknown' } as RemovalRead } : read;
-    const factsMissing = factsFirst && impact.read.state !== 'known';
+    // ...and only on the package manager's checked answer: a busy or unknown simulation keeps Confirm closed, as in the setup.
+    const factsMissing = factsFirst && (impact.read.state !== 'known' || impact.read.impact.simulation?.state !== 'checked');
     // Slice S3: what turning the database tool off does, in the entry's own words.
     const note = service.dbmanager?.removal_note?.[locale];
     const removalNote = typeof note === 'string' ? note : '';
