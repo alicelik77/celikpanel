@@ -452,11 +452,11 @@ func TestApacheReadinessPutsEverythingBackWhenRefused(t *testing.T) {
 			code: transport.ApacheReadyLinkViewUnknown, want: stopped},
 		{name: "unshare refused: no proof", proof: errors.New("Apache (process 812) was started outside its protected view"), stopped: true,
 			code: transport.ApacheReadyLinkViewNotProven, want: stopped},
-		{name: "no proof, and the stop is not shown by systemd", proof: errors.New("Apache's worker 9 is outside the protected view"),
+		{name: "no proof and the stop not shown by systemd", proof: errors.New("Apache's worker 9 is outside the protected view"),
 			active: "active", code: transport.ApacheReadyLinkViewUnknown, want: stopped},
-		{name: "no proof, and the master is still there", proof: errors.New("Apache's worker 9 is outside the protected view"),
+		{name: "no proof and the master still there", proof: errors.New("Apache's worker 9 is outside the protected view"),
 			masterAlive: true, code: transport.ApacheReadyLinkViewUnknown, want: stopped},
-		{name: "no proof, and the stop failed", proof: errors.New("Apache's worker 9 is outside the protected view"),
+		{name: "no proof and the stop failed", proof: errors.New("Apache's worker 9 is outside the protected view"),
 			fail: "systemctl stop apache2", code: transport.ApacheReadyLinkViewUnknown, want: stopped},
 	}
 	for _, tc := range cases {
