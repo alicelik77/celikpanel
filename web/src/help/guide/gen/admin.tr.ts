@@ -56,7 +56,7 @@ const guide: GuideIndex = {
     [2,"ssh","Komut satırı (SSH)",""],
     [2,"ssh-tools","SSH henüz açılamıyorsa",""],
     [2,"messages","Sık görülen iletiler",""],
-    [3,"","Alan adları ve web siteleri","alan adi domain web sitesi alt php surumu sertifika https ssl lets encrypt sunucusu statik node"],
+    [3,"","Alan adları ve web siteleri","alan adi domain web sitesi yonlendirme alt php surumu sertifika https ssl lets encrypt sunucusu statik node"],
     [3,"domain-list","Alan adı listesi",""],
     [3,"adding","Alan adı eklemek",""],
     [3,"overview","Genel bakış",""],

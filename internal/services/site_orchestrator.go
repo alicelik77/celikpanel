@@ -156,7 +156,12 @@ type CreateSiteRequest struct {
 	// barındırma yok: yalnız domain + DNS zone'u — Plesk'in "no web
 	// hosting"i). Gereksinim ROLÜ izler: bir domain doğası gereği PHP'ye,
 	// hatta web sunucusuna bile muhtaç değildir. Boş, "php" demektir.
-	ProjectType  string `json:"project_type"`
+	ProjectType string `json:"project_type"`
+	// ForwardTo and ForwardCode (19 December 2026) are a "forwarding" site's
+	// target and kind (301 or 302), checked by the caller with the hosting
+	// page's own check before anything is created. Empty for other types.
+	ForwardTo    string `json:"forward_to"`
+	ForwardCode  int    `json:"forward_code"`
 	PHPVersion   string `json:"php_version"`
 	SSLType      string `json:"ssl_type"`      // letsencrypt, custom, none
 	AccessMethod string `json:"access_method"` // ftp, sftp, both
@@ -174,13 +179,15 @@ type CreateSiteResponse struct {
 	PHPVersion   string
 }
 
-// CreationProjectTypes are the types selectable at domain creation. node,
-// proxy and forwarding exist as types but are configured on the domain's
-// hosting page after creation (they need extra inputs: port, target URL).
-// CreationProjectTypes, domain oluşturmada seçilebilen tiplerdir. node, proxy
-// ve forwarding tip olarak vardır ama ek girdi istedikleri (port, hedef URL)
-// için oluşturma sonrası domain'in barındırma sayfasından yapılandırılır.
-var CreationProjectTypes = map[string]bool{"php": true, "static": true, "dnsonly": true}
+// CreationProjectTypes are the types selectable at domain creation. node and
+// proxy exist as types but are configured on the domain's hosting page after
+// creation (they need extra inputs: port, upstream). forwarding is created
+// directly with its target and kind (19 December 2026), as the site that
+// "add as a website, then change to Forwarding" leaves.
+// CreationProjectTypes, domain oluşturmada seçilebilen tiplerdir. node ve
+// proxy oluşturma sonrası barındırma sayfasından yapılandırılır; forwarding
+// hedefi ve türüyle doğrudan oluşturulur.
+var CreationProjectTypes = map[string]bool{"php": true, "static": true, "forwarding": true, "dnsonly": true}
 
 // CreateSite orchestrates site creation via Agent RPC
 func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteRequest) (*CreateSiteResponse, error) {
@@ -198,7 +205,14 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		req.ProjectType = "php"
 	}
 	if !CreationProjectTypes[req.ProjectType] {
-		return nil, fmt.Errorf("unsupported project type %q (php, static, dnsonly)", req.ProjectType)
+		return nil, fmt.Errorf("unsupported project type %q (php, static, forwarding, dnsonly)", req.ProjectType)
+	}
+	if req.ProjectType == "forwarding" {
+		if req.ForwardTo == "" || (req.ForwardCode != 301 && req.ForwardCode != 302) {
+			return nil, fmt.Errorf("a forwarding site needs its checked target and a kind of 301 or 302")
+		}
+	} else {
+		req.ForwardTo, req.ForwardCode = "", 0
 	}
 
 	// 1. Create domain record
@@ -276,8 +290,10 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		// certificate request the SSL page uses, and its outcome is shown.
 		// Site sertifikasız oluşturulur; ssl_enabled yalnız etkin ve sunulan
 		// gerçek bir sertifikayı belirtir, istenen türü değil.
-		SSLEnabled: false,
-		Status:     initialStatus,
+		SSLEnabled:  false,
+		Status:      initialStatus,
+		ForwardTo:   req.ForwardTo,
+		ForwardCode: req.ForwardCode,
 	}
 
 	siteID, err := so.createSiteRecord(ctx, site)
@@ -308,6 +324,8 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		ProjectType:         req.ProjectType,
 		PHPVersion:          req.PHPVersion,
 		SSLType:             req.SSLType,
+		ForwardTo:           req.ForwardTo,
+		ForwardCode:         req.ForwardCode,
 		Username:            username,
 		Password:            password,
 		// D-055 (A1a): the web server the record names writes the site.
@@ -578,12 +596,19 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 	}
 	// The creation's request to the Agent carries the recorded one (A1a).
 	site.WebServer = webServer
+	// A forwarding site's target and kind are the columns the hosting page
+	// writes (NULL for every other type, as before).
+	var forwardTo, forwardCode any
+	if site.ProjectType == "forwarding" {
+		forwardTo, forwardCode = site.ForwardTo, site.ForwardCode
+	}
 	query := `
-		INSERT INTO sites (domain_id, document_root, web_server, project_type, php_version, php_fpm_socket, ssl_enabled, status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO sites (domain_id, document_root, web_server, project_type, php_version, php_fpm_socket, ssl_enabled, status, forward_to, forward_code)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	result, err := so.db.ExecContext(ctx, query,
-		site.DomainID, site.DocumentRoot, webServer, site.ProjectType, site.PHPVersion, site.PHPFPMSocket, site.SSLEnabled, site.Status)
+		site.DomainID, site.DocumentRoot, webServer, site.ProjectType, site.PHPVersion, site.PHPFPMSocket, site.SSLEnabled, site.Status,
+		forwardTo, forwardCode)
 	if err != nil {
 		return 0, err
 	}

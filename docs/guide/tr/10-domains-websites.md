@@ -3,7 +3,7 @@ id: domains-websites
 title: Alan adları ve web siteleri
 roles: [admin, reseller, customer]
 topics: [domains#domain-list, domain.overview#overview, domain.site#hosting, domain.programs#programs, domain.security#https]
-keywords: [alan adı, domain, web sitesi, alt alan adı, php sürümü, sertifika, https, ssl, lets encrypt, ad sunucusu, statik, node.js]
+keywords: [alan adı, domain, web sitesi, yönlendirme, alt alan adı, php sürümü, sertifika, https, ssl, lets encrypt, ad sunucusu, statik, node.js]
 ---
 
 Barındırdığınız her şey bir alan adının altında durur: web sitesi, e-postası, veritabanları ve DNS'i. Bu bölüm alan adı eklemeyi, alan adının sayfasını, site ayarlarını ve sertifikayı anlatır.
@@ -16,7 +16,7 @@ Menüdeki **Alan Adları** sayfası alan adlarınızı türü, disk kullanımı,
 
 1. **Alan adı ekle** düğmesine basın.
 2. **Alan adı** kutusuna adı `www` olmadan yazın, örneğin `magaza.celikpanel.net`. Alt alan adı da aynı yoldan eklenir: `blog.magaza.celikpanel.net`.
-3. **Bu alan adı ne için?** sorusunda **Web sitesi** seçin; site başka yerde barındırılıyorsa **Yalnız DNS (web sitesi yok)** seçin.
+3. **Bu alan adı ne için?** sorusunda **Web sitesi** seçin; alan adı ziyaretçilerini yalnız başka bir adrese gönderecekse **Yönlendirme** seçip **Hedef URL** yazın ve **Yönlendirme tipi** (301 ya da 302) belirleyin; site başka yerde barındırılıyorsa **Yalnız DNS (web sitesi yok)** seçin. Yönlendirme yapan alan adı sonra **Site türü** parçasından web sitesine çevrilebilir.
 4. Alan adı bu sunucuyu zaten gösteriyorsa **SSL etkinleştir (Let’s Encrypt)** işaretli kalsın.
 5. **Alan adı oluştur** düğmesine basın.
 

@@ -23,7 +23,7 @@ export const Spinner=()=>React.createElement('span',null,'loading');
 export const Dialog=props=>React.createElement('section',null,props.title,props.children,props.footer);
 export const ErrorBanner=()=>null;
 export const StatusDot=()=>null, HelpButton=()=>null;
-export const Globe=()=>null, Plus=()=>null, Trash2=()=>null, ShieldCheck=()=>null, Copy=()=>null, AlertTriangle=()=>null, RefreshCw=()=>null, Check=()=>null, KeyRound=()=>null, FileCheck2=()=>null, Info=()=>null,Lock=()=>null,Server=()=>null,Network=()=>null;
+export const Globe=()=>null, Plus=()=>null, Trash2=()=>null, ShieldCheck=()=>null, Copy=()=>null, AlertTriangle=()=>null, RefreshCw=()=>null, Check=()=>null, KeyRound=()=>null, FileCheck2=()=>null, Info=()=>null,Lock=()=>null,Server=()=>null,Network=()=>null,ExternalLink=()=>null;
 export const inputClass='';
 export const readApiError=async r=>({message:'failed'}),apiErrorText=error=>error.message,refusalText=error=>error.message,refusalToast=()=>undefined;
 export const CertificateIssueNotice=()=>null;
@@ -66,7 +66,7 @@ test('external mail exposes delivery and authentication records but cannot apply
     init();try{await mount(MailAuth);assert.ok(text().includes('mailauth.externalHelp'));assert.ok(text().includes('mail.example.com'));assert.ok(text().includes('v=spf1 -all'));assert.ok(!text().includes('mailauth.apply'));assert.ok(!text().includes('mailauth.dmarcPolicy'));assert.ok(calls.every(call=>!call.options?.method));}finally{await cleanup();}
 });
 test('external websites are available without a local DNS engine, while DNS-only creation stays unavailable',async()=>{
-    init();try{await mount(AddDomain,{onClose(){},onSuccess(){}});const choices=tree.root.findAllByProps({name:'purpose'});assert.equal(choices.length,2);assert.equal(choices[0].props.disabled,false);assert.equal(choices[1].props.disabled,true);assert.equal(choices[0].props.checked,true);}finally{await cleanup();}
+    init();try{await mount(AddDomain,{onClose(){},onSuccess(){}});const choices=tree.root.findAllByProps({name:'purpose'});assert.equal(choices.length,3);assert.equal(choices[0].props.disabled,false);assert.equal(choices[1].props.disabled,false,'forwarding is a website too');assert.equal(choices[2].props.disabled,true);assert.equal(choices[0].props.checked,true);}finally{await cleanup();}
 });
 
 

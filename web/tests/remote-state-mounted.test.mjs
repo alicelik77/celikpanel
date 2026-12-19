@@ -730,7 +730,7 @@ test('Add domain: checking shows the form and one quiet line; the blocker never 
     assert.ok(has('dns.checkingServer'));
     assert.ok(has('domains.add.domainName'), 'the form is not shown while checking');
     assert.equal(tree.root.findAllByProps({ type: 'text' })[0].props.disabled, undefined, 'the name cannot be typed while checking');
-    assert.deepEqual(tree.root.findAllByProps({ name: 'purpose' }).map((radio) => radio.props.disabled), [false, false]);
+    assert.deepEqual(tree.root.findAllByProps({ name: 'purpose' }).map((radio) => radio.props.disabled), [false, false, false]);
     assert.equal(submit().props.disabled, true);
     assert.ok(!has('domains.add.needsDns') && !has('err.DNS_SERVER_REQUIRED.action'));
 
@@ -750,10 +750,10 @@ test('Add domain: a purpose chosen while checking is kept; the default follows a
   try {
     await mount(AddDomainModal, { onClose() {}, onSuccess() {} });
     const radios = () => tree.root.findAllByProps({ name: 'purpose' });
-    assert.deepEqual(radios().map((radio) => radio.props.checked), [true, false]);
-    await act(async () => { radios()[1].props.onChange(); await settled(); });
+    assert.deepEqual(radios().map((radio) => radio.props.checked), [true, false, false]);
+    await act(async () => { radios()[2].props.onChange(); await settled(); });
     await act(async () => { release(caps()); await settled(); await settled(); });
-    assert.deepEqual(radios().map((radio) => radio.props.checked), [false, true], 'the choice made while checking was replaced');
+    assert.deepEqual(radios().map((radio) => radio.props.checked), [false, false, true], 'the choice made while checking was replaced');
   } finally {
     await cleanup();
   }
@@ -762,8 +762,9 @@ test('Add domain: a purpose chosen while checking is kept; the default follows a
   try {
     await mount(AddDomainModal, { onClose() {}, onSuccess() {} });
     const radios = tree.root.findAllByProps({ name: 'purpose' });
-    assert.deepEqual(radios.map((radio) => radio.props.checked), [false, true], 'no web server is known: only the DNS zone is possible');
+    assert.deepEqual(radios.map((radio) => radio.props.checked), [false, false, true], 'no web server is known: only the DNS zone is possible');
     assert.equal(radios[0].props.disabled, true);
+    assert.equal(radios[1].props.disabled, true, 'forwarding also needs a web server');
     assert.ok(has('domains.add.needsWebServer'));
   } finally {
     await cleanup();

@@ -4,15 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
-	"net/url"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostname"
@@ -692,7 +689,7 @@ func prepareValidatedVhostChallengeRoot(req *ApplyVhostRequest) error {
 const (
 	maxVhostServerNames   = 128
 	maxACMEChallengeNames = 100
-	maxForwardTargetLen   = 2048
+	maxForwardTargetLen   = services.MaxForwardTargetLen
 	maxNginxPathLen       = 4096
 	maxHSTSMaxAge         = 63072000
 )
@@ -1024,66 +1021,15 @@ func safeAbsoluteNginxPath(candidate string) bool {
 		!containsNginxUnsafeScalar(candidate)
 }
 
+// normalizeForwardTarget is the shared check (services.NormalizeForwardTarget):
+// the Panel runs the same code before it saves a target or creates a
+// forwarding domain (19 December 2026).
 func normalizeForwardTarget(raw string) (string, error) {
-	if raw == "" ||
-		raw != strings.TrimSpace(raw) ||
-		len(raw) > maxForwardTargetLen ||
-		containsNginxUnsafeScalar(raw) {
-		return "", fmt.Errorf("forwarding target is invalid")
-	}
-	target, err := url.Parse(raw)
-	if err != nil ||
-		target.Opaque != "" ||
-		target.User != nil ||
-		target.Host == "" ||
-		target.Fragment != "" {
-		return "", fmt.Errorf("forwarding target must be an absolute HTTP or HTTPS URL")
-	}
-	target.Scheme = strings.ToLower(target.Scheme)
-	if target.Scheme != "http" && target.Scheme != "https" {
-		return "", fmt.Errorf("forwarding target must use HTTP or HTTPS")
-	}
-
-	host := strings.ToLower(strings.TrimSuffix(target.Hostname(), "."))
-	if host == "" {
-		return "", fmt.Errorf("forwarding target hostname is invalid")
-	}
-	if net.ParseIP(host) == nil {
-		if err := hostname.Validate(host); err != nil {
-			return "", fmt.Errorf("forwarding target hostname is invalid")
-		}
-	}
-	port := target.Port()
-	if port != "" {
-		number, err := strconv.Atoi(port)
-		if err != nil || number <= 0 || number > 65535 {
-			return "", fmt.Errorf("forwarding target port is invalid")
-		}
-		target.Host = net.JoinHostPort(host, port)
-	} else if strings.Contains(host, ":") {
-		target.Host = "[" + host + "]"
-	} else {
-		target.Host = host
-	}
-
-	normalized := target.String()
-	if len(normalized) > maxForwardTargetLen || containsNginxUnsafeScalar(normalized) {
-		return "", fmt.Errorf("forwarding target contains unsafe nginx syntax")
-	}
-	return normalized, nil
+	return services.NormalizeForwardTarget(raw)
 }
 
 func containsNginxUnsafeScalar(value string) bool {
-	for _, r := range value {
-		if unicode.IsControl(r) || unicode.IsSpace(r) {
-			return true
-		}
-		switch r {
-		case ';', '{', '}', '"', '\'', '$', '`', '\\':
-			return true
-		}
-	}
-	return false
+	return services.ContainsNginxUnsafeScalar(value)
 }
 
 func normalizeACMEChallengeNames(domain string, raw []string) ([]string, error) {
