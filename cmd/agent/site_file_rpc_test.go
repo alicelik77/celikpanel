@@ -290,3 +290,34 @@ func TestRenderItemsCarryWhatTheCertificateValidationNeeds(t *testing.T) {
 		t.Fatalf("validation block:\n%s", item.ValidationBlock)
 	}
 }
+
+// Review 1, S9: a batch is written by the web server its first site is
+// recorded on; a site in it recorded on another web server is that item's own
+// coded refusal naming the mixed batch, and the others are written as before.
+func TestApplyVhostsNamesABatchThatMixesWebServers(t *testing.T) {
+	withLifecycleTestBuild(t)
+	withWebServerSeams(t, map[string]bool{webServerNginx: true, webServerApache: true}, true)
+	recorder := &recordedManagedApply{}
+	withRecordedManagedApply(t, recorder)
+	first := startupTestVhostRequest(t, 41, 51, "first.example")
+	other := startupTestVhostRequest(t, 42, 52, "other.example")
+	other.WebServer = webServerApache
+	var resp ApplyVhostsResponse
+	if err := siteFileTestAgent(t).ApplyVhosts(&ApplyVhostsRequest{
+		ExpectedBuildCommit: "lifecycle-test", Vhosts: []ApplyVhostRequest{first, other},
+	}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Items) != 2 || len(recorder.items) != 1 || len(recorder.items[0]) != 1 || recorder.items[0][0].Domain != "first.example" {
+		t.Fatalf("items %+v written %+v", resp.Items, recorder.items)
+	}
+	refusal := resp.Items[1].Error
+	for _, part := range []string{transport.SiteWebServerMixedBatch + ": ", "two web servers", "nothing was written", "Who acts: ", "Next: "} {
+		if !strings.Contains(refusal, part) {
+			t.Fatalf("the mixed item's refusal lacks %q: %q", part, refusal)
+		}
+	}
+	if resp.Items[1].File.Outcome != transport.SiteFileOutcomeFailed || resp.Items[0].Error != "" {
+		t.Fatalf("items: %+v", resp.Items)
+	}
+}

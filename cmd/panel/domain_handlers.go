@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/repositories"
@@ -983,15 +984,16 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var siteID, siteSubscriptionID int
-	var docroot, phpVersion, projectType string
+	var docroot, phpVersion, projectType, siteWebServer string
 	hasSite := true
 	if err := p.db.GetDB().QueryRowContext(ctx,
 		`SELECT s.id, d.subscription_id, s.document_root,
-		        COALESCE(s.php_version,''), COALESCE(s.project_type,'php')
+		        COALESCE(s.php_version,''), COALESCE(s.project_type,'php'),
+		        COALESCE(s.web_server,'')
 		 FROM sites s
 		 JOIN domains d ON d.id = s.domain_id
 		 WHERE s.domain_id = ?`,
-		domainID).Scan(&siteID, &siteSubscriptionID, &docroot, &phpVersion, &projectType); err != nil {
+		domainID).Scan(&siteID, &siteSubscriptionID, &docroot, &phpVersion, &projectType, &siteWebServer); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// Historic DNS-only domains may predate the placeholder site row.
 			// They have no OS resources to remove.
@@ -1025,7 +1027,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	// step of the site, so the refusal changes nothing; the deletion itself
 	// proves it again (cmd/agent/site_rpc.go DeleteSite).
 	if hasSite && projectType != "dnsonly" {
-		if refused := p.checkSiteDeletion(ctx, w, r, siteID, siteSubscriptionID, domainID, domain.Name, phpVersion); refused {
+		if refused := p.checkSiteDeletion(ctx, w, r, siteID, siteSubscriptionID, domainID, domain.Name, phpVersion, siteWebServer); refused {
 			return
 		}
 	}
@@ -1181,6 +1183,7 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			Username:            services.SiteUsername(domain.Name),
 			PHPVersion:          phpVersion,
 			SiteHome:            siteHome,
+			WebServer:           core.SiteWebServerOnTheWire(siteWebServer),
 		}
 		if err := p.callAgentContext(ctx, "Agent.DeleteSite", &agentReq, &agentResp); err != nil {
 			pending(domainDeletionStageSite,

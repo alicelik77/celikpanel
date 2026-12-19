@@ -227,7 +227,7 @@ func (p *Panel) siteIDForDomain(ctx context.Context, domainID int) (int, string,
 // recordedVhostSHA256 is the body digest the ledger last recorded; "" when
 // the Panel never wrote the file under the header (or the ledger was lost).
 func (p *Panel) recordedVhostSHA256(ctx context.Context, siteID int) string {
-	record, found, err := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost)
+	record, found, err := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, p.siteVhostKindOf(ctx, siteID))
 	if err != nil || !found {
 		return ""
 	}
@@ -239,8 +239,12 @@ func (p *Panel) recordedVhostSHA256(ctx context.Context, siteID int) string {
 func (p *Panel) recordSiteFile(ctx context.Context, siteID, domainID int, domain, trigger string, file *transport.SiteFileResult, unknownReason string) {
 	if file == nil {
 		path := services.SiteVhostPath(domain)
+		kind := p.siteVhostKindOf(ctx, siteID)
+		if kind == transport.SiteFileKindApacheVhost {
+			path = services.ApacheSiteVhostPath(domain)
+		}
 		log.Printf("site configuration %s (%s): state unknown (%s)", domain, trigger, unknownReason)
-		if err := services.RecordSiteFileUnknown(ctx, p.db.GetDB(), siteID, domainID, path, unknownReason, 0); err != nil {
+		if err := services.RecordSiteFileUnknownKind(ctx, p.db.GetDB(), siteID, domainID, kind, path, unknownReason, 0); err != nil {
 			log.Printf("site configuration %s: record the unknown state: %v", domain, err)
 		}
 		return
@@ -255,7 +259,11 @@ func (p *Panel) recordSiteFile(ctx context.Context, siteID, domainID int, domain
 // recordObservedSiteFile stores a result and lets it end a certificate's
 // waiting state (D-031 step 1b).
 func (p *Panel) recordObservedSiteFile(ctx context.Context, siteID, domainID int, domain string, file transport.SiteFileResult) error {
-	previous, _, _ := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost)
+	kind := file.Kind
+	if kind == "" {
+		kind = transport.SiteFileKindNginxVhost
+	}
+	previous, _, _ := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, kind)
 	if err := services.RecordSiteFileResult(ctx, p.db.GetDB(), siteID, domainID, file, siteFileReleaseLabel(), 0); err != nil {
 		log.Printf("site configuration %s: record the result in the ledger: %v", domain, err)
 		return err
@@ -529,7 +537,7 @@ func (p *Panel) siteConfigViewFor(ctx context.Context, siteID int, view siteConf
 	kind := siteConfigViewKind(view)
 	record, found, err := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, kind)
 	// A pool row of another PHP version's path is not this file's.
-	if err != nil || !found || (kind != transport.SiteFileKindNginxVhost && view.Path != "" && record.Path != view.Path) {
+	if err != nil || !found || (!isSiteVhostKind(kind) && view.Path != "" && record.Path != view.Path) {
 		return view
 	}
 	presentLedgerWriteRefusal(&view, record)
@@ -564,7 +572,8 @@ func (p *Panel) inspectSiteConfig(ctx context.Context, domainID int, probe bool)
 	if err != nil {
 		return siteConfigView{}, 0, nil, err
 	}
-	view := siteConfigView{DomainID: domainID, Domain: domain, Kind: transport.SiteFileKindNginxVhost, Actions: []string{}}
+	vhostKind := p.siteVhostKindOf(ctx, siteID)
+	view := siteConfigView{DomainID: domainID, Domain: domain, Kind: vhostKind, Actions: []string{}}
 	req, err := p.buildVhostRequest(ctx, domainID, nil)
 	if err != nil {
 		return view, siteID, nil, fmt.Errorf("%s: %w", siteConfigReasonRenderInput, err)
@@ -572,7 +581,7 @@ func (p *Panel) inspectSiteConfig(ctx context.Context, domainID int, probe bool)
 	req.FileTrigger = transport.SiteFileTriggerChange
 	req.RecordedSHA256 = p.recordedVhostSHA256(ctx, siteID)
 	if probe {
-		record, found, recordErr := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost)
+		record, found, recordErr := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, vhostKind)
 		req.ProbeValidation = recordErr == nil && found && record.StateReason == services.SiteFileReasonCertificateValidation
 	}
 	var resp transport.InspectSiteFileResponse
@@ -629,8 +638,9 @@ func (p *Panel) observeSiteConfigRead(ctx context.Context, siteID int, view site
 	default:
 		return
 	}
-	before, _, _ := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost)
-	changed, err := services.RecordSiteFileObservation(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost,
+	vhostKind := p.siteVhostKindOf(ctx, siteID)
+	before, _, _ := services.LoadSiteFileRecord(ctx, p.db.GetDB(), siteID, vhostKind)
+	changed, err := services.RecordSiteFileObservation(ctx, p.db.GetDB(), siteID, vhostKind,
 		view.Path, view.State, view.Reason, view.FileSHA256, 0)
 	if err != nil {
 		log.Printf("site configuration %s: record the read: %v", view.Domain, err)
@@ -708,7 +718,7 @@ func decodeSiteConfigAction(w http.ResponseWriter, r *http.Request) (siteConfigA
 	switch body.Kind {
 	case "":
 		body.Kind = transport.SiteFileKindNginxVhost
-	case transport.SiteFileKindNginxVhost, transport.SiteFileKindPHPPool, transport.SiteFileKindAppUnit:
+	case transport.SiteFileKindNginxVhost, transport.SiteFileKindApacheVhost, transport.SiteFileKindPHPPool, transport.SiteFileKindAppUnit:
 	default:
 		writeClientError(w, http.StatusBadRequest, "kind is nginx_vhost, php_pool or app_unit")
 		return body, false
@@ -729,7 +739,7 @@ func (p *Panel) handleSiteConfigKeep(w http.ResponseWriter, r *http.Request, dom
 	if !ok {
 		return
 	}
-	if body.Kind != transport.SiteFileKindNginxVhost {
+	if !isSiteVhostKind(body.Kind) {
 		p.handleOtherSiteFileAction(w, r, domainID, "keep", body)
 		return
 	}
@@ -762,7 +772,7 @@ func (p *Panel) handleSiteConfigKeep(w http.ResponseWriter, r *http.Request, dom
 		writeServerError(w, err)
 		return
 	}
-	if err := services.RecordSiteFileDecision(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost,
+	if err := services.RecordSiteFileDecision(ctx, p.db.GetDB(), siteID, p.siteVhostKindOf(ctx, siteID),
 		file.Path, services.SiteFileDecisionKeepMine, file.FileSHA256, currentCaller(r).ID, 0); err != nil {
 		writeServerError(w, err)
 		return
@@ -799,7 +809,7 @@ func (p *Panel) handleSiteConfigRender(w http.ResponseWriter, r *http.Request, d
 	if !ok {
 		return
 	}
-	if body.Kind != transport.SiteFileKindNginxVhost {
+	if !isSiteVhostKind(body.Kind) {
 		p.handleOtherSiteFileAction(w, r, domainID, action, body)
 		return
 	}
@@ -931,14 +941,14 @@ func (p *Panel) handleSiteConfigRender(w http.ResponseWriter, r *http.Request, d
 		decision = services.SiteFileDecisionRecreate
 	}
 	if decision != "" {
-		if err := services.RecordSiteFileDecision(ctx, p.db.GetDB(), siteID, transport.SiteFileKindNginxVhost,
+		if err := services.RecordSiteFileDecision(ctx, p.db.GetDB(), siteID, p.siteVhostKindOf(ctx, siteID),
 			file.Path, decision, file.FileSHA256, currentCaller(r).ID, 0); err != nil {
 			log.Printf("site configuration %s: record the decision: %v", domain, err)
 		}
 	}
 	p.audit(r, "domain.site_config."+action, "domain", domainID)
 	view := siteConfigView{
-		DomainID: domainID, Domain: domain, Kind: transport.SiteFileKindNginxVhost,
+		DomainID: domainID, Domain: domain, Kind: p.siteVhostKindOf(ctx, siteID),
 		Path: file.Path, State: transport.SiteFileManagedUnchanged, IncludeDir: file.IncludeDir,
 		Enabled: file.Enabled, FileSHA256: file.FileSHA256, RenderSHA256: file.RenderSHA256,
 		Actions: []string{}, Outcome: file.Outcome, BackupPath: file.BackupPath,
@@ -1010,10 +1020,11 @@ func (p *Panel) domainSiteConfigSummaries(ctx context.Context) (map[int]domainSi
 		SELECT m.domain_id, m.kind, m.state, m.adopted_from, m.decision, m.decision_file_sha256,
 		       m.file_sha256, m.state_reason, COALESCE(s.project_type, 'php')
 		FROM managed_site_files m LEFT JOIN sites s ON s.id = m.site_id
-		WHERE m.kind IN (?, ?, ?)
+		WHERE m.kind IN (?, ?, ?, ?)
 		  AND NOT EXISTS (SELECT 1 FROM domain_deletion_operations op WHERE op.domain_id = m.domain_id)
 		ORDER BY m.id`,
-		transport.SiteFileKindNginxVhost, transport.SiteFileKindPHPPool, transport.SiteFileKindAppUnit)
+		transport.SiteFileKindNginxVhost, transport.SiteFileKindPHPPool, transport.SiteFileKindAppUnit,
+		transport.SiteFileKindApacheVhost)
 	if err != nil {
 		return nil, err
 	}
@@ -1041,7 +1052,8 @@ func (p *Panel) domainSiteConfigSummaries(ctx context.Context) (map[int]domainSi
 	}
 	summaries := make(map[int]domainSiteConfigSummary, len(order))
 	for _, domainID := range order {
-		kinds := []string{transport.SiteFileKindNginxVhost}
+		// A site has one web server's file (D-055: its record names which).
+		kinds := []string{transport.SiteFileKindNginxVhost, transport.SiteFileKindApacheVhost}
 		switch projectTypes[domainID] {
 		case "php":
 			kinds = append(kinds, transport.SiteFileKindPHPPool)
@@ -1069,7 +1081,7 @@ func (p *Panel) domainSiteConfigSummaries(ctx context.Context) (map[int]domainSi
 			State: shown, AdoptedFrom: row.adopted,
 			KeptByChoice: row.decision == services.SiteFileDecisionKeepMine && row.decisionSHA != "" && row.decisionSHA == row.fileSHA,
 		}
-		if row.kind == transport.SiteFileKindNginxVhost {
+		if isSiteVhostKind(row.kind) {
 			if services.SiteFileCertificateReason(row.reason) {
 				summary.PendingReason = row.reason
 			}

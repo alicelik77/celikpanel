@@ -197,6 +197,10 @@ func checkAptInstallSimulation(ctx context.Context, run packageSimulationRunner,
 	if len(sim.Removed) > 0 {
 		return &packageInstallRefusal{Packages: append([]string{}, packages...), Removes: sim.Removed}
 	}
+	// D-055 (A1a): mod_php is never installed, with or without a guard.
+	if err := modPHPRefusal(packages, sim); err != nil {
+		return err
+	}
 	if guard != nil {
 		return guard(sim)
 	}
@@ -312,7 +316,8 @@ func installPackagesGuardedContext(ctx context.Context, family string, packages 
 		var refusal *packageInstallRefusal
 		var notable *packageInstallNotableRefusal
 		var vendor *packageInstallVendorRefusal
-		if errors.As(err, &refusal) || errors.As(err, &notable) || errors.As(err, &vendor) {
+		var modPHP *packageInstallModPHPRefusal
+		if errors.As(err, &refusal) || errors.As(err, &notable) || errors.As(err, &vendor) || errors.As(err, &modPHP) {
 			return "", err
 		}
 		// Mirror rotated inside our freshness window: the lists said the file

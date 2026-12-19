@@ -63,7 +63,11 @@ func (a *Agent) ApplySiteSettingsIncludeV1(req *transport.SiteSettingsIncludeReq
 		return nil
 	}
 	defer release()
-	web, ok := a.webServer()
+	web, ok, err := a.webServerFor(req.WebServer)
+	if err != nil {
+		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, err.Error()
+		return nil
+	}
 	if !ok {
 		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, "nginx is not available on this agent"
 		return nil

@@ -84,6 +84,9 @@ type deleteCreatedSiteRequest struct {
 	// back only a home whose root-only mark holds it, never a folder of the
 	// same name this request did not make.
 	CreationID string
+	// WebServer is the creation's web server (D-055, A1a): the one that
+	// wrote the site's file removes it.
+	WebServer string
 }
 
 type deleteCreatedSiteResponse struct {
@@ -307,6 +310,8 @@ func (so *SiteOrchestrator) CreateSite(ctx context.Context, req *CreateSiteReque
 		SSLType:             req.SSLType,
 		Username:            username,
 		Password:            password,
+		// D-055 (A1a): the web server the record names writes the site.
+		WebServer: core.SiteWebServerOnTheWire(site.WebServer),
 	}
 
 	if so.siteServerNames != nil {
@@ -478,6 +483,7 @@ func (so *SiteOrchestrator) rollbackCreatedAgentSite(created transport.CreateSit
 		Username:            created.Username,
 		PHPVersion:          created.PHPVersion,
 		SiteHome:            filepath.Dir(created.DocumentRoot),
+		WebServer:           created.WebServer,
 		// Never a compensation by name (D-053): a lost answer, a refusal
 		// or a later failure takes back only what this request made.
 		CreationID: created.CreationID,
@@ -570,6 +576,8 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 	if !core.WritesSitesFor(webServer) {
 		return 0, fmt.Errorf("create site record: CelikPanel does not write sites for web server %q", webServer)
 	}
+	// The creation's request to the Agent carries the recorded one (A1a).
+	site.WebServer = webServer
 	query := `
 		INSERT INTO sites (domain_id, document_root, web_server, project_type, php_version, php_fpm_socket, ssl_enabled, status)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)

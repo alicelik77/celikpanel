@@ -92,7 +92,7 @@ func (a *Agent) ApplyVhost(req *ApplyVhostRequest, resp *ApplyVhostResponse) err
 		resp.Error = err.Error()
 		return nil
 	}
-	results, applyErr := applyManagedVhostsFor(a, []services.ManagedVhostItem{item})
+	results, applyErr := a.applySiteFilesFor(req.WebServer, []services.ManagedVhostItem{item})
 	finishSiteAuthChange(authChange, len(results) == 1 && applyErr == nil && siteFileOutcomeApplied(results[0].Outcome))
 	resp.Config = services.SealManagedText(rendered.Config)
 	if len(results) != 1 {
@@ -124,6 +124,31 @@ var applyManagedVhostsFor = func(a *Agent, items []services.ManagedVhostItem) ([
 	results, err := web.ApplyManagedVhosts(items)
 	if err == nil && siteFilesReloaded(results) {
 		reconcileDefaultHTTPSFor(a)
+	}
+	return results, err
+}
+
+// applySiteFilesFor writes a batch through the adapter of the web server the
+// sites are recorded on (D-055, A1a): nginx's through applyManagedVhostsFor,
+// as before; Apache's through applyApacheSiteFilesFor.
+func (a *Agent) applySiteFilesFor(webServer string, items []services.ManagedVhostItem) ([]transport.SiteFileResult, error) {
+	web, _, err := a.webServerFor(webServer)
+	if err != nil {
+		return nil, err
+	}
+	if isApache(web) {
+		return applyApacheSiteFilesFor(a, web, items)
+	}
+	return applyManagedVhostsFor(a, items)
+}
+
+// applyApacheSiteFilesFor is Apache's batch write (a test seam). The default
+// HTTPS server is nginx's and is not touched for Apache's sites: Apache's
+// own is not written yet (A1b), which the journal says with its code.
+var applyApacheSiteFilesFor = func(a *Agent, web webServerAdapter, items []services.ManagedVhostItem) ([]transport.SiteFileResult, error) {
+	results, err := web.ApplyManagedVhosts(items)
+	if err == nil && siteFilesReloaded(results) {
+		log.Printf("%s: the default HTTPS server is not written for Apache yet; nginx's was not touched", transport.SiteWebServerFeatureRefused)
 	}
 	return results, err
 }
@@ -169,7 +194,20 @@ func (a *Agent) managedVhostItem(
 	body string,
 ) (services.ManagedVhostItem, error) {
 	item := managedVhostItemFor(req, data, body)
-	web, _ := a.webServer()
+	web, _, err := a.webServerFor(req.WebServer)
+	if err != nil {
+		return services.ManagedVhostItem{}, err
+	}
+	if isApache(web) {
+		// The traffic log is not written for Apache yet (A1b): an Apache
+		// site's traffic is NOT counted against its monthly limit (D-044)
+		// until then, one reason Apache's row stays closed. It is not a
+		// coded refusal because every site carries a traffic log: refusing
+		// it would refuse every Apache site (review 1, R3). The frozen
+		// earlier renders are nginx's: an Apache file has none.
+		item.TrafficLog = nil
+		item.Legacy = nil
+	}
 	block, err := web.RenderACMENamesBlock(data)
 	if err != nil {
 		return services.ManagedVhostItem{}, err
@@ -214,6 +252,11 @@ func managedVhostItemFor(
 	}
 	if data.SSLType != "none" {
 		item.SSLCert = data.SSLCert
+		// Apache loads the pair before its reload (fix round 3, decision
+		// 3); nginx's item is as before.
+		if normalizedWebServerID(req.WebServer) == webServerApache {
+			item.SSLKey = data.SSLKey
+		}
 	}
 	if req.ProbeValidation {
 		item.Probe = validationProbeFor(data)
@@ -305,7 +348,11 @@ func (a *Agent) InspectSiteFile(
 		resp.Error = err.Error()
 		return nil
 	}
-	web, _ := a.webServer()
+	web, _, err := a.webServerFor(req.WebServer)
+	if err != nil {
+		resp.Error = err.Error()
+		return nil
+	}
 	resp.File, resp.Diff, resp.DiffTruncated = web.InspectManagedVhost(item)
 	return nil
 }
@@ -370,6 +417,13 @@ func (a *Agent) ApplyVhosts(
 	}
 	sort.SliceStable(order, func(a, b int) bool { return req.Vhosts[order[a]].DomainID < req.Vhosts[order[b]].DomainID })
 	provedSites := map[siteStepSite]error{}
+	// D-055 (A1a): a batch is written by one web server, the one its first
+	// site is recorded on; a site recorded on another is that item's refusal.
+	batchWebServer := normalizedWebServerID(req.Vhosts[0].WebServer)
+	batchKind := transport.SiteFileKindNginxVhost
+	if batchWebServer == webServerApache {
+		batchKind = transport.SiteFileKindApacheVhost
+	}
 	for _, index := range order {
 		request := &req.Vhosts[index]
 		site := siteStepSite{Domain: request.Domain, DomainID: request.DomainID}
@@ -392,6 +446,10 @@ func (a *Agent) ApplyVhosts(
 		err := proofErrs[index]
 		var rendered services.RenderedVhost
 		var data services.VhostData
+		if err == nil && normalizedWebServerID(request.WebServer) != batchWebServer {
+			err = &webServerChoiceError{Code: transport.SiteWebServerMixedBatch, WebServer: normalizedWebServerID(request.WebServer),
+				Detail: "but this batch is written by " + batchWebServer + " (one batch names sites on two web servers)"}
+		}
 		if err == nil {
 			rendered, data, err = a.renderValidatedVhostData(request)
 		}
@@ -416,7 +474,7 @@ func (a *Agent) ApplyVhosts(
 		if err != nil {
 			resp.Items[index].Error = fmt.Sprintf("vhost batch item %d: %v", index, err)
 			resp.Items[index].File = transport.SiteFileResult{
-				Kind:    transport.SiteFileKindNginxVhost,
+				Kind:    batchKind,
 				State:   transport.SiteFileStateUnknown,
 				Outcome: transport.SiteFileOutcomeFailed,
 				Reason:  transport.SiteFileReasonRenderFailed,
@@ -428,7 +486,7 @@ func (a *Agent) ApplyVhosts(
 		authChanges = append(authChanges, authChange)
 	}
 
-	results, applyErr := applyManagedVhostsFor(a, items)
+	results, applyErr := a.applySiteFilesFor(batchWebServer, items)
 	for position, result := range results {
 		resp.Items[itemIndex[position]].File = result
 		finishSiteAuthChange(authChanges[position], applyErr == nil && siteFileOutcomeApplied(result.Outcome))
@@ -583,7 +641,15 @@ func (a *Agent) renderValidatedVhostData(
 	if err != nil {
 		return services.RenderedVhost{}, services.VhostData{}, err
 	}
-	web, _ := a.webServer()
+	web, _, err := a.webServerFor(req.WebServer)
+	if err != nil {
+		return services.RenderedVhost{}, services.VhostData{}, err
+	}
+	if isApache(web) {
+		if err := apacheRequestRefusal(req); err != nil {
+			return services.RenderedVhost{}, services.VhostData{}, err
+		}
+	}
 	config, err := web.Render(data)
 	if err != nil {
 		return services.RenderedVhost{}, services.VhostData{}, err

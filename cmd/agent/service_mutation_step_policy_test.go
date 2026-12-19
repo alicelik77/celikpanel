@@ -115,6 +115,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		{"switch DNS engine to PowerDNS", mutationPolicyJob("dns_engine_switch", "pdns", dnsSwitchQualifier), mutationPolicyClaim(serviceMutationStepSwitchDNSEngine, "pdns", dnsSwitchQualifier, "switch")},
 		{"adopt managed PowerDNS", mutationPolicyJob("dns_engine_switch", "pdns", dnsSwitchQualifier), mutationPolicyClaim(serviceMutationStepSwitchDNSEngine, "pdns", dnsSwitchQualifier, "adopt")},
 		{"nginx ready after install", mutationPolicyJob("service_install", "nginx", ""), mutationPolicyClaim(serviceMutationStepEnsureNginxReady, "nginx", "", "ready")},
+		{"apache ready after its install", mutationPolicyJob("service_install", "apache", ""), mutationPolicyClaim(serviceMutationStepEnsureApacheReady, "apache", "", "ready")},
 		{"nginx ready in webmail profile", mutationPolicyJob("mail_profile_install", core.MailProfileWebmail, ""), mutationPolicyClaim(serviceMutationStepEnsureNginxReady, "nginx", "", "ready")},
 		{"configure mail standalone", mutationPolicyJob("mail_configure", "mail-stack", ""), mutationPolicyClaim(serviceMutationStepConfigureMailStack, "mail-stack", "", "configure")},
 		{"configure mail after postfix install", mutationPolicyJob("service_install", "postfix", ""), mutationPolicyClaim(serviceMutationStepConfigureMailStack, "mail-stack", "", "configure")},
@@ -175,6 +176,7 @@ func TestServiceMutationStepPolicyAllowsEveryDeclaredWorkflowRow(t *testing.T) {
 		serviceMutationStepStartService,
 		serviceMutationStepResetFailedUnit,
 		serviceMutationStepEnsureNginxReady,
+		serviceMutationStepEnsureApacheReady,
 		serviceMutationStepIssuePanelCertificate,
 		serviceMutationStepEnableRepo,
 		serviceMutationStepDisableRepo,
@@ -367,6 +369,10 @@ func TestServiceMutationStepPolicyRejectsMismatchesAndConfusedDeputies(t *testin
 		{"empty method", mutationPolicyJob("service_install", "nginx", ""), mutationPolicyClaim("", "nginx", "", "install")},
 		{"unknown job", mutationPolicyJob("unknown_kind", "nginx", ""), mutationPolicyClaim(serviceMutationStepInstallService, "nginx", "", "install")},
 		{"webmail profile cannot install rspamd", mutationPolicyJob("mail_profile_install", core.MailProfileWebmail, ""), mutationPolicyClaim(serviceMutationStepInstallService, "rspamd", "", "install")},
+		{"nginx install cannot prepare apache", mutationPolicyJob("service_install", "nginx", ""), mutationPolicyClaim(serviceMutationStepEnsureApacheReady, "apache", "", "ready")},
+		{"apache readiness outside its install", mutationPolicyJob("service_action", "apache", ""), mutationPolicyClaim(serviceMutationStepEnsureApacheReady, "apache", "", "ready")},
+		{"webmail profile cannot prepare apache", mutationPolicyJob("mail_profile_install", core.MailProfileWebmail, ""), mutationPolicyClaim(serviceMutationStepEnsureApacheReady, "apache", "", "ready")},
+		{"apache readiness claims another target", mutationPolicyJob("service_install", "apache", ""), mutationPolicyClaim(serviceMutationStepEnsureApacheReady, "nginx", "", "ready")},
 		{"protected profile cannot prepare nginx", mutationPolicyJob("mail_profile_install", core.MailProfileProtected, ""), mutationPolicyClaim(serviceMutationStepEnsureNginxReady, "nginx", "", "ready")},
 		{"repo enable cannot disable", mutationPolicyJob("repo_enable", "docker", ""), mutationPolicyClaim(serviceMutationStepDisableRepo, "docker", "", "disable")},
 		{"nginx install cannot install node", mutationPolicyJob("service_install", "nginx", ""), mutationPolicyClaim(serviceMutationStepInstallNodeVersion, "node", "22.14.0", "install")},
@@ -448,6 +454,7 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 		"serviceMutationStepStartService":             true,
 		"serviceMutationStepResetFailedUnit":          true,
 		"serviceMutationStepEnsureNginxReady":         true,
+		"serviceMutationStepEnsureApacheReady":        true,
 		"serviceMutationStepIssuePanelCertificate":    true,
 		"serviceMutationStepIssueMailHostCertificate": true,
 		"serviceMutationStepEnableRepo":               true,
@@ -544,8 +551,9 @@ func TestServiceMutationPrivilegedCallsitesCarryTypedClaims(t *testing.T) {
 	// takes no step (the step name stays known for earlier jobs' records).
 	// R4a adds the reach table's sync step: 51 + 1.
 	// The VPN's forward filter after a start adds one step: 52 + 1.
-	if len(seenMethods) != 53 {
-		t.Errorf("production requiredServiceMutationStep claim count=%d want=53", len(seenMethods))
+	// Apache's readiness after its install (D-055, A1a) adds one: 53 + 1.
+	if len(seenMethods) != 54 {
+		t.Errorf("production requiredServiceMutationStep claim count=%d want=54", len(seenMethods))
 	}
 	if file := seenMethods["serviceMutationStepCopyPGDatabase"]; file != "" {
 		t.Errorf("the closed PostgreSQL copy takes a service mutation step again in %s", file)

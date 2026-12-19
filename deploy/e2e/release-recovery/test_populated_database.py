@@ -448,7 +448,7 @@ class PopulatedDatabaseTests(unittest.TestCase):
         with self.assertRaises(p.Refused):
             self.verify(result, 57)
 
-    def test_actual_39_through_82_migrations_add_tables_and_change_no_other_old_row(self):
+    def test_actual_39_through_83_migrations_add_tables_and_change_no_other_old_row(self):
         # alpha.118: 58 application catalog operations, 59 WordPress tools and
         # malware scans, 60 remote backups, 61 service apps; all additive.
         # alpha.119: 62 the first-login tour's state (one table, one trigger),
@@ -482,10 +482,17 @@ class PopulatedDatabaseTests(unittest.TestCase):
         # NOT NULL DEFAULT 0 column on runtime_apps (a table of 63) and
         # permission rows in rights_set_items (a table of 52); no table added,
         # no old table changed.
-        self.assertEqual(len(self.sql), 82, 'a migration after 82 needs its own pin before a candidate carries it')
+        # Apache's site files in the ledger (19 December 2026): 83 rebuilds
+        # managed_site_files (a table of 44, not an old one) to allow the kind
+        # apache_vhost: every row copied with its id and values, the counter
+        # and the index kept; no table or column added, no old table or row
+        # changed. The populated fixture has no managed_site_files row (the
+        # table is empty after 44 here), so the rows' survival is shown by
+        # test_migration83_carries_every_managed_site_files_row_its_ids_and_counter.
+        self.assertEqual(len(self.sql), 83, 'a migration after 83 needs its own pin before a candidate carries it')
         counts = {58: 102, 59: 107, 60: 110, 61: 113, 62: 114, 63: 117, 64: 118, 65: 121,
                   66: 123, 67: 129, 68: 134, 69: 135, 70: 136, 71: 137, 72: 140, 73: 140, 74: 141,
-                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148}
+                  75: 141, 76: 143, 77: 146, 78: 146, 79: 148, 80: 148, 81: 148, 82: 148, 83: 148}
         for version, tables in counts.items():
             with self.subTest(version=version):
                 self.setUp()
@@ -504,9 +511,59 @@ class PopulatedDatabaseTests(unittest.TestCase):
                 if version >= 72:
                     expected_columns['sessions'] = expected_columns.get('sessions', ()) + ('last_seen_at', 'client_ip', 'user_agent')
                 self.assertEqual(p.added_columns(version), expected_columns)
-        for version in (83, '82', True):
+        for version in (84, '83', True):
             with self.subTest(version=version), self.assertRaises(p.Refused):
                 self.verify(result, version)
+
+    def test_migration83_carries_every_managed_site_files_row_its_ids_and_counter(self):
+        # 83 rebuilds managed_site_files. The populated fixture leaves that
+        # table empty, so rows are added at schema 82 on the populated copy
+        # (a site of the fixture's own domain, three ledger rows, one decided
+        # by the fixture's user, the last removed so the counter is above the
+        # highest id); after 83 every row is the same, id and values, the
+        # counter is kept, the index is there, apache_vhost is accepted and an
+        # unknown kind still refused. The old tables are proved unchanged by
+        # verify_copy as before (the added sites row is an added row).
+        result = self.migrated_to(82)
+        ids = result['manifest']['fixture_ids']
+        connection = sqlite3.connect(result['database'])
+        connection.execute('PRAGMA foreign_keys=ON')
+        site = connection.execute("INSERT INTO sites(domain_id,document_root) VALUES(?,?)",
+                                  (ids['main'], '/var/www/fixture')).lastrowid
+        for index, (kind, decision, decided_by) in enumerate((('nginx_vhost', 'keep_mine', ids['user']),
+                                                             ('php_pool', '', None), ('app_unit', '', None))):
+            connection.execute("INSERT INTO managed_site_files(site_id,domain_id,kind,path,file_format,body_sha256,written_release,"
+                               "written_at,state,file_sha256,decision,decided_by,decided_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                               (site, ids['main'], kind, '/etc/fixture/' + kind, 'celikpanel-render v2', 'b' * 64,
+                                'v0.1.0-beta.2', 1000 + index, 'owner_edited' if decision else 'managed_unchanged', 'c' * 64,
+                                decision, decided_by, 2000 if decision else 0))
+        connection.execute("DELETE FROM managed_site_files WHERE kind='app_unit'")
+        connection.commit()
+        before = connection.execute('SELECT * FROM managed_site_files ORDER BY id').fetchall()
+        sequence = connection.execute("SELECT seq FROM sqlite_sequence WHERE name='managed_site_files'").fetchone()
+        self.assertEqual(len(before), 2)
+        self.assertEqual(sequence, (3,))
+        apply(connection, self.sql[82:83])
+        self.assertEqual(connection.execute('SELECT * FROM managed_site_files ORDER BY id').fetchall(), before)
+        self.assertEqual(connection.execute("SELECT seq FROM sqlite_sequence WHERE name='managed_site_files'").fetchone(), sequence)
+        self.assertEqual(connection.execute("SELECT count(*) FROM sqlite_sequence WHERE name='managed_site_files_083'").fetchone(), (0,))
+        self.assertEqual(connection.execute("SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='managed_site_files' "
+                                            "AND sql IS NOT NULL").fetchall(), [('managed_site_files_domain',)])
+        new_id = connection.execute("INSERT INTO managed_site_files(site_id,domain_id,kind,path,state) VALUES(?,?,?,?,?)",
+                                    (site, ids['main'], 'apache_vhost', '/etc/fixture/apache', 'absent')).lastrowid
+        self.assertEqual(new_id, 4)
+        with self.assertRaises(sqlite3.IntegrityError):
+            connection.execute("INSERT INTO managed_site_files(site_id,domain_id,kind,path,state) VALUES(?,?,?,?,?)",
+                               (site, ids['main'], 'litespeed_vhost', '/etc/fixture/other', 'absent'))
+        connection.rollback()
+        connection.execute("DELETE FROM managed_site_files WHERE id=?", (new_id,))
+        connection.execute("UPDATE sqlite_sequence SET seq=3 WHERE name='managed_site_files'")
+        connection.commit()
+        self.assertEqual(connection.execute('PRAGMA foreign_key_check').fetchall(), [])
+        connection.close()
+        proof = self.verify(result, 83)
+        self.assertEqual(proof['old_rows_missing_or_changed'], 0)
+        self.assertEqual(proof['tables']['sites']['added'], 1)
 
     def test_migration78_tells_the_own_mail_name_only_where_the_certificate_secured_mail(self):
         # alpha.134: 78 sets domains.mail_clients_use_own_name to 1 exactly for

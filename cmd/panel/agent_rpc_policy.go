@@ -192,7 +192,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.CloseSideDoorsV1 Agent.SyncReachV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityServiceLifecycle, `
-		Agent.EnsureNginxReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
+		Agent.EnsureNginxReady Agent.EnsureApacheReady Agent.ResetFailedUnitMutation Agent.ServiceMutationAction
 		Agent.StartServiceMutation Agent.SetEmergencyUnitLockV1
 		Agent.ServerRebootV1
 		DBManager.Prepare DBManager.Stop DBManager.StopInstances
@@ -595,6 +595,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.ConfigureMailSubmission":     agentRPCDeploymentTimeout,
 	"Agent.ConfigureWebmail":            agentRPCDeploymentTimeout,
 	"Agent.EnsureNginxReady":            agentRPCDeploymentTimeout,
+	"Agent.EnsureApacheReady":           agentRPCDeploymentTimeout,
 	"Agent.InstallCustomCertificate":    agentRPCDeploymentTimeout,
 	"Agent.InstallNodeVersion":          agentRPCDeploymentTimeout,
 	"Agent.InstallRoundcube":            agentRPCDeploymentTimeout,
