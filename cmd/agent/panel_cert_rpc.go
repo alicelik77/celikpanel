@@ -56,6 +56,14 @@ var (
 		name, config string,
 	) error {
 		web, ok := a.webServer()
+		if installedWebServer() == webServerApache {
+			// A1b: the challenge site is the installed web server's.
+			apache, apacheOK, err := a.webServerFor(webServerApache)
+			if err != nil {
+				return err
+			}
+			web, ok = apache, apacheOK
+		}
 		if !ok {
 			return fmt.Errorf("nginx configuration manager is unavailable")
 		}
@@ -401,6 +409,9 @@ func (a *Agent) panelCertificateChallengeArgs(
 	ctx context.Context,
 	domain string,
 ) ([]string, error) {
+	if installedWebServer() == webServerApache {
+		return a.panelCertificateApacheChallengeArgs(ctx, domain)
+	}
 	if _, err := panelCertLookPath("nginx"); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return []string{"--standalone"}, nil
