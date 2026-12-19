@@ -39,6 +39,9 @@ type Agent struct {
 	// webAdapter replaces the web server's adapter in tests (web_server.go);
 	// nil in the Agent, which uses nginxGen's.
 	webAdapter webServerAdapter
+	// apacheGen writes the sites recorded on Apache (D-055, A1a); the
+	// adapter is chosen by the site's record (webServerFor).
+	apacheGen *services.ApacheGenerator
 }
 
 // RPC Methods Implementation
@@ -875,6 +878,12 @@ func main() {
 		log.Fatalf("Failed to create nginx generator: %v", err)
 	}
 	startClock.step("nginx generator")
+	// D-055 (A1a): Apache's site writer, used only for a site whose record
+	// names Apache, on a server where Apache is installed.
+	apacheGen, err := services.NewApacheGenerator()
+	if err != nil {
+		log.Fatalf("Failed to create the Apache generator: %v", err)
+	}
 	// alpha.127: empty owner include directories that a site deletion left
 	// before alpha.126 (a deletion stuck on alpha.125). Only empty, real
 	// directories no site file refers to; before the RPC service starts, so
@@ -922,6 +931,7 @@ func main() {
 		parser:      parser.NewNginxParser(),
 		systemdMgr:  sysMgr,
 		nginxGen:    nginxGen,
+		apacheGen:   apacheGen,
 		phpManager:  phpMgr,
 		userManager: userMgr,
 		sqliteAdmin: sqliteAdmin,

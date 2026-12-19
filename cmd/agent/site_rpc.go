@@ -157,6 +157,41 @@ type siteLifecycleOps struct {
 	// is one is refused before anything is made. Nil skips it (component
 	// tests); the Agent's own operations always set it.
 	databaseRoles func([]string) transport.PostgreSQLRoleNamesResponse
+	// apache (D-055, A1a): the site's file is Apache's. Its traffic log is
+	// not written yet (A1b), so the creation item carries none.
+	apache bool
+}
+
+// resolvedSiteLifecycleOpsFor is resolvedSiteLifecycleOps with the site's
+// file written and removed by the web server the site is recorded on (D-055,
+// A1a): nginx's adapter for "" and "nginx", exactly as before; Apache's for
+// "apache"; a coded refusal when the record names a web server that cannot
+// write the site here. Component tests' own operations are kept as they are.
+func (a *Agent) resolvedSiteLifecycleOpsFor(webServer string) (siteLifecycleOps, error) {
+	web, _, err := a.webServerFor(webServer)
+	if err != nil {
+		return siteLifecycleOps{}, err
+	}
+	ops := a.resolvedSiteLifecycleOps()
+	if a.siteOps == nil && isApache(web) {
+		bindSiteWebServer(&ops, web)
+		ops.apache = true
+	}
+	return ops, nil
+}
+
+// bindSiteWebServer makes the web server's adapter write and remove the
+// site's file (web_server.go).
+func bindSiteWebServer(ops *siteLifecycleOps, web webServerAdapter) {
+	ops.applyVhost = web.ApplyVhost
+	ops.applySiteVhost = web.ApplyManagedVhost
+	ops.removeVhost = func(domain string) error {
+		backup, err := web.RemoveSiteVhost(domain)
+		if backup != "" {
+			log.Printf("DeleteSite %s: the vhost was not CelikPanel's unchanged text; a copy is kept as %s", domain, backup)
+		}
+		return err
+	}
 }
 
 func (a *Agent) resolvedSiteLifecycleOps() siteLifecycleOps {
@@ -460,6 +495,7 @@ func (a *Agent) validatedCreateSiteRequest(
 		SSLType:             "none",
 		ProjectType:         req.ProjectType,
 		FileTrigger:         transport.SiteFileTriggerCreate,
+		WebServer:           req.WebServer,
 	}
 	if len(req.ServerNames) > 0 {
 		// The Panel's managed host names: the creation vhost is then the
@@ -585,7 +621,21 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 	// (PHP form, file access leftovers, PostgreSQL roles, hosting root), so
 	// that "something of that name is already there" is always the typed
 	// answer and never hidden behind another one.
-	ops := a.resolvedSiteLifecycleOps()
+	ops, err := a.resolvedSiteLifecycleOpsFor(req.WebServer)
+	if err != nil {
+		// D-055 (A1a): the site's recorded web server cannot write it here;
+		// nothing was made.
+		failCreateSite(reply, req.Domain, "site web server", err, nil)
+		var choice *webServerChoiceError
+		var feature *services.WebServerFeatureRefusedError
+		switch {
+		case errors.As(err, &choice):
+			reply.ErrorCode = choice.Code
+		case errors.As(err, &feature):
+			reply.ErrorCode = transport.SiteWebServerFeatureRefused
+		}
+		return nil
+	}
 	if exists, statErr := ops.pathExists(siteHome); statErr != nil {
 		failCreateSite(reply, req.Domain, "site identity preflight", statErr, nil)
 		return nil
@@ -888,13 +938,17 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		// identity above; the Panel's challenge file is written with the vhost
 		// (D-031 step 1b), and its directory created 0755.
 		challengeRoot, _ := hostingpath.ACMEChallengeRoot(vhostReq.SubscriptionID, vhostReq.DomainID)
-		result, applyErr := ops.applySiteVhost(services.ManagedVhostItem{
+		item := services.ManagedVhostItem{
 			Domain:            rendered.Domain,
 			Body:              rendered.Config,
 			Trigger:           transport.SiteFileTriggerCreate,
 			ACMEChallengeRoot: challengeRoot,
 			TrafficLog:        &services.TrafficLogItem{DomainID: vhostReq.DomainID, Counted: true},
-		})
+		}
+		if ops.apache {
+			item.TrafficLog = nil
+		}
+		result, applyErr := ops.applySiteVhost(item)
 		reply.SiteFile = &result
 		reply.NginxConfig = services.SealManagedText(rendered.Config)
 		err = applyErr
@@ -926,7 +980,15 @@ func (a *Agent) CreateSite(req transport.CreateSiteRequest, reply *transport.Cre
 		// Only when nginx was reloaded with the configuration it had before
 		// (set12: a put-back whose nginx -t refused it elsewhere is not
 		// reloaded, and the sentence of this code would not hold).
-		if errors.As(err, &refused) && errors.As(err, &restored) && restored.Reloaded() {
+		var refusedApache *services.ApacheConfigRefusedError
+		if errors.As(err, &refusedApache) && errors.As(err, &restored) && restored.Reloaded() {
+			reply.ErrorCode = transport.WebServerRefusedConfig
+			line := []rune(refusedApache.FirstLine())
+			if len(line) > 300 {
+				line = line[:300]
+			}
+			reply.ErrorDetail = string(line)
+		} else if errors.As(err, &refused) && errors.As(err, &restored) && restored.Reloaded() {
 			reply.ErrorCode = transport.WebServerRefusedConfig
 			line := []rune(refused.FirstLine())
 			if len(line) > 300 {
@@ -1076,7 +1138,13 @@ func (a *Agent) DeleteSite(req *DeleteSiteRequest, resp *DeleteSiteResponse) err
 		return nil
 	}
 
-	ops := a.resolvedSiteLifecycleOps()
+	// D-055 (A1a): the site's file is removed by the web server it is
+	// recorded on; nothing is closed or removed when that one cannot.
+	ops, err := a.resolvedSiteLifecycleOpsFor(req.WebServer)
+	if err != nil {
+		resp.Error = "refusing to delete a site whose recorded web server cannot remove its file here: " + err.Error()
+		return nil
+	}
 	var failures []siteLifecycleFailure
 	keepFailure := func(step string, err error) {
 		if err != nil {

@@ -24,6 +24,11 @@ type DeleteSiteRequest struct {
 	// may go on, NotDeleted when it would refuse. The Panel asks this before
 	// it starts a person's deletion, so a refusal changes nothing.
 	CheckOnly bool `json:"check_only,omitempty"`
+	// WebServer (D-055, A1a, additive) is the web server the site is
+	// recorded on (sites.web_server). The Agent writes the site's files with
+	// that web server's writer and refuses, with a code, when it is not the
+	// one installed. "" is nginx (an older Panel).
+	WebServer string `json:"web_server,omitempty"`
 }
 
 // Why a person's deletion of a site was refused before anything was closed

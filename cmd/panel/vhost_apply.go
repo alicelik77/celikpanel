@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -81,20 +82,23 @@ func (p *Panel) buildVhostRequest(
 		projectType                  string
 		appPort, forwardCode         *int
 		forwardTo                    *string
+		webServer                    string
 	)
 	err := p.db.GetDB().QueryRowContext(ctx, `
 		SELECT s.id, d.subscription_id, d.name, s.document_root, s.php_fpm_socket,
 		       s.ssl_enabled, s.ssl_cert_path, s.ssl_key_path,
 		       COALESCE(s.redirect_www, false),
 		       COALESCE(s.force_https, false), COALESCE(s.hsts_enabled, false), COALESCE(s.hsts_max_age, 31536000),
-		       COALESCE(s.project_type,'php'), s.app_port, s.forward_to, s.forward_code
+		       COALESCE(s.project_type,'php'), s.app_port, s.forward_to, s.forward_code,
+		       COALESCE(s.web_server,'')
 		FROM sites s JOIN domains d ON d.id = s.domain_id
 		WHERE s.domain_id = ?`, domainID).
 		Scan(&siteID, &subscriptionID, &domainName, &docroot, &phpSocket,
 			&sslEnabled, &certPath, &keyPath,
 			&redirectWWW,
 			&forceHTTPS, &hstsEnabled, &hstsMaxAge,
-			&projectType, &appPort, &forwardTo, &forwardCode)
+			&projectType, &appPort, &forwardTo, &forwardCode,
+			&webServer)
 	if err != nil {
 		return applyVhostRPCRequest{}, err
 	}
@@ -148,6 +152,8 @@ func (p *Panel) buildVhostRequest(
 		SSLType: "none", ProjectType: projectType,
 		ServerNames: serverNames, ACMEChallengeNames: acmeChallengeNames,
 		RedirectWWW: redirectWWW,
+		// D-055 (A1a): the record names the web server that writes the site.
+		WebServer: core.SiteWebServerOnTheWire(webServer),
 	}
 	if phpSocket != nil {
 		req.PHPSocket = *phpSocket

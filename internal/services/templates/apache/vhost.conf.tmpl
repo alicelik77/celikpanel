@@ -1,0 +1,324 @@
+# Apache vhost for {{.Domain}}
+# Written by CelikPanel. Put your own additions in {{.OwnerIncludeDir}}/*.conf;
+# CelikPanel never writes there. If you change this file, CelikPanel keeps
+# your file and asks you before it replaces it. Keep the lines that include
+# {{.PanelManagedDir}}: that directory is CelikPanel's (certificate
+# validation) and CelikPanel writes there without touching this file.
+# CelikPanel yazdı. Kendi eklemeleriniz {{.OwnerIncludeDir}}/*.conf içine;
+# CelikPanel oraya hiç yazmaz. Bu dosyayı değiştirirseniz CelikPanel
+# dosyanızı korur ve değiştirmeden önce size sorar. {{.PanelManagedDir}}
+# satırlarını koruyun: o dizin CelikPanel'indir (sertifika doğrulaması).
+# Site ID: {{.SiteID}} · Project type: {{.ProjectType}}
+
+{{- /* Isolation between customers on Apache (D-055, A1a; measured on Debian
+    13 and Ubuntu 26.04, APACHE-FACTS Q1 and Q2). Apache's workers read every
+    site's files through the web server's group, so in every directory this
+    file serves: AllowOverride None (a site's .htaccess is never read: with
+    it, one SetHandler or RewriteRule line hands this site's scripts to
+    another site's PHP pool), no AllowOverrideList, and Options None (no
+    folder listings, no links of either kind: SymLinksIfOwnerMatch loses a
+    race, measured; no CGI, no server-side includes, no MultiViews). The
+    site's home above its document root is closed too, so a site that
+    replaces its document root with a link is not followed.
+    Rewrites live in this virtual host only: a rewrite inside a Directory
+    would need a link option.
+    Müşteriler arası yalıtım: .htaccess hiç okunmaz, Options None (bağlantı,
+    listeleme, CGI yok); yeniden yazmalar yalnız sanal konak bağlamında. */}}
+{{- define "names"}}
+    ServerName {{.Domain}}
+{{- if .Aliases}}
+    ServerAlias{{range .Aliases}} {{.}}{{end}}
+{{- end}}
+{{- end}}
+
+{{- define "logs"}}
+    ErrorLog {{.LogDir}}/{{.Domain}}-error.log
+    CustomLog {{.LogDir}}/{{.Domain}}-access.log combined
+{{- end}}
+
+{{- /* CelikPanel's own include point (D-031, step 1b): the ACME HTTP-01
+    alias (acme-http-01.conf, root-owned validation content only, never the
+    site's public_html), written there instead of into this file.
+    CelikPanel'in kendi ekleme noktası. */}}
+{{- define "panel-include"}}
+    # CelikPanel's own parts of this site (certificate validation) / CelikPanel'in parçaları
+    IncludeOptional {{.PanelManagedDir}}/*.conf
+{{- end}}
+
+{{- define "owner-include"}}
+    # Your additions for this site (virtual host context) / Bu site için eklemeleriniz
+    IncludeOptional {{.OwnerIncludeDir}}/*.conf
+{{- end}}
+
+{{- /* The bare name goes to www.; the certificate validation path stays
+    reachable. %{SERVER_NAME} is the name the visitor asked for (nginx's
+    $host). */}}
+{{- define "www-redirect-http"}}
+{{- if .RedirectWWW}}
+    # The bare name goes to www. / Çıplak ad www.'ye gider
+    RewriteCond %{SERVER_NAME} ={{.Domain}} [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^/(.*)$ {{if and .ForceHTTPS (ne .SSLType "none")}}https{{else}}http{{end}}://www.{{.Domain}}/$1 [R=301,L]
+{{- end}}
+{{- end}}
+
+{{- define "www-redirect-https"}}
+{{- if .RedirectWWW}}
+    # The bare name goes to www. / Çıplak ad www.'ye gider
+    RewriteCond %{SERVER_NAME} ={{.Domain}} [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^/(.*)$ https://www.{{.Domain}}/$1 [R=301,L]
+{{- end}}
+{{- end}}
+
+{{- /* The folders: the site's home closed, the document root served with
+    nothing a file in it can change.
+    Klasörler: ev dizini kapalı, belge kökü sunulur. */}}
+{{- define "folders"}}
+    DocumentRoot {{.DocumentRoot}}
+    <Directory {{.SiteHome}}>
+        Options None
+        AllowOverride None
+        Require all denied
+    </Directory>
+    <Directory {{.DocumentRoot}}>
+        Options None
+        AllowOverride None
+        Require all granted
+        DirectoryIndex {{.IndexFiles}}
+    </Directory>
+{{- end}}
+
+{{- /* Dotfiles are refused except .well-known (the same rule as nginx's
+    `location ~ /\.(?!well-known).*`): .env and .git carry a framework's
+    passwords; certificates are issued through .well-known/acme-challenge.
+    A Location section is applied after the folders, so it wins.
+    Nokta dosyaları .well-known dışında reddedilir. */}}
+{{- define "dotfiles"}}
+    <LocationMatch "/\.(?!well-known)">
+        Require all denied
+    </LocationMatch>
+{{- end}}
+
+{{- define "content"}}
+{{- if eq .ProjectType "php"}}
+{{template "folders" .}}
+
+    {{- /* A .php address runs only when that file exists, and only in this
+        site's own PHP-FPM pool; the socket is written here by root and
+        nothing in the site's folder can change it. Nginx's rule for rule:
+        /missing.php is 404 (try_files $fastcgi_script_name =404) and
+        /picture.jpg/x.php runs nothing (Apache maps it to picture.jpg, which
+        is no .php file, and refuses the extra path). An address that is no
+        file and no folder, and does not end in .php, goes to the site's
+        index.php with its query string (try_files $uri $uri/
+        /index.php?$query_string).
+        .php adresi yalnız dosya varsa ve yalnız sitenin kendi PHP-FPM
+        havuzunda çalışır; dosya ya da klasör olmayan adres index.php'ye
+        gider. */}}
+    # PHP runs only for a .php file that exists, in this site's own pool / Yalnız var olan .php dosyası, sitenin kendi havuzunda
+    <FilesMatch "\.php$">
+        <If "-f %{REQUEST_FILENAME}">
+            SetHandler "proxy:unix:{{.PHPSocket}}|fcgi://localhost"
+        </If>
+    </FilesMatch>
+
+    RewriteEngine On
+{{- template "www-redirect-content" .}}
+    # Every other address goes to index.php / Diğer her adres index.php'ye
+    RewriteCond %{REQUEST_URI} !\.php$
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
+    RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d
+    RewriteRule ^ /index.php [L]
+{{template "dotfiles" .}}
+{{- else}}
+{{template "folders" .}}
+
+    {{- /* A static site has no PHP handler, so a .php file would be served as
+        its source (database credentials and all). 403 on purpose: it says
+        the file is there and is not executed.
+        Statik sitede .php dosyası kaynak olarak verilmez (403). */}}
+    # PHP does not run here and its source is not published / PHP çalışmaz, kaynağı da verilmez
+    <FilesMatch "\.(php|phtml|phps|php[0-9])$">
+        Require all denied
+    </FilesMatch>
+{{- if .RedirectWWW}}
+
+    RewriteEngine On
+{{- template "www-redirect-content" .}}
+{{- end}}
+{{template "dotfiles" .}}
+{{- end}}
+{{- end}}
+
+{{- define "www-redirect-content"}}{{if .HTTPSBlock}}{{template "www-redirect-https" .}}{{else}}{{template "www-redirect-http" .}}{{end}}{{end}}
+
+{{- /* TLS policy: the same as nginx's (Mozilla "intermediate", guidelines
+    6.0): TLS 1.2 and 1.3 only; for TLS 1.2 only ECDHE with AEAD ciphers;
+    the client chooses; session tickets off; no OCSP stapling. HTTP/2 is
+    offered (event MPM, mod_http2).
+    TLS ilkesi nginx'inkiyle aynı. */}}
+{{- define "tls-settings"}}
+    SSLEngine on
+    SSLCertificateFile {{.SSLCert}}
+    SSLCertificateKeyFile {{.SSLKey}}
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    SSLCipherSuite ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
+    SSLHonorCipherOrder off
+    SSLSessionCacheTimeout 86400
+    SSLSessionTickets off
+    Protocols h2 http/1.1
+{{- if .HSTSEnabled}}
+    Header always set Strict-Transport-Security "max-age={{.HSTSMaxAge}}"
+{{- else}}
+    # A disabled policy must actively clear a cached HSTS decision while
+    # HTTPS is still available; omitting the header cannot undo browser state.
+    Header always set Strict-Transport-Security "max-age=0"
+{{- end}}
+{{- end}}
+
+{{- /* The validation-only block of names such as mail.<domain>: only ACME
+    HTTP-01, never the website under a mail hostname. A named template, so
+    the Agent can look for exactly this text in a file the owner kept. */}}
+{{- define "acme-names-server"}}
+# Validation-only names such as mail.<domain>. This block deliberately serves
+# only ACME HTTP-01; it never publishes the website under a mail hostname.
+<VirtualHost *:80>
+    ServerName {{index .ACMEChallengeNames 0}}
+{{- if gt (len .ACMEChallengeNames) 1}}
+    ServerAlias{{range $i, $n := .ACMEChallengeNames}}{{if $i}} {{$n}}{{end}}{{end}}
+{{- end}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+{{template "panel-include" .}}
+
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ - [R=404,L]
+</VirtualHost>
+{{- end}}
+
+{{- /* A CelikPanel page (suspended, maintenance, traffic limit): every
+    request gets the page with 503, Retry-After and no-store; nothing of the
+    customer is served (no document root of the site, no PHP, no owner
+    include). The Panel's include stays, so certificates keep renewing.
+    CelikPanel sayfası: her isteğe 503; müşteri içeriği yok, sertifika
+    doğrulaması kalır. */}}
+{{- define "panel-page"}}
+    # {{.PageMarker}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+    ErrorDocument 503 "{{.PageHTML}}"
+    Header always set Retry-After "{{.PageRetryAfter}}"
+    Header always set Cache-Control "no-store"
+
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ - [R=503,L]
+{{- end}}
+
+{{- if .ACMEChallengeNames}}
+{{template "acme-names-server" .}}
+{{- end}}
+
+{{- if .Page}}
+<VirtualHost *:80>
+{{- template "names" .}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+{{template "panel-page" .}}
+</VirtualHost>
+{{- if and (ne .SSLType "none") .SSLCert}}
+
+<VirtualHost *:443>
+{{- template "names" .}}
+{{template "tls-settings" .}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+{{template "panel-page" .}}
+</VirtualHost>
+{{- end}}
+{{- else if eq .ProjectType "forwarding"}}
+{{- if eq .SSLType "none"}}
+<VirtualHost *:80>
+{{- template "names" .}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+
+    RewriteEngine On
+{{- template "www-redirect-http" .}}
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^(.*)$ {{.ForwardTo}}$1 [R={{.ForwardCode}},L]
+{{template "owner-include" .}}
+</VirtualHost>
+{{- else}}
+# Forwarding HTTP server
+<VirtualHost *:80>
+{{- template "names" .}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+
+    RewriteEngine On
+{{- template "www-redirect-http" .}}
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+{{- if .ForceHTTPS}}
+    RewriteRule ^/(.*)$ https://%{SERVER_NAME}/$1 [R=301,L]
+{{- else}}
+    RewriteRule ^(.*)$ {{.ForwardTo}}$1 [R={{.ForwardCode}},L]
+{{template "owner-include" .}}
+{{- end}}
+</VirtualHost>
+
+# Forwarding HTTPS server
+<VirtualHost *:443>
+{{- template "names" .}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+{{template "tls-settings" .}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+
+    RewriteEngine On
+{{- template "www-redirect-https" .}}
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^(.*)$ {{.ForwardTo}}$1 [R={{.ForwardCode}},L]
+{{template "owner-include" .}}
+</VirtualHost>
+{{- end}}
+{{- else if eq .SSLType "none"}}
+<VirtualHost *:80>
+{{- template "names" .}}
+{{template "logs" .}}
+{{template "panel-include" .}}
+{{template "content" .}}
+{{template "owner-include" .}}
+</VirtualHost>
+{{- else}}
+# HTTP server
+<VirtualHost *:80>
+{{- template "names" .}}
+{{template "panel-include" .}}
+{{- if .ForceHTTPS}}
+    DocumentRoot {{.ACMEChallengeRoot}}
+
+    RewriteEngine On
+{{- template "www-redirect-http" .}}
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^/(.*)$ https://%{SERVER_NAME}/$1 [R=301,L]
+{{- else}}
+{{template "logs" .}}
+{{template "content" .}}
+{{template "owner-include" .}}
+{{- end}}
+</VirtualHost>
+
+# HTTPS server
+<VirtualHost *:443>
+{{- template "names" .HTTPS}}
+{{template "tls-settings" .HTTPS}}
+{{template "logs" .HTTPS}}
+{{template "panel-include" .HTTPS}}
+{{template "content" .HTTPS}}
+{{template "owner-include" .HTTPS}}
+</VirtualHost>
+{{- end}}

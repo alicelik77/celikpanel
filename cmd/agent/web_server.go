@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strings"
 
 	"github.com/alicelik/celikpanel/internal/services"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -83,4 +86,173 @@ func (a *Agent) webServer() (webServerAdapter, bool) {
 		return a.webAdapter, true
 	}
 	return nginxWebServer{a.nginxGen}, a.nginxGen != nil
+}
+
+// The web servers a site's record can name (sites.web_server).
+const (
+	webServerNginx  = "nginx"
+	webServerApache = "apache"
+)
+
+// webServerChoiceError is a request whose recorded web server cannot write
+// the site here (D-055, A1a): unknown, not the one installed, or not
+// supported on this system. Code is a transport.SiteWebServer* code. Nothing
+// was written.
+type webServerChoiceError struct {
+	Code      string
+	WebServer string
+	Detail    string
+}
+
+func (e *webServerChoiceError) Error() string {
+	return fmt.Sprintf("%s: the site is recorded on %q, %s; nothing was written", e.Code, e.WebServer, e.Detail)
+}
+
+// webServerInstalled says whether a web server's program is on this server
+// (a test seam): /usr/sbin/apache2 for Apache (Debian and Ubuntu), nginx's
+// binary for nginx.
+var webServerInstalled = func(id string) bool {
+	var paths []string
+	switch id {
+	case webServerNginx:
+		paths = []string{"/usr/sbin/nginx", "/usr/bin/nginx"}
+	case webServerApache:
+		paths = []string{"/usr/sbin/apache2"}
+	}
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+// apacheSystemSupported says whether Apache's writer supports this system
+// (a test seam): Debian 13 and Ubuntu 26.04 only (decision 1 of A1a); Arch
+// and every other release answers a coded refusal.
+var apacheSystemSupported = func() bool {
+	profile, err := detectHostPlatform()
+	if err != nil {
+		return false
+	}
+	return (profile.ID == "debian" && profile.Version == "13") ||
+		(profile.ID == "ubuntu" && profile.Version == "26.04")
+}
+
+// webServerFor is the adapter of the web server the site's record names
+// (D-055, A1a): the Panel sends the record with every request that writes,
+// removes, inspects or validates a site's files, and nothing decides the
+// writer from what happens to be installed. "" is nginx (an older Panel).
+// A record that names a web server CelikPanel cannot write for here is a
+// coded refusal: an unknown id; Apache on a system its writer does not
+// support or where it is not installed; nginx where Apache is the web
+// server installed and nginx is not. ok is false when the Agent has no
+// generator for nginx (the callers' own "not available" answers, as before).
+//
+// Sitenin kaydındaki web sunucusunun bağdaştırıcısı; yazıcıyı kurulu olan
+// belirlemez, kayıt belirler.
+func (a *Agent) webServerFor(id string) (webServerAdapter, bool, error) {
+	switch id {
+	case "", webServerNginx:
+		if webServerInstalled(webServerApache) && !webServerInstalled(webServerNginx) {
+			return nil, false, &webServerChoiceError{Code: transport.SiteWebServerNotInstalled, WebServer: webServerNginx,
+				Detail: "but nginx is not installed here and Apache is"}
+		}
+		web, ok := a.webServer()
+		return web, ok, nil
+	case webServerApache:
+		if !apacheSystemSupported() {
+			return nil, false, &webServerChoiceError{Code: transport.SiteWebServerNotSupported, WebServer: id,
+				Detail: "and CelikPanel writes Apache's sites on Debian 13 and Ubuntu 26.04 only"}
+		}
+		if !webServerInstalled(webServerApache) {
+			return nil, false, &webServerChoiceError{Code: transport.SiteWebServerNotInstalled, WebServer: id,
+				Detail: "but Apache is not installed here"}
+		}
+		if a == nil || a.apacheGen == nil {
+			return nil, false, &webServerChoiceError{Code: transport.SiteWebServerNotInstalled, WebServer: id,
+				Detail: "but this Agent has no Apache writer"}
+		}
+		return apacheWebServer{a.apacheGen}, true, nil
+	}
+	return nil, false, &webServerChoiceError{Code: transport.SiteWebServerUnknown, WebServer: id,
+		Detail: "which is not a web server CelikPanel writes sites for"}
+}
+
+// isApache says whether an adapter is Apache's.
+func isApache(web webServerAdapter) bool {
+	_, ok := web.(apacheWebServer)
+	return ok
+}
+
+// apacheWebServer is Apache's generator as the adapter. What this slice does
+// not render for Apache is refused with its code, never written without it.
+type apacheWebServer struct {
+	*services.ApacheGenerator
+}
+
+var _ webServerAdapter = apacheWebServer{}
+
+func apacheFeatureRefusal(feature string) error {
+	return &services.WebServerFeatureRefusedError{Server: webServerApache, Feature: feature}
+}
+
+// ApplyVhost is the unmanaged write; on Apache only the panel certificate's
+// webroot site would use it, which is not on Apache yet.
+func (apacheWebServer) ApplyVhost(string, string) error {
+	return apacheFeatureRefusal(services.WebFeaturePanelCertificate)
+}
+
+// ApplyVhostWithCommandRunner: the same.
+func (apacheWebServer) ApplyVhostWithCommandRunner(context.Context, string, string, services.NginxCommandRunner) error {
+	return apacheFeatureRefusal(services.WebFeaturePanelCertificate)
+}
+
+// ApplySiteSettingsInclude: the PHP limits include is not on Apache yet.
+func (apacheWebServer) ApplySiteSettingsInclude(transport.SiteSettingsIncludeRequest) transport.SiteSettingsIncludeResponse {
+	return transport.SiteSettingsIncludeResponse{Outcome: transport.SiteSettingsIncludeRefused,
+		Error: apacheFeatureRefusal(services.WebFeaturePHPLimits).Error()}
+}
+
+// PublishAppInclude: an application's include is not on Apache yet.
+func (apacheWebServer) PublishAppInclude(string, string, string) error {
+	return apacheFeatureRefusal(services.WebFeatureAppInclude)
+}
+
+// RemoveAppInclude: nothing of an application is ever written on Apache, so
+// there is nothing to remove; it is refused the same way, never pretended.
+func (apacheWebServer) RemoveAppInclude(string, string) error {
+	return apacheFeatureRefusal(services.WebFeatureAppInclude)
+}
+
+// normalizedWebServerID is a record's web server with "" read as nginx (an
+// older Panel).
+func normalizedWebServerID(id string) string {
+	if id == "" {
+		return webServerNginx
+	}
+	return id
+}
+
+// apacheRequestRefusal is the part of a site request Apache's writer does not
+// render in this slice (D-055, A1a), before anything is rendered; the data's
+// own parts are refused by services.ApacheRefusal.
+func apacheRequestRefusal(req *ApplyVhostRequest) error {
+	switch {
+	case req.ProbeValidation:
+		return apacheFeatureRefusal(services.WebFeatureValidationProbe)
+	case req.WebSettings != nil && strings.TrimSpace(req.WebSettings.Directives) != "":
+		return apacheFeatureRefusal(services.WebFeatureDirectives)
+	case req.WebSettings != nil && req.WebSettings.Settings.PageCache:
+		return apacheFeatureRefusal(services.WebFeaturePageCache)
+	case req.WebSettings != nil:
+		return apacheFeatureRefusal(services.WebFeatureWebSettings)
+	case req.MailAutoconfig != nil:
+		return apacheFeatureRefusal(services.WebFeatureMailAutoconfig)
+	case len(req.ProtectedDirs) > 0:
+		return apacheFeatureRefusal(services.WebFeatureProtectedFolders)
+	case len(req.Redirects) > 0:
+		return apacheFeatureRefusal(services.WebFeatureRedirects)
+	}
+	return nil
 }

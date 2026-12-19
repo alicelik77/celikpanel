@@ -69,7 +69,8 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 // Arch), so a missing one never fails a unit.
 //
 //   - the web server's, the mail services', the certificates' and the DNS
-//     servers' configuration and data: /etc/nginx, /etc/postfix (the mailbox and
+//     servers' configuration and data: /etc/nginx, /etc/apache2 (D-055, A1a:
+//     Apache's site files name their domains as nginx's do), /etc/postfix (the mailbox and
 //     forwarding maps), /etc/postfwd, /etc/dovecot, /etc/opendkim, /var/mail (the
 //     mailboxes' folders, one per domain), /etc/letsencrypt, /etc/bind,
 //     /var/cache/bind (the zone files, one per domain), /etc/named.conf and
@@ -128,7 +129,7 @@ const LoginJailsHidden = "/run/celikpanel-ftp"
 // the site's account; the same holds). The filtered /etc/passwd and /etc/group
 // (AccountViewLine) show only the system's accounts and the site's own.
 var NameHiddenPaths = []string{
-	"/etc/nginx", "/var/log",
+	"/etc/nginx", "/etc/apache2", "/var/log",
 	"/etc/postfix", "/etc/postfwd", "/etc/dovecot", "/etc/opendkim", "/var/mail", "/etc/letsencrypt",
 	"/etc/bind", "/var/cache/bind", "/etc/named.conf", "/var/named", "/etc/powerdns", "/var/lib/powerdns",
 	"/etc/systemd/system", "/run/systemd/transient", "/run/systemd/userdb", PHPHiddenBus,

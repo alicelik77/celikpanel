@@ -97,7 +97,7 @@ func TestTheOneListIsEachPathOnceWithItsDash(t *testing.T) {
 	}
 	// The reviewed places where a site's account could read other customers'
 	// names, written out here (not read from the list under test).
-	for _, hidden := range []string{"/etc/nginx", "/var/log", "/etc/postfix", "/etc/postfwd", "/etc/dovecot",
+	for _, hidden := range []string{"/etc/nginx", "/etc/apache2", "/var/log", "/etc/postfix", "/etc/postfwd", "/etc/dovecot",
 		"/etc/opendkim", "/var/mail", "/etc/letsencrypt", "/etc/bind", "/var/cache/bind", "/etc/named.conf",
 		"/var/named", "/etc/powerdns", "/var/lib/powerdns", "/etc/systemd/system", "/run/systemd/transient",
 		"/run/systemd/userdb", "/run/dbus", "/etc/ssh/sshd_config.d", "/etc/vsftpd", "/etc/cron.allow",
