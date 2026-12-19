@@ -510,7 +510,7 @@ func defaultPHPVersionFromInstalledMetas() string {
 			continue
 		}
 		status, depends, _ := strings.Cut(strings.TrimSpace(string(out)), "\t")
-		if !strings.HasSuffix(status, "install ok installed") {
+		if !dpkgStatusInstalled(status) {
 			continue
 		}
 		if match := phpMetaDependsVersion.FindStringSubmatch(depends); match != nil && phpVersionInstalled(match[1]) {

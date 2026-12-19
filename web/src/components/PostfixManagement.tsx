@@ -302,13 +302,15 @@ interface MailPolicyRaise {
 }
 
 // The words of each raise: what the limit is, from what to what; an
-// expression the number replaced is named with what it was. None: ''.
-// Her yükseltmenin sözcükleri; yoksa ''.
+// expression the number replaced is named with what it was. A limit set to 0
+// (a message size of 0) has no limit now and is said so, never "to 0".
+// None: ''.
+// Her yükseltmenin sözcükleri; 0 "sınır yok" diye söylenir; yoksa ''.
 function raisedWords(raised: MailPolicyRaise[] | undefined, t: ReturnType<typeof useI18n>['t'], locale: string): string {
     const mb = (bytes: number) => bytes === 0 ? '0'
         : `${(bytes / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
     return (Array.isArray(raised) ? raised : []).filter((r) => r && (r.name === 'virtual_mailbox_limit' || r.name === 'mailbox_size_limit'))
-        .map((r) => t(`postfix.raised.${r.name}` as TranslationKey, {
+        .map((r) => t(`postfix.${r.to === 0 ? 'unlimited' : 'raised'}.${r.name}` as TranslationKey, {
             from: r.from === String(r.from_bytes) ? mb(r.from_bytes) : `${r.from} (${mb(r.from_bytes)})`,
             to: mb(r.to),
         })).join(' ');

@@ -157,7 +157,8 @@ func (p hostStrictServiceStateProbe) InstalledPackages(family string) (map[strin
 		name := line
 		if family == "apt" {
 			fields := strings.Fields(line)
-			if len(fields) < 4 || strings.Join(fields[len(fields)-3:], " ") != "install ok installed" {
+			// A held package is installed (dpkg_status.go).
+			if len(fields) < 4 || !dpkgStatusInstalled(strings.Join(fields[len(fields)-3:], " ")) {
 				continue
 			}
 			name = fields[0]

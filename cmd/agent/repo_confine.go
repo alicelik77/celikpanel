@@ -268,7 +268,7 @@ func parseDpkgStatus(r io.Reader) (map[string][]string, error) {
 	scanner.Buffer(make([]byte, 64<<10), 4<<20)
 	var name, version, status string
 	flush := func() {
-		if name != "" && version != "" && strings.HasSuffix(status, "install ok installed") {
+		if name != "" && version != "" && dpkgStatusInstalled(status) {
 			out[name] = append(out[name], version)
 		}
 		name, version, status = "", "", ""

@@ -192,8 +192,10 @@ const (
 )
 
 // apacheDpkgStatusArgs reads dpkg's three words directly (want, error flag,
-// status); packageInstalledForProfile is not used: it counts a held or
-// half-configured package as absent (review 2, M1).
+// status); packageInstalledForProfile is not used: it counted a held package
+// as absent (review 2, M1; it no longer does since 19 Dec 2026), and it still
+// counts a half-configured one as absent, where this step needs a third
+// answer. "Installed" is the Agent's one rule, dpkgStatusInstalled.
 var apacheDpkgStatusArgs = []string{"-W", "-f=${db:Status-Want} ${db:Status-Eflag} ${db:Status-Status}", "apache2"}
 
 // apachePackageStateAt reads apache2's state. Absent: no such package
@@ -222,13 +224,11 @@ func apachePackageStateAt(ctx context.Context, run apacheReadyRunner) (apachePac
 			next:   "run `dpkg-query -W apache2` and `dpkg --audit`, fix what they show, then install Apache from Components"}
 	}
 	state := strings.Join(fields, " ")
-	if fields[1] == "ok" {
-		switch fields[2] {
-		case "not-installed", "config-files":
-			return apachePackageAbsent, nil
-		case "installed":
-			return apachePackageInstalled, nil
-		}
+	if dpkgStatusInstalled(state) {
+		return apachePackageInstalled, nil
+	}
+	if fields[1] == "ok" && (fields[2] == "not-installed" || fields[2] == "config-files") {
+		return apachePackageAbsent, nil
 	}
 	// Fix round 4 (review 3A, S1): the one-step path first. Finishing the
 	// operation by hand leaves an installed Apache whose installer CelikPanel
