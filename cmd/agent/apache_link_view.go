@@ -580,7 +580,10 @@ func planApacheLinkView(ctx context.Context, env apacheReadyEnv, run apacheReady
 	dropInPath := filepath.Join(env.dropInDir, apacheLinkViewDropInName)
 	form, err := readApacheUnitForm(ctx, run)
 	if err != nil {
-		return nil, false, fmt.Errorf("%s: %v; nothing was changed", transport.ApacheReadyUnitNotMeasured, err)
+		return nil, false, &apacheReadyRefusal{code: transport.ApacheReadyUnitNotMeasured,
+			reason: "systemd could not say where apache2.service's files are (" + err.Error() + ")",
+			who:    "the server's administrator",
+			next:   "check `systemctl status apache2` and `systemctl cat apache2`, then install or repair Apache from Components"}
 	}
 	if err := checkApacheUnitForm(form, dropInPath); err != nil {
 		return nil, false, err
