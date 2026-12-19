@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { formatDateTime, formatTime } from '../lib/dateFormat';
 import { setupDNSTranslation } from '../i18n/setupDNS';
@@ -94,19 +94,33 @@ export function SetupNameStep({ value, suggestion, mainDomain, onChange, invalid
     </section>;
 }
 
+// The first setup's question when the server came with Exim (D-055's
+// amendment): its own module, loaded only where the Panel offers the removal.
+// İlk kurulumun Exim sorusu; yalnız Panel kaldırmayı önerdiğinde yüklenir.
+const SetupMailChoice = lazy(() => import('./SetupMailChoice').then(module => ({ default: module.SetupMailChoice })));
+
 // One block for each installed program that keeps a choice from being set up
 // (bag 1). It says what cannot be set up, why, that the server's owner
-// removes the program on the server (the panel never does, D-022), his exact
-// command, and that the page notices by itself. Built from the catalogue's
-// shared conflict data, never from one program's name.
-// Bir secimi engelleyen her kurulu program icin tek blok.
-export function SetupBlockers({ catalog }: { catalog: SetupComponentCatalog }) {
+// removes the program on the server, his exact command, and that the page
+// notices by itself. Built from the catalogue's shared conflict data, never
+// from one program's name. A row the Panel offers to remove (remove_offer:
+// the Exim that came with Debian or Ubuntu) is a question instead: the panel
+// removes it only as the owner's confirmed action on the screen, with what
+// is deleted shown first (D-022, narrowed by D-055's amendment of 19
+// December 2026); it never runs the owner's command.
+// Bir secimi engelleyen her kurulu program icin tek blok; Panel'in
+// kaldirmayi onerdigi satir bir sorudur.
+export function SetupBlockers({ catalog, onRemoved }: { catalog: SetupComponentCatalog; onRemoved?: (removed: boolean) => void }) {
     const { t } = useI18n();
-    const blockers = setupBlockers(catalog);
-    if (blockers.length === 0) return null;
+    const found = setupBlockers(catalog);
+    if (found.length === 0) return null;
+    const offered = onRemoved ? found.filter(row => row.remove_offer === true) : [];
+    const blockers = found.filter(row => !offered.includes(row));
     const lookup = new Map(catalog.components.map(row => [row.id, row]));
     const name = (id: string) => componentName(lookup.get(id) ?? id, t);
-    return <div role="alert" data-setup-blockers="" className="space-y-4 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm leading-6 text-fg">
+    return <div className="space-y-4">
+        {offered.map(row => <Suspense key={row.id} fallback={null}><SetupMailChoice row={row} onRemoved={onRemoved!} /></Suspense>)}
+        {blockers.length > 0 && <div role="alert" data-setup-blockers="" className="space-y-4 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm leading-6 text-fg">
         {blockers.map(row => {
             const program = componentName(row, t);
             const roles = (['mail', 'web'] as const).filter(role => setupRoleBlockers(role, catalog).includes(row));
@@ -123,12 +137,15 @@ export function SetupBlockers({ catalog }: { catalog: SetupComponentCatalog }) {
                 <p className="text-fg-muted">{t('setup.seat.resume')}</p>
             </div>;
         })}
+    </div>}
     </div>;
 }
 
-export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, customized, onCustomize, onReset, disabled }: {
+export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, customized, onCustomize, onReset, disabled, onMailServerRemoved }: {
     roles: SetupRoles; onRoles: (roles: SetupRoles) => void; catalog: SetupComponentCatalog | null; server: string; serverCount: 1 | 2;
     customized: boolean; onCustomize: () => void; onReset: () => void; disabled: boolean;
+    /** D-055's amendment: the first setup removed the mail server on the owner's confirmation (or tried to). */
+    onMailServerRemoved?: (removed: boolean) => void;
 }) {
     const { t, locale } = useSetupWizardI18n();
     // The name sits mid-sentence in English ("What will this server (x) do?"); Turkish starts the sentence with it.
@@ -145,7 +162,7 @@ export function SetupRolesStep({ roles, onRoles, catalog, server, serverCount, c
     const blockedBy = (role: keyof SetupRoles) => role === 'dns' ? [] : setupRoleBlockers(role, catalog);
     return <fieldset className="space-y-4" disabled={disabled}>
         <legend className="text-xl font-semibold">{t('setup.v2.roles.title', { server: titleServer })}</legend>
-        {catalog && setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} /></div>}
+        {catalog && setupBlockers(catalog).length > 0 && <div className="pt-2"><SetupBlockers catalog={catalog} onRemoved={onMailServerRemoved} /></div>}
         <p className="max-w-2xl pt-2 text-sm leading-6 text-fg-muted">{t('setup.v2.roles.help')}</p>
         <div className="grid gap-3">{cards.map(card => {
             const held = blockedBy(card.role);

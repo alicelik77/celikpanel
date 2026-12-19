@@ -1248,9 +1248,16 @@ func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceReq
 		// A unit that had failed before its removal stays listed by systemd
 		// as "not-found failed" until its failed state is reset (measured on
 		// Debian 13, fix round 1); nothing is left to stop, so this only
-		// clears that record.
+		// clears that record, and only when the unit is gone: a unit file
+		// the owner wrote keeps its failed state (review of fix round 1,
+		// item 5).
 		if systemctl, resolveErr := serviceMutationSystemctlResolver(); resolveErr == nil {
-			_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+			eximForgetFailedUnit(func() (string, error) {
+				out, err := serviceMutationCommand(ctx, systemctl, "show", eximUnitName+".service", "--property=LoadState", "--value").Output()
+				return strings.TrimSpace(string(out)), err
+			}, func() {
+				_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+			})
 		}
 		if note := a.eximAfterRemoval(); note != "" {
 			resp.Detail += " — " + note

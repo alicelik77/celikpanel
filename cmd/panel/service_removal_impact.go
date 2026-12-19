@@ -178,7 +178,7 @@ type serviceRemovalImpactResponse struct {
 // whole set the owner's command names) and the queue said as unknown.
 // Exim kaldırmasının pencereye giden bilgisi.
 func eximRemovalFacts(svc *core.ManagedService, family, packageName string, preview transport.ServiceRemovalPreviewResponse, observations []serviceObservation) *transport.MailServerRemovalFacts {
-	if svc == nil || svc.ID != core.EximServiceID || family != "apt" || packageName != "" {
+	if !core.MailServerRemovalShownFirst(svc, family) || packageName != "" {
 		return nil
 	}
 	if preview.MailServerRemoval != nil {

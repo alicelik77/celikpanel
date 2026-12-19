@@ -335,10 +335,15 @@ type ManagedService struct {
 	// installed). RemovalDeletes names, per family, the settings directory
 	// the command also deletes, as the package manager documents it (a purge
 	// deletes the packages' configuration files), so the owner is told before
-	// he runs it. The panel never runs any of this: OwnerRemovalCommand only
-	// writes the command the owner runs himself (D-022).
+	// he runs it. OwnerRemovalCommand only writes the command the owner runs
+	// himself. The panel runs a removal only as the owner's own confirmed
+	// action on the screen, after the screen has shown what is deleted (the
+	// Uninstall of Components, and the first setup's offer to remove an Exim
+	// the server came with: D-055's amendment of 19 December 2026, which
+	// narrows D-022 for that case); never by itself.
 	// RemovalPackages: sahibin hizmeti tamamen kaldirmak icin kaldirdigi
-	// paketler; panel bunlari calistirmaz, yalniz komutu yazar.
+	// paketler; panel kaldirmayi yalniz sahibin ekrandaki onayiyla, neyin
+	// silinecegini gosterdikten sonra yapar.
 	RemovalPackages map[string][]string
 	RemovalPurge    bool
 	RemovalDeletes  map[string]string
@@ -595,7 +600,7 @@ func SeatHolder(svc *ManagedService, installed map[string]bool) *ManagedService 
 // OwnerRemovalCommand is the command the server's owner runs to remove svc
 // from this package family, or "" when the catalogue has no checked removal
 // packages for it (RemovalPackages; never a fallback to Packages). The panel
-// only shows it; it never runs it (D-022). Package names come from this fixed
+// only shows it; it never runs this command (D-022). Package names come from this fixed
 // catalogue, never from the host. Every command asks before it removes
 // anything (no -y, --noconfirm or --assumeyes).
 // OwnerRemovalCommand: sahibin kendi calistirdigi kaldirma komutu; panel
@@ -669,6 +674,38 @@ func EximAptRemovalPackagesFor(daemons []string) []string {
 		}
 	}
 	return out
+}
+
+// MailServerRemovalShownFirst reports whether removing svc on this package
+// family is the removal whose facts are read and shown before the owner can
+// confirm it: its packages, its configuration folder with the place where his
+// added files are kept, and the messages waiting in its queue (Exim on
+// Debian and Ubuntu, D-055). The removal preview carries them
+// (mail_server_removal); the Components dialog and the first setup keep
+// their confirm button closed until they were read and shown.
+// Onaydan önce bilgisi okunup gösterilmesi gereken kaldırma: Debian ve
+// Ubuntu'da Exim.
+func MailServerRemovalShownFirst(svc *ManagedService, family string) bool {
+	return svc != nil && svc.ID == EximServiceID && family == "apt"
+}
+
+// SetupOffersMailServerRemoval reports whether the first setup offers to
+// remove svc, an installed program that holds the SMTP-server seat, so that
+// e-mail is set up with the seat's own server (D-055's amendment of 19
+// December 2026, the owner's "ilk kurulum sorsun, postfix önerilen olsun"):
+// only Exim on Debian and Ubuntu, whose removal facts are shown first and
+// whose removal the Agent carries out on this family (its checked removal
+// packages and its package evidence). The caller adds that it is installed
+// and blocks a choice. The removal itself is Components' Uninstall, run only
+// on the owner's confirmation on the screen.
+// İlk kurulum, posta koltuğunu tutan Exim'i yalnız Debian/Ubuntu'da,
+// sahibin ekrandaki onayıyla kaldırmayı önerir.
+func SetupOffersMailServerRemoval(svc *ManagedService, family string) bool {
+	if !MailServerRemovalShownFirst(svc, family) || len(svc.RemovalPackages[family]) == 0 || InstalledEvidenceFor(svc, family) != EvidencePackage {
+		return false
+	}
+	seat := GetManagedServiceByID(SMTPServerForSeat(nil))
+	return seat != nil && seat.ID != svc.ID && seat.ConflictGroup != "" && seat.ConflictGroup == svc.ConflictGroup
 }
 
 // OwnerRemovalDeletes is the settings directory OwnerRemovalCommand also

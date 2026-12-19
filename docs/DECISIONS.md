@@ -76,6 +76,27 @@ The owner asked for the second mail server in July; the place was kept and the w
 live configuration or assistant-side update of an installed panel. D-022, D-024, D-025 and the
 user-only update rule remain binding.
 
+**Amendment, 19 December 2026 (the owner's answers).** (1) "ilk kurulum sorsun, postfix önerilen
+olsun": on a server that came with Exim, the first setup asks which mail server the server uses,
+and Postfix is the recommended answer. Choosing Postfix removes Exim as the owner's confirmed
+action on the screen, after the screen has shown what is deleted (its packages, its configuration
+folder with the place where his added files are kept, the messages waiting in its queue). Keeping
+Exim leaves it untouched and e-mail not set up by the panel. Exim as a choice of its own appears
+only when its row opens. This narrows D-022's "the panel never removes" for this one case: the
+removal is never silent and never the panel's own decision. (2) On `.htaccess` the owner left the
+decision to the builder ("Dikkatli olarak doğrusunu yap"): Apache under CelikPanel never reads
+`.htaccess`, on any server. Measured: a rewrite rule in `.htaccess` runs a request through another
+site's PHP and reaches services on the loopback address; a safe subset of directives is not known.
+What sites need from it comes from the panel instead (its own rules for known applications,
+screens for redirects and protected folders, a notice naming a site's `.htaccess` files whose
+rules do not apply). (3) The owner then asked for a safe way to give `.htaccess` and approved it
+the same day ("evet ekle"): the panel itself reads a site's `.htaccess`, checks every line, writes
+the harmless ones into the site's own configuration and shows on the site's page each line it did
+not take, with the reason; Apache still never opens the file. A rule that restricts access and
+cannot be carried over closes its folder instead of leaving it open. This work must be in `main`
+and checked before Apache's row opens. This is not a statement of shipped capability; Apache's row
+stays closed.
+
 ## D-054 · A Node.js download is installed only when the publisher's signature verifies
 
 *2026-12-16 · Security lane before the first beta (the owner's rule: no known security hole) · in source with component tests; the real-system check is open; no installed panel changed*

@@ -577,6 +577,12 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		writeNativeCronRemovalRefused(w)
 		return
 	}
+	// The steps a progress window follows (operation_steps.go; the first
+	// setup's removal of Exim reads them, D-055's amendment of 19 December
+	// 2026): the checks before anything changes, the removal itself, then
+	// what follows it. Reported only under a request identity.
+	// İlerleme penceresinin izlediği adımlar.
+	reportOperationStep(r.Context(), "check")
 	release, busy := p.beginServiceMutation(w, r)
 	if busy {
 		return
@@ -663,6 +669,20 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.ServiceID != "roundcube" {
+		stepPlan := []string{"check"}
+		if req.MoveToolsTo != "" {
+			stepPlan = append(stepPlan, "move_tools")
+		}
+		stepPlan = append(stepPlan, "remove")
+		if uninstallRewiresMailFilters(core.GetManagedServiceByID(req.ServiceID)) {
+			stepPlan = append(stepPlan, "mail_filter")
+		}
+		if uninstallReconfiguresDatabaseTools(req.ServiceID) {
+			stepPlan = append(stepPlan, "database_tools")
+		}
+		reportOperationPlan(r.Context(), append(stepPlan, "firewall", "refresh")...)
+	}
 	// Move the PHP tools off the version first, each move verified; nothing
 	// is removed unless every move succeeded (alpha.104, C).
 	// Önce PHP araçlarını sürümden taşı; her taşıma doğrulanır.
@@ -700,6 +720,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 				"Removing this version would also remove packages it does not name, so no tool was moved and nothing was removed.", "", details)
 			return
 		}
+		reportOperationStep(r.Context(), "move_tools")
 		moved, failure, err := p.movePHPToolsBeforeVersionRemoval(r.Context(), removedVersion, req.MoveToolsTo)
 		if err != nil {
 			writeAgentError(w, err, "move PHP tools")
@@ -879,6 +900,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	reportOperationStep(r.Context(), "remove")
 	var resp transport.UninstallServiceResponse
 	err = p.withStandaloneAgentMutation(r.Context(), "service_uninstall", req.ServiceID, req.Package, func(callCtx context.Context, binding agentMutationBinding) error {
 		request := transport.InstallServiceRequest{
@@ -979,6 +1001,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	// bağlanır.
 	var mailFilterSyncErr error
 	if svc := core.GetManagedServiceByID(req.ServiceID); uninstallRewiresMailFilters(svc) {
+		reportOperationStep(r.Context(), "mail_filter")
 		var wireResp transport.WireMailFiltersResponse
 		err := p.withStandaloneAgentMutation(r.Context(), "mail_filter_wire", req.ServiceID, "", func(callCtx context.Context, binding agentMutationBinding) error {
 			request := transport.ServiceMutationRequest{ServiceMutationBinding: binding}
@@ -1004,6 +1027,7 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if uninstallReconfiguresDatabaseTools(req.ServiceID) {
+		reportOperationStep(r.Context(), "database_tools")
 		var dbtResp transport.ConfigureDBToolsResponse
 		err := p.withStandaloneAgentMutation(r.Context(), "dbtools_configure", req.ServiceID, "", func(callCtx context.Context, binding agentMutationBinding) error {
 			request := transport.ServiceMutationRequest{ServiceMutationBinding: binding}
@@ -1025,7 +1049,9 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	// Removed service's ports should close; re-sync the firewall.
 	// Kaldırılan servisin portları kapanmalı; güvenlik duvarını yeniden senkronla.
+	reportOperationStep(r.Context(), "firewall")
 	firewallErr := p.syncFirewallLocked(r.Context())
+	reportOperationStep(r.Context(), "refresh")
 	// Refresh the scan cache so the page tells the truth immediately — the
 	// install path always did this; uninstall silently skipped it and the
 	// removed service kept its old row until someone pressed Scan.

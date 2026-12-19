@@ -225,3 +225,13 @@ işi `main`'e girip gerçek sistemlerde denenene kadar kodda kapalı kalır. Kim
 aktarmaya, TLS'e, müşteriler arası yalıtıma ya da internetten erişilebilen bir şeye dokunan dilim,
 iki bağımsız inceleme ve gerçek sistem denemesiyle bir güvenlik işidir. Bu karar canlı
 yapılandırmaya ya da kurulu panellerin asistan tarafından güncellenmesine izin vermez.
+
+The owner amended D-055 on 19 December 2026 (see its amendment): on a server that came with Exim,
+the first setup asks which mail server to use, Postfix recommended; choosing it removes Exim only as
+the owner's confirmed action on the screen, after what is deleted is shown. Apache under CelikPanel
+never reads `.htaccess`, on any server; the panel provides what sites need from it instead.
+
+Sahip 19 Aralık 2026'da D-055'i değiştirdi (değişikliğine bakın): Exim ile gelen bir sunucuda ilk
+kurulum hangi posta sunucusunun kullanılacağını sorar, önerilen Postfix'tir; seçilirse Exim yalnız
+neyin silineceği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır. CelikPanel'in yönettiği
+Apache hiçbir sunucuda `.htaccess` okumaz; sitelerin ondan beklediğini panel verir.

@@ -74,6 +74,27 @@ Sahip ikinci posta sunucusunu Temmuz'da istemişti; yer ayrıldı, iş yapılmad
 yapılandırmaya ya da kurulu bir panelin asistan tarafından güncellenmesine izin vermez. D-022,
 D-024, D-025 ve paneli yalnız kullanıcının güncellemesi kuralı bağlayıcıdır.
 
+**Değişiklik, 19 Aralık 2026 (sahibin yanıtları).** (1) "ilk kurulum sorsun, postfix önerilen
+olsun": Exim ile gelen bir sunucuda ilk kurulum, sunucunun hangi posta sunucusunu kullanacağını
+sorar; önerilen yanıt Postfix'tir. Postfix seçilirse Exim, ekranda neyin silineceği gösterildikten
+sonra (paketleri, yapılandırma klasörü ve sahibin eklediği dosyaların saklandığı yer, kuyruğunda
+bekleyen iletiler) sahibin ekrandaki onayıyla kaldırılır. Exim'i korumak onu olduğu gibi bırakır;
+panel bu sunucuda e-posta kurmaz. Exim ayrı bir seçenek olarak ancak satırı açıldığında görünür.
+Bu, D-022'nin "panel kaldırmaz" kuralını yalnız bu durum için daraltır: kaldırma hiçbir zaman
+sessiz ve hiçbir zaman panelin kendi kararı değildir. (2) `.htaccess` konusunda sahip kararı
+yapana bıraktı ("Dikkatli olarak doğrusunu yap"): CelikPanel'in yönettiği Apache hiçbir sunucuda
+`.htaccess` okumaz. Ölçüldü: `.htaccess` içindeki bir yönlendirme kuralı isteği başka bir sitenin
+PHP'sinden geçirir ve sunucunun kendi iç adresindeki hizmetlere ulaşır; güvenli bir yönerge alt
+kümesi bilinmiyor. Sitelerin ondan beklediğini panel verir (bilinen uygulamalar için kendi
+kuralları, yönlendirme ve korumalı klasör ekranları, bir sitenin kuralları uygulanmayan
+`.htaccess` dosyalarını adıyla söyleyen bir bildirim). (3) Sahip ardından `.htaccess`'i güvenle
+vermenin bir yolunu sordu ve aynı gün onayladı ("evet ekle"): bir sitenin `.htaccess` dosyasını
+panel kendisi okur, her satırı denetler, zararsız olanları sitenin kendi yapılandırmasına yazar ve
+almadığı her satırı nedeniyle sitenin sayfasında gösterir; Apache dosyayı yine hiç açmaz. Erişimi
+kısıtlayan ve taşınamayan bir kural, klasörünü açık bırakmak yerine kapatır. Bu iş, Apache'nin
+satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır. Bu, yayımlanmış bir yetenek beyanı
+değildir; Apache'nin satırı kapalıdır.
+
 ## D-054 · Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur
 
 *2026-12-16 · İlk betadan önce güvenlik işi (sahibin kuralı: bilinen güvenlik açığı yok) · kaynakta, bileşen testleriyle; gerçek sistem denemesi açık; hiçbir kurulu panel değişmedi*
