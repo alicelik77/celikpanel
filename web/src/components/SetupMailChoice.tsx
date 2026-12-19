@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { setupMailChoiceTranslation } from '../i18n/setupMailChoice';
 import type { TranslationKey } from '../i18n/en';
-import { readApiError, refusalParts, type ApiError } from '../lib/apiError';
+import { apiErrorText, readApiError, refusalText, type ApiError } from '../lib/apiError';
 import { componentName } from '../lib/componentName';
 import { followOperation, type OperationEnd, type OperationReport } from '../lib/confirmAction';
 import type { SetupMailRemovalPreview } from '../lib/mailServerRemoval';
@@ -100,9 +100,11 @@ async function readPreview(serviceId: string, signal?: AbortSignal): Promise<Pre
 // The server's own words are kept beside the sentence only on the English
 // screen: they are English (review M2: no raw English on the Turkish screen).
 // Sunucunun İngilizce sözü yalnız İngilizce ekranda cümlenin yanında kalır.
+// (Only helpers the screens already share: a new one would add an export to the boot path.)
 function reasonOf(problem: ApiError, t: T, locale: string): string {
-    const { text, raw } = refusalParts(problem, t, 'setup.mailChoice.refusedNow');
-    return raw && locale === 'en' ? t('problem.failedBecause', { sentence: text, reason: raw }) : text;
+    if (locale === 'en') return refusalText(problem, t, 'setup.mailChoice.refusedNow');
+    const text = apiErrorText(problem, t, 'setup.mailChoice.refusedNow');
+    return text === problem.message ? t('setup.mailChoice.refusedNow') : text;
 }
 
 // After the removal changed the server, a later step's failure says so, in
