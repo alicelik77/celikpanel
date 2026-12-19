@@ -48,6 +48,28 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.3" aria-labelledby="h-v0.1.0-beta.3">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.3">v0.1.0-beta.3</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.3</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Security</th><td data-k="Change">A site’s own PHP, programs and scheduled tasks no longer see the folders of a second web server or a second mail server (Apache’s and Exim’s).</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Security</th><td data-k="Change">The server’s command that creates an administrator no longer turns a customer’s or a reseller’s account into one; it refuses and changes nothing.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Saving a larger message size no longer stops mail delivery: Postfix’s mailbox file limit is raised with it, and the Postfix page offers “Fix mail delivery” when delivery is stopped. A message larger than the mailbox quota plus Dovecot’s allowance (10 MB by default) is refused while the sender is connected.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">Components lists only what can be installed on this server, or is installed, and a package put on hold counts as installed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">On a server where Exim is installed, the first setup asks which mail server to use and recommends Postfix. Exim is removed only on your confirmation, after the window lists what is deleted; a removal never installs anything, and waiting mail is not deleted.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Add domain offers Forwarding with a target address and 301 or 302; the server checks the target exactly as the Site section does.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">An account’s user name can be changed: your own on My account with your current password, and an account you manage on Users.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">CelikDBManager v0.1.0-beta.4: an empty database or schema offers a “New table” button that opens the table designer.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.3.md">Full release notes of v0.1.0-beta.3</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.2" aria-labelledby="h-v0.1.0-beta.2">
 <header><span class="num">2026-12-18</span><h2 id="h-v0.1.0-beta.2">v0.1.0-beta.2</h2></header>
 <div>
