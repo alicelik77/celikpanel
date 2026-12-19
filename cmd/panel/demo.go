@@ -56,6 +56,13 @@ func (p *Panel) seedDemoAccounts() {
 	for _, acc := range demoAccounts {
 		existing, err := p.users.GetByUsername(ctx, acc.Username)
 		if err == nil {
+			// A user name can be changed (19 December 2026): an account of another
+			// role may hold a demo name now. It is never given the demo password
+			// or the demo role. Adı başka roldeki bir hesap tutuyorsa dokunulmaz.
+			if existing.Role != acc.Role {
+				log.Printf("demo: %s is held by an account of another role; left as it is", acc.Username)
+				continue
+			}
 			existing.PasswordHash = hash
 			existing.Role = acc.Role
 			if err := p.users.UpdateAndRevokeSessions(ctx, existing); err != nil {
@@ -93,7 +100,8 @@ func (p *Panel) seedDemoData() {
 
 	reseller, err1 := p.users.GetByUsername(ctx, "reseller")
 	customer, err2 := p.users.GetByUsername(ctx, "customer")
-	if err1 != nil || err2 != nil {
+	// Only the demo roles are wired (a renamed account may hold a demo name).
+	if err1 != nil || err2 != nil || reseller.Role != "reseller" || customer.Role != "customer" {
 		return
 	}
 

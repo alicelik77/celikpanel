@@ -115,6 +115,14 @@ export function usePanelSession() {
             }
         }
     }, [availability, settle, reachedLimit]);
+    // The person changed something about themselves (their user name): who is signed in is read again. A read that
+    // is already running may have begun before the change, so it is set aside (as markUnavailable does) and a new one
+    // starts: the screen always ends with what the server says after the change. A read only.
+    // Kişi kendi adını değiştirdi: süren okuma bırakılır, yeni bir kimlik okuması başlar.
+    const rereadIdentity = useCallback(() => {
+        pending.current?.abort(); pending.current = null; generation.current++;
+        void retry();
+    }, [retry]);
     const transitionAuthentication = useCallback((identity: CurrentUser | null) => {
         pending.current?.abort(); pending.current = null;
         const sequence = ++generation.current;
@@ -170,5 +178,5 @@ export function usePanelSession() {
     const unknownState = state === 'auth_unavailable' || state === 'availability_unavailable';
     const unanswered = unknownState && (!answered.current || limitHit);
     const afterAnswer = unanswered && answered.current;
-    return { user, state, checking, unanswered, afterAnswer, failure, generation, retry, transitionAuthentication, markUnavailable, signinUnconfirmed };
+    return { user, state, checking, unanswered, afterAnswer, failure, generation, retry, rereadIdentity, transitionAuthentication, markUnavailable, signinUnconfirmed };
 }

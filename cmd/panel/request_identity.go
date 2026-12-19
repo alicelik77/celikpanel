@@ -167,6 +167,11 @@ var (
 	requestIdentityRouteOwnEmail = requestIdentityRoute{
 		pattern: ownEmailPath, timeout: 30 * time.Second, digest: requestIdentityEmailDigest,
 	}
+	// The signed-in person's own user name change (19 December 2026), built as
+	// the email change: the stored digest leaves the current password out.
+	requestIdentityRouteOwnUsername = requestIdentityRoute{
+		pattern: ownUsernamePath, timeout: 30 * time.Second, digest: requestIdentityUsernameDigest,
+	}
 )
 
 // requestIdentityRoutePHPToolBind (alpha.104): moving a PHP tool installs
@@ -263,6 +268,9 @@ var requestIdentityRouteMailboxEmpty = requestIdentityRoute{
 func requestIdentityRouteFor(r *http.Request) (requestIdentityRoute, bool) {
 	if r.Method == http.MethodPut && r.URL.Path == ownEmailPath {
 		return requestIdentityRouteOwnEmail, true
+	}
+	if r.Method == http.MethodPut && r.URL.Path == ownUsernamePath {
+		return requestIdentityRouteOwnUsername, true
 	}
 	if r.Method != http.MethodPost {
 		return requestIdentityRoute{}, false

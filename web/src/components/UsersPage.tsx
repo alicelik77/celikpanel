@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Ban, Copy, Layers, LogIn, Pause, Pencil, Play, Plus, Power, Send, Trash2, Users, XCircle } from 'lucide-react';
+import { Ban, Copy, Layers, LogIn, Pause, Pencil, Play, Plus, Power, Send, Trash2, UserRound, Users, XCircle } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
@@ -26,6 +26,7 @@ import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
 import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { confirmLeaveIfDirty } from './kit/save/leaveGuard';
+import { ManagedUsernameModal } from './ChangeUsernameModal';
 
 // Account management: the admin/reseller view over the role hierarchy.
 // Everything here mirrors what the API enforces — role options, visibility
@@ -111,6 +112,10 @@ function AccountsTab({ isAdmin, onCreatePlan }: { isAdmin: boolean; onCreatePlan
     // aboneliği olan hesaplar (listede işaretlenir).
     const [suspension, setSuspension] = useState<SuspensionTarget | null>(null);
     const suspended = useSuspendedOwners();
+    // The account whose user name is being changed (19 December 2026); the
+    // server applies the same rule as for every other change of a row.
+    // Kullanıcı adı değiştirilen hesap.
+    const [renaming, setRenaming] = useState<PanelUser | null>(null);
 
     // Every change re-reads this list and every other place that shows
     // accounts, invitations, plans or their usage: no page refresh is needed.
@@ -474,6 +479,9 @@ function AccountsTab({ isAdmin, onCreatePlan }: { isAdmin: boolean; onCreatePlan
                                                             <Layers className="h-4 w-4" />
                                                         </RowBtn>
                                                     )}
+                                                    <RowBtn disabled={!usersKnown} title={t('users.rename')} onClick={() => setRenaming(u)}>
+                                                        <UserRound className="h-4 w-4" />
+                                                    </RowBtn>
                                                     <TransferRowAction user={u} disabled={!usersKnown} />
                                                     <RowBtn disabled={!usersKnown} title={t('users.loginAs')} onClick={() => impersonate(u)}>
                                                         <LogIn className="h-4 w-4" />
@@ -514,6 +522,7 @@ function AccountsTab({ isAdmin, onCreatePlan }: { isAdmin: boolean; onCreatePlan
             </RemoteGate>
             <PendingInvitations />
             {suspension && <SuspensionDialog target={suspension} onClose={() => setSuspension(null)} />}
+            {renaming && <ManagedUsernameModal account={renaming} onClose={() => setRenaming(null)} onChanged={load} />}
             <TransferRequestsList />
             {invitation.dialog}
             {rowInvite.dialog}

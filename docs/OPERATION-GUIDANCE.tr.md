@@ -11585,3 +11585,99 @@ Kod: `cmd/panel/dns_engine_follow_up.go`, `cmd/panel/dns_engine_post_commit.go`
 (`reconcileDNSEnginePostCommitLocked`), `web/src/components/DNSEngineCard.tsx`.
 Testler: `cmd/panel/dns_engine_follow_up_test.go`,
 `web/tests/dns-engine-follow-up.test.mjs`.
+
+## Bir hesabın kullanıcı adını değiştirmek (19 Aralık 2026)
+
+Kaynakta; kurulu bir sunucuda ölçülmedi. Bir hesabın giriş yaptığı adın nasıl
+değiştirileceğini anlatmadan önce bunu okuyun.
+
+**Nerede.**
+- Kişinin kendi adı: Hesabım → "Kullanıcı adı" kartı (`/account#username`),
+  Parola'nın üstünde. "Kullanıcı adını değiştir" panelin kendi penceresini açar:
+  mevcut ad, yeni ad ve mevcut parola.
+- Yönetilen bir hesap: Kullanıcılar → satırdaki "Kullanıcı adını değiştir".
+  Yönetici, yönetici hesapları dışındaki her hesabı; bayi yalnız kendi
+  müşterilerini değiştirir. Yöneticinin parolası, parola sıfırlamada olduğu gibi
+  sorulmaz.
+
+**Kural.** Hesap açılırkenki kuralın aynısı (`internal/auth/validate.go`): 3 ile
+32 karakter, İngilizce harfler, rakamlar, nokta, tire ya da alt çizgi; bir harf
+ya da rakamla başlar; "system" panele ayrılmıştır. Adlar girişteki gibi tam
+karşılaştırılır: büyük/küçük harf fark eder, yalnız harf büyüklüğünü değiştirmek
+de bir değişikliktir. Kaydet yalnız yeni ad mevcut addan farklıyken (kendi
+değişiklikte parola da girilmişken) açıktır; Vazgeç hiçbir şeyi değiştirmez.
+
+**Değişiklikten sonra.**
+- Yeni ad hemen görünür: kart ve üst bilgi kimliği sayfa yenilenmeden yeniden okur.
+- Sonraki giriş yeni adla yapılır; eski ad kimseyi içeri almaz ve başka bir
+  hesaba verilebilir.
+- Kendi değişiklik: değişikliği yapan tarayıcının oturumu sürer; hesabın diğer
+  bütün oturumları kapanır. Yöneticinin değişikliği: adı değişen hesabın bütün
+  oturumları kapanır, açtığı "Olarak giriş yap" oturumu da. İki adımlı kodunu
+  bekleyen girişler baştan başlar; hesabın açık CelikDBManager pencereleri kapanır.
+- Hesabın etkinliğine eski ve yeni adla bir `user.rename` kaydı düşer ("bir
+  kullanıcı adını … olarak değiştirdi"). Önceki kayıtlar yazıldıkları adı korur.
+
+**Kaydederken (D-033).** Alanlar ve düğmeler kilitlenir, değişikliğin
+kaydedildiği ve başka bir şey gerekmediği yazılır. Kim işlem yapar: kimse;
+beklenir. 20 saniye sonra ya da yanıt kaybolduğunda pencere sonucun henüz
+bilinmediğini söyler (hata değildir) ve ad yeniden okunur. Sonraki adım: ada
+bakın; hâlâ eskisiyse yeniden deneyin. Kendi değişiklikte her basış bir istek
+kimliği taşır (D-029): kaybolan yanıt aynı kimlikle bir kez yeniden sorulur, ad
+iki kez değişmez.
+
+**Retler.** Hiçbir ret bir şeyi değiştirmez.
+
+| Kod | Ekranın söylediği (Türkçe) | Kim işlem yapar, sonraki adım |
+| --- | --- | --- |
+| `account_username_invalid` (400) | "Bu kullanıcı adı kullanılamaz; hiçbir şey değiştirilmedi. Kullanıcı adı 3 ile 32 karakter arasıdır: …" | Kişi: kurala uyan bir ad; yeniden kaydeder. |
+| `account_username_reserved` (400) | "Bu kullanıcı adı panelin kendisine ayrılmıştır; hiçbir şey değiştirilmedi. Başka bir ad girin." | Kişi: başka bir ad. |
+| `account_username_unchanged` (409) | "Bu zaten hesabın kullanıcı adı; hiçbir şey değiştirilmedi." | Kimse; pencere kapatılır. |
+| `account_username_taken` (409) | "Bu kullanıcı adını başka bir hesap kullanıyor; hiçbir şey değiştirilmedi. Başka bir ad girin." | Kişi: başka bir ad. Aynı ad için yarışan iki değişiklikten biri kazanır, öteki bunu alır. |
+| `account_username_wrong_password` (403) | "Mevcut parolanız doğru değil; hiçbir şey değiştirilmedi. Giriş yaptığınız parolayı girin." | Kişi (yalnız kendi değişiklik): parola; yanlış denemeler parola değişikliğininkilerle birlikte sayılır. |
+| `account_username_too_many_attempts` (429) | "Çok fazla deneme yapıldı; hiçbir şey değiştirilmedi. Birkaç dakika bekleyip yeniden deneyin." | Kişi: birkaç dakika bekler. |
+| `account_username_changed_elsewhere` (409) | "Bu kaydedilirken hesap başka bir yerde değiştirildi; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | Kişi: sayfayı yeniler, yeniden dener. |
+| `account_username_request_invalid` (400) | "İstek okunamadı; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | Kişi: sayfayı yeniler, yeniden dener. |
+
+Hesabı yönetemeyen biri Kullanıcılar'ın olağan retlerini alır (müşteri ya da
+ekip üyesi için 403, kendisinin olmayan hesap için 404). Böyle bir yanıt ya da
+yukarıdaki kodlardan birini taşımayan başka bir yanıt hiçbir zaman sunucunun
+kendi sözüyle gösterilmez: pencere panelin cümlesini söyler, sunucunun satırı
+varsa Ayrıntılar altındadır.
+- 404: "Bu hesap şu an değiştirebileceğiniz bir hesap değil ya da artık yok; hiçbir şey değiştirilmedi. Hesapları şimdiki hâliyle görmek için sayfayı yenileyin."
+- 403: "Hesabınız bu kullanıcı adını değiştiremez; hiçbir şey değiştirilmedi. Bunu bir yönetici ya da hesabın bağlı olduğu bayi değiştirebilir."
+- Diğerleri: "Kullanıcı adı kaydedilemedi; hiçbir şey değiştirilmedi. Yeniden deneyin; sürerse sunucunun yöneticisi nedeni Ayrıntılar altında okuyabilir."
+
+**"Farklı giriş yap".** "Farklı giriş yap" oturumunda hesap, girilen hesaptır:
+Hesabım o hesabın adını değiştirir ve operatörün değil o hesabın parolasını
+sorar; Kullanıcılar o hesabın yetkileriyle çalışır. Etkinlik kaydı operatörü ve
+adına işlem yapılan hesabı yazar.
+
+**Eski adı koruyanlar.** Sunucuda hiçbir şey panel
+hesabının adını taşımaz: site, FTP, SSH ve veritabanı hesapları alan adından
+adlandırılır; hiçbir parola ya da yol bu adı içermez. Bir abonelik devri isteği,
+alacak hesabın adını müşterinin yazdığı gibi korur; o hesabın adı sonradan
+değişse de: müşteri bu metni kendi listesinde okur, değiştirmek ona hesabın yeni
+giriş adını söylerdi. Onaylayanın penceresi onu "Müşterinin yazdığı ad: …"
+olarak gösterir ve ondan hiçbir şey seçilmez: devri alacak hesabı onaylayan
+listeden seçer ve kastedilen hesap olduğunu kontrol eder (yeniden adlandırmalardan
+sonra bir adı şu an taşıyan hesap, müşterinin kastettiği hesap olmayabilir).
+Geçmiş kayıtlar yazıldıkları adı korur: etkinlik kayıtları, saklanmış
+bildirimler, devir istekleri ve bir devrin önceki sahip kaydı, gönderilmiş
+e-postalar. Doğrulama uygulaması etiket olarak eski adı göstermeye devam eder;
+kod çalışır.
+
+**Boşalan ad ve komut satırı.** `celikpanel create-admin`, adı şu an bir müşteri
+ya da bayi hesabının taşıdığı bir adla çalıştırılırsa hiçbir şeyi değiştirmez ve
+"Bu kullanıcı adını bir müşteri hesabı kullanıyor; hiçbir şey değiştirilmedi.
+Komuta başka bir ad verin ya da önce o hesabın adını panelde değiştirin."
+cümlesiyle (aynı satırda İngilizcesiyle) durur; bir hesabı yalnız o hesap zaten
+yöneticiyse günceller. Adla hesap kurtarma bağlantısını adın şimdiki sahibinin
+kendi doğrulanmış adresine gönderir; boşalan bir ad onu başka birine
+gönderemez.
+
+Kod: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src/components/ChangeUsernameModal.tsx`,
+`web/src/components/AccountPage.tsx`, `web/src/components/UsersPage.tsx`,
+`web/src/lib/ownIdentity.ts`. Testler: `cmd/panel/account_username_handler_test.go`,
+`cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
+`web/tests/access-hold-runtime.test.mjs`.

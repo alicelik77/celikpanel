@@ -57,8 +57,11 @@ const stub = dataModule(`
   export const OwnSessionsCard = () => null, CustomerSessionsCard = () => null;
   // alpha.117: a customer's transfer request reads its own addresses.
   export const TransferRequestCard = () => null;
-  export const useAuth = () => ({ role: 'admin' });
+  export const useAuth = () => ({ role: 'admin', user: { username: 'owner' } });
   export const EmailVerificationCard = () => null;
+  // 19 Dec 2026: the user name card's window has its own test (username-change-mounted).
+  export const ChangeUsernameModal = () => null;
+  export const announceOwnIdentityChanged = () => {};
 `);
 const shared = sharedLayer(stub, { '/lib/requestIdentity': requestIdentityURL });
 const modalURL = shared.compile('components/ChangeEmailModal.tsx');
@@ -71,6 +74,13 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 const flush = async () => { for (let i = 0; i < 4; i += 1) await settled(); };
 let tree;
 let calls;
+
+async function withUsername(response) {
+  if (!(response instanceof Response) || !response.ok) return response;
+  const body = await response.clone().json().catch(() => null);
+  if (!body || typeof body !== 'object' || 'username' in body) return response;
+  return Response.json({ username: 'owner', ...body }, { status: response.status });
+}
 
 // `me` answers each read of /api/v1/auth/me in turn (the last one repeats);
 // `change` answers the PUT.
@@ -93,7 +103,9 @@ function serve({ me = [() => Response.json({ email: 'owner@example.com' })], cha
     if (method === 'GET' && url === '/api/v1/auth/me') {
       const answer = me[Math.min(reads, me.length - 1)];
       reads += 1;
-      return Promise.resolve().then(() => answer());
+      // Since 19 Dec 2026 the User name card reads the same answer; a known
+      // answer carries the name, so only the email card's states are under test.
+      return Promise.resolve().then(() => answer()).then(withUsername);
     }
     if (method === 'GET' && url === '/api/v1/auth/2fa/status') return Promise.resolve(Response.json({ enabled: false }));
     if (method === 'PUT' && url === '/api/v1/auth/email') return Promise.resolve().then(() => change(options));
@@ -144,9 +156,11 @@ test('My email: the card says it is reading, then shows the address and offers t
     await act(async () => { release(); await flush(); });
     assert.ok(text().includes('owner@example.com'));
     assert.equal(buttonNamed(t('account.email.change'))[0].props.disabled, false);
-    // The card sits between Password and Two-step sign-in.
+    // The card sits between Password and Two-step sign-in; since 19 Dec 2026 the
+    // user name card comes first.
     const sections = tree.root.findAll((node) => node.type === 'section').map((node) => node.props.id ?? '');
-    assert.deepEqual(sections.indexOf('email'), 1, 'the email card is not the second card');
+    assert.deepEqual(sections.indexOf('username'), 0, 'the user name card is not the first card');
+    assert.deepEqual(sections.indexOf('email'), 2, 'the email card is not the third card');
   } finally { await cleanup(); }
 });
 

@@ -97,7 +97,9 @@ function panelPath(url: string): string | null {
 // v0.1.0-alpha.99: the signed-in person's own email change is a PUT the
 // server guards the same way (D-029; cmd/panel/account_email_handler.go).
 // Kişinin kendi e-postasını değiştirmesi, sunucunun aynı biçimde koruduğu bir PUT'tur.
-const REASK_PUT_ROUTES = [/^\/api\/v1\/auth\/email$/];
+// 19 December 2026: so is the person's own user name change
+// (cmd/panel/account_username_handler.go). Kendi kullanıcı adı değişikliği de öyledir.
+const REASK_PUT_ROUTES = [/^\/api\/v1\/auth\/email$/, /^\/api\/v1\/auth\/username$/];
 
 export function isReaskRoute(method: string, url: string): boolean {
     const verb = method.toUpperCase();

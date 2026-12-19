@@ -505,6 +505,7 @@ var auditActionNames = []string{
 	"user.create",
 	"user.delete",
 	"user.password_reset",
+	"user.rename",
 	"user.resume",
 	"user.suspend",
 	"versions.customer_offer",

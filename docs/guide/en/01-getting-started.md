@@ -49,7 +49,7 @@ What your plan includes, for example whether you may use SSH or how many mailbox
 
 ## Your account {#your-account}
 
-Your own menu at the top right opens **My account**. There you change your password and your email address, and turn on two-factor authentication. A team member changes the password from the same menu, with **Change password**. **Sign out** is at the bottom of the menu.
+Your own menu at the top right opens **My account**. There you change your user name, your password and your email address, and turn on two-factor authentication. After a new user name you sign in with it; this browser stays signed in and your other sign-ins end. A team member changes the password from the same menu, with **Change password**. **Sign out** is at the bottom of the menu.
 
 ## Getting help {#help}
 

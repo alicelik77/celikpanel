@@ -139,6 +139,7 @@ import type { SiteViewScreenKey } from './screens/siteView/en';
 import type { SiteStepScreenKey } from './screens/siteStep/en';
 import type { DbLoadMemoryScreenKey } from './screens/dbLoadMemory/en';
 import type { RemovalTracesScreenKey } from './screens/removalTraces/en';
+import type { AccountNameScreenKey } from './screens/accountName/en';
 
 export const en = {
     'app.name': 'CelikPanel',
@@ -705,5 +706,6 @@ export type ScreenKey =
     | SiteViewScreenKey
     | SiteStepScreenKey
     | DbLoadMemoryScreenKey
-    | RemovalTracesScreenKey;
+    | RemovalTracesScreenKey
+    | AccountNameScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey;

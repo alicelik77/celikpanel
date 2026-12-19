@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/alicelik/celikpanel/internal/auth"
+	"github.com/alicelik/celikpanel/internal/core"
+	"github.com/alicelik/celikpanel/internal/repositories"
 )
 
 func TestParseAdminCredentialsJSONStrict(t *testing.T) {
@@ -255,5 +258,80 @@ func TestCreateOrUpdateAdminRefusesAnEmailTheCertificateRequestRefuses(t *testin
 	readStored()
 	if email != "Owner@example.com" || hash != storedHash || countUsers() != 1 {
 		t.Fatalf("existing administrator changed: email=%q hashChanged=%v", email, hash != storedHash)
+	}
+}
+
+// 19 December 2026: a user name can be changed, so an administrator's former
+// name can be held by a customer or a reseller. The command line updates an
+// existing account only when it is already an administrator; any other holder
+// of the name is left exactly as it was, and the command says so in both
+// languages and fails.
+func TestCreateOrUpdateAdminNeverPromotesAnAccountThatHoldsTheName(t *testing.T) {
+	database, err := openTemplatePanelDatabase(filepath.Join(t.TempDir(), "panel.sqlite"))
+	if err != nil {
+		t.Fatalf("open panel database: %v", err)
+	}
+	t.Cleanup(database.Close)
+	ctx := context.Background()
+	repo := repositories.NewPostgresUserRepository(database.GetDB())
+	sessions := auth.NewSessionStore(database.GetDB())
+	const password = "Owner-recovery-password!"
+
+	type stored struct{ role, email, hash string }
+	read := func(name string) stored {
+		var row stored
+		if err := database.GetDB().QueryRow(`SELECT role, email, password_hash FROM users WHERE username = ?`, name).
+			Scan(&row.role, &row.email, &row.hash); err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		return row
+	}
+	for _, role := range []string{"customer", "reseller"} {
+		name := "former-admin-" + role
+		holder := &core.User{Username: name, Email: role + "@example.test", PasswordHash: "kept-hash-" + role, Role: role}
+		if err := repo.Create(ctx, holder); err != nil {
+			t.Fatalf("create %s: %v", role, err)
+		}
+		token, err := sessions.Create(ctx, holder.ID)
+		if err != nil {
+			t.Fatalf("session for %s: %v", role, err)
+		}
+		before := read(name)
+		var output bytes.Buffer
+		err = createOrUpdateAdmin(database, adminCredentials{username: name, email: "owner@example.test", password: password}, &output)
+		if err == nil {
+			t.Fatalf("%s: the command changed an account that is not an administrator", role)
+		}
+		for _, want := range []string{"holds this user name, so nothing was changed", "rename that account in the panel first",
+			"hiçbir şey değiştirilmedi", "önce o hesabın adını panelde değiştirin"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("%s: the refusal does not say %q: %v", role, want, err)
+			}
+		}
+		wantHeld := map[string]string{"customer": "a customer account", "reseller": "a reseller account"}[role]
+		if !strings.Contains(err.Error(), wantHeld) || strings.Contains(err.Error(), password) || strings.Contains(err.Error(), holder.Email) {
+			t.Fatalf("%s: the refusal is wrong or names a secret: %v", role, err)
+		}
+		if output.Len() != 0 {
+			t.Fatalf("%s: the command printed success: %q", role, output.String())
+		}
+		if after := read(name); after != before {
+			t.Fatalf("%s: the account changed: %+v -> %+v", role, before, after)
+		}
+		if _, err := sessions.Validate(ctx, token); err != nil {
+			t.Fatalf("%s: the account's session was ended: %v", role, err)
+		}
+	}
+
+	// The administrator case still updates; a new name still creates.
+	if err := createOrUpdateAdmin(database, adminCredentials{username: "owner-admin", email: "first@example.test", password: password}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	var output bytes.Buffer
+	if err := createOrUpdateAdmin(database, adminCredentials{username: "owner-admin", email: "second@example.test", password: "Owner-second-password!"}, &output); err != nil {
+		t.Fatalf("update admin: %v", err)
+	}
+	if got := read("owner-admin"); got.role != "admin" || got.email != "second@example.test" || !strings.Contains(output.String(), "Updated existing administrator") {
+		t.Fatalf("administrator not updated: %+v %q", got, output.String())
 	}
 }

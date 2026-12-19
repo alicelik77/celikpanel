@@ -37,6 +37,8 @@ export type EffectiveRole = 'admin' | 'reseller' | 'customer' | 'additional_user
 export type AccountType = 'account' | 'additional_user';
 
 export interface CurrentUser {
+    /** The account the session acts as (19 Dec 2026); absent from older servers. */
+    account_id?: number;
     username: string;
     role: EffectiveRole;
     effective_role: EffectiveRole;
@@ -390,12 +392,14 @@ export function parseCurrentUser(raw: unknown): CurrentUser {
     if (raw.email !== undefined && typeof raw.email !== 'string') unsupportedAuthIdentity();
     if (raw.impersonating !== undefined && typeof raw.impersonating !== 'boolean') unsupportedAuthIdentity();
     if (raw.impersonator !== undefined && typeof raw.impersonator !== 'string') unsupportedAuthIdentity();
+    if (raw.account_id !== undefined && !Number.isInteger(raw.account_id)) unsupportedAuthIdentity();
 
     const rawFeatures = raw.features === undefined ? {} : raw.features;
     if (!isRecord(rawFeatures)) unsupportedAuthIdentity();
 
     const suspended = parseSuspended(raw.suspended);
     return {
+        account_id: raw.account_id as number | undefined,
         username,
         role,
         effective_role: effectiveRole,

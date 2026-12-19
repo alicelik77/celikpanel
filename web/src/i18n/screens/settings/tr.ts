@@ -507,7 +507,7 @@ export const trSettingsScreens: Record<SettingsScreenKey, string> = {
     'panelUpdate.card.restarting': 'Panel, {version} güncellemesinin bir parçası olarak yeniden başlıyor. Bu sayfa kendiliğinden yeniden bağlanır; hiçbir şeye basmanız gerekmiyor.',
     // --- güncelleme kartı bloğunun sonu ---
     // --- v0.1.0-alpha.98'de Ayarlar'dan çıkan sayfalar (D-037) ---
-    'account.subtitle': 'Kendi girişiniz: parolanız, e-posta adresiniz ve iki faktörlü doğrulama.',
+    'account.subtitle': 'Kendi girişiniz: kullanıcı adınız, parolanız, e-posta adresiniz ve iki faktörlü doğrulama.',
     'account.password.title': 'Parola',
     'account.password.desc': 'Giriş yaptığınız parolayı değiştirin. Önce mevcut parolanız sorulur.',
     // v0.1.0-alpha.99: kişinin kendi e-posta adresi (D-037 eki).

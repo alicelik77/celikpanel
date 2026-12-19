@@ -43,6 +43,8 @@ const icons = new Set(['AlertTriangle', 'XCircle', 'Lock', 'Eye', 'ChevronDown',
 const stubbedComponents = [
   'Link', 'PHPToolVersion', 'PanelPortCard', 'RepoCard', 'SecurityUpdatesCard', 'RoundcubeUpdateCard', 'WebmailAddressCard', 'RestartsCard', 'AppAccountLine', 'IsolationFact', 'TeamMembersPage', 'DNSServerSettings', 'SecurityAuditCard', 'ServerSetupSettings',
   'DomainGeneralSettings', 'DomainSSLOverviewCard', 'DomainMailManager', 'ChangePasswordModal', 'ChangeEmailModal',
+  // 19 Dec 2026: the user name windows have their own test (username-change-mounted).
+  'ChangeUsernameModal', 'ManagedUsernameModal',
   // alpha.114: My plan reads its own address.
   'MyPlanCard',
   'PendingInvitations', 'EmailVerificationCard',
@@ -129,6 +131,7 @@ const stub = dataModule(`
   export const AlertsSection = () => null, ServicesSection = () => null, SitesSection = () => null, SpikeNote = () => null;
   export const useMonitoringWords = () => i18n;
   export const decodeSnapshots = () => [], spikeMarks = () => [], formatBytes = (n) => String(n);
+  export const announceOwnIdentityChanged = () => {};
   export const useDbmToolState = () => ({ loading: false, value: null, waitOver: false, checkAgain: () => {}, reread: () => {} });
   ${stubbedComponents.filter((name) => !icons.has(name)).map((name) => `export const ${name} = (props) => props.children ?? null;`).join('\n')}
 `);
