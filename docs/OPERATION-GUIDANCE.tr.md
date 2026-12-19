@@ -11821,3 +11821,41 @@ Kod: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src
 `web/src/lib/ownIdentity.ts`. Testler: `cmd/panel/account_username_handler_test.go`,
 `cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
 `web/tests/access-hold-runtime.test.mjs`.
+
+### CelikPanel'in sonucunu doğrulayamadığı adım (bulgu D4-1, 19 Aralık 2026)
+
+Debian 13'te bir ilk kurulumda posta profilinin sertifika alt adımı bir kez
+"durable mail_tls_sync terminal state is uncertain: agent service mutation
+response identity does not match the requested durable operation" ile durdu:
+Agent, adımın bitiş isteğine başka bir isteğin işiyle cevap verdi; Panel kendi
+sonucunu doğrulayamadı ve tahmin yürütmek yerine durdu. İkinci başlatma başarılı
+oldu. Ekran "sunucu yöneticisi yukarıdaki nedeni bu sunucuda kontrol edip
+giderir" demişti; oysa onarılacak bir şey yoktu.
+
+Bu durum doğrulanmış bir hata değil, bilinmeyen bir sonuçtur. Hata kodunu
+(`mail_profile_install_failed`) korur, adımı `result_unknown` olur; neden satırı
+yalnız teknik ayrıntıdır. Neden: CelikPanel bu adımın sonucunu doğrulayamadı.
+Kim yapar: sahip. Sonraki adım: Düzeltilmiş planı incele'yi seçip kurulumu
+yeniden başlatmak (Bileşenler'de aynı kurulumu yeniden başlatmak). Nasıl
+sürer: kurulum tamamlananları korur ve adımı yeni kimliklerle bir kez daha
+uygular; bunun için sunucuda kontrol edilecek ya da onarılacak bir şey yoktur.
+Aynı adımda ikinci kez durursa Teknik ayrıntılar altındaki satır sunucu
+yöneticisi ya da destek içindir. İlk kurulum kartı, Bileşenler işlem penceresi
+("kurulum durdu" başlığıyla) ve posta profilinin son deneme satırı bunu söyler.
+
+Bu yönlendirmeyi yalnız o neden alır: `mail_tls_sync` bitişinin başka kimlikte
+bir işle cevaplanması. Kaybolan bitiş cevabı, başarısız ya da uyuşmayan durum
+okuması, hâlâ süren iş, öteki türler (DNS, güvenlik duvarı), yetki gerektiren
+kurtarma, meşgul sunucu ve doğrulanmış hata eski yönlendirmelerini korur. Hiçbir
+sonuç, kalıcı kural ya da Agent davranışı değişmedi; bu cevabı bilinmeyen sonuca
+çeviren Panel kuralı sonraki bir sürümde ayrıca düzeltilir.
+
+Kod: `cmd/panel/service_failure_guidance.go` (`serviceFailureResultUnconfirmed`),
+`cmd/panel/mail_profiles.go` (`latest_attempt_unconfirmed`),
+`web/src/lib/serverSetupGuidance.ts`, `web/src/components/ServerSetup.tsx`,
+`web/src/components/ComponentOperation.tsx`, `web/src/components/OperationOverlay.tsx`,
+`web/src/lib/componentOperationGuidance.ts`, `web/src/lib/mailProfileText.ts`.
+Testler: `cmd/panel/service_failure_result_unknown_test.go`,
+`web/tests/server-setup-install-failure.test.mjs`,
+`web/tests/component-operation-guidance-runtime.test.mjs`,
+`web/tests/mail-profile-text.test.mjs`.

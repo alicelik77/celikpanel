@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2 as LoaderCircle, WifiOff, X } from 'lucide-react
 import { useI18n } from '../i18n';
 import type { ApiError } from '../lib/apiError';
 import { operationError, type ComponentOperation, type InteractionBlockView } from './ComponentOperation';
-import { componentOperationGuidance, componentOperationPhaseKey, INSTALL_TOGETHER_KIND, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
+import { componentOperationGuidance, componentOperationPhaseKey, INSTALL_TOGETHER_KIND, operationFailureSentence, removalOperationPhase, REMOVE_TOGETHER_KIND } from '../lib/componentOperationGuidance';
 import { Button, ErrorBanner, KeepWords } from './ui';
 import { dbManagerTranslation, type DbManagerKey } from '../i18n/dbManager';
 import { dbmWordsIn, decodeDbmState } from '../lib/dbManagerState';
@@ -86,7 +86,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                         <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2.5 pr-12 text-sm text-danger" data-dbm-refusal={refusal.code}>
                             {dbmWordsIn(refusal.words, locale)}
                         </p>
-                    ) : <ErrorBanner error={props.failure} className="pr-12" />}
+                    ) : <ErrorBanner error={props.failure} className="pr-12" sentence={operationFailureSentence(props.failure)} />}
                     <p className="px-3 pb-3 pt-2 text-xs leading-5 text-fg-muted">
                         {t('services.operation.failureNextStep')}
                     </p>
@@ -178,7 +178,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                         ? say(knownFailure ? 'dbm.op.failedTitle' : 'dbm.op.title')
                         : removal
                         ? t(knownFailure ? 'services.operation.removeFailedTitle' : 'services.operation.removeTitle', { name: removal.service_id })
-                        : t(knownFailure ? 'services.operation.failedTitle' : 'services.operation.title', { name: label || t('services.install') }))}
+                        : t(knownFailure ? (operationFailureSentence(knownFailure) ? 'services.operation.stoppedTitle' : 'services.operation.failedTitle') : 'services.operation.title', { name: label || t('services.install') }))}
                 </h2>
                 {/* While reconnecting the lock reads by itself: shown with motion and a
                     sentence that nothing needs pressing, for a bounded time (owner rule
@@ -215,7 +215,7 @@ export default function OperationOverlay(props: OperationOverlayProps | FailureO
                 )}
                 {knownFailure && (
                     <div className="mt-4 text-left">
-                        <ErrorBanner error={{ ...knownFailure, action: undefined }} />
+                        <ErrorBanner error={{ ...knownFailure, action: undefined }} sentence={operationFailureSentence(knownFailure)} />
                     </div>
                 )}
                 {view?.message && (

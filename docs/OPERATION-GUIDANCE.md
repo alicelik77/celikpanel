@@ -11953,3 +11953,42 @@ Code: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/sr
 `web/src/lib/ownIdentity.ts`. Tests: `cmd/panel/account_username_handler_test.go`,
 `cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
 `web/tests/access-hold-runtime.test.mjs`.
+
+### A step whose result CelikPanel could not confirm (finding D4-1, 19 December 2026)
+
+During a Debian 13 first setup the mail profile's certificate sub-step stopped
+once with "durable mail_tls_sync terminal state is uncertain: agent service
+mutation response identity does not match the requested durable operation":
+the Agent answered the step's Finish with another request's job, so the Panel
+could not confirm its own result and stopped instead of guessing. A second
+start succeeded. The screen had said "the server administrator checks the
+reason above on this server", where nothing needed repair.
+
+This state is an unknown result, not a verified failure. The failure keeps its
+code (`mail_profile_install_failed`) and the step `result_unknown`; the reason
+line is only a technical detail. Reason: CelikPanel could not confirm the result
+of this step. Who acts: the owner. Next step: Review a revised plan and start
+setup again (on Components, start the same installation again). How work
+resumes: setup keeps what is finished and applies the step once more under new
+identities; nothing on the server is to be checked or repaired for it. If it
+stops at the same step a second time, the line under Technical details is for
+the server's administrator or for support. The first setup's card, the
+Components operation window (title "installation stopped") and the mail
+profile's last-attempt line say this.
+
+Only that exact cause gets this guidance: the Finish of `mail_tls_sync` answered
+with a job of another identity. A lost Finish answer, a status read that failed
+or disagreed, a job still active, other kinds (DNS, firewall), a recovery that
+needs privilege, a busy host and a verified failure keep the guidance they had.
+No result, durable rule or Agent behaviour changed; the Panel rule that turns
+this answer into an unknown result is corrected separately in a later release.
+
+Code: `cmd/panel/service_failure_guidance.go` (`serviceFailureResultUnconfirmed`),
+`cmd/panel/mail_profiles.go` (`latest_attempt_unconfirmed`),
+`web/src/lib/serverSetupGuidance.ts`, `web/src/components/ServerSetup.tsx`,
+`web/src/components/ComponentOperation.tsx`, `web/src/components/OperationOverlay.tsx`,
+`web/src/lib/componentOperationGuidance.ts`, `web/src/lib/mailProfileText.ts`.
+Tests: `cmd/panel/service_failure_result_unknown_test.go`,
+`web/tests/server-setup-install-failure.test.mjs`,
+`web/tests/component-operation-guidance-runtime.test.mjs`,
+`web/tests/mail-profile-text.test.mjs`.

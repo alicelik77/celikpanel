@@ -201,6 +201,11 @@ type MailProfileResponse struct {
 	BlockedCode mailProfileTextCode `json:"blocked_code,omitempty"`
 	BlockedVars map[string]string   `json:"blocked_vars,omitempty"`
 	WarningCode mailProfileTextCode `json:"warning_code,omitempty"`
+	// LatestAttemptUnconfirmed: the last attempt stopped because CelikPanel
+	// could not confirm one step's result (serviceFailureResultUnconfirmed);
+	// the page then says to start it again instead of the error. Additive.
+	// Son deneme bir adımın sonucu doğrulanamadığı için durdu; sayfa yeniden başlatmayı söyler.
+	LatestAttemptUnconfirmed bool `json:"latest_attempt_unconfirmed,omitempty"`
 }
 
 // mailProfileTextCode names one blocked or warning sentence of a mail
@@ -304,6 +309,8 @@ type mailProfileAttemptProof struct {
 	Status   string
 	Error    string
 	Verified bool
+	// Unconfirmed: the failed attempt's step result could not be confirmed.
+	Unconfirmed bool
 }
 
 // latestMailProfileAttemptProofs reads only the newest durable attempt for
@@ -345,6 +352,9 @@ func (p *Panel) latestMailProfileAttemptProofs(ctx context.Context) (map[string]
 			case serviceOperationFailed:
 				proof.Status = mailProfileAttemptFailed
 				proof.Error = strings.TrimSpace(errorMessage)
+				if guidance, ok := serviceFailureGuidanceFromResult(resultJSON); ok {
+					proof.Unconfirmed = guidance.Step == serviceFailureStepResultUnknown
+				}
 			default:
 				// The database status constraint should make this impossible. If
 				// storage is corrupted, fail closed as an unresolved attempt.
@@ -1067,6 +1077,8 @@ func mailProfilesView(
 			LatestAttemptError:  proof.Error,
 			Status:              mailProfileStatusUnknown,
 			Available:           false,
+			// The page says "start it again" for an unconfirmed result.
+			LatestAttemptUnconfirmed: proof.Unconfirmed,
 		}
 		if !verified {
 			view.BlockedReason = mailProfileStateUnverifiedText

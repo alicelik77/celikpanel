@@ -493,6 +493,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.mailProfiles.code.webmail_cannot_send': 'Webmail gönderemiyor: yapılandırması postayı bu sunucunun gönderim hizmetine şifreli ve sertifika ayarlarıyla vermiyor. Şu anki sorunlar dosyayı ve adımı gösterir.',
     'services.mailProfiles.code.partly_present': 'Bazı bileşenler zaten kurulu. Bu profili kurmak, yerinde olan hizmetleri kaldırmadan planın tamamını tamamlar.',
     'services.mailProfiles.attemptError': 'Son deneme şunu bildirdi: {error}',
+    'services.mailProfiles.attemptUnconfirmed': 'Son deneme, CelikPanel adımlarından birinin sonucunu doğrulayamadığı için durdu. Bunun için sunucuda bir şeyi kontrol etmeniz ya da onarmanız gerekmiyor: kurulumu yeniden başlatın; tamamlanan işler korunur.',
     'services.mailProfiles.plan.title.install': '{name} kur',
     'services.mailProfiles.plan.title.continue': '{name} kurulumuna devam et',
     'services.mailProfiles.plan.title.repair': '{name} onar',

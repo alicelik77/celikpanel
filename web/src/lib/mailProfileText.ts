@@ -33,6 +33,7 @@ interface ProfileText {
     warning?: string;
     warning_code?: unknown;
     latest_attempt_error?: string;
+    latest_attempt_unconfirmed?: boolean;
 }
 
 export function mailProfileName(profile: ProfileText, t: Translate): string {
@@ -122,6 +123,10 @@ export function mailProfileWarning(profile: ProfileText, t: Translate): string {
 }
 
 export function mailProfileAttemptError(profile: ProfileText, t: Translate): string {
+    // The last attempt stopped because one step's result could not be
+    // confirmed (cmd/panel serviceFailureResultUnconfirmed): starting again is
+    // the answer, not the install error's words.
+    if (profile.latest_attempt_unconfirmed === true) return t('services.mailProfiles.attemptUnconfirmed');
     const error = profile.latest_attempt_error?.trim();
     return error ? t('services.mailProfiles.attemptError', { error }) : '';
 }

@@ -133,3 +133,18 @@ test('a role in a requirement is named in the page language, never as its raw to
   assert.equal(lib.mailProfileBlocked(newer, say('en')), 'Roundcube requires queue server, which is not part of this profile.');
   for (const locale of ['en', 'tr']) assert.doesNotMatch(lib.mailProfileBlocked(roleRequired, say(locale)), /web-server/);
 });
+
+// Finding D4-1: a last attempt that stopped because one step's result could
+// not be confirmed says to start the installation again, not the install
+// error's words; any other failed attempt keeps them.
+test('an unconfirmed last attempt says to start again, in both languages', () => {
+  for (const locale of ['en', 'tr']) {
+    const t = say(locale);
+    const unconfirmed = lib.mailProfileAttemptError({ id: 'webmail', name: 'Webmail', latest_attempt_error: 'The mail profile could not be installed and verified.', latest_attempt_unconfirmed: true }, t);
+    assert.equal(unconfirmed, catalogues[locale]['services.mailProfiles.attemptUnconfirmed']);
+    assert.ok(!unconfirmed.includes('could not be installed'));
+    const failed = lib.mailProfileAttemptError({ id: 'webmail', name: 'Webmail', latest_attempt_error: 'The mail profile could not be installed and verified.' }, t);
+    assert.equal(failed, t('services.mailProfiles.attemptError', { error: 'The mail profile could not be installed and verified.' }));
+  }
+  assert.match(server, /LatestAttemptUnconfirmed bool `json:"latest_attempt_unconfirmed,omitempty"`/);
+});

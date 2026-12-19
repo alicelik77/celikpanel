@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode"
@@ -35,6 +36,9 @@ const (
 	serviceFailureStepConfigure      = "configure"
 	serviceFailureStepUnitStart      = "unit_start"
 	serviceFailureStepVerify         = "verify"
+	// serviceFailureStepResultUnknown is not a part of the install: CelikPanel
+	// could not confirm the result of one step (serviceFailureResultUnconfirmed).
+	serviceFailureStepResultUnknown = "result_unknown"
 
 	serviceFailureDetailLimit = 180
 	serviceFailureResultKey   = "failure"
@@ -144,6 +148,27 @@ func boundedServiceFailureDetail(text string) string {
 	return text
 }
 
+// serviceFailureResultUnconfirmed is the one cause whose guidance is "start
+// it again" rather than "check the reason on this server" (finding D4-1, Debian
+// 13 first setup, 19 Dec 2026): the mail TLS sub-step's Finish was answered with
+// another request's job, so the Panel could not confirm its own result and
+// stopped (finishExpectedAgentMutationWithin, the identity check before any
+// status read). Nothing on the host needs repair for it: a new run sends the
+// whole mail TLS state again under new identities. Only that exact error is
+// matched; a lost Finish answer, a status read that failed or disagreed, a job
+// still active, a DNS or firewall kind and a recovery that needs privilege keep
+// the guidance they had. The Panel rule that produced it is corrected
+// separately; this changes no result and no durable rule.
+//
+// Sonucu doğrulanamayan adım için tek neden budur: posta TLS alt adımının
+// bitiş cevabı başka bir isteğin işini getirdi. Sunucuda onarılacak bir şey
+// yoktur; yeni çalıştırma bütün durumu yeni kimliklerle yeniden gönderir.
+func serviceFailureResultUnconfirmed(cause error) bool {
+	var uncertain *agentMutationTerminalUncertainError
+	return errors.As(cause, &uncertain) && uncertain.kind == "mail_tls_sync" &&
+		uncertain.err == errAgentMutationIdentityMismatch
+}
+
 // annotateServiceOperationFailure fills the guidance once, at the only place
 // that holds both the final phase and the cause.
 func annotateServiceOperationFailure(serviceID, phase string, failure *serviceOperationFailure) {
@@ -153,6 +178,9 @@ func annotateServiceOperationFailure(serviceID, phase string, failure *serviceOp
 	component, step := serviceFailureComponentAndStep(serviceID, phase)
 	if failure.Component == "" {
 		failure.Component = component
+	}
+	if failure.Step == "" && serviceFailureResultUnconfirmed(failure.Cause) {
+		failure.Step = serviceFailureStepResultUnknown
 	}
 	if failure.Step == "" {
 		failure.Step = step
@@ -193,7 +221,7 @@ func serviceFailureGuidanceFromResult(raw string) (serviceOperationFailureGuidan
 	}
 	switch guidance.Step {
 	case serviceFailureStepPreflight, serviceFailureStepPackageInstall, serviceFailureStepConfigure,
-		serviceFailureStepUnitStart, serviceFailureStepVerify:
+		serviceFailureStepUnitStart, serviceFailureStepVerify, serviceFailureStepResultUnknown:
 	default:
 		return serviceOperationFailureGuidance{}, false
 	}

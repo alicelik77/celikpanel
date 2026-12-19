@@ -1,4 +1,15 @@
 import type { TranslationKey } from '../i18n/en';
+import type { ApiError } from './apiError';
+
+// A failure whose step result CelikPanel could not confirm (cmd/panel
+// serviceFailureResultUnconfirmed; ComponentOperation's operationError gives
+// it no code and the reason 'result_unknown') says to start the installation
+// again, with the server's line under Details. Every other failure keeps its
+// own words (undefined).
+// Sonucu doğrulanamayan adım yeniden başlatmayı söyler; öteki hatalar kendi sözlerini korur.
+export function operationFailureSentence(failure: ApiError): TranslationKey | undefined {
+    return !failure.code && failure.reason === 'result_unknown' ? 'services.operation.resultUnknown' : undefined;
+}
 
 interface OperationObservation {
     status: string;

@@ -513,6 +513,7 @@ export const enComponentsScreens = {
     'services.mailProfiles.code.webmail_cannot_send': 'Webmail cannot send: its configuration does not hand mail to this server’s sending service with encryption and its certificate settings. Problems now names the file and the step.',
     'services.mailProfiles.code.partly_present': 'Some components are already present. Installing this profile completes the full plan without removing the services already in place.',
     'services.mailProfiles.attemptError': 'The last attempt reported: {error}',
+    'services.mailProfiles.attemptUnconfirmed': 'The last attempt stopped because CelikPanel could not confirm the result of one of its steps. Nothing needs to be checked or repaired on the server for this: start the installation again; what is already finished is kept.',
     'services.mailProfiles.plan.title.install': 'Install {name}',
     'services.mailProfiles.plan.title.continue': 'Continue {name}',
     'services.mailProfiles.plan.title.repair': 'Repair {name}',
