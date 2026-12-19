@@ -246,6 +246,16 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 		return nil
 	}
 
+	// D-055 slice S2, fix round 1 (S1): Exim is never installed over what an
+	// earlier Exim left (a package in any state, /etc/exim4, an exim4 unit of
+	// any kind); the refusal comes before anything is held or installed.
+	if svc.ID == eximServiceID && family == "apt" {
+		if refusal := refuseInstallOverEarlierExim(ctx, svc, profile, systemctl); refusal != "" {
+			resp.Error, resp.ErrorCode = refusal, errCodeInstallEarlierExim
+			return nil
+		}
+	}
+
 	// Native cron is installed only where the host has none. Any existing
 	// cron is the owner's: no package, unit or configuration change (D-022).
 	// Yerel cron yalnız sunucuda hiç yokken kurulur. Var olan her cron
@@ -1737,11 +1747,14 @@ func (a *Agent) serviceInstalledWithProfile(svc *core.ManagedService, profile ho
 		return err == nil && installed
 	}
 	// D-055 slice S2: Exim on Debian and Ubuntu is the chooser's answer
-	// (its daemon package and program), never the exim4.service systemd
-	// generates from the init script a plain remove leaves behind.
+	// (its daemon package's state and its program), never the exim4.service
+	// systemd generates from the init script a plain remove leaves behind.
+	// Fix round 1 (M1, S2): a state the chooser cannot tell, or a package
+	// read that failed, keeps the unit's answer (the seat and the install
+	// preview read what the server had before this slice).
 	if eximRecognisedByPackage(svc, string(profile.PackageManager)) {
 		reading, err := a.smtpServerOnHost(profile)
-		return err == nil && reading.exim
+		return eximInstalledOr(reading, err, func() bool { return a.firstPresentUnitWithProfile(svc, profile) != "" })
 	}
 	if len(svc.SystemNames) > 0 {
 		return a.firstPresentUnitWithProfile(svc, profile) != ""

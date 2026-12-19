@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/alicelik/celikpanel/internal/core"
 )
 
 // The owner's files around a purged package (alpha.130 lab, Ubuntu 24.04).
@@ -53,7 +55,7 @@ import (
 var (
 	dpkgInfoDir     = "/var/lib/dpkg/info"
 	ucfRegistryPath = "/var/lib/ucf/registry"
-	keptFilesRoot   = "/var/backups/celikpanel/kept"
+	keptFilesRoot   = core.RemovalKeptFilesRoot
 	systemdEtcDir   = "/etc/systemd/system"
 	etcDir          = "/etc"
 )

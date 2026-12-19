@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,49 +23,57 @@ import (
 func TestSMTPServerChooser(t *testing.T) {
 	present := func(string) bool { return true }
 	absent := func(string) bool { return false }
-	pkgs := func(names ...string) func() (map[string]struct{}, error) {
-		return func() (map[string]struct{}, error) {
-			set := map[string]struct{}{}
-			for _, name := range names {
-				set[name] = struct{}{}
-			}
-			return set, nil
-		}
+	pkgs := func(rows map[string]string) func() (map[string]string, error) {
+		return func() (map[string]string, error) { return rows, nil }
 	}
+	ii := "install ok installed"
+	rc := "deinstall ok config-files"
 	for _, test := range []struct {
 		name          string
 		probe         smtpServerProbe
 		want          string
 		postfix, exim bool
+		unknown       bool
 	}{
-		{"postfix", smtpServerProbe{family: "apt", postconf: func() bool { return true }, packages: pkgs("postfix"), program: absent}, "postfix", true, false},
-		{"exim heavy", smtpServerProbe{family: "apt", postconf: func() bool { return false }, packages: pkgs("exim4-base", "exim4-config", "exim4-daemon-heavy"), program: present}, "exim", false, true},
-		{"exim light", smtpServerProbe{family: "apt", postconf: func() bool { return false }, packages: pkgs("exim4-base", "exim4-config", "exim4-daemon-light"), program: present}, "exim", false, true},
-		{"both absent", smtpServerProbe{family: "apt", postconf: func() bool { return false }, packages: pkgs(), program: absent}, "", false, false},
+		{"postfix", smtpServerProbe{family: "apt", postconf: func() bool { return true }, statuses: pkgs(map[string]string{"postfix": ii}), program: absent}, "postfix", true, false, false},
+		{"exim heavy", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-base": ii, "exim4-config": ii, "exim4-daemon-heavy": ii}), program: present}, "exim", false, true, false},
+		{"exim light", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-base": ii, "exim4-config": ii, "exim4-daemon-light": ii}), program: present}, "exim", false, true, false},
+		{"neither", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{}), program: absent}, "", false, false, false},
 		// apt's swap for a Postfix installed by hand leaves the three Exim
-		// packages in "rc": not fully installed, so not in the strict view,
-		// and exim4-base's init script makes systemd generate exim4.service.
-		{"removed, not purged", smtpServerProbe{family: "apt", postconf: func() bool { return false }, packages: pkgs(), program: absent}, "", false, false},
-		{"daemon package without its program", smtpServerProbe{family: "apt", postconf: func() bool { return false }, packages: pkgs("exim4-daemon-heavy"), program: absent}, "", false, false},
-		{"both present", smtpServerProbe{family: "apt", postconf: func() bool { return true }, packages: pkgs("postfix", "exim4-daemon-heavy"), program: present}, "postfix", true, true},
-		{"arch keeps the unit answer", smtpServerProbe{family: "pacman", postconf: func() bool { return false }, eximUnit: func() bool { return true }}, "exim", false, true},
+		// packages in "rc"; exim4-base's init script makes systemd generate
+		// exim4.service.
+		{"removed, not purged", smtpServerProbe{family: "apt", postconf: func() bool { return true }, statuses: pkgs(map[string]string{"exim4-base": rc, "exim4-config": rc, "exim4-daemon-heavy": rc, "postfix": ii}), program: absent}, "postfix", true, false, false},
+		{"known to dpkg, never installed", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-light": "unknown ok not-installed"}), program: absent}, "", false, false, false},
+		// Fix round 1, M1: held is Exim; every state in between is unknown.
+		{"held", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-light": "hold ok installed"}), program: present}, "exim", false, true, false},
+		{"half-configured", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": "install ok half-configured"}), program: present}, "", false, false, true},
+		{"unpacked", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": "install ok unpacked"}), program: present}, "", false, false, true},
+		{"half-installed", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": "install reinstreq half-installed"}), program: present}, "", false, false, true},
+		{"triggers pending", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": "install ok triggers-pending"}), program: present}, "", false, false, true},
+		{"selected for removal, still installed", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": "deinstall ok installed"}), program: present}, "", false, false, true},
+		{"daemon package without its program", smtpServerProbe{family: "apt", postconf: func() bool { return false }, statuses: pkgs(map[string]string{"exim4-daemon-heavy": ii}), program: absent}, "", false, false, true},
+		{"both present", smtpServerProbe{family: "apt", postconf: func() bool { return true }, statuses: pkgs(map[string]string{"postfix": ii, "exim4-daemon-heavy": ii}), program: present}, "postfix", true, true, false},
+		{"arch keeps the unit answer", smtpServerProbe{family: "pacman", postconf: func() bool { return false }, eximUnit: func() bool { return true }}, "exim", false, true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			reading, err := readSMTPServer(test.probe)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if reading.installed() != test.want || reading.postfix != test.postfix || reading.exim != test.exim {
-				t.Fatalf("reading = %+v (%q), want %q postfix=%t exim=%t", reading, reading.installed(), test.want, test.postfix, test.exim)
+			if reading.installed() != test.want || reading.postfix != test.postfix || reading.exim != test.exim || (reading.eximUnknown != "") != test.unknown {
+				t.Fatalf("reading = %+v (%q), want %q postfix=%t exim=%t unknown=%t", reading, reading.installed(), test.want, test.postfix, test.exim, test.unknown)
+			}
+			if test.unknown && reading.eximAbsent() {
+				t.Fatal("an unknown Exim read as not installed")
 			}
 		})
 	}
 	unreadable := smtpServerProbe{family: "apt", postconf: func() bool { return false },
-		packages: func() (map[string]struct{}, error) { return nil, errors.New("dpkg-query failed") }, program: present}
-	if _, err := readSMTPServer(unreadable); err == nil {
-		t.Fatal("an unreadable package database was read as no Exim")
+		statuses: func() (map[string]string, error) { return nil, errors.New("dpkg-query failed") }, program: present}
+	if reading, err := readSMTPServer(unreadable); err == nil || reading.eximUnknown == "" || reading.eximAbsent() {
+		t.Fatalf("an unreadable package database was read as no Exim: %+v %v", reading, err)
 	}
-	if _, err := readSMTPServer(smtpServerProbe{family: "apt"}); err == nil {
+	if reading, err := readSMTPServer(smtpServerProbe{family: "apt"}); err == nil || reading.eximAbsent() {
 		t.Fatal("no package reader was read as no Exim")
 	}
 }
@@ -83,21 +92,89 @@ func TestSMTPServerChooserReadsTheSharedPackageInventory(t *testing.T) {
 		"heavy": "exim4-base\texim4-base\tii \t4.98.2-1+deb13u7\tinstall ok installed\n" +
 			"exim4-daemon-heavy\texim4-daemon-heavy\tii \t4.98.2-1+deb13u7\tinstall ok installed\n",
 		"light": "exim4-daemon-light\texim4-daemon-light\tii \t4.98.2-1+deb13u7\tinstall ok installed\n",
-		// A half-configured daemon is not Exim installed.
+		"held":  "exim4-daemon-light:amd64\texim4-daemon-light\thi \t4.98.2-1+deb13u7\thold ok installed\n",
+		// Fix round 1 (M1): a half-configured daemon is unknown, never "no Exim".
 		"half": "exim4-daemon-heavy\texim4-daemon-heavy\tiF \t4.98.2-1+deb13u7\tinstall ok half-configured\n",
 	}
-	for name, want := range map[string]bool{"swap": false, "heavy": true, "light": true, "half": false} {
+	for name, want := range map[string]string{"swap": "absent", "heavy": "exim", "light": "exim", "held": "exim", "half": "unknown"} {
 		packageInventoryCache.reset()
 		output := rows[name]
 		packageVersionQuery = func(context.Context, string, ...string) ([]byte, error) { return []byte(output), nil }
-		packages, err := newStrictServiceStateProbe(testInventoryProfile).InstalledPackages("apt")
+		statuses, err := strictPackageStatuses(newStrictServiceStateProbe(testInventoryProfile), "apt")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := eximInstalledFrom(packages, func(path string) bool { return path == eximProgram }); got != want {
-			t.Fatalf("%s: exim installed = %t, want %t (packages %v)", name, got, want, packages)
+		exim, unknown := eximPresenceFrom(statuses, func(path string) bool { return path == eximProgram })
+		got := "absent"
+		if exim {
+			got = "exim"
+		} else if unknown != "" {
+			got = "unknown"
+		}
+		if got != want {
+			t.Fatalf("%s: %s (%q), want %s (statuses %v)", name, got, unknown, want, statuses)
 		}
 	}
+}
+
+// Fix round 1 (M1): for every state the chooser cannot tell, each reader
+// keeps the answer the server had on origin/main, where Exim's evidence was
+// its unit: the firewall's strict scan, the Services rows and the seat.
+func TestAnUnknownEximKeepsWhatTheServerHad(t *testing.T) {
+	old := smtpServerProgramPresent
+	t.Cleanup(func() { smtpServerProgramPresent = old })
+	smtpServerProgramPresent = func(string) bool { return true }
+	unit := map[string]struct{}{"exim4": {}}
+	for name, test := range map[string]struct {
+		statuses map[string]string
+		err      error
+		want     bool
+	}{
+		"held":            {map[string]string{"exim4-daemon-light": "hold ok installed"}, nil, true},
+		"half-configured": {map[string]string{"exim4-daemon-heavy": "install ok half-configured"}, nil, true},
+		"unpacked":        {map[string]string{"exim4-daemon-heavy": "install ok unpacked"}, nil, true},
+		"read failed":     {nil, errors.New("dpkg-query: signal: killed"), true},
+		// The defect S2 fixes stays fixed: apt's swap leaves no Exim.
+		"rc after apt's swap": {map[string]string{"exim4-daemon-heavy": "deinstall ok config-files", "exim4-base": "deinstall ok config-files"}, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			probe := &fakeEximStatusProbe{fakeStrictServiceStateProbe: fakeStrictServiceStateProbe{
+				units: unit, canonical: map[string]string{"exim4": "exim4"}, packages: map[string]struct{}{},
+			}, statuses: test.statuses, statusErr: test.err}
+			ids, err := discoverInstalledServiceIDsStrict(probe, "apt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(ids, "exim"); got != test.want {
+				t.Fatalf("strict ids contain exim = %t, want %t (the firewall keeps its ports only when true)", got, test.want)
+			}
+			reading, readErr := readSMTPServer(smtpServerProbe{family: "apt", postconf: func() bool { return false },
+				statuses: func() (map[string]string, error) { return test.statuses, test.err }, program: smtpServerProgramPresent})
+			services := []core.Service{{Name: "exim4", Status: "active (running)"}}
+			kept := dropLeftoverEximUnits(services, func() (string, smtpServerReading, error) { return "apt", reading, readErr })
+			if (len(kept) == 1) != test.want {
+				t.Fatalf("Services rows kept = %d, want the running exim4 row kept = %t", len(kept), test.want)
+			}
+			installed := eximInstalledOr(reading, readErr, func() bool { return true })
+			if installed != test.want {
+				t.Fatalf("installed (the seat's answer) = %t, want %t", installed, test.want)
+			}
+			if test.want && core.SeatTakenBy(core.GetManagedServiceByID("postfix"), map[string]bool{"exim": installed}) != "Exim" {
+				t.Fatal("Postfix would be offered over an Exim that is there")
+			}
+		})
+	}
+}
+
+// fakeEximStatusProbe is the strict probe with package states.
+type fakeEximStatusProbe struct {
+	fakeStrictServiceStateProbe
+	statuses  map[string]string
+	statusErr error
+}
+
+func (f *fakeEximStatusProbe) PackageStatuses(string) (map[string]string, error) {
+	return f.statuses, f.statusErr
 }
 
 func TestEximCatalogueSetsOnApt(t *testing.T) {
@@ -184,8 +261,11 @@ func TestServicesScanDropsALeftoverEximUnit(t *testing.T) {
 	if got := names(dropLeftoverEximUnits(services, reader("apt", smtpServerReading{exim: true}, nil))); got != "exim4,postfix" {
 		t.Fatalf("installed Exim dropped: %s", got)
 	}
-	if got := names(dropLeftoverEximUnits(services, reader("apt", smtpServerReading{}, errors.New("dpkg-query failed")))); got != "exim4,postfix" {
+	if got := names(dropLeftoverEximUnits(services, reader("apt", smtpServerReading{eximUnknown: "dpkg-query failed"}, errors.New("dpkg-query failed")))); got != "exim4,postfix" {
 		t.Fatalf("an unread package database dropped the unit: %s", got)
+	}
+	if got := names(dropLeftoverEximUnits(services, reader("apt", smtpServerReading{eximUnknown: "exim4-daemon-heavy is half-configured"}, nil))); got != "exim4,postfix" {
+		t.Fatalf("an Exim in between two states dropped the unit: %s", got)
 	}
 	if got := names(dropLeftoverEximUnits([]core.Service{{Name: "exim", Status: "inactive (dead)"}}, reader("pacman", smtpServerReading{}, nil))); got != "exim" {
 		t.Fatalf("Arch changed: %s", got)
@@ -232,6 +312,8 @@ type fakeEximHost struct {
 	config     string   // `exim4 -bP local_interfaces daemon_smtp_ports`
 	listeners  []string // what the daemon holds (nil = the default loopback pair)
 	listenFail bool     // its sockets cannot be read
+	cmdline    []string // the main process's command line (nil = Debian's own -bdf -q30m)
+	cmdlineErr bool     // /proc/<pid>/cmdline cannot be read
 }
 
 func (h *fakeEximHost) run(name string, args ...string) ([]byte, error) {
@@ -317,6 +399,16 @@ func newFakeEximHost(t *testing.T, h *fakeEximHost) *fakeEximHost {
 			}
 			return []byte(comm + "\n"), nil
 		}
+		if h.active && path == "/proc/"+strconv.Itoa(h.pid)+"/cmdline" {
+			if h.cmdlineErr {
+				return nil, fs.ErrPermission
+			}
+			args := h.cmdline
+			if args == nil {
+				args = []string{"/usr/sbin/exim4", "-bdf", "-q30m"}
+			}
+			return []byte(strings.Join(args, "\x00") + "\x00"), nil
+		}
 		if strings.HasPrefix(path, "/proc/") {
 			return nil, fs.ErrNotExist
 		}
@@ -349,7 +441,8 @@ func eximCallIndex(calls []string, want string) int {
 
 func TestEximVerifiedStart(t *testing.T) {
 	host := newFakeEximHost(t, &fakeEximHost{})
-	state, held, err := applyEximVerified(host.run, mailServiceStart)
+	applied, err := applyEximVerified(host.run, mailServiceStart, eximApplyOptions{})
+	state, held := applied.state, applied.held
 	if err != nil || state != mailServiceStarted || !reflect.DeepEqual(held, []string{"127.0.0.1:25", "[::1]:25"}) {
 		t.Fatalf("state %q held %v err %v", state, held, err)
 	}
@@ -358,8 +451,8 @@ func TestEximVerifiedStart(t *testing.T) {
 	}
 	// Already running: nothing is sent to the unit.
 	host = newFakeEximHost(t, &fakeEximHost{active: true, pid: 77})
-	if state, _, err := applyEximVerified(host.run, mailServiceStart); err != nil || state != mailServiceRunning || eximCallIndex(host.calls, "systemctl start exim4") >= 0 {
-		t.Fatalf("state %q err %v calls %v", state, err, host.calls)
+	if applied, err := applyEximVerified(host.run, mailServiceStart, eximApplyOptions{}); err != nil || applied.state != mailServiceRunning || eximCallIndex(host.calls, "systemctl start exim4") >= 0 {
+		t.Fatalf("state %q err %v calls %v", applied.state, err, host.calls)
 	}
 }
 
@@ -369,25 +462,34 @@ func TestEximVerifiedFailures(t *testing.T) {
 		mode    mailServiceMode
 		stage   string
 		unknown bool
+		strict  bool
 	}{
-		"configuration refused":     {fakeEximHost{checkOutput: "2026-12-19 04:00:00 Exim configuration error in line 12 of /var/lib/exim4/config.autogenerated.tmp:"}, mailServiceStart, mailServiceStageCheck, false},
-		"check cannot run":          {fakeEximHost{checkCannotRun: true}, mailServiceStart, mailServiceStageCheck, true},
-		"unit unreadable":           {fakeEximHost{showFails: true}, mailServiceStart, mailServiceStageVerify, true},
-		"unit not loaded":           {fakeEximHost{notLoaded: true}, mailServiceStart, mailServiceStageVerify, true},
-		"start job failed":          {fakeEximHost{startOutput: "Job for exim4.service failed because the control process exited with error code."}, mailServiceStart, mailServiceStageStart, false},
-		"start did not last":        {fakeEximHost{startDies: true}, mailServiceStart, mailServiceStageStart, false},
-		"main process is not Exim":  {fakeEximHost{comm: "sh"}, mailServiceStart, mailServiceStageStart, false},
-		"listens off loopback":      {fakeEximHost{listeners: []string{"0.0.0.0:25", "[::]:25"}}, mailServiceStart, mailServiceStageVerify, false},
-		"listens on nothing":        {fakeEximHost{listeners: []string{}}, mailServiceStart, mailServiceStageVerify, false},
-		"sockets unreadable":        {fakeEximHost{listenFail: true}, mailServiceStart, mailServiceStageVerify, true},
-		"unknown interface item":    {fakeEximHost{config: "local_interfaces = eth0\ndaemon_smtp_ports = smtp\n"}, mailServiceStart, mailServiceStageVerify, true},
-		"restart did not reach it":  {fakeEximHost{active: true, pid: 77, restartSame: true}, mailServiceRestart, mailServiceStageStart, false},
-		"reload refused by systemd": {fakeEximHost{active: true, pid: 77, reloadOutput: "Job for exim4.service failed."}, mailServiceReload, mailServiceStageReload, false},
+		"configuration refused":    {fakeEximHost{checkOutput: "2026-12-19 04:00:00 Exim configuration error in line 12 of /var/lib/exim4/config.autogenerated.tmp:"}, mailServiceStart, mailServiceStageCheck, false, false},
+		"check cannot run":         {fakeEximHost{checkCannotRun: true}, mailServiceStart, mailServiceStageCheck, true, false},
+		"unit unreadable":          {fakeEximHost{showFails: true}, mailServiceStart, mailServiceStageVerify, true, false},
+		"unit not loaded":          {fakeEximHost{notLoaded: true}, mailServiceStart, mailServiceStageVerify, true, false},
+		"start job failed":         {fakeEximHost{startOutput: "Job for exim4.service failed because the control process exited with error code."}, mailServiceStart, mailServiceStageStart, false, false},
+		"start did not last":       {fakeEximHost{startDies: true}, mailServiceStart, mailServiceStageStart, false, false},
+		"main process is not Exim": {fakeEximHost{comm: "sh"}, mailServiceStart, mailServiceStageStart, false, false},
+		// On the install path the command line and the configuration are the
+		// package's own: a difference is a verified failure.
+		"listens off loopback, install":        {fakeEximHost{listeners: []string{"0.0.0.0:25", "[::]:25"}}, mailServiceStart, mailServiceStageVerify, false, true},
+		"listens on nothing, install":          {fakeEximHost{listeners: []string{}}, mailServiceStart, mailServiceStageVerify, false, true},
+		"command line unreadable, install":     {fakeEximHost{listeners: []string{"0.0.0.0:25"}, cmdlineErr: true}, mailServiceStart, mailServiceStageVerify, true, true},
+		"command line not understood, install": {fakeEximHost{listeners: []string{"0.0.0.0:25"}, cmdline: []string{"/usr/sbin/exim4", "-bdf", "-q30m", "-C", "/etc/exim4/other.conf"}}, mailServiceStart, mailServiceStageVerify, true, true},
+		// Fix round 1 (M2): on the Services page (an owner's Exim) a
+		// difference that cannot be reconciled is unknown, never a failure.
+		"listens off loopback, services": {fakeEximHost{listeners: []string{"0.0.0.0:25", "[::]:25"}}, mailServiceStart, mailServiceStageVerify, true, false},
+		"listens on nothing, services":   {fakeEximHost{listeners: []string{}}, mailServiceStart, mailServiceStageVerify, true, false},
+		"sockets unreadable":             {fakeEximHost{listenFail: true}, mailServiceStart, mailServiceStageVerify, true, false},
+		"unknown interface item":         {fakeEximHost{config: "local_interfaces = eth0\ndaemon_smtp_ports = smtp\n"}, mailServiceStart, mailServiceStageVerify, true, false},
+		"restart did not reach it":       {fakeEximHost{active: true, pid: 77, restartSame: true}, mailServiceRestart, mailServiceStageStart, false, false},
+		"reload refused by systemd":      {fakeEximHost{active: true, pid: 77, reloadOutput: "Job for exim4.service failed."}, mailServiceReload, mailServiceStageReload, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := test.host
 			host := newFakeEximHost(t, &h)
-			_, _, err := applyEximVerified(host.run, test.mode)
+			_, err := applyEximVerified(host.run, test.mode, eximApplyOptions{strict: test.strict})
 			failure := wantMailServiceError(t, err, test.stage, test.unknown)
 			if failure.service != "Exim" {
 				t.Fatalf("failure %+v", failure)
@@ -401,20 +503,20 @@ func TestEximVerifiedFailures(t *testing.T) {
 
 func TestEximVerifiedRestartReloadStop(t *testing.T) {
 	host := newFakeEximHost(t, &fakeEximHost{active: true, pid: 77})
-	if state, _, err := applyEximVerified(host.run, mailServiceRestart); err != nil || state != mailServiceRestarted || host.pid == 77 {
-		t.Fatalf("restart: %q %v pid %d", state, err, host.pid)
+	if applied, err := applyEximVerified(host.run, mailServiceRestart, eximApplyOptions{}); err != nil || applied.state != mailServiceRestarted || host.pid == 77 {
+		t.Fatalf("restart: %q %v pid %d", applied.state, err, host.pid)
 	}
 	host = newFakeEximHost(t, &fakeEximHost{})
-	if state, _, err := applyEximVerified(host.run, mailServiceRestart); err != nil || state != mailServiceStarted {
-		t.Fatalf("restart of a stopped Exim: %q %v", state, err)
+	if applied, err := applyEximVerified(host.run, mailServiceRestart, eximApplyOptions{}); err != nil || applied.state != mailServiceStarted {
+		t.Fatalf("restart of a stopped Exim: %q %v", applied.state, err)
 	}
 	host = newFakeEximHost(t, &fakeEximHost{active: true, pid: 77})
-	if state, _, err := applyEximVerified(host.run, mailServiceReload); err != nil || state != mailServiceReloaded || eximCallIndex(host.calls, "systemctl reload exim4") < 0 {
-		t.Fatalf("reload: %q %v %v", state, err, host.calls)
+	if applied, err := applyEximVerified(host.run, mailServiceReload, eximApplyOptions{}); err != nil || applied.state != mailServiceReloaded || eximCallIndex(host.calls, "systemctl reload exim4") < 0 {
+		t.Fatalf("reload: %q %v %v", applied.state, err, host.calls)
 	}
 	host = newFakeEximHost(t, &fakeEximHost{})
-	if state, _, err := applyEximVerified(host.run, mailServiceReload); err != nil || state != mailServiceNotRunning || eximCallIndex(host.calls, "systemctl reload exim4") >= 0 {
-		t.Fatalf("reload of a stopped Exim: %q %v %v", state, err, host.calls)
+	if applied, err := applyEximVerified(host.run, mailServiceReload, eximApplyOptions{}); err != nil || applied.state != mailServiceNotRunning || eximCallIndex(host.calls, "systemctl reload exim4") >= 0 {
+		t.Fatalf("reload of a stopped Exim: %q %v %v", applied.state, err, host.calls)
 	}
 	host = newFakeEximHost(t, &fakeEximHost{active: true, pid: 77})
 	if state, err := stopEximVerified(host.run); err != nil || state != mailServiceStopped {
@@ -533,5 +635,156 @@ func TestPrepareInstalledEximNeedsTheChooserAndTheCheck(t *testing.T) {
 	}
 	if err := a.prepareInstalledExim(context.Background(), smtpServerReading{}, nil); err == nil || !strings.Contains(err.Error(), "no SMTP server") {
 		t.Fatalf("no daemon: %v", err)
+	}
+	if err := a.prepareInstalledExim(context.Background(), smtpServerReading{eximUnknown: "exim4-daemon-heavy is half-configured"}, nil); err == nil || !strings.Contains(err.Error(), "half-configured") {
+		t.Fatalf("an Exim in between two states was accepted: %v", err)
+	}
+}
+
+// Fix round 1 (M2), measured on Debian 13: Debian's documented port 465
+// (EXIMSERVICE='-bdf -q30m -oX 465:25 -oP /run/exim4/exim.pid'), an -oX
+// address, and a queue runner without -bd; each restarted from the Services
+// page is verified, as a restart of the owner's own Exim was on origin/main.
+func TestEximListenersFollowTheDaemonsCommandLine(t *testing.T) {
+	for name, test := range map[string]struct {
+		cmdline   []string
+		listeners []string
+	}{
+		"port 465 as README.Debian says": {[]string{"/usr/sbin/exim4", "-bdf", "-q30m", "-oX", "465:25", "-oP", "/run/exim4/exim.pid"},
+			[]string{"127.0.0.1:25", "127.0.0.1:465", "[::1]:25", "[::1]:465"}},
+		"an address on -oX":    {[]string{"/usr/sbin/exim4", "-bdf", "-q30m", "-oX", "127.0.0.1.2525"}, []string{"127.0.0.1:2525"}},
+		"a queue runner only":  {[]string{"/usr/sbin/exim4", "-q30m"}, []string{}},
+		"the package's own":    {nil, nil},
+		"another option, same": {[]string{"/usr/sbin/exim4", "-bdf", "-q30m", "-d"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := newFakeEximHost(t, &fakeEximHost{active: true, pid: 77, cmdline: test.cmdline, listeners: test.listeners})
+			result := verifiedServiceAction(host.run, "exim", "exim4", "restart")
+			if !result.Success || result.Outcome != transport.ServiceActionVerified {
+				t.Fatalf("restart of a healthy Exim: %+v", result)
+			}
+		})
+	}
+	host := newFakeEximHost(t, &fakeEximHost{active: true, pid: 77, cmdline: []string{"/usr/sbin/exim4", "-q30m"}})
+	if result := verifiedServiceAction(host.run, "exim", "exim4", "restart"); result.Success || result.Outcome != transport.ServiceActionUnknown {
+		t.Fatalf("queue runner holding sockets: %+v", result)
+	}
+	host = newFakeEximHost(t, &fakeEximHost{active: true, pid: 77, cmdline: []string{"/usr/sbin/exim4", "-bdf", "-oX", "465:25"}})
+	if result := verifiedServiceAction(host.run, "exim", "exim4", "restart"); result.Success || result.Outcome != transport.ServiceActionUnknown {
+		t.Fatalf("-oX not held: %+v", result)
+	}
+	host = newFakeEximHost(t, &fakeEximHost{cmdline: []string{"/usr/sbin/exim4", "-bdf", "-oX", "465:25"}})
+	_, err := applyEximVerified(host.run, mailServiceStart, eximApplyOptions{strict: true})
+	wantMailServiceError(t, err, mailServiceStageVerify, true)
+}
+
+func TestParseEximCommandLine(t *testing.T) {
+	for text, want := range map[string]eximCommandLine{
+		"/usr/sbin/exim4 -bdf -q30m":                                   {listens: true, understood: true},
+		"/usr/sbin/exim4 -bd -q30m -oX 465:25 -oP /run/exim4/exim.pid": {listens: true, override: "465:25", hasOverride: true, understood: true},
+		"/usr/sbin/exim4 -q30m":                                        {understood: true},
+		"/usr/sbin/exim4 -bdf -q30m -C /etc/x":                         {listens: true},
+		"/usr/sbin/exim4 -bdf -oX":                                     {listens: true},
+	} {
+		got := parseEximCommandLine(strings.Fields(text))
+		got.text = ""
+		if got != want {
+			t.Fatalf("%q: %+v, want %+v", text, got, want)
+		}
+	}
+}
+
+// Fix round 1 (S1): the install's start of an Exim that is already running
+// still verifies its listeners and says them.
+func TestStartInstalledEximVerifiesARunningExim(t *testing.T) {
+	host := newFakeEximHost(t, &fakeEximHost{active: true, pid: 77})
+	note, err := startInstalledEximWith(host.run)
+	if err != nil || !strings.Contains(note, "already running") || !strings.Contains(note, "127.0.0.1:25, [::1]:25") {
+		t.Fatalf("note %q err %v", note, err)
+	}
+	host = newFakeEximHost(t, &fakeEximHost{active: true, pid: 77, listeners: []string{"0.0.0.0:25", "[::]:25"}})
+	_, err = startInstalledEximWith(host.run)
+	wantMailServiceError(t, err, mailServiceStageVerify, false)
+	host = newFakeEximHost(t, &fakeEximHost{})
+	if note, err := startInstalledEximWith(host.run); err != nil || !strings.HasPrefix(note, "Exim started and verified: its daemon listens on 127.0.0.1:25, [::1]:25") {
+		t.Fatalf("fresh start: %q %v", note, err)
+	}
+}
+
+// Fix round 1 (S1): what an earlier Exim left refuses the install before
+// apt, with what was found and the purge command.
+func TestEximInstallRefusesOverAnEarlierExim(t *testing.T) {
+	exim := core.GetManagedServiceByID(core.EximServiceID)
+	probe := func(statuses map[string]string, dir bool, load string) eximTraceProbe {
+		return eximTraceProbe{
+			statuses:      func() (map[string]string, error) { return statuses, nil },
+			pathExists:    func(string) (bool, error) { return dir, nil },
+			unitLoadState: func() (string, error) { return load, nil },
+		}
+	}
+	clean := probe(map[string]string{"postfix": "install ok installed", "exim4-daemon-light": "unknown ok not-installed"}, false, "not-found")
+	if traces, err := eximTraces(clean); err != nil || len(traces) != 0 || eximInstallRefusal(exim, traces, err) != "" {
+		t.Fatalf("a clean server: %v %v", traces, err)
+	}
+	for name, p := range map[string]eximTraceProbe{
+		"rc after apt's swap": probe(map[string]string{"exim4-base": "deinstall ok config-files"}, false, "not-found"),
+		"its folder":          probe(map[string]string{}, true, "not-found"),
+		"a generated unit":    probe(map[string]string{}, false, "loaded"),
+		"a masked unit":       probe(map[string]string{}, false, "masked"),
+		"Debian's own Exim":   probe(map[string]string{"exim4-daemon-light": "install ok installed"}, true, "loaded"),
+	} {
+		traces, err := eximTraces(p)
+		refusal := eximInstallRefusal(exim, traces, err)
+		if err != nil || len(traces) == 0 || !strings.Contains(refusal, "does not take it over") ||
+			!strings.Contains(refusal, "sudo apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy") ||
+			!strings.Contains(refusal, "Who acts: the server's owner") || !strings.Contains(refusal, "install Exim again here") {
+			t.Fatalf("%s: traces %v refusal %q", name, traces, refusal)
+		}
+	}
+	unreadable := eximTraceProbe{statuses: func() (map[string]string, error) { return nil, errors.New("dpkg-query failed") },
+		pathExists: func(string) (bool, error) { return false, nil }, unitLoadState: func() (string, error) { return "not-found", nil }}
+	traces, err := eximTraces(unreadable)
+	if refusal := eximInstallRefusal(exim, traces, err); err == nil || !strings.Contains(refusal, "could not be read") || !strings.Contains(refusal, "nothing was installed") {
+		t.Fatalf("an unreadable server: %q", refusal)
+	}
+}
+
+// Fix round 1 (M3): the queue is counted without running Exim; a count that
+// cannot be read is unknown, never zero.
+func TestEximQueuedMessages(t *testing.T) {
+	spool := t.TempDir()
+	if count, known, _ := eximQueuedMessages(filepath.Join(spool, "missing")); !known || count != 0 {
+		t.Fatalf("no spool: %d %t", count, known)
+	}
+	input := filepath.Join(spool, "input")
+	for _, file := range []string{"1xemMT-000000001Ij-1t3e-H", "1xemMT-000000001Ij-1t3e-D", "q/1xemMU-000000001Ik-2a4f-H", "q/1xemMU-000000001Ik-2a4f-D", "q/deeper/x-H"} {
+		path := filepath.Join(input, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, known, _ := eximQueuedMessages(spool); !known || count != 2 {
+		t.Fatalf("two messages: %d %t", count, known)
+	}
+	old := eximSpoolDir
+	t.Cleanup(func() { eximSpoolDir = old })
+	eximSpoolDir = spool
+	facts := eximRemovalFacts([]string{"exim4-base", "exim4-config", "exim4-daemon-light"})
+	if facts.Server != "exim" || facts.ConfigDir != "/etc/exim4" || facts.KeptFilesDir != keptFilesRoot || facts.QueueDir != spool ||
+		!facts.QueueKnown || facts.QueuedMessages != 2 || strings.Join(facts.Packages, " ") != "exim4-base exim4-config exim4-daemon-light" {
+		t.Fatalf("facts %+v", facts)
+	}
+}
+
+func TestEximInstalledOrFallsBackToTheUnit(t *testing.T) {
+	unit := func() bool { return true }
+	if !eximInstalledOr(smtpServerReading{exim: true}, nil, nil) || eximInstalledOr(smtpServerReading{}, nil, unit) {
+		t.Fatal("a known reading is the answer")
+	}
+	if !eximInstalledOr(smtpServerReading{eximUnknown: "x"}, nil, unit) || !eximInstalledOr(smtpServerReading{}, errors.New("dpkg"), unit) {
+		t.Fatal("an unknown or a failed read keeps the unit's answer")
 	}
 }

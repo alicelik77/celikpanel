@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostplatform"
@@ -11,18 +13,25 @@ import (
 
 // Which SMTP server is installed on this server (D-055 slice S2, 19 Dec
 // 2026). One place in the Agent answers it, for the code that installs,
-// recognises and removes Exim: Postfix, Exim or none.
+// recognises and removes Exim: Postfix, Exim, none, or for Exim "unknown".
 //
 //   - Postfix is present exactly as every Postfix check of the Agent reads it
 //     today: its own tools are on the PATH (LookPath("postconf")). Those
 //     checks are Postfix's own ("can I run Postfix's tools") and do not ask
 //     this chooser; on a server with Exim they keep answering "no Postfix".
-//   - Exim on Debian and Ubuntu is one of its daemon packages fully installed
-//     (core.EximAptDaemonPackages: CelikPanel's heavy one or Debian's own
-//     light one) with its program present. A plain `apt-get remove` (apt's
-//     own swap when Postfix is installed by hand) leaves exim4-base's init
-//     script, and systemd then generates an exim4.service from it: that state
-//     is not Exim installed (measured on Debian 13 and Ubuntu 26.04).
+//   - Exim on Debian and Ubuntu is read from the dpkg state of its daemon
+//     packages (core.EximAptDaemonPackages: CelikPanel's heavy one or
+//     Debian's own light one). Not installed, or removed with its
+//     configuration left ("rc", apt's own swap when Postfix is installed by
+//     hand): no Exim, although exim4-base's init script makes systemd
+//     generate an exim4.service (measured on Debian 13 and Ubuntu 26.04).
+//     Installed, wanted "install" or "hold": Exim, when its program is
+//     present. Every state in between (half-configured, unpacked,
+//     half-installed, triggers pending, a reinstall required, selected for
+//     removal) and every read that fails is UNKNOWN (fix round 1, M1).
+//     Unknown is never "not installed" (D-024): every reader then keeps the
+//     answer the server had before this slice, the unit's (the Services row,
+//     the firewall ports, the seat).
 //   - On the other families (Arch) Exim keeps the catalogue's unit answer;
 //     nothing new is built for them in this slice.
 //
@@ -31,8 +40,9 @@ import (
 // the panel's seat order already gives it (Postfix first).
 //
 // Bu sunucuda hangi SMTP sunucusunun kurulu olduğunu tek yer söyler:
-// Postfix kendi araçlarıyla, Exim Debian/Ubuntu'da daemon paketi ve
-// programıyla. Kaldırılıp temizlenmemiş Exim kurulu sayılmaz.
+// Postfix kendi araçlarıyla, Exim Debian/Ubuntu'da daemon paketinin dpkg
+// durumuyla. Kaldırılıp temizlenmemiş Exim kurulu sayılmaz; yarım kalmış
+// ya da okunamayan durum "bilinmiyor"dur ve birimin yanıtı korunur.
 
 const (
 	smtpServerPostfix = "postfix"
@@ -46,8 +56,9 @@ type smtpServerProbe struct {
 	family string
 	// postconf: Postfix's tools are on the PATH.
 	postconf func() bool
-	// packages: the fully installed packages (apt: "install ok installed").
-	packages func() (map[string]struct{}, error)
+	// statuses: the dpkg Status ("want error state") of every package the
+	// package database knows (apt).
+	statuses func() (map[string]string, error)
 	// program: a regular executable file is at path.
 	program func(path string) bool
 	// eximUnit: the catalogue's unit answer for Exim (other families).
@@ -57,6 +68,11 @@ type smtpServerProbe struct {
 // smtpServerReading is what the chooser found.
 type smtpServerReading struct {
 	postfix, exim bool
+	// eximUnknown is the reason Exim's state on Debian or Ubuntu could not be
+	// told ("" when it could): a daemon package in between two states, an
+	// installed one without its program, or a package database that could
+	// not be read. exim is false then and means nothing.
+	eximUnknown string
 }
 
 // installed is the SMTP server of this server: "postfix", "exim" or "".
@@ -70,33 +86,79 @@ func (r smtpServerReading) installed() string {
 	return ""
 }
 
-// eximInstalledFrom is Exim's rule on Debian and Ubuntu over one reading of
-// the package database.
-func eximInstalledFrom(packages map[string]struct{}, program func(string) bool) bool {
+// eximAbsent: the reading says, as a fact, that Exim is not installed.
+func (r smtpServerReading) eximAbsent() bool { return !r.exim && r.eximUnknown == "" }
+
+// dpkgStatusFields splits a dpkg Status ("install ok installed").
+func dpkgStatusFields(status string) (want, flag, state string, ok bool) {
+	fields := strings.Fields(status)
+	if len(fields) != 3 {
+		return "", "", "", false
+	}
+	return fields[0], fields[1], fields[2], true
+}
+
+// eximDaemonPackageState classifies one daemon package's dpkg Status:
+// "installed", "absent" or "between" (any other state; an unreadable status
+// too).
+func eximDaemonPackageState(status string, listed bool) string {
+	if !listed {
+		return "absent"
+	}
+	want, flag, state, ok := dpkgStatusFields(status)
+	switch {
+	case !ok:
+		return "between"
+	case state == "not-installed" || state == "config-files":
+		return "absent"
+	case state == "installed" && flag == "ok" && (want == "install" || want == "hold"):
+		return "installed"
+	}
+	return "between"
+}
+
+// eximPresenceFrom is Exim's rule on Debian and Ubuntu over one reading of
+// the package database: installed, or the reason it cannot be told ("" with
+// exim false: not installed).
+func eximPresenceFrom(statuses map[string]string, program func(string) bool) (exim bool, unknown string) {
+	var between []string
 	for _, name := range core.EximAptDaemonPackages {
-		if _, ok := packages[name]; ok {
-			return program != nil && program(eximProgram)
+		status, listed := statuses[name]
+		switch eximDaemonPackageState(status, listed) {
+		case "installed":
+			if program != nil && program(eximProgram) {
+				return true, ""
+			}
+			return false, fmt.Sprintf("%s is installed but %s is missing", name, eximProgram)
+		case "between":
+			between = append(between, fmt.Sprintf("%s is %q in the package database", name, status))
 		}
 	}
-	return false
+	if len(between) > 0 {
+		return false, strings.Join(between, "; ")
+	}
+	return false, ""
 }
 
 // readSMTPServer reads the host. An error is a package database that could
-// not be read: nothing is claimed about Exim then.
+// not be read: Exim is unknown then (eximUnknown says so too).
 func readSMTPServer(p smtpServerProbe) (smtpServerReading, error) {
 	var reading smtpServerReading
 	if p.postconf != nil {
 		reading.postfix = p.postconf()
 	}
 	if p.family == "apt" {
-		if p.packages == nil {
-			return reading, errors.New("the package database cannot be read here")
-		}
-		packages, err := p.packages()
-		if err != nil {
+		if p.statuses == nil {
+			err := errors.New("the package database cannot be read here")
+			reading.eximUnknown = err.Error()
 			return reading, err
 		}
-		reading.exim = eximInstalledFrom(packages, p.program)
+		statuses, err := p.statuses()
+		if err != nil {
+			reading.eximUnknown = "the package database could not be read: " + err.Error()
+			return reading, err
+		}
+		reading.exim, reading.eximUnknown = eximPresenceFrom(statuses, p.program)
 		return reading, nil
 	}
 	if p.eximUnit != nil {
@@ -112,10 +174,24 @@ var smtpServerProgramPresent = func(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
+// packageStatusProbe is a strict probe that can also say the dpkg Status of
+// every package (both of the Agent's probes can).
+type packageStatusProbe interface {
+	PackageStatuses(family string) (map[string]string, error)
+}
+
+// strictPackageStatuses reads the statuses through probe; a probe that
+// cannot is an error (Exim is unknown then, never "not installed").
+func strictPackageStatuses(probe strictServiceStateProbe, family string) (map[string]string, error) {
+	if statusProbe, ok := probe.(packageStatusProbe); ok {
+		return statusProbe.PackageStatuses(family)
+	}
+	return nil, errors.New("this reading of the server cannot say the packages' states")
+}
+
 // hostSMTPServerProbe reads this host: Postfix's tools on the PATH, the
-// shared inventory's package reading (strict, fully installed only), the
-// program, and on other families the catalogue's unit answer. A variable for
-// tests.
+// shared inventory's package statuses, the program, and on other families
+// the catalogue's unit answer. A variable for tests.
 var hostSMTPServerProbe = func(a *Agent, profile hostplatform.Profile) smtpServerProbe {
 	family := string(profile.PackageManager)
 	return smtpServerProbe{
@@ -124,8 +200,8 @@ var hostSMTPServerProbe = func(a *Agent, profile hostplatform.Profile) smtpServe
 			_, err := exec.LookPath("postconf")
 			return err == nil
 		},
-		packages: func() (map[string]struct{}, error) {
-			return newStrictServiceStateProbe(profile).InstalledPackages(family)
+		statuses: func() (map[string]string, error) {
+			return strictPackageStatuses(newStrictServiceStateProbe(profile), family)
 		},
 		program: smtpServerProgramPresent,
 		eximUnit: func() bool {
@@ -140,8 +216,20 @@ func (a *Agent) smtpServerOnHost(profile hostplatform.Profile) (smtpServerReadin
 	return readSMTPServer(hostSMTPServerProbe(a, profile))
 }
 
+// eximInstalledOr is the installed answer for Exim on Debian and Ubuntu: the
+// chooser's when it knows, otherwise the unit's answer (unitAnswer), which
+// is what the server had before this slice (fix round 1, M1 and S2).
+// Exim'in kurulu yanıtı: seçici biliyorsa onunki, bilmiyorsa birimin yanıtı.
+func eximInstalledOr(reading smtpServerReading, err error, unitAnswer func() bool) bool {
+	if err == nil && reading.eximUnknown == "" {
+		return reading.exim
+	}
+	return unitAnswer != nil && unitAnswer()
+}
+
 // withoutLeftoverEximUnits drops Exim's units from the Services scan when the
-// chooser says Exim is not installed on Debian or Ubuntu. Measured on Debian
+// chooser says, as a fact, that Exim is not installed on Debian or Ubuntu
+// (an unknown keeps them). Measured on Debian
 // 13 with the shipped Agent: after apt removed Exim for a Postfix installed
 // by hand, systemd still lists the exim4.service it generates from the init
 // script ("LSB: exim Mail Transport Agent", inactive), the Panel read it as
@@ -171,7 +259,7 @@ func dropLeftoverEximUnits(services []core.Service, read func() (family string, 
 		return services
 	}
 	family, reading, err := read()
-	if err != nil || !eximRecognisedByPackage(exim, family) || reading.exim {
+	if err != nil || !eximRecognisedByPackage(exim, family) || !reading.eximAbsent() {
 		return services
 	}
 	kept := make([]core.Service, 0, len(services))

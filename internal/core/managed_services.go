@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // FirewallPort is one inbound port a service needs open, with its protocol.
 // FirewallPort, bir servisin açık olmasını istediği bir gelen port ve protokolü.
@@ -631,6 +634,42 @@ const EximServiceID = "exim"
 // from it) is not Exim installed.
 // Debian/Ubuntu'da daemon'u Exim olan paketler.
 var EximAptDaemonPackages = []string{"exim4-daemon-heavy", "exim4-daemon-light"}
+
+// Exim's places on Debian and Ubuntu that its removal names before the owner
+// confirms it (D-055 slice S2, fix round 1): the configuration folder the
+// removal empties and removes, the queue the purge deletes, and the root
+// folder under which a removal first copies the files the owner may have
+// added to a component's own folder (cmd/agent/removal_owner_files.go).
+// Exim'in kaldırmanın onaydan önce adını verdiği yerleri.
+const (
+	EximConfigDir        = "/etc/exim4"
+	EximQueueDir         = "/var/spool/exim4"
+	RemovalKeptFilesRoot = "/var/backups/celikpanel/kept"
+)
+
+// EximAptRemovalPackagesFor is what the purge of Exim names on Debian and
+// Ubuntu when daemons are its installed daemon packages: exim4-base and
+// exim4-config (every daemon package depends on them) with those daemons, in
+// the catalogue's order. No daemon known: the catalogue's whole removal set,
+// as the owner's own command names it.
+// Kurulu daemon paketlerine göre Exim kaldırmasının adını verdiği paketler.
+func EximAptRemovalPackagesFor(daemons []string) []string {
+	exim := GetManagedServiceByID(EximServiceID)
+	if exim == nil {
+		return nil
+	}
+	all := exim.RemovalPackages["apt"]
+	if len(daemons) == 0 {
+		return append([]string{}, all...)
+	}
+	var out []string
+	for _, name := range all {
+		if !slices.Contains(EximAptDaemonPackages, name) || slices.Contains(daemons, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
 
 // OwnerRemovalDeletes is the settings directory OwnerRemovalCommand also
 // deletes on this family, or "" (no command, or nothing documented).
