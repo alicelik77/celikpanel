@@ -2431,10 +2431,15 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                         <StopCircle className="h-4 w-4" aria-hidden="true" />
                                                     </ActionIcon>
                                                     </>
-                                                    ) : s.not_offered ? (
-                                                    /* A legacy installation whose automatic integration is
-                                                       deliberately closed must remain manageable. Starting it
-                                                       is the only honest action because Repair is not supported. */
+                                                    ) : unmanagedBlocks(s) !== null ? (
+                                                    /* An installed program the panel does not manage (Exim
+                                                       from the distribution, an Apache the owner installed,
+                                                       D-055): Repair would re-run an install the Agent refuses
+                                                       for it, so a stopped one offers Start, which works for
+                                                       any installed service.
+                                                       Panelin yönetmediği kurulu program: Onar, Agent'ın
+                                                       reddettiği kurulumu yeniden çalıştırırdı; durmuşsa
+                                                       Başlat sunulur. */
                                                     <ActionIcon
                                                         title={t('services.start')}
                                                         onClick={() => requestComponentAction({ kind: 'service', service: s, action: 'start' })}

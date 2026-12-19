@@ -293,6 +293,10 @@ type managedServicesPayload struct {
 	// Panel'in kaydı bitmeyen bir Roundcube kurulumu ya da kaldırması
 	// gösterdiğinde vardır; satır temizliği yalnız o zaman sunar.
 	WebmailCleanup string `json:"webmail_cleanup,omitempty"`
+	// rowsHost is the host the rows were built from; the D-055 rule reads the
+	// same host (componentsAnswer). Not sent.
+	// Satırların kurulduğu sunucu profili; gönderilmez.
+	rowsHost core.ManagedServiceHostProfile
 }
 
 // stampScanAge sets ScanAgeSeconds from ScannedAt on this server's clock at
@@ -915,7 +919,7 @@ func (p *Panel) handleManagedServicesScan(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if fresh {
-			p.componentsAnswer(r.Context(), &cached, p.managedServiceHostProfile())
+			p.componentsAnswer(r.Context(), &cached, cached.rowsHost)
 			cached.stampScanAge(time.Now())
 			json.NewEncoder(w).Encode(cached)
 			return
@@ -1003,7 +1007,7 @@ func (p *Panel) handleManagedServicesScan(w http.ResponseWriter, r *http.Request
 	}
 	payload.Bundles = bundlesView(payload.Services, true, p.packageFamily(), payload.Profiles,
 		withWebmailSending(mailProfilesView(services, true, p.packageFamily(), "", webmailReady, webmailProven, profileAttempts), webmail.WebmailCannotSend))
-	p.componentsAnswer(r.Context(), &payload, p.managedServiceHostProfile())
+	p.componentsAnswer(r.Context(), &payload, observed.host)
 	payload.stampScanAge(time.Now())
 	json.NewEncoder(w).Encode(payload)
 }
@@ -1075,6 +1079,7 @@ func (p *Panel) managedServicesCacheWithin(ctx context.Context, maxAge time.Dura
 	profiles := withWebmailSending(mailProfilesView(services, true, packageFamily, mailProfileCatalogBlockedReason(mailProfileHostBlockedReason(), dnsIdentityReady), snapshot.WebmailReady, snapshot.WebmailProven, profileAttempts), snapshot.WebmailCannotSend)
 	return managedServicesPayload{
 		ScannedAt: &scanned,
+		rowsHost:  host,
 		Services:  services,
 		Profiles:  profiles,
 		Bundles: bundlesView(services, true, packageFamily, profiles,

@@ -9,13 +9,14 @@ import (
 // D-055 (owner's decision of 19 December 2026): a program listed in
 // Components, or in the first setup's list of components, can be installed
 // from the panel; only a real conflict closes a row. Until a program can be
-// installed on this server, its row is not shown while it is not installed.
+// installed on this server, its row is shown only when it is known to be
+// installed.
 // This file is the one place that decides it, for both lists.
 //
 // D-055 (sahibin 19 Aralık 2026 kararı): Bileşenler'de ya da ilk kurulumun
 // bileşen listesinde görünen program panelden kurulabilir; satırı yalnız
-// gerçek bir çakışma kapatır. Bu sunucuda kurulamayan program, kurulu
-// değilken listelenmez. İki liste için de karar yalnız burada verilir.
+// gerçek bir çakışma kapatır. Bu sunucuda kurulamayan program, yalnız kurulu
+// olduğu biliniyorsa listelenir. İki liste için de karar yalnız burada verilir.
 
 // componentClosedHere reports whether the panel cannot install a catalogue
 // component on this server for a reason that belongs to the catalogue or the
@@ -37,13 +38,17 @@ func componentClosedHere(managed *core.ManagedService, host core.ManagedServiceH
 	return host.PackageFamily != "" || kind == core.ManagedServiceInstallBlockIntegration
 }
 
-// componentLeftOut is the rule itself: a row is left out when the server was
-// looked at and the program is not installed, and the panel cannot install
-// it here. An installed row, a row nobody has looked at and the database tool
-// that comes with the panel (its states are its own, D-050) always stay.
-// Kural: bakıldı, kurulu değil ve burada kurulamıyor → satır gösterilmez.
-func componentLeftOut(managed *core.ManagedService, observedAbsent bool, host core.ManagedServiceHostProfile) bool {
-	return managed != nil && managed.ID != core.DBManagerServiceID && observedAbsent && componentClosedHere(managed, host)
+// componentLeftOut is the rule itself: a row the panel cannot install here is
+// left out unless the program is known to be installed. Before the server
+// was looked at, such a row is left out too, and it appears after the first
+// look if the program is there; otherwise Apache, Exim and the PHP database
+// tools would show as "not checked" and then vanish on almost every server.
+// A row that can be installed keeps its unknown state, and the database tool
+// that comes with the panel (its states are its own, D-050) always stays.
+// Kural: burada kurulamıyor ve kurulu olduğu bilinmiyor → satır gösterilmez
+// (henüz bakılmamış sunucuda da).
+func componentLeftOut(managed *core.ManagedService, knownInstalled bool, host core.ManagedServiceHostProfile) bool {
+	return managed != nil && managed.ID != core.DBManagerServiceID && !knownInstalled && componentClosedHere(managed, host)
 }
 
 // unmanagedComponentView marks an installed program the panel does not manage
@@ -92,7 +97,7 @@ func (payload *managedServicesPayload) leaveOutWhatCannotBeInstalled(host core.M
 	listed := make([]ManagedServiceResponse, 0, len(payload.Services))
 	for _, service := range payload.Services {
 		managed := core.GetManagedServiceByID(service.ID)
-		if !named[service.ID] && componentLeftOut(managed, service.Observed() && !service.Installed(), host) {
+		if !named[service.ID] && componentLeftOut(managed, service.Installed(), host) {
 			continue
 		}
 		service.Unmanaged = nil

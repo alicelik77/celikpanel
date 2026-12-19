@@ -112,7 +112,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.notOfferedHint': 'Panel bu Linux dağıtımında bu bileşen için "kurulunca çalışır" sözünü veremiyor; kurulumdan sonra patlamak yerine satır dürüstçe kapalı.',
     'services.unmanaged.line': 'CelikPanel bu sunucuda {name} programını yönetmiyor.',
     'services.unmanaged.blocks': 'Bu program kurulu olduğu sürece {names} kurulamaz.',
-    'services.unmanaged.remove': 'Kullanmıyorsanız bu satırdaki Kaldır ile kaldırın.',
+    'services.unmanaged.remove': 'Kullanmıyorsanız bu satırdaki Kaldır düğmesiyle (çöp kutusu simgesi) kaldırın.',
     'services.manageDNSEngine': 'DNS motorunu yönet',
     'services.manageDNSEngineHint': 'BIND ile PowerDNS arasında kurulum, etkinleştirme, bekleme durumu veya güvenli geçiş ayrıntılarını inceleyin.',
     'services.eolBadge': 'EOL',

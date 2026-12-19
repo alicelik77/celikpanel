@@ -404,9 +404,56 @@ test('the "not managed" texts exist in English and Turkish, Turkish not English;
     assert.equal(typeof trComponents[key], 'string', key);
     assert.notEqual(trComponents[key], enComponents[key], key);
   }
+  // The removal sentence names the row's button as its tooltip does, and its bin icon.
+  assert.ok(enComponents['services.unmanaged.remove'].includes(`${enComponents['services.uninstall']} button (bin icon)`), enComponents['services.unmanaged.remove']);
+  assert.ok(trComponents['services.unmanaged.remove'].includes(`${trComponents['services.uninstall']} düğmesiyle (çöp kutusu simgesi)`), trComponents['services.unmanaged.remove']);
   for (const key of ['services.integrationPending', 'services.integrationPendingHint', 'services.replacedByDatabaseTool',
     'services.replacedByDatabaseToolHint', 'services.useBuiltInSFTP', 'services.useBuiltInSFTPHint']) {
     assert.equal(enComponents[key], undefined, key);
     assert.equal(trComponents[key], undefined, key);
   }
+});
+
+// D-055 review fix: an installed program the panel does not manage never
+// offers Repair (it re-runs an install the Agent refuses for it). Stopped, it
+// offers Start; running, Restart and Stop; both keep Manage and Uninstall.
+// Panelin yönetmediği kurulu programda Onar yok; durmuşsa Başlat.
+test('an unmanaged installed program offers Start when stopped and Restart/Stop when running, never Repair', async () => {
+  const titles = (row) => row.findAll((node) => node.props && typeof node.props.title === 'string' && typeof node.props.onClick === 'function').map((node) => node.props.title);
+  const repairTitles = [say('services.repair'), say('services.repairUnavailable')];
+  await mount(payload([component('exim', 'email', true, { name: 'Exim', kind: 'service', status: 'inactive (dead)', repair_available: true, unmanaged: { blocks: [] } })]));
+  try {
+    const stopped = titles(rowOf('exim'));
+    assert.ok(stopped.includes(say('services.start')), `stopped row: ${stopped}`);
+    assert.ok(stopped.includes(say('services.uninstall')), `stopped row: ${stopped}`);
+    for (const title of repairTitles) assert.ok(!stopped.includes(title), `stopped row offers ${title}`);
+    assert.ok(label(rowOf('exim')).includes(say('services.manage')), 'Manage stays');
+  } finally { await unmount(); }
+  await mount(payload([component('apache', 'web', true, { name: 'Apache', kind: 'service', status: 'active (running)', repair_available: true, unmanaged: { blocks: [] } })]));
+  try {
+    const running = titles(rowOf('apache'));
+    for (const title of [say('services.restart'), say('services.stop'), say('services.uninstall')]) assert.ok(running.includes(title), `running row: ${running}`);
+    for (const title of [...repairTitles, say('services.start')]) assert.ok(!running.includes(title), `running row offers ${title}`);
+  } finally { await unmount(); }
+  // A stopped installed row the panel manages keeps its Repair, as before.
+  await mount(payload([component('nginx', 'web', true, { kind: 'service', status: 'inactive (dead)', repair_available: true })]));
+  try {
+    assert.ok(titles(rowOf('nginx')).includes(say('services.repair')), 'a managed stopped row keeps Repair');
+  } finally { await unmount(); }
+});
+
+// D-055 fix round 1: before the first look the Panel sends only the rows that
+// can be installed here, each in its unknown state; the page draws them as
+// "not checked" and draws nothing for a row it was not sent.
+// İlk bakıştan önce yalnız kurulabilen satırlar, bilinmeyen durumda gelir.
+test('before the first look the page draws the installable rows as not checked and no closed row', async () => {
+  const unknown = (id, category) => ({ ...component(id, category, null), status: 'unknown' });
+  const body = { ...payload([unknown('nginx', 'web'), unknown('postfix', 'email'), unknown('mariadb', 'database')]), scanned_at: null };
+  await mount(body);
+  try {
+    for (const id of ['nginx', 'postfix', 'mariadb']) assert.ok(rowOf(id), `${id} is drawn`);
+    for (const id of ['exim', 'apache', 'phpmyadmin', 'phppgadmin']) assert.equal(rowOf(id), undefined, `${id} is not drawn`);
+    assert.equal(tree.root.findAll((node) => node.props && node.props['data-row-unmanaged'] !== undefined).length, 0, 'no "not managed" line');
+    assert.ok(label(tree.root).includes(say('services.notCheckedTitle')), 'the page says the server has not been checked');
+  } finally { await unmount(); }
 });

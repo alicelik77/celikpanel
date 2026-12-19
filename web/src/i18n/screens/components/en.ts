@@ -121,7 +121,7 @@ export const enComponentsScreens = {
     'services.notOfferedHint': 'The panel cannot promise "installed means working" for this component on this Linux distribution, so the row is honestly closed instead of failing after install.',
     'services.unmanaged.line': 'CelikPanel does not manage {name} on this server.',
     'services.unmanaged.blocks': 'While it is installed, {names} cannot be installed.',
-    'services.unmanaged.remove': 'If you do not use it, remove it with Uninstall on this row.',
+    'services.unmanaged.remove': 'If you do not use it, remove it with the Uninstall button (bin icon) on this row.',
     'services.manageDNSEngine': 'Manage DNS engine',
     'services.manageDNSEngineHint': 'Review installation, activation, standby state, or a safe switch between BIND and PowerDNS.',
     'services.eolBadge': 'EOL',

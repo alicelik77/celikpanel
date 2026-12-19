@@ -639,13 +639,15 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 		if serverSetupReplacedComponent(managed.ID) {
 			continue // S4: replaced by the database tool; the wizard does not list them
 		}
-		// D-055: a program that cannot be installed on this server and is not
-		// installed is not listed (components_listed.go, the same rule as
-		// Components). One the catalogue's presets, required components or a
-		// choice's dependencies name stays, so the list keeps naming only rows
-		// it carries; on Debian, Ubuntu and Arch they can all be installed.
-		// Bu sunucuda kurulamayan ve kurulu olmayan program listelenmez.
-		if !named[managed.ID] && componentLeftOut(managed, inventoryReady && !installed[managed.ID], host) {
+		// D-055: a program that cannot be installed on this server is listed
+		// only when it is known to be installed (components_listed.go, the same
+		// rule as Components; an unread inventory knows of nothing installed).
+		// One the catalogue's presets, required components or a choice's
+		// dependencies name stays, so the list keeps naming only rows it
+		// carries; on Debian, Ubuntu and Arch they can all be installed.
+		// Bu sunucuda kurulamayan program yalnız kurulu olduğu biliniyorsa
+		// listelenir.
+		if !named[managed.ID] && componentLeftOut(managed, installed[managed.ID], host) {
 			continue
 		}
 		id := managed.ID

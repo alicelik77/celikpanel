@@ -67,8 +67,10 @@ func TestManagedServicesUnscannedHostReportsUnknownNotAbsent(t *testing.T) {
 	if payload.ScannedAt != nil {
 		t.Fatalf("scanned_at = %v, want null on a fresh database", payload.ScannedAt)
 	}
-	if len(payload.Services) != len(core.ManagedServices) {
-		t.Fatalf("fresh database returned %d services, want catalogue size %d", len(payload.Services), len(core.ManagedServices))
+	// D-055: every row that can be installed here; the ones that cannot
+	// (componentsClosedOnApt) appear only once a look finds them installed.
+	if len(payload.Services) != len(core.ManagedServices)-len(componentsClosedOnApt) {
+		t.Fatalf("fresh database returned %d services, want catalogue size %d less the %d closed rows", len(payload.Services), len(core.ManagedServices), len(componentsClosedOnApt))
 	}
 
 	var wire struct {
