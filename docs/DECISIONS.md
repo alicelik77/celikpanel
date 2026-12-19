@@ -81,10 +81,13 @@ olsun": on a server that came with Exim, the first setup asks which mail server 
 and Postfix is the recommended answer. Choosing Postfix removes Exim as the owner's confirmed
 action on the screen, after the screen has shown what is deleted (its packages, its configuration
 folder with the place where his added files are kept) and how many messages wait in its queue,
-which are never delivered and whose files stay in `/var/spool/exim4` until he deletes them
-(measured on Debian 13). Where the system's package manager would remove with Exim a package that
-needs a mail server (measured: `bsd-mailx` on Debian 13), the screen names it and it goes on the
-same confirmation; any other package stops the removal. Keeping Exim leaves it untouched and e-mail not set up by the panel. Exim as a choice of its own appears
+which are never delivered and whose files stay in `/var/spool/exim4` until he deletes them (measured
+on Debian 13). Only the package `bsd-mailx` goes along with Exim, on Debian and Ubuntu, and only on
+the owner's confirmation, which names it (measured on Debian 13: it needs a mail server, so the
+package manager removes it with Exim). Every other package the package manager removes with Exim as
+no longer needed is named in the same confirmation. Any other package that would go with Exim stops
+the removal. Keeping Exim leaves it untouched and e-mail not set up by the panel. Exim as a choice
+of its own appears
 only when its row opens. This narrows D-022's "the panel never removes" for this one case: the
 removal is never silent and never the panel's own decision. (2) On `.htaccess` the owner left the
 decision to the builder ("Dikkatli olarak doğrusunu yap"): Apache under CelikPanel never reads

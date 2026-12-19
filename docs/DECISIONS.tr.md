@@ -80,10 +80,12 @@ sorar; önerilen yanıt Postfix'tir. Postfix seçilirse Exim, ekranda neyin sili
 yapılandırma klasörü ve sahibin eklediği dosyaların saklandığı yer) ve kuyruğunda kaç iletinin
 beklediği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır; bu iletiler hiçbir zaman
 teslim edilmez ve dosyaları sahibi silene kadar `/var/spool/exim4` içinde kalır (Debian 13'te
-ölçüldü). Sistemin paket yöneticisi Exim ile birlikte posta sunucusu gerektiren bir paketi de
-kaldıracaksa (ölçüldü: Debian 13'te `bsd-mailx`), ekran onu adıyla gösterir ve aynı onayla o da
-gider; başka herhangi bir paket kaldırmayı durdurur. Exim'i korumak onu olduğu gibi bırakır;
-panel bu sunucuda e-posta kurmaz. Exim ayrı bir seçenek olarak ancak satırı açıldığında görünür.
+ölçüldü). Exim ile birlikte yalnız `bsd-mailx` paketi gider; Debian ve Ubuntu'da ve yalnız sahibin
+onu adıyla söyleyen onayıyla (Debian 13'te ölçüldü: bir posta sunucusu ister, bu yüzden paket
+yöneticisi onu Exim ile birlikte kaldırır). Paket yöneticisinin Exim ile birlikte artık gerekmediği
+için kaldırdığı her başka paket aynı onayda adıyla gösterilir. Exim ile gidecek başka herhangi bir
+paket kaldırmayı durdurur. Exim'i korumak onu olduğu gibi bırakır; panel bu sunucuda e-posta kurmaz.
+Exim ayrı bir seçenek olarak ancak satırı açıldığında görünür.
 Bu, D-022'nin "panel kaldırmaz" kuralını yalnız bu durum için daraltır: kaldırma hiçbir zaman
 sessiz ve hiçbir zaman panelin kendi kararı değildir. (2) `.htaccess` konusunda sahip kararı
 yapana bıraktı ("Dikkatli olarak doğrusunu yap"): CelikPanel'in yönettiği Apache hiçbir sunucuda

@@ -228,8 +228,7 @@ yapılandırmaya ya da kurulu panellerin asistan tarafından güncellenmesine iz
 
 The owner amended D-055 on 19 December 2026 (see its amendment): on a server that came with Exim,
 the first setup asks which mail server to use, Postfix recommended; choosing it removes Exim only as
-the owner's confirmed action on the screen, after what is deleted is shown. Apache under CelikPanel
-never reads `.htaccess`, on any server; the panel provides what sites need from it instead.
+the owner's confirmed action on the screen, after what is deleted is shown.
 Apache under CelikPanel never reads `.htaccess`; the panel reads a site's `.htaccess`, checks every
 line and applies the harmless ones itself (D-055's amendment of 19 December 2026); that work must be
 in `main` and checked before Apache's row opens.
@@ -242,8 +241,7 @@ is in `main` and checked.
 
 Sahip 19 Aralık 2026'da D-055'i değiştirdi (değişikliğine bakın): Exim ile gelen bir sunucuda ilk
 kurulum hangi posta sunucusunun kullanılacağını sorar, önerilen Postfix'tir; seçilirse Exim yalnız
-neyin silineceği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır. CelikPanel'in yönettiği
-Apache hiçbir sunucuda `.htaccess` okumaz; sitelerin ondan beklediğini panel verir.
+neyin silineceği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır.
 CelikPanel'in yönettiği Apache `.htaccess` okumaz; bir sitenin `.htaccess` dosyasını panel okur, her
 satırı denetler ve zararsız olanları kendisi uygular (D-055'in 19 Aralık 2026 değişikliği); bu iş,
 Apache'nin satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır.
