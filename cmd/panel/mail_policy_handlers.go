@@ -167,9 +167,14 @@ func writeSettingsRefusalWithReason(w http.ResponseWriter, status int, code, mes
 	_ = json.NewEncoder(w).Encode(apiErrorBody{Error: message, Code: code, Reason: reason})
 }
 
+const mailPolicyPath = "/api/v1/mail/policy"
+
 // Admin-only server mail policy: message size, inbound DNSBL protection and
 // the outgoing rate limit. A read returns the version of the Postfix values it
-// saw; a write must carry it back (8 Oct 2026).
+// saw; a write must carry it back (8 Oct 2026). A read also says when Postfix
+// cannot deliver to this server's mailboxes because the message size is above
+// a limit on one mailbox file (delivery_blocked, 19 Dec 2026); a write with
+// repair_delivery raises those limits to the message size.
 // Yalnız yönetici sunucu posta politikası. Okuma, gördüğü Postfix değerlerinin
 // sürümünü döndürür; yazma onu geri taşımak zorundadır.
 func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +212,12 @@ func (p *Panel) handleMailPolicy(w http.ResponseWriter, r *http.Request) {
 			writeSettingsVersionRequired(w, settingsResourceMailPolicy)
 			return
 		}
-		req.DNSBLLocked = ""
+		req.DNSBLLocked, req.DeliveryBlocked, req.BlockedBy = "", "", nil
+		// One step: the Agent reads, writes and reloads Postfix in one call.
+		// When the page sent an identity the progress window follows it.
+		// Tek adım: Agent tek çağrıda okur, yazar ve Postfix'i yeniden yükler.
+		reportOperationPlan(r.Context(), "save")
+		reportOperationStep(r.Context(), "save")
 		var resp transport.MailPolicyResponse
 		if err := p.callAgent("Agent.SetMailPolicy", &req, &resp); err != nil {
 			writeAgentError(w, err, "mail policy")

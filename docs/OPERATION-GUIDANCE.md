@@ -3845,6 +3845,67 @@ sentences are catalogue entries: `err.*` in `web/src/i18n`, `mailpolicy.*`,
   TR: "Geçerli posta politikası sunucudan okunamadı; bu yüzden ayarlar
   gösterilmiyor ve buradan kayıt yapılamıyor. Hiçbir şey değiştirilmedi. Tekrar
   deneyin."
+- A message size that stops mail delivery (19 Dec 2026). Postfix's virtual and
+  local delivery agents refuse to start when a non-zero `virtual_mailbox_limit`
+  or `mailbox_size_limit` is smaller than `message_size_limit` (or the message
+  size is 0, no limit), and `postfix check` does not see it. Nothing in CelikPanel
+  set those two, and Postfix's default is 51200000 bytes, so a save of 49 MB or
+  more answered "applied" while every message for a hosted mailbox waited in the
+  queue (measured on Debian 13). Now the save that writes a size raises each of
+  the two that would stop delivery to that size, in the same `postconf -e`; a
+  value of 0 or one already large enough is the owner's and stays, and none is
+  lowered. A value that is not a number cannot be compared, so such a save is
+  refused as unreadable and nothing is written. The read says
+  `delivery_blocked: mailbox_file_limit` with `blocked_by` (the names) when the
+  server is already in that state, and the screen shows the notice below on top
+  of the mail policy with one button; the button sends a save of the values the
+  server holds with `repair_delivery`, under its own request identity, in the
+  progress window. The waiting mail stays in Postfix's active queue; master
+  retries the stopped agent every 60 s, so after the repair Postfix delivers it
+  by itself within about a minute (3 s and 39 s measured); no flush or restart
+  is needed. A failed save leaves main.cf as it was (one `postconf -e`); a save
+  whose reload fails is answered as above.
+- `postfix.blocked.title`
+  EN: "Mail for the mailboxes on this server is waiting in the queue and is not
+  being delivered: the largest message allowed is bigger than the largest
+  mailbox file Postfix will write."
+  TR: "Bu sunucudaki posta kutularına gelen posta kuyrukta bekliyor ve teslim
+  edilmiyor: izin verilen en büyük mesaj, Postfix’in yazacağı en büyük posta
+  kutusu dosyasından büyük."
+- `postfix.blocked.action`
+  EN: "You, the server administrator, can fix it here: Fix mail delivery raises
+  that file limit to the largest message size and changes nothing else. Postfix
+  then delivers the waiting mail by itself within about a minute."
+  TR: "Sunucu yöneticisi olarak bunu buradan düzeltebilirsiniz: Posta teslimini
+  düzelt, bu dosya sınırını en büyük mesaj boyutuna yükseltir ve başka hiçbir
+  şeyi değiştirmez. Postfix bekleyen postayı ardından yaklaşık bir dakika içinde
+  kendisi teslim eder."
+- `postfix.blocked.detail` (`{names}`: the Postfix values that are too small)
+  EN: "In /etc/postfix/main.cf, message_size_limit is above {names}."
+  TR: "/etc/postfix/main.cf içinde message_size_limit, {names} değerinden büyük."
+- `postfix.blocked.fix` EN: "Fix mail delivery" TR: "Posta teslimini düzelt";
+  `postfix.blocked.progress` EN: "Fixing mail delivery" TR: "Posta teslimi
+  düzeltiliyor"; `opstep.mailPolicy.save` EN: "Raising Postfix’s mailbox file
+  limit and reloading Postfix" TR: "Postfix’in posta kutusu dosyası sınırı
+  yükseltiliyor ve Postfix yeniden yükleniyor".
+- `postfix.blocked.done`
+  EN: "Mail delivery is fixed: Postfix’s limit on one mailbox file now matches
+  the largest message, and Postfix was reloaded. It delivers the waiting mail by
+  itself within about a minute; the queue at the top of this page shows it
+  leave."
+  TR: "Posta teslimi düzeltildi: Postfix’in tek posta kutusu dosyası sınırı
+  artık en büyük mesaja eşit ve Postfix yeniden yüklendi. Bekleyen postayı
+  yaklaşık bir dakika içinde kendisi teslim eder; sayfanın üstündeki kuyrukta
+  çıktığını görürsünüz."
+- `postfix.blocked.still`
+  EN: "The limit was saved, but a mailbox file limit in Postfix is still below
+  the largest message, so mail is still waiting; it may have been changed on
+  the server meanwhile. On the server, check the value this notice names in
+  /etc/postfix/main.cf."
+  TR: "Sınır kaydedildi, ancak Postfix’teki bir posta kutusu dosyası sınırı hâlâ
+  en büyük mesajdan küçük; bu yüzden posta beklemeye devam ediyor. Değer bu
+  arada sunucuda değiştirilmiş olabilir. Sunucuda /etc/postfix/main.cf içinde
+  bu uyarının adlandırdığı değere bakın."
 
 **Configuration save (`POST /api/v1/config`), `502 CONFIG_RELOAD_FAILED`.**
 

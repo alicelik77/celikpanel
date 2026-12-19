@@ -54,6 +54,9 @@ func stockPostfix() map[string]string {
 		"smtpd_client_message_rate_limit":     "0",
 		"anvil_rate_time_unit":                "60s",
 		"smtpd_client_connection_count_limit": "50",
+		// Postfix's default, and the value Debian's and Ubuntu's main.cf sets.
+		"virtual_mailbox_limit": "51200000",
+		"mailbox_size_limit":    "0",
 	}
 }
 
@@ -232,7 +235,7 @@ func TestSetMailPolicyWritesOnlyTheValuesThatChanged(t *testing.T) {
 	if resp.Code != "" {
 		t.Fatalf("refused: %+v", resp)
 	}
-	if want := [][]string{{"message_size_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) || fake.reloads != 1 {
+	if want := [][]string{{"message_size_limit=52428800", "virtual_mailbox_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) || fake.reloads != 1 {
 		t.Fatalf("writes = %v reloads = %d, want %v and one reload", fake.writes, fake.reloads, want)
 	}
 	if fake.values["smtpd_recipient_restrictions"] != ownerExtended || fake.values["anvil_rate_time_unit"] != "1h" {
@@ -328,7 +331,7 @@ func TestSetMailPolicyRefusesToRewriteRestrictionsItCannotPlace(t *testing.T) {
 	if resp := setMailPolicyForTest(t, loaded); resp.Code != "" {
 		t.Fatalf("message size alone was refused: %+v", resp)
 	}
-	if want := [][]string{{"message_size_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) {
+	if want := [][]string{{"message_size_limit=52428800", "virtual_mailbox_limit=52428800"}}; !reflect.DeepEqual(fake.writes, want) {
 		t.Fatalf("writes = %v, want %v", fake.writes, want)
 	}
 	if fake.values["smtpd_recipient_restrictions"] != handWritten {

@@ -38,8 +38,10 @@ import (
 //     (fail-open): a stopped Dovecot never stops mail from arriving.
 //
 // quota_status_toolarge carries the same reply as quota_status_overquota.
-// It is the answer for a message whose announced size is larger
-// than the whole limit plus Dovecot's grace. Dovecot 2.4 defaults it to an
+// It is the answer Dovecot gives for a message it finds too large for the
+// mailbox's limit: measured for a size above the whole limit plus grace into
+// an empty mailbox, and for smaller sizes into a mailbox that already held
+// mail. Dovecot 2.4 defaults it to an
 // empty string and answers "action=" (empty); Postfix logs "entry has empty
 // value", accepts the message and virtual(8) stores it past the limit
 // (measured 19 Dec 2026: a 12 MB message into a 1 MB mailbox on Debian 13,

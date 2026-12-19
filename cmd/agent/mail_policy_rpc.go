@@ -67,6 +67,27 @@ var mailPolicyParameters = []string{
 	"smtpd_client_connection_count_limit",
 }
 
+// The Postfix values that cap one mailbox file (19 Dec 2026). Postfix's
+// virtual and local delivery agents refuse to start when a non-zero one of
+// them is smaller than message_size_limit ("fatal: configuration error:
+// virtual_mailbox_limit is smaller than message_size_limit"); master then
+// throttles the agent and every message for it waits in the queue. `postfix
+// check` does not see it, so a save of 49 MB or more answered "applied" while
+// hosted mail stopped (measured on Debian 13; Postfix's default for both is
+// 51200000 bytes, Debian's and Ubuntu's main.cf sets mailbox_size_limit = 0).
+// The waiting mail stays in the active queue; after a save that raises the
+// limit, master's next retry of the throttled agent (every 60 s) delivers it,
+// so no flush or restart is needed (measured: 3 s and 39 s after the reload).
+// Mailbox quotas are Dovecot's; these two only cap a single file. They are
+// read with the policy but are not part of its version: the page never shows
+// or sends them, and a save computes their raise from its own pre-image
+// under mailPolicyMu, never from what the page saw.
+// Tek posta dosyasını sınırlayan Postfix değerleri. Sıfır olmayan biri
+// message_size_limit'ten küçükse Postfix'in virtual ve local teslim
+// ajanları başlamaz ve posta kuyrukta bekler; `postfix check` bunu görmez.
+// Politikayla okunurlar ama sürümüne girmezler.
+var mailboxFileLimitParameters = []string{"virtual_mailbox_limit", "mailbox_size_limit"}
+
 // Swapped by tests. Production reads and writes through postconf and makes the
 // running Postfix take the change through mail_service_verify.go: its own
 // check, its own reload command, and a master that is still running afterwards.
@@ -94,7 +115,9 @@ var mailPolicyMu sync.Mutex
 var errMailPolicyUnreadable = errors.New("the current Postfix mail policy could not be read")
 
 type mailPolicyNative struct {
-	values      map[string]string
+	values map[string]string
+	// fileLimits holds mailboxFileLimitParameters as postconf printed them.
+	fileLimits  map[string]string
 	sizeBytes   int
 	rate        int
 	connections int
@@ -108,24 +131,29 @@ type mailPolicyNative struct {
 // readMailPolicyNative ya bütün değerleri okur ya hiçbirini. Değer, yalnız
 // postconf başarılı olup onun için bir satır yazdıysa bilinir.
 func readMailPolicyNative() (mailPolicyNative, error) {
-	native := mailPolicyNative{values: map[string]string{}}
+	native := mailPolicyNative{values: map[string]string{}, fileLimits: map[string]string{}}
 	digest := sha256.New()
 	for _, name := range mailPolicyParameters {
-		out, err := mailPolicyPostconf("-h", name)
+		value, err := readMailPolicyValue(name)
 		if err != nil {
-			log.Printf("mail policy: postconf -h %s failed: %s", name, hostcmd.Diagnostic(out, err))
-			return mailPolicyNative{}, errMailPolicyUnreadable
+			return mailPolicyNative{}, err
 		}
-		if !strings.HasSuffix(string(out), "\n") {
-			log.Printf("mail policy: postconf -h %s printed no value line", name)
-			return mailPolicyNative{}, errMailPolicyUnreadable
-		}
-		value := strings.TrimSpace(string(out))
 		native.values[name] = value
 		digest.Write([]byte(name))
 		digest.Write([]byte{0})
 		digest.Write([]byte(value))
 		digest.Write([]byte{0})
+	}
+	// A limit that is not a number is kept as printed: only a save that
+	// must compare it with a size refuses (planMailboxFileLimits).
+	// Sayı olmayan sınır olduğu gibi tutulur; yalnız onu bir boyutla
+	// karşılaştırması gereken kayıt reddeder.
+	for _, name := range mailboxFileLimitParameters {
+		value, err := readMailPolicyValue(name)
+		if err != nil {
+			return mailPolicyNative{}, err
+		}
+		native.fileLimits[name] = value
 	}
 	var err error
 	if native.sizeBytes, err = strconv.Atoi(native.values["message_size_limit"]); err != nil || native.sizeBytes < 0 {
@@ -144,6 +172,69 @@ func readMailPolicyNative() (mailPolicyNative, error) {
 	return native, nil
 }
 
+// readMailPolicyValue is one known value: postconf succeeded and printed a
+// line for it.
+func readMailPolicyValue(name string) (string, error) {
+	out, err := mailPolicyPostconf("-h", name)
+	if err != nil {
+		log.Printf("mail policy: postconf -h %s failed: %s", name, hostcmd.Diagnostic(out, err))
+		return "", errMailPolicyUnreadable
+	}
+	if !strings.HasSuffix(string(out), "\n") {
+		log.Printf("mail policy: postconf -h %s printed no value line", name)
+		return "", errMailPolicyUnreadable
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// mailboxFileLimitBlocks says whether a limit on one mailbox file stops
+// Postfix's delivery agent with this message size, which is Postfix's own
+// rule: a limit of 0 is no limit and never does; a non-zero one does when it
+// is smaller than the message size, or when the message size is 0 (no limit).
+// mailboxFileLimitBlocks, tek posta dosyası sınırının bu mesaj boyutuyla
+// Postfix'in teslim ajanını durdurup durdurmadığını söyler (Postfix'in kuralı).
+func mailboxFileLimitBlocks(limit, size int) bool {
+	return limit > 0 && (size == 0 || limit < size)
+}
+
+// mailboxFileLimitsBelow names the limits that stop delivery with this
+// message size. A limit that is not a number is not named: what it means to
+// Postfix is not known from the value.
+// mailboxFileLimitsBelow, bu mesaj boyutuyla teslimi durduran sınırları
+// adlandırır. Sayı olmayan sınır adlandırılmaz.
+func mailboxFileLimitsBelow(limits map[string]string, size int) []string {
+	var below []string
+	for _, name := range mailboxFileLimitParameters {
+		if limit, err := strconv.Atoi(limits[name]); err == nil && mailboxFileLimitBlocks(limit, size) {
+			below = append(below, name)
+		}
+	}
+	return below
+}
+
+// planMailboxFileLimits is the raise that keeps the limits on one mailbox
+// file at or above the message size a save leaves: each limit that would stop
+// delivery is set to that size. A limit of 0 (no limit), or one that is
+// already large enough, is the owner's value and stays (D-022); none is ever
+// lowered. A limit that is not a number cannot be compared, so the plan names
+// it as unknown and the save writes nothing.
+// planMailboxFileLimits, kaydın bıraktığı mesaj boyutunun altında kalan her
+// sınırı o boyuta yükseltir. 0 (sınırsız) ya da yeterince büyük sınır
+// sahibinindir ve kalır; hiçbiri düşürülmez. Sayı olmayan sınır
+// karşılaştırılamaz; kayıt hiçbir şey yazmaz.
+func planMailboxFileLimits(limits map[string]string, size int) (assignments []string, unknown string) {
+	for _, name := range mailboxFileLimitParameters {
+		limit, err := strconv.Atoi(limits[name])
+		if err != nil || limit < 0 {
+			return nil, name
+		}
+		if mailboxFileLimitBlocks(limit, size) {
+			assignments = append(assignments, name+"="+strconv.Itoa(size))
+		}
+	}
+	return assignments, ""
+}
+
 func (n mailPolicyNative) policy() MailPolicy {
 	restrictions := parseRecipientRestrictions(n.values["smtpd_recipient_restrictions"])
 	zones := restrictions.zones
@@ -151,7 +242,7 @@ func (n mailPolicyNative) policy() MailPolicy {
 		zones = []string{}
 	}
 	connections := n.connections
-	return MailPolicy{
+	policy := MailPolicy{
 		MessageSizeMB:     n.sizeBytes / mailPolicyMebibyte,
 		DNSBLZones:        zones,
 		OutboundRateLimit: n.rate,
@@ -159,6 +250,10 @@ func (n mailPolicyNative) policy() MailPolicy {
 		Version:           n.version,
 		DNSBLLocked:       restrictions.lock,
 	}
+	if below := mailboxFileLimitsBelow(n.fileLimits, n.sizeBytes); len(below) > 0 {
+		policy.DeliveryBlocked, policy.BlockedBy = transport.MailPolicyBlockedFileLimit, below
+	}
+	return policy
 }
 
 func refuseMailPolicy(resp *MailPolicyResponse, code, reason, text string) error {
@@ -207,12 +302,31 @@ func (a *Agent) SetMailPolicy(req *MailPolicy, resp *MailPolicyResponse) error {
 	// larger rate the owner set) survives a save that did not change it.
 	// Yalnız sunucudakinden farklı olan yazılır.
 	var assignments []string
+	// The message size the save leaves, and whether the limits on one
+	// mailbox file must follow it: when the save writes a size, and when the
+	// screen's repair asks for it without changing the size (19 Dec 2026).
+	// The raise joins the same postconf as the size, so both are written or
+	// neither is.
+	// Kaydın bıraktığı mesaj boyutu ve tek posta dosyası sınırlarının onu
+	// izleyip izlemeyeceği: kayıt bir boyut yazdığında ve ekrandaki onarım
+	// boyutu değiştirmeden istediğinde. Yükseltme boyutla aynı postconf'a
+	// girer; ikisi birlikte yazılır ya da hiçbiri.
+	size, follow := native.sizeBytes, req.RepairDelivery
 	if req.MessageSizeMB != native.sizeBytes/mailPolicyMebibyte {
 		if req.MessageSizeMB < 1 || req.MessageSizeMB > mailPolicyMaxSizeMB {
 			return refuseMailPolicy(resp, transport.MailPolicyInvalid, transport.MailPolicyInvalidSize,
 				"message_size_mb must be between 1 and 200")
 		}
-		assignments = append(assignments, "message_size_limit="+strconv.Itoa(req.MessageSizeMB*mailPolicyMebibyte))
+		size, follow = req.MessageSizeMB*mailPolicyMebibyte, true
+		assignments = append(assignments, "message_size_limit="+strconv.Itoa(size))
+	}
+	if follow {
+		raise, unknown := planMailboxFileLimits(native.fileLimits, size)
+		if unknown != "" {
+			log.Printf("mail policy: %s is not a number, so it cannot be compared with the message size", unknown)
+			return refuseMailPolicy(resp, transport.MailPolicyUnreadable, "", errMailPolicyUnreadable.Error())
+		}
+		assignments = append(assignments, raise...)
 	}
 
 	var zones []string

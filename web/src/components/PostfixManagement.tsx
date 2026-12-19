@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mail, Activity, Trash2, RefreshCw, RotateCw, AlertTriangle } from 'lucide-react';
 import { ServiceShell } from './ServiceShell';
 import { showToast } from './Toast';
@@ -6,14 +6,15 @@ import { useI18n } from '../i18n';
 import { Button, ErrorBanner, RemoteGate, StatusDot, inputClass } from './ui';
 import type { TranslationKey } from '../i18n/en';
 import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
-import { decodeList, useRemote } from '../lib/remote';
+import { decodeList, refreshRemote, useRemote } from '../lib/remote';
+import { flowSteps, sendWithSteps } from '../lib/requestProgress';
 import { CurrentGate, StaleNotice, isStaleWrite, readCurrent, type Current } from './CurrentSettings';
 import { PasswordlessMailNotice } from './PasswordlessMailNotice';
 import { OutgoingMailSettings } from './OutgoingMailSettings';
 import { MailRelaySettings } from './MailRelaySettings';
 import { MailServerOptions } from './MailServerOptions';
 import { MailPlanLimits } from './MailPlanLimits';
-import { confirmAction } from '../lib/confirmAction';
+import { confirmAction, followOperation } from '../lib/confirmAction';
 import { answerWasLost } from '../lib/requestIdentity';
 import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
@@ -32,6 +33,10 @@ interface PostfixQueueItem {
 }
 
 const decodeQueue = (raw: unknown) => decodeList<PostfixQueueItem>(raw);
+const POSTFIX_QUEUE_URL = '/api/v1/postfix/queue';
+// How long the waiting mail takes to leave after the repair: Postfix keeps a
+// delivery agent that failed to start paused for 60 s (measured, 19 Dec 2026).
+const QUEUE_SETTLE_MS = 75_000;
 
 // The causes of an unreadable queue the server verifies itself. Any other
 // answer gets the sentence that names no cause.
@@ -75,7 +80,7 @@ function writtenPolicy(raw: string): MailPolicy | undefined {
 export function PostfixManagement({ onBack }: PostfixManagementProps) {
     const { t } = useI18n();
     const [activeTab, setActiveTab] = useState<'queue' | 'logs'>('queue');
-    const queue = useRemote('/api/v1/postfix/queue', decodeQueue);
+    const queue = useRemote(POSTFIX_QUEUE_URL, decodeQueue);
     const [acting, setActing] = useState(false);
     const known = queue.remote.state === 'known' ? queue.remote.value : null;
 
@@ -87,7 +92,7 @@ export function PostfixManagement({ onBack }: PostfixManagementProps) {
             action: async () => {
                 setActing(true);
                 try {
-                    const res = await fetch('/api/v1/postfix/queue', {
+                    const res = await fetch(POSTFIX_QUEUE_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ action, id }),
@@ -271,6 +276,11 @@ interface MailPolicy {
     // Set when CelikPanel will not rewrite the recipient restrictions it found.
     // CelikPanel bulduğu alıcı kısıtlarını yeniden yazmayacaksa dolar.
     dnsbl_locked?: string;
+    // 19 Dec 2026: Postfix cannot deliver to this server's mailboxes
+    // ('mailbox_file_limit'), and the Postfix values that cause it.
+    // Postfix bu sunucudaki posta kutularına teslim edemiyor; nedeni olan değerler.
+    delivery_blocked?: string;
+    blocked_by?: string[];
 }
 
 // The form's values, read from the server's policy. The rate and the zones
@@ -337,8 +347,11 @@ function MailPolicySection() {
         else setCurrent(next);
     };
 
+    // The queue's second read after a repair; cleared when the page closes.
+    const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => {
         void load();
+        return () => clearTimeout(settleTimer.current);
     }, []);
 
     const dnsblLocked = policy?.dnsbl_locked || '';
@@ -410,6 +423,67 @@ function MailPolicySection() {
         return 'saved';
     });
 
+    // The repair of a limit that stops mail delivery (19 Dec 2026): a save
+    // of the values the server holds, with its own request identity and the
+    // progress window, that asks the server to raise Postfix's limits on one
+    // mailbox file to the message size. Nothing else is written.
+    // Posta teslimini durduran sınırın onarımı: sunucunun tuttuğu değerlerin
+    // kendi istek kimliği ve ilerleme penceresiyle kaydı; yalnız tek posta
+    // dosyası sınırlarını mesaj boyutuna yükseltir.
+    const repair = () => void followOperation({
+        progressTitle: t('postfix.blocked.progress'),
+        action: async (report) => {
+            if (!policy) return { state: 'unknown', reason: t('common.resultUnknown') };
+            try {
+                const res = await sendWithSteps(report, flowSteps(t, 'mailPolicy', ['save']), t, 'mailPolicy',
+                    (headers) => fetch('/api/v1/mail/policy', {
+                        method: 'PUT',
+                        headers: { ...headers, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            message_size_mb: policy.message_size_mb,
+                            dnsbl_zones: policy.dnsbl_zones || [],
+                            outbound_rate_limit: policy.outbound_rate_limit,
+                            connection_limit: policy.connection_limit,
+                            version: policy.version,
+                            repair_delivery: true,
+                        }),
+                    }));
+                if (answerWasLost(res)) return { state: 'unknown', reason: t('common.resultUnknown') };
+                if (!res.ok) {
+                    const raw = await res.text();
+                    const written = writtenPolicy(raw);
+                    const error = await readApiError(new Response(raw, { status: res.status }));
+                    if (isStaleWrite(error)) {
+                        setStale(true);
+                        return { state: 'blocked', reason: t('mailpolicy.stale') };
+                    }
+                    if (error.code === 'MAIL_POLICY_NOT_RELOADED' || error.code === 'MAIL_POLICY_RELOAD_UNKNOWN') {
+                        if (written) show(written);
+                        setNotReloaded(error);
+                        return { state: error.code === 'MAIL_POLICY_RELOAD_UNKNOWN' ? 'unknown' : 'failed', reason: apiErrorText(error, t) };
+                    }
+                    return { state: 'failed', reason: apiErrorText(error, t) };
+                }
+                setNotReloaded(null);
+                const answer = await res.json() as { policy?: MailPolicy };
+                if (answer.policy?.version) show(answer.policy);
+                else await load();
+                if (answer.policy?.delivery_blocked) return { state: 'failed', reason: t('postfix.blocked.still') };
+                return { state: 'done', message: t('postfix.blocked.done') };
+            } catch {
+                return { state: 'unknown', reason: t('common.resultUnknown') };
+            } finally {
+                // The waiting mail leaves the queue shown above it; it is read
+                // again now and once Postfix has had time to deliver.
+                // Bekleyen posta yukarıdaki kuyruktan çıkar; kuyruk şimdi ve
+                // Postfix teslim edecek kadar zaman geçince yeniden okunur.
+                refreshRemote(POSTFIX_QUEUE_URL);
+                clearTimeout(settleTimer.current);
+                settleTimer.current = setTimeout(() => refreshRemote(POSTFIX_QUEUE_URL), QUEUE_SETTLE_MS);
+            }
+        },
+    });
+
     const lockedCause = () => {
         const key = `mailpolicy.dnsblLocked.${dnsblLocked}` as TranslationKey;
         const text = t(key);
@@ -432,6 +506,27 @@ function MailPolicySection() {
             <CurrentGate state={current.state} unknownKey="mailpolicy.unreadable" onRetry={load} />
             {policy && form && (
                 <>
+                    {policy.delivery_blocked && (
+                        // What is wrong, who acts, the one action and how
+                        // mail goes on (D-024); Postfix's names follow as
+                        // the detail.
+                        // Ne yanlış, kim yapar, tek eylem ve postanın nasıl
+                        // sürdüğü; Postfix'in adları ayrıntı olarak gelir.
+                        <div role="alert" data-delivery-blocked={policy.delivery_blocked}
+                            className="mb-4 flex flex-wrap items-start gap-3 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm leading-relaxed text-fg">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                            <div className="min-w-0 max-w-[75ch] flex-1 space-y-1 break-words">
+                                <p className="font-medium">{t('postfix.blocked.title')}</p>
+                                <p>{t('postfix.blocked.action')}</p>
+                                <p className="text-xs text-fg-muted">
+                                    {t('postfix.blocked.detail', { names: (policy.blocked_by ?? []).join(', ') })}
+                                </p>
+                            </div>
+                            <Button type="button" variant="primary" disabled={draft.saving} onClick={repair}>
+                                {t('postfix.blocked.fix')}
+                            </Button>
+                        </div>
+                    )}
                     {notReloaded && (
                         <div role="alert" className="mb-4" data-policy-outcome={notReloaded.code === 'MAIL_POLICY_RELOAD_UNKNOWN' ? 'unknown' : 'not-reloaded'}>
                             {/* A reload Postfix was verified not to have taken
