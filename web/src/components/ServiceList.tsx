@@ -63,6 +63,7 @@ import { REQUEST_ID_HEADER } from '../lib/requestIdentity';
 import { confirmAction } from '../lib/confirmAction';
 import { answerBody, decodePHPToolMoveFailure, phpToolForService, readPHPTools, PHP_TOOL_SERVICE_ID, type PHPToolMoveFailure, type PHPToolsInfo, phpToolCauseText } from '../lib/phpTools';
 import { storageArea } from '../lib/browserStorage';
+import { decodeMailServerRemoval, decodeSetupMailRemovalPreview, mailQueueSentence, mailServerVars, type MailServerRemoval, type SetupMailRemovalPreview } from '../lib/mailServerRemoval';
 
 // One installed copy of a runtime (B3b): php8.3-fpm is an instance, a Node
 // tree under /opt/celikpanel/runtimes is an instance. `unit` empty means the
@@ -124,6 +125,12 @@ export interface ManagedService {
     needs_missing?: string[];
     kind?: 'service' | 'runtime' | 'tool';
     packages?: string[];
+    /**
+     * D-055 amendment (19 December 2026): its removal opens only after what it
+     * deletes was read and shown (Exim); nothing is named before that.
+     * Kaldırması, sildikleri okunup gösterilmeden açılmaz; önce hiçbir şey adlandırılmaz.
+     */
+    removal_facts_first?: boolean;
     ports?: string[];
     /** Exact installed version package to reuse for a safe idempotent repair. */
     /** Güvenli ve idempotent onarımda yeniden kullanılacak tam kurulu sürüm paketi. */
@@ -4275,47 +4282,15 @@ export interface RemovalImpact {
     mail_server_removal?: MailServerRemoval;
 }
 
-// What removing the mail server deletes, said before the owner confirms
-// (D-055 slice S2, fix round 1): its packages, its configuration folder,
-// where the files the owner added there are kept, and how many messages
-// wait in its queue (unknown when it could not be read, never zero).
-// Posta sunucusunu kaldırmanın sildikleri, sahip onaylamadan önce.
-export interface MailServerRemoval {
-    server: 'exim';
-    packages: string[];
-    config_dir: string;
-    kept_files_dir: string;
-    queue_dir: string;
-    queue_known: boolean;
-    queued_messages: number;
-}
-
-const absolutePath = (value: unknown): value is string => typeof value === 'string' && value.startsWith('/') && value.length < 256;
-
-// A malformed answer is no answer: the removal says "could not be read"
-// rather than leave out what it deletes.
-// Biçimi bozuk yanıt yanıt değildir; kaldırma, sildiğini atlamak yerine okunamadı der.
-function decodeMailServerRemoval(value: unknown): MailServerRemoval | undefined | null {
-    if (value === undefined || value === null) return undefined;
-    if (typeof value !== 'object') return null;
-    const v = value as Record<string, unknown>;
-    if (v.server !== 'exim' || !isStrings(v.packages) || v.packages.length === 0 || !absolutePath(v.config_dir) || !absolutePath(v.kept_files_dir)
-        || !absolutePath(v.queue_dir) || typeof v.queue_known !== 'boolean') return null;
-    const count = v.queued_messages ?? 0;
-    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return null;
-    return {
-        server: 'exim', packages: v.packages, config_dir: v.config_dir, kept_files_dir: v.kept_files_dir, queue_dir: v.queue_dir,
-        queue_known: v.queue_known, queued_messages: v.queue_known ? count : 0,
-    };
-}
-
-// The queue sentence by what was read.
-// Okunana göre kuyruk cümlesi.
-export function mailQueueSentence(facts: MailServerRemoval): TranslationKey {
-    if (!facts.queue_known) return 'services.removal.removed.mailQueueUnknown';
-    if (facts.queued_messages === 0) return 'services.removal.removed.mailQueueEmpty';
-    return facts.queued_messages === 1 ? 'services.removal.removed.mailQueueOne' : 'services.removal.removed.mailQueueCount';
-}
+// What removing the mail server deletes (MailServerRemoval) and its
+// sentences live in lib/mailServerRemoval.ts: the first setup says the same.
+// The setup's question (SetupMailChoice) loads them from this module when its
+// dialog opens, so that they stay inside this module's chunk: a small shared
+// chunk of their own would add its name to the boot path's preload map, which
+// has no room for it (19 Dec 2026, measured).
+// Posta sunucusunu kaldırmanın sildikleri lib/mailServerRemoval.ts içindedir;
+// kurulum sorusu penceresi açılınca onları bu modülden yükler, açılış yolu büyümesin diye.
+export { answerBody, decodeSetupMailRemovalPreview, mailQueueSentence, mailServerVars, type SetupMailRemovalPreview };
 
 // What the package manager says the removal would take (alpha.104, after the
 // Frankfurt removal of PHP-FPM 8.4 that also purged phpMyAdmin): exactly
@@ -4775,20 +4750,17 @@ function SimulatedList({ simulation, refused }: { simulation: RemovalSimulation 
 // The packages the dialog names while the read is pending or could not be
 // read: the catalogue's list; for Exim, whose daemons are one of two (D-055
 // slice S2, fix round 1), only the members the last scan found installed.
-// Okuma beklerken ya da okunamadığında adı geçen paketler; Exim'de yalnız kurulu üyeler.
+// A removal whose facts come first (removal_facts_first) names none: only
+// the read says what it deletes (D-055 amendment).
+// Okuma beklerken ya da okunamadığında adı geçen paketler; Exim'de yalnız
+// kurulu üyeler. Bilgisi önce gelen kaldırma hiçbirini adlandırmaz.
 export function removalFallbackPackages(service: ManagedService): string[] {
-    if (service.id === 'roundcube' || service.installed_evidence === 'carried') return [];
+    if (service.id === 'roundcube' || service.installed_evidence === 'carried' || service.removal_facts_first === true) return [];
     const listed = service.packages && service.packages.length > 0 ? service.packages : [service.id];
     if (service.id !== 'exim') return listed;
     const installed = new Set(packageVersionFacts(service)?.packages.map((pkg) => pkg.package) ?? []);
     const named = listed.filter((pkg) => installed.has(pkg));
     return named.length > 0 ? named : listed;
-}
-
-// The words the mail server's removal sentences fill in.
-// Posta sunucusu kaldırma cümlelerinin doldurduğu sözcükler.
-function mailServerVars(facts: MailServerRemoval | undefined): Record<string, string | number> {
-    return facts ? { folder: facts.config_dir, kept: facts.kept_files_dir, queue: facts.queue_dir, count: facts.queued_messages } : {};
 }
 
 function RemovalImpactSection({
@@ -4805,8 +4777,11 @@ function RemovalImpactSection({
     onKeepTogether = () => {},
     busy = false,
     removalNote = '',
+    factsFirst = false,
 }: {
     name: string;
+    /** D-055 amendment: the removal waits for its facts; an unread read says so and nothing else. */
+    factsFirst?: boolean;
     /** Slice S3: the database tool's own sentence of what turning it off does (its entry's removal_note). */
     removalNote?: string;
     /** What this removal removes, as the title names it. / Başlığın adlandırdığı. */
@@ -4842,6 +4817,23 @@ function RemovalImpactSection({
                 <RemovalAnswer verdict="blocked" subject={subject} causes={[]} steps={[]} notes={[]}>
                     <ErrorBanner error={read.error} />
                 </RemovalAnswer>
+            </div>
+        );
+    }
+    if (read.state === 'unknown' && factsFirst) {
+        return (
+            <div className="space-y-3" data-removal-impact="unknown" data-removal-facts-unread="">
+                <CouldNotCheck text={t('services.removal.factsUnread', { name })} onRetry={onRetry} />
+            </div>
+        );
+    }
+    // Review should-fix 6: a removal whose facts come first waits for the package manager's checked answer,
+    // as the setup does; busy or unread, nothing is named and Remove stays closed.
+    // Bilgisi önce gelen kaldırma, paket yöneticisinin denetlenmiş yanıtını bekler.
+    if (read.state === 'known' && factsFirst && read.impact.simulation?.state !== 'checked') {
+        return (
+            <div className="space-y-3" data-removal-impact="unknown" data-removal-facts-unread="" data-removal-sim-waiting="">
+                <CouldNotCheck text={t('services.removal.factsWaiting', { name })} onRetry={onRetry} />
             </div>
         );
     }
@@ -5135,7 +5127,15 @@ function UninstallServiceDialog({
     const { t, locale } = useI18n();
     // The leftovers cleanup has its own fixed list; only a removal reads
     // what it affects.
-    const impact = useRemovalImpact(service.id, !retryCleanup);
+    const read = useRemovalImpact(service.id, !retryCleanup);
+    // D-055 amendment: a removal whose facts come first opens only once they
+    // were read and shown; an answer without them reads as unread.
+    // Bilgisi önce gelen kaldırma, bilgiler okunup gösterilince açılır.
+    const factsFirst = service.removal_facts_first === true && !retryCleanup;
+    const impact = factsFirst && read.read.state === 'known' && !read.read.impact.mail_server_removal
+        ? { ...read, read: { state: 'unknown' } as RemovalRead } : read;
+    // ...and only on the package manager's checked answer: a busy or unknown simulation keeps Confirm closed, as in the setup.
+    const factsMissing = factsFirst && (impact.read.state !== 'known' || impact.read.impact.simulation?.state !== 'checked');
     // Slice S3: what turning the database tool off does, in the entry's own words.
     const note = service.dbmanager?.removal_note?.[locale];
     const removalNote = typeof note === 'string' ? note : '';
@@ -5182,7 +5182,7 @@ function UninstallServiceDialog({
             actions={refused ? <RefusedActions onClose={onCancel} busy={busy} /> : (
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={busy}>{t('common.cancel')}</Button>
-                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy} icon={carried ? Power : Trash2}>
+                    <Button variant="danger" onClick={() => onConfirm(together)} disabled={busy || factsMissing} icon={carried ? Power : Trash2}>
                         {busy
                             ? t(retryCleanup
                                 ? (cleanupAttempt === 'retry' ? 'services.retryingWebmailCleanup' : 'services.cleaningWebmail')
@@ -5206,6 +5206,7 @@ function UninstallServiceDialog({
                             bundleNameOf={bundleNameOf}
                             packages={removalFallbackPackages(service)}
                             removalNote={removalNote}
+                            factsFirst={factsFirst}
                             onRemoveComponent={onRemoveComponent}
                             keepTogether={keepTools}
                             onKeepTogether={setKeepTools}

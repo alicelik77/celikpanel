@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +58,9 @@ const (
 	errCodeRemovalSimulationFailed  = "REMOVAL_SIMULATION_FAILED"
 	errCodeRemovalPlanChanged       = "REMOVAL_PLAN_CHANGED"
 	errCodeRemovalToolsBound        = "REMOVAL_TOOLS_BOUND"
+	// REMOVAL_NOT_CONFIRMABLE: the request named, as confirmed, a package
+	// this removal never takes along (not in the Agent's own list for it).
+	errCodeRemovalNotConfirmable = "REMOVAL_NOT_CONFIRMABLE"
 )
 
 // packageRemovalSimulationBound bounds every single simulation command.
@@ -78,6 +82,23 @@ type packageRemovalRequest struct {
 	// apt's "remove", never "purge", until purging is proven to keep the
 	// clusters and databases: its data and configuration stay on disk.
 	KeepData bool
+	// Confirmable (the ruling on the first setup's removal of Exim, 19
+	// December 2026) are the packages outside the named set that this
+	// removal may take, and only when the package manager removes them
+	// because they depend on what is removed: set by the Agent from its own
+	// compiled list for the removal (eximRemovalConfirmable), never from a
+	// request or the Panel. Empty for every other removal.
+	// Confirmed are those the owner's confirmation named, checked against
+	// Confirmable by the Agent (confirmedRemovals). The removal runs only
+	// when the plan and both re-checks take exactly Confirmed with it.
+	// Confirmable: Agent'ın kendi listesinden, sahibin onayıyla birlikte
+	// gidebilecek paketler; Confirmed: onayın adını söyledikleri.
+	Confirmable []string
+	Confirmed   []string
+}
+
+func (r packageRemovalRequest) confirmable(name string) bool {
+	return slices.Contains(r.Confirmable, packageBaseName(name))
 }
 
 type packageRemovalPlan struct {
@@ -86,6 +107,10 @@ type packageRemovalPlan struct {
 	Requested []string
 	// Remove is the exact final list passed to the package manager.
 	Remove []string
+	// Confirmable are the request's Confirmable packages the simulation
+	// removes with it (they are in Remove too); the removal refuses unless
+	// they are exactly the request's Confirmed.
+	Confirmable []string
 	// Collateral is what the simulation would remove (or install) outside
 	// the expected set; a non-empty list refuses the removal.
 	Collateral []transport.PackageRemovalCollateral
@@ -532,6 +557,11 @@ func planAptRemoval(ctx context.Context, run packageSimulationRunner, aptGet str
 				addCollateral(name, removalReasonComponent, component)
 			} else if request.belongsToRemovedVersion(name) {
 				extra = append(extra, name)
+			} else if request.confirmable(name) {
+				// Taken with it only on the owner's confirmation naming it
+				// (guardedRemovePackagesLocked checks that).
+				plan.Confirmable = append(plan.Confirmable, packageBaseName(name))
+				extra = append(extra, name)
 			} else {
 				addCollateral(name, removalReasonReverseDependency, "")
 			}
@@ -741,6 +771,64 @@ func collateralRefusal(plan packageRemovalPlan) *packageRemovalRefusal {
 	}
 }
 
+// confirmationRefusal: the packages the plan takes along on a confirmation
+// must be exactly the ones the owner confirmed. Without a confirmation the
+// removal is refused as soon as one would go (as any package it did not
+// name); a confirmation that no longer matches the package manager's answer
+// (it changed after the owner read it) is refused with nothing changed, to
+// be read again. The re-checks under the lock compare the final simulation
+// with plan.Remove, which holds exactly these packages.
+// Onayla birlikte gidecekler tam olarak sahibin onayladıkları olmalıdır.
+func confirmationRefusal(plan packageRemovalPlan, request packageRemovalRequest) *packageRemovalRefusal {
+	if sameNameSet(plan.Confirmable, request.Confirmed) {
+		return nil
+	}
+	if len(request.Confirmed) == 0 {
+		collateral := make([]transport.PackageRemovalCollateral, 0, len(plan.Confirmable))
+		for _, name := range plan.Confirmable {
+			collateral = append(collateral, transport.PackageRemovalCollateral{Package: name, Reason: removalReasonReverseDependency})
+		}
+		return &packageRemovalRefusal{
+			Code: errCodeRemovalWouldRemoveOthers,
+			Message: fmt.Sprintf("removing %s would also remove %s, which goes with it only on a confirmation that names it; nothing was changed",
+				strings.Join(plan.Requested, ", "), strings.Join(plan.Confirmable, ", ")),
+			Collateral: collateral,
+		}
+	}
+	now := "nothing else"
+	if len(plan.Confirmable) > 0 {
+		now = strings.Join(plan.Confirmable, ", ")
+	}
+	return &packageRemovalRefusal{
+		Code: errCodeRemovalPlanChanged,
+		Message: fmt.Sprintf("what removing %s takes with it changed after it was confirmed (confirmed: %s; now: %s); nothing was changed — read it again",
+			strings.Join(plan.Requested, ", "), strings.Join(request.Confirmed, ", "), now),
+	}
+}
+
+// confirmedRemovals checks the packages a request names as confirmed to go
+// with the removal against the Agent's own list for it: each must be on the
+// list, once. A request that names none takes none.
+// İstekte onaylı denilen paketler Agent'ın kendi listesine göre denetlenir.
+func confirmedRemovals(asked, confirmable []string) ([]string, string) {
+	if len(asked) == 0 {
+		return nil, ""
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(asked))
+	for _, name := range asked {
+		if !slices.Contains(confirmable, name) || seen[name] {
+			if len(confirmable) == 0 {
+				return nil, "this removal takes no package along on a confirmation; nothing was changed"
+			}
+			return nil, fmt.Sprintf("this removal takes along on a confirmation only %s, once; nothing was changed", strings.Join(confirmable, ", "))
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out, ""
+}
+
 // packageRemovalExecutor is the narrow seam the removal uses; production
 // fills it from the verified host profile.
 type packageRemovalExecutor struct {
@@ -862,6 +950,9 @@ func guardedRemovePackagesLocked(
 	}
 	if len(plan.Collateral) > 0 {
 		return plan, "", collateralRefusal(plan)
+	}
+	if refusal := confirmationRefusal(plan, request); refusal != nil {
+		return plan, "", refusal
 	}
 	// The same answer once more before anything changes: a refusal here
 	// means nothing was stopped or removed.

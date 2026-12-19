@@ -178,6 +178,9 @@ type serviceOperationTestAgent struct {
 	// uninstallAnswer, when set, writes UninstallService's answer itself
 	// (slice S3 fix round 1: a refused or a kept-files turn-off of the tool).
 	uninstallAnswer func(id string, resp *transport.UninstallServiceResponse)
+	// uninstallRequests are the UninstallService requests as the Agent
+	// received them (the confirmed packages of Exim's removal).
+	uninstallRequests []transport.InstallServiceRequest
 
 	installStarted chan struct{}
 	releaseInstall <-chan struct{}
