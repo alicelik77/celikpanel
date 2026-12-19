@@ -948,8 +948,6 @@ const posts = () => urls.filter((call) => call.method === 'POST' && call.url ===
 // Install, or says in one line why it cannot be installed here.
 // Tek liste: her bileşenin kendi satırı; kurulu olmayan Kur ya da nedenini söyler.
 const installIn = (row) => row.findAll((node) => node.type === 'button' && label(node) === say('services.install'))[0];
-const rowNames = () => tree.root.findAll((node) => node.type === 'li' && node.props['data-component-row'] === '')
-  .map((row) => label(row.findAll((child) => child.type === 'a')[0]));
 const sentPosts = () => urls.filter((call) => call.method === 'POST' && !call.url.startsWith('/api/v1/managed-services/scan')).length;
 
 test('PostgreSQL that is not installed has its own row like MariaDB: Not installed and Install, which opens its own install dialog with its versions', async () => {
@@ -961,9 +959,8 @@ test('PostgreSQL that is not installed has its own row like MariaDB: Not install
     assert.ok(rowOf('mariadb'), 'MariaDB keeps its row');
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-bundle-alone-install'] !== undefined).length, 0, 'no "install one on its own" link');
     assert.ok(bundleNode('db.postgresql'), 'the ready bundles stay');
-    // First-day corrections (16 Dec 2026): phpPgAdmin, which this server
-    // never had, has no row; the database tool replaces it.
-    assert.equal(rowOf('phppgadmin'), undefined);
+    // D-055: which rows are listed is the Panel's decision (its own tests,
+    // cmd/panel components_listed_test.go); the page draws what it receives.
     await press(installIn(row));
     assert.ok(dialogText().includes(say('services.installTitle', { name: nameOf('postgresql') })), dialogText());
     // The version choice is the install dialog's own: it asks for PostgreSQL's repository and candidate.
@@ -983,18 +980,9 @@ const bothDatabases = () => {
   return answer;
 };
 
-// First-day corrections (16 Dec 2026): the database tool replaces the PHP
-// tools, so a server that never had them shows no row for them.
-test('with PostgreSQL and MariaDB installed, the PHP database tools this server never had have no row', async () => {
-  await mount(bothDatabases());
-  try {
-    for (const id of ['phppgadmin', 'phpmyadmin']) assert.equal(rowOf(id), undefined, `${id} has no row`);
-    const names = [nameOf('mariadb'), nameOf('postgresql'), nameOf('phpmyadmin'), nameOf('phppgadmin')];
-    const order = rowNames().filter((name) => names.includes(name));
-    assert.deepEqual(order.sort(), [nameOf('mariadb'), nameOf('postgresql')].sort(), order.join(', '));
-    assert.equal(sentPosts(), 0);
-  } finally { await unmount(); }
-});
+// D-055: the test of 16 Dec 2026 that the page hid the PHP database tools a
+// server never had is gone with the page's own filter; the Panel leaves them
+// out (cmd/panel components_listed_test.go).
 
 test('alpha.122: a bundle some of whose parts are here names what it adds; one with nothing here says Install', async () => {
   await mount(bothDatabases());
@@ -1024,9 +1012,8 @@ test('alpha.122: Fail2ban, ClamAV and vsftpd are listed as not installed with In
     }
     const count = tree.root.findAll((node) => node.props && node.props['data-component-count'] !== undefined)[0];
     const installed = answer.services.filter((item) => item.is_installed === true).length;
-    // The PHP database tools this server never had are not rows, so not counted.
-    const listed = answer.services.filter((item) => !(['phpmyadmin', 'phppgadmin'].includes(item.id) && item.is_installed !== true)).length;
-    assert.equal(label(count), say('services.countInstalled', { total: listed, installed }));
+    // D-055: every row the Panel lists is counted.
+    assert.equal(label(count), say('services.countInstalled', { total: answer.services.length, installed }));
   } finally { await unmount(); }
 });
 

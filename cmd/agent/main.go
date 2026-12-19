@@ -35,6 +35,10 @@ type Agent struct {
 	siteOps      *siteLifecycleOps
 	configMu     sync.Mutex
 	configReload func(string) error
+
+	// webAdapter replaces the web server's adapter in tests (web_server.go);
+	// nil in the Agent, which uses nginxGen's.
+	webAdapter webServerAdapter
 }
 
 // RPC Methods Implementation

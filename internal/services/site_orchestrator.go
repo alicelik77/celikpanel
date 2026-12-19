@@ -559,12 +559,23 @@ func (so *SiteOrchestrator) createSiteRecord(ctx context.Context, site *core.Sit
 	if site.ProjectType == "" {
 		site.ProjectType = "php"
 	}
+	// The site records the web server that writes it (D-055): the one the
+	// web-server seat resolves to (core.WebServerForSeat), which the Agent's
+	// site writer serves. A value CelikPanel does not write sites for is
+	// refused before anything is recorded.
+	webServer := site.WebServer
+	if webServer == "" {
+		webServer = core.WebServerForSeat(nil)
+	}
+	if !core.WritesSitesFor(webServer) {
+		return 0, fmt.Errorf("create site record: CelikPanel does not write sites for web server %q", webServer)
+	}
 	query := `
-		INSERT INTO sites (domain_id, document_root, project_type, php_version, php_fpm_socket, ssl_enabled, status)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO sites (domain_id, document_root, web_server, project_type, php_version, php_fpm_socket, ssl_enabled, status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	result, err := so.db.ExecContext(ctx, query,
-		site.DomainID, site.DocumentRoot, site.ProjectType, site.PHPVersion, site.PHPFPMSocket, site.SSLEnabled, site.Status)
+		site.DomainID, site.DocumentRoot, webServer, site.ProjectType, site.PHPVersion, site.PHPFPMSocket, site.SSLEnabled, site.Status)
 	if err != nil {
 		return 0, err
 	}

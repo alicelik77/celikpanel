@@ -87,6 +87,32 @@ func TestDovecotQuotaDropInIsCelikPanelsOwnTextInBothDialects(t *testing.T) {
 	}
 }
 
+// A message larger than the whole limit gets the same refusal as a full
+// mailbox: Dovecot 2.4 answers an empty action without the setting, and
+// Postfix then accepts the message (lab, 19 Dec 2026). In the 2.3 form the
+// setting lives in plugin {}, in the 2.4 form it is global.
+func TestDovecotQuotaDropInRefusesAMessageLargerThanTheMailbox(t *testing.T) {
+	line := `quota_status_toolarge = "` + mailQuotaFullReply + `"`
+	for _, is24 := range []bool{false, true} {
+		conf := buildDovecotQuotaConf(is24)
+		if strings.Count(conf, "quota_status_toolarge") != 1 {
+			t.Fatalf("2.4=%v: quota_status_toolarge appears %d times", is24, strings.Count(conf, "quota_status_toolarge"))
+		}
+		want := "\n" + line + "\n"
+		if !is24 {
+			want = "\n  " + line + "\n"
+			start, end := strings.Index(conf, "\nplugin {\n"), strings.Index(conf, "\n}\n"+quotaWarningService())
+			at := strings.Index(conf, want)
+			if start < 0 || end < 0 || at < start || at > end {
+				t.Fatalf("2.3: the setting is not inside plugin {}:\n%s", conf)
+			}
+		}
+		if !strings.Contains(conf, want) {
+			t.Fatalf("2.4=%v: lacks %q:\n%s", is24, want, conf)
+		}
+	}
+}
+
 // With Dovecot 2.4 installed (the Debian 13 development guest), its own
 // parser accepts the drop-in on top of CelikPanel's virtual mailbox file.
 func TestDovecot24AcceptsTheQuotaDropIn(t *testing.T) {
@@ -110,7 +136,8 @@ func TestDovecot24AcceptsTheQuotaDropIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("doveconf refused the drop-in: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "quota-status") || !strings.Contains(string(out), "quota_storage_size = 1024M") {
+	if !strings.Contains(string(out), "quota-status") || !strings.Contains(string(out), "quota_storage_size = 1024M") ||
+		!strings.Contains(string(out), "quota_status_toolarge = "+mailQuotaFullReply) {
 		t.Fatalf("doveconf output lacks the quota settings:\n%s", out)
 	}
 }

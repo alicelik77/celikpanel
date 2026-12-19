@@ -55,10 +55,11 @@ var (
 		a *Agent,
 		name, config string,
 	) error {
-		if a == nil || a.nginxGen == nil {
+		web, ok := a.webServer()
+		if !ok {
 			return fmt.Errorf("nginx configuration manager is unavailable")
 		}
-		return a.nginxGen.ApplyVhostWithCommandRunner(
+		return web.ApplyVhostWithCommandRunner(
 			ctx,
 			name,
 			config,

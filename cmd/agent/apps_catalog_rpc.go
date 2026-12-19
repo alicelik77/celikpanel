@@ -67,11 +67,14 @@ var (
 	catalogPkgFamily     = detectPkgFamily
 	catalogRunAsSiteUser = runAsSiteUser
 	catalogFreeDiskMB    = freeDiskMB
-	catalogNginx         = func(a *Agent) appIncludeWriter {
-		if a == nil || a.nginxGen == nil {
+	// catalogNginx is the web server adapter's include writer
+	// (web_server.go); nil when the Agent has none.
+	catalogNginx = func(a *Agent) appIncludeWriter {
+		web, ok := a.webServer()
+		if !ok {
 			return nil
 		}
-		return a.nginxGen
+		return web
 	}
 	catalogSetupTimeout    = 15 * time.Minute
 	catalogDownloadTimeout = 20 * time.Minute

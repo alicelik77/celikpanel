@@ -63,11 +63,12 @@ func (a *Agent) ApplySiteSettingsIncludeV1(req *transport.SiteSettingsIncludeReq
 		return nil
 	}
 	defer release()
-	if a == nil || a.nginxGen == nil {
+	web, ok := a.webServer()
+	if !ok {
 		resp.Outcome, resp.Error = transport.SiteSettingsIncludeRefused, "nginx is not available on this agent"
 		return nil
 	}
-	*resp = a.nginxGen.ApplySiteSettingsInclude(*req)
+	*resp = web.ApplySiteSettingsInclude(*req)
 	log.Printf("ApplySiteSettingsIncludeV1 %s: %s %s", req.Domain, resp.Outcome, resp.Detail)
 	return nil
 }

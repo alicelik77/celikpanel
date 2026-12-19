@@ -114,6 +114,9 @@ export interface ManagedService {
     not_offered?: boolean;
     not_offered_kind?: 'integration' | 'distribution';
     not_offered_reason?: string;
+    /** D-055: an installed program CelikPanel does not manage here, and the components it keeps from being installed. */
+    /** Panelin burada yönetmediği kurulu program ve o kuruluyken kurulamayanlar. */
+    unmanaged?: { blocks?: unknown };
     requires_missing?: string[];
     /** alpha.123 (D-045): the role this component fills ("web-server"). */
     provides?: string[];
@@ -159,8 +162,14 @@ interface ManagedServicesSnapshot {
 }
 type WebmailCleanupRecord = 'install_failed' | 'removal_incomplete';
 const decodeWebmailCleanup = (value: unknown): WebmailCleanupRecord | null => (value === 'install_failed' || value === 'removal_incomplete' ? value : null);
-// Slice S4: the PHP database tools are not installed new; the database tool replaces them.
-const replacedByDatabaseTool = (id: string) => id === 'phpmyadmin' || id === 'phppgadmin';
+// D-055: the components an installed program the panel does not manage keeps
+// from being installed, as the Panel named them; anything else names none.
+// Panelin yönetmediği kurulu programın kurulmasını engellediği bileşenler.
+const unmanagedBlocks = (s: ManagedService): string[] | null => {
+    if (!s.unmanaged || typeof s.unmanaged !== 'object') return null;
+    const blocks = s.unmanaged.blocks;
+    return Array.isArray(blocks) ? blocks.filter((id): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(id)) : [];
+};
 // Where the mail record is created when this server is the secondary DNS
 // server (cmd/panel mailProfileDNSGuidance, additive 2026-10-16). Every value
 // is re-checked; anything unexpected drops only the guidance, never the page.
@@ -827,10 +836,11 @@ export function ServiceList({ onManageService }: ServiceListProps) {
     // it is not known to be absent. The search reads every row.
     // Her bileşen; bölüm içinde kurulular önce, bakılmamışlar arada. Arama her satırı okur.
     const installedRank = (s: ManagedService) => (s.is_installed === true ? 0 : s.is_installed === null ? 1 : 2);
-    // A server that does not have a PHP database tool gets no row for it: the
-    // row would only say it was replaced. Where one is installed its row stays,
-    // with its removal offer. / Kurulu olmayan PHP veritabanı aracının satırı yok.
-    const listed = services.filter((s) => s.is_installed === true || !replacedByDatabaseTool(s.id));
+    // D-055: the Panel leaves out what cannot be installed on this server and
+    // is not installed (the PHP database tools this server never had, Exim and
+    // Apache, a program this system has no package for); the page draws every
+    // row it receives. / Kurulamayan ve kurulu olmayanı Panel göndermez.
+    const listed = services;
     const filtered = listed
         .filter((s) => q === '' || `${componentName(s, t)} ${s.name} ${s.description} ${componentDescription(s, t)} ${s.id}`.toLowerCase().includes(q))
         .sort((a, b) => installedRank(a) - installedRank(b));
@@ -2096,6 +2106,20 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                     <button type="button" className="font-semibold text-primary underline max-sm:min-h-11" disabled={mutationControlsDisabled} onClick={() => openRemovalFlow(s)} data-tool-needs-remove="">{t('services.toolNeedsRemove', { name: componentName(s, t) })}</button>
                                                                 </div>
                                                             ) : null}
+                                                            {/* D-055: an installed program CelikPanel does not manage
+                                                                here (Exim that came with Debian) says so, what it keeps
+                                                                from being installed, and that its removal is on this
+                                                                row; removing it stays the server owner's action (D-022).
+                                                                Panelin yönetmediği kurulu program bunu, neyi engellediğini
+                                                                ve kaldırmanın bu satırda olduğunu söyler. */}
+                                                            {s.is_installed === true && (() => {
+                                                                const blocks = unmanagedBlocks(s);
+                                                                if (blocks === null) return null;
+                                                                const sentences = [t('services.unmanaged.line', { name: componentName(s, t) })];
+                                                                if (blocks.length > 0) sentences.push(t('services.unmanaged.blocks', { names: blocks.map((id) => componentName(id, t)).join(', ') }));
+                                                                if (!isTarballRuntime(s) && s.installed_evidence !== 'carried') sentences.push(t('services.unmanaged.remove'));
+                                                                return <p className="mt-0.5 text-pretty text-xs text-fg-muted" data-row-unmanaged={blocks.join(' ')}>{sentences.join(' ')}</p>;
+                                                            })()}
                                                             {/* What "Clean up leftovers" is about, said on the
                                                                 row only when the Panel's own record shows a
                                                                 Roundcube install or removal that did not finish
@@ -2251,45 +2275,20 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                                 <Settings className="h-3.5 w-3.5" />
                                                                 {t('services.manageDNSEngine')}
                                                             </button>
-                                                        ) : s.not_offered_kind === 'integration' && s.id === 'vsftpd' ? (
-                                                            /* The why is visible text, not only a tooltip (alpha.114). */
-                                                            <span className="flex max-w-xs flex-col items-end gap-1 text-right" data-builtin-sftp="">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => navigate('/domains')}
-                                                                    aria-describedby={`builtin-sftp-${s.id}`}
-                                                                    className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
-                                                                >
-                                                                    {t('services.useBuiltInSFTP')}
-                                                                    <ChevronRight className="h-3.5 w-3.5" />
-                                                                </button>
-                                                                <span id={`builtin-sftp-${s.id}`} className="text-pretty text-xs text-fg-muted">{t('services.useBuiltInSFTPHint')}</span>
-                                                            </span>
                                                         ) : s.not_offered && s.installed_evidence !== 'carried' ? (
-                                                            /* Honest instead of a dead Install button that
-                                                               fails late in the agent (spamassassin on Arch,
-                                                               netdata on Debian). The full per-distro list
-                                                               lives in docs/DISTRO-SUPPORT.
-                                                               Agent'ta geç patlayan ölü bir Kur düğmesi yerine
-                                                               dürüstlük (Arch'ta spamassassin, Debian'da
-                                                               netdata). Dağıtım başına tam liste
-                                                               docs/DISTRO-SUPPORT içinde. */
-                                                            /* Slice S4: the PHP database tools are replaced by
-                                                               the database tool, not waiting for an integration. */
+                                                            /* D-055: a row the panel cannot install here and that
+                                                               is not installed is not sent at all. This badge is
+                                                               left for a server whose platform is not verified yet
+                                                               and for a component a mail setup or a bundle names on
+                                                               a preview system: honest instead of a dead Install
+                                                               button that fails late in the agent.
+                                                               Kurulamayan ve kurulu olmayan satır hiç gelmez; bu
+                                                               rozet doğrulanmamış platform ve önizleme sistemi içindir. */
                                                             <span
-                                                                title={replacedByDatabaseTool(s.id)
-                                                                    ? t('services.replacedByDatabaseToolHint')
-                                                                    : s.not_offered_kind === 'integration'
-                                                                    ? t('services.integrationPendingHint')
-                                                                    : (s.not_offered_reason || t('services.notOfferedHint'))}
+                                                                title={s.not_offered_reason || t('services.notOfferedHint')}
                                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg-subtle"
-                                                                data-replaced={replacedByDatabaseTool(s.id) ? s.id : undefined}
                                                             >
-                                                                {replacedByDatabaseTool(s.id)
-                                                                    ? t('services.replacedByDatabaseTool')
-                                                                    : s.not_offered_kind === 'integration'
-                                                                    ? t('services.integrationPending')
-                                                                    : t('services.notOffered')}
+                                                                {t('services.notOffered')}
                                                             </span>
                                                         ) : s.installed_evidence === 'carried' ? (
                                                             /* Slice S3 (decision f): the database tool comes with the
@@ -2432,10 +2431,15 @@ export function ServiceList({ onManageService }: ServiceListProps) {
                                                         <StopCircle className="h-4 w-4" aria-hidden="true" />
                                                     </ActionIcon>
                                                     </>
-                                                    ) : s.not_offered ? (
-                                                    /* A legacy installation whose automatic integration is
-                                                       deliberately closed must remain manageable. Starting it
-                                                       is the only honest action because Repair is not supported. */
+                                                    ) : unmanagedBlocks(s) !== null ? (
+                                                    /* An installed program the panel does not manage (Exim
+                                                       from the distribution, an Apache the owner installed,
+                                                       D-055): Repair would re-run an install the Agent refuses
+                                                       for it, so a stopped one offers Start, which works for
+                                                       any installed service.
+                                                       Panelin yönetmediği kurulu program: Onar, Agent'ın
+                                                       reddettiği kurulumu yeniden çalıştırırdı; durmuşsa
+                                                       Başlat sunulur. */
                                                     <ActionIcon
                                                         title={t('services.start')}
                                                         onClick={() => requestComponentAction({ kind: 'service', service: s, action: 'start' })}

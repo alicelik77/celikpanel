@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alicelik/celikpanel/internal/core"
 	"github.com/alicelik/celikpanel/internal/hostingpath"
 	"github.com/alicelik/celikpanel/internal/hostname"
 	"github.com/alicelik/celikpanel/internal/repositories"
@@ -309,7 +310,8 @@ func (p *Panel) updateDomainGeneralSettings(
 	if req.RedirectHTTPS != nil {
 		return errGeneralHTTPSManagedBySSL
 	}
-	if req.WebServer != "nginx" {
+	// Only a web server CelikPanel writes sites for (web_server_seat.go).
+	if !core.WritesSitesFor(req.WebServer) {
 		return errGeneralUnsupportedWebServer
 	}
 	// The document root is fixed to the site's name (D-053) and never
@@ -340,10 +342,10 @@ func (p *Panel) updateDomainGeneralSettings(
 
 	if _, err := p.db.GetDB().ExecContext(ctx, `
 		UPDATE sites
-		SET web_server = 'nginx',
+		SET web_server = ?,
 		    redirect_www = ?,
 		    updated_at = datetime('now')
-		WHERE domain_id = ?`, req.RedirectWWW, domainID); err != nil {
+		WHERE domain_id = ?`, req.WebServer, req.RedirectWWW, domainID); err != nil {
 		return err
 	}
 	if err := apply(ctx, domainID); err == nil {
