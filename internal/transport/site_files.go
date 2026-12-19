@@ -56,8 +56,9 @@ const (
 	// folder; Apache's view binds the folder alone and would not see it.
 	ApacheReadySitesRootHasMount = "APACHE_SITES_ROOT_HAS_MOUNT"
 	// ApacheReadyUnitNotMeasured: apache2.service does not start Apache the
-	// way the view was measured with (Type=forking, /usr/sbin/apachectl
-	// start); the panel does not guess a start command.
+	// way the view was measured with (Type=forking on Debian 13 or
+	// Type=notify on Ubuntu 26.04, ExecStart=/usr/sbin/apachectl start); the
+	// panel does not guess a start command.
 	ApacheReadyUnitNotMeasured = "APACHE_UNIT_NOT_THE_MEASURED_FORM"
 	// ApacheReadyLinkViewNotProven: Apache did not come up in its protected
 	// view; it was stopped and stays stopped.

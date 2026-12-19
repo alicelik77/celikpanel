@@ -216,8 +216,8 @@ func TestApacheReadinessRefusesAMountUnderTheSitesFolder(t *testing.T) {
 
 func TestApacheReadinessRefusesAUnitOfAnotherForm(t *testing.T) {
 	cases := map[string]func(s *apacheTestSetup){
-		"Type=notify": func(s *apacheTestSetup) {
-			_ = os.WriteFile(s.unit, []byte(strings.Replace(apacheStockUnit, "Type=forking", "Type=notify", 1)), 0o644)
+		"Type=simple": func(s *apacheTestSetup) {
+			_ = os.WriteFile(s.unit, []byte(strings.Replace(apacheStockUnit, "Type=forking", "Type=simple", 1)), 0o644)
 		},
 		"another start command": func(s *apacheTestSetup) {
 			_ = os.WriteFile(s.unit, []byte(strings.Replace(apacheStockUnit, "ExecStart=/usr/sbin/apachectl start", "ExecStart=/usr/sbin/apache2 -DFOREGROUND", 1)), 0o644)
@@ -244,6 +244,13 @@ func TestApacheReadinessRefusesAUnitOfAnotherForm(t *testing.T) {
 				t.Fatalf("something changed: %v", setup.runner.calls)
 			}
 		})
+	}
+	// Ubuntu 26.04's stock unit is Type=notify with the same start command:
+	// measured with the view, accepted.
+	ubuntu := newApacheTestSetup(t)
+	_ = os.WriteFile(ubuntu.unit, []byte(strings.Replace(apacheStockUnit, "Type=forking", "Type=notify", 1)+"RestrictNamespaces=yes\n"), 0o644)
+	if _, err := ubuntu.ensure(); err != nil {
+		t.Fatalf("Ubuntu's stock unit: %v", err)
 	}
 	// An owner's drop-in that changes something else is no refusal; CelikPanel's
 	// own drop-in is not "another".

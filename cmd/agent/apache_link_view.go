@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,12 +65,16 @@ const (
 	// holding nothing secret, and a file, not a folder, so a reader that
 	// followed the link would find nothing to walk into.
 	apacheLinkViewProbeTarget = "/etc/os-release"
-	// apacheStockStartCommand and apacheStockUnitType are the stock unit's
-	// form the drop-in was measured with on Debian 13 and Ubuntu 26.04.
+	// apacheStockStartCommand is the stock unit's start command the drop-in
+	// was measured with on Debian 13 and Ubuntu 26.04.
 	apacheStockStartCommand = "/usr/sbin/apachectl start"
-	apacheStockUnitType     = "forking"
 	apacheUnsharePath       = "/usr/bin/unshare"
 )
+
+// apacheStockUnitTypes are the stock units' types the drop-in was measured
+// with: Debian 13's apache2.service is Type=forking, Ubuntu 26.04's is
+// Type=notify (with the same ExecStart); the view held on both.
+var apacheStockUnitTypes = []string{"forking", "notify"}
 
 // Seams for tests.
 var (
@@ -450,8 +455,8 @@ func checkApacheUnitForm(form apacheUnitForm, ourDropIn string) error {
 	if err != nil {
 		return refuse("apache2.service (%s) could not be read: %v", form.fragment, err)
 	}
-	if types := unitServiceValues(data, "Type"); len(types) != 1 || types[0] != apacheStockUnitType {
-		return refuse("%s has Type=%s, not Type=%s", form.fragment, strings.Join(types, ","), apacheStockUnitType)
+	if types := unitServiceValues(data, "Type"); len(types) != 1 || !slices.Contains(apacheStockUnitTypes, types[0]) {
+		return refuse("%s has Type=%s, not Type=%s", form.fragment, strings.Join(types, ","), strings.Join(apacheStockUnitTypes, " or Type="))
 	}
 	if starts := unitServiceValues(data, "ExecStart"); len(starts) != 1 || starts[0] != apacheStockStartCommand {
 		return refuse("%s starts Apache with %q, not %q", form.fragment, strings.Join(starts, "; "), apacheStockStartCommand)
