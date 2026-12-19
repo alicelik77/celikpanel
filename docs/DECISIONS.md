@@ -80,8 +80,11 @@ user-only update rule remain binding.
 olsun": on a server that came with Exim, the first setup asks which mail server the server uses,
 and Postfix is the recommended answer. Choosing Postfix removes Exim as the owner's confirmed
 action on the screen, after the screen has shown what is deleted (its packages, its configuration
-folder with the place where his added files are kept, the messages waiting in its queue). Keeping
-Exim leaves it untouched and e-mail not set up by the panel. Exim as a choice of its own appears
+folder with the place where his added files are kept) and how many messages wait in its queue,
+which are never delivered and whose files stay in `/var/spool/exim4` until he deletes them
+(measured on Debian 13). Where the system's package manager would remove with Exim a package that
+needs a mail server (measured: `bsd-mailx` on Debian 13), the screen names it and it goes on the
+same confirmation; any other package stops the removal. Keeping Exim leaves it untouched and e-mail not set up by the panel. Exim as a choice of its own appears
 only when its row opens. This narrows D-022's "the panel never removes" for this one case: the
 removal is never silent and never the panel's own decision. (2) On `.htaccess` the owner left the
 decision to the builder ("Dikkatli olarak doğrusunu yap"): Apache under CelikPanel never reads
@@ -94,8 +97,17 @@ the same day ("evet ekle"): the panel itself reads a site's `.htaccess`, checks 
 the harmless ones into the site's own configuration and shows on the site's page each line it did
 not take, with the reason; Apache still never opens the file. A rule that restricts access and
 cannot be carried over closes its folder instead of leaving it open. This work must be in `main`
-and checked before Apache's row opens. This is not a statement of shipped capability; Apache's row
-stays closed.
+and checked before Apache's row opens. (4) The owner changed the row rule for Apache the same day
+("evet apache'yi önce siteler için aç"): Apache's row opens first for websites. It opens when static
+and PHP sites, the site settings (redirects, protected folders, web settings), the panel's reading
+of `.htaccess`, certificates with their renewal, and everything the reviews listed as to be closed
+before the row opens are in `main` and checked on real systems. Applications that run behind the web
+server (Node.js, Python and the like, and proxied sites) and webmail follow on Apache servers in
+later releases; until then the screen says on such a server that this is not available on Apache
+yet, with the reason and what the owner can do. "Installed means working" stands for everything the
+row offers: nothing is offered that does not work. Exim is unchanged: its row opens when its whole
+work is in `main` and checked. This is not a statement of shipped capability; Apache's row stays
+closed.
 
 ## D-054 · A Node.js download is installed only when the publisher's signature verifies
 

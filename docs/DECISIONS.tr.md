@@ -76,9 +76,13 @@ D-024, D-025 ve paneli yalnız kullanıcının güncellemesi kuralı bağlayıc�
 
 **Değişiklik, 19 Aralık 2026 (sahibin yanıtları).** (1) "ilk kurulum sorsun, postfix önerilen
 olsun": Exim ile gelen bir sunucuda ilk kurulum, sunucunun hangi posta sunucusunu kullanacağını
-sorar; önerilen yanıt Postfix'tir. Postfix seçilirse Exim, ekranda neyin silineceği gösterildikten
-sonra (paketleri, yapılandırma klasörü ve sahibin eklediği dosyaların saklandığı yer, kuyruğunda
-bekleyen iletiler) sahibin ekrandaki onayıyla kaldırılır. Exim'i korumak onu olduğu gibi bırakır;
+sorar; önerilen yanıt Postfix'tir. Postfix seçilirse Exim, ekranda neyin silineceği (paketleri,
+yapılandırma klasörü ve sahibin eklediği dosyaların saklandığı yer) ve kuyruğunda kaç iletinin
+beklediği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır; bu iletiler hiçbir zaman
+teslim edilmez ve dosyaları sahibi silene kadar `/var/spool/exim4` içinde kalır (Debian 13'te
+ölçüldü). Sistemin paket yöneticisi Exim ile birlikte posta sunucusu gerektiren bir paketi de
+kaldıracaksa (ölçüldü: Debian 13'te `bsd-mailx`), ekran onu adıyla gösterir ve aynı onayla o da
+gider; başka herhangi bir paket kaldırmayı durdurur. Exim'i korumak onu olduğu gibi bırakır;
 panel bu sunucuda e-posta kurmaz. Exim ayrı bir seçenek olarak ancak satırı açıldığında görünür.
 Bu, D-022'nin "panel kaldırmaz" kuralını yalnız bu durum için daraltır: kaldırma hiçbir zaman
 sessiz ve hiçbir zaman panelin kendi kararı değildir. (2) `.htaccess` konusunda sahip kararı
@@ -92,7 +96,16 @@ vermenin bir yolunu sordu ve aynı gün onayladı ("evet ekle"): bir sitenin `.h
 panel kendisi okur, her satırı denetler, zararsız olanları sitenin kendi yapılandırmasına yazar ve
 almadığı her satırı nedeniyle sitenin sayfasında gösterir; Apache dosyayı yine hiç açmaz. Erişimi
 kısıtlayan ve taşınamayan bir kural, klasörünü açık bırakmak yerine kapatır. Bu iş, Apache'nin
-satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır. Bu, yayımlanmış bir yetenek beyanı
+satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır. (4) Sahip aynı gün Apache'nin satır
+kuralını değiştirdi ("evet apache'yi önce siteler için aç"): Apache'nin satırı önce web siteleri için
+açılır. Düz ve PHP siteler, site ayarları (yönlendirmeler, korumalı klasörler, web ayarları),
+panelin `.htaccess` okuması, yenilemesiyle birlikte sertifikalar ve incelemelerin satır açılmadan
+önce kapanması gerekenler olarak yazdığı her şey `main`'e girip gerçek sistemlerde denendiğinde
+açılır. Web sunucusunun arkasında çalışan uygulamalar (Node.js, Python ve benzerleri, vekil siteler)
+ile web postası Apache sunucularında sonraki sürümlerde gelir; o zamana kadar böyle bir sunucuda
+ekran bunun Apache'de henüz olmadığını, nedenini ve sahibin ne yapabileceğini söyler. "Kurulu demek
+çalışıyor demek" kuralı satırın sunduğu her şey için geçerlidir: çalışmayan hiçbir şey sunulmaz. Exim
+değişmedi: satırı, bütün işi `main`'e girip denendiğinde açılır. Bu, yayımlanmış bir yetenek beyanı
 değildir; Apache'nin satırı kapalıdır.
 
 ## D-054 · Bir Node.js indirmesi yalnız yayımcısının imzası doğrulanınca kurulur
