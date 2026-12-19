@@ -147,9 +147,20 @@ func serviceRemovalPreviewWithOps(
 	}
 	resp.State = "checked"
 	resp.Remove = append([]string{}, plan.Remove...)
-	collateral := plan.Collateral
+	// What the removal takes beyond what it names, as a removal without a
+	// confirmation is refused for it: a package it takes along on the
+	// owner's confirmation is among them, and named as such in
+	// ConfirmRemovals (the ruling on Exim's removal, 19 December 2026).
+	collateral := append([]transport.PackageRemovalCollateral{}, plan.Collateral...)
+	for _, name := range plan.Confirmable {
+		collateral = append(collateral, transport.PackageRemovalCollateral{Package: name, Reason: removalReasonReverseDependency})
+	}
+	sortCollateral(collateral)
 	if len(collateral) > packageRemovalCollateralCap {
 		collateral = collateral[:packageRemovalCollateralCap]
 	}
-	resp.Collateral = append([]transport.PackageRemovalCollateral{}, collateral...)
+	resp.Collateral = collateral
+	if len(plan.Confirmable) > 0 {
+		resp.ConfirmRemovals = append([]string{}, plan.Confirmable...)
+	}
 }

@@ -338,3 +338,48 @@ func TestUninstallKeepsOwnerFilesAroundThePurge(t *testing.T) {
 	}
 	_ = transport.UninstallServiceResponse{}
 }
+
+// The first setup's removal of Debian's Exim (D-055, review R2): Debian's
+// Exim settings file has no package owner and is written by exim4-config's
+// postinst from the owner's debconf answers; before /etc/exim4 is emptied it
+// is copied, root-only, with the owner's other files, also when ucf lists it.
+func TestEximPurgeKeepsACopyOfDebiansEximSettings(t *testing.T) {
+	_, write := ownerFilesFixture(t)
+	dir := filepath.Join(etcDir, "exim4")
+	conffile := filepath.Join(dir, "exim4.conf.template")
+	write(conffile, "shipped\n")
+	settings := filepath.Join(dir, "update-exim4.conf.conf")
+	write(settings, "dc_eximconfig_configtype='smarthost'\ndc_smarthost='relay.example.net::587'\n")
+	write(filepath.Join(dir, "passwd.client"), "relay.example.net:me:secret\n")
+	macros := filepath.Join(dir, "exim4.conf.localmacros")
+	write(macros, "MAIN_TLS_ENABLE = yes\n")
+	write(filepath.Join(dpkgInfoDir, "exim4-config.list"), dir+"\n"+conffile+"\n"+filepath.Join(dir, "passwd.client")+"\n")
+	write(ucfRegistryPath, "0123456789abcdef0123456789abcdef  exim4-config  "+settings+"\n")
+	shipped, _ := fileMD5(conffile)
+	status := "Package: exim4-config\nStatus: install ok installed\nConffiles:\n " + conffile + " " + shipped + "\n " +
+		filepath.Join(dir, "passwd.client") + " 00000000000000000000000000000000\nVersion: 4\n"
+	keep, err := keepOwnerFiles("exim", []string{"exim4-base", "exim4-config", "exim4-daemon-light"}, []string{"exim4"}, strings.NewReader(status))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(conffile) // the purge
+	os.Remove(filepath.Join(dir, "passwd.client"))
+	out := keep.finish(true)
+	if !reflect.DeepEqual(out.Copied, []string{macros, settings}) || !reflect.DeepEqual(out.Changed, []string{filepath.Join(dir, "passwd.client")}) ||
+		!reflect.DeepEqual(out.Cleared, []string{dir}) {
+		t.Fatalf("outcome = %+v", out)
+	}
+	copied := filepath.Join(out.CopyDir, strings.TrimPrefix(settings, "/"))
+	if data, err := os.ReadFile(copied); err != nil || !strings.Contains(string(data), "dc_smarthost='relay.example.net::587'") {
+		t.Fatalf("copy = %q %v", data, err)
+	}
+	if info, _ := os.Stat(copied); info.Mode().Perm() != 0o600 {
+		t.Fatalf("the copy is root-only: %v", info.Mode().Perm())
+	}
+	if info, _ := os.Stat(out.CopyDir); info.Mode().Perm() != 0o700 {
+		t.Fatalf("the kept folder is root-only: %v", info.Mode().Perm())
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatalf("%s stayed", dir)
+	}
+}

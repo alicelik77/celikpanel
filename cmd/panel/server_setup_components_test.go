@@ -242,6 +242,67 @@ func TestServerSetupCatalogNamesWhatBlocksAChoiceAndTheOwnersCommand(t *testing.
 	}
 }
 
+// D-055's amendment (19 December 2026): the first setup offers to remove
+// the mail server only for the Exim that holds the mail seat on Debian or
+// Ubuntu, as the owner's confirmed action on the screen; every other blocker
+// keeps the owner's command alone, and an older answer has no field.
+func TestServerSetupOffersTheEximRemovalOnlyOnApt(t *testing.T) {
+	offer := func(family, installed string, read bool) (serverSetupComponentChoice, bool) {
+		t.Helper()
+		catalog := buildServerSetupComponentCatalog(core.ManagedServiceHostProfile{PackageFamily: family}, []string{installed}, read)
+		for _, choice := range catalog.Components {
+			if choice.ID == installed {
+				return choice, true
+			}
+		}
+		return serverSetupComponentChoice{}, false
+	}
+	if exim, ok := offer("apt", "exim", true); !ok || !exim.RemoveOffer || exim.RemoveCommand == "" {
+		t.Fatalf("Exim on apt is not offered for removal: %+v", exim)
+	}
+	for _, test := range []struct {
+		family, installed string
+		read              bool
+	}{
+		{"pacman", "exim", true},
+		{"apt", "exim", false},
+		{"apt", "apache", true},
+		{"pacman", "apache", true},
+		{"apt", "postfix", true},
+	} {
+		if row, ok := offer(test.family, test.installed, test.read); ok && row.RemoveOffer {
+			t.Fatalf("%s on %s (inventory read %v) offered for removal: %+v", test.installed, test.family, test.read, row)
+		}
+	}
+	// The field is additive: absent when false.
+	row, _ := offer("pacman", "exim", true)
+	raw, err := json.Marshal(row)
+	if err != nil || strings.Contains(string(raw), "remove_offer") {
+		t.Fatalf("remove_offer written when false: %s %v", raw, err)
+	}
+	exim := core.GetManagedServiceByID(core.EximServiceID)
+	if !core.MailServerRemovalShownFirst(exim, "apt") || core.MailServerRemovalShownFirst(exim, "pacman") ||
+		core.MailServerRemovalShownFirst(core.GetManagedServiceByID("postfix"), "apt") || core.MailServerRemovalShownFirst(nil, "apt") {
+		t.Fatal("the removal's facts come first only for Exim on apt")
+	}
+	if !core.SetupOffersMailServerRemoval(exim, "apt") || core.SetupOffersMailServerRemoval(core.GetManagedServiceByID("postfix"), "apt") {
+		t.Fatal("only the Exim that holds the mail seat is offered")
+	}
+	// Components: the Exim row's removal opens only after its facts were read.
+	for _, family := range []string{"apt", "pacman"} {
+		seen := false
+		for _, view := range catalogView(nil, family) {
+			seen = seen || view.ID == core.EximServiceID
+			if want := family == "apt" && view.ID == core.EximServiceID; view.RemovalFactsFirst != want {
+				t.Fatalf("%s on %s: removal_facts_first %v, want %v", view.ID, family, view.RemovalFactsFirst, want)
+			}
+		}
+		if !seen {
+			t.Fatalf("no Exim row on %s", family)
+		}
+	}
+}
+
 func TestServerSetupCustomizationDependenciesAndNoDeselectionRemoval(t *testing.T) {
 	f, state := setupOperationFixture(t)
 	seedInstalledServices(f.agent, "nginx", "postfix", "dovecot", "mariadb")

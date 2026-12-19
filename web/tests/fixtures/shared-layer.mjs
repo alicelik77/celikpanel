@@ -209,6 +209,9 @@ export const siteCertificateRequestURL = compileSource('lib/siteCertificateReque
 // alpha.118: remote backups' decoders and decisions; no imports of its own.
 export const remoteBackupURL = compileSource('lib/remoteBackup.ts', unexpected('lib/remoteBackup.ts'));
 export const securityEmergencyURL = compileSource('lib/securityEmergency.ts', unexpected('lib/securityEmergency.ts'));
+// 19 Dec 2026 (D-055's amendment): what removing the mail server deletes, shared by the
+// Components removal dialog and the first setup's offer (no imports of its own).
+export const mailServerRemovalURL = compileSource('lib/mailServerRemoval.ts', unexpected('lib/mailServerRemoval.ts'));
 // alpha.123: the server-side remove-together operation, followed by the removal window.
 export const removalOperationURL = compileSource('lib/removalOperation.ts', unexpected('lib/removalOperation.ts'));
 // alpha.124: what a component needs, read by the install window.
@@ -351,6 +354,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/remoteBackup': remoteBackupURL,
     '/lib/securityEmergency': securityEmergencyURL,
     '/lib/removalOperation': removalOperationURL,
+    '/lib/mailServerRemoval': mailServerRemovalURL,
     '/lib/installPlan': installPlanURL,
     '/lib/componentOperationGuidance': componentOperationGuidanceURL,
     '/lib/confirmAction': confirmActionURL,

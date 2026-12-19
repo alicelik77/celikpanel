@@ -268,6 +268,7 @@ func (a *serviceOperationTestAgent) UninstallService(req *transport.InstallServi
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.mutationEvents = append(a.mutationEvents, "uninstall:"+req.ID)
+	a.uninstallRequests = append(a.uninstallRequests, *req)
 	if a.onUninstall != nil {
 		a.onUninstall(req.ID)
 	}
