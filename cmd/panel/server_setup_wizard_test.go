@@ -35,9 +35,11 @@ func TestServerSetupCatalogListsEveryCatalogueComponent(t *testing.T) {
 	// The administrator-only developer toolchains (alpha.119) are not a server
 	// purpose and are not in the wizard: they install from Components.
 	// Slice S4: neither are the PHP database tools the database tool replaced.
+	// D-055: on a server that was looked at, a program that is not installed and
+	// cannot be installed here (Apache and Exim on this catalogue) is not listed.
 	listed := []core.ManagedService{}
 	for _, service := range core.ManagedServices {
-		if !service.AdminOnly && !serverSetupReplacedComponent(service.ID) {
+		if !service.AdminOnly && !serverSetupReplacedComponent(service.ID) && service.ID != "apache" && service.ID != "exim" {
 			listed = append(listed, service)
 		}
 	}
@@ -53,7 +55,7 @@ func TestServerSetupCatalogListsEveryCatalogueComponent(t *testing.T) {
 		"nginx": "choice", "php-fpm": "choice", "node": "choice", "mariadb": "choice", "postgresql": "choice",
 		"postfix": "choice", "roundcube": "choice", "clamav": "choice", "wireguard": "choice", "fail2ban": "choice",
 		"nftables": "required", "certbot": "required", core.NativeCronServiceID: "automatic", "bind": "dns", "pdns": "dns",
-		"apache": "unavailable", "exim": "unavailable", "vsftpd": "choice", "netdata": "components", "spamassassin": "choice",
+		"vsftpd": "choice", "netdata": "components", "spamassassin": "choice",
 	}
 	for id, role := range want {
 		choice := catalogChoice(t, catalog, id)
@@ -67,8 +69,16 @@ func TestServerSetupCatalogListsEveryCatalogueComponent(t *testing.T) {
 			t.Fatalf("%s listed as a choice but refused by the draft", id)
 		}
 	}
+	// The closed rows keep their role and reason where they are still listed:
+	// when the program is installed on the server.
+	present := buildServerSetupComponentCatalogFrom(serverSetupCatalogInputs{Host: host, InventoryReady: true, InstalledIDs: []string{"apache", "exim"}, DNSState: &dnsEngineDBState{}})
+	for _, id := range []string{"apache", "exim"} {
+		if choice := catalogChoice(t, present, id); choice.Wizard != "unavailable" || choice.Supported || choice.Reason != "server_setup_service_integration:"+id {
+			t.Fatalf("installed %s: %+v", id, choice)
+		}
+	}
 	reasons := map[string]string{
-		"apache": "server_setup_service_integration:apache", "netdata": "server_setup_repository_required:netdata",
+		"netdata":                "server_setup_repository_required:netdata",
 		"bind":                   "server_setup_component_dns_step",
 		core.NativeCronServiceID: "server_setup_component_automatic",
 	}
@@ -190,12 +200,13 @@ func TestServerSetupCatalogDNSEnginesFollowReviewRules(t *testing.T) {
 	}
 }
 
-// adminOnlyComponentCount: the developer toolchains (alpha.119) are not in the
-// wizard, and (slice S4) neither are the replaced PHP database tools.
-func adminOnlyComponentCount() int {
+// componentsNotInTheWizardCount: the developer toolchains (alpha.119) are not in the
+// wizard, (slice S4) neither are the replaced PHP database tools, and (D-055)
+// neither are Apache and Exim on a server that was looked at and has neither.
+func componentsNotInTheWizardCount() int {
 	count := 0
 	for _, service := range core.ManagedServices {
-		if service.AdminOnly || serverSetupReplacedComponent(service.ID) {
+		if service.AdminOnly || serverSetupReplacedComponent(service.ID) || service.ID == "apache" || service.ID == "exim" {
 			count++
 		}
 	}
@@ -209,7 +220,7 @@ func TestServerSetupCatalogEndpointIsReadOnly(t *testing.T) {
 	w := httptest.NewRecorder()
 	f.panel.handleServerSetupComponents(w, serviceOperationAdminRequest(t, http.MethodGet, serverSetupPath+"/components", "", f.userID))
 	var catalog serverSetupComponentCatalog
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Components) != len(core.ManagedServices)-adminOnlyComponentCount() || len(catalog.DNSEngines) != 6 {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(catalog.Components) != len(core.ManagedServices)-componentsNotInTheWizardCount() || len(catalog.DNSEngines) != 6 {
 		t.Fatalf("catalog: %d %s", w.Code, w.Body.String())
 	}
 	if f.agent.installCalls.Load() != 0 || len(f.agent.capturedMutationEvents()) != 0 {

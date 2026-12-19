@@ -19,9 +19,12 @@ test('installed conflicts take precedence over install availability badges', () 
   assert.ok(branch.indexOf('s.conflict_with ? (') < branch.indexOf("s.not_offered && s.installed_evidence !== 'carried' ? ("));
 });
 
-test('integration blocks are distinct from missing distro packages', () => {
-  assert.match(serviceList, /not_offered_kind === 'integration'/);
-  assert.match(serviceList, /services\.integrationPending/);
+// D-055: a component closed in the catalogue ("integration pending") is not
+// listed while it is not installed, so the page has no such badge any more;
+// "not offered" stays for an unverified platform and a preview system.
+test('a closed component has no badge of its own; not offered stays', () => {
+  assert.doesNotMatch(serviceList, /not_offered_kind === 'integration'/);
+  assert.doesNotMatch(serviceList, /services\.integrationPending/);
   assert.match(serviceList, /services\.notOffered/);
 });
 
@@ -33,13 +36,12 @@ test('DNS engines always use the dedicated reviewed engine workflow', () => {
   assert.match(turkish, /'services\.manageDNSEngine': 'DNS motorunu yönet'/);
 });
 
-test('vsftpd points operators to the built-in encrypted SFTP path', () => {
-  assert.match(serviceList, /s\.id === 'vsftpd'/);
-  assert.match(serviceList, /services\.useBuiltInSFTP/);
-  assert.match(serviceList, /onClick=\{\(\) => navigate\('\/domains'\)\}/);
-  assert.match(serviceList, /type="button"/);
-  assert.match(english, /'services\.useBuiltInSFTP': 'Use built-in SFTP'/);
-  assert.match(turkish, /'services\.useBuiltInSFTP': 'Yerleşik SFTP’yi kullanın'/);
+// D-055: the pointer to the built-in SFTP belonged to a closed vsftpd row; a
+// closed row is not listed while it is not installed, so it is gone.
+test('the closed-vsftpd pointer to the built-in SFTP is gone with its texts', () => {
+  assert.doesNotMatch(serviceList, /services\.useBuiltInSFTP/);
+  assert.doesNotMatch(english, /'services\.useBuiltInSFTP/);
+  assert.doesNotMatch(turkish, /'services\.useBuiltInSFTP/);
 });
 
 test('installed Roundcube exposes the durable repair path under fail-closed gates', () => {

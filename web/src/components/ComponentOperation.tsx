@@ -520,7 +520,11 @@ function snapshotConfirmsTerminalOperation(
     }
 
     const service = snapshot.services.find((candidate) => candidate.id === operation.service_id);
-    if (operation.kind === 'service_remove_together') return service?.is_installed === false;
+    // D-055: the Panel leaves out a component it found not installed and
+    // cannot install here (Exim once removed), so after a removal a row that
+    // is no longer there is one the scan found absent.
+    // Kaldırmadan sonra listede olmayan satır, taramanın yok bulduğu satırdır.
+    if (operation.kind === 'service_remove_together') return service === undefined || service.is_installed === false;
     if (!service || service.is_installed !== true) return false;
     if (operation.kind !== 'runtime_install') return operation.kind === 'service_install' || operation.kind === 'service_install_together';
 
