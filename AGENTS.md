@@ -226,6 +226,32 @@ aktarmaya, TLS'e, müşteriler arası yalıtıma ya da internetten erişilebilen
 iki bağımsız inceleme ve gerçek sistem denemesiyle bir güvenlik işidir. Bu karar canlı
 yapılandırmaya ya da kurulu panellerin asistan tarafından güncellenmesine izin vermez.
 
+The owner amended D-055 on 19 December 2026 (see its amendment): on a server that came with Exim,
+the first setup asks which mail server to use, Postfix recommended; choosing it removes Exim only as
+the owner's confirmed action on the screen, after what is deleted is shown.
+Apache under CelikPanel never reads `.htaccess`; the panel reads a site's `.htaccess`, checks every
+line and applies the harmless ones itself (D-055's amendment of 19 December 2026); that work must be
+in `main` and checked before Apache's row opens.
+Changed by the owner on 19 December 2026 ("evet apache'yi önce siteler için aç"): Apache's row opens
+first for websites (static and PHP sites, site settings, the panel's reading of `.htaccess`,
+certificates) once that part and the reviews' list of what must be closed first are in `main` and
+checked on real systems; applications behind the web server and webmail follow on Apache servers
+later and are refused there with a stated reason until then. Exim stays closed until its whole work
+is in `main` and checked.
+
+Sahip 19 Aralık 2026'da D-055'i değiştirdi (değişikliğine bakın): Exim ile gelen bir sunucuda ilk
+kurulum hangi posta sunucusunun kullanılacağını sorar, önerilen Postfix'tir; seçilirse Exim yalnız
+neyin silineceği gösterildikten sonra sahibin ekrandaki onayıyla kaldırılır.
+CelikPanel'in yönettiği Apache `.htaccess` okumaz; bir sitenin `.htaccess` dosyasını panel okur, her
+satırı denetler ve zararsız olanları kendisi uygular (D-055'in 19 Aralık 2026 değişikliği); bu iş,
+Apache'nin satırı açılmadan önce `main`'de olmalı ve denenmiş olmalıdır.
+Sahip 19 Aralık 2026'da değiştirdi ("evet apache'yi önce siteler için aç"): Apache'nin satırı önce web
+siteleri için açılır (düz ve PHP siteler, site ayarları, panelin `.htaccess` okuması, sertifikalar);
+bu kısım ve incelemelerin önce kapanması gerekenler listesi `main`'e girip gerçek sistemlerde
+denendiğinde. Web sunucusunun arkasındaki uygulamalar ve web postası Apache sunucularında sonra gelir;
+o zamana kadar orada nedeni belirtilerek reddedilir. Exim, bütün işi `main`'e girip denenene kadar
+kapalı kalır.
+
 ## Every service is replaceable — owner direction, 19 December 2026
 
 The owner directed on 19 December 2026 ("Sistemdeki her servisin alternatifi olabilir. hiçbirşey

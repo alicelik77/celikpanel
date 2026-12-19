@@ -1309,9 +1309,16 @@ func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceReq
 		// A unit that had failed before its removal stays listed by systemd
 		// as "not-found failed" until its failed state is reset (measured on
 		// Debian 13, fix round 1); nothing is left to stop, so this only
-		// clears that record.
+		// clears that record, and only when the unit is gone: a unit file
+		// the owner wrote keeps its failed state (review of fix round 1,
+		// item 5).
 		if systemctl, resolveErr := serviceMutationSystemctlResolver(); resolveErr == nil {
-			_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+			eximForgetFailedUnit(func() (string, error) {
+				out, err := serviceMutationCommand(ctx, systemctl, "show", eximUnitName+".service", "--property=LoadState", "--value").Output()
+				return strings.TrimSpace(string(out)), err
+			}, func() {
+				_, _ = runServiceMutationCombinedOutput(ctx, systemctl, "reset-failed", eximUnitName)
+			})
 		}
 		if note := a.eximAfterRemoval(); note != "" {
 			resp.Detail += " — " + note
@@ -1503,6 +1510,11 @@ func planServiceRemovalWork(svc *core.ManagedService, packageName string, ops se
 		ProtectedComponent: catalogueProtectedComponent(family, packageNameSet(pkgs)),
 		KeepData:           removalKeepsDataOn(svc, family),
 	}
+	// The one package Exim's removal takes along on the owner's
+	// confirmation (exim_removal.go); no other removal has any.
+	if eximRecognisedByPackage(svc, family) {
+		work.request.Confirmable = eximRemovalConfirmable(family)
+	}
 	if svc.ID == "php-fpm" && ops.boundPHPTools != nil {
 		work.boundTools = ops.boundPHPTools("")
 	}
@@ -1556,6 +1568,16 @@ func (a *Agent) uninstallServiceWithOps(
 		resp.Error = refusal
 		return nil
 	}
+	// The packages the owner confirmed to go with it are checked against the
+	// Agent's own list for this removal before anything else; the plan and
+	// both re-checks must then take exactly them (guardedRemovePackagesLocked).
+	// Sahibin onayladığı paketler Agent'ın kendi listesine göre denetlenir.
+	confirmed, refusal := confirmedRemovals(req.ConfirmedRemovals, work.request.Confirmable)
+	if refusal != "" {
+		resp.Error, resp.ErrorCode = refusal, errCodeRemovalNotConfirmable
+		return nil
+	}
+	work.request.Confirmed = confirmed
 	if work.notInstalled != "" {
 		resp.Removed = true
 		resp.Detail = work.notInstalled
@@ -1686,7 +1708,10 @@ func (a *Agent) uninstallServiceWithOps(
 			}
 			// The owner's files where the purge reaches are kept aside.
 			if purges {
-				keep, err := ops.keepOwnerFiles(svc.ID, work.request.Packages, keepUnits)
+				// A package taken along on the owner's confirmation is
+				// purged too: its changed configuration files are copied
+				// first like the component's own (bsd-mailx: /etc/mail.rc).
+				keep, err := ops.keepOwnerFiles(svc.ID, append(append([]string{}, work.request.Packages...), work.request.Confirmed...), keepUnits)
 				if err != nil {
 					discardArchives()
 					refusal := &packageRemovalRefusal{
@@ -1746,7 +1771,12 @@ func (a *Agent) uninstallServiceWithOps(
 		removed = work.request.Packages
 	}
 	resp.Removed = true
+	resp.RemovedPackages = append([]string{}, removed...)
 	resp.Detail = fmt.Sprintf("removed %s", strings.Join(removed, ", "))
+	if len(work.request.Confirmed) > 0 {
+		resp.RemovedWithConfirmation = append([]string{}, work.request.Confirmed...)
+		resp.Detail += fmt.Sprintf("; %s went with it on the owner's confirmation", strings.Join(work.request.Confirmed, ", "))
+	}
 	if ownerKeep != nil {
 		outcome := ownerKeep.finish(true)
 		resp.OwnerFilesKept = append(append([]string{}, outcome.Restored...), outcome.InPlace...)

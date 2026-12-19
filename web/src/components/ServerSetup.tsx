@@ -21,7 +21,7 @@ import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
 import { setupCheckLine, setupComponentName, setupExecutionGuidance, setupHostBusyGuidance, setupHostingRootBlockerValues, setupPlanReopened, setupCertificateCause, setupCertificateNameProven, setupStepKindKey, setupStepState, setupStepStateLabel, type SetupGuidanceText } from '../lib/serverSetupGuidance';
-import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRolesPreset } from '../lib/serverSetupComponents';
+import { applySetupRoles, resetSetupCustomization, setupCustomized, setupDraftRoles, setupEffectiveComponents, setupRoleBlockers, setupRolesPreset } from '../lib/serverSetupComponents';
 import { componentName } from '../lib/componentName';
 import { handoverAddress, handoverSettled, plannedHandoverDrop, setupHandover, setupStartMarkerKey } from '../lib/panelHandover';
 import { startVisibleReads } from '../lib/visibleReads';
@@ -310,6 +310,16 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     const [step, setStep] = useState<Step>(restoredEditor?.step || (initial.status === 'new' || initial.status === 'legacy' || (initial.extension && initial.status === 'draft') || !initial.draft.main_domain ? 'domain' : 'dnshome'));
     // The steps that show what blocks a choice watch for its removal (bag 1).
     const { catalog, failed: catalogFailed, reload: reloadCatalog } = useSetupComponentCatalog(!['running', 'waiting', 'ready'].includes(initial.status), step === 'roles' || step === 'components');
+    // The first setup's removal of Exim (D-055's amendment): the catalogue is
+    // read again by itself; once the read shows nothing holds the mail seat
+    // any more, Email is chosen (set up with Postfix by this setup).
+    // Exim kaldırılınca katalog kendiliğinden yeniden okunur; posta yeri
+    // boşaldıysa e-posta seçilir.
+    const chooseMailAfterRemoval = useRef(false);
+    const mailServerRemoved = useCallback((removed: boolean) => {
+        chooseMailAfterRemoval.current = removed;
+        reloadCatalog();
+    }, [reloadCatalog]);
     // The wizard's own answers start from the saved draft: the main domain (or
     // the zone an earlier setup prepared), two servers (recommended) and the
     // host name's suggestion for the short name. / Ilk degerler.
@@ -628,6 +638,12 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     function updateDraft(update: (previous: ServerSetupDraft) => ServerSetupDraft) {
         setDraft(update); setPlan(null); setAcknowledged(false); setError('');
     }
+    useEffect(() => {
+        if (!chooseMailAfterRemoval.current || !catalog || setupRoleBlockers('mail', catalog).length > 0) return;
+        chooseMailAfterRemoval.current = false;
+        if (!setupDraftRoles(draft, catalog).mail) updateDraft(previous => applySetupRoles(previous, { ...setupDraftRoles(previous, catalog), mail: true }, catalog));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catalog]);
     // DNS home: unticking the DNS role is the external provider; the main DNS
     // server answer follows the role. / DNS yeri ve gorev.
     function chooseDNSMode(mode: ServerSetupDraft['dns_mode']) {
@@ -1225,14 +1241,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
                     {step === 'count' && <SetupCountStep value={serverCount} onChange={value => updateDraft(previous => ({ ...previous, server_count: value }))} />}
                     {step === 'name' && <SetupNameStep value={draft.short_name || ''} suggestion={snapshot.short_name_suggestion} mainDomain={mainDomain} invalid={!validSetupShortName((draft.short_name || '').trim().toLowerCase())} onChange={value => updateDraft(previous => ({ ...previous, short_name: value }))} />}
                     {step === 'roles' && <>
-                        <SetupRolesStep roles={roles} catalog={catalog} server={serverLabel} serverCount={serverCount} customized={customized} disabled={busy}
+                        <SetupRolesStep roles={roles} catalog={catalog} server={serverLabel} serverCount={serverCount} customized={customized} disabled={busy} onMailServerRemoved={mailServerRemoved}
                             onRoles={next => { if (catalog) updateDraft(previous => applySetupRoles(previous, next, catalog)); else updateDraft(previous => ({ ...previous, dns_mode: next.dns ? 'local' : previous.dns_mode === 'local' ? 'external' : previous.dns_mode })); }}
                             onCustomize={() => { if (!catalog) return; setComponentsOpen(true); updateDraft(previous => ({ ...previous, purpose: 'custom', customization: previous.customization || { components: setupRolesPreset(roles, catalog) } })); setStep('components'); }}
                             onReset={() => { if (catalog) { setComponentsOpen(false); updateDraft(previous => resetSetupCustomization(previous, catalog)); } }} />
                         {catalogFailed && <p role="alert" className="mt-3 text-sm text-fg-muted">{t('setup.components.loadFailed')} <Button type="button" onClick={reloadCatalog}>{t('common.retry')}</Button></p>}
                         {mainSiteAsked && <SetupMainSiteQuestion domain={mainDomain} value={mainSiteAnswer} onChange={value => updateDraft(previous => ({ ...previous, main_site: value }))} />}
                     </>}
-                    {step === 'components' && (catalog ? <ServerSetupComponents catalog={catalog} selected={draft.customization?.components || []} disabled={busy}
+                    {step === 'components' && (catalog ? <ServerSetupComponents catalog={catalog} selected={draft.customization?.components || []} disabled={busy} onMailServerRemoved={mailServerRemoved}
                         versions={draft.customization?.versions || {}}
                         onVersions={versions => updateDraft(previous => ({ ...previous, purpose: 'custom', customization: { components: previous.customization?.components || [], ...(Object.keys(versions).length ? { versions } : {}) } }))}
                         onChange={components => updateDraft(previous => {

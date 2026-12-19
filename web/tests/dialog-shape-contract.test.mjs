@@ -208,6 +208,8 @@ test('every dialogue in the product is the shared one', () => {
     // 17 Dec 2026: the direct mail install plan, moved out of ServiceList.tsx and fetched when it opens.
     'MailProfileInstallDialog.tsx': 1,
     'ServiceShell.tsx': 1,
+    // 19 Dec 2026: the first setup's "Remove Exim?" (what the removal deletes, before it runs).
+    'SetupMailChoice.tsx': 1,
     // alpha.117: transferring a subscription and rejecting a transfer request.
     'SubscriptionTransfer.tsx': 2,
     // alpha.114: the one copy of an invitation link the server could not email.

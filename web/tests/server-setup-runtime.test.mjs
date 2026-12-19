@@ -44,6 +44,8 @@ export const Layout = props => React.createElement('div',null,props.children);
 export const BrandMark=()=>null, LanguageSwitcher=()=>null, ThemeSwitcher=()=>null, ChangePasswordModal=()=>null;
 export const Button=props=>React.createElement('button',props);
 export const KeepWords=props=>props.text;
+// E1 fix round 1: the mail question's own loading line and failed load (ServerSetupWizardSteps).
+export const Checking=props=>React.createElement('span',null,props.label), CouldNotCheck=props=>React.createElement('p',null,props.text);
 export const Spinner=()=>React.createElement('span',null,'loading');
 export const ArrowRight=()=>null, Check=()=>null, Circle=()=>null, Loader2=()=>null;
 export const ServerSetupDNSConnection=props=>React.createElement('remote-connection',props);

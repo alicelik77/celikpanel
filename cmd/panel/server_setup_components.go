@@ -52,12 +52,20 @@ type serverSetupComponentChoice struct {
 	// seat a setup choice needs (Exim for Postfix), the choices it keeps
 	// from being set up. RemoveCommand: the command the server's owner runs
 	// on this server to remove it, only where it was checked; the panel
-	// never runs it (D-022). RemoveDeletes: the settings directory that
-	// command also deletes (correction round, S2).
+	// never runs that command (D-022). RemoveDeletes: the settings directory
+	// that command also deletes (correction round, S2).
 	// Blocks: bu kurulu bilesenin kurulmasini engelledigi secimler.
 	Blocks        []string `json:"blocks,omitempty"`
 	RemoveCommand string   `json:"remove_command,omitempty"`
 	RemoveDeletes string   `json:"remove_deletes,omitempty"`
+	// RemoveOffer (additive, D-055's amendment of 19 December 2026): the
+	// setup offers to remove this blocker itself, on the owner's
+	// confirmation on the screen after the removal preview has shown what is
+	// deleted (core.SetupOffersMailServerRemoval: an installed Exim holding
+	// the SMTP-server seat on Debian or Ubuntu). The removal is Components'
+	// Uninstall. An answer without it shows the owner's command only.
+	// RemoveOffer: kurulum bu engeli sahibin onayıyla kaldırmayı önerir.
+	RemoveOffer bool `json:"remove_offer,omitempty"`
 }
 
 // serverSetupComponentRepo is the vendor repository a component can take
@@ -727,7 +735,9 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 	}
 	// An installed component that keeps a choice from being set up says so,
 	// with the owner's own command to remove it (bag 1: an installed Exim
-	// blocked mail and the wizard only said it "stays installed").
+	// blocked mail and the wizard only said it "stays installed"), and, for
+	// the mail server the system came with, the setup's own offer to remove
+	// it on his confirmation (D-055's amendment of 19 December 2026).
 	// Bir secimi engelleyen kurulu bilesen bunu ve sahibin komutunu soyler.
 	for index := range catalog.Components {
 		row := &catalog.Components[index]
@@ -736,6 +746,7 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 			managed := core.GetManagedServiceByID(row.ID)
 			row.RemoveCommand = core.OwnerRemovalCommand(managed, host.PackageFamily)
 			row.RemoveDeletes = core.OwnerRemovalDeletes(managed, host.PackageFamily)
+			row.RemoveOffer = row.RemoveCommand != "" && core.SetupOffersMailServerRemoval(managed, host.PackageFamily)
 		}
 	}
 	catalog.DNSEngines = serverSetupDNSEngineChoices(inputs)

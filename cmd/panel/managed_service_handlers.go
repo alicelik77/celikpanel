@@ -139,6 +139,13 @@ type ManagedServiceResponse struct {
 	// bunları çizer; yukarıdaki Versions yalnız sürüm dizeleridir.
 	Instances []core.ServiceInstance `json:"instances"`
 	Packages  []string               `json:"packages,omitempty"` // distro packages (apt) shown before install
+	// RemovalFactsFirst (D-055, 19 December 2026): the removal dialog names
+	// nothing of this removal and keeps its confirm button closed until the
+	// removal preview's facts (mail_server_removal) were read and shown;
+	// Packages is the install's package, not what the removal purges
+	// (core.MailServerRemovalShownFirst: Exim on Debian and Ubuntu).
+	// RemovalFactsFirst: onay, kaldırma bilgisi okunup gösterilmeden açılmaz.
+	RemovalFactsFirst bool `json:"removal_facts_first,omitempty"`
 	// RepairPackage is emitted only when the scan provides one unambiguous,
 	// managed package name accepted by the service's trusted repo pattern.
 	// Re-running Install then repairs that exact version instead of silently
@@ -770,6 +777,7 @@ func catalogViewForHost(obs []serviceObservation, host core.ManagedServiceHostPr
 			Ports:             portStrings(managed.FirewallPorts),
 			Kind:              managed.Kind,
 			Packages:          managed.Packages[pkgFamily],
+			RemovalFactsFirst: core.MailServerRemovalShownFirst(&managed, pkgFamily),
 			RepairPackage:     repairPackage,
 			RepairAvailable:   repairAvailable,
 			ConfigFiles:       configFiles,

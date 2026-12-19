@@ -57,6 +57,8 @@ export const Button = ({ loading, ...props }) => React.createElement('button', p
 export const SudoNote = () => React.createElement('p', { 'data-sudo-note': '' });
 export const mentionsSudo = text => /\\bsudo\\b/.test(text);
 export const KeepWords = props => props.text;
+// E1 fix round 1: the mail question's own loading line and failed load (ServerSetupWizardSteps).
+export const Checking = props => React.createElement('span', null, props.label), CouldNotCheck = props => React.createElement('p', null, props.text);
 export const Spinner = () => React.createElement('span', null, 'loading');
 export const AlertTriangle = () => null, ArrowRight = () => null, Check = () => null, Circle = () => null, Loader2 = () => null;
 export const ServerSetupDNSConnection = props => React.createElement('remote-connection', props);
