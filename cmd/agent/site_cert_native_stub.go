@@ -4,6 +4,6 @@ package main
 
 import "errors"
 
-func publishNativeSiteDeployHook(string, bool) error {
+func publishNativeSiteDeployHook(string, string) error {
 	return errors.New("the certbot deploy hook can only be written on Linux")
 }

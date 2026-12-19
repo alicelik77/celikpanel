@@ -519,6 +519,15 @@ func publishPanelCertDeployHookAbsent(dirPath, base string, content []byte) erro
 	return publishPanelCertDeployHookMode(dirPath, base, content, 0, 0, true)
 }
 func publishPanelCertDeployHookMode(dirPath, base string, content []byte, ownerUID, ownerGID int, onlyAbsent bool) error {
+	return publishPanelCertDeployHookChecked(dirPath, base, content, ownerUID, ownerGID, onlyAbsent, nil)
+}
+
+// publishPanelCertDeployHookChecked is publishPanelCertDeployHookMode with
+// beforeRename, run on the hook directory right before the replacement is
+// renamed over base (A1b fix round 1, review A S3); an error from it
+// publishes nothing.
+func publishPanelCertDeployHookChecked(dirPath, base string, content []byte, ownerUID, ownerGID int, onlyAbsent bool,
+	beforeRename func(dirFD int, base string) error) error {
 	if filepath.Base(base) != base || base == "." || base == "" {
 		return fmt.Errorf("invalid certbot deploy hook name")
 	}
@@ -590,6 +599,11 @@ func publishPanelCertDeployHookMode(dirPath, base string, content []byte, ownerU
 		return fmt.Errorf("close certbot deploy hook replacement: %w", err)
 	}
 	closed = true
+	if beforeRename != nil {
+		if err := beforeRename(dirFD, base); err != nil {
+			return err
+		}
+	}
 	if onlyAbsent {
 		err = unix.Renameat2(dirFD, tempName, dirFD, base, unix.RENAME_NOREPLACE)
 	} else {

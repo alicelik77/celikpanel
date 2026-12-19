@@ -36,6 +36,67 @@ func readyInView(t *testing.T, setup *apacheTestSetup, results ...error) *int {
 	return &calls
 }
 
+// Fix round 1 (review A M1 = B M3): only the Apache CelikPanel installed and
+// readied is "the installed web server"; an owner's own Apache, apache2-bin
+// left after `apt remove apache2`, and a CelikPanel install whose readiness
+// has not finished are not.
+func TestOnlyCelikPanelsOwnApacheIsTheInstalledWebServer(t *testing.T) {
+	setup := newApacheTestSetup(t)
+	if celikPanelApacheAt(setup.env, setup.runner.run) {
+		t.Fatal("installed by CelikPanel's job, readiness not finished: not yet CelikPanel's Apache")
+	}
+	if _, err := setup.ensure(); err != nil {
+		t.Fatal(err)
+	}
+	if !celikPanelApacheAt(setup.env, setup.runner.run) {
+		t.Fatal("CelikPanel's own Apache after readiness")
+	}
+	// The administrator turned one of CelikPanel's configurations off: still
+	// CelikPanel's (a repair puts it back), as readiness's authority reads.
+	if err := os.Remove(filepath.Join(setup.env.root, "conf-enabled", apacheLinkViewConfName)); err != nil {
+		t.Fatal(err)
+	}
+	if !celikPanelApacheAt(setup.env, setup.runner.run) {
+		t.Fatal("CelikPanel's Apache with one link turned off")
+	}
+	// `apt remove apache2`: the conffiles and apache2-bin's program stay.
+	for _, status := range []string{"deinstall ok config-files\n", "purge ok not-installed\n", "install ok half-configured\n"} {
+		setup.runner.status = status
+		if celikPanelApacheAt(setup.env, setup.runner.run) {
+			t.Fatalf("dpkg says %q: not CelikPanel's Apache", status)
+		}
+	}
+	setup.runner.status = "hold ok installed\n"
+	if !celikPanelApacheAt(setup.env, setup.runner.run) {
+		t.Fatal("a held package is installed (dpkgStatusInstalled)")
+	}
+	// An owner's own Apache: the package's tree, no record, no readiness.
+	owner := setup.env
+	owner.root = writeApacheStockTree(t)
+	owner.dropInDir = t.TempDir()
+	if celikPanelApacheAt(owner, setup.runner.run) {
+		t.Fatal("an owner's own Apache")
+	}
+	// CelikPanel's names with another text are the owner's.
+	conf := filepath.Join(owner.root, "conf-available", apacheReadyConfName)
+	if err := os.WriteFile(conf, []byte(apacheReadyConf+"# mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../conf-available/"+apacheReadyConfName, filepath.Join(owner.root, "conf-enabled", apacheReadyConfName)); err != nil {
+		t.Fatal(err)
+	}
+	if celikPanelApacheAt(owner, setup.runner.run) {
+		t.Fatal("CelikPanel's name with the owner's text")
+	}
+	// A begun install record (an install in progress or interrupted).
+	if err := beginApacheInstallRecord("job-2"); err != nil {
+		t.Fatal(err)
+	}
+	if celikPanelApacheAt(setup.env, setup.runner.run) {
+		t.Fatal("an install record only begun")
+	}
+}
+
 // Item 22: a repair that only turns enabling links on is loaded by a reload,
 // proved by the reload's new generation; Apache is not restarted.
 func TestApacheRepairOfLinksOnlyReloadsInsteadOfRestarting(t *testing.T) {

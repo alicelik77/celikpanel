@@ -16,6 +16,12 @@
 # away and no CelikPanel program on the system: the operating system's
 # certbot.service renews the lineage and runs the deploy hook, and the hook
 # is run again by hand. Phase 2 reads the Agent's renewal state.
+#
+# Fix round 1: before the Agent's install, the owner's own Apache (no Nginx)
+# and then apache2-bin left behind after the owner removed apache2 are not
+# "the installed web server" (review A M1, review B M3); both are purged
+# before the Agent installs Apache. After phase 2, an Apache that stops on
+# the hook's reload is recorded as stopped (review A S1).
 set -u
 bin=$1
 out=/root/a1b-out
@@ -72,6 +78,22 @@ for _ in $(seq 1 50); do curl -fsS https://localhost:14000/dir >/dev/null 2>&1 &
 curl -fsS https://localhost:14000/dir >/dev/null || { fail "pebble did not start"; exit 1; }
 server=https://localhost:14000/dir
 
+owner_phase() {
+  CELIKPANEL_REAL_SYSTEM_A1B=1 CELIKPANEL_A1B_REPORT="$out/report.txt" A1B_OWNER_PHASE=$1 \
+    "$bin" -test.run '^TestA1BOwnersApacheIsNotTheInstalledWebServer$' -test.v >"$out/owner-$1.log" 2>&1
+  log "owner phase $1 exit $?"
+}
+log "--- point 1: the owner's own Apache, no Nginx"
+apt-get -q -y install --no-install-recommends apache2 >>"$out/apt.log" 2>&1 || fail "the owner's apache2"
+owner_phase owner
+log "--- point 1: the owner removes apache2; apache2-bin is left behind"
+apt-get -q -y remove apache2 >>"$out/apt.log" 2>&1 || fail "removing apache2"
+owner_phase leftover
+apt-get -q -y purge apache2 apache2-bin apache2-data apache2-utils >>"$out/apt.log" 2>&1 || fail "purging apache2"
+apt-get -q -y autoremove --purge >>"$out/apt.log" 2>&1
+rm -rf /etc/apache2 /var/lib/apache2 /var/log/apache2 /var/cache/apache2 /var/www/html /run/apache2
+log "purged before the Agent's install: $(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' apache2 apache2-bin 2>&1 | tr '\n' ' ')"
+
 log "phase 1: the Agent's own code"
 CELIKPANEL_REAL_SYSTEM_A1B=1 CELIKPANEL_A1B_REPORT="$out/report.txt" A1B_ACME_SERVER=$server A1B_EAB_KID=kid-a1b A1B_EAB_HMAC=$hmac \
   "$bin" -test.run '^TestA1BApacheRealSystem$' -test.v -test.timeout 40m >"$out/phase1.log" 2>&1
@@ -109,10 +131,29 @@ if [ -z "$lineage" ]; then fail "no lineage was issued"; else
   CELIKPANEL_REAL_SYSTEM_A1B=1 CELIKPANEL_A1B_REPORT="$out/report.txt" A1B_ACME_SERVER=$server \
     "$bin" -test.run '^TestA1BRenewalState$' -test.v >"$out/phase2.log" 2>&1
   log "phase 2 exit $?"
+
+  log "--- point 7: Apache stops on the hook's reload (a pair outside CelikPanel)"
+  # In a folder Apache's protected view shows (it hides /root: measured on
+  # Ubuntu 26.04, whose reload then refused the missing file and kept Apache
+  # running, recorded as reload_failed).
+  mkdir -p /etc/letsencrypt/a1b-stop && chmod 700 /etc/letsencrypt/a1b-stop
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/letsencrypt/a1b-stop/a1b-stop-a.key 2>/dev/null
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/letsencrypt/a1b-stop/a1b-stop-b.key 2>/dev/null
+  openssl req -x509 -new -key /etc/letsencrypt/a1b-stop/a1b-stop-a.key -subj /CN=a1b-stop.test -days 2 -out /etc/letsencrypt/a1b-stop/a1b-stop.crt 2>/dev/null
+  printf '<VirtualHost *:443>\n    ServerName a1b-stop.test\n    SSLEngine on\n    SSLCertificateFile /etc/letsencrypt/a1b-stop/a1b-stop.crt\n    SSLCertificateKeyFile /etc/letsencrypt/a1b-stop/a1b-stop-b.key\n</VirtualHost>\n' \
+    >/etc/apache2/sites-enabled/a1b-stop.conf
+  RENEWED_LINEAGE=/etc/letsencrypt/live/$lineage sh "$hook"; rc=$?
+  cat "$record" >"$out/record-after-stop.txt"
+  log "hook exit $rc; record: $(tr '\n' ' ' <"$record"); apache2 $(systemctl is-active apache2)"
+  if [ "$rc" != 1 ] || ! grep -qx 'web=stopped' "$record"; then fail "point 7: the stopped Apache was not recorded as stopped"; else log "point 7: recorded web=stopped, the hook exits 1"; fi
+  rm -rf /etc/apache2/sites-enabled/a1b-stop.conf /etc/letsencrypt/a1b-stop
+  systemctl start apache2; sleep 2; log "Apache started again: $(systemctl is-active apache2)"
 fi
 tail -n 40 /var/log/apache2/error.log >"$out/apache-error-tail.log" 2>&1
 journalctl -u apache2 --no-pager -n 60 -o short-iso >"$out/apache-journal.log" 2>&1
 cp /root/pebble.log "$out/" 2>/dev/null
+# certbot's own account of an error (its logs hold no private key).
+grep -h -B3 -A25 -E "Traceback|An unexpected error" /var/log/letsencrypt/letsencrypt.log* >"$out/certbot-errors.log" 2>/dev/null
 apache2 -v >>"$out/package-versions.txt" 2>&1; openssl version >>"$out/package-versions.txt"
 grep '^RESULT' "$out/report.txt" | tee -a "$out/run.log"
 log "done"

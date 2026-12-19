@@ -48,7 +48,9 @@ const nativeSiteHookVersionLineApache = "# celikpanel-site-deploy-hook apache v1
 // still active, within 15 seconds. The outcome goes to the record file:
 // reloaded, not_running, not_installed, check_unavailable (no openssl),
 // key_pair_refused (nothing reloaded), config_test_failed (nothing
-// reloaded), reload_failed, not_shown_running.
+// reloaded), reload_failed, stopped (fix round 1, review A S1: after the
+// reload and the wait Apache's unit is not active: it is down),
+// not_shown_running (active, but the reload was not shown taken: unknown).
 const nativeSiteDeployHookApache = nativeSiteHookVersionLineApache + `
 # Managed by CelikPanel. certbot runs this after it renewed a certificate
 # (certbot.timer or cron). For website certificates named celikpanel-site-*
@@ -120,6 +122,9 @@ if command -v apache2ctl >/dev/null 2>&1; then
         sleep 1
         i=$((i + 1))
       done
+      if [ "$result" = not_shown_running ] && ! systemctl is-active --quiet apache2 >/dev/null 2>&1; then
+        result=stopped
+      fi
     else
       result=reload_failed
     fi
@@ -241,7 +246,12 @@ func apacheDeployIncomplete(outcome string) string {
 	case "reload_failed":
 		return "certbot renewed it, but Apache could not be reloaded"
 	case "key_pair_refused":
-		return "certbot renewed it, but the renewed certificate and key did not pass the check Apache needs (they do not belong together, or a key or signature is too weak), so Apache was not reloaded and serves the previous certificate"
+		return "certbot renewed it, but the renewed certificate and key did not pass the check Apache needs (they do not belong together, or a key or signature is too weak), " +
+			"so Apache was not reloaded: it serves the previous certificate only until it is next reloaded or restarted (logrotate reloads it every day), " +
+			"when it would load the renewed pair; before then, turn the site's HTTPS off and issue its certificate again"
+	case "stopped":
+		return "certbot renewed it and Apache was reloaded, but Apache is not running now: every site on it is down; run `journalctl -u apache2` to see why, " +
+			"then `systemctl start apache2`"
 	case "check_unavailable":
 		return "certbot renewed it, but openssl is not installed, so the renewed certificate could not be checked and Apache was not reloaded"
 	case "not_shown_running":

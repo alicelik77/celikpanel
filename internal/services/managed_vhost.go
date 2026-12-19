@@ -349,6 +349,27 @@ func unreadableReason(err error) string {
 	return transport.SiteFileReasonReadFailed
 }
 
+// boundedAdministratorDetail is AdministratorDetail's bound: the whole
+// refusal (two server paths, the cause, who acts and the next step) fits.
+func boundedAdministratorDetail(text string) string {
+	if text == "" {
+		return ""
+	}
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, strings.TrimSpace(text))
+	if all := []rune(text); len(all) > maxAdministratorDetail {
+		return string(all[:maxAdministratorDetail])
+	}
+	return text
+}
+
+// maxAdministratorDetail bounds AdministratorDetail.
+const maxAdministratorDetail = 2000
+
 func boundedSiteFileDetail(text string) string {
 	text = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
@@ -871,12 +892,25 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 	// site another certificate or takes its HTTPS away is never refused for
 	// that site's old pair) and checked, with everything else, after they are
 	// written.
+	//
+	// Fix round 1 (review A, M2): the pairs the batch's own items name are
+	// loaded here too, before any write, so a pair Apache would refuse is
+	// never on disk in the enabled configuration while `apache2ctl -t` runs or
+	// an outside reload (logrotate's, a renewal hook's) comes; the check after
+	// the write is kept.
 	var preErr error
 	preChecked := s.checkPairs == nil
 	preCheck := func() error {
 		if !preChecked {
 			preChecked = true
-			preErr = s.checkPairs(siteWriteDomains(writes), true)
+			own := make([]ManagedVhostItem, 0, len(writes))
+			for _, plan := range writes {
+				own = append(own, items[plan.index])
+			}
+			preErr = checkSiteKeyPairs(own)
+			if preErr == nil {
+				preErr = s.checkPairs(siteWriteDomains(writes), true)
+			}
 		}
 		return preErr
 	}
@@ -887,6 +921,7 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 				result.Outcome = transport.SiteFileOutcomeRefused
 				result.Reason = transport.SiteFileReasonKeyPairRefused
 				result.Detail = boundedSiteFileDetail(err.Error())
+				result.AdministratorDetail = boundedAdministratorDetail(SiteKeyPairAdministratorDetail(err))
 			}
 			return results, err
 		}
@@ -1158,6 +1193,11 @@ func applyManagedSiteFiles(s siteFileServer, items []ManagedVhostItem) ([]transp
 		if err := s.checkPairs(siteWriteDomains(touched), false); err != nil {
 			rollbackErr := errors.Join(restorePlannedSiteFiles(everything), restorePlannedTrafficFiles(trafficFiles))
 			failTouched(transport.SiteFileReasonKeyPairRefused, err.Error())
+			if detail := SiteKeyPairAdministratorDetail(err); detail != "" {
+				for _, plan := range touched {
+					results[plan.index].AdministratorDetail = boundedAdministratorDetail(detail)
+				}
+			}
 			return results, markSiteFileRestore(s, results, touched, finishSiteFileUnloaded(s, err, rollbackErr, nginxBefore))
 		}
 	}
@@ -1309,6 +1349,23 @@ func finishSiteFileUnloaded(s siteFileServer, cause, rollbackErr error, before s
 	}
 	if rollbackErr != nil {
 		return fmt.Errorf("%w; rollback incomplete: %v", cause, rollbackErr)
+	}
+	// Fix round 1 (review A, M2, last line): "unchanged, keeps serving" only
+	// for an Apache that runs. One that did not run before is not started (as
+	// nginx's path says); one that runs no more stopped during the change (an
+	// outside reload or stop: this batch reloaded nothing) and is said to be
+	// down, with the command that starts it; an answer that cannot be read is
+	// not known.
+	switch active := s.active(); {
+	case before == transport.SiteFileServiceActiveFalse && active != transport.SiteFileServiceActiveTrue:
+		return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceNotRunning, Server: s.restoredServer}
+	case active == transport.SiteFileServiceActiveFalse:
+		return &VhostRestoredError{Cause: cause, Service: transport.SiteFileServiceStoppedDuringChange, Server: s.restoredServer,
+			Check: s.name + " is not running now (it was not reloaded by this change, which was put back): every site on it is down. " +
+				"Who acts: the server's administrator. Next: run `journalctl -u apache2` to see what stopped it, then `systemctl start apache2` (it starts in its protected view)"}
+	case active != transport.SiteFileServiceActiveTrue:
+		return fmt.Errorf("%w; rollback incomplete: whether %s runs is not known (systemctl could not say). Who acts: the server's administrator. "+
+			"Next: run `systemctl status apache2`; if it is not running, `systemctl start apache2`", cause, s.name)
 	}
 	// The put-back configuration is checked (not loaded): when the check still
 	// refuses a line elsewhere, the words say so, as they always did; the

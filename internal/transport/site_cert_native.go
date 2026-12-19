@@ -189,8 +189,10 @@ type SiteRenewalDeploy struct {
 	// of Apache's hook names its web server, "apache", and its outcome:
 	// Nginx's words, and check_unavailable (no openssl), key_pair_refused
 	// (the renewed pair failed the hook's check; nothing was reloaded) and
-	// not_shown_running (reloaded, but Apache did not show the reload taken
-	// within 15 seconds). Nginx is empty then.
+	// not_shown_running (reloaded and active, but Apache did not show the
+	// reload taken within 15 seconds), stopped (A1b fix round 1: reloaded,
+	// and Apache is not active after the wait: it is down). Nginx is empty
+	// then.
 	WebServer string `json:"web_server,omitempty"`
 	Web       string `json:"web,omitempty"`
 }

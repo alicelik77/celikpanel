@@ -406,8 +406,13 @@ type SiteFileResult struct {
 	Outcome string
 	Reason  string
 	// Detail is one bounded line (for nginx_refused: nginx's own line).
-	Detail      string
-	AdoptedFrom string
+	Detail string
+	// AdministratorDetail (A1b fix round 1, review B R1; additive) is for
+	// the server's administrator only: a key_pair_refused caused by another
+	// site's certificate names that site, its file and the cause here, while
+	// Detail, for whoever saved, names no other site, domain or path.
+	AdministratorDetail string `json:",omitempty"`
+	AdoptedFrom         string
 	// RenderSHA256 is the digest of the Panel's text (the body under the
 	// header) for this operation's inputs.
 	RenderSHA256 string

@@ -78,7 +78,9 @@ func TestNativeSiteDeployHookTextsArePinnedPerWebServer(t *testing.T) {
 	}
 }
 
-const apacheDeployHookSHA256 = "b5fb249a65f57521914eb35ad32eea92bcf7c5983df6cedb9aa0f572c5e82728"
+// Fix round 1 (review A, S1): the stopped outcome; no release published the
+// earlier text (b5fb249a...), so there is no transition from it.
+const apacheDeployHookSHA256 = "747d5348d459a145f5b9dc6302b8927eb4a3309ccc27eb8a2479ab52b5722bac"
 
 // apacheHookForTest is Apache's hook with its fixed paths moved into root.
 func apacheHookForTest(t *testing.T, root string, wait string) string {
@@ -236,6 +238,7 @@ func TestApacheDeployHookChecksThePairThenReloadsAndRecords(t *testing.T) {
 		openssl, apachectl bool
 		configTest, active string
 		reloadWrites       bool
+		reloadStops        bool
 		want               string
 		failed, reloaded   bool
 	}{
@@ -246,6 +249,7 @@ func TestApacheDeployHookChecksThePairThenReloadsAndRecords(t *testing.T) {
 		{name: "configuration test failed", pair: "good", openssl: true, apachectl: true, configTest: "1", active: "0", want: "config_test_failed", failed: true},
 		{name: "Apache stopped", pair: "good", openssl: true, apachectl: true, configTest: "0", active: "3", want: "not_running"},
 		{name: "the reload not shown taken", pair: "good", openssl: true, apachectl: true, configTest: "0", active: "0", want: "not_shown_running", failed: true, reloaded: true},
+		{name: "Apache stopped by the reload", pair: "good", openssl: true, apachectl: true, configTest: "0", active: "0", reloadStops: true, want: "stopped", failed: true, reloaded: true},
 		{name: "no openssl", pair: "good", apachectl: true, configTest: "0", active: "0", want: "check_unavailable", failed: true},
 		{name: "Apache not installed", pair: "good", openssl: true, want: "not_installed"},
 	}
@@ -294,7 +298,10 @@ func TestApacheDeployHookChecksThePairThenReloadsAndRecords(t *testing.T) {
 			if tc.reloadWrites {
 				reload = "rm -f " + root + "/apache2.pid; echo 990 >" + root + "/apache2.pid; exit 0\n"
 			}
-			write("systemctl", `case "$1" in is-active) exit `+tc.active+` ;; reload) `+reload+` ;; esac
+			if tc.reloadStops {
+				reload = "echo >" + root + "/stopped; exit 0\n"
+			}
+			write("systemctl", `case "$1" in is-active) [ -f `+root+`/stopped ] && exit 3; exit `+tc.active+` ;; reload) `+reload+` ;; esac
 exit 0
 `)
 			cmd := exec.Command("/bin/sh", hook)
@@ -377,13 +384,13 @@ func TestNativeSiteDeployHookTransitionBetweenWebServers(t *testing.T) {
 	if got, _ := os.ReadFile(nativeSiteHookPath); string(got) != nativeSiteDeployHook {
 		t.Fatal("a status read never writes the hook")
 	}
-	var replaced []bool
+	var replaced []string
 	publish := nativeSiteHookPublish
-	nativeSiteHookPublish = func(content string, replace bool) error {
-		replaced = append(replaced, replace)
-		return publish(content, replace)
+	nativeSiteHookPublish = func(content string, old string) error {
+		replaced = append(replaced, old)
+		return publish(content, old)
 	}
-	if state, err := ensureNativeSiteDeployHook(); err != nil || state != "installed" || !reflect.DeepEqual(replaced, []bool{true}) {
+	if state, err := ensureNativeSiteDeployHook(); err != nil || state != "installed" || !reflect.DeepEqual(replaced, []string{nativeSiteDeployHook}) {
 		t.Fatalf("%s %v %v", state, err, replaced)
 	}
 	if got, _ := os.ReadFile(nativeSiteHookPath); string(got) != nativeSiteDeployHookApache {
@@ -448,21 +455,27 @@ func TestClassifyNativeSiteRenewalOnApache(t *testing.T) {
 	}
 }
 
-// The one place answers which web server serves sites here.
+// The one place answers which web server serves sites here. Fix round 1
+// (review A M1 = B M3): Apache only when it is CelikPanel's own; an owner's
+// own Apache with no nginx, or apache2-bin left behind, answers "" as before
+// A1b; with both programs nginx answers, as before A1b.
 func TestInstalledWebServerIsAnsweredInOnePlace(t *testing.T) {
-	savedLook, savedInstalled, savedSupported := panelCertLookPath, webServerInstalled, apacheSystemSupported
+	savedLook, savedInstalled, savedSupported, savedOwn := panelCertLookPath, webServerInstalled, apacheSystemSupported, celikPanelApacheHere
 	t.Cleanup(func() {
-		panelCertLookPath, webServerInstalled, apacheSystemSupported = savedLook, savedInstalled, savedSupported
+		panelCertLookPath, webServerInstalled, apacheSystemSupported, celikPanelApacheHere = savedLook, savedInstalled, savedSupported, savedOwn
 	})
 	cases := []struct {
-		nginx, apache, supported bool
-		want                     string
+		name                          string
+		nginx, apache, supported, own bool
+		want                          string
 	}{
-		{nginx: true, want: webServerNginx},
-		{nginx: true, apache: true, supported: true, want: webServerNginx},
-		{apache: true, supported: true, want: webServerApache},
-		{apache: true, want: ""},
-		{want: ""},
+		{name: "nginx alone", nginx: true, want: webServerNginx},
+		{name: "both programs", nginx: true, apache: true, supported: true, own: true, want: webServerNginx},
+		{name: "CelikPanel's Apache", apache: true, supported: true, own: true, want: webServerApache},
+		{name: "an owner's own Apache, no nginx", apache: true, supported: true, want: ""},
+		{name: "apache2-bin left after a removal", apache: true, supported: true, want: ""},
+		{name: "Apache on a system its writer does not support", apache: true, own: true, want: ""},
+		{name: "none", want: ""},
 	}
 	for _, tc := range cases {
 		panelCertLookPath = func(name string) (string, error) {
@@ -473,8 +486,9 @@ func TestInstalledWebServerIsAnsweredInOnePlace(t *testing.T) {
 		}
 		webServerInstalled = func(id string) bool { return id == webServerApache && tc.apache }
 		apacheSystemSupported = func() bool { return tc.supported }
+		celikPanelApacheHere = func() bool { return tc.own }
 		if got := installedWebServer(); got != tc.want {
-			t.Errorf("%+v: %q", tc, got)
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -515,5 +529,27 @@ func TestPanelCertificateChallengeOnApacheUsesItsOwnSite(t *testing.T) {
 	if _, err := (&Agent{}).panelCertificateChallengeArgs(context.Background(), "panel.example.test"); err == nil ||
 		!strings.Contains(err.Error(), "start it with `systemctl start apache2` and retry") || appliedName != "" {
 		t.Fatalf("an inactive Apache: %v (%s)", err, appliedName)
+	}
+}
+
+// A1b fix round 1 (review A, S4): nothing changes for a server on Nginx: an
+// owner's large hook reads as it did on main (unreadable past nginx's text
+// plus 4096 bytes, changed below that).
+func TestNginxHookStateKeepsItsOldReadLimit(t *testing.T) {
+	nativeSiteTestStore(t)
+	if len(nativeSiteDeployHookApache) <= len(nativeSiteDeployHook) {
+		t.Fatal("Apache's hook text must be the longer one, so nginx's still reads on Apache")
+	}
+	if err := os.MkdirAll(filepath.Dir(nativeSiteHookPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	limit := len(nativeSiteDeployHook) + 4096
+	for size, want := range map[int]string{limit: "changed", limit + 1: "unreadable"} {
+		if err := os.WriteFile(nativeSiteHookPath, []byte(strings.Repeat("#", size)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := nativeSiteHookStateFor(nativeSiteDeployHook); got != want {
+			t.Errorf("an owner's hook of %d bytes on Nginx: %s, want %s (as on main)", size, got, want)
+		}
 	}
 }

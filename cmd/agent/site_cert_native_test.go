@@ -31,7 +31,7 @@ func nativeSiteTestStore(t *testing.T) string {
 	nativeSiteLogDir = filepath.Join(root, "log")
 	nativeSiteCronEntry = filepath.Join(root, "cron.d", "certbot")
 	savedPublish, savedRun, savedEnable, savedQuery, savedNow := nativeSiteHookPublish, nativeSiteCertbotRun, nativeSiteEnableTimer, nativeSiteRunQuery, nativeSiteNow
-	nativeSiteHookPublish = func(content string, _ bool) error {
+	nativeSiteHookPublish = func(content string, _ string) error {
 		if err := os.MkdirAll(filepath.Dir(nativeSiteHookPath), 0o755); err != nil {
 			return err
 		}
@@ -356,7 +356,7 @@ func TestNativeSiteDeployHookIsPublishedOnceAndNeverReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := false
-	nativeSiteHookPublish = func(string, bool) error { published = true; return nil }
+	nativeSiteHookPublish = func(string, string) error { published = true; return nil }
 	state, err = ensureNativeSiteDeployHook()
 	if err != nil || state != "changed" || published {
 		t.Fatalf("state=%s err=%v published=%v", state, err, published)

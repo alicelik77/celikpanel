@@ -327,5 +327,11 @@ func ApacheCheckConfiguredKeyPairs() error {
 // ApacheCheckConfiguredKeyPairsAt is ApacheCheckConfiguredKeyPairs for the
 // configuration under root (readiness's own folder).
 func ApacheCheckConfiguredKeyPairsAt(root string) error {
-	return apacheKeyPairCheck(root, nil, nil)
+	err := apacheKeyPairCheck(root, nil, nil)
+	var refused *SiteKeyPairRefusedError
+	if errors.As(err, &refused) {
+		// Readiness answers the server's administrator (Components).
+		refused.ForAdministrator = true
+	}
+	return err
 }

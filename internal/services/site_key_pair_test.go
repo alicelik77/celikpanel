@@ -77,10 +77,12 @@ func TestApacheEngineRefusesAKeyPairThatDoesNotLoadBeforeTheReload(t *testing.T)
 	reloads := h.reloads
 	other := h.item(apacheTestData("o.example"), transport.SiteFileTriggerCreate)
 	results, err := h.ag.ApplyManagedVhosts([]ManagedVhostItem{h.tlsItem("k.example", cert, otherKey, transport.SiteFileTriggerChange), other})
-	var restored *VhostRestoredError
+	// Fix round 1 (review A, M2): the batch's own pair is loaded before any
+	// file of the batch is written; nothing is written, checked or reloaded.
 	var refused *SiteKeyPairRefusedError
-	if !errors.As(err, &restored) || !errors.As(err, &refused) || refused.Domain != "k.example" {
-		t.Fatalf("want a confirmed put-back of a refused pair, got %v", err)
+	var restored *VhostRestoredError
+	if !errors.As(err, &refused) || refused.Domain != "k.example" || errors.As(err, &restored) {
+		t.Fatalf("want a refusal before any write, got %v", err)
 	}
 	for _, part := range []string{transport.SiteWebServerKeyPairRefused + ": ", cert, otherKey, "do not load together",
 		"Who acts: the server's administrator", "Next: put the key that belongs to the certificate beside it"} {
@@ -89,21 +91,18 @@ func TestApacheEngineRefusesAKeyPairThatDoesNotLoadBeforeTheReload(t *testing.T)
 		}
 	}
 	for _, result := range results {
-		if result.Outcome != transport.SiteFileOutcomeFailed || result.Reason != transport.SiteFileReasonKeyPairRefused ||
-			result.Restore != transport.SiteFileRestoreConfirmed {
+		if result.Outcome != transport.SiteFileOutcomeRefused || result.Reason != transport.SiteFileReasonKeyPairRefused {
 			t.Fatalf("result %+v", result)
 		}
 	}
-	// Apache was never reloaded with the pair, and the put-back reloads
-	// nothing either (A1b, RB3): Apache had loaded none of the batch.
-	if h.reloads != reloads || restored.Service != transport.SiteFileServiceUnchanged {
-		t.Fatalf("reloads %d after %d, service %q", h.reloads, reloads, restored.Service)
+	if h.reloads != reloads {
+		t.Fatalf("reloads %d after %d", h.reloads, reloads)
 	}
 	if after, _ := os.ReadFile(ApacheSiteVhostPath("k.example")); string(after) != string(before) {
-		t.Fatal("the site's file must be put back byte for byte")
+		t.Fatal("the site's file must be as it was")
 	}
 	if _, err := os.Lstat(ApacheSiteVhostPath("o.example")); !os.IsNotExist(err) {
-		t.Fatal("the batch's other new file must be gone")
+		t.Fatal("the batch's other new file must never be written")
 	}
 	// The pair that belongs together is written.
 	if result, err := h.ag.ApplyManagedVhost(h.tlsItem("k.example", cert, key, transport.SiteFileTriggerChange)); err != nil ||

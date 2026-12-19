@@ -388,15 +388,23 @@ func verifyNativeSiteCertificatePaths(certPath, keyPath, chainPath string) error
 // changed (kept as the owner left it), missing or unreadable.
 func ensureNativeSiteDeployHook() (string, error) {
 	want := nativeSiteDeployHookFor(installedWebServer())
-	state := nativeSiteHookStateFor(want)
+	state, old := nativeSiteHookReadFor(want)
 	if state != "missing" && state != "outdated" {
 		return state, nil
 	}
-	if err := nativeSiteHookPublish(want, state == "outdated"); err != nil {
+	if err := nativeSiteHookPublish(want, old); err != nil {
+		if errors.Is(err, errNativeSiteHookChangedMeanwhile) {
+			// Changed by the owner after it was read: kept as it is.
+			return nativeSiteHookStateFor(want), nil
+		}
 		return nativeSiteHookStateFor(want), err
 	}
 	return nativeSiteHookStateFor(want), nil
 }
+
+// errNativeSiteHookChangedMeanwhile: the hook was no longer the text read
+// when its rewrite was about to be published; nothing was written.
+var errNativeSiteHookChangedMeanwhile = errors.New("the deploy hook changed after it was read; it was kept as it is")
 
 // nativeSiteHookState is the hook's state for the web server installed here.
 func nativeSiteHookState() string {
@@ -407,32 +415,43 @@ func nativeSiteHookState() string {
 // (CelikPanel's text for the other web server, executable), changed,
 // missing or unreadable.
 func nativeSiteHookStateFor(want string) string {
+	state, _ := nativeSiteHookReadFor(want)
+	return state
+}
+
+// nativeSiteHookReadFor is nativeSiteHookStateFor with, for "outdated", the
+// text found (the rewrite publishes only over that same text).
+func nativeSiteHookReadFor(want string) (string, string) {
 	info, err := os.Lstat(nativeSiteHookPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return "missing"
+		return "missing", ""
 	}
 	if err != nil {
-		return "unreadable"
+		return "unreadable", ""
 	}
 	if !info.Mode().IsRegular() {
-		return "changed"
+		return "changed", ""
 	}
-	content, err := readBounded(nativeSiteHookPath, int64(len(nativeSiteDeployHookApache)+len(nativeSiteDeployHook))+4096)
+	// Fix round 1 (review A, S4): the bound is the wanted text's, as before
+	// A1b, so an owner's large hook reads on an Nginx server exactly as it did
+	// (unreadable past nginx's text plus 4096 bytes). Apache's text is the
+	// longer one (pinned in a test), so on Apache nginx's text still reads.
+	content, err := readBounded(nativeSiteHookPath, int64(len(want))+4096)
 	if err != nil {
-		return "unreadable"
+		return "unreadable", ""
 	}
 	if info.Mode().Perm()&0o111 == 0 {
-		return "changed"
+		return "changed", ""
 	}
 	if bytes.Equal(content, []byte(want)) {
-		return "installed"
+		return "installed", ""
 	}
 	for _, text := range nativeSiteDeployHookTexts {
 		if bytes.Equal(content, []byte(text)) {
-			return "outdated"
+			return "outdated", text
 		}
 	}
-	return "changed"
+	return "changed", ""
 }
 
 func readBounded(path string, limit int64) ([]byte, error) {
@@ -585,7 +604,7 @@ func readNativeSiteDeployStatus(lineage string) (*transport.SiteRenewalDeploy, e
 		// Apache's hook (A1b): web_server=apache and web=<outcome>.
 		switch values["web"] {
 		case "reloaded", "not_running", "not_installed", "config_test_failed", "reload_failed",
-			"check_unavailable", "key_pair_refused", "not_shown_running":
+			"check_unavailable", "key_pair_refused", "not_shown_running", "stopped":
 		default:
 			return nil, errors.New("deploy status has an unknown web server outcome")
 		}
