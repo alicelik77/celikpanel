@@ -51,13 +51,21 @@ const screenKeys = keysOf(screensEn);
 // The modules the browser runs before any route bundle has been fetched: the
 // application entry and everything it imports statically, plus the two overlays
 // an eagerly mounted provider can put on screen during a boot that interrupted
-// an operation.
+// an operation. Since 19 Dec 2026 the signed-in part (src/SignedIn.tsx with the
+// signed-in frame and the component operation provider) is fetched after
+// sign-in instead of with the entry, but it is still drawn before any screen's
+// copy has arrived (outside the screen-copy gate), so its modules stay in this
+// list and their copy stays in the shell half.
 //
 // Tarayıcının, herhangi bir sayfa paketi getirilmeden önce çalıştırdığı
 // modüller.
 const eagerModules = [
   'src/main.tsx',
   'src/App.tsx',
+  // 19 Dec 2026: lazyNamed and the start-up indicator, shared with the signed-in part (no copy).
+  'src/lazyNamed.tsx',
+  // 19 Dec 2026: the signed-in part itself (the routes, the screen-copy gate).
+  'src/SignedIn.tsx',
   'src/components/LicenseOnboarding.tsx',
   'src/auth/usePanelSession.ts',
   // Security lane A1: why the sign-in page is shown (no copy of its own).
@@ -245,7 +253,8 @@ test('the shell half stays the small one', () => {
 // rendering as its own name is worse than a spinner that lasts as long as the
 // route bundle being fetched beside it.
 test('a route waits for its own copy the way it waits for its own bundle', () => {
-  const app = read('src/App.tsx');
+  // The routes and their gate are in the signed-in part since 19 Dec 2026.
+  const app = read('src/SignedIn.tsx');
   assert.match(app, /<ScreenCopyGate>\{children\}<\/ScreenCopyGate>/);
   assert.match(app, /const \{ screensReady, screensFailed, t \} = useI18n\(\);/);
   assert.match(app, /if \(!screensReady\) return <PageLoading \/>;/);
@@ -321,6 +330,21 @@ test('the eager module list still matches what the application imports staticall
   };
   walk(join(srcDir, 'main.tsx'));
   assert.ok(seen.size > 20, `the import walk found only ${seen.size} modules, so it is not walking`);
+  // The signed-in part (19 Dec 2026) is fetched after sign-in, and it is drawn
+  // before any screen copy has arrived: it must not be on the boot path, and
+  // what it imports statically is checked like the boot path. The first-run
+  // redirect (ServerSetupGate) was lazily loaded before the part existed and
+  // its imports were not in this walk then; they are not now either.
+  // Oturum bölümü açılış yolunda olmamalı; içe aktardıkları açılış yolu gibi denetlenir.
+  const webRoot = fileURLToPath(web);
+  const onBoot = new Set([...seen].map((file) => relative(webRoot, file).replaceAll('\\', '/')));
+  for (const module of ['src/SignedIn.tsx', 'src/components/Layout.tsx', 'src/components/ComponentOperation.tsx', 'src/components/ServerSetupGate.tsx']) {
+    assert.ok(!onBoot.has(module), `${module} is imported statically from the boot path again`);
+  }
+  const gate = join(srcDir, 'components', 'ServerSetupGate.tsx').replaceAll('\\', '/');
+  seen.add(gate);
+  for (const module of ['SignedIn.tsx', 'components/Layout.tsx', 'components/ComponentOperation.tsx']) walk(join(srcDir, module));
+  seen.delete(gate);
 
   // The lazily loaded routes are reached through import() and never appear.
   // A module is named by its path under the web root, so a checkout whose own
@@ -346,7 +370,11 @@ test('the eager module list still matches what the application imports staticall
 // deferred at all. If a screen became a static import it would drag its copy
 // into the boot payload with it.
 test('every screen is still reached lazily', () => {
-  const app = read('src/App.tsx');
+  // The routes are in the signed-in part, which App.tsx itself fetches lazily (19 Dec 2026).
+  assert.match(read('src/App.tsx'), /const importSignedIn = \(\) => import\('\.\/SignedIn'\);/);
+  assert.match(read('src/App.tsx'), /lazy\(\(\) => importSignedIn\(\)/);
+  assert.doesNotMatch(read('src/App.tsx'), /^import [^\n]*from '\.\/SignedIn'/m);
+  const app = read('src/SignedIn.tsx');
   const componentsDir = fileURLToPath(new URL('src/components/', web));
   const routeComponents = readdirSync(componentsDir)
     .filter((name) => name.endsWith('.tsx'))

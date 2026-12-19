@@ -252,7 +252,7 @@ func movingPackagesFromStatus(r io.Reader, moving *regexp.Regexp, versionedPatte
 	scanner.Buffer(make([]byte, 64<<10), 4<<20)
 	var name, status, depends string
 	flush := func() {
-		if name != "" && moving.MatchString(name) && strings.HasSuffix(status, "install ok installed") {
+		if name != "" && moving.MatchString(name) && dpkgStatusInstalled(status) {
 			item := transport.RepoMovingPackage{Package: name}
 			for _, dep := range strings.Split(depends, ",") {
 				dep = strings.TrimSpace(dep)

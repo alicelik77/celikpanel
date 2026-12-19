@@ -92,11 +92,16 @@ test('the tracker is mounted above routes and remains a single modal interaction
     const authGate = root.indexOf('<AuthGate />');
     assert.ok(provider >= 0 && router > provider && authGate > router, 'root tracker and continuously mounted router must wrap AuthGate');
     const authenticated = app.slice(app.indexOf('function AuthGate()'), app.indexOf('function App()'));
-    const componentOperations = authenticated.indexOf('<ComponentOperationProvider>');
-    const routes = authenticated.indexOf('<AppRoutes />', componentOperations);
+    // Since 19 Dec 2026 AuthGate draws the signed-in part (src/SignedIn.tsx) as one slot: the
+    // component operations' provider with the routes inside it.
+    const signedIn = readFileSync(new URL('../src/SignedIn.tsx', import.meta.url), 'utf8');
+    const part = signedIn.slice(signedIn.indexOf('export function SignedInPart()'));
+    assert.match(authenticated, /<SignedInSlot \/>/);
+    const componentOperations = part.indexOf('<ComponentOperationProvider>');
+    const routes = part.indexOf('<AppRoutes />', componentOperations);
     assert.ok(componentOperations >= 0 && routes > componentOperations);
-    assert.ok(!authenticated.includes('<SystemUpdateOperationProvider>'));
-    assert.ok(!authenticated.includes('<BrowserRouter>'));
+    assert.ok(!authenticated.includes('<SystemUpdateOperationProvider>') && !signedIn.includes('<SystemUpdateOperationProvider>'));
+    assert.ok(!authenticated.includes('<BrowserRouter>') && !signedIn.includes('<BrowserRouter>'));
     assert.equal(app.match(/<SystemUpdateOperationProvider>/g)?.length, 1);
     assert.match(tracker, /terminalBlocks/);
     assert.match(tracker, /pendingReload !== null/);

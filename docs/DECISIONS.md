@@ -19,6 +19,48 @@ Code decisions live in git; this file is for strategy. Newest first.
 > D-029. Entries written after this note use the clock date; a dated entry from 10, 11 or
 > 12 October 2026 other than D-029 is genuine.
 
+## D-056 · Every service is a role that more than one program can fill
+
+*2026-12-19 · Owner's direction of 19 December 2026 · a rule for new code; nothing a person can see changes with this entry; no installed panel changed*
+
+**The owner's words** (19 December 2026): "Sistemdeki her servisin alternatifi olabilir. hiçbirşey
+vazgeçilmez değildir. postfix gibi bir servise bağlı sistem kurman hata idi. her zaman alternatifler
+gelebilir. Bunu unutma."
+
+**The owner's reason**, the same day: "bizim felsefemiz özgürlük." (our philosophy is freedom): the
+server's owner chooses the program for each job and is never tied to one program, one provider or to
+CelikPanel itself (D-022). A choice that stays closed has a real reason shown on the screen.
+
+**Decision.**
+
+1. Every service the panel manages is a role, not a program: delivering mail, mailboxes, the web
+   server, DNS, file transfer, spam filtering, mail signing, webmail, the firewall, blocking of
+   attackers, certificates, databases, the PHP runtime, scheduled jobs. No program is indispensable.
+2. A feature says what the panel wants in the panel's own terms. Exactly one place per role turns
+   that into the installed program's native configuration. A feature's own code does not write a
+   program's files or run its commands.
+3. New code never adds a direct dependence on one program. A slice that touches a role either goes
+   through that role's one place or builds it for the part it touches; the reviewer checks this.
+4. A second program for a role pays only for its own half, and the first program's tests are its
+   acceptance cases.
+5. What exists is not rewritten at once. A role gets its one place when a second program is wanted
+   or when the role is next touched. The owner confirmed this on 19 December 2026 ("bu yapısal
+   sorunu zamanla çözmemiz lazım"): the dependence on single programs is a structural debt that is
+   closed over time, role by role, and is not dropped.
+
+**Why.** The panel was written against Postfix and Nginx alone, and making Exim and Apache real
+choices (D-055) cost the splitting of every mail and web feature in two.
+
+**Unchanged.** The one place writes the program's native configuration and the service runs without
+the panel (D-022); official distribution packages and security come first; there is no Components
+row for a program the panel cannot install and manage, and no row is opened as a package-only install
+(D-055).
+
+**Not a statement of shipped capability.** On 19 December 2026 the mail server has its one place
+that answers which program is managed and the web server's is being built (D-055's slices); DNS has
+two programs; every other role has one program and no such place yet. This entry authorizes no live
+configuration or assistant-side update of an installed panel.
+
 ## D-055 · Every program listed in Components can be installed; Exim and Apache become real choices
 
 *2026-12-19 · Owner's decision of 19 December 2026 · direction and plan; nothing a person can see changes with this entry; both rows stay closed until their work is complete; no installed panel changed*

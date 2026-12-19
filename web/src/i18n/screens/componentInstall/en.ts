@@ -12,10 +12,10 @@
 // services.mailProfiles.fallbackWarning, and the audit words of the
 // install-together operation (dashboard.audit.action.service.install.together*).
 // Since 19 Dec 2026 also Postfix's mail delivery that its limits on one
-// mailbox file stop: postfix.blocked., postfix.raised.,
+// mailbox file stop: postfix.blocked., postfix.raised., postfix.unlimited.,
 // pnow.mail_delivery_blocked., pnow.source.mail_policy and the audit words
 // life.audit.key.mailbox_file_limit_raised and
-// life.audit.key.local_mailbox_file_limit_raised (componentPages, problemsNow
+// life.audit.key.local_mailbox_file_limit_raised and their _unlimited twins (componentPages, problemsNow
 // and lifecycle had no room).
 // One part of the screen copy; ../../index.tsx fetches every part in
 // parallel and no screen renders before all of them have arrived.
@@ -86,6 +86,8 @@ export const enComponentInstallScreens = {
     'postfix.blocked.invalidAction': "The server owner corrects {names} in /etc/postfix/main.cf on the server to a whole number of bytes (0 for no limit; units such as 50M are not accepted), then runs sudo postfix reload. Postfix then delivers the waiting mail by itself within about a minute; reload this page to check.",
     'postfix.raised.virtual_mailbox_limit': "The largest mailbox file Postfix allows was raised with it, from {from} to {to}.",
     'postfix.raised.mailbox_size_limit': "The largest mailbox file Postfix allows for local accounts was raised with it, from {from} to {to}.",
+    'postfix.unlimited.virtual_mailbox_limit': "The largest mailbox file Postfix allows now has no limit either, as the largest message has none; it was {from}.",
+    'postfix.unlimited.mailbox_size_limit': "The largest mailbox file Postfix allows for local accounts now has no limit either, as the largest message has none; it was {from}.",
     'pnow.mail_delivery_blocked.title': "Postfix cannot deliver mail to the mailboxes on this server",
     'pnow.mail_delivery_blocked.body': "The largest message allowed is bigger than the largest mailbox file Postfix may write ({other}). Mail that arrives waits in the queue until this is fixed. The administrator fixes it on the Postfix page with Fix mail delivery; this line clears within five minutes of the fix.",
     'pnow.mail_delivery_blocked.body_invalid': "A limit on one mailbox file in /etc/postfix/main.cf is not a whole number, so Postfix refuses it ({other}). Mail that arrives waits in the queue until the server owner corrects it on the server; the Postfix page says how. This line clears within five minutes of the correction.",
@@ -93,6 +95,8 @@ export const enComponentInstallScreens = {
     'pnow.source.mail_policy': "mail delivery settings",
     'life.audit.key.mailbox_file_limit_raised': "the largest mailbox file Postfix allows, raised with it (bytes)",
     'life.audit.key.local_mailbox_file_limit_raised': "the largest mailbox file Postfix allows for local accounts, raised with it (bytes)",
+    'life.audit.key.mailbox_file_limit_unlimited': "the largest mailbox file Postfix allows, no limit now, like the message size (it was, bytes)",
+    'life.audit.key.local_mailbox_file_limit_unlimited': "the largest mailbox file Postfix allows for local accounts, no limit now, like the message size (it was, bytes)",
 } as const;
 
 export type ComponentInstallScreenKey = keyof typeof enComponentInstallScreens;

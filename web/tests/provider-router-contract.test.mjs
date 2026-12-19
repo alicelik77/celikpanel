@@ -4,6 +4,9 @@ import test from 'node:test';
 
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const routerSource = readFileSync(new URL('../src/router.tsx', import.meta.url), 'utf8');
+// Since 19 Dec 2026 the component operation provider and the routes are the
+// signed-in part, which AuthGate draws as one slot.
+const signedInSource = readFileSync(new URL('../src/SignedIn.tsx', import.meta.url), 'utf8');
 
 test('the continuously mounted router wraps auth and every operation provider', () => {
   const appStart = appSource.indexOf('function App()');
@@ -17,8 +20,9 @@ test('the continuously mounted router wraps auth and every operation provider', 
   const authGateStart = appSource.indexOf('function AuthGate()');
   const authGateEnd = appSource.indexOf('function App()', authGateStart);
   const authenticatedTree = appSource.slice(authGateStart, authGateEnd);
-  const providerStart = authenticatedTree.indexOf('<ComponentOperationProvider>');
-  const providerEnd = authenticatedTree.indexOf('</ComponentOperationProvider>');
+  const signedInTree = signedInSource.slice(signedInSource.indexOf('export function SignedInPart()'));
+  const providerStart = signedInTree.indexOf('<ComponentOperationProvider>');
+  const providerEnd = signedInTree.indexOf('</ComponentOperationProvider>');
 
   assert.ok(appStart >= 0, 'App must exist');
   assert.ok(authGateStart >= 0, 'AuthGate must exist');
@@ -29,13 +33,16 @@ test('the continuously mounted router wraps auth and every operation provider', 
   assert.ok(systemProviderEnd > routerEnd, 'the system-update provider must close after the router');
   assert.ok(providerStart >= 0, 'ComponentOperationProvider must exist');
   assert.ok(providerEnd > providerStart, 'ComponentOperationProvider must be closed');
+  assert.ok(signedInTree.indexOf('<AppRoutes />') > providerStart && signedInTree.indexOf('<AppRoutes />') < providerEnd, 'the routes are inside the provider');
+  assert.match(authenticatedTree, /<SignedInSlot \/>/, 'AuthGate draws the signed-in part inside the router');
   assert.doesNotMatch(authenticatedTree, /<BrowserRouter>/, 'AuthGate must not remount the router');
+  assert.doesNotMatch(signedInSource, /<BrowserRouter>/, 'the signed-in part must not remount the router');
 });
 
 test('AppRoutes does not create a nested router', () => {
-  const routesStart = appSource.indexOf('function AppRoutes()');
-  const routesEnd = appSource.indexOf('function AuthGate()', routesStart);
-  const routesSource = appSource.slice(routesStart, routesEnd);
+  const routesStart = signedInSource.indexOf('function AppRoutes()');
+  const routesEnd = signedInSource.indexOf('export function SignedInPart()', routesStart);
+  const routesSource = signedInSource.slice(routesStart, routesEnd);
 
   assert.ok(routesStart >= 0 && routesEnd > routesStart, 'AppRoutes source must be found');
   assert.doesNotMatch(routesSource, /<BrowserRouter>/);

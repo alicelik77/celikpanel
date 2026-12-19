@@ -155,7 +155,7 @@ type dpkgInventoryRow struct {
 	pkg     string // ${Package}
 	abbrev  string // ${db:Status-Abbrev}
 	version string // ${Version}
-	status  string // ${Status}: "install ok installed"
+	status  string // ${Status}: "install ok installed" (dpkgStatusInstalled)
 }
 
 // packageInventory is one reading of the package database.
@@ -563,7 +563,8 @@ func (p *inventoryStrictServiceStateProbe) InstalledPackages(family string) (map
 		for _, line := range strings.Split(inventory.statusText(), "\n") {
 			line = strings.TrimSpace(line)
 			fields := strings.Fields(line)
-			if len(fields) < 4 || strings.Join(fields[len(fields)-3:], " ") != "install ok installed" {
+			// A held package is installed (dpkg_status.go).
+			if len(fields) < 4 || !dpkgStatusInstalled(strings.Join(fields[len(fields)-3:], " ")) {
 				continue
 			}
 			name := fields[0]

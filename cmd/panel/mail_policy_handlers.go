@@ -175,8 +175,9 @@ const mailPolicyPath = "/api/v1/mail/policy"
 // save raised with the message size (D-022), one detail per limit, which the
 // audit page labels in its own language ("the largest mailbox file Postfix
 // allows, raised with it (bytes): 51200000 → 62914560"; life.audit.key.*);
-// an expression the number replaced is named with what it was. nil when none
-// was raised, so the row says nothing more.
+// an expression the number replaced is named with what it was; a limit set
+// to 0 with a message size of 0 has its own key, which says there is no
+// limit now. nil when none was raised, so the row says nothing more.
 // mailPolicyRaisedDetails, bir kaydın mesaj boyutuyla yükselttiği sahibin
 // sınırlarını denetim satırında söyler; denetim sayfası etiketi kendi dilinde
 // koyar. Hiçbiri yükseltilmediyse nil.
@@ -186,15 +187,22 @@ func mailPolicyRaisedDetails(raised []transport.MailPolicyRaise) map[string]any 
 	}
 	details := map[string]any{}
 	for _, r := range raised {
-		key := "mailbox_file_limit_raised"
+		key := "mailbox_file_limit"
 		if r.Name == "mailbox_size_limit" {
-			key = "local_mailbox_file_limit_raised"
+			key = "local_mailbox_file_limit"
 		}
 		from := strconv.Itoa(r.FromBytes)
 		if r.From != from {
 			from = r.From + " (" + from + ")"
 		}
-		details[key] = fmt.Sprintf("%s → %d", from, r.To)
+		if r.To == 0 {
+			// 0 is Postfix's "no limit" (a message size of 0): the row says
+			// the limit is gone and what it was, never "raised to 0".
+			// 0 sınırsızdır: satır "0'a yükseltildi" demez.
+			details[key+"_unlimited"] = from
+			continue
+		}
+		details[key+"_raised"] = fmt.Sprintf("%s → %d", from, r.To)
 	}
 	return details
 }

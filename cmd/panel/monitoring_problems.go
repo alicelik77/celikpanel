@@ -898,8 +898,15 @@ func mailDeliveryProblems(observations []serviceObservation) ([]monitoringProble
 	if c.blocked == transport.MailPolicyBlockedFileLimitInvalid {
 		actor = "server_owner"
 	}
+	// The code is part of the key (19 Dec 2026, review of #501): an alert row
+	// keeps the subject it was opened with, and its mail is chosen from it, so
+	// a change of case is a new alert, never an old one naming the wrong case.
+	// A row an earlier release stored as "mail_delivery_blocked" is no longer
+	// present and closes as any other alert does.
+	// Kod anahtarın parçasıdır: uyarı satırı açıldığı konuyu tutar ve postası
+	// ondan seçilir; durum değişirse yeni uyarı açılır.
 	return []monitoringProblem{{
-		Key: "mail_delivery_blocked", Kind: "mail_delivery_blocked", Severity: "critical", Actor: actor,
+		Key: "mail_delivery_blocked:" + c.blocked, Kind: "mail_delivery_blocked", Severity: "critical", Actor: actor,
 		Subject: c.blocked, Reason: c.blocked, Name: strings.Join(c.blockedBy, ", "), ObservedAt: metricsTime(c.policyAt),
 		Action: monitoringProblemAction{Kind: "open", To: "/components/postfix"},
 	}}, unknown

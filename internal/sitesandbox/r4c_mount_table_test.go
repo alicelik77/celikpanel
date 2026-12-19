@@ -79,14 +79,14 @@ func TestEverySiteUnitHidesTheSandboxRoot(t *testing.T) {
 	}
 }
 
-// TestTheSiteViewStepGivesAlpha170UnitsTheSandboxRoot (R4c): only alpha.170's
-// lines and this release's line exist (the R4b forms of this branch were never
-// published), so the forms the step recognises are alpha.170's, unchanged, and
-// what it writes is this release's line with the root.
+// TestTheSiteViewStepGivesAlpha170UnitsTheSandboxRoot (R4c): the R4b forms of
+// this branch were never published, so the forms the step recognises are
+// alpha.170's, unchanged, and (H1) beta.1's and beta.2's, which carry the
+// root; what it writes is this release's line with the root.
 func TestTheSiteViewStepGivesAlpha170UnitsTheSandboxRoot(t *testing.T) {
-	for _, line := range earlierHiddenLines() {
-		if strings.Contains(line, MountRoot) {
-			t.Fatalf("an alpha.170 line names the root: %s", line)
+	for _, published := range publishedHiddenLines {
+		if names := strings.Contains(published.Line, MountRoot); names != (published.Releases[0] != "v0.1.0-alpha.170") {
+			t.Fatalf("%v: names the root %v: %s", published.Releases, names, published.Line)
 		}
 	}
 	for _, php := range []bool{false, true} {

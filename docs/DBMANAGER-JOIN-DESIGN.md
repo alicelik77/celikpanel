@@ -2839,9 +2839,10 @@ decision (§J.4); until then nothing a running server needs is cut.
 > This amendment replaces, for new servers and the bundles, the S3 bullet above that says new
 > installs are not turned on by setup or bundles; the rest of the S3 amendment stands.
 > - **The PHP tools are no longer installed new.** Their catalogue entries carry an install-disabled
->   reason (`core.PHPDBToolReplacedReason`): Components lists them as replaced by the database
->   tool, no install route, bundle, setup step or store installs one, and the agent's install
->   refuses too. A saved setup draft that names one loads and installs nothing for it. Where one is
+>   reason (`core.PHPDBToolReplacedReason`): Components does not list one that is not installed
+>   (since 19 December 2026, D-055, `cmd/panel/components_listed.go`; until then it listed them as
+>   replaced by the database tool), no install route, bundle, setup step or store installs one, and
+>   the agent's install refuses too. A saved setup draft that names one loads and installs nothing for it. Where one is
 >   installed it stays listed, manageable and removable as before; 1924 and its door keep working,
 >   and an update changes nothing. Their code and door stay (J.4).
 > - **The note of G.5** is on the administrator's Databases card while a PHP tool is installed and

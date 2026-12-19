@@ -136,6 +136,18 @@ authentication, missing VM access, or missing reboot/firewall output is a
 deployment blocker, not a reason to infer success. No production deployment may
 start until this evidence exists.
 
+The release record of a published release whose site units carry a changed
+hidden-paths line (`sitesandbox.SiteHiddenPathsLine`, the one
+`InaccessiblePaths=` line of every unit that runs a site's code) freezes that
+line: it adds the line, rendered at the release's tag, as text to
+`publishedHiddenLines` in `internal/sitesandbox/siteview.go`, named by the
+release (or adds the release to the entry that already has its line), with the
+tag's rendered lines in `internal/sitesandbox/testdata/published-hidden-lines/`.
+The site view step brings a unit to the next release's line only from a frozen
+line, so a line left out would leave every unit that release wrote with its
+narrower list after the next update. `TestTheNewestPublishedHiddenLineIsFrozen`
+fails until the line is frozen (H1, 19 December 2026).
+
 ## 4. Update modes
 
 ### Public prebuilt path (normal users)

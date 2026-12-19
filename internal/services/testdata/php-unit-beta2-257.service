@@ -1,0 +1,76 @@
+# The PHP service of site 12 (PHP 8.4), written by CelikPanel (docs/SITE-SANDBOX.md).
+# It runs inside the site's limits and protection, and without CelikPanel:
+#   systemctl status celikphp-12 ; journalctl -u celikphp-12 ; systemctl reload celikphp-12
+# Its PHP-FPM settings are in /etc/celikpanel-php/12.conf. Your own unit settings go in
+# /etc/systemd/system/celikphp-12.service.d/*.conf (systemd drop-ins); CelikPanel never writes or removes them.
+# It starts with the server and with php8.4-fpm.service; a stop or restart of php8.4-fpm.service stops or restarts it; systemctl disable celikphp-12 keeps it from starting with either.
+# An edit to this file is kept: CelikPanel then shows the difference and asks before writing it again.
+# Sitenin kendi PHP hizmeti; CelikPanel olmadan da calisir. Bu dosyadaki bir degisiklik korunur.
+# celikpanel-sandbox-generation: 3
+# celikpanel-php-site: 8.4
+[Unit]
+Description=CelikPanel PHP 8.4 of site 12
+After=network.target
+PartOf=php8.4-fpm.service
+StartLimitIntervalSec=600
+StartLimitBurst=10
+Requires=celikpanel-sitebind@celikphp-12.service
+After=celikpanel-sitebind@celikphp-12.service
+
+[Service]
+Type=notify
+User=shop_example_com
+Group=shop_example_com
+ReadWritePaths=-/run/celikphp/12
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-add --unit=celikphp-12.service
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-prepare --site=12
+ExecStart=/usr/sbin/php-fpm8.4 -F -O -y /etc/celikpanel-php/12.conf
+ExecStartPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-lock --site=12
+ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-site-helper egress-remove --unit=celikphp-12.service
+ExecStopPost=+/usr/lib/celikpanel-sandbox/sandbox-site-helper php-socket-unpublish --site=12
+ExecReload=/bin/kill -USR2 $MAINPID
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGQUIT
+TimeoutStopSec=40
+OOMPolicy=continue
+Slice=celiksite_12.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+PrivateIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0022
+TemporaryFileSystem=/var/www/celikpanel:ro
+BindPaths=/run/celikpanel-sandbox/celikphp-12.service/app:/var/www/celikpanel/sites/shop.example.com
+BindReadOnlyPaths=/etc/celikpanel-passwd/shop_example_com/passwd:/etc/passwd /etc/celikpanel-passwd/shop_example_com/group:/etc/group
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail -/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns -/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd -/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid -/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim -/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd -/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports -/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp -/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-sandbox -/run/celikpanel-ftp
+IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
+LimitNOFILE=8192
+LimitCORE=0
+SocketBindDeny=any
+ProtectControlGroups=strict
+
+[Install]
+WantedBy=multi-user.target php8.4-fpm.service

@@ -157,10 +157,11 @@ test('an install note’s link opens the tool’s page in place through the root
   const provider = read('components/ComponentOperation.tsx');
   assert.match(provider, /export function useOperationNoteOpener\(navigate: \(to: string\) => unknown\): void/);
   assert.match(provider, /const open = noteOpener;/);
-  const app = read('App.tsx');
-  // The routes register the router's navigate; the authentication gate stays without navigation.
-  const routes = app.slice(app.indexOf('function AppRoutes()'), app.indexOf('function AuthGate()'));
+  // The routes (in the signed-in part, src/SignedIn.tsx, since 19 Dec 2026) register the router's navigate; the authentication gate stays without navigation.
+  const signedIn = read('SignedIn.tsx');
+  const routes = signedIn.slice(signedIn.indexOf('function AppRoutes()'), signedIn.indexOf('export function SignedInPart()'));
   assert.match(routes, /useOperationNoteOpener\(useNavigate\(\)\);/);
+  assert.doesNotMatch(read('App.tsx'), /useOperationNoteOpener/);
   const notes = read('lib/componentOperationNotes.ts');
   assert.match(notes, /webmail: '\/components\/roundcube', phpmyadmin: '\/components\/phpmyadmin', phppgadmin: '\/components\/phppgadmin'/);
   assert.equal((notes.match(/link: toolLink\(t, /g) ?? []).length, 3, 'proof, version choice and other tools’ problems each carry the link');
