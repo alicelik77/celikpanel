@@ -182,6 +182,12 @@ export const enComponentsScreens = {
     'services.removal.removed.allVersions': 'Every installed version of it is removed too, with the packages installed beside each version.',
     'services.removal.removed.mailFilter': 'Postfix is set to stop passing mail through it.',
     'services.removal.removed.databaseTools': 'The panel stops serving its pages.',
+    // D-055 slice S2, fix round 1: what the removal of the mail server deletes, said before the owner confirms.
+    'services.removal.removed.mailConfigFolder': 'Its configuration folder {folder} is removed. Any file you added there is first copied to a new folder under {kept}, which only root can read.',
+    'services.removal.removed.mailQueueCount': 'The {count} messages waiting in its queue ({queue}) are deleted with it and never delivered.',
+    'services.removal.removed.mailQueueOne': 'The 1 message waiting in its queue ({queue}) is deleted with it and never delivered.',
+    'services.removal.removed.mailQueueEmpty': 'No message is waiting in its queue ({queue}).',
+    'services.removal.removed.mailQueueUnknown': 'How many messages are waiting in its queue ({queue}) could not be read. Any that are waiting are deleted with it and never delivered.',
     'services.uninstalledOwnerCopied': '{name} was removed with its configuration folders. A copy of {n} file(s) you may have added is in {dir}. Your own systemd drop-ins kept: {files}.',
     'services.uninstalledOwnerKept': '{name} was removed. Your own files next to it were kept: {files}.',
     'services.removal.removed.pgClusters': 'Its clusters ({clusters}) are removed with it: PostgreSQL’s configuration, data directory and logs, so nothing of it stays behind to claim a port. The removal is refused while one of them holds a database. Anything else they hold beyond what PostgreSQL made at installation (roles, for example) is first kept in an archive under /var/backups/celikpanel.',
