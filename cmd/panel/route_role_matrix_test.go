@@ -197,6 +197,7 @@ var routeRoleMatrix = map[string]string{
 
 	// Own account, read-only facts and handler-checked surfaces.
 	"/api/v1/auth/email":                 gateTenant, // own address only
+	"/api/v1/auth/username":              gateTenant, // own user name only
 	"/api/v1/host-mutation-readiness":    gateTenant, // read-only readiness
 	"/api/v1/license/access":             gateTenant, // the caller's own access state
 	"/api/v1/me/guide-state":             gateTenant, // alpha.119: the caller's own tour state only

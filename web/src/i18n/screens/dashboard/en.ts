@@ -552,6 +552,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.user.suspend': 'suspended the account {target}',
     'dashboard.audit.action.user.resume': 'reactivated the account {target}',
     'dashboard.audit.action.user.password_reset': 'set a new password for {target}',
+    'dashboard.audit.action.user.rename': 'changed a user name to {target}',
     'dashboard.audit.action.impersonate.start': 'logged in as {target}',
     'dashboard.audit.action.impersonate.stop': 'returned to their own account',
     'dashboard.audit.action.plan.create': 'created the plan {target}',

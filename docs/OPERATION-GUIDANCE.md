@@ -11854,3 +11854,102 @@ Code: `cmd/panel/dns_engine_follow_up.go`, `cmd/panel/dns_engine_post_commit.go`
 (`reconcileDNSEnginePostCommitLocked`), `web/src/components/DNSEngineCard.tsx`.
 Tests: `cmd/panel/dns_engine_follow_up_test.go`,
 `web/tests/dns-engine-follow-up.test.mjs`.
+
+## Changing an account's user name (19 December 2026)
+
+In source; nothing measured on an installed server. Read this before telling
+someone how to change the name an account signs in with.
+
+**Where.**
+- The person's own name: My account → the card "User name" (`/account#username`),
+  above Password. "Change user name" opens the panel's own window: the current
+  name, the new name and the current password.
+- An account someone manages: Users → the row's "Change user name". An
+  administrator can change every account except an administrator's; a reseller
+  only its own customers. The manager's password is not asked, as for the
+  manager's password reset.
+
+**The rule.** The same rule as when an account is made
+(`internal/auth/validate.go`): 3 to 32 characters, English letters, digits, dot,
+hyphen or underscore, beginning with a letter or a digit; "system" is kept for
+the panel. Names are compared exactly as at sign-in: letter case counts, so a
+change of letter case only is a change. Save is offered only when the new name
+differs from the current one (and, for the own change, the password is filled);
+Cancel changes nothing.
+
+**After a change.**
+- The new name shows at once: the card and the header read who is signed in
+  again, without a reload.
+- The next sign-in uses the new name; the old name signs in nobody and can be
+  given to another account.
+- Own change: the browser that made it stays signed in; every other session of
+  the account ends. Manager's change: every session of the renamed account ends,
+  also a "Log in as" session it had opened. Sign-ins waiting for their two-step
+  code start again; the account's open CelikDBManager windows end.
+- The account's activity gets one entry `user.rename` with the old and the new
+  name ("changed a user name to …" / "bir kullanıcı adını … olarak değiştirdi").
+  Earlier entries keep the name they were written with.
+
+**While saving (D-033).** The fields and buttons are locked and a line says the
+change is being saved and nothing else is needed. Who acts: nobody; wait. After
+20 seconds, or when the answer is lost, the window says the result is not known
+yet (not a failure) and the name is read again. Next action: look at the name;
+if it is still the old one, try again. The own change carries one request
+identity per press (D-029): a lost answer is asked again once with the same
+identity and never changes the name twice.
+
+**Refusals.** Every refusal changes nothing.
+
+| Code | What the screen says (English / Turkish) | Who acts and the next action |
+| --- | --- | --- |
+| `account_username_invalid` (400) | "This user name cannot be used, so nothing was changed. A user name has 3 to 32 characters: …" / "Bu kullanıcı adı kullanılamaz; hiçbir şey değiştirilmedi. Kullanıcı adı 3 ile 32 karakter arasıdır: …" | The person: a name that keeps the rule; save again. |
+| `account_username_reserved` (400) | "This user name is kept for the panel itself, so nothing was changed. Enter a different name." / "Bu kullanıcı adı panelin kendisine ayrılmıştır; hiçbir şey değiştirilmedi. Başka bir ad girin." | The person: another name. |
+| `account_username_unchanged` (409) | "This is already the account's user name, so nothing was changed." / "Bu zaten hesabın kullanıcı adı; hiçbir şey değiştirilmedi." | Nobody; close the window. |
+| `account_username_taken` (409) | "Another account already uses this user name, so nothing was changed. Enter a different name." / "Bu kullanıcı adını başka bir hesap kullanıyor; hiçbir şey değiştirilmedi. Başka bir ad girin." | The person: another name. Two changes racing for one name: one wins, the other gets this. |
+| `account_username_wrong_password` (403) | "Your current password is not correct, so nothing was changed. Enter the password you sign in with." / "Mevcut parolanız doğru değil; hiçbir şey değiştirilmedi. Giriş yaptığınız parolayı girin." | The person (own change only): the password; wrong attempts are counted with the password change's. |
+| `account_username_too_many_attempts` (429) | "Too many attempts, so nothing was changed. Wait a few minutes, then try again." / "Çok fazla deneme yapıldı; hiçbir şey değiştirilmedi. Birkaç dakika bekleyip yeniden deneyin." | The person: wait a few minutes. |
+| `account_username_changed_elsewhere` (409) | "The account was changed somewhere else while this was being saved, so nothing was changed. Reload the page and try again." / "Bu kaydedilirken hesap başka bir yerde değiştirildi; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | The person: reload and try again. |
+| `account_username_request_invalid` (400) | "The request could not be read, so nothing was changed. Reload the page and try again." / "İstek okunamadı; hiçbir şey değiştirilmedi. Sayfayı yenileyip yeniden deneyin." | The person: reload and try again. |
+
+A manager who may not manage the account gets the usual refusals of Users
+(403 for a customer or a team member, 404 for an account that is not theirs).
+Such an answer, or any other without one of the codes above, is never shown in
+the server's own words: the window says the panel's sentence, and the server's
+line, if any, sits under Details.
+- 404: "This account is not one you can change now, or it no longer exists, so nothing was changed. Reload the page to see the accounts as they are now." / "Bu hesap şu an değiştirebileceğiniz bir hesap değil ya da artık yok; hiçbir şey değiştirilmedi. Hesapları şimdiki hâliyle görmek için sayfayı yenileyin."
+- 403: "Your account may not change this user name, so nothing was changed. An administrator, or the reseller the account belongs to, can change it." / "Hesabınız bu kullanıcı adını değiştiremez; hiçbir şey değiştirilmedi. Bunu bir yönetici ya da hesabın bağlı olduğu bayi değiştirebilir."
+- Anything else: "The user name could not be saved, so nothing was changed. Try again; if it keeps happening, the server's administrator can read the reason under Details." / "Kullanıcı adı kaydedilemedi; hiçbir şey değiştirilmedi. Yeniden deneyin; sürerse sunucunun yöneticisi nedeni Ayrıntılar altında okuyabilir."
+
+**"Log in as".** Inside a "Log in as" session the account is the one signed in
+as: My account changes that account's name and asks that account's password,
+not the operator's; Users acts with that account's rights. The activity entry
+names the operator and the account acted as.
+
+**What keeps the old name.** Nothing on the
+server is named after a panel account: site, FTP, SSH and database accounts are
+named after the domain, and no password or path holds the name. A
+subscription transfer request keeps the receiver's name exactly as the customer
+typed it, also when that account is renamed later: the customer reads that text
+in their own list, so changing it would tell them the account's new sign-in
+name. The approver's window shows it as "The customer wrote: …" and nothing is
+chosen from it: the approver picks the receiving account from the list and
+checks it is the one meant (after renames the account that holds a name now
+need not be the one the customer meant). Past records keep the name they were
+written with: activity entries, notices already stored, transfer requests and a
+transfer's record of the previous owner, and mail already sent. An
+authenticator app keeps showing the old name as its label; the code still works.
+
+**A freed name and the command line.** `celikpanel create-admin` with a name
+that a customer or a reseller account now holds changes nothing and stops with
+"a customer account holds this user name, so nothing was changed. Give the
+command a different name, or rename that account in the panel first." (and the
+Turkish sentence in the same line); it updates an account only when that account
+already is an administrator. The account recovery by name sends its link to the
+current holder's own verified address, so a freed name cannot send it to anyone
+else.
+
+Code: `cmd/panel/account_username_handler.go`, `cmd/panel/admin_cli.go`, `web/src/components/ChangeUsernameModal.tsx`,
+`web/src/components/AccountPage.tsx`, `web/src/components/UsersPage.tsx`,
+`web/src/lib/ownIdentity.ts`. Tests: `cmd/panel/account_username_handler_test.go`,
+`cmd/panel/admin_credentials_test.go`, `web/tests/username-change-mounted.test.mjs`,
+`web/tests/access-hold-runtime.test.mjs`.

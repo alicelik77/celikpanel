@@ -247,6 +247,9 @@ func (p *Panel) handleUserByID(w http.ResponseWriter, r *http.Request) {
 	case action == "rights" || action == "rights/preview":
 		// alpha.117 (D-042): a reseller's rights state; a customer's list.
 		p.handleResellerRights(w, r, c, target, action == "rights/preview")
+	case action == "username" && r.Method == http.MethodPut:
+		// 19 December 2026: the account's user name (account_username_handler.go).
+		p.handleRenameManagedUser(w, r, target)
 	case action == "" && r.Method == http.MethodPut:
 		p.handleUpdateUser(w, r, target)
 	case action == "" && r.Method == http.MethodDelete:

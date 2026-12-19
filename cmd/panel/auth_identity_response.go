@@ -24,6 +24,10 @@ type canonicalAuthIdentity struct {
 // by password login, TOTP login and /auth/me. Role remains as a compatibility
 // alias, but always contains the canonical effective role.
 type authIdentityResponse struct {
+	// AccountID (19 December 2026): the account the session acts as. A user
+	// name can change; the page keeps its state across the person's own rename
+	// and starts afresh only when the account itself changes.
+	AccountID     int              `json:"account_id"`
 	Username      string           `json:"username"`
 	Role          string           `json:"role"`
 	EffectiveRole string           `json:"effective_role"`
@@ -106,6 +110,7 @@ func (p *Panel) canonicalAuthIdentity(ctx context.Context, userID int) (canonica
 
 func (identity canonicalAuthIdentity) response(impersonating bool) authIdentityResponse {
 	return authIdentityResponse{
+		AccountID:     identity.user.ID,
 		Username:      identity.user.Username,
 		Role:          identity.identity.Role,
 		EffectiveRole: identity.identity.Role,

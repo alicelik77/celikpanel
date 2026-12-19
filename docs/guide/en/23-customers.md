@@ -36,3 +36,5 @@ Deleting a domain cannot be undone. Take a backup first, or suspend instead.
 :::
 
 **Log in as** opens the panel as that customer, to look at a problem together. The audit log records it with both names.
+
+**Change user name** gives the customer a new name to sign in with. The old name no longer signs in, and the customer's open sessions end; tell them their new user name.
