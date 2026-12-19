@@ -513,6 +513,7 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     okur; sitenin PHP'sine ve programlarına nginx üzerinden ulaşılır, onlar bu dosyaları okumaz.
   - `/etc/apache2` (D-055: Apache'nin site dosyaları da alan adlarını aynı biçimde söyler): Apache'nin
     ana süreci onu root olarak okur; sitenin PHP'sine Apache üzerinden ulaşılır, o bu dosyaları okumaz.
+    H1'den (19 Aralık 2026) beri gizlidir.
   - `/var/log` (alan adı başına web günlükleri, posta günlüğü): korumalı birimler günlüklerini
     `/run/systemd/journal` üzerinden yazar, o kalır; sitenin kendi PHP'si `error_log = syslog` ile
     yazar.
@@ -520,6 +521,11 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     onları root ya da kendi hesaplarıyla okur. Site postayı bir posta kutusunun girişiyle SMTP üzerinden
     gönderir; sunucunun `sendmail` programı bir site biriminin içinde zaten bir şey kazanmıyordu
     (`NoNewPrivileges`; `/var/spool/postfix` R4b'den önce de gizliydi).
+  - `/etc/exim4`, `/var/spool/exim4` (H1, 19 Aralık 2026; D-055): öteki posta sunucusunun
+    yönlendirmesi ve listeleri, bir de kuyruğu (iletiler ve adresleri). Exim onları root olarak ya da
+    kendi hesabıyla okur; site postayı yukarıdaki gibi SMTP üzerinden gönderir. Exim'in `sendmail`
+    programı bir site biriminin içinde zaten bir şey kazanmıyordu (`NoNewPrivileges`: S2'de ölçüldü,
+    Exim'in günlük klasöründe durdu ve hiçbir şey kabul etmedi).
   - `/etc/letsencrypt`: sertifikaları nginx ve posta hizmetleri root olarak okur; sitenin kodu TLS'i
     hiçbir zaman kendisi sunmadı.
   - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`, `/etc/powerdns`,
@@ -553,13 +559,6 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     başladıktan sonra yapılan bir bağlama da ona ulaşmaz; birimin kendi `BindPaths=` kaynağı onun altındadır ve çalışmaya devam eder
     (systemd bir bağlamanın kaynağını ana sistemin ağacında çözer: systemd 257'de ölçüldü, systemd
     249'un `namespace.c` dosyasında okundu).
-  - `/etc/apache2`, `/etc/exim4`, `/var/spool/exim4` (H1, 19 Aralık 2026): öteki web sunucusunun ve
-    posta sunucusunun kendi klasörleri (D-055). `/etc/apache2` altındaki her sitenin sanal sunucusu
-    alan adını adlandırır, `/etc/exim4` posta yönlendirmesini ve listelerini tutar, `/var/spool/exim4`
-    Exim'in kuyruğudur (iletiler ve adresleri). Apache ve Exim onları root olarak ya da kendi
-    hesaplarıyla okur; bir site onlara ağ üzerinden ulaşır. Exim'in `sendmail` programı bir site
-    biriminin içinde zaten bir şey kazanmıyordu (`NoNewPrivileges`: S2'de ölçüldü, Exim'in günlük
-    klasöründe durdu ve hiçbir şey kabul etmedi).
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`, `/etc/at.allow`: hesapları adlandıran
     giriş ve iş kuralları; onları okuyan sunucular (sshd, vsftpd, cron, at) site birimi değildir. Bir
     görevdeki SSH istemcisi kalan `/etc/ssh/ssh_config` dosyasını okur.

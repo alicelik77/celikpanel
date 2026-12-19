@@ -643,7 +643,8 @@ the server takes back while it restarts.
     never read its files.
   - `/etc/apache2` (D-055: Apache's site files name their domains the same
     way): Apache's parent process reads it as root; a site's PHP is reached
-    through Apache and never reads its files.
+    through Apache and never reads its files. Hidden since H1 (19 December
+    2026).
   - `/var/log` (per-domain web logs, the mail log): sandboxed units log to the
     journal through `/run/systemd/journal`, which stays; a site's own PHP
     logs with `error_log = syslog`.
@@ -652,6 +653,12 @@ the server takes back while it restarts.
     accounts. A site sends mail by SMTP with a mailbox's login; the server's
     `sendmail` already gained nothing inside a site unit (`NoNewPrivileges`,
     and `/var/spool/postfix` was hidden before R4b).
+  - `/etc/exim4`, `/var/spool/exim4` (H1, 19 December 2026; D-055): the other
+    mail server's routing and lists, and its queue (the messages and their
+    addresses). Exim reads them as root or as its own account; a site sends
+    mail by SMTP as above. Exim's `sendmail` already gained nothing inside a
+    site unit (`NoNewPrivileges`: measured in S2, it stopped at Exim's log
+    folder and accepted nothing).
   - `/etc/letsencrypt`: nginx and the mail services read certificates as
     root; a site's code never served TLS itself.
   - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`,
@@ -690,14 +697,6 @@ the server takes back while it restarts.
     `BindPaths=` source lies below it and keeps working (systemd resolves a
     bind's source on the host's tree: measured on systemd 257, read in
     systemd 249's `namespace.c`).
-  - `/etc/apache2`, `/etc/exim4`, `/var/spool/exim4` (H1, 19 December 2026):
-    the other web server's and mail server's own folders (D-055). Every
-    site's virtual host under `/etc/apache2` names its domain, `/etc/exim4`
-    holds the mail routing and its lists, and `/var/spool/exim4` is Exim's
-    queue (the messages and their addresses). Apache and Exim read them as
-    root or as their own accounts; a site reaches them over the network. Exim's
-    `sendmail` already gained nothing inside a site unit (`NoNewPrivileges`:
-    measured in S2, it stopped at Exim's log folder and accepted nothing).
   - `/etc/ssh/sshd_config.d`, `/etc/vsftpd`, `/etc/cron.allow`,
     `/etc/at.allow`: the sign-in and job rules, which name accounts; the
     servers that read them (sshd, vsftpd, cron, at) are not site units. An
