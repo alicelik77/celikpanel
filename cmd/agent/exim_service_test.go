@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -786,5 +787,48 @@ func TestEximInstalledOrFallsBackToTheUnit(t *testing.T) {
 	}
 	if !eximInstalledOr(smtpServerReading{eximUnknown: "x"}, nil, unit) || !eximInstalledOr(smtpServerReading{}, errors.New("dpkg"), unit) {
 		t.Fatal("an unknown or a failed read keeps the unit's answer")
+	}
+}
+
+// Fix round 1 (M3): the removal preview carries, before the owner confirms,
+// the packages, Exim's folder, where his added files are kept and how many
+// messages wait in the queue; one version of another component carries none.
+func TestEximRemovalPreviewNamesWhatItDeletes(t *testing.T) {
+	spool := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(spool, "input"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(spool, "input", "1xemMT-000000001Ij-1t3e-H"), []byte("x"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	oldSpool, oldTraces := eximSpoolDir, removalTraceReader
+	t.Cleanup(func() { eximSpoolDir, removalTraceReader = oldSpool, oldTraces })
+	eximSpoolDir, removalTraceReader = spool, nil
+	installed := map[string]bool{"exim4-base": true, "exim4-config": true, "exim4-daemon-light": true}
+	ops := serviceUninstallOps{
+		detectPackageFamily: func() string { return "apt" },
+		packageInstalled:    func(pkg string) bool { return installed[pkg] },
+		unitExists:          func(unit string) bool { return unit == "exim4" },
+		unitsMatching:       func(string) []string { return nil },
+	}
+	noSimulation := func(string) (packageRemovalExecutor, error) {
+		return packageRemovalExecutor{}, errors.New("no simulation here")
+	}
+	resp := emptyServiceRemovalPreview()
+	serviceRemovalPreviewWithOps(context.Background(), &transport.ServiceRemovalPreviewRequest{ID: core.EximServiceID}, &resp, ops, noSimulation)
+	facts := resp.MailServerRemoval
+	if facts == nil || strings.Join(facts.Packages, " ") != "exim4-base exim4-config exim4-daemon-light" || facts.ConfigDir != "/etc/exim4" ||
+		facts.KeptFilesDir != "/var/backups/celikpanel/kept" || facts.QueueDir != spool || !facts.QueueKnown || facts.QueuedMessages != 1 {
+		t.Fatalf("facts %+v", facts)
+	}
+	encoded, err := json.Marshal(resp)
+	if err != nil || !strings.Contains(string(encoded), `"mail_server_removal":{"server":"exim"`) || !strings.Contains(string(encoded), `"queued_messages":1`) {
+		t.Fatalf("the first setup and the panel read %s (%v)", encoded, err)
+	}
+	php := emptyServiceRemovalPreview()
+	ops.packageInstalled = func(pkg string) bool { return pkg == "php8.4-fpm" }
+	serviceRemovalPreviewWithOps(context.Background(), &transport.ServiceRemovalPreviewRequest{ID: "php-fpm", Package: "php8.4-fpm"}, &php, ops, noSimulation)
+	if php.MailServerRemoval != nil {
+		t.Fatalf("PHP carried mail facts: %+v", php.MailServerRemoval)
 	}
 }
