@@ -134,7 +134,7 @@ func TestPlanAptRemovalRefusesTheFrankfurtCollateral(t *testing.T) {
 		"php-pgsql":    {Package: "php-pgsql", Reason: removalReasonReverseDependency},
 		"php-xml":      {Package: "php-xml", Reason: removalReasonReverseDependency},
 	} {
-		if got[name] != want {
+		if !reflect.DeepEqual(got[name], want) {
 			t.Fatalf("collateral[%s] = %+v, want %+v (all: %+v)", name, got[name], want, plan.Collateral)
 		}
 	}

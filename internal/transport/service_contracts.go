@@ -476,6 +476,14 @@ type PackageRemovalCollateral struct {
 	Package   string `json:"package"`
 	Reason    string `json:"reason"`
 	Component string `json:"component,omitempty"`
+	// NeededBy (a "would_install" item; the fix of 19 December 2026) are
+	// the installed packages the package manager would install it for: the
+	// ones its answer shows broken by the removal that stay (Ubuntu 26.04
+	// removing Exim: bsd-mailx, kept by installing postfix). Empty when its
+	// answer named none. The same list on every install of one answer.
+	// Additive.
+	// NeededBy: kurulacak paketin kimin için kurulacağı.
+	NeededBy []string `json:"needed_by,omitempty"`
 }
 
 // ServiceRemovalPreviewRequest asks what removing a component (or, with

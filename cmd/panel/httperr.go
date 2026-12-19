@@ -286,9 +286,14 @@ const (
 	// manager's answer changed between the check and the removal.
 	// Kaldırma, adını söylemediği hiçbir şeyi kaldırmaz; bu kodlar retlerdir.
 	errCodeRemovalWouldRemoveOthers = "REMOVAL_WOULD_REMOVE_OTHERS"
-	errCodeRemovalToolsBound        = "REMOVAL_TOOLS_BOUND"
-	errCodeRemovalSimulationFailed  = "REMOVAL_SIMULATION_FAILED"
-	errCodeRemovalPlanChanged       = "REMOVAL_PLAN_CHANGED"
+	// REMOVAL_WOULD_INSTALL (the fix of 19 December 2026): the package
+	// manager would INSTALL the packages Details names, to keep installed
+	// ones that need what is removed; a removal never installs anything, so
+	// nothing was changed.
+	errCodeRemovalWouldInstall     = "REMOVAL_WOULD_INSTALL"
+	errCodeRemovalToolsBound       = "REMOVAL_TOOLS_BOUND"
+	errCodeRemovalSimulationFailed = "REMOVAL_SIMULATION_FAILED"
+	errCodeRemovalPlanChanged      = "REMOVAL_PLAN_CHANGED"
 	// REMOVAL_NOT_CONFIRMABLE: the removal's confirmation named a package
 	// the Agent never takes along with it; nothing was changed.
 	errCodeRemovalNotConfirmable = "REMOVAL_NOT_CONFIRMABLE"

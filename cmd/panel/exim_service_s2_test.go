@@ -89,10 +89,10 @@ func TestEximRemovalFactsInTheDialog(t *testing.T) {
 	// packages and the queue is unknown, never zero.
 	light := []serviceObservation{{ID: "exim", IsInstalled: true, PackageVersions: []transport.InstalledPackageVersion{{Package: "exim4-daemon-light", Version: "4.98.2-1+deb13u7"}}}}
 	got := eximRemovalFacts(exim, "apt", "", transport.ServiceRemovalPreviewResponse{}, light)
-	if got == nil || got.QueueKnown || got.QueueUnread == "" || strings.Join(got.Packages, " ") != "exim4-base exim4-config exim4-daemon-light" || got.ConfigDir != "/etc/exim4" {
+	if got == nil || got.QueueKnown || got.QueueUnread == "" || strings.Join(got.Packages, " ") != "exim4 exim4-base exim4-config exim4-daemon-light" || got.ConfigDir != "/etc/exim4" {
 		t.Fatalf("fallback with light: %+v", got)
 	}
-	if got := eximRemovalFacts(exim, "apt", "", transport.ServiceRemovalPreviewResponse{}, nil); got == nil || strings.Join(got.Packages, " ") != "exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy" {
+	if got := eximRemovalFacts(exim, "apt", "", transport.ServiceRemovalPreviewResponse{}, nil); got == nil || strings.Join(got.Packages, " ") != "exim4 exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy" {
 		t.Fatalf("fallback with nothing known: %+v", got)
 	}
 	if eximRemovalFacts(exim, "pacman", "", agent, nil) != nil || eximRemovalFacts(core.GetManagedServiceByID("postfix"), "apt", "", agent, nil) != nil {
