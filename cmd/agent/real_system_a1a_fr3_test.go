@@ -331,7 +331,14 @@ func TestA1AApacheFixRound3(t *testing.T) {
 	}
 	os.Remove(listen)
 	out, err := a1aCommand("systemctl", "restart", "apache2")
+	// Fix round 4: `systemctl restart` returns before the new master has
+	// written its pid file (Type=forking, no PIDFile=); the first run of
+	// this check read the old master's pid there. Up to 10 s.
 	inView := apacheLinkViewInForce(hostingpath.SitesRoot())
+	for deadline := time.Now().Add(10 * time.Second); inView != nil && time.Now().Before(deadline); {
+		time.Sleep(200 * time.Millisecond)
+		inView = apacheLinkViewInForce(hostingpath.SitesRoot())
+	}
 	r.note("vii-b", "the owner's file removed, systemctl restart apache2: %v %s; in its view: %v", err, a1aShort(out), inView)
 	if inView != nil {
 		r.fail("vii-b", "Apache is not in its view after the owner's restart: %v", inView)

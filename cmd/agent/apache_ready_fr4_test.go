@@ -362,11 +362,14 @@ func TestApacheLeftoverCompleteRecordMakesARepairNotAFreshInstall(t *testing.T) 
 }
 
 // Review 3A, S4: the lane's commands run with LC_ALL=C. Measured on Debian
-// 13 (dpkg 1.22.22) on 19 December 2026, for an absent package, with the
-// Agent's environment in German: "dpkg-query: Kein Paket gefunden, das auf
-// apache2 passt" (exit 1); with LC_ALL=C, also with LANGUAGE=tr: "dpkg-query:
-// no packages found matching apache2". Without LC_ALL=C the translated
-// answer is not read as absent: a read failure, never a guess.
+// 13 (dpkg 1.22.22) on 19 December 2026, for an absent package, as a
+// service of systemd: with the system locale tr_TR.UTF-8 (/etc/locale.conf,
+// systemd re-executed) "dpkg-query: apache2 ile eşleşen bir paket
+// bulunamadı" (exit 1); with LANG=de_DE.UTF-8 in the service's environment
+// "dpkg-query: Kein Paket gefunden, das auf apache2 passt" (exit 1); with
+// LC_ALL=C, also with LANGUAGE=tr: "dpkg-query: no packages found matching
+// apache2". Without LC_ALL=C a translated answer is not read as absent: a
+// read failure, never a guess.
 func TestApacheLaneReadsDpkgInTheCLocale(t *testing.T) {
 	env := apacheLaneEnv([]string{"PATH=/usr/bin", "LANG=de_DE.UTF-8", "LC_ALL=de_DE.UTF-8", "LANGUAGE=tr", "LC_MESSAGES=tr_TR.UTF-8"})
 	count := 0
@@ -381,16 +384,13 @@ func TestApacheLaneReadsDpkgInTheCLocale(t *testing.T) {
 	if count != 1 || !reflect.DeepEqual(env[:3], []string{"PATH=/usr/bin", "LANG=de_DE.UTF-8", "LC_MESSAGES=tr_TR.UTF-8"}) {
 		t.Fatalf("env %v", env)
 	}
-	german := &fakeApacheRunner{}
-	german.fail = map[string]error{apacheStatusCall: errors.New("exit status 1")}
-	run := func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if call := strings.Join(append([]string{name}, args...), " "); call == apacheStatusCall {
-			return []byte("dpkg-query: Kein Paket gefunden, das auf apache2 passt\n"), errors.New("exit status 1")
+	for _, measured := range []string{"dpkg-query: apache2 ile eşleşen bir paket bulunamadı\n", "dpkg-query: Kein Paket gefunden, das auf apache2 passt\n"} {
+		run := func(context.Context, string, ...string) ([]byte, error) {
+			return []byte(measured), errors.New("exit status 1")
 		}
-		return german.run(ctx, name, args...)
-	}
-	if _, err := apachePackageStateAt(context.Background(), run); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyReadFailed+": ") {
-		t.Fatalf("a translated answer is a read failure: %v", err)
+		if _, err := apachePackageStateAt(context.Background(), run); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyReadFailed+": ") {
+			t.Fatalf("a translated answer is a read failure: %q %v", measured, err)
+		}
 	}
 	if state, err := apachePackageStateAt(context.Background(), (&fakeApacheRunner{}).run); err != nil || state != apachePackageAbsent {
 		t.Fatalf("the C locale's answer is absent: %v %v", state, err)
