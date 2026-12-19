@@ -1,0 +1,216 @@
+# Slice A1b fix round 2, real check on debian-13, 2026-12-19T20:04Z to 2026-12-19T20:12Z (UTC), driver run-in-guest.sh
+certbot	4.0.0-2+deb13u1
+openssl	3.5.10-1~deb13u1
+pebble	2.6.0+ds1-1+b7
+python3-acme	4.0.0-1
+Server version: Apache/2.4.72 (Debian)
+Server built:   2026-12-09T20:12:12
+OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+## mail drop counter
+mail drop counter at start: 		oifname != "lo" tcp dport { 25, 465, 587, 2525 } counter packets 0 bytes 0 drop
+## run.log
+20:05:18Z packages: certbot, pebble, openssl, curl (Apache comes from the Agent's own install step)
+20:06:05Z Pebble test CA (local only), EAB required
+20:06:07Z --- point 1: the owner's own Apache, no Nginx
+20:06:51Z owner phase owner exit 0
+20:06:51Z --- point 1: the owner removes apache2; apache2-bin is left behind
+20:06:53Z owner phase leftover exit 0
+20:06:57Z purged before the Agent's install: dpkg-query: no packages found matching apache2 dpkg-query: no packages found matching apache2-bin 
+20:06:57Z --- fix round 2: the allow list's forms and the property, loaded by this system's libssl as mod_ssl loads them
+20:06:58Z every allowed form loads in this system's libssl
+20:06:59Z property exit 0: property: seed 1797710818566882217, 3000 pairs: 621 accepted by the check, all 621 loaded by the system's libssl as mod_ssl loads them = true; 2379 refused, of which libssl would load 1118
+20:06:59Z phase 1: the Agent's own code
+20:12:25Z phase 1 exit 0
+20:12:25Z lineage celikpanel-site-42-1899448d0e484cd6d5401bc6; served d5fb671f92f0563377ad62bce07912e9109e83bbe79d46ead5c122efb8b98c9a; live d5fb671f92f0563377ad62bce07912e9109e83bbe79d46ead5c122efb8b98c9a
+755 root:root /etc/letsencrypt/renewal-hooks/deploy/celikpanel-site-certificates
+20:12:25Z --- renewal by the operating system's certbot.service, the test binary moved away
+20:12:25Z no CelikPanel program or process on the system
+20:12:29Z certbot.service: success, 0
+format=celikpanel-site-deploy-v1 lineage=celikpanel-site-42-1899448d0e484cd6d5401bc6 completed_at=2026-12-19T20:12:29Z web_server=apache web=reloaded mail=not_used dovecot=not_used 
+20:12:30Z after renewal: served c01f4eeb11be84bb762671aa65b58c49a08bc9c35fdf92616bee3302e1adf878; live c01f4eeb11be84bb762671aa65b58c49a08bc9c35fdf92616bee3302e1adf878; pid file 3059 2026-12-19 20:12:22.799901591 +0000 -> 3064 2026-12-19 20:12:29.863438014 +0000
+20:12:30Z Apache serves the renewed certificate after the hook
+20:12:30Z --- the hook run again by hand, no CelikPanel program
+20:12:30Z no CelikPanel program or process on the system
+20:12:30Z hook exit 0; record: format=celikpanel-site-deploy-v1 lineage=celikpanel-site-42-1899448d0e484cd6d5401bc6 completed_at=2026-12-19T20:12:30Z web_server=apache web=reloaded mail=not_used dovecot=not_used ; pid file 3064 2026-12-19 20:12:29.863438014 +0000 -> 3066 2026-12-19 20:12:30.187416752 +0000
+20:12:30Z phase 2: the Agent reads the renewal state
+20:12:30Z phase 2 exit 0
+20:12:30Z --- point 7: Apache stops on the hook's reload (a pair outside CelikPanel)
+20:12:45Z hook exit 1; record: format=celikpanel-site-deploy-v1 lineage=celikpanel-site-42-1899448d0e484cd6d5401bc6 completed_at=2026-12-19T20:12:45Z web_server=apache web=stopped mail=not_used dovecot=not_used ; apache2 failed
+20:12:45Z point 7: recorded web=stopped, the hook exits 1
+20:12:47Z Apache started again: active
+RESULT owner-owner PASS
+RESULT owner-leftover PASS
+RESULT property PASS
+RESULT setup PASS
+RESULT 1 PASS
+RESULT f PASS
+RESULT b PASS
+RESULT u PASS
+RESULT g PASS
+RESULT p PASS
+RESULT c PASS
+RESULT panel PASS
+RESULT h PASS
+RESULT state PASS
+20:12:47Z done
+## forms loaded with the system's libssl (name, list, answer)
+key-rsa2048	accept	ok
+key-p256	accept	ok
+key-p384	accept	ok
+key-p521	accept	ok
+key-ed25519	accept	ok
+signed-SHA256-RSA	accept	ok
+signed-SHA384-RSA	accept	ok
+signed-SHA512-RSA	accept	ok
+signed-SHA256-RSAPSS	accept	ok
+signed-SHA384-RSAPSS	accept	ok
+signed-SHA512-RSAPSS	accept	ok
+signed-ECDSA-SHA256	accept	ok
+signed-ECDSA-SHA384	accept	ok
+signed-ECDSA-SHA512	accept	ok
+signed-Ed25519	accept	ok
+self-signed-sha256	accept	ok
+self-signed-p256	accept	ok
+key-pkcs1	accept	ok
+key-sec1	accept	ok
+key-sec1-after-params	accept	ok
+key-pkcs8-after-params	accept	ok
+text-before	accept	ok
+text-between	accept	ok
+text-after	accept	ok
+crlf	accept	ok
+key-crlf-text	accept	ok
+key-in-cert-file-after	accept	ok
+key-in-cert-file-before	accept	ok
+ed448	refuse	refused no certificate assigned
+brainpool	refuse	refused decode error,ee key too small
+secp256k1	refuse	refused decode error,ee key too small
+rsa-pss-key	refuse	refused no certificate assigned
+dsa	refuse	refused ee key too small
+sha224	refuse	ok
+self-signed-sha1	refuse	ok
+self-signed-md5	refuse	ok
+sha1-root-in-chain	refuse	ok
+trusted-certificate	refuse	ok
+x509-certificate	refuse	ok
+encrypted-pkcs8	refuse	refused unsupported,too long,bad object header,nested asn1 error,PEM lib
+encrypted-legacy	refuse	refused bad decrypt,bad decrypt,PEM lib
+two-keys	refuse	ok
+## property
+property: seed 1797710818566882217, 3000 pairs: 621 accepted by the check, all 621 loaded by the system's libssl as mod_ssl loads them = true; 2379 refused, of which libssl would load 1118
+## report.txt
+[owner-owner] dpkg: ii  apache2 2.4.72-1~deb13u1 | ii  apache2-bin 2.4.72-1~deb13u1; apache2 on PATH: true; nginx on PATH: false; before: digest bc44e29fabd83371, active active, enabled enabled, master 8819 false
+[owner-owner] installedWebServer "", CelikPanel's own Apache false; the panel certificate's challenge [--standalone] <nil>; after: digest bc44e29fabd83371, active active, enabled enabled, master 8819 false
+RESULT owner-owner PASS
+[owner-leftover] dpkg: rc  apache2 2.4.72-1~deb13u1 | ii  apache2-bin 2.4.72-1~deb13u1; apache2 on PATH: true; nginx on PATH: false; before: digest bc44e29fabd83371, active inactive, enabled apache2.service is not a native service, redirecting to systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install is-enabled apache2
+enabled, master 0 true
+[owner-leftover] installedWebServer "", CelikPanel's own Apache false; the panel certificate's challenge [--standalone] <nil>; after: digest bc44e29fabd83371, active inactive, enabled apache2.service is not a native service, redirecting to systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install is-enabled apache2
+enabled, master 0 true
+RESULT owner-leftover PASS
+property: seed 1797710818566882217, 3000 pairs: 621 accepted by the check, all 621 loaded by the system's libssl as mod_ssl loads them = true; 2379 refused, of which libssl would load 1118
+RESULT property PASS
+system: Debian GNU/Linux 13 (trixie) |  | OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+setup: readiness changed 32 things, among them: the default HTTPS host's placeholder key /etc/apache2/celikpanel-default-https.key made; the default HTTPS host's placeholder certificate /etc/apache2/celikpanel-default-https.crt made; Apache restarted, and shown running in its protected view
+1: rsa1024: refused before any reload, master 10260 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: self1024: refused before any reload, master 10780 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: ca1024: refused before any reload, master 10907 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: garbage: refused before any reload, master 11034 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: p224: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: Apache keeps running; no handshake completes for the name (not served)
+1: sha1-leaf: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: md5-leaf: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: sha1-inter: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: SERVED by Apache
+1: md5-inter: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: SERVED by Apache
+1: sha1-unrelated: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 3 of the file /etc/letsencry... | the same pair unguarded on this system: SERVED by Apache
+1: mismatch: refused before any reload, master 11161 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate /etc/letsencrypt/live/a1b-y.test/fullchain.pem and the key /etc/letsencrypt... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: noend: refused before any reload, master 12687 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the file /etc/letsencrypt/live/a1b-y.tes... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: badbase64: refused before any reload, master 12814 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the file /etc/letsencrypt/live/a1b-y.tes... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: badmiddle: refused before any reload, master 12941 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the file /etc/letsencrypt/live/a1b-y.tes... | the same pair unguarded on this system: STOPS Apache (failed 3 s after the reload)
+1: same-name-ecdsa-sha1: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: akid-serial: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: pss-sha1-inter: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: SERVED by Apache
+1: oiw-sha1-inter: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (certificate 2 of the file /etc/letsencry... | the same pair unguarded on this system: SERVED by Apache
+1: brainpool: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: secp256k1: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: Apache keeps running; no handshake completes for the name (not served)
+1: rsa-pss-key: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: dsa2048: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: Apache keeps running; no handshake completes for the name (not served)
+1: self-sha1: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: akid-own: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: ed448: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate and key of a1b-y.test are refused (the site's own certificate (the file /et... | the same pair unguarded on this system: SERVED by Apache
+1: point 2: y's file was read 87146 times (every millisecond) during the 25 refusals; it named a certificate in none
+1: good: written and served over HTTPS (read with openssl s_client: 80082840d896010a...)
+f: key-rsa2048: allowed: written by the Agent and served (1b8c26271600ea2a...); unguarded: SERVED by Apache
+f: key-p256: allowed: written by the Agent and served (900abb245a122da4...); unguarded: SERVED by Apache
+f: key-p384: allowed: written by the Agent and served (aa58dabe390b0976...); unguarded: SERVED by Apache
+f: key-p521: allowed: written by the Agent and served (1014dedd4d7dfbed...); unguarded: SERVED by Apache
+f: key-ed25519: allowed: written by the Agent and served (cd50952ba8163c04...); unguarded: SERVED by Apache
+f: signed-SHA256-RSA: allowed: written by the Agent and served (064c76a95b374a4a...); unguarded: SERVED by Apache
+f: signed-SHA384-RSA: allowed: written by the Agent and served (cc10b4987733954a...); unguarded: SERVED by Apache
+f: signed-SHA512-RSA: allowed: written by the Agent and served (c1be5615eba9b397...); unguarded: SERVED by Apache
+f: signed-SHA256-RSAPSS: allowed: written by the Agent and served (fe22672dc3a19ed5...); unguarded: SERVED by Apache
+f: signed-SHA384-RSAPSS: allowed: written by the Agent and served (6d345dee20cc9505...); unguarded: SERVED by Apache
+f: signed-SHA512-RSAPSS: allowed: written by the Agent and served (df669821bfedaecd...); unguarded: SERVED by Apache
+f: signed-ECDSA-SHA256: allowed: written by the Agent and served (7b82ca0c0ff07f17...); unguarded: SERVED by Apache
+f: signed-ECDSA-SHA384: allowed: written by the Agent and served (ac3dcbbcee622d66...); unguarded: SERVED by Apache
+f: signed-ECDSA-SHA512: allowed: written by the Agent and served (853ece0e82beea6d...); unguarded: SERVED by Apache
+f: signed-Ed25519: allowed: written by the Agent and served (e0e04f6e68d30cbb...); unguarded: SERVED by Apache
+f: self-signed-sha256: allowed: written by the Agent and served (3e8563a3f97f2e81...); unguarded: SERVED by Apache
+f: self-signed-p256: allowed: written by the Agent and served (5084281d4324c44d...); unguarded: SERVED by Apache
+f: key-pkcs1: allowed: written by the Agent and served (65dd5d788f66b684...); unguarded: SERVED by Apache
+f: key-sec1: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: key-sec1-after-params: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: key-pkcs8-after-params: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: text-before: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: text-between: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: text-after: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: crlf: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: key-crlf-text: allowed: written by the Agent and served (de016f2a939aceab...); unguarded: SERVED by Apache
+f: key-in-cert-file-after: the key in the certificate's file: loaded by libssl in the forms run only (a site's request names a key file)
+f: key-in-cert-file-before: the key in the certificate's file: loaded by libssl in the forms run only (a site's request names a key file)
+f: ed448: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) has a key of another kind, ... | unguarded on this system: SERVED by Apache
+f: brainpool: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) has an elliptic-curve key o... | unguarded on this system: SERVED by Apache
+f: secp256k1: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) has an elliptic-curve key o... | unguarded on this system: Apache keeps running; no handshake completes for the name (not served)
+f: rsa-pss-key: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) has a key of another kind, ... | unguarded on this system: SERVED by Apache
+f: dsa: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) has a DSA key, a kind Celik... | unguarded on this system: Apache keeps running; no handshake completes for the name (not served)
+f: sha224: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) is signed with an algorithm... | unguarded on this system: SERVED by Apache
+f: self-signed-sha1: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) is signed with SHA1-RSA (Ce... | unguarded on this system: SERVED by Apache
+f: self-signed-md5: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the site's own certificate (the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1) is signed with MD5-RSA (Cel... | unguarded on this system: SERVED by Apache
+f: sha1-root-in-chain: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: certificate 3 of the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem (line 34, its chain) is signed with SHA1-RSA (C... | unguarded on this system: SERVED by Apache
+f: trusted-certificate: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1: a block named TRUSTED CERTIFICATE, which CelikPanel doe... | unguarded on this system: Apache keeps running and offers another certificate for the name (not served)
+f: x509-certificate: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the file /etc/letsencrypt/live/a1b-y.test/fullchain.pem, line 1: a block named X509 CERTIFICATE, which CelikPanel does n... | unguarded on this system: Apache keeps running and offers another certificate for the name (not served)
+f: encrypted-pkcs8: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate /etc/letsencrypt/live/a1b-y.test/fullchain.pem and the key /etc/letsencrypt... | unguarded on this system: not measured (Apache would ask for the key's passphrase on its reload)
+f: encrypted-legacy: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: WEB_SERVER_KEY_PAIR_REFUSED: the certificate /etc/letsencrypt/live/a1b-y.test/fullchain.pem and the key /etc/letsencrypt... | unguarded on this system: not measured (Apache would ask for the key's passphrase on its reload)
+f: two-keys: stated limit: refused before any reload, master 13068 kept, a1b-o.test answers 200: the file /etc/letsencrypt/live/a1b-y.test/privkey.pem holds 2 key blocks (CelikPanel accepts exactly one) | unguarded on this system: SERVED by Apache
+b: y's change refused before any change; to the one who saved: "WEB_SERVER_KEY_PAIR_REFUSED: another site's certificate must be corrected first, as Apache would stop on the reload: this change was refused before any file changed; every site is served as before. Who acts: the server's administrator, who is told which. Next: save again once it is corrected"; to the administrator: WEB_SERVER_KEY_PAIR_REFUSED: the certificate /etc/letsencrypt/live/a1b-x.test/fullchain.pem and the key /etc/letsencrypt...; /etc/apache2 digest unchanged, master 13068 kept; 50 ms probes of a1b-o.test: 20 answered 200, 0 refused, 0 other 
+b: the broken site's own change (HTTPS off) was written, then y's change went through
+u: name "unknown.test" on 443: certificate "celikpanel-default.invalid" (not a1b-x.test's), status 403, no site's content
+u: name "" on 443: certificate "celikpanel-default.invalid" (not a1b-x.test's), status 403, no site's content
+g: 12 of 12 changes reloaded and proved under load (apply took 459ms 482ms 530ms 529ms 546ms 457ms 1.425s 402ms 1.444s 386ms 396ms 445ms); load: 17293 answered 200, 0 not
+g: control: the pid file written again with no reload: the proof refused within 3s: Apache was not shown running its new configuration within 3s: no worker of the new generation runs in the protected view...
+p: links only: /etc/apache2/mods-enabled/headers.load removed; readiness in 303ms: changes [module headers on Apache reloaded (only enabled links changed), and shown running its new configuration in its protected view], error none; master 13068 -> 13068, active active, in its view true; probes: 36 answered 200, 0 refused, 0 other 
+p: a written file: /etc/apache2/conf-available/zz-celikpanel-view.conf removed; readiness in 183ms: changes [CelikPanel's configuration zz-celikpanel-view.conf written Apache restarted, and shown running in its protected view], error none; master 13068 -> 33261, active active, in its view true; probes: 31 answered 200, 2 refused, 0 other 
+p: a failed links-only repair (its proof made to fail): /etc/apache2/conf-enabled/zz-celikpanel-view.conf removed; readiness in 540ms: changes [], error APACHE_LINK_VIEW_NOT_PROVEN: Apache was not shown running its new configuration in its protected view after the reload: ...; master 33261 -> 33502, active active, in its view true; probes: 39 answered 200, 1 refused, 0 other 
+p: a failed restart repair (its first proof made to fail): /var/www/celikpanel/sites/.celikpanel-view-probe removed; readiness in 342ms: changes [], error APACHE_LINK_VIEW_NOT_PROVEN: Apache is not running in its protected view: lab: the restart's proof is made to fail once;...; master 33502 -> 33750, active active, in its view true; probes: 32 answered 200, 4 refused, 0 other 
+p: the repair after the failed ones: [the view's probe link /var/www/celikpanel/sites/.celikpanel-view-probe made configuration zz-celikpanel-view on Apache restarted, and shown running in its protected view]
+c: issued lineage celikpanel-site-42-1899448d0e484cd6d5401bc6 until 2026-12-20T20:12:19Z; renewal warning ""; hook installed, Apache's text true
+c: Apache serves the live certificate d5fb671f92f05633… for  (200)
+panel: certbot --webroot --webroot-path /var/lib/celikpanel-agent/acme-http-01/panel against Pebble: issued; the panel name's Apache site /etc/apache2/sites-available/celikpanel-panel-acme-1c992dcea207ca343e96874a.conf answers 404 outside the challenge path
+h: readiness text changed by hand: installedWebServer ""; the hook step answered "changed" and left Apache's hook byte for byte; the panel certificate's challenge [--standalone] <nil> (main's path); the text put back: installedWebServer "apache"
+RESULT setup PASS
+RESULT 1 PASS
+RESULT f PASS
+RESULT b PASS
+RESULT u PASS
+RESULT g PASS
+RESULT p PASS
+RESULT c PASS
+RESULT panel PASS
+RESULT h PASS
+state: scheduled (), hook installed, last deploy &{CompletedAt:2026-12-19 20:12:30 +0000 UTC Nginx: Mail:not_used Dovecot:not_used WebServer:apache Web:reloaded}, live c01f4eeb11be84bb762671aa65b58c49a08bc9c35fdf92616bee3302e1adf878, served c01f4eeb11be84bb762671aa65b58c49a08bc9c35fdf92616bee3302e1adf878 <nil>
+RESULT state PASS
+## hook golden test with this system's openssl
+--- PASS: TestApacheDeployHookChecksThePairThenReloadsAndRecords (6.30s)
+PASS
+## mail drop counter
+mail drop counter at end: 		oifname != "lo" tcp dport { 25, 465, 587, 2525 } counter packets 0 bytes 0 drop
