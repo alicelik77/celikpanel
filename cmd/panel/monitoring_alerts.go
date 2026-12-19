@@ -112,10 +112,12 @@ var problemSource = map[string]string{
 	"site_down":                  "sites",
 	"site_certificate":           "sites",
 	"mail_queue_deferred":        "mail_queue",
-	"security_updates":           "security_updates",
-	"name_overlap":               "names",
-	"name_server_reserved":       "names",
-	"node_port_reserved":         "names",
+	// 19 Dec 2026: a read of the mail policy that failed keeps the alert.
+	"mail_delivery_blocked": "mail_policy",
+	"security_updates":      "security_updates",
+	"name_overlap":          "names",
+	"name_server_reserved":  "names",
+	"node_port_reserved":    "names",
 	// R4a (pg_peer_audit.go): a read that failed keeps the alert.
 	"postgresql_role_account": "database_roles",
 }
@@ -757,6 +759,15 @@ func alertLine(item pendingAlertMail) (string, string) {
 		}
 		return fmt.Sprintf("In some site programs the block of the cloud provider's metadata addresses is not yet as this release writes it (%s). Monitoring says who acts and what to do.", subject),
 			fmt.Sprintf("Bazı site programlarında bulut sağlayıcısının üst veri adreslerinin engeli henüz bu sürümün yazdığı gibi değil (%s). Kimin ne yapacağı İzleme'de.", subject)
+	case "mail_delivery_blocked":
+		// 19 Dec 2026 (monitoring_problems.go mailDeliveryProblems).
+		// Subject is the read's code (transport.MailPolicyBlocked*).
+		if subject == transport.MailPolicyBlockedFileLimitInvalid {
+			return "Postfix cannot deliver mail to the mailboxes on this server: a limit on one mailbox file in /etc/postfix/main.cf is not a whole number. Mail that arrives waits in the queue until the server owner corrects it. The Postfix page names the setting.",
+				"Postfix bu sunucudaki posta kutularına posta teslim edemiyor: /etc/postfix/main.cf içindeki tek posta kutusu dosyası sınırı tam sayı değil. Gelen posta, sunucu sahibi bunu düzeltene kadar kuyrukta bekler. Postfix sayfası ayarın adını verir."
+		}
+		return "Postfix cannot deliver mail to the mailboxes on this server: the largest message allowed is bigger than the largest mailbox file it may write. Mail that arrives waits in the queue until this is fixed. Open the Postfix page and press Fix mail delivery.",
+			"Postfix bu sunucudaki posta kutularına posta teslim edemiyor: izin verilen en büyük mesaj, yazabileceği en büyük posta kutusu dosyasından büyük. Gelen posta, bu düzeltilene kadar kuyrukta bekler. Postfix sayfasını açın ve “Posta teslimini düzelt” düğmesine basın."
 	case "site_view":
 		// R4b (site_view_problems.go): only its critical lines become alerts:
 		// a unit restarted with the view that does not run, and (R7 second fix

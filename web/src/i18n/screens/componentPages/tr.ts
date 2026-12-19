@@ -157,13 +157,6 @@ export const trComponentPagesScreens: Record<ComponentPagesScreenKey, string> = 
     'postfix.queue.unreadable.postfix_config': "Mail kuyruğu okunamadı, çünkü Postfix kendi yapılandırmasını reddediyor: /etc/postfix/main.cf ya da master.cf içindeki bir ayar hatalı ve Postfix’in programları onda duruyor. Bu, kuyruğun boş olduğu anlamına gelmez. Hiçbir şey değiştirilmedi. Sunucuda Postfix’in adını verdiği ayarı düzeltin, hata yazmayana kadar sudo postfix check komutunu çalıştırın, sonra tekrar deneyin.",
     'postfix.queue.said': "Postfix’in yanıtı: {detail}",
     // 19 Ara 2026.
-    'postfix.blocked.title': "Bu sunucudaki posta kutularına gelen posta kuyrukta bekliyor ve teslim edilmiyor: izin verilen en büyük mesaj, Postfix’in yazacağı en büyük posta kutusu dosyasından büyük.",
-    'postfix.blocked.action': "Sunucu yöneticisi olarak bunu buradan düzeltebilirsiniz: Posta teslimini düzelt, bu dosya sınırını en büyük mesaj boyutuna yükseltir ve başka hiçbir şeyi değiştirmez. Postfix bekleyen postayı ardından yaklaşık bir dakika içinde kendisi teslim eder.",
-    'postfix.blocked.detail': "/etc/postfix/main.cf içinde message_size_limit, {names} değerinden büyük.",
-    'postfix.blocked.fix': "Posta teslimini düzelt",
-    'postfix.blocked.progress': "Posta teslimi düzeltiliyor",
-    'postfix.blocked.done': "Posta teslimi düzeltildi: Postfix’in tek posta kutusu dosyası sınırı artık en büyük mesaja eşit ve Postfix yeniden yüklendi. Bekleyen postayı yaklaşık bir dakika içinde kendisi teslim eder; sayfanın üstündeki kuyrukta çıktığını görürsünüz.",
-    'postfix.blocked.still': "Sınır kaydedildi, ancak Postfix’teki bir posta kutusu dosyası sınırı hâlâ en büyük mesajdan küçük; bu yüzden posta beklemeye devam ediyor. Değer bu arada sunucuda değiştirilmiş olabilir. Sunucuda /etc/postfix/main.cf içinde bu uyarının adlandırdığı değere bakın.",
     'component.phpTool.title': 'PHP sürümü',
     'component.phpTool.checking': '{tool} aracının hangi PHP sürümünde çalıştığı okunuyor…',
     'component.phpTool.unknown': '{tool} aracının hangi PHP sürümünde çalıştığı şu anda okunamadı. Hiçbir şey değiştirilmedi.',

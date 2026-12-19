@@ -30,6 +30,11 @@ import (
 //     arrive.
 //  3. A limit of 200 MB set through the Agent's own save delivers a small
 //     message to the virtual mailbox and to the local account.
+//  4. Fix round 1, through the real postconf: mailbox_size_limit =
+//     $virtual_mailbox_limit is repaired by raising virtual_mailbox_limit
+//     alone and both deliver; virtual_mailbox_limit = $message_size_limit
+//     lets a size change save; 50M is reported as refused by Postfix and is
+//     left by a size save.
 //
 // How the waiting mail leaves (measured before this test, Debian 13): it
 // stays in the active queue, not the deferred one, also after five minutes;
@@ -201,4 +206,73 @@ func TestMailboxFileLimitFollowsTheMessageSizeOnARealPostfix(t *testing.T) {
 		t.Fatalf("a fatal line after the 200 MB save:\n%s", log)
 	}
 	t.Logf("200 MB: delivered to the virtual mailbox and the local account in %s", took.Round(time.Second))
+
+	// 4. Fix round 1: limits written as expressions or refused by Postfix,
+	// through the real postconf.
+	labSet := func(assignments ...string) MailPolicy {
+		t.Helper()
+		labRun(t, "postconf", append([]string{"-e"}, assignments...)...)
+		labRun(t, "postfix", "reload")
+		var answer MailPolicyResponse
+		if err := (&Agent{}).GetMailPolicy(&transport.Empty{}, &answer); err != nil || answer.Code != "" {
+			t.Fatalf("read after %q: %v %+v", assignments, err, answer)
+		}
+		return answer.Policy
+	}
+	written := func(name string) string { return strings.TrimSpace(labRun(t, "postconf", "-h", name)) }
+
+	// A: the repair raises virtual_mailbox_limit, and mailbox_size_limit
+	// (= $virtual_mailbox_limit) follows it; the owner's expression stays.
+	policy := labSet("message_size_limit=62914560", "virtual_mailbox_limit=51200000", "mailbox_size_limit=$virtual_mailbox_limit")
+	if policy.DeliveryBlocked != transport.MailPolicyBlockedFileLimit || strings.Join(policy.BlockedBy, ",") != "virtual_mailbox_limit,mailbox_size_limit" {
+		t.Fatalf("A: read %+v", policy)
+	}
+	policy.RepairDelivery = true
+	if err := (&Agent{}).SetMailPolicy(&policy, &saved); err != nil || saved.Code != "" || saved.Policy.DeliveryBlocked != "" {
+		t.Fatalf("A: repair %v %+v", err, saved)
+	}
+	if written("virtual_mailbox_limit") != "62914560" || written("mailbox_size_limit") != "$virtual_mailbox_limit" ||
+		len(saved.Raised) != 1 || saved.Raised[0] != (transport.MailPolicyRaise{Name: "virtual_mailbox_limit", From: "51200000", FromBytes: 51200000, To: 62914560}) {
+		t.Fatalf("A: after the repair %q %q raised %+v", written("virtual_mailbox_limit"), written("mailbox_size_limit"), saved.Raised)
+	}
+	before, localBefore, start = labVirtualCount(t), labLocalCount(t, "q2 follows"), time.Now()
+	labSend(t, "box@example.test", "q2 follows")
+	labSend(t, "alba@mx.example.test", "q2 follows")
+	if took, arrived = labWait(60*time.Second, func() bool {
+		return labVirtualCount(t) > before && labLocalCount(t, "q2 follows") > localBefore
+	}); !arrived || strings.Contains(labJournalSince(t, start), "fatal") {
+		t.Fatalf("A: not delivered within %s; log:\n%s", took, labJournalSince(t, start))
+	}
+	t.Logf("A: repaired by raising virtual_mailbox_limit alone (%+v); both delivered in %s", saved.Raised, took.Round(time.Second))
+
+	// B: virtual_mailbox_limit = $message_size_limit never blocks, and a
+	// size change saves and leaves it.
+	policy = labSet("virtual_mailbox_limit=$message_size_limit", "mailbox_size_limit=0")
+	if policy.DeliveryBlocked != "" {
+		t.Fatalf("B: read %+v", policy)
+	}
+	policy.MessageSizeMB = 30
+	if err := (&Agent{}).SetMailPolicy(&policy, &saved); err != nil || saved.Code != "" || len(saved.Raised) != 0 {
+		t.Fatalf("B: size save %v %+v", err, saved)
+	}
+	if written("message_size_limit") != "31457280" || written("virtual_mailbox_limit") != "$message_size_limit" {
+		t.Fatalf("B: after the save %q %q", written("message_size_limit"), written("virtual_mailbox_limit"))
+	}
+	t.Logf("B: the 30 MB save wrote only the size; virtual_mailbox_limit stays $message_size_limit")
+
+	// A unit suffix: Postfix refuses it; the read says which, and a size
+	// save neither refuses nor writes over it.
+	policy = labSet("virtual_mailbox_limit=50M")
+	if policy.DeliveryBlocked != transport.MailPolicyBlockedFileLimitInvalid || strings.Join(policy.BlockedBy, ",") != "virtual_mailbox_limit" {
+		t.Fatalf("50M: read %+v", policy)
+	}
+	policy.MessageSizeMB = 40
+	if err := (&Agent{}).SetMailPolicy(&policy, &saved); err != nil || saved.Code != "" || len(saved.Raised) != 0 {
+		t.Fatalf("50M: size save %v %+v", err, saved)
+	}
+	if written("virtual_mailbox_limit") != "50M" || saved.Policy.DeliveryBlocked != transport.MailPolicyBlockedFileLimitInvalid {
+		t.Fatalf("50M: after the save %q %+v", written("virtual_mailbox_limit"), saved.Policy)
+	}
+	t.Logf("50M: reported as %s by %v; the 40 MB save left it", saved.Policy.DeliveryBlocked, saved.Policy.BlockedBy)
+	labSet("virtual_mailbox_limit=209715200", "message_size_limit=209715200", "mailbox_size_limit=0")
 }
