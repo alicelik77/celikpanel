@@ -128,11 +128,14 @@ export async function endOf(res: Response, t: T, step: string, locale: string): 
     if (res.ok) {
         // The Components module was loaded when the dialog read what the removal deletes (Confirm opens only after it).
         const { answerBody } = await import('./ServiceList');
-        const body = (await answerBody(res)) as { owner_files_copied?: unknown; owner_files_copy_dir?: unknown; removed_with_confirmation?: unknown } | null;
+        const body = (await answerBody(res)) as { owner_files_copied?: unknown; owner_files_copy_dir?: unknown; removed_with_confirmation?: unknown; removed_packages?: unknown } | null;
         const copied = Array.isArray(body?.owner_files_copied) ? body.owner_files_copied.length : 0;
         const dir = typeof body?.owner_files_copy_dir === 'string' ? body.owner_files_copy_dir : '';
         const also = Array.isArray(body?.removed_with_confirmation) ? body.removed_with_confirmation.filter((name): name is string => typeof name === 'string') : [];
-        const message = also.length > 0 ? `${t('setup.mailChoice.done')} ${t('setup.mailChoice.doneAlso', { packages: also.join(', ') })}` : t('setup.mailChoice.done');
+        // Every package it took, as the Agent answered (an older Agent names none here).
+        const took = Array.isArray(body?.removed_packages) ? body.removed_packages.filter((name): name is string => typeof name === 'string' && name !== '') : [];
+        const message = [t('setup.mailChoice.done'), ...(took.length > 0 ? [t('setup.mailChoice.doneRemoved', { packages: took.join(', ') })] : []),
+            ...(also.length > 0 ? [t('setup.mailChoice.doneAlso', { packages: also.join(', ') })] : [])].join(' ');
         return {
             outcome: 'removed',
             end: { state: 'done', message, ...(copied > 0 && dir ? { kept: { title: t('setup.mailChoice.keptTitle'), rows: [t('setup.mailChoice.doneKept', { n: copied, dir })] } } : {}) },
@@ -391,8 +394,9 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
                 {known && !known.refused && facts && <>
                     <p>{t('setup.mailChoice.confirmIntro')}</p>
                     <div className="flex flex-wrap gap-1.5" data-setup-mail-packages="">
-                        {[...facts.packages, ...known.also].map((pkg) => <span key={pkg} className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-fg">{pkg}</span>)}
+                        {known.remove.map((pkg) => <span key={pkg} className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-fg">{pkg}</span>)}
                     </div>
+                    {known.unused.length > 0 && <p data-setup-mail-unused="">{t('setup.mailChoice.alsoUnused', { packages: known.unused.join(', ') })}</p>}
                     {preview.state === 'known' && preview.sentences.map((key) =>
                         <p key={key} data-removal-sentence={key}><KeepWords text={t(key, preview.vars)} /></p>)}
                     {known.also.includes('bsd-mailx') && <div className="space-y-2" data-setup-mail-also="bsd-mailx">

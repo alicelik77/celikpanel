@@ -36,6 +36,7 @@ export const enSetupMailChoice = {
     'setup.mailChoice.step.refresh': 'Reading this server’s programs again',
     'setup.mailChoice.done': 'Exim was removed. This page now reads the server’s programs again; as soon as they show that nothing else holds the mail server’s place, Email is chosen, and this setup sets it up with Postfix.',
     'setup.mailChoice.doneAlso': '{packages} went with it, as you confirmed.',
+    'setup.mailChoice.doneRemoved': 'Removed packages: {packages}.',
     'setup.mailChoice.doneKept': 'A copy of {n} file(s) you had in the removed packages’ settings is in {dir}, which only root can read.',
     'setup.mailChoice.keptTitle': 'Kept',
     'setup.mailChoice.refusedNow': 'Exim was not removed.',
@@ -46,6 +47,8 @@ export const enSetupMailChoice = {
     'setup.mailChoice.held': 'Another change is running on this server (for example a change in Components), so its programs could not be read again just now. Nothing was changed. Who acts: nobody; once that change has ended, press “Retry”.',
     // The one package the removal takes along on this confirmation (the ruling of 19 December 2026).
     'setup.mailChoice.alsoBsdMailx': 'On this same confirmation the removal also takes bsd-mailx. It gives the terminal its mail command and needs a mail server on this server, so the package manager removes it with Exim. If you changed its settings file /etc/mail.rc, a copy is kept first in the same place. Once Postfix is set up, you can install it again with this command:',
+    // Packages the purge also takes because nothing uses them any more (E1 fix round 2).
+    'setup.mailChoice.alsoUnused': 'The list also holds {packages}. These were installed automatically, only for the packages removed here, and nothing else on this server uses them, so the package manager removes them too.',
     // How the removal ended (D-024; M2 and should-fix 2 of the review).
     'setup.mailChoice.after.firewall': 'Exim was removed. Then the firewall could not be updated, so it may still allow the ports Exim used. Who acts: you, the server’s owner. Next: open Components and review the firewall there before you go on. This page reads the server’s programs again by itself.',
     'setup.mailChoice.after.mailFilter': 'Exim was removed. Then the mail filters could not be connected again. Who acts: you, the server’s owner. Next: open Components and review mail flow there before you go on. This page reads the server’s programs again by itself.',

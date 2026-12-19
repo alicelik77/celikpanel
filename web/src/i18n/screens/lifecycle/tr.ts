@@ -210,6 +210,8 @@ export const trLifecycleScreens: Record<LifecycleScreenKey, string> = {
     'life.audit.key.tool': 'araç',
     'life.audit.key.moved_tools': 'önce taşınan araçlar',
     'life.audit.key.moved_to': 'taşındığı sürüm',
+    'life.audit.key.removed_packages': 'kaldırılan paketler',
+    'life.audit.key.removed_with_confirmation': 'onayınızla birlikte kaldırılanlar',
     'life.audit.key.backup': 'yedek',
     'life.audit.key.rolled_back': 'geri kondu',
     'life.audit.key.origins': 'kaynaklar',

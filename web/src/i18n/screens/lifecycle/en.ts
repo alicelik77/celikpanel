@@ -223,6 +223,8 @@ export const enLifecycleScreens = {
     'life.audit.key.tool': 'tool',
     'life.audit.key.moved_tools': 'tools moved first',
     'life.audit.key.moved_to': 'moved to',
+    'life.audit.key.removed_packages': 'removed packages',
+    'life.audit.key.removed_with_confirmation': 'removed with it on your confirmation',
     'life.audit.key.backup': 'backup',
     'life.audit.key.rolled_back': 'put back',
     'life.audit.key.origins': 'origins',

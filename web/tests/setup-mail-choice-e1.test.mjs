@@ -434,6 +434,55 @@ test('bsd-mailx: named as going with Exim, explained with its reinstall command,
   assert.deepEqual(decodeSetupMailRemovalPreview(withMailx({ confirm_removals: undefined })).others, ['bsd-mailx']);
 });
 
+// Review of fix round 1, R1: the dialog lists exactly what the package manager's checked simulation removes,
+// the automatically installed packages the removal leaves unused too, every name; one sentence says what those are.
+test('what the purge removes is listed exactly as the simulation names it, orphans included and said, in English and Turkish', async () => {
+  const everything = [...EXIM_LIGHT, 'bsd-mailx', 'liblockfile1', 'liblockfile-bin'];
+  const withOrphans = withMailx({ remove: everything });
+  for (const catalogue of [words, trWords]) {
+    const copy = catalogue === trWords ? trPart : enPart;
+    await mount({ impact: withOrphans, uninstall: () => answer({ removed: true, success: true, removed_with_confirmation: ['bsd-mailx'], removed_packages: everything }, 200, { 'X-CelikPanel-Operation-Step': 'refresh' }) }, { catalogue });
+    try {
+      await press('data-setup-mail-remove');
+      await settle();
+      assert.deepEqual(byData('data-setup-mail-packages')[0].findAll((node) => node.type === 'span').map(label), everything);
+      const [unused] = byData('data-setup-mail-unused');
+      assert.ok(unused, 'the packages left unused are not said');
+      assert.equal(label(unused), fill(copy['setup.mailChoice.alsoUnused'], { packages: 'liblockfile1, liblockfile-bin' }));
+      assert.ok(!/\d+ (more|daha)/.test(label(byData('data-setup-mail-preview')[0])), 'a name was hidden behind a count');
+      assert.equal(byData('data-setup-mail-also').length, 1, 'the bsd-mailx sentence went away');
+      assert.ok(!confirmButton().props.disabled);
+      await act(async () => { confirmButton().props.onClick(); });
+      await settle(30);
+      // The end names every package the Agent says it removed.
+      const end = globalThis.operationEnds.at(-1);
+      assert.equal(end.state, 'done');
+      assert.equal(end.message, [copy['setup.mailChoice.done'], fill(copy['setup.mailChoice.doneRemoved'], { packages: everything.join(', ') }),
+        fill(copy['setup.mailChoice.doneAlso'], { packages: 'bsd-mailx' })].join(' '));
+    } finally { await unmount(); }
+  }
+  // The list holds only Exim's own packages and bsd-mailx: no extra sentence.
+  await mount({ impact: withMailx() });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.deepEqual(byData('data-setup-mail-packages')[0].findAll((node) => node.type === 'span').map(label), [...EXIM_LIGHT, 'bsd-mailx']);
+    assert.equal(byData('data-setup-mail-unused').length, 0);
+  } finally { await unmount(); }
+  // No list, a malformed one or an empty one: no answer, and Confirm stays closed with nothing named.
+  for (const remove of [undefined, 'exim4-base', [], [...EXIM_LIGHT, 7], [...EXIM_LIGHT, '']]) {
+    assert.equal(decodeSetupMailRemovalPreview(withMailx({ remove })), null, JSON.stringify(remove));
+    await mount({ impact: withMailx({ remove }) });
+    try {
+      await press('data-setup-mail-remove');
+      await settle();
+      assert.ok(confirmButton().props.disabled, JSON.stringify(remove));
+      assert.equal(byData('data-setup-mail-packages').length, 0, JSON.stringify(remove));
+      assert.equal(changes().length, 0);
+    } finally { await unmount(); }
+  }
+});
+
 test('the package manager busy and the server held each have their own sentence; opening again starts at the first frame', async () => {
   const busy = preview({ simulation: { ...preview().simulation, state: 'busy', remove: [], refuses: false } });
   let reads = 0;

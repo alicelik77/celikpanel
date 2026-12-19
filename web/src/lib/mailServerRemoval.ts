@@ -70,6 +70,10 @@ export interface SetupMailRemovalPreview {
     others: string[];
     /** What goes with it on this confirmation (the Agent's own list; the setup has words for bsd-mailx only). */
     also: string[];
+    /** Every package the removal deletes, as the package manager's checked simulation names them (the purge's own list). */
+    remove: string[];
+    /** Those in remove beyond Exim's own and what goes on the confirmation: installed automatically for them, used by nothing else. */
+    unused: string[];
 }
 
 // The packages the setup's dialog can name and send as confirmed (the ruling
@@ -87,8 +91,13 @@ export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalP
     const facts = decodeMailServerRemoval(v.mail_server_removal);
     if (!facts) return null;
     const hosted = v.hosted as { blocks_removal?: unknown; count?: unknown } | null | undefined;
-    const simulation = v.simulation as { state?: unknown; refuses?: unknown; refuses_confirmed?: unknown; collateral?: unknown; confirm_removals?: unknown } | null | undefined;
+    const simulation = v.simulation as { state?: unknown; refuses?: unknown; refuses_confirmed?: unknown; collateral?: unknown; confirm_removals?: unknown; remove?: unknown } | null | undefined;
     if (v.removal === 'packages' && (!simulation || simulation.state !== 'checked')) return null;
+    // What the purge deletes is the simulation's own list (E1 fix round 2):
+    // without it, or with a malformed or empty one, there is no answer and
+    // the removal stays closed rather than name less than it deletes.
+    const remove = v.removal === 'packages' ? simulation?.remove : [];
+    if (!isStrings(remove) || remove.some((name) => name === '') || (v.removal === 'packages' && remove.length === 0)) return null;
     const named = simulation && Array.isArray(simulation.collateral)
         ? strings(simulation.collateral.map((item) => (item && typeof item === 'object' ? (item as { package?: unknown }).package : undefined)))
         : [];
@@ -103,5 +112,7 @@ export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalP
         || Boolean(simulation && (also.length > 0 ? simulation.refuses_confirmed !== false : simulation.refuses === true))
         // Something that would go with it is the Components page's removal, not the setup's.
         || Boolean(plan && ((Array.isArray(plan.blockers) && plan.blockers.length > 0) || (Array.isArray(plan.together) && plan.together.length > 0)));
-    return { facts, refused: refused || others.length > 0, others, also };
+    const base = (name: string) => name.split(':')[0];
+    const unused = remove.filter((name) => !facts.packages.includes(base(name)) && !also.includes(base(name)));
+    return { facts, refused: refused || others.length > 0, others, also, remove, unused };
 }
