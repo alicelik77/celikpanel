@@ -369,10 +369,13 @@ test('under Apache the MariaDB bundle says what it installs, what is installed a
     const parts = Object.fromEntries(tree.root.findAll((node) => node.props && node.props['data-bundle-part'] !== undefined)
       .map((node) => [partName(node), node.props['data-bundle-part']]));
     assert.deepEqual(parts, { [nameOf('mariadb')]: 'installed', [nameOf('nginx')]: 'notNeeded', [nameOf('php-fpm')]: 'installed', [nameOf('phpmyadmin')]: 'install' });
-    assert.ok(tree.root.findAll((node) => node.type === 'button' && label(node) === say('services.bundles.dialog.confirm', { n: 1 })).length === 1);
+    // One component: "Install 1 component", never "1 components" (beta.3 check, 19 Dec 2026).
+    assert.ok(tree.root.findAll((node) => node.type === 'button' && label(node) === say('services.bundles.dialog.confirmOne', { n: 1 })).length === 1);
+    assert.equal(say('services.bundles.dialog.confirmOne', { n: 1 }), 'Install 1 component');
+    assert.equal(tree.root.findAll((node) => node.type === 'button' && label(node) === say('services.bundles.dialog.confirm', { n: 1 })).length, 0);
     // The install of phpMyAdmin fails: the stopped chip counts Nginx, which
     // Apache makes "not needed", as present, so "3 of 4" can still complete.
-    await pressLabel(say('services.bundles.dialog.confirm', { n: 1 }));
+    await pressLabel(say('services.bundles.dialog.confirmOne', { n: 1 }));
     assert.deepEqual(globalThis.bundleTracker.calls.map((call) => call.serviceId), ['phpmyadmin']);
     globalThis.bundleTracker.set({ operation: null, locked: false, failure: { message: 'phpmyadmin failed', code: 'service_install_failed', component: 'phpmyadmin' }, catalogSnapshot: apache });
     for (let i = 0; i < 4; i += 1) await settle();
@@ -616,7 +619,7 @@ test('Roundcube leftovers: with the Panel\'s record, a muted line on the row, a 
 // --- The sequence -------------------------------------------------------------------
 async function startWebBundle(n = 2) {
   await press(bundleNode('web.nginx_php'));
-  await pressLabel(say('services.bundles.dialog.confirm', { n }));
+  await pressLabel(say(n === 1 ? 'services.bundles.dialog.confirmOne' : 'services.bundles.dialog.confirm', { n }));
 }
 const fresh = (extra) => payload(extra);
 const running = () => tree.root.findAll((node) => node.props && node.props['data-bundle-running'] !== undefined).length;

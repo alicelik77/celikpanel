@@ -750,9 +750,20 @@ func (p *Panel) handleServiceUninstall(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(preview.Collateral) > 0 {
-			details := make([]string, 0, len(preview.Collateral))
+			// What it would install is said as an install (the fix of 19
+			// December 2026), never as a package it would remove.
+			details, installs := make([]string, 0, len(preview.Collateral)), []string{}
 			for _, item := range preview.Collateral {
 				details = append(details, item.Package)
+				if item.Reason == "would_install" {
+					installs = append(installs, item.Package)
+				}
+			}
+			if len(installs) > 0 {
+				p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason("would install packages; no tool moved"), "service", 0)
+				writeCodedErrorDetails(w, http.StatusConflict, errCodeRemovalWouldInstall,
+					"Removing this version would make the package manager install packages, and a removal never installs anything, so no tool was moved and nothing was removed.", "", installs)
+				return
 			}
 			p.audit(r, "service.uninstall.failed:"+req.ServiceID+pkgSuffix(req.Package)+" — "+auditReason("would also remove packages; no tool moved"), "service", 0)
 			writeCodedErrorDetails(w, http.StatusConflict, errCodeRemovalWouldRemoveOthers,
@@ -1210,6 +1221,16 @@ func uninstallRefusalCode(resp transport.UninstallServiceResponse) (string, []st
 		details := make([]string, 0, len(resp.Collateral))
 		for _, item := range resp.Collateral {
 			details = append(details, item.Package)
+		}
+		return resp.ErrorCode, details, true
+	case errCodeRemovalWouldInstall:
+		// What it would install (the fix of 19 December 2026); the dialog,
+		// read again, says for which installed packages.
+		details := make([]string, 0, len(resp.Collateral))
+		for _, item := range resp.Collateral {
+			if item.Reason == "would_install" {
+				details = append(details, item.Package)
+			}
 		}
 		return resp.ErrorCode, details, true
 	case errCodeRemovalToolsBound:

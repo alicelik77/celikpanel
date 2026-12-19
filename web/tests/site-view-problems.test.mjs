@@ -24,9 +24,11 @@ test('the site view line is a known kind, worded by each group the panel sends',
         assert.ok(screen.includes(`'${group}'`), `the screen does not know ${group}`);
         assert.ok(panel.includes(`"${group}"`), `the panel sends no group ${group}`);
     }
-    for (const [lang, words] of [['en', en], ['tr', tr]]) {
-        assert.deepEqual(Object.keys(words).sort(), Object.keys(en).sort(), `${lang}: the keys differ`);
-        for (const key of ['title', 'title_start_failed', 'action', ...groups.map((g) => `body_${g}`)]) {
+    // The owner's title is in the part "siteStep" (siteView's budget is nearly full; the beta.3 check, U4-1).
+    for (const [lang, part, step] of [['en', en, enStep], ['tr', tr, trStep]]) {
+        assert.deepEqual(Object.keys(part).sort(), Object.keys(en).sort(), `${lang}: the keys differ`);
+        const words = { ...part, ...step };
+        for (const key of ['title', 'title_start_failed', 'title_owner', 'action', ...groups.map((g) => `body_${g}`)]) {
             assert.ok(words[`pnow.site_view.${key}`], `${lang}: pnow.site_view.${key} is missing`);
         }
         for (const group of groups) {
@@ -81,7 +83,7 @@ test('no sentence claims that a site sees no other customer', () => {
             assert.doesNotMatch(text, /no other customer|the server’s other customers|başka hiçbir müşteri|sunucunun diğer müşterilerini/, key);
         }
     }
-    for (const key of ['title', 'title_start_failed', 'body_start_failed', 'body_failed', 'body_owner', 'body_unknown']) {
+    for (const key of ['title', 'title_start_failed', 'body_start_failed', 'body_failed', 'body_unknown']) {
         assert.match(en[`pnow.site_view.${key}`], /other customers’ processes and accounts/, key);
         assert.match(tr[`pnow.site_view.${key}`], /diğer müşterilerin süreçlerini ve hesaplarını/, key);
     }
@@ -147,4 +149,27 @@ test('a folder that could not be made a mount point of its own is the administra
     for (const words of [en, tr]) {
         assert.doesNotMatch(words['stasks.view'], /nor their names|ve adlarını/);
     }
+});
+
+// The beta.3 check (19 Dec 2026, U4-1): a unit the owner changed by hand keeps ProtectProc and its
+// account files and lacks only this release's new hidden folders, yet the line said it did not hide
+// other customers' processes and accounts. The Agent does not read what such a unit carries
+// (cmd/agent/site_view_step.go names it before reading its lines), so its title and body say only
+// that it was changed, left as it is and not given this release's list; the owner's next action stays.
+test('a unit changed by hand is said to be changed and left as it is, not to lack the protection', () => {
+    const screen = read('../src/components/ProblemsNow.tsx');
+    assert.match(screen, /problem\.kind === 'site_view' && problem\.reason === 'owner'\) return 'pnow\.site_view\.title_owner'/);
+    const agent = read('../../cmd/agent/site_view_step.go');
+    assert.match(agent, /if !ours \{\n\t\tif !siteUnitHasHeader\(u\.unit, text\) \{\n\t\t\treturn siteViewNamed, transport\.AddressBlockNoHeader\n\t\t\}\n\t\treturn siteViewNamed, transport\.SiteViewOwnerChanged/);
+    for (const [words, claim, said, next] of [
+        [{ ...en, ...enStep }, /hide other customers’ processes and accounts/, /were changed on the server .*keeps them as they are and did not give them this release’s form, with its current list of folders hidden from sites: \{domain\}/,
+            /let CelikPanel write the program again from the site’s page, or add to the unit yourself the two lines/],
+        [{ ...tr, ...trStep }, /diğer müşterilerin süreçlerini ve hesaplarını gizle/, /sunucuda değiştirilmiş .*olduğu gibi tutuyor ve onlara bu sürümün biçimini, sitelerden gizlenen klasörlerin güncel listesiyle birlikte vermedi: \{domain\}/,
+            /programı sitenin sayfasından CelikPanel’e yeniden yazdırın ya da bu sürümün bir programının taşıdığı iki satırı/],
+    ]) {
+        for (const key of ['pnow.site_view.title_owner', 'pnow.site_view.body_owner']) assert.doesNotMatch(words[key], claim, key);
+        assert.match(words['pnow.site_view.body_owner'], said);
+        assert.match(words['pnow.site_view.body_owner'], next);
+    }
+    assert.notEqual(trStep['pnow.site_view.title_owner'], enStep['pnow.site_view.title_owner']);
 });

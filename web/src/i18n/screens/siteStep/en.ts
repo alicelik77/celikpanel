@@ -25,6 +25,9 @@ export const enSiteStepScreens = {
     'import.detail.stepRefused': 'Not imported: the server refused to load this database with the site’s account, so nothing was loaded into it. Who acts: the server’s administrator. Next: correct on the server what it says, then import it again. The server says: {line}',
     'pnow.site_view.title_server_files_put_right': 'CelikPanel found a mount on this server’s own account files, took it off and switched its repair of the sites’ copies off',
     'pnow.site_view.body_server_files_put_right': 'While CelikPanel bound the sites’ own copies of the account files again, a mount appeared on the server’s own {domain}. CelikPanel took it off at once, so the server’s files are its own again, and switched that repair off until the Agent starts again. Running site programs read every account’s name after the next account change until they are restarted. Who acts: the administrator. Next: tell CelikPanel’s support what happened (the Agent’s journal: sudo journalctl -u celikpanel-agent | grep "site account views"), then restart the Agent (sudo systemctl restart celikpanel-agent): it binds the copies again at its start, and this line goes at the next check.',
+    // The owner's title is here (siteView's budget is nearly full; its body stays there), the beta.3
+    // check (19 Dec 2026, U4-1): a unit changed by hand is not read for what it carries.
+    'pnow.site_view.title_owner': 'Some site programs were changed on the server, so CelikPanel left them as they are',
 } as const;
 
 export type SiteStepScreenKey = keyof typeof enSiteStepScreens;

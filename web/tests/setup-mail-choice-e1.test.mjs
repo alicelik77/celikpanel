@@ -696,3 +696,105 @@ test('the question loads on its own: its place shows a loading line, a failed lo
     delete globalThis.loadChoice;
   }
 });
+
+// The beta.3 check (19 Dec 2026, findings F-1 and F-2): Ubuntu 26.04 with Exim installed the usual way
+// (`apt-get install exim4`). The removal names exim4 and bsd-mailx itself, so the package manager installs
+// nothing and the owner confirms as on Debian; an answer that would INSTALL a mail server is said as an
+// install, naming the installed package it is for and the owner's own command, never as packages it
+// "would also remove".
+const UBUNTU_EXIM = ['exim4', 'exim4-base', 'exim4-config', 'exim4-daemon-light'];
+const UBUNTU_LIBS = ['libevent-2.1-7t64', 'libfile-fcntllock-perl', 'libgnutls-dane0t64', 'libidn12', 'libunbound8'];
+const ubuntu = (extra = {}) => preview({ packages: UBUNTU_EXIM, mail_server_removal: facts({ packages: UBUNTU_EXIM }),
+  simulation: { ...preview().simulation, remove: [...UBUNTU_EXIM, 'bsd-mailx', ...UBUNTU_LIBS], collateral: [{ package: 'bsd-mailx', reason: 'reverse_dependency' }],
+    refuses: true, refuses_confirmed: false, confirm_removals: ['bsd-mailx'], ...extra } });
+const installing = (neededBy) => [{ package: 'bsd-mailx', reason: 'reverse_dependency' },
+  { package: 'postfix', reason: 'would_install', ...(neededBy ? { needed_by: neededBy } : {}) },
+  { package: 'ssl-cert', reason: 'would_install', ...(neededBy ? { needed_by: neededBy } : {}) }];
+
+test('Ubuntu\'s usual install: exim4 and bsd-mailx are named, the libraries said, Confirm opens and sends bsd-mailx', async () => {
+  await mount({ impact: ubuntu(),
+    uninstall: () => answer({ removed: true, success: true, removed_with_confirmation: ['bsd-mailx'], removed_packages: [...UBUNTU_EXIM, 'bsd-mailx', ...UBUNTU_LIBS] }, 200, { 'X-CelikPanel-Operation-Step': 'refresh' }) },
+  { row: eximRow({ remove_command: 'apt-get purge exim4 exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy bsd-mailx' }) });
+  try {
+    // The command under the question names what the button names.
+    assert.ok(label(byData('data-setup-mail-terminal')[0]).includes('apt-get purge exim4 exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy bsd-mailx'));
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-refused').length, 0);
+    assert.equal(byData('data-setup-mail-installs').length, 0);
+    assert.deepEqual(byData('data-setup-mail-packages')[0].findAll((node) => node.type === 'span').map(label), [...UBUNTU_EXIM, 'bsd-mailx', ...UBUNTU_LIBS]);
+    assert.ok(label(byData('data-setup-mail-unused')[0]).includes(UBUNTU_LIBS.join(', ')));
+    assert.ok(label(byData('data-setup-mail-also')[0]).includes(say('setup.mailChoice.alsoBsdMailx')));
+    assert.ok(!confirmButton().props.disabled);
+    await act(async () => { confirmButton().props.onClick(); });
+    await settle(30);
+    assert.deepEqual(JSON.parse(sentRemovals()[0].body), { service_id: 'exim', confirmed_removals: ['bsd-mailx'] });
+  } finally { await unmount(); }
+  // bsd-mailx's sentence is true on both systems: it goes with Exim, never "the package manager removes it".
+  assert.doesNotMatch(enPart['setup.mailChoice.alsoBsdMailx'], /so the package manager removes it with Exim/);
+  assert.match(enPart['setup.mailChoice.alsoBsdMailx'], /so it goes with Exim \(otherwise the package manager would keep it by installing another mail server\)/);
+  assert.match(trPart['setup.mailChoice.alsoBsdMailx'], /bu yüzden Exim ile birlikte gider \(yoksa paket yöneticisi onu tutmak için başka bir posta sunucusu kurardı\)/);
+});
+
+test('an answer that would install a mail server is said as an install, names the package it keeps and its command; Confirm stays closed', async () => {
+  for (const [catalogue, part] of [[words, enPart], [trWords, trPart]]) {
+    await mount({ impact: ubuntu({ collateral: installing(['mailutils']), refuses_confirmed: true }) }, { catalogue });
+    try {
+      await press('data-setup-mail-remove');
+      await settle();
+      const [refused] = byData('data-setup-mail-refused');
+      assert.ok(refused, 'the refusal is not shown');
+      const [installs] = byData('data-setup-mail-installs');
+      const text = label(installs);
+      assert.ok(text.includes(fill(part['setup.mailChoice.refusedInstalls'], { packages: 'postfix, ssl-cert', needers: 'mailutils' })), text);
+      assert.ok(text.includes(fill(part['setup.mailChoice.refusedInstallsNext'], { needers: 'mailutils' })), text);
+      assert.ok(text.includes('sudo apt-get remove mailutils'), text);
+      // Never said as packages it would remove.
+      assert.equal(byData('data-setup-mail-others').length, 0);
+      assert.ok(!label(refused).includes(fill(part['setup.mailChoice.refusedOthers'] ?? '')));
+      assert.ok(!label(refused).includes(catalogue['services.removal.sim.refused']));
+      assert.ok(confirmButton().props.disabled);
+      assert.equal(changes().length, 0);
+    } finally { await unmount(); }
+  }
+  // Its reason not in the answer: said without a guess, with what the owner can do.
+  await mount({ impact: ubuntu({ collateral: installing(undefined), refuses_confirmed: true }) });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.ok(label(byData('data-setup-mail-installs')[0]).includes(say('setup.mailChoice.refusedInstallsUnknown', { packages: 'postfix, ssl-cert' })));
+    assert.ok(confirmButton().props.disabled);
+  } finally { await unmount(); }
+  // An install and a package it would remove: both said, each as what it is.
+  await mount({ impact: ubuntu({ collateral: [...installing(['mailutils']), { package: 'mutt', reason: 'reverse_dependency' }], refuses_confirmed: true }) });
+  try {
+    await press('data-setup-mail-remove');
+    await settle();
+    assert.equal(byData('data-setup-mail-installs').length, 1);
+    assert.deepEqual(byData('data-setup-mail-others')[0].findAll((node) => node.type === 'span').map(label), ['mutt']);
+  } finally { await unmount(); }
+  const decoded = decodeSetupMailRemovalPreview(ubuntu({ collateral: [...installing(['mailutils', 'x;rm']), { package: 'mutt', reason: 'reverse_dependency' }], refuses_confirmed: true }));
+  assert.deepEqual([decoded.installs, decoded.neededBy, decoded.others, decoded.also, decoded.refused], [['postfix', 'ssl-cert'], ['mailutils'], ['mutt'], ['bsd-mailx'], true]);
+  // An install refuses even where the Panel's flags would not (the screen never confirms an install).
+  assert.equal(decodeSetupMailRemovalPreview(ubuntu({ collateral: installing(['mailutils']), refuses_confirmed: false })).refused, true);
+  // Every new sentence in both languages, Turkish not English.
+  for (const key of ['setup.mailChoice.refusedInstalls', 'setup.mailChoice.refusedInstallsNext', 'setup.mailChoice.refusedInstallsUnknown', 'setup.mailChoice.refusedInstallsNow']) {
+    assert.equal(typeof trPart[key], 'string', key);
+    assert.notEqual(trPart[key], enPart[key], key);
+  }
+});
+
+test('a removal refused as an install after the window: nothing changed, it says the install, and the window reads again', async () => {
+  await mount({ uninstall: () => answer({ error: 'refused', code: 'REMOVAL_WOULD_INSTALL', details: ['postfix', 'ssl-cert'] }, 409, { 'X-CelikPanel-Operation-Step': 'remove' }) });
+  try {
+    await confirmNow();
+    const end = globalThis.operationEnds.at(-1);
+    assert.equal(end.state, 'blocked');
+    assert.equal(end.actor, 'administrator');
+    assert.equal(end.reason, `${say('setup.mailChoice.refusedNow')} ${say('setup.mailChoice.refusedInstallsNow', { packages: 'postfix, ssl-cert' })}`);
+    assert.deepEqual(removals, [false]);
+    await settle(30);
+    assert.equal(byData('data-setup-mail-preview').length, 1, 'the window did not open again');
+    assert.equal(sentRemovals().length, 1);
+  } finally { await unmount(); }
+});

@@ -517,6 +517,8 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'site_view' && problem.reason === 'waits') return 'pnow.site_view.title_waits' as TranslationKey;
     // R4c: a root below which sites' folders are bound is not a mount point of its own, or binds stay hidden below it.
     if (problem.kind === 'site_view' && problem.reason === 'mount_table') return 'pnow.site_view.title_mount_table' as TranslationKey;
+    // beta.3 check (19 Dec 2026, U4-1): a unit changed by hand is not read for what it carries, so its title says only that.
+    if (problem.kind === 'site_view' && problem.reason === 'owner') return 'pnow.site_view.title_owner' as TranslationKey;
     // R7 second fix round: the account files' repair (an alert carries the group as its name).
     const group = problem.reason ?? problem.name ?? '';
     if (problem.kind === 'site_view' && ACCOUNT_FILES.includes(group)) return `pnow.site_view.title_${group}` as TranslationKey;

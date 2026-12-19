@@ -4013,7 +4013,7 @@ function TestedMark({ mark, os }: { mark: 'tested' | 'not_tested'; os: string })
 }
 
 // Refusals with their own after-moves wording (alpha.104 review).
-const AFTER_MOVES_CODES: ReadonlySet<string> = new Set(['REMOVAL_PLAN_CHANGED', 'REMOVAL_WOULD_REMOVE_OTHERS', 'REMOVAL_SIMULATION_FAILED', 'REMOVAL_TOOLS_BOUND']);
+const AFTER_MOVES_CODES: ReadonlySet<string> = new Set(['REMOVAL_PLAN_CHANGED', 'REMOVAL_WOULD_REMOVE_OTHERS', 'REMOVAL_WOULD_INSTALL', 'REMOVAL_SIMULATION_FAILED', 'REMOVAL_TOOLS_BOUND']);
 
 // The installed PHP versions the tools can move to: every other installed
 // version, newest first.
@@ -4300,7 +4300,8 @@ export { answerBody, decodeSetupMailRemovalPreview, mailQueueSentence, mailServe
 export interface RemovalSimulation {
     state: 'checked' | 'busy' | 'unknown' | 'unsupported' | 'not_installed';
     remove: string[];
-    collateral: { package: string; reason: 'component' | 'reverse_dependency' | 'would_install'; component: string }[];
+    /** needed_by (a would_install item, 19 Dec 2026): the installed packages the package manager would install it for. */
+    collateral: { package: string; reason: 'component' | 'reverse_dependency' | 'would_install'; component: string; needed_by: string[] }[];
     bound_tools: string[];
     default_runtime: boolean;
     refuses: boolean;
@@ -4317,6 +4318,9 @@ export interface RemovalSimulation {
 }
 const SIMULATION_STATES: ReadonlySet<string> = new Set(['checked', 'busy', 'unknown', 'unsupported', 'not_installed']);
 const COLLATERAL_REASONS: ReadonlySet<string> = new Set(['component', 'reverse_dependency', 'would_install']);
+// A package name as the package manager writes it; only such a name goes into a command the page shows.
+// Paket yöneticisinin yazdığı biçimde paket adı; gösterilen komuta yalnız böyle bir ad girer.
+const APT_NAME = /^[a-z0-9][a-z0-9+.-]{0,127}$/;
 // The Agent's PHP tool names and their components.
 // Agent'ın PHP aracı adları ve bileşenleri.
 export const PHP_TOOL_SERVICE: Record<string, string> = { webmail: 'roundcube', phpmyadmin: 'phpmyadmin', phppgadmin: 'phppgadmin' };
@@ -4332,7 +4336,8 @@ function decodeRemovalSimulation(value: unknown): RemovalSimulation | null {
     for (const item of v.collateral) {
         const c = item as Record<string, unknown> | null;
         if (!c || typeof c !== 'object' || typeof c.package !== 'string' || typeof c.reason !== 'string' || !COLLATERAL_REASONS.has(c.reason)) return unknown;
-        collateral.push({ package: c.package, reason: c.reason as RemovalSimulation['collateral'][number]['reason'], component: typeof c.component === 'string' ? c.component : '' });
+        collateral.push({ package: c.package, reason: c.reason as RemovalSimulation['collateral'][number]['reason'], component: typeof c.component === 'string' ? c.component : '',
+            needed_by: isStrings(c.needed_by) ? c.needed_by.filter((name) => APT_NAME.test(name)) : [] });
     }
     if (!v.bound_tools.every((tool) => PHP_TOOL_SERVICE[tool] !== undefined)) return unknown;
     return {
@@ -4580,6 +4585,7 @@ export function simulationFindings(t: Translate, { name, whole, serviceId, simul
         const byComponent = new Map<string, string[]>();
         const depends: string[] = [];
         const installs: string[] = [];
+        const neededBy: string[] = [];
         let own: string[] = [];
         for (const item of simulation.collateral) {
             if (item.reason === 'component' && item.component === serviceId) {
@@ -4588,6 +4594,7 @@ export function simulationFindings(t: Translate, { name, whole, serviceId, simul
                 byComponent.set(item.component, [...(byComponent.get(item.component) ?? []), item.package]);
             } else if (item.reason === 'would_install') {
                 installs.push(item.package);
+                for (const needer of item.needed_by) if (!neededBy.includes(needer)) neededBy.push(needer);
             } else {
                 depends.push(item.package);
             }
@@ -4604,8 +4611,22 @@ export function simulationFindings(t: Translate, { name, whole, serviceId, simul
             causes.push({ key: 'depends', sim: 'depends', text: t('services.removal.why.depends', { packages: depends.join(', ') }) });
             steps.push({ key: 'depends', text: t('services.removal.next.depends') });
         }
-        details.push({ key: 'collateral', sim: 'collateral', text: t('services.removal.sim.refused', { name }) });
-        if (installs.length > 0) details.push({ key: 'installs', sim: 'installs', text: t('services.removal.sim.installs', { packages: installs.join(', ') }) });
+        // What it would INSTALL is said as an install, with the installed
+        // packages it would be installed for and the owner's own way on (the
+        // fix of 19 December 2026: Ubuntu's postfix was said as removed).
+        // Kurulacaklar kurulacak diye, kimin için kurulacağıyla söylenir.
+        if (installs.length > 0) {
+            const packages = installs.join(', ');
+            if (neededBy.length > 0) {
+                const needers = neededBy.join(', ');
+                causes.push({ key: 'installs', sim: 'installs', text: t('services.removal.why.installs', { name, packages, needers }) });
+                steps.push({ key: 'installs', sim: 'installs-next', text: t('services.removal.next.installs', { name, needers, command: `sudo apt-get remove ${neededBy.join(' ')}` }) });
+            } else {
+                causes.push({ key: 'installs', sim: 'installs', text: t('services.removal.why.installsUnknown', { name, packages }) });
+                steps.push({ key: 'installs', sim: 'installs-next', text: t('services.removal.next.installsUnknown', { name }) });
+            }
+        }
+        if (simulation.collateral.some((item) => item.reason !== 'would_install')) details.push({ key: 'collateral', sim: 'collateral', text: t('services.removal.sim.refused', { name }) });
     }
     // alpha.108: a PostgreSQL cluster of this removal still holds databases.
     if (simulation.holds_databases?.length) {

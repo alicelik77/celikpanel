@@ -467,6 +467,36 @@ test('removing a component names what the package manager would also take, and R
   } finally { await unmount(); }
 });
 
+// 19 Dec 2026 (the beta.3 check, F-2): what the package manager would INSTALL is said as an install, with the
+// installed package it would be installed for and the owner's command to remove that one; never as a package
+// the removal "would also remove". The same for every component's removal.
+test('a removal that would install names the install, the package it keeps and the owner\'s command; Remove is not offered', async () => {
+  const mariadb = {
+    removal: 'packages', has_units: true, setup_required: false, package_family: 'apt', packages: ['mariadb-server'], all_versions: false, firewall_ports: [],
+    mail_filter_rewired: false, database_tools_reconfigured: false, required_by: [], bundles: [], hosted: null,
+    simulation: sim({ remove: ['mariadb-server'], collateral: [{ package: 'mysql-server', reason: 'would_install', needed_by: ['phpmyadmin-extra', 'bad name;rm'] }], refuses: true }),
+  };
+  for (const [catalogue, lang] of [[words, 'en'], [trWords, 'tr']]) {
+    await mount({ catalogue, extra: impactRoute(mariadb) });
+    try {
+      const trash = rowOf('mariadb').findAll((node) => node.type === 'button' && node.props.title === (catalogue['services.uninstall']))[0];
+      await act(async () => { trash.props.onClick(); });
+      await settle();
+      const said = simLines();
+      const fillIn = (key, vars) => fill(catalogue[key], vars);
+      const name = nameOf('mariadb');
+      assert.equal(said.installs, fillIn('services.removal.why.installs', { name, packages: 'mysql-server', needers: 'phpmyadmin-extra' }), lang);
+      assert.equal(said['installs-next'], fillIn('services.removal.next.installs', { name, needers: 'phpmyadmin-extra', command: 'sudo apt-get remove phpmyadmin-extra' }), lang);
+      // Not said as removed: the "would also remove" detail is only for packages it would remove.
+      assert.equal(said.collateral, undefined, lang);
+      assert.ok(!label(tree.root).includes('bad name'), 'a name the package manager would not write reached the command');
+      const remove = tree.root.findAll((node) => node.type === 'button' && node.props['data-removal-cant'] !== undefined)[0];
+      assert.ok(remove && remove.props.disabled, lang);
+      assert.equal(requests.filter((request) => request.method !== 'GET').length, 0);
+    } finally { await unmount(); }
+  }
+});
+
 test('Turkish: the version dialog speaks Turkish with no raw key', async () => {
   await mount({ catalogue: trWords, extra: impactRoute(versionImpact(FRANKFURT_SIM)) });
   try {
@@ -607,16 +637,18 @@ test('alpha.106: All versions names every version, leads with the refusal, says 
     assert.ok(text.includes(say('services.removeSubjectTitle', { name: subject })), 'the title does not name every version');
     assert.ok(text.includes(say('services.removal.verdict.blocked', { name: subject })));
     const causes = tree.root.findAll((node) => node.props && node.props['data-removal-cause'] !== undefined).map((node) => node.props['data-removal-cause']);
-    assert.deepEqual(causes, ['tools', 'component-phppgadmin']);
+    // The install is a cause of its own, said as an install (19 Dec 2026), never as a package it would remove.
+    assert.deepEqual(causes, ['tools', 'component-phppgadmin', 'installs']);
     // Said once: the tools are not repeated as "Components that need PHP-FPM".
     assert.equal(tree.root.findAll((node) => node.props && node.props['data-removal-line'] === 'required').length, 0);
     const steps = tree.root.findAll((node) => node.props && node.props['data-removal-step'] !== undefined).map((node) => node.props['data-removal-step']);
-    assert.deepEqual(steps, ['remove-phppgadmin', 'remove-roundcube', 'keep']);
-    // No "it takes exactly these 80 packages" for a refused removal; the replacement install is plain and in Details.
+    assert.deepEqual(steps, ['remove-phppgadmin', 'remove-roundcube', 'installs', 'keep']);
+    // No "it takes exactly these 80 packages" for a refused removal; the replacement install is a cause with its next step.
     assert.ok(!text.includes(say('services.removal.sim.exact', { count: 80 })));
     const details = tree.root.findAll((node) => node.type === 'details')[0];
     assert.ok(label(details).includes(say('services.removal.sim.wouldTake', { count: 80 })));
-    assert.ok(label(details).includes(say('services.removal.sim.installs', { packages: 'php-common' })));
+    assert.ok(text.includes(say('services.removal.why.installsUnknown', { name, packages: 'php-common' })));
+    assert.ok(text.includes(say('services.removal.next.installsUnknown', { name })));
     const cant = tree.root.findAll((node) => node.type === 'button' && node.props['data-removal-cant'] !== undefined)[0];
     assert.ok(cant.props.disabled);
     // "Remove phpPgAdmin first" opens the removal of phpPgAdmin.
@@ -650,5 +682,6 @@ test('alpha.106: every new text exists in English and Turkish, Turkish not Engli
     assert.equal(typeof trComponents[key], 'string', key);
     assert.notEqual(trComponents[key], enComponents[key], key);
   }
-  assert.doesNotMatch(enComponents['services.removal.sim.installs'], /in their place; CelikPanel does not do that as part of a removal/);
+  assert.equal(enComponents['services.removal.sim.installs'], undefined);
+  assert.match(enComponents['services.removal.why.installs'], /would make the package manager install \{packages\}, because \{needers\}, installed on this server, needs what is removed\. A removal never installs anything\./);
 });
