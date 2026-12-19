@@ -641,10 +641,17 @@ func TestA1AApacheRealSystem(t *testing.T) {
 	} else {
 		r.note("s1", "site A's own /icons/own.txt -> 200 %q", body)
 	}
-	if code, _, _, err := a1aGet("GET", "http", a.domain, "/icons/apache_pb.png"); err != nil || code == 200 {
-		r.fail("s1", "the package's /icons/apache_pb.png on a site: %d %v", code, err)
-	} else {
-		r.note("s1", "the package's /icons/apache_pb.png on site A -> %d (alias.conf is off)", code)
+	// The package's icon, asked of the PHP site (whose front controller
+	// answers a missing file with its index.php) and of the static site
+	// (which answers 404): never the package's PNG.
+	for _, site := range []*a1aSite{a, s} {
+		code, headers, body, err := a1aGet("GET", "http", site.domain, "/icons/apache_pb.png")
+		switch {
+		case err != nil || strings.HasPrefix(body, "\x89PNG") || headers.Get("Content-Type") == "image/png":
+			r.fail("s1", "the package's /icons/apache_pb.png on %s: %d %s %q %v", site.domain, code, headers.Get("Content-Type"), a1aShort(body), err)
+		default:
+			r.note("s1", "the package's /icons/apache_pb.png on %s -> %d %q, not the package's icon (alias.conf is off)", site.domain, code, a1aShort(body))
+		}
 	}
 
 	// s6. The sites' folder's mount flags: the server's own, and in
