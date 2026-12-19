@@ -1,0 +1,81 @@
+# The Node.js application of shop.example.com, written by CelikPanel (docs/SITE-SANDBOX.md).
+# It runs in the site sandbox and without CelikPanel: systemctl status|stop|start celikapp-12.service ; journalctl -u celikapp-12.service
+# Your own settings go in /etc/systemd/system/celikapp-12.service.d/*.conf (systemd drop-ins); CelikPanel never writes or removes them.
+# An edit to this file is kept: CelikPanel then shows the difference and asks before writing it again.
+# Kendi ayarlarınız /etc/systemd/system/celikapp-12.service.d/*.conf içine; CelikPanel onlara dokunmaz. Bu dosyadaki bir değişiklik korunur.
+# celikpanel-sandbox-generation: 3
+# celikpanel-node-site: 22.11.0
+[Unit]
+Description=CelikPanel app of site 12
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+Requires=celikpanel-sandbox@celikapp-12.service
+After=celikpanel-sandbox@celikapp-12.service
+
+[Service]
+Type=simple
+User=shop_example_com
+Group=shop_example_com
+WorkingDirectory=/var/www/celikpanel/sites/shop.example.com/public_html
+Environment=HOME=/var/www/celikpanel/sites/shop.example.com/public_html/.home
+Environment=PATH=/opt/celikpanel/runtimes/node/22.11.0/bin:/usr/bin:/bin
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=NODE_ENV=production
+ExecStartPre=+/usr/lib/celikpanel-sandbox/sandbox-helper egress-add --unit=celikapp-12.service
+ExecStart=/bin/sh -c "npm start"
+ExecStopPost=-+/usr/lib/celikpanel-sandbox/sandbox-helper egress-remove --unit=celikapp-12.service
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+Slice=system.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+PrivateIPC=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@debug @mount @raw-io @reboot @swap @module @cpu-emulation @obsolete @keyring process_vm_readv process_vm_writev
+SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+TemporaryFileSystem=/var/www/celikpanel:ro
+BindPaths=/run/celikpanel-sandbox/celikapp-12.service/app:/var/www/celikpanel/sites/shop.example.com/public_html
+BindReadOnlyPaths=/etc/celikpanel-passwd/shop_example_com/passwd:/etc/passwd /etc/celikpanel-passwd/shop_example_com/group:/etc/group
+InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel -/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains -/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail -/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns -/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd -/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid -/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim -/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd -/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports -/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp -/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-sandbox -/run/celikpanel-ftp
+IPAddressDeny=169.254.0.0/16 fe80::/10 fd00:ec2::254/128 100.100.100.200/32
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=1000
+MemoryMax=1536M
+MemorySwapMax=0
+CPUQuota=200%
+TasksMax=512
+LimitNOFILE=8192
+LimitCORE=0
+TemporaryFileSystem=/opt/celikpanel/runtimes:ro
+BindReadOnlyPaths=/opt/celikpanel/runtimes/node/22.11.0
+SocketBindAllow=tcp:3000
+SocketBindDeny=any
+PrivatePIDs=yes
+ProtectControlGroups=strict
+
+[Install]
+WantedBy=multi-user.target
