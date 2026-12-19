@@ -193,7 +193,7 @@ func (p *Panel) serverSetupCompletionChecks(ctx context.Context, draft serverSet
 		required = []string{draft.DNSEngine}
 	}
 	if draft.Purpose == "web_mail" {
-		required = append(required, "postfix", "dovecot", "rspamd", "roundcube")
+		required = append(required, core.SMTPServerForSeat(nil), "dovecot", "rspamd", "roundcube")
 	}
 	if draft.Customization != nil {
 		var selectionErr error

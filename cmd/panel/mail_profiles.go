@@ -94,11 +94,19 @@ var mailProfileDefinitions = [...]mailProfileDefinition{
 // mailProfileMailComponents bir posta profilini kurulu yapan bileşenlerdir.
 // Nginx ve PHP-FPM web sitelerine de hizmet eder; yalnız onlar varken posta
 // profili "kısmen kurulu" değil "kurulu değil"dir.
-var mailProfileMailComponents = map[string]bool{
-	"postfix":   true,
-	"dovecot":   true,
-	"rspamd":    true,
-	"roundcube": true,
+// Every SMTP server CelikPanel manages mail for is one (smtp_server_seat.go).
+var mailProfileMailComponents = mailProfileMailComponentSet()
+
+func mailProfileMailComponentSet() map[string]bool {
+	set := map[string]bool{
+		"dovecot":   true,
+		"rspamd":    true,
+		"roundcube": true,
+	}
+	for _, id := range core.MailSMTPServers() {
+		set[id] = true
+	}
+	return set
 }
 
 func mustMailProfileServiceIDs(profileID string) []string {

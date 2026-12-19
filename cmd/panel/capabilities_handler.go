@@ -41,7 +41,7 @@ type hostingCapabilities struct {
 	DNSServerEngine  string `json:"dns_server_engine,omitempty"` // the active engine whenever one is active
 	DNSServerPeer    string `json:"dns_server_peer,omitempty"`   // the other server of a DNS pair
 	DNSIdentityReady bool   `json:"dns_identity_ready"`          // saved nameserver pair and operating mode
-	MailServer       bool   `json:"mail_server"`                 // postfix present
+	MailServer       bool   `json:"mail_server"`                 // the SMTP-server seat is held (smtp_server_seat.go)
 	// All installed database engines — a server can legitimately run both
 	// MariaDB and PostgreSQL side by side (no conflict group).
 	// Kurulu tüm veritabanı motorları — bir sunucu MariaDB ve PostgreSQL'i
@@ -70,6 +70,15 @@ func supportedHostingWebServer(installed []string) string {
 	return core.WebServerSeatHolder(func(id string) bool {
 		return slices.Contains(installed, id)
 	})
+}
+
+// hostingMailServerInstalled reports whether an SMTP server CelikPanel
+// manages mail for holds the seat among the installed components; the one
+// answer is core.SMTPServerSeatHolder.
+func hostingMailServerInstalled(installed []string) bool {
+	return core.SMTPServerSeatHolder(func(id string) bool {
+		return slices.Contains(installed, id)
+	}) != ""
 }
 
 // hostingCaps computes the current capability set from installed services
@@ -115,13 +124,12 @@ func (p *Panel) hostingCapsWith(ctx context.Context, display bool) (hostingCapab
 		return hostingCapabilities{}, fmt.Errorf("discover installed hosting services: %w", err)
 	}
 	caps.WebServer = supportedHostingWebServer(installed)
+	caps.MailServer = hostingMailServerInstalled(installed)
 	phpInstalled := false
 	for _, id := range installed {
 		switch id {
 		case "php-fpm":
 			phpInstalled = true
-		case "postfix":
-			caps.MailServer = true
 		case "mariadb", "postgresql":
 			caps.DatabaseServers = append(caps.DatabaseServers, id)
 		case "phpmyadmin", "phppgadmin":
