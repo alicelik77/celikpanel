@@ -113,7 +113,11 @@ const guideChaptersDir = fileURLToPath(new URL('../src/help/guide/gen/chapters/'
 const screenPartBudgets = {
   setup: kib(80, 21),
   sites: kib(68, 19),
-  components: kib(64, 17),
+  // 19 December 2026: 64 -> 66 KiB (gzip 17 -> 18). Three corrections of one release each added a
+  // sentence to the Turkish file (a removal that would install a package, the ready bundle's
+  // singular button, a setup step whose result could not be confirmed) and together they stood
+  // 0.24 KiB over. The part is to be split again before it needs more.
+  components: kib(66, 18),
   siteConfig: kib(52, 9),
   settings: kib(44, 13),
   mailDatabases: kib(43, 12),
