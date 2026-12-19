@@ -252,6 +252,10 @@ const (
 	apacheNginxNotBeside = "Nginx cannot be installed while an Apache is installed"
 	apacheKeepAsOwn      = "keep this Apache as your own: CelikPanel then serves no websites on this server, because one web server holds " +
 		"the web ports and " + apacheNginxNotBeside
+	// apacheKeepAsOwnIfKept says the same where this Apache may be serving
+	// CelikPanel's sites now: the consequence holds only if it is kept.
+	apacheKeepAsOwnIfKept = "keep this Apache as your own (if you keep it, CelikPanel serves no websites on this server, because one web server " +
+		"holds the web ports and " + apacheNginxNotBeside + ")"
 	apacheLetCelikPanelServeByHand = "to let CelikPanel serve sites here, save anything of yours in /etc/apache2, remove this Apache yourself " +
 		"(`apt-get purge apache2`), then install Apache or Nginx from Components, which sets it up from the start"
 )
@@ -591,9 +595,18 @@ func apacheReadyAuthorityAt(ctx context.Context, env apacheReadyEnv, run apacheR
 		// Fix round 5 (review 3A round 4, SF1): only removed after Apache
 		// was removed or stopped, never under an Apache that may run in
 		// that view.
-		reason += "; " + strings.Join(readiness.leftovers, ", ") + " carry CelikPanel's text but are left from an earlier setup " +
-			"(CelikPanel's own configuration " + apacheReadyConfName + " with an enabled link of CelikPanel's is not there), so they do not show that CelikPanel set this Apache up"
-		next += ". The files named here are leftovers: remove them only after this Apache was removed or stopped, in that order " +
+		// Fix round 5, closing (review 3A round 5, W1): this state can also
+		// be CelikPanel's own Apache with sites after root turned off both
+		// of its configurations, so nothing here states where this Apache
+		// came from, and turning the configuration on again comes first.
+		reason = "CelikPanel has no record that it installed this Apache, and its own setup is not there: an Apache that may have been on the server " +
+			"before (or installed by hand) is not taken over, and it keeps serving as it does; " + strings.Join(readiness.leftovers, ", ") +
+			" carry CelikPanel's text but may be left from an earlier setup (CelikPanel's own configuration " + apacheReadyConfName +
+			" with an enabled link of CelikPanel's is not there), so they do not show that CelikPanel set this Apache up"
+		next = "if CelikPanel set this Apache up and you turned off its configurations, run `a2enconf " + strings.TrimSuffix(apacheReadyConfName, ".conf") +
+			"` and repair Apache from Components: the repair puts the rest back. Otherwise, either " + apacheKeepAsOwnIfKept + "; or, " +
+			apacheLetCelikPanelServeByHand
+		next += ". If the files named here are leftovers, remove them only after this Apache was removed or stopped, in that order " +
 			"(first `apt-get purge apache2` or `systemctl stop apache2`, then `rm` each file, then `systemctl daemon-reload`), because while the drop-in " +
 			"is there systemd starts this Apache in CelikPanel's protected view, and an Apache started without these files serves the sites' folder " +
 			"outside that view"

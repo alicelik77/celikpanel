@@ -291,7 +291,7 @@ func TestApacheHandPurgeLeftoversAreNotCelikPanelsSetup(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") {
 		t.Fatalf("want %s, got %v", transport.ApacheReadyNotTakenOver, err)
 	}
-	for _, part := range []string{"CelikPanel has no record that it installed this Apache", dropIn + " carry CelikPanel's text but are left from an earlier setup",
+	for _, part := range []string{"CelikPanel has no record that it installed this Apache", dropIn + " carry CelikPanel's text but may be left from an earlier setup",
 		"CelikPanel's own configuration " + apacheReadyConfName + " with an enabled link of CelikPanel's is not there",
 		"remove them only after this Apache was removed or stopped, in that order", "then `systemctl daemon-reload`",
 		"an Apache started without these files serves the sites' folder outside that view", "Who acts: the server's administrator"} {
@@ -299,6 +299,7 @@ func TestApacheHandPurgeLeftoversAreNotCelikPanelsSetup(t *testing.T) {
 			t.Fatalf("the refusal lacks %q: %v", part, err)
 		}
 	}
+	apacheW1Wording(t, err.Error())
 	if len(setup.runner.mutations()) != 0 || setup.proof.calls != 0 || !reflect.DeepEqual(setup.state(t), before) {
 		t.Fatalf("something ran or changed: %v (proofs %d)", setup.runner.calls, setup.proof.calls)
 	}
@@ -312,8 +313,38 @@ func TestApacheHandPurgeLeftoversAreNotCelikPanelsSetup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(setup.env.root, "conf-available", apacheReadyConfName), []byte(apacheReadyConf), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := setup.ensure(); err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") {
+	_, err = setup.ensure()
+	if err == nil || !strings.HasPrefix(err.Error(), transport.ApacheReadyNotTakenOver+": ") {
 		t.Fatalf("a configuration without its link: %v", err)
+	}
+	apacheW1Wording(t, err.Error())
+}
+
+// apacheW1Wording pins review 3A round 5, W1: CelikPanel's files without
+// either of its links can be CelikPanel's own Apache with sites after root
+// turned off both configurations. The refusal does not say where this Apache
+// came from, offers turning the configuration on again first, makes "serves
+// no websites" depend on keeping this Apache, and names the leftovers' order
+// only after that.
+func apacheW1Wording(t *testing.T, text string) {
+	t.Helper()
+	first := "Next: if CelikPanel set this Apache up and you turned off its configurations, run `a2enconf zz-celikpanel` and repair Apache " +
+		"from Components: the repair puts the rest back. Otherwise, either keep this Apache as your own (if you keep it, CelikPanel serves " +
+		"no websites on this server, because one web server holds the web ports and " + apacheNginxNotBeside + "); or, to let CelikPanel serve sites here"
+	for _, part := range []string{"an Apache that may have been on the server before (or installed by hand) is not taken over", first,
+		". If the files named here are leftovers, remove them only after this Apache was removed or stopped, in that order"} {
+		if !strings.Contains(text, part) {
+			t.Fatalf("the refusal lacks %q: %s", part, text)
+		}
+	}
+	for _, stale := range []string{"an Apache that was on the server before", "CelikPanel then serves no websites", "The files named here are leftovers"} {
+		if strings.Contains(text, stale) {
+			t.Fatalf("the refusal still says %q: %s", stale, text)
+		}
+	}
+	if strings.Index(text, "a2enconf zz-celikpanel") > strings.Index(text, "keep this Apache as your own") ||
+		strings.Index(text, "keep this Apache as your own") > strings.Index(text, "remove them only after") {
+		t.Fatalf("the order must be: turn it on again, keep it as yours, then the leftovers: %s", text)
 	}
 }
 

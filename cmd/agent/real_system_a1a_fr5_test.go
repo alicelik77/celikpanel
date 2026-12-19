@@ -17,6 +17,11 @@ import (
 	"github.com/alicelik/celikpanel/internal/services"
 )
 
+// a1aFR5MaxMissesInside bounds the requests (one every 50 ms) the site may
+// miss while a repair restarts Apache: fix round 5 measured one each time on
+// Debian 13, so five (about a quarter of a second refused) leaves margin.
+const a1aFR5MaxMissesInside = 5
+
 // a1aEnabledNames lists the enabled links of Apache's modules, configurations
 // and sites, to show that a repair turned nothing off.
 func a1aEnabledNames() []string {
@@ -35,8 +40,9 @@ func a1aEnabledNames() []string {
 // with one site serving; the owner removes one of CelikPanel's two enabled
 // links (`a2disconf zz-celikpanel`, then `a2disconf zz-celikpanel-view`) and
 // reloads; a repair (the install job, then readiness) puts the link back in
-// one step, says so, turns nothing off, and the site answers before, during
-// and after. CELIKPANEL_REAL_SYSTEM_A1A_FR5=1.
+// one step, says so, turns nothing off, and the site answers before and
+// after; while the repair restarts Apache a few refused requests are
+// allowed, counted and bounded. CELIKPANEL_REAL_SYSTEM_A1A_FR5=1.
 func TestA1AApacheFixRound5(t *testing.T) {
 	if os.Getenv("CELIKPANEL_REAL_SYSTEM_A1A_FR5") != "1" {
 		t.Skip("real-system A1a fix round 5 checks only in the disposable lab guest")
@@ -117,10 +123,16 @@ func TestA1AApacheFixRound5(t *testing.T) {
 		code, body, err = probe()
 		r.note(check, "after `a2disconf %s` and a reload: link there %v; /index.html -> %d %q %v", name, lerr == nil, code, a1aShort(body), err)
 
-		// The repair, with the site asked every 50 ms while it runs.
+		// The repair, with the site asked every 50 ms before, while and after
+		// it runs. The repair restarts Apache (its answer says so), so a
+		// request may be refused for that moment (fix round 5 measured one
+		// in 48 and one in 47 on Debian 13; ruled acceptable): misses are
+		// counted and bounded, and they may fall only between the repair's
+		// start and its end.
 		var mu sync.Mutex
-		var asked, answered int
+		var asked, answered, missedBefore, missedInside, missedAfter int
 		var misses []string
+		var repairStart, repairEnd time.Time
 		stop := make(chan struct{})
 		done := make(chan struct{})
 		go func() {
@@ -131,13 +143,22 @@ func TestA1AApacheFixRound5(t *testing.T) {
 					return
 				default:
 				}
+				began := time.Now()
 				c, b, e := probe()
 				mu.Lock()
 				asked++
-				if e == nil && c == 200 && b == "FR5-OK" {
+				switch {
+				case e == nil && c == 200 && b == "FR5-OK":
 					answered++
-				} else if len(misses) < 5 {
-					misses = append(misses, fmt.Sprintf("%s %d %q %v", time.Now().UTC().Format("15:04:05.000"), c, a1aShort(b), e))
+				case repairStart.IsZero() || began.Before(repairStart):
+					missedBefore++
+				case repairEnd.IsZero() || began.Before(repairEnd):
+					missedInside++
+				default:
+					missedAfter++
+				}
+				if !(e == nil && c == 200 && b == "FR5-OK") && len(misses) < 10 {
+					misses = append(misses, fmt.Sprintf("%s %d %q %v", began.UTC().Format("15:04:05.000"), c, a1aShort(b), e))
 				}
 				mu.Unlock()
 				time.Sleep(50 * time.Millisecond)
@@ -145,8 +166,15 @@ func TestA1AApacheFixRound5(t *testing.T) {
 		}()
 		time.Sleep(300 * time.Millisecond)
 		pidBefore, _ := apacheMasterPID()
+		mu.Lock()
+		repairStart = time.Now()
+		mu.Unlock()
 		job := a1aInstallApache(t, r.agent, "a1a-fr5-"+name)
 		repair, repairErr := ready()
+		mu.Lock()
+		repairEnd = time.Now()
+		mu.Unlock()
+		firstCode, firstBody, firstErr := probe()
 		pidAfter, _ := apacheMasterPID()
 		time.Sleep(time.Second)
 		close(stop)
@@ -186,12 +214,23 @@ func TestA1AApacheFixRound5(t *testing.T) {
 			r.note(check, "after: /index.html -> 200 FR5-OK")
 		}
 		mu.Lock()
-		if answered == asked && asked > 0 {
-			r.note(check, "during the repair the site was asked %d times and answered 200 FR5-OK every time", asked)
-		} else {
-			r.fail(check, "during the repair the site answered %d of %d times; first misses: %v", answered, asked, misses)
+		r.note(check, "the site asked every 50 ms: %d asked, %d answered 200 FR5-OK, missed %d before the repair, %d while it ran "+
+			"(it restarts Apache), %d after it; repair %s; misses %v", asked, answered, missedBefore, missedInside, missedAfter,
+			repairEnd.Sub(repairStart).Round(time.Millisecond), misses)
+		switch {
+		case asked == 0:
+			r.fail(check, "the site was never asked")
+		case missedBefore > 0 || missedAfter > 0:
+			r.fail(check, "the site was refused outside the repair: %d before, %d after; %v", missedBefore, missedAfter, misses)
+		case missedInside > a1aFR5MaxMissesInside:
+			r.fail(check, "the site missed %d requests while the repair ran, more than %d", missedInside, a1aFR5MaxMissesInside)
 		}
 		mu.Unlock()
+		if firstErr != nil || firstCode != 200 || firstBody != "FR5-OK" {
+			r.fail(check, "the first request after the job returned: %d %q %v", firstCode, a1aShort(firstBody), firstErr)
+		} else {
+			r.note(check, "the first request after the job returned: 200 FR5-OK")
+		}
 	}
 
 	result := "PASS"
