@@ -613,6 +613,14 @@ func OwnerRemovalCommand(svc *ManagedService, family string) string {
 	if len(packages) == 0 {
 		return ""
 	}
+	// The packages the button's removal takes along on the owner's
+	// confirmation are named too (Exim on apt: bsd-mailx), so that the
+	// terminal's way ends where the button's does and the package manager
+	// never installs a mail server of its own choosing to keep them (Ubuntu
+	// 26.04 would install postfix and ssl-cert to keep bsd-mailx; measured on
+	// 2026-12-19). A named package that is not installed is skipped by apt.
+	// Düğmenin onayla götürdüğü paketler komutta da adıyla geçer.
+	packages = append(append([]string{}, packages...), RemovalConfirmable(svc, family)...)
 	switch family {
 	case "apt":
 		if svc.RemovalPurge {
@@ -629,6 +637,25 @@ func OwnerRemovalCommand(svc *ManagedService, family string) string {
 
 // EximServiceID is Exim's catalogue id.
 const EximServiceID = "exim"
+
+// RemovalConfirmable are the packages outside svc's removal set that its
+// removal takes along, and only on the owner's confirmation naming them (the
+// ruling on the first setup's removal of Exim, 19 December 2026): for Exim on
+// the apt family only, bsd-mailx, which Debian and Ubuntu install with Exim (a
+// Recommends of exim4-base) and which needs a mail server on the server
+// (Depends: default-mta | mail-transport-agent). Without it in the purge, the
+// package manager removes it with Exim on Debian 13 and INSTALLS postfix and
+// ssl-cert to keep it on Ubuntu 26.04 (both measured on 2026-12-19). Fixed
+// here: never read from the host or a request, no pattern, and no other
+// component has such a list. A new slice each call.
+// Bir kaldırmanın yalnız sahibin onayıyla birlikte götürdüğü paketler: Exim
+// için apt'de yalnız bsd-mailx. Sabit liste; istekten okunmaz.
+func RemovalConfirmable(svc *ManagedService, family string) []string {
+	if svc == nil || svc.ID != EximServiceID || family != "apt" {
+		return nil
+	}
+	return []string{"bsd-mailx"}
+}
 
 // EximAptDaemonPackages are the Debian and Ubuntu packages whose daemon is
 // Exim (D-055 slice S2): CelikPanel installs the heavy one; Debian may bring
@@ -656,9 +683,12 @@ const (
 
 // EximAptRemovalPackagesFor is what the purge of Exim names on Debian and
 // Ubuntu when daemons are its installed daemon packages: exim4-base and
-// exim4-config (every daemon package depends on them) with those daemons, in
-// the catalogue's order. No daemon known: the catalogue's whole removal set,
-// as the owner's own command names it.
+// exim4-config (every daemon package depends on them) and the package exim4
+// (what `apt-get install exim4` installs on both; it depends on them), with
+// those daemons, in the catalogue's order. The scan does not read whether
+// exim4 is installed, so this fallback names it rather than name less than
+// the purge may take; the Agent's own reading names only what is installed.
+// No daemon known: the catalogue's whole removal set.
 // Kurulu daemon paketlerine göre Exim kaldırmasının adını verdiği paketler.
 func EximAptRemovalPackagesFor(daemons []string) []string {
 	exim := GetManagedServiceByID(EximServiceID)
@@ -1032,6 +1062,11 @@ var ManagedServices = []ManagedService{
 		// recognised as Exim too (EximAptDaemonPackages), and the removal
 		// purges whichever of the two is there with exim4-base and
 		// exim4-config. Arch keeps its values; nothing new is built for it.
+		// The package exim4, which `apt-get install exim4` installs on Debian
+		// and Ubuntu and which depends on the three, is Exim's own too and is
+		// named first (the fix of 19 December 2026: without it the package
+		// manager removed it as a package the removal did not name, and the
+		// removal was refused for ever on Ubuntu 26.04).
 		// S2: Debian/Ubuntu'da CelikPanel'in Exim'i heavy pakettir; light de
 		// Exim sayılır, kaldırma ikisinden hangisi varsa onu da temizler.
 		ID:          EximServiceID,
@@ -1046,7 +1081,7 @@ var ManagedServices = []ManagedService{
 		// remove and systemd then generates an exim4.service from it: only a
 		// purge of the daemon with exim4-base and exim4-config removes it. A
 		// daemon package that is not installed is skipped by apt.
-		RemovalPackages:       map[string][]string{"apt": {"exim4-base", "exim4-config", "exim4-daemon-light", "exim4-daemon-heavy"}, "pacman": {"exim"}},
+		RemovalPackages:       map[string][]string{"apt": {"exim4", "exim4-base", "exim4-config", "exim4-daemon-light", "exim4-daemon-heavy"}, "pacman": {"exim"}},
 		RemovalPurge:          true,
 		RemovalDeletes:        map[string]string{"apt": "/etc/exim4"}, // a purge deletes the packages' configuration files (dpkg); pacman -R keeps changed ones as .pacsave
 		InstallDisabledReason: "Exim mailbox, TLS and submission integration is not available in CelikPanel yet; use Postfix.",

@@ -154,6 +154,9 @@ export async function endOf(res: Response, t: T, step: string, locale: string): 
     // removal takes changed since: it opens again to be read, naming them.
     case 'REMOVAL_WOULD_REMOVE_OTHERS':
         return blocked(`${t('setup.mailChoice.refusedNow')} ${t('services.removal.sim.refused')} ${(problem.details ?? []).join(', ')}. ${t('setup.mailChoice.refusedOthers')}`, 'changed');
+    // It would INSTALL packages (19 Dec 2026): said as an install; the window opens again and says for which package.
+    case 'REMOVAL_WOULD_INSTALL':
+        return blocked(`${t('setup.mailChoice.refusedNow')} ${t('setup.mailChoice.refusedInstallsNow', { packages: (problem.details ?? []).join(', ') })}`, 'changed');
     // What it takes changed after the owner read it: read again, never sent again.
     case 'REMOVAL_PLAN_CHANGED':
         return blocked(t('setup.mailChoice.changed'), 'changed');
@@ -383,13 +386,18 @@ export function SetupMailChoice({ row, onRemoved }: { row: SetupComponent; onRem
                 {preview.state === 'busy' && <p role="status" data-setup-mail-busy="">{t('setup.mailChoice.busy')}</p>}
                 {preview.state === 'held' && <CouldNotCheck text={t('setup.mailChoice.held')} onRetry={() => setAttempt((value) => value + 1)} />}
                 {known && known.refused && <div role="alert" className="space-y-2" data-setup-mail-refused="">
+                    {known.installs.length > 0 && (known.neededBy.length > 0 ? <div className="space-y-2" data-setup-mail-installs="">
+                        <p><KeepWords text={t('setup.mailChoice.refusedInstalls', { packages: known.installs.join(', '), needers: known.neededBy.join(', ') })} /></p>
+                        <p><KeepWords text={t('setup.mailChoice.refusedInstallsNext', { needers: known.neededBy.join(', ') })} /></p>
+                        <CopyCommand command={`sudo apt-get remove ${known.neededBy.join(' ')}`} />
+                    </div> : <p data-setup-mail-installs=""><KeepWords text={t('setup.mailChoice.refusedInstallsUnknown', { packages: known.installs.join(', ') })} /></p>)}
                     {known.others.length > 0 ? <>
                         <p>{t('services.removal.sim.refused')}</p>
                         <div className="flex flex-wrap gap-1.5" data-setup-mail-others="">
                             {known.others.map((pkg) => <span key={pkg} className="rounded bg-surface-2 px-2 py-0.5 font-mono text-xs text-fg">{pkg}</span>)}
                         </div>
                         <p>{t('setup.mailChoice.refusedOthers')}</p>
-                    </> : <p>{t('setup.mailChoice.refused')}</p>}
+                    </> : known.installs.length === 0 && <p>{t('setup.mailChoice.refused')}</p>}
                 </div>}
                 {known && !known.refused && facts && <>
                     <p>{t('setup.mailChoice.confirmIntro')}</p>

@@ -26,22 +26,21 @@ import (
 
 // eximRemovalConfirmable is the one package the removal of Exim takes along
 // on the owner's confirmation, on the apt family only (the ruling on the
-// first setup's removal of Exim, 19 December 2026): Debian's bsd-mailx,
-// which Debian installs with Exim (a Recommends of exim4-base) and which
-// needs a mail server on the server (Depends: default-mta |
-// mail-transport-agent), so the package manager removes it with Exim
-// (measured on Debian 13 on 2026-12-19). It goes only when the package
-// manager would remove it because of this removal and the confirmation
-// names it; any other package still stops the removal. Fixed here, in the
-// Agent: never read from the Panel or a request, no pattern, no second
+// first setup's removal of Exim, 19 December 2026): bsd-mailx, which Debian
+// and Ubuntu install with Exim (a Recommends of exim4-base) and which needs a
+// mail server on the server (Depends: default-mta | mail-transport-agent).
+// Not named, the package manager removes it with Exim on Debian 13 but
+// INSTALLS postfix and ssl-cert to keep it on Ubuntu 26.04 (both measured on
+// 2026-12-19), so the removal names it in the purge itself when it is
+// installed (packageRemovalRequest.ConfirmableInstalled): it goes only when
+// the confirmation names it; any other package still stops the removal. The
+// list is the catalogue's fixed one (core.RemovalConfirmable), compiled into
+// the Agent: never read from the Panel or a request, no pattern, no second
 // package, and no other component's removal has such a list.
 // Exim'in kaldırılmasının sahibin onayıyla birlikte götürdüğü tek paket
-// (yalnız apt): bsd-mailx. Agent'ın kendi listesidir; istekten okunmaz.
+// (yalnız apt): bsd-mailx. Sabit listedir; istekten okunmaz.
 func eximRemovalConfirmable(family string) []string {
-	if family == "apt" {
-		return []string{"bsd-mailx"}
-	}
-	return nil
+	return core.RemovalConfirmable(core.GetManagedServiceByID(core.EximServiceID), family)
 }
 
 // eximSpoolDir is Exim's spool (a variable for tests).

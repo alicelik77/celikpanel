@@ -864,7 +864,8 @@ export function BundleInstallDialog({
                             confirmed: gate.confirmed,
                         })}
                     >
-                        {t(continuing ? 'services.bundles.dialog.confirmContinue' : 'services.bundles.dialog.confirm', { n: toInstall.length })}
+                        {/* "Install 1 component" when it is one (beta.3 check, 19 Dec 2026). */}
+                        {t(continuing ? 'services.bundles.dialog.confirmContinue' : toInstall.length === 1 ? 'services.bundles.dialog.confirmOne' : 'services.bundles.dialog.confirm', { n: toInstall.length })}
                     </Button>
                 </>
             }

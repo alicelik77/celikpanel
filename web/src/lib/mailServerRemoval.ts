@@ -74,6 +74,12 @@ export interface SetupMailRemovalPreview {
     remove: string[];
     /** Those in remove beyond Exim's own and what goes on the confirmation: installed automatically for them, used by nothing else. */
     unused: string[];
+    /**
+     * What the package manager would INSTALL (19 Dec 2026), never a removal: installs are the packages, neededBy the installed
+     * packages it would install them for (empty when its answer named none). Any install refuses the removal.
+     */
+    installs: string[];
+    neededBy: string[];
 }
 
 // The packages the setup's dialog can name and send as confirmed (the ruling
@@ -81,6 +87,9 @@ export interface SetupMailRemovalPreview {
 // other package the Agent would take along keeps Confirm closed here.
 // Kurulum penceresinin adını söyleyip onaylı gönderebildiği paket: bsd-mailx.
 const SETUP_TAKES_ALONG = ['bsd-mailx'];
+
+// A package name as the package manager writes it: only such a name goes into the command the window shows.
+const PACKAGE_NAME = /^[a-z0-9][a-z0-9+.-]{0,127}$/;
 
 const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string' && name !== '') : [];
 
@@ -98,9 +107,14 @@ export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalP
     // the removal stays closed rather than name less than it deletes.
     const remove = v.removal === 'packages' ? simulation?.remove : [];
     if (!isStrings(remove) || remove.some((name) => name === '') || (v.removal === 'packages' && remove.length === 0)) return null;
-    const named = simulation && Array.isArray(simulation.collateral)
-        ? strings(simulation.collateral.map((item) => (item && typeof item === 'object' ? (item as { package?: unknown }).package : undefined)))
+    const items = simulation && Array.isArray(simulation.collateral)
+        ? simulation.collateral.filter((item): item is { package?: unknown; reason?: unknown; needed_by?: unknown } => Boolean(item) && typeof item === 'object')
         : [];
+    // What it would install is said as an install, never as a package it would remove (19 Dec 2026).
+    const installing = items.filter((item) => item.reason === 'would_install');
+    const installs = strings(installing.map((item) => item.package));
+    const neededBy = [...new Set(installing.flatMap((item) => strings(item.needed_by)).filter((name) => PACKAGE_NAME.test(name)))];
+    const named = strings(items.filter((item) => item.reason !== 'would_install').map((item) => item.package));
     // Taken along only when the Panel names it as such, it is in the
     // collateral, and this screen has words for it.
     const also = strings(simulation?.confirm_removals).filter((name) => SETUP_TAKES_ALONG.includes(name) && named.includes(name));
@@ -114,5 +128,5 @@ export function decodeSetupMailRemovalPreview(value: unknown): SetupMailRemovalP
         || Boolean(plan && ((Array.isArray(plan.blockers) && plan.blockers.length > 0) || (Array.isArray(plan.together) && plan.together.length > 0)));
     const base = (name: string) => name.split(':')[0];
     const unused = remove.filter((name) => !facts.packages.includes(base(name)) && !also.includes(base(name)));
-    return { facts, refused: refused || others.length > 0, others, also, remove, unused };
+    return { facts, refused: refused || others.length > 0 || installs.length > 0, others, also, remove, unused, installs, neededBy };
 }

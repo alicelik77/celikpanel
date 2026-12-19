@@ -186,7 +186,7 @@ func TestEximCatalogueSetsOnApt(t *testing.T) {
 	if !reflect.DeepEqual(exim.Packages["apt"], []string{"exim4-daemon-heavy"}) {
 		t.Fatalf("apt install packages = %v", exim.Packages["apt"])
 	}
-	if !reflect.DeepEqual(exim.RemovalPackages["apt"], []string{"exim4-base", "exim4-config", "exim4-daemon-light", "exim4-daemon-heavy"}) || !exim.RemovalPurge {
+	if !reflect.DeepEqual(exim.RemovalPackages["apt"], []string{"exim4", "exim4-base", "exim4-config", "exim4-daemon-light", "exim4-daemon-heavy"}) || !exim.RemovalPurge {
 		t.Fatalf("apt removal = %v purge %t", exim.RemovalPackages["apt"], exim.RemovalPurge)
 	}
 	if !reflect.DeepEqual(exim.Packages["pacman"], []string{"exim"}) || !reflect.DeepEqual(exim.RemovalPackages["pacman"], []string{"exim"}) {
@@ -199,7 +199,7 @@ func TestEximCatalogueSetsOnApt(t *testing.T) {
 	if reason := core.ManagedServiceInstallDisabledReason(exim, "apt"); reason == "" {
 		t.Fatal("the Exim row was opened")
 	}
-	if got := core.OwnerRemovalCommand(exim, "apt"); got != "apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy" {
+	if got := core.OwnerRemovalCommand(exim, "apt"); got != "apt-get purge exim4 exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy bsd-mailx" {
 		t.Fatalf("owner removal command = %q", got)
 	}
 }

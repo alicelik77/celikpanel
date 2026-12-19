@@ -208,7 +208,7 @@ func TestServerSetupCatalogNamesWhatBlocksAChoiceAndTheOwnersCommand(t *testing.
 	for _, test := range []struct {
 		family, holder, blocked, command, deletes string
 	}{
-		{"apt", "exim", "postfix", "apt-get purge exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy", "/etc/exim4"},
+		{"apt", "exim", "postfix", "apt-get purge exim4 exim4-base exim4-config exim4-daemon-light exim4-daemon-heavy bsd-mailx", "/etc/exim4"},
 		{"pacman", "exim", "postfix", "pacman -R exim", ""},
 		{"apt", "apache", "nginx", "", ""},
 		{"pacman", "apache", "nginx", "", ""},

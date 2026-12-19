@@ -55,9 +55,15 @@ const (
 	removalReasonWouldInstall      = "would_install"
 
 	errCodeRemovalWouldRemoveOthers = "REMOVAL_WOULD_REMOVE_OTHERS"
-	errCodeRemovalSimulationFailed  = "REMOVAL_SIMULATION_FAILED"
-	errCodeRemovalPlanChanged       = "REMOVAL_PLAN_CHANGED"
-	errCodeRemovalToolsBound        = "REMOVAL_TOOLS_BOUND"
+	// REMOVAL_WOULD_INSTALL (the fix of 19 December 2026): the package
+	// manager would install packages to keep installed ones that need what
+	// is removed (Collateral: the "would_install" items, each with
+	// NeededBy); a removal never installs anything, so nothing was changed.
+	// Removals it would also take are in Collateral too.
+	errCodeRemovalWouldInstall     = "REMOVAL_WOULD_INSTALL"
+	errCodeRemovalSimulationFailed = "REMOVAL_SIMULATION_FAILED"
+	errCodeRemovalPlanChanged      = "REMOVAL_PLAN_CHANGED"
+	errCodeRemovalToolsBound       = "REMOVAL_TOOLS_BOUND"
 	// REMOVAL_NOT_CONFIRMABLE: the request named, as confirmed, a package
 	// this removal never takes along (not in the Agent's own list for it).
 	errCodeRemovalNotConfirmable = "REMOVAL_NOT_CONFIRMABLE"
@@ -95,6 +101,30 @@ type packageRemovalRequest struct {
 	// gidebilecek paketler; Confirmed: onayın adını söyledikleri.
 	Confirmable []string
 	Confirmed   []string
+	// ConfirmableInstalled (the fix of 19 December 2026 for Exim installed
+	// the usual way) are those of Confirmable the caller found installed: the
+	// simulations and the real purge name them with Packages, so the package
+	// manager removes them rather than install another program to keep them
+	// (Ubuntu 26.04 would install postfix and ssl-cert to keep bsd-mailx).
+	// They are still taken only when Confirmed names them: a plan that takes
+	// one without that confirmation is refused (confirmationRefusal). A name
+	// not in Confirmable is never named.
+	// ConfirmableInstalled: Confirmable'ın kurulu olanları; purge'de adıyla
+	// geçer, yine yalnız onayla gider.
+	ConfirmableInstalled []string
+}
+
+// namedConfirmable are the request's ConfirmableInstalled that are on its
+// Confirmable list, valid and not already among the requested packages.
+func (r packageRemovalRequest) namedConfirmable(requested map[string]bool) []string {
+	var out []string
+	for _, name := range r.ConfirmableInstalled {
+		if !slices.Contains(r.Confirmable, name) || !validPackageName(name) || requested[name] || slices.Contains(out, name) {
+			continue
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 func (r packageRemovalRequest) confirmable(name string) bool {
@@ -175,6 +205,37 @@ type aptSimulation struct {
 	// Versions are every Inst line's new version and its archives, new
 	// installs and upgrades alike (From is empty for a new install).
 	Versions map[string]aptUpgrade
+	// KeptBy (the fix of 19 December 2026) are the installed packages APT's
+	// simulation shows broken at one of its steps and that it neither
+	// removes nor installs: the packages whose dependencies the change
+	// breaks and which stay, so whatever it installs is installed for them
+	// (Ubuntu 26.04 purging Exim: "Inst postfix ... [exim4-base:amd64 ]"
+	// after "Purg exim4-config [...] [exim4-base:amd64 bsd-mailx:amd64 ]":
+	// bsd-mailx). Base names, valid package names only, in APT's order.
+	// KeptBy: benzetimin bir adımında bozuk gösterdiği, kaldırmadığı ve
+	// kurmadığı kurulu paketler; kurulacaklar onlar için kurulur.
+	KeptBy []string
+}
+
+// aptBrokenAtStep reads the packages APT's simulation prints as broken after
+// a step: a trailing " [name:arch name:arch ]" group, each name followed by a
+// space (apt's pkgSimulate::ShortBreaks). A version in brackets ("[1.0-1]")
+// never ends with a space, so it is never read as one.
+func aptBrokenAtStep(line string) []string {
+	if !strings.HasSuffix(line, " ]") {
+		return nil
+	}
+	open := strings.LastIndex(line, " [")
+	if open < 0 {
+		return nil
+	}
+	var names []string
+	for _, field := range strings.Fields(line[open+2 : len(line)-1]) {
+		if name := packageBaseName(field); validPackageName(name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // aptUpgrade is one installed package's version now and after, and the
@@ -234,10 +295,15 @@ func aptInstOrigins(line, version string) []aptOrigin {
 func parseAptSimulation(out []byte) aptSimulation {
 	var sim aptSimulation
 	seen := map[string]bool{}
+	var broken []string
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
 		if len(fields) < 2 {
 			continue
+		}
+		switch fields[0] {
+		case "Purg", "Remv", "Inst", "Conf":
+			broken = append(broken, aptBrokenAtStep(strings.TrimSpace(line))...)
 		}
 		switch fields[0] {
 		case "Purg", "Remv":
@@ -272,6 +338,15 @@ func parseAptSimulation(out []byte) aptSimulation {
 					}
 				}
 			}
+		}
+	}
+	changed := map[string]bool{}
+	for _, name := range append(append([]string{}, sim.Removed...), sim.Installed...) {
+		changed[packageBaseName(name)] = true
+	}
+	for _, name := range broken {
+		if !changed[name] && !slices.Contains(sim.KeptBy, name) {
+			sim.KeptBy = append(sim.KeptBy, name)
 		}
 	}
 	return sim
@@ -500,13 +575,17 @@ func planAptRemoval(ctx context.Context, run packageSimulationRunner, aptGet str
 
 	// 1. Without autoremove: the requested packages and their reverse
 	// dependencies (everything that depends on them).
-	plain, err := runAptSimulation(ctx, run, aptGet, append([]string{verb, "-o", "APT::Get::AutomaticRemove=false"}, requested...))
+	// The packages the removal takes along on a confirmation, when installed,
+	// are named with them (ConfirmableInstalled); classified below as
+	// Confirmable, never as requested.
+	simulated := append(append([]string{}, requested...), request.namedConfirmable(isRequested)...)
+	plain, err := runAptSimulation(ctx, run, aptGet, append([]string{verb, "-o", "APT::Get::AutomaticRemove=false"}, simulated...))
 	if err != nil {
 		return plan, err
 	}
 	// 2. With autoremove: plus every automatically installed package that is
 	// unused afterwards.
-	full, err := runAptSimulation(ctx, run, aptGet, append([]string{verb, "--auto-remove"}, requested...))
+	full, err := runAptSimulation(ctx, run, aptGet, append([]string{verb, "--auto-remove"}, simulated...))
 	if err != nil {
 		return plan, err
 	}
@@ -581,11 +660,21 @@ func planAptRemoval(ctx context.Context, run packageSimulationRunner, aptGet str
 		}
 		extra = append(extra, name)
 	}
+	// What the package manager would INSTALL is never a removal (the fix of
+	// 19 December 2026): each is named with the installed packages that need
+	// it, as APT's own answer shows them (aptSimulation.KeptBy).
+	// Kurulacaklar kaldırma değildir; onlara ihtiyaç duyan kurulu paketlerle
+	// birlikte adlandırılır.
+	var keptBy []string
+	if names := uniquePackageNames(append(append([]string{}, plain.KeptBy...), full.KeptBy...)); len(names) > 0 {
+		sort.Strings(names)
+		keptBy = names[:min(len(names), packageRemovalCollateralCap)]
+	}
 	for _, sim := range []aptSimulation{plain, full} {
 		for _, name := range sim.Installed {
 			if !seen["inst:"+name] {
 				seen["inst:"+name] = true
-				addCollateral(name, removalReasonWouldInstall, "")
+				plan.Collateral = append(plan.Collateral, transport.PackageRemovalCollateral{Package: name, Reason: removalReasonWouldInstall, NeededBy: keptBy})
 			}
 		}
 	}
@@ -760,15 +849,48 @@ func collateralRefusal(plan packageRemovalPlan) *packageRemovalRefusal {
 	if len(collateral) > packageRemovalCollateralCap {
 		collateral = collateral[:packageRemovalCollateralCap]
 	}
-	return &packageRemovalRefusal{
-		Code: errCodeRemovalWouldRemoveOthers,
-		Message: fmt.Sprintf(
-			"removing %s would also remove packages it did not name: %s; nothing was changed",
-			strings.Join(plan.Requested, ", "),
-			strings.Join(capNames(names, 12), ", "),
-		),
-		Collateral: collateral,
+	// Installs are said as installs, with the installed packages that need
+	// them (the fix of 19 December 2026: Ubuntu's postfix and ssl-cert were
+	// said as packages the removal "would also remove").
+	// Kurulacaklar kurulacak diye, onlara ihtiyaç duyanlarla söylenir.
+	var installs, removes, keptBy []string
+	for _, item := range plan.Collateral {
+		if item.Reason == removalReasonWouldInstall {
+			installs = append(installs, item.Package)
+			for _, name := range item.NeededBy {
+				if !slices.Contains(keptBy, name) {
+					keptBy = append(keptBy, name)
+				}
+			}
+		} else {
+			removes = append(removes, item.Package)
+		}
 	}
+	if len(installs) == 0 {
+		return &packageRemovalRefusal{
+			Code: errCodeRemovalWouldRemoveOthers,
+			Message: fmt.Sprintf(
+				"removing %s would also remove packages it did not name: %s; nothing was changed",
+				strings.Join(plan.Requested, ", "),
+				strings.Join(capNames(names, 12), ", "),
+			),
+			Collateral: collateral,
+		}
+	}
+	message := fmt.Sprintf("removing %s would make the package manager install %s", strings.Join(plan.Requested, ", "), strings.Join(capNames(installs, 12), ", "))
+	if len(keptBy) > 0 {
+		verb := "needs"
+		if len(keptBy) > 1 {
+			verb = "need"
+		}
+		message += fmt.Sprintf(" to keep %s, which %s what is removed", strings.Join(capNames(keptBy, 12), ", "), verb)
+	}
+	message += "; a removal never installs anything"
+	if len(removes) > 0 {
+		message += fmt.Sprintf(", and it would also remove packages it did not name: %s", strings.Join(capNames(removes, 12), ", "))
+	}
+	message += "; nothing was changed"
+	return &packageRemovalRefusal{Code: errCodeRemovalWouldInstall, Message: message, Collateral: collateral}
 }
 
 // confirmationRefusal: the packages the plan takes along on a confirmation

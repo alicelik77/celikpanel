@@ -1514,6 +1514,16 @@ func planServiceRemovalWork(svc *core.ManagedService, packageName string, ops se
 	// confirmation (exim_removal.go); no other removal has any.
 	if eximRecognisedByPackage(svc, family) {
 		work.request.Confirmable = eximRemovalConfirmable(family)
+		// Those of them that are installed are named in the purge itself, so
+		// the package manager has no reason to install another mail server
+		// to keep them (Ubuntu 26.04, 19 December 2026); they still go only
+		// on the owner's confirmation (confirmationRefusal).
+		// Kurulu olanlar purge'de adıyla geçer; yine yalnız onayla giderler.
+		for _, name := range work.request.Confirmable {
+			if ops.packageInstalled(name) {
+				work.request.ConfirmableInstalled = append(work.request.ConfirmableInstalled, name)
+			}
+		}
 	}
 	if svc.ID == "php-fpm" && ops.boundPHPTools != nil {
 		work.boundTools = ops.boundPHPTools("")
