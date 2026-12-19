@@ -513,6 +513,8 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     okur; sitenin PHP'sine ve programlarına nginx üzerinden ulaşılır, onlar bu dosyaları okumaz.
   - `/etc/apache2` (D-055: Apache'nin site dosyaları da alan adlarını aynı biçimde söyler): Apache'nin
     ana süreci onu root olarak okur; sitenin PHP'sine Apache üzerinden ulaşılır, o bu dosyaları okumaz.
+    H1'den (19 Aralık 2026) beri, Apache'nin başka ailelerdeki adıyla klasörü `/etc/httpd` ile birlikte
+    (Debian ve Ubuntu'da yoktur) gizlidir.
   - `/var/log` (alan adı başına web günlükleri, posta günlüğü): korumalı birimler günlüklerini
     `/run/systemd/journal` üzerinden yazar, o kalır; sitenin kendi PHP'si `error_log = syslog` ile
     yazar.
@@ -520,6 +522,14 @@ sunucunun bir hizmetinin yeniden başlarken geri aldığı bir portu da dinleyeb
     onları root ya da kendi hesaplarıyla okur. Site postayı bir posta kutusunun girişiyle SMTP üzerinden
     gönderir; sunucunun `sendmail` programı bir site biriminin içinde zaten bir şey kazanmıyordu
     (`NoNewPrivileges`; `/var/spool/postfix` R4b'den önce de gizliydi).
+  - `/etc/exim4`, `/var/lib/exim4`, `/var/spool/exim4` (H1, 19 Aralık 2026; D-055): öteki posta
+    sunucusunun yönlendirmesi ve listeleri, Debian'ın onlardan kurduğu çalışan yapılandırma, bir de kuyruğu
+    (iletiler ve adresleri); `/etc/exim`, `/etc/mail` ve `/var/spool/exim` başka ailelerde aynı klasörlerin
+    adlarıdır (Arch'ta `/etc/mail` Exim'in yapılandırmasını tutar; Debian ve Ubuntu'da üçü de yoktur,
+    yanlarındaki `/etc/mailname` ve `/etc/mail.rc` dosyaları görünür kalır). Exim onları root olarak ya da
+    kendi hesabıyla okur; site postayı yukarıdaki gibi SMTP üzerinden gönderir. Exim'in `sendmail`
+    programı bir site biriminin içinde zaten bir şey kazanmıyordu (`NoNewPrivileges`: S2'de ölçüldü,
+    Exim'in günlük klasöründe durdu ve hiçbir şey kabul etmedi).
   - `/etc/letsencrypt`: sertifikaları nginx ve posta hizmetleri root olarak okur; sitenin kodu TLS'i
     hiçbir zaman kendisi sunmadı.
   - `/etc/bind`, `/var/cache/bind`, `/etc/named.conf`, `/var/named`, `/etc/powerdns`,
@@ -674,6 +684,38 @@ adımı yeniden çalıştırır. Sitenin kendi
 PHP hizmetinin durum okuması, bağlamayı taşımayan bir dosyayı o satır olmadan kanıtlar
 (`Caps.UnitWithoutAccountView`, adres engelinde olduğu gibi); bir programın durum kanıtı ise eksik
 bağlamayı olduğu gibi bildirir.
+
+**Liste büyüdüğünde (H1, 19 Aralık 2026).** Adım bir birimin gizli yollar satırını yalnız bu sürümün
+satırı ya da yayımlanmış bir sürümün yazdığı bir satır olarak tanır; bunlar bugünkü listelerden
+hesaplanmaz, sabit metin olarak tutulur (`sitesandbox.publishedHiddenLines`: alpha.170'in iki satırı ve
+beta.1 ile beta.2'nin her tür için yazdığı tek satır). Böylece beta.1 ya da beta.2'den güncellenen bir
+sunucuda aynı adım, hiçbir düğme olmadan, CelikPanel'in kendi değişmemiş birimlerine Apache'nin ve
+Exim'in klasörlerini de gizleyen satırı yerinde ve yeniden mühürlenmiş olarak verir ve çalışan her
+birimi bir kez yeniden başlatır; bu yeniden başlatmaya kadar çalışan bir birim başladığı görünümü korur,
+yeniden başlatılıp yeniden çalışmayan bir birim, yukarıdaki gibi, çalışana kadar kritik
+(`start_failed`) olarak adlandırılır. Zamanlanmış görevler ilk başlangıçta bir kez yeniden yazılır
+(çizim sürümü 6); çalışan bir görev sonraki çalışmasına kadar görünümünü korur. Satırını sahibin
+değiştirdiği bir birim önceki gibi bırakılır ve adlandırılır. Listesi değişmiş olarak yayımlanan bir
+sürümün satırı, o sürümün yayın kaydıyla oraya sabitlenir (OPERATIONS.tr.md §3); sabitlenene kadar bir
+test başarısız olur.
+
+Daha yeni bir sürümün satırı (bu sürümün satırı ve ardından gelen başka `-/mutlak/yol` sözcükleri,
+CelikPanel'in geçerli mührü altında) olduğu gibi bırakılır: yazılmaz, yeniden başlatılmaz, adlandırılmaz,
+görünümde zaten sayılır. Böylece listesi yeniden büyümüş sonraki bir sürümden bu sürüme döndürülen bir
+sunucu hiçbir şey göstermez. Bunun dışındaki her şey (bir sözcüğün çıkarılması, yerinin değişmesi ya da
+tiresinin düşmesi, ikinci bir satır) önceki gibi reddedilir; sahibin elle değiştirdiği bir satır önce mühürde
+takılır.
+
+Adım çalıştıktan sonra beta.2'ye (ya da beta.1'e) dönüş: birimler bu sürümün daha geniş satırını korur ve
+bir işlem onları yeniden yazana kadar korunmaya devam eder. beta.2'nin kendi adımı yalnız kendi satırını
+tanır; bu yüzden her panel başlangıcında ve her saat her site birimini "unexpected_form" olarak, yöneticiye
+tek bir uyarıda adlandırır ve programın sayfasından yeniden yazılmasını önerir; bunu yapmak o birimi
+beta.2'nin daha dar satırına geri götürür. Hiçbir şey yapmak gerekmez; yeniden güncellemek uyarıyı
+kaldırır. beta.2 zamanlanmış görevleri kendi satırıyla yeniden yazar. Böyle bir dönüş her zaman sahibin
+başlattığı bir dönüştür: güncelleme yeni ajanı ve paneli başlatmadan önce tamamlanmayı işaretler, yeni
+panelin açılış denetimi ondan önce çalışır ve bu adıma hiç ulaşmaz, bu adım da bir panelin olağan
+başlangıcından yaklaşık üç dakika sonra çalışır; tamamlanmadan sonra güncelleme ileri tamamlanır, kendi
+kendine geri alınmaz (RESILIENCE-CONTRACT, sahibin başlattığı güncelleme hücreleri).
 
 **CelikPanel'in bir sitenin hesabıyla çalıştırdıkları (R4c3, 17 Aralık 2026).** Bir sitenin
 veritabanına yüklenen veritabanı dosyası (içe aktarma, geri yükleme, taşıma), bir uygulamanın kurulum

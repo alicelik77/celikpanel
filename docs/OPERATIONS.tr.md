@@ -133,6 +133,16 @@ kimlik doğrulamasının, VM erişiminin veya reboot/güvenlik duvarı çıktıs
 olmaması dağıtım engelidir; başarı varsayma gerekçesi değildir. Bu kanıtlar
 olmadan üretim dağıtımı başlatılamaz.
 
+Site birimleri değişmiş bir gizli yollar satırı taşıyan (`sitesandbox.SiteHiddenPathsLine`: bir sitenin
+kodunu çalıştıran her birimin tek `InaccessiblePaths=` satırı) yayımlanmış bir sürümün yayın kaydı, o
+satırı sabitler: sürümün etiketinde çizilen satırı, sürümün adıyla, metin olarak
+`internal/sitesandbox/siteview.go` içindeki `publishedHiddenLines` listesine ekler (ya da sürümü, o
+satırı zaten taşıyan girdiye ekler); etiketin çizdiği satırlar
+`internal/sitesandbox/testdata/published-hidden-lines/` altına konur. Site görünümü adımı bir birimi
+sonraki sürümün satırına yalnız sabitlenmiş bir satırdan getirir; dışarıda kalan bir satır, o sürümün
+yazdığı her birimi sonraki güncellemeden sonra dar listesiyle bırakır.
+`TestTheNewestPublishedHiddenLineIsFrozen` satır sabitlenene kadar başarısız olur (H1, 19 Aralık 2026).
+
 ## 4. Güncelleme modları
 
 ### Herkese açık hazır paket yolu (normal kullanıcılar)

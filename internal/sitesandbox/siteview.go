@@ -2,6 +2,7 @@ package sitesandbox
 
 import (
 	"errors"
+	"path"
 	"strings"
 )
 
@@ -19,23 +20,80 @@ import (
 // writes it, in the same write, also in a unit that already had the view.
 // Nothing else of the text changes (its Description keeps the domain
 // until the unit is next written by an operation on it). A unit started after
-// the change carries it from that start.
+// the change carries it from that start. H1 (19 December 2026): the list grew
+// by Apache's and Exim's folders, so a unit with the one line beta.1 and
+// beta.2 wrote is brought to this release's line by the same write, in place,
+// exactly as alpha.170's are (publishedHiddenLines).
 
-// earlierHiddenLines are the InaccessiblePaths= lines a release before R4b
-// rendered for the site kinds: every kind but PHP, and a site's own PHP
-// service (with the system bus), each ending with the logins' folders (13 Dec
-// 2026; units written before that were brought to it by that release's
-// generation rules or are of an earlier generation, which the step names).
-// They are alpha.170's, and stay exactly these: R4c (17 December 2026) adds
-// the sandbox helper's root to this release's one list (NameHiddenPaths), and
-// the R4b forms of this branch without it were never published, so only
-// alpha.170's lines and this release's line exist on servers.
+// The InaccessiblePaths= lines published releases wrote into site units (H1,
+// 19 December 2026). They are frozen text, never computed from the lists in
+// directives.go: a list that grows must not change what the step recognises
+// as a line CelikPanel wrote, or every unit of the release before it would be
+// named "not one CelikPanel wrote" and left with the narrower line.
+//
+//   - v0.1.0-alpha.170 rendered two lines for the site kinds: every kind but a
+//     site's own PHP service, and that service with the system bus, each
+//     ending with the logins' folders (13 Dec 2026; units written before that
+//     were brought to it by that release's generation rules or are of an
+//     earlier generation, which the step names). Frozen as
+//     earlierHiddenLines() rendered them on main 402d7a9c3, from the family
+//     list (InaccessiblePaths), which is unchanged since.
+//   - v0.1.0-beta.1 (release commit 82ea7e35c) and v0.1.0-beta.2 (2436d0b1c)
+//     rendered one line for every kind that runs a site's code (R4b and R4c:
+//     the family, NameHiddenPaths of that time, the logins' folders): the
+//     same text in both, taken from SiteHiddenPathsLine() built at each tag,
+//     and the line in every site unit those releases wrote (programs, Python
+//     apps, service apps, Node.js sites, a site's own PHP service, scheduled
+//     tasks, the steps).
+//
+// The R4b forms of the branch before beta.1 without the sandbox helper's root
+// were never published, so no other line exists on servers.
+const (
+	hiddenLineAlpha170 = "InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel " +
+		"-/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains " +
+		"-/var/spool/postfix -/run/celikpanel-ftp"
+	hiddenLineAlpha170PHP = "InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel " +
+		"-/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains " +
+		"-/var/spool/postfix -/run/dbus -/run/celikpanel-ftp"
+	hiddenLineBeta1 = "InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel " +
+		"-/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains " +
+		"-/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail " +
+		"-/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns " +
+		"-/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd " +
+		"-/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid " +
+		"-/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim " +
+		"-/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd " +
+		"-/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports " +
+		"-/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp " +
+		"-/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-sandbox -/run/celikpanel-ftp"
+)
+
+// publishedHiddenLine is one frozen line and the published releases that
+// wrote it, oldest first.
+type publishedHiddenLine struct {
+	Releases []string
+	Line     string
+}
+
+// publishedHiddenLines are the lines the site view step brings to this
+// release's line, oldest first. When a release is published with a changed
+// list, its release record adds its line here as text, named by the release
+// (or adds the release to the entry whose line it kept);
+// TestTheNewestPublishedHiddenLineIsFrozen fails until it does.
+var publishedHiddenLines = []publishedHiddenLine{
+	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170},
+	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170PHP},
+	{Releases: []string{"v0.1.0-beta.1", "v0.1.0-beta.2"}, Line: hiddenLineBeta1},
+}
+
+// earlierHiddenLines are the frozen lines: the forms of the one
+// InaccessiblePaths= line SiteViewForm replaces with this release's.
 func earlierHiddenLines() []string {
-	family := append([]string{}, InaccessiblePaths...)
-	return []string{
-		"InaccessiblePaths=" + withOptional(append(append([]string{}, family...), LoginJailsHidden)),
-		"InaccessiblePaths=" + withOptional(append(append([]string{}, family...), PHPHiddenBus, LoginJailsHidden)),
+	out := make([]string, 0, len(publishedHiddenLines))
+	for _, p := range publishedHiddenLines {
+		out = append(out, p.Line)
 	}
+	return out
 }
 
 // Errors of SiteViewForm: the text is not a form the step changes, and is left
@@ -103,6 +161,15 @@ func SiteViewForm(body string) (string, bool, error) {
 	if lines[hidden] == want && bound == hidden-1 && uring >= 0 {
 		return body, false, nil
 	}
+	// A newer release's form (H1 fix round, 19 December 2026): this
+	// release's line with further paths after it, the account files bound
+	// and io_uring refused where this release writes them. It hides more,
+	// never less, and only CelikPanel's own text reaches here (the step
+	// checks the seal first), so a server taken back to this release leaves
+	// it as it is: unchanged, not restarted, not named.
+	if newerHiddenLine(lines[hidden], want) && bound == hidden-1 && uring >= 0 {
+		return body, false, nil
+	}
 	known := lines[hidden] == want
 	for _, earlier := range earlierHiddenLines() {
 		if lines[hidden] == earlier {
@@ -130,6 +197,31 @@ func SiteViewForm(body string) (string, bool, error) {
 		}
 	}
 	return strings.Join(out, "\n"), true, nil
+}
+
+// newerHiddenLine says whether line is want followed by one or more further
+// words, each an optional absolute path ("-/a/b": a dash, a clean absolute
+// path, no space, quote, backslash, control character or "%", and not "/"
+// itself) that want does not already name. Anything else (a word of want
+// removed, moved or without its dash, a word in the middle, a second space)
+// is not this shape.
+func newerHiddenLine(line, want string) bool {
+	rest, ok := strings.CutPrefix(line, want+" ")
+	if !ok || rest == "" {
+		return false
+	}
+	known := map[string]bool{}
+	for _, w := range strings.Split(strings.TrimPrefix(want, "InaccessiblePaths="), " ") {
+		known[w] = true
+	}
+	for _, w := range strings.Split(rest, " ") {
+		p, ok := strings.CutPrefix(w, "-")
+		if !ok || len(p) < 2 || p[0] != '/' || path.Clean(p) != p || known[w] || CheckValue(p) != nil {
+			return false
+		}
+		known[w] = true
+	}
+	return true
 }
 
 // ErrSiteViewCallLine: the unit has not exactly one line of the family's call
