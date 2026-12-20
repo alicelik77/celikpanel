@@ -707,8 +707,8 @@ const screenPartBudgets = {
   // the mailbox too (mfwd., the mailbox row's "Forward…", what a mailbox deletion keeps, the
   // forwarding's action log words). A new part, since "mailWork" and "mailDatabases" are near
   // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
-  // larger built file (Turkish, measured 3.24 KiB raw / 1.12 KiB gzip).
-  mailForward: kib(4.5, 1.5),
+  // larger built file (Turkish, measured 3.44 KiB raw / 1.19 KiB gzip after the review's words).
+  mailForward: kib(4.75, 1.6),
   // 20 December 2026: a mailbox's size in GB with "No limit", the plan's refusal of a size above its
   // largest mailbox and the row's "Copy its mail…", moved out of "mailDatabases", which stood 0.64 KiB
   // over its ceiling with them; no existing part's budget is raised. Set with at least 25% headroom
