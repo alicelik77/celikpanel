@@ -17,7 +17,7 @@ export const trRefusalsScreens: Record<RefusalsScreenKey, string> = {
     "mailauth.autoFailed": "Otomatik posta kurulumu sıraya alınmadı",
     "mailauth.keyFailed": "DKIM anahtarı oluşturulmadı",
     "mailauth.applyFailed": "Kayıt eklenmedi",
-    "mail.quotaFailed": "Kota değiştirilmedi",
+    "mail.quotaFailed": "Posta kutusunun en büyük boyutu değiştirilmedi",
     "mail.deleteAccountFailed": "Posta kutusu silinmedi",
     "mail.deleteForwarderFailed": "Yönlendirme silinmedi",
     "databases.deleteDbFailed": "Veritabanı silinmedi",

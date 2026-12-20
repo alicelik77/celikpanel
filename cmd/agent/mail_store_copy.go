@@ -51,8 +51,11 @@ type mailStoreCopier interface {
 	// messageIDs are the Message-IDs of every message in the mailbox.
 	messageIDs(ctx context.Context, address string) (map[string]bool, error)
 	// freeBytes is the space left on the file system that holds the
-	// mailbox's mail (watched when the mailbox has no size limit).
+	// mailbox's mail (watched for every mailbox while it is copied into).
 	freeBytes(ctx context.Context, address string) (int64, error)
+	// storeFreeBytes is the space left on the file system that holds new
+	// mailboxes' mail (a Check of a mailbox not created yet).
+	storeFreeBytes(ctx context.Context) (int64, error)
 	// messageCount is how many messages the mailbox holds now.
 	messageCount(ctx context.Context, address string) (int, error)
 	// unusableFolder names an old server's folder this mail store cannot
@@ -205,15 +208,27 @@ func (dovecot24Copier) freeBytes(ctx context.Context, address string) (int64, er
 	if !filepath.IsAbs(home) {
 		return 0, fmt.Errorf("the mailbox's folder could not be read")
 	}
-	// A mailbox that never held mail may have no folder yet: its nearest
-	// existing parent is on the same file system.
-	for home != "/" {
-		if _, err := os.Stat(home); err == nil {
+	return mailStoreFreeBytes(nearestExistingFolder(home))
+}
+
+// nearestExistingFolder: a mailbox that never held mail may have no folder
+// yet; its nearest existing parent is on the same file system.
+func nearestExistingFolder(path string) string {
+	for path != "/" {
+		if _, err := os.Stat(path); err == nil {
 			break
 		}
-		home = filepath.Dir(home)
+		path = filepath.Dir(path)
 	}
-	return mailStoreFreeBytes(home)
+	return path
+}
+
+func (dovecot24Copier) storeFreeBytes(context.Context) (int64, error) {
+	root, err := managedMailRootPath()
+	if err != nil {
+		return 0, fmt.Errorf("the mail folder could not be read: %w", err)
+	}
+	return mailStoreFreeBytes(nearestExistingFolder(root))
 }
 
 func (dovecot24Copier) messageCount(ctx context.Context, address string) (int, error) {

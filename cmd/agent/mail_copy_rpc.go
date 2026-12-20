@@ -64,9 +64,10 @@ var mailCopyRunLimit = 6 * time.Hour
 
 // The copy keeps a mailbox below its limit by a margin, so new mail is still
 // accepted while and after it copies (a full mailbox refuses new mail): the
-// larger of 5 % of the limit and 50 MB. A mailbox without a limit is kept
-// from filling the disk instead: the copy stops while at least
-// mailCopyDiskFloor is still free where the mailbox keeps its mail.
+// larger of 5 % of the limit and 50 MB. Every mailbox, with a limit or
+// without, is also kept from filling the disk (20 Dec 2026: a 100 GB mailbox
+// on a disk with 50 GB free would have filled it): the copy stops while at
+// least mailCopyDiskFloor is still free where the mailbox keeps its mail.
 const (
 	mailCopyMarginMin = 50 << 20
 	mailCopyDiskFloor = 2 << 30
@@ -103,6 +104,7 @@ type mailCopyRun struct {
 	folderTotal   int
 	messagesDone  int
 	messagesTotal int
+	bytesRead     int64
 	code, detail  string
 	certNames     []string
 	startedAt     time.Time
@@ -170,17 +172,66 @@ func mailCopyAnswer(resp *transport.MailCopyCheckResponse, err error) {
 	resp.Class = transport.MailCopyClassOf(f.code)
 }
 
-// mailCopyRoom is what may still be copied into the mailbox: up to its limit
-// less the margin, or, without a limit, the free space above the floor.
-func mailCopyRoom(ctx context.Context, copier mailStoreCopier, address string, used, limit int64) (int64, error) {
-	if limit > 0 {
-		return max(limit-mailCopyMargin(limit)-used, 0), nil
+// mailCopyRooms is what may still be copied in, by each of the two rooms:
+// the mailbox's (its limit less the margin, less what it holds; -1 when it has
+// no limit) and the disk's (its free space above the floor). The copy is held
+// to the smaller.
+type mailCopyRooms struct {
+	mailbox, disk int64
+}
+
+func (r mailCopyRooms) room() int64 {
+	if r.mailbox < 0 {
+		return r.disk
 	}
-	free, err := copier.freeBytes(ctx, address)
+	return min(r.mailbox, r.disk)
+}
+
+// reason is why needed bytes do not fit ("" when they do): the disk when the
+// disk cannot take them, whatever the mailbox's size (raising the size would
+// not help), otherwise the mailbox's size.
+func (r mailCopyRooms) reason(needed int64) string {
+	switch {
+	case needed <= r.room():
+		return ""
+	case needed > r.disk:
+		return transport.MailCopyRoomDisk
+	}
+	return transport.MailCopyRoomMailbox
+}
+
+// mailCopyMailboxRoom is the mailbox's room (-1 without a limit).
+func mailCopyMailboxRoom(used, limit int64) int64 {
+	if limit <= 0 {
+		return -1
+	}
+	return max(limit-mailCopyMargin(limit)-used, 0)
+}
+
+// mailCopyDiskRoom turns the free space read by free into the disk's room.
+func mailCopyDiskRoom(free int64, err error) (int64, error) {
 	if err != nil {
 		return 0, mailCopyFail(transport.MailCopyCodeSizeUnreadable, "the free space here could not be read: "+err.Error())
 	}
 	return max(free-mailCopyDiskFloor, 0), nil
+}
+
+// mailCopyRoom reads both rooms of a mailbox that exists here.
+func mailCopyRoom(ctx context.Context, copier mailStoreCopier, address string, used, limit int64) (mailCopyRooms, error) {
+	disk, err := mailCopyDiskRoom(copier.freeBytes(ctx, address))
+	if err != nil {
+		return mailCopyRooms{}, err
+	}
+	return mailCopyRooms{mailbox: mailCopyMailboxRoom(used, limit), disk: disk}, nil
+}
+
+// mailCopyRoomFailure is a Start's refusal (and the run's end) for mail that
+// does not fit, naming the room that is too small.
+func mailCopyRoomFailure(reason string) *mailCopyFailure {
+	if reason == transport.MailCopyRoomDisk {
+		return mailCopyFail(transport.MailCopyCodeDiskLow, "the mail at the old server does not fit in the free space of this server's disk")
+	}
+	return mailCopyFail(transport.MailCopyCodeTooSmall, "the mail at the old server does not fit below this mailbox's size limit")
 }
 
 // mailCopyRead is what a check found at the old server.
@@ -199,6 +250,7 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		return
 	}
 	var here map[string]bool
+	var rooms mailCopyRooms
 	if target.Exists {
 		if _, err := copier.mailboxUID(ctx, target.Address); err != nil {
 			mailCopyAnswer(resp, err)
@@ -210,7 +262,7 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 			return
 		}
 		resp.HereUsedBytes, resp.HereLimitBytes = used, limit
-		if resp.HereRoomBytes, err = mailCopyRoom(ctx, copier, target.Address, used, limit); err != nil {
+		if rooms, err = mailCopyRoom(ctx, copier, target.Address, used, limit); err != nil {
 			mailCopyAnswer(resp, err)
 			return
 		}
@@ -221,9 +273,17 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 			}
 		}
 	} else {
+		// The mailbox to create: its size (none for MailboxNoLimit), empty,
+		// on the file system that keeps new mailboxes.
 		resp.HereLimitBytes = int64(target.QuotaMB) << 20
-		resp.HereRoomBytes = max(resp.HereLimitBytes-mailCopyMargin(resp.HereLimitBytes), 0)
+		disk, err := mailCopyDiskRoom(copier.storeFreeBytes(ctx))
+		if err != nil {
+			mailCopyAnswer(resp, err)
+			return
+		}
+		rooms = mailCopyRooms{mailbox: mailCopyMailboxRoom(0, resp.HereLimitBytes), disk: disk}
 	}
+	resp.HereRoomBytes, resp.HereDiskRoomBytes = rooms.room(), rooms.disk
 	guard, err := mailCopyGuard(own)
 	if err != nil {
 		mailCopyAnswer(resp, err)
@@ -253,7 +313,8 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		}
 	}
 	resp.Folders, resp.Messages, resp.Bytes, resp.NeededBytes = selectable, read.messages, read.bytes, read.needed
-	resp.Fits = read.needed <= resp.HereRoomBytes
+	resp.RoomReason = rooms.reason(read.needed)
+	resp.Fits = resp.RoomReason == ""
 }
 
 // readOldMailbox signs in at the old server and reads every folder: its
@@ -423,11 +484,12 @@ func (r *mailCopyRun) status() transport.MailCopyRunStatus {
 	defer r.mu.Unlock()
 	out := transport.MailCopyRunStatus{RunID: r.id, Known: true, State: r.state, FolderIndex: r.folderIndex,
 		FolderTotal: r.folderTotal, MessagesCopied: r.messagesDone, MessagesTotal: r.messagesTotal,
-		Code: r.code, Detail: r.detail, CertNames: append([]string(nil), r.certNames...)}
+		BytesRead: r.bytesRead, Code: r.code, Detail: r.detail, CertNames: append([]string(nil), r.certNames...)}
 	if r.guard != nil && r.state == transport.MailCopyCopying {
 		folders, messages := r.guard.progress()
 		out.FolderIndex = min(folders, r.folderTotal)
 		out.MessagesCopied = min(messages, r.messagesTotal)
+		out.BytesRead = r.guard.readBytes()
 	}
 	out.Class = transport.MailCopyClassOf(r.code)
 	if !r.startedAt.IsZero() {
@@ -563,7 +625,7 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	if err != nil {
 		return mailCopyFail(transport.MailCopyCodeSizeUnreadable, err.Error())
 	}
-	room, err := mailCopyRoom(ctx, copier, r.address, used, limit)
+	rooms, err := mailCopyRoom(ctx, copier, r.address, used, limit)
 	if err != nil {
 		return err
 	}
@@ -589,11 +651,8 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	if name := copier.unusableFolder(read.layout, read.folders); name != "" {
 		return mailCopyLayoutFailure(name, `a folder name at the old server holds "." while that server separates folders with "/"`)
 	}
-	if read.needed > room {
-		if limit > 0 {
-			return mailCopyFail(transport.MailCopyCodeTooSmall, "the mail at the old server does not fit below this mailbox's size limit")
-		}
-		return mailCopyFail(transport.MailCopyCodeDiskLow, "the mail at the old server does not fit in the free space here")
+	if reason := rooms.reason(read.needed); reason != "" {
+		return mailCopyRoomFailure(reason)
 	}
 	selectable := 0
 	for _, folder := range read.folders {
@@ -619,9 +678,11 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	r.set(func() { r.guard = session })
 	defer func() {
 		folders, messages := session.progress()
+		read := session.readBytes()
 		r.set(func() {
 			r.guard = nil
 			r.folderIndex, r.messagesDone = min(folders, r.folderTotal), min(messages, r.messagesTotal)
+			r.bytesRead = read
 		})
 	}()
 
@@ -642,9 +703,9 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	}
 	defer os.Remove(invocation.ConfigPath)
 
-	// The watchdog: the copy stops a margin below the mailbox's limit, or,
-	// without a limit, while the disk still has its floor free. Sizes that
-	// cannot be read several times in a row stop it too.
+	// The watchdog: the copy stops a margin below the mailbox's limit and
+	// while the disk still has its floor free, both watched for every
+	// mailbox. Sizes that cannot be read several times in a row stop it too.
 	copyCtx, stopCopy := context.WithCancel(ctx)
 	defer stopCopy()
 	var watchStop *mailCopyFailure
@@ -659,19 +720,7 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 				return
 			case <-ticker.C:
 			}
-			var stop *mailCopyFailure
-			var err error
-			if limit > 0 {
-				var now int64
-				if now, _, err = copier.usage(copyCtx, r.address); err == nil && now >= limit-mailCopyMargin(limit) {
-					stop = mailCopyFail(transport.MailCopyCodeTooSmall, "the mailbox came near its size limit, so the copy stopped; mail copied so far stays")
-				}
-			} else {
-				var free int64
-				if free, err = copier.freeBytes(copyCtx, r.address); err == nil && free <= mailCopyDiskFloor {
-					stop = mailCopyFail(transport.MailCopyCodeDiskLow, "the disk here came near full, so the copy stopped; mail copied so far stays")
-				}
-			}
+			stop, err := mailCopyWatchOnce(copyCtx, copier, r.address, limit)
 			if copyCtx.Err() != nil {
 				return
 			}
@@ -732,6 +781,30 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 		return errMailCopyChangedDuringCopy
 	}
 	return nil
+}
+
+// mailCopyWatchOnce is one look of the watchdog: the mailbox near its limit
+// (when it has one) or the disk near its floor (always) stops the copy. err:
+// a size or the free space could not be read this time.
+func mailCopyWatchOnce(ctx context.Context, copier mailStoreCopier, address string, limit int64) (*mailCopyFailure, error) {
+	free, err := copier.freeBytes(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	if free <= mailCopyDiskFloor {
+		return mailCopyFail(transport.MailCopyCodeDiskLow, "the disk here came near full, so the copy stopped; mail copied so far stays"), nil
+	}
+	if limit <= 0 {
+		return nil, nil
+	}
+	now, _, err := copier.usage(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	if now >= limit-mailCopyMargin(limit) {
+		return mailCopyFail(transport.MailCopyCodeTooSmall, "the mailbox came near its size limit, so the copy stopped; mail copied so far stays"), nil
+	}
+	return nil, nil
 }
 
 // errMailCopyChangedDuringCopy ends a run as done with its note.

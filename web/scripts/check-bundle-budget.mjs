@@ -709,6 +709,11 @@ const screenPartBudgets = {
   // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
   // larger built file (Turkish, measured 3.24 KiB raw / 1.12 KiB gzip).
   mailForward: kib(4.5, 1.5),
+  // 20 December 2026: a mailbox's size in GB with "No limit", the plan's refusal of a size above its
+  // largest mailbox and the row's "Copy its mail…", moved out of "mailDatabases", which stood 0.64 KiB
+  // over its ceiling with them; no existing part's budget is raised. Set with at least 25% headroom
+  // from its larger built file (Turkish, measured 0.97 KiB raw / 0.48 KiB gzip); mailDatabases is 42.71 / 11.95 KiB after.
+  mailboxSize: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

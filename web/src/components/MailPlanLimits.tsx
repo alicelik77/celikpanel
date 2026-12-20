@@ -7,6 +7,7 @@ import { inputClass } from './ui';
 import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, changedRowClass } from './kit/save/SaveBar';
 import { useSaveWords } from './kit/save/words';
+import { gbToMb, mbToGbText } from '../lib/mailboxSize';
 
 // The mail settings of hosting plans (alpha.128, gap G12): the largest
 // mailbox a plan allows and its outgoing values. Empty is the server's value.
@@ -45,6 +46,12 @@ const FIELDS: (keyof Limits)[] = ['mailbox_size_mb', 'outgoing_mailbox', 'outgoi
 type Values = Record<string, string>;
 const key = (plan: Plan, field: keyof Limits) => `${plan.id}:${field}`;
 const number = (text: string) => (text.trim() === '' ? null : Math.max(0, parseInt(text, 10) || 0));
+// The largest mailbox is typed and shown in GB (20 Dec 2026); the server keeps MB.
+const shown = (field: keyof Limits, value: number | null) =>
+    value === null ? '' : field === 'mailbox_size_mb' ? mbToGbText(value) : value.toString();
+const sent = (field: keyof Limits, text: string) =>
+    field === 'mailbox_size_mb' ? (text.trim() === '' ? null : gbToMb(text)) : number(text);
+const sizeInvalid = (text: string) => text.trim() !== '' && gbToMb(text) === null;
 
 export function MailPlanLimits() {
     const { t } = useMailOutgoingWords();
@@ -52,7 +59,7 @@ export function MailPlanLimits() {
     const read = useRemote(PLAN_LIMITS_URL, decodePlans);
     const plans = lastKnown(read.remote)?.value;
     const known = useMemo(() => (plans
-        ? Object.fromEntries(plans.flatMap((plan) => FIELDS.map((field) => [key(plan, field), plan.limits[field]?.toString() ?? ''])))
+        ? Object.fromEntries(plans.flatMap((plan) => FIELDS.map((field) => [key(plan, field), shown(field, plan.limits[field] ?? null)])))
         : null), [plans]);
     const draft = useDraft<Values>(known);
     const labels: Record<keyof Limits, string> = {
@@ -69,7 +76,7 @@ export function MailPlanLimits() {
                 const res = await fetch(PLAN_LIMITS_URL, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ owner_kind: 'plan', owner_id: plan.id, ...Object.fromEntries(FIELDS.map((field) => [field, number(values[key(plan, field)] ?? '')])) }),
+                    body: JSON.stringify({ owner_kind: 'plan', owner_id: plan.id, ...Object.fromEntries(FIELDS.map((field) => [field, sent(field, values[key(plan, field)] ?? '')])) }),
                 });
                 if (!res.ok) {
                     showToast('error', apiErrorText(await readApiError(res), t));
@@ -87,6 +94,8 @@ export function MailPlanLimits() {
     });
     if (!plans || !draft.values) return null;
     const values = draft.values;
+    // A size that is not one keeps Save closed, with the reason, rather than clearing the plan's limit.
+    const badSize = plans.some((plan) => sizeInvalid(values[key(plan, 'mailbox_size_mb')] ?? ''));
     return (
         <section id="mail-plan-limits" className="mt-5 scroll-mt-24 rounded-xl border border-border bg-surface p-5" data-mail-plan-limits>
             <h3 className="mb-1 text-sm font-semibold text-fg">{t('mout.plans.title')}</h3>
@@ -110,8 +119,10 @@ export function MailPlanLimits() {
                                         <td className="py-2 pl-2 pr-3 font-medium text-fg">{plan.name}{rowChanged && <ChangedMark />}</td>
                                         {FIELDS.map((field) => (
                                             <td key={field} className="py-2 pr-3">
-                                                <input type="number" min={field === 'mailbox_size_mb' ? 1 : 0} value={values[key(plan, field)] ?? ''} placeholder="—"
+                                                <input type={field === 'mailbox_size_mb' ? 'text' : 'number'} inputMode={field === 'mailbox_size_mb' ? 'decimal' : undefined}
+                                                    min={field === 'mailbox_size_mb' ? undefined : 0} value={values[key(plan, field)] ?? ''} placeholder="—"
                                                     aria-label={`${plan.name}: ${labels[field]}`} disabled={draft.saving}
+                                                    aria-invalid={(field === 'mailbox_size_mb' && sizeInvalid(values[key(plan, field)] ?? '')) || undefined}
                                                     onChange={(event) => draft.set(key(plan, field), event.target.value)}
                                                     className={`${inputClass} py-1 field-xs`} />
                                             </td>
@@ -127,7 +138,7 @@ export function MailPlanLimits() {
                 className="-mx-5 px-5"
                 count={draft.count}
                 saving={draft.saving}
-                blockedBy={read.remote.state !== 'known' ? say('stale') : undefined}
+                blockedBy={read.remote.state !== 'known' ? say('stale') : badSize ? t('mail.size.invalid') : undefined}
                 unknown={draft.outcome === 'unknown' ? { held: draft.held, checking: read.reading, onCheck: () => void read.retry() } : undefined}
                 onSave={save}
                 onDiscard={draft.reset}

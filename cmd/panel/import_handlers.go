@@ -548,6 +548,10 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 				fail("mail:"+email, fmt.Errorf("invalid imported password hash"))
 				continue
 			}
+			// An archive without a size for the mailbox (or with 0) gives it
+			// 1 GB, not "no limit" (transport.MailboxNoLimit): an archive cannot
+			// tell "no limit" from "no size written", and a mailbox without a
+			// limit may fill the disk; the owner can choose no limit afterwards.
 			quota := acc.QuotaMB
 			if quota <= 0 {
 				quota = 1024

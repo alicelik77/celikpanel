@@ -24,8 +24,9 @@ import (
 // sahiplenmesinden önce sunucunun bu adres için ne tuttuğunu burada okur.
 // Hiçbir şey değiştirilmez.
 
-// dovecotQuotaRule is the size limit in the form dovecotQuotaFields writes.
-var dovecotQuotaRule = regexp.MustCompile(`(?:^|\s)userdb_quota_rule=\*:storage=([0-9]+)M(?:\s|$)`)
+// dovecotQuotaRule is the size limit in the form dovecotQuotaFields writes:
+// "<n>M", or "0" for a mailbox without a size limit.
+var dovecotQuotaRule = regexp.MustCompile(`(?:^|\s)userdb_quota_rule=\*:storage=(?:([0-9]+)M|(0))(?:\s|$)`)
 
 // MailboxOnServerV1 answers, read only, what the server's mail files hold
 // for one address.
@@ -136,8 +137,10 @@ func mailboxOnServer(users, vboxes []byte, email, local, domain string) transpor
 		}
 		if len(parts) == 8 {
 			if match := dovecotQuotaRule.FindStringSubmatch(parts[7]); match != nil {
-				if quota, err := strconv.Atoi(match[1]); err == nil && validateAgentQuota(quota) == nil {
-					out.QuotaMB = quota
+				if match[2] == "0" {
+					out.QuotaMB, out.QuotaFound = transport.MailboxNoLimit, true
+				} else if quota, err := strconv.Atoi(match[1]); err == nil && quota > 0 && validateAgentQuota(quota) == nil {
+					out.QuotaMB, out.QuotaFound = quota, true
 				}
 			}
 		}

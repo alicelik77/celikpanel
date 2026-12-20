@@ -79,7 +79,16 @@ type mailCopyGuardSession struct {
 	upstreams []*imapClient
 
 	bodyFetches atomic.Int64
+	// bytesRead counts every byte read from the old server and passed on, in
+	// both of the mail store's phases: first it reads each message's headers
+	// (tens of thousands of small answers, while bodyFetches stays at 0),
+	// then the messages themselves (20 Dec 2026: the counter stood at 0 for a
+	// long time and the owner thought the copy had stopped).
+	bytesRead atomic.Int64
 }
+
+// readBytes is how much has been read from the old server so far.
+func (s *mailCopyGuardSession) readBytes() int64 { return s.bytesRead.Load() }
 
 func newMailCopyGuardSession(host string, addrs []netip.Addr, g *netguard.Guard, user string,
 	password transport.MailCopySecret, token string, allowUID int) *mailCopyGuardSession {
@@ -292,6 +301,7 @@ func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstr
 		// The bytes the reader already holds first, then the stream.
 		if n := upstream.r.Buffered(); n > 0 {
 			buffered, _ := upstream.r.Peek(n)
+			s.bytesRead.Add(int64(n))
 			if !toTool(buffered) {
 				return
 			}
@@ -300,8 +310,11 @@ func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstr
 		buf := make([]byte, 32<<10)
 		for {
 			n, err := upstream.conn.Read(buf)
-			if n > 0 && !toTool(buf[:n]) {
-				return
+			if n > 0 {
+				s.bytesRead.Add(int64(n))
+				if !toTool(buf[:n]) {
+					return
+				}
 			}
 			if err != nil {
 				if err != io.EOF && !ended.Load() && !s.closing.Load() {

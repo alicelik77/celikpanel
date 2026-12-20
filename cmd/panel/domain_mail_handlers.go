@@ -213,7 +213,10 @@ func (p *Panel) handleAddEmailAccount(w http.ResponseWriter, r *http.Request, do
 	var request struct {
 		Address  string `json:"address"`
 		Password string `json:"password"`
-		QuotaMB  int    `json:"quota_mb"`
+		// QuotaMB must be sent: 0 is a mailbox without a size limit
+		// (transport.MailboxNoLimit), so a request without it is refused
+		// rather than read as "no limit".
+		QuotaMB *int `json:"quota_mb"`
 	}
 	if err := decodeStrictJSON(w, r, &request); err != nil {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
@@ -238,12 +241,13 @@ func (p *Panel) handleAddEmailAccount(w http.ResponseWriter, r *http.Request, do
 		writeClientError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if request.QuotaMB <= 0 || request.QuotaMB > transport.MaxMailboxQuotaMB {
+	if request.QuotaMB == nil || !transport.ValidMailboxQuotaMB(*request.QuotaMB) {
 		writeClientError(w, http.StatusBadRequest, "quota is outside the allowed range")
 		return
 	}
+	quotaMB := *request.QuotaMB
 	// alpha.128 (G12): within the plan's largest mailbox.
-	if p.refuseMailboxAbovePlan(w, r, domainID, request.QuotaMB) {
+	if p.refuseMailboxAbovePlan(w, r, domainID, quotaMB) {
 		return
 	}
 	// A mailbox that already exists is the person's to use, not a server
@@ -276,7 +280,7 @@ func (p *Panel) handleAddEmailAccount(w http.ResponseWriter, r *http.Request, do
 	}
 	result, err := tx.ExecContext(r.Context(),
 		"INSERT INTO email_accounts (domain_id, address, password_hash, quota_mb) VALUES (?, ?, ?, ?)",
-		domainID, address, "managed-by-agent", request.QuotaMB)
+		domainID, address, "managed-by-agent", quotaMB)
 	if err != nil {
 		rollbackErr := rollbackMailTx(tx, err)
 		if rollbackErr == err && isEmailAccountAddressTaken(err) {
@@ -295,7 +299,7 @@ func (p *Panel) handleAddEmailAccount(w http.ResponseWriter, r *http.Request, do
 	// alpha.135: mail an earlier deletion left at this address is put into
 	// the holding list (30 days) first, so the new mailbox starts empty.
 	added, err := p.callMailMutationAnswer(r.Context(), "Agent.AddMailAccount", &transport.MailAccount{
-		Email: address, Password: request.Password, QuotaMB: request.QuotaMB, LeftDomainID: domainID,
+		Email: address, Password: request.Password, QuotaMB: quotaMB, LeftDomainID: domainID,
 	})
 	if err != nil {
 		rollbackErr := rollbackMailTx(tx, err)
@@ -555,15 +559,17 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 }
 
 func (p *Panel) handleUpdateEmailQuota(w http.ResponseWriter, r *http.Request, domainID int) {
-	var request struct {
-		ID      int `json:"id"`
-		QuotaMB int `json:"quota_mb"`
+	var body struct {
+		ID int `json:"id"`
+		// Must be sent: 0 is transport.MailboxNoLimit.
+		QuotaMB *int `json:"quota_mb"`
 	}
-	if err := decodeStrictJSON(w, r, &request); err != nil ||
-		request.ID <= 0 || request.QuotaMB <= 0 || request.QuotaMB > transport.MaxMailboxQuotaMB {
+	if err := decodeStrictJSON(w, r, &body); err != nil ||
+		body.ID <= 0 || body.QuotaMB == nil || !transport.ValidMailboxQuotaMB(*body.QuotaMB) {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	request := struct{ ID, QuotaMB int }{body.ID, *body.QuotaMB}
 	// alpha.128 (G12): within the plan's largest mailbox.
 	if p.refuseMailboxAbovePlan(w, r, domainID, request.QuotaMB) {
 		return

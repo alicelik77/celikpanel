@@ -87,7 +87,8 @@ func TestAddMailAccountRejectsInvalidInputBeforeMutation(t *testing.T) {
 		{Email: "other@example.com", Password: "long-enough\ninjected", QuotaMB: 10},
 		{Email: "other@example.com", Password: "long-enough\rinjected", QuotaMB: 10},
 		{Email: "other@example.com", Password: "long-enough\x00injected", QuotaMB: 10},
-		{Email: "other@example.com", Password: "long-enough", QuotaMB: 0},
+		// 0 is a mailbox without a size limit since 20 Dec 2026; below it is not a size.
+		{Email: "other@example.com", Password: "long-enough", QuotaMB: -1},
 		{Email: "other@example.com", Password: "long-enough", QuotaMB: transport.MaxMailboxQuotaMB + 1},
 	}
 	for _, request := range tests {

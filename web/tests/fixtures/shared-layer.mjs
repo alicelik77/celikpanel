@@ -181,6 +181,8 @@ export const mailSetupLibURL = compileSource('lib/mailSetup.ts', (specifier) => 
 export const mailOutgoingLibURL = compileSource('lib/mailOutgoing.ts', unexpected('lib/mailOutgoing.ts'));
 // 20 Dec 2026: what a domain's forwarders say (to several addresses, kept in the mailbox too).
 export const mailForwardLibURL = compileSource('lib/mailForward.ts', unexpected('lib/mailForward.ts'));
+// 20 Dec 2026: a mailbox's size in GB, "no limit" included (no imports of its own).
+export const mailboxSizeURL = compileSource('lib/mailboxSize.ts', unexpected('lib/mailboxSize.ts'));
 export const roundcubeUpdateURL = compileSource('lib/roundcubeUpdate.ts', (specifier) => (
   specifier.endsWith('/webmailAddress') ? webmailAddressLibURL : unexpected('lib/roundcubeUpdate.ts')(specifier)
 ));
@@ -363,6 +365,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/mailSetup': mailSetupLibURL,
     '/lib/mailOutgoing': mailOutgoingLibURL,
     '/lib/mailForward': mailForwardLibURL,
+    '/lib/mailboxSize': mailboxSizeURL,
     '/lib/supportTable': supportTableURL,
     '/lib/offeredVersions': offeredVersionsURL,
     '/lib/vendorLane': vendorLaneURL,
@@ -429,6 +432,8 @@ export function sharedLayer(stubURL, extra = {}) {
   if (!extra['/FirewallPanel']) table['/FirewallPanel'] = compileSource('components/FirewallPanel.tsx', resolve);
   if (!extra['/InstallPreviewNotes']) table['/InstallPreviewNotes'] = compileSource('components/InstallPreviewNotes.tsx', resolve);
   if (!extra['/SupportMark']) table['/SupportMark'] = compileSource('components/SupportMark.tsx', resolve);
+  // 20 Dec 2026: the one mailbox size field (GB, "No limit") is the shipped one.
+  if (!extra['/MailboxSizeField']) table['/MailboxSizeField'] = compileSource('components/MailboxSizeField.tsx', resolve);
   if (!extra['/LifeLine']) table['/LifeLine'] = compileSource('components/LifeLine.tsx', resolve);
   if (!extra['/RemovalTraces']) table['/RemovalTraces'] = compileSource('components/RemovalTraces.tsx', resolve);
   // alpha.123 (D-045): the removal plan's three groups and the install requirements.
