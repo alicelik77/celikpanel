@@ -83,6 +83,10 @@ const (
 	// A done run whose old mailbox changed while it was copied, twice: what
 	// arrived meanwhile may not be here yet; copying again later copies it.
 	MailCopyCodeChangedDuringCopy = "OLD_CHANGED_DURING_COPY"
+	// The Panel's own refusal of a Start line: the mailbox was copied
+	// before, and copying again (which also deletes here what was deleted at
+	// the old server since) was not confirmed. Nothing starts for it.
+	MailCopyCodeAgainUnconfirmed = "COPY_AGAIN_NOT_CONFIRMED"
 )
 
 // MailCopyClassOf is the D-024 kind of a reason code ("" for a run the person
@@ -94,7 +98,8 @@ func MailCopyClassOf(code string) string {
 	case MailCopyCodeHostInvalid, MailCopyCodeNameNotFound, MailCopyCodeAddressRefused, MailCopyCodePortClosed,
 		MailCopyCodeCertMismatch, MailCopyCodeCertExpired, MailCopyCodeCertNotTrusted, MailCopyCodeTLSFailed,
 		MailCopyCodeNotIMAP, MailCopyCodeTooSmall, MailCopyCodeStoreUnsupported, MailCopyCodeMailboxUnknown,
-		MailCopyCodeLayoutUnsupported, MailCopyCodeBusy, MailCopyCodeSizeUnreadable, MailCopyCodeDiskLow:
+		MailCopyCodeLayoutUnsupported, MailCopyCodeBusy, MailCopyCodeSizeUnreadable, MailCopyCodeDiskLow,
+		MailCopyCodeAgainUnconfirmed:
 		return MailCopyPrerequisite
 	case MailCopyCodeStoppedByPerson, MailCopyCodeChangedDuringCopy, "":
 		return ""

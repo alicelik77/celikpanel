@@ -8,6 +8,7 @@ import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { formatDate } from '../lib/dateFormat';
 import { sizeWord } from './kit/words';
 import { useRemote } from '../lib/remote';
+import { confirmAction } from '../lib/confirmAction';
 import { useMailCopyWords, type MailCopyWordKey } from '../i18n/mailCopy';
 
 // Copy mail from another server (20 Dec 2026): the action on a domain's Mail
@@ -27,6 +28,8 @@ interface CheckResult {
     address: string; exists: boolean; signed_in: boolean; class: string; code: string; folder?: string;
     cert_names: string[] | null; folders: number; messages: number; bytes: number; needed_bytes: number;
     here_used_bytes: number; here_limit_bytes: number; here_room_bytes: number; fits: boolean;
+    /** An earlier copy of this mailbox reached copying: copying again also deletes here what the old server deleted since. */
+    copied_before?: boolean;
 }
 
 export interface MailCopyRun {
@@ -287,7 +290,17 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
 
     const start = async () => {
         setFailure('');
-        const started: { account_id: number; old_user: string; password: string }[] = [];
+        // Copying a mailbox again also deletes here what the old server deleted
+        // since the last copy: the panel's own question first, naming only
+        // those mailboxes. The server refuses them without copy_again.
+        const again = ready.filter((line) => !isNew(line) && line.result?.copied_before);
+        if (again.length > 0 && !(await confirmAction({
+            title: t('mcopy.confirm.title'), tone: 'danger',
+            message: `${t('mcopy.confirm.list', { list: again.map(addressOf).join(', ') })}\n\n${t('mcopy.confirm.warn')}`,
+            lost: [t('mcopy.confirm.lost')], kept: [t('mcopy.confirm.kept')],
+            confirmLabel: t('mcopy.confirm.yes'), cancelLabel: t('mcopy.confirm.no'),
+        }))) return;
+        const started: { account_id: number; old_user: string; password: string; copy_again?: boolean }[] = [];
         try {
             for (const line of ready) {
                 let accountId = line.accountId;
@@ -308,7 +321,10 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                     accountId = data.id;
                     update(line.key, { accountId });
                 }
-                started.push({ account_id: accountId, old_user: line.showUser ? line.oldUser.trim() : '', password: line.password });
+                started.push({
+                    account_id: accountId, old_user: line.showUser ? line.oldUser.trim() : '', password: line.password,
+                    ...(again.includes(line) ? { copy_again: true } : {}),
+                });
             }
             if (started.length === 0) { setFailure(t('mcopy.startFailed')); return; }
             setBusy(t('mcopy.starting'));
@@ -341,6 +357,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
             <p className={`text-xs ${r.fits ? 'text-fg-muted' : 'text-danger'}`}>
                 {t('mcopy.result.ok', { folders: r.folders, messages: r.messages, size: sizeWord(r.bytes, locale) })} {fit}
                 {r.exists && r.here_used_bytes > 0 && <span className="mt-1 block" data-mail-copy-twice="">{t('mcopy.result.twice')}</span>}
+                {r.copied_before && <span className="mt-1 block text-fg" data-mail-copy-again="">{t('mcopy.result.again')}</span>}
             </p>
         );
     };
@@ -453,6 +470,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                             <li>{t('mcopy.promise.old')}</li>
                             <li>{t('mcopy.promise.here')}</li>
                             <li>{t('mcopy.promise.again')}</li>
+                            <li>{t('mcopy.promise.update')}</li>
                             <li>{t('mcopy.promise.deleted')}</li>
                             <li>{t('mcopy.promise.password')}</li>
                         </ul>

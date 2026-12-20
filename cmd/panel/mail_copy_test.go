@@ -54,6 +54,9 @@ func newMailCopyFixture(t *testing.T) *mcopyFixture {
 		t.Fatal(err)
 	}
 	f := &mcopyFixture{panel: &Panel{db: database, pkgFamilyVal: "apt"}}
+	mailCopySignIns.reset()
+	resetMailCopySignedIn()
+	t.Cleanup(func() { mailCopySignIns.reset(); resetMailCopySignedIn() })
 	oldCall, oldCommit := mailCopyAgentCall, buildCommit
 	t.Cleanup(func() { mailCopyAgentCall, buildCommit = oldCall, oldCommit })
 	buildCommit = "mail-copy-test"
@@ -614,5 +617,218 @@ func TestMailCopyCheckLimitsRefusedSignIns(t *testing.T) {
 	other := &Caller{ID: 7711, Role: roleCustomer, AccountType: core.AccountTypeAccount}
 	if rec := f.do(t, http.MethodPost, "/start", `{"host":"imap.example.com","lines":[{"account_id":7704,"password":"x"}]}`, other); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("start at the same old server: %d", rec.Code)
+	}
+}
+
+// Copying a mailbox again also deletes here what was deleted at the old
+// server since the last copy: a Start must carry the person's confirmation
+// for a mailbox copied before. A first copy needs none, a run that never left
+// waiting does not count, and the other mailboxes of the Start go on.
+func TestMailCopyCopyingAgainNeedsTheConfirmation(t *testing.T) {
+	f := newMailCopyFixture(t)
+	if _, err := f.panel.db.GetDB().Exec(`
+		INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state, messages_copied, messages_total, started_at, finished_at)
+		VALUES ('mc-done-0000000000000001', 'mcb-done-000000000001', 7703, 7704, 'bilgi@magaza.example', 'imap.example.com', 'done', 10, 10,
+		        datetime('now', '-1 day'), datetime('now', '-1 day'));
+		INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state, failure_class, reason_code, finished_at)
+		VALUES ('mc-wait-0000000000000001', 'mcb-done-000000000001', 7703, 7705, 'satis@magaza.example', 'imap.example.com', 'stopped',
+		        'prerequisite', 'ALREADY_COPYING', datetime('now', '-1 day'));`); err != nil {
+		t.Fatal(err)
+	}
+	copiedBefore := func(account int) any {
+		rec := f.do(t, http.MethodPost, "/check", fmt.Sprintf(`{"host":"imap.example.com","account_id":%d,"password":%q}`, account, mcopyMarker), nil)
+		var answer map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &answer)
+		return answer["copied_before"]
+	}
+	if copiedBefore(7704) != true || copiedBefore(7705) != false {
+		t.Fatalf("copied before: %v %v", copiedBefore(7704), copiedBefore(7705))
+	}
+	starts := func() []string {
+		var out []string
+		for i, call := range f.calls {
+			if call == "Agent.StartMailCopyV1" {
+				out = append(out, f.reqs[i].(*transport.MailCopyStartRequest).Target.Address)
+			}
+		}
+		return out
+	}
+	runOf := func(body []byte, address string) mailCopyRunView {
+		var answer struct {
+			Runs []mailCopyRunView `json:"runs"`
+		}
+		_ = json.Unmarshal(body, &answer)
+		for _, run := range answer.Runs {
+			if run.Address == address {
+				return run
+			}
+		}
+		return mailCopyRunView{}
+	}
+	// Without the confirmation: refused for the copied mailbox only.
+	rec := f.do(t, http.MethodPost, "/start", fmt.Sprintf(`{"host":"imap.example.com","lines":[{"account_id":7704,"password":%q},{"account_id":7705,"password":%q}]}`,
+		mcopyMarker, mcopyMarker), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if r := runOf(rec.Body.Bytes(), "bilgi@magaza.example"); r.State != transport.MailCopyStopped ||
+		r.Code != transport.MailCopyCodeAgainUnconfirmed || r.Class != transport.MailCopyPrerequisite {
+		t.Fatalf("an unconfirmed second copy: %+v", r)
+	}
+	if r := runOf(rec.Body.Bytes(), "satis@magaza.example"); r.State != transport.MailCopyWaiting {
+		t.Fatalf("a first copy beside it: %+v", r)
+	}
+	if got := starts(); len(got) != 1 || got[0] != "satis@magaza.example" {
+		t.Fatalf("the Agent was asked to start %v", got)
+	}
+	// A refused line does not make a mailbox "copied before" either.
+	if copiedBefore(7705) != false {
+		t.Fatal("a waiting run counted as a copy")
+	}
+	// With the confirmation: it starts.
+	rec = f.do(t, http.MethodPost, "/start", fmt.Sprintf(`{"host":"imap.example.com","lines":[{"account_id":7704,"password":%q,"copy_again":true}]}`,
+		mcopyMarker), nil)
+	if r := runOf(rec.Body.Bytes(), "bilgi@magaza.example"); rec.Code != http.StatusOK || r.State != transport.MailCopyWaiting {
+		t.Fatalf("a confirmed second copy: %d %s", rec.Code, rec.Body)
+	}
+	if got := starts(); len(got) != 2 || got[1] != "bilgi@magaza.example" {
+		t.Fatalf("the Agent was asked to start %v", got)
+	}
+}
+
+// The sign-in limit cannot be outrun: Checks sent together against an old
+// server that refuses every sign-in reach it at most the limit's number of
+// times, and a Start with more unchecked lines than the limit sends at most
+// that many runs. Lines a Check proved take no place of the limit, and a
+// sign-in that was not refused gives its place back.
+func TestMailCopySignInLimitCannotBeOutrun(t *testing.T) {
+	f := newMailCopyFixture(t)
+	const lines = 12
+	for i := 0; i < lines; i++ {
+		if _, err := f.panel.db.GetDB().Exec(`INSERT INTO email_accounts (id, domain_id, address, password_hash, quota_mb)
+			VALUES (?, 7703, ?, 'managed-by-agent', 100)`, 7720+i, fmt.Sprintf("kutu%d@magaza.example", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(method string) int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		n := 0
+		for _, call := range f.calls {
+			if call == method {
+				n++
+			}
+		}
+		return n
+	}
+	// Checks sent together against a refusing old server.
+	f.reply = func(method string, args, reply any) error {
+		if r, ok := reply.(*transport.MailCopyCheckResponse); ok {
+			time.Sleep(20 * time.Millisecond)
+			*r = transport.MailCopyCheckResponse{Code: transport.MailCopyCodeSignInRefused, Class: transport.MailCopyVerifiedFailure}
+		}
+		return nil
+	}
+	var wg sync.WaitGroup
+	codes := make([]int, 30)
+	for i := range codes {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			codes[i] = f.do(t, http.MethodPost, "/check", `{"host":"imap.example.com","account_id":7704,"password":"x"}`, nil).Code
+		}(i)
+	}
+	wg.Wait()
+	refusedByLimit := 0
+	for _, code := range codes {
+		if code == http.StatusTooManyRequests {
+			refusedByLimit++
+		}
+	}
+	if got := count("Agent.CheckMailCopyV1"); got != 10 || refusedByLimit != 20 {
+		t.Fatalf("checks sent together: %d sign-ins, %d refused by the limit", got, refusedByLimit)
+	}
+
+	// Lines a Check proved: twelve sign-ins that were not refused give their
+	// places back, and the Start of all twelve sends all twelve.
+	mailCopySignIns.reset()
+	f.reply = nil
+	body := func() string {
+		var parts []string
+		for i := 0; i < lines; i++ {
+			parts = append(parts, fmt.Sprintf(`{"account_id":%d,"password":%q}`, 7720+i, mcopyMarker))
+		}
+		return `{"host":"imap.example.com","lines":[` + strings.Join(parts, ",") + `]}`
+	}
+	for i := 0; i < lines; i++ {
+		if rec := f.do(t, http.MethodPost, "/check", fmt.Sprintf(`{"host":"imap.example.com","account_id":%d,"password":%q}`, 7720+i, mcopyMarker), nil); rec.Code != http.StatusOK {
+			t.Fatalf("check %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	if rec := f.do(t, http.MethodPost, "/start", body(), nil); rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got := count("Agent.StartMailCopyV1"); got != lines {
+		t.Fatalf("checked lines: %d of %d started", got, lines)
+	}
+
+	// The same twelve lines unchecked: only the limit's number is sent.
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE mail_copy_runs SET state = 'stopped'`); err != nil {
+		t.Fatal(err)
+	}
+	resetMailCopySignedIn()
+	rec := f.do(t, http.MethodPost, "/start", body(), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var answer struct {
+		Runs []mailCopyRunView `json:"runs"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &answer)
+	checkFirst := 0
+	for _, run := range answer.Runs {
+		if run.Code == errCodeMailCopyCheckFirst && run.State == transport.MailCopyStopped && run.Class == transport.MailCopyPrerequisite {
+			checkFirst++
+		}
+	}
+	if got := count("Agent.StartMailCopyV1") - lines; got != 10 || checkFirst != 2 {
+		t.Fatalf("unchecked lines: %d sent, %d refused (%s)", got, checkFirst, rec.Body)
+	}
+}
+
+// A run the ten-minute rule ended is stopped once the Agent answers again,
+// also when it was the server's only run.
+func TestMailCopyOnlyLostRunIsStoppedWhenTheAgentIsBack(t *testing.T) {
+	f := newMailCopyFixture(t)
+	if _, err := f.panel.db.GetDB().Exec(`INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state)
+		VALUES ('mc-only-0000000000000001', 'mcb-only-000000000001', 7703, 7704, 'bilgi@magaza.example', 'imap.example.com', 'copying')`); err != nil {
+		t.Fatal(err)
+	}
+	f.reply = func(string, any, any) error { return errors.New("agent unreachable") }
+	lost := map[string]time.Time{"mc-only-0000000000000001": time.Now().Add(-mailCopyLostAfter - time.Minute)}
+	f.panel.mirrorMailCopyRuns(context.Background(), lost)
+	var state, detail string
+	_ = f.panel.db.GetDB().QueryRow(`SELECT state, detail FROM mail_copy_runs`).Scan(&state, &detail)
+	if state != transport.MailCopyStopped || detail != mailCopyDetailLost {
+		t.Fatalf("the ten-minute rule: %s %q", state, detail)
+	}
+	var stopped []string
+	f.reply = func(method string, args, reply any) error {
+		if r, ok := reply.(*transport.MailCopyStopResponse); ok {
+			stopped = append(stopped, args.(*transport.MailCopyStopRequest).RunIDs...)
+			r.Stopped = 1
+		}
+		return nil
+	}
+	if f.panel.mirrorMailCopyRuns(context.Background(), lost) {
+		t.Fatal("an ended run counted as active")
+	}
+	f.panel.mirrorMailCopyRuns(context.Background(), lost)
+	if strings.Join(stopped, ",") != "mc-only-0000000000000001" {
+		t.Fatalf("stopped %v (once)", stopped)
+	}
+	_ = f.panel.db.GetDB().QueryRow(`SELECT detail FROM mail_copy_runs`).Scan(&detail)
+	if detail != mailCopyDetailLostSent {
+		t.Fatalf("%q", detail)
 	}
 }

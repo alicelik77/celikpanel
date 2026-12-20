@@ -57,6 +57,9 @@ const (
 	mailCopyDetailLostSent = "the server's agent could not be reached for ten minutes; it was asked to stop the run when it answered again"
 	// errCodeMailCopySignInLimit: too many refused sign-ins at the old server.
 	errCodeMailCopySignInLimit = "MAIL_COPY_SIGN_IN_LIMIT"
+	// errCodeMailCopyCheckFirst: a Start line no Check proved, refused for
+	// that mailbox because the limit of sign-ins was reached.
+	errCodeMailCopyCheckFirst = "MAIL_COPY_CHECK_FIRST"
 	// errCodeMailCopyActive: a mailbox or domain whose mail is being copied in
 	// is not deleted.
 	errCodeMailCopyActive = "MAIL_COPY_ACTIVE"
@@ -94,11 +97,15 @@ func refuseMailCopySignInLimit(w http.ResponseWriter, person int, host string) b
 	if wait <= 0 {
 		return false
 	}
-	minutes := int((wait + time.Minute - 1) / time.Minute)
+	writeMailCopySignInLimit(w, wait)
+	return true
+}
+
+func writeMailCopySignInLimit(w http.ResponseWriter, wait time.Duration) {
+	minutes := max(int((wait+time.Minute-1)/time.Minute), 1)
 	writeCodedErrorVars(w, http.StatusTooManyRequests, errCodeMailCopySignInLimit,
 		"the old server refused too many sign-ins in the last minutes, so nothing was sent to it; try again in "+strconv.Itoa(minutes)+" minutes",
 		"", nil, map[string]string{"minutes": strconv.Itoa(minutes)})
-	return true
 }
 
 // noteMailCopySignInRefused counts one refused sign-in.
@@ -106,6 +113,67 @@ func noteMailCopySignInRefused(person int, host string) {
 	for _, key := range mailCopySignInKeys(person, host) {
 		mailCopySignIns.allow(key)
 	}
+}
+
+// reserveMailCopySignIn takes one place of the limit before a sign-in is sent,
+// so requests sent together cannot all pass while the count is still low (a
+// refused sign-in is only known after it). The place is given back when the
+// sign-in turned out not to be refused.
+func reserveMailCopySignIn(person int, host string) (time.Time, bool) {
+	return mailCopySignIns.reserve(mailCopySignInKeys(person, host)...)
+}
+
+func giveBackMailCopySignIn(at time.Time, person int, host string) {
+	mailCopySignIns.giveBack(at, mailCopySignInKeys(person, host)...)
+}
+
+// mailCopySignedIn: the sign-ins a Check proved, per person, old server,
+// mailbox and old user name, for mailCopyProofFor. A Start line proved this way
+// is not a guess and takes no place of the limit; any other Start line does,
+// before its run is sent to the Agent (its sign-in happens there later, when
+// no refusal could be counted in time). No password or part of one is kept.
+var mailCopySignedIn = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+const (
+	mailCopyProofFor = time.Hour
+	mailCopyProofMax = 4096
+)
+
+func mailCopyProofKey(person int, host, address, oldUser string) string {
+	if oldUser == "" {
+		oldUser = address
+	}
+	return strconv.Itoa(person) + "\n" + host + "\n" + address + "\n" + oldUser
+}
+
+func noteMailCopySignedIn(key string) {
+	mailCopySignedIn.Lock()
+	defer mailCopySignedIn.Unlock()
+	now := time.Now()
+	for k, at := range mailCopySignedIn.at {
+		if now.Sub(at) > mailCopyProofFor {
+			delete(mailCopySignedIn.at, k)
+		}
+	}
+	if _, ok := mailCopySignedIn.at[key]; ok || len(mailCopySignedIn.at) < mailCopyProofMax {
+		mailCopySignedIn.at[key] = now
+	}
+}
+
+func mailCopyProved(key string) bool {
+	mailCopySignedIn.Lock()
+	defer mailCopySignedIn.Unlock()
+	at, ok := mailCopySignedIn.at[key]
+	return ok && time.Since(at) <= mailCopyProofFor
+}
+
+func resetMailCopySignedIn() {
+	mailCopySignedIn.Lock()
+	defer mailCopySignedIn.Unlock()
+	mailCopySignedIn.at = map[string]time.Time{}
 }
 
 func wakeMailCopyWorker() {
@@ -170,6 +238,19 @@ func (p *Panel) mailCopyMailbox(ctx context.Context, domainID, accountID int) (s
 	return address, int(quota.Int64), nil
 }
 
+// mailCopyCopiedBefore: an earlier run of this mailbox reached copying (it
+// started, whatever its end). Copying it again also deletes here what was
+// deleted at the old server since, so a Start must carry the person's
+// confirmation for it. A run that never left waiting, or was refused, does
+// not count.
+func (p *Panel) mailCopyCopiedBefore(ctx context.Context, accountID int) (bool, error) {
+	var n int
+	err := p.db.GetDB().QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM mail_copy_runs
+		WHERE email_account_id = ? AND (started_at IS NOT NULL OR messages_copied > 0)`, accountID).Scan(&n)
+	return n > 0, err
+}
+
 type mailCopyCheckRequest struct {
 	Host      string `json:"host"`
 	AccountID int    `json:"account_id"`
@@ -197,6 +278,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	target := transport.MailCopyTarget{OldUser: strings.TrimSpace(request.OldUser), Password: password}
+	copiedBefore := false
 	person, _ := auditPerson(r)
 	if refuseMailCopySignInLimit(w, person, host) {
 		return
@@ -212,6 +294,10 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 			return
 		}
 		target.Address, target.Exists, target.QuotaMB = address, true, quota
+		if copiedBefore, err = p.mailCopyCopiedBefore(ctx, request.AccountID); err != nil {
+			writeServerError(w, err)
+			return
+		}
 	} else {
 		domain, err := p.domainNameByIDStrict(ctx, domainID)
 		if err != nil {
@@ -253,19 +339,34 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 	// The slot is kept until the Agent answers, also when the browser has
 	// gone: the Agent's check goes on either way.
 	defer func() { <-mailCopyCheckSlots }()
+	// The sign-in's place of the limit is taken now, before it is sent.
+	reserved, ok := reserveMailCopySignIn(person, host)
+	if !ok {
+		var wait time.Duration
+		for _, key := range mailCopySignInKeys(person, host) {
+			wait = max(wait, mailCopySignIns.retryAfter(key))
+		}
+		writeMailCopySignInLimit(w, wait)
+		return
+	}
 	var resp transport.MailCopyCheckResponse
 	err = mailCopyAgentCall(p, context.WithoutCancel(ctx), "Agent.CheckMailCopyV1", &transport.MailCopyCheckRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Host: host,
 		OwnAddresses: p.mailCopyOwnAddresses(ctx), Target: target,
 	}, &resp)
 	if err != nil {
+		// Unknown whether a sign-in was sent: its place stays taken.
 		writeCodedError(w, http.StatusBadGateway, "AGENT_UNREACHABLE",
 			"The server's agent could not be asked, so nothing was checked and nothing was changed.",
 			"Check again in a minute. If it keeps failing, the server administrator checks the agent (systemctl status celikpanel-agent).")
 		return
 	}
-	if resp.Code == transport.MailCopyCodeSignInRefused {
-		noteMailCopySignInRefused(person, host)
+	// A refused sign-in keeps its place; any other answer gives it back.
+	if resp.Code != transport.MailCopyCodeSignInRefused {
+		giveBackMailCopySignIn(reserved, person, host)
+	}
+	if resp.SignedIn {
+		noteMailCopySignedIn(mailCopyProofKey(person, host, target.Address, target.OldUser))
 	}
 	if resp.Detail != "" {
 		log.Printf("mail copy check of %s at %s: %s: %s", target.Address, host, resp.Code, resp.Detail)
@@ -275,14 +376,18 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		"class": resp.Class, "code": resp.Code, "cert_names": resp.CertNames, "folder": resp.Folder,
 		"folders": resp.Folders, "messages": resp.Messages, "bytes": resp.Bytes, "needed_bytes": resp.NeededBytes,
 		"here_used_bytes": resp.HereUsedBytes, "here_limit_bytes": resp.HereLimitBytes, "here_room_bytes": resp.HereRoomBytes,
-		"fits": resp.Fits,
+		"fits": resp.Fits, "copied_before": copiedBefore,
 	})
 }
 
+// mailCopyStartLine is one mailbox of a Start. CopyAgain is the person's
+// confirmation, given in the window, that copying a mailbox copied before
+// also deletes here what was deleted at the old server since.
 type mailCopyStartLine struct {
 	AccountID int    `json:"account_id"`
 	OldUser   string `json:"old_user"`
 	Password  string `json:"password"`
+	CopyAgain bool   `json:"copy_again"`
 }
 
 // mailCopyRunView is one run as the screen reads it.
@@ -346,8 +451,9 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	type planned struct {
-		accountID int
-		target    transport.MailCopyTarget
+		accountID   int
+		target      transport.MailCopyTarget
+		unconfirmed bool
 	}
 	plans := make([]planned, 0, len(request.Lines))
 	seen := map[int]bool{}
@@ -373,7 +479,12 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 				map[string]string{"address": address})
 			return
 		}
-		plans = append(plans, planned{accountID: line.AccountID, target: target})
+		copiedBefore, err := p.mailCopyCopiedBefore(ctx, line.AccountID)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		plans = append(plans, planned{accountID: line.AccountID, target: target, unconfirmed: copiedBefore && !line.CopyAgain})
 	}
 	batch, err := newMailCopyID("mcb-")
 	if err != nil {
@@ -381,7 +492,11 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	own := p.mailCopyOwnAddresses(ctx)
-	var started int
+	var started, refused, limited int
+	confirmed := false
+	for _, line := range request.Lines {
+		confirmed = confirmed || line.CopyAgain
+	}
 	for _, plan := range plans {
 		id, err := newMailCopyID("mc-")
 		if err != nil {
@@ -391,6 +506,41 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		var by any
 		if startedBy > 0 {
 			by = startedBy
+		}
+		// Refused for this mailbox only, recorded with its reason; nothing is
+		// sent to the Agent for it.
+		refuse := func(code string) bool {
+			if _, err := p.db.GetDB().ExecContext(ctx, `
+				INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, started_by, state,
+				    failure_class, reason_code, finished_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 'stopped', ?, ?, datetime('now'))`,
+				id, batch, domainID, plan.accountID, plan.target.Address, host, by,
+				transport.MailCopyPrerequisite, code); err != nil {
+				writeServerError(w, err)
+				return false
+			}
+			return true
+		}
+		if plan.unconfirmed {
+			if !refuse(transport.MailCopyCodeAgainUnconfirmed) {
+				return
+			}
+			refused++
+			continue
+		}
+		// A line no Check proved takes a place of the sign-in limit now: its
+		// sign-in happens at the Agent later, too late to be counted first.
+		// Its place is not given back (and a refusal of it counts once more when
+		// the worker sees it): the window always checks first, so only a
+		// request without a Check meets this.
+		if !mailCopyProved(mailCopyProofKey(startedBy, host, plan.target.Address, plan.target.OldUser)) {
+			if _, ok := reserveMailCopySignIn(startedBy, host); !ok {
+				if !refuse(errCodeMailCopyCheckFirst) {
+					return
+				}
+				limited++
+				continue
+			}
 		}
 		ok, err := p.startMailCopyLine(ctx, id, batch, domainID, plan.accountID, host, by, own, plan.target)
 		if err != nil {
@@ -403,6 +553,7 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 	}
 	p.auditDetailed(r, "mail.copy.start", "domain", domainID, map[string]any{
 		"old_server": host, "mailboxes": len(plans), "started": started,
+		"copy_again_confirmed": confirmed, "copy_again_unconfirmed": refused, "sign_in_limit": limited,
 	})
 	wakeMailCopyWorker()
 	runs, err := p.mailCopyRuns(ctx, domainID, batch)
@@ -691,6 +842,9 @@ func (p *Panel) mirrorMailCopyRuns(ctx context.Context, lostSince map[string]tim
 		clear(lostSince)
 	}
 	if len(ids) == 0 {
+		// A run the ten-minute rule ended may be the server's only one: its
+		// stop is sent on this pass too, not only beside other runs.
+		p.stopLostMailCopyRuns(ctx)
 		return false
 	}
 	var resp transport.MailCopyStatusResponse

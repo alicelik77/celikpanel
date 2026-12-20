@@ -70,10 +70,16 @@ When your mail is still at another provider, this server can copy the messages o
 
 You may close the window or the browser: the copy goes on, two mailboxes at a time, and the Mail section shows how far it is. **Stop** ends it; what was copied stays. Mail that reaches the old server while a copy runs may wait for the next copy.
 
+A mailbox's first copy deletes nothing here. Copying again updates the mailbox to match the old one: messages deleted at the old server since the last copy are deleted here too. Mail that came here directly, and what you did here (read, filed in folders, deleted), is left as it is: a message you deleted here stays deleted. Because copying again also deletes, the window names the mailboxes copied before and asks you to confirm with **I understand, copy again** before it starts; the server does not start such a mailbox without that answer.
+
+:::warning
+Until the last copy is done, do not empty the old mailbox because it is copied: copying again would delete those messages here too.
+:::
+
 Then:
 
 1. Switch the domain's DNS (its MX record) to this server. New mail now arrives here.
-2. After some days, press **Copy again**. Only what reached the old server in the meantime is copied: mail this tool copied before is not copied again. The passwords are asked again, because they are never stored.
+2. After some days, press **Copy again**. Only what reached the old server in the meantime is copied: mail this tool copied before is not copied again, and what was deleted there since is deleted here too. Confirm when the window asks. The passwords are asked again, because they are never stored.
 3. Keep the old account for two more weeks before you close it.
 
 When a line cannot go on, it says why and who acts. A wrong password or a certificate for other names is yours to correct; a mailbox that is too small needs a larger size; an interrupted copy is started again and goes on from where it was.

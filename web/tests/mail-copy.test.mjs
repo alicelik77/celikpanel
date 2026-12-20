@@ -84,3 +84,29 @@ test('Stop stops every active run of the domain; the old password is not offered
   assert.match(screen, /mcopy\.stopNothing/);
   assert.match(screen, /PasswordInput value=\{line\.password\} autoComplete="off"[^>]*data-1p-ignore[^>]*data-lpignore="true"/);
 });
+
+// Round 2 (20 Dec 2026, the owner's decision): a first copy deletes nothing
+// here; copying again also deletes here what the old server deleted since the
+// last copy, and the window asks the panel's own question first.
+test('the window says what copying again deletes and asks first', () => {
+  assert.doesNotMatch(en, /'Nothing is deleted here\./);
+  assert.doesNotMatch(tr, /'Burada hiçbir şey silinmez\./);
+  assert.match(en, /'mcopy\.promise\.here': 'A mailbox\\'s first copy deletes nothing here\./);
+  assert.match(tr, /'mcopy\.promise\.here': 'İlk kopyada burada hiçbir şey silinmez\./);
+  assert.match(en, /'mcopy\.promise\.update': '[^']*messages deleted at the old server since the last copy are deleted here too\./);
+  assert.match(tr, /'mcopy\.promise\.update': 'Yeniden kopyalama, kutuyu eski sunucudaki haline göre günceller: son kopyadan beri eski sunucuda silinen iletiler burada da silinir\. Buraya doğrudan gelen iletilere ve burada yaptıklarınıza/);
+  assert.match(en, /'mcopy\.confirm\.yes': 'I understand, copy again'/);
+  assert.match(tr, /'mcopy\.confirm\.yes': 'Anladım, yeniden kopyala'/);
+  assert.match(en, /'mcopy\.confirm\.warn': 'Until the last copy is done, do not empty the old mailbox/);
+  // The panel's own question, naming only the mailboxes copied before; the
+  // field is set only from that answer.
+  assert.match(screen, /import \{ confirmAction \} from '\.\.\/lib\/confirmAction'/);
+  assert.match(screen, /const again = ready\.filter\(\(line\) => !isNew\(line\) && line\.result\?\.copied_before\)/);
+  assert.match(screen, /confirmLabel: t\('mcopy\.confirm\.yes'\), cancelLabel: t\('mcopy\.confirm\.no'\)/);
+  assert.match(screen, /again\.includes\(line\) \? \{ copy_again: true \} : \{\}/);
+  assert.equal((screen.match(/copy_again: true/g) ?? []).length, 1);
+  assert.match(screen, /r\.copied_before && [^\n]*mcopy\.result\.again/);
+  assert.match(screen, /mcopy\.promise\.update/);
+  // Nothing tells the person to delete anything at the old server.
+  assert.doesNotMatch(en, /delete (it|them|the messages) at the old server/i);
+});

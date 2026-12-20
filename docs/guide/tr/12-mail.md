@@ -70,10 +70,16 @@ Postanız hâlâ başka bir sağlayıcıdaysa bu sunucu, oradaki her posta kutus
 
 Pencereyi ya da tarayıcıyı kapatabilirsiniz: kopyalama sürer, aynı anda iki posta kutusu kopyalanır ve E-posta bölümü ne kadarının bittiğini gösterir. **Durdur** kopyalamayı bitirir; kopyalanmış olan kalır. Kopyalama sürerken eski sunucuya gelen posta bir sonraki kopyalamayı bekleyebilir.
 
+İlk kopyada burada hiçbir şey silinmez. Yeniden kopyalama, kutuyu eski sunucudaki haline göre günceller: son kopyadan beri eski sunucuda silinen iletiler burada da silinir. Buraya doğrudan gelen iletilere ve burada yaptıklarınıza (okuma, klasöre koyma, silme) dokunulmaz: burada sildiğiniz bir ileti silinmiş kalır. Yeniden kopyalama silme de yaptığı için pencere, daha önce kopyalanan posta kutularını adlarıyla gösterir ve başlamadan önce **Anladım, yeniden kopyala** ile onaylamanızı ister; sunucu bu yanıt olmadan böyle bir posta kutusunu başlatmaz.
+
+:::warning
+Son kopyalama bitene kadar eski posta kutusunu "kopyalandı" diye boşaltmayın: yeniden kopyalama o iletileri burada da siler.
+:::
+
 Sonra:
 
 1. Alan adının DNS'ini (MX kaydını) bu sunucuya çevirin. Yeni postalar artık buraya gelir.
-2. Birkaç gün sonra **Yeniden kopyala** düğmesine basın. Yalnızca arada eski sunucuya gelenler kopyalanır: bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz. Parolalar saklanmadığı için yeniden sorulur.
+2. Birkaç gün sonra **Yeniden kopyala** düğmesine basın. Yalnızca arada eski sunucuya gelenler kopyalanır: bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz, o zamandan beri orada silinenler burada da silinir. Pencere sorduğunda onaylayın. Parolalar saklanmadığı için yeniden sorulur.
 3. Eski hesabı kapatmadan önce iki hafta daha tutun.
 
 Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer.
