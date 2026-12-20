@@ -219,6 +219,8 @@ type fakeCopier struct {
 	used       int64
 	limit      int64
 	free       int64
+	storeFree  int64
+	freeErr    error
 	ids        map[string]bool
 	plans      []mailStoreCopyPlan
 	usageCalls int
@@ -233,10 +235,22 @@ func (c *fakeCopier) mailboxUID(context.Context, string) (int, error) {
 	return c.uid, nil
 }
 func (c *fakeCopier) freeBytes(context.Context, string) (int64, error) {
+	if c.freeErr != nil {
+		return 0, c.freeErr
+	}
 	if c.free == 0 {
 		return 1 << 40, nil
 	}
 	return c.free, nil
+}
+func (c *fakeCopier) storeFreeBytes(context.Context) (int64, error) {
+	if c.freeErr != nil {
+		return 0, c.freeErr
+	}
+	if c.storeFree == 0 {
+		return 1 << 40, nil
+	}
+	return c.storeFree, nil
 }
 func (c *fakeCopier) unusableFolder(layout imapLayout, folders []imapFolder) string {
 	return dovecot24Copier{}.unusableFolder(layout, folders)

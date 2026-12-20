@@ -45,12 +45,16 @@ type MailboxOnServerRequest struct {
 // map delivers to the folder CelikPanel gives this address
 // (<domain>/<local>/) and the users line names no other home, account or
 // shell. QuotaMB is the size limit the users line sets in the form
-// CelikPanel writes (0 when it sets none in that form).
+// CelikPanel writes; QuotaFound says it was found in that form (20 Dec 2026,
+// additive): with QuotaFound, QuotaMB 0 is MailboxNoLimit; without it, 0 is
+// "no size in CelikPanel's form" (an Agent of an earlier release sends only
+// QuotaMB, never 0 for a found size).
 type MailboxOnServerResponse struct {
-	InUsers   bool `json:"in_users"`
-	InMap     bool `json:"in_map"`
-	OwnFolder bool `json:"own_folder"`
-	QuotaMB   int  `json:"quota_mb"`
+	InUsers    bool `json:"in_users"`
+	InMap      bool `json:"in_map"`
+	OwnFolder  bool `json:"own_folder"`
+	QuotaMB    int  `json:"quota_mb"`
+	QuotaFound bool `json:"quota_found,omitempty"`
 	// Messages is how many messages its folder <mail root>/<domain>/<local>
 	// holds: regular files in any cur/ or new/ folder of it (the mailbox and
 	// its subfolders); 0 when the folder does not exist. MessagesUnknown:

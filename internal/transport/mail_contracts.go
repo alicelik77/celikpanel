@@ -9,7 +9,16 @@ const (
 	MinMailboxPasswordBytes = 8
 	MaxMailboxPasswordBytes = 1024
 	MaxMailboxQuotaMB       = 1_048_576
+	// MailboxNoLimit is the size of a mailbox without a size limit ("no
+	// limit" on the screen, 20 Dec 2026): it can grow until the disk is full.
+	// Every QuotaMB below carries it with this meaning.
+	MailboxNoLimit = 0
 )
+
+// ValidMailboxQuotaMB: a mailbox size in MB, or MailboxNoLimit.
+func ValidMailboxQuotaMB(quotaMB int) bool {
+	return quotaMB >= MailboxNoLimit && quotaMB <= MaxMailboxQuotaMB
+}
 
 // MailAccount and MailForwarding are the full-state mail configuration records
 // exchanged by panel and agent. Password is request-scoped and must never be

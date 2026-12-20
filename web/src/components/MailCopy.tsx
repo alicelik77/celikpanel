@@ -10,6 +10,8 @@ import { sizeWord } from './kit/words';
 import { useRemote } from '../lib/remote';
 import { confirmAction } from '../lib/confirmAction';
 import { useMailCopyWords, type MailCopyWordKey } from '../i18n/mailCopy';
+import { MailboxSizeField } from './MailboxSizeField';
+import { MAILBOX_DEFAULT_MB, MAILBOX_NO_LIMIT, draftToMb, mailboxSizeText, sizeDraft, type MailboxSizeDraft } from '../lib/mailboxSize';
 
 // Copy mail from another server (20 Dec 2026): the action on a domain's Mail
 // section, its window, and the last run's line. A lazily loaded part of its
@@ -28,6 +30,8 @@ interface CheckResult {
     address: string; exists: boolean; signed_in: boolean; class: string; code: string; folder?: string;
     cert_names: string[] | null; folders: number; messages: number; bytes: number; needed_bytes: number;
     here_used_bytes: number; here_limit_bytes: number; here_room_bytes: number; fits: boolean;
+    /** The disk's own room (20 Dec 2026; 0 when not known) and, when it does not fit, which room is too small. */
+    here_disk_room_bytes?: number; room_reason?: '' | 'mailbox' | 'disk';
     /** An earlier copy of this mailbox reached copying: copying again also deletes here what the old server deleted since. */
     copied_before?: boolean;
 }
@@ -36,10 +40,12 @@ export interface MailCopyRun {
     id: string; batch_id: string; account_id: number; address: string; old_host: string; state: 'waiting' | 'copying' | 'done' | 'stopped';
     class: string; code: string; cert_names: string[]; folders_done: number; folders_total: number;
     messages_copied: number; messages_total: number; created_at: string; started_at: string; finished_at: string;
+    /** How much the copy has read from the old server so far (20 Dec 2026; 0 or absent: not said). */
+    bytes_read?: number;
 }
 
 interface Line {
-    key: number; accountId: number; local: string; quotaMb: number; password: string; showUser: boolean; oldUser: string;
+    key: number; accountId: number; local: string; size: MailboxSizeDraft; password: string; showUser: boolean; oldUser: string;
     newPassword: string; checking: boolean; result: CheckResult | null; problem: string;
 }
 
@@ -99,16 +105,27 @@ function useExplain() {
 }
 
 /** The action, its window and the last run's line, for a domain's Mail section. */
-export default function MailCopySection({ domainId, domainName, readOnly, accounts, onMailboxesChanged }: {
+export default function MailCopySection({ domainId, domainName, readOnly, accounts, onMailboxesChanged, copyFor, onCopyForTaken }: {
     domainId: number; domainName: string; readOnly: boolean; accounts: MailCopyAccount[]; onMailboxesChanged: () => void;
+    /** A mailbox row's "Copy its mail…": the same window, for that one mailbox (at: when it was pressed). */
+    copyFor?: { accountId: number; at: number } | null;
+    /** Called once the window took copyFor, so it does not open again by itself. */
+    onCopyForTaken?: () => void;
 }) {
     const { t } = useMailCopyWords();
     const url = `/api/v1/domains/${domainId}/mail/copy`;
     const runsRead = useRemote(url, decodeMailCopyRuns);
     const runs = runsRead.remote.state === 'known' ? runsRead.remote.value : [];
     const active = runs.some((run) => run.state === 'waiting' || run.state === 'copying');
-    const [open, setOpen] = useState<{ host: string } | null>(null);
+    const [open, setOpen] = useState<{ host: string; only?: number } | null>(null);
     const retry = runsRead.retry;
+    // A row's "Copy its mail…" opens the window at the old server's name, and
+    // the mailbox step then holds that mailbox's line alone.
+    useEffect(() => {
+        if (!copyFor) return;
+        if (!readOnly) setOpen({ host: '', only: copyFor.accountId });
+        onCopyForTaken?.();
+    }, [copyFor, readOnly, onCopyForTaken]);
     // While a run waits or copies the line reads again by itself; reading
     // never starts or changes a run.
     useEffect(() => {
@@ -119,8 +136,9 @@ export default function MailCopySection({ domainId, domainName, readOnly, accoun
     return (
         <div data-mail-copy="">
             {!readOnly && (
-                <div className="mb-3 flex justify-end">
+                <div className="mb-3 flex flex-col items-end gap-1">
                     <Button icon={Copy} onClick={() => setOpen({ host: '' })}>{t('mcopy.open')}</Button>
+                    <p className="max-w-md text-right text-xs text-fg-muted" data-mail-copy-hint="">{t('mcopy.openHint')}</p>
                 </div>
             )}
             {runsRead.remote.state === 'unknown' && <p className="mb-3 text-xs text-fg-muted">{t('mcopy.readFailed')}</p>}
@@ -129,7 +147,8 @@ export default function MailCopySection({ domainId, domainName, readOnly, accoun
                     onAgain={(host) => setOpen({ host })} />
             )}
             {open && (
-                <MailCopyDialog domainId={domainId} domainName={domainName} accounts={accounts} initialHost={open.host}
+                <MailCopyDialog domainId={domainId} domainName={domainName} initialHost={open.host}
+                    accounts={open.only ? accounts.filter((account) => account.id === open.only) : accounts}
                     onClose={() => setOpen(null)}
                     onStarted={() => { onMailboxesChanged(); void retry(); }} />
             )}
@@ -176,9 +195,16 @@ function MailCopyRuns({ domainId, runs, readOnly, onChanged, onAgain }: {
                 {runs.map((run) => {
                     const day = formatDate(utc(run.finished_at || run.created_at), locale);
                     let text: string;
+                    // While no whole message has come yet the mail store reads every
+                    // message's header first: the amount read moves, the counter not.
+                    const read = run.bytes_read ?? 0;
+                    const headers = run.state === 'copying' && run.folders_total > 0 && run.messages_copied === 0 && run.messages_total > 0;
                     if (run.state === 'waiting') text = t('mcopy.state.waiting');
                     else if (run.state === 'copying') text = run.folders_total > 0
-                        ? t('mcopy.state.copying', { folder: Math.max(run.folders_done, 1), folders: run.folders_total, messages: run.messages_copied, total: run.messages_total })
+                        ? t(read > 0 ? 'mcopy.state.copyingRead' : 'mcopy.state.copying', {
+                            folder: Math.max(run.folders_done, 1), folders: run.folders_total, messages: run.messages_copied, total: run.messages_total,
+                            read: sizeWord(read, locale),
+                        })
                         : t('mcopy.state.copyingStart');
                     // The done line always says to copy again for mail that arrived
                     // meanwhile: measured, the tool also ends well when it did not
@@ -191,6 +217,7 @@ function MailCopyRuns({ domainId, runs, readOnly, onChanged, onAgain }: {
                         <li key={run.id} className="flex flex-wrap gap-x-2" data-mail-copy-run={run.state}>
                             <span className="break-all font-medium text-fg">{run.address}</span>
                             <span className={run.state === 'stopped' && run.code !== 'STOPPED_BY_PERSON' ? 'text-danger' : 'text-fg-muted'}>{text}</span>
+                            {headers && <span className="basis-full text-xs text-fg-muted" data-mail-copy-headers="">{t('mcopy.state.headers')}</span>}
                         </li>
                     );
                 })}
@@ -203,7 +230,7 @@ let lineKeys = 0;
 function newLine(account: MailCopyAccount | null): Line {
     lineKeys += 1;
     return {
-        key: lineKeys, accountId: account?.id ?? 0, local: account ? account.address.split('@')[0] : '', quotaMb: account?.quota_mb ?? 1024,
+        key: lineKeys, accountId: account?.id ?? 0, local: account ? account.address.split('@')[0] : '', size: sizeDraft(account?.quota_mb ?? MAILBOX_DEFAULT_MB),
         password: '', showUser: false, oldUser: '', newPassword: '', checking: false, result: null, problem: '',
     };
 }
@@ -231,7 +258,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
     const addressOf = (line: Line) => `${line.local.trim().toLowerCase()}@${domainName}`;
     const isNew = (line: Line) => line.accountId === 0;
     const needsNewPassword = (line: Line) => isNew(line) && line.password !== '' && !passwordAcceptable(line.password, 'mailbox');
-    const filled = lines.filter((line) => line.password !== '' && line.local.trim() !== '');
+    const filled = lines.filter((line) => line.password !== '' && line.local.trim() !== '' && (!isNew(line) || draftToMb(line.size) !== null));
 
     const applyPaste = () => {
         let done = 0;
@@ -262,7 +289,8 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     host: host.trim(), account_id: line.accountId, address: isNew(line) ? addressOf(line) : '',
-                    old_user: line.showUser ? line.oldUser.trim() : '', password: line.password, quota_mb: isNew(line) ? line.quotaMb : 0,
+                    old_user: line.showUser ? line.oldUser.trim() : '', password: line.password,
+                    ...(isNew(line) ? { quota_mb: draftToMb(line.size) } : {}),
                 }),
             });
             if (!res.ok) {
@@ -287,6 +315,17 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
 
     const ready = filled.filter((line) => line.result?.signed_in && line.result.fits && (!needsNewPassword(line) || passwordAcceptable(line.newPassword, 'mailbox')));
     const toCreate = ready.filter(isNew);
+    const sizeOf = (line: Line) => {
+        const mb = draftToMb(line.size);
+        return mb === MAILBOX_NO_LIMIT ? t('mail.size.noLimit') : mailboxSizeText(mb ?? 0, locale);
+    };
+    // The disk is shared (20 Dec 2026): what the ready mailboxes need together,
+    // against the smallest disk room their checks read. The server refuses the
+    // same way; saying it here keeps Start from starting part of them.
+    const diskRooms = ready.map((line) => line.result?.here_disk_room_bytes ?? 0).filter((room) => room > 0);
+    const diskRoom = diskRooms.length > 0 ? Math.min(...diskRooms) : 0;
+    const needTogether = ready.reduce((sum, line) => sum + Math.max(line.result?.needed_bytes ?? 0, 0), 0);
+    const overDisk = ready.length > 1 && diskRoom > 0 && needTogether > diskRoom;
 
     const start = async () => {
         setFailure('');
@@ -309,7 +348,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                     setBusy(t('mcopy.creating', { address }));
                     const res = await fetch(`/api/v1/domains/${domainId}/mail/accounts`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ address, password: needsNewPassword(line) ? line.newPassword : line.password, quota_mb: line.quotaMb }),
+                        body: JSON.stringify({ address, password: needsNewPassword(line) ? line.newPassword : line.password, quota_mb: draftToMb(line.size) }),
                     });
                     if (!res.ok) {
                         const problem = await readApiError(res);
@@ -350,9 +389,16 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
         // The room is what may still be copied in: the limit less the part
         // kept free for new mail (or, without a limit, the disk above its floor).
         const room = Math.max(r.here_room_bytes, 0);
-        const fit = r.fits ? (r.exists ? t('mcopy.result.fits', { free: sizeWord(room, locale) }) : t('mcopy.result.fitsNew', { limit: sizeWord(r.here_limit_bytes, locale) }))
-            : (r.exists ? t('mcopy.result.tooSmall', { need: sizeWord(r.needed_bytes, locale), free: sizeWord(room, locale) })
-                : t('mcopy.result.tooSmallNew', { need: sizeWord(r.needed_bytes, locale), limit: sizeWord(r.here_limit_bytes, locale) }));
+        const need = sizeWord(r.needed_bytes, locale);
+        // Which room is too small: the server's disk (whatever the mailbox's
+        // size) or the mailbox's size.
+        const fit = r.fits
+            ? (r.exists ? t('mcopy.result.fits', { free: sizeWord(room, locale) })
+                : r.here_limit_bytes > 0 ? t('mcopy.result.fitsNew', { limit: sizeWord(r.here_limit_bytes, locale) })
+                    : t('mcopy.result.fitsNewNoLimit', { free: sizeWord(room, locale) }))
+            : r.room_reason === 'disk' ? t('mcopy.result.diskSmall', { need, room: sizeWord(Math.max(r.here_disk_room_bytes ?? 0, 0), locale) })
+                : (r.exists ? t('mcopy.result.tooSmall', { need, free: sizeWord(room, locale) })
+                    : t('mcopy.result.tooSmallNew', { need, limit: sizeWord(r.here_limit_bytes, locale) }));
         return (
             <p className={`text-xs ${r.fits ? 'text-fg-muted' : 'text-danger'}`}>
                 {t('mcopy.result.ok', { folders: r.folders, messages: r.messages, size: sizeWord(r.bytes, locale) })} {fit}
@@ -377,7 +423,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                     <Button type="button" onClick={() => void checkAll()} loading={anyChecking} disabled={filled.length === 0 || busy !== ''}>
                         {anyChecking ? t('mcopy.checking') : t('mcopy.check')}
                     </Button>
-                    <Button type="button" variant="primary" onClick={() => void start()} loading={busy !== ''} disabled={ready.length === 0 || anyChecking}>
+                    <Button type="button" variant="primary" onClick={() => void start()} loading={busy !== ''} disabled={ready.length === 0 || anyChecking || overDisk}>
                         {busy || t('mcopy.start')}
                     </Button>
                 </>
@@ -416,11 +462,11 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                                             data-form-type="other" onChange={(value) => update(line.key, { password: value, result: null, problem: '' })} />
                                     </label>
                                     {isNew(line) && (
-                                        <label className="block">
+                                        <div className="block">
                                             <span className="mb-1 block text-xs text-fg-muted">{t('mcopy.size')}</span>
-                                            <input type="number" min={1} className={`${inputClass} field-xs`} value={line.quotaMb}
-                                                onChange={(event) => update(line.key, { quotaMb: Number(event.target.value) || 0, result: null })} />
-                                        </label>
+                                            <MailboxSizeField value={line.size} label={t('mcopy.size')}
+                                                onChange={(size) => update(line.key, { size, result: null })} />
+                                        </div>
                                     )}
                                     {isNew(line) && (
                                         <Button type="button" icon={X} aria-label={t('mcopy.remove')} onClick={() => setLines((all) => all.filter((item) => item.key !== line.key))} />
@@ -461,7 +507,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                     {ready.length === 0 && <p className="text-xs text-fg-muted">{t('mcopy.checkFirst')}</p>}
                     {toCreate.length > 0 && (
                         <p className="text-sm text-fg" data-mail-copy-create="">
-                            {t('mcopy.willCreate', { list: toCreate.map((line) => `${addressOf(line)} (${line.quotaMb} MB)`).join(', ') })}
+                            {t('mcopy.willCreate', { list: toCreate.map((line) => `${addressOf(line)} (${sizeOf(line)})`).join(', ') })}
                         </p>
                     )}
                     <div className="rounded-md border border-border bg-surface-2/50 p-3 text-xs text-fg-muted">
@@ -475,6 +521,11 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                             <li>{t('mcopy.promise.password')}</li>
                         </ul>
                     </div>
+                    {overDisk && (
+                        <p className="text-sm text-danger" role="alert" data-mail-copy-disk-sum="">
+                            {t('mcopy.diskSum', { need: sizeWord(needTogether, locale), room: sizeWord(diskRoom, locale) })}
+                        </p>
+                    )}
                     {failure && <p className="text-sm text-danger" role="alert">{failure}</p>}
                 </div>
             )}

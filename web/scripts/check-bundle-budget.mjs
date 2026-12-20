@@ -703,6 +703,11 @@ const screenPartBudgets = {
   // Correction round of the same day: the new reasons, "leave without an address" and the owner's
   // lines grew it to 12.04 KiB raw / 2.90 KiB gzip (Turkish); raised to keep 25% headroom again.
   webmailAuto: kib(16.25, 4),
+  // 20 December 2026: a mailbox's size in GB with "No limit", the plan's refusal of a size above its
+  // largest mailbox and the row's "Copy its mail…", moved out of "mailDatabases", which stood 0.64 KiB
+  // over its ceiling with them; no existing part's budget is raised. Set with at least 25% headroom
+  // from its larger built file (Turkish, measured 0.97 KiB raw / 0.48 KiB gzip); mailDatabases is 42.71 / 11.95 KiB after.
+  mailboxSize: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -165,9 +166,23 @@ func (p *Panel) mailboxSizeCeiling(ctx context.Context, domainID int) (int, erro
 	return 0, nil
 }
 
+// mailboxSizeWords is a mailbox size as the screens say it (20 Dec 2026): GB
+// with at most one decimal, MB below 1 GB, "no limit" for MailboxNoLimit.
+func mailboxSizeWords(mb int) string {
+	switch {
+	case mb == transport.MailboxNoLimit:
+		return "no limit"
+	case mb < 1024:
+		return strconv.Itoa(mb) + " MB"
+	}
+	return strings.TrimSuffix(strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64), ".0") + " GB"
+}
+
 // refuseMailboxAbovePlan answers a size above the plan's largest mailbox for
-// a reseller or customer, and says who can raise it. It reports whether it
-// refused.
+// a reseller or customer, and says who can raise it. A mailbox without a size
+// limit (transport.MailboxNoLimit) is above every plan's largest mailbox: under
+// such a plan only the administrator may choose it (D-042: the administrator
+// draws the field). It reports whether it refused.
 func (p *Panel) refuseMailboxAbovePlan(w http.ResponseWriter, r *http.Request, domainID, quotaMB int) bool {
 	caller := currentCaller(r)
 	if caller != nil && caller.Role == roleAdmin {
@@ -178,9 +193,17 @@ func (p *Panel) refuseMailboxAbovePlan(w http.ResponseWriter, r *http.Request, d
 		writeServerError(w, err)
 		return true
 	}
-	if ceiling > 0 && quotaMB > ceiling {
-		writeCodedError(w, http.StatusForbidden, errCodeMailboxSizeAbovePlan,
-			fmt.Sprintf("This hosting plan allows mailboxes of at most %d MB. Choose %d MB or less, or ask the provider or administrator for a larger plan.", ceiling, ceiling), "")
+	if ceiling > 0 && (quotaMB > ceiling || quotaMB == transport.MailboxNoLimit) {
+		limit := mailboxSizeWords(ceiling)
+		body := apiErrorBody{Code: errCodeMailboxSizeAbovePlan, Vars: map[string]string{"limit": limit},
+			Error: fmt.Sprintf("This hosting plan allows mailboxes of at most %s. Choose %s or less, or ask the provider or administrator for a larger plan.", limit, limit)}
+		if quotaMB == transport.MailboxNoLimit {
+			body.Reason = "no_limit"
+			body.Error = fmt.Sprintf("This hosting plan allows mailboxes of at most %s, so a mailbox without a size limit cannot be chosen. Choose %s or less, or ask the provider or administrator.", limit, limit)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(body)
 		return true
 	}
 	return false
