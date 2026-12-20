@@ -700,7 +700,9 @@ const screenPartBudgets = {
   // ready screen and the Problems now line when the server owner must act. A new part, since
   // "webmailAddress" and "components" are near their budgets; no existing part's budget is raised;
   // set with at least 25% headroom from its larger built file (Turkish, measured 8.87 KiB raw / 2.22 KiB gzip).
-  webmailAuto: kib(12, 3.25),
+  // Correction round of the same day: the new reasons, "leave without an address" and the owner's
+  // lines grew it to 12.04 KiB raw / 2.90 KiB gzip (Turkish); raised to keep 25% headroom again.
+  webmailAuto: kib(16.25, 4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

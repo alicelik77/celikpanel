@@ -11868,44 +11868,85 @@ adımının sonunda, Bileşenler'den yapılan bir kurulumdan sonra (posta profil
 dahil) ve web postası olup adresi olmayan bir sunucuda güncellemeden sonra
 kendiliğinden olur.
 
-- **Ad** yalnız panelin kendi kayıtlarından gelir: posta sunucusunun kendi ana
-  makine adı, yoksa `webmail.` + panelin ana makine adının alan adı; panelin
-  kendi adlarından biri asla. İkisi de yoksa hiçbir şey verilmez: kart nedenini
-  söyler (**Bunun için siz işlem yapmalısınız**) ve formu bir ad ister; Şu anki
-  sorunlar'da tek bir uyarı satırı olur.
+- **Ad** yalnız panelin kendi kayıtlarından gelir: panelin ayarlarında
+  kaydedilmiş posta ana makine adı, yoksa `webmail.` + panelin ana makine
+  adının üst alanı; bu da yalnız o üst alan panelin sahipliğini kaydettiği bir
+  alan adıysa (kurulumun ana alan adı ya da panelin ana makine adının içinde
+  bulunduğu bir altyapı bölgesi). İki parçalı bir ana makine adı ya da `com.tr`,
+  `co.uk` gibi bir üst alan asla kullanılmaz: panel bir genel sonek listesi
+  taşımaz. Panelin kendi adlarından biri (sertifika adları, kurulumun panel alan
+  adı ve sistemin ana makine adı) asla. **Denetle**'nin önerisi de aynı kuralla
+  gelir. Ad yoksa hiçbir şey verilmez: kart nedenini söyler (**Bunun için siz
+  işlem yapmalısınız**) ve formu bir ad ister; Şu anki sorunlar'da tek bir
+  uyarı satırı olur.
 - **İş kişinin kendi işidir**: **Denetle** ile aynı salt-okur denetim, panelin
   bölgeye hizmet verdiği yerde bölgenin kendi kayıt düzenleyicisiyle eklenen
   kayıt ve onaylı **Kur** ile aynı kalıcı işlem (sertifika, web sunucusu
   dosyası, Roundcube satırları, kanıt). İkinci bir yol yoktur; sahibin elle
-  değiştirdiği web sunucusu dosyası önceki gibi korunur.
+  değiştirdiği web sunucusu dosyası önceki gibi korunur. Panel kendiliğinden
+  yalnız kendi altyapısının ya da yöneticinin sahip olduğu bir alan adının
+  bölgesine kayıt yazar; ilk kurulum sunucuyu değiştirirken asla yazmaz ve
+  eklediği her kayıt için bir denetim kaydı tutar. Bir müşterinin ya da bayinin
+  bölgesi sahibe bırakılır (**Bunun için siz işlem yapmalısınız**, kayıtlar ve
+  **Kopyala** ile).
+- **Bir şey başlatmadan önce** çalışan adresi, sahibin seçimini ve en yeni
+  işlemi, kişinin isteğinin aldığı aynı kilit altında yeniden okur; bunlardan
+  biri değiştiyse ya da okunamıyorsa kilidi bırakır, hiçbir şey başlatmaz ve
+  kaydetmez. Başarısız bir okuma asla "adres yok" ya da "kaldırılmadı" sayılmaz.
 - **Bekleme hata değildir.** Kart önce nedeni, kimin işlem yapacağını ve
-  sonraki adımı söyler: DNS yayılırken, genel DNS'e sorulamazken, başka bir
-  değişiklik sürerken ya da sonuç henüz bilinmezken kimse (panel kendisi yeniden
-  bakar ve ne zaman bakacağını söyler); DNS sağlayıcısına kayıt eklenmesi
-  gerektiğinde (kayıtlar **Kopyala** ile), ad başka yeri gösterdiğinde, 80 ya da
-  443 kapalıyken, panelin eklediği kayıt iki saat sonra da genel değilken, bölgede
-  ad için başka bir kayıt varken ya da art arda ikinci sertifika reddinden sonra
-  sunucu sahibi. Yalnız sahibin payı Şu anki sorunlar satırıdır. Roundcube'un
-  Bileşenler satırı adresin neyi beklediğini ya da web postasının adresi
-  olmadığını karta giden yolla söyler.
+  sonraki adımı söyler: DNS yayılırken, bu sunucudaki bir bölge meşgulken,
+  başka bir değişiklik sürerken, önceki deneme yarıda kesildiğinde ya da sonuç
+  henüz bilinmezken kimse (panel kendisi yeniden bakar ve ne zaman bakacağını
+  söyler); genel DNS'e sorulamadığı ilk gün kimse, sonra sunucu sahibi
+  (sunucunun internet bağlantısını ve çözümleyicilerini denetler), Şu anki
+  sorunlar satırıyla; bu sunucunun kendi genel IPv4 adresi okunamadığında, DNS
+  sağlayıcısına ya da bir müşterinin bölgesine kayıt eklenmesi gerektiğinde
+  (kayıtlar **Kopyala** ile), ad başka yeri gösterdiğinde, 80 ya da 443
+  kapalıyken, panelin eklediği kayıt iki saat sonra da genel değilken, bölgede
+  ad için başka bir kayıt varken, art arda ikinci sertifika reddinden sonra ya
+  da panelin kendi kaydı okunamadığında sunucu sahibi. Yalnız sahibin payı Şu
+  anki sorunlar satırıdır; uyarısı "kendiliğinden biter" sözünü yalnız panelin
+  yeniden denediği durumda söyler. Durumu okunamayan güvenlik duvarı kartta
+  söylenir. Roundcube'un Bileşenler satırı adresin neyi beklediğini ya da web
+  postasının adresi olmadığını karta giden yolla söyler ve adres yoldayken
+  kendiliğinden yeniden okur; kurulumun hazır ekranı da öyle.
+- **Tek ses.** Otomatik durum çalışırken, beklerken ya da dururken kart,
+  panelin kendi işleminin elle sonuç satırını ayrıca çizmez (işlem `automatic`
+  olduğunu söyler).
 - **Sınırlar.** Sertifika yetkilisine yalnız panelin kendi bakışı adın bu
-  sunucuya ulaştığını gördükten sonra sorulur; bir ad için UTC gününde en çok üç
-  istek, bir retten sonra bir sonraki 30 dakika, sonra iki saat, sonra ertesi gün.
-  Bakışlar bir dakikadan otuza yavaşlar, bir günden sonra saatte birdir. Bir
-  bölgeye kayıt en çok bir kez eklenir. Kendiliğinden geçmeyen bir ret (korunan
-  web sunucusu dosyası, kullanımda olan ad, Nginx olmayan web sunucusu) sahip
-  işlem yapana ya da web postası yeniden kurulana kadar otomatik yolu durdurur.
+  sunucuya ulaştığını gördükten sonra sorulur; UTC gününde en çok üç istek
+  (yalnız yetkiliye ulaşan denemeler sayılır ve sayı ad değişince de korunur),
+  bir retten sonra bir sonraki 30 dakika, sonra iki saat, sonra ertesi gün;
+  günde en çok üç bilinmeyen sonuç. Bakışlar bir dakikadan otuza yavaşlar, bir
+  günden sonra saatte birdir. Bölge düzenleyicisinin geçici reddi (meşgul,
+  kilitli, çok fazla istek, sunucu hatası) en çok altı kez yeniden denenir ve
+  yarım eklenmiş bir küme yinelenmeden tamamlanır. Kendiliğinden geçmeyen bir
+  ret (korunan web sunucusu dosyası, kullanımda olan ad, Nginx olmayan web
+  sunucusu) sahip işlem yapana ya da web postası yeniden kurulana kadar
+  otomatik yolu durdurur. İç kodlar gösterilmez: kart onları sözcüklerle söyler.
 - **Okumak hiçbir şey başlatmaz.** Kart, satır, hazır ekranı ve Şu anki sorunlar
-  yalnız okur; işi paneldeki tek çalışan başlatır (D-024).
+  yalnız okur; işi paneldeki tek çalışan başlatır (D-024). Posta ana makine
+  adının kaydedilmesi çalışanı uyandırır.
 - **Sahibin seçimi kazanır.** Kaldırdığı adres kaydedilir ve panel onu yeniden
   başlatmalar ve güncellemeler boyunca asla yeniden vermez; kart bunu söyler ve
   **Web postasına adres ver** düğmesini sunar. Kendi koyduğu adres asla
-  değiştirilmez.
+  değiştirilmez. Panelin onu beklediği yerde kart, panelin kendi onay
+  penceresinin ardında **Web postasını adressiz bırak** düğmesini de sunar; bu
+  bir kaldırma gibi kaydedilir ve denetlenir, sunucuda hiçbir şey değişmez.
+  Panelin bir bölgeye eklediği kayıtlar kaldırma ya da adressiz bırakmadan
+  sonra orada kalır (D-022: sahibin bölgesi onundur); panel eklediği kayıtların
+  genel olmasını beklerken adressiz bırakma penceresi bölgeyi adıyla söyler.
 - **Kurtarma.** Çalışanın durumu `panel_settings` içinde bir kayıttır
   (`webmail_address_auto`, sürüm 1), yanında sahibin seçimi
-  (`webmail_address_owner_choice`); şema değişmez. Yeniden başlatmadan sonra
-  kayıttan sürer; yeniden başlatmanın kestiği bir etkinleştirme önce var olan
-  kurtarmayla salt-okur sonuçlandırılır, sonra sonu okunur.
+  (`webmail_address_owner_choice`, sürüm 1); şema değişmez. Tam olarak bilinen
+  bir sürüm olmayan seçim kaydı kaldırılmış sayılır ve kart okunamadığını
+  söyler; okunamayan çalışan kaydı otomatik yolu **Bunun için siz işlem
+  yapmalısınız** ile durdurur. Çalışan bir etkinleştirmeyi başlatmadan önce
+  istek kimliğini kaydeder; yeniden başlatmadan sonra kayıttan sürer; yeniden
+  başlatmanın kestiği bir etkinleştirme önce var olan kurtarmayla salt-okur
+  sonuçlandırılır, sonra sonu okunur (kendi nedeniyle: **yarıda kesildi**).
+  Kaybolmuş bir işlem satırı, sınırlı bir beklemeyle bilinmeyen sonuçtur.
+  Panelin kendi etkinleştirmesi sahibin kaldırmasını asla bitirmez.
 - **Lisans ve web sunucusu.** Lisansın panelin işlemlerini kapattığı yerde hiçbir
   şey verilmez (kişinin isteğiyle aynı kapı). Web sunucusu Nginx olmayan bir
   sunucuda sunucu nedenini söyleyerek reddeder ve hiçbir şey verilmez.

@@ -193,7 +193,8 @@ test('every dialogue in the product is the shared one', () => {
     'RoundcubeUpdateFlow.tsx': 1,
     // alpha.110: webmail's own address - set up, remove (alpha.135: adding a
     // DNS record asks through confirmAction, lib/webmailAddressRecords.ts).
-    'WebmailAddressCard.tsx': 2,
+    // 20 Dec 2026: leave webmail without an address (the panel's own confirmation).
+    'WebmailAddressCard.tsx': 3,
     'SecurityUpdatesCard.tsx': 1,
     // alpha.128 ops (G31): making a certificate request (CSR).
     'ServerCertificatesCard.tsx': 2,

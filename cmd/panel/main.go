@@ -1988,6 +1988,7 @@ func main() {
 	http.HandleFunc(webmailAddressCheckPath, panel.handleWebmailAddressCheck)
 	http.HandleFunc(webmailAddressRemovePath, panel.handleWebmailAddressRemove)
 	http.HandleFunc(webmailAddressDNSRecordPath, panel.handleWebmailAddressDNSRecord)
+	http.HandleFunc(webmailAddressLeavePath, panel.handleWebmailAddressLeave)
 
 	// Domain Management
 	http.HandleFunc("/api/v1/domains", panel.handleDomains)

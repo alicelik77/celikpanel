@@ -72,8 +72,8 @@ test('the Components row says the truth in each state, in both languages', () =>
 });
 
 test('the card says the reason first, who acts and the next action for every waiting reason', () => {
-  const reasons = ['dns_spreading', 'dns_unknown', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'result_unknown', 'busy', 'record_refused', 'refused', 'web_server', 'no_name'];
-  const next = ['record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server', 'no_name'];
+  const reasons = ['dns_spreading', 'dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'zone_busy', 'certificate_refused', 'limit_today', 'result_unknown', 'interrupted', 'busy', 'record_refused', 'refused', 'record_unreadable', 'web_server', 'no_name'];
+  const next = ['dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'record_unreadable', 'web_server', 'no_name'];
   // The card's own lists are exactly these, and every key exists in both languages.
   assert.ok(card.includes(`const AUTO_REASONS: readonly string[] = [${reasons.map((r) => `'${r}'`).join(', ')}];`));
   assert.ok(card.includes(`const AUTO_NEXT: readonly string[] = [${next.map((r) => `'${r}'`).join(', ')}];`));
@@ -107,7 +107,7 @@ test('reading starts nothing: the card only reads again while the panel gives th
 test('Problems now names only the owner’s part, worded by its reason, in both languages', () => {
   const body = /export function problemBodyKey[\s\S]*?\n}\n/.exec(problems)?.[0] ?? '';
   const problemBodyKey = new Function('MAIL_SIGNING_STATES', `return ${body.replace(/^export function problemBodyKey\(problem[^)]*\): TranslationKey/, 'function (problem)').replace(/ as TranslationKey/g, '')}`)([]);
-  for (const reason of ['no_name', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server']) {
+  for (const reason of ['no_name', 'dns_unknown', 'server_address_unknown', 'record_needed_zone', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server']) {
     const key = problemBodyKey({ kind: 'webmail_address_waiting', subject: 'mail.example.test', reason });
     assert.equal(key, `pnow.webmail_address_waiting.body_${reason}`);
     assert.ok(enScreens[key] && trScreens[key], key);
@@ -120,6 +120,70 @@ test('Problems now names only the owner’s part, worded by its reason, in both 
   }
   assert.equal(fill(enScreens['pnow.webmail_address_waiting.title'], { domain: 'mail.example.test' }), 'Webmail’s address mail.example.test waits for you');
   assert.equal(fill(trScreens['pnow.webmail_address_waiting.title'], { domain: 'mail.example.test' }), 'Web postasının mail.example.test adresi sizi bekliyor');
+});
+
+test('one voice per state: the panel’s own operation draws no manual result while its automatic state says it', () => {
+  const auto = (raw) => webmail.decodeWebmailAuto(raw);
+  const op = (automatic, status = 'failed') => webmail.decodeWebmailAddressOperation({ id: 'a'.repeat(32), kind: 'webmail_address', status, created_at: '2026-12-20T09:00:00Z', ...(automatic ? { automatic: true } : {}) });
+  const own = op(true);
+  const person = op(false);
+  for (const state of [{ state: 'working', host: 'mail.example.test' }, { state: 'waiting', host: 'mail.example.test', reason: 'dns_spreading', who: 'nobody' }, { state: 'stopped', host: 'mail.example.test', reason: 'refused', who: 'owner' }]) {
+    assert.equal(webmail.webmailManualOutcomeShown(own, auto(state), false), false, state.state);
+    // The person's own operation, or one followed on this card, keeps its line.
+    assert.equal(webmail.webmailManualOutcomeShown(person, auto(state), false), true, state.state);
+    assert.equal(webmail.webmailManualOutcomeShown(own, auto(state), true), true, state.state);
+  }
+  // Once the automatic way is done, removed or not known, the line is drawn as before.
+  assert.equal(webmail.webmailManualOutcomeShown(own, auto({ state: 'done' }), false), true);
+  assert.equal(webmail.webmailManualOutcomeShown(own, null, false), true);
+  assert.equal(webmail.webmailManualOutcomeShown(null, auto({ state: 'working' }), false), false);
+  // The card asks this rule before drawing the line.
+  assert.match(card, /webmailManualOutcomeShown\(shown, auto, flow\.operation !== null\)/);
+});
+
+test('leave without an address is offered only where the owner must act; the screens read again only while it comes by itself', () => {
+  const auto = (raw) => webmail.decodeWebmailAuto(raw);
+  assert.equal(webmail.webmailAutoOwnerMustAct(auto({ state: 'waiting', host: 'mail.example.test', reason: 'record_needed_zone', who: 'owner' })), true);
+  assert.equal(webmail.webmailAutoOwnerMustAct(auto({ state: 'stopped', host: 'mail.example.test', reason: 'refused', who: 'owner' })), true);
+  assert.equal(webmail.webmailAutoOwnerMustAct(auto({ state: 'none', reason: 'no_name', who: 'owner' })), true);
+  assert.equal(webmail.webmailAutoOwnerMustAct(auto({ state: 'none', reason: 'apache' })), false);
+  assert.equal(webmail.webmailAutoOwnerMustAct(auto({ state: 'waiting', host: 'mail.example.test', reason: 'dns_spreading', who: 'nobody' })), false);
+  assert.equal(webmail.webmailAutoOwnerMustAct(null), false);
+  for (const [raw, coming] of [[{ state: 'pending' }, true], [{ state: 'working', host: 'mail.example.test' }, true], [{ state: 'waiting', host: 'mail.example.test', reason: 'zone_busy', who: 'nobody' }, true], [{ state: 'waiting', host: 'mail.example.test', reason: 'record_needed', who: 'owner' }, false], [{ state: 'done' }, false], [{ state: 'removed' }, false]]) {
+    assert.equal(webmail.webmailAutoComing(auto(raw)), coming, JSON.stringify(raw));
+  }
+  assert.equal(webmail.webmailAutoComing(null), false);
+  // The Components row follows every state in which the panel still looks again, the owner's wait included.
+  for (const [raw, looks] of [[{ state: 'pending' }, true], [{ state: 'waiting', host: 'mail.example.test', reason: 'points_elsewhere', who: 'owner' }, true], [{ state: 'stopped', host: 'mail.example.test', reason: 'refused', who: 'owner' }, false], [{ state: 'done' }, false], [{ state: 'removed' }, false], [{ state: 'none', reason: 'no_name', who: 'owner' }, false]]) {
+    assert.equal(webmail.webmailAutoLooksAgain(auto(raw)), looks, JSON.stringify(raw));
+  }
+  assert.match(rows, /const coming = webmailUrl === '' && webmailAutoLooksAgain\(known\?\.webmail_address\);/);
+  assert.match(rows, /setTimeout\(\(\) => void handle\.retry\(\), ROW_ADDRESS_LOOK_MS\)/);
+  // The panel's own confirmation dialog, never the browser's; the records stay, said only where the zone is known to be elsewhere.
+  assert.match(card, /<Dialog\s+id="webmail-address-leave"/);
+  assert.ok(!/window\.confirm|\bconfirm\(/.test(card));
+  assert.equal(enScreens['waddr.leave'], 'Leave webmail without an address');
+  assert.equal(trScreens['waddr.leave'], 'Web postasını adressiz bırak');
+  for (const key of ['waddr.leave.title', 'waddr.leave.body', 'waddr.leave.confirm', 'waddr.leave.records', 'waddr.leave.failed', 'waddr.removedUnreadable', 'waddr.ready.open']) {
+    assert.ok(enScreens[key] && trScreens[key], key);
+  }
+  // The ready screen reads again by itself while it comes.
+  assert.match(read('../src/components/ServerSetup.tsx'), /webmailAutoComing\(/);
+});
+
+test('the refusal code and the firewall’s unknown state are read strictly; Apache is not drawn as a warning', () => {
+  const said = webmail.decodeWebmailAuto({ state: 'stopped', host: 'mail.example.test', reason: 'refused', who: 'owner', code: 'CONFIG_OWNER_EDITED', detail: 'The owner changed the file.', firewall_unknown: true });
+  assert.equal(said.code, 'CONFIG_OWNER_EDITED');
+  assert.equal(said.firewallUnknown, true);
+  assert.equal(webmail.decodeWebmailAuto({ state: 'stopped', code: '<b>no</b>' }).code, '');
+  assert.equal(webmail.decodeWebmailAuto({ state: 'waiting', firewall_unknown: 'yes' }).firewallUnknown, false);
+  const apache = webmail.webmailRowLine(webmail.decodeWebmailAuto({ state: 'none', reason: 'apache' }), '');
+  assert.equal(apache.key, 'waddr.row.none');
+  assert.equal(apache.owner, false);
+  // Turkish wording of the reviews.
+  assert.equal(fill(trScreens['waddr.reason.dns_unknown'], { host: 'mail.example.test' }), 'mail.example.test adı genel DNS’e şu an sorulamadı; panel bekleyip yeniden soruyor.');
+  // No internal code reaches the person: the card words the code, it never prints it.
+  assert.ok(!/\{auto\.code\}/.test(card));
 });
 
 test('the Turkish chip of a bundle’s part is "dahil"', () => {

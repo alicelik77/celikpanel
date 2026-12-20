@@ -31,7 +31,9 @@ test('the ready screen asks the server only when this setup installed webmail, a
   // 20 Dec 2026: while the panel gives webmail its address by itself and that needs nobody, the line says so;
   // the owner's part, no usable name or his removal keep the sentence that asks him to give one.
   assert.match(wizard, /const readyWebmailComing = !!readyWebmailAuto && \(readyWebmailAuto\.state === 'pending' \|\| readyWebmailAuto\.state === 'working' \|\| \(readyWebmailAuto\.state === 'waiting' && readyWebmailAuto\.who !== 'owner'\)\);/);
-  assert.match(wizard, /if \(readyWebmailNoAddress\) readyTasks\.push\(\{ id: 'webmail-address', text: readyWebmailComing \? t\('waddr\.ready\.working', \{ host: readyWebmailAuto\?\.host \? ` \(\$\{readyWebmailAuto\.host\}\)` : '' \}\) : t\('setup\.v7\.task\.webmailAddress'\), to: '\/components\/roundcube', label: 'mail\.webmail\.setAddress' \}\);/);
+  assert.match(wizard, /if \(readyWebmailNoAddress\) readyTasks\.push\(\{ id: 'webmail-address', text: readyWebmailComing \? t\('waddr\.ready\.working', \{ host: readyWebmailAuto\?\.host \? ` \(\$\{readyWebmailAuto\.host\}\)` : '' \}\) : t\('setup\.v7\.task\.webmailAddress'\), to: '\/components\/roundcube', label: readyWebmailComing \? 'waddr\.ready\.open' : 'mail\.webmail\.setAddress' \}\);/);
+  // While it comes by itself the button opens the settings (it does not ask him to set one) and the screen reads again.
+  assert.match(wizard, /const timer = setTimeout\(\(\) => void readyWebmailAddress\.retry\(\), 30_000\);/);
   // It is counted with the others in the headline (readyCount reads readyTasks).
   assert.match(wizard, /const readyCount = readyTasks\.length \+/);
 });

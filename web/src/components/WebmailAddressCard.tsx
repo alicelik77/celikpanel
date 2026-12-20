@@ -18,7 +18,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Globe } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { TranslationKey } from '../i18n/en';
-import { invalidate, useRemote } from '../lib/remote';
+import { invalidate, refreshRemote, useRemote } from '../lib/remote';
+import { ROUNDCUBE_UPDATE_URL } from '../lib/roundcubeUpdate';
 import { Button, Checking, Dialog, Field, inputClass, KeepWords, RemoteGate } from './ui';
 import { LifeLine, lifeDate } from './LifeLine';
 import { Link } from '../router';
@@ -26,7 +27,10 @@ import {
     decodeWebmailAddress,
     decodeWebmailAddressCheck,
     webmailAddressOutcome,
+    webmailAutoOwnerMustAct,
+    webmailManualOutcomeShown,
     WEBMAIL_ADDRESS_CHECK_URL,
+    WEBMAIL_ADDRESS_LEAVE_URL,
     WEBMAIL_ADDRESS_REMOVE_URL,
     WEBMAIL_ADDRESS_URL,
     type WebmailAddressCheck,
@@ -34,7 +38,7 @@ import {
     type WebmailAddressRead,
     type WebmailAuto,
 } from '../lib/webmailAddress';
-import { sayCheck, sayOutcome } from '../lib/webmailAddressText';
+import { sayCheck, sayFailCode, sayOutcome } from '../lib/webmailAddressText';
 import { useWebmailAddressOperation } from '../lib/webmailAddressFlow';
 import { settlePhaseKey } from '../lib/componentOperationGuidance';
 import { confirmAddToZone, confirmAskPeer, RECHECK_EVERY_MS, RECHECK_FOR_MS, type RecordsAdded } from '../lib/webmailAddressRecords';
@@ -71,8 +75,8 @@ type CheckState =
 const AUTO_LOOK_MS = 30_000;
 const AUTO_SHOWN: readonly string[] = ['pending', 'working', 'waiting', 'stopped', 'removed', 'none'];
 // The reasons and next actions the screen copy words (screen part webmailAuto); another is said generally.
-const AUTO_REASONS: readonly string[] = ['dns_spreading', 'dns_unknown', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'result_unknown', 'busy', 'record_refused', 'refused', 'web_server', 'no_name'];
-const AUTO_NEXT: readonly string[] = ['record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server', 'no_name'];
+const AUTO_REASONS: readonly string[] = ['dns_spreading', 'dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'zone_busy', 'certificate_refused', 'limit_today', 'result_unknown', 'interrupted', 'busy', 'record_refused', 'refused', 'record_unreadable', 'web_server', 'no_name'];
+const AUTO_NEXT: readonly string[] = ['dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'record_unreadable', 'web_server', 'no_name'];
 
 function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead; onChanged: () => void; onLook: () => void }) {
     const { t, locale } = useI18n();
@@ -86,10 +90,22 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
         const timer = setTimeout(onLook, AUTO_LOOK_MS);
         return () => clearTimeout(timer);
     }, [autoLooking, value]);
+    // When the state the card reads changes, the Components row of Roundcube
+    // and the components' data read again too (no manual reload, ever). It
+    // only reads.
+    const autoSaid = `${address?.host ?? ''}|${value.auto?.state ?? ''}|${value.auto?.reason ?? ''}`;
+    const autoSaidBefore = useRef(autoSaid);
+    useEffect(() => {
+        if (autoSaidBefore.current === autoSaid) return;
+        autoSaidBefore.current = autoSaid;
+        refreshRemote(ROUNDCUBE_UPDATE_URL);
+        invalidate('components');
+    }, [autoSaid]);
     const [editing, setEditing] = useState(false);
     const [typedHost, setTypedHost] = useState<string | null>(null);
     const [checkState, setCheckState] = useState<CheckState>({ phase: 'idle' });
-    const [confirming, setConfirming] = useState<'setup' | 'remove' | null>(null);
+    const [confirming, setConfirming] = useState<'setup' | 'remove' | 'leave' | null>(null);
+    const [leaving, setLeaving] = useState<'idle' | 'sending' | 'failed'>('idle');
     const [removeCertificate, setRemoveCertificate] = useState(false);
     const [pending, setPending] = useState<{ remove: boolean; host: string } | null>(null);
     const [copied, setCopied] = useState<'records' | 'optional' | null>(null);
@@ -244,6 +260,28 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
         setPending({ remove: false, host: check.host });
         void flow.start(WEBMAIL_ADDRESS_URL, { host: check.host }).then(() => { if (alive.current) setConfirming(null); });
     };
+    // "Leave webmail without an address": recorded exactly like a removal;
+    // nothing changes on the server. One request after the panel's own
+    // confirmation; a failure is said in the window, which stays open.
+    const confirmLeave = async () => {
+        setLeaving('sending');
+        let ok = false;
+        try {
+            const res = await fetch(WEBMAIL_ADDRESS_LEAVE_URL, { method: 'POST', headers: JSON_HEADERS, body: '{}' });
+            ok = res.ok;
+        } catch {
+            ok = false;
+        }
+        if (!alive.current) return;
+        if (!ok) {
+            setLeaving('failed');
+            return;
+        }
+        setLeaving('idle');
+        setConfirming(null);
+        setEditing(false);
+        onChanged();
+    };
     const confirmRemove = () => {
         if (!address) return;
         setPending({ remove: true, host: address.host });
@@ -253,8 +291,9 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
     // What the operation (followed here, or the last one the server holds)
     // says. A failure stays said until the address is what it aimed at; a
     // success is said where it was followed.
+    // The panel's own last try is said by its automatic state, in one voice.
     let outcomeLine: ReturnType<typeof sayOutcome> | null = null;
-    if (shown && !working && !flow.notice) {
+    if (shown && !working && !flow.notice && webmailManualOutcomeShown(shown, auto, flow.operation !== null)) {
         const done = webmailAddressOutcome(shown);
         const own = flow.operation !== null;
         const matters = done.remove
@@ -358,6 +397,7 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
                     onCopy={(text) => copy(text, 'records')}
                     onCheck={checkAuto}
                     onChoose={() => { setEditing(true); setTypedHost(auto.state === 'removed' ? null : ''); setCheckState({ phase: 'idle' }); }}
+                    onLeave={() => { setLeaving('idle'); setConfirming('leave'); }}
                 />
             ) : (
                 <>
@@ -501,6 +541,28 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
                 </Dialog>
             )}
 
+            {confirming === 'leave' && !address && (
+                <Dialog
+                    id="webmail-address-leave"
+                    title={t('waddr.leave.title')}
+                    busy={leaving === 'sending'}
+                    width="lg"
+                    onDismiss={() => setConfirming(null)}
+                    actions={
+                        <>
+                            <Button onClick={() => setConfirming(null)} disabled={leaving === 'sending'}>{t('common.cancel')}</Button>
+                            <Button variant="primary" onClick={() => void confirmLeave()} loading={leaving === 'sending'} disabled={leaving === 'sending' || working} data-webmail-leave-confirm="">
+                                {t('waddr.leave.confirm')}
+                            </Button>
+                        </>
+                    }
+                >
+                    <p className="text-sm leading-6 text-fg">{t('waddr.leave.body')}</p>
+                    {auto?.zone && auto.reason === 'zone_not_seen' && <p className="mt-2 text-sm leading-6 text-fg-muted">{t('waddr.leave.records', { zone: auto.zone })}</p>}
+                    {leaving === 'failed' && <LifeLine tone="warn" attr="webmail-leave-failed">{t('waddr.leave.failed')}</LifeLine>}
+                </Dialog>
+            )}
+
             {confirming === 'remove' && address && (
                 <Dialog
                     id="webmail-address-remove"
@@ -539,18 +601,23 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
 
 // What the panel's own giving of the address says (20 Dec 2026): the reason
 // first, who acts, the next action and when the panel looks again; the records
-// to add with Copy; the owner's removal with the way to give an address again.
+// to add with Copy; the owner's removal with the way to give an address again;
+// where the owner must act, the quiet choice to leave webmail without one.
 // Panelin adresi kendisi vermesi: önce neden, kim işlem yapar, sonraki adım.
-function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
+function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose, onLeave }: {
     auto: WebmailAuto;
     editing: boolean;
     copied: boolean;
     onCopy: (text: string) => void;
     onCheck: (host: string) => void;
     onChoose: () => void;
+    onLeave: () => void;
 }) {
     const { t, locale } = useI18n();
     const vars = { host: auto.host, zone: auto.zone, peer: auto.peer };
+    const leave = webmailAutoOwnerMustAct(auto) && !editing && (
+        <Button onClick={onLeave} className="max-sm:min-h-11" data-webmail-auto-leave="">{t('waddr.leave')}</Button>
+    );
     // No usable name: the reason, and the form below (already open) asks for one.
     if (auto.state === 'none' && auto.reason === 'apache') {
         return (
@@ -564,13 +631,19 @@ function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
             <div className="space-y-2" data-webmail-auto="none">
                 <LifeLine tone="warn" attr="webmail-auto-reason">{t('waddr.reason.no_name')}</LifeLine>
                 <p className="pl-6 text-sm leading-6 text-fg">{t('waddr.who.owner')} {t('waddr.next.no_name')}</p>
+                {leave && <div className="pl-6">{leave}</div>}
             </div>
         );
     }
     if (auto.state === 'removed') {
+        // The panel's record of the owner's choice could not be read: it gives
+        // webmail no address by itself, and says so.
+        const said = auto.reason === 'choice_unreadable'
+            ? t('waddr.removedUnreadable')
+            : t('waddr.removed', { host: auto.host ? t('waddr.removedHost', { host: auto.host }) : '' });
         return (
-            <div className="space-y-2" data-webmail-auto="removed">
-                <LifeLine tone="info" attr="webmail-auto-removed">{t('waddr.removed', { host: auto.host ? t('waddr.removedHost', { host: auto.host }) : '' })}</LifeLine>
+            <div className="space-y-2" data-webmail-auto="removed" data-webmail-auto-reason={auto.reason}>
+                <LifeLine tone="info" attr="webmail-auto-removed">{said}</LifeLine>
                 {!editing && <Button variant="primary" onClick={onChoose} className="max-sm:min-h-11" data-webmail-auto-give="">{t('waddr.give')}</Button>}
             </div>
         );
@@ -587,8 +660,13 @@ function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
     const owner = auto.who === 'owner';
     const nextKey = AUTO_NEXT.includes(auto.reason) ? `waddr.next.${auto.reason}` : '';
     const records = auto.records.map((record) => record.text).join('\n');
-    const showRecords = owner && auto.records.length > 0 && ['record_needed', 'record_needed_peer', 'zone_has_record', 'record_refused'].includes(auto.reason);
-    const when = !owner || ['certificate_refused', 'limit_today', 'web_server'].includes(auto.reason) ? lifeDate(auto.nextAt, locale, true) : '';
+    const showRecords = owner && auto.records.length > 0 && ['record_needed', 'record_needed_peer', 'record_needed_zone', 'zone_has_record', 'record_refused'].includes(auto.reason);
+    const when = !owner || ['certificate_refused', 'limit_today', 'web_server', 'dns_unknown', 'server_address_unknown'].includes(auto.reason) ? lifeDate(auto.nextAt, locale, true) : '';
+    // The server's refusal in the card's own words for its code (the code is
+    // never shown); other waits keep the server's own sentence.
+    const detail = auto.state === 'stopped' && auto.reason === 'refused'
+        ? sayFailCode(auto.code, { host: auto.host, reason: auto.detail }, t)
+        : auto.detail ? t('waddr.detail', { detail: auto.detail }) : '';
     return (
         <div className="space-y-2" data-webmail-auto={auto.state} data-webmail-auto-reason={auto.reason} data-webmail-auto-who={auto.who}>
             <LifeLine tone={owner ? 'warn' : 'info'} attr="webmail-auto-reason"><KeepWords text={t(reason as TranslationKey, vars)} /></LifeLine>
@@ -597,7 +675,7 @@ function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
                 {owner && nextKey && <span className="block"><KeepWords text={t(nextKey as TranslationKey, vars)} /></span>}
                 {when && <span className="block text-fg-muted">{t('waddr.nextAt', { time: when })}</span>}
             </p>
-            {auto.detail && <p className="pl-6 text-sm text-fg-subtle break-all"><KeepWords text={t('waddr.detail', { detail: auto.detail })} /></p>}
+            {detail && <p className="pl-6 text-sm text-fg-subtle break-words" data-webmail-auto-detail=""><KeepWords text={detail} /></p>}
             {showRecords && (
                 <div className="space-y-2 pl-6">
                     <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs text-fg" data-webmail-auto-records="">{records}</pre>
@@ -610,10 +688,13 @@ function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
             {auto.reason === 'firewall_closed' && (
                 <p className="pl-6 text-sm"><Link to={FIREWALL_PATH} className="font-medium text-primary underline underline-offset-2">{t('waddr.firewall')}</Link></p>
             )}
+            {/* The manual Check's warning, said here too (the panel's own check read the same). */}
+            {auto.firewallUnknown && auto.reason !== 'firewall_closed' && <LifeLine tone="info" attr="webmail-auto-firewall-unknown">{t('life.addr.fw.unknown')}</LifeLine>}
             {!editing && (
                 <div className="flex flex-wrap gap-2 pl-6 pt-1">
                     {owner && auto.host && <Button onClick={() => onCheck(auto.host)} className="max-sm:min-h-11" data-webmail-auto-check="">{t('waddr.checkThis')}</Button>}
                     <Button onClick={onChoose} className="max-sm:min-h-11" data-webmail-auto-choose="">{t('waddr.choose')}</Button>
+                    {leave}
                 </div>
             )}
         </div>

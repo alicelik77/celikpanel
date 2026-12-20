@@ -409,7 +409,7 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     // 20 Dec 2026: the panel giving webmail its address, worded by what it waits for
     // (screen part webmailAuto); a reason without words of its own is said generally.
     if (problem.kind === 'webmail_address_waiting') {
-        const worded = ['no_name', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server'];
+        const worded = ['no_name', 'dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server'];
         return (worded.includes(problem.reason ?? '') ? `pnow.webmail_address_waiting.body_${problem.reason}` : 'pnow.webmail_address_waiting.body') as TranslationKey;
     }
     // The VPN's filter (fix round, 10 Dec 2026): the configuration's

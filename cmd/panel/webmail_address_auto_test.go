@@ -19,13 +19,18 @@ import (
 // starts anything; the owner's removal and his own address win.
 
 func TestWebmailAutoNameComesFromThePanelsOwnRecords(t *testing.T) {
-	own := []string{"panel.example.com", "webmail.taken.test"}
+	// own: what the panel answers on (its certificate, the setup's panel
+	// name, the system's own host name); owned: the domains it has a record
+	// of owning.
+	own := []string{"panel.example.com", "webmail.taken.test", "host.example.com"}
+	owned := []string{"example.com", "taken.test"}
 	for _, tc := range []struct {
 		name, mail, panel, want, source string
 	}{
 		{"the mail server's own host name", "mail.example.com", "panel.example.com", "mail.example.com", webmailAutoSourceMail},
 		{"case and the final dot are the name's", "Mail.Example.COM.", "panel.example.com", "mail.example.com", webmailAutoSourceMail},
 		{"the mail host name is the panel's own name", "panel.example.com", "panel.example.com", "webmail.example.com", webmailAutoSourcePanel},
+		{"the mail host name is the system's own host name", "host.example.com", "panel.example.com", "webmail.example.com", webmailAutoSourcePanel},
 		{"no mail host name", "", "panel.example.com", "webmail.example.com", webmailAutoSourcePanel},
 		{"a mail host name that is no host name", "localhost", "panel.example.com", "webmail.example.com", webmailAutoSourcePanel},
 		{"a panel on its domain itself", "", "example.com", "webmail.example.com", webmailAutoSourcePanel},
@@ -33,9 +38,34 @@ func TestWebmailAutoNameComesFromThePanelsOwnRecords(t *testing.T) {
 		{"no panel host name either", "panel.example.com", "", "", ""},
 		{"nothing at all", "", "", "", ""},
 	} {
-		host, source := webmailAutoName(tc.mail, tc.panel, own)
+		host, source := webmailAutoName(webmailAutoNames{mail: tc.mail, panel: tc.panel, owned: owned, own: own})
 		if host != tc.want || source != tc.source {
 			t.Errorf("%s: got %q %q, want %q %q", tc.name, host, source, tc.want, tc.source)
+		}
+	}
+}
+
+// Review A2: "webmail." + the panel's domain only under a domain the panel
+// has a record of owning, never a name nobody here owns (a public suffix).
+func TestWebmailAutoNameNeverLeavesTheOwnersDomain(t *testing.T) {
+	for _, tc := range []struct {
+		name, panel string
+		owned       []string
+		want        string
+	}{
+		{"example.com.tr, nothing recorded", "example.com.tr", nil, ""},
+		{"example.com.tr recorded: com.tr is not it", "example.com.tr", []string{"example.com.tr"}, ""},
+		{"a panel host under example.com.tr", "panel.example.com.tr", []string{"example.com.tr"}, "webmail.example.com.tr"},
+		{"example.co.uk, nothing recorded", "example.co.uk", nil, ""},
+		{"example.co.uk recorded: co.uk is not it", "example.co.uk", []string{"example.co.uk"}, ""},
+		{"a two-label panel host that is recorded", "example.com", []string{"example.com"}, "webmail.example.com"},
+		{"a two-label panel host nothing records", "example.com", nil, ""},
+		{"a panel host under a domain nobody recorded", "panel.example.com", []string{"other.test"}, ""},
+		{"a panel host three labels under a recorded domain", "panel.east.eu.example.com", []string{"example.com"}, "webmail.east.eu.example.com"},
+	} {
+		host, _ := webmailAutoName(webmailAutoNames{panel: tc.panel, owned: tc.owned, own: []string{tc.panel}})
+		if host != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, host, tc.want)
 		}
 	}
 }
@@ -129,10 +159,10 @@ func (w *webmailAutoTestWorld) pass() (time.Duration, webmailAutoRecord) {
 	w.t.Helper()
 	wait := w.panel.webmailAutoPass(context.Background())
 	record := w.panel.readWebmailAutoRecord(context.Background())
-	if record.OperationID != "" {
+	if record.RequestID != "" {
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
-			op, err := w.panel.serviceOperationByID(context.Background(), record.OperationID)
+			op, err := w.panel.serviceOperationByRequestID(context.Background(), record.RequestID)
 			if err == nil && op.Status != serviceOperationQueued && op.Status != serviceOperationRunning {
 				break
 			}
@@ -162,10 +192,10 @@ func TestWebmailAutoGivesTheAddressThroughThePersonsOwnEnable(t *testing.T) {
 		t.Fatalf("before the first pass: %+v", view)
 	}
 	wait, record := world.pass()
-	if record.OperationID == "" || record.Host != "mail.celikhost.com" || record.Source != webmailAutoSourceMail || record.Requests != 1 || wait != webmailAutoWorkingWait {
+	if record.RequestID == "" || record.Host != "mail.celikhost.com" || record.Source != webmailAutoSourceMail || record.Requests != 1 || wait != webmailAutoWorkingWait {
 		t.Fatalf("first pass: %v %+v", wait, record)
 	}
-	op, err := world.panel.serviceOperationByID(ctx, record.OperationID)
+	op, err := world.panel.serviceOperationByRequestID(ctx, record.RequestID)
 	if err != nil || op.Kind != serviceOperationKindWebmailAddress || op.PackageName != "mail.celikhost.com" || op.Status != serviceOperationSucceeded || !strings.Contains(op.OperationData, `"automatic":true`) {
 		t.Fatalf("the enable: %+v %v", op, err)
 	}
@@ -177,7 +207,7 @@ func TestWebmailAutoGivesTheAddressThroughThePersonsOwnEnable(t *testing.T) {
 		t.Fatalf("address: %+v %v", address, ok)
 	}
 	_, record = world.pass()
-	if record.State != webmailAutoDone || record.OperationID != "" {
+	if record.State != webmailAutoDone || record.RequestID != "" {
 		t.Fatalf("after: %+v", record)
 	}
 	if view := world.panel.webmailAutoViewFor(ctx); view.State != webmailAutoDone {
@@ -193,6 +223,8 @@ func TestWebmailAutoGivesTheAddressThroughThePersonsOwnEnable(t *testing.T) {
 
 func TestWebmailAutoFallsBackToWebmailOfThePanelsDomain(t *testing.T) {
 	world := newWebmailAutoTestWorld(t, webmailAddressTestResolver{"webmail.celikhost.com": {"203.0.113.10"}}, FirewallStatusResp{})
+	// celikhost.com is an infrastructure zone of this panel: a record of owning it.
+	seedWebmailAutoZone(t, world.panel)
 	// The mail host name is the panel's own name: refused as webmail's name.
 	if err := world.panel.setSetting(context.Background(), settingMailHostname, "panel.celikhost.com"); err != nil {
 		t.Fatal(err)
@@ -298,10 +330,14 @@ func TestWebmailAutoAddsTheRecordToAZoneServedHereOnce(t *testing.T) {
 	answers := webmailAddressTestResolver{}
 	world := newWebmailAutoTestWorld(t, answers, FirewallStatusResp{})
 	seedWebmailAutoZone(t, world.panel)
+	audited := observeServiceOperationAudits(world.panel)
 	_, record := world.pass()
 	if record.Reason != "dns_spreading" || record.Who != webmailAutoWhoNobody || record.Zone != "celikhost.com" || record.RecordAddedAt == "" {
 		t.Fatalf("after the add: %+v", record)
 	}
+	// Review A4: every record the panel added has its own audit row.
+	waitForServiceOperationAudit(t, audited, "webmail.address.dns_record.added:mail.celikhost.com")
+	waitForServiceOperationAudit(t, audited, "webmail.address.dns_record.added:mail.celikhost.com")
 	if len(world.added) != 2 || world.added[0].Name != "mail" || world.added[0].Type != "A" || world.added[0].Content != "203.0.113.10" || world.added[1].Type != "AAAA" {
 		t.Fatalf("records added: %+v", world.added)
 	}
@@ -334,11 +370,12 @@ func TestWebmailAutoAddsNothingBesideARecordTheZoneHolds(t *testing.T) {
 	if record.Reason != "zone_has_record" || record.Who != webmailAutoWhoOwner || len(world.added) != 0 {
 		t.Fatalf("held: %+v %+v", record, world.added)
 	}
-	// The zone editor's refusal stops the automatic way with its words.
+	// The zone editor's refusal that does not pass by itself stops the
+	// automatic way with its words (a temporary one waits: the next test).
 	if _, err := world.panel.db.GetDB().Exec(`DELETE FROM pdns_records`); err != nil {
 		t.Fatal(err)
 	}
-	world.addCode = http.StatusConflict
+	world.addCode = http.StatusBadRequest
 	wait, record := world.pass()
 	if record.State != webmailAutoStopped || record.Reason != "record_refused" || !strings.Contains(record.Detail, "CNAME") || wait != webmailAutoIdleWait || len(world.added) != 1 {
 		t.Fatalf("refused: %+v %d", record, len(world.added))
@@ -441,7 +478,9 @@ func TestWebmailAutoStopsOnARefusalThatDoesNotPassByItself(t *testing.T) {
 	}
 	world.pass()
 	wait, record := world.pass()
-	if record.State != webmailAutoStopped || record.Who != webmailAutoWhoOwner || !strings.HasPrefix(record.Detail, "CONFIG_OWNER_EDITED: ") || wait != webmailAutoIdleWait {
+	// The code is kept apart from the server's words (review B S4): the
+	// screens word the code; no code reaches the person.
+	if record.State != webmailAutoStopped || record.Who != webmailAutoWhoOwner || record.Code != "CONFIG_OWNER_EDITED" || strings.Contains(record.Detail, "CONFIG_OWNER_EDITED") || !strings.Contains(record.Detail, "was changed outside CelikPanel") || wait != webmailAutoIdleWait {
 		t.Fatalf("stopped: %v %+v", wait, record)
 	}
 	for range 3 {
@@ -526,7 +565,7 @@ func TestWebmailAutoCarriesOnFromItsRecordAfterARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := world.panel.saveWebmailAutoRecord(ctx, webmailAutoRecord{State: webmailAutoWorking, Host: "mail.celikhost.com", Source: webmailAutoSourceMail, OperationID: op.ID, Day: "2026-12-20", Requests: 1}); err != nil {
+	if err := world.panel.saveWebmailAutoRecord(ctx, webmailAutoRecord{State: webmailAutoWorking, Host: "mail.celikhost.com", Source: webmailAutoSourceMail, RequestID: op.RequestID, Day: "2026-12-20", Requests: 1}); err != nil {
 		t.Fatal(err)
 	}
 	restarted := &Panel{db: world.panel.db, agentClient: world.panel.agentClient, pkgFamilyVal: "apt"}
@@ -534,14 +573,15 @@ func TestWebmailAutoCarriesOnFromItsRecordAfterARestart(t *testing.T) {
 		t.Fatalf("a running enable was doubled: %v %d", wait, world.enableCount())
 	}
 	// The recovery settled it as interrupted (the server's state did not
-	// prove): a result that is not known, nobody acts, read again later.
+	// prove): said as interrupted, nobody acts, read again later; it did not
+	// reach the certificate authority, so it is not counted against the day.
 	if _, err := world.panel.db.GetDB().Exec(`UPDATE service_operations SET status = ?, result_json = ?, error_code = 'webmail_address_interrupted', finished_at = ? WHERE id = ?`,
 		serviceOperationFailed, `{"success":false,"outcome":"interrupted"}`, "2026-12-20T01:00:00Z", op.ID); err != nil {
 		t.Fatal(err)
 	}
 	restarted.webmailAutoPass(ctx)
 	record := restarted.readWebmailAutoRecord(ctx)
-	if record.Reason != "result_unknown" || record.Who != webmailAutoWhoNobody || record.OperationID != "" || world.enableCount() != 0 || record.Requests != 1 {
+	if record.Reason != "interrupted" || record.Who != webmailAutoWhoNobody || record.RequestID != "" || world.enableCount() != 0 || record.Requests != 0 || record.Unknowns != 1 {
 		t.Fatalf("after the recovery: %+v %d", record, world.enableCount())
 	}
 	world.advance(15 * time.Minute)

@@ -2212,6 +2212,7 @@ func (p *Panel) ensureServerSetupChild(ctx context.Context, plan serverSetupPlan
 		if err := p.setSetting(ctx, settingMailHostname, plan.Draft.MailHostname); err != nil {
 			return serviceOperation{}, err
 		}
+		p.pokeWebmailAddressAuto()
 	}
 	operationData := ""
 	if step.Kind == "service" {

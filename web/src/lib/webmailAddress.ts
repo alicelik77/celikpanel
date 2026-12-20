@@ -17,6 +17,8 @@ export const WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address';
 export const WEBMAIL_ADDRESS_CHECK_URL = `${WEBMAIL_ADDRESS_URL}/check`;
 export const WEBMAIL_ADDRESS_REMOVE_URL = `${WEBMAIL_ADDRESS_URL}/remove`;
 export const WEBMAIL_ADDRESS_DNS_RECORD_URL = `${WEBMAIL_ADDRESS_URL}/dns-record`;
+// 20 Dec 2026: the owner's quiet choice to leave webmail without an address.
+export const WEBMAIL_ADDRESS_LEAVE_URL = `${WEBMAIL_ADDRESS_URL}/leave`;
 
 // A host name as the server stores it: two or more lower-case labels of
 // letters, digits and inner hyphens, each at most 63 characters, 253 in all,
@@ -64,6 +66,8 @@ export interface WebmailAddressOperation {
     finished_at?: string;
     result?: Record<string, unknown>;
     error?: { code?: string; message?: string } | null;
+    // 20 Dec 2026: the panel's own enable (it gave webmail its address by itself).
+    automatic?: boolean;
 }
 
 const OPERATION_ID = /^[a-f0-9]{32}$/;
@@ -129,13 +133,19 @@ export interface WebmailAuto {
     host: string;
     reason: string;
     who: 'nobody' | 'owner' | '';
+    // code: the server's refusal code, worded by the screen (never shown as it is).
+    code: string;
     detail: string;
     records: WebmailAddressRecord[];
     peer: string;
     zone: string;
     managedBy: { zone: string; nameservers: string[] } | null;
     nextAt: string;
+    // The last check could not read the firewall's state.
+    firewallUnknown: boolean;
 }
+
+const CODE = /^[A-Z_]{1,40}$/;
 
 const REASON = /^[a-z_]{1,40}$/;
 
@@ -169,13 +179,49 @@ export function decodeWebmailAuto(raw: unknown): WebmailAuto | null {
         host,
         reason,
         who,
+        code: typeof value.code === 'string' && CODE.test(value.code) ? value.code : '',
         detail: text(value.detail).slice(0, 600),
         records,
         peer: isWebmailHostName(value.peer) ? value.peer : '',
         zone: isWebmailHostName(value.zone) ? value.zone : '',
         managedBy,
         nextAt: text(value.next_at),
+        firewallUnknown: value.firewall_unknown === true,
     };
+}
+
+// The states in which the person must act, or no usable name exists: the card
+// then offers "Leave webmail without an address" (never on Apache, whose
+// refusal is stated, and never while the panel goes on by itself).
+export function webmailAutoOwnerMustAct(auto: WebmailAuto | null): boolean {
+    if (!auto) return false;
+    if (auto.state === 'none') return auto.reason !== 'apache';
+    return (auto.state === 'waiting' || auto.state === 'stopped') && auto.who === 'owner';
+}
+
+// One voice per state (review of 20 Dec 2026): while the panel's own giving
+// of the address is working, waiting or stopped, the manual result line of
+// the panel's own last operation is not drawn; the card's automatic part says
+// that state. A person's operation, or one followed on this card, keeps its line.
+export function webmailManualOutcomeShown(op: WebmailAddressOperation | null, auto: WebmailAuto | null, followedHere: boolean): boolean {
+    if (!op) return false;
+    if (followedHere || op.automatic !== true || !auto) return true;
+    return !(auto.state === 'working' || auto.state === 'waiting' || auto.state === 'stopped');
+}
+
+// Whether the address is on its way by itself (nobody needs to act): the
+// screens that show it read again at a calm pace until it changes.
+export function webmailAutoComing(auto: WebmailAuto | null | undefined): boolean {
+    if (!auto) return false;
+    return auto.state === 'pending' || auto.state === 'working' || (auto.state === 'waiting' && auto.who !== 'owner');
+}
+
+// Whether the panel itself still looks again (every waiting state, the
+// owner's included: once he has added a record the panel finishes by itself),
+// so a list that shows the state reads again and changes without a reload.
+export function webmailAutoLooksAgain(auto: WebmailAuto | null | undefined): boolean {
+    if (!auto) return false;
+    return auto.state === 'pending' || auto.state === 'working' || auto.state === 'waiting';
 }
 
 function decodeStatus(raw: unknown): WebmailAddressStatus | null {
@@ -212,8 +258,9 @@ export function webmailRowLine(auto: WebmailAuto | null | undefined, url: string
         case 'stopped':
             return host ? { key: 'waddr.row.owner', host, owner: true } : { key: 'waddr.row.none', host, owner: true };
         default:
-            // none, removed, off: no address, and none coming by itself.
-            return { key: 'waddr.row.none', host: '', owner: auto.state === 'none' };
+            // none, removed, off: no address, and none coming by itself. On
+            // Apache the refusal is stated, not a warning (D-055).
+            return { key: 'waddr.row.none', host: '', owner: auto.state === 'none' && auto.reason !== 'apache' };
     }
 }
 

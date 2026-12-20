@@ -287,6 +287,7 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/service/roundcube/address/check":      gateAdmin,
 	"/api/v1/service/roundcube/address/remove":     gateAdmin,
 	"/api/v1/service/roundcube/address/dns-record": gateAdmin,
+	"/api/v1/service/roundcube/address/leave":      gateAdmin,
 	"/api/v1/service/roundcube/update":             gateAdmin,
 	"/api/v1/service/uninstall":                    gateAdmin,
 	"/api/v1/setup":                                gateAdmin,

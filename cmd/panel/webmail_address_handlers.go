@@ -268,7 +268,17 @@ func (p *Panel) checkWebmailAddressFor(ctx context.Context, ownNames []string, r
 	if slices.Contains(ownNames, host) {
 		check.State, check.Code = webmailAddressRefused, "panel_address"
 		check.Message = "This is the control panel's own name. Webmail needs a name of its own, because a browser sends the panel's sign-in cookie to every port of the same name."
-		check.Owner = &webmailAddressOwnerAction{Who: "administrator", Next: "Choose another name, for example mail." + parentDomain(host) + "."}
+		// A name under the panel's domain is suggested only when the panel has
+		// a record of owning that domain (the rule of webmailAutoName).
+		next := "Choose another name that is not the control panel's own."
+		mainDomain := ""
+		if setup, err := p.loadServerSetup(ctx); err == nil {
+			mainDomain = setup.Draft.MainDomain
+		}
+		if owned, err := p.webmailOwnedDomains(ctx, mainDomain, host); err == nil && webmailOwnsParent(parentDomain(host), owned) {
+			next = "Choose another name, for example mail." + parentDomain(host) + "."
+		}
+		check.Owner = &webmailAddressOwnerAction{Who: "administrator", Next: next}
 		return check
 	}
 	ipv4, ipv6 := webmailAddressExpected()
@@ -545,8 +555,10 @@ func (p *Panel) certificateEmailFor(ctx context.Context, userID int) string {
 	return value
 }
 
-// runWebmailAddressEnable is the durable operation's work.
-func (p *Panel) runWebmailAddressEnable(ctx context.Context, host, email, replace string, outcome *transport.WebmailAddressResponse) (serviceOperationResult, *serviceOperationFailure) {
+// runWebmailAddressEnable is the durable operation's work. automatic: the
+// panel's own enable (webmail_address_auto.go), which never ends the owner's
+// removal: only a person's own action does.
+func (p *Panel) runWebmailAddressEnable(ctx context.Context, host, email, replace string, automatic bool, outcome *transport.WebmailAddressResponse) (serviceOperationResult, *serviceOperationFailure) {
 	result := serviceOperationResult{"success": false, "host": host}
 	if replace != "" {
 		result["replace"] = replace
@@ -563,6 +575,11 @@ func (p *Panel) runWebmailAddressEnable(ctx context.Context, host, email, replac
 	}
 	if response.CertificateExpires != "" {
 		result["certificate_expires"] = response.CertificateExpires
+	}
+	// Whether the certificate authority was asked and answered with a
+	// certificate (the panel's own day bound counts only such tries).
+	if response.CertificateIssued {
+		result["certificate_issued"] = true
 	}
 	if response.Warning != "" {
 		result["warning"] = boundedWebmailReason(response.Warning)
@@ -589,9 +606,11 @@ func (p *Panel) runWebmailAddressEnable(ctx context.Context, host, email, replac
 		return result, operationFailure("webmail_address_not_recorded",
 			"Webmail answers on its address, but the panel could not record it; press Set up again (it is idempotent).", err)
 	}
-	// An address set (by the person, or by the panel while nothing was
-	// removed) ends an earlier removal's choice (webmail_address_auto.go).
-	p.clearWebmailOwnerRemoved(ctx)
+	// An address the person set ends an earlier removal's choice
+	// (webmail_address_auto.go); the panel's own enable never does.
+	if !automatic {
+		p.clearWebmailOwnerRemoved(ctx)
+	}
 	p.pokeWebmailAddressAuto()
 	result["success"], result["outcome"], result["url"] = true, "enabled", webmailAddressURL(host)
 	return result, nil
@@ -663,14 +682,20 @@ func (p *Panel) reconcileInterruptedWebmailAddress(ctx context.Context, op servi
 	if err := p.saveWebmailAddress(ctx, host); err != nil {
 		return result, operationFailure("webmail_address_not_recorded", "Webmail answers on its address, but the panel could not record it; press Set up again.", err)
 	}
-	p.clearWebmailOwnerRemoved(ctx)
+	var data struct {
+		Replace   string `json:"replace"`
+		Automatic bool   `json:"automatic"`
+	}
+	dataRead := json.Unmarshal([]byte(op.OperationData), &data) == nil
+	// Only a person's own enable ends the owner's removal; the panel's own
+	// (or one whose record cannot be read) never does.
+	if dataRead && !data.Automatic {
+		p.clearWebmailOwnerRemoved(ctx)
+	}
 	p.pokeWebmailAddressAuto()
 	// A change interrupted after the new address proved: the previous
 	// address may still answer; it is said, never removed by itself.
-	var data struct {
-		Replace string `json:"replace"`
-	}
-	if json.Unmarshal([]byte(op.OperationData), &data) == nil && data.Replace != "" && data.Replace != host {
+	if dataRead && data.Replace != "" && data.Replace != host {
 		result["replace"] = data.Replace
 		if old, err := readWebmailAddressStatusFromAgent(p, ctx, data.Replace, false); err != nil || old.Present {
 			result["warning"] = "the previous address " + data.Replace + " may still answer; remove it from the webmail address card"
@@ -748,7 +773,19 @@ func (p *Panel) handleWebmailAddress(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("webmail address: last operation: %v", err)
 		}
-		body["last_operation"] = last
+		body["last_operation"] = nil
+		if last != nil {
+			// automatic: the panel's own enable (webmail_address_auto.go); the
+			// card then says its state in one voice, not the manual result.
+			var data struct {
+				Automatic bool `json:"automatic"`
+			}
+			_ = json.Unmarshal([]byte(last.OperationData), &data)
+			body["last_operation"] = struct {
+				*serviceOperation
+				Automatic bool `json:"automatic,omitempty"`
+			}{last, data.Automatic}
+		}
 		address, ok := p.webmailAddress(ctx)
 		host := ""
 		if ok {
@@ -896,7 +933,7 @@ func (p *Panel) launchWebmailAddressEnable(ctx context.Context, check webmailAdd
 		"webmail.address:"+host, "webmail.address.failed:"+host,
 		release,
 		func(ctx context.Context, _ func(string) error) (serviceOperationResult, *serviceOperationFailure) {
-			return p.runWebmailAddressEnable(ctx, host, email, replace, outcome)
+			return p.runWebmailAddressEnable(ctx, host, email, replace, automatic, outcome)
 		},
 		p.webmailAddressAuditWriter(false, host, func() map[string]any {
 			return map[string]any{"replace": replace, "automatic": automatic, "certificate_issued": outcome.CertificateIssued, "rolled_back": outcome.RolledBack, "code": outcome.ErrorCode}
