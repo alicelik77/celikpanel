@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.4.tr.md)
 
+> **Published** on 2026-12-20 (UTC): release commit `bc5a57ec9`, GitHub pre-release at 16:49:33Z, download portal at about 16:55Z (public check 27/27).
+
 **Mail can be copied from another server, and webmail gets its address by itself.**
 A domain's mailboxes can be filled with a copy of their mail at the old
 provider, so a domain can change servers without losing its mail. Webmail

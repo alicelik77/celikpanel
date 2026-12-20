@@ -871,24 +871,38 @@ func TestMailCopyRunsQueueStopAndUnknown(t *testing.T) {
 	if waiting != 1 {
 		t.Fatalf("%d runs wait; two copy at a time", waiting)
 	}
-	// Stop the waiting one and one copying one.
+	// Stop one that copies: the waiting one takes its place. Which two of the
+	// three got the two places is not fixed, so the one to stop is read from
+	// the states (stopping the waiting one frees no place, and nothing more
+	// would start).
+	stopID, others := "", []string{}
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprintf("mc-test-run-%010d", i)
+		if stopID == "" && status(id).State != transport.MailCopyWaiting {
+			stopID = id
+			continue
+		}
+		others = append(others, id)
+	}
 	var stop transport.MailCopyStopResponse
 	running.Add(1)
-	_ = agent.StopMailCopyV1(&transport.MailCopyStopRequest{RunIDs: []string{"mc-test-run-0000000000"}}, &stop)
+	_ = agent.StopMailCopyV1(&transport.MailCopyStopRequest{RunIDs: []string{stopID}}, &stop)
 	running.Wait()
 	close(release)
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if status("mc-test-run-0000000002").State == transport.MailCopyDone && status("mc-test-run-0000000001").State == transport.MailCopyDone {
+		if status(others[0]).State == transport.MailCopyDone && status(others[1]).State == transport.MailCopyDone {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if s := status("mc-test-run-0000000000"); s.State != transport.MailCopyStopped || s.Code != transport.MailCopyCodeStoppedByPerson {
+	if s := status(stopID); s.State != transport.MailCopyStopped || s.Code != transport.MailCopyCodeStoppedByPerson {
 		t.Fatalf("stopped run: %+v", s)
 	}
-	if s := status("mc-test-run-0000000001"); s.State != transport.MailCopyDone {
-		t.Fatalf("finished run: %+v", s)
+	for _, id := range others {
+		if s := status(id); s.State != transport.MailCopyDone {
+			t.Fatalf("finished run: %+v", s)
+		}
 	}
 	if s := status("mc-unknown-run-00000000"); s.Known {
 		t.Fatal("an unknown run is known")
