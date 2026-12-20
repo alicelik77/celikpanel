@@ -661,18 +661,7 @@ func autoresponderForeignAddresses(email string, addresses, accountDomains []str
 	if err != nil {
 		return nil, fmt.Errorf("read the mailboxes: %w", err)
 	}
-	var forwardings []transport.MailForwarding
-	for _, line := range strings.Split(string(virtual), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		forwardings = append(forwardings, transport.MailForwarding{Source: fields[0], Destination: strings.Join(fields[1:], " ")})
-	}
+	forwardings := forwardingsFromPostfixVirtual(virtual)
 	return transport.ForeignAutoresponderAddresses(email, addresses, accountDomains, forwardings,
 		func(address string) bool { return mailFileHasKey(mailboxes, address) }), nil
 }

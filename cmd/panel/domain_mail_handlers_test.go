@@ -105,6 +105,13 @@ func (a *mailMutationPanelAgent) passwordCallState() []transport.UpdateMailPassw
 // or a type that embeds it and adds methods.
 func newMailMutationPanel(t *testing.T, agent any) (*Panel, int) {
 	t.Helper()
+	return newMailMutationPanelServing(t, agent)
+}
+
+// newMailMutationPanelServing is newMailMutationPanel with any RPC receiver
+// as the Agent (a test agent that adds methods of its own).
+func newMailMutationPanelServing(t *testing.T, agent any) (*Panel, int) {
+	t.Helper()
 	database, err := openTemplatePanelDatabase(filepath.Join(t.TempDir(), "panel.sqlite"))
 	if err != nil {
 		t.Fatalf("open test database: %v", err)
@@ -197,6 +204,11 @@ func TestMailMutationsRejectDomainDeletionPending(t *testing.T) {
 			name: "add forwarding", method: http.MethodPost, target: "/mail/forwardings",
 			body:    `{"source":"newalias","destination":"dest@other.test"}`,
 			handler: panel.handleAddEmailForwarding,
+		},
+		{
+			name: "change forwarding", method: http.MethodPut, target: "/mail/forwardings",
+			body:    `{"id":6202,"version":"fw1-any","destinations":["one@other.test","two@other.test"]}`,
+			handler: panel.handleUpdateEmailForwarding,
 		},
 		{
 			name: "delete forwarding", method: http.MethodDelete, target: "/mail/forwardings?id=6202",
@@ -506,7 +518,7 @@ func TestLoadAllForwardingsExcludesDeletingSourcesButPreservesTargetDestinations
 	}
 	got := map[string]string{}
 	for _, forwarding := range forwardings {
-		got[forwarding.Source] = forwarding.Destination
+		got[forwarding.Source] = strings.Join(forwarding.Targets(), ",")
 	}
 	if got["keep@other.test"] != "archive@example.com" ||
 		got["@other.test"] != "catch@example.com" {
@@ -619,7 +631,7 @@ func TestForwardingPublishPreservesExplicitAndCatchAllState(t *testing.T) {
 		t.Fatalf("published forwarding count = %d, state = %+v", len(state), state)
 	}
 	for _, forwarding := range state {
-		if want[forwarding.Source] != forwarding.Destination {
+		if want[forwarding.Source] != strings.Join(forwarding.Targets(), ",") {
 			t.Fatalf("unexpected forwarding state: %+v", state)
 		}
 		delete(want, forwarding.Source)

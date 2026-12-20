@@ -123,7 +123,7 @@ func ForeignAutoresponderAddresses(mailbox string, addresses, accountDomains []s
 	targets := map[string][]string{}
 	for _, forwarding := range forwardings {
 		source := strings.ToLower(strings.TrimSpace(forwarding.Source))
-		for _, destination := range strings.Split(forwarding.Destination, ",") {
+		for _, destination := range forwarding.Targets() {
 			if destination = strings.ToLower(strings.TrimSpace(destination)); destination != "" {
 				targets[source] = append(targets[source], destination)
 			}

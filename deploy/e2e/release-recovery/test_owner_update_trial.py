@@ -1521,10 +1521,12 @@ class Set3PublishedBaselineTests(unittest.TestCase):
         # runtime_apps and permission rows, additive); schema 83 (Apache's
         # site files in the ledger; managed_site_files rebuilt with the same
         # rows, ids, counter and index; no table or column added); schema 84
-        # (copying mail from another server; the table mail_copy_runs added).
+        # (copying mail from another server; the table mail_copy_runs added);
+        # schema 85 (forwarding to several addresses; one column on
+        # email_forwardings).
         self.assertEqual(sorted(pins["migrations"]), [38, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
                                                       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74,
-                                                      75, 76, 77, 78, 79, 80, 81, 82, 83, 84])
+                                                      75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85])
 
         def reading(version, guarded):
             return {"schema_version": version, "ledger_rows": version, "ledger_contiguous": True,

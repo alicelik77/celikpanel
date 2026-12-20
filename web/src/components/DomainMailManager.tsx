@@ -21,6 +21,7 @@ import { useAuth } from '../auth/AuthContext';
 import { RowActions, type RowAction } from './kit/rows/RowActions';
 import { decodeMailSetup, mailSetupURL, webmailSignInURL } from '../lib/mailSetup';
 import { decodeDomainOutgoing, domainOutgoingURL, limitsApplied } from '../lib/mailOutgoing';
+import { forwardDestinations, forwardingOf, forwardRowSay, forwardStartOf, mailboxForwardSay, type ForwardStart, type Forwarding } from '../lib/mailForward';
 import { MailboxSizeField } from './MailboxSizeField';
 import { MAILBOX_DEFAULT_MB, MAILBOX_NO_LIMIT, draftToMb, mailboxSizeText, sizeDraft, type MailboxSizeDraft } from '../lib/mailboxSize';
 
@@ -40,12 +41,6 @@ interface QuotaUsage {
 interface QuotaStatus {
     plugin_enabled: boolean;
     usages: QuotaUsage[];
-}
-
-interface Forwarding {
-    id: number;
-    source: string;
-    destination: string;
 }
 
 interface DomainMailManagerProps {
@@ -95,6 +90,9 @@ const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
 const MailboxRecoveryDialog = lazy(() => import('./MailboxRecoveryDialog'));
 // alpha.138: one mailbox's connection settings, from the Settings tab's own read (own chunk).
 const MailboxConnectionDialog = lazy(() => import('./MailboxConnectionDialog'));
+// 20 Dec 2026: the one forwarding form, to several addresses and, for a
+// mailbox, keeping the mail there too (own chunk).
+const MailForwardingForm = lazy(() => import('./MailForwarding'));
 
 export function DomainMailManager({ domainId, domainName, readOnly = false }: DomainMailManagerProps) {
     const { t, locale } = useI18n();
@@ -114,8 +112,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     const [pass, setPass] = useState('');
     // The new mailbox's largest size, typed in GB (20 Dec 2026); 1 GB as before.
     const [quota, setQuota] = useState<MailboxSizeDraft>(() => sizeDraft(MAILBOX_DEFAULT_MB));
-    const [fwdSource, setFwdSource] = useState('');
-    const [fwdDest, setFwdDest] = useState('');
+    const [forwardStart, setForwardStart] = useState<ForwardStart>({ destinations: [] });
 
     // Live quota usage arrives separately from the (fast) account list; the
     // doveadm calls behind it can be slow with many mailboxes.
@@ -156,16 +153,28 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
         setEditingQuota(null);
     }, [domainId, activeTab, readOnly]);
     // alpha.128 (G20): "Add an alias" under a mailbox opens the forwarding
-    // form with the mailbox as the destination.
-    const [aliasFor, setAliasFor] = useState<string | null>(null);
+    // form with the mailbox as the destination; since 20 Dec 2026 a mailbox's
+    // "Forward…" opens the same form with the mailbox as the forwarded address.
+    const [forwardFor, setForwardFor] = useState<ForwardStart | null>(null);
     useEffect(() => {
-        if (activeTab === 'forwarding' && aliasFor) {
+        if (activeTab === 'forwarding' && forwardFor) {
             setShowForm(true);
-            setFwdSource('');
-            setFwdDest(aliasFor);
-            setAliasFor(null);
+            setForwardStart(forwardFor);
+            setForwardFor(null);
         }
-    }, [activeTab, aliasFor]);
+    }, [activeTab, forwardFor]);
+    const knownForwardings = forwardingsRead.remote.state === 'known' ? forwardingsRead.remote.value : [];
+    const openForward = (address: string) => {
+        const forwarding = forwardingOf(knownForwardings, address);
+        setForwardFor(forwarding ? forwardStartOf(forwarding) : { source: address, destinations: [] });
+        setActiveTab('forwarding');
+    };
+    // What a mailbox deletion keeps: the forwarding of its address goes on.
+    const forwardStays = (address: string) => {
+        const forwarding = forwardingOf(knownForwardings, address);
+        const list = forwarding ? forwardDestinations(forwarding) : [];
+        return list.length > 0 ? [t('mail.delete.forwardStays', { address, list: list.join(', ') })] : [];
+    };
 
     useEffect(() => {
         // A mailbox secret must not survive an authorization or domain context
@@ -213,9 +222,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
         reloadForwardings();
     };
     // What still keeps Create off, in the form's own words (owner feedback 2026-10-31).
-    const createMissing = activeTab === 'accounts'
-        ? [...(!user.trim() ? [t('mail.username')] : []), ...(!pass ? [t('mail.password')] : []), ...(draftToMb(quota) === null ? [t('mail.quota')] : [])]
-        : [...(!fwdSource.trim() ? [t('mail.source')] : []), ...(!fwdDest.trim() ? [t('mail.destination')] : [])];
+    const createMissing = [...(!user.trim() ? [t('mail.username')] : []), ...(!pass ? [t('mail.password')] : []), ...(draftToMb(quota) === null ? [t('mail.quota')] : [])];
 
     // A typed password that breaks the rule keeps Create off; the field itself
     // names what is still needed.
@@ -296,7 +303,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
         // alpha.135: its messages are kept 30 days (Maintenance → What
         // deletions left), then deleted; a mailbox made again starts empty.
         await confirmAction({ message: t('mail.confirmDeleteAccount', { name: address }), confirmLabel: t('common.delete'), tone: 'danger',
-            kept: [t('holding.mailboxKept')],
+            kept: [t('holding.mailboxKept'), ...forwardStays(address)],
             action: async () => {
                 try {
                     const res = await fetch(`/api/v1/domains/${domainId}/mail/accounts?id=${id}`, { method: 'DELETE' });
@@ -379,7 +386,9 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: account.id }),
         }));
     const bulkDelete = async (accounts: EmailAccount[]) => runBulkAction(accounts, t('mail.bulk.deleteTitle', { n: selected.size }),
-        `${t('mail.bulk.deleteConfirm', { n: selected.size })} ${t('holding.mailboxKept')}`, 'mail.bulk.deleteStep', 'danger',
+        [t('mail.bulk.deleteConfirm', { n: selected.size }), t('holding.mailboxKept'),
+            ...(accounts.some((a) => selected.has(a.id) && forwardStays(a.address).length > 0) ? [t('mail.delete.forwardsStay')] : [])].join(' '),
+        'mail.bulk.deleteStep', 'danger',
         (account) => fetch(`/api/v1/domains/${domainId}/mail/accounts?id=${account.id}`, { method: 'DELETE' }));
 
     // alpha.128 (G20): every message of one mailbox removed by Dovecot; the
@@ -524,27 +533,6 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
         }
     };
 
-    const createForwarding = async () => {
-        if (readOnly || !fwdSource || !fwdDest) return;
-        try {
-            const source = fwdSource.includes('@') ? fwdSource : `${fwdSource}@${domainName}`;
-            const res = await fetch(`/api/v1/domains/${domainId}/mail/forwardings`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ source, destination: fwdDest }),
-            });
-            const data = await res.json();
-            if (!data.success) throw new Error(typeof data.error === 'string' ? data.error : '');
-            showToast('success', t('mail.forwarderCreated'));
-            setShowForm(false);
-            setFwdSource('');
-            setFwdDest('');
-            reloadForwardings();
-        } catch (failure) {
-            failedCreate(failure, 'mail.forwarderFailed');
-        }
-    };
-
     const deleteForwarding = async (id: number, source: string) => {
         if (readOnly) return;
         await confirmAction({ message: t('mail.confirmDeleteForwarder', { name: source }), confirmLabel: t('common.delete'), tone: 'danger',
@@ -600,7 +588,10 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                     Toplam sunucunundur; liste bilinmezken toplam yoktur. */}
                 <span className="text-xs text-fg-muted">{listed.state === 'known' ? (listed.value.length === 1 ? t('common.itemsTotalOne') : t('common.itemsTotal', { n: listed.value.length })) : ''}</span>
                 {!readOnly && (
-                    <Button variant="primary" icon={Plus} disabled={listed.state !== 'known'} onClick={() => setShowForm((s) => !s)}>
+                    <Button variant="primary" icon={Plus} disabled={listed.state !== 'known'} onClick={() => {
+                        if (activeTab === 'forwarding') setForwardStart({ destinations: [] });
+                        setShowForm((s) => !s);
+                    }}>
                         {activeTab === 'accounts' ? t('mail.addAccount') : t('mail.addForwarder')}
                     </Button>
                 )}
@@ -623,9 +614,16 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                         copyFor={copyFor} onCopyForTaken={clearCopyFor} />
                 </Suspense>
             )}
-            {!readOnly && showForm && listed.state === 'known' && (
+            {!readOnly && showForm && activeTab === 'forwarding' && forwardingsRead.remote.state === 'known' && (
+                <Suspense fallback={<Checking label={t('mail.forwarders.checking')} />}>
+                    <MailForwardingForm key={`${forwardStart.id ?? 'new'}:${forwardStart.source ?? ''}:${forwardStart.destinations.join(',')}`}
+                        domainId={domainId} domainName={domainName} start={forwardStart} forwardings={forwardingsRead.remote.value}
+                        mailboxes={accountsRead.remote.state === 'known' ? accountsRead.remote.value.map((a) => a.address) : null}
+                        onClose={() => setShowForm(false)} />
+                </Suspense>
+            )}
+            {!readOnly && showForm && activeTab === 'accounts' && listed.state === 'known' && (
                 <div className="mb-4 rounded-lg border border-border bg-surface-2/50 p-4">
-                    {activeTab === 'accounts' ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <label>
                                 <span className="mb-1 block text-xs text-fg-muted">{t('mail.username')}</span>
@@ -643,24 +641,12 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                 <MailboxSizeField value={quota} onChange={setQuota} label={t('mail.quota')} />
                             </div>
                         </div>
-                    ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <label>
-                                <span className="mb-1 block text-xs text-fg-muted">{t('mail.source')}</span>
-                                <input value={fwdSource} onChange={(e) => setFwdSource(e.target.value)} placeholder={`info@${domainName}`} className={`${inputClass} field-lg`} />
-                            </label>
-                            <label>
-                                <span className="mb-1 block text-xs text-fg-muted">{t('mail.destination')}</span>
-                                <input value={fwdDest} onChange={(e) => setFwdDest(e.target.value)} placeholder="personal@gmail.com" className={`${inputClass} field-lg`} />
-                            </label>
-                        </div>
-                    )}
                     <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                         {createMissing.length > 0 && <p id="mail-create-reason" className="mr-auto text-sm text-fg" data-blocked-reason="">{t('mail.create.missing', { fields: createMissing.join(', ') })}</p>}
                         <Button variant="secondary" onClick={() => setShowForm(false)}>
                             {t('mail.cancel')}
                         </Button>
-                        <Button variant="primary" icon={Plus} disabled={createMissing.length > 0 || createPasswordWeak} aria-describedby={createMissing.length > 0 ? 'mail-create-reason' : undefined} onClick={activeTab === 'accounts' ? createAccount : createForwarding}>
+                        <Button variant="primary" icon={Plus} disabled={createMissing.length > 0 || createPasswordWeak} aria-describedby={createMissing.length > 0 ? 'mail-create-reason' : undefined} onClick={createAccount}>
                             {t('mail.create')}
                         </Button>
                     </div>
@@ -756,18 +742,23 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                                     {/* alpha.128 (G20): the addresses that deliver here, under the mailbox. */}
                                                     {(() => {
                                                         const known = forwardingsRead.remote.state === 'known' ? forwardingsRead.remote.value : [];
-                                                        const aliases = known.filter((f) => f.destination.split(/[\s,]+/).includes(a.address) && f.source !== a.address);
+                                                        const aliases = known.filter((f) => forwardDestinations(f).includes(a.address) && f.source !== a.address);
                                                         if (aliases.length === 0 && readOnly) return null;
                                                         return (
                                                             <span className="mt-0.5 block text-xs text-fg-muted" data-mail-aliases={a.address}>
                                                                 {aliases.length > 0 && <>{t('mail.aliases.label')} {aliases.map((f) => f.source).join(', ')}</>}
                                                                 {!readOnly && !stale && (
-                                                                    <button type="button" className="ml-1 rounded px-1 text-primary hover:bg-surface-2" onClick={() => { setAliasFor(a.address); setActiveTab('forwarding'); }}>
+                                                                    <button type="button" className="ml-1 rounded px-1 text-primary hover:bg-surface-2" onClick={() => { setForwardFor({ destinations: [a.address] }); setActiveTab('forwarding'); }}>
                                                                         {t('mail.aliases.add')}
                                                                     </button>
                                                                 )}
                                                             </span>
                                                         );
+                                                    })()}
+                                                    {/* 20 Dec 2026: where this mailbox's mail is forwarded, in one short line. */}
+                                                    {(() => {
+                                                        const forwarded = mailboxForwardSay(knownForwardings, a.address);
+                                                        return forwarded && <span className="mt-0.5 block text-xs text-fg-muted" data-mail-forwarded={a.address}>{t(forwarded.key, forwarded.vars)}</span>;
                                                     })()}
                                                     <Suspense fallback={null}>
                                                         <OutgoingRowLine domainId={domainId} accountId={a.id} />
@@ -828,7 +819,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                                 <td className="px-4 py-2.5 text-right max-sm:basis-full max-sm:p-0 max-sm:pt-2">
                                                     <MailboxActions account={a} webmail={webmail} readOnly={readOnly} stale={stale} limitsOn={limitsOn}
                                                         onConnection={() => setConnectionFor(a.address)} onPassword={() => openPasswordDialog(a)} onRecovery={() => setRecoveryAccount(a)} onAutoreply={() => setAutoreplyAccount(a)}
-                                                        onLimit={() => setLimitAccount(a)} onEmpty={() => void emptyAccount(a)} onDelete={() => void deleteAccount(a.id, a.address)}
+                                                        onForward={() => openForward(a.address)} onLimit={() => setLimitAccount(a)} onEmpty={() => void emptyAccount(a)} onDelete={() => void deleteAccount(a.id, a.address)}
                                                         onCopyMail={() => setCopyFor({ accountId: a.id, at: Date.now() })} />
                                                 </td>
                                             </tr>
@@ -874,13 +865,22 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                 <tr key={f.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
                                     <td className="px-4 py-2.5 font-medium text-fg">{f.source}</td>
                                     <td className="px-4 py-2.5">
-                                        <span className="flex items-center gap-2 text-fg-muted">
-                                            <ArrowRight className="h-4 w-4 text-fg-subtle" />
-                                            {f.destination}
+                                        {/* Where its mail goes, and whether the mailbox keeps it, in one sentence. */}
+                                        <span className="flex items-start gap-2 text-fg-muted" data-forward-row={f.id}>
+                                            <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />
+                                            <span className="min-w-0 [overflow-wrap:anywhere]">{(() => { const say = forwardRowSay(f); return t(say.key, say.vars); })()}</span>
                                         </span>
                                     </td>
-                                    <td className="px-4 py-2.5 text-right">
-                                        {!readOnly && <DeleteBtn disabled={stale} label={t('mail.deleteForwarderNamed', { name: f.source })} onClick={() => deleteForwarding(f.id, f.source)} />}
+                                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                                        {!readOnly && (
+                                            <span className="inline-flex items-center gap-1">
+                                                <Button type="button" disabled={stale} aria-label={t('mfwd.changeNamed', { name: f.source })}
+                                                    onClick={() => { setForwardStart(forwardStartOf(f)); setShowForm(true); }}>
+                                                    {t('mfwd.change')}
+                                                </Button>
+                                                <DeleteBtn disabled={stale} label={t('mail.deleteForwarderNamed', { name: f.source })} onClick={() => deleteForwarding(f.id, f.source)} />
+                                            </span>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
@@ -1058,9 +1058,9 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
 // menu) shows it beside "Webmail" instead: a menu of one entry hides it.
 // Posta kutusu satırının işlemleri sözcükle: Web posta (çalışıyorsa) ve
 // Parola…; gerisi Diğer menüsünde, ilki Bağlantı bilgileri…, silenler en sonda.
-function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnection, onPassword, onRecovery, onAutoreply, onLimit, onEmpty, onDelete, onCopyMail }: {
+function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnection, onPassword, onRecovery, onAutoreply, onForward, onLimit, onEmpty, onDelete, onCopyMail }: {
     account: EmailAccount; webmail: string | null; readOnly: boolean; stale: boolean; limitsOn: boolean; onConnection: () => void;
-    onPassword: () => void; onRecovery: () => void; onAutoreply: () => void; onLimit: () => void; onEmpty: () => void; onDelete: () => void;
+    onPassword: () => void; onRecovery: () => void; onAutoreply: () => void; onForward: () => void; onLimit: () => void; onEmpty: () => void; onDelete: () => void;
     onCopyMail: () => void;
 }) {
     const { t } = useI18n();
@@ -1073,6 +1073,8 @@ function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnect
         connection,
         { id: 'recovery', label: t('mail.row.recovery'), icon: LifeBuoy, onSelect: onRecovery, disabled: stale },
         { id: 'autoreply', label: t('mail.row.autoreply'), icon: CalendarClock, onSelect: onAutoreply, disabled: stale },
+        // 20 Dec 2026: the forwarding form with this mailbox as the forwarded address.
+        { id: 'forward', label: t('mail.row.forward'), icon: ArrowRight, onSelect: onForward, disabled: stale },
         ...(limitsOn ? [{ id: 'limit', label: t('mail.row.limit'), icon: Send, onSelect: onLimit, disabled: stale }] : []),
         // 20 Dec 2026: the copy window for this one mailbox.
         { id: 'copy-mail', label: t('mail.row.copyMail'), icon: Copy, onSelect: onCopyMail, disabled: stale },

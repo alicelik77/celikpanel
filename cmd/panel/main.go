@@ -511,7 +511,9 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 		// 404 and the button on the mailbox screen never worked (lab).
 		match.kind, match.methods = "mail", []string{http.MethodPost, http.MethodOptions}
 	case "mail/forwardings":
-		match.kind, match.methods = "mail", []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions}
+		// 21 Dec 2026: PUT changes a forwarder (review of PR #523: without it
+		// every change answered 405 before reaching its handler).
+		match.kind, match.methods = "mail", []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions}
 	case "mail/auth/dkim", "mail/auth/apply", "mail/auth/automatic":
 		match.kind, match.methods = "mail", []string{http.MethodPost, http.MethodOptions}
 	case "mail/catch-all":
@@ -2235,6 +2237,10 @@ func main() {
 	// before the one name rule are read once at start (log) and shown in
 	// Problems now; nothing is changed.
 	go panel.logNamespaceProblemsAtStart(context.Background())
+	// 21 Dec 2026: a catch-all no longer takes the mail of its domain's
+	// mailboxes; a server that already has one gets the map written again
+	// once at start (mail_forwarding_handlers.go).
+	go panel.applyCatchAllMailboxLinesAtStart(context.Background())
 	// R4a: site accounts that are another subscription's PostgreSQL user,
 	// read at start and hourly (pg_peer_audit.go); nothing is changed.
 	panel.startPGPeerAudit()

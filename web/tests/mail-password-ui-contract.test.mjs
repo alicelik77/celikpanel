@@ -24,7 +24,7 @@ function occurrences(source, needle) {
 const rotateSource = sourceBetween(
   mailSource,
   'const rotateAccountPassword = async () =>',
-  'const createForwarding = async () =>',
+  'const deleteForwarding = async (',
 );
 const dialogStart = mailSource.indexOf('{passwordAccount && !readOnly && (');
 assert.notEqual(dialogStart, -1, 'password dialog must be read-only gated');
