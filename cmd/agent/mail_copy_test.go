@@ -418,8 +418,9 @@ func TestMailCopyCheckReadsOnlyAndNeverShowsThePassword(t *testing.T) {
 	if err := agent.CheckMailCopyV1(req, &resp); err != nil {
 		t.Fatal(err)
 	}
-	// 4 messages of 1000 bytes; <a@x> is here: 3000 needed; 2000 used + 3000 <= 10000.
-	if !resp.SignedIn || resp.Folders != 3 || resp.Messages != 4 || resp.Bytes != 4000 || resp.NeededBytes != 3000 || !resp.Fits {
+	// 2 folders that hold mail (the \Noselect one is only a name); 4 messages of 1000 bytes;
+	// <a@x> is here: 3000 needed; 2000 used + 3000 <= 10000.
+	if !resp.SignedIn || resp.Folders != 2 || resp.Messages != 4 || resp.Bytes != 4000 || resp.NeededBytes != 3000 || !resp.Fits {
 		t.Fatalf("%+v", resp)
 	}
 	for _, cmd := range server.seen() {

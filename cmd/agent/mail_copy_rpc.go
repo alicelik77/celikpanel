@@ -182,7 +182,15 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		return
 	}
 	resp.SignedIn = true
-	resp.Folders, resp.Messages, resp.Bytes, resp.NeededBytes = len(read.folders), read.messages, read.bytes, read.needed
+	// Folders that hold mail (a \Noselect parent is only a name), as the
+	// run's progress counts them.
+	selectable := 0
+	for _, folder := range read.folders {
+		if !folder.NoSelect {
+			selectable++
+		}
+	}
+	resp.Folders, resp.Messages, resp.Bytes, resp.NeededBytes = selectable, read.messages, read.bytes, read.needed
 	resp.Fits = resp.HereLimitBytes == 0 || resp.HereUsedBytes+read.needed <= resp.HereLimitBytes
 }
 
