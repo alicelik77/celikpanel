@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -466,4 +468,27 @@ func TestForwardingChangeBuiltFromAnEarlierStateIsRefused(t *testing.T) {
 	if calls() != sent {
 		t.Fatal("the Agent was asked after a refused change")
 	}
+}
+
+func TestACatchAllServerGetsItsMapWrittenAgainAtStart(t *testing.T) {
+	oldRetry := catchAllStartRetry
+	catchAllStartRetry = time.Millisecond
+	t.Cleanup(func() { catchAllStartRetry = oldRetry })
+
+	// No catch-all: nothing is sent.
+	panel, agent, domainID := newForwardTestPanel(t)
+	panel.applyCatchAllMailboxLinesAtStart(context.Background())
+	if state := agent.lastForwardingState(); state != nil {
+		t.Fatalf("without a catch-all the map was sent: %+v", state)
+	}
+
+	// A catch-all: the whole state is sent once, the catch-all among it.
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO mail_catch_all (domain_id, destination) VALUES (?, 'catch@example.net')`, domainID); err != nil {
+		t.Fatal(err)
+	}
+	panel.applyCatchAllMailboxLinesAtStart(context.Background())
+	if got := sentForwarding(t, agent, "@example.com"); len(got.Targets()) != 1 || got.Targets()[0] != "catch@example.net" {
+		t.Fatalf("catch-all sent as %+v", got)
+	}
+	sentForwarding(t, agent, "theirs@other.test")
 }

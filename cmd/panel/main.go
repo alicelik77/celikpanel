@@ -2237,6 +2237,10 @@ func main() {
 	// before the one name rule are read once at start (log) and shown in
 	// Problems now; nothing is changed.
 	go panel.logNamespaceProblemsAtStart(context.Background())
+	// 21 Dec 2026: a catch-all no longer takes the mail of its domain's
+	// mailboxes; a server that already has one gets the map written again
+	// once at start (mail_forwarding_handlers.go).
+	go panel.applyCatchAllMailboxLinesAtStart(context.Background())
 	// R4a: site accounts that are another subscription's PostgreSQL user,
 	// read at start and hourly (pg_peer_audit.go); nothing is changed.
 	panel.startPGPeerAudit()

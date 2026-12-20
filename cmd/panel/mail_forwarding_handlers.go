@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alicelik/celikpanel/internal/transport"
 )
@@ -592,6 +594,45 @@ func (p *Panel) pushForwardingsToAgent(ctx context.Context) error {
 		return err
 	}
 	return p.applyForwardingState(ctx, all)
+}
+
+// catchAllStartRetry is the wait between the tries of
+// applyCatchAllMailboxLinesAtStart (a test shortens it).
+var catchAllStartRetry = 30 * time.Second
+
+// applyCatchAllMailboxLinesAtStart (21 Dec 2026): a server that had a
+// catch-all before the release that gives the domain's mailboxes their own
+// lines in the forwarding map gets them without anybody pressing anything.
+// Once at start, when any domain has a catch-all, the whole forwarding state
+// is sent to the Agent again: the same write every forwarding change does,
+// and it changes nothing when the map already holds the lines. Without a
+// catch-all nothing is sent. The Agent may not answer yet at start, so it is
+// tried a few times and then left to the next mail change, which writes the
+// same map.
+func (p *Panel) applyCatchAllMailboxLinesAtStart(ctx context.Context) {
+	var catchAlls int
+	if err := p.db.GetDB().QueryRowContext(ctx, "SELECT COUNT(*) FROM mail_catch_all").Scan(&catchAlls); err != nil || catchAlls == 0 {
+		return
+	}
+	const tries = 5
+	for attempt := 1; attempt <= tries; attempt++ {
+		p.mailMutationMu.Lock()
+		err := p.pushForwardingsToAgent(ctx)
+		p.mailMutationMu.Unlock()
+		if err == nil {
+			log.Printf("[mail] the forwarding map was written again at start: %d catch-all address(es); the mailboxes of their domains keep their own mail", catchAlls)
+			return
+		}
+		log.Printf("[mail] the forwarding map was not written at start (try %d of %d): %v", attempt, tries, err)
+		if attempt == tries {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(catchAllStartRetry):
+		}
+	}
 }
 
 // clearForwardKeep ends "keep it in the mailbox too" for a mailbox that is
