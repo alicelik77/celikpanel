@@ -26,7 +26,7 @@ func TestForwardingMapRendersSeveralDestinationsAndKeep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := postfixVirtualLines(state)
+	got := postfixVirtualLines(state, nil)
 	want := []string{
 		"@example.com catch@example.net",
 		"boss@example.com boss@example.com,z@example.net",
@@ -49,7 +49,7 @@ func TestForwardingMapKeepsTheMeaningOfAnEarlierForwarder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := postfixVirtualLines(state)
+	got := postfixVirtualLines(state, nil)
 	want := []string{"box@example.com elsewhere@example.net", "self@example.com self@example.com"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("lines = %q", got)
@@ -117,5 +117,83 @@ func TestForwardingMapDropsADeletedMailboxFromItsOwnForwarding(t *testing.T) {
 	}
 	if strings.Contains(string(next), "\n\n") {
 		t.Fatal("empty line written")
+	}
+}
+
+// 21 Dec 2026: a catch-all must not take the mail of its domain's mailboxes.
+// While a domain has one, every mailbox of it without a line of its own gets
+// "box box"; a domain without one is written exactly as before.
+func TestForwardingMapGivesMailboxesUnderACatchAllTheirOwnLine(t *testing.T) {
+	state, err := canonicalAgentForwardings([]transport.MailForwarding{
+		{Source: "@example.com", Destinations: []string{"catch@example.net"}},
+		{Source: "forwarded@example.com", Destinations: []string{"z@example.net"}},
+		{Source: "kept@example.com", Destinations: []string{"y@example.net"}, KeepInMailbox: true},
+		{Source: "alias@example.com", Destinations: []string{"plain@example.com"}},
+		{Source: "o@other.test", Destinations: []string{"p@example.net"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailboxes := []string{"plain@example.com", "forwarded@example.com", "kept@example.com", "Plain@example.com", "lone@other.test"}
+	got := postfixVirtualLines(state, mailboxes)
+	want := []string{
+		"@example.com catch@example.net",
+		"alias@example.com plain@example.com",
+		// (b) forwarded without keep and (c) with keep have their own lines.
+		"forwarded@example.com z@example.net",
+		"kept@example.com kept@example.com,y@example.net",
+		"o@other.test p@example.net",
+		// (a) a plain mailbox, also (d) the target of an alias.
+		"plain@example.com plain@example.com",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("lines = %q", got)
+	}
+	// (e) A domain without a catch-all: the map is what it was without mailboxes.
+	other := state[len(state)-1:]
+	if !reflect.DeepEqual(postfixVirtualLines(other, mailboxes), postfixVirtualLines(other, nil)) {
+		t.Fatalf("a domain without a catch-all got identity lines: %q", postfixVirtualLines(other, mailboxes))
+	}
+	// Without the catch-all the identity lines go.
+	if lines := postfixVirtualLines(state[1:], mailboxes); strings.Contains(strings.Join(lines, "\n"), "plain@example.com plain@example.com") {
+		t.Fatalf("identity line without a catch-all: %q", lines)
+	}
+}
+
+func TestForwardingMapNeverReadsAnIdentityLineAsAForwarder(t *testing.T) {
+	content := []byte("@example.com catch@example.net\nplain@example.com plain@example.com\nkept@example.com kept@example.com,y@example.net\n")
+	got := forwardingsFromPostfixVirtual(content)
+	if len(got) != 2 || got[0].Source != "@example.com" || got[1].Source != "kept@example.com" {
+		t.Fatalf("read back = %+v", got)
+	}
+	// The out-of-office rule: the plain mailbox stays its own, not the catch-all's.
+	foreign := transport.ForeignAutoresponderAddresses("catch@example.com", []string{"plain@example.com"}, []string{"example.com"}, got,
+		func(address string) bool { return address == "plain@example.com" || address == "catch@example.com" })
+	if !reflect.DeepEqual(foreign, []string{"plain@example.com"}) {
+		t.Fatalf("foreign = %q", foreign)
+	}
+	if got := mailboxesInPostfixMailboxMap([]byte("# c\nInfo@example.com example.com/info/\nexample.com OK\n")); !reflect.DeepEqual(got, []string{"info@example.com"}) {
+		t.Fatalf("mailboxes = %q", got)
+	}
+}
+
+func TestForwardingMapFollowsMailboxesMadeAndDeletedUnderACatchAll(t *testing.T) {
+	withCatchAll := []byte("@example.com catch@example.net\nsales@example.com a@example.net\n")
+	next, changed := withMailboxInPostfixVirtual(withCatchAll, "new@example.com")
+	if !changed || string(next) != "@example.com catch@example.net\nnew@example.com new@example.com\nsales@example.com a@example.net\n" {
+		t.Fatalf("made: %v %q", changed, next)
+	}
+	back, changed := withoutMailboxInPostfixVirtual(next, "new@example.com")
+	if !changed || string(back) != string(withCatchAll) {
+		t.Fatalf("deleted: %v %q", changed, back)
+	}
+	for _, unchanged := range []struct{ content, email string }{
+		{"sales@example.com a@example.net\n", "new@example.com"},                               // no catch-all
+		{"@example.com catch@example.net\nnew@example.com x@example.net\n", "new@example.com"}, // a line of its own
+		{"@other.test catch@example.net\n", "new@example.com"},                                 // another domain's catch-all
+	} {
+		if next, changed := withMailboxInPostfixVirtual([]byte(unchanged.content), unchanged.email); changed || string(next) != unchanged.content {
+			t.Errorf("%q changed to %q", unchanged.content, next)
+		}
 	}
 }

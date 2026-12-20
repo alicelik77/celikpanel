@@ -125,7 +125,7 @@ func TestForwardingAMailboxKeepsItsMailByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	response = forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut,
-		fmt.Sprintf(`{"id":%d,"destinations":["x@example.net","y@example.net"],"keep_in_mailbox":false}`, id), domainID)
+		fmt.Sprintf(`{"id":%d,"version":%q,"destinations":["x@example.net","y@example.net"],"keep_in_mailbox":false}`, id, listedVersion(t, panel, domainID, id)), domainID)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -137,7 +137,7 @@ func TestForwardingAMailboxKeepsItsMailByDefault(t *testing.T) {
 	}
 	// A change without the choice keeps it as it is.
 	response = forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut,
-		fmt.Sprintf(`{"id":%d,"destinations":["x@example.net"]}`, id), domainID)
+		fmt.Sprintf(`{"id":%d,"version":%q,"destinations":["x@example.net"]}`, id, listedVersion(t, panel, domainID, id)), domainID)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -212,7 +212,7 @@ func TestForwardingStaysInsideItsOwnDomain(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("another domain's address: status = %d, body = %s", response.Code, response.Body.String())
 	}
-	response = forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut, `{"id":6320,"destinations":["x@example.net"]}`, domainID)
+	response = forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut, `{"id":6320,"version":"fw1-any","destinations":["x@example.net"]}`, domainID)
 	var body apiErrorBody
 	_ = json.Unmarshal(response.Body.Bytes(), &body)
 	if response.Code != http.StatusNotFound || body.Code != errCodeMailForwardNotFound {
@@ -221,7 +221,7 @@ func TestForwardingStaysInsideItsOwnDomain(t *testing.T) {
 	if destination, _ := storedForwarding(t, panel, "theirs@other.test"); destination != "them@example.net" {
 		t.Fatalf("another domain's forwarder changed: %q", destination)
 	}
-	if response := forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut, `{"id":6320,"source":"theirs@other.test","destinations":["x@example.net"]}`, domainID); response.Code != http.StatusBadRequest {
+	if response := forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut, `{"id":6320,"version":"fw1-any","source":"theirs@other.test","destinations":["x@example.net"]}`, domainID); response.Code != http.StatusBadRequest {
 		t.Fatalf("a change naming a source: status = %d", response.Code)
 	}
 	if len(agent.lastForwardingState()) != 0 {
@@ -348,10 +348,12 @@ func TestImportedForwardersBringEveryAddress(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("imported = %+v", got)
 	}
-	if len(failed) != 3 {
+	// A line that forwards a mailbox only to itself is nothing to do, not a
+	// failed step (review of PR #523).
+	if len(failed) != 2 {
 		t.Fatalf("failed = %q", failed)
 	}
-	for _, step := range []string{"forwarder:*", "forwarder:self@example.com", "forwarder:bad@example.com"} {
+	for _, step := range []string{"forwarder:*", "forwarder:bad@example.com"} {
 		found := false
 		for _, line := range failed {
 			found = found || strings.HasPrefix(line, step+":")
@@ -369,5 +371,99 @@ func TestForwardRefusalSurvivesTheRollback(t *testing.T) {
 	writeForwardingError(recorder, joined)
 	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), errCodeMailForwardExists) {
 		t.Fatalf("status = %d body = %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// listedVersion is the version the list gives for a forwarder, the one a
+// change carries back.
+func listedVersion(t *testing.T, panel *Panel, domainID, id int) string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/mail/forwardings", nil)
+	response := httptest.NewRecorder()
+	panel.handleListEmailForwardings(response, request, domainID)
+	var answer struct {
+		Forwardings []EmailForwarding `json:"forwardings"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	for _, forwarding := range answer.Forwardings {
+		if forwarding.ID == id {
+			if !strings.HasPrefix(forwarding.Version, "fw1-") {
+				t.Fatalf("version = %q", forwarding.Version)
+			}
+			return forwarding.Version
+		}
+	}
+	t.Fatalf("forwarder %d not listed", id)
+	return ""
+}
+
+// Review of PR #523 (must fix): a change goes through the domain's route
+// table, its method allowed and gated like a creation, and reaches the
+// handler; before, the table answered 405.
+func TestForwardingChangeReachesItsHandlerThroughTheRoute(t *testing.T) {
+	panel, agent, domainID := newForwardTestPanel(t)
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO email_forwardings (id, domain_id, source, destination, keep_in_mailbox) VALUES (6340, ?, 'sales@example.com', 'a@example.net', 0)`, domainID); err != nil {
+		t.Fatal(err)
+	}
+	if put, post := domainSubrouteRightFor("mail", http.MethodPut), domainSubrouteRightFor("mail", http.MethodPost); put == "" || put != post {
+		t.Fatalf("a change is gated by %q, a creation by %q", put, post)
+	}
+	body := fmt.Sprintf(`{"id":6340,"version":%q,"destinations":["a@example.net","b@example.net"]}`, listedVersion(t, panel, domainID, 6340))
+	recorder := httptest.NewRecorder()
+	panel.handleDomainSubroute(recorder, requestAs(http.MethodPut, fmt.Sprintf("/api/v1/domains/%d/mail/forwardings", domainID),
+		&Caller{ID: 6101, Role: roleAdmin}, body))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	if destination, _ := storedForwarding(t, panel, "sales@example.com"); destination != "a@example.net,b@example.net" {
+		t.Fatalf("stored %q", destination)
+	}
+	if sent := sentForwarding(t, agent, "sales@example.com"); len(sent.Destinations) != 2 {
+		t.Fatalf("sent %+v", sent)
+	}
+}
+
+// Review of PR #523: two people changing the same forwarder. The later Save,
+// built from the earlier state, is refused and changes nothing; a change
+// that names no version is refused too.
+func TestForwardingChangeBuiltFromAnEarlierStateIsRefused(t *testing.T) {
+	panel, agent, domainID := newForwardTestPanel(t)
+	if _, err := panel.db.GetDB().Exec(`INSERT INTO email_forwardings (id, domain_id, source, destination, keep_in_mailbox) VALUES (6341, ?, 'box@example.com', 'a@example.net', 1)`, domainID); err != nil {
+		t.Fatal(err)
+	}
+	read := listedVersion(t, panel, domainID, 6341)
+	first := forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut,
+		fmt.Sprintf(`{"id":6341,"version":%q,"destinations":["first@example.net"]}`, read), domainID)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first: status = %d, body = %s", first.Code, first.Body.String())
+	}
+	calls := func() int {
+		agent.mu.Lock()
+		defer agent.mu.Unlock()
+		return len(agent.forwardingCalls)
+	}
+	sent := calls()
+	for name, body := range map[string]string{
+		"stale":   fmt.Sprintf(`{"id":6341,"version":%q,"destinations":["second@example.net"],"keep_in_mailbox":false}`, read),
+		"missing": `{"id":6341,"destinations":["second@example.net"],"keep_in_mailbox":false}`,
+	} {
+		response := forwardingCall(t, panel.handleUpdateEmailForwarding, http.MethodPut, body, domainID)
+		var refusal apiErrorBody
+		_ = json.Unmarshal(response.Body.Bytes(), &refusal)
+		want := errCodeSettingsChanged
+		if name == "missing" {
+			want = errCodeSettingsVersionRequired
+		}
+		if response.Code != http.StatusConflict || refusal.Code != want {
+			t.Fatalf("%s: status = %d, body = %s", name, response.Code, response.Body.String())
+		}
+		if destination, keep := storedForwarding(t, panel, "box@example.com"); destination != "first@example.net" || keep != 1 {
+			t.Fatalf("%s: stored %q keep %d", name, destination, keep)
+		}
+	}
+	if calls() != sent {
+		t.Fatal("the Agent was asked after a refused change")
 	}
 }

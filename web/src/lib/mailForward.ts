@@ -21,6 +21,8 @@ export interface Forwarding {
     destinations?: string[];
     keep_in_mailbox?: boolean;
     source_is_mailbox?: boolean;
+    /** The stored row's version: a change carries it back (a stale change is refused). */
+    version?: string;
 }
 
 /** Splits typed or pasted addresses: one per line, or separated by spaces, commas or semicolons. */
@@ -38,10 +40,11 @@ export interface ForwardStart {
     source?: string;
     destinations: string[];
     keep?: boolean;
+    version?: string;
 }
 
 export function forwardStartOf(forwarding: Forwarding): ForwardStart {
-    return { id: forwarding.id, source: forwarding.source, destinations: forwardDestinations(forwarding), keep: forwarding.keep_in_mailbox === true };
+    return { id: forwarding.id, source: forwarding.source, destinations: forwardDestinations(forwarding), keep: forwarding.keep_in_mailbox === true, version: forwarding.version };
 }
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -105,4 +108,7 @@ export const forwardRefusalKeys: Record<string, TranslationKey> = {
     MAIL_FORWARD_EXISTS: 'mfwd.problem.exists',
     MAIL_FORWARD_KEEP_NEEDS_MAILBOX: 'mfwd.problem.keepNoMailbox',
     MAIL_FORWARD_NOT_FOUND: 'mfwd.problem.notFound',
+    // A change built from an earlier state of the forwarder (two open forms).
+    SETTINGS_CHANGED: 'mfwd.problem.changed',
+    SETTINGS_VERSION_REQUIRED: 'mfwd.problem.changed',
 };

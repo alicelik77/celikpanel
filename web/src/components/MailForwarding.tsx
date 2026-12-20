@@ -39,6 +39,7 @@ export default function MailForwardingForm({ domainId, domainName, start, forwar
     const [typedSource, setTypedSource] = useState('');
     const [text, setText] = useState(start.destinations.join('\n'));
     const [keep, setKeep] = useState(start.keep ?? true);
+    const [version, setVersion] = useState(start.version ?? '');
     const [saving, setSaving] = useState(false);
     const [refusal, setRefusal] = useState<ApiError | null>(null);
 
@@ -67,6 +68,17 @@ export default function MailForwardingForm({ domainId, domainName, start, forwar
         setLockedSource(forwarding.source);
         setText(merged.join('\n'));
         setKeep(forwarding.keep_in_mailbox === true);
+        setVersion(forwarding.version ?? '');
+        setRefusal(null);
+    };
+    // After a change refused as built from an earlier state: the form shows
+    // what is saved now, with its version; nothing is saved until Save.
+    const stale = refusal?.code === 'SETTINGS_CHANGED' || refusal?.code === 'SETTINGS_VERSION_REQUIRED';
+    const current = stale && id !== undefined ? forwardings.find((forwarding) => forwarding.id === id) : undefined;
+    const showSaved = (forwarding: Forwarding) => {
+        setText(forwardDestinations(forwarding).join('\n'));
+        setKeep(forwarding.keep_in_mailbox === true);
+        setVersion(forwarding.version ?? '');
         setRefusal(null);
     };
 
@@ -80,12 +92,13 @@ export default function MailForwardingForm({ domainId, domainName, start, forwar
             const res = await fetch(`/api/v1/domains/${domainId}/mail/forwardings`, {
                 method: id === undefined ? 'POST' : 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(id === undefined ? { source, destinations: items, ...keepPart } : { id, destinations: items, ...keepPart }),
+                body: JSON.stringify(id === undefined ? { source, destinations: items, ...keepPart } : { id, version, destinations: items, ...keepPart }),
             });
             if (!res.ok) {
                 const answer = await readApiError(res);
                 // The list may be behind (deleted or made meanwhile): it is read again.
-                if (answer.code === 'MAIL_FORWARD_NOT_FOUND' || answer.code === 'MAIL_FORWARD_EXISTS') invalidate('mail');
+                if (answer.code === 'MAIL_FORWARD_NOT_FOUND' || answer.code === 'MAIL_FORWARD_EXISTS'
+                    || answer.code === 'SETTINGS_CHANGED' || answer.code === 'SETTINGS_VERSION_REQUIRED') invalidate('mail');
                 setRefusal(answer);
                 return;
             }
@@ -153,6 +166,9 @@ export default function MailForwardingForm({ domainId, domainName, start, forwar
             ))}
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                 {problemShown && <p id="mail-forward-reason" className="mr-auto text-sm text-fg" data-blocked-reason="">{t(problemShown.key, problemShown.vars)}</p>}
+                {current && current.version !== version && (
+                    <Button type="button" onClick={() => showSaved(current)} disabled={saving}>{t('mfwd.reread')}</Button>
+                )}
                 {changeTarget && (
                     <Button type="button" onClick={() => changeThat(changeTarget)} disabled={saving}>{t('mfwd.changeExisting')}</Button>
                 )}

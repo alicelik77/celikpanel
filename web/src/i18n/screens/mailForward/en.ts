@@ -42,6 +42,8 @@ export const enMailForwardScreens = {
     'mfwd.problem.self': '{address} is this mailbox itself. Remove it from the list: "Keep it in the mailbox too" keeps its mail here.',
     'mfwd.problem.exists': '{address} is already forwarded. Change that forwarding to add or remove addresses.',
     'mfwd.problem.keepNoMailbox': '{address} is not a mailbox here, so its mail cannot stay in one. Create the mailbox first, or forward without keeping.',
+    'mfwd.problem.changed': 'This forwarding was changed meanwhile, so nothing was saved. Show the saved addresses, check them and save again.',
+    'mfwd.reread': 'Show the saved addresses',
     'mfwd.problem.notFound': 'This forwarding is no longer there; it was deleted meanwhile. The list was read again.',
     'mfwd.problem.source': 'Type the address to forward, at {domain}.',
     'mail.row.forward': 'Forward…',

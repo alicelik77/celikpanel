@@ -59,7 +59,11 @@ test('the cap and the refusal codes are the Panel\'s', () => {
   const handlers = read('../../cmd/panel/mail_forwarding_handlers.go');
   const codes = [...handlers.matchAll(/= "(MAIL_FORWARD_[A-Z_]+)"/g)].map((m) => m[1]);
   assert.ok(codes.length >= 9, 'the codes were not found');
-  assert.deepEqual(codes.sort(), Object.keys(lib.forwardRefusalKeys).sort());
+  assert.deepEqual(codes.sort(), Object.keys(lib.forwardRefusalKeys).filter((code) => code.startsWith('MAIL_FORWARD_')).sort());
+  // A change built from an earlier state is refused like the catch-all's.
+  assert.match(handlers, /errCodeSettingsChanged/);
+  assert.equal(lib.forwardRefusalKeys.SETTINGS_CHANGED, 'mfwd.problem.changed');
+  assert.equal(lib.forwardRefusalKeys.SETTINGS_VERSION_REQUIRED, 'mfwd.problem.changed');
 });
 
 test('each row says where the mail goes and whether the mailbox keeps it', () => {
@@ -141,10 +145,11 @@ const DomainMailManager = (props) => React.createElement(React.Suspense, { fallb
 
 const accounts = [{ id: 5, address: 'info@example.com', quota_mb: 1024 }, { id: 6, address: 'sales@example.com', quota_mb: 512 }, { id: 7, address: 'plain@example.com', quota_mb: 512 }];
 const forwardings = [
-  { id: 11, source: 'info@example.com', destination: 'x@example.net,y@example.net', destinations: ['x@example.net', 'y@example.net'], keep_in_mailbox: true, source_is_mailbox: true },
-  { id: 12, source: 'sales@example.com', destination: 'z@example.net', destinations: ['z@example.net'], keep_in_mailbox: false, source_is_mailbox: true },
-  { id: 13, source: 'team@example.com', destination: 'info@example.com,w@example.net', destinations: ['info@example.com', 'w@example.net'], keep_in_mailbox: false, source_is_mailbox: false },
+  { id: 11, source: 'info@example.com', destination: 'x@example.net,y@example.net', destinations: ['x@example.net', 'y@example.net'], keep_in_mailbox: true, source_is_mailbox: true, version: 'fw1-11' },
+  { id: 12, source: 'sales@example.com', destination: 'z@example.net', destinations: ['z@example.net'], keep_in_mailbox: false, source_is_mailbox: true, version: 'fw1-12' },
+  { id: 13, source: 'team@example.com', destination: 'info@example.com,w@example.net', destinations: ['info@example.com', 'w@example.net'], keep_in_mailbox: false, source_is_mailbox: false, version: 'fw1-13' },
 ];
+let served = forwardings;
 
 const originalFetch = globalThis.fetch;
 let tree;
@@ -152,6 +157,7 @@ let calls;
 let answerWrite;
 function serve(write = () => Response.json({ success: true, id: 99 })) {
   calls = [];
+  served = forwardings;
   answerWrite = write;
   globalThis.currentTest = { toasts: [], confirms: [] };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
@@ -160,7 +166,7 @@ function serve(write = () => Response.json({ success: true, id: 99 })) {
     '/api/v1/domains/1/mail/setup': { webmail_available: false },
     '/api/v1/domains/1/mail/outgoing': { enforced: false, state: 'off' },
     '/api/v1/domains/1/mail/accounts': { accounts },
-    '/api/v1/domains/1/mail/forwardings': { forwardings, max_destinations: 20 },
+    '/api/v1/domains/1/mail/forwardings': () => ({ forwardings: served, max_destinations: 20 }),
     '/api/v1/domains/1/mail/quota': { plugin_enabled: true, usages: [] },
   };
   globalThis.fetch = (url, options = {}) => {
@@ -169,7 +175,7 @@ function serve(write = () => Response.json({ success: true, id: 99 })) {
     if (method !== 'GET') return Promise.resolve(answerWrite());
     const answer = table[url.split('?')[0]];
     if (!answer) return Promise.resolve(Response.json({ error: 'no such route in this test' }, { status: 404 }));
-    return Promise.resolve(Response.json(answer));
+    return Promise.resolve(Response.json(typeof answer === 'function' ? answer() : answer));
   };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -289,7 +295,7 @@ scenario('Forward… on a forwarded mailbox changes its forwarder; the address i
   await type(textarea(), 'x@example.net, v@example.net');
   await press(saveButton());
   const write = calls.find((call) => call.method !== 'GET');
-  assert.deepEqual(write.body, { id: 11, destinations: ['x@example.net', 'v@example.net'], keep_in_mailbox: true });
+  assert.deepEqual(write.body, { id: 11, version: 'fw1-11', destinations: ['x@example.net', 'v@example.net'], keep_in_mailbox: true });
   assert.equal(write.method, 'PUT');
 });
 
@@ -320,4 +326,30 @@ scenario('a refusal of the Panel is said in the form\'s words and nothing closes
   assert.equal(refused.length, 1);
   assert.equal(words(refused[0]), 'mfwd.problem.tooMany{"address":"plain@example.com","count":"25","max":"20"}');
   assert.equal(attr('data-mail-forward-form').length, 1);
+});
+
+scenario('a change built from an earlier state is refused: the form shows what is saved now, and nothing is saved', async () => {
+  let refused = false;
+  serve(() => {
+    if (refused) return Response.json({ success: true });
+    refused = true;
+    // Someone else changed it meanwhile.
+    served = forwardings.map((f) => (f.id === 11 ? { ...f, destination: 'other@example.net', destinations: ['other@example.net'], version: 'fw1-11b' } : f));
+    return Response.json({ error: 'x', code: 'SETTINGS_CHANGED', reason: 'email_forwarding' }, { status: 409 });
+  });
+  await mount();
+  await menuItem('info@example.com', 'forward');
+  await type(textarea(), 'mine@example.net');
+  await press(saveButton());
+  assert.equal(words(attr('data-forward-refused', 'SETTINGS_CHANGED')[0]).trim().split('{')[0], 'mfwd.problem.changed');
+  assert.equal(textarea().props.value, 'mine@example.net', 'what was typed is thrown away');
+  const reread = form().findAll((node) => node.type === 'button' && words(node).includes('mfwd.reread'));
+  assert.equal(reread.length, 1, 'no way to see what is saved now');
+  await press(reread[0]);
+  assert.equal(textarea().props.value, 'other@example.net');
+  await press(saveButton());
+  const writes = calls.filter((call) => call.method === 'PUT');
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].body.version, 'fw1-11');
+  assert.equal(writes[1].body.version, 'fw1-11b');
 });

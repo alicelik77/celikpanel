@@ -205,7 +205,7 @@ func TestMailMutationsRejectDomainDeletionPending(t *testing.T) {
 		},
 		{
 			name: "change forwarding", method: http.MethodPut, target: "/mail/forwardings",
-			body:    `{"id":6202,"destinations":["one@other.test","two@other.test"]}`,
+			body:    `{"id":6202,"version":"fw1-any","destinations":["one@other.test","two@other.test"]}`,
 			handler: panel.handleUpdateEmailForwarding,
 		},
 		{

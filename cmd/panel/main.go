@@ -511,7 +511,9 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 		// 404 and the button on the mailbox screen never worked (lab).
 		match.kind, match.methods = "mail", []string{http.MethodPost, http.MethodOptions}
 	case "mail/forwardings":
-		match.kind, match.methods = "mail", []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions}
+		// 21 Dec 2026: PUT changes a forwarder (review of PR #523: without it
+		// every change answered 405 before reaching its handler).
+		match.kind, match.methods = "mail", []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions}
 	case "mail/auth/dkim", "mail/auth/apply", "mail/auth/automatic":
 		match.kind, match.methods = "mail", []string{http.MethodPost, http.MethodOptions}
 	case "mail/catch-all":

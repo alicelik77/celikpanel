@@ -151,7 +151,11 @@ func (a *Agent) SyncMailConfig(req *MailConfigSyncRequest, resp *transport.MailM
 	if err != nil {
 		return err
 	}
-	virtualLines := postfixVirtualLines(forwardings)
+	mailboxes := make([]string, 0, len(mailboxSet))
+	for mailbox := range mailboxSet {
+		mailboxes = append(mailboxes, mailbox)
+	}
+	virtualLines := postfixVirtualLines(forwardings, mailboxes)
 	sort.Strings(vmailboxLines)
 	domainLines := make([]string, 0, len(domainSet))
 	for domain := range domainSet {
@@ -277,6 +281,17 @@ func (a *Agent) AddMailAccount(req *MailAccount, resp *transport.MailMutationRes
 	users = upsertMailLine(users, email, fmt.Sprintf("%s:%s::::::%s", email, hash, dovecotQuotaFields(req.QuotaMB)))
 	vboxes = upsertMailLine(vboxes, email, fmt.Sprintf("%s %s/%s/", email, domain, local))
 	domains = upsertMailLine(domains, domain, domain+" OK")
+	// 21 Dec 2026: under a catch-all the new mailbox gets its identity line
+	// in the forwarding map (mail_forwarding_map.go), so the catch-all does
+	// not take its mail.
+	writes, postmaps, err := withNewMailboxInForwardingMap([]mailFileWrite{
+		{path: dovecotUsersPath, content: users, mode: 0o640},
+		{path: postfixVBoxPath, content: vboxes, mode: 0o644},
+		{path: postfixDomainsPath, content: domains, mode: 0o644},
+	}, []string{postfixVBoxPath, postfixDomainsPath}, email)
+	if err != nil {
+		return err
+	}
 	// alpha.135: a folder an earlier deletion left at this address (no
 	// account owns it: checked above) is moved into the holding folder
 	// before anything else, so the new mailbox starts empty and no message
@@ -295,11 +310,7 @@ func (a *Agent) AddMailAccount(req *MailAccount, resp *transport.MailMutationRes
 			held = name
 		}
 	}
-	if err := applyMailFileMutation(ctx, []mailFileWrite{
-		{path: dovecotUsersPath, content: users, mode: 0o640},
-		{path: postfixVBoxPath, content: vboxes, mode: 0o644},
-		{path: postfixDomainsPath, content: domains, mode: 0o644},
-	}, []string{postfixVBoxPath, postfixDomainsPath}, func() (func() error, error) {
+	if err := applyMailFileMutation(ctx, writes, postmaps, func() (func() error, error) {
 		return ensureMailboxDirectory(domain, local)
 	}); err != nil {
 		if held != "" {
@@ -520,8 +531,13 @@ func (a *Agent) UpdateMailForwarding(req *transport.UpdateMailForwardingRequest,
 	if err != nil {
 		return err
 	}
-	// The mail server's own form of the state: mail_forwarding_map.go.
-	lines := postfixVirtualLines(forwardings)
+	// The mail server's own form of the state: mail_forwarding_map.go. The
+	// mailboxes are the mailbox map's (a catch-all's identity lines).
+	vboxes, err := readMailFile(postfixVBoxPath)
+	if err != nil {
+		return err
+	}
+	lines := postfixVirtualLines(forwardings, mailboxesInPostfixMailboxMap(vboxes))
 	ctx, cancel := newMailMutationContext()
 	defer cancel()
 	if err := applyMailFileMutation(ctx, []mailFileWrite{
@@ -608,13 +624,17 @@ func (a *Agent) ImportMailAccount(req *transport.ImportMailAccountRequest, resp 
 	users = upsertMailLine(users, email, fmt.Sprintf("%s:{CRYPT}%s::::::%s", email, req.CryptHash, dovecotQuotaFields(req.QuotaMB)))
 	vboxes = upsertMailLine(vboxes, email, fmt.Sprintf("%s %s/%s/", email, domain, local))
 	domains = upsertMailLine(domains, domain, domain+" OK")
-	ctx, cancel := newMailMutationContext()
-	defer cancel()
-	if err := applyMailFileMutation(ctx, []mailFileWrite{
+	writes, postmaps, err := withNewMailboxInForwardingMap([]mailFileWrite{
 		{path: dovecotUsersPath, content: users, mode: 0o640},
 		{path: postfixVBoxPath, content: vboxes, mode: 0o644},
 		{path: postfixDomainsPath, content: domains, mode: 0o644},
-	}, []string{postfixVBoxPath, postfixDomainsPath}, func() (func() error, error) {
+	}, []string{postfixVBoxPath, postfixDomainsPath}, email)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := newMailMutationContext()
+	defer cancel()
+	if err := applyMailFileMutation(ctx, writes, postmaps, func() (func() error, error) {
 		return ensureMailboxDirectory(domain, local)
 	}); err != nil {
 		return err
@@ -974,4 +994,20 @@ func replaceDovecotPasswordHash(content []byte, email, newHash string) ([]byte, 
 	updated = append(updated, newHash...)
 	updated = append(updated, content[hashEnd:]...)
 	return updated, nil
+}
+
+// withNewMailboxInForwardingMap adds to a new mailbox's writes the forwarding
+// map with the mailbox's identity line, when its domain has a catch-all
+// (mail_forwarding_map.go). The map is read here; one that cannot be read
+// refuses the new mailbox, so it never lands under a catch-all unseen.
+func withNewMailboxInForwardingMap(writes []mailFileWrite, postmaps []string, email string) ([]mailFileWrite, []string, error) {
+	virtual, err := readMailFile(postfixVirtualPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the mail forwardings: %w", err)
+	}
+	if next, changed := withMailboxInPostfixVirtual(virtual, email); changed {
+		writes = append(writes, mailFileWrite{path: postfixVirtualPath, content: next, mode: 0o644})
+		postmaps = append(postmaps, postfixVirtualPath)
+	}
+	return writes, postmaps, nil
 }

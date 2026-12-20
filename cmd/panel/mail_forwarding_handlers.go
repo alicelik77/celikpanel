@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +60,10 @@ type EmailForwarding struct {
 	// SourceIsMailbox: the forwarded address is also a mailbox here, so
 	// "keep" can be chosen; without it the mailbox receives no mail.
 	SourceIsMailbox bool `json:"source_is_mailbox"`
+	// Version identifies the stored row a change is built from; a change
+	// carries it back and is refused when the row changed meanwhile
+	// (SETTINGS_CHANGED, like the catch-all).
+	Version string `json:"version"`
 }
 
 // Refusal codes of the forwarding writes (the screen has words for each).
@@ -206,6 +212,7 @@ func (p *Panel) handleListEmailForwardings(w http.ResponseWriter, r *http.Reques
 			writeServerError(w, err)
 			return
 		}
+		forwarding.Version = forwardingVersion(forwarding.Destination, keep)
 		forwarding.Destinations = transport.SplitForwardDestinations(forwarding.Destination)
 		forwarding.Destination = strings.Join(forwarding.Destinations, ",")
 		forwarding.SourceIsMailbox = isMailbox
@@ -371,6 +378,19 @@ type forwardingWrite struct {
 	// KeepInMailbox: absent keeps the default (create: keep when the address
 	// is a mailbox; change: as it is).
 	KeepInMailbox *bool `json:"keep_in_mailbox"`
+	// Version: a change carries the version the list gave for the row.
+	Version string `json:"version"`
+}
+
+// settingsResourceEmailForwarding names a forwarder in the stale-write refusals.
+const settingsResourceEmailForwarding = "email_forwarding"
+
+// forwardingVersion identifies a forwarder's stored destinations and keep
+// choice. Two people changing the same forwarder: the later Save, built from
+// the earlier state, is refused instead of silently replacing the other's.
+func forwardingVersion(storedDestination string, keep bool) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%t\x00%s", keep, storedDestination)))
+	return "fw1-" + hex.EncodeToString(sum[:])
 }
 
 // forwardKeep decides "keep" for an address: wanted (nil: fallback) and
@@ -465,6 +485,10 @@ func (p *Panel) handleUpdateEmailForwarding(w http.ResponseWriter, r *http.Reque
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if request.Version == "" {
+		writeSettingsVersionRequired(w, settingsResourceEmailForwarding)
+		return
+	}
 	destinations, refusal := canonicalForwardDestinations(request.Destinations, request.Destination)
 	if refusal != nil {
 		refusal.write(w)
@@ -476,15 +500,20 @@ func (p *Panel) handleUpdateEmailForwarding(w http.ResponseWriter, r *http.Reque
 	keep := false
 	err := p.mutateForwardings(r.Context(), domainID, func(tx *sql.Tx) error {
 		var stored bool
+		var storedDestination string
 		err := tx.QueryRowContext(r.Context(),
-			"SELECT source, keep_in_mailbox FROM email_forwardings WHERE id = ? AND domain_id = ?",
-			request.ID, domainID).Scan(&source, &stored)
+			"SELECT source, destination, keep_in_mailbox FROM email_forwardings WHERE id = ? AND domain_id = ?",
+			request.ID, domainID).Scan(&source, &storedDestination, &stored)
 		if errors.Is(err, sql.ErrNoRows) {
 			return &forwardRefusal{status: http.StatusNotFound, code: errCodeMailForwardNotFound,
 				message: "this forwarding is no longer there (it was deleted meanwhile), so nothing was changed. The list is read again; forward the address anew if it is still wanted."}
 		}
 		if err != nil {
 			return err
+		}
+		if request.Version != forwardingVersion(storedDestination, stored) {
+			return &forwardRefusal{status: http.StatusConflict, code: errCodeSettingsChanged,
+				message: "this forwarding was changed since the page read it, so nothing was changed. The list is read again; check it and make the change again."}
 		}
 		canonical, err := transport.CanonicalMailAddress(source)
 		if err != nil {
@@ -619,7 +648,9 @@ next:
 		}
 		switch {
 		case len(destinations) == 0:
-			fail("forwarder:"+source, errors.New("the archive forwards this address only to itself; nothing to forward"))
+			// The archive forwards the address only to itself: its mail stays
+			// in its mailbox, which is what the panel does without a forwarder.
+			// Nothing to do, not a failed step.
 			continue
 		case len(destinations) > transport.MaxForwardDestinations:
 			fail("forwarder:"+source, fmt.Errorf("the archive forwards this address to %d addresses; at most %d are accepted. Forward it by hand with the addresses that matter",

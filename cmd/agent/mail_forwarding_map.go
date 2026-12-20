@@ -33,6 +33,16 @@ import (
 // does. Checked by this file's unit tests on the rendered lines; delivery on a
 // real Postfix is the release's real-system check.
 //
+// A catch-all (21 Dec 2026). Postfix asks the alias map before the mailbox
+// map, and a catch-all line "@domain target" answers for every address of the
+// domain that has no line of its own, mailboxes included. So while a domain
+// has a catch-all, the map also holds "box box" for every mailbox of that
+// domain without a line of its own: the mailbox keeps its mail and only
+// addresses that are no mailbox reach the catch-all, as the screen promises.
+// A domain without a catch-all gets no such line. Such an identity line is
+// never read back as a forwarder: "box box" alone means "delivered to its
+// mailbox".
+//
 // Posta sunucusunun yönlendirme haritası tek yerde: panel ne istediğini
 // söyler, Postfix'in satırını yalnız bu dosya yazar. Birden çok hedef virgülle
 // tek satırdır; "posta kutusunda da kalsın" adresin kendi hedefleri arasında
@@ -111,14 +121,85 @@ func postfixVirtualLine(forwarding transport.MailForwarding) string {
 }
 
 // postfixVirtualLines is the whole canonical state as the map's lines, sorted
-// (the order a lookup table is written in does not change what it answers).
-func postfixVirtualLines(forwardings []transport.MailForwarding) []string {
+// (the order a lookup table is written in does not change what it answers):
+// the forwarders' lines and, for each domain with a catch-all, the identity
+// line of every mailbox of that domain that has no line of its own. mailboxes
+// are the server's mailbox addresses (the mailbox map's keys).
+func postfixVirtualLines(forwardings []transport.MailForwarding, mailboxes []string) []string {
 	lines := make([]string, 0, len(forwardings))
+	sources := make(map[string]bool, len(forwardings))
+	catchAll := map[string]bool{}
 	for _, forwarding := range forwardings {
 		lines = append(lines, postfixVirtualLine(forwarding))
+		sources[forwarding.Source] = true
+		if strings.HasPrefix(forwarding.Source, "@") {
+			catchAll[forwarding.Source[1:]] = true
+		}
+	}
+	added := map[string]bool{}
+	for _, mailbox := range mailboxes {
+		mailbox = strings.ToLower(strings.TrimSpace(mailbox))
+		if sources[mailbox] || added[mailbox] || !catchAll[mailDomainOf(mailbox)] {
+			continue
+		}
+		added[mailbox] = true
+		lines = append(lines, mailbox+" "+mailbox)
 	}
 	sort.Strings(lines)
 	return lines
+}
+
+// mailDomainOf is the domain of an address ("" when it has none).
+func mailDomainOf(address string) string {
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return ""
+	}
+	return address[at+1:]
+}
+
+// mailboxesInPostfixMailboxMap lists the mailbox addresses of Postfix's
+// mailbox map (its keys), the server's own record of the mailboxes.
+func mailboxesInPostfixMailboxMap(content []byte) []string {
+	var mailboxes []string
+	for _, line := range splitMailFile(content) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.HasPrefix(fields[0], "#") || !strings.Contains(fields[0], "@") {
+			continue
+		}
+		mailboxes = append(mailboxes, strings.ToLower(fields[0]))
+	}
+	return mailboxes
+}
+
+// postfixVirtualIdentity reports whether a map line maps its address only to
+// itself (a catch-all's identity line, or a forwarder to itself an earlier
+// release could store): its mail is delivered to its mailbox.
+func postfixVirtualIdentity(fields []string) bool {
+	if len(fields) < 2 {
+		return false
+	}
+	targets := transport.SplitForwardDestinations(strings.Join(fields[1:], " "))
+	return len(targets) == 1 && strings.EqualFold(targets[0], fields[0])
+}
+
+// postfixVirtualHasCatchAll reports whether the map holds a catch-all line
+// of the domain.
+func postfixVirtualHasCatchAll(content []byte, domain string) bool {
+	return domain != "" && mailFileHasKey(content, "@"+domain)
+}
+
+// withMailboxInPostfixVirtual gives a new mailbox its identity line when its
+// domain has a catch-all and the address has no line of its own, so the
+// catch-all does not take the new mailbox's mail. changed reports whether the
+// map's text changed.
+func withMailboxInPostfixVirtual(content []byte, email string) (next []byte, changed bool) {
+	if !postfixVirtualHasCatchAll(content, mailDomainOf(email)) || mailFileHasKey(content, email) {
+		return content, false
+	}
+	lines := append(splitMailFile(content), email+" "+email)
+	sort.Strings(lines)
+	return renderMailFile(lines), true
 }
 
 // forwardingsFromPostfixVirtual reads the map back: one entry per line, its
@@ -132,7 +213,7 @@ func forwardingsFromPostfixVirtual(content []byte) []transport.MailForwarding {
 			continue
 		}
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		if len(fields) < 2 || postfixVirtualIdentity(fields) {
 			continue
 		}
 		forwardings = append(forwardings, transport.MailForwarding{Source: fields[0], Destination: strings.Join(fields[1:], " ")})
@@ -143,14 +224,22 @@ func forwardingsFromPostfixVirtual(content []byte) []transport.MailForwarding {
 // withoutMailboxInPostfixVirtual takes a deleted mailbox out of its own
 // forwarding's targets (the "keep it in the mailbox too" copy), so its mail
 // keeps going to the other destinations and no copy is sent to a mailbox
-// that is gone. A line that maps the address only to itself is left as it
-// was. changed reports whether the map's text changed.
+// that is gone. A line that maps the address only to itself goes when its
+// domain has a catch-all (the address is no mailbox any more, so the
+// catch-all answers for it) and is left as it was otherwise. changed reports
+// whether the map's text changed.
 func withoutMailboxInPostfixVirtual(content []byte, email string) (next []byte, changed bool) {
 	lines := splitMailFile(content)
 	for index, line := range lines {
 		fields := strings.Fields(line)
 		if len(fields) < 2 || fields[0] != email {
 			continue
+		}
+		if postfixVirtualIdentity(fields) {
+			if !postfixVirtualHasCatchAll(content, mailDomainOf(email)) {
+				return content, false
+			}
+			return renderMailFile(append(lines[:index:index], lines[index+1:]...)), true
 		}
 		targets := transport.SplitForwardDestinations(strings.Join(fields[1:], " "))
 		kept := make([]string, 0, len(targets))
