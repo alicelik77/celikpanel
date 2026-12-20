@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.4.md)
 
+> **Yayımlandı**, 20 Aralık 2026 (UTC): sürüm commit'i `bc5a57ec9`, GitHub ön sürümü 16:49:33Z, indirme portalı yaklaşık 16:55Z (dış denetim 27/27).
+
 **Posta başka bir sunucudan kopyalanabiliyor; web postası adresini kendisi alıyor.**
 Bir alan adının posta kutuları, eski sağlayıcıdaki postalarının bir
 kopyasıyla doldurulabilir; böylece alan adı postasını kaybetmeden sunucu

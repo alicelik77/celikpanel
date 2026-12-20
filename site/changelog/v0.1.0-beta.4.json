@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.4",
-  "published": "",
+  "published": "2026-12-20",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.4.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:7",
     "says": "Mail can be copied from another server"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Postayı başka sunucudan kopyala: bir alan adının E-posta bölümünde, eski sağlayıcıdaki her posta kutusunun iletileri buradaki aynı adresin posta kutusuna, 993 numaralı portta TLS ile IMAP üzerinden kopyalanır. Eski sunucu yalnız okunur, eski parola saklanmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:28",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:30",
         "says": "In a domain's Mail section, on Accounts"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Bir posta kutusunun ilk kopyasında burada hiçbir şey silinmez. Yeniden kopyalama yalnız yeni olanı kopyalar ve son kopyadan beri eski sunucuda silineni burada da siler; pencere bunu söyler ve önce onay ister."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:65",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:67",
         "says": "Copying again updates the mailbox to match the old one."
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Web postası adresini kendisi alır: panelde kaydedilmiş posta ana makine adından ya da panelin kendisine ait olduğunu bildiği bir alan adından. Adres değiştirilebilir; kaldırdığınız adres kaldırılmış kalır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:126",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:128",
         "says": "When webmail is installed and has no address, the panel gives it one by"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Sol menüdeki Veritabanları sayfasında Aç, veritabanını CelikDBManager’da açar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:160",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:162",
         "says": "On the Databases page of the left menu, Open now opens the database in"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "İlk başlangıcı yavaş olmuş bir sunucunun ilk güncellemesi artık panelin sertifika dosyalarının denetiminde durmaz: güncelleme iki dosyayı kendiliğinden düzeltir, kurulum programı da panelin ilk sertifikasını bekler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:168",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:170",
         "says": "The first update of a server whose first start was slow no longer stops"
       }
     },
@@ -69,7 +69,7 @@
         "tr": "Posta kopyalama bu sunucuda Dovecot 2.4 ister (Debian 13, Ubuntu 26.04), bütün sunucu için aynı anda iki posta kutusu kopyalar ve laboratuvarın kendi eski sunucusunda denendi."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:239",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:241",
         "says": "The copy needs this server's mail store in version 2.4"
       }
     }
