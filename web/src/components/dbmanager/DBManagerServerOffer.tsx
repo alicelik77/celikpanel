@@ -3,7 +3,7 @@ import { Link } from '../../router';
 import { lastKnown } from '../../lib/remote';
 import { useManagedServices } from '../../lib/managedServices';
 import { startFollowing } from '../../lib/visibleReads';
-import { dbmEntryCanTurnOn, decodeDbmEntry, decodeDbmWords } from '../../lib/dbManagerState';
+import { dbmEntryCanTurnOn, dbmEntryClosesOpen, decodeDbmEntry, decodeDbmWords } from '../../lib/dbManagerState';
 import { DbmToolStatus, useDbmWords } from './DBManagerStatus';
 
 // The administrator's one-action offer on the server's Databases page (slice S3): "The database tool is turned off.
@@ -13,11 +13,16 @@ import { DbmToolStatus, useDbmWords } from './DBManagerStatus';
 // the tab is visible (fix round 4: startFollowing). Nothing is drawn when the offer does not apply. Loaded only for
 // the administrator, as its own chunk.
 //
+// The page's list asks to be told whether this read already says that Open cannot work on this server
+// (`onClosesOpen`, dbmEntryClosesOpen): its Open then goes to the domain's Databases section without opening a window.
+// It is told from the same read; nothing more is asked.
+//
 // Sunucunun Veritabanları sayfasında yöneticinin tek eylemli önerisi: Bileşenler kaydını okur ve görünürken izler;
-// öneri yoksa hiçbir şey çizmez. Yalnız yöneticiye, kendi paketiyle yüklenir.
+// öneri yoksa hiçbir şey çizmez. Yalnız yöneticiye, kendi paketiyle yüklenir. Sayfanın listesine, aracın burada
+// açılamadığını aynı okumadan bildirir; başka bir şey sormaz.
 const PHP_TOOLS: [string, string][] = [['phpmyadmin', 'phpMyAdmin'], ['phppgadmin', 'phpPgAdmin']];
 
-export function DBManagerServerOffer() {
+export function DBManagerServerOffer({ onClosesOpen }: { onClosesOpen?: (closes: boolean) => void } = {}) {
     const { say, words } = useDbmWords();
     const services = useManagedServices();
     const latest = useRef(services);
@@ -26,6 +31,10 @@ export function DBManagerServerOffer() {
     const known = lastKnown(services.remote);
     const record = known?.value.services.find((service) => service.id === 'dbmanager');
     const entry = decodeDbmEntry(record?.dbmanager);
+    const closesOpen = dbmEntryClosesOpen(entry);
+    const tell = useRef(onClosesOpen);
+    tell.current = onClosesOpen;
+    useEffect(() => { tell.current?.(closesOpen); }, [closesOpen]);
     if (!known || !entry) return null;
     // Slice S4 (design G.5): while a PHP tool is installed, the panel's note names it and the way is its own entry on
     // Components, where its existing removal runs. Nothing is removed from here.

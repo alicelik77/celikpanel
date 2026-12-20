@@ -15,6 +15,9 @@ export const enDbManager = {
     'dbm.openLabel': 'Open {name} in CelikDBManager',
     'dbm.opening': 'Opening CelikDBManager…',
     'dbm.signingIn': 'Signing in as {user}…',
+    // The left menu's Databases list opens the tool too, but it does not know the database's main user (only the
+    // domain's tool-state read names it): the same step without the name.
+    'dbm.signingInNoName': 'Signing in…',
     'dbm.blocked': 'Your browser did not open the window. Press the button to open CelikDBManager.',
     'dbm.policy': 'Your browser stopped the window from opening CelikDBManager. Press the button to open it.',
     'dbm.blockedButton': 'Open CelikDBManager',
@@ -35,7 +38,7 @@ export const enDbManager = {
     'dbm.offer.button': 'Turn on CelikDBManager',
     'dbm.offer.waiting': 'The panel is opening CelikDBManager’s port. You do not need to do anything; Open works as soon as it is ready.',
     'dbm.offer.ready': 'CelikDBManager is on. You can press Open now.',
-    'dbm.offer.readyElsewhere': 'CelikDBManager is on. You can press Open in the subscription’s Databases section, beside each database.',
+    'dbm.offer.readyElsewhere': 'CelikDBManager is on. You can press Open beside each database, in this list or in the subscription’s Databases section.',
     'dbm.entry.version': 'Version {version}',
     // The action beside the administrator's firewall note (fix round 2): the panel lets port 1925 in only when the
     // administrator presses it (or turns the tool on).
