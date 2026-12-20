@@ -28,7 +28,10 @@ test('the ready screen asks the server only when this setup installed webmail, a
   assert.match(wizard, /const readyWebmailInstalled = completed && \(setupEffectiveComponents\(snapshot\.draft, catalog\)\.has\('roundcube'\) \|\| !!execution\?\.steps\.some\(item => item\.kind === 'mail_profile' && item\.target === 'webmail' && item\.status === 'succeeded'\)\);/);
   assert.match(wizard, /const readyWebmailAddress = useRemote\(readyWebmailInstalled \? WEBMAIL_ADDRESS_URL : null, decodeWebmailAddress, \{ init: \{ cache: 'no-store' \} \}\);/);
   assert.match(wizard, /const readyWebmailNoAddress = readyWebmailInstalled && readyWebmailAddress\.remote\.state === 'known' && readyWebmailAddress\.remote\.value\.address === null;/);
-  assert.match(wizard, /if \(readyWebmailNoAddress\) readyTasks\.push\(\{ id: 'webmail-address', text: t\('setup\.v7\.task\.webmailAddress'\), to: '\/components\/roundcube', label: 'mail\.webmail\.setAddress' \}\);/);
+  // 20 Dec 2026: while the panel gives webmail its address by itself and that needs nobody, the line says so;
+  // the owner's part, no usable name or his removal keep the sentence that asks him to give one.
+  assert.match(wizard, /const readyWebmailComing = !!readyWebmailAuto && \(readyWebmailAuto\.state === 'pending' \|\| readyWebmailAuto\.state === 'working' \|\| \(readyWebmailAuto\.state === 'waiting' && readyWebmailAuto\.who !== 'owner'\)\);/);
+  assert.match(wizard, /if \(readyWebmailNoAddress\) readyTasks\.push\(\{ id: 'webmail-address', text: readyWebmailComing \? t\('waddr\.ready\.working', \{ host: readyWebmailAuto\?\.host \? ` \(\$\{readyWebmailAuto\.host\}\)` : '' \}\) : t\('setup\.v7\.task\.webmailAddress'\), to: '\/components\/roundcube', label: 'mail\.webmail\.setAddress' \}\);/);
   // It is counted with the others in the headline (readyCount reads readyTasks).
   assert.match(wizard, /const readyCount = readyTasks\.length \+/);
 });

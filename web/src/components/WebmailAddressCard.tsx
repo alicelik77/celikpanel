@@ -17,6 +17,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Globe } from 'lucide-react';
 import { useI18n } from '../i18n';
+import type { TranslationKey } from '../i18n/en';
 import { invalidate, useRemote } from '../lib/remote';
 import { Button, Checking, Dialog, Field, inputClass, KeepWords, RemoteGate } from './ui';
 import { LifeLine, lifeDate } from './LifeLine';
@@ -31,6 +32,7 @@ import {
     type WebmailAddressCheck,
     type WebmailAddressOperation,
     type WebmailAddressRead,
+    type WebmailAuto,
 } from '../lib/webmailAddress';
 import { sayCheck, sayOutcome } from '../lib/webmailAddressText';
 import { useWebmailAddressOperation } from '../lib/webmailAddressFlow';
@@ -51,7 +53,7 @@ export function WebmailAddressCard() {
             </header>
             <div className="space-y-3 p-5">
                 <RemoteGate remote={handle.remote} checking={t('life.addr.checking')} failed={t('life.addr.unknown')} onRetry={() => void handle.retry()} busy={handle.reading}>
-                    {({ value }) => <AddressFacts value={value} onChanged={() => { void handle.retry(); invalidate('components'); }} />}
+                    {({ value }) => <AddressFacts value={value} onChanged={() => { void handle.retry(); invalidate('components'); }} onLook={() => void handle.retry()} />}
                 </RemoteGate>
             </div>
         </section>
@@ -64,9 +66,26 @@ type CheckState =
     | { phase: 'failed' }
     | { phase: 'known'; check: WebmailAddressCheck; typed: string };
 
-function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChanged: () => void }) {
+// While the panel gives webmail its address by itself, the card reads it again
+// at this pace (a read only: the GET starts nothing) so it ends without a reload.
+const AUTO_LOOK_MS = 30_000;
+const AUTO_SHOWN: readonly string[] = ['pending', 'working', 'waiting', 'stopped', 'removed', 'none'];
+// The reasons and next actions the screen copy words (screen part webmailAuto); another is said generally.
+const AUTO_REASONS: readonly string[] = ['dns_spreading', 'dns_unknown', 'record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'result_unknown', 'busy', 'record_refused', 'refused', 'web_server', 'no_name'];
+const AUTO_NEXT: readonly string[] = ['record_needed', 'record_needed_peer', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server', 'no_name'];
+
+function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead; onChanged: () => void; onLook: () => void }) {
     const { t, locale } = useI18n();
     const { address, status } = value;
+    // 20 Dec 2026: the panel's own giving of the address, said first while
+    // webmail has none; the form opens only on the person's choice then.
+    const auto = address === null && value.auto !== null && AUTO_SHOWN.includes(value.auto.state) ? value.auto : null;
+    const autoLooking = auto !== null && (auto.state === 'pending' || auto.state === 'working' || auto.state === 'waiting');
+    useEffect(() => {
+        if (!autoLooking) return;
+        const timer = setTimeout(onLook, AUTO_LOOK_MS);
+        return () => clearTimeout(timer);
+    }, [autoLooking, value]);
     const [editing, setEditing] = useState(false);
     const [typedHost, setTypedHost] = useState<string | null>(null);
     const [checkState, setCheckState] = useState<CheckState>({ phase: 'idle' });
@@ -93,7 +112,7 @@ function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChang
     const shown: WebmailAddressOperation | null = flow.operation ?? value.lastOperation;
     const working = flow.following || flow.starting || (shown !== null && (shown.status === 'queued' || shown.status === 'running'));
     const needsAgain = address !== null && status !== null && !status.present;
-    const formOpen = address === null || editing || needsAgain;
+    const formOpen = address === null ? auto === null || auto.state === 'none' || editing : editing || needsAgain;
     const defaultHost = needsAgain && address ? address.host : address && value.suggestion === address.host ? '' : value.suggestion;
     const host = typedHost ?? defaultHost;
 
@@ -135,6 +154,13 @@ function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChang
         } finally {
             checking.current = false;
         }
+    };
+
+    // "Check this address": the panel's chosen name in the person's own form and check.
+    const checkAuto = (name: string) => {
+        setEditing(true);
+        setTypedHost(name);
+        void runCheck(name);
     };
 
     const onSubmitCheck = (event: FormEvent) => {
@@ -323,6 +349,15 @@ function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChang
                         </div>
                     )}
                 </div>
+            ) : auto && !working ? (
+                <AutoFacts
+                    auto={auto}
+                    editing={editing}
+                    copied={copied === 'records'}
+                    onCopy={(text) => copy(text, 'records')}
+                    onCheck={checkAuto}
+                    onChoose={() => { setEditing(true); setTypedHost(auto.state === 'removed' ? null : ''); setCheckState({ phase: 'idle' }); }}
+                />
             ) : (
                 <>
                     <p className="text-sm text-fg">{t('life.addr.noneYet')}</p>
@@ -354,7 +389,7 @@ function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChang
                         <Button type="submit" variant="primary" loading={checkState.phase === 'checking'} disabled={working || host.trim() === '' || checkState.phase === 'checking'} className="max-sm:min-h-11" data-webmail-check="">
                             {t('life.addr.check')}
                         </Button>
-                        {address && editing && !needsAgain && (
+                        {(address || auto) && editing && !needsAgain && (
                             <Button type="button" onClick={() => { setEditing(false); setTypedHost(null); setCheckState({ phase: 'idle' }); }} disabled={working} className="max-sm:min-h-11">{t('common.cancel')}</Button>
                         )}
                     </div>
@@ -496,6 +531,82 @@ function AddressFacts({ value, onChanged }: { value: WebmailAddressRead; onChang
                     </label>
                     <p className="mt-1 pl-6 text-xs text-fg-muted">{t('life.addr.removeCertHint')}</p>
                 </Dialog>
+            )}
+        </div>
+    );
+}
+
+// What the panel's own giving of the address says (20 Dec 2026): the reason
+// first, who acts, the next action and when the panel looks again; the records
+// to add with Copy; the owner's removal with the way to give an address again.
+// Panelin adresi kendisi vermesi: önce neden, kim işlem yapar, sonraki adım.
+function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
+    auto: WebmailAuto;
+    editing: boolean;
+    copied: boolean;
+    onCopy: (text: string) => void;
+    onCheck: (host: string) => void;
+    onChoose: () => void;
+}) {
+    const { t, locale } = useI18n();
+    const vars = { host: auto.host, zone: auto.zone, peer: auto.peer };
+    // No usable name: the reason, and the form below (already open) asks for one.
+    if (auto.state === 'none') {
+        return (
+            <div className="space-y-2" data-webmail-auto="none">
+                <LifeLine tone="warn" attr="webmail-auto-reason">{t('waddr.reason.no_name')}</LifeLine>
+                <p className="pl-6 text-sm leading-6 text-fg">{t('waddr.who.owner')} {t('waddr.next.no_name')}</p>
+            </div>
+        );
+    }
+    if (auto.state === 'removed') {
+        return (
+            <div className="space-y-2" data-webmail-auto="removed">
+                <LifeLine tone="info" attr="webmail-auto-removed">{t('waddr.removed', { host: auto.host ? t('waddr.removedHost', { host: auto.host }) : '' })}</LifeLine>
+                {!editing && <Button variant="primary" onClick={onChoose} className="max-sm:min-h-11" data-webmail-auto-give="">{t('waddr.give')}</Button>}
+            </div>
+        );
+    }
+    if (auto.state === 'pending' || auto.state === 'working') {
+        return (
+            <div className="space-y-2" data-webmail-auto={auto.state}>
+                <LifeLine tone="info" attr="webmail-auto-working">{auto.state === 'working' && auto.host ? t('waddr.working', vars) : t('waddr.pending')}</LifeLine>
+                {!editing && <Button onClick={onChoose} className="max-sm:min-h-11" data-webmail-auto-choose="">{t('waddr.choose')}</Button>}
+            </div>
+        );
+    }
+    const reason = AUTO_REASONS.includes(auto.reason) ? `waddr.reason.${auto.reason}` : 'waddr.reason.other';
+    const owner = auto.who === 'owner';
+    const nextKey = AUTO_NEXT.includes(auto.reason) ? `waddr.next.${auto.reason}` : '';
+    const records = auto.records.map((record) => record.text).join('\n');
+    const showRecords = owner && auto.records.length > 0 && ['record_needed', 'record_needed_peer', 'zone_has_record', 'record_refused'].includes(auto.reason);
+    const when = !owner || ['certificate_refused', 'limit_today', 'web_server'].includes(auto.reason) ? lifeDate(auto.nextAt, locale, true) : '';
+    return (
+        <div className="space-y-2" data-webmail-auto={auto.state} data-webmail-auto-reason={auto.reason} data-webmail-auto-who={auto.who}>
+            <LifeLine tone={owner ? 'warn' : 'info'} attr="webmail-auto-reason"><KeepWords text={t(reason as TranslationKey, vars)} /></LifeLine>
+            <p className="pl-6 text-sm leading-6 text-fg">
+                <span className="block">{t(owner ? 'waddr.who.owner' : 'waddr.who.nobody')}</span>
+                {owner && nextKey && <span className="block"><KeepWords text={t(nextKey as TranslationKey, vars)} /></span>}
+                {when && <span className="block text-fg-muted">{t('waddr.nextAt', { time: when })}</span>}
+            </p>
+            {auto.detail && <p className="pl-6 text-sm text-fg-subtle break-all"><KeepWords text={t('waddr.detail', { detail: auto.detail })} /></p>}
+            {showRecords && (
+                <div className="space-y-2 pl-6">
+                    <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-surface-2 p-3 font-mono text-xs text-fg" data-webmail-auto-records="">{records}</pre>
+                    <Button type="button" onClick={() => onCopy(records)} className="max-sm:min-h-11">{copied ? t('life.addr.copied') : t('life.addr.copy')}</Button>
+                    {auto.reason === 'record_needed' && auto.managedBy && (
+                        <p className="text-sm text-fg-muted break-all">{t('dnsadd.managedBy', { zone: auto.managedBy.zone, nameservers: auto.managedBy.nameservers.join(', ') })}</p>
+                    )}
+                </div>
+            )}
+            {auto.reason === 'firewall_closed' && (
+                <p className="pl-6 text-sm"><Link to={FIREWALL_PATH} className="font-medium text-primary underline underline-offset-2">{t('waddr.firewall')}</Link></p>
+            )}
+            {!editing && (
+                <div className="flex flex-wrap gap-2 pl-6 pt-1">
+                    {owner && auto.host && <Button onClick={() => onCheck(auto.host)} className="max-sm:min-h-11" data-webmail-auto-check="">{t('waddr.checkThis')}</Button>}
+                    <Button onClick={onChoose} className="max-sm:min-h-11" data-webmail-auto-choose="">{t('waddr.choose')}</Button>
+                </div>
             )}
         </div>
     );

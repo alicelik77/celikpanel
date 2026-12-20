@@ -40,7 +40,7 @@ Posta kutusunun otomatik yanıt düğmesini açın, **Otomatik yanıt gönder** 
 
 ## Web postası {#webmail}
 
-E-posta bölümündeki **Web posta** kutusunda **Webmail’i Aç** düğmesi vardır. Tam e-posta adresi ve posta kutusunun parolasıyla giriş yapın; panel hesabı gerekmez. Web postasının bu sunucuda henüz kullanılamadığı yazıyorsa yönetici Roundcube'u kurar ve ona bir adres verir.
+E-posta bölümündeki **Web posta** kutusunda **Webmail’i Aç** düğmesi vardır. Tam e-posta adresi ve posta kutusunun parolasıyla giriş yapın; panel hesabı gerekmez. Web postasının bu sunucuda henüz kullanılamadığı yazıyorsa yönetici Roundcube'u kurar. Panel sonra web postasına kendisi bir adres verir, örneğin `mail.magaza.celikpanel.net`; yönetici bu adresi değiştirebilir.
 
 ## Posta programı ayarları {#mail-programs}
 

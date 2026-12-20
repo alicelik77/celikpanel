@@ -244,6 +244,14 @@ func (p *Panel) panelOwnNames(r *http.Request) []string {
 }
 
 func (p *Panel) checkWebmailAddress(ctx context.Context, r *http.Request, raw string) webmailAddressCheck {
+	return p.checkWebmailAddressFor(ctx, p.panelOwnNames(r), raw)
+}
+
+// checkWebmailAddressFor is the one read-only check, for the person's Check
+// and confirmation (ownNames: the name the browser used and the panel's
+// certificate) and for the panel giving webmail its address by itself
+// (webmail_address_auto.go; ownNames: the panel's own records only).
+func (p *Panel) checkWebmailAddressFor(ctx context.Context, ownNames []string, raw string) webmailAddressCheck {
 	check := webmailAddressCheck{Expected: []string{}}
 	if current, ok := p.webmailAddress(ctx); ok {
 		check.Current = current.Host
@@ -257,7 +265,7 @@ func (p *Panel) checkWebmailAddress(ctx context.Context, r *http.Request, raw st
 		return check
 	}
 	check.Host = host
-	if slices.Contains(p.panelOwnNames(r), host) {
+	if slices.Contains(ownNames, host) {
 		check.State, check.Code = webmailAddressRefused, "panel_address"
 		check.Message = "This is the control panel's own name. Webmail needs a name of its own, because a browser sends the panel's sign-in cookie to every port of the same name."
 		check.Owner = &webmailAddressOwnerAction{Who: "administrator", Next: "Choose another name, for example mail." + parentDomain(host) + "."}
@@ -581,6 +589,10 @@ func (p *Panel) runWebmailAddressEnable(ctx context.Context, host, email, replac
 		return result, operationFailure("webmail_address_not_recorded",
 			"Webmail answers on its address, but the panel could not record it; press Set up again (it is idempotent).", err)
 	}
+	// An address set (by the person, or by the panel while nothing was
+	// removed) ends an earlier removal's choice (webmail_address_auto.go).
+	p.clearWebmailOwnerRemoved(ctx)
+	p.pokeWebmailAddressAuto()
 	result["success"], result["outcome"], result["url"] = true, "enabled", webmailAddressURL(host)
 	return result, nil
 }
@@ -605,6 +617,12 @@ func (p *Panel) runWebmailAddressRemove(ctx context.Context, host string, remove
 		return result, operationFailure("webmail_address_remove_failed", "Webmail's address was not removed.", errors.New(response.Error))
 	}
 	if current, ok := p.webmailAddress(ctx); ok && current.Host == host {
+		// The owner's choice is recorded before the address is forgotten: the
+		// panel never gives webmail an address by itself again after it
+		// (webmail_address_auto.go), across restarts and updates.
+		if err := p.recordWebmailOwnerRemoved(ctx, host); err != nil {
+			return result, operationFailure("webmail_address_not_recorded", "The address was removed from the web server, but the panel could not record it.", err)
+		}
 		if err := p.clearWebmailAddress(ctx); err != nil {
 			return result, operationFailure("webmail_address_not_recorded", "The address was removed from the web server, but the panel could not record it.", err)
 		}
@@ -631,6 +649,7 @@ func (p *Panel) reconcileInterruptedWebmailAddress(ctx context.Context, op servi
 			return result, operationFailure("webmail_address_interrupted", "The operation was interrupted before the address was removed; webmail still answers there. Press Remove again.", nil)
 		}
 		if current, ok := p.webmailAddress(ctx); ok && current.Host == host {
+			_ = p.recordWebmailOwnerRemoved(ctx, host)
 			_ = p.clearWebmailAddress(ctx)
 		}
 		result["success"], result["outcome"] = true, "removed"
@@ -644,6 +663,8 @@ func (p *Panel) reconcileInterruptedWebmailAddress(ctx context.Context, op servi
 	if err := p.saveWebmailAddress(ctx, host); err != nil {
 		return result, operationFailure("webmail_address_not_recorded", "Webmail answers on its address, but the panel could not record it; press Set up again.", err)
 	}
+	p.clearWebmailOwnerRemoved(ctx)
+	p.pokeWebmailAddressAuto()
 	// A change interrupted after the new address proved: the previous
 	// address may still answer; it is said, never removed by itself.
 	var data struct {
@@ -734,6 +755,9 @@ func (p *Panel) handleWebmailAddress(w http.ResponseWriter, r *http.Request) {
 			host = address.Host
 			body["address"] = map[string]any{"host": address.Host, "url": webmailAddressURL(address.Host), "enabled_at": address.EnabledAt}
 		}
+		// 20 Dec 2026: the panel's own giving of the address, as recorded
+		// (webmail_address_auto.go); reading it starts nothing.
+		body["auto"] = p.webmailAutoViewFor(ctx)
 		status, err := readWebmailAddressStatusFromAgent(p, ctx, host, ok)
 		if err != nil {
 			log.Printf("webmail address status: %v", err)
@@ -821,19 +845,8 @@ func (p *Panel) startWebmailAddressEnable(w http.ResponseWriter, r *http.Request
 	if busy {
 		return
 	}
-	releaseInHandler := true
-	defer func() {
-		if releaseInHandler {
-			release()
-		}
-	}()
 	actor := captureServiceOperationActor(r)
-	replace := ""
-	if check.Current != "" && check.Current != host {
-		replace = check.Current
-	}
-	data, _ := json.Marshal(map[string]string{"replace": replace})
-	op, err := p.createServiceOperationRequestWithState(r.Context(), serviceOperationKindWebmailAddress, "roundcube", host, req.RequestID, actor, "queued", string(data))
+	op, err := p.launchWebmailAddressEnable(r.Context(), check, req.RequestID, actor, p.certificateEmailFor(r.Context(), actor.UserID), false, release)
 	switch {
 	case errors.Is(err, errServiceOperationBusy):
 		writeServiceOperationBusy(w)
@@ -848,7 +861,35 @@ func (p *Panel) startWebmailAddressEnable(w http.ResponseWriter, r *http.Request
 		writeServerError(w, err)
 		return
 	}
-	email := p.certificateEmailFor(r.Context(), actor.UserID)
+	writeAcceptedServiceOperation(w, op)
+}
+
+// launchWebmailAddressEnable is the one enable after a ready check, for the
+// person's confirmation and for the panel giving webmail its address by
+// itself (automatic): the durable operation, the Agent's certificate, web
+// server file and proof (runWebmailAddressEnable), the audit. release is the
+// held service mutation lease; it is released here on any error, otherwise
+// at the operation's end. Nothing is started for a check that is not ready.
+func (p *Panel) launchWebmailAddressEnable(ctx context.Context, check webmailAddressCheck, requestID string, actor serviceOperationActor, email string, automatic bool, release func()) (serviceOperation, error) {
+	releaseHere := true
+	defer func() {
+		if releaseHere {
+			release()
+		}
+	}()
+	if !check.Ready || check.State != webmailAddressReady {
+		return serviceOperation{}, errors.New("webmail address check is not ready")
+	}
+	host := check.Host
+	replace := ""
+	if check.Current != "" && check.Current != host {
+		replace = check.Current
+	}
+	data, _ := json.Marshal(map[string]any{"replace": replace, "automatic": automatic})
+	op, err := p.createServiceOperationRequestWithState(ctx, serviceOperationKindWebmailAddress, "roundcube", host, requestID, actor, "queued", string(data))
+	if err != nil {
+		return op, err
+	}
 	outcome := &transport.WebmailAddressResponse{}
 	p.launchServiceOperationWithAudit(
 		op, actor, "enabling",
@@ -858,11 +899,11 @@ func (p *Panel) startWebmailAddressEnable(w http.ResponseWriter, r *http.Request
 			return p.runWebmailAddressEnable(ctx, host, email, replace, outcome)
 		},
 		p.webmailAddressAuditWriter(false, host, func() map[string]any {
-			return map[string]any{"replace": replace, "certificate_issued": outcome.CertificateIssued, "rolled_back": outcome.RolledBack, "code": outcome.ErrorCode}
+			return map[string]any{"replace": replace, "automatic": automatic, "certificate_issued": outcome.CertificateIssued, "rolled_back": outcome.RolledBack, "code": outcome.ErrorCode}
 		}),
 	)
-	releaseInHandler = false
-	writeAcceptedServiceOperation(w, op)
+	releaseHere = false
+	return op, nil
 }
 
 func (p *Panel) handleWebmailAddressRemove(w http.ResponseWriter, r *http.Request) {

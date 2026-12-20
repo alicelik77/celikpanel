@@ -40,7 +40,7 @@ Open the mailbox's **Out-of-office reply**, tick **Send an automatic reply**, wr
 
 ## Webmail {#webmail}
 
-The **Webmail** box in the Mail section has **Open Webmail**. Sign in with the full email address and the mailbox password; no panel account is needed. If it says webmail is not available on this server yet, the administrator installs Roundcube and gives it an address.
+The **Webmail** box in the Mail section has **Open Webmail**. Sign in with the full email address and the mailbox password; no panel account is needed. If it says webmail is not available on this server yet, the administrator installs Roundcube. The panel then gives webmail an address by itself, such as `mail.magaza.celikpanel.net`; the administrator can change it.
 
 ## Settings for mail programs {#mail-programs}
 

@@ -14,7 +14,7 @@ export const ROUNDCUBE_UPDATE_URL = '/api/v1/service/roundcube/update';
 // /webmail/ path.
 // Web postasının kendi adresi vardır; ekranlar yalnız sunucunun bildirdiği
 // webmail_url'ye ve yalnız tam olarak böyle bir adres olduğunda bağlantı verir.
-import { webmailLinkOrNull } from './webmailAddress';
+import { decodeWebmailAuto, webmailLinkOrNull, type WebmailAuto } from './webmailAddress';
 
 export interface WebmailUpdateOperation {
     id: string;
@@ -47,6 +47,8 @@ export interface RoundcubeUpdateCheck {
     webmail_url?: string;
     /** alpha.109 review: the check could not be read, but the last update is known. */
     check_unknown?: boolean;
+    /** 20 Dec 2026: the panel giving webmail its address by itself (state, host, reason, who); null when absent or unreadable. */
+    webmail_address?: WebmailAuto | null;
 }
 
 const OPERATION_ID = /^[a-f0-9]{32}$/;
@@ -60,18 +62,18 @@ export function decodeWebmailUpdateOperation(raw: unknown): WebmailUpdateOperati
 }
 
 export function decodeRoundcubeUpdate(raw: unknown): RoundcubeUpdateCheck {
-    const body = raw as { state?: string; check?: RoundcubeUpdateCheck; last_update?: unknown; webmail_ready?: unknown; webmail_url?: unknown } | null;
+    const body = raw as { state?: string; check?: RoundcubeUpdateCheck; last_update?: unknown; webmail_ready?: unknown; webmail_url?: unknown; webmail_address?: unknown } | null;
     // The release check could not be read, but the last update is still said
     // (a running one is followed) rather than lost with the check.
     // Denetim okunamasa da son güncelleme söylenir.
     const lastUpdate = body ? decodeWebmailUpdateOperation(body.last_update) : null;
     if (body && body.state === 'unknown' && lastUpdate) {
-        return { installed: false, update_available: false, check_unknown: true, last_update: lastUpdate, webmail_ready: body.webmail_ready === true, webmail_url: webmailLinkOrNull(body.webmail_url) ?? '' };
+        return { installed: false, update_available: false, check_unknown: true, last_update: lastUpdate, webmail_ready: body.webmail_ready === true, webmail_url: webmailLinkOrNull(body.webmail_url) ?? '', webmail_address: decodeWebmailAuto(body.webmail_address) };
     }
     if (!body || body.state !== 'read' || !body.check || typeof body.check.installed !== 'boolean' || typeof body.check.update_available !== 'boolean') {
         throw new Error('shape');
     }
-    return { ...body.check, last_update: lastUpdate, webmail_ready: body.webmail_ready === true, webmail_url: webmailLinkOrNull(body.webmail_url) ?? '' };
+    return { ...body.check, last_update: lastUpdate, webmail_ready: body.webmail_ready === true, webmail_url: webmailLinkOrNull(body.webmail_url) ?? '', webmail_address: decodeWebmailAuto(body.webmail_address) };
 }
 
 export type WebmailUpdateOutcomeKind = 'updated' | 'rolled_back' | 'not_changed' | 'rollback_failed' | 'unknown' | 'interrupted';

@@ -11859,3 +11859,53 @@ Testler: `cmd/panel/service_failure_result_unknown_test.go`,
 `web/tests/server-setup-install-failure.test.mjs`,
 `web/tests/component-operation-guidance-runtime.test.mjs`,
 `web/tests/mail-profile-text.test.mjs`.
+
+## Web postası adresini kendisi alır (20 Aralık 2026)
+
+Sahip (20 Aralık 2026): panel web postasına (Roundcube) istenmeden kendine ait
+bir adres verir ve sahip bunu değiştirebilir. Bu, ilk kurulumun web postası
+adımının sonunda, Bileşenler'den yapılan bir kurulumdan sonra (posta profili
+dahil) ve web postası olup adresi olmayan bir sunucuda güncellemeden sonra
+kendiliğinden olur.
+
+- **Ad** yalnız panelin kendi kayıtlarından gelir: posta sunucusunun kendi ana
+  makine adı, yoksa `webmail.` + panelin ana makine adının alan adı; panelin
+  kendi adlarından biri asla. İkisi de yoksa hiçbir şey verilmez: kart nedenini
+  söyler (**Bunun için siz işlem yapmalısınız**) ve formu bir ad ister; Şu anki
+  sorunlar'da tek bir uyarı satırı olur.
+- **İş kişinin kendi işidir**: **Denetle** ile aynı salt-okur denetim, panelin
+  bölgeye hizmet verdiği yerde bölgenin kendi kayıt düzenleyicisiyle eklenen
+  kayıt ve onaylı **Kur** ile aynı kalıcı işlem (sertifika, web sunucusu
+  dosyası, Roundcube satırları, kanıt). İkinci bir yol yoktur; sahibin elle
+  değiştirdiği web sunucusu dosyası önceki gibi korunur.
+- **Bekleme hata değildir.** Kart önce nedeni, kimin işlem yapacağını ve
+  sonraki adımı söyler: DNS yayılırken, genel DNS'e sorulamazken, başka bir
+  değişiklik sürerken ya da sonuç henüz bilinmezken kimse (panel kendisi yeniden
+  bakar ve ne zaman bakacağını söyler); DNS sağlayıcısına kayıt eklenmesi
+  gerektiğinde (kayıtlar **Kopyala** ile), ad başka yeri gösterdiğinde, 80 ya da
+  443 kapalıyken, panelin eklediği kayıt iki saat sonra da genel değilken, bölgede
+  ad için başka bir kayıt varken ya da art arda ikinci sertifika reddinden sonra
+  sunucu sahibi. Yalnız sahibin payı Şu anki sorunlar satırıdır. Roundcube'un
+  Bileşenler satırı adresin neyi beklediğini ya da web postasının adresi
+  olmadığını karta giden yolla söyler.
+- **Sınırlar.** Sertifika yetkilisine yalnız panelin kendi bakışı adın bu
+  sunucuya ulaştığını gördükten sonra sorulur; bir ad için UTC gününde en çok üç
+  istek, bir retten sonra bir sonraki 30 dakika, sonra iki saat, sonra ertesi gün.
+  Bakışlar bir dakikadan otuza yavaşlar, bir günden sonra saatte birdir. Bir
+  bölgeye kayıt en çok bir kez eklenir. Kendiliğinden geçmeyen bir ret (korunan
+  web sunucusu dosyası, kullanımda olan ad, Nginx olmayan web sunucusu) sahip
+  işlem yapana ya da web postası yeniden kurulana kadar otomatik yolu durdurur.
+- **Okumak hiçbir şey başlatmaz.** Kart, satır, hazır ekranı ve Şu anki sorunlar
+  yalnız okur; işi paneldeki tek çalışan başlatır (D-024).
+- **Sahibin seçimi kazanır.** Kaldırdığı adres kaydedilir ve panel onu yeniden
+  başlatmalar ve güncellemeler boyunca asla yeniden vermez; kart bunu söyler ve
+  **Web postasına adres ver** düğmesini sunar. Kendi koyduğu adres asla
+  değiştirilmez.
+- **Kurtarma.** Çalışanın durumu `panel_settings` içinde bir kayıttır
+  (`webmail_address_auto`, sürüm 1), yanında sahibin seçimi
+  (`webmail_address_owner_choice`); şema değişmez. Yeniden başlatmadan sonra
+  kayıttan sürer; yeniden başlatmanın kestiği bir etkinleştirme önce var olan
+  kurtarmayla salt-okur sonuçlandırılır, sonra sonu okunur.
+- **Lisans ve web sunucusu.** Lisansın panelin işlemlerini kapattığı yerde hiçbir
+  şey verilmez (kişinin isteğiyle aynı kapı). Web sunucusu Nginx olmayan bir
+  sunucuda sunucu nedenini söyleyerek reddeder ve hiçbir şey verilmez.

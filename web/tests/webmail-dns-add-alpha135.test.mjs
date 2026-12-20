@@ -478,7 +478,9 @@ test('the add flows send changes only from the confirmed action, and the card’
   }
   assert.ok(!/fetch\(/.test(card.slice(card.indexOf('// After an add'), card.indexOf('const addHooks'))), 'the wait only calls the read-only check');
   assert.ok(!/setInterval/.test(card + records));
-  assert.equal((card.match(/setTimeout\(/g) ?? []).length, 3, 'the copied mark and the two steps of the bounded wait');
+  // 20 Dec 2026: and the card's own read again while the panel gives webmail its address (a GET only).
+  assert.equal((card.match(/setTimeout\(/g) ?? []).length, 4, 'the copied mark, the two steps of the bounded wait and the read while the panel gives the address');
+  assert.match(card, /const timer = setTimeout\(onLook, AUTO_LOOK_MS\);/);
   assert.ok(card.includes('RECHECK_EVERY_MS') && card.includes('RECHECK_FOR_MS'));
   assert.ok(records.includes('RECHECK_EVERY_MS = 20_000') && records.includes('RECHECK_FOR_MS = 5 * 60_000'));
   assert.ok(!card.includes('zoneDialogWait') && !enScreens['life.addr.zoneDialogWait'] && !trScreens['life.addr.zoneDialogWait'], 'the "checks once, never a loop" sentence is gone');

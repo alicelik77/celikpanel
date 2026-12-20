@@ -354,7 +354,7 @@ export const trComponentsScreens: Record<ComponentsScreenKey, string> = {
     'services.bundles.chip.install': 'Kur',
     'services.bundles.chip.add': 'Ekle',
     'services.bundles.chip.progress': '{n}/{total} bileşen kurulu',
-    'services.bundles.chip.included': 'içinde',
+    'services.bundles.chip.included': 'dahil',
     'services.bundles.chip.notVerified': 'doğrulanmadı',
     'services.bundles.chip.unknown': 'henüz bilinmiyor',
     'services.bundles.chip.verifiedLabel': '{name}, kurulu ve doğrulandı',

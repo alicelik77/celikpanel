@@ -133,7 +133,8 @@ test('C10: the row button opens the confirmation, is disabled with a written rea
   assert.match(row, /relative/, 'it sits above the row link overlay');
   assert.match(list, /updateLocked=\{mutationControlsDisabled \|\| componentOperation\.locked\} updateLockedReason=\{readinessMessage\}/);
   // The result stays after the offer is gone (the re-read clears update_available).
-  assert.match(row, /if \(!offered && !flow\.updating && !flow\.result && webmailUrl === ''\) return null;/);
+  // 20 Dec 2026: the row also stays while webmail has no address, to say what its giving waits for.
+  assert.match(row, /if \(!offered && !flow\.updating && !flow\.result && webmailUrl === '' && !addressLine\) return null;/);
   // The desktop version column shows the version alone: one button per row.
   // First-day corrections: the column cell carries Roundcube's version too, never its button.
   assert.match(list, /\{!props\.column && <RoundcubeRowUpdate /);

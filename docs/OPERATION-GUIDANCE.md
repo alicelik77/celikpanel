@@ -11992,3 +11992,54 @@ Tests: `cmd/panel/service_failure_result_unknown_test.go`,
 `web/tests/server-setup-install-failure.test.mjs`,
 `web/tests/component-operation-guidance-runtime.test.mjs`,
 `web/tests/mail-profile-text.test.mjs`.
+
+## Webmail gets its address by itself (20 December 2026)
+
+The owner (20 December 2026): the panel gives webmail (Roundcube) an address of
+its own without being asked, and the owner can change it. It happens at the end
+of the first setup's webmail step, after an install from Components (a mail
+profile included), and, on a server that already has webmail without an
+address, by itself after the update.
+
+- **The name** comes only from the panel's own records: the mail server's own
+  host name, otherwise `webmail.` + the domain of the panel's host name; never
+  one of the panel's own names. With neither, nothing is assigned: the card says
+  why (**This needs you**) and its form asks for a name; Problems now has one
+  warning line.
+- **The work is the person's own**: the same read-only check as **Check**, the
+  record added through the zone's own record editor where this panel serves the
+  zone, and the same durable operation as the confirmed **Set up** (certificate,
+  web server file, Roundcube's lines, proof). There is no second path, and an
+  owner-edited web server file is kept as before.
+- **Waiting is not a failure.** The card says the reason first, who acts and
+  the next action: nobody while DNS spreads, public DNS cannot be asked, another
+  change runs or a result is not known yet (the panel looks again by itself and
+  says when); the server owner when a record must be added at the DNS provider
+  (the records with **Copy**), when the name points elsewhere, when ports 80 or
+  443 are closed, when a record the panel added is not public after two hours,
+  when the zone already holds another record for the name, or after the second
+  certificate refusal in a row. Only the owner's part is a Problems now line.
+  The Components row of Roundcube says what the address waits for, or that
+  webmail has no address, with the way to the card.
+- **Bounds.** The certificate authority is asked only after the panel's own
+  look-up sees the name reach this server; at most three requests a UTC day
+  for one name, the next one 30 minutes, then two hours after a refusal, then
+  the next day. Look-ups slow from one minute to thirty, hourly after a day.
+  A record is added to a zone at most once. A refusal that does not pass by
+  itself (a kept web server file, a name in use, a web server that is not
+  Nginx) stops the automatic way until the owner acts or webmail is installed
+  again.
+- **Reading starts nothing.** The card, the row, the ready screen and Problems
+  now only read; the one worker in the panel starts the work (D-024).
+- **The owner's choice wins.** An address he removed is recorded and never given
+  again by the panel, across restarts and updates; the card says so and offers
+  **Give webmail an address**. An address he set is never replaced.
+- **Recovery.** The worker's state is a record in `panel_settings`
+  (`webmail_address_auto`, version 1) beside the owner's choice
+  (`webmail_address_owner_choice`); no schema change. After a restart it carries
+  on from the record; an enable a restart interrupted is first settled read-only
+  by the existing recovery, and its end is then read.
+- **Licence and web server.** Where the licence closes the panel's actions,
+  nothing is assigned (the same gate as the person's request). On a server
+  whose web server is not Nginx, the server refuses with its stated reason and
+  nothing is assigned.

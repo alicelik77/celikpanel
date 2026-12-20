@@ -107,6 +107,75 @@ export interface WebmailAddressRead {
     statusUnknown: boolean;
     status: WebmailAddressStatus | null;
     lastOperation: WebmailAddressOperation | null;
+    // 20 Dec 2026: the panel giving webmail its address by itself; null when
+    // the answer carries none or one this screen cannot read (the card then
+    // works as before: the person types the address).
+    auto: WebmailAuto | null;
+}
+
+// --- The panel gives webmail its address by itself (20 Dec 2026) ---
+//
+// working: an enable runs; waiting: it cannot finish yet (reason, who acts);
+// stopped: the server refused for a reason that does not pass by itself;
+// none: no usable name in the panel's records; removed: the owner removed the
+// address, never given again by the panel; pending: the panel looks shortly;
+// off: nothing is done (the licence closes the panel's actions); done: set.
+// Web postasına adresini panel kendisi verir; durumlar ve kimin işlem yapacağı.
+export type WebmailAutoState = 'working' | 'waiting' | 'stopped' | 'none' | 'removed' | 'pending' | 'off' | 'done';
+const AUTO_STATES: readonly string[] = ['working', 'waiting', 'stopped', 'none', 'removed', 'pending', 'off', 'done'];
+
+export interface WebmailAuto {
+    state: WebmailAutoState;
+    host: string;
+    reason: string;
+    who: 'nobody' | 'owner' | '';
+    detail: string;
+    records: WebmailAddressRecord[];
+    peer: string;
+    zone: string;
+    managedBy: { zone: string; nameservers: string[] } | null;
+    nextAt: string;
+}
+
+const REASON = /^[a-z_]{1,40}$/;
+
+function decodeRecords(raw: unknown): WebmailAddressRecord[] | null {
+    if (raw === undefined || raw === null) return [];
+    if (!Array.isArray(raw)) return null;
+    const records: WebmailAddressRecord[] = [];
+    for (const item of raw as Record<string, unknown>[]) {
+        if (!item || (item.type !== 'A' && item.type !== 'AAAA') || typeof item.name !== 'string' || typeof item.content !== 'string' || typeof item.ttl !== 'number' || typeof item.text !== 'string') return null;
+        records.push({ type: item.type, name: item.name, content: item.content, ttl: item.ttl, text: item.text });
+    }
+    return records;
+}
+
+// Fails closed to null: an answer this screen cannot read claims nothing.
+export function decodeWebmailAuto(raw: unknown): WebmailAuto | null {
+    const value = raw as Record<string, unknown> | null;
+    if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.state !== 'string' || !AUTO_STATES.includes(value.state)) return null;
+    const host = value.host === undefined || value.host === '' ? '' : isWebmailHostName(value.host) ? value.host : null;
+    const reason = value.reason === undefined || value.reason === '' ? '' : typeof value.reason === 'string' && REASON.test(value.reason) ? value.reason : null;
+    const who = value.who === 'nobody' || value.who === 'owner' ? value.who : '';
+    const records = decodeRecords(value.records);
+    if (host === null || reason === null || records === null) return null;
+    const managedRaw = value.managed_by as Record<string, unknown> | null | undefined;
+    const servers = managedRaw ? textList(managedRaw.nameservers) : null;
+    const managedBy = managedRaw && isWebmailHostName(managedRaw.zone) && servers && servers.length > 0 && servers.length <= 8 && servers.every(isWebmailHostName)
+        ? { zone: managedRaw.zone, nameservers: servers }
+        : null;
+    return {
+        state: value.state as WebmailAutoState,
+        host,
+        reason,
+        who,
+        detail: text(value.detail).slice(0, 600),
+        records,
+        peer: isWebmailHostName(value.peer) ? value.peer : '',
+        zone: isWebmailHostName(value.zone) ? value.zone : '',
+        managedBy,
+        nextAt: text(value.next_at),
+    };
 }
 
 function decodeStatus(raw: unknown): WebmailAddressStatus | null {
@@ -120,6 +189,32 @@ function decodeStatus(raw: unknown): WebmailAddressStatus | null {
         proofError: text(value.proof_error),
         error: text(value.error),
     };
+}
+
+// The Components row of Roundcube (20 Dec 2026): with an address, the open
+// link says it (nothing here); without one, what the panel's own giving of it
+// waits for, or that webmail has no address, with the way to the card. An
+// answer that is not known says nothing.
+// Bileşenler satırı: adres yoksa panelin neyi beklediği ya da adres olmadığı.
+export type WebmailRowLineKey = 'waddr.row.working' | 'waddr.row.waiting' | 'waddr.row.owner' | 'waddr.row.pending' | 'waddr.row.none';
+
+export function webmailRowLine(auto: WebmailAuto | null | undefined, url: string): { key: WebmailRowLineKey; host: string; owner: boolean } | null {
+    if (url !== '' || !auto || auto.state === 'done') return null;
+    const host = auto.host;
+    switch (auto.state) {
+        case 'working':
+            return host ? { key: 'waddr.row.working', host, owner: false } : { key: 'waddr.row.pending', host, owner: false };
+        case 'pending':
+            return { key: 'waddr.row.pending', host, owner: false };
+        case 'waiting':
+            if (!host) return { key: 'waddr.row.pending', host, owner: false };
+            return auto.who === 'owner' ? { key: 'waddr.row.owner', host, owner: true } : { key: 'waddr.row.waiting', host, owner: false };
+        case 'stopped':
+            return host ? { key: 'waddr.row.owner', host, owner: true } : { key: 'waddr.row.none', host, owner: true };
+        default:
+            // none, removed, off: no address, and none coming by itself.
+            return { key: 'waddr.row.none', host: '', owner: auto.state === 'none' };
+    }
 }
 
 // Throws on anything that is not the contract: the read is then "could not be
@@ -143,7 +238,8 @@ export function decodeWebmailAddress(raw: unknown): WebmailAddressRead {
     if (lastRaw !== null && lastOperation === null) throw new Error('webmail address');
     const statusUnknown = body.status_unknown === true;
     const status = statusUnknown ? null : decodeStatus(body.status);
-    return { address, suggestion, expected, statusUnknown: statusUnknown || (address !== null && status === null), status, lastOperation };
+    const auto = decodeWebmailAuto(body.auto);
+    return { address, suggestion, expected, statusUnknown: statusUnknown || (address !== null && status === null), status, lastOperation, auto };
 }
 
 // --- POST /api/v1/service/roundcube/address/check ---

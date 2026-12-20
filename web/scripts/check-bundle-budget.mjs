@@ -695,6 +695,12 @@ const screenPartBudgets = {
   // from its Turkish file (measured 3.76 / 1.14 KiB with the three sentences for a refusal
   // that carries no known code, review of PR #498).
   accountName: kib(5.25, 1.75),
+  // 20 Dec 2026: the panel gives webmail its address by itself (waddr., pnow.webmail_address_waiting.):
+  // the webmail address card's lines while it does, the Components row of Roundcube, the setup's
+  // ready screen and the Problems now line when the server owner must act. A new part, since
+  // "webmailAddress" and "components" are near their budgets; no existing part's budget is raised;
+  // set with at least 25% headroom from its larger built file (Turkish, measured 8.68 KiB raw / 2.16 KiB gzip).
+  webmailAuto: kib(11.75, 3.25),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

@@ -328,6 +328,9 @@ var problemKindOrder = map[string]int{
 	// 19 Dec 2026: Postfix's limit on one mailbox file stops delivery to the
 	// mailboxes on this server (mail_policy_rpc.go).
 	"mail_delivery_blocked": 109,
+	// 20 Dec 2026: webmail's address the panel cannot give by itself; the
+	// owner's part (webmail_address_auto.go).
+	"webmail_address_waiting": 110,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -408,6 +411,9 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	// alpha.144: webmail's address that still gives out plugin files
 	// (webmail_address_problem.go).
 	add(p.webmailAddressProblems(ctx), nil)
+	// 20 Dec 2026: webmail's address the panel cannot give by itself, the
+	// owner's part only (webmail_address_auto.go).
+	add(p.webmailAutoProblems(ctx), nil)
 	// alpha.145 lab, D1: a server change whose end this panel process could
 	// not record (service_operation_settle.go).
 	add(p.serviceOperationUnsettledProblems(ctx), nil)

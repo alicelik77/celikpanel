@@ -1103,7 +1103,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
     if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
-    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: 'mail.webmail.setAddress' });
+    // 20 Dec 2026: the panel gives webmail its address by itself; while that needs nobody, the line says so.
+    const readyWebmailAuto = readyWebmailNoAddress && readyWebmailAddress.remote.state === 'known' ? readyWebmailAddress.remote.value.auto : null;
+    const readyWebmailComing = !!readyWebmailAuto && (readyWebmailAuto.state === 'pending' || readyWebmailAuto.state === 'working' || (readyWebmailAuto.state === 'waiting' && readyWebmailAuto.who !== 'owner'));
+    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: readyWebmailComing ? t('waddr.ready.working', { host: readyWebmailAuto?.host ? ` (${readyWebmailAuto.host})` : '' }) : t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: 'mail.webmail.setAddress' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);
