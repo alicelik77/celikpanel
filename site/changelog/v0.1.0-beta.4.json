@@ -1,0 +1,77 @@
+{
+  "version": "v0.1.0-beta.4",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.4.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:5",
+    "says": "Mail can be copied from another server"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "Copy mail from another server: in a domain’s Mail section, the messages of each mailbox at the old provider are copied into the mailbox of the same address here, over IMAP with TLS on port 993. The old server is only read, and the old password is not kept.",
+        "tr": "Postayı başka sunucudan kopyala: bir alan adının E-posta bölümünde, eski sağlayıcıdaki her posta kutusunun iletileri buradaki aynı adresin posta kutusuna, 993 numaralı portta TLS ile IMAP üzerinden kopyalanır. Eski sunucu yalnız okunur, eski parola saklanmaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:28",
+        "says": "In a domain's Mail section, on Accounts"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A mailbox’s first copy deletes nothing here. Copying again copies only what is new, and deletes here what was deleted at the old server since the last copy; the window says so and asks first.",
+        "tr": "Bir posta kutusunun ilk kopyasında burada hiçbir şey silinmez. Yeniden kopyalama yalnız yeni olanı kopyalar ve son kopyadan beri eski sunucuda silineni burada da siler; pencere bunu söyler ve önce onay ister."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:65",
+        "says": "Copying again updates the mailbox to match the old one."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Webmail gets its address by itself, from the mail host name saved in the panel or a domain the panel knows is its own. The address can be changed, and an address you remove stays removed.",
+        "tr": "Web postası adresini kendisi alır: panelde kaydedilmiş posta ana makine adından ya da panelin kendisine ait olduğunu bildiği bir alan adından. Adres değiştirilebilir; kaldırdığınız adres kaldırılmış kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:126",
+        "says": "When webmail is installed and has no address, the panel gives it one by"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On the Databases page of the left menu, Open opens the database in CelikDBManager.",
+        "tr": "Sol menüdeki Veritabanları sayfasında Aç, veritabanını CelikDBManager’da açar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:160",
+        "says": "On the Databases page of the left menu, Open now opens the database in"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The first update of a server whose first start was slow no longer stops at the check of the panel’s certificate files: the update repairs the two files by itself, and the installer waits for the panel’s first certificate.",
+        "tr": "İlk başlangıcı yavaş olmuş bir sunucunun ilk güncellemesi artık panelin sertifika dosyalarının denetiminde durmaz: güncelleme iki dosyayı kendiliğinden düzeltir, kurulum programı da panelin ilk sertifikasını bekler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:168",
+        "says": "The first update of a server whose first start was slow no longer stops"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Copying mail needs Dovecot 2.4 on this server (Debian 13, Ubuntu 26.04), copies two mailboxes at a time for the whole server, and was tried against the lab’s own old server.",
+        "tr": "Posta kopyalama bu sunucuda Dovecot 2.4 ister (Debian 13, Ubuntu 26.04), bütün sunucu için aynı anda iki posta kutusu kopyalar ve laboratuvarın kendi eski sunucusunda denendi."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:239",
+        "says": "The copy needs this server's mail store in version 2.4"
+      }
+    }
+  ]
+}
