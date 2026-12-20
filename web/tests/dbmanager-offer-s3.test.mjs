@@ -248,7 +248,7 @@ test('the server’s Databases page: the administrator’s offer from the tool�
     globalThis.page.services = { ...services(entry({ listening: true, can_turn_on: false, state: null, firewall_note: FIREWALL }), Date.now() + 60_000), retry: handle.retry };
     await rerender(React.createElement(DBManagerServerOffer));
     assert.ok(handle.calls >= 1);
-    // This page has no Open of its own: its ready line says where Open is (S3 fix round 1, MINOR 4).
+    // The ready line says where Open is (S3 fix round 1, MINOR 4; since 20 December 2026 the list's own Open too).
     assert.ok(text().includes(enDbManager['dbm.offer.readyElsewhere']));
     assert.equal(text().includes(enDbManager['dbm.offer.ready']), false);
     assert.ok(text().includes(FIREWALL.en));
@@ -272,7 +272,40 @@ test('the server’s Databases page: the administrator’s offer from the tool�
   // The page loads it for the administrator only, as its own chunk.
   const page = readFileSync(new URL('../src/components/databases/DatabasesPage.tsx', import.meta.url), 'utf8');
   assert.match(page, /lazy\(\(\) => import\('\.\.\/dbmanager\/DBManagerServerOffer'\)/);
-  assert.match(page, /\{isAdmin && <Suspense fallback=\{null\}><DBManagerServerOffer \/><\/Suspense>\}/);
+  assert.match(page, /\{isAdmin && <Suspense fallback=\{null\}><DBManagerServerOffer onClosesOpen=\{setToolClosed\} \/><\/Suspense>\}/);
+});
+
+// 20 December 2026: the left menu's Databases list opens the tool from its rows. The offer tells the page, from the
+// read it already has (nothing more is asked), whether that read says Open cannot work here; the page's Open then
+// goes to the domain's Databases section without opening a window.
+test('the offer tells the page when its read says Open cannot work on this server, from the same read', async () => {
+  const cases = [
+    ['the tool is off', entry(), true],
+    ['the tool is turning', entry({ turning: 'on', can_turn_on: false, state: state('DBM_INSTALLING') }), true],
+    ['the port is held', entry({ can_turn_on: false, state: state('DBM_PORT_IN_USE') }), true],
+    ['the tool is on', entry({ listening: true, can_turn_on: false, state: null }), false],
+    // The entry's own "the agent is not answering" does not close the card's Open, so it does not close the list's.
+    ['only the agent did not answer', entry({ listening: true, can_turn_on: false, state: { code: 'DBM_AGENT_NOT_ANSWERING', kind: 'unknown', who: 'nobody', next: 'wait', words: words('DBM_AGENT_NOT_ANSWERING') } }), false],
+    ['no entry', undefined, false],
+  ];
+  for (const [why, block, closes] of cases) {
+    try {
+      serve();
+      globalThis.page.services = services(block);
+      const told = [];
+      await render(React.createElement(DBManagerServerOffer, { onClosesOpen: (value) => told.push(value) }));
+      assert.equal(told.at(-1), closes, why);
+      assert.equal(globalThis.page.services.calls, 0, `${why}: nothing more is read for it`);
+      assert.equal(globalThis.page.calls.length, 0, `${why}: nothing is asked of the panel`);
+    } finally { await cleanup(); }
+  }
+  // Without a listener the offer is as before.
+  try {
+    serve();
+    globalThis.page.services = services(entry());
+    await render(React.createElement(DBManagerServerOffer));
+    assert.equal(turnOnButtons().length, 1);
+  } finally { await cleanup(); }
 });
 
 // Decision c of the integration: the panel's can_turn_on on the entry is the one rule; the web reads it and nothing

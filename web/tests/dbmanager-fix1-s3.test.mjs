@@ -69,7 +69,8 @@ test('decision 10: the carried entry is never drawn as the shared not-offered la
   assert.doesNotMatch(notInstalled, /\) : s\.not_offered \? \(/);
   assert.match(serviceList, /\{s\.dbmanager && <Suspense fallback=\{null\}><DBManagerEntryLines entry=\{s\.dbmanager\} \/><\/Suspense>\}/);
 
-  // MINOR 4: the server's Databases page has no Open of its own; its ready line says where Open is.
+  // MINOR 4: the server's Databases page says where Open is (since 20 December 2026 its list's own Open opens the
+  // tool too, so the line names both places).
   const status = read('../src/components/dbmanager/DBManagerStatus.tsx');
   assert.match(status, /say\(offerOnly \? 'dbm\.offer\.readyElsewhere' : 'dbm\.offer\.ready'\)/);
   for (const words of [enDbManager['dbm.offer.readyElsewhere'], trDbManager['dbm.offer.readyElsewhere']]) {

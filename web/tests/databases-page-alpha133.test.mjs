@@ -11,10 +11,18 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, reactURL, replaceLazyImport, sharedLayer } from './fixtures/shared-layer.mjs';
+import { compileSource, dataModule, dbManagerTrURL, reactURL, replaceLazyImport, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enScreens, trScreens } from './locale-catalogue.mjs';
 
-const icons = ['AlertTriangle', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Database', 'Globe', 'KeyRound', 'Plus', 'SearchX', 'Server', 'Trash2', 'X'];
+// A pass's 30-second bound (lib/dbManagerOpen.ts) must not hold the test process open after the last test.
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...rest) => {
+  const timer = realSetTimeout(fn, ms, ...rest);
+  if (ms >= 10_000) timer.unref?.();
+  return timer;
+};
+
+const icons = ['AlertTriangle', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Database', 'ExternalLink', 'Globe', 'KeyRound', 'Plus', 'SearchX', 'Server', 'Trash2', 'X'];
 const stub = dataModule(`
   import React from '${reactURL}';
   ${icons.map((name) => `export const ${name} = () => null;`).join('\n')}
@@ -32,16 +40,25 @@ const passwordForm = dataModule(`
   import React from '${reactURL}';
   export const DatabaseUserPassword = (props) => { globalThis.page.passwordForms.push(props); return React.createElement('form', { 'data-password-form': props.user }, props.user); };
 `);
+// The administrator's offer (its own chunk and its own tests, dbmanager-offer-s3.test.mjs) stands in here: it tells
+// the page what the test says its read holds about Open (onClosesOpen), as the real one does from its read.
+const offerStandIn = dataModule(`
+  import React from '${reactURL}';
+  export const DBManagerServerOffer = (props) => { React.useEffect(() => { props.onClosesOpen?.(globalThis.listToolClosed === true); }, []); return null; };
+`);
+// The shared fixture turns the offer's lazy import into this empty part; it is replaced by the stand-in.
+const emptyOffer = dataModule('export const DBManagerServerOffer = () => null;');
 const shared = sharedLayer(stub);
 const decoderURL = compileSource('lib/visibleDatabases.ts', () => stub);
-const pageURL = replaceLazyImport(shared.compile('components/databases/DatabasesPage.tsx', {
+const pageURL = replaceLazyImport(replaceLazyImport(shared.compile('components/databases/DatabasesPage.tsx', {
   '/lib/visibleDatabases': decoderURL,
   '/auth/domainAccess': compileSource('auth/domainAccess.ts', () => stub),
   '/lib/databaseDeleteWords': compileSource('lib/databaseDeleteWords.ts', () => stub),
-}), '../DatabaseUserPassword', passwordForm);
+}), '../DatabaseUserPassword', passwordForm), emptyOffer, offerStandIn);
 const { DatabasesPage } = await import(pageURL);
 const { decodeVisibleDatabases, VISIBLE_DATABASES_URL } = await import(decoderURL);
 const { typedNameMatches } = await import(shared.resolve('/ConfirmDetails'));
+const { trDbManager } = await import(dbManagerTrURL);
 
 // --- The server's answers ----------------------------------------------------------------------
 const ownerIds = new Map();
@@ -77,13 +94,18 @@ let calls;
 const settled = async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 function serve(role, routes, changes = {}) {
   calls = [];
-  globalThis.page = { role, navigated: [], toasts: [], passwordForms: [], asked: [] };
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
-  globalThis.window = { location: { origin: 'http://panel.test' } };
+  globalThis.page = { role, navigated: [], toasts: [], passwordForms: [], asked: [], opened: [], window: null, panelElements: [] };
+  // The list page's own document: anything built in it is recorded (the pass must never be put there).
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', createElement: (tag) => { globalThis.page.panelElements.push(tag); return {}; } };
+  // window.open answers the window the test prepared (null: the browser blocked it).
+  globalThis.window = {
+    location: { origin: 'https://panel.example.test', hostname: 'panel.example.test' },
+    open: (url, target) => { globalThis.page.opened.push([url, target]); return globalThis.page.window; },
+  };
   globalThis.confirm = (text, request) => { globalThis.page.asked.push(request); return globalThis.page.answer ?? false; };
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
-    calls.push({ method, url });
+    calls.push({ method, url, body: options.body });
     const route = method === 'GET' ? routes[url] : changes[url];
     if (!route) return Response.json(method === 'GET' ? { error: 'no such route' } : { success: true }, { status: method === 'GET' ? 404 : 200 });
     return route();
@@ -180,16 +202,239 @@ test('one search over name, owner and domain; no match says so and clears', asyn
   }
 });
 
-test('"Open" and the name take the person to the owner\'s domain page at its Databases section; a database bound to no domain has no "Open"', async () => {
+// --- Open: the database tool, through the card's own Open (20 December 2026) ---------------------------
+// The owner saw on his server that the list's Open led to the domain's Databases section, where the card has a second
+// Open that opens the tool. The list's Open now opens the tool itself (lib/dbManagerOpen.ts, the shipped module here);
+// the name still leads to the section. The browser is a stand-in: a window on the panel's opening page whose form
+// submit is recorded. Test values only: no pass here looks like a real one.
+
+const PASS = 'test-pass-of-the-list';
+const ACTION = 'https://panel.example.test:1925/.celikpanel/enter';
+const passFor = (domainId, databaseId) => `/api/v1/domains/${domainId}/databases/${databaseId}/tool-pass`;
+const passAnswer = (action = ACTION) => () => Response.json({ action, pass: PASS, expires_in: 60 });
+const SECTION = (domain) => `/domains/${domain}?section=databases`;
+
+// The new window, already showing the panel's opening page. Its element's writes and its form's submits are recorded;
+// `violate` makes the page policy refuse the form.
+function toolWindow({ element = true, closed = false, violate = false } = {}) {
+  const listeners = new Set();
+  const doc = {
+    URL: 'https://panel.example.test/api/v1/dbmanager/opening', readyState: 'complete', documentElement: { lang: '' },
+    writes: [], submitted: [],
+    getElementById: (id) => (id === 'dbm-opening' ? doc.element : null),
+    createElement(tag) {
+      const node = { tag, children: [], attrs: {}, appendChild(child) { node.children.push(child); }, setAttribute(n, v) { node.attrs[n] = v; }, remove() {} };
+      if (tag === 'form') {
+        node.submit = () => {
+          doc.submitted.push({ method: node.method, action: node.action, target: node.target ?? '', fields: node.children.map((f) => [f.type, f.name, f.value]) });
+          if (violate) for (const listener of [...listeners]) listener({ effectiveDirective: 'form-action', blockedURI: ACTION });
+        };
+      }
+      return node;
+    },
+    addEventListener: (type, listener) => { if (type === 'securitypolicyviolation') listeners.add(listener); },
+    removeEventListener: (type, listener) => { listeners.delete(listener); },
+  };
+  doc.body = { children: [], appendChild(child) { doc.body.children.push(child); } };
+  if (element) {
+    doc.element = {};
+    Object.defineProperty(doc.element, 'textContent', { get: () => doc.writes.at(-1) ?? null, set: (value) => { doc.writes.push(value); } });
+  } else doc.element = null;
+  const win = { opener: 'the list page', closed, closes: 0, document: doc };
+  win.close = () => { win.closes++; win.closed = true; };
+  return win;
+}
+
+const rowOf = (name) => tree.root.find((node) => typeof node.type === 'string' && node.props['data-database-row'] === name);
+const openOf = (name) => rowOf(name).findAll((node) => node.type === 'button' && node.props['data-row-action'] === 'open');
+const posts = () => calls.filter((call) => call.method === 'POST');
+// Waits, bounded, until the row's Open is no longer busy (the click's own work has ended).
+async function idle(name) {
+  for (let i = 0; i < 100; i++) {
+    if (!openOf(name)[0].props.disabled) return;
+    await act(async () => { await new Promise((resolve) => realSetTimeout(resolve, 50)); });
+  }
+  throw new Error(`${name}: Open stayed busy`);
+}
+// A click on the row's Open, as the browser gives it: the handler runs, and what it did synchronously is returned.
+async function click(name) {
+  let seen;
+  await act(async () => {
+    openOf(name)[0].props.onClick({});
+    seen = { opened: [...globalThis.page.opened], posts: posts().length };
+  });
+  return seen;
+}
+// Storage that records every write: the pass must never be kept.
+function watchStorage() {
+  const writes = [];
+  const store = () => ({ setItem: (key, value) => writes.push([key, value]), getItem: () => null, removeItem() {}, clear() {} });
+  const saved = {};
+  for (const name of ['localStorage', 'sessionStorage']) {
+    saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value: store(), configurable: true, writable: true });
+  }
+  return {
+    writes,
+    restore() {
+      for (const [name, descriptor] of Object.entries(saved)) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else delete globalThis[name];
+      }
+    },
+  };
+}
+const noPassAnywhere = (storage) => {
+  assert.ok(!text().includes(PASS), 'the pass is never drawn on the list');
+  assert.ok(!JSON.stringify(globalThis.page.navigated).includes(PASS), 'the pass is never put into an address');
+  assert.deepEqual(globalThis.page.panelElements, [], 'nothing is built in the list page’s own document');
+  assert.ok(!JSON.stringify(globalThis.page.toasts).includes(PASS));
+  assert.deepEqual(storage.writes, [], 'nothing is stored');
+};
+
+test('administrator: Open opens the database in CelikDBManager, in a window opened inside the click before anything is awaited; the name still leads to the section', async () => {
+  const storage = watchStorage();
   try {
-    await mount('admin', { [VISIBLE_DATABASES_URL]: json(answer(ADMIN_LIST)) });
-    const open = tree.root.findAll((node) => node.type === 'button' && node.props['data-row-action'] === 'open');
-    assert.equal(open.length, 5, 'one "Open" per database bound to a domain');
-    const row = (name) => tree.root.find((node) => node.props['data-database-row'] === name);
-    assert.equal(row('musteri1_arsiv').findAll((node) => node.type === 'button' && node.props['data-row-action'] === 'open').length, 0);
-    await press(row('kahvedukkani_dr_test_magaza').find((node) => node.type === 'button' && node.props['data-row-action'] === 'open'));
-    await press(row('atolye_dr_test_shop').findAll((node) => node.type === 'button')[0]);
-    assert.deepEqual(globalThis.page.navigated, ['/domains/kahvedukkani.dr.test?section=databases', '/domains/atolye.dr.test?section=databases']);
+    await mount('admin', { [VISIBLE_DATABASES_URL]: json(answer(ADMIN_LIST)) }, { [passFor(30, 3)]: passAnswer() });
+    const win = toolWindow();
+    globalThis.page.window = win;
+    // One Open per database bound to a domain, with the card's icon for the same act and the list's own word.
+    assert.equal(tree.root.findAll((node) => node.type === 'button' && node.props['data-row-action'] === 'open').length, 5);
+    assert.equal(openOf('musteri1_arsiv').length, 0, 'a database bound to no domain has no Open');
+    assert.ok(textOf(openOf('kahvedukkani_dr_test_magaza')[0]).includes('databases.open'));
+    const seen = await click('kahvedukkani_dr_test_magaza');
+    // In the click itself: the window on the panel's opening page, its way back cut; the pass not yet asked.
+    assert.deepEqual(seen.opened, [['/api/v1/dbmanager/opening', '_blank']]);
+    assert.equal(seen.posts, 0, 'nothing was asked before the window was opened');
+    assert.equal(win.opener, null);
+    // The button waits while its own click's work runs, and only that button.
+    assert.equal(openOf('kahvedukkani_dr_test_magaza')[0].props.disabled, true);
+    assert.equal(openOf('atolye_dr_test_shop')[0].props.disabled, false);
+    await idle('kahvedukkani_dr_test_magaza');
+    // The pass for this database, in the panel's language; the user is not the page's to send.
+    assert.deepEqual(posts().map((call) => [call.url, call.body]), [[passFor(30, 3), '{"language":"tr"}']]);
+    // The window says its two sentences (the list does not know the main user: the sentence without the name), then
+    // the form with the one field is submitted in the window's own document.
+    assert.deepEqual(win.document.writes, [trDbManager['dbm.opening'], trDbManager['dbm.signingInNoName']]);
+    assert.deepEqual(win.document.submitted, [{ method: 'post', action: ACTION, target: '', fields: [['hidden', 't', PASS]] }]);
+    assert.equal(win.closes, 0);
+    // Opened: nothing more on the list.
+    assert.deepEqual(globalThis.page.navigated, []);
+    assert.deepEqual(globalThis.page.toasts, []);
+    noPassAnywhere(storage);
+    // The name leads to the owner's domain page at its Databases section.
+    await press(rowOf('atolye_dr_test_shop').find((node) => node.type === 'button' && node.props['data-database-section-link'] === 'atolye_dr_test_shop'));
+    assert.deepEqual(globalThis.page.navigated, [SECTION('atolye.dr.test')]);
+    assert.equal(rowOf('musteri1_arsiv').findAll((node) => node.props['data-database-section-link'] !== undefined).length, 0);
+  } finally {
+    storage.restore();
+    await cleanup();
+  }
+});
+
+// The customer's list grouped by domain, with the same Open: every end of a click.
+const CUSTOMER = () => {
+  const self = owner('musteri1', { self: true });
+  return [
+    db(3, 'kahvedukkani_dr_test_rapor', self, 'kahvedukkani.dr.test', { engine: 'postgresql' }),
+    db(4, 'musteri1_arsiv', self, null),
+    db(6, 'kahvedukkani_dr_test_magaza', self, 'kahvedukkani.dr.test'),
+  ];
+};
+
+test('customer: the grouped list has the same Open and the same name link; a database bound to no domain has neither', async () => {
+  const storage = watchStorage();
+  try {
+    await mount('customer', { [VISIBLE_DATABASES_URL]: json(answer(CUSTOMER())) }, { [passFor(60, 6)]: passAnswer() });
+    const win = toolWindow();
+    globalThis.page.window = win;
+    assert.equal(openOf('musteri1_arsiv').length, 0);
+    assert.equal(rowOf('musteri1_arsiv').findAll((node) => node.props['data-database-section-link'] !== undefined).length, 0);
+    const seen = await click('kahvedukkani_dr_test_magaza');
+    assert.deepEqual(seen.opened, [['/api/v1/dbmanager/opening', '_blank']]);
+    assert.equal(seen.posts, 0);
+    await idle('kahvedukkani_dr_test_magaza');
+    assert.deepEqual(win.document.submitted.map((form) => form.fields), [[['hidden', 't', PASS]]]);
+    assert.deepEqual(globalThis.page.navigated, []);
+    noPassAnywhere(storage);
+    await press(rowOf('kahvedukkani_dr_test_rapor').find((node) => node.type === 'button' && node.props['data-database-section-link'] === 'kahvedukkani_dr_test_rapor'));
+    assert.deepEqual(globalThis.page.navigated, [SECTION('kahvedukkani.dr.test')]);
+  } finally {
+    storage.restore();
+    await cleanup();
+  }
+});
+
+test('every end of an Open: a refusal or a blocked window goes to the section (the pass dropped); a page that did not come, a wrong or missing answer stay and say so', async () => {
+  const cases = [
+    // [why, the window, the pass route's answer, where it ends, the sentence said, the window closed]
+    ['the panel refused (the tool is off)', () => toolWindow(), () => Response.json({ error: 'off', code: 'DBM_OFF', state: null }, { status: 409 }), [SECTION('kahvedukkani.dr.test')], null, true],
+    ['the browser blocked the window', () => null, passAnswer(), [SECTION('kahvedukkani.dr.test')], null, null],
+    ['the page policy refused the form', () => toolWindow({ violate: true }), passAnswer(), [SECTION('kahvedukkani.dr.test')], null, true],
+    ['the person closed the window', () => toolWindow({ closed: true }), passAnswer(), [], null, null],
+    ['the window did not show the panel’s page', () => toolWindow({ element: false }), passAnswer(), [], 'dbm.pageFailed', true],
+    ['the answer named another address', () => toolWindow(), passAnswer('https://elsewhere.example.test:1925/.celikpanel/enter'), [], 'dbm.badAnswer', true],
+    ['no answer', () => toolWindow(), () => { throw new TypeError('network'); }, [], 'dbm.noAnswer', true],
+  ];
+  for (const [why, makeWindow, reply, navigated, sentence, closedAfter] of cases) {
+    const storage = watchStorage();
+    try {
+      await mount('customer', { [VISIBLE_DATABASES_URL]: json(answer(CUSTOMER())) }, { [passFor(60, 6)]: reply });
+      const win = makeWindow();
+      globalThis.page.window = win;
+      const seen = await click('kahvedukkani_dr_test_magaza');
+      assert.deepEqual(seen.opened, [['/api/v1/dbmanager/opening', '_blank']], why);
+      await idle('kahvedukkani_dr_test_magaza');
+      assert.deepEqual(globalThis.page.navigated, navigated, why);
+      assert.deepEqual(globalThis.page.toasts, sentence ? [['error', trDbManager[sentence]]] : [], why);
+      if (closedAfter !== null) assert.equal(win.closed, closedAfter, `${why}: the window`);
+      // Whatever the end, the Open can be pressed again.
+      assert.equal(openOf('kahvedukkani_dr_test_magaza')[0].props.disabled, false, why);
+      noPassAnywhere(storage);
+    } finally {
+      storage.restore();
+      await cleanup();
+    }
+  }
+});
+
+test('when the page already knows the tool cannot open here, Open goes to the section without a window and asks nothing', async () => {
+  // The administrator's offer says the tool is off (from the read it already has).
+  globalThis.listToolClosed = true;
+  await mount('admin', { [VISIBLE_DATABASES_URL]: json(answer(ADMIN_LIST)) }, { [passFor(30, 3)]: passAnswer() });
+  delete globalThis.listToolClosed;
+  try {
+    globalThis.page.window = toolWindow();
+    await click('kahvedukkani_dr_test_magaza');
+    assert.deepEqual(globalThis.page.opened, []);
+    assert.equal(posts().length, 0);
+    assert.deepEqual(globalThis.page.navigated, [SECTION('kahvedukkani.dr.test')]);
+  } finally {
+    await cleanup();
+  }
+  // The list's own answer says the database's engine is not running here: that row goes to the section; a row whose
+  // engine runs opens the tool.
+  try {
+    const engines = [{ engine: 'mariadb', installed: true, running: true }, { engine: 'postgresql', installed: true, running: false }];
+    await mount('customer', { [VISIBLE_DATABASES_URL]: json(answer(CUSTOMER(), { engines })) }, { [passFor(60, 6)]: passAnswer() });
+    globalThis.page.window = toolWindow();
+    await click('kahvedukkani_dr_test_rapor');
+    assert.deepEqual(globalThis.page.opened, []);
+    assert.equal(posts().length, 0);
+    assert.deepEqual(globalThis.page.navigated, [SECTION('kahvedukkani.dr.test')]);
+    await click('kahvedukkani_dr_test_magaza');
+    assert.deepEqual(globalThis.page.opened, [['/api/v1/dbmanager/opening', '_blank']]);
+    await idle('kahvedukkani_dr_test_magaza');
+  } finally {
+    await cleanup();
+  }
+  // Engines not known right now (null): nothing says it, so the window opens and the panel decides.
+  try {
+    await mount('customer', { [VISIBLE_DATABASES_URL]: json(answer(CUSTOMER(), { engines: null })) }, { [passFor(30, 3)]: passAnswer() });
+    globalThis.page.window = toolWindow();
+    await click('kahvedukkani_dr_test_rapor');
+    assert.deepEqual(globalThis.page.opened, [['/api/v1/dbmanager/opening', '_blank']]);
+    await idle('kahvedukkani_dr_test_rapor');
   } finally {
     await cleanup();
   }
