@@ -961,6 +961,11 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	if p.refuseDomainDeleteWithRuntimeApp(w, r, domainID) {
 		return
 	}
+	// Not while mail is being copied into its mailboxes from another server:
+	// Stop first (the copy would go on writing into a deleted mailbox).
+	if p.refuseWhileMailCopyActive(w, ctx, "domain_id = ?", domainID) {
+		return
+	}
 	if domain.DNSManagement == setupDNSModeLocal {
 		if _, ready := p.requireActiveDNSPublisherForMutation(w, r.Context()); !ready {
 			return

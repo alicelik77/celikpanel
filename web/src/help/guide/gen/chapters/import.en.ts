@@ -14,7 +14,7 @@ const chapter = {
     ["ol",[[["b","Source:"]," enter the ",["b","Archive path on the server"]," and press ",["b","Inspect archive"],". The page lists what the archive holds."],[["b","Preview:"]," choose the ",["b","Target subscription"],", the domain to import, and what to bring over: website files, mail accounts and forwarders, DNS records, databases."],["Press ",["b","Start import"],"."],[["b","Result:"]," the import finished, finished in part, or its result is not known."]]],
     ["p","\"In part\" lists what did not come over; bring those parts by hand. \"Not known\" means the answer was lost: look at the domain before you start again."],
     ["h",2,"limits","What is not brought over"],
-    ["ul",["The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Move old mail with an IMAP tool.","Database users. Create new ones and point the site's configuration at them."]],
+    ["ul",[["The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Copy the old messages with ",["g","mail","copy","Copying mail from another provider"],"."],"Database users. Create new ones and point the site's configuration at them."]],
     ["p","After the import, check the site and switch the domain's DNS or nameservers to this server."],
   ],
 } as unknown as GuideChapter;

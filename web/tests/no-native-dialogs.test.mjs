@@ -103,6 +103,10 @@ const plainQuestions = {
   // the Offered tab then runs every change in its one progress window
   // (followOperation in PlanRights.tsx).
   'components/OfferedAppsSection.tsx': 1,
+  // 20 Dec 2026: copying mailboxes again is asked before anything is sent;
+  // the copy window's own lock then follows the work ("Creating…",
+  // "Starting…") and the Mail section shows each run.
+  'components/MailCopy.tsx': 1,
 };
 
 function calls(text, name) {

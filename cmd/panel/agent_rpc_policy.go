@@ -139,6 +139,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.GetServices Agent.HostPlatform Agent.InspectBackup Agent.BackupContentsV1 Agent.InspectCpmove
 		Agent.InspectInstalledCertificate Agent.InstalledPackageVersionsV1 Agent.InstalledRepoPackages Agent.InstalledServiceIDs
 		Agent.InstalledServiceIDsStrict Agent.ListBackups Agent.ListCronJobs Agent.ListFiles
+		Agent.CheckMailCopyV1 Agent.MailCopyStatusV1
 		Agent.ListNodeLTS Agent.ListNodeVersions Agent.ListServiceInstances
 		Agent.ListSystemSQLiteDatabases Agent.MailFilterWiringState Agent.MailHealth
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
@@ -254,7 +255,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.ApplyOutgoingMailLimitsV1 Agent.EmptyMailboxV1 Agent.SetMailDomainOptionsV1
 		Agent.SetMailPasswordIfUnchangedV1
 		Agent.MailRelayApplyV1 Agent.MailSubaddressingV1 Agent.MailSenderListV1
-		Agent.HoldLeftMailFolderV1
+		Agent.HoldLeftMailFolderV1 Agent.StartMailCopyV1 Agent.StopMailCopyV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityFilesystem, `
 		Agent.ChmodFile Agent.ClearLogs Agent.CreateFileOrDir Agent.DeleteFileOrDir
@@ -485,7 +486,14 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.MailSubaddressingV1":             agentRPCMutationTimeout,
 	"Agent.MailSenderListV1":                agentRPCMutationTimeout,
 	// alpha.128: doveadm expunge of one mailbox (the Agent bounds it at 9 min).
-	"Agent.EmptyMailboxV1":               agentRPCDatabaseTimeout,
+	"Agent.EmptyMailboxV1": agentRPCDatabaseTimeout,
+	// Copying mail from another server: the check reads every message's
+	// size and Message-ID at the old server (the Agent bounds it at nine
+	// minutes); start and stop only queue or cancel; status reads memory.
+	"Agent.CheckMailCopyV1":              agentRPCDatabaseTimeout,
+	"Agent.StartMailCopyV1":              agentRPCMutationTimeout,
+	"Agent.StopMailCopyV1":               agentRPCMutationTimeout,
+	"Agent.MailCopyStatusV1":             agentRPCQuickReadTimeout,
 	"Agent.TogglePHPExtension":           agentRPCMutationTimeout,
 	"Agent.UpdateConfig":                 agentRPCMutationTimeout,
 	"Agent.UpdateCronJob":                agentRPCMutationTimeout,

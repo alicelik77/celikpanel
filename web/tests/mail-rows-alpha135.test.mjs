@@ -57,6 +57,7 @@ const managerText = source('components/DomainMailManager.tsx')
   .replaceAll("import('./OutgoingMailboxLimits')", `import('${limitsURL}')`)
   .replace("import('./MailDeliveryLookup')", `import('${none}')`)
   .replace("import('./DomainMailOptions')", `import('${none}')`)
+  .replace("import('./MailCopy')", `import('${none}')`)
   .replace("import('./MailboxRecoveryDialog')", `import('${none}')`);
 const compiled = ts.transpileModule(managerText, {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 },

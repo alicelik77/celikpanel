@@ -57,3 +57,29 @@ The **Username** is always the full email address, such as `bilgi@magaza.celikpa
 ## Mail that lands in spam {#authentication}
 
 **Authentication** shows SPF, DKIM and DMARC: records that prove your mail is genuine. When the DNS is served by this server they are published for you. When it is at another provider, copy the records shown and add them there.
+
+## Copying mail from another provider {#copy}
+
+When your mail is still at another provider, this server can copy the messages of each mailbox there into the mailbox of the same address here. The old server is only read: nothing there is deleted, changed or even marked read. You need each mailbox's password at the old provider.
+
+1. On **Accounts**, press **Copy mail from another server…**.
+2. Type the **Old provider's mail server name**, as its mail settings name it, for example `imap.example.com`, and press **Next**. Port 993 is used.
+3. Each mailbox of the domain has a line. Type the **Password at the old server**. **Add a mailbox** adds an address that does not exist here yet; **Paste lines** takes many at once, one `address password` per line, and does not keep the pasted text.
+4. Press **Check**. Each line says whether the old server accepted the sign-in, how many folders and messages it has, and whether they fit in the mailbox here. Mail that reached a mailbox here another way (not copied by this tool) is not recognised and can appear twice.
+5. The window names the mailboxes it creates here first, with the same password. Read **Before you start**, then press **Start copying**.
+
+You may close the window or the browser: the copy goes on, two mailboxes at a time, and the Mail section shows how far it is. **Stop** ends it; what was copied stays. Mail that reaches the old server while a copy runs may wait for the next copy.
+
+A mailbox's first copy deletes nothing here. Copying again updates the mailbox to match the old one: messages deleted at the old server since the last copy are deleted here too. Mail that came here directly, and what you did here (read, filed in folders, deleted), is left as it is: a message you deleted here stays deleted. Because copying again also deletes, the window names the mailboxes copied before and asks you to confirm with **I understand, copy again** before it starts; the server does not start such a mailbox without that answer.
+
+:::warning
+Until the last copy is done, do not empty the old mailbox because it is copied: copying again would delete those messages here too.
+:::
+
+Then:
+
+1. Switch the domain's DNS (its MX record) to this server. New mail now arrives here.
+2. After some days, press **Copy again**. Only what reached the old server in the meantime is copied: mail this tool copied before is not copied again, and what was deleted there since is deleted here too. Confirm when the window asks. The passwords are asked again, because they are never stored.
+3. Keep the old account for two more weeks before you close it.
+
+When a line cannot go on, it says why and who acts. A wrong password or a certificate for other names is yours to correct; a mailbox that is too small needs a larger size; an interrupted copy is started again and goes on from where it was.

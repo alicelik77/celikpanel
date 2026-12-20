@@ -398,6 +398,8 @@ export const enDashboardScreens = {
     'dashboard.audit.action.mail.autoresponder.disable': 'turned off a mailbox’s automatic reply',
     'dashboard.audit.action.mail.autoresponder.enable': 'turned on a mailbox’s automatic reply',
     'dashboard.audit.action.mail.configure': 'changed the mail settings',
+    'dashboard.audit.action.mail.copy.start': 'started copying mail from another server into {target}',
+    'dashboard.audit.action.mail.copy.stop': 'stopped copying mail from another server into {target}',
     'dashboard.audit.action.mail.policy': 'changed the mail policy',
     'dashboard.audit.action.mail.policy.written-not-reloaded': 'saved the mail policy; the mail service did not reload it',
     'dashboard.audit.action.mail.policy.written-reload-unknown': 'saved the mail policy; whether the mail service reloaded it is not known',

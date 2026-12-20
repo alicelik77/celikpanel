@@ -25,7 +25,7 @@ keywords: [içe aktarma, taşıma, göç, cpanel, cpmove, arşiv]
 
 ## Taşınmayanlar {#limits}
 
-- Posta kutularındaki mevcut iletiler. Posta hesapları parolalarını korur; arşivde parolası olmayan posta kutusu oluşturulmaz. Eski postaları bir IMAP aracıyla taşıyın.
+- Posta kutularındaki mevcut iletiler. Posta hesapları parolalarını korur; arşivde parolası olmayan posta kutusu oluşturulmaz. Eski iletileri [Postayı başka bir sağlayıcıdan kopyalamak](guide:mail#copy) bölümündeki gibi kopyalayın.
 - Veritabanı kullanıcıları. Yenilerini oluşturup sitenin ayarlarını onlara yönlendirin.
 
 İçe aktarmadan sonra siteyi denetleyin, ardından alan adının DNS'ini ya da ad sunucularını bu sunucuya çevirin.

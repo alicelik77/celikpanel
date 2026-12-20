@@ -217,6 +217,8 @@ test('every dialogue in the product is the shared one', () => {
     'Invitations.tsx': 1,
     // alpha.114: a mailbox's out-of-office reply.
     'MailAutoresponderDialog.tsx': 1,
+    // copying mail from another server: the window of old server, mailboxes and check.
+    'MailCopy.tsx': 1,
     'MailSetupDialog.tsx': 1,
     'MailboxRecoveryDialog.tsx': 1,
     // alpha.138: one mailbox's connection settings, each ready to copy.

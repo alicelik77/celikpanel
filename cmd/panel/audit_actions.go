@@ -231,6 +231,8 @@ var auditActionNames = []string{
 	"mail.autoresponder.disable",
 	"mail.autoresponder.enable",
 	"mail.configure",
+	"mail.copy.start",
+	"mail.copy.stop",
 	"mail.dkim.automatic.retry",
 	"mail.domain.options",
 	"mail.outgoing.mailbox",

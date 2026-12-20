@@ -29,7 +29,7 @@
 <ol><li><strong>Source:</strong> enter the <strong>Archive path on the server</strong> and press <strong>Inspect archive</strong>. The page lists what the archive holds.</li><li><strong>Preview:</strong> choose the <strong>Target subscription</strong>, the domain to import, and what to bring over: website files, mail accounts and forwarders, DNS records, databases.</li><li>Press <strong>Start import</strong>.</li><li><strong>Result:</strong> the import finished, finished in part, or its result is not known.</li></ol>
 <p>&quot;In part&quot; lists what did not come over; bring those parts by hand. &quot;Not known&quot; means the answer was lost: look at the domain before you start again.</p>
 <h2 id="limits">What is not brought over</h2>
-<ul><li>The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Move old mail with an IMAP tool.</li><li>Database users. Create new ones and point the site's configuration at them.</li></ul>
+<ul><li>The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Copy the old messages with <a href="mail.html#copy">Copying mail from another provider</a>.</li><li>Database users. Create new ones and point the site's configuration at them.</li></ul>
 <p>After the import, check the site and switch the domain's DNS or nameservers to this server.</p>
 <nav class="guide-pager" aria-label="Chapters"><a rel="prev" href="monitoring-audit.html"><span>Previous</span>Monitoring, the audit log and notices</a><a rel="next" href="vpn.html"><span>Next</span>VPN: secure access to the server</a></nav>
 </article></div>

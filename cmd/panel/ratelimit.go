@@ -50,41 +50,96 @@ func (l *rateLimiter) allow(key string) bool {
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.sweepLocked(now, cutoff)
 
-	// Traffic from one-off keys (for example, scanned source addresses) must
-	// not make the map grow forever. Sweep the complete map at most once per
-	// window; the hot path still only prunes the current key.
-	if l.lastSweep.IsZero() || now.Sub(l.lastSweep) >= l.window {
-		for candidate, timestamps := range l.hits {
-			kept := timestamps[:0]
-			for _, timestamp := range timestamps {
-				if timestamp.After(cutoff) {
-					kept = append(kept, timestamp)
-				}
-			}
-			if len(kept) == 0 {
-				delete(l.hits, candidate)
-				continue
-			}
-			l.hits[candidate] = kept
-		}
-		l.lastSweep = now
+	recent := l.recentLocked(key, cutoff)
+	if len(recent) >= l.limit {
+		return false
 	}
 
+	l.hits[key] = append(recent, now)
+	return true
+}
+
+// sweepLocked: traffic from one-off keys (for example, scanned source
+// addresses) must not make the map grow forever. It sweeps the complete map at
+// most once per window; the hot path still only prunes the current key.
+func (l *rateLimiter) sweepLocked(now, cutoff time.Time) {
+	if !l.lastSweep.IsZero() && now.Sub(l.lastSweep) < l.window {
+		return
+	}
+	for candidate, timestamps := range l.hits {
+		kept := timestamps[:0]
+		for _, timestamp := range timestamps {
+			if timestamp.After(cutoff) {
+				kept = append(kept, timestamp)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.hits, candidate)
+			continue
+		}
+		l.hits[candidate] = kept
+	}
+	l.lastSweep = now
+}
+
+// recentLocked prunes key to the attempts inside the window and returns them.
+func (l *rateLimiter) recentLocked(key string, cutoff time.Time) []time.Time {
 	recent := l.hits[key][:0]
 	for _, t := range l.hits[key] {
 		if t.After(cutoff) {
 			recent = append(recent, t)
 		}
 	}
-
-	if len(recent) >= l.limit {
-		l.hits[key] = recent
-		return false
+	if len(recent) == 0 {
+		delete(l.hits, key)
+		return nil
 	}
+	l.hits[key] = recent
+	return recent
+}
 
-	l.hits[key] = append(recent, now)
-	return true
+// reserve records one attempt for every key at once, and only when every key
+// is below its limit. An attempt is taken before it is made, so attempts sent
+// together cannot all pass while the count is still low. It returns the time
+// to hand to giveBack when the attempt turns out not to count.
+// reserve, her anahtar için aynı anda bir deneme kaydeder; yalnız hepsi
+// sınırın altındaysa. Deneme yapılmadan önce alınır.
+func (l *rateLimiter) reserve(keys ...string) (time.Time, bool) {
+	now := time.Now()
+	cutoff := now.Add(-l.window)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sweepLocked(now, cutoff)
+	for _, key := range keys {
+		if len(l.recentLocked(key, cutoff)) >= l.limit {
+			return time.Time{}, false
+		}
+	}
+	for _, key := range keys {
+		l.hits[key] = append(l.hits[key], now)
+	}
+	return now, true
+}
+
+// giveBack removes the attempt reserve recorded at the time at, for every key.
+// giveBack, reserve'in kaydettiği denemeyi geri verir.
+func (l *rateLimiter) giveBack(at time.Time, keys ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, key := range keys {
+		hits := l.hits[key]
+		for i := len(hits) - 1; i >= 0; i-- {
+			if hits[i].Equal(at) {
+				l.hits[key] = append(hits[:i], hits[i+1:]...)
+				break
+			}
+		}
+		if len(l.hits[key]) == 0 {
+			delete(l.hits, key)
+		}
+	}
 }
 
 // clientIP extracts the remote IP without the port. Behind a trusted

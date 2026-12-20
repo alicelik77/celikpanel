@@ -68,6 +68,7 @@ const guide: GuideIndex = {
     [5,"webmail","Web postası",""],
     [5,"mail-programs","Posta programı ayarları",""],
     [5,"authentication","Spam'e düşen postalar",""],
+    [5,"copy","Postayı başka bir sağlayıcıdan kopyalamak",""],
     [6,"","Veritabanları","veritabani mysql mariadb postgresql kullanici parola phpmyadmin phppgadmin izin"],
     [6,"domain-databases","Alan adının Veritabanları bölümünde",""],
     [6,"databases-page","Veritabanları sayfası",""],

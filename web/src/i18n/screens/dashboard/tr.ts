@@ -379,6 +379,8 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.mail.autoresponder.disable': 'bir posta kutusunun otomatik yanıtını kapattı',
     'dashboard.audit.action.mail.autoresponder.enable': 'bir posta kutusunun otomatik yanıtını açtı',
     'dashboard.audit.action.mail.configure': 'posta ayarlarını değiştirdi',
+    'dashboard.audit.action.mail.copy.start': '{target} için postayı başka sunucudan kopyalamaya başladı',
+    'dashboard.audit.action.mail.copy.stop': '{target} için postayı başka sunucudan kopyalamayı durdurdu',
     'dashboard.audit.action.mail.policy': 'posta politikasını değiştirdi',
     'dashboard.audit.action.mail.policy.written-not-reloaded': 'posta politikasını kaydetti; posta hizmeti onu yeniden yüklemedi',
     'dashboard.audit.action.mail.policy.written-reload-unknown': 'posta politikasını kaydetti; posta hizmetinin onu yeniden yükleyip yüklemediği bilinmiyor',

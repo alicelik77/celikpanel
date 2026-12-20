@@ -57,3 +57,29 @@ E-posta bölümündeki **Web posta** kutusunda **Webmail’i Aç** düğmesi var
 ## Spam'e düşen postalar {#authentication}
 
 **Kimlik doğrulama** sekmesi SPF, DKIM ve DMARC kayıtlarını gösterir; bunlar postanızın gerçek olduğunu kanıtlar. DNS bu sunucudan sunuluyorsa sizin için yayımlanır. Başka bir sağlayıcıdaysa gösterilen kayıtları kopyalayıp oraya ekleyin.
+
+## Postayı başka bir sağlayıcıdan kopyalamak {#copy}
+
+Postanız hâlâ başka bir sağlayıcıdaysa bu sunucu, oradaki her posta kutusunun iletilerini buradaki aynı adresin posta kutusuna kopyalayabilir. Eski sunucu yalnızca okunur: orada hiçbir şey silinmez, değiştirilmez, iletiler okundu olarak bile işaretlenmez. Her posta kutusunun eski sağlayıcıdaki parolası gerekir.
+
+1. **Hesaplar** sekmesinde **Postayı başka sunucudan kopyala…** düğmesine basın.
+2. **Eski sağlayıcının posta sunucusu adı** alanına, sağlayıcının posta ayarlarında yazdığı adı yazın, örneğin `imap.example.com`, sonra **İleri** düğmesine basın. 993 numaralı port kullanılır.
+3. Alan adının her posta kutusu için bir satır vardır. **Eski sunucudaki parola** alanını doldurun. **Posta kutusu ekle**, burada henüz olmayan bir adres ekler; **Satırları yapıştır** her satırda bir `adres parola` olmak üzere birçoğunu birden alır ve yapıştırılan metni saklamaz.
+4. **Denetle** düğmesine basın. Her satır, eski sunucunun girişi kabul edip etmediğini, kaç klasör ve ileti bulunduğunu ve bunların buradaki posta kutusuna sığıp sığmadığını söyler. Buradaki bir posta kutusuna başka bir yolla gelmiş (bu araçla kopyalanmamış) posta tanınmaz ve iki kez görünebilir.
+5. Pencere, burada önce oluşturacağı posta kutularını adlarıyla gösterir; bunlar aynı parolayla oluşturulur. **Başlamadan önce** kısmını okuyun, sonra **Kopyalamayı başlat** düğmesine basın.
+
+Pencereyi ya da tarayıcıyı kapatabilirsiniz: kopyalama sürer, aynı anda iki posta kutusu kopyalanır ve E-posta bölümü ne kadarının bittiğini gösterir. **Durdur** kopyalamayı bitirir; kopyalanmış olan kalır. Kopyalama sürerken eski sunucuya gelen posta bir sonraki kopyalamayı bekleyebilir.
+
+İlk kopyada burada hiçbir şey silinmez. Yeniden kopyalama, kutuyu eski sunucudaki haline göre günceller: son kopyadan beri eski sunucuda silinen iletiler burada da silinir. Buraya doğrudan gelen iletilere ve burada yaptıklarınıza (okuma, klasöre koyma, silme) dokunulmaz: burada sildiğiniz bir ileti silinmiş kalır. Yeniden kopyalama silme de yaptığı için pencere, daha önce kopyalanan posta kutularını adlarıyla gösterir ve başlamadan önce **Anladım, yeniden kopyala** ile onaylamanızı ister; sunucu bu yanıt olmadan böyle bir posta kutusunu başlatmaz.
+
+:::warning
+Son kopyalama bitene kadar eski posta kutusunu "kopyalandı" diye boşaltmayın: yeniden kopyalama o iletileri burada da siler.
+:::
+
+Sonra:
+
+1. Alan adının DNS'ini (MX kaydını) bu sunucuya çevirin. Yeni postalar artık buraya gelir.
+2. Birkaç gün sonra **Yeniden kopyala** düğmesine basın. Yalnızca arada eski sunucuya gelenler kopyalanır: bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz, o zamandan beri orada silinenler burada da silinir. Pencere sorduğunda onaylayın. Parolalar saklanmadığı için yeniden sorulur.
+3. Eski hesabı kapatmadan önce iki hafta daha tutun.
+
+Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer.
