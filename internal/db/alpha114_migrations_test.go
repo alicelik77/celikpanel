@@ -24,7 +24,7 @@ const (
 // same release that are not merged yet. The integrator renumbers merged
 // migrations to be contiguous and removes a number once its migration is in;
 // the count below fails while a reserved number is missing or left listed.
-var reservedMigrationVersions = map[int]bool{85: true} // 85: mail forwarding (#523)
+var reservedMigrationVersions = map[int]bool{}
 
 // requireMigrationsFrom proves that the embedded list ends at the newest
 // migration this release ships and that it holds every version from `from`

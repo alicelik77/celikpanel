@@ -21,12 +21,6 @@ type EmailAccount struct {
 	QuotaMB int    `json:"quota_mb"`
 }
 
-type EmailForwarding struct {
-	ID          int    `json:"id"`
-	Source      string `json:"source"`
-	Destination string `json:"destination"`
-}
-
 func (p *Panel) handleDomainMail(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodOptions {
@@ -100,6 +94,8 @@ func (p *Panel) handleDomainMail(w http.ResponseWriter, r *http.Request) {
 			p.handleListEmailForwardings(w, r, domainID)
 		case http.MethodPost:
 			p.handleAddEmailForwarding(w, r, domainID)
+		case http.MethodPut:
+			p.handleUpdateEmailForwarding(w, r, domainID)
 		case http.MethodDelete:
 			p.handleDeleteEmailForwarding(w, r, domainID)
 		default:
@@ -149,30 +145,6 @@ func (p *Panel) handleListEmailAccounts(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"accounts": accounts, "mailbox_size_ceiling_mb": ceiling})
-}
-
-func (p *Panel) handleListEmailForwardings(w http.ResponseWriter, r *http.Request, domainID int) {
-	rows, err := p.db.GetDB().QueryContext(r.Context(),
-		"SELECT id, source, destination FROM email_forwardings WHERE domain_id = ? ORDER BY id", domainID)
-	if err != nil {
-		writeServerError(w, err)
-		return
-	}
-	defer rows.Close()
-	forwardings := make([]EmailForwarding, 0)
-	for rows.Next() {
-		var forwarding EmailForwarding
-		if err := rows.Scan(&forwarding.ID, &forwarding.Source, &forwarding.Destination); err != nil {
-			writeServerError(w, err)
-			return
-		}
-		forwardings = append(forwardings, forwarding)
-	}
-	if err := rows.Err(); err != nil {
-		writeServerError(w, err)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"forwardings": forwardings})
 }
 
 func (p *Panel) callMailMutation(ctx context.Context, method string, request any) error {
@@ -539,6 +511,14 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 		writeServerError(w, rollbackMailTx(tx, err))
 		return
 	}
+	// 20 Dec 2026: a forwarding that kept this mailbox's mail too goes on to
+	// its other destinations only; the Agent takes the mailbox out of the map
+	// in its own step (mail_forwarding_map.go). The forwarding itself stays.
+	keepCleared, err := clearForwardKeep(r.Context(), tx, domainID, address)
+	if err != nil {
+		writeServerError(w, rollbackMailTx(tx, err))
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		writeServerError(w, err)
 		return
@@ -552,6 +532,11 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 		_, restoreErr := p.db.GetDB().ExecContext(compensationCtx,
 			"INSERT INTO email_accounts (id, domain_id, address, password_hash, quota_mb) VALUES (?, ?, ?, ?, ?)",
 			id, domainID, address, passwordHash, quotaMB)
+		if restoreErr == nil && keepCleared {
+			_, restoreErr = p.db.GetDB().ExecContext(compensationCtx,
+				"UPDATE email_forwardings SET keep_in_mailbox = 1 WHERE domain_id = ? AND lower(source) = lower(?)",
+				domainID, address)
+		}
 		cancel()
 		if restoreErr != nil {
 			err = errors.Join(err, fmt.Errorf("database compensation failed: %w", restoreErr))
@@ -675,213 +660,4 @@ func (p *Panel) handleMailQuotaStatus(w http.ResponseWriter, r *http.Request, do
 		response.Usages = []transport.MailQuotaUsage{}
 	}
 	_ = json.NewEncoder(w).Encode(response)
-}
-
-type mailForwardingQueryer interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}
-
-func loadAllForwardings(ctx context.Context, queryer mailForwardingQueryer) ([]transport.MailForwarding, error) {
-	all := make([]transport.MailForwarding, 0)
-	rows, err := queryer.QueryContext(ctx, `
-		SELECT f.source, f.destination
-		FROM email_forwardings f
-		LEFT JOIN domain_deletion_operations op ON op.domain_id = f.domain_id
-		WHERE op.domain_id IS NULL
-		ORDER BY f.id`)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var forwarding transport.MailForwarding
-		if err := rows.Scan(&forwarding.Source, &forwarding.Destination); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		source, err := transport.CanonicalForwardSource(forwarding.Source)
-		if err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("invalid stored forwarding source: %w", err)
-		}
-		destination, err := transport.CanonicalMailAddress(forwarding.Destination)
-		if err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("invalid stored forwarding destination: %w", err)
-		}
-		all = append(all, transport.MailForwarding{Source: source, Destination: destination})
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-
-	catchAllRows, err := queryer.QueryContext(ctx, `
-		SELECT '@' || d.name, c.destination
-		FROM mail_catch_all c
-		JOIN domains d ON d.id = c.domain_id
-		LEFT JOIN domain_deletion_operations op ON op.domain_id = c.domain_id
-		WHERE op.domain_id IS NULL
-		ORDER BY c.domain_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer catchAllRows.Close()
-	for catchAllRows.Next() {
-		var forwarding transport.MailForwarding
-		if err := catchAllRows.Scan(&forwarding.Source, &forwarding.Destination); err != nil {
-			return nil, err
-		}
-		source, err := transport.CanonicalForwardSource(forwarding.Source)
-		if err != nil {
-			return nil, fmt.Errorf("invalid stored catch-all source: %w", err)
-		}
-		destination, err := transport.CanonicalMailAddress(forwarding.Destination)
-		if err != nil {
-			return nil, fmt.Errorf("invalid stored catch-all destination: %w", err)
-		}
-		all = append(all, transport.MailForwarding{Source: source, Destination: destination})
-	}
-	if err := catchAllRows.Err(); err != nil {
-		return nil, err
-	}
-	return all, nil
-}
-
-func (p *Panel) applyForwardingState(ctx context.Context, forwardings []transport.MailForwarding) error {
-	return p.callMailMutation(ctx, "Agent.UpdateMailForwarding",
-		&transport.UpdateMailForwardingRequest{Forwardings: forwardings})
-}
-
-func (p *Panel) mutateForwardings(
-	ctx context.Context,
-	domainID int,
-	mutation func(*sql.Tx) error,
-) error {
-	if err := p.ensureMailDomainMutable(ctx, domainID); err != nil {
-		return err
-	}
-	previous, err := loadAllForwardings(ctx, p.db.GetDB())
-	if err != nil {
-		return err
-	}
-	tx, err := p.db.GetDB().BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := mutation(tx); err != nil {
-		return rollbackMailTx(tx, err)
-	}
-	next, err := loadAllForwardings(ctx, tx)
-	if err != nil {
-		return rollbackMailTx(tx, err)
-	}
-	if err := p.applyForwardingState(ctx, next); err != nil {
-		return rollbackMailTx(tx, err)
-	}
-	if err := tx.Commit(); err != nil {
-		compensationCtx, cancel := mailCompensationContext(ctx)
-		compensation := p.applyForwardingState(compensationCtx, previous)
-		cancel()
-		if compensation != nil {
-			err = errors.Join(err, fmt.Errorf("agent compensation failed: %w", compensation))
-		}
-		return err
-	}
-	// 22 Nov 2026 (second review of alpha.143, B2): a forwarder or catch-all
-	// that was added, changed or removed can change where an address an
-	// out-of-office reply names delivers; such a reply is rewritten now. Every
-	// caller holds p.mailMutationMu.
-	p.reconcileAutoresponderAddressesLocked(context.WithoutCancel(ctx), "forwarding_changed")
-	return nil
-}
-
-func (p *Panel) handleAddEmailForwarding(w http.ResponseWriter, r *http.Request, domainID int) {
-	var request struct {
-		Source      string `json:"source"`
-		Destination string `json:"destination"`
-	}
-	if err := decodeStrictJSON(w, r, &request); err != nil {
-		writeClientError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	domain, err := p.domainNameByIDStrict(r.Context(), domainID)
-	if err != nil {
-		writeServerError(w, err)
-		return
-	}
-	source, err := transport.CanonicalMailboxForDomain(request.Source, domain)
-	if err != nil {
-		writeClientError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	destination, err := transport.CanonicalMailAddress(request.Destination)
-	if err != nil {
-		writeClientError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	p.mailMutationMu.Lock()
-	defer p.mailMutationMu.Unlock()
-	var newID int64
-	err = p.mutateForwardings(r.Context(), domainID, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(r.Context(),
-			"INSERT INTO email_forwardings (domain_id, source, destination) VALUES (?, ?, ?)",
-			domainID, source, destination)
-		if err != nil {
-			return err
-		}
-		newID, err = result.LastInsertId()
-		return err
-	})
-	if err != nil {
-		writeMailDomainMutationError(w, err)
-		return
-	}
-	p.requestDomainMailOptionsApply(r.Context())
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "id": newID})
-}
-
-func (p *Panel) handleDeleteEmailForwarding(w http.ResponseWriter, r *http.Request, domainID int) {
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
-	if err != nil || id <= 0 {
-		writeClientError(w, http.StatusBadRequest, "invalid forwarding id")
-		return
-	}
-	p.mailMutationMu.Lock()
-	defer p.mailMutationMu.Unlock()
-	err = p.mutateForwardings(r.Context(), domainID, func(tx *sql.Tx) error {
-		result, err := tx.ExecContext(r.Context(),
-			"DELETE FROM email_forwardings WHERE id = ? AND domain_id = ?", id, domainID)
-		if err != nil {
-			return err
-		}
-		count, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if count != 1 {
-			return sql.ErrNoRows
-		}
-		return nil
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "forwarding not found", http.StatusNotFound)
-		return
-	}
-	if err != nil {
-		writeMailDomainMutationError(w, err)
-		return
-	}
-	p.requestDomainMailOptionsApply(r.Context())
-	_ = json.NewEncoder(w).Encode(map[string]bool{"success": true})
-}
-
-func (p *Panel) pushForwardingsToAgent(ctx context.Context) error {
-	all, err := loadAllForwardings(ctx, p.db.GetDB())
-	if err != nil {
-		return err
-	}
-	return p.applyForwardingState(ctx, all)
 }

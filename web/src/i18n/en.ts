@@ -143,6 +143,7 @@ import type { DbLoadMemoryScreenKey } from './screens/dbLoadMemory/en';
 import type { RemovalTracesScreenKey } from './screens/removalTraces/en';
 import type { AccountNameScreenKey } from './screens/accountName/en';
 import type { WebmailAutoScreenKey } from './screens/webmailAuto/en';
+import type { MailForwardScreenKey } from './screens/mailForward/en';
 import type { MailboxSizeScreenKey } from './screens/mailboxSize/en';
 
 export const en = {
@@ -715,5 +716,6 @@ export type ScreenKey =
     | RemovalTracesScreenKey
     | AccountNameScreenKey
     | WebmailAutoScreenKey
+    | MailForwardScreenKey
     | MailboxSizeScreenKey;
 export type TranslationKey = ShellKey | ScreenKey | SetupDNSKey | MonitoringAlertsKey | MailOutgoingKey | DataToolsKey | DbRemoteKey | MailConfigKey | SetupMailChoiceKey;

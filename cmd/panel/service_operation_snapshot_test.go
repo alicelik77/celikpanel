@@ -1443,6 +1443,8 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 	if _, err := database.GetDB().Exec(`
         -- Reverse search inside messages (migration 86).
         DROP TABLE mail_search_index;
+        -- Reverse the forwarding's "keep in the mailbox too" (migration 85).
+        ALTER TABLE email_forwardings DROP COLUMN keep_in_mailbox;
         -- Reverse the mail copy runs (migration 84).
         DROP INDEX idx_mail_copy_runs_one_active;
         DROP INDEX idx_mail_copy_runs_batch;

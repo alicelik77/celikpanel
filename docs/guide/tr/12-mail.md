@@ -30,7 +30,9 @@ E-posta bölümü Dovecot kota eklentisinin etkin olmadığını söylüyorsa bo
 
 ## Yönlendirme {#forwarding}
 
-**Yönlendirme** sekmesinde **Yönlendirici ekle** düğmesine basın, **Kaynak adres** ve **Hedef adres** yazıp **Oluştur** düğmesine basın. Kaynağa gelen posta hedefe teslim edilir.
+**Yönlendirme** sekmesinde **Yönlendirici ekle** düğmesine basın, **Yönlendirilen adres** alanına adresi, **Şunlara yönlendir** alanına bir ya da birkaç adres yazın (her satıra bir tane, ya da boşluk, virgül veya noktalı virgülle ayırarak; bir liste de yapıştırabilirsiniz) ve **Kaydet** düğmesine basın. Kaydetmeden önce form, postanın nereye gideceğini bir cümleyle söyler. Bir adres en çok 20 adrese yönlendirilebilir. Sonradan adres eklemek ya da çıkarmak için satırındaki **Değiştir…** düğmesine basın.
+
+Yönlendirilen adres aynı zamanda bir posta kutusuysa **Posta kutusunda da kalsın** işaretlidir: posta kutuda kalır ve ayrıca öteki adreslere de gider. İşareti kaldırırsanız posta kutusuna artık posta düşmez; form bunu kaydetmeden önce söyler. Posta kutusunun **Diğer** menüsündeki **Yönlendir…** aynı formu o kutu için açar; kutunun satırı da postasının nereye yönlendirildiğini söyler. Bir posta kutusu silinince yönlendirmesi kalır: yönlendirmeyi silene kadar postası öteki adreslere gitmeye devam eder.
 
 **Ayarlar** sekmesindeki **Catch-all adresi**, alan adınızda olmayan bir ada gelen her iletiyi tek bir posta kutusuna teslim eder. Spam de toplar.
 

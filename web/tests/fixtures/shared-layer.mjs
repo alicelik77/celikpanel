@@ -179,6 +179,8 @@ export const mailSetupLibURL = compileSource('lib/mailSetup.ts', (specifier) => 
   specifier.endsWith('/webmailAddress') ? webmailAddressLibURL : unexpected('lib/mailSetup.ts')(specifier)
 ));
 export const mailOutgoingLibURL = compileSource('lib/mailOutgoing.ts', unexpected('lib/mailOutgoing.ts'));
+// 20 Dec 2026: what a domain's forwarders say (to several addresses, kept in the mailbox too).
+export const mailForwardLibURL = compileSource('lib/mailForward.ts', unexpected('lib/mailForward.ts'));
 // 20 Dec 2026: a mailbox's size in GB, "no limit" included (no imports of its own).
 export const mailboxSizeURL = compileSource('lib/mailboxSize.ts', unexpected('lib/mailboxSize.ts'));
 export const roundcubeUpdateURL = compileSource('lib/roundcubeUpdate.ts', (specifier) => (
@@ -362,6 +364,7 @@ export function sharedLayer(stubURL, extra = {}) {
     '/lib/webmailAddress': webmailAddressLibURL,
     '/lib/mailSetup': mailSetupLibURL,
     '/lib/mailOutgoing': mailOutgoingLibURL,
+    '/lib/mailForward': mailForwardLibURL,
     '/lib/mailboxSize': mailboxSizeURL,
     '/lib/supportTable': supportTableURL,
     '/lib/offeredVersions': offeredVersionsURL,
