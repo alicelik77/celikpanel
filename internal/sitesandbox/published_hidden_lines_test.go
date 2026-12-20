@@ -194,6 +194,12 @@ func betaBody(line string) string {
 // line, as before); a second pass changes nothing.
 func TestEveryPublishedLineIsBroughtToThisReleasesLine(t *testing.T) {
 	for _, p := range publishedHiddenLines {
+		if p.Line == SiteHiddenPathsLine() {
+			// The newest published release kept this release's line (its
+			// release record froze it): a unit with it is already in this
+			// release's form and is left unchanged, checked below.
+			continue
+		}
 		body := betaBody(p.Line)
 		if p.Releases[0] == "v0.1.0-alpha.170" {
 			body = alpha170Body(p.Line == hiddenLineAlpha170PHP)
@@ -461,7 +467,7 @@ func TestTheNewestPublishedHiddenLineIsFrozen(t *testing.T) {
 		names = append(names, p.Releases...)
 	}
 	sort.Strings(names)
-	if strings.Join(names, " ") != "v0.1.0-alpha.170 v0.1.0-alpha.170 v0.1.0-beta.1 v0.1.0-beta.2" {
+	if strings.Join(names, " ") != "v0.1.0-alpha.170 v0.1.0-alpha.170 v0.1.0-beta.1 v0.1.0-beta.2 v0.1.0-beta.3" {
 		t.Fatalf("the frozen releases: %v", names)
 	}
 }
