@@ -256,8 +256,14 @@ func (c *fakeCopier) copyCommand(plan mailStoreCopyPlan) (mailStoreCopyInvocatio
 	return dovecot24CopierAt(plan, filepath.Join(plan.RunDir, "dovecot.conf"))
 }
 
-// dovecot24CopierAt builds the real command against a test dovecot.conf.
+// dovecot24CopierAt builds the real command against a test dovecot.conf. Two
+// runs copy at the same time in these tests, so the swap of the package's
+// settings path is done by one of them at a time.
+var dovecot24CopierAtMu sync.Mutex
+
 func dovecot24CopierAt(plan mailStoreCopyPlan, conf string) (mailStoreCopyInvocation, error) {
+	dovecot24CopierAtMu.Lock()
+	defer dovecot24CopierAtMu.Unlock()
 	old := mailStoreDovecotConf
 	mailStoreDovecotConf = conf
 	defer func() { mailStoreDovecotConf = old }()
