@@ -615,31 +615,26 @@ func (p *Panel) handleImportApply(w http.ResponseWriter, r *http.Request) {
 			nothing("mail", importNothingState(mailboxesInArchive), mailDetail)
 		}
 
-		forwardings := make([]transport.MailForwarding, 0, len(preview.Forwarders))
-		for _, f := range preview.Forwarders {
-			source, err := transport.CanonicalMailboxForDomain(f.Source, req.Domain)
-			if err != nil {
-				fail("forwarder:"+f.Source, err)
-				continue
-			}
-			destination, err := transport.CanonicalMailAddress(f.Destination)
-			if err != nil {
-				fail("forwarder:"+source, err)
-				continue
-			}
-			forwardings = append(forwardings, transport.MailForwarding{
-				Source: source, Destination: destination,
-			})
-		}
+		// 20 Dec 2026: an archive's forwarder brings every address of its
+		// list (the archive lists them separated by commas); lines of the same
+		// address are joined. The archive's own address in its list, and a
+		// forwarder of a mailbox, keep the mail in the mailbox here too: the
+		// screen's default, so the import takes no mail away from a mailbox.
+		forwardings := importedForwardings(preview.Forwarders, req.Domain, fail)
 		if len(forwardings) == 0 {
 			nothing("forwarders", importNothingState(len(preview.Forwarders)), "0 forwarders")
 		} else {
 			p.mailMutationMu.Lock()
 			err := p.mutateForwardings(ctx, domainID, func(tx *sql.Tx) error {
 				for _, forwarding := range forwardings {
+					isMailbox, err := forwardSourceIsMailbox(ctx, tx, forwarding.Source)
+					if err != nil {
+						return err
+					}
+					keep := isMailbox && forwarding.KeepInMailbox
 					if _, err := tx.ExecContext(ctx,
-						"INSERT INTO email_forwardings (domain_id, source, destination) VALUES (?, ?, ?)",
-						domainID, forwarding.Source, forwarding.Destination); err != nil {
+						"INSERT INTO email_forwardings (domain_id, source, destination, keep_in_mailbox) VALUES (?, ?, ?, ?)",
+						domainID, forwarding.Source, strings.Join(forwarding.Destinations, ","), boolInt(keep)); err != nil {
 						return err
 					}
 				}

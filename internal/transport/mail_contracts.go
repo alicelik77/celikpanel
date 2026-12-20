@@ -27,9 +27,50 @@ type MailAccount struct {
 	LeftDomainID int `json:"left_domain_id,omitempty"`
 }
 
+// MailForwarding is one forwarded address as the Panel wants it, in the
+// Panel's own terms (D-056): where the address's mail goes, and whether a
+// mailbox of the same address keeps it too. The Agent's one place for the
+// mail server's forwarding map turns it into the program's form
+// (cmd/agent/mail_forwarding_map.go).
+//
+// 20 Dec 2026 (additive): Destinations and KeepInMailbox. A Panel of this
+// release fills Destinations (one to MaxForwardDestinations addresses) and
+// leaves Destination empty, so an Agent from before refuses the request as a
+// whole ("exactly one @") instead of writing only part of it. Destination is
+// the one target an earlier Panel sent, and the form the Agent's reading of
+// its own map gives ("a,b"); Targets reads either.
+//
+// Bir yönlendirilen adres, panelin istediği biçimde: postanın gideceği
+// adresler ve aynı adresteki posta kutusunun da tutup tutmayacağı.
 type MailForwarding struct {
-	Source      string `json:"source"`
-	Destination string `json:"destination"`
+	Source       string   `json:"source"`
+	Destination  string   `json:"destination,omitempty"`
+	Destinations []string `json:"destinations,omitempty"`
+	// KeepInMailbox: the source is a mailbox of this server and its mail
+	// stays in it as well as going to the destinations. False: the mail goes
+	// only to the destinations (the only behaviour before 20 Dec 2026).
+	KeepInMailbox bool `json:"keep_in_mailbox,omitempty"`
+}
+
+// MaxForwardDestinations is the most addresses one forwarded address goes to.
+const MaxForwardDestinations = 20
+
+// Targets are the forwarding's destinations as given: Destinations, or else
+// Destination split at commas and white space. Not canonicalized.
+func (f MailForwarding) Targets() []string {
+	if len(f.Destinations) > 0 {
+		return f.Destinations
+	}
+	return SplitForwardDestinations(f.Destination)
+}
+
+// SplitForwardDestinations splits typed or pasted text into its addresses:
+// one per line, or separated by spaces, commas or semicolons. Empty pieces
+// are dropped; nothing is canonicalized or deduplicated here.
+func SplitForwardDestinations(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool {
+		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
 }
 
 type MailConfigSyncRequest struct {

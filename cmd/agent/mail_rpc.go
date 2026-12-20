@@ -151,12 +151,8 @@ func (a *Agent) SyncMailConfig(req *MailConfigSyncRequest, resp *transport.MailM
 	if err != nil {
 		return err
 	}
-	virtualLines := make([]string, 0, len(forwardings))
-	for _, forwarding := range forwardings {
-		virtualLines = append(virtualLines, forwarding.Source+" "+forwarding.Destination)
-	}
+	virtualLines := postfixVirtualLines(forwardings)
 	sort.Strings(vmailboxLines)
-	sort.Strings(virtualLines)
 	domainLines := make([]string, 0, len(domainSet))
 	for domain := range domainSet {
 		domainLines = append(domainLines, domain+" OK")
@@ -438,6 +434,17 @@ func (a *Agent) DeleteMailAccount(req *transport.DeleteMailAccountRequest, resp 
 		{path: postfixVBoxPath, content: newVBoxes, mode: 0o644},
 	}
 	postmaps := []string{postfixVBoxPath}
+	// 20 Dec 2026: a forwarding that also kept this mailbox's mail goes on to
+	// its other destinations only (mail_forwarding_map.go); no copy is sent
+	// to a mailbox that is gone. The Panel clears its "keep" in the same step.
+	// Like the route below, a map that cannot be read does not stop the
+	// deletion; the Panel's next forwarding change writes the whole map.
+	if virtual, err := readMailFile(postfixVirtualPath); err == nil {
+		if next, changed := withoutMailboxInPostfixVirtual(virtual, email); changed {
+			writes = append(writes, mailFileWrite{path: postfixVirtualPath, content: next, mode: 0o644})
+			postmaps = append(postmaps, postfixVirtualPath)
+		}
+	}
 	// The mailbox's out-of-office route (mail_autoresponder.go) goes with it.
 	if routes, err := readMailFile(autoresponderTransportPath); err == nil {
 		if remaining, removed := removeMailLine(routes, email); removed {
@@ -513,11 +520,8 @@ func (a *Agent) UpdateMailForwarding(req *transport.UpdateMailForwardingRequest,
 	if err != nil {
 		return err
 	}
-	lines := make([]string, 0, len(forwardings))
-	for _, forwarding := range forwardings {
-		lines = append(lines, forwarding.Source+" "+forwarding.Destination)
-	}
-	sort.Strings(lines)
+	// The mail server's own form of the state: mail_forwarding_map.go.
+	lines := postfixVirtualLines(forwardings)
 	ctx, cancel := newMailMutationContext()
 	defer cancel()
 	if err := applyMailFileMutation(ctx, []mailFileWrite{

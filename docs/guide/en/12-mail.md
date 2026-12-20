@@ -30,7 +30,9 @@ If the Mail section says the Dovecot quota plugin is not enabled, sizes are reco
 
 ## Forwarding {#forwarding}
 
-On **Forwarding**, press **Add forwarder**, type the **Source address** and the **Destination address**, and press **Create**. Mail sent to the source is delivered to the destination.
+On **Forwarding**, press **Add forwarder**, type the **Forwarded address**, type one or more addresses under **Forward to** (one per line, or separated by spaces, commas or semicolons; a pasted list works), and press **Save**. Before you save, the form says in one sentence where the mail will go. One address can be forwarded to at most 20 addresses. To add or remove addresses later, press **Change…** on its row.
+
+When the forwarded address is also a mailbox, **Keep it in the mailbox too** is ticked: the mail stays in the mailbox and also goes to the other addresses. If you untick it, the mailbox no longer receives mail, and the form says so before you save. A mailbox's **More** menu has **Forward…**, which opens the same form for that mailbox, and the mailbox's row says where its mail is forwarded. When a mailbox is deleted, its forwarding stays: its mail goes on to the other addresses until you delete the forwarding.
 
 On **Settings**, the **Catch-all address** delivers mail sent to any unknown name at your domain to one mailbox. It also collects spam.
 

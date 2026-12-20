@@ -703,6 +703,12 @@ const screenPartBudgets = {
   // Correction round of the same day: the new reasons, "leave without an address" and the owner's
   // lines grew it to 12.04 KiB raw / 2.90 KiB gzip (Turkish); raised to keep 25% headroom again.
   webmailAuto: kib(16.25, 4),
+  // 20 Dec 2026: a forwarded address goes to several addresses and a mailbox's mail can stay in
+  // the mailbox too (mfwd., the mailbox row's "Forward…", what a mailbox deletion keeps, the
+  // forwarding's action log words). A new part, since "mailWork" and "mailDatabases" are near
+  // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
+  // larger built file (Turkish, measured 3.24 KiB raw / 1.12 KiB gzip).
+  mailForward: kib(4.5, 1.5),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

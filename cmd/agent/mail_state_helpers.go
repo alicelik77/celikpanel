@@ -132,24 +132,3 @@ func validateImportedCryptHash(hash string) error {
 	}
 	return nil
 }
-
-func canonicalAgentForwardings(forwardings []transport.MailForwarding) ([]transport.MailForwarding, error) {
-	out := make([]transport.MailForwarding, 0, len(forwardings))
-	seen := make(map[string]struct{}, len(forwardings))
-	for _, forwarding := range forwardings {
-		source, err := transport.CanonicalForwardSource(forwarding.Source)
-		if err != nil {
-			return nil, fmt.Errorf("invalid forwarding source: %w", err)
-		}
-		destination, err := transport.CanonicalMailAddress(forwarding.Destination)
-		if err != nil {
-			return nil, fmt.Errorf("invalid forwarding destination: %w", err)
-		}
-		if _, duplicate := seen[source]; duplicate {
-			return nil, fmt.Errorf("duplicate forwarding source: %s", source)
-		}
-		seen[source] = struct{}{}
-		out = append(out, transport.MailForwarding{Source: source, Destination: destination})
-	}
-	return out, nil
-}
