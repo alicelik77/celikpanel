@@ -32,7 +32,7 @@ const operations = await import(operationURL);
 const stub = dataURL(`
 import React from '${reactURL}';
 // First-day corrections: the ready screen reads webmail's address through lib/remote (read idle here).
-export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw;
+export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw, webmailAutoComing = () => false;
 export const useAuth = () => globalThis.setupFixture.auth;
 export const useI18n = () => ({ locale:globalThis.setupFixture.locale, t:(key, vars)=>globalThis.setupFixture.translations?.[key]??(globalThis.setupFixture.showVars&&vars?key+' '+Object.values(vars).join(' | '):key), screensReady:true, screensFailed:false });
 export const useLocation = () => ({ pathname:globalThis.setupFixture.path });

@@ -138,6 +138,13 @@ const FAIL_KEY: Record<FailCode, TranslationKey> = {
     CHALLENGE_UNREACHABLE: 'life.addr.fail.CHALLENGE_UNREACHABLE',
 };
 
+// sayFailCode: the plain sentence for a refusal code of the server (the same
+// words as the card's own result); a code without words is said generally.
+// The code itself never reaches the person.
+export function sayFailCode(code: string, vars: Record<string, string>, t: Translate): string {
+    return t(isFailCode(code) ? FAIL_KEY[code] : 'life.addr.fail.default', vars);
+}
+
 // sayOutcome: what a finished operation says. Success is said only for an
 // outcome the server's own result confirmed (see webmailAddressOutcome).
 export function sayOutcome(o: WebmailAddressOutcome, t: Translate, formatDate: (value: string) => string): OutcomeSaid {

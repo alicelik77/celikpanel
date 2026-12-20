@@ -679,6 +679,21 @@ func alertLine(item pendingAlertMail) (string, string) {
 		}
 		return fmt.Sprintf("Webmail's address %s still gives out files of Roundcube's plugin folders that are not part of its pages: nginx's configuration test failed (%s), so its new text was put back. Correct that file; CelikPanel writes the new text at its next start.", subject, item.name),
 			fmt.Sprintf("Web postasının %s adresi Roundcube eklenti klasörlerinin sayfalarına ait olmayan dosyalarını hâlâ veriyor: nginx yapılandırma denetimi başarısız oldu (%s), bu yüzden yeni metni geri alındı. O dosyayı düzeltin; CelikPanel yeni metni bir sonraki açılışında yazar.", subject, item.name)
+	case "webmail_address_waiting":
+		// 20 Dec 2026: item.subject is the address the panel gives webmail,
+		// "" when no usable name was found (webmail_address_auto.go).
+		if subject == "" {
+			return "Webmail has no address and the panel found no name to give it by itself. The server owner gives it one on Roundcube's page (Components, Webmail, Webmail address).",
+				"Web postasının adresi yok ve panel kendiliğinden verecek bir ad bulamadı. Sunucu sahibi Roundcube sayfasında ona bir adres verir (Bileşenler, Web postası, Web postası adresi)."
+		}
+		// item.value is 1 when the panel looks again by itself (a waiting
+		// state), 0 when it stopped: "finishes by itself" only for the first.
+		if item.value != 1 {
+			return fmt.Sprintf("The panel stopped giving webmail the address %s: the server refused for a reason that does not pass by itself. Roundcube's page says the reason and what to do (Components, Webmail, Webmail address); after that, check the address there again.", subject),
+				fmt.Sprintf("Panel web postasına %s adresini vermeyi durdurdu: sunucu kendiliğinden geçmeyen bir nedenle reddetti. Nedeni ve ne yapılacağını Roundcube sayfası söyler (Bileşenler, Web postası, Web postası adresi); ardından adresi orada yeniden denetleyin.", subject)
+		}
+		return fmt.Sprintf("The panel is giving webmail the address %s but cannot finish without the server owner. Roundcube's page says what to do (Components, Webmail, Webmail address); the panel then finishes by itself.", subject),
+			fmt.Sprintf("Panel web postasına %s adresini veriyor ama sunucu sahibi olmadan bitiremiyor. Ne yapılacağını Roundcube sayfası söyler (Bileşenler, Web postası, Web postası adresi); panel sonra kendiliğinden bitirir.", subject)
 	case "webmail_cannot_send":
 		// alpha.145: item.name is CelikPanel's text beside the configuration,
 		// or the configuration itself when no text lies beside it; subject

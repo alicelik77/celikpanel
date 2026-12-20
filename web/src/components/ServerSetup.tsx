@@ -16,7 +16,7 @@ import { Button, inputClass, KeepWords, Spinner } from './ui';
 import { SetupCountStep, SetupDNSHomeStep, SetupDomainStep, SetupJoinCard, SetupJoinPanel, SetupJoinedSummary, SetupMailStep, SetupOpenTasks, SetupRecordsStep, SetupNameStep, SetupNamesStep, SetupPanelAccessCard, SetupProviderRecordsCard, SetupRegistrarCard, SetupRolesStep, SetupServerKindStep, SetupWizardInput, setupEngineChoice, setupActiveEngine, SetupMainSiteQuestion, type SetupServerKind, setupServerLabel, useSetupDelegation, useSetupPeerLink } from './ServerSetupWizardSteps';
 import { AddressLink } from './AddressLink';
 import { readApiError } from '../lib/apiError';
-import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress } from '../lib/webmailAddress';
+import { WEBMAIL_ADDRESS_URL, decodeWebmailAddress, webmailAutoComing } from '../lib/webmailAddress';
 import { useRemote } from '../lib/remote';
 import { SetupFirstSite } from './SetupFirstSite';
 import { ServerSetupComponents, useSetupComponentCatalog } from './ServerSetupComponents';
@@ -929,6 +929,14 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // An answer that cannot be read claims nothing.
     const readyWebmailAddress = useRemote(readyWebmailInstalled ? WEBMAIL_ADDRESS_URL : null, decodeWebmailAddress, { init: { cache: 'no-store' } });
     const readyWebmailNoAddress = readyWebmailInstalled && readyWebmailAddress.remote.state === 'known' && readyWebmailAddress.remote.value.address === null;
+    // While the panel gives webmail its address by itself, the ready screen's
+    // line reads again at a calm pace (a read only) and changes without a reload.
+    const readyWebmailAddressComing = readyWebmailNoAddress && readyWebmailAddress.remote.state === 'known' && webmailAutoComing(readyWebmailAddress.remote.value.auto);
+    useEffect(() => {
+        if (!readyWebmailAddressComing) return;
+        const timer = setTimeout(() => void readyWebmailAddress.retry(), 30_000);
+        return () => clearTimeout(timer);
+    }, [readyWebmailAddressComing, readyWebmailAddress.remote]);
     const extending = snapshot.extension === true;
     const extensionChanges = extending ? setupExtensionChanges(snapshot.extension_base, draft) : [];
     const extensionValue = (key: SetupExtensionChangeKey, value: string) => !value ? t('setup.extend.none')
@@ -1103,7 +1111,10 @@ function SetupWizard({ initial }: { initial: ServerSetupSnapshot }) {
     // Not known (the step ended with an error and nothing shows what came of it): said as not known, never as off.
     if (readyTool?.state === 'unknown') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.unknown'), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
     if (readyTool?.state === 'off') readyTasks.push({ id: 'database-tool', text: t('setup.v7.dbtool.off', { reason: readyTool.words ? (locale === 'tr' ? readyTool.words.tr : readyTool.words.en) : t('setup.v7.dbtool.turnOn') }), to: '/components?component=dbmanager', label: 'setup.v7.action.components' });
-    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: 'mail.webmail.setAddress' });
+    // 20 Dec 2026: the panel gives webmail its address by itself; while that needs nobody, the line says so.
+    const readyWebmailAuto = readyWebmailNoAddress && readyWebmailAddress.remote.state === 'known' ? readyWebmailAddress.remote.value.auto : null;
+    const readyWebmailComing = !!readyWebmailAuto && (readyWebmailAuto.state === 'pending' || readyWebmailAuto.state === 'working' || (readyWebmailAuto.state === 'waiting' && readyWebmailAuto.who !== 'owner'));
+    if (readyWebmailNoAddress) readyTasks.push({ id: 'webmail-address', text: readyWebmailComing ? t('waddr.ready.working', { host: readyWebmailAuto?.host ? ` (${readyWebmailAuto.host})` : '' }) : t('setup.v7.task.webmailAddress'), to: '/components/roundcube', label: readyWebmailComing ? 'waddr.ready.open' : 'mail.webmail.setAddress' });
     if (readyDelegation.state === 'elsewhere' && readyDomain) readyTasks.push({ id: 'registrar', text: t('setup.v7.task.registrar', { domain: readyDomain, servers: [readyDraft.ns1, readyDraft.ns2].filter(Boolean).join(', ') }), to: '/dns-infrastructure', label: 'setup.v7.action.dns' });
     snapshot.checks.filter(check => check.advisory && check.state !== 'ready').forEach(check => readyTasks.push({ id: `check-${check.id}`, text: checkSentence(check) }));
     const readyServer = setupServerLabel(t, readyDraft.short_name);

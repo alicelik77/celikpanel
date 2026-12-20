@@ -74,6 +74,7 @@ export type ProblemKind =
     | 'postgresql_databases_unreadable'
     | 'webmail_address_kept'
     | 'webmail_address_refused'
+    | 'webmail_address_waiting'
     | 'webmail_cannot_send'
     | 'service_operation_unsettled'
     | 'site_memory_repeated'
@@ -184,6 +185,8 @@ const KINDS: readonly ProblemKind[] = [
     // alpha.144: webmail's address still in its earlier form (owner's file,
     // or a rewrite nginx's test put back).
     'webmail_address_kept', 'webmail_address_refused',
+    // 20 Dec 2026: the panel giving webmail its address waits for the server owner.
+    'webmail_address_waiting',
     // alpha.145 lab, D1: a server change whose end the panel could not record.
     'service_operation_unsettled',
     // S4 R2a: a site that keeps reaching its limits; disk limits counted, not enforced.
@@ -403,6 +406,12 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     if (problem.kind === 'webmail_address_refused' && !problem.subject) return (problem.name ? 'pnow.webmail_local_server.refused' : 'pnow.webmail_local_server.refused_unnamed') as TranslationKey;
     if (problem.kind === 'webmail_address_kept' && !problem.subject) return ((problem.name ?? '').endsWith('.celikpanel-pending') ? 'pnow.webmail_local_server.kept' : 'pnow.webmail_local_server.kept_no_text') as TranslationKey;
     if (problem.kind === 'webmail_address_refused' && !problem.name) return 'pnow.webmail_address_refused.body_unnamed' as TranslationKey;
+    // 20 Dec 2026: the panel giving webmail its address, worded by what it waits for
+    // (screen part webmailAuto); a reason without words of its own is said generally.
+    if (problem.kind === 'webmail_address_waiting') {
+        const worded = ['no_name', 'dns_unknown', 'server_address_unknown', 'record_needed', 'record_needed_peer', 'record_needed_zone', 'points_elsewhere', 'firewall_closed', 'zone_not_seen', 'zone_has_record', 'certificate_refused', 'limit_today', 'record_refused', 'refused', 'web_server'];
+        return (worded.includes(problem.reason ?? '') ? `pnow.webmail_address_waiting.body_${problem.reason}` : 'pnow.webmail_address_waiting.body') as TranslationKey;
+    }
     // The VPN's filter (fix round, 10 Dec 2026): the configuration's
     // permissions and a VPN that was restarting have words of their own;
     // without the line to add, the words do not offer one.
@@ -495,6 +504,7 @@ export function problemTitleKey(problem: { kind: string; name?: string; subject?
     if (problem.kind === 'postgresql_role_account' && !problem.reason && problem.name === 'celikpanel_admin') return 'pnow.postgresql_role_account.title_engine' as TranslationKey;
     // alpha.145 (security): no address: webmail's local server.
     if ((problem.kind === 'webmail_address_kept' || problem.kind === 'webmail_address_refused') && !problem.subject) return 'pnow.webmail_local_server.title' as TranslationKey;
+    if (problem.kind === 'webmail_address_waiting' && !problem.subject) return 'pnow.webmail_address_waiting.title_none' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'port25_variable_own') return 'pnow.mail_signing.port25_variable_own_title' as TranslationKey;
     if (problem.kind === 'mail_signing' && problem.name === 'conf_kept_unsigned') return 'pnow.mail_signing.conf_kept_unsigned_title' as TranslationKey;
     if (problem.kind === 'vpn_forward_owner_changed' && problem.reason === 'live') return 'pnow.vpn_forward_owner_changed.title_live' as TranslationKey;

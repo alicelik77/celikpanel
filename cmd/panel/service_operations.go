@@ -451,32 +451,59 @@ func writeServiceOperationRequestConflict(w http.ResponseWriter) {
 // rejectIfServiceOperationBusy gates synchronous package mutations that have
 // not yet moved to the durable job runner.
 func (p *Panel) beginServiceMutation(w http.ResponseWriter, r *http.Request) (func(), bool) {
-	// A reviewed setup owns the package/configuration sequence until it reaches
-	// a terminal state; parallel manual changes would invalidate later steps.
-	if active, err := p.serverSetupExecutionMutating(r.Context()); err != nil {
+	release, refusal, err := p.admitServiceMutation(r.Context())
+	switch {
+	case err != nil:
 		writeServerError(w, err)
 		return nil, true
-	} else if active {
+	case refusal == serviceMutationRefusedSetup:
 		writeCodedError(w, http.StatusConflict, "server_setup_busy", "Server setup is in progress. Follow its current operation.", "/setup")
 		return nil, true
+	case refusal != "":
+		if refusal == serviceMutationRefusedBusy {
+			refusal = ""
+		}
+		writeServiceOperationBusyReason(w, refusal)
+		return nil, true
+	}
+	return release, false
+}
+
+// The refusals of admitServiceMutation that are not a busy reason of their own.
+const (
+	serviceMutationRefusedSetup = "server_setup_busy"
+	serviceMutationRefusedBusy  = "busy"
+)
+
+// admitServiceMutation is the admission of one service mutation, for a
+// person's request (beginServiceMutation) and for the panel's own work that
+// runs without one (webmail_address_auto.go): a reviewed setup that is
+// changing the server, another operation, or an Agent job holds it. It
+// returns the held lease's release, or the refusal (serviceMutationRefusedSetup,
+// serviceMutationRefusedBusy or a busy reason such as agent_startup), or an
+// error when admission could not be checked; nothing is held then.
+func (p *Panel) admitServiceMutation(ctx context.Context) (func(), string, error) {
+	// A reviewed setup owns the package/configuration sequence until it reaches
+	// a terminal state; parallel manual changes would invalidate later steps.
+	if active, err := p.serverSetupExecutionMutating(ctx); err != nil {
+		return nil, "", err
+	} else if active {
+		return nil, serviceMutationRefusedSetup, nil
 	}
 	if !p.serviceMutationMu.TryLock() {
-		writeServiceOperationBusy(w)
-		return nil, true
+		return nil, serviceMutationRefusedBusy, nil
 	}
 	release := p.serviceMutationMu.Unlock
-	op, err := p.activeServiceOperation(r.Context())
+	op, err := p.activeServiceOperation(ctx)
 	if err != nil {
 		release()
-		writeServerError(w, err)
-		return nil, true
+		return nil, "", err
 	}
 	if op != nil {
 		release()
-		writeServiceOperationBusy(w)
-		return nil, true
+		return nil, serviceMutationRefusedBusy, nil
 	}
-	statusCtx, statusCancel := context.WithTimeout(r.Context(), panelMutationFinishTimeout)
+	statusCtx, statusCancel := context.WithTimeout(ctx, panelMutationFinishTimeout)
 	agentJob, statusErr := p.statusAgentMutation(statusCtx, "")
 	statusCancel()
 	if statusErr != nil {
@@ -486,19 +513,18 @@ func (p *Panel) beginServiceMutation(w http.ResponseWriter, r *http.Request) (fu
 		// cause keeps the generic answer.
 		// Kabul her değişiklikten önce denetlenir; ulaşılamayan Agent'ı
 		// writeServerError adıyla söyler, diğer nedenler genel yanıtta kalır.
-		writeServerError(w, fmt.Errorf("verify privileged service mutation admission: %w", statusErr))
-		return nil, true
+		return nil, "", fmt.Errorf("verify privileged service mutation admission: %w", statusErr)
 	}
 	if agentJob != nil && agentMutationActive(agentJob.Status) {
 		release()
 		reason := serviceOperationBusyReason(agentJob, panelProcessStartedAt, time.Now())
 		if reason != "" {
 			log.Printf("[409] service mutation refused: start-up work %s holds the server", hostMutationBusyHolderName(agentJob))
+			return nil, reason, nil
 		}
-		writeServiceOperationBusyReason(w, reason)
-		return nil, true
+		return nil, serviceMutationRefusedBusy, nil
 	}
-	return release, false
+	return release, "", nil
 }
 
 func newServiceOperationID() (string, error) {

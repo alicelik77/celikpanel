@@ -120,6 +120,9 @@ func (p *Panel) runServiceInstall(
 		}
 		result["installed"] = true
 		result["success"] = true
+		// 20 Dec 2026: webmail without an address gets one by itself once
+		// this operation has released the server (webmail_address_auto.go).
+		p.pokeWebmailAddressAutoAfterInstall()
 		return result, nil
 	}
 

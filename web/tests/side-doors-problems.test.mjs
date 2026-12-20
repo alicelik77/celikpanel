@@ -27,9 +27,11 @@ import { trSiteLimitsApplyScreens } from '../src/i18n/screens/siteLimitsApply/tr
 import { enDbLimitsWords } from '../src/i18n/dbLimitsWords/en.ts';
 import { trDbLimitsWords } from '../src/i18n/dbLimitsWords/tr.ts';
 import { enWebmailAddressScreens } from '../src/i18n/screens/webmailAddress/en.ts';
+import { enWebmailAutoScreens } from '../src/i18n/screens/webmailAuto/en.ts';
 import { enSiteLimitsLane } from '../src/i18n/siteLimitsLane/en.ts';
 import { trSiteLimitsLane } from '../src/i18n/siteLimitsLane/tr.ts';
 import { trWebmailAddressScreens } from '../src/i18n/screens/webmailAddress/tr.ts';
+import { trWebmailAutoScreens } from '../src/i18n/screens/webmailAuto/tr.ts';
 import { enSiteTasksScreens as enSiteTasksPart } from '../src/i18n/screens/siteTasks/en.ts';
 import { enSiteTasksProblemsScreens as enSiteTasksSplit } from '../src/i18n/screens/siteTasksProblems/en.ts';
 // 11 Dec 2026: the address block's lines moved from siteTasksProblems to their own part.
@@ -99,8 +101,8 @@ test('every kind the list shows has a title, body and action in English and Turk
   // own words fetched with the line (src/i18n/dbLimitsWords); S4 R2b's lines
   // (tasks, cron.allow, lingering) in the siteTasks part; alpha.150's line of a site the panel could
   // not move by itself in the site limits lane, loaded with Problems now (src/i18n/siteLimitsLane).
-  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens, ...enVpnFilterLinesScreens, ...enComponentInstallScreens };
-  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens, ...trVpnFilterLinesScreens, ...trComponentInstallScreens };
+  const en = { ...enMonitoringScreens, ...enProblemsNowScreens, ...enSideDoorsScreens, ...enSiteJobsScreens, ...enSideDoorsUndoScreens, ...enMailDatabasesScreens, ...enPgLeftoversScreens, ...enWebmailAddressScreens, ...enWebmailAutoScreens, ...enSiteLimitsScreens, ...enSiteLimitsApplyScreens, ...enDbLimitsWords, ...enSiteTasksScreens, ...enSiteLimitsLane, ...enSecurityScreens, ...enDbtoolsServerScreens, ...enSitePHPServiceScreens, ...enSitePHPChangeScreens, ...enPgPeerProblemsScreens, ...enReachScreens, ...enReachLinesScreens, ...enReachAdminScreens, ...enReachMoreScreens, ...enReachWordsScreens, ...enVpnFilterLinesScreens, ...enComponentInstallScreens };
+  const tr = { ...trMonitoringScreens, ...trProblemsNowScreens, ...trSideDoorsScreens, ...trSiteJobsScreens, ...trSideDoorsUndoScreens, ...trMailDatabasesScreens, ...trPgLeftoversScreens, ...trWebmailAddressScreens, ...trWebmailAutoScreens, ...trSiteLimitsScreens, ...trSiteLimitsApplyScreens, ...trDbLimitsWords, ...trSiteTasksScreens, ...trSiteLimitsLane, ...trSecurityScreens, ...trDbtoolsServerScreens, ...trSitePHPServiceScreens, ...trSitePHPChangeScreens, ...trPgPeerProblemsScreens, ...trReachScreens, ...trReachLinesScreens, ...trReachAdminScreens, ...trReachMoreScreens, ...trReachWordsScreens, ...trVpnFilterLinesScreens, ...trComponentInstallScreens };
   for (const kind of shown) {
     // alpha.143: mail_signing and mail_autoresponder_foreign have one body
     // per state instead of one body (their own tests check them).

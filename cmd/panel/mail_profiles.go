@@ -508,6 +508,8 @@ func (p *Panel) handleMailProfileInstall(w http.ResponseWriter, r *http.Request)
 			writeServerError(w, err)
 			return
 		}
+		// A saved mail host name is the name webmail gets by itself.
+		p.pokeWebmailAddressAuto()
 	}
 	actor := captureServiceOperationActor(r)
 	op, err := p.createServiceOperationRequest(
@@ -657,6 +659,7 @@ func (p *Panel) runMailProfileInstall(
 	if err := p.setSetting(ctx, settingMailHostname, desiredHostname); err != nil {
 		return result, mailProfileInstallFailure(fmt.Errorf("save mail identity: %w", err))
 	}
+	p.pokeWebmailAddressAuto()
 	result["mail_hostname"] = desiredHostname
 
 	completed := make([]string, 0, len(profile.Services))

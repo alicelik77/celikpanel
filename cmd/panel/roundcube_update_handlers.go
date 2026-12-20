@@ -234,13 +234,16 @@ func (p *Panel) handleRoundcubeUpdate(w http.ResponseWriter, r *http.Request) {
 		// address (webmail_url), so the screens offer the link to open it.
 		link := p.webmailLink(r.Context())
 		ready := link != ""
+		// 20 Dec 2026: the Components row says what the address waits for
+		// while the panel gives it one (webmail_address_auto.go).
+		address := p.webmailAutoSummary(r.Context())
 		response, err := readRoundcubeUpdateFromAgent(p, r.Context())
 		if err != nil {
 			log.Printf("webmail update check: %v", err)
-			json.NewEncoder(w).Encode(map[string]any{"state": "unknown", "last_update": last, "webmail_ready": ready, "webmail_url": link})
+			json.NewEncoder(w).Encode(map[string]any{"state": "unknown", "last_update": last, "webmail_ready": ready, "webmail_url": link, "webmail_address": address})
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"state": "read", "check": response, "last_update": last, "webmail_ready": ready, "webmail_url": link})
+		json.NewEncoder(w).Encode(map[string]any{"state": "read", "check": response, "last_update": last, "webmail_ready": ready, "webmail_url": link, "webmail_address": address})
 	case http.MethodPost:
 		if !p.requireSubsystemOperational(w, degradedSubsystemServiceOperations) {
 			return
