@@ -523,6 +523,7 @@ var auditActionNames = []string{
 	"webmail.address.dns_record.requested",
 	"webmail.address.dns_record.unknown",
 	"webmail.address.failed",
+	"webmail.address.leave",
 	"webmail.address.recovered",
 	"webmail.address.recovered.failed",
 	"webmail.address.remove",
