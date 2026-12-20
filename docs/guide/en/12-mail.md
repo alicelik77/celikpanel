@@ -68,7 +68,7 @@ When your mail is still at another provider, this server can copy the messages o
 4. Press **Check**. Each line says whether the old server accepted the sign-in, how many folders and messages it has, and whether they fit in the mailbox here. Mail that reached a mailbox here another way (not copied by this tool) is not recognised and can appear twice.
 5. The window names the mailboxes it creates here first, with the same password. Read **Before you start**, then press **Start copying**.
 
-You may close the window or the browser: the copy goes on, two mailboxes at a time, and the Mail section shows how far it is. **Stop** ends it; what was copied stays.
+You may close the window or the browser: the copy goes on, two mailboxes at a time, and the Mail section shows how far it is. **Stop** ends it; what was copied stays. Mail that reaches the old server while a copy runs may wait for the next copy.
 
 Then:
 

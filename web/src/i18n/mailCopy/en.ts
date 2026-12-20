@@ -64,7 +64,7 @@ export const enMailCopy = {
     'mcopy.state.waiting': 'Waiting for its turn (two mailboxes are copied at a time).',
     'mcopy.state.copying': 'Copying: folder {folder} of {folders}, {messages} of {total} messages so far.',
     'mcopy.state.copyingStart': 'Copying: reading the old server…',
-    'mcopy.state.done': 'Copied from {host} on {day}: all {n} messages of the old mailbox are here.',
+    'mcopy.state.done': 'Copied from {host} on {day}: all {n} messages the old mailbox held when the copy started are here, except any deleted here after an earlier copy. Copy again later for mail that arrived there since.',
     'mcopy.state.doneNothing': 'Copied from {host} on {day}: the old mailbox holds no messages.',
     'mcopy.kind.verified_failure': 'Failed',
     'mcopy.kind.prerequisite': 'Needs something first',

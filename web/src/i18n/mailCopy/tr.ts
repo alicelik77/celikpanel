@@ -60,7 +60,7 @@ export const trMailCopy: Record<MailCopyKey, string> = {
     'mcopy.state.waiting': 'Sırasını bekliyor (aynı anda iki posta kutusu kopyalanır).',
     'mcopy.state.copying': 'Kopyalanıyor: klasör {folder}/{folders}, şimdiye kadar {messages}/{total} ileti.',
     'mcopy.state.copyingStart': 'Kopyalanıyor: eski sunucu okunuyor…',
-    'mcopy.state.done': '{day} günü {host} adresinden kopyalandı: eski posta kutusunun {n} iletisinin hepsi burada.',
+    'mcopy.state.done': '{day} günü {host} adresinden kopyalandı: kopyalama başladığında eski posta kutusunda olan {n} iletinin hepsi burada; önceki bir kopyalamadan sonra burada silinenler hariç. Oraya sonradan gelen posta için daha sonra yeniden kopyalayın.',
     'mcopy.state.doneNothing': '{day} günü {host} adresinden kopyalandı: eski posta kutusunda ileti yok.',
     'mcopy.kind.verified_failure': 'Başarısız',
     'mcopy.kind.prerequisite': 'Önce bir şey gerekiyor',

@@ -46,7 +46,7 @@ test('the window keeps no password in browser storage and asks no browser dialog
 // no tool or server text reaches the screen, and the window promises only
 // what was measured.
 const panel = read('../../cmd/panel/mail_copy.go');
-const deleteWords = read('../src/i18n/screens/mailDatabases/en.ts') + read('../src/i18n/screens/mailDatabases/tr.ts');
+const deleteWords = read('../src/i18n/screens/domainDelete/en.ts') + read('../src/i18n/screens/domainDelete/tr.ts');
 
 test('the panel\'s refusals in the window have words in both languages', () => {
   const codes = new Set([...panel.matchAll(/"(MAIL_COPY_[A-Z_]+)"/g)].map((m) => m[1]));
@@ -71,7 +71,7 @@ test('the window says what is measured: counts, the twice warning, copied before
   assert.doesNotMatch(tr, /zaten burada|bir şey eklemez/i);
   assert.match(en, /'mcopy\.promise\.again': '[^']*Mail this tool copied before is not copied again\./);
   assert.match(tr, /'mcopy\.promise\.again': '[^']*Bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz\./);
-  assert.match(en, /'mcopy\.state\.done': '[^']*all \{n\} messages of the old mailbox are here/);
+  assert.match(en, /'mcopy\.state\.done': '[^']*all \{n\} messages the old mailbox held when the copy started are here, except any deleted here after an earlier copy\. Copy again later/);
   assert.match(screen, /n: run\.messages_total/);
   assert.match(screen, /mcopy\.result\.twice/);
   assert.match(tr, /'mcopy\.kind\.stopped': 'Durduruldu'/);

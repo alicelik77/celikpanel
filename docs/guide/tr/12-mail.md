@@ -68,7 +68,7 @@ Postanız hâlâ başka bir sağlayıcıdaysa bu sunucu, oradaki her posta kutus
 4. **Denetle** düğmesine basın. Her satır, eski sunucunun girişi kabul edip etmediğini, kaç klasör ve ileti bulunduğunu ve bunların buradaki posta kutusuna sığıp sığmadığını söyler. Buradaki bir posta kutusuna başka bir yolla gelmiş (bu araçla kopyalanmamış) posta tanınmaz ve iki kez görünebilir.
 5. Pencere, burada önce oluşturacağı posta kutularını adlarıyla gösterir; bunlar aynı parolayla oluşturulur. **Başlamadan önce** kısmını okuyun, sonra **Kopyalamayı başlat** düğmesine basın.
 
-Pencereyi ya da tarayıcıyı kapatabilirsiniz: kopyalama sürer, aynı anda iki posta kutusu kopyalanır ve E-posta bölümü ne kadarının bittiğini gösterir. **Durdur** kopyalamayı bitirir; kopyalanmış olan kalır.
+Pencereyi ya da tarayıcıyı kapatabilirsiniz: kopyalama sürer, aynı anda iki posta kutusu kopyalanır ve E-posta bölümü ne kadarının bittiğini gösterir. **Durdur** kopyalamayı bitirir; kopyalanmış olan kalır. Kopyalama sürerken eski sunucuya gelen posta bir sonraki kopyalamayı bekleyebilir.
 
 Sonra:
 

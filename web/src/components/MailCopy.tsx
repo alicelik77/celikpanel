@@ -177,10 +177,12 @@ function MailCopyRuns({ domainId, runs, readOnly, onChanged, onAgain }: {
                     else if (run.state === 'copying') text = run.folders_total > 0
                         ? t('mcopy.state.copying', { folder: Math.max(run.folders_done, 1), folders: run.folders_total, messages: run.messages_copied, total: run.messages_total })
                         : t('mcopy.state.copyingStart');
-                    else if (run.state === 'done') text = (run.messages_total > 0
+                    // The done line always says to copy again for mail that arrived
+                    // meanwhile: measured, the tool also ends well when it did not
+                    // see all of it (OLD_CHANGED_DURING_COPY says the same).
+                    else if (run.state === 'done') text = run.messages_total > 0
                         ? t('mcopy.state.done', { host: run.old_host, day, n: run.messages_total })
-                        : t('mcopy.state.doneNothing', { host: run.old_host, day }))
-                        + (run.code === 'OLD_CHANGED_DURING_COPY' ? ` ${t('mcopy.code.OLD_CHANGED_DURING_COPY')}` : '');
+                        : t('mcopy.state.doneNothing', { host: run.old_host, day });
                     else text = `${t(run.code === 'STOPPED_BY_PERSON' ? 'mcopy.kind.stopped' : `mcopy.kind.${run.class || 'unknown'}` as MailCopyWordKey)}: ${reason(run.code, run.old_host, run.cert_names)}`;
                     return (
                         <li key={run.id} className="flex flex-wrap gap-x-2" data-mail-copy-run={run.state}>

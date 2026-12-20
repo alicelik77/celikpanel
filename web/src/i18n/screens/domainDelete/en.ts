@@ -68,6 +68,7 @@ export const enDomainDeleteScreens = {
     'holding.left.more': 'More mail folders are left in place than one list can show, so only part of them is listed. As you keep these 30 days, the rest appear here.',
     // 17 Dec 2026: a subdomain's DNS step failed; a later publication of its parent's zone still finishes it ("sites" is full).
     'domains.deletionReason.dns_removal_failed_parent': 'Removing this subdomain from its parent domain’s DNS zone did not succeed, so the deletion stopped at this step. Its website and mail settings were already removed. CelikPanel does not try this again by itself, but the next successful publication of the parent domain’s zone (for example after a change to its DNS records) takes it out too, and the deletion then finishes by itself. To finish it now, the server administrator checks Server → DNS and peer servers, then uses “Retry this deletion”.',
+    'err.MAIL_COPY_ACTIVE': 'Mail is being copied into it from another server, so nothing was deleted. Stop the copy first (the domain\'s Mail section, Stop), then delete.',
 } as const;
 
 export type DomainDeleteScreenKey = keyof typeof enDomainDeleteScreens;
