@@ -20,6 +20,7 @@ export const trWebmailAutoScreens: Record<WebmailAutoScreenKey, string> = {
     'waddr.reason.record_refused': '{zone} bölgesi {host} için kaydı kabul etmedi; bu yüzden panel web postasına bu adresi vermeyi durdurdu.',
     'waddr.reason.refused': 'Sunucu web postasına {host} adresini kendiliğinden geçmeyecek bir nedenle vermedi; bu yüzden panel durdu.',
     'waddr.reason.web_server': 'Panel web postasına {host} adresini verecek, ama web sunucusu (nginx) çalışmıyor.',
+    'waddr.reason.apache': 'Web postası nginx arkasında çalışır; bu sunucunun web sunucusu Apache olduğundan panel burada web postasına adres vermez. Posta uygulamaları eskisi gibi çalışır.',
     'waddr.reason.no_name': 'Panel web postasına verebileceği bir ad bulamadı: posta sunucusunun kendine ait bir ana makine adı yok ve panelin kendi adında web postasını altına koyacak bir alan adı yok.',
     'waddr.reason.other': 'Panel web postasına {host} adresini veriyor ve sunucuyu bekliyor.',
     'waddr.who.nobody': 'Sizin bir şey yapmanız gerekmiyor. Panel kendisi yeniden bakar ve işi bitirir.',

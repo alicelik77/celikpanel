@@ -54,6 +54,7 @@ type webmailAutoTestWorld struct {
 	addCode  int
 	licensed bool
 	present  bool
+	apache   bool
 }
 
 func newWebmailAutoTestWorld(t *testing.T, answers webmailAddressTestResolver, firewall FirewallStatusResp) *webmailAutoTestWorld {
@@ -81,7 +82,7 @@ func newWebmailAutoTestWorld(t *testing.T, answers webmailAddressTestResolver, f
 	webmailAutoInstalled = func(*Panel, context.Context) map[string]bool {
 		world.mu.Lock()
 		defer world.mu.Unlock()
-		return map[string]bool{"roundcube": world.present, "nginx": true}
+		return map[string]bool{"roundcube": world.present, "nginx": !world.apache, "apache": world.apache}
 	}
 	webmailAutoPanelCertHost = func() string { return "panel.celikhost.com" }
 	readMailProfileHostname = func() (string, error) { return "panel.celikhost.com", nil }
@@ -571,6 +572,26 @@ func TestWebmailAutoDoesNothingWithoutLicenceOrWebmail(t *testing.T) {
 	}
 	if problems := world.panel.webmailAutoProblems(context.Background()); len(problems) != 0 {
 		t.Fatalf("problems without webmail: %+v", problems)
+	}
+}
+
+// D-055: on a server whose web server is Apache, webmail stays refused with
+// its reason; nothing is checked, added or enabled, and Problems now does not
+// ask the owner for something he cannot finish here.
+func TestWebmailAutoAssignsNothingOnApache(t *testing.T) {
+	world := newWebmailAutoTestWorld(t, webmailAddressTestResolver{"mail.celikhost.com": {"203.0.113.10"}}, FirewallStatusResp{})
+	world.apache = true
+	world.pass()
+	world.pass()
+	view := world.panel.webmailAutoViewFor(context.Background())
+	if view.State != webmailAutoNone || view.Reason != "apache" || world.operations() != 0 || len(world.added) != 0 {
+		t.Fatalf("Apache: %+v, %d operations, %d records", view, world.operations(), len(world.added))
+	}
+	if problems := world.panel.webmailAutoProblems(context.Background()); len(problems) != 0 {
+		t.Fatalf("problems on Apache: %+v", problems)
+	}
+	if _, ok := world.panel.webmailAddress(context.Background()); ok {
+		t.Fatal("an address was assigned on Apache")
 	}
 }
 

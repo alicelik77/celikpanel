@@ -112,7 +112,8 @@ function AddressFacts({ value, onChanged, onLook }: { value: WebmailAddressRead;
     const shown: WebmailAddressOperation | null = flow.operation ?? value.lastOperation;
     const working = flow.following || flow.starting || (shown !== null && (shown.status === 'queued' || shown.status === 'running'));
     const needsAgain = address !== null && status !== null && !status.present;
-    const formOpen = address === null ? auto === null || auto.state === 'none' || editing : editing || needsAgain;
+    // On Apache (D-055) webmail stays refused with its reason: no form is offered for it.
+    const formOpen = address === null ? auto === null || (auto.state === 'none' && auto.reason !== 'apache') || editing : editing || needsAgain;
     const defaultHost = needsAgain && address ? address.host : address && value.suggestion === address.host ? '' : value.suggestion;
     const host = typedHost ?? defaultHost;
 
@@ -551,6 +552,13 @@ function AutoFacts({ auto, editing, copied, onCopy, onCheck, onChoose }: {
     const { t, locale } = useI18n();
     const vars = { host: auto.host, zone: auto.zone, peer: auto.peer };
     // No usable name: the reason, and the form below (already open) asks for one.
+    if (auto.state === 'none' && auto.reason === 'apache') {
+        return (
+            <div className="space-y-2" data-webmail-auto="apache">
+                <LifeLine tone="info" attr="webmail-auto-reason">{t('waddr.reason.apache')}</LifeLine>
+            </div>
+        );
+    }
     if (auto.state === 'none') {
         return (
             <div className="space-y-2" data-webmail-auto="none">

@@ -28,6 +28,7 @@ export const enWebmailAutoScreens = {
     'waddr.reason.record_refused': 'The zone {zone} refused the record for {host}, so the panel stopped giving webmail this address.',
     'waddr.reason.refused': 'The server did not give webmail the address {host}, for a reason that does not pass by itself, so the panel stopped.',
     'waddr.reason.web_server': 'The panel will give webmail the address {host}, but the web server (nginx) is not running.',
+    'waddr.reason.apache': 'Webmail runs behind nginx, and this server’s web server is Apache, so the panel gives webmail no address here. Mail apps work as before.',
     'waddr.reason.no_name': 'The panel found no name it can give webmail: the mail server has no host name of its own, and the panel’s own name has no domain to put webmail under.',
     'waddr.reason.other': 'The panel is giving webmail the address {host} and waits for the server.',
     'waddr.who.nobody': 'Nothing is needed from you. The panel looks again by itself and finishes.',

@@ -380,6 +380,15 @@ func (p *Panel) webmailAutoPass(ctx context.Context) time.Duration {
 	}
 
 	record := p.readWebmailAutoRecord(ctx)
+	// D-055: webmail runs behind nginx. On a server whose web server is
+	// Apache it stays refused with its reason and nothing is assigned.
+	if installed["apache"] && !installed["nginx"] && record.OperationID == "" {
+		if record.State != webmailAutoNone || record.Reason != "apache" {
+			record = webmailAutoRecord{State: webmailAutoNone, Reason: "apache", Who: webmailAutoWhoOwner, Since: now.Format(time.RFC3339)}
+			_ = p.saveWebmailAutoRecord(ctx, record)
+		}
+		return webmailAutoIdleWait
+	}
 	// An enable this worker started: its end is read from its durable row,
 	// whoever finished it (the run, or the recovery after a restart).
 	if record.OperationID != "" {
@@ -776,6 +785,9 @@ func (p *Panel) webmailAutoProblems(ctx context.Context) []monitoringProblem {
 	}
 	view := p.webmailAutoViewFor(ctx)
 	switch {
+	case view.State == webmailAutoNone && view.Reason == "apache":
+		// A stated refusal (D-055), not something the owner can finish here.
+		return nil
 	case view.State == webmailAutoNone,
 		(view.State == webmailAutoWaiting || view.State == webmailAutoStopped) && view.Who == webmailAutoWhoOwner:
 	default:

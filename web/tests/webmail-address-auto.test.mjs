@@ -91,8 +91,8 @@ test('the card says the reason first, who acts and the next action for every wai
   // The owner's removal: said, and an address is given again only by his choice.
   assert.equal(fill(enScreens['waddr.removed'], { host: fill(enScreens['waddr.removedHost'], { host: 'mail.example.test' }) }), 'You removed webmail’s address (mail.example.test). The panel does not give it one again by itself; mail apps work meanwhile.');
   assert.match(card, /data-webmail-auto-give="">\{t\('waddr\.give'\)\}/);
-  // The form opens only on the person's choice while the panel gives the address (or when no name is usable).
-  assert.match(card, /const formOpen = address === null \? auto === null \|\| auto\.state === 'none' \|\| editing : editing \|\| needsAgain;/);
+  // The form opens only on the person's choice while the panel gives the address (or when no name is usable, Apache aside).
+  assert.match(card, /const formOpen = address === null \? auto === null \|\| \(auto\.state === 'none' && auto\.reason !== 'apache'\) \|\| editing : editing \|\| needsAgain;/);
 });
 
 test('reading starts nothing: the card only reads again while the panel gives the address', () => {
@@ -124,4 +124,13 @@ test('Problems now names only the owner’s part, worded by its reason, in both 
 
 test('the Turkish chip of a bundle’s part is "dahil"', () => {
   assert.equal(trScreens['services.bundles.chip.included'], 'dahil');
+});
+
+test('on Apache webmail stays refused with its reason: no form, no Problems now line', () => {
+  const card = read('../src/components/WebmailAddressCard.tsx');
+  assert.match(card, /auto\.state === 'none' && auto\.reason !== 'apache'/, 'no address form is offered on Apache');
+  assert.match(card, /auto\.state === 'none' && auto\.reason === 'apache'[\s\S]{0,300}waddr\.reason\.apache/);
+  assert.ok(enScreens['waddr.reason.apache'] && trScreens['waddr.reason.apache']);
+  assert.match(enScreens['waddr.reason.apache'], /Apache/);
+  assert.match(trScreens['waddr.reason.apache'], /Apache/);
 });
