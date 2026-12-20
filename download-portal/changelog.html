@@ -48,6 +48,26 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.4" aria-labelledby="h-v0.1.0-beta.4">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.4">v0.1.0-beta.4</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.4</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On the Databases page of the left menu, Open opens the database in CelikDBManager.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Fixed</th><td data-k="Change">The first update of a server whose first start was slow no longer stops at the check of the panel’s certificate files: the update repairs the two files by itself, and the installer waits for the panel’s first certificate.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Copy mail from another server: in a domain’s Mail section, the messages of each mailbox at the old provider are copied into the mailbox of the same address here, over IMAP with TLS on port 993. The old server is only read, and the old password is not kept.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A mailbox’s first copy deletes nothing here. Copying again copies only what is new, and deletes here what was deleted at the old server since the last copy; the window says so and asks first.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Webmail gets its address by itself, from the mail host name saved in the panel or a domain the panel knows is its own. The address can be changed, and an address you remove stays removed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Copying mail needs Dovecot 2.4 on this server (Debian 13, Ubuntu 26.04), copies two mailboxes at a time for the whole server, and was tried against the lab’s own old server.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.4.md">Full release notes of v0.1.0-beta.4</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.3" aria-labelledby="h-v0.1.0-beta.3">
 <header><span class="num">2026-12-20</span><h2 id="h-v0.1.0-beta.3">v0.1.0-beta.3</h2></header>
 <div>
