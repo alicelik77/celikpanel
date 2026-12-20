@@ -1,0 +1,66 @@
+{
+  "version": "v0.1.0-beta.5",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.5.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:5",
+    "says": "Forward an address to several addresses, search inside messages"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "A forwarded address can go to several addresses, at most 20, typed or pasted. With “Keep it in the mailbox too”, a mailbox’s mail is forwarded and stays in the mailbox as well; before Save, the form says where the mail will go.",
+        "tr": "Yönlendirilen bir adres, yazılarak ya da yapıştırılarak en çok 20 adrese gidebilir. “Posta kutusunda da kalsın” ile bir posta kutusunun postası yönlendirilir ve kutuda da kalır; Kaydet’ten önce form postanın nereye gideceğini söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:33",
+        "says": "One address can be forwarded to at most 20 addresses."
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Search inside messages: with the mail server’s index of the text of messages, a search answers at once in every mail program and in webmail, also in large mailboxes. The administrator turns it on with one press on the mail server’s page; an update never turns it on.",
+        "tr": "İleti içinde arama: posta sunucusunun ileti metinleri dizini sayesinde bir arama, büyük posta kutularında da her posta programında ve web postasında hemen yanıt verir. Sunucu yöneticisi onu posta sunucusunun sayfasında bir basışla açar; güncelleme onu hiçbir zaman açmaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:130",
+        "says": "Searching in the text of messages answers at once in every mail program"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "A mailbox’s largest size is typed and shown in GB, with “No limit” beside it; a hosting plan’s largest mailbox still applies. The form for a new mailbox starts at 1 GB every time. The copy tool guards the disk for every mailbox and shows its progress while the old mailbox is still being read.",
+        "tr": "Posta kutusunun en büyük boyutu GB olarak yazılır ve gösterilir, yanında “Sınır yok” vardır; barındırma planının en büyük posta kutusu sınırı sürer. Yeni posta kutusunun formu her seferinde 1 GB ile başlar. Kopyalama aracı her posta kutusu için diski korur ve eski posta kutusu hâlâ okunurken de ilerlemesini gösterir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:90",
+        "says": "A mailbox's largest size is typed and shown in GB"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On a domain with a catch-all address, mail to the domain’s mailboxes went to the catch-all’s address unless the mailbox had a forwarder of its own. Each mailbox now keeps its own mail; the update corrects such a server by itself. Mail that already went to the catch-all’s address stays there.",
+        "tr": "Catch-all adresi olan bir alan adında, alan adının posta kutularına gelen posta, posta kutusunun kendi yönlendirmesi yoksa catch-all adresine gidiyordu. Her posta kutusu artık kendi postasını alır; güncelleme böyle bir sunucuyu kendiliğinden düzeltir. Catch-all adresine zaten gitmiş olan posta orada kalır."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:73",
+        "says": "on a domain with a catch-all address, mail sent to a"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Mailboxes are not part of the panel’s backups. Mail delivered to a mailbox is added to the search index at its next search or by the daily look. The plans’ rights editor still shows the largest mailbox in MB.",
+        "tr": "Posta kutuları panelin yedeklerine dahil değildir. Bir posta kutusuna teslim edilen posta arama dizinine, bir sonraki aranışında ya da günlük bakışta eklenir. Planların hak düzenleyicisi en büyük posta kutusunu hâlâ MB olarak gösterir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:268",
+        "says": "Mailboxes are not part of the panel's backups."
+      }
+    }
+  ]
+}
