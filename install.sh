@@ -3581,16 +3581,41 @@ panel_tls_state_ready() {
         [[ "$(tail -n 1 -- "$file" 2>/dev/null)" == "-----END "* ]] || return 1
     done
 }
-panel_tls_wait_until=$((SECONDS + 60))
-until panel_tls_state_ready; do
-    "$SYSTEMCTL_BIN" is-active --quiet celikpanel-panel.service || \
-        die "The panel did not start — inspect 'journalctl -u celikpanel-panel'" \
-            "Panel başlamadı — 'journalctl -u celikpanel-panel' inceleyin"
-    (( SECONDS < panel_tls_wait_until )) || \
-        die "The panel did not create its first certificate within 60 seconds — inspect 'journalctl -u celikpanel-panel', then run the installer again" \
-            "Panel ilk sertifikasini 60 saniye icinde olusturmadi — 'journalctl -u celikpanel-panel' inceleyin, sonra kurulumu yeniden calistirin"
-    sleep 0.5
-done
+# The panel writes that pair only when panel.env tells it to serve its own
+# certificate from this folder. With TLS off, an owner's explicit certificate
+# pair or another TLS folder there is nothing to wait for here.
+# Panel bu çifti yalnız panel.env kendi sertifikasını bu klasörden sunmasını
+# söylediğinde yazar; öbür durumlarda burada beklenecek bir şey yoktur.
+panel_tls_env_value() {
+    local key=$1 line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        if [[ "$line" == "$key="* ]]; then
+            printf '%s' "${line#*=}"
+            return 0
+        fi
+    done < "$PANEL_ENV"
+}
+panel_tls_serves_managed_pair() {
+    local dir
+    [[ "$(panel_tls_env_value CELIKPANEL_TLS)" == 1 ]] || return 1
+    [[ -z "$(panel_tls_env_value CELIKPANEL_TLS_CERT)" ]] || return 1
+    dir=$(panel_tls_env_value CELIKPANEL_TLS_DIR)
+    [[ -z "$dir" || "$dir" == "$PANEL_TLS_DIR" ]]
+}
+if panel_tls_serves_managed_pair; then
+    panel_tls_wait_until=$((SECONDS + 60))
+    until panel_tls_state_ready; do
+        "$SYSTEMCTL_BIN" is-active --quiet celikpanel-panel.service || \
+            die "The panel did not start — inspect 'journalctl -u celikpanel-panel'" \
+                "Panel başlamadı — 'journalctl -u celikpanel-panel' inceleyin"
+        (( SECONDS < panel_tls_wait_until )) || \
+            die "The panel did not create its first certificate within 60 seconds — inspect 'journalctl -u celikpanel-panel', then run the installer again" \
+                "Panel ilk sertifikasini 60 saniye icinde olusturmadi — 'journalctl -u celikpanel-panel' inceleyin, sonra kurulumu yeniden calistirin"
+        sleep 0.5
+    done
+else
+    sleep 1
+fi
 "$SYSTEMCTL_BIN" is-active --quiet celikpanel-panel.service || \
     die "The panel did not start — inspect 'journalctl -u celikpanel-panel'" \
         "Panel başlamadı — 'journalctl -u celikpanel-panel' inceleyin"
