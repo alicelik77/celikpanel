@@ -761,6 +761,11 @@ func (p *Panel) webmailAutoViewFor(ctx context.Context) webmailAutoView {
 	if !webmailAutoLicensed(p, ctx) {
 		return webmailAutoView{State: webmailAutoOff}
 	}
+	// Webmail not installed: nothing is being given (lab, 20 Dec 2026: the
+	// view said "pending" after Roundcube was uninstalled).
+	if installed := webmailAutoInstalled(p, ctx); installed != nil && !installed["roundcube"] {
+		return webmailAutoView{State: webmailAutoOff}
+	}
 	record := p.readWebmailAutoRecord(ctx)
 	switch record.State {
 	case webmailAutoWorking, webmailAutoWaiting, webmailAutoStopped, webmailAutoNone:

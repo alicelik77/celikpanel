@@ -570,6 +570,9 @@ func TestWebmailAutoDoesNothingWithoutLicenceOrWebmail(t *testing.T) {
 	if world.operations() != 0 {
 		t.Fatal("an address for webmail that is not installed")
 	}
+	if view := world.panel.webmailAutoViewFor(context.Background()); view.State != webmailAutoOff {
+		t.Fatalf("webmail not installed is said as %+v", view)
+	}
 	if problems := world.panel.webmailAutoProblems(context.Background()); len(problems) != 0 {
 		t.Fatalf("problems without webmail: %+v", problems)
 	}
