@@ -69,6 +69,7 @@ const guide: GuideIndex = {
     [5,"webmail","Webmail",""],
     [5,"mail-programs","Settings for mail programs",""],
     [5,"authentication","Mail that lands in spam",""],
+    [5,"copy","Copying mail from another provider",""],
     [6,"","Databases","database mysql mariadb postgresql user password phpmyadmin phppgadmin privileges"],
     [6,"domain-databases","In the domain's Databases section",""],
     [6,"databases-page","The Databases page",""],

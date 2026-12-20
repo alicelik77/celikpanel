@@ -14,7 +14,7 @@ const chapter = {
     ["ol",[[["b","Kaynak:"]," ",["b","Sunucudaki arşiv yolu"]," alanını doldurup ",["b","Arşivi incele"]," düğmesine basın. Sayfa arşivin içeriğini listeler."],[["b","Önizleme:"]," ",["b","Hedef abonelik"]," ile içe aktarılacak alan adını ve nelerin geleceğini seçin: web sitesi dosyaları, posta hesapları ve yönlendirmeler, DNS kayıtları, veritabanları."],[["b","İçe aktarmayı başlat"]," düğmesine basın."],[["b","Sonuç:"]," içe aktarma bitti, bir kısmı aktarıldı ya da sonucu bilinmiyor."]]],
     ["p","\"Bir kısmı\" gelmeyen parçaları listeler; onları elle taşıyın. \"Bilinmiyor\" yanıtın kaybolduğu anlamına gelir: yeniden başlatmadan önce alan adına bakın."],
     ["h",2,"limits","Taşınmayanlar"],
-    ["ul",["Posta kutularındaki mevcut iletiler. Posta hesapları parolalarını korur; arşivde parolası olmayan posta kutusu oluşturulmaz. Eski postaları bir IMAP aracıyla taşıyın.","Veritabanı kullanıcıları. Yenilerini oluşturup sitenin ayarlarını onlara yönlendirin."]],
+    ["ul",[["Posta kutularındaki mevcut iletiler. Posta hesapları parolalarını korur; arşivde parolası olmayan posta kutusu oluşturulmaz. Eski iletileri ",["g","mail","copy","Postayı başka bir sağlayıcıdan kopyalamak"]," bölümündeki gibi kopyalayın."],"Veritabanı kullanıcıları. Yenilerini oluşturup sitenin ayarlarını onlara yönlendirin."]],
     ["p","İçe aktarmadan sonra siteyi denetleyin, ardından alan adının DNS'ini ya da ad sunucularını bu sunucuya çevirin."],
   ],
 } as unknown as GuideChapter;

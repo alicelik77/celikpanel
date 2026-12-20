@@ -25,7 +25,7 @@ keywords: [import, migrate, migration, cpanel, cpmove, archive, move]
 
 ## What is not brought over {#limits}
 
-- The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Move old mail with an IMAP tool.
+- The messages already in the mailboxes. Mail accounts keep their passwords; a mailbox with no password in the archive is not created. Copy the old messages with [Copying mail from another provider](guide:mail#copy).
 - Database users. Create new ones and point the site's configuration at them.
 
 After the import, check the site and switch the domain's DNS or nameservers to this server.

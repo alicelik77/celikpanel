@@ -524,6 +524,13 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 	case "mail/outgoing":
 		// alpha.128: the domain's mailboxes, their hourly sending limits and use.
 		match.kind, match.methods = "mail", []string{http.MethodGet, http.MethodPut, http.MethodOptions}
+	case "mail/copy":
+		// 20 Dec 2026: the domain's mail copy runs from another server (read).
+		match.kind, match.methods = "mail", []string{http.MethodGet}
+	case "mail/copy/check", "mail/copy/start", "mail/copy/stop":
+		// Check reads only, Start and Stop change runs: all three are the
+		// mail right's management (POST), never read-only access.
+		match.kind, match.methods = "mail", []string{http.MethodPost}
 	case "apps/install":
 		match.kind, match.methods = "app-install", []string{http.MethodPost}
 	case "apps":
@@ -2147,6 +2154,7 @@ func main() {
 	panel.startMalwareScanWorker()
 	// alpha.118: remote backups; continues what a restart interrupted.
 	panel.startRemoteBackupWorker()
+	panel.startMailCopyWorker()
 	panel.startCertRenewalScheduler()
 	panel.startVPNEntitlementReconciler()
 	// Suspensions: continue what a restart interrupted, check end dates.

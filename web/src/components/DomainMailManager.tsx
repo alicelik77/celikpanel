@@ -85,6 +85,8 @@ const OutgoingPausedRow = lazy(() => import('./OutgoingMailboxLimits').then((mod
 const OutgoingLimitDialog = lazy(() => import('./OutgoingMailboxLimits').then((module) => ({ default: module.OutgoingLimitDialog })));
 // alpha.128 (G9): "did a message arrive?" for this domain (own chunk).
 const MailDeliveryLookup = lazy(() => import('./MailDeliveryLookup'));
+// 20 Dec 2026: copying mail from another server (its own chunk, with its copy).
+const MailCopySection = lazy(() => import('./MailCopy'));
 // alpha.128 (G25): send only, and the reply unknown addresses get (own chunk).
 const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
 // alpha.130: a mailbox's recovery address (own chunk).
@@ -602,6 +604,15 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                 <div className="-mt-2 mb-4" data-mail-adopt="">
                     <Button onClick={() => openAdopt(refusal.problem.vars?.address ?? '')}>{t('mail.adopt.action')}</Button>
                 </div>
+            )}
+            {/* 20 Dec 2026: copy mail from another server, and the last copy's
+                line (its own lazily loaded part).
+                Başka sunucudan posta kopyalama ve son kopyalamanın satırı. */}
+            {activeTab === 'accounts' && accountsRead.remote.state === 'known' && (
+                <Suspense fallback={null}>
+                    <MailCopySection domainId={domainId} domainName={domainName} readOnly={readOnly}
+                        accounts={accountsRead.remote.value} onMailboxesChanged={reloadAccounts} />
+                </Suspense>
             )}
             {!readOnly && showForm && listed.state === 'known' && (
                 <div className="mb-4 rounded-lg border border-border bg-surface-2/50 p-4">

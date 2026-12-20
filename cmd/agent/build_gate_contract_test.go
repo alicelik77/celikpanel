@@ -67,6 +67,28 @@ func protectedBuildGateOperations() []buildGateOperation {
 			_ = agent.SitePageCacheClearV1(&transport.SitePageCacheClearRequest{ExpectedBuildCommit: expected}, &response)
 			return response.Error
 		}},
+		// 20 Dec 2026: copying mail from another server (check, start, stop).
+		{name: "CheckMailCopyV1", run: func(expected string) string {
+			var response transport.MailCopyCheckResponse
+			if err := agent.CheckMailCopyV1(&transport.MailCopyCheckRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "StartMailCopyV1", run: func(expected string) string {
+			var response transport.MailCopyStartResponse
+			if err := agent.StartMailCopyV1(&transport.MailCopyStartRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "StopMailCopyV1", run: func(expected string) string {
+			var response transport.MailCopyStopResponse
+			if err := agent.StopMailCopyV1(&transport.MailCopyStopRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

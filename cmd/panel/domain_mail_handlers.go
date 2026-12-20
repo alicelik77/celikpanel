@@ -45,6 +45,8 @@ func (p *Panel) handleDomainMail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case strings.Contains(r.URL.Path, "/mail/copy"):
+		p.handleMailCopy(w, r, domainID)
 	case strings.Contains(r.URL.Path, "/mail/auth"):
 		p.handleMailAuth(w, r, domainID)
 	case strings.HasSuffix(r.URL.Path, "/mail/rbl"):
