@@ -89,7 +89,7 @@ test('every bundle the Panel can name has English and Turkish words, plain and w
     }
   }
   assert.equal(lib.bundleChipName({ id: 'db.postgresql', name_code: 'db_postgresql', components: ['postgresql'], action_route: 'components' }, t, (id) => id), 'postgresql');
-  for (const [key, word] of [['repairEllipsis', 'Onar…'], ['continue', 'Devam et'], ['chip.install', 'Kur'], ['chip.add', 'Ekle'], ['chip.included', 'içinde']]) {
+  for (const [key, word] of [['repairEllipsis', 'Onar…'], ['continue', 'Devam et'], ['chip.install', 'Kur'], ['chip.add', 'Ekle'], ['chip.included', 'dahil']]) {
     assert.equal(catalogues.tr[`services.bundles.${key}`], word);
   }
   // Verify went with alpha.101: the page's Rescan reads the components again.

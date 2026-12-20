@@ -22,7 +22,7 @@ const chapter = {
     ["h",2,"autoreply","Out-of-office reply"],
     ["p",["Open the mailbox's ",["b","Out-of-office reply"],", tick ",["b","Send an automatic reply"],", write the ",["b","Subject"]," and ",["b","Message"],", optionally a ",["b","First day"]," and ",["b","Last day"],", and press ",["b","Save reply"],". The mail server sends the reply itself, to each sender at most once in the number of days you set, and never to mailing lists."]],
     ["h",2,"webmail","Webmail"],
-    ["p",["The ",["b","Webmail"]," box in the Mail section has ",["b","Open Webmail"],". Sign in with the full email address and the mailbox password; no panel account is needed. If it says webmail is not available on this server yet, the administrator installs Roundcube and gives it an address."]],
+    ["p",["The ",["b","Webmail"]," box in the Mail section has ",["b","Open Webmail"],". Sign in with the full email address and the mailbox password; no panel account is needed. If it says webmail is not available on this server yet, the administrator installs Roundcube. The panel then gives webmail an address by itself, such as ",["c","mail.magaza.celikpanel.net"],"; the administrator can change it."]],
     ["h",2,"mail-programs","Settings for mail programs"],
     ["p",[["b","Settings"]," shows ",["b","Mail client setup"]," for Thunderbird, Outlook, Apple Mail or a phone. For ",["c","magaza.celikpanel.net"]," the values are:"]],
     ["t",["","Server","Port","Security"],[["Incoming (IMAP)",[["c","mail.magaza.celikpanel.net"]],"993","SSL/TLS"],["Incoming (POP3)",[["c","mail.magaza.celikpanel.net"]],"995","SSL/TLS"],["Outgoing (SMTP)",[["c","mail.magaza.celikpanel.net"]],"587","STARTTLS"]]],

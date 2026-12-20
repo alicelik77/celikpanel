@@ -22,7 +22,7 @@ const chapter = {
     ["h",2,"autoreply","Otomatik yanıt"],
     ["p",["Posta kutusunun otomatik yanıt düğmesini açın, ",["b","Otomatik yanıt gönder"]," kutusunu işaretleyin, ",["b","Konu"]," ve ",["b","İleti"]," yazın; isterseniz ",["b","İlk gün"]," ve ",["b","Son gün"]," seçin ve ",["b","Yanıtı kaydet"]," düğmesine basın. Yanıtı posta sunucusu kendisi gönderir; aynı gönderene belirlediğiniz gün sayısında en çok bir kez yanıt gider, posta listelerine hiç gitmez."]],
     ["h",2,"webmail","Web postası"],
-    ["p",["E-posta bölümündeki ",["b","Web posta"]," kutusunda ",["b","Webmail’i Aç"]," düğmesi vardır. Tam e-posta adresi ve posta kutusunun parolasıyla giriş yapın; panel hesabı gerekmez. Web postasının bu sunucuda henüz kullanılamadığı yazıyorsa yönetici Roundcube'u kurar ve ona bir adres verir."]],
+    ["p",["E-posta bölümündeki ",["b","Web posta"]," kutusunda ",["b","Webmail’i Aç"]," düğmesi vardır. Tam e-posta adresi ve posta kutusunun parolasıyla giriş yapın; panel hesabı gerekmez. Web postasının bu sunucuda henüz kullanılamadığı yazıyorsa yönetici Roundcube'u kurar. Panel sonra web postasına kendisi bir adres verir, örneğin ",["c","mail.magaza.celikpanel.net"],"; yönetici bu adresi değiştirebilir."]],
     ["h",2,"mail-programs","Posta programı ayarları"],
     ["p",[["b","Ayarlar"]," sekmesindeki ",["b","Posta istemcisi kurulumu"]," Thunderbird, Outlook, Apple Mail ya da telefon için gerekenleri gösterir. ",["c","magaza.celikpanel.net"]," için değerler:"]],
     ["t",["","Sunucu","Port","Güvenlik"],[["Gelen (IMAP)",[["c","mail.magaza.celikpanel.net"]],"993","SSL/TLS"],["Gelen (POP3)",[["c","mail.magaza.celikpanel.net"]],"995","SSL/TLS"],["Giden (SMTP)",[["c","mail.magaza.celikpanel.net"]],"587","STARTTLS"]]],

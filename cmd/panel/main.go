@@ -134,6 +134,9 @@ type Panel struct {
 	// real Roundcube process. Production leaves it nil and uses the fixed,
 	// Unix-socket-backed probe.
 	webmailReadinessProbe func(context.Context) bool
+	// webmailAuto is the one worker that gives webmail its address by itself
+	// (webmail_address_auto.go); its state is recorded in panel_settings.
+	webmailAuto webmailAutoWorker
 	// serviceOperationAudited is set only by tests: it is told every
 	// service operation audit action after its row is written, because a
 	// durable operation's audit is written after its terminal state (and the
@@ -1992,6 +1995,7 @@ func main() {
 	http.HandleFunc(webmailAddressCheckPath, panel.handleWebmailAddressCheck)
 	http.HandleFunc(webmailAddressRemovePath, panel.handleWebmailAddressRemove)
 	http.HandleFunc(webmailAddressDNSRecordPath, panel.handleWebmailAddressDNSRecord)
+	http.HandleFunc(webmailAddressLeavePath, panel.handleWebmailAddressLeave)
 
 	// Domain Management
 	http.HandleFunc("/api/v1/domains", panel.handleDomains)
@@ -2156,6 +2160,9 @@ func main() {
 	panel.startRemoteBackupWorker()
 	panel.startMailCopyWorker()
 	panel.startCertRenewalScheduler()
+	// 20 Dec 2026: webmail without an address gets one by itself, carrying
+	// on from its recorded state (webmail_address_auto.go).
+	panel.startWebmailAddressAuto()
 	panel.startVPNEntitlementReconciler()
 	// Suspensions: continue what a restart interrupted, check end dates.
 	panel.startSuspensionWorker()

@@ -18,6 +18,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.webmail.address.remove.failed': 'web postasının kendi adresini kaldıramadı ({target})',
     'dashboard.audit.action.webmail.address.remove.recovered': 'kesintiden sonra web postasının kendi adresinin kaldırıldığını doğruladı ({target})',
     'dashboard.audit.action.webmail.address.remove.recovered.failed': 'kesintiden sonra web postasının kendi adresinin kaldırılmadığını gördü ({target})',
+    'dashboard.audit.action.webmail.address.leave': 'web postasını adressiz bıraktı; panel ona artık kendiliğinden adres vermiyor ({target})',
     // ---- alpha.108 slice d ----
     'dashboard.audit.action.versions.customer_offer': 'müşterilere sunulan sürümleri değiştirdi ({target})',
     'audit.title': 'Denetim günlüğü',

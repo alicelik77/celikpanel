@@ -35,6 +35,7 @@ import { decodeInstallPreview, installPreviewURL, shortCandidate, versionOfPacka
 import { decodeInstallPlan, defaultPHPVersion, installedPHPVersions, installPlanURL, PHP_VERSION_TOOLS, togetherQualifier } from '../lib/installPlan';
 import { InstallRequirements } from './InstallRequirements';
 import { decodeRoundcubeUpdate, ROUNDCUBE_UPDATE_URL } from '../lib/roundcubeUpdate';
+import { webmailAutoLooksAgain, webmailRowLine } from '../lib/webmailAddress';
 import { OpenWebmailLink, RoundcubeUpdateDialog, RoundcubeUpdateProgress, useRoundcubeUpdate } from './RoundcubeUpdateFlow';
 import { supportFor, useSupportTable, type SupportComponent } from '../lib/supportTable';
 import { SupportBadge, supportConfirmation } from './SupportMark';
@@ -3165,6 +3166,8 @@ function RoundcubeRowVersion(props: { service: ManagedService; column?: boolean;
 // locked the button is disabled and the reason is written beside it.
 // Roundcube satırı, güncelleme varsa söyler ve Güncelle düğmesi taşır: Yönet
 // sayfasındaki onaylı akışın AYNISINI açar; kilitliyken neden yazılıdır.
+const ROW_ADDRESS_LOOK_MS = 30_000;
+
 function RoundcubeRowUpdate({ locked, lockedReason }: { locked: boolean; lockedReason: string }) {
     const { t } = useI18n();
     const handle = useRemote(ROUNDCUBE_UPDATE_URL, decodeRoundcubeUpdate, { freshFor: 10 * 60_000 });
@@ -3174,11 +3177,28 @@ function RoundcubeRowUpdate({ locked, lockedReason }: { locked: boolean; lockedR
     const flow = useRoundcubeUpdate({ current: known?.version, latest, lastUpdate: known?.last_update, onChanged: () => void handle.retry() });
     const offered = known !== null && known.update_available && latest !== '';
     const webmailUrl = known?.webmail_url ?? '';
-    if (!offered && !flow.updating && !flow.result && webmailUrl === '') return null;
+    // 20 Dec 2026: without an address, what the panel's giving of it waits for.
+    const addressLine = known ? webmailRowLine(known.webmail_address, webmailUrl) : null;
+    // While the panel still gives the address (on its way, or waiting for the
+    // owner, after which it finishes by itself), the row reads again at a calm
+    // pace (a read only, it starts nothing) so it changes without a reload.
+    const coming = webmailUrl === '' && webmailAutoLooksAgain(known?.webmail_address);
+    useEffect(() => {
+        if (!coming) return;
+        const timer = setTimeout(() => void handle.retry(), ROW_ADDRESS_LOOK_MS);
+        return () => clearTimeout(timer);
+    }, [coming, known]);
+    if (!offered && !flow.updating && !flow.result && webmailUrl === '' && !addressLine) return null;
     const reason = lockedReason !== '' ? lockedReason : t('life.webmail.rowLocked');
     return (
         <div className="mt-1 space-y-1.5" data-row-webmail-update={latest}>
             <OpenWebmailLink url={webmailUrl} />
+            {addressLine && (
+                <p className={`text-xs ${addressLine.owner ? 'font-medium text-warning' : 'text-fg-muted'}`} data-row-webmail-address={addressLine.key.slice('waddr.row.'.length)}>
+                    {t(addressLine.key, { host: addressLine.host })}{' '}
+                    <Link to="/components/roundcube" className="font-medium text-primary underline underline-offset-2">{t('waddr.row.link')}</Link>
+                </p>
+            )}
             {offered && (
                 <div className="text-xs font-medium text-warning">
                     {t('life.webmail.rowAvailable', { latest })}

@@ -24,6 +24,7 @@ export const enDashboardScreens = {
     'dashboard.audit.action.webmail.address.remove.failed': 'could not remove webmail’s own address ({target})',
     'dashboard.audit.action.webmail.address.remove.recovered': 'confirmed after an interruption that webmail’s own address was removed ({target})',
     'dashboard.audit.action.webmail.address.remove.recovered.failed': 'found after an interruption that webmail’s own address was not removed ({target})',
+    'dashboard.audit.action.webmail.address.leave': 'left webmail without an address; the panel no longer gives it one by itself ({target})',
     // ---- alpha.108 slice d ----
     'dashboard.audit.action.versions.customer_offer': 'changed which versions customers are offered ({target})',
     'audit.title': 'Audit log',

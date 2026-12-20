@@ -43,7 +43,7 @@ const fill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (all, name) => v
 const stub = dataURL(`
 import React from '${reactURL}';
 // First-day corrections: the ready screen reads webmail's address through lib/remote (read idle here).
-export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw;
+export const useRemote = () => ({ remote: { state: 'idle' }, retry() {} }), WEBMAIL_ADDRESS_URL = '/api/v1/service/roundcube/address', decodeWebmailAddress = raw => raw, webmailAutoComing = () => false;
 const fill = ${fill.toString()};
 export const useAuth = () => globalThis.problemFixture.auth;
 export const useI18n = () => ({ locale: globalThis.problemFixture.locale, t: (key, vars) => globalThis.problemFixture.catalogue[key] !== undefined ? fill(globalThis.problemFixture.catalogue[key], vars) : key, screensReady: true, screensFailed: false });

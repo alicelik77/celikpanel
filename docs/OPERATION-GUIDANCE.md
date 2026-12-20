@@ -11992,3 +11992,95 @@ Tests: `cmd/panel/service_failure_result_unknown_test.go`,
 `web/tests/server-setup-install-failure.test.mjs`,
 `web/tests/component-operation-guidance-runtime.test.mjs`,
 `web/tests/mail-profile-text.test.mjs`.
+
+## Webmail gets its address by itself (20 December 2026)
+
+The owner (20 December 2026): the panel gives webmail (Roundcube) an address of
+its own without being asked, and the owner can change it. It happens at the end
+of the first setup's webmail step, after an install from Components (a mail
+profile included), and, on a server that already has webmail without an
+address, by itself after the update.
+
+- **The name** comes only from the panel's own records: the mail host name
+  saved in the panel's settings, otherwise `webmail.` + the parent of the
+  panel's host name, and only when that parent is a domain the panel has a
+  record of owning (the setup's main domain, or an infrastructure zone the
+  panel's host name lies in). A two-label host name or a parent such as
+  `com.tr` or `co.uk` is never used: the panel carries no public-suffix list.
+  Never one of the panel's own names (its certificate names, the setup's panel
+  domain and the system's host name). The same rule gives **Check** its
+  suggestion. With no name, nothing is assigned: the card says why (**This
+  needs you**) and its form asks for a name; Problems now has one warning line.
+- **The work is the person's own**: the same read-only check as **Check**, the
+  record added through the zone's own record editor where this panel serves the
+  zone, and the same durable operation as the confirmed **Set up** (certificate,
+  web server file, Roundcube's lines, proof). There is no second path, and an
+  owner-edited web server file is kept as before. The panel writes a record
+  by itself only into a zone of its own infrastructure or of a domain the
+  administrator owns, never while the first setup is changing the server, and
+  writes one audit entry per record it adds. A customer's or a reseller's zone
+  is left to the owner (**This needs you**, with the records and **Copy**).
+- **Before it starts anything** the worker reads the address, the owner's
+  choice and the newest operation again under the same lease the person's
+  request takes; if any of them changed or cannot be read, it releases the
+  lease and starts and records nothing. A read that fails is never taken for
+  "no address" or "not removed".
+- **Waiting is not a failure.** The card says the reason first, who acts and
+  the next action: nobody while DNS spreads, a zone on this server is busy,
+  another change runs, an earlier try was interrupted or a result is not known
+  yet (the panel looks again by itself and says when); nobody for the first
+  day public DNS cannot be asked, then the server owner (check the server's
+  internet connection and resolvers), with a Problems now line; the server
+  owner when this server's own public IPv4 address cannot be read, when a
+  record must be added at the DNS provider or into a customer's zone (the
+  records with **Copy**), when the name points elsewhere, when ports 80 or 443
+  are closed, when a record the panel added is not public after two hours,
+  when the zone already holds another record for the name, after the second
+  certificate refusal in a row, or when the panel's own record cannot be read.
+  Only the owner's part is a Problems now line; its alert says "finishes by
+  itself" only for a state the panel tries again. A firewall whose state
+  could not be read is said on the card. The Components row of Roundcube says
+  what the address waits for, or that webmail has no address, with the way to
+  the card, and reads again by itself while the address is on its way; so does
+  the setup's ready screen.
+- **One voice.** While the automatic state is working, waiting or stopped, the
+  card does not also draw the manual result line of the panel's own
+  operation (the operation says `automatic`).
+- **Bounds.** The certificate authority is asked only after the panel's own
+  look-up sees the name reach this server; at most three requests a UTC day
+  (only tries that reached the authority count, and the count survives a
+  change of name), the next one 30 minutes, then two hours after a refusal,
+  then the next day; at most three results that are not known a day. Look-ups
+  slow from one minute to thirty, hourly after a day. A zone editor's passing
+  refusal (busy, locked, too many requests, server error) is tried again at
+  most six times, and a partly added set is completed without duplicates. A
+  refusal that does not pass by itself (a kept web server file, a name in use,
+  a web server that is not Nginx) stops the automatic way until the owner acts
+  or webmail is installed again. No internal code is shown: the card words it.
+- **Reading starts nothing.** The card, the row, the ready screen and Problems
+  now only read; the one worker in the panel starts the work (D-024). Saving
+  the mail host name wakes the worker.
+- **The owner's choice wins.** An address he removed is recorded and never given
+  again by the panel, across restarts and updates; the card says so and offers
+  **Give webmail an address**. An address he set is never replaced. Where the
+  panel waits for him, the card also offers **Leave webmail without an
+  address** behind the panel's own confirmation; it is recorded like a
+  removal and audited, and nothing on the server changes. Records the panel
+  added to a zone stay there after a removal or a leave (D-022: the owner's
+  zone is his); the leave window names the zone when the panel waits for the
+  records it added to become public.
+- **Recovery.** The worker's state is a record in `panel_settings`
+  (`webmail_address_auto`, version 1) beside the owner's choice
+  (`webmail_address_owner_choice`, version 1); no schema change. A choice
+  record that is not exactly a known version reads as removed and the card
+  says it could not be read; an unreadable worker record stops the automatic
+  way with **This needs you**. The worker records the request id before it
+  starts an enable; after a restart it carries on from the record; an enable
+  a restart interrupted is first settled read-only by the existing recovery,
+  and its end is then read (its own reason, **interrupted**). An operation row
+  that is gone is a result that is not known, with a bounded wait. The
+  panel's own enable never ends the owner's removal.
+- **Licence and web server.** Where the licence closes the panel's actions,
+  nothing is assigned (the same gate as the person's request). On a server
+  whose web server is not Nginx, the server refuses with its stated reason and
+  nothing is assigned.
