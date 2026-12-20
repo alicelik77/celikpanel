@@ -277,6 +277,68 @@ expect_tls_failure_with_stderr 'escaping current symlink was accepted' panel_tls
 rm -- "$TLS_DIR/current" "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key"
 ln -s "$VERSION" "$TLS_DIR/current"
 
+# A slow first start: the panel created its first pair (its own user, 0600)
+# after install's normalization had nothing to do, and a certificate was then
+# issued beside it. The update repairs only that top-level pair, byte for
+# byte, and refuses every unsafe variant with the tree unchanged.
+# Yavaş ilk açılış: panelin kendi oluşturduğu ilk çift, verilen sertifikanın
+# yanında yalnız üst düzeyde onarılır; güvensiz her biçim ağacı değiştirmeden reddedilir.
+PAIR_SAVED=$TEST_ROOT/pair-saved
+install -d -m 0700 "$PAIR_SAVED"
+printf 'SLOW-START-CERT\n' >"$PAIR_SAVED/panel.crt"
+printf 'SLOW-START-KEY\n' >"$PAIR_SAVED/panel.key"
+put_panel_owned_pair() {
+    rm -f -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key"
+    cp -- "$PAIR_SAVED/panel.crt" "$PAIR_SAVED/panel.key" "$TLS_DIR/"
+    chown 65534:0 -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key"
+    chmod 0600 -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key"
+}
+tls_tree_proof_without_pair() {
+    find "$TLS_DIR" ! -path "$TLS_DIR/panel.crt" ! -path "$TLS_DIR/panel.key" \
+        -printf '%y %m %U %G %i %n %T@ %C@ %p %l\n' | LC_ALL=C sort
+    find "$TLS_DIR" -type f ! -path "$TLS_DIR/panel.crt" ! -path "$TLS_DIR/panel.key" \
+        -exec sha256sum -- {} + | LC_ALL=C sort
+}
+for fault in symlink hardlink group-writable other-group root-panel-owned versioned-key; do
+    put_panel_owned_pair
+    case "$fault" in
+        symlink) rm -- "$TLS_DIR/panel.key"; ln -s "$PAIR_SAVED/panel.key" "$TLS_DIR/panel.key" ;;
+        hardlink) ln -- "$TLS_DIR/panel.key" "$TEST_ROOT/pair-hardlink" ;;
+        group-writable) chmod 0620 -- "$TLS_DIR/panel.key" ;;
+        other-group) chgrp 65534 -- "$TLS_DIR/panel.key" ;;
+        root-panel-owned) chown 65534 -- "$TLS_DIR" ;;
+        versioned-key) chown 65534 -- "$TLS_DIR/$VERSION/panel.key" ;;
+    esac
+    REJECT_BEFORE=$(tls_tree_proof)
+    expect_tls_failure_with_stderr "unsafe panel-owned pair beside issued certificates ($fault) was accepted" \
+        panel_tls_normalize_legacy_self_signed "$TLS_DIR" 65534 0
+    [[ $(tls_tree_proof) == "$REJECT_BEFORE" ]] || fail "refused panel-owned pair ($fault) changed the TLS tree"
+    rm -f -- "$TEST_ROOT/pair-hardlink"
+    chown 0 -- "$TLS_DIR" "$TLS_DIR/$VERSION/panel.key"
+done
+put_panel_owned_pair
+PAIR_REST_BEFORE=$(tls_tree_proof_without_pair)
+PAIR_INODES_BEFORE=$(stat -c '%i' -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key")
+expect_tls_success_without_stderr 'panel-owned first pair beside issued certificates was not repaired' \
+    panel_tls_normalize_legacy_self_signed "$TLS_DIR" 65534 0
+for pair_file in panel.crt panel.key; do
+    [[ $(stat -c '%F:%u:%g:%a:%h' -- "$TLS_DIR/$pair_file") == 'regular file:0:0:640:1' ]] \
+        || fail "repaired $pair_file beside issued certificates is not root:<panel gid> 0640"
+    cmp -s -- "$PAIR_SAVED/$pair_file" "$TLS_DIR/$pair_file" || fail "repair changed the bytes of $pair_file"
+done
+[[ $(stat -c '%i' -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key") == "$PAIR_INODES_BEFORE" ]] \
+    || fail 'repair replaced the pair files instead of changing their metadata'
+[[ $(tls_tree_proof_without_pair) == "$PAIR_REST_BEFORE" ]] || fail 'pair repair changed the rest of the TLS tree'
+PAIR_REPAIRED=$(tls_tree_proof)
+expect_tls_success_without_stderr 'repaired pair beside issued certificates was refused on the second run' \
+    panel_tls_normalize_legacy_self_signed "$TLS_DIR" 65534 0
+[[ $(tls_tree_proof) == "$PAIR_REPAIRED" ]] || fail 'second run changed the repaired TLS tree'
+# An interrupted repair (one file done, one still panel-owned) finishes on retry.
+chown 65534:0 -- "$TLS_DIR/panel.key"; chmod 0600 -- "$TLS_DIR/panel.key"
+panel_tls_normalize_legacy_self_signed "$TLS_DIR" 65534 0 || fail 'half-repaired pair was not finished on retry'
+[[ $(stat -c '%u:%g:%a' -- "$TLS_DIR/panel.key") == 0:0:640 ]] || fail 'retry did not finish the half-repaired pair'
+rm -rf -- "$TLS_DIR/panel.crt" "$TLS_DIR/panel.key" "$PAIR_SAVED"
+
 # A successful issuance retains a fourth, root-only recovery receipt even
 # after renewal makes a different three-file version current.
 # Sertifika işlem kaydı, yenileme yeni sürümü etkinleştirse de eski sürümde kalır.
