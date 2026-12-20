@@ -3566,7 +3566,31 @@ sync -f -- "$UNIT_DIR" "$UNIT_DIR/multi-user.target.wants" || die \
 "$SYSTEMCTL_BIN" restart celikpanel-panel.service || \
     die "The panel could not be restarted — inspect 'journalctl -u celikpanel-panel'" \
         "Panel yeniden başlatılamadı — 'journalctl -u celikpanel-panel' inceleyin"
-sleep 1
+# The panel makes its first self-signed pair only after its database and
+# startup work, which can take longer than a second on a slow first start.
+# Wait, bounded, until that pair is complete (each file ends with its PEM END
+# line) or an issued certificate's current link exists, so the protection
+# below never runs before the pair exists and leaves it panel-owned.
+# Panel ilk çiftini başlangıç işlerinden sonra yazar; koruma ondan önce
+# çalışmasın diye sınırlı süre beklenir.
+panel_tls_state_ready() {
+    local file
+    [[ -L "$PANEL_TLS_DIR/current" ]] && return 0
+    for file in "$PANEL_TLS_DIR/panel.crt" "$PANEL_TLS_DIR/panel.key"; do
+        [[ -f "$file" && ! -L "$file" && -s "$file" ]] || return 1
+        [[ "$(tail -n 1 -- "$file" 2>/dev/null)" == "-----END "* ]] || return 1
+    done
+}
+panel_tls_wait_until=$((SECONDS + 60))
+until panel_tls_state_ready; do
+    "$SYSTEMCTL_BIN" is-active --quiet celikpanel-panel.service || \
+        die "The panel did not start — inspect 'journalctl -u celikpanel-panel'" \
+            "Panel başlamadı — 'journalctl -u celikpanel-panel' inceleyin"
+    (( SECONDS < panel_tls_wait_until )) || \
+        die "The panel did not create its first certificate within 60 seconds — inspect 'journalctl -u celikpanel-panel', then run the installer again" \
+            "Panel ilk sertifikasini 60 saniye icinde olusturmadi — 'journalctl -u celikpanel-panel' inceleyin, sonra kurulumu yeniden calistirin"
+    sleep 0.5
+done
 "$SYSTEMCTL_BIN" is-active --quiet celikpanel-panel.service || \
     die "The panel did not start — inspect 'journalctl -u celikpanel-panel'" \
         "Panel başlamadı — 'journalctl -u celikpanel-panel' inceleyin"
