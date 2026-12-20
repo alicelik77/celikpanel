@@ -62,7 +62,7 @@ export const trMailOutgoing: Record<MailOutgoingKey, string> = {
     'mout.plans.title': 'Barındırma planlarının posta sınırları',
     'mout.plans.desc': 'Boş, sunucunun değeri demektir. Posta kutusu değeri, müşterinin bir posta kutusu için seçebileceği en yüksek değerdir (0 = herhangi, sınırsız da olur). En büyük posta kutusu, müşterinin bir posta kutusuna verebileceği boyut sınırıdır.',
     'mout.plans.plan': 'Plan',
-    'mout.plans.size': 'En büyük posta kutusu (MB)',
+    'mout.plans.size': 'En büyük posta kutusu (GB)',
     'mout.plans.none': 'Henüz barındırma planı yok.',
     'mout.plans.saved': '{name} planı kaydedildi.',
     'mout.reading': 'Giden posta sınırları okunuyor…',

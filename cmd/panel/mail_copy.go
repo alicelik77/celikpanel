@@ -132,10 +132,19 @@ func giveBackMailCopySignIn(at time.Time, person int, host string) {
 // is not a guess and takes no place of the limit; any other Start line does,
 // before its run is sent to the Agent (its sign-in happens there later, when
 // no refusal could be counted in time). No password or part of one is kept.
+// The Check's figures are kept with it (20 Dec 2026): what the mailbox needs
+// and the disk's room then, for the disk sum of a Start.
 var mailCopySignedIn = struct {
 	sync.Mutex
-	at map[string]time.Time
-}{at: map[string]time.Time{}}
+	at map[string]mailCopyProof
+}{at: map[string]mailCopyProof{}}
+
+// mailCopyProof is one Check that signed in: when, what the mailbox needs
+// here, and the disk's room the Agent read (0: not known).
+type mailCopyProof struct {
+	at             time.Time
+	needed, onDisk int64
+}
 
 const (
 	mailCopyProofFor = time.Hour
@@ -149,31 +158,64 @@ func mailCopyProofKey(person int, host, address, oldUser string) string {
 	return strconv.Itoa(person) + "\n" + host + "\n" + address + "\n" + oldUser
 }
 
-func noteMailCopySignedIn(key string) {
+func noteMailCopySignedIn(key string, needed, diskRoom int64) {
 	mailCopySignedIn.Lock()
 	defer mailCopySignedIn.Unlock()
 	now := time.Now()
-	for k, at := range mailCopySignedIn.at {
-		if now.Sub(at) > mailCopyProofFor {
+	for k, proof := range mailCopySignedIn.at {
+		if now.Sub(proof.at) > mailCopyProofFor {
 			delete(mailCopySignedIn.at, k)
 		}
 	}
 	if _, ok := mailCopySignedIn.at[key]; ok || len(mailCopySignedIn.at) < mailCopyProofMax {
-		mailCopySignedIn.at[key] = now
+		mailCopySignedIn.at[key] = mailCopyProof{at: now, needed: max(needed, 0), onDisk: max(diskRoom, 0)}
 	}
 }
 
-func mailCopyProved(key string) bool {
+func mailCopyProved(key string) (mailCopyProof, bool) {
 	mailCopySignedIn.Lock()
 	defer mailCopySignedIn.Unlock()
-	at, ok := mailCopySignedIn.at[key]
-	return ok && time.Since(at) <= mailCopyProofFor
+	proof, ok := mailCopySignedIn.at[key]
+	return proof, ok && time.Since(proof.at) <= mailCopyProofFor
 }
 
 func resetMailCopySignedIn() {
 	mailCopySignedIn.Lock()
 	defer mailCopySignedIn.Unlock()
-	mailCopySignedIn.at = map[string]time.Time{}
+	mailCopySignedIn.at = map[string]mailCopyProof{}
+}
+
+// mailCopyDiskSum decides, for the lines of one Start in their order, which
+// would together need more than the disk's room: the sum of what the lines
+// accepted before still need, plus this line's need, above the smallest disk
+// room their Checks read. A line without a remembered Check (or whose Check
+// could not read the disk) is not counted: the Agent's own room check when its
+// turn comes and its watch cover it. Runs of other Starts or other domains are
+// not counted here either; the free space each run reads at its turn already
+// holds what they wrote, and the watch stops any run at the disk's floor.
+func mailCopyDiskSum(proofs []mailCopyProof, known []bool) []bool {
+	refused := make([]bool, len(proofs))
+	room := int64(-1)
+	for i, proof := range proofs {
+		if known[i] && proof.onDisk > 0 && (room < 0 || proof.onDisk < room) {
+			room = proof.onDisk
+		}
+	}
+	if room < 0 {
+		return refused
+	}
+	var sum int64
+	for i, proof := range proofs {
+		if !known[i] || proof.onDisk <= 0 {
+			continue
+		}
+		if sum+proof.needed > room {
+			refused[i] = true
+			continue
+		}
+		sum += proof.needed
+	}
+	return refused
 }
 
 func wakeMailCopyWorker() {
@@ -257,7 +299,9 @@ type mailCopyCheckRequest struct {
 	Address   string `json:"address"`
 	OldUser   string `json:"old_user"`
 	Password  string `json:"password"`
-	QuotaMB   int    `json:"quota_mb"`
+	// QuotaMB: the size of a mailbox to create; 0 is a mailbox without a size
+	// limit (transport.MailboxNoLimit), so it must be sent for one.
+	QuotaMB *int `json:"quota_mb"`
 }
 
 // handleMailCopyCheck reads one mailbox at the old server and here.
@@ -318,14 +362,14 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 			writeMailAccountExists(w, address)
 			return
 		}
-		if request.QuotaMB <= 0 || request.QuotaMB > transport.MaxMailboxQuotaMB {
+		if request.QuotaMB == nil || !transport.ValidMailboxQuotaMB(*request.QuotaMB) {
 			writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_SIZE_INVALID", "quota is outside the allowed range", "")
 			return
 		}
-		if p.refuseMailboxAbovePlan(w, r, domainID, request.QuotaMB) {
+		if p.refuseMailboxAbovePlan(w, r, domainID, *request.QuotaMB) {
 			return
 		}
-		target.Address, target.QuotaMB = address, request.QuotaMB
+		target.Address, target.QuotaMB = address, *request.QuotaMB
 	}
 	if err := transport.ValidateMailCopyTarget(target); err != nil {
 		writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_SIGN_IN_INVALID", err.Error(), "")
@@ -366,7 +410,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		giveBackMailCopySignIn(reserved, person, host)
 	}
 	if resp.SignedIn {
-		noteMailCopySignedIn(mailCopyProofKey(person, host, target.Address, target.OldUser))
+		noteMailCopySignedIn(mailCopyProofKey(person, host, target.Address, target.OldUser), resp.NeededBytes, resp.HereDiskRoomBytes)
 	}
 	if resp.Detail != "" {
 		log.Printf("mail copy check of %s at %s: %s: %s", target.Address, host, resp.Code, resp.Detail)
@@ -376,6 +420,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		"class": resp.Class, "code": resp.Code, "cert_names": resp.CertNames, "folder": resp.Folder,
 		"folders": resp.Folders, "messages": resp.Messages, "bytes": resp.Bytes, "needed_bytes": resp.NeededBytes,
 		"here_used_bytes": resp.HereUsedBytes, "here_limit_bytes": resp.HereLimitBytes, "here_room_bytes": resp.HereRoomBytes,
+		"here_disk_room_bytes": resp.HereDiskRoomBytes, "room_reason": resp.RoomReason,
 		"fits": resp.Fits, "copied_before": copiedBefore,
 	})
 }
@@ -405,9 +450,12 @@ type mailCopyRunView struct {
 	FoldersTotal   int      `json:"folders_total"`
 	MessagesCopied int      `json:"messages_copied"`
 	MessagesTotal  int      `json:"messages_total"`
-	CreatedAt      string   `json:"created_at"`
-	StartedAt      string   `json:"started_at"`
-	FinishedAt     string   `json:"finished_at"`
+	// BytesRead: how much the copy has read from the old server so far, for a
+	// run that copies (0 otherwise, and until the Agent said it).
+	BytesRead  int64  `json:"bytes_read"`
+	CreatedAt  string `json:"created_at"`
+	StartedAt  string `json:"started_at"`
+	FinishedAt string `json:"finished_at"`
 }
 
 // handleMailCopyStart starts one run per mailbox. Each line's mailbox must be
@@ -492,12 +540,22 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	own := p.mailCopyOwnAddresses(ctx)
-	var started, refused, limited int
+	var started, refused, limited, diskFull int
 	confirmed := false
 	for _, line := range request.Lines {
 		confirmed = confirmed || line.CopyAgain
 	}
-	for _, plan := range plans {
+	// The disk's room is shared by the lines of this Start (20 Dec 2026):
+	// those that would together need more than it are refused, each with the
+	// disk's reason, before anything is sent for them.
+	proofs := make([]mailCopyProof, len(plans))
+	proved := make([]bool, len(plans))
+	for i, plan := range plans {
+		proofs[i], proved[i] = mailCopyProved(mailCopyProofKey(startedBy, host, plan.target.Address, plan.target.OldUser))
+		proved[i] = proved[i] && !plan.unconfirmed
+	}
+	overDisk := mailCopyDiskSum(proofs, proved)
+	for i, plan := range plans {
 		id, err := newMailCopyID("mc-")
 		if err != nil {
 			writeServerError(w, err)
@@ -533,7 +591,14 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		// Its place is not given back (and a refusal of it counts once more when
 		// the worker sees it): the window always checks first, so only a
 		// request without a Check meets this.
-		if !mailCopyProved(mailCopyProofKey(startedBy, host, plan.target.Address, plan.target.OldUser)) {
+		if overDisk[i] {
+			if !refuse(transport.MailCopyCodeDiskLow) {
+				return
+			}
+			diskFull++
+			continue
+		}
+		if !proved[i] {
 			if _, ok := reserveMailCopySignIn(startedBy, host); !ok {
 				if !refuse(errCodeMailCopyCheckFirst) {
 					return
@@ -554,6 +619,7 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 	p.auditDetailed(r, "mail.copy.start", "domain", domainID, map[string]any{
 		"old_server": host, "mailboxes": len(plans), "started": started,
 		"copy_again_confirmed": confirmed, "copy_again_unconfirmed": refused, "sign_in_limit": limited,
+		"disk_room": diskFull,
 	})
 	wakeMailCopyWorker()
 	runs, err := p.mailCopyRuns(ctx, domainID, batch)
@@ -763,6 +829,9 @@ func (p *Panel) mailCopyRuns(ctx context.Context, domainID int, batch string) ([
 		if names != "" {
 			v.CertNames = strings.Split(names, "\n")
 		}
+		if v.State == transport.MailCopyCopying {
+			v.BytesRead = mailCopyBytesOf(v.ID)
+		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
@@ -841,6 +910,11 @@ func (p *Panel) mirrorMailCopyRuns(ctx context.Context, lostSince map[string]tim
 	if !anyActive {
 		clear(lostSince)
 	}
+	stillAsked := map[string]bool{}
+	for id, k := range asked {
+		stillAsked[id] = k.active
+	}
+	forgetMailCopyBytes(stillAsked)
 	if len(ids) == 0 {
 		// A run the ten-minute rule ended may be the server's only one: its
 		// stop is sent on this pass too, not only beside other runs.
@@ -874,6 +948,7 @@ func (p *Panel) mirrorMailCopyRuns(ctx context.Context, lostSince map[string]tim
 		}
 		switch {
 		case status.Known:
+			noteMailCopyBytes(status)
 			p.applyMailCopyStatus(ctx, status, k.by, k.host)
 		case k.active && k.pastGrace:
 			p.endMailCopyRun(ctx, status.RunID, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted, mailCopyDetailUnknown)
@@ -933,6 +1008,42 @@ func (p *Panel) stopLostMailCopyRuns(ctx context.Context) {
 	}
 	if resp.Stopped > 0 {
 		log.Printf("mail copy worker: %d runs the agent still had after it could not be reached were stopped", resp.Stopped)
+	}
+}
+
+// mailCopyBytes is how much each copying run has read from the old server, as
+// the Agent last said (20 Dec 2026). It changes every few seconds, so it is
+// kept in memory, not written to mail_copy_runs: after a restart of the Panel
+// the line shows no amount until the next pass (two seconds).
+var mailCopyBytes = struct {
+	sync.Mutex
+	of map[string]int64
+}{of: map[string]int64{}}
+
+func noteMailCopyBytes(s transport.MailCopyRunStatus) {
+	mailCopyBytes.Lock()
+	defer mailCopyBytes.Unlock()
+	if s.State == transport.MailCopyCopying && s.BytesRead > 0 {
+		mailCopyBytes.of[s.RunID] = s.BytesRead
+		return
+	}
+	delete(mailCopyBytes.of, s.RunID)
+}
+
+func mailCopyBytesOf(id string) int64 {
+	mailCopyBytes.Lock()
+	defer mailCopyBytes.Unlock()
+	return mailCopyBytes.of[id]
+}
+
+// forgetMailCopyBytes keeps only the runs still asked about.
+func forgetMailCopyBytes(keep map[string]bool) {
+	mailCopyBytes.Lock()
+	defer mailCopyBytes.Unlock()
+	for id := range mailCopyBytes.of {
+		if !keep[id] {
+			delete(mailCopyBytes.of, id)
+		}
 	}
 }
 

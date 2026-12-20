@@ -1,5 +1,5 @@
-import { Fragment, lazy, Suspense, useState, useEffect, useRef } from 'react';
-import { Mail, Plus, Trash2, ArrowRight, AtSign, Pencil, Info, KeyRound, CalendarClock, Eraser, LifeBuoy, ExternalLink, Send, Server } from 'lucide-react';
+import { Fragment, lazy, Suspense, useCallback, useState, useEffect, useRef } from 'react';
+import { Mail, Plus, Trash2, ArrowRight, AtSign, Pencil, Info, KeyRound, CalendarClock, Eraser, LifeBuoy, ExternalLink, Send, Server, Copy } from 'lucide-react';
 import { showToast } from './Toast';
 import { useI18n } from '../i18n';
 import { formatDate, formatTime } from '../lib/dateFormat';
@@ -21,6 +21,8 @@ import { useAuth } from '../auth/AuthContext';
 import { RowActions, type RowAction } from './kit/rows/RowActions';
 import { decodeMailSetup, mailSetupURL, webmailSignInURL } from '../lib/mailSetup';
 import { decodeDomainOutgoing, domainOutgoingURL, limitsApplied } from '../lib/mailOutgoing';
+import { MailboxSizeField } from './MailboxSizeField';
+import { MAILBOX_DEFAULT_MB, MAILBOX_NO_LIMIT, draftToMb, mailboxSizeText, sizeDraft, type MailboxSizeDraft } from '../lib/mailboxSize';
 
 interface EmailAccount {
     id: number;
@@ -110,7 +112,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
 
     const [user, setUser] = useState('');
     const [pass, setPass] = useState('');
-    const [quota, setQuota] = useState(1024);
+    // The new mailbox's largest size, typed in GB (20 Dec 2026); 1 GB as before.
+    const [quota, setQuota] = useState<MailboxSizeDraft>(() => sizeDraft(MAILBOX_DEFAULT_MB));
     const [fwdSource, setFwdSource] = useState('');
     const [fwdDest, setFwdDest] = useState('');
 
@@ -121,7 +124,10 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     const quotaRead = useRemote(activeTab === 'accounts' ? `/api/v1/domains/${domainId}/mail/quota` : null, decodeQuota);
     const quotaStatus = quotaRead.remote.state === 'known' ? quotaRead.remote.value : null;
     const [editingQuota, setEditingQuota] = useState<number | null>(null);
-    const [quotaDraft, setQuotaDraft] = useState(1024);
+    const [quotaDraft, setQuotaDraft] = useState<MailboxSizeDraft>(() => sizeDraft(MAILBOX_DEFAULT_MB));
+    // A mailbox row's "Copy its mail…": the copy window opens for that one mailbox.
+    const [copyFor, setCopyFor] = useState<{ accountId: number; at: number } | null>(null);
+    const clearCopyFor = useCallback(() => setCopyFor(null), []);
     const [passwordAccount, setPasswordAccount] = useState<EmailAccount | null>(null);
     const [autoreplyAccount, setAutoreplyAccount] = useState<EmailAccount | null>(null);
     const [recoveryAccount, setRecoveryAccount] = useState<EmailAccount | null>(null);
@@ -208,7 +214,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     };
     // What still keeps Create off, in the form's own words (owner feedback 2026-10-31).
     const createMissing = activeTab === 'accounts'
-        ? [...(!user.trim() ? [t('mail.username')] : []), ...(!pass ? [t('mail.password')] : [])]
+        ? [...(!user.trim() ? [t('mail.username')] : []), ...(!pass ? [t('mail.password')] : []), ...(draftToMb(quota) === null ? [t('mail.quota')] : [])]
         : [...(!fwdSource.trim() ? [t('mail.source')] : []), ...(!fwdDest.trim() ? [t('mail.destination')] : [])];
 
     // A typed password that breaks the rule keeps Create off; the field itself
@@ -216,13 +222,14 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     const createPasswordWeak = activeTab === 'accounts' && pass !== '' && !passwordAcceptable(pass, 'mailbox');
 
     const createAccount = async () => {
-        if (readOnly || !user || !pass || !passwordAcceptable(pass, 'mailbox')) return;
+        const quotaMb = draftToMb(quota);
+        if (readOnly || !user || !pass || !passwordAcceptable(pass, 'mailbox') || quotaMb === null) return;
         const address = `${user}@${domainName}`;
         try {
             const res = await fetch(`/api/v1/domains/${domainId}/mail/accounts`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ address, password: pass, quota_mb: quota }),
+                body: JSON.stringify({ address, password: pass, quota_mb: quotaMb }),
             });
             // A coded refusal (the mailbox already exists, a plan limit) keeps
             // its own words and stays above the list with its fix.
@@ -263,12 +270,13 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
     };
 
     const saveQuota = async (id: number) => {
-        if (readOnly || quotaDraft <= 0) return;
+        const quotaMb = draftToMb(quotaDraft);
+        if (readOnly || quotaMb === null) return;
         try {
             const res = await fetch(`/api/v1/domains/${domainId}/mail/accounts`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id, quota_mb: quotaDraft }),
+                body: JSON.stringify({ id, quota_mb: quotaMb }),
             });
             if (!res.ok) { refuse(await readApiError(res), 'mail.quotaFailed'); return; }
             setRefusal(null);
@@ -611,7 +619,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
             {activeTab === 'accounts' && accountsRead.remote.state === 'known' && (
                 <Suspense fallback={null}>
                     <MailCopySection domainId={domainId} domainName={domainName} readOnly={readOnly}
-                        accounts={accountsRead.remote.value} onMailboxesChanged={reloadAccounts} />
+                        accounts={accountsRead.remote.value} onMailboxesChanged={reloadAccounts}
+                        copyFor={copyFor} onCopyForTaken={clearCopyFor} />
                 </Suspense>
             )}
             {!readOnly && showForm && listed.state === 'known' && (
@@ -629,10 +638,10 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                 <span className="mb-1 block text-xs text-fg-muted">{t('mail.password')}</span>
                                 <PasswordInput value={pass} onChange={setPass} field="mailbox" maxLength={1024} />
                             </label>
-                            <label>
+                            <div>
                                 <span className="mb-1 block text-xs text-fg-muted">{t('mail.quota')}</span>
-                                <input type="number" value={quota} onChange={(e) => setQuota(parseInt(e.target.value))} className={`${inputClass} field-sm`} />
-                            </label>
+                                <MailboxSizeField value={quota} onChange={setQuota} label={t('mail.quota')} />
+                            </div>
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -728,6 +737,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                     {accounts.map((a) => {
                                         const usage = quotaStatus?.usages.find((u) => u.email === a.address);
                                         const usedMB = usage?.available ? usage.used_kb / 1024 : null;
+                                        const noLimit = a.quota_mb === MAILBOX_NO_LIMIT;
+                                        const sizeText = noLimit ? t('mail.size.noLimit') : mailboxSizeText(a.quota_mb, locale);
                                         return (
                                             <Fragment key={a.id}>
                                             <tr className="border-b border-border last:border-0 hover:bg-surface-2/60 max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:p-4">
@@ -764,30 +775,23 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                                 </td>
                                                 <td className="px-4 py-2.5 text-fg-muted max-sm:basis-full max-sm:p-0">
                                                     {!readOnly && !stale && editingQuota === a.id ? (
-                                                        <span className="flex items-center gap-2">
-                                                            <input
-                                                                type="number"
-                                                                value={quotaDraft}
-                                                                onChange={(e) => setQuotaDraft(parseInt(e.target.value))}
-                                                                onKeyDown={(e) => e.key === 'Enter' && saveQuota(a.id)}
-                                                                className={`${inputClass} py-1 field-xs`}
-                                                                autoFocus
-                                                            />
-                                                            <span className="text-xs">MB</span>
-                                                            <Button variant="primary" onClick={() => saveQuota(a.id)}>
+                                                        <span className="flex flex-wrap items-start gap-2">
+                                                            <MailboxSizeField value={quotaDraft} onChange={setQuotaDraft} label={t('mail.editQuota')} autoFocus
+                                                                onEnter={() => void saveQuota(a.id)} />
+                                                            <Button variant="primary" disabled={draftToMb(quotaDraft) === null || draftToMb(quotaDraft) === a.quota_mb} onClick={() => saveQuota(a.id)}>
                                                                 {t('mail.saveQuota')}
                                                             </Button>
                                                             <Button onClick={() => setEditingQuota(null)}>{t('mail.cancel')}</Button>
                                                         </span>
                                                     ) : (
                                                         <span className="flex items-center gap-1.5 whitespace-nowrap">
-                                                            {a.quota_mb} MB
+                                                            <span data-mailbox-size-text={a.quota_mb}>{sizeText}</span>
                                                             {!readOnly && (
                                                                 <button
                                                                     disabled={stale}
                                                                     onClick={() => {
                                                                         setEditingQuota(a.id);
-                                                                        setQuotaDraft(a.quota_mb);
+                                                                        setQuotaDraft(sizeDraft(a.quota_mb));
                                                                     }}
                                                                     title={t('mail.editQuota')}
                                                                     aria-label={t('mail.editQuota')}
@@ -802,11 +806,13 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                                 <td className="px-4 py-2.5 max-sm:basis-full max-sm:p-0">
                                                     {usedMB !== null ? (
                                                         <div className="flex items-center gap-2">
-                                                            <div className="w-20">
-                                                                <UsageBar percent={a.quota_mb > 0 ? (usedMB / a.quota_mb) * 100 : 0} />
-                                                            </div>
-                                                            <span className="whitespace-nowrap text-xs text-fg-muted">
-                                                                {usedMB < 1 ? '<1' : Math.round(usedMB)} / {a.quota_mb} MB
+                                                            {!noLimit && (
+                                                                <div className="w-20">
+                                                                    <UsageBar percent={(usedMB / a.quota_mb) * 100} />
+                                                                </div>
+                                                            )}
+                                                            <span className="whitespace-nowrap text-xs text-fg-muted" data-mailbox-used="">
+                                                                {noLimit ? t('mail.size.usedNoLimit', { used: mailboxSizeText(usedMB, locale) }) : `${mailboxSizeText(usedMB, locale)} / ${sizeText}`}
                                                             </span>
                                                         </div>
                                                     ) : (
@@ -822,7 +828,8 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
                                                 <td className="px-4 py-2.5 text-right max-sm:basis-full max-sm:p-0 max-sm:pt-2">
                                                     <MailboxActions account={a} webmail={webmail} readOnly={readOnly} stale={stale} limitsOn={limitsOn}
                                                         onConnection={() => setConnectionFor(a.address)} onPassword={() => openPasswordDialog(a)} onRecovery={() => setRecoveryAccount(a)} onAutoreply={() => setAutoreplyAccount(a)}
-                                                        onLimit={() => setLimitAccount(a)} onEmpty={() => void emptyAccount(a)} onDelete={() => void deleteAccount(a.id, a.address)} />
+                                                        onLimit={() => setLimitAccount(a)} onEmpty={() => void emptyAccount(a)} onDelete={() => void deleteAccount(a.id, a.address)}
+                                                        onCopyMail={() => setCopyFor({ accountId: a.id, at: Date.now() })} />
                                                 </td>
                                             </tr>
                                             {/* A mailbox whose sending was stopped: its state and its way out, the row's whole width. */}
@@ -1051,9 +1058,10 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
 // menu) shows it beside "Webmail" instead: a menu of one entry hides it.
 // Posta kutusu satırının işlemleri sözcükle: Web posta (çalışıyorsa) ve
 // Parola…; gerisi Diğer menüsünde, ilki Bağlantı bilgileri…, silenler en sonda.
-function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnection, onPassword, onRecovery, onAutoreply, onLimit, onEmpty, onDelete }: {
+function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnection, onPassword, onRecovery, onAutoreply, onLimit, onEmpty, onDelete, onCopyMail }: {
     account: EmailAccount; webmail: string | null; readOnly: boolean; stale: boolean; limitsOn: boolean; onConnection: () => void;
     onPassword: () => void; onRecovery: () => void; onAutoreply: () => void; onLimit: () => void; onEmpty: () => void; onDelete: () => void;
+    onCopyMail: () => void;
 }) {
     const { t } = useI18n();
     const link = webmailSignInURL(webmail, account.address);
@@ -1066,6 +1074,8 @@ function MailboxActions({ account, webmail, readOnly, stale, limitsOn, onConnect
         { id: 'recovery', label: t('mail.row.recovery'), icon: LifeBuoy, onSelect: onRecovery, disabled: stale },
         { id: 'autoreply', label: t('mail.row.autoreply'), icon: CalendarClock, onSelect: onAutoreply, disabled: stale },
         ...(limitsOn ? [{ id: 'limit', label: t('mail.row.limit'), icon: Send, onSelect: onLimit, disabled: stale }] : []),
+        // 20 Dec 2026: the copy window for this one mailbox.
+        { id: 'copy-mail', label: t('mail.row.copyMail'), icon: Copy, onSelect: onCopyMail, disabled: stale },
         { id: 'empty', label: t('mail.row.empty'), icon: Eraser, onSelect: onEmpty, disabled: stale, danger: true },
         { id: 'delete', label: t('mail.row.delete'), icon: Trash2, onSelect: onDelete, disabled: stale, danger: true },
     ];

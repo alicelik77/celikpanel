@@ -164,7 +164,8 @@ func (p *Panel) handleAdoptEmailAccount(w http.ResponseWriter, r *http.Request, 
 		refuse(mailAdoptIncomplete, "the server holds only part of the mailbox "+address+" (one of its two lines, in /etc/dovecot/users and /etc/postfix/vmailbox), so nothing was recorded. "+
 			"The server owner removes the line that is left; then create the mailbox again.")
 		return
-	case !found.OwnFolder || found.QuotaMB <= 0:
+	// A size in CelikPanel's form, or no size limit in its form (QuotaFound).
+	case !found.OwnFolder || !(found.QuotaMB > 0 || found.QuotaFound):
 		refuse(mailAdoptElsewhere, "the mailbox "+address+" on the server is not in the form CelikPanel writes (its folder, account or size limit is set differently), so nothing was recorded: "+
 			"it is left to the server owner. Choose another name, or the server owner removes it first.")
 		return

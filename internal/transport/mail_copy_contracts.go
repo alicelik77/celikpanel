@@ -78,7 +78,7 @@ const (
 	MailCopyCodeCopyFailed        = "COPY_FAILED"               // unknown: the copy tool ended with an error
 	MailCopyCodeStoppedByPerson   = "STOPPED_BY_PERSON"         // the person pressed Stop
 	MailCopyCodeSizeUnreadable    = "MAILBOX_SIZE_UNREADABLE"   // prerequisite: the mailbox's size or limit could not be read here
-	MailCopyCodeDiskLow           = "DISK_NEARLY_FULL"          // prerequisite: a mailbox without a limit would fill the disk
+	MailCopyCodeDiskLow           = "DISK_NEARLY_FULL"          // prerequisite: the copy would fill the server's disk
 	MailCopyCodeServerBusy        = "SERVER_BUSY"               // unknown: the Agent was busy with other checks
 	// A done run whose old mailbox changed while it was copied, twice: what
 	// arrived meanwhile may not be here yet; copying again later copies it.
@@ -128,7 +128,8 @@ func (s MailCopySecret) Clear() {
 // Address is the mailbox here, taken by the Panel from its own record of the
 // mailbox (never from request text); for a Check of a mailbox that does not
 // exist yet it is the address the person typed, canonical and within the
-// domain, with Exists false and QuotaMB the size it will be created with.
+// domain, with Exists false and QuotaMB the size it will be created with
+// (MailboxNoLimit: no size limit).
 // OldUser is the user name at the old server ("" = the address).
 type MailCopyTarget struct {
 	Address  string         `json:"address"`
@@ -152,26 +153,42 @@ type MailCopyCheckRequest struct {
 // certificate that names other servers). Bytes is the size of every message
 // at the old server; NeededBytes what a copy would add here (messages whose
 // Message-ID is not here yet, and every message without one); HereRoomBytes
-// what may still be copied in (its limit less a margin that keeps new mail
-// accepted, or, without a limit, the free space above a floor); Fits when
-// NeededBytes is within it. Folder names the old folder a layout refusal is
-// about.
+// what may still be copied in: the smaller of the mailbox's room (its limit
+// less a margin that keeps new mail accepted, less what it holds; none
+// without a limit) and the disk's room (the free space above a floor);
+// HereDiskRoomBytes the disk's room alone; Fits when NeededBytes is within
+// HereRoomBytes. RoomReason, when it does not fit, says which room is too
+// small: MailCopyRoomDisk when the disk cannot take it (whatever the
+// mailbox's size), otherwise MailCopyRoomMailbox. Folder names the old folder
+// a layout refusal is about.
+//
+// HereDiskRoomBytes and RoomReason were added on 20 Dec 2026 (absent from an
+// Agent of an earlier release: zero and "", which the Panel and the screen
+// read as "not known" and "the mailbox's size").
 type MailCopyCheckResponse struct {
-	SignedIn       bool     `json:"signed_in"`
-	Class          string   `json:"class,omitempty"`
-	Code           string   `json:"code,omitempty"`
-	Detail         string   `json:"detail,omitempty"`
-	CertNames      []string `json:"cert_names,omitempty"`
-	Folder         string   `json:"folder,omitempty"`
-	Folders        int      `json:"folders"`
-	Messages       int      `json:"messages"`
-	Bytes          int64    `json:"bytes"`
-	NeededBytes    int64    `json:"needed_bytes"`
-	HereUsedBytes  int64    `json:"here_used_bytes"`
-	HereLimitBytes int64    `json:"here_limit_bytes"`
-	HereRoomBytes  int64    `json:"here_room_bytes"`
-	Fits           bool     `json:"fits"`
+	SignedIn          bool     `json:"signed_in"`
+	Class             string   `json:"class,omitempty"`
+	Code              string   `json:"code,omitempty"`
+	Detail            string   `json:"detail,omitempty"`
+	CertNames         []string `json:"cert_names,omitempty"`
+	Folder            string   `json:"folder,omitempty"`
+	Folders           int      `json:"folders"`
+	Messages          int      `json:"messages"`
+	Bytes             int64    `json:"bytes"`
+	NeededBytes       int64    `json:"needed_bytes"`
+	HereUsedBytes     int64    `json:"here_used_bytes"`
+	HereLimitBytes    int64    `json:"here_limit_bytes"`
+	HereRoomBytes     int64    `json:"here_room_bytes"`
+	HereDiskRoomBytes int64    `json:"here_disk_room_bytes,omitempty"`
+	Fits              bool     `json:"fits"`
+	RoomReason        string   `json:"room_reason,omitempty"`
 }
+
+// Which room a copy does not fit in (MailCopyCheckResponse.RoomReason).
+const (
+	MailCopyRoomMailbox = "mailbox"
+	MailCopyRoomDisk    = "disk"
+)
 
 // MailCopyStartRequest is Agent.StartMailCopyV1's request: one mailbox, which
 // must exist here. RunID is the Panel's id of the run.
@@ -198,6 +215,12 @@ type MailCopyStatusRequest struct {
 
 // MailCopyRunStatus is one run as the Agent knows it. Known false: the Agent
 // has no such run (it was restarted): the run's result is unknown.
+//
+// BytesRead (20 Dec 2026, optional) is how much the copy guard has read from
+// the old server so far: it moves while the mail store reads the messages'
+// headers too, when MessagesCopied still stands at 0. Absent (an Agent of an
+// earlier release, or a run that has not reached the guard) it is 0 and the
+// screen shows no amount read.
 type MailCopyRunStatus struct {
 	RunID          string   `json:"run_id"`
 	Known          bool     `json:"known"`
@@ -206,6 +229,7 @@ type MailCopyRunStatus struct {
 	FolderTotal    int      `json:"folder_total"`
 	MessagesCopied int      `json:"messages_copied"`
 	MessagesTotal  int      `json:"messages_total"`
+	BytesRead      int64    `json:"bytes_read,omitempty"`
 	Class          string   `json:"class,omitempty"`
 	Code           string   `json:"code,omitempty"`
 	Detail         string   `json:"detail,omitempty"`
@@ -275,7 +299,8 @@ func ValidateMailCopyTarget(t MailCopyTarget) error {
 	if len(t.Password) == 0 || len(t.Password) > MailCopyMaxPasswordBytes || !mailCopyPrintable(string(t.Password)) {
 		return fmt.Errorf("the password at the old server is empty, too long or holds a character that cannot be sent")
 	}
-	if !t.Exists && (t.QuotaMB <= 0 || t.QuotaMB > MaxMailboxQuotaMB) {
+	// A mailbox to create may have no size limit (MailboxNoLimit).
+	if !t.Exists && !ValidMailboxQuotaMB(t.QuotaMB) {
 		return fmt.Errorf("the size of the mailbox to create is outside the allowed range")
 	}
 	return nil

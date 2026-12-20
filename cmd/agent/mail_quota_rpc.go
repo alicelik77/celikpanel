@@ -81,7 +81,17 @@ func mailQuotaPolicyElement() string {
 // dovecotQuotaFields is the limit tail of a users line, in both dialects.
 // UpdateMailQuota rewrites from "userdb_quota_rule=" to the end of the line,
 // so both fields always change together.
+//
+// A mailbox without a size limit (transport.MailboxNoLimit, 20 Dec 2026)
+// gets each dialect's own word for it, so the drop-in's default of 1024M does
+// not apply: 2.3 reads a storage limit of 0 as no limit, and 2.4 takes
+// "unlimited" for quota_storage_size (measured with Dovecot 2.4.1 in the
+// development guest: `doveadm quota get` shows no limit; see
+// TestDovecotNoLimitLineHasNoLimit).
 func dovecotQuotaFields(quotaMB int) string {
+	if quotaMB == transport.MailboxNoLimit {
+		return "userdb_quota_rule=*:storage=0 userdb_quota_storage_size=unlimited"
+	}
 	return fmt.Sprintf("userdb_quota_rule=*:storage=%dM userdb_quota_storage_size=%dM", quotaMB, quotaMB)
 }
 
@@ -204,17 +214,22 @@ func normalizeDovecotUsersQuota(content []byte) ([]byte, bool) {
 		if end >= 0 {
 			value = rest[:end]
 		}
-		size, ok := strings.CutSuffix(value, "M")
-		if !ok {
-			continue
-		}
-		mb, err := strconv.Atoi(size)
-		if err != nil || mb <= 0 {
-			continue
+		// A storage limit of 0 is 2.3's "no limit"; it stays no limit in 2.4.
+		mb, field := transport.MailboxNoLimit, "unlimited"
+		if value != "0" {
+			size, ok := strings.CutSuffix(value, "M")
+			if !ok {
+				continue
+			}
+			var err error
+			if mb, err = strconv.Atoi(size); err != nil || mb <= 0 {
+				continue
+			}
+			field = size + "M"
 		}
 		if end >= 0 {
 			// Something follows the rule; keep it and add the field after it.
-			lines[index] = line[:ruleAt] + "userdb_quota_rule=*:storage=" + value + " userdb_quota_storage_size=" + size + "M" + rest[end:]
+			lines[index] = line[:ruleAt] + "userdb_quota_rule=*:storage=" + value + " userdb_quota_storage_size=" + field + rest[end:]
 		} else {
 			lines[index] = line[:ruleAt] + dovecotQuotaFields(mb)
 		}

@@ -19,7 +19,7 @@ export const enRefusalsScreens = {
     "mailauth.autoFailed": "Automatic mail setup was not queued",
     "mailauth.keyFailed": "The DKIM key was not created",
     "mailauth.applyFailed": "The record was not added",
-    "mail.quotaFailed": "The quota was not changed",
+    "mail.quotaFailed": "The mailbox's largest size was not changed",
     "mail.deleteAccountFailed": "The mailbox was not deleted",
     "mail.deleteForwarderFailed": "The forwarder was not deleted",
     "databases.deleteDbFailed": "The database was not deleted",

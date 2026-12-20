@@ -64,7 +64,7 @@ export const enMailOutgoing = {
     'mout.plans.title': 'Mail limits of hosting plans',
     'mout.plans.desc': 'Empty means the server\'s value. The mailbox value is the most a customer may choose for one mailbox (0 = any, also no limit). The largest mailbox is the size limit a customer can give one mailbox.',
     'mout.plans.plan': 'Plan',
-    'mout.plans.size': 'Largest mailbox (MB)',
+    'mout.plans.size': 'Largest mailbox (GB)',
     'mout.plans.none': 'No hosting plans yet.',
     'mout.plans.saved': 'Plan {name} saved.',
     'mout.reading': 'Reading the outgoing mail limits…',

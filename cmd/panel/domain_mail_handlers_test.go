@@ -101,7 +101,9 @@ func (a *mailMutationPanelAgent) passwordCallState() []transport.UpdateMailPassw
 	return append([]transport.UpdateMailPasswordRequest(nil), a.passwordCalls...)
 }
 
-func newMailMutationPanel(t *testing.T, agent *mailMutationPanelAgent) (*Panel, int) {
+// agent is the RPC receiver registered as "Agent": a *mailMutationPanelAgent,
+// or a type that embeds it and adds methods.
+func newMailMutationPanel(t *testing.T, agent any) (*Panel, int) {
 	t.Helper()
 	database, err := openTemplatePanelDatabase(filepath.Join(t.TempDir(), "panel.sqlite"))
 	if err != nil {

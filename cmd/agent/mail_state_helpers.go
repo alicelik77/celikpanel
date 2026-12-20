@@ -114,9 +114,11 @@ func canonicalAgentDomain(raw string) (string, error) {
 	return strings.SplitN(address, "@", 2)[1], nil
 }
 
+// validateAgentQuota: a size between 1 MB and the largest, or
+// transport.MailboxNoLimit (0), a mailbox without a size limit (20 Dec 2026).
 func validateAgentQuota(quotaMB int) error {
-	if quotaMB <= 0 || quotaMB > transport.MaxMailboxQuotaMB {
-		return fmt.Errorf("mailbox quota must be between 1 and %d MB", transport.MaxMailboxQuotaMB)
+	if !transport.ValidMailboxQuotaMB(quotaMB) {
+		return fmt.Errorf("mailbox quota must be between 1 and %d MB, or 0 for no limit", transport.MaxMailboxQuotaMB)
 	}
 	return nil
 }
