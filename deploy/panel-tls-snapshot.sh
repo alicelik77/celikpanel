@@ -258,8 +258,51 @@ _panel_tls_validate_version_directory() {
     [[ "$count" -eq $((3 + receipt)) && -f "$directory/panel.crt" && -f "$directory/panel.key" && -f "$directory/panel.domain" ]]
 }
 
+# One file of the panel's first self-signed pair at the TLS root: a real
+# regular file with one link, owned by root or the panel user, in the panel
+# group, not group/other writable, 1 byte to 1 MiB. Shared by the legacy
+# normalization and the pre-check before repairing such a pair beside issued
+# certificates.
+# Panelin ilk kendi imzalı çiftinin bir dosyası için ortak denetim.
+_panel_tls_bootstrap_pair_file_ok() {
+    local path=$1 panel_uid=$2 panel_gid=$3 base=${1##*/}
+    local metadata owner group mode links size permissions
+    [[ -f $path && ! -L $path ]] || {
+        _panel_tls_fail "legacy TLS entry is not a real regular file: $base"
+        return 1
+    }
+    metadata=$(stat -Lc '%u %g %a %h %s' -- "$path") || return 1
+    read -r owner group mode links size <<<"$metadata" || return 1
+    [[ ( $owner == 0 || $owner == "$panel_uid" ) && $group == "$panel_gid" &&
+       $mode =~ ^[0-7]{3,4}$ && $links == 1 && $size =~ ^[0-9]+$ &&
+       $size -gt 0 && $size -le 1048576 ]] || {
+        _panel_tls_fail "legacy TLS file metadata is unsafe: $base"
+        return 1
+    }
+    permissions=$((8#$mode))
+    (( (permissions & 0022) == 0 )) || {
+        _panel_tls_fail "legacy TLS file is group/other writable: $base"
+        return 1
+    }
+}
+
+# A top-level panel.crt/panel.key. Strict by default (root-owned). Only the
+# normalizer's read-only pre-check passes the panel uid/gid, so that a
+# panel-owned first pair is judged by the shared pair rule before it is
+# repaired; nothing inside a version directory is ever relaxed.
+_panel_tls_managed_pair_file() {
+    local path=$1 bootstrap_uid=${2:-} bootstrap_gid=${3:-}
+    if [[ -n $bootstrap_uid ]]; then
+        _panel_tls_bootstrap_pair_file_ok "$path" "$bootstrap_uid" "$bootstrap_gid"
+        return
+    fi
+    _panel_tls_regular "$path" || return
+    [[ -s "$path" ]]
+}
+
 _panel_tls_validate_managed_tree() {
-    local tls_dir=$1 listing entry base version current_seen=0 legacy_crt=0 legacy_key=0
+    local tls_dir=$1 bootstrap_uid=${2:-} bootstrap_gid=${3:-}
+    local listing entry base version current_seen=0 legacy_crt=0 legacy_key=0
     _panel_tls_mount_guard "$tls_dir" || return
     [[ -d "$tls_dir" && ! -L "$tls_dir" && "$(readlink -e -- "$tls_dir")" == "$tls_dir" ]] || return 1
     _panel_tls_directory_metadata "$tls_dir" >/dev/null || return
@@ -269,8 +312,8 @@ _panel_tls_validate_managed_tree() {
         base=${entry##*/}
         case "$base" in
             current) [[ "$current_seen" -eq 0 && -L "$entry" ]] || { rm -f -- "$listing"; return 1; }; version=$(readlink -- "$entry") || return; [[ "$version" =~ ^\.panel-cert-[0-9a-f]{32}$ ]] || return 1; current_seen=1 ;;
-            panel.crt) _panel_tls_regular "$entry" || return; [[ -s "$entry" ]] || return 1; legacy_crt=1 ;;
-            panel.key) _panel_tls_regular "$entry" || return; [[ -s "$entry" ]] || return 1; legacy_key=1 ;;
+            panel.crt) _panel_tls_managed_pair_file "$entry" "$bootstrap_uid" "$bootstrap_gid" || return 1; legacy_crt=1 ;;
+            panel.key) _panel_tls_managed_pair_file "$entry" "$bootstrap_uid" "$bootstrap_gid" || return 1; legacy_key=1 ;;
             .panel-cert-????????????????????????????????) [[ "$base" =~ ^\.panel-cert-[0-9a-f]{32}$ ]] || return 1; _panel_tls_validate_version_directory "$entry" || return ;;
             *) rm -f -- "$listing"; _panel_tls_fail "unknown managed TLS entry: $base"; return ;;
         esac
@@ -335,8 +378,10 @@ panel_tls_normalize_legacy_self_signed() (
     set -euo pipefail
     local tls_dir=${1:?TLS directory required}
     local panel_uid=${2:?panel uid required} panel_gid=${3:?panel gid required}
-    local expected listing path base metadata owner group mode links size permissions
+    local expected listing path base metadata owner group mode permissions root_owner
     local entry_count=0 cert_digest key_digest normalized_cert_digest normalized_key_digest
+    local pair_digest pair_digest_after
+    local -a pair_to_repair=()
 
     [[ $(id -u) -eq 0 ]] || { _panel_tls_fail "legacy TLS normalization requires root"; return 1; }
     [[ $panel_uid =~ ^[0-9]+$ && $panel_gid =~ ^[0-9]+$ && $panel_uid -ne 0 ]] || {
@@ -366,6 +411,7 @@ panel_tls_normalize_legacy_self_signed() (
         return 1
     }
     read -r owner group mode <<<"$metadata"
+    root_owner=$owner
     [[ ( $owner == 0 || $owner == "$panel_uid" ) && $group == "$panel_gid" &&
        $mode =~ ^[0-7]{3,4}$ ]] || {
         _panel_tls_fail "legacy TLS root has unexpected ownership or mode"
@@ -380,14 +426,64 @@ panel_tls_normalize_legacy_self_signed() (
     listing=$(mktemp "${TMPDIR:-/tmp}/celikpanel-legacy-tls.XXXXXXXX") || return 1
     trap 'rm -f -- "$listing"' EXIT HUP INT TERM
     _panel_tls_find0 "$listing" "$tls_dir" -mindepth 1 -maxdepth 1 || return 1
-    # Atomic domain certificates (with or without the bootstrap pair) already
-    # have trusted ownership. Validate the entire tree without changing it.
-    # Atomik alan adı sertifikalarının sahipliği zaten korunur. Başlangıç çifti
-    # bulunsa da bulunmasa da bütün ağacı değiştirmeden doğrula.
+    # Atomic domain certificates already have trusted ownership. The only
+    # repair beside them is the panel's first self-signed pair at the top
+    # level when the panel created it after install's normalization ran (a
+    # slow first start) and it is still panel-owned: the same byte-preserving
+    # root:<panel gid> 0640 change as the legacy layout below, and only while
+    # the root is root-owned so the panel user cannot swap an entry. The whole
+    # tree is checked read-only first, so a refusal changes nothing; then it
+    # is validated strictly exactly as before. Version directories are never
+    # repaired. A root-owned pair is left untouched.
+    # Atomik sertifikaların yanında yalnız panelin kendi oluşturduğu ilk çift
+    # (üst düzeyde, panel kullanıcısına ait) root:<panel grubu> 0640 yapılır;
+    # baytlar korunur, önce bütün ağaç değiştirilmeden denetlenir, sürüm
+    # klasörlerine hiç dokunulmaz.
     while IFS= read -r -d '' path; do
         case "${path##*/}" in
             panel.crt|panel.key) ;;
             *)
+                for base in panel.crt panel.key; do
+                    path=$tls_dir/$base
+                    if [[ -f $path && ! -L $path ]] &&
+                        [[ $(stat -Lc '%u' -- "$path") == "$panel_uid" ]]; then
+                        pair_to_repair+=("$base")
+                    fi
+                done
+                if (( ${#pair_to_repair[@]} > 0 )); then
+                    [[ $root_owner == 0 ]] || {
+                        _panel_tls_fail "managed TLS root is not root-owned; its panel-owned certificate pair is not repaired"
+                        return 1
+                    }
+                    _panel_tls_validate_managed_tree "$tls_dir" "$panel_uid" "$panel_gid" || {
+                        _panel_tls_fail "existing managed TLS tree failed strict validation"
+                        return 1
+                    }
+                    for base in "${pair_to_repair[@]}"; do
+                        path=$tls_dir/$base
+                        pair_digest=$(sha256sum -- "$path"); pair_digest=${pair_digest%% *}
+                        # Mode first, then owner: an interrupted run leaves
+                        # either the panel-owned file (repaired again) or the
+                        # finished root:<gid> 0640 file.
+                        chmod 0640 -- "$path" || return 1
+                        chown root:"$panel_gid" -- "$path" || {
+                            _panel_tls_fail "cannot normalize the panel-owned certificate pair: $base"
+                            return 1
+                        }
+                        [[ $(stat -Lc '%u %g %a %h' -- "$path") == "0 $panel_gid 640 1" ]] || {
+                            _panel_tls_fail "certificate pair metadata is not exact after normalization: $base"
+                            return 1
+                        }
+                        pair_digest_after=$(sha256sum -- "$path")
+                        pair_digest_after=${pair_digest_after%% *}
+                        [[ $pair_digest_after == "$pair_digest" ]] || {
+                            _panel_tls_fail "legacy TLS bytes changed during ownership normalization"
+                            return 1
+                        }
+                        _panel_tls_sync_path "$path" || return 1
+                    done
+                    _panel_tls_sync_path "$tls_dir" || return 1
+                fi
                 _panel_tls_validate_managed_tree "$tls_dir" || {
                     _panel_tls_fail "existing managed TLS tree failed strict validation"
                     return 1
@@ -402,23 +498,7 @@ panel_tls_normalize_legacy_self_signed() (
             panel.crt|panel.key) ;;
             *) _panel_tls_fail "legacy TLS root contains an unexpected entry: $base"; return 1 ;;
         esac
-        [[ -f $path && ! -L $path ]] || {
-            _panel_tls_fail "legacy TLS entry is not a real regular file: $base"
-            return 1
-        }
-        metadata=$(stat -Lc '%u %g %a %h %s' -- "$path") || return 1
-        read -r owner group mode links size <<<"$metadata"
-        [[ ( $owner == 0 || $owner == "$panel_uid" ) && $group == "$panel_gid" &&
-           $mode =~ ^[0-7]{3,4}$ && $links == 1 && $size =~ ^[0-9]+$ &&
-           $size -gt 0 && $size -le 1048576 ]] || {
-            _panel_tls_fail "legacy TLS file metadata is unsafe: $base"
-            return 1
-        }
-        permissions=$((8#$mode))
-        (( (permissions & 0022) == 0 )) || {
-            _panel_tls_fail "legacy TLS file is group/other writable: $base"
-            return 1
-        }
+        _panel_tls_bootstrap_pair_file_ok "$path" "$panel_uid" "$panel_gid" || return 1
         entry_count=$((entry_count + 1))
     done <"$listing"
     [[ $entry_count -eq 2 && -f $tls_dir/panel.crt && ! -L $tls_dir/panel.crt &&
