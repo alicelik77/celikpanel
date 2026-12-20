@@ -45,6 +45,11 @@ import (
 //     and the line in every site unit those releases wrote (programs, Python
 //     apps, service apps, Node.js sites, a site's own PHP service, scheduled
 //     tasks, the steps).
+//   - v0.1.0-beta.3 (release commit 425b5fbec) rendered one line for every
+//     kind that runs a site's code and for scheduled tasks: beta's line with
+//     H1's folders of Apache and Exim, taken from SiteHiddenPathsLine(),
+//     render() and TaskDirectives() built at the tag (its release record, 20
+//     December 2026).
 //
 // The R4b forms of the branch before beta.1 without the sandbox helper's root
 // were never published, so no other line exists on servers.
@@ -58,6 +63,18 @@ const (
 	hiddenLineBeta1 = "InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel " +
 		"-/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains " +
 		"-/var/spool/postfix -/etc/nginx -/var/log -/etc/postfix -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail " +
+		"-/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns " +
+		"-/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd " +
+		"-/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid " +
+		"-/etc/subgid- -/etc/celikpanel-reach -/run/celikpanel-reach -/var/cache/celikpanel -/var/lib/celikpanel-dkim " +
+		"-/var/lib/celikpanel-site-certificates -/var/lib/celikpanel-acme -/var/lib/celikpanel-postfwd " +
+		"-/var/lib/celikpanel-quota-warning -/var/lib/celikpanel-mail-renewal -/var/lib/celikpanel-imports " +
+		"-/var/lib/celikpanel-webmail -/run/systemd/units -/run/systemd/sessions -/run/systemd/users -/run/utmp " +
+		"-/etc/ssl/celikpanel -/var/www/celikpanel/access -/run/celikpanel-sandbox -/run/celikpanel-ftp"
+	hiddenLineBeta3 = "InaccessiblePaths=-/run/celikpanel -/run/php -/run/php-fpm -/etc/celikpanel -/var/lib/celikpanel " +
+		"-/var/lib/celikpanel-agent -/var/lib/celikpanel-agent-private -/var/log/celikpanel -/root -/opt/celikpanel/toolchains " +
+		"-/var/spool/postfix -/etc/nginx -/etc/apache2 -/etc/httpd -/var/log -/etc/postfix -/etc/exim4 -/var/spool/exim4 " +
+		"-/var/lib/exim4 -/etc/exim -/etc/mail -/var/spool/exim -/etc/postfwd -/etc/dovecot -/etc/opendkim -/var/mail " +
 		"-/etc/letsencrypt -/etc/bind -/var/cache/bind -/etc/named.conf -/var/named -/etc/powerdns -/var/lib/powerdns " +
 		"-/etc/systemd/system -/run/systemd/transient -/run/systemd/userdb -/run/dbus -/etc/ssh/sshd_config.d -/etc/vsftpd " +
 		"-/etc/cron.allow -/etc/at.allow -/etc/passwd- -/etc/group- -/var/backups -/etc/subuid -/etc/subuid- -/etc/subgid " +
@@ -84,6 +101,7 @@ var publishedHiddenLines = []publishedHiddenLine{
 	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170},
 	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170PHP},
 	{Releases: []string{"v0.1.0-beta.1", "v0.1.0-beta.2"}, Line: hiddenLineBeta1},
+	{Releases: []string{"v0.1.0-beta.3"}, Line: hiddenLineBeta3},
 }
 
 // earlierHiddenLines are the frozen lines: the forms of the one

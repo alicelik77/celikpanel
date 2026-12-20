@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.3.tr.md)
 
+> **Published** on 2026-12-20 (UTC): release commit `425b5fbec`, GitHub pre-release at 00:44:36Z, download portal at about 00:51Z (public check 27/27).
+
 **The first setup asks which mail server to use, and a site no longer sees a second web or mail server's folders.**
 On a server where Exim is installed, the first setup now asks which mail
 server the server should use. A domain can be added as a forwarding, a

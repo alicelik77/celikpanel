@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.3",
-  "published": "",
+  "published": "2026-12-20",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.3.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:7",
     "says": "The first setup asks which mail server to use"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Bir sitenin kendi PHP’si, programları ve zamanlanmış işleri artık ikinci bir web sunucusunun ya da ikinci bir posta sunucusunun (Apache’nin ve Exim’in) klasörlerini görmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:165",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:167",
         "says": "A site's own code no longer sees the folders of a second web server or a"
       }
     },
@@ -25,7 +25,7 @@
         "tr": "Sunucuda yönetici oluşturan komut artık bir müşterinin ya da bayinin hesabını yöneticiye çevirmez; reddeder ve hiçbir şeyi değiştirmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:130",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:132",
         "says": "The server's command that creates an administrator no longer turns"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Exim kurulu bir sunucuda ilk kurulum hangi posta sunucusunun kullanılacağını sorar ve Postfix’i önerir. Exim yalnız pencere neyin silineceğini listeledikten sonra sizin onayınızla kaldırılır; bir kaldırma hiçbir şey kurmaz, bekleyen posta silinmez."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:27",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:29",
         "says": "whether it came with the system"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Alan adı ekle, hedef adres ve 301 ya da 302 ile Yönlendirme sunar; sunucu hedefi Site bölümündeki gibi denetler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:77",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:79",
         "says": "Add domain offers Forwarding"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Bir hesabın kullanıcı adı değiştirilebilir: kendi adınız Hesabım’da mevcut parolanızla, yönettiğiniz bir hesabın adı Kullanıcılar’da."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:119",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:121",
         "says": "An account's user name can be changed."
       }
     },
@@ -69,7 +69,7 @@
         "tr": "CelikDBManager v0.1.0-beta.4: boş bir veritabanı ya da şema, tablo tasarımcısını açan bir “Yeni tablo” düğmesi sunar."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:159",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:161",
         "says": "a database or schema with nothing in it"
       }
     },
@@ -80,7 +80,7 @@
         "tr": "Daha büyük bir ileti boyutu kaydetmek posta teslimini artık durdurmaz: Postfix’in posta kutusu dosya sınırı onunla birlikte yükseltilir ve teslim durmuşsa Postfix sayfası “Posta teslimini düzelt” düğmesini sunar. Posta kutusu kotasıyla Dovecot’un payının (varsayılanı 10 MB) toplamından büyük bir ileti, gönderen bağlıyken reddedilir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:87",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:89",
         "says": "A larger message size no longer stops mail delivery."
       }
     },
@@ -91,7 +91,7 @@
         "tr": "Bileşenler yalnız bu sunucuya kurulabilenleri ya da kurulu olanları listeler; beklemeye alınmış bir paket kurulu sayılır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:140",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.3.md:142",
         "says": "Components lists only what can be installed on this server, or is"
       }
     }

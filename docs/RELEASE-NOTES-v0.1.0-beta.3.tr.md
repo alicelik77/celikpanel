@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.3.md)
 
+> **Yayımlandı**, 20 Aralık 2026 (UTC): sürüm commit'i `425b5fbec`, GitHub ön sürümü 00:44:36Z, indirme portalı yaklaşık 00:51Z (dış denetim 27/27).
+
 **İlk kurulum hangi posta sunucusunun kullanılacağını soruyor; bir site, ikinci bir web ya da posta sunucusunun klasörlerini artık görmüyor.**
 Exim kurulu bir sunucuda ilk kurulum artık sunucunun hangi posta
 sunucusunu kullanacağını sorar. Bir alan adı yönlendirme olarak
