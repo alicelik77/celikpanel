@@ -1441,6 +1441,11 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse the mail copy runs (migration 84).
+        DROP INDEX idx_mail_copy_runs_one_active;
+        DROP INDEX idx_mail_copy_runs_batch;
+        DROP INDEX idx_mail_copy_runs_domain;
+        DROP TABLE mail_copy_runs;
         -- Reverse the one name rule (migration 80, security release).
         DROP TRIGGER trg_domains_namespace_tenant_insert;
         DROP TRIGGER trg_domains_namespace_tenant_rename;

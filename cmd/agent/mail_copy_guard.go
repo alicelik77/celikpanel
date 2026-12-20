@@ -64,6 +64,7 @@ type mailCopyGuardSession struct {
 
 	listener net.Listener
 	conns    atomic.Int32
+	closing  atomic.Bool
 
 	mu        sync.Mutex
 	examined  map[string]bool
@@ -115,6 +116,7 @@ func (s *mailCopyGuardSession) serve(ctx context.Context) {
 
 // close ends the listener and every connection.
 func (s *mailCopyGuardSession) close() {
+	s.closing.Store(true)
 	if s.listener != nil {
 		_ = s.listener.Close()
 	}
@@ -262,6 +264,10 @@ func guardCapabilities(caps map[string]bool) string {
 // commands through the filter.
 func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstream *imapClient) {
 	done := make(chan struct{})
+	// ended is set once the copy tool's side is finished (it signed out or
+	// closed its connection): the upstream connection is then closed on
+	// purpose, and the read that this ends is not a lost connection.
+	var ended atomic.Bool
 	go func() {
 		defer close(done)
 		_ = upstream.conn.SetReadDeadline(time.Time{})
@@ -274,7 +280,7 @@ func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstr
 			_, _ = upstream.r.Discard(n)
 		}
 		_, err := io.Copy(local, upstream.conn)
-		if err != nil {
+		if err != nil && !ended.Load() && !s.closing.Load() {
 			s.fail(mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection during the copy"))
 		}
 		_ = local.Close()
@@ -298,6 +304,7 @@ func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstr
 			break
 		}
 	}
+	ended.Store(true)
 	upstream.close()
 	<-done
 }

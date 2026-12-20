@@ -35,7 +35,7 @@ export const enMailCopy = {
     'mcopy.checking': 'Checking…',
     'mcopy.checkAgain': 'Check again',
     'mcopy.checkFirst': 'Check the mailboxes first: only the ones that pass and fit are copied.',
-    'mcopy.result.ok': 'Signed in: {folders} folders, {messages} messages, {size}.',
+    'mcopy.result.ok': 'Signed in. Folders: {folders}, messages: {messages}, size: {size}.',
     'mcopy.result.fits': 'Fits in this mailbox ({free} free).',
     'mcopy.result.fitsNew': 'Fits in the new mailbox ({limit}).',
     'mcopy.result.nothingNew': 'Everything is already here; a copy adds nothing.',

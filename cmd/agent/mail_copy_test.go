@@ -13,6 +13,7 @@ import (
 	"encoding/gob"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
 	"net"
@@ -516,6 +517,35 @@ func TestMailCopyGuardLetsOnlyReadingCommandsThrough(t *testing.T) {
 	}
 	if countSequenceSet("1:5,7,10:8") != 9 || countSequenceSet("4") != 1 || countSequenceSet("1:*") != 1 {
 		t.Error("sequence set counts")
+	}
+}
+
+// Measured on Debian 13: the copy tool signs out and closes its side while
+// the old server's last answer is still on its way; closing the old server's
+// connection then is the copy's normal end, not a lost connection.
+func TestMailCopyGuardNormalEndIsNotALostConnection(t *testing.T) {
+	s := newMailCopyGuardSession("imap.old.test", nil, nil, "u", transport.MailCopySecret("p"), "tok", 0)
+	guardLocal, toolSide := net.Pipe()
+	guardUp, oldServer := net.Pipe()
+	defer oldServer.Close()
+	go func() {
+		r := bufio.NewReader(oldServer)
+		if line, err := r.ReadString('\n'); err != nil || line != "a LOGOUT\r\n" {
+			return
+		}
+		_, _ = io.WriteString(oldServer, "* BYE\r\na OK done\r\n")
+		// The old server keeps its side open until the guard closes it.
+	}()
+	go func() {
+		_, _ = io.WriteString(toolSide, "a LOGOUT\r\n")
+		r := bufio.NewReader(toolSide)
+		_, _ = r.ReadString('\n')
+		_, _ = r.ReadString('\n')
+		_ = toolSide.Close()
+	}()
+	s.relay(guardLocal, bufio.NewReader(guardLocal), newIMAPClient(guardUp))
+	if f := s.firstFailure(); f != nil {
+		t.Fatalf("a normal end was reported as %v", f)
 	}
 }
 

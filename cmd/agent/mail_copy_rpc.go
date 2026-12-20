@@ -407,7 +407,10 @@ func (r *mailCopyRun) finish(err error) {
 	}
 	r.finishedAt = time.Now()
 	if err == nil {
+		// The copy tool ended well: every message the old server listed at
+		// the start is here (the guard's fetch count can miss a few).
 		r.state, r.code, r.detail = transport.MailCopyDone, "", ""
+		r.folderIndex, r.messagesDone = r.folderTotal, r.messagesTotal
 		return
 	}
 	f := mailCopyFailureOf(err)
@@ -572,11 +575,18 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	if wasFull {
 		return mailCopyFail(transport.MailCopyCodeTooSmall, "the mailbox reached its size limit, so the copy stopped; mail copied so far stays")
 	}
-	if f := session.firstFailure(); f != nil {
-		return f
+	// A refused command always decides the result. Otherwise a stop decides
+	// it, and the guard's view counts only when the copy tool failed too: when
+	// the tool ended well, everything was read, whatever the connection's end.
+	failure := session.firstFailure()
+	if failure != nil && failure.code == transport.MailCopyCodeRefusedCommand {
+		return failure
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if failure != nil && runErr != nil {
+		return failure
 	}
 	if runErr != nil {
 		log.Printf("mail copy %s into %s: the copy tool ended with an error: %s", r.id, r.address, stderr)
