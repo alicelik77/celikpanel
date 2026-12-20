@@ -118,6 +118,7 @@ const guide: GuideIndex = {
     [11,"install","Kurmak ve kaldırmak",""],
     [11,"versions","Sürümler",""],
     [11,"offering","Yazılım sunmak",""],
+    [11,"mail-search","İleti içinde arama",""],
     [11,"problems","Bir şey ters gittiğinde",""],
     [12,"","Planlar, haklar ve sunulanlar","plan haklar izinler kota sinir sinirsiz havuz disk trafik sunmak magaza"],
     [12,"rights","Haklar",""],

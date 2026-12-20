@@ -118,6 +118,7 @@ const guide: GuideIndex = {
     [11,"install","Installing and removing",""],
     [11,"versions","Versions",""],
     [11,"offering","Offering software",""],
+    [11,"mail-search","Search inside messages",""],
     [11,"problems","When something is wrong",""],
     [12,"","Plans, rights and what is offered","plan rights permissions quota limit unlimited pool disk traffic offer store"],
     [12,"rights","Rights",""],

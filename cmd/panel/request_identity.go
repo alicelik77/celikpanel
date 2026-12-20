@@ -247,6 +247,13 @@ var requestIdentityRouteMailSenderRules = requestIdentityRoute{
 	pattern: mailSenderRulesPath, optional: true, timeout: agentRPCMutationTimeout + time.Minute,
 }
 
+// requestIdentityRouteMailSearch (21 Dec 2026): turning search inside messages
+// on installs a package and writes the mail store's settings; the progress
+// window follows its steps.
+var requestIdentityRouteMailSearch = requestIdentityRoute{
+	pattern: mailSearchPath, optional: true, timeout: agentRPCDeploymentTimeout + agentRPCMutationTimeout + time.Minute,
+}
+
 // requestIdentityRouteMailRelay (alpha.130): saving the mail relay writes
 // Postfix's settings; guarded when the page sends an identity, so the
 // progress window follows its steps.
@@ -295,6 +302,8 @@ func requestIdentityRouteFor(r *http.Request) (requestIdentityRoute, bool) {
 		return requestIdentityRouteMailSubaddressing, true
 	case path == mailSenderRulesPath:
 		return requestIdentityRouteMailSenderRules, true
+	case path == mailSearchPath:
+		return requestIdentityRouteMailSearch, true
 	case path == apiTokensPath:
 		// alpha.128 (G15): the answer carries the new API token once.
 		return requestIdentityRouteAPITokenCreate, true

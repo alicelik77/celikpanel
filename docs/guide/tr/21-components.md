@@ -45,6 +45,18 @@ Kurmak, yazılımı kimseye vermez. Müşteri bir sürümü ya da programı anca
 
 Ayrı bir geliştirici araç kutusu henüz yok; geliştiriciler PHP ve Node.js sürümlerini, planları içeriyorsa SSH'yi kullanır.
 
+## İleti içinde arama {#mail-search}
+
+**İleti içinde arama** açıkken posta sunucusu her iletinin metninin dizinini tutar; böylece büyük bir posta kutusunda arama her posta programında ve web postasında hemen yanıt verir. Yeni bir sunucu bunu posta kurulumuyla birlikte alır. Postası zaten olan bir sunucuda **Bileşenler**'den posta sunucusunun sayfasını açın ve **İleti içinde arama** bölümünde **Aç**'a basın: panel eksikse dizinin paketini kurar, posta sunucusunun arama ayarlarını yazar ve onu yeniden yükler. Bir güncelleme bunu asla kendiliğinden açmaz.
+
+Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin `12 / 40 posta kutusu`. **Durdur** bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da. Henüz dizine eklenmemiş bir posta kutusu da her şeyi bulur, yalnız yavaş. Yeni posta geldiğinde ya da ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan kopyalamadan sonra yeniden bakılır.
+
+- Dizin, postanın diskteki boyutunun yaklaşık altıda biri kadar yer tutar; ekler okunmaz, yalnız iletilerin metni. Posta kutusunun boyut sınırına sayılmaz.
+- Bütün sözcükler ve başka biçimleri bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de); bir sözcüğün içindeki parçalar bulunmaz.
+- Postanın tutulduğu diskte 2 GB kaldığında dizinleme durur; yer açın, sonra **Sürdür**'e basın.
+- **Kapat** önce sorar. Aramalar sonra yeniden iletileri okur, her posta kutusunun dizin dosyaları silinir ve hiçbir iletiye dokunulmaz. Paket kurulu kalır.
+- Sistem dizin için paket sunmuyorsa ya da onu posta sunucusundan farklı bir sürümle sunuyorsa bölüm bunu söyler ve hiçbir şey değiştirilmez; ikinci durumda önce sunucunun bekleyen güncellemelerini kurun.
+
 ## Bir şey ters gittiğinde {#problems}
 
 Duran bir servis kendi satırında ve ana sayfada **İlgi istiyor** altında görünür. **Onar ve başlat** onu onarıp başlatmayı dener. Başarısız bir kurulum ya da değişiklik neyin denendiğini ve şimdi neyin yerinde olduğunu söyler.

@@ -26,6 +26,7 @@ const stub = dataModule(`
   export const MailPlanLimits = () => null;
   export const MailRelaySettings = () => null;
   export const MailServerOptions = () => null;
+  export const MailSearchIndex = () => null;
 `);
 const shared = sharedLayer(stub);
 const currentURL = shared.compile('components/CurrentSettings.tsx');

@@ -85,6 +85,7 @@ const phaseKeys: Record<string, TranslationKey> = {
     'mail-stack': 'services.operation.phase.configuring',
     submission: 'services.operation.phase.configuring',
     'dkim-signing': 'services.operation.phase.configuring',
+    'search-index': 'services.operation.phase.configuring',
 };
 
 export function componentOperationPhaseKey(phase: string): TranslationKey {

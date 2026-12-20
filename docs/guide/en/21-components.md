@@ -45,6 +45,18 @@ Installing gives nothing to anyone. A customer can use a version or program only
 
 There is no separate developer toolbox yet; developers use the PHP and Node.js versions and SSH where their plan includes it.
 
+## Search inside messages {#mail-search}
+
+With **Search inside messages** on, the mail server keeps an index of the text of every message, so a search in a large mailbox answers at once in every mail program and in webmail. A new server gets it with its mail setup. On a server that already had mail, open the mail server's page from **Components** and press **Turn on** in **Search inside messages**: the panel installs the index's package if it is missing, writes the mail server's search settings and reloads it. An update never turns it on by itself.
+
+The mail already in the mailboxes is then indexed in the background, one mailbox at a time, at the lowest priority; the part shows how far it is, for example `12 / 40 mailboxes`. **Stop** makes it wait and **Continue** goes on from there, also after a restart. A mailbox that is not indexed yet still finds everything, only slowly. New mail is indexed when it arrives or at its first search, and every mailbox is looked at again once a day and after a copy from another server.
+
+- The index takes about a sixth of the mail's size on the disk; attachments are not read, only the text of messages. It is not counted in a mailbox's size limit.
+- Whole words and their other forms are found (English by default, Turkish too where the system has its language data); parts inside a word are not.
+- Indexing stops when the disk that keeps the mail has 2 GB left; free space, then press **Continue**.
+- **Turn off** asks first. Searches then read the messages again, the index files of every mailbox are deleted, and no message is touched. The package stays installed.
+- When the system offers no package for the index, or offers it at another version than the mail server's, the part says so and nothing is changed; install the server's pending updates first in the latter case.
+
 ## When something is wrong {#problems}
 
 A stopped service shows on its row and under **Needs attention** on the dashboard. **Repair and start** tries to repair and start it. A failed install or change says what was tried and what is in place now.

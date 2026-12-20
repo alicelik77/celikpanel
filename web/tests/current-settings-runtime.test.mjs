@@ -50,6 +50,7 @@ const stub = dataModule(`
   // alpha.130: the mail relay and mail program set-up read their own addresses; not under test here.
   export const MailRelaySettings = () => null;
   export const MailServerOptions = () => null;
+  export const MailSearchIndex = () => null;
   export const MailAutoconfigNotice = () => null;
 `);
 // Since 9 Oct 2026 these three screens stand on the shared remote-state layer,

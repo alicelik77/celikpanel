@@ -23,6 +23,9 @@ const (
 	// alpha.118: a whole-site malware scan or WordPress copy; the Agent
 	// bounds its own work at two hours.
 	agentRPCSiteLongTimeout = 135 * time.Minute
+	// Search inside messages: one mailbox is indexed in one call; the Agent
+	// bounds it at six hours.
+	agentRPCMailSearchMailboxTimeout = 6*time.Hour + 5*time.Minute
 )
 
 type agentRPCEffect uint8
@@ -140,6 +143,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InspectInstalledCertificate Agent.InstalledPackageVersionsV1 Agent.InstalledRepoPackages Agent.InstalledServiceIDs
 		Agent.InstalledServiceIDsStrict Agent.ListBackups Agent.ListCronJobs Agent.ListFiles
 		Agent.CheckMailCopyV1 Agent.MailCopyStatusV1
+		Agent.MailSearchStatusV1
 		Agent.ListNodeLTS Agent.ListNodeVersions Agent.ListServiceInstances
 		Agent.ListSystemSQLiteDatabases Agent.MailFilterWiringState Agent.MailHealth
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
@@ -256,6 +260,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.SetMailPasswordIfUnchangedV1
 		Agent.MailRelayApplyV1 Agent.MailSubaddressingV1 Agent.MailSenderListV1
 		Agent.HoldLeftMailFolderV1 Agent.StartMailCopyV1 Agent.StopMailCopyV1
+		Agent.MailSearchPackageV1 Agent.MailSearchApplyV1 Agent.MailSearchMailboxV1 Agent.MailSearchStopV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityFilesystem, `
 		Agent.ChmodFile Agent.ClearLogs Agent.CreateFileOrDir Agent.DeleteFileOrDir
@@ -490,10 +495,18 @@ var agentRPCTimeouts = map[string]time.Duration{
 	// Copying mail from another server: the check reads every message's
 	// size and Message-ID at the old server (the Agent bounds it at nine
 	// minutes); start and stop only queue or cancel; status reads memory.
-	"Agent.CheckMailCopyV1":              agentRPCDatabaseTimeout,
-	"Agent.StartMailCopyV1":              agentRPCMutationTimeout,
-	"Agent.StopMailCopyV1":               agentRPCMutationTimeout,
-	"Agent.MailCopyStatusV1":             agentRPCQuickReadTimeout,
+	"Agent.CheckMailCopyV1":  agentRPCDatabaseTimeout,
+	"Agent.StartMailCopyV1":  agentRPCMutationTimeout,
+	"Agent.StopMailCopyV1":   agentRPCMutationTimeout,
+	"Agent.MailCopyStatusV1": agentRPCQuickReadTimeout,
+	// Search inside messages: the package step installs one package (the
+	// Agent bounds it at 18 minutes); one mailbox is indexed in one call that
+	// answers when it ended (the Agent bounds it at six hours).
+	"Agent.MailSearchStatusV1":           agentRPCQuickReadTimeout,
+	"Agent.MailSearchPackageV1":          agentRPCDeploymentTimeout,
+	"Agent.MailSearchApplyV1":            agentRPCMutationTimeout,
+	"Agent.MailSearchMailboxV1":          agentRPCMailSearchMailboxTimeout,
+	"Agent.MailSearchStopV1":             agentRPCMutationTimeout,
 	"Agent.TogglePHPExtension":           agentRPCMutationTimeout,
 	"Agent.UpdateConfig":                 agentRPCMutationTimeout,
 	"Agent.UpdateCronJob":                agentRPCMutationTimeout,

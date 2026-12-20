@@ -582,4 +582,9 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'dashboard.audit.action.mail.relay.test': 'posta aktarmada oturum açmayı denedi',
     'dashboard.audit.action.mail.autoconfig.site': 'posta programı ayarını açtı',
     'dashboard.audit.action.mail.autoconfig.dns': 'posta programı DNS kayıtlarını ekledi',
+    'audit.resource.mail_search_index': 'İleti içinde arama',
+    'dashboard.audit.action.mail.search.on': 'ileti içinde aramayı açtı',
+    'dashboard.audit.action.mail.search.off': 'ileti içinde aramayı kapattı',
+    'dashboard.audit.action.mail.search.stop': 'posta kutularının dizinlenmesini durdurdu',
+    'dashboard.audit.action.mail.search.continue': 'posta kutularının dizinlenmesini sürdürdü',
 };

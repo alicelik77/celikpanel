@@ -1441,6 +1441,8 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse search inside messages (migration 86).
+        DROP TABLE mail_search_index;
         -- Reverse the mail copy runs (migration 84).
         DROP INDEX idx_mail_copy_runs_one_active;
         DROP INDEX idx_mail_copy_runs_batch;

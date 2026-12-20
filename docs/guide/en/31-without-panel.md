@@ -34,6 +34,14 @@ CelikPanel notices your own edits and does not silently overwrite them:
 - A site's configuration file shows **Edited outside CelikPanel** on its **Configuration file** page: choose **Take CelikPanel’s**, **Keep mine** or **Merge by hand**.
 - A component's file changed after the page read it is not saved over; reload it and decide.
 - DNS changed on the server is kept (see [DNS and peer servers](guide:dns-servers#outside)).
+- The search settings of the mail server, `/etc/dovecot/conf.d/95-celikpanel-search.conf`, are kept once you edit them; **Search inside messages** then says so and changes nothing. Move the file aside to let the panel write it again.
+
+Search inside messages is the mail server's own index and works without the panel. To index a mailbox or delete its index by hand:
+
+```
+sudo doveadm index -u info@example.com '*'
+sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'
+```
 
 The panel itself runs as two services; restarting them does not stop the hosted services:
 

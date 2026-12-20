@@ -31,7 +31,10 @@
 <p>Removing CelikPanel from a server is not supported yet. Do not delete its files by hand.</p>
 <h2 id="own-changes">Changes you make yourself</h2>
 <p>CelikPanel notices your own edits and does not silently overwrite them:</p>
-<ul><li>A site's configuration file shows <strong>Edited outside CelikPanel</strong> on its <strong>Configuration file</strong> page: choose <strong>Take CelikPanel’s</strong>, <strong>Keep mine</strong> or <strong>Merge by hand</strong>.</li><li>A component's file changed after the page read it is not saved over; reload it and decide.</li><li>DNS changed on the server is kept (see <a href="dns-servers.html#outside">DNS and peer servers</a>).</li></ul>
+<ul><li>A site's configuration file shows <strong>Edited outside CelikPanel</strong> on its <strong>Configuration file</strong> page: choose <strong>Take CelikPanel’s</strong>, <strong>Keep mine</strong> or <strong>Merge by hand</strong>.</li><li>A component's file changed after the page read it is not saved over; reload it and decide.</li><li>DNS changed on the server is kept (see <a href="dns-servers.html#outside">DNS and peer servers</a>).</li><li>The search settings of the mail server, <code>/etc/dovecot/conf.d/95-celikpanel-search.conf</code>, are kept once you edit them; <strong>Search inside messages</strong> then says so and changes nothing. Move the file aside to let the panel write it again.</li></ul>
+<p>Search inside messages is the mail server's own index and works without the panel. To index a mailbox or delete its index by hand:</p>
+<pre class="guide-code"><code>sudo doveadm index -u info@example.com '*'
+sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'</code></pre>
 <p>The panel itself runs as two services; restarting them does not stop the hosted services:</p>
 <pre class="guide-code"><code>sudo systemctl status celikpanel-panel celikpanel-agent</code></pre>
 <nav class="guide-pager" aria-label="Chapters"><a rel="prev" href="vpn.html"><span>Previous</span>VPN: secure access to the server</a><a rel="next" href="recovery.html"><span>Next</span>Recovery basics for the administrator</a></nav>

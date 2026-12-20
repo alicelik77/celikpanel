@@ -13,6 +13,7 @@ import { PasswordlessMailNotice } from './PasswordlessMailNotice';
 import { OutgoingMailSettings } from './OutgoingMailSettings';
 import { MailRelaySettings } from './MailRelaySettings';
 import { MailServerOptions } from './MailServerOptions';
+import { MailSearchIndex } from './MailSearchIndex';
 import { MailPlanLimits } from './MailPlanLimits';
 import { confirmAction, followOperation } from '../lib/confirmAction';
 import { answerWasLost } from '../lib/requestIdentity';
@@ -236,6 +237,7 @@ export function PostfixManagement({ onBack }: PostfixManagementProps) {
             <OutgoingMailSettings />
             <MailRelaySettings />
             <MailServerOptions />
+            <MailSearchIndex />
             <MailPlanLimits />
             <MailPolicySection state={mailPolicy} />
         </ServiceShell>

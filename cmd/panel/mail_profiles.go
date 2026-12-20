@@ -751,6 +751,23 @@ func (p *Panel) runMailProfileInstall(
 		log.Printf("[mail-profile] %s: DKIM signing was not configured: %v", profile.ID, result["dkim_signing_error"])
 	}
 
+	// Search inside messages comes with a new mail setup (21 Dec 2026): the
+	// package, the settings, then the mailboxes in the background. A refusal
+	// (no package for this system, pending updates first) does not fail the
+	// profile: mail works without it and the part on the mail server page
+	// shows the reason and its button.
+	// İleti içinde arama yeni posta kurulumuyla gelir; olmazsa kurulum düşmez.
+	if err := advance(mailProfilePhase(profile.ID, "search-index")); err != nil {
+		return result, operationAdvanceFailure(err)
+	}
+	if reason := p.turnMailSearchOnForNewMail(ctx); reason != "" {
+		result["search_index"] = false
+		result["search_index_reason"] = boundText(reason, 400)
+		log.Printf("[mail-profile] %s: search inside messages was not turned on: %s", profile.ID, boundText(reason, 400))
+	} else {
+		result["search_index"] = true
+	}
+
 	if err := advance(mailProfilePhase(profile.ID, "verifying")); err != nil {
 		return result, operationAdvanceFailure(err)
 	}

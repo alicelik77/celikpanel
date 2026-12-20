@@ -2045,6 +2045,8 @@ func main() {
 	http.HandleFunc(mailServerSettingsPath, panel.handleMailServerSettings)
 	http.HandleFunc(mailSubaddressingPath, panel.handleMailServerSettings)
 	http.HandleFunc(mailSenderRulesPath, panel.handleMailServerSettings)
+	// Search inside messages (21 Dec 2026): the server-wide index and its pass.
+	http.HandleFunc(mailSearchPath, panel.handleMailSearch)
 	http.HandleFunc(mailOutgoingReportPath, panel.handleMailOutgoing)
 	http.HandleFunc(mailOutgoingNoticesPath, panel.handleOutgoingNotices)
 	http.HandleFunc(mailOutgoingNoticesPath+"/", panel.handleOutgoingNotices)
@@ -2158,6 +2160,7 @@ func main() {
 	panel.startMalwareScanWorker()
 	// alpha.118: remote backups; continues what a restart interrupted.
 	panel.startRemoteBackupWorker()
+	panel.startMailSearchWorker()
 	panel.startMailCopyWorker()
 	panel.startCertRenewalScheduler()
 	// 20 Dec 2026: webmail without an address gets one by itself, carrying

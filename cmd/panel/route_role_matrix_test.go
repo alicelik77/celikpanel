@@ -102,6 +102,7 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/mail/server-settings":           gateAdmin,
 	"/api/v1/mail/subaddressing":             gateAdmin,
 	"/api/v1/mail/sender-rules":              gateAdmin,
+	"/api/v1/mail/search":                    gateAdmin,
 	"/api/v1/mail/outgoing/report":           gateAdmin,
 	"/api/v1/mail/plan-limits":               gateAdmin,
 	"/api/v1/mail-outgoing-notices":          gateTenant, // the caller's own notices
