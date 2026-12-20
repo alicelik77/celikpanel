@@ -43,6 +43,12 @@ import (
 // komutlarını geçirir; yazan her komut eski sunucuya ulaşmadan bağlantıyı
 // kapatır.
 
+// mailCopyGuardWriteWait bounds one write to the copy tool. It is set again
+// before every write: a deadline set once would cut every copy that lasts
+// longer than it (measured on 20 December 2026: each connection ended after
+// one minute and a large mailbox never finished).
+var mailCopyGuardWriteWait = time.Minute
+
 const (
 	mailCopyGuardIdle     = 15 * time.Minute
 	mailCopyGuardMaxConns = 4
@@ -109,6 +115,10 @@ func (s *mailCopyGuardSession) serve(ctx context.Context) {
 		}
 		go func() {
 			defer s.conns.Add(-1)
+			defer mailCopyRecover("the copy guard", func(f *mailCopyFailure) {
+				s.fail(f)
+				_ = conn.Close()
+			})
 			s.handle(ctx, conn)
 		}()
 	}
@@ -168,7 +178,7 @@ func (s *mailCopyGuardSession) handle(ctx context.Context, local net.Conn) {
 	}
 	reader := bufio.NewReaderSize(local, 64<<10)
 	write := func(text string) bool {
-		_ = local.SetWriteDeadline(time.Now().Add(time.Minute))
+		_ = local.SetWriteDeadline(time.Now().Add(mailCopyGuardWriteWait))
 		_, err := io.WriteString(local, text)
 		return err == nil
 	}
@@ -270,20 +280,36 @@ func (s *mailCopyGuardSession) relay(local net.Conn, reader *bufio.Reader, upstr
 	var ended atomic.Bool
 	go func() {
 		defer close(done)
+		defer func() { _ = local.Close() }()
 		_ = upstream.conn.SetReadDeadline(time.Time{})
+		// Each write gets its own deadline; a write that fails means the
+		// copy tool's side ended or stopped reading, not the old server.
+		toTool := func(b []byte) bool {
+			_ = local.SetWriteDeadline(time.Now().Add(mailCopyGuardWriteWait))
+			_, err := local.Write(b)
+			return err == nil
+		}
 		// The bytes the reader already holds first, then the stream.
 		if n := upstream.r.Buffered(); n > 0 {
 			buffered, _ := upstream.r.Peek(n)
-			if _, err := local.Write(buffered); err != nil {
+			if !toTool(buffered) {
 				return
 			}
 			_, _ = upstream.r.Discard(n)
 		}
-		_, err := io.Copy(local, upstream.conn)
-		if err != nil && !ended.Load() && !s.closing.Load() {
-			s.fail(mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection during the copy"))
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := upstream.conn.Read(buf)
+			if n > 0 && !toTool(buf[:n]) {
+				return
+			}
+			if err != nil {
+				if err != io.EOF && !ended.Load() && !s.closing.Load() {
+					s.fail(mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection during the copy"))
+				}
+				return
+			}
 		}
-		_ = local.Close()
 	}()
 	unselect := upstream.caps["UNSELECT"]
 	for {

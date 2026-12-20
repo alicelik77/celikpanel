@@ -4,7 +4,7 @@ import { showToast } from './Toast';
 import { Button, Dialog, inputClass } from './ui';
 import { PasswordInput } from './PasswordInput';
 import { passwordAcceptable } from '../lib/passwordPolicy';
-import { readApiError, type ApiError } from '../lib/apiError';
+import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
 import { formatDate } from '../lib/dateFormat';
 import { sizeWord } from './kit/words';
 import { useRemote } from '../lib/remote';
@@ -24,14 +24,14 @@ import { useMailCopyWords, type MailCopyWordKey } from '../i18n/mailCopy';
 export interface MailCopyAccount { id: number; address: string; quota_mb: number }
 
 interface CheckResult {
-    address: string; exists: boolean; signed_in: boolean; class: string; code: string; detail: string;
+    address: string; exists: boolean; signed_in: boolean; class: string; code: string; folder?: string;
     cert_names: string[] | null; folders: number; messages: number; bytes: number; needed_bytes: number;
-    here_used_bytes: number; here_limit_bytes: number; fits: boolean;
+    here_used_bytes: number; here_limit_bytes: number; here_room_bytes: number; fits: boolean;
 }
 
 export interface MailCopyRun {
     id: string; batch_id: string; account_id: number; address: string; old_host: string; state: 'waiting' | 'copying' | 'done' | 'stopped';
-    class: string; code: string; detail: string; cert_names: string[]; folders_done: number; folders_total: number;
+    class: string; code: string; cert_names: string[]; folders_done: number; folders_total: number;
     messages_copied: number; messages_total: number; created_at: string; started_at: string; finished_at: string;
 }
 
@@ -57,20 +57,41 @@ function utc(value: string): string {
 function whoActs(code: string): MailCopyWordKey {
     switch (code) {
         case 'PORT_CLOSED': case 'CERTIFICATE_EXPIRED': case 'CERTIFICATE_NOT_TRUSTED': case 'TLS_FAILED': case 'SIGN_IN_UNAVAILABLE':
+        case 'FOLDER_LAYOUT_UNSUPPORTED':
             return 'mcopy.who.oldProvider';
-        case 'MAIL_STORE_UNSUPPORTED': case 'MAILBOX_UNKNOWN': case 'FOLDER_LAYOUT_UNSUPPORTED': case 'COMMAND_REFUSED':
+        case 'MAIL_STORE_UNSUPPORTED': case 'MAILBOX_UNKNOWN': case 'COMMAND_REFUSED': case 'MAILBOX_SIZE_UNREADABLE': case 'DISK_NEARLY_FULL':
             return 'mcopy.who.admin';
     }
     return 'mcopy.who.you';
 }
 
+/** A reason code's own sentence and who acts. The tool's and the server's
+ * own words are never shown: they are in the logs. */
 function useReason() {
     const { t } = useMailCopyWords();
-    return (code: string, detail: string, host: string, names: string[] | null | undefined) => {
-        const key = `mcopy.code.${code}` as MailCopyWordKey;
-        const text = t(key, { host, detail: detail || '-', names: (names ?? []).join(', ') || '-' });
-        const reason = text === key ? t('mcopy.code.other', { detail: detail || code }) : text;
-        return `${reason} ${t(whoActs(code))}`;
+    return (code: string, host: string, names: string[] | null | undefined, vars?: Record<string, string>) => {
+        const base = `mcopy.code.${code}`;
+        const folder = vars?.folder ?? '';
+        const key = (folder && code === 'FOLDER_LAYOUT_UNSUPPORTED' ? `${base}.folder` : base) as MailCopyWordKey;
+        const text = t(key, { ...vars, host, folder, names: (names ?? []).join(', ') || '-' });
+        return text === key ? t('mcopy.code.other') : `${text} ${t(whoActs(code))}`;
+    };
+}
+
+/** A refused request in the reader's language: the copy's own sentence for its
+ * codes, the panel's sentence for its other codes, never its English text. */
+function useExplain() {
+    const { t } = useMailCopyWords();
+    const reason = useReason();
+    return (problem: ApiError, host: string) => {
+        if (problem.code && t(`mcopy.code.${problem.code}` as MailCopyWordKey) !== `mcopy.code.${problem.code}`) {
+            return reason(problem.code, host, null, problem.vars);
+        }
+        if (problem.code) {
+            const text = apiErrorText(problem, t);
+            if (text !== problem.message) return text;
+        }
+        return t('mcopy.problem.other');
     };
 }
 
@@ -118,17 +139,23 @@ function MailCopyRuns({ domainId, runs, readOnly, onChanged, onAgain }: {
 }) {
     const { t, locale } = useMailCopyWords();
     const reason = useReason();
+    const explain = useExplain();
     const [stopping, setStopping] = useState(false);
-    const host = runs[0]?.old_host ?? '';
-    const batch = runs[runs.length - 1]?.batch_id ?? '';
-    const active = runs.some((run) => run.state === 'waiting' || run.state === 'copying');
+    const activeRun = runs.find((run) => run.state === 'waiting' || run.state === 'copying');
+    const active = activeRun !== undefined;
+    // The header names the server a waiting or copying run reads; otherwise the last one's.
+    const host = activeRun?.old_host ?? runs[runs.length - 1]?.old_host ?? '';
+    // Stop stops every run of this domain that waits or copies.
     const stop = async () => {
         setStopping(true);
         try {
             const res = await fetch(`/api/v1/domains/${domainId}/mail/copy/stop`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch_id: batch }),
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
             });
-            if (!res.ok) showToast('error', (await readApiError(res)).message || t('mcopy.code.AGENT_UNREACHABLE'));
+            if (!res.ok) showToast('error', explain(await readApiError(res), host));
+            else if (((await res.json()) as { stopping?: number }).stopping === 0) showToast('info', t('mcopy.stopNothing'));
+        } catch {
+            showToast('error', t('mcopy.code.AGENT_UNREACHABLE'));
         } finally {
             setStopping(false);
             onChanged();
@@ -150,10 +177,11 @@ function MailCopyRuns({ domainId, runs, readOnly, onChanged, onAgain }: {
                     else if (run.state === 'copying') text = run.folders_total > 0
                         ? t('mcopy.state.copying', { folder: Math.max(run.folders_done, 1), folders: run.folders_total, messages: run.messages_copied, total: run.messages_total })
                         : t('mcopy.state.copyingStart');
-                    else if (run.state === 'done') text = run.messages_copied > 0
-                        ? t('mcopy.state.done', { host: run.old_host, day, n: run.messages_copied })
-                        : t('mcopy.state.doneNothing', { host: run.old_host, day });
-                    else text = `${t(run.code === 'STOPPED_BY_PERSON' ? 'mcopy.kind.stopped' : `mcopy.kind.${run.class || 'unknown'}` as MailCopyWordKey)}: ${reason(run.code, run.detail, run.old_host, run.cert_names)}`;
+                    else if (run.state === 'done') text = (run.messages_total > 0
+                        ? t('mcopy.state.done', { host: run.old_host, day, n: run.messages_total })
+                        : t('mcopy.state.doneNothing', { host: run.old_host, day }))
+                        + (run.code === 'OLD_CHANGED_DURING_COPY' ? ` ${t('mcopy.code.OLD_CHANGED_DURING_COPY')}` : '');
+                    else text = `${t(run.code === 'STOPPED_BY_PERSON' ? 'mcopy.kind.stopped' : `mcopy.kind.${run.class || 'unknown'}` as MailCopyWordKey)}: ${reason(run.code, run.old_host, run.cert_names)}`;
                     return (
                         <li key={run.id} className="flex flex-wrap gap-x-2" data-mail-copy-run={run.state}>
                             <span className="break-all font-medium text-fg">{run.address}</span>
@@ -180,6 +208,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
 }) {
     const { t, locale } = useMailCopyWords();
     const reason = useReason();
+    const explain = useExplain();
     const [step, setStep] = useState<'server' | 'mailboxes'>(initialHost ? 'mailboxes' : 'server');
     const [host, setHost] = useState(initialHost);
     const [lines, setLines] = useState<Line[]>(() => accounts.map((account) => newLine(account)));
@@ -233,7 +262,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
             });
             if (!res.ok) {
                 const problem: ApiError = await readApiError(res);
-                update(line.key, { checking: false, problem: problem.code ? reason(problem.code, problem.message, host, null) : problem.message });
+                update(line.key, { checking: false, problem: explain(problem, host) });
                 return;
             }
             update(line.key, { checking: false, result: (await res.json()) as CheckResult });
@@ -269,7 +298,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                     });
                     if (!res.ok) {
                         const problem = await readApiError(res);
-                        update(line.key, { problem: t('mcopy.createFailed', { address, reason: problem.message }) });
+                        update(line.key, { problem: t('mcopy.createFailed', { address, reason: explain(problem, host) }) });
                         continue;
                     }
                     const data = (await res.json()) as { id?: number };
@@ -285,7 +314,7 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: host.trim(), lines: started }),
             });
             started.length = 0;
-            if (!res.ok) { setFailure(`${t('mcopy.startFailed')} ${(await readApiError(res)).message}`); return; }
+            if (!res.ok) { setFailure(`${t('mcopy.startFailed')} ${explain(await readApiError(res), host)}`); return; }
             showToast('success', t('mcopy.started'));
             onStarted();
             onClose();
@@ -299,15 +328,17 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
         const r = line.result;
         if (line.problem) return <p className="text-xs text-danger" role="alert">{line.problem}</p>;
         if (!r) return null;
-        if (!r.signed_in) return <p className="text-xs text-danger" role="alert">{reason(r.code, r.detail, host, r.cert_names)}</p>;
-        const free = Math.max(r.here_limit_bytes - r.here_used_bytes, 0);
-        const fit = r.needed_bytes === 0 ? t('mcopy.result.nothingNew')
-            : r.fits ? (r.exists ? t('mcopy.result.fits', { free: sizeWord(free, locale) }) : t('mcopy.result.fitsNew', { limit: sizeWord(r.here_limit_bytes, locale) }))
-                : (r.exists ? t('mcopy.result.tooSmall', { need: sizeWord(r.needed_bytes, locale), free: sizeWord(free, locale) })
-                    : t('mcopy.result.tooSmallNew', { need: sizeWord(r.needed_bytes, locale), limit: sizeWord(r.here_limit_bytes, locale) }));
+        if (!r.signed_in) return <p className="text-xs text-danger" role="alert">{reason(r.code, host, r.cert_names, r.folder ? { folder: r.folder } : undefined)}</p>;
+        // The room is what may still be copied in: the limit less the part
+        // kept free for new mail (or, without a limit, the disk above its floor).
+        const room = Math.max(r.here_room_bytes, 0);
+        const fit = r.fits ? (r.exists ? t('mcopy.result.fits', { free: sizeWord(room, locale) }) : t('mcopy.result.fitsNew', { limit: sizeWord(r.here_limit_bytes, locale) }))
+            : (r.exists ? t('mcopy.result.tooSmall', { need: sizeWord(r.needed_bytes, locale), free: sizeWord(room, locale) })
+                : t('mcopy.result.tooSmallNew', { need: sizeWord(r.needed_bytes, locale), limit: sizeWord(r.here_limit_bytes, locale) }));
         return (
             <p className={`text-xs ${r.fits ? 'text-fg-muted' : 'text-danger'}`}>
                 {t('mcopy.result.ok', { folders: r.folders, messages: r.messages, size: sizeWord(r.bytes, locale) })} {fit}
+                {r.exists && r.here_used_bytes > 0 && <span className="mt-1 block" data-mail-copy-twice="">{t('mcopy.result.twice')}</span>}
             </p>
         );
     };
@@ -361,8 +392,9 @@ function MailCopyDialog({ domainId, domainName, accounts, initialHost, onClose, 
                                     </div>
                                     <label className="block">
                                         <span className="mb-1 block text-xs text-fg-muted">{t('mcopy.oldPassword')}</span>
-                                        <PasswordInput value={line.password} autoComplete="off" size="md"
-                                            onChange={(value) => update(line.key, { password: value, result: null, problem: '' })} />
+                                        {/* Only read at the old server: no browser or password manager is asked to keep it. */}
+                                        <PasswordInput value={line.password} autoComplete="off" size="md" data-1p-ignore="" data-lpignore="true" data-bwignore=""
+                                            data-form-type="other" onChange={(value) => update(line.key, { password: value, result: null, problem: '' })} />
                                     </label>
                                     {isNew(line) && (
                                         <label className="block">

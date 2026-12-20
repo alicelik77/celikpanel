@@ -510,6 +510,9 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 		writeMailDomainMutationError(w, err)
 		return
 	}
+	if p.refuseWhileMailCopyActive(w, r.Context(), "email_account_id = ?", id) {
+		return
+	}
 	var address, passwordHash string
 	var quotaMB int
 	err = p.db.GetDB().QueryRowContext(r.Context(),

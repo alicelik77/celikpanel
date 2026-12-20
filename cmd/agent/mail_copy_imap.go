@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alicelik/celikpanel/internal/netguard"
 	"github.com/alicelik/celikpanel/internal/transport"
@@ -31,8 +32,18 @@ const (
 	mailCopyDialTimeout      = 15 * time.Second
 	mailCopyHandshakeTimeout = 20 * time.Second
 	mailCopyCommandTimeout   = 2 * time.Minute
-	mailCopyMaxLiteral       = 64 << 20
 	mailCopyMaxLine          = 1 << 20
+	// What one old server may send is bounded, so a hostile one cannot fill
+	// this server's memory: a literal (a folder name or a Message-ID header)
+	// of at most 64 KiB, at most 2 MiB and 20,000 untagged answers for one
+	// command, at most 16,384 fields in one list. Messages are read 500 at a
+	// time, so a real folder of 100,000 messages stays far within them.
+	mailCopyMaxLiteral        = 64 << 10
+	mailCopyMaxAnswer         = 2 << 20
+	mailCopyMaxUntagged       = 20000
+	mailCopyMaxListFields     = 1 << 14
+	mailCopyFetchRange        = 500
+	mailCopyMaxFolderMessages = 5000000
 )
 
 // Seams for tests: they never resolve or reach real names.
@@ -54,6 +65,8 @@ var (
 type mailCopyFailure struct {
 	code, detail string
 	certNames    []string
+	// folder names the old server's folder a layout refusal is about.
+	folder string
 }
 
 func (f *mailCopyFailure) Error() string { return f.code + ": " + f.detail }
@@ -179,14 +192,51 @@ func mailCopyTLSFailure(host string, err error) error {
 
 // imapClient is one connection. Responses are read with their literals.
 type imapClient struct {
-	conn net.Conn
-	r    *bufio.Reader
-	tag  int
-	caps map[string]bool
+	conn    net.Conn
+	counted *imapCountingReader
+	r       *bufio.Reader
+	tag     int
+	caps    map[string]bool
 }
 
 func newIMAPClient(conn net.Conn) *imapClient {
-	return &imapClient{conn: conn, r: bufio.NewReaderSize(conn, 64<<10), caps: map[string]bool{}}
+	counted := &imapCountingReader{r: conn}
+	return &imapClient{conn: conn, counted: counted, r: bufio.NewReaderSize(counted, 64<<10), caps: map[string]bool{}}
+}
+
+// imapCountingReader counts the bytes read from the old server and refuses
+// to read past the limit set for the current command.
+type imapCountingReader struct {
+	r     io.Reader
+	read  int64
+	limit int64
+}
+
+var errIMAPTooLarge = errors.New("imap: the answer is larger than allowed")
+
+func (c *imapCountingReader) Read(p []byte) (int, error) {
+	left := c.limit - c.read
+	if left <= 0 {
+		return 0, errIMAPTooLarge
+	}
+	if int64(len(p)) > left {
+		p = p[:left]
+	}
+	n, err := c.r.Read(p)
+	c.read += int64(n)
+	return n, err
+}
+
+// allow sets how many more bytes may be read (for one command's answers).
+func (c *imapClient) allow(bytes int64) { c.counted.limit = c.counted.read + bytes }
+
+// answerFailure: an answer that is too large or outside the protocol is not
+// an IMAP server's; anything else is a lost connection.
+func answerFailure(err error) error {
+	if errors.Is(err, errIMAPTooLarge) || errors.Is(err, errIMAPSyntax) {
+		return mailCopyFail(transport.MailCopyCodeNotIMAP, "the old server's answer was too large or outside the IMAP protocol")
+	}
+	return mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection")
 }
 
 func (c *imapClient) close() { _ = c.conn.Close() }
@@ -202,6 +252,7 @@ type imapResponse struct {
 
 func (c *imapClient) greeting() error {
 	_ = c.conn.SetReadDeadline(time.Now().Add(mailCopyHandshakeTimeout))
+	c.allow(2 * mailCopyMaxLine)
 	resp, err := readIMAPResponse(c.r)
 	if err != nil || resp.Tag != "*" || resp.Status != "OK" {
 		return mailCopyFail(transport.MailCopyCodeNotIMAP, "the server on port 993 did not greet as an IMAP server")
@@ -234,11 +285,12 @@ func (c *imapClient) command(line string) ([]imapResponse, imapResponse, error) 
 	if _, err := io.WriteString(c.conn, tag+" "+line+"\r\n"); err != nil {
 		return nil, imapResponse{}, mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection")
 	}
+	c.allow(mailCopyMaxAnswer)
 	var untagged []imapResponse
 	for {
 		resp, err := readIMAPResponse(c.r)
 		if err != nil {
-			return nil, imapResponse{}, mailCopyFail(transport.MailCopyCodeOldServerLost, "the old server closed the connection")
+			return nil, imapResponse{}, answerFailure(err)
 		}
 		switch resp.Tag {
 		case tag:
@@ -254,6 +306,9 @@ func (c *imapClient) command(line string) ([]imapResponse, imapResponse, error) 
 					words = append(words, fieldString(f))
 				}
 				c.setCapabilities(words)
+			}
+			if len(untagged) >= mailCopyMaxUntagged {
+				return nil, imapResponse{}, answerFailure(errIMAPTooLarge)
 			}
 			untagged = append(untagged, resp)
 		default:
@@ -337,6 +392,35 @@ func (c *imapClient) layout() (imapLayout, error) {
 	return imapLayout{Separator: "."}, nil
 }
 
+// mailCopyFolderNamesUsable refuses a folder name that holds a control
+// character: such a name would be sent back to the old server inside a
+// command, so the reader refuses it instead of trusting the server.
+func mailCopyFolderNamesUsable(folders []imapFolder) error {
+	for _, folder := range folders {
+		for _, r := range folder.Name {
+			if r < 0x20 || r == 0x7f {
+				return mailCopyLayoutFailure(folder.Name, "a folder name at the old server holds a control character")
+			}
+		}
+	}
+	return nil
+}
+
+// mailCopyLayoutFailure is a folder-layout refusal that names the folder
+// (control characters shown as "?", at most 200 bytes).
+func mailCopyLayoutFailure(name, detail string) *mailCopyFailure {
+	shown := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return '?'
+		}
+		return r
+	}, strings.ToValidUTF8(name, "?"))
+	for len(shown) > 200 {
+		shown = strings.ToValidUTF8(shown[:200], "")
+	}
+	return &mailCopyFailure{code: transport.MailCopyCodeLayoutUnsupported, detail: detail, folder: shown}
+}
+
 // imapFolder is one folder of the old server.
 type imapFolder struct {
 	Name     string
@@ -380,7 +464,10 @@ func (c *imapClient) examine(name string) (int, error) {
 	}
 	for _, resp := range untagged {
 		if len(resp.Fields) >= 2 && strings.EqualFold(fieldString(resp.Fields[1]), "EXISTS") {
-			n, _ := strconv.Atoi(fieldString(resp.Fields[0]))
+			n, err := strconv.Atoi(fieldString(resp.Fields[0]))
+			if err != nil || n < 0 || n > mailCopyMaxFolderMessages {
+				return 0, mailCopyFail(transport.MailCopyCodeNotIMAP, "the old server gave an impossible number of messages for a folder")
+			}
 			return n, nil
 		}
 	}
@@ -394,40 +481,46 @@ type imapMessage struct {
 }
 
 // messages reads every message's size and Message-ID in the folder opened by
-// examine (BODY.PEEK: nothing is marked read).
-func (c *imapClient) messages(count int) ([]imapMessage, error) {
-	if count <= 0 {
-		return nil, nil
-	}
-	untagged, done, err := c.command("FETCH 1:* (RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
-	if err != nil {
-		return nil, err
-	}
-	if done.Status != "OK" {
-		return nil, mailCopyFail(transport.MailCopyCodeNotIMAP, "the old server did not give the sizes of its messages")
-	}
-	out := make([]imapMessage, 0, count)
-	for _, resp := range untagged {
-		if len(resp.Fields) < 3 || !strings.EqualFold(fieldString(resp.Fields[1]), "FETCH") {
-			continue
+// examine (BODY.PEEK: nothing is marked read), mailCopyFetchRange messages
+// at a time, and hands each to seen. Nothing is sized from the old server's
+// numbers.
+func (c *imapClient) messages(ctx context.Context, count int, seen func(imapMessage)) error {
+	for first := 1; first <= count; first += mailCopyFetchRange {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		items, ok := resp.Fields[2].([]any)
-		if !ok {
-			continue
+		last := min(first+mailCopyFetchRange-1, count)
+		untagged, done, err := c.command("FETCH " + strconv.Itoa(first) + ":" + strconv.Itoa(last) +
+			" (RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+		if err != nil {
+			return err
 		}
-		var msg imapMessage
-		for i := 0; i+1 < len(items); i += 2 {
-			key := strings.ToUpper(fieldString(items[i]))
-			switch {
-			case key == "RFC822.SIZE":
-				msg.Size, _ = strconv.ParseInt(fieldString(items[i+1]), 10, 64)
-			case strings.HasPrefix(key, "BODY["):
-				msg.MessageID = headerMessageID(fieldString(items[i+1]))
+		if done.Status != "OK" {
+			return mailCopyFail(transport.MailCopyCodeNotIMAP, "the old server did not give the sizes of its messages")
+		}
+		for _, resp := range untagged {
+			if len(resp.Fields) < 3 || !strings.EqualFold(fieldString(resp.Fields[1]), "FETCH") {
+				continue
 			}
+			items, ok := resp.Fields[2].([]any)
+			if !ok {
+				continue
+			}
+			var msg imapMessage
+			for i := 0; i+1 < len(items); i += 2 {
+				key := strings.ToUpper(fieldString(items[i]))
+				switch {
+				case key == "RFC822.SIZE":
+					msg.Size, _ = strconv.ParseInt(fieldString(items[i+1]), 10, 64)
+					msg.Size = max(msg.Size, 0)
+				case strings.HasPrefix(key, "BODY["):
+					msg.MessageID = headerMessageID(fieldString(items[i+1]))
+				}
+			}
+			seen(msg)
 		}
-		out = append(out, msg)
 	}
-	return out, nil
+	return nil
 }
 
 // headerMessageID is the Message-ID in a header block ("" when none).
@@ -626,8 +719,8 @@ func parseIMAPList(r *bufio.Reader, inner bool, depth int) ([]any, error) {
 				out = append(out, atom)
 			}
 		}
-		if len(out) > 1<<20 {
-			return nil, errIMAPSyntax
+		if len(out) > mailCopyMaxListFields {
+			return nil, errIMAPTooLarge
 		}
 	}
 }
@@ -675,8 +768,11 @@ func readIMAPLiteral(r *bufio.Reader) (string, error) {
 		digits = append(digits, b)
 	}
 	n, err := strconv.Atoi(string(digits))
-	if err != nil || n < 0 || n > mailCopyMaxLiteral {
+	if err != nil || n < 0 {
 		return "", errIMAPSyntax
+	}
+	if n > mailCopyMaxLiteral {
+		return "", errIMAPTooLarge
 	}
 	if cr, err := r.ReadByte(); err != nil || cr != '\r' {
 		return "", errIMAPSyntax

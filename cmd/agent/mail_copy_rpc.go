@@ -46,7 +46,6 @@ import (
 // süresince bellektedir.
 
 const (
-	mailCopyRunLimit       = 6 * time.Hour
 	mailCopyCheckLimit     = 9 * time.Minute
 	mailCopyWatchEvery     = 3 * time.Second
 	mailCopyStopGrace      = 20 * time.Second
@@ -58,6 +57,36 @@ const (
 
 // mailCopyRunDir is the folder of the runs' settings files (a test seam).
 var mailCopyRunDir = mailCopyRunDirectory
+
+// mailCopyRunLimit is a run's upper time, counted from when its turn came
+// (a test seam).
+var mailCopyRunLimit = 6 * time.Hour
+
+// The copy keeps a mailbox below its limit by a margin, so new mail is still
+// accepted while and after it copies (a full mailbox refuses new mail): the
+// larger of 5 % of the limit and 50 MB. A mailbox without a limit is kept
+// from filling the disk instead: the copy stops while at least
+// mailCopyDiskFloor is still free where the mailbox keeps its mail.
+const (
+	mailCopyMarginMin = 50 << 20
+	mailCopyDiskFloor = 2 << 30
+	// mailCopyWatchMisses: this many failed size reads in a row stop a copy.
+	mailCopyWatchMisses = 3
+)
+
+func mailCopyMargin(limit int64) int64 { return max(limit/20, mailCopyMarginMin) }
+
+// mailCopyCheckSlots bounds the checks the Agent runs at a time, whoever asks.
+var mailCopyCheckSlots = make(chan struct{}, transport.MailCopyParallel)
+
+// mailCopyRecover turns a panic in a copy call into a failure the person can
+// act on; the Agent keeps running.
+func mailCopyRecover(where string, failed func(*mailCopyFailure)) {
+	if v := recover(); v != nil {
+		log.Printf("mail copy: %s ended by an internal error: %v", where, v)
+		failed(mailCopyFail(transport.MailCopyCodeCopyFailed, "an internal error ended it"))
+	}
+}
 
 // mailCopyRun is one run.
 type mailCopyRun struct {
@@ -120,14 +149,38 @@ func (a *Agent) CheckMailCopyV1(req *transport.MailCopyCheckRequest, resp *trans
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), mailCopyCheckLimit)
 	defer cancel()
+	select {
+	case mailCopyCheckSlots <- struct{}{}:
+	case <-ctx.Done():
+		mailCopyAnswer(resp, mailCopyFail(transport.MailCopyCodeServerBusy, "the server was busy with other checks"))
+		return nil
+	}
+	defer func() { <-mailCopyCheckSlots }()
+	defer mailCopyRecover("a check", func(f *mailCopyFailure) {
+		*resp = transport.MailCopyCheckResponse{}
+		mailCopyAnswer(resp, f)
+	})
 	checkMailCopy(ctx, host, req.OwnAddresses, req.Target, resp)
 	return nil
 }
 
 func mailCopyAnswer(resp *transport.MailCopyCheckResponse, err error) {
 	f := mailCopyFailureOf(err)
-	resp.Code, resp.Detail, resp.CertNames = f.code, f.detail, f.certNames
+	resp.Code, resp.Detail, resp.CertNames, resp.Folder = f.code, f.detail, f.certNames, f.folder
 	resp.Class = transport.MailCopyClassOf(f.code)
+}
+
+// mailCopyRoom is what may still be copied into the mailbox: up to its limit
+// less the margin, or, without a limit, the free space above the floor.
+func mailCopyRoom(ctx context.Context, copier mailStoreCopier, address string, used, limit int64) (int64, error) {
+	if limit > 0 {
+		return max(limit-mailCopyMargin(limit)-used, 0), nil
+	}
+	free, err := copier.freeBytes(ctx, address)
+	if err != nil {
+		return 0, mailCopyFail(transport.MailCopyCodeSizeUnreadable, "the free space here could not be read: "+err.Error())
+	}
+	return max(free-mailCopyDiskFloor, 0), nil
 }
 
 // mailCopyRead is what a check found at the old server.
@@ -153,10 +206,14 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		}
 		used, limit, err := copier.usage(ctx, target.Address)
 		if err != nil {
-			mailCopyAnswer(resp, mailCopyFail(transport.MailCopyCodeCopyFailed, err.Error()))
+			mailCopyAnswer(resp, mailCopyFail(transport.MailCopyCodeSizeUnreadable, err.Error()))
 			return
 		}
 		resp.HereUsedBytes, resp.HereLimitBytes = used, limit
+		if resp.HereRoomBytes, err = mailCopyRoom(ctx, copier, target.Address, used, limit); err != nil {
+			mailCopyAnswer(resp, err)
+			return
+		}
 		if used > 0 {
 			if here, err = copier.messageIDs(ctx, target.Address); err != nil {
 				mailCopyAnswer(resp, mailCopyFail(transport.MailCopyCodeCopyFailed, err.Error()))
@@ -165,6 +222,7 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		}
 	} else {
 		resp.HereLimitBytes = int64(target.QuotaMB) << 20
+		resp.HereRoomBytes = max(resp.HereLimitBytes-mailCopyMargin(resp.HereLimitBytes), 0)
 	}
 	guard, err := mailCopyGuard(own)
 	if err != nil {
@@ -181,6 +239,10 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		mailCopyAnswer(resp, err)
 		return
 	}
+	if name := copier.unusableFolder(read.layout, read.folders); name != "" {
+		mailCopyAnswer(resp, mailCopyLayoutFailure(name, `a folder name at the old server holds "." while that server separates folders with "/"`))
+		return
+	}
 	resp.SignedIn = true
 	// Folders that hold mail (a \Noselect parent is only a name), as the
 	// run's progress counts them.
@@ -191,7 +253,7 @@ func checkMailCopy(ctx context.Context, host string, own []string, target transp
 		}
 	}
 	resp.Folders, resp.Messages, resp.Bytes, resp.NeededBytes = selectable, read.messages, read.bytes, read.needed
-	resp.Fits = resp.HereLimitBytes == 0 || resp.HereUsedBytes+read.needed <= resp.HereLimitBytes
+	resp.Fits = read.needed <= resp.HereRoomBytes
 }
 
 // readOldMailbox signs in at the old server and reads every folder: its
@@ -218,6 +280,9 @@ func readOldMailbox(ctx context.Context, host string, addrs []netip.Addr, guard 
 	if read.folders, err = client.folders(); err != nil {
 		return read, used, err
 	}
+	if err := mailCopyFolderNamesUsable(read.folders); err != nil {
+		return read, used, err
+	}
 	for _, folder := range read.folders {
 		if folder.NoSelect {
 			continue
@@ -226,16 +291,15 @@ func readOldMailbox(ctx context.Context, host string, addrs []netip.Addr, guard 
 		if err != nil {
 			return read, used, err
 		}
-		messages, err := client.messages(count)
-		if err != nil {
-			return read, used, err
-		}
-		for _, msg := range messages {
+		err = client.messages(ctx, count, func(msg imapMessage) {
 			read.messages++
 			read.bytes += msg.Size
 			if msg.MessageID == "" || !here[msg.MessageID] {
 				read.needed += msg.Size
 			}
+		})
+		if err != nil {
+			return read, used, err
 		}
 	}
 	return read, used, nil
@@ -253,6 +317,10 @@ func (a *Agent) StartMailCopyV1(req *transport.MailCopyStartRequest, resp *trans
 		resp.Code, resp.Detail, resp.Class = f.code, f.detail, transport.MailCopyClassOf(f.code)
 		return nil
 	}
+	defer mailCopyRecover("a start", func(f *mailCopyFailure) {
+		req.Target.Password.Clear()
+		*resp = transport.MailCopyStartResponse{Code: f.code, Detail: f.detail, Class: transport.MailCopyClassOf(f.code)}
+	})
 	if err := requireExpectedBuildCommit(req.ExpectedBuildCommit, "copying mail from another server"); err != nil {
 		req.Target.Password.Clear()
 		return err
@@ -304,7 +372,9 @@ func (a *Agent) StartMailCopyV1(req *transport.MailCopyStartRequest, resp *trans
 		}
 	}
 	mailCopyForgetOld()
-	ctx, cancel := context.WithTimeout(context.Background(), mailCopyRunLimit)
+	// The six hours start when the run's turn comes (execute); while it
+	// waits, only Stop ends it.
+	ctx, cancel := context.WithCancel(context.Background())
 	run.cancel = cancel
 	mailCopyBook.runs[run.id] = run
 	mailCopyBook.Unlock()
@@ -326,13 +396,14 @@ func mailCopyForgetOld() {
 }
 
 // MailCopyStatusV1 reads runs.
-func (a *Agent) MailCopyStatusV1(req *transport.MailCopyStatusRequest, resp *transport.MailCopyStatusResponse) error {
+func (a *Agent) MailCopyStatusV1(req *transport.MailCopyStatusRequest, resp *transport.MailCopyStatusResponse) (err error) {
 	if req == nil || resp == nil {
 		return errors.New("mail copy status request and response are required")
 	}
 	if len(req.RunIDs) > transport.MailCopyMaxStatusRuns {
 		return errors.New("too many runs asked for")
 	}
+	defer mailCopyRecover("a status read", func(*mailCopyFailure) { err = errors.New("the copy status could not be read") })
 	*resp = transport.MailCopyStatusResponse{Runs: make([]transport.MailCopyRunStatus, 0, len(req.RunIDs))}
 	mailCopyBook.Lock()
 	defer mailCopyBook.Unlock()
@@ -369,7 +440,7 @@ func (r *mailCopyRun) status() transport.MailCopyRunStatus {
 }
 
 // StopMailCopyV1 stops runs that wait or copy.
-func (a *Agent) StopMailCopyV1(req *transport.MailCopyStopRequest, resp *transport.MailCopyStopResponse) error {
+func (a *Agent) StopMailCopyV1(req *transport.MailCopyStopRequest, resp *transport.MailCopyStopResponse) (err error) {
 	if req == nil || resp == nil {
 		return errors.New("mail copy stop request and response are required")
 	}
@@ -380,6 +451,7 @@ func (a *Agent) StopMailCopyV1(req *transport.MailCopyStopRequest, resp *transpo
 		return errors.New("too many runs asked for")
 	}
 	*resp = transport.MailCopyStopResponse{}
+	defer mailCopyRecover("a stop", func(*mailCopyFailure) { err = errors.New("the copy could not be stopped") })
 	mailCopyBook.Lock()
 	defer mailCopyBook.Unlock()
 	for _, id := range req.RunIDs {
@@ -414,10 +486,13 @@ func (r *mailCopyRun) finish(err error) {
 		return
 	}
 	r.finishedAt = time.Now()
-	if err == nil {
+	if err == nil || errors.Is(err, errMailCopyChangedDuringCopy) {
 		// The copy tool ended well: every message the old server listed at
 		// the start is here (the guard's fetch count can miss a few).
 		r.state, r.code, r.detail = transport.MailCopyDone, "", ""
+		if err != nil {
+			r.code = transport.MailCopyCodeChangedDuringCopy
+		}
 		r.folderIndex, r.messagesDone = r.folderTotal, r.messagesTotal
 		return
 	}
@@ -425,16 +500,20 @@ func (r *mailCopyRun) finish(err error) {
 	r.state, r.code, r.detail, r.certNames = transport.MailCopyStopped, f.code, f.detail, f.certNames
 }
 
-// execute runs the copy (its own goroutine).
-func (r *mailCopyRun) execute(ctx context.Context) {
+// execute runs the copy (its own goroutine). queued ends only by Stop; the
+// run's time limit starts when its turn comes.
+func (r *mailCopyRun) execute(queued context.Context) {
 	defer r.cancel()
+	defer mailCopyRecover("a run", func(f *mailCopyFailure) { r.finish(f) })
 	select {
 	case mailCopyBook.slots <- struct{}{}:
-	case <-ctx.Done():
-		r.finish(r.endReason(ctx, nil))
+	case <-queued.Done():
+		r.finish(r.endReason(queued, nil))
 		return
 	}
 	defer func() { <-mailCopyBook.slots }()
+	ctx, cancel := context.WithTimeout(queued, mailCopyRunLimit)
+	defer cancel()
 	r.set(func() { r.state, r.startedAt = transport.MailCopyCopying, time.Now() })
 	err := r.copy(ctx)
 	r.finish(r.endReason(ctx, err))
@@ -448,6 +527,8 @@ func (r *mailCopyRun) endReason(ctx context.Context, err error) error {
 	switch {
 	case stopped:
 		return mailCopyFail(transport.MailCopyCodeStoppedByPerson, "stopped; mail already copied stays, and starting again copies only what is not here yet")
+	case errors.Is(err, errMailCopyChangedDuringCopy):
+		return err
 	case err != nil:
 		var f *mailCopyFailure
 		if errors.As(err, &f) {
@@ -480,7 +561,11 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	}
 	used, limit, err := copier.usage(ctx, r.address)
 	if err != nil {
-		return mailCopyFail(transport.MailCopyCodeCopyFailed, err.Error())
+		return mailCopyFail(transport.MailCopyCodeSizeUnreadable, err.Error())
+	}
+	room, err := mailCopyRoom(ctx, copier, r.address, used, limit)
+	if err != nil {
+		return err
 	}
 	var here map[string]bool
 	if used > 0 {
@@ -501,8 +586,14 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if limit > 0 && used+read.needed > limit {
-		return mailCopyFail(transport.MailCopyCodeTooSmall, "the mail at the old server does not fit in this mailbox's size limit")
+	if name := copier.unusableFolder(read.layout, read.folders); name != "" {
+		return mailCopyLayoutFailure(name, `a folder name at the old server holds "." while that server separates folders with "/"`)
+	}
+	if read.needed > room {
+		if limit > 0 {
+			return mailCopyFail(transport.MailCopyCodeTooSmall, "the mail at the old server does not fit below this mailbox's size limit")
+		}
+		return mailCopyFail(transport.MailCopyCodeDiskLow, "the mail at the old server does not fit in the free space here")
 	}
 	selectable := 0
 	for _, folder := range read.folders {
@@ -551,37 +642,74 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 	}
 	defer os.Remove(invocation.ConfigPath)
 
-	// The watchdog: the copy stops at the mailbox's limit.
+	// The watchdog: the copy stops a margin below the mailbox's limit, or,
+	// without a limit, while the disk still has its floor free. Sizes that
+	// cannot be read several times in a row stop it too.
 	copyCtx, stopCopy := context.WithCancel(ctx)
 	defer stopCopy()
-	var full bool
-	var fullMu sync.Mutex
-	if limit > 0 {
-		go func() {
-			ticker := time.NewTicker(mailCopyWatchEvery)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-copyCtx.Done():
-					return
-				case <-ticker.C:
+	var watchStop *mailCopyFailure
+	var watchMu sync.Mutex
+	go func() {
+		ticker := time.NewTicker(mailCopyWatchEvery)
+		defer ticker.Stop()
+		misses := 0
+		for {
+			select {
+			case <-copyCtx.Done():
+				return
+			case <-ticker.C:
+			}
+			var stop *mailCopyFailure
+			var err error
+			if limit > 0 {
+				var now int64
+				if now, _, err = copier.usage(copyCtx, r.address); err == nil && now >= limit-mailCopyMargin(limit) {
+					stop = mailCopyFail(transport.MailCopyCodeTooSmall, "the mailbox came near its size limit, so the copy stopped; mail copied so far stays")
 				}
-				if now, _, err := copier.usage(copyCtx, r.address); err == nil && now >= limit {
-					fullMu.Lock()
-					full = true
-					fullMu.Unlock()
-					stopCopy()
-					return
+			} else {
+				var free int64
+				if free, err = copier.freeBytes(copyCtx, r.address); err == nil && free <= mailCopyDiskFloor {
+					stop = mailCopyFail(transport.MailCopyCodeDiskLow, "the disk here came near full, so the copy stopped; mail copied so far stays")
 				}
 			}
-		}()
-	}
+			if copyCtx.Err() != nil {
+				return
+			}
+			if err != nil {
+				if misses++; misses >= mailCopyWatchMisses {
+					stop = mailCopyFail(transport.MailCopyCodeSizeUnreadable, "the mailbox's size could not be read while copying, so the copy stopped; mail copied so far stays")
+				}
+			} else {
+				misses = 0
+			}
+			if stop != nil {
+				watchMu.Lock()
+				watchStop = stop
+				watchMu.Unlock()
+				stopCopy()
+				return
+			}
+		}
+	}()
 	stderr, runErr := mailCopyExec(copyCtx, invocation.Args, token)
-	fullMu.Lock()
-	wasFull := full
-	fullMu.Unlock()
-	if wasFull {
-		return mailCopyFail(transport.MailCopyCodeTooSmall, "the mailbox reached its size limit, so the copy stopped; mail copied so far stays")
+	// The tool's exit status 2 (its manual): "done without errors, but some
+	// changes couldn't be done ... Running dsync again usually fixes this ...
+	// It can also occur if one of the mailboxes change during the syncing."
+	// One more pass, once; a second 2 ends the run as done, with the note
+	// that mail which arrived meanwhile is copied by copying again later.
+	changed := false
+	if mailCopyExitStatus(runErr) == 2 && copyCtx.Err() == nil && session.firstFailure() == nil {
+		log.Printf("mail copy %s into %s: the old mailbox changed during the copy; one more pass", r.id, r.address)
+		stderr, runErr = mailCopyExec(copyCtx, invocation.Args, token)
+		if mailCopyExitStatus(runErr) == 2 && copyCtx.Err() == nil && session.firstFailure() == nil {
+			changed, runErr = true, nil
+		}
+	}
+	watchMu.Lock()
+	stopped := watchStop
+	watchMu.Unlock()
+	if stopped != nil {
+		return stopped
 	}
 	// A refused command always decides the result. Otherwise a stop decides
 	// it, and the guard's view counts only when the copy tool failed too: when
@@ -597,10 +725,29 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 		return failure
 	}
 	if runErr != nil {
-		log.Printf("mail copy %s into %s: the copy tool ended with an error: %s", r.id, r.address, stderr)
+		log.Printf("mail copy %s into %s: the copy tool ended with an error (%v): %s", r.id, r.address, runErr, stderr)
 		return mailCopyFail(transport.MailCopyCodeCopyFailed, "the copy tool ended with an error: "+stderr)
 	}
+	if changed {
+		return errMailCopyChangedDuringCopy
+	}
 	return nil
+}
+
+// errMailCopyChangedDuringCopy ends a run as done with its note.
+var errMailCopyChangedDuringCopy = errors.New("the old mailbox changed during the copy")
+
+// mailCopyExitStatus is the copy tool's exit status (0 without an error, -1
+// when it did not end by itself).
+func mailCopyExitStatus(err error) int {
+	if err == nil {
+		return 0
+	}
+	var exit interface{ ExitCode() int }
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
 }
 
 // mailCopyExec runs the copy command without a shell. On cancel it is asked
@@ -608,6 +755,8 @@ func (r *mailCopyRun) copy(ctx context.Context) error {
 // of its error output (with the run's token removed, should it appear).
 var mailCopyExec = func(ctx context.Context, args []string, token string) (string, error) {
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Env = mailStoreEnv
+	cmd.SysProcAttr = mailCopyProcAttr()
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = mailCopyStopGrace
 	var stderr strings.Builder

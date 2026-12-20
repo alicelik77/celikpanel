@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -312,7 +314,9 @@ func TestMailCopyStartRecordsRunsAndTheWorkerMirrorsThem(t *testing.T) {
 			t.Fatalf("%+v", run)
 		}
 	}
-	// The Agent was restarted: it no longer knows the run.
+	// The Agent was restarted: it no longer knows the run. Within two
+	// minutes of its start that is not yet an end (a start reply may still
+	// be on its way); after them it is.
 	f.reply = func(method string, args, reply any) error {
 		if r, ok := reply.(*transport.MailCopyStatusResponse); ok {
 			for _, id := range args.(*transport.MailCopyStatusRequest).RunIDs {
@@ -321,6 +325,14 @@ func TestMailCopyStartRecordsRunsAndTheWorkerMirrorsThem(t *testing.T) {
 		}
 		return nil
 	}
+	f.panel.mirrorMailCopyRuns(context.Background(), lost)
+	runs, _ = f.panel.mailCopyRuns(context.Background(), 7703, answer.BatchID)
+	for _, run := range runs {
+		if run.Address == "bilgi@magaza.example" && run.State != transport.MailCopyCopying {
+			t.Fatalf("an unknown run ended within the grace time: %+v", run)
+		}
+	}
+	mcopyAge(t, f, "-3 minutes")
 	f.panel.mirrorMailCopyRuns(context.Background(), lost)
 	runs, _ = f.panel.mailCopyRuns(context.Background(), 7703, answer.BatchID)
 	for _, run := range runs {
@@ -364,24 +376,243 @@ func TestMailCopyWorkerEndsRunsWhenTheAgentStaysAway(t *testing.T) {
 	}
 }
 
-func TestMailCopyStopAsksTheAgentForTheBatchOnly(t *testing.T) {
+// mcopyAge moves every run's recorded start back (a SQLite time modifier).
+func mcopyAge(t *testing.T, f *mcopyFixture, by string) {
+	t.Helper()
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE mail_copy_runs SET created_at = datetime('now', ?)`, by); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Stop stops every run of the domain that waits or copies, whatever Start
+// recorded it; another domain's run is not touched. Nothing to stop says so.
+func TestMailCopyStopStopsEveryActiveRunOfTheDomain(t *testing.T) {
 	f := newMailCopyFixture(t)
 	if _, err := f.panel.db.GetDB().Exec(`
 		INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state)
 		VALUES ('mc-stop-0000000000000001', 'mcb-stop-000000000001', 7703, 7704, 'bilgi@magaza.example', 'imap.example.com', 'copying'),
-		       ('mc-stop-0000000000000002', 'mcb-stop-000000000001', 7703, 7705, 'satis@magaza.example', 'imap.example.com', 'done'),
-		       ('mc-stop-0000000000000003', 'mcb-stop-000000000001', 7713, 7714, 'x@other.example', 'imap.example.com', 'copying')`); err != nil {
+		       ('mc-stop-0000000000000002', 'mcb-stop-000000000002', 7703, 7705, 'satis@magaza.example', 'imap.example.com', 'waiting'),
+		       ('mc-stop-0000000000000004', 'mcb-stop-000000000002', 7703, 7705, 'satis@magaza.example', 'imap.example.com', 'done'),
+		       ('mc-stop-0000000000000003', 'mcb-stop-000000000003', 7713, 7714, 'x@other.example', 'imap.example.com', 'copying')`); err != nil {
 		t.Fatal(err)
 	}
-	rec := f.do(t, http.MethodPost, "/stop", `{"batch_id":"mcb-stop-000000000001"}`, nil)
-	if rec.Code != http.StatusOK {
+	rec := f.do(t, http.MethodPost, "/stop", `{}`, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopping":2`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	req := f.reqs[0].(*transport.MailCopyStopRequest)
-	if f.calls[0] != "Agent.StopMailCopyV1" || strings.Join(req.RunIDs, ",") != "mc-stop-0000000000000001" {
+	ids := append([]string(nil), req.RunIDs...)
+	sort.Strings(ids)
+	if f.calls[0] != "Agent.StopMailCopyV1" || strings.Join(ids, ",") != "mc-stop-0000000000000001,mc-stop-0000000000000002" {
 		t.Fatalf("%v %+v", f.calls, req)
+	}
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE mail_copy_runs SET state = 'stopped' WHERE domain_id = 7703`); err != nil {
+		t.Fatal(err)
+	}
+	calls := len(f.calls)
+	rec = f.do(t, http.MethodPost, "/stop", `{}`, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopping":0`) || len(f.calls) != calls {
+		t.Fatalf("nothing to stop: %d %s", rec.Code, rec.Body)
 	}
 	if rec := f.do(t, http.MethodPost, "/stop", `{"batch_id":"x"}`, nil); rec.Code != http.StatusBadRequest {
 		t.Fatalf("%d", rec.Code)
+	}
+}
+
+// A status read never sees a run between its insert and its start call, a
+// lost start reply leaves the run waiting for the worker to settle, and a run
+// the Panel ended while the Agent did not know it follows the Agent again
+// when the Agent does know it; Stop then reaches it.
+func TestMailCopyStartAndWorkerNeverInterleave(t *testing.T) {
+	f := newMailCopyFixture(t)
+	var statusDuringStart, statusCalls int
+	var inStart sync.Mutex
+	starting := false
+	mirrored := make(chan struct{})
+	f.reply = func(method string, args, reply any) error {
+		switch r := reply.(type) {
+		case *transport.MailCopyStartResponse:
+			inStart.Lock()
+			starting = true
+			inStart.Unlock()
+			go func() {
+				f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+				close(mirrored)
+			}()
+			time.Sleep(300 * time.Millisecond)
+			inStart.Lock()
+			starting = false
+			inStart.Unlock()
+			// The reply is lost on its way back.
+			return errors.New("the start reply was lost")
+		case *transport.MailCopyStatusResponse:
+			inStart.Lock()
+			statusCalls++
+			if starting {
+				statusDuringStart++
+			}
+			inStart.Unlock()
+			for _, id := range args.(*transport.MailCopyStatusRequest).RunIDs {
+				r.Runs = append(r.Runs, transport.MailCopyRunStatus{RunID: id})
+			}
+		}
+		return nil
+	}
+	rec := f.do(t, http.MethodPost, "/start", fmt.Sprintf(`{"host":"imap.example.com","lines":[{"account_id":7704,"password":%q}]}`, mcopyMarker), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	<-mirrored
+	if statusCalls != 1 || statusDuringStart != 0 {
+		t.Fatalf("status reads %d, during the start call %d", statusCalls, statusDuringStart)
+	}
+	var state, code string
+	read := func() {
+		t.Helper()
+		if err := f.panel.db.GetDB().QueryRow(`SELECT state, reason_code FROM mail_copy_runs`).Scan(&state, &code); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	if state != transport.MailCopyWaiting {
+		t.Fatalf("a lost start reply ended the run: %s %s", state, code)
+	}
+	// Two minutes later the Agent still does not know it: interrupted.
+	mcopyAge(t, f, "-3 minutes")
+	f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+	read()
+	if state != transport.MailCopyStopped || code != transport.MailCopyCodeInterrupted {
+		t.Fatalf("%s %s", state, code)
+	}
+	// The Agent knows it after all and is copying: the row follows it again.
+	f.reply = func(method string, args, reply any) error {
+		if r, ok := reply.(*transport.MailCopyStatusResponse); ok {
+			for _, id := range args.(*transport.MailCopyStatusRequest).RunIDs {
+				r.Runs = append(r.Runs, transport.MailCopyRunStatus{RunID: id, Known: true, State: transport.MailCopyCopying,
+					FolderIndex: 1, FolderTotal: 3, MessagesCopied: 5, MessagesTotal: 50})
+			}
+		}
+		return nil
+	}
+	f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+	read()
+	if state != transport.MailCopyCopying || code != "" {
+		t.Fatalf("the row did not follow the agent: %s %s", state, code)
+	}
+	var finished sql.NullString
+	_ = f.panel.db.GetDB().QueryRow(`SELECT finished_at FROM mail_copy_runs`).Scan(&finished)
+	if finished.Valid {
+		t.Fatalf("a copying run keeps an end time: %v", finished)
+	}
+	f.calls, f.reqs = nil, nil
+	rec = f.do(t, http.MethodPost, "/stop", `{}`, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopping":1`) || f.calls[0] != "Agent.StopMailCopyV1" {
+		t.Fatalf("Stop did not reach the run: %d %s %v", rec.Code, rec.Body, f.calls)
+	}
+}
+
+// A run the Panel ended because the Agent stayed away is stopped once the
+// Agent answers again.
+func TestMailCopyLostRunIsStoppedWhenTheAgentIsBack(t *testing.T) {
+	f := newMailCopyFixture(t)
+	if _, err := f.panel.db.GetDB().Exec(`INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state, reason_code, failure_class, detail)
+		VALUES ('mc-lost-0000000000000009', 'mcb-lost-000000000009', 7703, 7704, 'bilgi@magaza.example', 'imap.example.com', 'stopped', ?, 'unknown', ?),
+		       ('mc-live-0000000000000001', 'mcb-live-000000000001', 7703, 7705, 'satis@magaza.example', 'imap.example.com', 'copying', '', '', '')`,
+		transport.MailCopyCodeInterrupted, mailCopyDetailLost); err != nil {
+		t.Fatal(err)
+	}
+	var stopped []string
+	f.reply = func(method string, args, reply any) error {
+		switch r := reply.(type) {
+		case *transport.MailCopyStatusResponse:
+			for _, id := range args.(*transport.MailCopyStatusRequest).RunIDs {
+				r.Runs = append(r.Runs, transport.MailCopyRunStatus{RunID: id, Known: true, State: transport.MailCopyCopying})
+			}
+		case *transport.MailCopyStopResponse:
+			stopped = append(stopped, args.(*transport.MailCopyStopRequest).RunIDs...)
+			r.Stopped = 1
+		}
+		return nil
+	}
+	f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+	f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+	if strings.Join(stopped, ",") != "mc-lost-0000000000000009" {
+		t.Fatalf("stopped %v (once, only the lost run)", stopped)
+	}
+	var state string
+	_ = f.panel.db.GetDB().QueryRow(`SELECT state FROM mail_copy_runs WHERE id = 'mc-lost-0000000000000009'`).Scan(&state)
+	if state != transport.MailCopyStopped {
+		t.Fatalf("the lost run came back as %s", state)
+	}
+}
+
+// Deleting a mailbox or a domain while mail is copied into it is refused;
+// a suspended subscription's runs are stopped.
+func TestMailCopyRefusesDeletesAndStopsSuspendedRuns(t *testing.T) {
+	f := newMailCopyFixture(t)
+	if _, err := f.panel.db.GetDB().Exec(`INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, state)
+		VALUES ('mc-del-00000000000000001', 'mcb-del-00000000000001', 7703, 7704, 'bilgi@magaza.example', 'imap.example.com', 'copying')`); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodDelete, "/api/v1/domains/7703/mail/accounts?id=7704", nil)
+	request = request.WithContext(context.WithValue(request.Context(), callerKey, &Caller{ID: 7701, Role: roleCustomer, AccountType: core.AccountTypeAccount}))
+	rec := httptest.NewRecorder()
+	f.panel.handleDeleteEmailAccount(rec, request, 7703)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), errCodeMailCopyActive) {
+		t.Fatalf("mailbox: %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	_ = f.panel.db.GetDB().QueryRow(`SELECT COUNT(*) FROM email_accounts WHERE id = 7704`).Scan(&n)
+	if n != 1 {
+		t.Fatal("the mailbox was deleted")
+	}
+	rec = httptest.NewRecorder()
+	if !f.panel.refuseWhileMailCopyActive(rec, context.Background(), "domain_id = ?", 7703) || rec.Code != http.StatusConflict {
+		t.Fatalf("domain: %d", rec.Code)
+	}
+	if f.panel.refuseWhileMailCopyActive(httptest.NewRecorder(), context.Background(), "domain_id = ?", 7713) {
+		t.Fatal("a domain without a copy was refused")
+	}
+	if _, err := f.panel.db.GetDB().Exec(`UPDATE subscriptions SET status = 'suspended' WHERE id = 7702`); err != nil {
+		t.Fatal(err)
+	}
+	f.panel.mirrorMailCopyRuns(context.Background(), map[string]time.Time{})
+	stops := 0
+	for i, call := range f.calls {
+		if call == "Agent.StopMailCopyV1" && strings.Join(f.reqs[i].(*transport.MailCopyStopRequest).RunIDs, ",") == "mc-del-00000000000000001" {
+			stops++
+		}
+	}
+	if stops != 1 {
+		t.Fatalf("the suspended subscription's run was not stopped: %v", f.calls)
+	}
+}
+
+// Refused sign-ins are limited per person and per old server.
+func TestMailCopyCheckLimitsRefusedSignIns(t *testing.T) {
+	mailCopySignIns.reset()
+	t.Cleanup(mailCopySignIns.reset)
+	f := newMailCopyFixture(t)
+	f.reply = func(method string, args, reply any) error {
+		if r, ok := reply.(*transport.MailCopyCheckResponse); ok {
+			*r = transport.MailCopyCheckResponse{Code: transport.MailCopyCodeSignInRefused, Class: transport.MailCopyVerifiedFailure}
+		}
+		return nil
+	}
+	for i := 0; i < 10; i++ {
+		if rec := f.do(t, http.MethodPost, "/check", `{"host":"imap.example.com","account_id":7704,"password":"x"}`, nil); rec.Code != http.StatusOK {
+			t.Fatalf("%d: %d", i, rec.Code)
+		}
+	}
+	calls := len(f.calls)
+	rec := f.do(t, http.MethodPost, "/check", `{"host":"imap.example.com","account_id":7704,"password":"x"}`, nil)
+	if rec.Code != http.StatusTooManyRequests || !strings.Contains(rec.Body.String(), errCodeMailCopySignInLimit) ||
+		!strings.Contains(rec.Body.String(), `"minutes"`) || len(f.calls) != calls {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	// Another person at the same old server is refused too (per old server).
+	other := &Caller{ID: 7711, Role: roleCustomer, AccountType: core.AccountTypeAccount}
+	if rec := f.do(t, http.MethodPost, "/start", `{"host":"imap.example.com","lines":[{"account_id":7704,"password":"x"}]}`, other); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("start at the same old server: %d", rec.Code)
 	}
 }

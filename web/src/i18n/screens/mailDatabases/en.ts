@@ -488,6 +488,7 @@ export const enMailDatabasesScreens = {
     'pwmail.set.done': 'Done',
     // alpha.125 (a124 lab): creating a mailbox that already exists was a 500.
     'err.MAIL_ACCOUNT_EXISTS': 'The mailbox {address} already exists, so nothing was changed. Use the existing mailbox (if its password is not known, set a new one with the key button in the list), or choose another name.',
+    'err.MAIL_COPY_ACTIVE': 'Mail is being copied into it from another server, so nothing was deleted. Stop the copy first (the domain\'s Mail section, Stop), then delete.',
     // --- end of set1 corrections ---
 } as const;
 

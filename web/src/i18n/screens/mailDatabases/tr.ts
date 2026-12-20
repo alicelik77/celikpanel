@@ -476,5 +476,6 @@ export const trMailDatabasesScreens: Record<MailDatabasesScreenKey, string> = {
     'pwmail.set.done': 'Tamam',
     // alpha.125 (a124 lab): var olan posta kutusunu yeniden oluşturmak 500'dü.
     'err.MAIL_ACCOUNT_EXISTS': '{address} posta kutusu zaten var; bu yüzden hiçbir şey değiştirilmedi. Var olan posta kutusunu kullanın (parolası bilinmiyorsa listedeki anahtar düğmesiyle yeni parola verin) ya da başka bir ad seçin.',
+    'err.MAIL_COPY_ACTIVE': 'Buraya başka bir sunucudan posta kopyalanıyor, bu yüzden hiçbir şey silinmedi. Önce kopyalamayı durdurun (alan adının Posta bölümü, Durdur), sonra silin.',
     // --- end of set1 corrections ---
 };

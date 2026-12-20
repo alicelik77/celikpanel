@@ -77,6 +77,12 @@ const (
 	MailCopyCodeRefusedCommand    = "COMMAND_REFUSED"           // unknown: the guard refused a command (nothing written)
 	MailCopyCodeCopyFailed        = "COPY_FAILED"               // unknown: the copy tool ended with an error
 	MailCopyCodeStoppedByPerson   = "STOPPED_BY_PERSON"         // the person pressed Stop
+	MailCopyCodeSizeUnreadable    = "MAILBOX_SIZE_UNREADABLE"   // prerequisite: the mailbox's size or limit could not be read here
+	MailCopyCodeDiskLow           = "DISK_NEARLY_FULL"          // prerequisite: a mailbox without a limit would fill the disk
+	MailCopyCodeServerBusy        = "SERVER_BUSY"               // unknown: the Agent was busy with other checks
+	// A done run whose old mailbox changed while it was copied, twice: what
+	// arrived meanwhile may not be here yet; copying again later copies it.
+	MailCopyCodeChangedDuringCopy = "OLD_CHANGED_DURING_COPY"
 )
 
 // MailCopyClassOf is the D-024 kind of a reason code ("" for a run the person
@@ -88,9 +94,9 @@ func MailCopyClassOf(code string) string {
 	case MailCopyCodeHostInvalid, MailCopyCodeNameNotFound, MailCopyCodeAddressRefused, MailCopyCodePortClosed,
 		MailCopyCodeCertMismatch, MailCopyCodeCertExpired, MailCopyCodeCertNotTrusted, MailCopyCodeTLSFailed,
 		MailCopyCodeNotIMAP, MailCopyCodeTooSmall, MailCopyCodeStoreUnsupported, MailCopyCodeMailboxUnknown,
-		MailCopyCodeLayoutUnsupported, MailCopyCodeBusy:
+		MailCopyCodeLayoutUnsupported, MailCopyCodeBusy, MailCopyCodeSizeUnreadable, MailCopyCodeDiskLow:
 		return MailCopyPrerequisite
-	case MailCopyCodeStoppedByPerson, "":
+	case MailCopyCodeStoppedByPerson, MailCopyCodeChangedDuringCopy, "":
 		return ""
 	}
 	return MailCopyUnknown
@@ -140,20 +146,25 @@ type MailCopyCheckRequest struct {
 // CertNames are the names the old server's certificate holds (for a
 // certificate that names other servers). Bytes is the size of every message
 // at the old server; NeededBytes what a copy would add here (messages whose
-// Message-ID is not here yet, and every message without one); Fits when the
-// mailbox here holds NeededBytes more within its limit.
+// Message-ID is not here yet, and every message without one); HereRoomBytes
+// what may still be copied in (its limit less a margin that keeps new mail
+// accepted, or, without a limit, the free space above a floor); Fits when
+// NeededBytes is within it. Folder names the old folder a layout refusal is
+// about.
 type MailCopyCheckResponse struct {
 	SignedIn       bool     `json:"signed_in"`
 	Class          string   `json:"class,omitempty"`
 	Code           string   `json:"code,omitempty"`
 	Detail         string   `json:"detail,omitempty"`
 	CertNames      []string `json:"cert_names,omitempty"`
+	Folder         string   `json:"folder,omitempty"`
 	Folders        int      `json:"folders"`
 	Messages       int      `json:"messages"`
 	Bytes          int64    `json:"bytes"`
 	NeededBytes    int64    `json:"needed_bytes"`
 	HereUsedBytes  int64    `json:"here_used_bytes"`
 	HereLimitBytes int64    `json:"here_limit_bytes"`
+	HereRoomBytes  int64    `json:"here_room_bytes"`
 	Fits           bool     `json:"fits"`
 }
 

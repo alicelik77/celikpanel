@@ -80,6 +80,13 @@ type fakeIMAP struct {
 	folders map[string][]string
 	sep     string
 	prefix  string
+	// Hostile answers: exists replaces the EXISTS number, literal makes every
+	// header literal this long, flood answers a FETCH with endless lines,
+	// extraFolder is listed as a literal folder name.
+	exists      string
+	literal     int
+	flood       bool
+	extraFolder string
 }
 
 func newFakeIMAP(t *testing.T, cert tls.Certificate) *fakeIMAP {
@@ -150,20 +157,50 @@ func (f *fakeIMAP) session(conn net.Conn) {
 			w(`* LIST (\HasNoChildren) "%s" "%sArchive"`, f.sep, f.prefix)
 			w(`* LIST (\Noselect \HasChildren) "%s" {9}`, f.sep)
 			fmt.Fprintf(conn, "Müşteri\r\n")
+			for name := range f.folders {
+				if name != "INBOX" && name != "Archive" {
+					w(`* LIST (\HasNoChildren) "%s" "%s%s"`, f.sep, f.prefix, name)
+				}
+			}
+			if f.extraFolder != "" {
+				w(`* LIST (\HasNoChildren) "%s" {%d}`, f.sep, len(f.extraFolder))
+				fmt.Fprintf(conn, "%s\r\n", f.extraFolder)
+			}
 			w("%s OK done", tag)
 		case "EXAMINE":
 			current = strings.Trim(args, `"`)
 			current = strings.TrimPrefix(current, f.prefix)
-			w("* %d EXISTS", len(f.folders[current]))
+			if f.exists != "" {
+				w("* %s EXISTS", f.exists)
+			} else {
+				w("* %d EXISTS", len(f.folders[current]))
+			}
 			w("%s OK [READ-ONLY] done", tag)
 		case "FETCH", "UID":
-			for i, id := range f.folders[current] {
+			if f.flood {
+				for i := 1; ; i++ {
+					if _, err := fmt.Fprintf(conn, "* %d FETCH (RFC822.SIZE 1000 BODY[HEADER.FIELDS (MESSAGE-ID)] {2}\r\n\r\n)\r\n", i); err != nil {
+						return
+					}
+				}
+			}
+			ids := f.folders[current]
+			first, last := 1, len(ids)
+			if set, _, _ := strings.Cut(args, " "); strings.Contains(set, ":") && !strings.Contains(set, "*") {
+				a, b, _ := strings.Cut(set, ":")
+				fmt.Sscan(a, &first)
+				fmt.Sscan(b, &last)
+			}
+			for i := first; i <= min(last, len(ids)); i++ {
 				header := ""
-				if id != "" {
+				if id := ids[i-1]; id != "" {
 					header = "Message-ID: " + id + "\r\n"
 				}
 				header += "\r\n"
-				fmt.Fprintf(conn, "* %d FETCH (RFC822.SIZE 1000 BODY[HEADER.FIELDS (MESSAGE-ID)] {%d}\r\n%s)\r\n", i+1, len(header), header)
+				if f.literal > 0 {
+					header = strings.Repeat("x", f.literal)
+				}
+				fmt.Fprintf(conn, "* %d FETCH (RFC822.SIZE 1000 BODY[HEADER.FIELDS (MESSAGE-ID)] {%d}\r\n%s)\r\n", i, len(header), header)
 			}
 			w("%s OK done", tag)
 		case "LOGOUT":
@@ -181,13 +218,29 @@ type fakeCopier struct {
 	uid        int
 	used       int64
 	limit      int64
+	free       int64
 	ids        map[string]bool
 	plans      []mailStoreCopyPlan
 	usageCalls int
+	panics     bool
 	mu         sync.Mutex
 }
 
-func (c *fakeCopier) mailboxUID(context.Context, string) (int, error) { return c.uid, nil }
+func (c *fakeCopier) mailboxUID(context.Context, string) (int, error) {
+	if c.panics {
+		panic("a test panic")
+	}
+	return c.uid, nil
+}
+func (c *fakeCopier) freeBytes(context.Context, string) (int64, error) {
+	if c.free == 0 {
+		return 1 << 40, nil
+	}
+	return c.free, nil
+}
+func (c *fakeCopier) unusableFolder(layout imapLayout, folders []imapFolder) string {
+	return dovecot24Copier{}.unusableFolder(layout, folders)
+}
 func (c *fakeCopier) usage(context.Context, string) (int64, int64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -409,7 +462,7 @@ func TestMailCopyCheckReadsOnlyAndNeverShowsThePassword(t *testing.T) {
 	logs := captureLog(t)
 	ca := newTestCA(t)
 	server := newFakeIMAP(t, ca.leaf(t, []string{"imap.old.test"}, time.Now().Add(time.Hour)))
-	copier := &fakeCopier{uid: 5000, used: 2000, limit: 10000, ids: map[string]bool{"<a@x>": true}}
+	copier := &fakeCopier{uid: 5000, used: 2000, limit: 200 << 20, ids: map[string]bool{"<a@x>": true}}
 	setupCopyWorld(t, server, ca, publicAddrs("203.0.114.50"), copier)
 	agent := &Agent{}
 	req := &transport.MailCopyCheckRequest{Host: "IMAP.old.test.", Target: transport.MailCopyTarget{
@@ -419,7 +472,7 @@ func TestMailCopyCheckReadsOnlyAndNeverShowsThePassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 2 folders that hold mail (the \Noselect one is only a name); 4 messages of 1000 bytes;
-	// <a@x> is here: 3000 needed; 2000 used + 3000 <= 10000.
+	// <a@x> is here: 3000 needed; 2000 used + 3000 within 200 MB less the 50 MB margin.
 	if !resp.SignedIn || resp.Folders != 2 || resp.Messages != 4 || resp.Bytes != 4000 || resp.NeededBytes != 3000 || !resp.Fits {
 		t.Fatalf("%+v", resp)
 	}
@@ -446,13 +499,13 @@ func TestMailCopyCheckReadsOnlyAndNeverShowsThePassword(t *testing.T) {
 	if resp.Code != transport.MailCopyCodeSignInRefused || resp.Class != transport.MailCopyVerifiedFailure {
 		t.Fatalf("%+v", resp)
 	}
-	// Too small.
+	// Too small: the margin (50 MB here) is kept free below the limit.
 	server.password = mailCopyMarker
-	copier.limit = 4000
+	copier.limit = mailCopyMarginMin + 4000
 	req.Target.Password = transport.MailCopySecret(mailCopyMarker)
 	resp = transport.MailCopyCheckResponse{}
 	_ = agent.CheckMailCopyV1(req, &resp)
-	if !resp.SignedIn || resp.Fits {
+	if !resp.SignedIn || resp.Fits || resp.HereRoomBytes != 2000 {
 		t.Fatalf("too small: %+v", resp)
 	}
 	var everything bytes.Buffer
@@ -550,6 +603,126 @@ func TestMailCopyGuardNormalEndIsNotALostConnection(t *testing.T) {
 	}
 }
 
+// copyToolExit is a copy tool's exit status.
+type copyToolExit int
+
+func (e copyToolExit) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e copyToolExit) ExitCode() int { return int(e) }
+
+// Exit status 2 ("done, but run again") gets one more pass, once; a second 2
+// ends the run as done with its note; any other failure stays a failure.
+func TestMailCopyRunsOnceMoreWhenTheOldMailboxChanged(t *testing.T) {
+	ca := newTestCA(t)
+	server := newFakeIMAP(t, ca.leaf(t, []string{"imap.old.test"}, time.Now().Add(time.Hour)))
+	setupCopyWorld(t, server, ca, publicAddrs("203.0.114.81"), &fakeCopier{uid: os.Getuid(), limit: 1 << 30})
+	oldExec, oldDir := mailCopyExec, mailCopyRunDir
+	t.Cleanup(func() { mailCopyExec, mailCopyRunDir = oldExec, oldDir })
+	mailCopyRunDir = t.TempDir()
+	os.WriteFile(filepath.Join(mailCopyRunDir, "dovecot.conf"), []byte("dovecot_config_version = 2.4.0\ndovecot_storage_version = 2.4.0\n"), 0o644)
+	agent := &Agent{}
+	for i, c := range []struct {
+		exits []int
+		state string
+		code  string
+	}{
+		{[]int{2, 0}, transport.MailCopyDone, ""},
+		{[]int{2, 2}, transport.MailCopyDone, transport.MailCopyCodeChangedDuringCopy},
+		{[]int{2, 1}, transport.MailCopyStopped, transport.MailCopyCodeCopyFailed},
+		{[]int{1}, transport.MailCopyStopped, transport.MailCopyCodeCopyFailed},
+	} {
+		var mu sync.Mutex
+		calls := 0
+		mailCopyExec = func(ctx context.Context, args []string, token string) (string, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			calls++
+			if calls > len(c.exits) || c.exits[calls-1] == 0 {
+				return "", nil
+			}
+			return "", copyToolExit(c.exits[calls-1])
+		}
+		id := fmt.Sprintf("mc-again-run-%08d", i)
+		var resp transport.MailCopyStartResponse
+		if err := agent.StartMailCopyV1(&transport.MailCopyStartRequest{RunID: id, Host: "imap.old.test",
+			Target: transport.MailCopyTarget{Address: fmt.Sprintf("a%d@example.test", i), Exists: true, Password: transport.MailCopySecret(mailCopyMarker)}}, &resp); err != nil || !resp.Accepted {
+			t.Fatalf("%d: %+v %v", i, resp, err)
+		}
+		var last transport.MailCopyRunStatus
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			var status transport.MailCopyStatusResponse
+			_ = agent.MailCopyStatusV1(&transport.MailCopyStatusRequest{RunIDs: []string{id}}, &status)
+			if last = status.Runs[0]; last.State == transport.MailCopyDone || last.State == transport.MailCopyStopped {
+				break
+			}
+		}
+		mu.Lock()
+		n := calls
+		mu.Unlock()
+		if last.State != c.state || last.Code != c.code || n != len(c.exits) || last.Class != "" && c.state == transport.MailCopyDone {
+			t.Fatalf("%d %v: %+v after %d passes", i, c.exits, last, n)
+		}
+	}
+}
+
+// A copy that lasts longer than one write's wait is not cut: the guard sets
+// the wait again before every write to the copy tool (the greeting's write
+// leaves a deadline behind, as here).
+func TestMailCopyGuardLongCopyIsNotCut(t *testing.T) {
+	old := mailCopyGuardWriteWait
+	t.Cleanup(func() { mailCopyGuardWriteWait = old })
+	mailCopyGuardWriteWait = 100 * time.Millisecond
+	s := newMailCopyGuardSession("imap.old.test", nil, nil, "u", transport.MailCopySecret("p"), "tok", 0)
+	guardLocal, toolSide := net.Pipe()
+	guardUp, oldServer := net.Pipe()
+	defer oldServer.Close()
+	go func() {
+		r := bufio.NewReader(oldServer)
+		if line, err := r.ReadString('\n'); err != nil || line != "a NOOP\r\n" {
+			return
+		}
+		for i := 0; i < 8; i++ {
+			time.Sleep(60 * time.Millisecond)
+			if _, err := fmt.Fprintf(oldServer, "* %d EXISTS\r\n", i+1); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(oldServer, "a OK done\r\n")
+		if line, err := r.ReadString('\n'); err != nil || line != "b LOGOUT\r\n" {
+			return
+		}
+		_, _ = io.WriteString(oldServer, "* BYE\r\nb OK done\r\n")
+	}()
+	got := make(chan []string, 1)
+	go func() {
+		var lines []string
+		r := bufio.NewReader(toolSide)
+		_, _ = io.WriteString(toolSide, "a NOOP\r\n")
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				break
+			}
+			lines = append(lines, line)
+			if line == "a OK done\r\n" {
+				_, _ = io.WriteString(toolSide, "b LOGOUT\r\n")
+			}
+			if line == "b OK done\r\n" {
+				break
+			}
+		}
+		_ = toolSide.Close()
+		got <- lines
+	}()
+	_ = guardLocal.SetWriteDeadline(time.Now().Add(mailCopyGuardWriteWait))
+	s.relay(guardLocal, bufio.NewReader(guardLocal), newIMAPClient(guardUp))
+	if f := s.firstFailure(); f != nil {
+		t.Fatalf("a long copy was cut: %v", f)
+	}
+	if lines := <-got; len(lines) != 11 {
+		t.Fatalf("the copy tool got %d lines: %q", len(lines), lines)
+	}
+}
+
 func TestSocketOwnerUIDReadsTheKernelTable(t *testing.T) {
 	table := []byte(`  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
    0: 0100007F:A3D2 0100007F:9C41 01 00000000:00000000 00:00000000 00000000  5000        0 1
@@ -578,9 +751,9 @@ func TestDovecotCopyCommandReadsOnlyAndCarriesNoSecret(t *testing.T) {
 		args   string
 		prefix string
 	}{
-		{imapLayout{Separator: "."}, "doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " sync -1 -R -u u@example.test imapc:", ""},
-		{imapLayout{Separator: "/"}, "doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " -o namespace/inbox/separator=/ sync -1 -R -u u@example.test imapc:", ""},
-		{imapLayout{Separator: ".", Prefix: "INBOX."}, "doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " sync -1 -R -u u@example.test imapc:", "imapc_list_prefix = INBOX\n"},
+		{imapLayout{Separator: "."}, "/usr/bin/doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " sync -1 -R -u u@example.test imapc:", ""},
+		{imapLayout{Separator: "/"}, "/usr/bin/doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " -o namespace/inbox/separator=/ sync -1 -R -u u@example.test imapc:", ""},
+		{imapLayout{Separator: ".", Prefix: "INBOX."}, "/usr/bin/doveadm -c " + filepath.Join(dir, plan.RunID+".conf") + " sync -1 -R -u u@example.test imapc:", "imapc_list_prefix = INBOX\n"},
 	} {
 		plan.Layout = c.layout
 		inv, err := dovecot24CopierAt(plan, conf)
@@ -762,4 +935,160 @@ func TestMailCopyHostAndClasses(t *testing.T) {
 	if transport.ValidateMailCopyTarget(bad) == nil {
 		t.Fatal("a password with a line break was accepted")
 	}
+}
+
+// ----- a hostile or unusual old server -----
+
+func checkAgainst(t *testing.T, change func(*fakeIMAP), copier *fakeCopier) transport.MailCopyCheckResponse {
+	t.Helper()
+	ca := newTestCA(t)
+	server := newFakeIMAP(t, ca.leaf(t, []string{"imap.old.test"}, time.Now().Add(time.Hour)))
+	change(server)
+	if copier == nil {
+		copier = &fakeCopier{uid: 5000, limit: 1 << 30}
+	}
+	setupCopyWorld(t, server, ca, publicAddrs("203.0.114.70"), copier)
+	var resp transport.MailCopyCheckResponse
+	if err := (&Agent{}).CheckMailCopyV1(&transport.MailCopyCheckRequest{Host: "imap.old.test", Target: transport.MailCopyTarget{
+		Address: "u@example.test", Exists: true, Password: transport.MailCopySecret(mailCopyMarker)}}, &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+// An old server's numbers never size an allocation, and what it may send for
+// one command is bounded: the Agent answers NOT_IMAP instead of crashing or
+// filling memory.
+func TestMailCopyHostileOldServerIsRefusedNotTrusted(t *testing.T) {
+	for name, change := range map[string]func(*fakeIMAP){
+		"EXISTS beyond int64":   func(f *fakeIMAP) { f.exists = "9000000000000000000" },
+		"EXISTS of ten billion": func(f *fakeIMAP) { f.exists = "10000000000" },
+		"a 100 KiB header":      func(f *fakeIMAP) { f.literal = 100 << 10 },
+		"endless FETCH answers": func(f *fakeIMAP) { f.flood = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := checkAgainst(t, change, nil)
+			if resp.SignedIn || resp.Code != transport.MailCopyCodeNotIMAP {
+				t.Fatalf("%+v", resp)
+			}
+		})
+	}
+}
+
+// A real large folder still passes: it is read 500 messages at a time.
+func TestMailCopyReadsALargeFolderInRanges(t *testing.T) {
+	big := make([]string, 100000)
+	resp := checkAgainst(t, func(f *fakeIMAP) { f.folders["Big"] = big }, nil)
+	if !resp.SignedIn || resp.Messages != 100004 || !resp.Fits {
+		t.Fatalf("%+v", resp)
+	}
+}
+
+// Folder names: a control character, and "." in a name at a server that
+// separates with "/", are refused naming the folder.
+func TestMailCopyRefusesFolderNamesItCannotKeep(t *testing.T) {
+	resp := checkAgainst(t, func(f *fakeIMAP) { f.extraFolder = "Bad\x01Name" }, nil)
+	if resp.Code != transport.MailCopyCodeLayoutUnsupported || resp.Folder != "Bad?Name" {
+		t.Fatalf("control character: %+v", resp)
+	}
+	resp = checkAgainst(t, func(f *fakeIMAP) { f.sep = "/"; f.folders["Invoices 2024.01"] = []string{"<i@x>"} }, nil)
+	if resp.Code != transport.MailCopyCodeLayoutUnsupported || resp.Folder != "Invoices 2024.01" {
+		t.Fatalf("dot under slash: %+v", resp)
+	}
+	resp = checkAgainst(t, func(f *fakeIMAP) { f.folders["Invoices 2024"] = []string{"<i@x>"} }, nil)
+	if !resp.SignedIn || resp.Code != "" {
+		t.Fatalf("an ordinary folder: %+v", resp)
+	}
+}
+
+// A mailbox without a limit is checked against the disk's free space above
+// the floor; a size that cannot be read stops the check with its own reason.
+func TestMailCopyCheckRoomWithoutALimit(t *testing.T) {
+	resp := checkAgainst(t, func(*fakeIMAP) {}, &fakeCopier{uid: 5000, free: mailCopyDiskFloor + 2000})
+	if !resp.SignedIn || resp.Fits || resp.HereRoomBytes != 2000 {
+		t.Fatalf("%+v", resp)
+	}
+}
+
+// A panic inside a call becomes COPY_FAILED; the Agent keeps running.
+func TestMailCopyPanicBecomesAFailure(t *testing.T) {
+	logs := captureLog(t)
+	resp := checkAgainst(t, func(*fakeIMAP) {}, &fakeCopier{uid: 5000, limit: 1 << 30, panics: true})
+	if resp.Code != transport.MailCopyCodeCopyFailed {
+		t.Fatalf("check: %+v", resp)
+	}
+	if !strings.Contains(logs.String(), "internal error") {
+		t.Fatalf("the panic was not logged: %q", logs.String())
+	}
+	run := &mailCopyRun{id: "mc-panic-run-000000", address: "u@example.test", host: "imap.old.test",
+		password: transport.MailCopySecret("x"), state: transport.MailCopyWaiting}
+	ctx, cancel := context.WithCancel(context.Background())
+	run.cancel = cancel
+	run.execute(ctx)
+	if s := run.status(); s.State != transport.MailCopyStopped || s.Code != transport.MailCopyCodeCopyFailed {
+		t.Fatalf("run: %+v", s)
+	}
+}
+
+// The six hours start when a run's turn comes: a run that waits longer than
+// the limit still copies.
+func TestMailCopyTimeLimitStartsWithTheTurn(t *testing.T) {
+	ca := newTestCA(t)
+	server := newFakeIMAP(t, ca.leaf(t, []string{"imap.old.test"}, time.Now().Add(time.Hour)))
+	setupCopyWorld(t, server, ca, publicAddrs("203.0.114.80"), &fakeCopier{uid: os.Getuid(), limit: 1 << 30})
+	oldExec, oldDir, oldLimit := mailCopyExec, mailCopyRunDir, mailCopyRunLimit
+	t.Cleanup(func() { mailCopyExec, mailCopyRunDir, mailCopyRunLimit = oldExec, oldDir, oldLimit })
+	mailCopyRunDir = t.TempDir()
+	os.WriteFile(filepath.Join(mailCopyRunDir, "dovecot.conf"), []byte("dovecot_config_version = 2.4.0\ndovecot_storage_version = 2.4.0\n"), 0o644)
+	mailCopyRunLimit = 2 * time.Second
+	release := make(chan struct{})
+	var busy sync.WaitGroup
+	busy.Add(transport.MailCopyParallel)
+	mailCopyExec = func(ctx context.Context, args []string, token string) (string, error) {
+		if strings.Contains(strings.Join(args, " "), "w@example.test") {
+			return "", nil
+		}
+		// x and y hold both turns past the limit, whatever their own limit says.
+		busy.Done()
+		<-release
+		return "", nil
+	}
+	agent := &Agent{}
+	for i, address := range []string{"x@example.test", "y@example.test", "w@example.test"} {
+		var resp transport.MailCopyStartResponse
+		if err := agent.StartMailCopyV1(&transport.MailCopyStartRequest{RunID: fmt.Sprintf("mc-limit-run-%08d", i), Host: "imap.old.test",
+			Target: transport.MailCopyTarget{Address: address, Exists: true, Password: transport.MailCopySecret(mailCopyMarker)}}, &resp); err != nil || !resp.Accepted {
+			t.Fatalf("%s: %+v %v", address, resp, err)
+		}
+		if i == transport.MailCopyParallel-1 {
+			started := make(chan struct{})
+			go func() { busy.Wait(); close(started) }()
+			select {
+			case <-started:
+			case <-time.After(10 * time.Second):
+				var resp transport.MailCopyStatusResponse
+				_ = agent.MailCopyStatusV1(&transport.MailCopyStatusRequest{RunIDs: []string{"mc-limit-run-00000000", "mc-limit-run-00000001"}}, &resp)
+				close(release)
+				t.Fatalf("x and y did not start copying: %+v", resp.Runs)
+			}
+		}
+	}
+	time.Sleep(3 * time.Second) // longer than the limit, while w waits
+	close(release)
+	deadline := time.Now().Add(10 * time.Second)
+	var last transport.MailCopyRunStatus
+	for time.Now().Before(deadline) {
+		var resp transport.MailCopyStatusResponse
+		_ = agent.MailCopyStatusV1(&transport.MailCopyStatusRequest{RunIDs: []string{"mc-limit-run-00000002"}}, &resp)
+		if last = resp.Runs[0]; last.State == transport.MailCopyDone || last.State == transport.MailCopyStopped {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if last.State != transport.MailCopyDone {
+		t.Fatalf("the run that waited: %+v", last)
+	}
+	mailCopyBook.Lock()
+	mailCopyBook.runs = map[string]*mailCopyRun{}
+	mailCopyBook.Unlock()
 }

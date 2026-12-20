@@ -50,8 +50,14 @@ type mailStoreCopier interface {
 	usage(ctx context.Context, address string) (used, limit int64, err error)
 	// messageIDs are the Message-IDs of every message in the mailbox.
 	messageIDs(ctx context.Context, address string) (map[string]bool, error)
+	// freeBytes is the space left on the file system that holds the
+	// mailbox's mail (watched when the mailbox has no size limit).
+	freeBytes(ctx context.Context, address string) (int64, error)
 	// messageCount is how many messages the mailbox holds now.
 	messageCount(ctx context.Context, address string) (int, error)
+	// unusableFolder names an old server's folder this mail store cannot
+	// keep under the copy's layout ("" when every folder can be kept).
+	unusableFolder(layout imapLayout, folders []imapFolder) string
 	// copyCommand is the command that copies the mailbox from the guard,
 	// and the run's settings file (0600, removed after the run).
 	copyCommand(plan mailStoreCopyPlan) (mailStoreCopyInvocation, error)
@@ -75,10 +81,20 @@ type mailStoreCopyInvocation struct {
 	ConfigText string
 }
 
+// mailStoreDoveadm is Dovecot's own tool, at the path Debian, Ubuntu and
+// Arch install it.
+const mailStoreDoveadm = "/usr/bin/doveadm"
+
+// mailStoreEnv is the environment of the mail store's tool: nothing of the
+// Agent's own.
+var mailStoreEnv = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}
+
 // Seams for tests.
 var (
 	mailStoreRun = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Env = mailStoreEnv
+		cmd.SysProcAttr = mailCopyProcAttr()
 		cmd.WaitDelay = 2 * time.Second
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -89,7 +105,8 @@ var (
 		return out, err
 	}
 	mailStoreDovecotConf = "/etc/dovecot/dovecot.conf"
-	mailStoreHasDovecot  = func() bool { _, err := exec.LookPath("doveadm"); return err == nil }
+	mailStoreHasDovecot  = func() bool { info, err := os.Stat(mailStoreDoveadm); return err == nil && info.Mode().IsRegular() }
+	mailStoreFreeBytes   = mailCopyFreeBytes
 	mailStoreIs24        = dovecotIs24
 )
 
@@ -117,7 +134,7 @@ func installedMailStoreCopier() (mailStoreCopier, error) {
 type dovecot24Copier struct{}
 
 func (dovecot24Copier) mailboxUID(ctx context.Context, address string) (int, error) {
-	out, err := mailStoreRun(ctx, "doveadm", "user", "-f", "uid", address)
+	out, err := mailStoreRun(ctx, mailStoreDoveadm, "user", "-f", "uid", address)
 	if err != nil {
 		return 0, mailCopyFail(transport.MailCopyCodeMailboxUnknown, address+" is not a mailbox on this server")
 	}
@@ -132,7 +149,7 @@ func (dovecot24Copier) mailboxUID(ctx context.Context, address string) (int, err
 var quotaLine = regexp.MustCompile(`Type=STORAGE Value=(\d+) Limit=(-|\d+)`)
 
 func (dovecot24Copier) usage(ctx context.Context, address string) (int64, int64, error) {
-	out, err := mailStoreRun(ctx, "doveadm", "-f", "flow", "quota", "get", "-u", address)
+	out, err := mailStoreRun(ctx, mailStoreDoveadm, "-f", "flow", "quota", "get", "-u", address)
 	if err != nil {
 		return 0, 0, fmt.Errorf("the mailbox's size could not be read: %w", err)
 	}
@@ -158,7 +175,7 @@ func parseDovecotQuota(out []byte) (int64, int64, error) {
 }
 
 func (dovecot24Copier) messageIDs(ctx context.Context, address string) (map[string]bool, error) {
-	out, err := mailStoreRun(ctx, "doveadm", "-f", "flow", "fetch", "-u", address, "hdr.message-id", "all")
+	out, err := mailStoreRun(ctx, mailStoreDoveadm, "-f", "flow", "fetch", "-u", address, "hdr.message-id", "all")
 	if err != nil {
 		return nil, fmt.Errorf("the messages here could not be read: %w", err)
 	}
@@ -179,13 +196,51 @@ func parseDovecotMessageIDs(out []byte) map[string]bool {
 	return ids
 }
 
+func (dovecot24Copier) freeBytes(ctx context.Context, address string) (int64, error) {
+	out, err := mailStoreRun(ctx, mailStoreDoveadm, "user", "-f", "home", address)
+	if err != nil {
+		return 0, fmt.Errorf("the mailbox's folder could not be read: %w", err)
+	}
+	home := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(home) {
+		return 0, fmt.Errorf("the mailbox's folder could not be read")
+	}
+	// A mailbox that never held mail may have no folder yet: its nearest
+	// existing parent is on the same file system.
+	for home != "/" {
+		if _, err := os.Stat(home); err == nil {
+			break
+		}
+		home = filepath.Dir(home)
+	}
+	return mailStoreFreeBytes(home)
+}
+
 func (dovecot24Copier) messageCount(ctx context.Context, address string) (int, error) {
-	out, err := mailStoreRun(ctx, "doveadm", "-f", "flow", "mailbox", "status", "-u", address, "messages", "*")
+	out, err := mailStoreRun(ctx, mailStoreDoveadm, "-f", "flow", "mailbox", "status", "-u", address, "messages", "*")
 	if err != nil {
 		return 0, err
 	}
 	total, _ := countDoveadmMessages(out)
 	return total, nil
+}
+
+// unusableFolder: the mailboxes here keep folders in Maildir++, where "."
+// separates folder names on disk. When the old server separates with "/",
+// the copy takes "/" for the run, and a folder whose own name holds "." at
+// the old server would need a "." inside one name here, which Maildir++
+// cannot hold (not measured: refused before the copy rather than tried).
+func (dovecot24Copier) unusableFolder(layout imapLayout, folders []imapFolder) string {
+	if layout.Separator != "/" {
+		return ""
+	}
+	for _, folder := range folders {
+		name := strings.TrimPrefix(folder.Name, layout.Prefix)
+		if strings.Contains(name, ".") {
+			return folder.Name
+		}
+	}
+	return ""
 }
 
 // dovecotVersionLines are the first two settings a Dovecot 2.4 settings file
@@ -239,7 +294,7 @@ func (dovecot24Copier) copyCommand(plan mailStoreCopyPlan) (mailStoreCopyInvocat
 		}
 		text.WriteString("imapc_list_prefix = " + prefix + "\n")
 	}
-	args := []string{"doveadm", "-c", filepath.Join(plan.RunDir, plan.RunID+".conf")}
+	args := []string{mailStoreDoveadm, "-c", filepath.Join(plan.RunDir, plan.RunID+".conf")}
 	switch plan.Layout.Separator {
 	case ".":
 	case "/":

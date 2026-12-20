@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,7 @@ import (
 //	GET  /api/v1/domains/{id}/mail/copy        the domain's latest runs (read only)
 //	POST /api/v1/domains/{id}/mail/copy/check  one mailbox: sign-in, folders, size, fits (reads only)
 //	POST /api/v1/domains/{id}/mail/copy/start  the mailboxes that passed: one run each
-//	POST /api/v1/domains/{id}/mail/copy/stop   {batch_id}: stop its runs
+//	POST /api/v1/domains/{id}/mail/copy/stop   stop every run of the domain that waits or copies
 //
 // Who may: whoever may manage the domain's mailboxes (route kind "mail": a
 // team member needs the mail right; read-only access only reads). A run
@@ -42,6 +43,23 @@ const (
 	mailCopyLostAfter    = 10 * time.Minute
 	mailCopyDetailMax    = 400
 	mailCopyCertNamesMax = 20
+	// mailCopyUnknownGrace: a run the Agent does not know ends as interrupted
+	// only this long after it was recorded (its start reply may still come).
+	mailCopyUnknownGrace = "-120 seconds"
+	// mailCopyFollowWindow: how long after its start a run the Panel ended
+	// without the Agent's word is still asked about (the run's six hours and
+	// its wait).
+	mailCopyFollowWindow = "-8 hours"
+	// The Panel's own words in detail for the two ends it decides itself (the
+	// screen shows the code's sentence; detail is for the log).
+	mailCopyDetailUnknown  = "the server's agent did not know the run"
+	mailCopyDetailLost     = "the server's agent could not be reached for ten minutes"
+	mailCopyDetailLostSent = "the server's agent could not be reached for ten minutes; it was asked to stop the run when it answered again"
+	// errCodeMailCopySignInLimit: too many refused sign-ins at the old server.
+	errCodeMailCopySignInLimit = "MAIL_COPY_SIGN_IN_LIMIT"
+	// errCodeMailCopyActive: a mailbox or domain whose mail is being copied in
+	// is not deleted.
+	errCodeMailCopyActive = "MAIL_COPY_ACTIVE"
 )
 
 var (
@@ -52,7 +70,43 @@ var (
 	mailCopyCheckSlots = make(chan struct{}, transport.MailCopyParallel)
 	mailCopyWake       = make(chan struct{}, 1)
 	mailCopyWorkerOnce sync.Once
+	// mailCopyMu: a Start's insert and its Agent call, and one pass of the
+	// worker, never interleave, so the worker never asks about a run whose
+	// start is still on its way.
+	mailCopyMu sync.Mutex
+	// mailCopySignIns: refused sign-ins at old servers, per person and per old
+	// server, at most 10 in 5 minutes (the server must not become a tool to
+	// guess passwords).
+	mailCopySignIns = newRateLimiter(10, 5*time.Minute)
 )
+
+func mailCopySignInKeys(person int, host string) []string {
+	return []string{"person:" + strconv.Itoa(person), "host:" + host}
+}
+
+// refuseMailCopySignInLimit answers a refusal when the person or the old
+// server is at the limit of refused sign-ins.
+func refuseMailCopySignInLimit(w http.ResponseWriter, person int, host string) bool {
+	var wait time.Duration
+	for _, key := range mailCopySignInKeys(person, host) {
+		wait = max(wait, mailCopySignIns.retryAfter(key))
+	}
+	if wait <= 0 {
+		return false
+	}
+	minutes := int((wait + time.Minute - 1) / time.Minute)
+	writeCodedErrorVars(w, http.StatusTooManyRequests, errCodeMailCopySignInLimit,
+		"the old server refused too many sign-ins in the last minutes, so nothing was sent to it; try again in "+strconv.Itoa(minutes)+" minutes",
+		"", nil, map[string]string{"minutes": strconv.Itoa(minutes)})
+	return true
+}
+
+// noteMailCopySignInRefused counts one refused sign-in.
+func noteMailCopySignInRefused(person int, host string) {
+	for _, key := range mailCopySignInKeys(person, host) {
+		mailCopySignIns.allow(key)
+	}
+}
 
 func wakeMailCopyWorker() {
 	select {
@@ -143,10 +197,14 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	target := transport.MailCopyTarget{OldUser: strings.TrimSpace(request.OldUser), Password: password}
+	person, _ := auditPerson(r)
+	if refuseMailCopySignInLimit(w, person, host) {
+		return
+	}
 	if request.AccountID > 0 {
 		address, quota, err := p.mailCopyMailbox(ctx, domainID, request.AccountID)
 		if errors.Is(err, sql.ErrNoRows) {
-			writeClientError(w, http.StatusNotFound, "mailbox not found")
+			writeCodedError(w, http.StatusNotFound, transport.MailCopyCodeMailboxUnknown, "mailbox not found", "")
 			return
 		}
 		if err != nil {
@@ -162,7 +220,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		}
 		address, err := transport.CanonicalMailboxForDomain(request.Address, domain)
 		if err != nil {
-			writeClientError(w, http.StatusBadRequest, err.Error())
+			writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_ADDRESS_INVALID", err.Error(), "")
 			return
 		}
 		exists, err := p.emailAccountExists(ctx, address)
@@ -175,7 +233,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 			return
 		}
 		if request.QuotaMB <= 0 || request.QuotaMB > transport.MaxMailboxQuotaMB {
-			writeClientError(w, http.StatusBadRequest, "quota is outside the allowed range")
+			writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_SIZE_INVALID", "quota is outside the allowed range", "")
 			return
 		}
 		if p.refuseMailboxAbovePlan(w, r, domainID, request.QuotaMB) {
@@ -184,7 +242,7 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 		target.Address, target.QuotaMB = address, request.QuotaMB
 	}
 	if err := transport.ValidateMailCopyTarget(target); err != nil {
-		writeClientError(w, http.StatusBadRequest, err.Error())
+		writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_SIGN_IN_INVALID", err.Error(), "")
 		return
 	}
 	select {
@@ -192,9 +250,11 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 	case <-ctx.Done():
 		return
 	}
+	// The slot is kept until the Agent answers, also when the browser has
+	// gone: the Agent's check goes on either way.
 	defer func() { <-mailCopyCheckSlots }()
 	var resp transport.MailCopyCheckResponse
-	err = mailCopyAgentCall(p, ctx, "Agent.CheckMailCopyV1", &transport.MailCopyCheckRequest{
+	err = mailCopyAgentCall(p, context.WithoutCancel(ctx), "Agent.CheckMailCopyV1", &transport.MailCopyCheckRequest{
 		ExpectedBuildCommit: strings.TrimSpace(buildCommit), Host: host,
 		OwnAddresses: p.mailCopyOwnAddresses(ctx), Target: target,
 	}, &resp)
@@ -204,11 +264,18 @@ func (p *Panel) handleMailCopyCheck(w http.ResponseWriter, r *http.Request, doma
 			"Check again in a minute. If it keeps failing, the server administrator checks the agent (systemctl status celikpanel-agent).")
 		return
 	}
+	if resp.Code == transport.MailCopyCodeSignInRefused {
+		noteMailCopySignInRefused(person, host)
+	}
+	if resp.Detail != "" {
+		log.Printf("mail copy check of %s at %s: %s: %s", target.Address, host, resp.Code, resp.Detail)
+	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"address": target.Address, "exists": target.Exists, "signed_in": resp.SignedIn,
-		"class": resp.Class, "code": resp.Code, "detail": resp.Detail, "cert_names": resp.CertNames,
+		"class": resp.Class, "code": resp.Code, "cert_names": resp.CertNames, "folder": resp.Folder,
 		"folders": resp.Folders, "messages": resp.Messages, "bytes": resp.Bytes, "needed_bytes": resp.NeededBytes,
-		"here_used_bytes": resp.HereUsedBytes, "here_limit_bytes": resp.HereLimitBytes, "fits": resp.Fits,
+		"here_used_bytes": resp.HereUsedBytes, "here_limit_bytes": resp.HereLimitBytes, "here_room_bytes": resp.HereRoomBytes,
+		"fits": resp.Fits,
 	})
 }
 
@@ -228,7 +295,6 @@ type mailCopyRunView struct {
 	State          string   `json:"state"`
 	Class          string   `json:"class"`
 	Code           string   `json:"code"`
-	Detail         string   `json:"detail"`
 	CertNames      []string `json:"cert_names"`
 	FoldersDone    int      `json:"folders_done"`
 	FoldersTotal   int      `json:"folders_total"`
@@ -268,7 +334,11 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	if len(request.Lines) == 0 || len(request.Lines) > mailCopyMaxLines {
-		writeClientError(w, http.StatusBadRequest, "choose between 1 and 200 mailboxes")
+		writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_LINES_INVALID", "choose between 1 and 200 mailboxes", "")
+		return
+	}
+	startedBy, _ := auditPerson(r)
+	if refuseMailCopySignInLimit(w, startedBy, host) {
 		return
 	}
 	if err := p.ensureMailDomainMutable(ctx, domainID); err != nil {
@@ -283,13 +353,13 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 	seen := map[int]bool{}
 	for i, line := range request.Lines {
 		if line.AccountID <= 0 || seen[line.AccountID] {
-			writeClientError(w, http.StatusBadRequest, "each line names one mailbox of this domain, once")
+			writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_LINES_INVALID", "each line names one mailbox of this domain, once", "")
 			return
 		}
 		seen[line.AccountID] = true
 		address, quota, err := p.mailCopyMailbox(ctx, domainID, line.AccountID)
 		if errors.Is(err, sql.ErrNoRows) {
-			writeClientError(w, http.StatusNotFound, "mailbox not found")
+			writeCodedError(w, http.StatusNotFound, transport.MailCopyCodeMailboxUnknown, "mailbox not found", "")
 			return
 		}
 		if err != nil {
@@ -299,7 +369,8 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		target := transport.MailCopyTarget{Address: address, Exists: true, QuotaMB: quota,
 			OldUser: strings.TrimSpace(line.OldUser), Password: passwords[i]}
 		if err := transport.ValidateMailCopyTarget(target); err != nil {
-			writeClientError(w, http.StatusBadRequest, address+": "+err.Error())
+			writeCodedErrorVars(w, http.StatusBadRequest, "MAIL_COPY_SIGN_IN_INVALID", address+": "+err.Error(), "", nil,
+				map[string]string{"address": address})
 			return
 		}
 		plans = append(plans, planned{accountID: line.AccountID, target: target})
@@ -309,9 +380,7 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		writeServerError(w, err)
 		return
 	}
-	startedBy, _ := auditPerson(r)
 	own := p.mailCopyOwnAddresses(ctx)
-	db := p.db.GetDB()
 	var started int
 	for _, plan := range plans {
 		id, err := newMailCopyID("mc-")
@@ -323,37 +392,12 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		if startedBy > 0 {
 			by = startedBy
 		}
-		if _, err := db.ExecContext(ctx, `
-			INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, started_by, state)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting')`,
-			id, batch, domainID, plan.accountID, plan.target.Address, host, by); err != nil {
-			if !strings.Contains(err.Error(), "UNIQUE") {
-				writeServerError(w, err)
-				return
-			}
-			// The unique index: this mailbox is already waiting or copying.
-			_, _ = db.ExecContext(ctx, `
-				INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, started_by, state,
-				    failure_class, reason_code, finished_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 'stopped', 'prerequisite', ?, datetime('now'))`,
-				id, batch, domainID, plan.accountID, plan.target.Address, host, by, transport.MailCopyCodeBusy)
-			continue
+		ok, err := p.startMailCopyLine(ctx, id, batch, domainID, plan.accountID, host, by, own, plan.target)
+		if err != nil {
+			writeServerError(w, err)
+			return
 		}
-		var resp transport.MailCopyStartResponse
-		callErr := mailCopyAgentCall(p, context.WithoutCancel(ctx), "Agent.StartMailCopyV1", &transport.MailCopyStartRequest{
-			ExpectedBuildCommit: strings.TrimSpace(buildCommit), RunID: id, Host: host, OwnAddresses: own, Target: plan.target,
-		}, &resp)
-		switch {
-		case callErr != nil:
-			p.endMailCopyRun(ctx, id, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted,
-				"the server's agent could not be asked to start the copy")
-		case !resp.Accepted:
-			class := resp.Class
-			if class == "" {
-				class = transport.MailCopyClassOf(resp.Code)
-			}
-			p.endMailCopyRun(ctx, id, class, resp.Code, resp.Detail)
-		default:
+		if ok {
 			started++
 		}
 	}
@@ -367,6 +411,50 @@ func (p *Panel) handleMailCopyStart(w http.ResponseWriter, r *http.Request, doma
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"batch_id": batch, "runs": runs})
+}
+
+// startMailCopyLine records one run and asks the Agent to start it, under
+// mailCopyMu. A start call that fails leaves the row waiting: the worker asks
+// the Agent and settles it (a run the Agent never got ends as interrupted).
+func (p *Panel) startMailCopyLine(ctx context.Context, id, batch string, domainID, accountID int, host string, by any,
+	own []string, target transport.MailCopyTarget) (bool, error) {
+	mailCopyMu.Lock()
+	defer mailCopyMu.Unlock()
+	db := p.db.GetDB()
+	{
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, started_by, state)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting')`,
+			id, batch, domainID, accountID, target.Address, host, by); err != nil {
+			if !strings.Contains(err.Error(), "UNIQUE") {
+				return false, err
+			}
+			// The unique index: this mailbox is already waiting or copying.
+			_, _ = db.ExecContext(ctx, `
+				INSERT INTO mail_copy_runs (id, batch_id, domain_id, email_account_id, address, old_host, started_by, state,
+				    failure_class, reason_code, finished_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 'stopped', 'prerequisite', ?, datetime('now'))`,
+				id, batch, domainID, accountID, target.Address, host, by, transport.MailCopyCodeBusy)
+			return false, nil
+		}
+	}
+	var resp transport.MailCopyStartResponse
+	callErr := mailCopyAgentCall(p, context.WithoutCancel(ctx), "Agent.StartMailCopyV1", &transport.MailCopyStartRequest{
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), RunID: id, Host: host, OwnAddresses: own, Target: target,
+	}, &resp)
+	switch {
+	case callErr != nil:
+		log.Printf("mail copy: run %s: the start call failed (%v); the worker settles it with the agent", id, callErr)
+		return false, nil
+	case !resp.Accepted:
+		class := resp.Class
+		if class == "" {
+			class = transport.MailCopyClassOf(resp.Code)
+		}
+		p.endMailCopyRun(ctx, id, class, resp.Code, resp.Detail)
+		return false, nil
+	}
+	return true, nil
 }
 
 // endMailCopyRun records a run's end as stopped with its reason.
@@ -393,22 +481,44 @@ func boundText(value string, max int) string {
 	return value
 }
 
-// handleMailCopyStop stops a batch's runs that wait or copy.
+// handleMailCopyStop stops every run of the domain that waits or copies,
+// whatever Start recorded it (the screen shows them all under one Stop).
+// "stopping" 0 tells the screen that nothing was copying any more.
 func (p *Panel) handleMailCopyStop(w http.ResponseWriter, r *http.Request, domainID int) {
-	var request struct {
-		BatchID string `json:"batch_id"`
-	}
-	if err := decodeStrictJSON(w, r, &request); err != nil || !transport.ValidMailCopyRunID(request.BatchID) {
-		writeClientError(w, http.StatusBadRequest, "invalid request body")
+	var request struct{}
+	if err := decodeStrictJSON(w, r, &request); err != nil {
+		writeCodedError(w, http.StatusBadRequest, "MAIL_COPY_REQUEST_INVALID", "invalid request body", "")
 		return
 	}
 	ctx := r.Context()
-	rows, err := p.db.GetDB().QueryContext(ctx, `
-		SELECT id FROM mail_copy_runs WHERE batch_id = ? AND domain_id = ? AND state IN ('waiting', 'copying')`,
-		request.BatchID, domainID)
+	stopped, err := p.stopMailCopyRuns(ctx, `domain_id = ?`, domainID)
+	if errors.Is(err, errMailCopyAgentUnreachable) {
+		writeCodedError(w, http.StatusBadGateway, "AGENT_UNREACHABLE",
+			"The server's agent could not be asked to stop the copy; it may still be running.",
+			"Press Stop again in a minute.")
+		return
+	}
 	if err != nil {
 		writeServerError(w, err)
 		return
+	}
+	if stopped > 0 {
+		p.auditDetailed(r, "mail.copy.stop", "domain", domainID, map[string]any{"runs": stopped})
+	}
+	wakeMailCopyWorker()
+	_ = json.NewEncoder(w).Encode(map[string]any{"stopping": stopped})
+}
+
+var errMailCopyAgentUnreachable = errors.New("the server's agent could not be asked to stop the copy")
+
+// stopMailCopyRuns asks the Agent to stop the runs matching where (a
+// condition on mail_copy_runs with its one argument) that wait or copy.
+func (p *Panel) stopMailCopyRuns(ctx context.Context, where string, arg any) (int, error) {
+	rows, err := p.db.GetDB().QueryContext(ctx, `
+		SELECT id FROM mail_copy_runs WHERE `+where+` AND state IN ('waiting', 'copying') LIMIT ?`,
+		arg, transport.MailCopyMaxStatusRuns)
+	if err != nil {
+		return 0, err
 	}
 	var ids []string
 	for rows.Next() {
@@ -418,19 +528,39 @@ func (p *Panel) handleMailCopyStop(w http.ResponseWriter, r *http.Request, domai
 		}
 	}
 	rows.Close()
-	if len(ids) > 0 {
-		var resp transport.MailCopyStopResponse
-		if err := mailCopyAgentCall(p, ctx, "Agent.StopMailCopyV1", &transport.MailCopyStopRequest{
-			ExpectedBuildCommit: strings.TrimSpace(buildCommit), RunIDs: ids}, &resp); err != nil {
-			writeCodedError(w, http.StatusBadGateway, "AGENT_UNREACHABLE",
-				"The server's agent could not be asked to stop the copy; it may still be running.",
-				"Press Stop again in a minute.")
-			return
-		}
-		p.auditDetailed(r, "mail.copy.stop", "domain", domainID, map[string]any{"runs": len(ids)})
+	if len(ids) == 0 {
+		return 0, nil
 	}
-	wakeMailCopyWorker()
-	_ = json.NewEncoder(w).Encode(map[string]any{"stopping": len(ids)})
+	var resp transport.MailCopyStopResponse
+	if err := mailCopyAgentCall(p, ctx, "Agent.StopMailCopyV1", &transport.MailCopyStopRequest{
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), RunIDs: ids}, &resp); err != nil {
+		return 0, errMailCopyAgentUnreachable
+	}
+	return len(ids), nil
+}
+
+// mailCopyActive reports whether a run waits or copies that matches where.
+func (p *Panel) mailCopyActive(ctx context.Context, where string, arg any) (bool, error) {
+	var n int
+	err := p.db.GetDB().QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM mail_copy_runs WHERE `+where+` AND state IN ('waiting', 'copying')`, arg).Scan(&n)
+	return n > 0, err
+}
+
+// refuseWhileMailCopyActive answers a refusal when mail is being copied into
+// what is about to be deleted ("stop the copy first").
+func (p *Panel) refuseWhileMailCopyActive(w http.ResponseWriter, ctx context.Context, where string, arg any) bool {
+	active, err := p.mailCopyActive(ctx, where, arg)
+	if err != nil {
+		writeServerError(w, err)
+		return true
+	}
+	if active {
+		writeCodedError(w, http.StatusConflict, errCodeMailCopyActive,
+			"mail is being copied into it from another server, so nothing was deleted; stop the copy first (Mail, Stop), then delete", "")
+		return true
+	}
+	return false
 }
 
 // handleMailCopyRuns: the runs of the domain's latest batch, and any run
@@ -470,9 +600,11 @@ func (p *Panel) mailCopyRuns(ctx context.Context, domainID int, batch string) ([
 	out := []mailCopyRunView{}
 	for rows.Next() {
 		var v mailCopyRunView
-		var names string
+		var names, detail string
+		// The stored detail is the tool's own words: the log has them, the
+		// screen says the reason in the reader's language.
 		if err := rows.Scan(&v.ID, &v.BatchID, &v.AccountID, &v.Address, &v.OldHost, &v.State, &v.Class, &v.Code,
-			&v.Detail, &names, &v.FoldersDone, &v.FoldersTotal, &v.MessagesCopied, &v.MessagesTotal, &v.CreatedAt,
+			&detail, &names, &v.FoldersDone, &v.FoldersTotal, &v.MessagesCopied, &v.MessagesTotal, &v.CreatedAt,
 			&v.StartedAt, &v.FinishedAt); err != nil {
 			return nil, err
 		}
@@ -508,18 +640,122 @@ func (p *Panel) startMailCopyWorker() {
 }
 
 // mirrorMailCopyRuns asks the Agent about every run that waits or copies and
-// writes what it says. A run the Agent does not know (it was restarted, and
-// the copy tool stopped with it) ends as interrupted: its result is unknown,
-// and starting it again copies only what is not here yet. When the Agent
-// cannot be asked, the runs keep their state; after mailCopyLostAfter they end
-// as interrupted too.
+// writes what it says. It holds mailCopyMu for the pass, so a Start's insert
+// and its start call are never seen half way.
+//
+//   - A run the Agent does not know ends as interrupted, but only
+//     mailCopyUnknownGrace after it was recorded (its start reply may have been
+//     lost on the way while the Agent took it).
+//   - A run the Panel ended that way is still asked about for a while: if the
+//     Agent does know it after all, its row follows the Agent again, so the
+//     line shows it and Stop reaches it.
+//   - When the Agent cannot be asked, the runs keep their state; after
+//     mailCopyLostAfter they end as interrupted, and once the Agent answers
+//     again it is asked to stop those runs, so no copy goes on unseen.
 func (p *Panel) mirrorMailCopyRuns(ctx context.Context, lostSince map[string]time.Time) bool {
+	mailCopyMu.Lock()
+	defer mailCopyMu.Unlock()
 	db := p.db.GetDB()
-	rows, err := db.QueryContext(ctx, `SELECT id FROM mail_copy_runs WHERE state IN ('waiting', 'copying') ORDER BY created_at LIMIT ?`,
+	rows, err := db.QueryContext(ctx, `
+		SELECT id, state IN ('waiting', 'copying'), created_at <= datetime('now', ?), COALESCE(started_by, 0), old_host
+		FROM mail_copy_runs
+		WHERE state IN ('waiting', 'copying')
+		   OR (state = 'stopped' AND reason_code = ? AND detail = ? AND created_at > datetime('now', ?))
+		ORDER BY created_at LIMIT ?`,
+		mailCopyUnknownGrace, transport.MailCopyCodeInterrupted, mailCopyDetailUnknown, mailCopyFollowWindow,
 		transport.MailCopyMaxStatusRuns)
 	if err != nil {
 		log.Printf("mail copy worker: %v", err)
 		return false
+	}
+	type known struct {
+		active, pastGrace bool
+		by                int
+		host              string
+	}
+	asked := map[string]known{}
+	var ids []string
+	anyActive := false
+	for rows.Next() {
+		var id, host string
+		var k known
+		if rows.Scan(&id, &k.active, &k.pastGrace, &k.by, &host) == nil {
+			k.host = host
+			asked[id] = k
+			ids = append(ids, id)
+			anyActive = anyActive || k.active
+		}
+	}
+	rows.Close()
+	if !anyActive {
+		clear(lostSince)
+	}
+	if len(ids) == 0 {
+		return false
+	}
+	var resp transport.MailCopyStatusResponse
+	if err := mailCopyAgentCall(p, ctx, "Agent.MailCopyStatusV1", &transport.MailCopyStatusRequest{RunIDs: ids}, &resp); err != nil {
+		now := time.Now()
+		for _, id := range ids {
+			if !asked[id].active {
+				continue
+			}
+			first, ok := lostSince[id]
+			if !ok {
+				lostSince[id] = now
+				continue
+			}
+			if now.Sub(first) > mailCopyLostAfter {
+				p.endMailCopyRun(ctx, id, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted, mailCopyDetailLost)
+				delete(lostSince, id)
+			}
+		}
+		return anyActive
+	}
+	for _, status := range resp.Runs {
+		delete(lostSince, status.RunID)
+		k, ok := asked[status.RunID]
+		if !ok {
+			continue
+		}
+		switch {
+		case status.Known:
+			p.applyMailCopyStatus(ctx, status, k.by, k.host)
+		case k.active && k.pastGrace:
+			p.endMailCopyRun(ctx, status.RunID, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted, mailCopyDetailUnknown)
+		}
+	}
+	p.stopLostMailCopyRuns(ctx)
+	if anyActive {
+		p.stopSuspendedMailCopyRuns(ctx)
+	}
+	return anyActive
+}
+
+// stopSuspendedMailCopyRuns stops the runs of a subscription that is
+// suspended: nothing is copied into a suspended subscription's mailboxes.
+func (p *Panel) stopSuspendedMailCopyRuns(ctx context.Context) {
+	stopped, err := p.stopMailCopyRuns(ctx, `domain_id IN (SELECT d.id FROM domains d JOIN subscriptions s ON s.id = d.subscription_id
+		WHERE s.status IN ('suspended', 'expired')) AND ? = 1`, 1)
+	if err != nil {
+		log.Printf("mail copy worker: stopping the runs of suspended subscriptions: %v", err)
+		return
+	}
+	if stopped > 0 {
+		log.Printf("mail copy worker: %d runs of suspended subscriptions were stopped", stopped)
+	}
+}
+
+// stopLostMailCopyRuns asks the Agent, now that it answers, to stop the runs
+// the Panel ended because it could not reach the Agent (once each).
+func (p *Panel) stopLostMailCopyRuns(ctx context.Context) {
+	db := p.db.GetDB()
+	rows, err := db.QueryContext(ctx, `
+		SELECT id FROM mail_copy_runs WHERE state = 'stopped' AND reason_code = ? AND detail = ?
+		AND created_at > datetime('now', ?) LIMIT ?`,
+		transport.MailCopyCodeInterrupted, mailCopyDetailLost, mailCopyFollowWindow, transport.MailCopyMaxStatusRuns)
+	if err != nil {
+		return
 	}
 	var ids []string
 	for rows.Next() {
@@ -530,39 +766,26 @@ func (p *Panel) mirrorMailCopyRuns(ctx context.Context, lostSince map[string]tim
 	}
 	rows.Close()
 	if len(ids) == 0 {
-		clear(lostSince)
-		return false
-	}
-	var resp transport.MailCopyStatusResponse
-	if err := mailCopyAgentCall(p, ctx, "Agent.MailCopyStatusV1", &transport.MailCopyStatusRequest{RunIDs: ids}, &resp); err != nil {
-		now := time.Now()
-		for _, id := range ids {
-			first, ok := lostSince[id]
-			if !ok {
-				lostSince[id] = now
-				continue
-			}
-			if now.Sub(first) > mailCopyLostAfter {
-				p.endMailCopyRun(ctx, id, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted,
-					"the server's agent could not be reached for ten minutes")
-				delete(lostSince, id)
-			}
-		}
-		return true
-	}
-	for _, status := range resp.Runs {
-		delete(lostSince, status.RunID)
-		p.applyMailCopyStatus(ctx, status)
-	}
-	return true
-}
-
-func (p *Panel) applyMailCopyStatus(ctx context.Context, s transport.MailCopyRunStatus) {
-	if !s.Known {
-		p.endMailCopyRun(ctx, s.RunID, transport.MailCopyUnknown, transport.MailCopyCodeInterrupted,
-			"the server's agent was restarted during the copy")
 		return
 	}
+	var resp transport.MailCopyStopResponse
+	if err := mailCopyAgentCall(p, ctx, "Agent.StopMailCopyV1", &transport.MailCopyStopRequest{
+		ExpectedBuildCommit: strings.TrimSpace(buildCommit), RunIDs: ids}, &resp); err != nil {
+		return
+	}
+	for _, id := range ids {
+		_, _ = db.ExecContext(ctx, `UPDATE mail_copy_runs SET detail = ? WHERE id = ? AND detail = ?`,
+			mailCopyDetailLostSent, id, mailCopyDetailLost)
+	}
+	if resp.Stopped > 0 {
+		log.Printf("mail copy worker: %d runs the agent still had after it could not be reached were stopped", resp.Stopped)
+	}
+}
+
+// applyMailCopyStatus writes the Agent's word for a run. A row the Panel had
+// ended as interrupted because the Agent did not know the run follows the
+// Agent again. A refused sign-in counts toward the sign-in limit once.
+func (p *Panel) applyMailCopyStatus(ctx context.Context, s transport.MailCopyRunStatus, by int, host string) {
 	names := s.CertNames
 	if len(names) > mailCopyCertNamesMax {
 		names = names[:mailCopyCertNamesMax]
@@ -588,15 +811,26 @@ func (p *Panel) applyMailCopyStatus(ctx context.Context, s transport.MailCopyRun
 	if state == transport.MailCopyStopped {
 		class = transport.MailCopyClassOf(s.Code)
 	}
-	_, err := p.db.GetDB().ExecContext(ctx, `
+	if s.Detail != "" && state == transport.MailCopyStopped {
+		log.Printf("mail copy run %s: %s: %s", s.RunID, s.Code, boundText(s.Detail, mailCopyDetailMax))
+	}
+	result, err := p.db.GetDB().ExecContext(ctx, `
 		UPDATE mail_copy_runs SET state = ?, failure_class = ?, reason_code = ?, detail = ?, cert_names = ?,
 		    folders_done = ?, folders_total = ?, messages_copied = ?, messages_total = ?,
-		    started_at = COALESCE(started_at, ?), finished_at = COALESCE(finished_at, ?)
-		WHERE id = ? AND state IN ('waiting', 'copying')`,
+		    started_at = COALESCE(started_at, ?),
+		    finished_at = CASE WHEN ? IN ('waiting', 'copying') THEN NULL ELSE COALESCE(?, finished_at, datetime('now')) END
+		WHERE id = ? AND (state IN ('waiting', 'copying') OR (state = 'stopped' AND reason_code = ? AND detail = ?))
+		  AND NOT (state = ? AND reason_code = ? AND messages_copied = ? AND folders_done = ?)`,
 		state, class, boundText(s.Code, 64), boundText(s.Detail, mailCopyDetailMax),
 		boundText(strings.Join(names, "\n"), 2000), max(s.FolderIndex, 0), max(s.FolderTotal, 0),
-		max(s.MessagesCopied, 0), max(s.MessagesTotal, 0), started, finished, s.RunID)
+		max(s.MessagesCopied, 0), max(s.MessagesTotal, 0), started, state, finished, s.RunID,
+		transport.MailCopyCodeInterrupted, mailCopyDetailUnknown,
+		state, boundText(s.Code, 64), max(s.MessagesCopied, 0), max(s.FolderIndex, 0))
 	if err != nil {
 		log.Printf("mail copy worker: run %s: %v", s.RunID, err)
+		return
+	}
+	if n, _ := result.RowsAffected(); n > 0 && state == transport.MailCopyStopped && s.Code == transport.MailCopyCodeSignInRefused {
+		noteMailCopySignInRefused(by, host)
 	}
 }
