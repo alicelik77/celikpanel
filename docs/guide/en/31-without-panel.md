@@ -36,11 +36,32 @@ CelikPanel notices your own edits and does not silently overwrite them:
 - DNS changed on the server is kept (see [DNS and peer servers](guide:dns-servers#outside)).
 - The search settings of the mail server, `/etc/dovecot/conf.d/95-celikpanel-search.conf`, are kept once you edit them; **Search inside messages** then says so and changes nothing. Move the file aside to let the panel write it again.
 
-Search inside messages is the mail server's own index and works without the panel. To index a mailbox or delete its index by hand:
+Search inside messages is the mail server's own index and works without the panel. While it is on, to index a mailbox or delete its index by hand:
 
 ```
 sudo doveadm index -u info@example.com '*'
 sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'
+```
+
+To turn it off by hand, set both plugins to `no`, either in the panel's file `/etc/dovecot/conf.d/95-celikpanel-search.conf` (the panel then keeps your edited file and says so) or in `/etc/dovecot/local.conf`, check the settings and reload:
+
+```
+mail_plugins {
+  fts = no
+  fts_flatcurve = no
+}
+```
+
+```
+sudo doveconf -n > /dev/null && sudo systemctl reload dovecot
+```
+
+Before you remove the index's package (`dovecot-flatcurve`), move aside both the panel's `95-celikpanel-search.conf` and the package's own `/etc/dovecot/conf.d/90-fts-flatcurve.conf`, which turns the index on by itself. The 90 file stays on the disk even after the package is purged, because it is registered under another mail server package (dovecot-ldap); if it stays, the mail server names a module that is gone and does not start. Then check and reload:
+
+```
+sudo mv /etc/dovecot/conf.d/95-celikpanel-search.conf /etc/dovecot/conf.d/90-fts-flatcurve.conf /root/
+sudo apt-get remove dovecot-flatcurve
+sudo doveconf -n > /dev/null && sudo systemctl reload dovecot
 ```
 
 The panel itself runs as two services; restarting them does not stop the hosted services:

@@ -22,9 +22,9 @@ func TestMailSearchSettingsSayWhatTheMeasurementsChose(t *testing.T) {
 	for _, want := range []string{
 		"\n  fts = yes\n", "\n  fts_flatcurve = yes\n",
 		"fts_autoindex = yes\n", "fts_search_add_missing = yes\n",
-		"fts_message_max_size = 20M\n", "fts_decoder_driver =\n",
+		"fts_message_max_size = 2M\n", "fts_search_timeout = 2 min\n", "fts_decoder_driver =\n",
 		"language en {\n  default = yes\n", "substring_search = no\n",
-		"service indexer-worker {\n  process_limit = 1\n  vsz_limit = 512M\n",
+		"service indexer-worker {\n  process_limit = 2\n  vsz_limit = 256M\n",
 	} {
 		if !strings.Contains(on, want) {
 			t.Fatalf("on settings lack %q:\n%s", want, on)
@@ -61,7 +61,7 @@ func TestMailSearchFileIsToldFromAnEditedOne(t *testing.T) {
 		{"absent", "", false, mailSearchFileAbsent},
 		{"on", on, true, mailSearchFileOn},
 		{"off", off, true, mailSearchFileOff},
-		{"a changed line", strings.Replace(on, "process_limit = 1", "process_limit = 4", 1), true, mailSearchFileEdited},
+		{"a changed line", strings.Replace(on, "process_limit = 2", "process_limit = 4", 1), true, mailSearchFileEdited},
 		{"a line added", on + "fts_autoindex = no\n", true, mailSearchFileEdited},
 		{"no header", strings.SplitN(on, "\n", 2)[1], true, mailSearchFileEdited},
 		{"empty", "", true, mailSearchFileEdited},
@@ -133,6 +133,10 @@ func useMailSearchSeams(t *testing.T) *mailSearchSeams {
 		mailSearchDropInPath, mailSearchFileExists, mailSearchPlugins, mailSearchApplyConf, mailSearchReload = oldPath, oldExists, oldPlugins, oldApply, oldReload
 		mailSearchVersion, mailSearchPkgFamily, mailSearchAptFacts, mailSearchAptInstall = oldVersion, oldFamily, oldFacts, oldInstall
 	})
+	oldFree, oldCheck := mailSearchMailDiskFree, mailSearchCheckConf
+	t.Cleanup(func() { mailSearchMailDiskFree, mailSearchCheckConf = oldFree, oldCheck })
+	mailSearchCheckConf = func() ([]byte, error) { return nil, nil }
+	mailSearchMailDiskFree = func() (int64, error) { return 7 << 30, nil }
 	mailSearchDropInPath = filepath.Join(s.dir, "95-celikpanel-search.conf")
 	mailSearchFileExists = func(path string) bool {
 		if slices.Contains(mailSearchModules, path) {
@@ -166,7 +170,8 @@ func TestMailSearchStatusTellsWhoseSettingsDecide(t *testing.T) {
 	s := useMailSearchSeams(t)
 	ctx := context.Background()
 	search := dovecot24Search{}
-	if got := search.status(ctx); got.State != transport.MailSearchOff || got.PackageInstalled || got.Store != "Dovecot 2.4.1" {
+	if got := search.status(ctx); got.State != transport.MailSearchOff || got.PackageInstalled || got.Store != "Dovecot 2.4.1" || got.Managed ||
+		!got.FreeKnown || got.FreeBytes != 7<<30 {
 		t.Fatalf("nothing installed: %+v", got)
 	}
 	// The package's own file turns it on before CelikPanel wrote anything.
@@ -183,13 +188,17 @@ func TestMailSearchStatusTellsWhoseSettingsDecide(t *testing.T) {
 		t.Fatalf("turned off after CelikPanel's file: %+v", got)
 	}
 	s.write(t, mailSearchSettings(false, false))
-	if got := search.status(ctx); got.State != transport.MailSearchOff {
+	if got := search.status(ctx); got.State != transport.MailSearchOff || !got.Managed {
 		t.Fatalf("off by CelikPanel: %+v", got)
 	}
 	s.write(t, mailSearchSettings(true, false)+"# mine\n")
-	if got := search.status(ctx); got.State != transport.MailSearchEdited || got.Code != transport.MailSearchCodeEdited ||
+	if got := search.status(ctx); got.State != transport.MailSearchEdited || got.Code != transport.MailSearchCodeEdited || got.Managed ||
 		!strings.Contains(got.Detail, "keeps it") {
 		t.Fatalf("edited: %+v", got)
+	}
+	mailSearchMailDiskFree = func() (int64, error) { return 0, errors.New("statfs failed") }
+	if got := search.status(ctx); got.FreeKnown {
+		t.Fatalf("unreadable free space was taken as known: %+v", got)
 	}
 	s.write(t, mailSearchSettings(true, false))
 	mailSearchPlugins = func() ([]byte, error) { return []byte("doveconf: Fatal: broken"), errors.New("exit 89") }
@@ -245,6 +254,48 @@ func TestMailSearchPackageStepRefusesWhatWouldChangeTheMailStore(t *testing.T) {
 	if changed, err := search.ensurePackage(ctx); !changed || err != nil || version != "2.4.1" {
 		t.Fatalf("installed: %v %v %q", changed, err, version)
 	}
+	// After the install the mail store's settings are checked and it must
+	// be running (Ubuntu's package restarts it).
+	s.module = false
+	s.reload = func() (string, error) { return mailServiceNotRunning, nil }
+	if changed, err := search.ensurePackage(ctx); !changed || mailSearchFailureOf(err, "").code != transport.MailSearchCodeStoreStopped {
+		t.Fatalf("stopped after the install: %v %v", changed, err)
+	}
+	s.module = false
+	s.reload = func() (string, error) { return "reloaded", nil }
+	mailSearchCheckConf = func() ([]byte, error) {
+		return []byte("doveconf: Fatal: Plugin 'fts' not found"), errors.New("exit 89")
+	}
+	if _, err := search.ensurePackage(ctx); mailSearchFailureOf(err, "").code != transport.MailSearchCodeRefused {
+		t.Fatalf("settings refused after the install: %v", err)
+	}
+}
+
+// On writes the off form before the package is installed, so the package's
+// own file (which turns the index on, and Ubuntu's package restarts the mail
+// store at once) never makes the server search from an index.
+func TestMailSearchPackageStepWritesTheOffFormBeforeInstalling(t *testing.T) {
+	s := useMailSearchSeams(t)
+	old := mailStoreSearcherForFunc
+	t.Cleanup(func() { mailStoreSearcherForFunc = old })
+	mailStoreSearcherForFunc = func() (mailStoreSearcher, error) { return dovecot24Search{}, nil }
+	var atInstall mailSearchFileState
+	mailSearchAptInstall = func(context.Context, string) error {
+		content, err := os.ReadFile(mailSearchDropInPath)
+		atInstall = classifyMailSearchFile(content, err == nil)
+		s.module = true
+		return nil
+	}
+	var resp transport.MailSearchApplyResponse
+	if err := (&Agent{}).MailSearchPackageV1(&transport.MailSearchPackageRequest{}, &resp); err != nil || !resp.Applied || !resp.Changed {
+		t.Fatalf("package step: %v %+v", err, resp)
+	}
+	if atInstall != mailSearchFileOff {
+		t.Fatalf("at the install CelikPanel's file was %s, want the off form", atInstall)
+	}
+	if got := (dovecot24Search{}).status(context.Background()); got.State != transport.MailSearchOff || !got.Managed {
+		t.Fatalf("after the package step: %+v", got)
+	}
 }
 
 func TestMailSearchApplyKeepsTheAdministratorsFileAndReportsTheReload(t *testing.T) {
@@ -255,16 +306,35 @@ func TestMailSearchApplyKeepsTheAdministratorsFileAndReportsTheReload(t *testing
 	if _, _, err := search.apply(ctx, true); mailSearchFailureOf(err, "").code != transport.MailSearchCodeNoPackage || len(s.applied) != 0 {
 		t.Fatalf("on without the package: %v", err)
 	}
-	if changed, _, err := search.apply(ctx, false); changed || err != nil || len(s.applied) != 0 {
-		t.Fatalf("off when CelikPanel never wrote: %v %v", changed, err)
+	// Off is never a no-op: with no file of CelikPanel's it writes the off
+	// form, also before the package is installed (On writes it first, so the
+	// package's own file never turns the index on).
+	if changed, _, err := search.apply(ctx, false); !changed || err != nil || len(s.applied) != 1 ||
+		classifyMailSearchFile([]byte(s.applied[0]), true) != mailSearchFileOff {
+		t.Fatalf("off when CelikPanel never wrote: %v %v %d", changed, err, len(s.applied))
+	}
+	if err := os.Remove(mailSearchDropInPath); err != nil {
+		t.Fatal(err)
+	}
+	if changed, _, err := search.settleOff(ctx); !changed || err != nil || len(s.applied) != 2 ||
+		classifyMailSearchFile([]byte(s.applied[1]), true) != mailSearchFileOff {
+		t.Fatalf("settle: %v %v", changed, err)
+	}
+	if changed, _, err := search.settleOff(ctx); changed || err != nil || len(s.applied) != 2 {
+		t.Fatalf("settle again: %v %v", changed, err)
 	}
 	s.module = true
+	s.applied = nil
 	changed, steps, err := search.apply(ctx, true)
 	if !changed || err != nil || len(s.applied) != 1 || len(steps) != 2 || !strings.Contains(steps[1], "reloaded") {
 		t.Fatalf("on: %v %v %v", changed, steps, err)
 	}
 	if changed, _, err := search.apply(ctx, true); changed || err != nil || len(s.applied) != 1 {
 		t.Fatalf("on again: %v %v", changed, err)
+	}
+	// The package step never turns an on file off.
+	if changed, _, err := search.settleOff(ctx); changed || err != nil || len(s.applied) != 1 {
+		t.Fatalf("settle over the on form: %v %v", changed, err)
 	}
 	s.reload = func() (string, error) { return mailServiceNotRunning, nil }
 	if changed, steps, err := search.apply(ctx, false); !changed || err != nil || !strings.Contains(steps[1], "stopped") {
@@ -302,25 +372,56 @@ func TestMailSearchApplyKeepsTheAdministratorsFileAndReportsTheReload(t *testing
 	}
 }
 
-func TestMailSearchMailboxCommandIsBoundedAndNamesOneMailbox(t *testing.T) {
-	oldExists, oldBase := mailSearchFileExists, mailSearchDoveadmBase
-	t.Cleanup(func() { mailSearchFileExists, mailSearchDoveadmBase = oldExists, oldBase })
+func TestMailSearchMailboxCommandIsBoundedAndCarriesItsOwnSettings(t *testing.T) {
+	oldExists, oldBase, oldConf, oldDir := mailSearchFileExists, mailSearchDoveadmBase, mailStoreDovecotConf, mailSearchPrivateDir
+	t.Cleanup(func() {
+		mailSearchFileExists, mailSearchDoveadmBase, mailStoreDovecotConf, mailSearchPrivateDir = oldExists, oldBase, oldConf, oldDir
+	})
+	dir := t.TempDir()
+	mailStoreDovecotConf = filepath.Join(dir, "dovecot.conf")
+	if err := os.WriteFile(mailStoreDovecotConf, []byte("## Dovecot configuration file\n\ndovecot_config_version = 2.4.0\n!include conf.d/*.conf\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(dir, "state", "mail-search")
+	mailSearchPrivateDir = func() string { return private }
 	mailSearchFileExists = func(string) bool { return true }
 	mailSearchDoveadmBase = []string{"/usr/bin/doveadm"}
-	index := dovecot24Search{}.mailboxCommand("box@example.test", false)
-	want := []string{"/usr/bin/nice", "-n", "19", "/usr/bin/ionice", "-c", "3", "/usr/bin/prlimit", "--as=1073741824",
-		"/usr/bin/doveadm", "index", "-u", "box@example.test", "*"}
-	if !slices.Equal(index, want) {
-		t.Fatalf("index: %q", index)
+	index, err := dovecot24Search{}.mailboxCommand("box@example.test", false)
+	settings := filepath.Join(private, mailSearchPrivateName)
+	want := []string{"/usr/bin/nice", "-n", "19", "/usr/bin/ionice", "-c", "3", "/usr/bin/prlimit", "--as=536870912",
+		"/usr/bin/doveadm", "-c", settings, "index", "-u", "box@example.test", "*"}
+	if err != nil || !slices.Equal(index, want) {
+		t.Fatalf("index: %q %v", index, err)
 	}
-	remove := dovecot24Search{}.mailboxCommand("box@example.test", true)
-	if !slices.Equal(remove[8:], []string{"/usr/bin/doveadm", "-o", "mail_plugins/fts=yes", "-o", "mail_plugins/fts_flatcurve=yes",
-		"fts", "flatcurve", "remove", "-u", "box@example.test", "*"}) {
-		t.Fatalf("remove: %q", remove)
+	// The private settings: the server's version line first, the server's
+	// own settings whole, then the on block; root only.
+	content, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(content), "dovecot_config_version = 2.4.0\n") ||
+		!strings.Contains(string(content), "\n!include "+mailStoreDovecotConf+"\n") ||
+		!strings.Contains(string(content), mailSearchOnSettings(mailSearchTurkish())) ||
+		strings.Index(string(content), "!include") > strings.Index(string(content), "fts_flatcurve = yes") {
+		t.Fatalf("private settings:\n%s", content)
+	}
+	if info, err := os.Stat(settings); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("private settings mode: %v %v", info.Mode(), err)
+	}
+	remove, err := dovecot24Search{}.mailboxCommand("box@example.test", true)
+	if err != nil || !slices.Equal(remove[8:], []string{"/usr/bin/doveadm", "-c", settings, "fts", "flatcurve", "remove", "-u", "box@example.test", "*"}) {
+		t.Fatalf("remove: %q %v", remove, err)
 	}
 	mailSearchFileExists = func(string) bool { return false }
-	if got := (dovecot24Search{}).mailboxCommand("box@example.test", false); got[0] != "/usr/bin/doveadm" {
+	if got, _ := (dovecot24Search{}).mailboxCommand("box@example.test", false); got[0] != "/usr/bin/doveadm" {
 		t.Fatalf("without the helpers: %q", got)
+	}
+	// A main settings file without its version line: nothing runs.
+	if err := os.WriteFile(mailStoreDovecotConf, []byte("!include conf.d/*.conf\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (dovecot24Search{}).mailboxCommand("box@example.test", false); mailSearchFailureOf(err, "").code != transport.MailSearchCodeIndexFailed {
+		t.Fatalf("no version line: %v", err)
 	}
 }
 
@@ -337,6 +438,8 @@ func TestMailSearchLastLineSkipsInfo(t *testing.T) {
 // fakeMailSearcher is a mail store for the run's states.
 type fakeMailSearcher struct {
 	state    string
+	managed  bool
+	cmdErr   error
 	unknown  bool
 	free     func() (int64, error)
 	commands [][]string
@@ -344,12 +447,13 @@ type fakeMailSearcher struct {
 }
 
 func (f *fakeMailSearcher) status(context.Context) transport.MailSearchStatus {
-	return transport.MailSearchStatus{State: f.state}
+	return transport.MailSearchStatus{State: f.state, PackageInstalled: true, Managed: f.managed}
 }
 func (f *fakeMailSearcher) ensurePackage(context.Context) (bool, error) { return false, nil }
 func (f *fakeMailSearcher) apply(context.Context, bool) (bool, []string, error) {
 	return false, nil, nil
 }
+func (f *fakeMailSearcher) settleOff(context.Context) (bool, []string, error) { return false, nil, nil }
 func (f *fakeMailSearcher) mailboxUsable(context.Context, string) error {
 	if f.unknown {
 		return mailSearchFail(transport.MailSearchCodeMailboxUnknown, "the mail store does not know this mailbox")
@@ -357,7 +461,10 @@ func (f *fakeMailSearcher) mailboxUsable(context.Context, string) error {
 	return nil
 }
 func (f *fakeMailSearcher) freeBytes(context.Context, string) (int64, error) { return f.free() }
-func (f *fakeMailSearcher) mailboxCommand(address string, remove bool) []string {
+func (f *fakeMailSearcher) mailboxCommand(address string, remove bool) ([]string, error) {
+	if f.cmdErr != nil {
+		return nil, f.cmdErr
+	}
 	command := []string{"index", address}
 	if remove {
 		command[0] = "remove"
@@ -365,12 +472,12 @@ func (f *fakeMailSearcher) mailboxCommand(address string, remove bool) []string 
 	f.mu.Lock()
 	f.commands = append(f.commands, command)
 	f.mu.Unlock()
-	return command
+	return command, nil
 }
 
 func useFakeMailSearcher(t *testing.T) *fakeMailSearcher {
 	t.Helper()
-	fake := &fakeMailSearcher{state: transport.MailSearchOn, free: func() (int64, error) { return 50 << 30, nil }}
+	fake := &fakeMailSearcher{state: transport.MailSearchOn, managed: true, free: func() (int64, error) { return 50 << 30, nil }}
 	oldFor, oldExec, oldLimit, oldWatch := mailStoreSearcherForFunc, mailSearchExec, mailSearchRunLimit, mailSearchWatchEvery
 	t.Cleanup(func() {
 		mailStoreSearcherForFunc, mailSearchExec, mailSearchRunLimit, mailSearchWatchEvery = oldFor, oldExec, oldLimit, oldWatch
@@ -394,13 +501,28 @@ func TestMailSearchMailboxRunStates(t *testing.T) {
 	if resp := runMailSearchBox(t, false); !resp.Done || resp.Code != "" {
 		t.Fatalf("done: %+v", resp)
 	}
+	// Index first: a mailbox is indexed while the server's settings still
+	// say off, with the command's own settings.
 	fake.state = transport.MailSearchOff
-	if resp := runMailSearchBox(t, false); resp.Code != transport.MailSearchCodeNotOn || resp.Class != transport.MailSearchPrerequisite {
-		t.Fatalf("not on: %+v", resp)
+	if resp := runMailSearchBox(t, false); !resp.Done {
+		t.Fatalf("indexing under off: %+v", resp)
 	}
 	if resp := runMailSearchBox(t, true); !resp.Done {
 		t.Fatalf("a removal after the index was turned off: %+v", resp)
 	}
+	// Settings that are not CelikPanel's own decide for themselves.
+	fake.managed = false
+	for _, remove := range []bool{false, true} {
+		if resp := runMailSearchBox(t, remove); resp.Code != transport.MailSearchCodeNotManaged || resp.Class != transport.MailSearchPrerequisite {
+			t.Fatalf("not managed, remove=%v: %+v", remove, resp)
+		}
+	}
+	fake.managed = true
+	fake.cmdErr = mailSearchFail(transport.MailSearchCodeIndexFailed, "no version line")
+	if resp := runMailSearchBox(t, false); resp.Code != transport.MailSearchCodeIndexFailed {
+		t.Fatalf("command not prepared: %+v", resp)
+	}
+	fake.cmdErr = nil
 	fake.state = transport.MailSearchOn
 	fake.unknown = true
 	if resp := runMailSearchBox(t, false); resp.Code != transport.MailSearchCodeMailboxUnknown {
@@ -445,6 +567,12 @@ func TestMailSearchMailboxRunIsOneAtATimeAndStops(t *testing.T) {
 		result <- resp
 	}()
 	<-started
+	// The status says a run is going (the Panel's guard sends Stop again
+	// while its row says the pass waits).
+	var status transport.MailSearchStatus
+	if err := (&Agent{}).MailSearchStatusV1(&transport.Empty{}, &status); err != nil || !status.Running {
+		t.Fatalf("status during a run: %v %+v", err, status)
+	}
 	if resp := runMailSearchBox(t, false); resp.Code != transport.MailSearchCodeBusy {
 		t.Fatalf("second run: %+v", resp)
 	}
@@ -481,12 +609,17 @@ func TestMailSearchMailboxRunStopsWhenTheDiskFills(t *testing.T) {
 }
 
 func TestMailSearchMailboxRefusesAnAddressThatIsNotCanonical(t *testing.T) {
-	useFakeMailSearcher(t)
+	fake := useFakeMailSearcher(t)
 	for _, address := range []string{"", "Box@Example.test", "box@example.test\n", "-o x@example.test"} {
+		// A coded answer: the Panel counts the mailbox and goes on.
 		var resp transport.MailSearchMailboxResponse
-		if err := (&Agent{}).MailSearchMailboxV1(&transport.MailSearchMailboxRequest{Address: address}, &resp); err == nil {
-			t.Fatalf("%q was accepted", address)
+		if err := (&Agent{}).MailSearchMailboxV1(&transport.MailSearchMailboxRequest{Address: address}, &resp); err != nil ||
+			resp.Done || resp.Code != transport.MailSearchCodeMailboxUnknown || resp.Class != transport.MailSearchPrerequisite {
+			t.Fatalf("%q: %v %+v", address, err, resp)
 		}
+	}
+	if len(fake.commands) != 0 {
+		t.Fatalf("a command ran: %v", fake.commands)
 	}
 }
 

@@ -2,9 +2,12 @@ package transport
 
 // A search index for the text of messages in mailboxes (21 Dec 2026). The
 // mail store keeps the index itself, in its own native settings; CelikPanel
-// turns it on or off server-wide and indexes the mail that was there before,
-// one mailbox at a time. A search in a mailbox that is not indexed yet still
-// answers correctly, only slowly.
+// turns it on or off server-wide. Index first, then switch on: the server's
+// settings stay off (searches read the messages, as before) while CelikPanel
+// indexes the mail that is there, one mailbox at a time, with the index
+// settings given to that one command; they say on only after every mailbox
+// was looked at. A search that has to wait longer than two minutes for a
+// mailbox's index is answered "try again shortly".
 //
 // İleti içinde arama: posta deposunun kendi dizini. Sunucu geneli açılır ya
 // da kapanır; var olan posta arka planda kutu kutu dizine eklenir.
@@ -50,7 +53,8 @@ const (
 	MailSearchCodeRefused        = "MAIL_SEARCH_REFUSED"         // verified failure: the mail store refused the settings (put back)
 	MailSearchCodeReloadFailed   = "MAIL_SEARCH_RELOAD_FAILED"   // verified failure: the mail store did not reload
 	MailSearchCodeReloadUnknown  = "MAIL_SEARCH_RELOAD_UNKNOWN"  // unknown: whether the mail store reloaded is not known
-	MailSearchCodeNotOn          = "MAIL_SEARCH_NOT_ON"          // prerequisite: a mailbox was sent for indexing while it is off
+	MailSearchCodeStoreStopped   = "MAIL_SEARCH_STORE_STOPPED"   // verified failure: after the package was installed the mail store is not running
+	MailSearchCodeNotManaged     = "MAIL_SEARCH_NOT_MANAGED"     // prerequisite: the server's search settings are not CelikPanel's
 	MailSearchCodeDiskLow        = "MAIL_SEARCH_DISK_LOW"        // prerequisite: the disk came near full
 	MailSearchCodeMailboxUnknown = "MAIL_SEARCH_MAILBOX_UNKNOWN" // prerequisite: the mail store does not know the mailbox
 	MailSearchCodeIndexFailed    = "MAIL_SEARCH_INDEX_FAILED"    // verified failure: the mail store's tool ended with an error
@@ -66,10 +70,10 @@ func MailSearchClassOf(code string) string {
 	case "", MailSearchCodeStopped:
 		return ""
 	case MailSearchCodeNoMailStore, MailSearchCodeOldMailStore, MailSearchCodeNoPackage, MailSearchCodeUpdateFirst,
-		MailSearchCodeEdited, MailSearchCodeBusy, MailSearchCodeNotOn, MailSearchCodeDiskLow, MailSearchCodeMailboxUnknown:
+		MailSearchCodeEdited, MailSearchCodeBusy, MailSearchCodeNotManaged, MailSearchCodeDiskLow, MailSearchCodeMailboxUnknown:
 		return MailSearchPrerequisite
 	case MailSearchCodeInvalid, MailSearchCodeInstallFailed, MailSearchCodeRefused, MailSearchCodeReloadFailed,
-		MailSearchCodeIndexFailed:
+		MailSearchCodeIndexFailed, MailSearchCodeStoreStopped:
 		return MailSearchVerifiedFailure
 	}
 	return MailSearchUnknownResult
@@ -88,6 +92,15 @@ type MailSearchStatus struct {
 	PackageInstalled bool `json:"package_installed"`
 	// Store names the mail store and its version, for the administrator.
 	Store string `json:"store,omitempty"`
+	// FreeBytes is the space left on the disk that keeps the mail (FreeKnown:
+	// it could be read).
+	FreeBytes int64 `json:"free_bytes,omitempty"`
+	FreeKnown bool  `json:"free_known"`
+	// Running: a mailbox is being indexed (or its index removed) now.
+	Running bool `json:"running"`
+	// Managed: CelikPanel's own settings file is in place, unchanged, in its
+	// on or its off form.
+	Managed bool `json:"managed"`
 }
 
 // MailSearchPackageRequest installs the index package when it is missing.
@@ -141,6 +154,8 @@ type MailSearchStopResponse struct {
 	Stopped bool `json:"stopped"`
 }
 
-// MailSearchDiskFloorBytes is what the indexing leaves free on the disk that
-// keeps the mail: the copy tool's floor (two gibibytes).
+// MailSearchDiskFloorBytes is what the index leaves free on the disk that
+// keeps the mail: the copy tool's floor (two gibibytes). Indexing stops under
+// it, and a server whose settings say on is switched off under it (the index
+// files stay; mail itself is not affected).
 const MailSearchDiskFloorBytes = 2 << 30

@@ -121,26 +121,173 @@ func (f *mailSearchFixture) exec(t *testing.T, query string, args ...any) {
 	}
 }
 
-func TestMailSearchOnInstallsWritesAndStartsThePass(t *testing.T) {
+func TestMailSearchOnPreparesEveryMailboxBeforeSwitchingOn(t *testing.T) {
 	f := newMailSearchFixture(t)
 	rec := f.post(t, "on")
-	if rec.Code != http.StatusOK || strings.Join(f.calls, ",") != "status,package,apply-on" {
+	// The settings in their off form first (the package's own file turns the
+	// index on, and installing it may restart the mail store), then the
+	// package: searches keep reading the messages while the mailboxes are
+	// prepared.
+	if rec.Code != http.StatusOK || strings.Join(f.calls, ",") != "status,apply-off,package" {
 		t.Fatalf("on: %d %s %v", rec.Code, rec.Body, f.calls)
 	}
 	row := f.row(t)
-	if !row.Enabled || row.Mode != mailSearchModeIndex || row.State != mailSearchRunning || row.Pass != 1 || row.ApplyState != "applied" {
+	if !row.Enabled || row.Active || row.Mode != mailSearchModeIndex || row.State != mailSearchRunning || row.Pass != 1 || row.ApplyState != "applied" {
 		t.Fatalf("after on: %+v", row)
 	}
-	f.status.State = transport.MailSearchOn
-	if view := f.view(t); view.Total != 3 || view.Done != 0 || view.Server == nil || view.Server.State != transport.MailSearchOn {
+	if view := f.view(t); view.Total != 3 || view.Done != 0 || view.Active || view.Server == nil {
 		t.Fatalf("view: %+v", view)
+	}
+	// The pass looks at every mailbox, and only then is the on form written.
+	f.calls = nil
+	f.answer = func(string, bool) (transport.MailSearchMailboxResponse, error) {
+		if len(f.calls) != 0 {
+			t.Fatalf("the settings changed before every mailbox was prepared: %v", f.calls)
+		}
+		return transport.MailSearchMailboxResponse{Done: true}, nil
+	}
+	f.p.runMailSearchPass(context.Background(), time.Now())
+	if len(f.boxes) != 3 || strings.Join(f.calls, ",") != "status,apply-on" {
+		t.Fatalf("pass: %v %v", f.boxes, f.calls)
+	}
+	if row := f.row(t); !row.Active || row.State != mailSearchIdle || row.FinishedAt == "" {
+		t.Fatalf("after the pass: %+v", row)
+	}
+	// On again on a stale screen changes nothing.
+	f.calls = nil
+	if rec := f.post(t, "on"); rec.Code != http.StatusOK || len(f.calls) != 0 {
+		t.Fatalf("on again: %d %v", rec.Code, f.calls)
+	}
+}
+
+func TestMailSearchOnSettingsTheServerRefusesKeepItOff(t *testing.T) {
+	f := newMailSearchFixture(t)
+	f.post(t, "on")
+	// A newer mail store refuses one of the on settings: the off form stays
+	// (the Agent put the previous file back), the pass waits with the reason.
+	f.apply = transport.MailSearchApplyResponse{Code: transport.MailSearchCodeRefused, Class: transport.MailSearchVerifiedFailure, Error: "unknown setting"}
+	f.p.runMailSearchPass(context.Background(), time.Now())
+	row := f.row(t)
+	if !row.Enabled || row.Active || row.State != mailSearchHeld || row.ReasonCode != transport.MailSearchCodeRefused ||
+		row.FailureClass != transport.MailSearchVerifiedFailure || row.ApplyState != "failed" {
+		t.Fatalf("refused on: %+v", row)
+	}
+	// Continue asks again; nothing is indexed twice.
+	f.apply = transport.MailSearchApplyResponse{Applied: true, Changed: true, State: transport.MailSearchOn}
+	f.boxes, f.calls = nil, nil
+	if rec := f.post(t, "continue"); rec.Code != http.StatusOK {
+		t.Fatalf("continue: %d %s", rec.Code, rec.Body)
+	}
+	f.p.runMailSearchPass(context.Background(), time.Now())
+	if len(f.boxes) != 0 || !f.row(t).Active || f.row(t).ReasonCode != "" {
+		t.Fatalf("after continue: %v %+v", f.boxes, f.row(t))
+	}
+	// An answer that was lost: unknown, the pass waits.
+	f.post(t, "off")
+	f.post(t, "on")
+	saved := mailSearchAgentApply
+	mailSearchAgentApply = func(_ *Panel, _ context.Context, enabled bool) (transport.MailSearchApplyResponse, error) {
+		if enabled {
+			return transport.MailSearchApplyResponse{}, errors.New("connection reset")
+		}
+		return transport.MailSearchApplyResponse{Applied: true}, nil
+	}
+	defer func() { mailSearchAgentApply = saved }()
+	f.p.runMailSearchPass(context.Background(), time.Now())
+	if row := f.row(t); row.Active || row.State != mailSearchHeld || row.ReasonCode != transport.MailSearchCodeInterrupted || row.ApplyState != "unknown" {
+		t.Fatalf("lost on: %+v", row)
+	}
+}
+
+func TestMailSearchANearlyFullDiskSwitchesItOffAndRefusesOnAndContinue(t *testing.T) {
+	f := newMailSearchFixture(t)
+	ctx := context.Background()
+	f.status = transport.MailSearchStatus{State: transport.MailSearchOff, PackageInstalled: true, FreeKnown: true, FreeBytes: 1 << 30}
+	rec := f.post(t, "on")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), transport.MailSearchCodeDiskLow) || strings.Join(f.calls, ",") != "status" {
+		t.Fatalf("on with a full disk: %d %s %v", rec.Code, rec.Body, f.calls)
+	}
+	if f.row(t).Enabled {
+		t.Fatal("the wish was saved")
+	}
+	f.status.FreeBytes = 50 << 30
+	f.post(t, "on")
+	f.p.runMailSearchPass(ctx, time.Now())
+	if !f.row(t).Active {
+		t.Fatalf("not on: %+v", f.row(t))
+	}
+	// Plenty of space: the guard changes nothing.
+	f.status.State = transport.MailSearchOn
+	f.calls = nil
+	f.p.guardMailSearch(ctx)
+	if strings.Join(f.calls, ",") != "status" {
+		t.Fatalf("guard with space: %v", f.calls)
+	}
+	// The disk comes near full: the off form, the index files stay, the
+	// wish stays on and the pass waits for the administrator.
+	f.status.FreeBytes = (2 << 30) - 1
+	f.calls = nil
+	f.p.guardMailSearch(ctx)
+	if strings.Join(f.calls, ",") != "status,apply-off" {
+		t.Fatalf("guard near full: %v", f.calls)
+	}
+	row := f.row(t)
+	if !row.Enabled || row.Active || row.State != mailSearchHeld || row.Mode != mailSearchModeIndex || row.Cursor != 0 ||
+		row.ReasonCode != transport.MailSearchCodeDiskLow || row.FailureClass != transport.MailSearchPrerequisite || !strings.Contains(row.Detail, "GB free") {
+		t.Fatalf("after the switch-off: %+v", row)
+	}
+	if len(f.boxes) != 3 {
+		t.Fatalf("a mailbox's index was touched: %v", f.boxes)
+	}
+	// Nothing switches on by itself, and the guard does not write off twice.
+	f.status.State = transport.MailSearchOff
+	f.calls = nil
+	f.p.guardMailSearch(ctx)
+	f.p.runMailSearchPass(ctx, time.Now().Add(48*time.Hour))
+	if strings.Contains(strings.Join(f.calls, ","), "apply") || f.row(t).Active {
+		t.Fatalf("switched on by itself: %v %+v", f.calls, f.row(t))
+	}
+	// Continue is refused with the same reason while the space is low.
+	if rec := f.post(t, "continue"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), transport.MailSearchCodeDiskLow) ||
+		f.row(t).State != mailSearchHeld {
+		t.Fatalf("continue near full: %d %s", rec.Code, rec.Body)
+	}
+	// Space freed: Continue looks at every mailbox again, then switches on.
+	f.status.FreeBytes = 20 << 30
+	f.boxes = nil
+	if rec := f.post(t, "continue"); rec.Code != http.StatusOK {
+		t.Fatalf("continue: %d %s", rec.Code, rec.Body)
+	}
+	f.p.runMailSearchPass(ctx, time.Now())
+	if len(f.boxes) != 3 || !f.row(t).Active || f.row(t).State != mailSearchIdle {
+		t.Fatalf("after continue: %v %+v", f.boxes, f.row(t))
+	}
+}
+
+func TestMailSearchGuardSendsAStopAgainWhileARunIsSeen(t *testing.T) {
+	f := newMailSearchFixture(t)
+	f.post(t, "on")
+	f.post(t, "stop")
+	if f.row(t).State != mailSearchHeld || f.stops != 1 {
+		t.Fatalf("stop: %+v %d", f.row(t), f.stops)
+	}
+	// The Stop arrived before the Agent's run began: the run is still seen.
+	f.status.Running = true
+	f.p.guardMailSearch(context.Background())
+	if f.stops != 2 {
+		t.Fatalf("stop was not sent again: %d", f.stops)
+	}
+	f.status.Running = false
+	f.p.guardMailSearch(context.Background())
+	if f.stops != 2 {
+		t.Fatalf("stop sent without a run: %d", f.stops)
 	}
 }
 
 func TestMailSearchOnRefusalsChangeNothingAndAreKept(t *testing.T) {
 	f := newMailSearchFixture(t)
 	f.pkg = transport.MailSearchApplyResponse{Code: transport.MailSearchCodeUpdateFirst, Class: transport.MailSearchPrerequisite, Error: "pending updates first"}
-	if rec := f.post(t, "on"); rec.Code != http.StatusOK || strings.Contains(strings.Join(f.calls, ","), "apply") {
+	if rec := f.post(t, "on"); rec.Code != http.StatusOK || strings.Join(f.calls, ",") != "status,apply-off,package" {
 		t.Fatalf("package refused: %d %v", rec.Code, f.calls)
 	}
 	row := f.row(t)
@@ -229,7 +376,7 @@ func TestMailSearchPassIndexesEachMailboxOnceAndKeepsNoAddress(t *testing.T) {
 		t.Fatalf("boxes: %v", f.boxes)
 	}
 	row := f.row(t)
-	if row.State != mailSearchIdle || row.Cursor != 13 || row.Failed != 1 || row.ReasonCode != transport.MailSearchCodeIndexFailed ||
+	if !row.Active || row.State != mailSearchIdle || row.Cursor != 13 || row.Failed != 1 || row.ReasonCode != transport.MailSearchCodeIndexFailed ||
 		row.FailureClass != transport.MailSearchVerifiedFailure || row.Current != 0 {
 		t.Fatalf("after the pass: %+v", row)
 	}
@@ -366,30 +513,35 @@ func TestMailSearchLooksAgainDailyAndAfterACopy(t *testing.T) {
 func TestMailSearchComesWithANewMailSetupOnce(t *testing.T) {
 	f := newMailSearchFixture(t)
 	ctx := context.Background()
+	// A server whose mail programs were already installed waits for the
+	// administrator (a repeated or resumed mail setup).
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, true); !strings.Contains(reason, "already installed") || len(f.calls) != 0 {
+		t.Fatalf("mail already installed: %q %v", reason, f.calls)
+	}
 	// A server that already keeps mailboxes waits for the administrator.
-	if reason := f.p.turnMailSearchOnForNewMail(ctx); !strings.Contains(reason, "already keeps mailboxes") || len(f.calls) != 0 || f.row(t).ApplyState != "" {
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, false); !strings.Contains(reason, "already keeps mailboxes") || len(f.calls) != 0 || f.row(t).ApplyState != "" {
 		t.Fatalf("existing mailboxes: %q %v", reason, f.calls)
 	}
 	f.exec(t, `DELETE FROM email_accounts`)
-	if reason := f.p.turnMailSearchOnForNewMail(ctx); reason != "" || strings.Join(f.calls, ",") != "package,apply-on" {
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, false); reason != "" || strings.Join(f.calls, ",") != "status,apply-off,package" {
 		t.Fatalf("new mail setup: %q %v", reason, f.calls)
 	}
-	if row := f.row(t); !row.Enabled || row.State != mailSearchRunning {
+	if row := f.row(t); !row.Enabled || row.Active || row.State != mailSearchRunning {
 		t.Fatalf("after the setup: %+v", row)
 	}
 	f.calls = nil
-	if reason := f.p.turnMailSearchOnForNewMail(ctx); reason != "" || len(f.calls) != 0 {
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, false); reason != "" || len(f.calls) != 0 {
 		t.Fatalf("already on: %q %v", reason, f.calls)
 	}
 	// The administrator turned it off: a second mail setup leaves it off.
 	f.exec(t, `UPDATE mail_search_index SET enabled = 0, state = 'idle'`)
-	if reason := f.p.turnMailSearchOnForNewMail(ctx); reason == "" || len(f.calls) != 0 {
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, false); reason == "" || len(f.calls) != 0 {
 		t.Fatalf("chosen before: %q %v", reason, f.calls)
 	}
 	// A system without the package: the setup goes on and the reason stays.
 	f.exec(t, `UPDATE mail_search_index SET apply_state = ''`)
 	f.pkg = transport.MailSearchApplyResponse{Code: transport.MailSearchCodeNoPackage, Class: transport.MailSearchPrerequisite, Error: "no package"}
-	if reason := f.p.turnMailSearchOnForNewMail(ctx); reason != "no package" {
+	if reason := f.p.turnMailSearchOnForNewMail(ctx, false); reason != "no package" {
 		t.Fatalf("no package: %q", reason)
 	}
 	if row := f.row(t); row.Enabled || row.ApplyCode != transport.MailSearchCodeNoPackage {

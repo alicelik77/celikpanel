@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -19,12 +20,23 @@ import (
 //
 //	GET  /api/v1/mail/search  the wish, the background pass and what the
 //	                          server holds
-//	POST /api/v1/mail/search  {"op": "on"}       steps: check, package,
-//	                                             settings, mailboxes
+//	POST /api/v1/mail/search  {"op": "on"}       steps: check, settings
+//	                                             (off while preparing),
+//	                                             package, mailboxes
 //	                          {"op": "off"}      steps: check, stop, settings,
 //	                                             mailboxes (index files go)
 //	                          {"op": "stop"}     the pass waits
 //	                          {"op": "continue"} the pass goes on
+//
+// Index first, then switch on. While the server's settings say on, a search
+// in a mailbox whose index is far behind waits for it and fails after the
+// mail store's search timeout (it does not fall back to reading the messages;
+// measured), and the indexing processes are shared by everybody. So On
+// writes the server's settings in their off form, installs the package (searches read the
+// messages, as before); the pass then builds every mailbox's index with the
+// index settings given to its one command; and only when the pass has looked
+// at every mailbox does the worker write the on form (checked, reloaded, put
+// back when refused). active records that the on form is written.
 //
 // The pass is the long-work pattern of the remote backup worker: one
 // goroutine takes the mailboxes one at a time in the order of their ids and
@@ -35,12 +47,23 @@ import (
 // server and answers "busy" while an earlier call still runs, so the same
 // mailbox never runs twice; a mailbox asked again after the Agent restarted
 // continues from what the index already holds (the mail store indexes only
-// what it has not indexed yet). An update turns nothing on: the part waits for
-// the administrator's press, because it installs a package and reads every
-// existing message once. A new mail setup turns it on (runMailProfileInstall).
+// what it has not indexed yet). A mailbox that could not be indexed is counted
+// and passed; it is not asked again within the same pass.
 //
-// İleti içinde arama: yalnız yönetici, sunucu geneli. Arka plan geçişi kutu
-// kutu ilerler; ekran yalnız okur, ikinci geçiş başlatmaz.
+// A second goroutine looks once a minute: while the on form is active and the
+// disk that keeps the mail has less than the floor free, it writes the off
+// form and keeps the index files (the administrator frees space and presses
+// Continue); while the row says the pass waits and the Agent still reports a
+// run, it sends Stop again (a Stop that arrived before the run began).
+//
+// An update turns nothing on: the part waits for the administrator's press,
+// because it installs a package and reads every existing message once. A new
+// mail setup turns it on (runMailProfileInstall), but not on a server whose
+// mail programs were already installed.
+//
+// İleti içinde arama: yalnız yönetici, sunucu geneli. Önce dizin, sonra açma:
+// sunucunun ayarları kutular dizinlenirken kapalı kalır, bütün kutulara
+// bakıldığında açılır. Disk dolmaya yaklaşırsa açık ayarlar kapatılır.
 
 const (
 	mailSearchPath = "/api/v1/mail/search"
@@ -56,7 +79,7 @@ const (
 )
 
 var (
-	// mailSearchTick is how often the worker looks at the row.
+	// mailSearchTick is how often the worker and the guard look.
 	mailSearchTick = time.Minute
 	// mailSearchRecheckEvery: once a day the pass looks at every mailbox
 	// again, so mail delivered or copied in since is indexed before anybody
@@ -101,6 +124,7 @@ var mailSearchMu sync.Mutex
 // mailSearchRow is the server's one row.
 type mailSearchRow struct {
 	Enabled      bool
+	Active       bool
 	Mode         string
 	State        string
 	Pass         int64
@@ -119,19 +143,21 @@ type mailSearchRow struct {
 
 func (p *Panel) readMailSearchRow(ctx context.Context) (mailSearchRow, error) {
 	var row mailSearchRow
-	var enabled int
+	var enabled, active int
 	err := p.db.GetDB().QueryRowContext(ctx, `
-		SELECT enabled, mode, state, pass, cursor, COALESCE(current_account_id, 0), failed, failure_class, reason_code, detail,
+		SELECT enabled, active, mode, state, pass, cursor, COALESCE(current_account_id, 0), failed, failure_class, reason_code, detail,
 		       apply_state, apply_code, apply_detail, COALESCE(started_at, ''), COALESCE(finished_at, '')
-		FROM mail_search_index WHERE id = 1`).Scan(&enabled, &row.Mode, &row.State, &row.Pass, &row.Cursor, &row.Current, &row.Failed,
+		FROM mail_search_index WHERE id = 1`).Scan(&enabled, &active, &row.Mode, &row.State, &row.Pass, &row.Cursor, &row.Current, &row.Failed,
 		&row.FailureClass, &row.ReasonCode, &row.Detail, &row.ApplyState, &row.ApplyCode, &row.ApplyDetail, &row.StartedAt, &row.FinishedAt)
-	row.Enabled = enabled == 1
+	row.Enabled, row.Active = enabled == 1, active == 1
 	return row, err
 }
 
 // mailSearchView is what the screen reads.
 type mailSearchView struct {
-	Enabled      bool   `json:"enabled"`
+	Enabled bool `json:"enabled"`
+	// Active: the server's settings say on (the index is ready).
+	Active       bool   `json:"active"`
 	Mode         string `json:"mode"`
 	State        string `json:"state"`
 	Done         int    `json:"done"`
@@ -157,7 +183,7 @@ func (p *Panel) mailSearchView(ctx context.Context) (mailSearchView, error) {
 	if err != nil {
 		return mailSearchView{}, err
 	}
-	view := mailSearchView{Enabled: row.Enabled, Mode: row.Mode, State: row.State, Failed: row.Failed,
+	view := mailSearchView{Enabled: row.Enabled, Active: row.Active, Mode: row.Mode, State: row.State, Failed: row.Failed,
 		FailureClass: row.FailureClass, ReasonCode: row.ReasonCode, Detail: row.Detail,
 		StartedAt: row.StartedAt, FinishedAt: row.FinishedAt}
 	view.Apply.State, view.Apply.Code, view.Apply.Detail = row.ApplyState, row.ApplyCode, row.ApplyDetail
@@ -246,17 +272,49 @@ func mailSearchAnswer(w http.ResponseWriter, state string, resp transport.MailSe
 	_ = json.NewEncoder(w).Encode(answer)
 }
 
-// turnMailSearchOn: the package, the settings, then the pass over the
-// mailboxes. Nothing is saved as wished until the server took the settings.
+// mailSearchDiskLow: the disk that keeps the mail has no more than the floor
+// free (a space that could not be read is not taken as low here; the
+// mailbox runs refuse it themselves).
+func mailSearchDiskLow(status transport.MailSearchStatus) bool {
+	return status.FreeKnown && status.FreeBytes <= transport.MailSearchDiskFloorBytes
+}
+
+// mailSearchDiskDetail is the short technical line kept with the refusal.
+func mailSearchDiskDetail(free int64) string {
+	return fmt.Sprintf("%.1f GB free on the disk that keeps the mail; at least %d GB is needed", float64(free)/(1<<30), transport.MailSearchDiskFloorBytes>>30)
+}
+
+// writeMailSearchDiskLow refuses On or Continue while the disk is near full,
+// with the same reason the switch-off gives.
+func writeMailSearchDiskLow(w http.ResponseWriter, free int64) {
+	writeCodedErrorVars(w, http.StatusConflict, transport.MailSearchCodeDiskLow,
+		"the disk that keeps the mail is nearly full; nothing was changed: "+mailSearchDiskDetail(free), "",
+		nil, map[string]string{"free_gb": fmt.Sprintf("%.1f", float64(free)/(1<<30))})
+}
+
+// turnMailSearchOn: the settings in their off form, the package, then the
+// pass over the mailboxes; the worker writes the on form when the pass has
+// looked at every mailbox. Nothing is saved as wished until the server took
+// the off form.
 func (p *Panel) turnMailSearchOn(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	reportOperationPlan(ctx, "check", "package", "settings", "mailboxes")
+	reportOperationPlan(ctx, "check", "settings", "package", "mailboxes")
 	reportOperationStep(ctx, "check")
 	if !mailSearchMu.TryLock() {
 		writeCodedError(w, http.StatusConflict, transport.MailSearchCodeBusy, "another change of search inside messages is running; nothing was changed", "")
 		return
 	}
 	defer mailSearchMu.Unlock()
+	row, err := p.readMailSearchRow(ctx)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if row.Enabled {
+		// Already on or being prepared (a screen that was not refreshed).
+		mailSearchAnswer(w, "applied", transport.MailSearchApplyResponse{Applied: true}, nil)
+		return
+	}
 	status, err := mailSearchAgentStatus(p, ctx)
 	if err != nil {
 		writeCodedError(w, http.StatusServiceUnavailable, transport.MailSearchCodeUnreadable, "the server's search settings could not be read; nothing was changed", "")
@@ -267,14 +325,23 @@ func (p *Panel) turnMailSearchOn(w http.ResponseWriter, r *http.Request) {
 		mailSearchAnswer(w, p.recordMailSearchApply(ctx, resp, nil), resp, nil)
 		return
 	}
-	reportOperationStep(ctx, "package")
-	resp, err := mailSearchAgentPackage(p, ctx)
+	if mailSearchDiskLow(status) {
+		writeMailSearchDiskLow(w, status.FreeBytes)
+		return
+	}
+	// The settings say off first and stay off while the mailboxes are
+	// prepared: the package's own file turns the index on, and installing it
+	// may restart the mail store at once (Ubuntu), so the off form must be on
+	// disk before it. Searches keep reading the messages until every mailbox
+	// was looked at.
+	reportOperationStep(ctx, "settings")
+	resp, err := mailSearchAgentApply(p, ctx, false)
 	if err != nil || !resp.Applied {
 		mailSearchAnswer(w, p.recordMailSearchApply(ctx, resp, err), resp, err)
 		return
 	}
-	reportOperationStep(ctx, "settings")
-	resp, err = mailSearchAgentApply(p, ctx, true)
+	reportOperationStep(ctx, "package")
+	resp, err = mailSearchAgentPackage(p, ctx)
 	state := p.recordMailSearchApply(ctx, resp, err)
 	if err != nil || !resp.Applied {
 		mailSearchAnswer(w, state, resp, err)
@@ -314,7 +381,7 @@ func (p *Panel) turnMailSearchOff(w http.ResponseWriter, r *http.Request) {
 	}
 	if status.State == transport.MailSearchUnsupported {
 		// No mail store here keeps an index any more: only the wish goes.
-		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET enabled = 0, state = 'idle', pass = pass + 1,
+		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET enabled = 0, active = 0, state = 'idle', pass = pass + 1,
 			current_account_id = NULL, reason_code = '', failure_class = '', detail = '', updated_at = datetime('now') WHERE id = 1`); err != nil {
 			writeServerError(w, err)
 			return
@@ -340,6 +407,10 @@ func (p *Panel) turnMailSearchOff(w http.ResponseWriter, r *http.Request) {
 		mailSearchAnswer(w, state, resp, err)
 		return
 	}
+	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET active = 0, updated_at = datetime('now') WHERE id = 1`); err != nil {
+		writeServerError(w, err)
+		return
+	}
 	reportOperationStep(ctx, "mailboxes")
 	if status.PackageInstalled {
 		err = p.startMailSearchPass(ctx, false, mailSearchModeRemove)
@@ -355,13 +426,14 @@ func (p *Panel) turnMailSearchOff(w http.ResponseWriter, r *http.Request) {
 	mailSearchAnswer(w, state, resp, nil)
 }
 
-// startMailSearchPass saves the wish and starts a pass from the first mailbox.
+// startMailSearchPass saves the wish and starts a pass from the first
+// mailbox. A pass that prepares the index starts with the on form not active.
 func (p *Panel) startMailSearchPass(ctx context.Context, enabled bool, mode string) error {
 	value := 0
 	if enabled {
 		value = 1
 	}
-	_, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET enabled = ?, mode = ?, state = 'running', pass = pass + 1, cursor = 0,
+	_, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET enabled = ?, active = 0, mode = ?, state = 'running', pass = pass + 1, cursor = 0,
 		current_account_id = NULL, failed = 0, failure_class = '', reason_code = '', detail = '', started_at = datetime('now'),
 		finished_at = NULL, updated_at = datetime('now') WHERE id = 1`, value, mode)
 	if err == nil {
@@ -372,9 +444,28 @@ func (p *Panel) startMailSearchPass(ctx context.Context, enabled bool, mode stri
 
 // holdMailSearch: Stop makes the pass wait (the mailbox being indexed stops;
 // what it indexed stays); Continue lets it go on after the last mailbox it
-// finished.
+// finished. Continue is refused while the disk that keeps the mail is near
+// full, as On is. The answer says whether anything changed, or why not.
 func (p *Panel) holdMailSearch(w http.ResponseWriter, r *http.Request, stop bool) {
 	ctx := r.Context()
+	if !stop {
+		row, err := p.readMailSearchRow(ctx)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		if row.State == mailSearchHeld && row.Mode == mailSearchModeIndex {
+			status, err := mailSearchAgentStatus(p, ctx)
+			if err != nil {
+				writeCodedError(w, http.StatusServiceUnavailable, transport.MailSearchCodeUnreadable, "the server's search settings could not be read; nothing was changed", "")
+				return
+			}
+			if mailSearchDiskLow(status) {
+				writeMailSearchDiskLow(w, status.FreeBytes)
+				return
+			}
+		}
+	}
 	mailSearchMu.Lock()
 	var res sql.Result
 	var err error
@@ -391,9 +482,12 @@ func (p *Panel) holdMailSearch(w http.ResponseWriter, r *http.Request, stop bool
 		return
 	}
 	changed, _ := res.RowsAffected()
+	answer := map[string]any{"changed": changed > 0}
 	if stop && changed > 0 {
 		if _, err := mailSearchAgentStop(p, ctx); err != nil {
+			// The guard sends Stop again within a minute while a run is seen.
 			log.Printf("[mail-search] stop: %v", err)
+			answer["unknown"] = "the server did not answer the stop; it is sent again within a minute"
 		}
 		p.auditDetailed(r, "mail.search.stop", "mail_search_index", 1, nil)
 	}
@@ -401,7 +495,7 @@ func (p *Panel) holdMailSearch(w http.ResponseWriter, r *http.Request, stop bool
 		wakeMailSearchWorker()
 		p.auditDetailed(r, "mail.search.continue", "mail_search_index", 1, nil)
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"changed": changed > 0})
+	_ = json.NewEncoder(w).Encode(answer)
 }
 
 // ----- the worker -----
@@ -432,6 +526,16 @@ func (p *Panel) startMailSearchWorker() {
 				}
 			}
 		}()
+		// The guard has its own goroutine: the worker waits inside one
+		// mailbox's call for as long as that mailbox takes.
+		go func() {
+			ctx := context.Background()
+			ticker := time.NewTicker(mailSearchTick)
+			defer ticker.Stop()
+			for range ticker.C {
+				p.guardMailSearch(ctx)
+			}
+		}()
 	})
 }
 
@@ -459,7 +563,7 @@ func (p *Panel) runMailSearchPass(ctx context.Context, now time.Time) {
 // mailSearchRecheckDue: the index is on, the last pass ended a day ago or
 // more, or a mail copy finished after it began.
 func (p *Panel) mailSearchRecheckDue(ctx context.Context, row mailSearchRow, now time.Time) bool {
-	if !row.Enabled || row.State != mailSearchIdle || row.Mode != mailSearchModeIndex || row.FinishedAt == "" {
+	if !row.Enabled || !row.Active || row.State != mailSearchIdle || row.Mode != mailSearchModeIndex || row.FinishedAt == "" {
 		return false
 	}
 	finished, err := time.Parse(time.DateTime, row.FinishedAt)
@@ -475,14 +579,14 @@ func (p *Panel) mailSearchRecheckDue(ctx context.Context, row mailSearchRow, now
 }
 
 // startMailSearchRecheck starts the daily look while nothing was pressed
-// since the row was read (the same pass, still idle).
+// since the row was read (the same pass, still idle, still on).
 func (p *Panel) startMailSearchRecheck(ctx context.Context, row mailSearchRow) bool {
 	mailSearchMu.Lock()
 	defer mailSearchMu.Unlock()
 	res, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET mode = 'index', state = 'running', pass = pass + 1,
 		cursor = 0, current_account_id = NULL, failed = 0, failure_class = '', reason_code = '', detail = '',
 		started_at = datetime('now'), finished_at = NULL, updated_at = datetime('now')
-		WHERE id = 1 AND enabled = 1 AND state = 'idle' AND pass = ?`, row.Pass)
+		WHERE id = 1 AND enabled = 1 AND active = 1 AND state = 'idle' AND pass = ?`, row.Pass)
 	if err != nil {
 		log.Printf("[mail-search] start the daily look: %v", err)
 		return false
@@ -499,6 +603,10 @@ func (p *Panel) mailSearchStep(ctx context.Context, row mailSearchRow) bool {
 	var address string
 	err := db.QueryRowContext(ctx, `SELECT id, address FROM email_accounts WHERE id > ? ORDER BY id LIMIT 1`, row.Cursor).Scan(&id, &address)
 	if errors.Is(err, sql.ErrNoRows) {
+		if row.Mode == mailSearchModeIndex && row.Enabled && !row.Active {
+			p.switchMailSearchOn(ctx, row)
+			return false
+		}
 		p.mailSearchWrite(ctx, row, `state = 'idle', current_account_id = NULL, finished_at = datetime('now')`)
 		return false
 	}
@@ -531,15 +639,115 @@ func (p *Panel) mailSearchStep(ctx context.Context, row mailSearchRow) bool {
 		return false
 	case resp.Code == transport.MailSearchCodeMailboxUnknown || resp.Code == transport.MailSearchCodeIndexFailed ||
 		resp.Code == transport.MailSearchCodeTimeLimit:
+		// Counted and passed: not asked again within this pass.
 		return p.mailSearchWrite(ctx, row, `cursor = ?, failed = failed + 1, failure_class = ?, reason_code = ?, detail = ?`, id,
 			transport.MailSearchClassOf(resp.Code), resp.Code, boundText(mailSearchWithoutAddress(resp.Detail, address), 400))
 	default:
-		// Stopped, a disk near full, settings that do not say on: the pass
-		// waits for the administrator's Continue.
+		// Stopped, a disk near full, settings that are not CelikPanel's: the
+		// pass waits for the administrator's Continue.
 		p.mailSearchWrite(ctx, row, `state = 'held', failure_class = ?, reason_code = ?, detail = ?`,
 			transport.MailSearchClassOf(resp.Code), boundText(resp.Code, 64), boundText(mailSearchWithoutAddress(resp.Detail, address), 400))
 		return false
 	}
+}
+
+// switchMailSearchOn writes the on form once the preparing pass has looked at
+// every mailbox: through the same checked apply step (the mail store checks
+// it, reloads, and the previous file is put back when it is refused). Under
+// the presses' lock, and only while the row is still that pass, so an Off
+// pressed meanwhile is never undone. Refused or unknown: the pass waits with
+// the reason, the settings stay off and mail works as before; Continue asks
+// again.
+func (p *Panel) switchMailSearchOn(ctx context.Context, row mailSearchRow) {
+	mailSearchMu.Lock()
+	defer mailSearchMu.Unlock()
+	now, err := p.readMailSearchRow(ctx)
+	if err != nil || now.State != mailSearchRunning || now.Pass != row.Pass || now.Mode != mailSearchModeIndex || !now.Enabled || now.Active {
+		return
+	}
+	held := func(code, detail string) {
+		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET state = 'held', current_account_id = NULL,
+			failure_class = ?, reason_code = ?, detail = ?, updated_at = datetime('now')
+			WHERE id = 1 AND state = 'running' AND pass = ?`, transport.MailSearchClassOf(code), boundText(code, 64), boundText(detail, 400), row.Pass); err != nil {
+			log.Printf("[mail-search] hold before on: %v", err)
+		}
+	}
+	status, err := mailSearchAgentStatus(p, ctx)
+	if err != nil {
+		held(transport.MailSearchCodeUnreadable, "the server's search settings could not be read before switching on; Continue asks again")
+		return
+	}
+	if mailSearchDiskLow(status) {
+		held(transport.MailSearchCodeDiskLow, mailSearchDiskDetail(status.FreeBytes))
+		return
+	}
+	resp, callErr := mailSearchAgentApply(p, ctx, true)
+	switch p.recordMailSearchApply(ctx, resp, callErr) {
+	case "applied":
+		if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET active = 1, state = 'idle', current_account_id = NULL,
+			reason_code = CASE WHEN failure_class = 'unknown' THEN '' ELSE reason_code END,
+			detail = CASE WHEN failure_class = 'unknown' THEN '' ELSE detail END,
+			failure_class = CASE WHEN failure_class = 'unknown' THEN '' ELSE failure_class END,
+			finished_at = datetime('now'), updated_at = datetime('now')
+			WHERE id = 1 AND state = 'running' AND pass = ?`, row.Pass); err != nil {
+			log.Printf("[mail-search] record on: %v", err)
+		}
+	default:
+		code, detail := resp.Code, resp.Error
+		if callErr != nil {
+			code, detail = transport.MailSearchCodeInterrupted, "the server did not answer the switch to on; Continue asks again"
+		}
+		held(firstNonEmptyString(code, transport.MailSearchCodeRefused), detail)
+	}
+}
+
+// guardMailSearch is the one-minute look (its own goroutine).
+func (p *Panel) guardMailSearch(ctx context.Context) {
+	row, err := p.readMailSearchRow(ctx)
+	if err != nil || (!row.Active && row.State != mailSearchHeld) {
+		return
+	}
+	status, err := mailSearchAgentStatus(p, ctx)
+	if err != nil {
+		return
+	}
+	// A Stop that arrived before the Agent's run began found nothing to stop.
+	if row.State == mailSearchHeld && status.Running {
+		if _, err := mailSearchAgentStop(p, ctx); err != nil {
+			log.Printf("[mail-search] stop again: %v", err)
+		}
+	}
+	if row.Active && status.State == transport.MailSearchOn && mailSearchDiskLow(status) {
+		p.switchMailSearchOffForDisk(ctx, row, status.FreeBytes)
+	}
+}
+
+// switchMailSearchOffForDisk writes the off form while the disk that keeps
+// the mail is near full: an index must never fill the disk. The index files
+// stay; mail itself is not affected (searches read the messages again). The
+// wish stays on and the pass waits with the reason; nothing switches on again
+// by itself: the administrator frees space and presses Continue, which looks
+// at every mailbox again and then writes the on form.
+func (p *Panel) switchMailSearchOffForDisk(ctx context.Context, row mailSearchRow, free int64) {
+	mailSearchMu.Lock()
+	defer mailSearchMu.Unlock()
+	now, err := p.readMailSearchRow(ctx)
+	if err != nil || !now.Active || now.Pass != row.Pass {
+		return
+	}
+	resp, callErr := mailSearchAgentApply(p, ctx, false)
+	if p.recordMailSearchApply(ctx, resp, callErr) != "applied" {
+		log.Printf("[mail-search] the disk is near full and the off settings were not taken: %s %s", resp.Code, resp.Error)
+		return
+	}
+	if _, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET active = 0, mode = 'index', state = 'held', pass = pass + 1,
+		cursor = 0, current_account_id = NULL, failed = 0, failure_class = ?, reason_code = ?, detail = ?,
+		started_at = datetime('now'), finished_at = NULL, updated_at = datetime('now') WHERE id = 1 AND pass = ?`,
+		transport.MailSearchPrerequisite, transport.MailSearchCodeDiskLow, mailSearchDiskDetail(free), now.Pass); err != nil {
+		log.Printf("[mail-search] record the switch-off: %v", err)
+		return
+	}
+	log.Printf("[mail-search] switched off: %s", mailSearchDiskDetail(free))
 }
 
 // mailSearchWrite changes the row while the pass is still the one the
@@ -568,11 +776,14 @@ func mailSearchWithoutAddress(detail, address string) string {
 	return strings.ReplaceAll(detail, address, "the mailbox")
 }
 
-// turnMailSearchOnForNewMail is the mail setup's step: a server that sets up
-// mail gets the index with it, unless the administrator already chose here.
-// It answers "" when it is on, or why it is not (the part on the mail server
-// page then shows the reason and its button). It never fails the mail setup.
-func (p *Panel) turnMailSearchOnForNewMail(ctx context.Context) string {
+// turnMailSearchOnForNewMail is the mail setup's step: a new mail setup gets
+// the index with it (the off form, the package, then the preparing pass; the
+// worker switches it on when every mailbox was looked at), unless the
+// administrator already chose here or the server's mail programs were already
+// installed when the setup began (mailWasInstalled). It answers "" when the
+// preparation started, or why it did not (the part on the mail server page
+// then shows the reason and its button). It never fails the mail setup.
+func (p *Panel) turnMailSearchOnForNewMail(ctx context.Context, mailWasInstalled bool) string {
 	mailSearchMu.Lock()
 	defer mailSearchMu.Unlock()
 	row, err := p.readMailSearchRow(ctx)
@@ -585,9 +796,11 @@ func (p *Panel) turnMailSearchOnForNewMail(ctx context.Context) string {
 	if row.ApplyState != "" {
 		return "left as chosen before on the mail server page"
 	}
-	// A server that already keeps mailboxes is not a new mail setup (for
-	// example webmail added later): reading all its mail once is the
-	// administrator's press on the mail server page.
+	if mailWasInstalled {
+		return "left for the administrator: the mail server's programs were already installed when this setup began"
+	}
+	// A server that already keeps mailboxes is not a new mail setup either:
+	// reading all its mail once is the administrator's press.
 	var mailboxes int
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT COUNT(*) FROM email_accounts`).Scan(&mailboxes); err != nil {
 		return err.Error()
@@ -595,9 +808,13 @@ func (p *Panel) turnMailSearchOnForNewMail(ctx context.Context) string {
 	if mailboxes > 0 {
 		return "left for the administrator: this server already keeps mailboxes"
 	}
-	resp, err := mailSearchAgentPackage(p, ctx)
+	status, err := mailSearchAgentStatus(p, ctx)
+	if err == nil && mailSearchDiskLow(status) {
+		return "left for the administrator: " + mailSearchDiskDetail(status.FreeBytes)
+	}
+	resp, err := mailSearchAgentApply(p, ctx, false)
 	if err == nil && resp.Applied {
-		resp, err = mailSearchAgentApply(p, ctx, true)
+		resp, err = mailSearchAgentPackage(p, ctx)
 	}
 	p.recordMailSearchApply(ctx, resp, err)
 	switch {

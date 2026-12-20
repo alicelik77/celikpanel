@@ -40,7 +40,7 @@ function Line({ tone, text, mark }: { tone: Tone; text: string; mark: string }) 
 async function mailSearchEnd(res: Response, t: T, done: string): Promise<OperationEnd> {
     if (!res.ok) {
         const error = await readApiError(res);
-        const own = mailSearchCodeWords(error.code ?? '', '', t);
+        const own = mailSearchCodeWords(error.code ?? '', '', t, '', error.vars?.free_gb);
         return { state: res.status === 409 ? 'blocked' : 'failed', reason: own ?? apiErrorText(error, t) };
     }
     const answer = await res.json() as { unknown?: string; result?: { applied?: boolean; code?: string; class?: string; error?: string } };
@@ -59,6 +59,7 @@ export function MailSearchIndex() {
     const running = view?.state === 'running';
     const retry = read.retry;
     const [holding, setHolding] = useState(false);
+    const [holdProblem, setHoldProblem] = useState<{ tone: Tone; text: string } | null>(null);
     // While the pass runs the progress reads again by itself; reading never
     // starts or changes the pass.
     useEffect(() => {
@@ -76,7 +77,7 @@ export function MailSearchIndex() {
             progressTitle: on ? t('msearch.progressOn') : t('msearch.progressOff'),
             action: async (report) => {
                 const flow = on ? 'mailSearchOn' : 'mailSearchOff';
-                const steps = on ? ['check!', 'package', 'settings', 'mailboxes'] : ['check!', 'stop', 'settings', 'mailboxes'];
+                const steps = on ? ['check!', 'settings', 'package', 'mailboxes'] : ['check!', 'stop', 'settings', 'mailboxes'];
                 try {
                     const res = await sendWithSteps(report, flowSteps(t, flow, steps), t, flow,
                         (headers) => fetch(MAIL_SEARCH_URL, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ op: on ? 'on' : 'off' }) }));
@@ -91,11 +92,24 @@ export function MailSearchIndex() {
     };
 
     // Stop and Continue only make the background pass wait or go on; nothing
-    // is installed, written or deleted by them.
+    // is installed, written or deleted by them. Their answer is read: a
+    // refusal (Continue while the disk is nearly full) or a failure is shown
+    // in the part, with the reason and what to do.
     const hold = async (op: 'stop' | 'continue') => {
         setHolding(true);
+        setHoldProblem(null);
         try {
-            await fetch(MAIL_SEARCH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op }) });
+            const res = await fetch(MAIL_SEARCH_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op }) });
+            if (!res.ok) {
+                const error = await readApiError(res);
+                setHoldProblem({ tone: 'bad', text: mailSearchCodeWords(error.code ?? '', '', t, '', error.vars?.free_gb) ?? apiErrorText(error, t) });
+            } else {
+                const answer = await res.json() as { changed?: boolean; unknown?: string };
+                if (answer.unknown) setHoldProblem({ tone: 'warn', text: t('msearch.hold.stopUnknown') });
+                else if (!answer.changed) setHoldProblem({ tone: 'info', text: t('msearch.hold.unchanged') });
+            }
+        } catch {
+            setHoldProblem({ tone: 'warn', text: t('common.resultUnknown') });
         } finally {
             setHolding(false);
             refreshRemote(MAIL_SEARCH_URL);
@@ -119,12 +133,12 @@ export function MailSearchIndex() {
                     return (
                         <>
                             <Line {...said} />
-                            {applyProblem && said.mark !== 'edited' && said.mark !== 'unsupported' && <Line tone="bad" mark="apply" text={applyProblem} />}
+                            {applyProblem && said.mark !== 'edited' && said.mark !== 'unsupported' && said.mark !== 'not-switched' && <Line tone="bad" mark="apply" text={applyProblem} />}
                             {value.enabled && value.failed > 0 && (
                                 <Line tone="warn" mark="failed" text={t('msearch.state.failed', { failed: value.failed, detail: value.detail ?? '' })} />
                             )}
                             {running && value.failure_class === 'unknown' && <Line tone="warn" mark="asked-again" text={t('msearch.state.askedAgain')} />}
-                            {value.enabled && value.state !== 'idle' && <p className="mb-3 max-w-[75ch] text-sm text-fg-muted">{t('msearch.slowMeanwhile')}</p>}
+                            {holdProblem && <Line tone={holdProblem.tone} mark="hold" text={holdProblem.text} />}
                             <div className="flex flex-wrap items-center gap-3">
                                 {!value.enabled && !closed && !removing && (
                                     <Button variant="primary" disabled={stale} onClick={() => void turn(true)}>{t('msearch.turnOn')}</Button>

@@ -47,15 +47,28 @@ Ayrı bir geliştirici araç kutusu henüz yok; geliştiriciler PHP ve Node.js s
 
 ## İleti içinde arama {#mail-search}
 
-**İleti içinde arama** açıkken posta sunucusu her iletinin metninin dizinini tutar; böylece büyük bir posta kutusunda arama her posta programında ve web postasında hemen yanıt verir. Yeni bir sunucu bunu posta kurulumuyla birlikte alır. Postası zaten olan bir sunucuda **Bileşenler**'den posta sunucusunun sayfasını açın ve **İleti içinde arama** bölümünde **Aç**'a basın: panel eksikse dizinin paketini kurar, posta sunucusunun arama ayarlarını yazar ve onu yeniden yükler. Bir güncelleme bunu asla kendiliğinden açmaz.
+**İleti içinde arama** açıkken posta sunucusu her iletinin metninin dizinini tutar; böylece büyük bir posta kutusunda arama her posta programında ve web postasında hemen yanıt verir. Yeni bir sunucu bunu posta kurulumuyla birlikte alır. Postası zaten olan bir sunucuda **Bileşenler**'den posta sunucusunun sayfasını açın ve **İleti içinde arama** bölümünde **Aç**'a basın. Bir güncelleme bunu asla kendiliğinden açmaz.
 
-Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin `12 / 40 posta kutusu`. **Durdur** bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da. Henüz dizine eklenmemiş bir posta kutusu da her şeyi bulur, yalnız yavaş. Yeni posta geldiğinde ya da ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan kopyalamadan sonra yeniden bakılır.
+Açma iki bölümde olur: önce dizin kurulur, sonra arama açılır. Panel önce posta sunucusunun arama ayarlarını kapalı biçimiyle yazar, sonra eksikse dizinin paketini kurar. Paketin kurulması posta sunucusunu yeniden başlatabilir: posta programlarının bağlantısı bir an kopar ve kendiliğinden yeniden bağlanır. Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin `Hazırlanıyor: 12 / 40 posta kutusu`. Bu sırada aramalar eskisi gibi çalışır: iletileri okur. Bütün posta kutuları bitince panel ayarları açar; posta sunucusu onları denetler ve yeniden yükler. Posta sunucusu kabul etmezse ayarlar kapalı kalır, posta eskisi gibi çalışır ve bölüm nedenini söyler. **Durdur** hazırlığı bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da.
 
-- Dizin, postanın diskteki boyutunun yaklaşık altıda biri kadar yer tutar; ekler okunmaz, yalnız iletilerin metni. Posta kutusunun boyut sınırına sayılmaz.
-- Bütün sözcükler ve başka biçimleri bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de); bir sözcüğün içindeki parçalar bulunmaz.
-- Postanın tutulduğu diskte 2 GB kaldığında dizinleme durur; yer açın, sonra **Sürdür**'e basın.
+Açıldıktan sonra:
+
+- Posta sunucusu üzerinden kaydedilen posta (örneğin Gönderilenler'e) hemen dizine eklenir. Posta sunucusunun teslim ettiği posta ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan her kopyalamadan sonra yeniden bakılır.
+- Bir posta kutusunun dizinini iki dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir kopyalamadan hemen sonra), dizinleme sürerken posta programında "biraz sonra yeniden deneyin" yanıtı alır; biraz sonra yeniden denemek işe yarar.
+- Bütün sözcükler ve başları bulunur, bir sözcüğün başka biçimleri de bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de: ödeme, ödemeler'i de bulur). Bir sözcüğün ortasından bir parça, örneğin bir sipariş numarasının bir kısmı, bulunmaz.
+- Bir iletinin metni 2 MB'a kadar dizine eklenir; daha büyük bir iletinin geri kalanı eklenmez, kutunun öteki iletileri eklenir. Ekler okunmaz.
+- Dizine eklenemeyen bir posta kutusu bölümde sayılır ve bir sonraki günlük bakışta yeniden denenir.
+
+Boyutlar ve disk:
+
+- Dizin genellikle postanın metninin yaklaşık beşte biri kadar yer tutar (ölçüldü: 352 MB olağan posta, 75 MB dizin). Hiç yinelenen sözcüğü olmayan, rastgele sözcüklerden oluşan posta kendi boyutunun birkaç katı yer tutabilir (ölçüldü: 24 MB böyle posta, 121 MB dizin).
+- Dizin, posta kutusunun boyut sınırına sayılmaz.
+- Postanın tutulduğu diskte 2 GB kaldığında dizinleme durur. Arama açıkken disk bu kadar dolarsa panel bir dakika içinde aramayı kapatır ve dizin dosyalarını korur; postanın kendisi etkilenmez (iletiler eskisi gibi gelir ve okunur; aramalar iletileri okur). O diskte yer açın, sonra **Sürdür**'e basın: panel her posta kutusuna yeniden bakar ve aramayı açar. Arama asla kendiliğinden yeniden açılmaz; diskte 2 GB ya da daha az boş yer varken **Aç** ve **Sürdür** reddedilir.
+
+Kapatma ve retler:
+
 - **Kapat** önce sorar. Aramalar sonra yeniden iletileri okur, her posta kutusunun dizin dosyaları silinir ve hiçbir iletiye dokunulmaz. Paket kurulu kalır.
-- Sistem dizin için paket sunmuyorsa ya da onu posta sunucusundan farklı bir sürümle sunuyorsa bölüm bunu söyler ve hiçbir şey değiştirilmez; ikinci durumda önce sunucunun bekleyen güncellemelerini kurun.
+- Sistem dizin için paket sunmuyorsa (Ubuntu'da paket, paket kaynaklarının "universe" bölümündedir) ya da onu posta sunucusundan farklı bir sürümle sunuyorsa bölüm bunu söyler ve hiçbir şey değiştirilmez; o bölümü açın ya da önce sunucunun bekleyen güncellemelerini kurun, sonra yeniden **Aç**'a basın.
 
 ## Bir şey ters gittiğinde {#problems}
 

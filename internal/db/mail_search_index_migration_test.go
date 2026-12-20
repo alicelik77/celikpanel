@@ -112,13 +112,13 @@ func TestMigration86AddsMailSearchIndexAndChangesNothingElse(t *testing.T) {
 			t.Fatalf("mail_search_index has a %q column", column)
 		}
 	}
-	var enabled, pass, cursor int
+	var enabled, active, pass, cursor int
 	var state, mode string
-	if err := raw.QueryRow(`SELECT enabled, mode, state, pass, cursor FROM mail_search_index WHERE id = 1`).
-		Scan(&enabled, &mode, &state, &pass, &cursor); err != nil {
+	if err := raw.QueryRow(`SELECT enabled, active, mode, state, pass, cursor FROM mail_search_index WHERE id = 1`).
+		Scan(&enabled, &active, &mode, &state, &pass, &cursor); err != nil {
 		t.Fatal(err)
 	}
-	if enabled != 0 || mode != "index" || state != "idle" || pass != 0 || cursor != 0 {
+	if enabled != 0 || active != 0 || mode != "index" || state != "idle" || pass != 0 || cursor != 0 {
 		t.Fatalf("the first row is %d %s %s %d %d; want off and idle", enabled, mode, state, pass, cursor)
 	}
 	if _, err := raw.Exec(`INSERT INTO mail_search_index (id) VALUES (2)`); err == nil {
@@ -129,6 +129,7 @@ func TestMigration86AddsMailSearchIndexAndChangesNothingElse(t *testing.T) {
 		`UPDATE mail_search_index SET mode = 'scan'`,
 		`UPDATE mail_search_index SET failure_class = 'maybe'`,
 		`UPDATE mail_search_index SET apply_state = 'done'`,
+		`UPDATE mail_search_index SET active = 2`,
 		`UPDATE mail_search_index SET detail = '` + strings.Repeat("x", 401) + `'`,
 	} {
 		if _, err := raw.Exec(bad); err == nil {

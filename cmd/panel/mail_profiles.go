@@ -641,9 +641,14 @@ func (p *Panel) runMailProfileInstall(
 	if err := advance(mailProfilePhase(profile.ID, "preflight")); err != nil {
 		return result, operationAdvanceFailure(err)
 	}
-	if _, err := p.preflightMailProfileInstall(ctx, profile); err != nil {
+	scanned, err := p.preflightMailProfileInstall(ctx, profile)
+	if err != nil {
 		return result, mailProfileInstallFailure(err)
 	}
+	// A profile whose programs were already installed when this run began is
+	// not a new mail setup (a repeated setup, or one resumed after a restart):
+	// the search index then waits for the administrator's press.
+	mailWasInstalled := mailProfileAnyInstalled(profile, scanned)
 	binding, err := panelMutationBinding(ctx)
 	if err != nil {
 		return result, mailProfileInstallFailure(err)
@@ -752,7 +757,8 @@ func (p *Panel) runMailProfileInstall(
 	}
 
 	// Search inside messages comes with a new mail setup (21 Dec 2026): the
-	// package, the settings, then the mailboxes in the background. A refusal
+	// settings in their off form, the package, then the mailboxes in the
+	// background; it switches on when every mailbox was looked at. A refusal
 	// (no package for this system, pending updates first) does not fail the
 	// profile: mail works without it and the part on the mail server page
 	// shows the reason and its button.
@@ -760,7 +766,7 @@ func (p *Panel) runMailProfileInstall(
 	if err := advance(mailProfilePhase(profile.ID, "search-index")); err != nil {
 		return result, operationAdvanceFailure(err)
 	}
-	if reason := p.turnMailSearchOnForNewMail(ctx); reason != "" {
+	if reason := p.turnMailSearchOnForNewMail(ctx, mailWasInstalled); reason != "" {
 		result["search_index"] = false
 		result["search_index_reason"] = boundText(reason, 400)
 		log.Printf("[mail-profile] %s: search inside messages was not turned on: %s", profile.ID, boundText(reason, 400))
@@ -793,6 +799,22 @@ func (p *Panel) runMailProfileInstall(
 // preflightMailProfileInstall proves the whole plan before the first package
 // or portable-application mutation. Requirements are checked against the
 // projected final set, never incrementally against client-supplied ordering.
+// mailProfileAnyInstalled: one of the profile's programs was installed when
+// the scan ran.
+func mailProfileAnyInstalled(profile mailProfileDefinition, scanned []ManagedServiceResponse) bool {
+	for _, service := range scanned {
+		if !service.Installed() {
+			continue
+		}
+		for _, id := range profile.Services {
+			if service.ID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (p *Panel) preflightMailProfileInstall(
 	ctx context.Context,
 	profile mailProfileDefinition,

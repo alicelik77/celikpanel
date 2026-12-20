@@ -41,8 +41,21 @@ import (
 //     Dovecot would name a plugin that is gone and refuse to start. Turning
 //     the index off therefore keeps the package; only the index files go.
 //   - Messages Postfix delivers straight into the maildir are not indexed when
-//     they arrive; fts_search_add_missing indexes them at the next search
-//     (three new messages: 0.35 s), and the Panel's pass looks again later.
+//     they arrive (only mail saved through the mail store itself is);
+//     fts_search_add_missing indexes them at the next search (three new
+//     messages: 0.35 s), and the Panel's pass looks again daily and after
+//     every mail copy.
+//   - Index first, then switch on. While the server's settings say on, a
+//     search in a mailbox whose index is far behind waits for the index and
+//     answers "timeout while waiting for indexing" (IMAP NO [INUSE]) when it
+//     takes longer than fts_search_timeout; it does not fall back to reading
+//     the messages (measured). So the server's settings stay off (searches
+//     read the messages, as before) while the Panel's pass builds every
+//     mailbox's index with a private settings file given to that one command
+//     only (doveadm -c: the server's settings plus the on block), and the
+//     settings say on only when every mailbox was looked at (measured: under
+//     off no index is written or read; the private command builds it; after on
+//     the search answers from it).
 //   - The index lives in each folder of the mailbox (fts-flatcurve/), is not
 //     counted by the mailbox size limit (the "count" quota counts messages),
 //     and goes with the mailbox when the mailbox is deleted.
@@ -58,15 +71,22 @@ type mailStoreSearcher interface {
 	// ensurePackage installs the index's package when it is missing.
 	ensurePackage(ctx context.Context) (changed bool, err error)
 	// apply writes the mail store's settings for on or off, validated by the
-	// mail store itself, and reloads it.
+	// mail store itself, and reloads it. Off is never a no-op while the index
+	// module is installed: it writes CelikPanel's settings in their off form.
 	apply(ctx context.Context, enabled bool) (changed bool, steps []string, err error)
+	// settleOff writes the off form when CelikPanel's settings file is absent,
+	// before the package is installed (the package's own file turns the index
+	// on by itself); any other file is left as it is.
+	settleOff(ctx context.Context) (changed bool, steps []string, err error)
 	// mailboxUsable: the mail store knows the mailbox.
 	mailboxUsable(ctx context.Context, address string) error
 	// freeBytes is the space left where the mailbox keeps its mail.
 	freeBytes(ctx context.Context, address string) (int64, error)
 	// mailboxCommand indexes one mailbox's mail, or with remove deletes its
-	// index (no message is touched). No shell; no secret in it.
-	mailboxCommand(address string, remove bool) []string
+	// index (no message is touched). No shell; no secret in it. The index
+	// settings are given to that one command only, whatever the server's
+	// settings say.
+	mailboxCommand(address string, remove bool) ([]string, error)
 }
 
 // mailSearchFailure is a refusal with its reason code.
@@ -106,6 +126,8 @@ var (
 	mailSearchReload    = func(ctx context.Context) (string, error) {
 		return applyDovecotVerified(mailServiceLeaseRunner(ctx), mailServiceReload)
 	}
+	// mailSearchCheckConf is the mail store's own check of all its settings.
+	mailSearchCheckConf  = func() ([]byte, error) { return runMailTLSCommand("doveconf", "-n") }
 	mailSearchPkgFamily  = detectPkgFamily
 	mailSearchAptFacts   = aptMailSearchPackageFacts
 	mailSearchAptInstall = func(ctx context.Context, version string) error {
@@ -119,6 +141,15 @@ var (
 	// mail store has its stop words and the language guesser's data.
 	mailSearchTurkishStopwords = "/usr/share/dovecot/stopwords/stopwords_tr.txt"
 	mailSearchTextcatConfig    = "/usr/share/libexttextcat/fpdb.conf"
+	// mailSearchPrivateDir holds the private settings file of the indexing
+	// command (root only, under the Agent's own state folder).
+	mailSearchPrivateDir = func() string { return serviceMutationStateDirectory() + "/mail-search" }
+	// mailSearchMailDiskFree is the space left on the disk that keeps the
+	// mail (the mail root, or its nearest existing parent).
+	mailSearchMailDiskFree = func() (int64, error) { return mailStoreFreeBytes(nearestExistingFolder(mailRootDir)) }
+	// mailSearchOnBlock is the on block itself (a test makes it wrong to
+	// prove the refusal path).
+	mailSearchOnBlock = mailSearchOnSettings
 )
 
 const (
@@ -128,10 +159,14 @@ const (
 	mailSearchAptPackage = "dovecot-flatcurve"
 	mailSearchAptCore    = "dovecot-core"
 	mailSearchHeader     = "# Managed by CelikPanel: search inside messages. sha256="
-	// mailSearchMemoryLimit bounds the address space of one indexing run:
-	// measured peak 30 MiB resident on 20,000 messages, and the same run
-	// passed under a 512 MiB limit.
-	mailSearchMemoryLimit = 1 << 30
+	// mailSearchMemoryLimit bounds the address space of one indexing run of
+	// the Panel's pass. Measured with fts_message_max_size = 2M: 30 MiB
+	// resident on 20,000 messages; 93 MiB on a 17 MB message of random words,
+	// and that run passed under a 256 MiB limit. The run's limit is twice that.
+	mailSearchMemoryLimit = 512 << 20
+	// mailSearchPrivateName is the private settings file of the indexing
+	// command.
+	mailSearchPrivateName = "index.conf"
 )
 
 // installedMailStoreSearcher is the searcher of the mail store installed
@@ -208,23 +243,40 @@ mail_plugins {
 }
 `
 	}
+	return mailSearchPreamble + mailSearchOnBlock(turkish)
+}
+
+// mailSearchOnSettings is the on block: the server's settings once every
+// mailbox was looked at, and the private settings of the indexing command
+// before that. Numbers measured on Dovecot 2.4.1 (21 Dec 2026).
+func mailSearchOnSettings(turkish bool) string {
 	var text strings.Builder
-	text.WriteString(mailSearchPreamble)
 	text.WriteString(`mail_plugins {
   fts = yes
   fts_flatcurve = yes
 }
-# New mail saved through Dovecot is indexed at once; mail Postfix delivers
-# straight into the maildir is indexed at the next search.
+# Mail saved through Dovecot is indexed at once. Mail Postfix delivers
+# straight into the maildir is indexed at its first search, by CelikPanel's
+# daily look and after every mail copy.
 fts_autoindex = yes
 fts_autoindex_max_recent_msgs = 999
 fts_search_add_missing = yes
-# The text of a message is read up to 20 MB; attachments are not decoded
-# (no PDF or office file is read), only text parts are indexed.
-fts_message_max_size = 20M
+# A search in a mailbox whose index is behind waits up to two minutes for it
+# (15,000 messages not indexed: 24 s); longer, and the mail program is told to
+# try again shortly while the indexing goes on.
+fts_search_timeout = 2 min
+# The text of a message is indexed up to 2 MB, so one message of any size
+# keeps an indexing process under its memory limit (a 17 MB message of
+# random words: 93 MiB resident). The rest of such a message is not indexed;
+# the other messages are. Attachments are not decoded (no PDF or office file
+# is read), only text parts are indexed.
+fts_message_max_size = 2M
 fts_decoder_driver =
 language_tokenizers = generic email-address
 language_tokenizer_generic_algorithm = simple
+# Every index setting is written here, so nothing comes from the package's own
+# file (it turns substring search on).
+language_filters = normalizer-icu snowball stopwords
 `)
 	if turkish {
 		text.WriteString("textcat_config_path = " + mailSearchTextcatConfig + "\n")
@@ -245,11 +297,12 @@ language_tokenizer_generic_algorithm = simple
 fts flatcurve {
   substring_search = no
 }
-# One mailbox is indexed at a time, in a bounded process, so one mailbox
-# cannot slow the others down.
+# Two mailboxes are indexed at a time, so one large mailbox does not make
+# another person's search wait; each process is held to 256 MiB of address
+# space (both together 512 MiB at most).
 service indexer-worker {
-  process_limit = 1
-  vsz_limit = 512M
+  process_limit = 2
+  vsz_limit = 256M
 }
 `)
 	return text.String()
@@ -311,6 +364,9 @@ func (s dovecot24Search) status(ctx context.Context) transport.MailSearchStatus 
 	if name, err := mailSearchVersion(); err == nil {
 		status.Store = name
 	}
+	if free, err := mailSearchMailDiskFree(); err == nil {
+		status.FreeBytes, status.FreeKnown = free, true
+	}
 	snapshot, err := snapshotMailFile(mailSearchDropInPath)
 	if err != nil {
 		status.State, status.Code = transport.MailSearchUnknown, transport.MailSearchCodeUnreadable
@@ -322,6 +378,7 @@ func (s dovecot24Search) status(ctx context.Context) transport.MailSearchStatus 
 		status.State, status.Code, status.Detail = transport.MailSearchEdited, transport.MailSearchCodeEdited, mailSearchEditedDetail
 		return status
 	}
+	status.Managed = file == mailSearchFileOn || file == mailSearchFileOff
 	used := false
 	if status.PackageInstalled {
 		out, err := mailSearchPlugins()
@@ -433,6 +490,23 @@ func (s dovecot24Search) ensurePackage(ctx context.Context) (bool, error) {
 	if !s.moduleInstalled() {
 		return true, mailSearchFail(transport.MailSearchCodeInstallFailed, "the package was installed but its module is not where the mail store reads it")
 	}
+	// Installing it may restart the mail store (Ubuntu's package does; Debian's
+	// does not reload it). CelikPanel's off form was written before, so the
+	// package's own file never turns the index on; the mail store's whole
+	// settings are checked and it must be running afterwards.
+	if out, err := mailSearchCheckConf(); err != nil {
+		return true, mailSearchFail(transport.MailSearchCodeRefused,
+			"the package was installed, but the mail store's settings no longer pass its own check: "+boundedNativeDetail(dovecotFirstError(string(out))))
+	}
+	state, err := mailSearchReload(ctx)
+	switch {
+	case err != nil:
+		return true, mailSearchFail(transport.MailSearchCodeReloadFailed,
+			"the package was installed, but the mail store did not reload ("+boundedNativeDetail(err.Error())+"); the server administrator runs `sudo systemctl restart dovecot` and reads `journalctl -u dovecot`")
+	case state == mailServiceNotRunning:
+		return true, mailSearchFail(transport.MailSearchCodeStoreStopped,
+			"the package was installed, but the mail store is not running; the server administrator runs `sudo systemctl start dovecot` and reads `journalctl -u dovecot`")
+	}
 	return true, nil
 }
 
@@ -450,11 +524,6 @@ func (s dovecot24Search) apply(ctx context.Context, enabled bool) (bool, []strin
 	if enabled && !module {
 		return false, nil, mailSearchFail(transport.MailSearchCodeNoPackage, "the search index's package is not installed; nothing was changed")
 	}
-	if !enabled && file == mailSearchFileAbsent {
-		// CelikPanel never turned it on here: there is nothing of its own to
-		// turn off, and settings made outside CelikPanel stay theirs.
-		return false, nil, nil
-	}
 	want := mailSearchSettings(enabled, mailSearchTurkish())
 	if snapshot.exists && bytes.Equal(snapshot.content, []byte(want)) {
 		return false, nil, nil
@@ -465,22 +534,43 @@ func (s dovecot24Search) apply(ctx context.Context, enabled bool) (bool, []strin
 			"the mail store refused the settings, so the previous file was put back and mail works as before: "+boundedNativeDetail(err.Error()))
 	}
 	steps := []string{"the mail store's settings say " + map[bool]string{true: "on", false: "off"}[enabled] + " (" + path + ")"}
+	more, err := mailSearchReloadChecked(ctx, "the settings are written and checked")
+	return true, append(steps, more...), err
+}
+
+// mailSearchReloadChecked reloads the mail store and says how it went. what
+// names what was done before the reload, for the administrator.
+func mailSearchReloadChecked(ctx context.Context, what string) ([]string, error) {
 	state, err := mailSearchReload(ctx)
 	if err != nil {
 		var serviceErr *mailServiceError
 		if errors.As(err, &serviceErr) && serviceErr.unknown {
-			return true, steps, mailSearchFail(transport.MailSearchCodeReloadUnknown,
-				"the settings are written and checked, but whether the mail store reloaded them is not known; the server administrator runs `sudo systemctl reload dovecot`")
+			return nil, mailSearchFail(transport.MailSearchCodeReloadUnknown,
+				what+", but whether the mail store reloaded is not known; the server administrator runs `sudo systemctl reload dovecot`")
 		}
-		return true, steps, mailSearchFail(transport.MailSearchCodeReloadFailed,
-			"the settings are written and checked, but the mail store did not reload them ("+boundedNativeDetail(err.Error())+"); the server administrator runs `sudo systemctl reload dovecot` and reads `journalctl -u dovecot`")
+		return nil, mailSearchFail(transport.MailSearchCodeReloadFailed,
+			what+", but the mail store did not reload ("+boundedNativeDetail(err.Error())+"); the server administrator runs `sudo systemctl reload dovecot` and reads `journalctl -u dovecot`")
 	}
 	if state == mailServiceNotRunning {
-		steps = append(steps, "the mail store is stopped and reads them when it starts")
-	} else {
-		steps = append(steps, "the mail store reloaded them")
+		return []string{"the mail store is stopped and reads them when it starts"}, nil
 	}
-	return true, steps, nil
+	return []string{"the mail store reloaded them"}, nil
+}
+
+// settleOff writes the off form where CelikPanel's file is absent, before
+// the package is installed: Ubuntu's package restarts the mail store at once
+// and its own file turns the index on (with substring search), so the off
+// form must already be on disk (measured on Ubuntu 26.04, Dovecot 2.4.2). The
+// off form is accepted without the module (measured on 2.4.1 and 2.4.2).
+func (s dovecot24Search) settleOff(ctx context.Context) (bool, []string, error) {
+	snapshot, err := snapshotMailFile(mailSearchDropInPath)
+	if err != nil {
+		return false, nil, mailSearchFail(transport.MailSearchCodeUnreadable, "the settings file could not be read: "+boundedNativeDetail(err.Error()))
+	}
+	if snapshot.exists {
+		return false, nil, nil
+	}
+	return s.apply(ctx, false)
 }
 
 func (dovecot24Search) mailboxUsable(ctx context.Context, address string) error {
@@ -497,9 +587,16 @@ func (dovecot24Search) freeBytes(ctx context.Context, address string) (int64, er
 
 // mailboxCommand: the lowest CPU and disk priority (nice 19, ionice idle) and
 // a bounded address space, as the Agent's other long readers (disk usage,
-// malware scan). The removal loads the two plugins for its one command, so
-// it also works after the settings say off (measured).
-func (dovecot24Search) mailboxCommand(address string, remove bool) []string {
+// malware scan). The index settings come from a private settings file given
+// to this one command (doveadm -c): the server's own settings, included
+// whole, and the on block after them. So a mailbox is indexed (or its index
+// removed) while the server's settings still say off and every search still
+// reads the messages (measured on Dovecot 2.4.1).
+func (dovecot24Search) mailboxCommand(address string, remove bool) ([]string, error) {
+	private, err := writeMailSearchPrivateSettings()
+	if err != nil {
+		return nil, err
+	}
 	var args []string
 	if mailSearchFileExists("/usr/bin/nice") {
 		args = append(args, "/usr/bin/nice", "-n", "19")
@@ -511,11 +608,40 @@ func (dovecot24Search) mailboxCommand(address string, remove bool) []string {
 		args = append(args, "/usr/bin/prlimit", "--as="+strconv.Itoa(mailSearchMemoryLimit))
 	}
 	args = append(args, mailSearchDoveadmBase...)
+	args = append(args, "-c", private)
 	if remove {
-		return append(args, "-o", "mail_plugins/fts=yes", "-o", "mail_plugins/fts_flatcurve=yes",
-			"fts", "flatcurve", "remove", "-u", address, "*")
+		return append(args, "fts", "flatcurve", "remove", "-u", address, "*"), nil
 	}
-	return append(args, "index", "-u", address, "*")
+	return append(args, "index", "-u", address, "*"), nil
+}
+
+// writeMailSearchPrivateSettings writes the indexing command's settings file
+// (root only, 0600) and answers its path. Dovecot 2.4 wants
+// dovecot_config_version as the first setting of the file it is given, so the
+// server's own line is copied before the include (measured: without it the
+// tool refuses the file).
+func writeMailSearchPrivateSettings() (string, error) {
+	mainConf, err := os.ReadFile(mailStoreDovecotConf)
+	if err != nil {
+		return "", mailSearchFail(transport.MailSearchCodeIndexFailed, "the mail store's main settings could not be read: "+boundedNativeDetail(err.Error()))
+	}
+	version := ""
+	for _, line := range strings.Split(string(mainConf), "\n") {
+		if key, _, ok := strings.Cut(strings.TrimSpace(line), "="); ok && strings.TrimSpace(key) == "dovecot_config_version" {
+			version = strings.TrimSpace(line)
+			break
+		}
+	}
+	if version == "" {
+		return "", mailSearchFail(transport.MailSearchCodeIndexFailed, "the mail store's main settings name no dovecot_config_version")
+	}
+	text := version + "\n# Written by CelikPanel for its indexing command only; the server never reads it.\n!include " +
+		mailStoreDovecotConf + "\n" + mailSearchOnBlock(mailSearchTurkish())
+	path := mailSearchPrivateDir() + "/" + mailSearchPrivateName
+	if err := writeAtomicFile(path, []byte(text), 0o600); err != nil {
+		return "", mailSearchFail(transport.MailSearchCodeIndexFailed, "the indexing command's settings could not be written: "+boundedNativeDetail(err.Error()))
+	}
+	return path, nil
 }
 
 // mailSearchExec runs one mailbox's command without a shell. On cancel it is

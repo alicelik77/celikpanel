@@ -36,28 +36,34 @@ test('every search word exists in English and Turkish with the same values', () 
   const keys = Object.keys(enMailConfig).filter((key) => key.startsWith('msearch.') || key.startsWith('opstep.mailSearch'));
   assert.ok(keys.length >= 50);
   for (const key of keys) assert.ok(trMailConfig[key] && trMailConfig[key] !== enMailConfig[key], `${key} is not translated`);
-  for (const step of ['check', 'package', 'settings', 'mailboxes']) assert.ok(enMailConfig[`opstep.mailSearchOn.${step}`]);
+  for (const step of ['check', 'settings', 'package', 'mailboxes']) assert.ok(enMailConfig[`opstep.mailSearchOn.${step}`]);
   for (const step of ['check', 'stop', 'settings', 'mailboxes']) assert.ok(enMailConfig[`opstep.mailSearchOff.${step}`]);
 });
 
-test('the progress sentence counts mailboxes and names the one being indexed', () => {
-  const running = view({ enabled: true, state: 'running', done: 12, current: 'info@example.test', server: { state: 'on', package_installed: true } });
+test('while the mailboxes are prepared the sentence counts them, names the one being indexed and says searches work as before', () => {
+  const running = view({ enabled: true, state: 'running', done: 12, current: 'info@example.test', server: { state: 'off', package_installed: true } });
   assert.deepEqual(lib.mailSearchWords(running, tr), {
-    tone: 'ok', mark: 'indexing',
-    text: 'İleti içinde arama açık. Mevcut posta dizine ekleniyor: 12 / 40 posta kutusu; şu an: info@example.test.',
+    tone: 'info', mark: 'preparing',
+    text: 'Hazırlanıyor: 12 / 40 posta kutusu; şu an: info@example.test. Hazır olana kadar aramalar eskisi gibi çalışır (iletileri okur); bütün kutular bitince arama kendiliğinden açılır. Bir şey yapmanız gerekmiyor.',
   });
   assert.equal(lib.mailSearchWords(running, en).text,
-    'Search inside messages is on. Existing mail is being indexed: 12 / 40 mailboxes; now: info@example.test.');
+    'Being prepared: 12 / 40 mailboxes; now: info@example.test. Searches work as before (they read the messages) until it is ready; it switches on by itself when every mailbox is done. Nothing needs doing.');
 });
 
 test('each state says who acts and what comes next', () => {
   const on = { state: 'on', package_installed: true };
+  const off = { state: 'off', package_installed: true };
   const cases = [
     [view(), 'off', /Turn on/],
-    [view({ enabled: true, server: on }), 'on', /once a day/],
-    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_STOPPED', done: 5, server: on }), 'stopped', /5 \/ 40.*Continue/],
-    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_DISK_LOW', server: on }), 'disk', /Free space on the disk, then press Continue/],
-    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_NOT_ON', server: on }), 'not-on', /Turn off, then on again/],
+    [view({ enabled: true, active: true, server: on }), 'on', /once a day.*try again shortly/],
+    [view({ enabled: true, server: on }), 'wish-on', /Turn off, then Turn on/],
+    [view({ enabled: true, active: true, state: 'running', done: 7, server: on }), 'looking', /7 \/ 40/],
+    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_STOPPED', done: 5, server: off }), 'stopped', /5 \/ 40.*work as before.*Continue/],
+    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_DISK_LOW', server: { ...off, free_bytes: 1.5 * 2 ** 30, free_known: true } }), 'disk',
+      /nearly full \(1\.5 GB free.*switched off.*index files are kept.*Mail itself is not affected.*free space on that disk, then press Continue; it does not switch on by itself/],
+    [view({ enabled: true, state: 'held', reason_code: 'MAIL_SEARCH_NOT_MANAGED', server: off }), 'not-managed', /Turn off, then Turn on/],
+    [view({ enabled: true, state: 'held', done: 40, reason_code: 'MAIL_SEARCH_REFUSED', detail: 'unknown setting', server: off }), 'not-switched',
+      /could not be switched on: unknown setting.*stay off and mail works as before.*Continue/],
     [view({ mode: 'remove', state: 'running', done: 3 }), 'removing', /No message is touched/],
     [view({ server: { state: 'edited', detail: 'move it aside', package_installed: true } }), 'edited', /keeps it and changes nothing\. move it aside/],
     [view({ server: { state: 'unsupported', code: 'MAIL_SEARCH_NO_PACKAGE', package_installed: false } }), 'unsupported', /no package/],
@@ -73,6 +79,11 @@ test('each state says who acts and what comes next', () => {
   }
   assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_UPDATE_FIRST', '', en), /pending updates first/);
   assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_UPDATE_FIRST', '', tr), /bekleyen güncellemelerini/);
+  assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_NO_PACKAGE', '', en), /"universe".*Turn on again/);
+  assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_DISK_LOW', '', en, '', '1.2'), /1\.2 GB free.*nothing was changed.*free space on that disk/);
+  assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_DISK_LOW', '', tr, '', '1.2'), /1\.2 GB boş.*yer açın/);
+  assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_STORE_STOPPED', 'x', tr), /çalışmıyor.*Sunucu yöneticisi/);
+  assert.equal(lib.mailSearchGB(undefined), '—');
   assert.equal(lib.mailSearchCodeWords('SOMETHING_ELSE', '', en), null);
 });
 
@@ -88,11 +99,25 @@ test('turning off asks first, both presses show the server steps, the progress r
   assert.doesNotMatch(source, /window\.(confirm|alert)|\balert\(/);
   assert.match(source, /await confirmAction\(\{/);
   assert.match(source, /tone: on \? 'default' : 'danger'/);
-  assert.match(source, /\['check!', 'package', 'settings', 'mailboxes'\] : \['check!', 'stop', 'settings', 'mailboxes'\]/);
+  assert.match(source, /\['check!', 'settings', 'package', 'mailboxes'\] : \['check!', 'stop', 'settings', 'mailboxes'\]/);
+  // Stop and Continue read their answer and show a refusal in the part.
+  assert.match(source, /const res = await fetch\(MAIL_SEARCH_URL, \{ method: 'POST'[^\n]*op \}\) \}\);\s*if \(!res\.ok\) \{\s*const error = await readApiError\(res\);\s*setHoldProblem/);
+  assert.match(source, /<Line tone=\{holdProblem\.tone\} mark="hold"/);
   assert.match(source, /sendWithSteps\(report, flowSteps\(t, flow, steps\), t, flow,/);
   assert.match(source, /if \(!running\) return;\s*const timer = window\.setInterval\(\(\) => void retry\(\), 3000\);/);
   assert.equal(source.match(/refreshRemote\(MAIL_SEARCH_URL\)/g)?.length, 2);
   assert.match(read('../src/components/PostfixManagement.tsx'), /<MailServerOptions \/>\s*<MailSearchIndex \/>/);
+});
+
+test('the On confirmation says what changes for searches and that the mail server may restart', () => {
+  assert.match(enMailConfig['msearch.confirmOn'], /off form, then installs.*restart the mail server.*disconnected for a moment.*searches work as before meanwhile.*middle of a word.*no longer found/);
+  assert.match(trMailConfig['msearch.confirmOn'], /kapalı biçimiyle yazar, sonra.*yeniden başlatabilir.*bir an kopar.*eskisi gibi çalışır.*ortasından bir parça.*artık bulunmaz/);
+  for (const words of [enMailConfig, trMailConfig]) {
+    for (const [key, text] of Object.entries(words)) {
+      if (key.startsWith('msearch.')) assert.doesNotMatch(text, /only slowly|yalnız yavaş|as it arrives|geldiğinde/, key);
+    }
+  }
+  assert.match(enMailConfig['msearch.desc'], /a fifth.*several times.*not counted in a mailbox's size limit.*2 GB left.*switches the search off and keeps the index files/);
 });
 
 test('the setup step of a new mail server has its progress words', () => {

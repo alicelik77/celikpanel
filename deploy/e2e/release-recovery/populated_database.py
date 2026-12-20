@@ -158,6 +158,11 @@ MIGRATIONS = {
     # keep_in_mailbox, to the old email_forwardings. No table is added and no
     # old row is rewritten: every old row holds the default.
     85: 'caa7bdee787e8e22f04cde8e74c3e52d3ca53da9d0814601e9543273a34a92dd',
+    # Search inside messages (21 December 2026): 86 adds the table
+    # mail_search_index, the server's one row of the index's wish, its state
+    # and its background pass. No column is added to an old table, no old
+    # table or row is changed.
+    86: 'e0c627f8ef0e0e8afa731af827d0f3a6c6c4378d6426c1294ccf462785fbf150',
 }
 # Exact sqlite_schema SQL from the released SQL, including triggers and indexes.
 # Tests reconstruct it from unmodified migration bytes, never a downgraded ledger.
@@ -207,6 +212,7 @@ SCHEMAS = {
     83: '134257ba104e67dcea7c05cbe63682433e0271ed2468543802171d8f3f8009b6',
     84: '88bc7c669eb9f7ce1514b6c38ba9887a9a7d784026c9584116583d2814915259',
     85: 'd02e5923a83040a4acc31b7fc9725f34113de88dda117d4f35874ca4e8fcf683',
+    86: '9c4886243f698fb78a55840b0c22cccd8432df107488756913babea52b5c05e8',
 }
 ADMISSION_SCHEMA = 'celikpanel/lab-populated-database-admission/v1'
 MANIFEST_SCHEMA = 'celikpanel/lab-populated-database-manifest/v1'
@@ -279,6 +285,8 @@ NEW_TABLES_83 = NEW_TABLES_82
 NEW_TABLES_84 = NEW_TABLES_83 | {'mail_copy_runs'}
 # Migration 85 adds no table: one column on the old email_forwardings.
 NEW_TABLES_85 = NEW_TABLES_84
+# Migration 86 adds mail_search_index (search inside messages).
+NEW_TABLES_86 = NEW_TABLES_85 | {'mail_search_index'}
 # Columns a pinned schema added to an old table, left out of the old-row
 # proof and required to be NULL in every old row (52 leaves ends_at NULL even
 # where the unused expires_at is set).
@@ -317,7 +325,8 @@ NEW_TABLES = {42: NEW_TABLES_42, 43: NEW_TABLES_43, 44: NEW_TABLES_44, 45: NEW_T
               72: NEW_TABLES_72, 73: NEW_TABLES_73, 74: NEW_TABLES_74,
               75: NEW_TABLES_75, 76: NEW_TABLES_76, 77: NEW_TABLES_77, 78: NEW_TABLES_78,
               79: NEW_TABLES_79, 80: NEW_TABLES_80, 81: NEW_TABLES_81, 82: NEW_TABLES_82,
-              83: NEW_TABLES_83, 84: NEW_TABLES_84, 85: NEW_TABLES_85}
+              83: NEW_TABLES_83, 84: NEW_TABLES_84, 85: NEW_TABLES_85,
+              86: NEW_TABLES_86}
 # Migration 57 resets bandwidth_quota_mb of these old tables to 0. The old
 # value is only inside the sealed row digest, so a reset row is accepted only
 # when its digest is reproduced with one of these old values (NULL in 001's

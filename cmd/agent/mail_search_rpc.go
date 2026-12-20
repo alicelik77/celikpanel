@@ -14,7 +14,10 @@ import (
 // names the mail store's program; that is mail_store_search.go's.
 //
 //   - MailSearchStatusV1 reads what the server holds (read only).
-//   - MailSearchPackageV1 installs the index's package when it is missing.
+//   - MailSearchPackageV1 installs the index's package when it is missing and
+//     writes CelikPanel's settings in their off form at once.
+//   - MailSearchStatusV1 also says how much the disk that keeps the mail has
+//     free and whether a mailbox is being worked on now.
 //   - MailSearchApplyV1 writes the settings for on or off and reloads.
 //   - MailSearchMailboxV1 indexes one mailbox's existing mail (or deletes its
 //     index) and answers when it ended. One mailbox at a time on the whole
@@ -66,7 +69,11 @@ func readMailSearchStatus(ctx context.Context) transport.MailSearchStatus {
 		}
 		return transport.MailSearchStatus{State: state, Code: f.code, Detail: f.detail}
 	}
-	return searcher.status(ctx)
+	status := searcher.status(ctx)
+	mailSearchRun.Lock()
+	status.Running = mailSearchRun.cancel != nil
+	mailSearchRun.Unlock()
+	return status
 }
 
 func mailSearchAnswer(resp *transport.MailSearchApplyResponse, err error) {
@@ -96,18 +103,35 @@ func (a *Agent) MailSearchPackageV1(req *transport.MailSearchPackageRequest, res
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 18*time.Minute)
 	defer cancel()
-	changed, err := searcher.ensurePackage(ctx)
-	resp.Changed = changed
+	// The package's own settings file turns the index on by itself, and
+	// installing it may restart the mail store at once: CelikPanel's off form
+	// is on disk first (the Panel's On writes it before this call; this is the
+	// same rule for any other caller), under the mail lock as by every writer
+	// of the mail store's settings.
+	mailMutex.Lock()
+	settled, steps, err := searcher.settleOff(ctx)
+	mailMutex.Unlock()
+	resp.Changed = settled
+	resp.Steps = append(resp.Steps, steps...)
 	if err != nil {
 		mailSearchAnswer(resp, err)
 		return nil
 	}
-	resp.Applied = true
+	changed, err := searcher.ensurePackage(ctx)
+	resp.Changed = resp.Changed || changed
 	if changed {
 		resp.Steps = append(resp.Steps, "the search index's package was installed")
+	}
+	if err != nil {
+		mailSearchAnswer(resp, err)
+		return nil
+	}
+	if changed {
+		resp.Steps = append(resp.Steps, "the mail store's settings passed its check and it is running")
 	} else {
 		resp.Steps = append(resp.Steps, "the search index's package was already installed")
 	}
+	resp.Applied = true
 	return nil
 }
 
@@ -164,7 +188,11 @@ func (a *Agent) MailSearchMailboxV1(req *transport.MailSearchMailboxRequest, res
 	}
 	address, err := transport.CanonicalMailAddress(req.Address)
 	if err != nil || address != req.Address {
-		return errors.New("the mailbox address is not valid")
+		// A coded answer, so the Panel's pass counts the mailbox as not
+		// indexed and goes on to the next one.
+		resp.Code, resp.Detail = transport.MailSearchCodeMailboxUnknown, "the mailbox's address is not one the mail store can be asked about"
+		resp.Class = transport.MailSearchClassOf(resp.Code)
+		return nil
 	}
 	defer func() {
 		if v := recover(); v != nil {
@@ -201,12 +229,12 @@ func runMailSearchMailbox(address string, remove bool, resp *transport.MailSearc
 		fail(mailSearchFailureOf(err, transport.MailSearchCodeIndexFailed))
 		return
 	}
-	if !remove {
-		// Indexing needs the index on; a removal also works after it is off.
-		if status := searcher.status(ctx); status.State != transport.MailSearchOn {
-			fail(mailSearchFail(transport.MailSearchCodeNotOn, "search inside messages is not on with CelikPanel's settings, so no mailbox is indexed"))
-			return
-		}
+	// The command brings its own index settings, so it runs while the
+	// server's settings say off or on, but only while they are CelikPanel's
+	// own: settings changed by hand decide for themselves.
+	if status := searcher.status(ctx); !status.PackageInstalled || !status.Managed {
+		fail(mailSearchFail(transport.MailSearchCodeNotManaged, "the server's search settings are not CelikPanel's own (or its package is missing), so no mailbox is indexed"))
+		return
 	}
 	if err := searcher.mailboxUsable(ctx, address); err != nil {
 		fail(mailSearchFailureOf(err, transport.MailSearchCodeMailboxUnknown))
@@ -243,8 +271,13 @@ func runMailSearchMailbox(address string, remove bool, resp *transport.MailSearc
 			}
 		}()
 	}
+	command, err := searcher.mailboxCommand(address, remove)
+	if err != nil {
+		fail(mailSearchFailureOf(err, transport.MailSearchCodeIndexFailed))
+		return
+	}
 	started := time.Now()
-	stderr, runErr := mailSearchExec(runCtx, searcher.mailboxCommand(address, remove))
+	stderr, runErr := mailSearchExec(runCtx, command)
 	resp.Seconds = int64(time.Since(started).Seconds())
 	watchMu.Lock()
 	stopped := watchStop
