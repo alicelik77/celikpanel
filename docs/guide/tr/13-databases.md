@@ -23,7 +23,8 @@ Aynı adın sonuna `_user` eklenmiş, tam yetkili bir kullanıcı da oluşturulu
 
 Menüdeki **Veritabanları** sayfası görebildiğiniz her veritabanını listeler: yönetici sunucudaki bütün veritabanlarını **Sahibi** ile, bayi müşterilerinin veritabanlarını, müşteri kendi veritabanlarını alan adına göre gruplanmış görür. Parolalar ve veritabanının içeriği burada hiç gösterilmez.
 
-- **Aç**, veritabanının alan adına, **Veritabanları** bölümüne götürür.
+- **Aç**, veritabanını yeni bir pencerede, veritabanının kullanıcısıyla giriş yapılmış olarak CelikDBManager'da açar. Araç onu açamadığında (araç kapalıysa, kullanıcının parolası panelde kayıtlı değilse ya da tarayıcı pencereyi engellediyse) Aç sizi veritabanının alan adına, **Veritabanları** bölümüne götürür; orası nedenini ve ne yapılacağını söyler.
+- Veritabanının adı sizi alan adının **Veritabanları** bölümüne, bağlantı bilgilerine ve kullanıcılarına götürür.
 - **Diğer › Yeni parola…** veritabanının kullanıcılarından birine yeni parola verir. Eski parolayı kullanan programlar yenisini alana dek bağlanamaz; CelikPanel'in kurduğu uygulama yenisini kendiliğinden alır.
 - **Diğer › Sil…** adını yazdığınızda veritabanını bütün verisiyle siler. Kullanıcıları silinmez; veritabanını alan adının **Veritabanları** bölümünden silerseniz onunla birlikte açılan kullanıcı da silinir.
 - **Veritabanı ekle** **Hangi alan adı için?** diye sorar ve o alan adının **Veritabanları** bölümünü formuyla açar.

@@ -300,6 +300,19 @@ export const dbManagerPasswordURL = compileSource('i18n/dbManagerPassword.ts', (
     : specifier === './dbManagerPassword/tr' ? dbManagerPasswordTrURL
       : unexpected('i18n/dbManagerPassword.ts')(specifier)
 ));
+// 20 December 2026: the left menu's Databases page opens the database tool with the card's own Open
+// (lib/dbManagerOpen.ts) and its words; every mounted screen gets the shipped modules.
+export const dbManagerStateURL = compileSource('lib/dbManagerState.ts', unexpected('lib/dbManagerState.ts'));
+export const dbManagerOpenURL = compileSource('lib/dbManagerOpen.ts', (specifier) => (
+  specifier === './dbManagerState' ? dbManagerStateURL : unexpected('lib/dbManagerOpen.ts')(specifier)
+));
+export const dbManagerEnURL = compileSource('i18n/dbManager/en.ts', unexpected('i18n/dbManager/en.ts'));
+export const dbManagerTrURL = compileSource('i18n/dbManager/tr.ts', unexpected('i18n/dbManager/tr.ts'));
+export const dbManagerWordsURL = compileSource('i18n/dbManager.ts', (specifier) => (
+  specifier === './dbManager/en' ? dbManagerEnURL
+    : specifier === './dbManager/tr' ? dbManagerTrURL
+      : unexpected('i18n/dbManager.ts')(specifier)
+));
 // 14 Dec 2026: the Applications section's own words (i18n/appsWords.ts) are
 // the shipped module in every mounted test, as DomainAppsPanel imports them.
 const appsWordsEnURL = compileSource('i18n/appsWords/en.ts', unexpected('i18n/appsWords/en.ts'));
@@ -379,6 +392,9 @@ export function sharedLayer(stubURL, extra = {}) {
     // db-limits-a149.test.mjs, checks the loader).
     '/i18n/dbLimits': dbLimitsWordsStubURL,
     '/i18n/dbManagerPassword': dbManagerPasswordURL,
+    '/lib/dbManagerState': dbManagerStateURL,
+    '/lib/dbManagerOpen': dbManagerOpenURL,
+    '/i18n/dbManager': dbManagerWordsURL,
     // alpha.132: the shared kit (row actions, guidance block, words) is the shipped code.
     ...kitTable(stubURL, uiURL),
     ...extra,

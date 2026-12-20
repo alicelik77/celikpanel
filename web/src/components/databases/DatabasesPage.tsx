@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, Database, Globe, KeyRound, Plus, SearchX, Server, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Database, ExternalLink, Globe, KeyRound, Plus, SearchX, Server, Trash2, X } from 'lucide-react';
 import { Link, useNavigate } from '../../router';
 import { useI18n } from '../../i18n';
 import { useAuth } from '../../auth/AuthContext';
@@ -22,6 +22,10 @@ import {
     VISIBLE_DATABASES_URL, databaseDeleteURL, databaseUserPasswordURL, decodeVisibleDatabases,
     type VisibleDatabase, type VisibleDatabases,
 } from '../../lib/visibleDatabases';
+// The database tool's Open (the card's own, unchanged) and its words: part of this page's own chunk, because the new
+// window must be opened inside the click, which an import awaited there would not be.
+import { openDbManager, type DbmOpenOutcome, type DbmWindow } from '../../lib/dbManagerOpen';
+import { dbManagerTranslation, type DbManagerKey } from '../../i18n/dbManager';
 // The new-password form is the one the domain's Databases section uses; it is
 // fetched when it is opened.
 const DatabaseUserPassword = lazy(() => import('../DatabaseUserPassword').then((module) => ({ default: module.DatabaseUserPassword })));
@@ -34,11 +38,24 @@ const DBManagerServerOffer = lazy(() => import('../dbmanager/DBManagerServerOffe
 // every database on the server, a reseller their customers', a customer and a
 // team member their own. An administrator and a reseller read one list with
 // an Owner column, a search and sortable columns; a customer reads theirs
-// grouped by domain. A row opens its owner's domain page at the Databases
-// section, gives a user a new password or deletes the database. Passwords
-// and the contents of a database are never shown. What belongs to the
-// server itself (its engines, outside connections, the panel's own engine
+// grouped by domain. A row's Open opens the database in CelikDBManager, in a
+// new window, through the same Open as the database's card (lib/dbManagerOpen.ts);
+// the database's name leads to its owner's domain page at the Databases
+// section, where its connection details, its users' passwords and the tool's
+// state are. A row also gives a user a new password or deletes the database.
+// Passwords and the contents of a database are never shown. What belongs to
+// the server itself (its engines, outside connections, the panel's own engine
 // account) is not on this page.
+//
+// Open ends in one of three ways. The window opened: nothing more here. The
+// tool refused, or the browser kept the window from opening: the domain's
+// Databases section, whose card says why and offers the fix (a pass held for
+// a blocked window is dropped, never kept). The window showed no panel page,
+// or the panel's answer was missing or not the tool's address: the list stays
+// and says so; nothing was opened. When this page already knows that the tool
+// cannot open here (the administrator's offer says the tool is off, or the
+// database's engine is not running here), Open goes to the section at once,
+// without a window.
 //
 // The list is one of three things (D-024): being read, could not be read
 // (nothing was changed; read again), or the server's answer. "No databases"
@@ -48,7 +65,13 @@ const DBManagerServerOffer = lazy(() => import('../dbmanager/DBManagerServerOffe
 //
 // Sol menüdeki Veritabanları sayfası. Yönetici sunucudaki bütün
 // veritabanlarını, bayi müşterilerininkini, müşteri ve ekip üyesi kendisininkini
-// görür. Parola ve veritabanının içi gösterilmez; sunucunun kendi işleri bu
+// görür. Satırdaki Aç, veritabanını kartındaki Aç ile aynı yoldan yeni bir
+// pencerede CelikDBManager'da açar; veritabanının adı alan adının Veritabanları
+// bölümüne götürür. Araç reddederse ya da tarayıcı pencereyi açmazsa o bölüme
+// gidilir (kart nedenini ve çözümünü söyler); pencere panel sayfasını
+// göstermezse ya da yanıt gelmezse liste yerinde kalır ve bunu söyler. Sayfa
+// aracın burada açılamayacağını zaten biliyorsa pencere açmadan bölüme gider.
+// Parola ve veritabanının içi gösterilmez; sunucunun kendi işleri bu
 // sayfada değildir. Liste her değişiklikten sonra ve sekme görünürken yarım
 // dakikada bir kendiliğinden yeniden okunur.
 
@@ -79,6 +102,16 @@ export function DatabasesPage() {
     const { refusal, setRefusal } = useRefusal();
     const [passwordFor, setPasswordFor] = useState<VisibleDatabase | null>(null);
     const [picking, setPicking] = useState(false);
+    // The databases whose Open is running now: its button waits only for its own click's work.
+    const [opening, setOpening] = useState<ReadonlySet<number>>(() => new Set());
+    const openingNow = useRef(new Set<number>());
+    // The administrator's offer (the tool's Components entry, already read) says the tool cannot open here.
+    const [toolClosed, setToolClosed] = useState(false);
+    const mounted = useRef(true);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
 
     const engineWord = (engine: string) => ENGINE_NAMES[engine] ?? (isAdmin ? `${t('databases.engine.other')} (${engine})` : t('databases.engine.other'));
     const sizeText = (db: VisibleDatabase) => (db.sizeBytes === null ? null : sizeWord(db.sizeBytes, locale));
@@ -132,11 +165,72 @@ export function DatabasesPage() {
         });
     };
 
+    // What the page already holds that says the tool cannot open this database here: the administrator's offer (the
+    // tool is off, being turned on or off, or cannot run), or the list's own answer that the database's engine is not
+    // installed or not running on this server. Nothing is asked for it; when nothing says so, the window opens and
+    // the panel decides.
+    const closedHere = (db: VisibleDatabase) => {
+        if (toolClosed) return true;
+        const engine = known?.engines?.find((item) => item.engine === db.engine);
+        return !!engine && (!engine.installed || !engine.running);
+    };
+
+    // A row's Open: the card's own Open (lib/dbManagerOpen.ts, unchanged), called inside the click so that the new
+    // window is the click's own. The pass it may hold for a blocked window is not kept: that ends on the section.
+    const openTool = async (db: VisibleDatabase) => {
+        const domain = db.domain;
+        if (!domain || openingNow.current.has(db.id)) return;
+        const section = databaseSectionPath(domain.name);
+        if (closedHere(db)) {
+            navigate(section);
+            return;
+        }
+        const say = (key: DbManagerKey) => dbManagerTranslation(locale, key);
+        openingNow.current.add(db.id);
+        setOpening(new Set(openingNow.current));
+        let outcome: DbmOpenOutcome['kind'];
+        try {
+            // The list does not know the database's main user; the panel does not take it from the page either.
+            outcome = (await openDbManager({ domainId: domain.id, databaseId: db.id, user: '' }, {
+                open: (url, target) => window.open(url, target) as unknown as DbmWindow | null,
+                send: (url, init) => fetch(url, init),
+                hostname: window.location.hostname,
+                language: locale === 'tr' ? 'tr' : 'en',
+                sentences: { opening: say('dbm.opening'), signingIn: say('dbm.signingInNoName') },
+            })).kind;
+        } catch {
+            outcome = 'unanswered';
+        } finally {
+            openingNow.current.delete(db.id);
+            if (mounted.current) setOpening(new Set(openingNow.current));
+        }
+        // The person has left the page: nothing is said and nobody is taken anywhere.
+        if (!mounted.current) return;
+        switch (outcome) {
+            case 'opened':
+            case 'closed':
+                return;
+            case 'refused':
+            case 'fallback':
+                // The card there says why and offers the fix (and, for a blocked window, its own button).
+                navigate(section);
+                return;
+            case 'page_failed':
+                showToast('error', say('dbm.pageFailed'));
+                return;
+            case 'bad_answer':
+                showToast('error', say('dbm.badAnswer'));
+                return;
+            default:
+                showToast('error', say('dbm.noAnswer'));
+        }
+    };
+
     // An action waits for a current answer: after a failed refresh the row may describe a database that is gone.
     const actionsFor = (db: VisibleDatabase, stale: boolean): { actions: [] | [RowAction]; more: RowAction[] } => {
         const why = stale ? t('databases.staleWhy') : undefined;
         return {
-            actions: db.domain ? [{ id: 'open', label: t('databases.open'), icon: ArrowRight, onSelect: () => navigate(databaseSectionPath(db.domain!.name)) }] : [],
+            actions: db.domain ? [{ id: 'open', label: t('databases.open'), icon: ExternalLink, disabled: opening.has(db.id), onSelect: () => void openTool(db) }] : [],
             more: [
                 {
                     id: 'password', label: t('databases.newPassword'), icon: KeyRound,
@@ -192,7 +286,7 @@ export function DatabasesPage() {
                 <Guidance tone="neutral" live="off" title={t('databases.resellerNoAccount')} className="mb-4" data-database-reseller-note="" />
             )}
             <ErrorBanner className="mb-4" error={refusal?.problem ?? null} sentence={refusal?.sentence} />
-            {isAdmin && <Suspense fallback={null}><DBManagerServerOffer /></Suspense>}
+            {isAdmin && <Suspense fallback={null}><DBManagerServerOffer onClosesOpen={setToolClosed} /></Suspense>}
             {passwordFor && <NewPassword db={passwordFor} onClose={() => setPasswordFor(null)} onSettled={reread} />}
 
             <RemoteGate
@@ -366,7 +460,7 @@ function DatabaseList({ shown, isAdmin, engineWord, sizeText, actionsFor }: {
                                         className="border-b border-border last:border-0 hover:bg-surface-2/60 max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:p-4">
                                         <td className={`${cell} max-sm:basis-full`}>
                                             {db.domain ? (
-                                                <button type="button" onClick={() => navigate(databaseSectionPath(db.domain!.name))}
+                                                <button type="button" onClick={() => navigate(databaseSectionPath(db.domain!.name))} data-database-section-link={db.name}
                                                     className="break-all text-left font-mono text-sm text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary">
                                                     {db.name}
                                                 </button>
@@ -419,6 +513,7 @@ function DatabaseGroups({ shown, engineWord, sizeText, actionsFor }: {
     actionsFor: ActionsFor;
 }) {
     const { t, locale } = useI18n();
+    const navigate = useNavigate();
     const groups = useMemo(() => {
         const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
         const byDomain = new Map<string, VisibleDatabase[]>();
@@ -451,7 +546,13 @@ function DatabaseGroups({ shown, engineWord, sizeText, actionsFor }: {
                                     <div className="min-w-0 flex-1">
                                         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                                             <span className="font-semibold text-fg">{engineWord(db.engine)}</span>
-                                            <span className="break-all font-mono text-fg">{db.name}</span>
+                                            {/* As in the administrator's list, the name leads to the domain's Databases section. */}
+                                            {db.domain ? (
+                                                <button type="button" onClick={() => navigate(databaseSectionPath(db.domain!.name))} data-database-section-link={db.name}
+                                                    className="break-all text-left font-mono text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary">
+                                                    {db.name}
+                                                </button>
+                                            ) : <span className="break-all font-mono text-fg">{db.name}</span>}
                                         </p>
                                         {facts.length > 0 && <p className="text-xs text-fg-muted">{facts.join(' · ')}</p>}
                                     </div>

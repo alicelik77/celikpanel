@@ -23,7 +23,8 @@ A user with the same name and `_user` at the end, here `example_com_shop_user`, 
 
 **Databases** in the menu lists every database you may see: an administrator sees every database on the server with its **Owner**, a reseller their customers' databases, a customer their own, grouped by domain. Passwords and the contents of a database are never shown here.
 
-- **Open** takes you to the database's domain, at its **Databases** section.
+- **Open** opens the database in CelikDBManager, in a new window, signed in as the database's user. When the tool cannot open it (the tool is off, the user's password is not kept in the panel, or the browser blocked the window), Open takes you to the database's domain, at its **Databases** section, which says why and what to do.
+- The database's name takes you to its domain, at its **Databases** section, with its connection details and users.
 - **More › New password…** gives one of the database's users a new password. Programs that use the old password stop connecting until they get the new one; an application CelikPanel installed gets it automatically.
 - **More › Delete…** deletes the database and all its data once you type its name. Its users are not deleted; deleting the database in its domain's **Databases** section also removes the user created with it.
 - **Add database** asks **For which domain?** and opens that domain's **Databases** section with its form.

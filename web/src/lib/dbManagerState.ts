@@ -242,3 +242,12 @@ export function decodeDbmEntry(raw: unknown): DbmEntry | null {
 export function dbmEntryCanTurnOn(entry: DbmEntry | null): boolean {
     return entry?.canTurnOn === true;
 }
+
+// Whether the entry already says that Open cannot work on this server (the left menu's Databases list then goes to
+// the domain's Databases section without opening a window). The entry's state is the tool-wide state the card's read
+// gives the administrator, which closes every row's Open there; the entry adds one state of its own, the agent's last
+// reading that failed, which does not close Open and so does not count here.
+const DBM_AGENT_NOT_ANSWERING = 'DBM_AGENT_NOT_ANSWERING';
+export function dbmEntryClosesOpen(entry: DbmEntry | null): boolean {
+    return !!entry?.state && entry.state.code !== DBM_AGENT_NOT_ANSWERING;
+}
