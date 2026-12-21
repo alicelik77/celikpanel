@@ -48,6 +48,25 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.5" aria-labelledby="h-v0.1.0-beta.5">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.5">v0.1.0-beta.5</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.5</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">On a domain with a catch-all address, mail to the domain’s mailboxes went to the catch-all’s address unless the mailbox had a forwarder of its own. Each mailbox now keeps its own mail; the update corrects such a server by itself. Mail that already went to the catch-all’s address stays there.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A forwarded address can go to several addresses, at most 20, typed or pasted. With “Keep it in the mailbox too”, a mailbox’s mail is forwarded and stays in the mailbox as well; before Save, the form says where the mail will go.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Search inside messages: with the mail server’s index of the text of messages, a search answers at once in every mail program and in webmail, also in large mailboxes. The administrator turns it on with one press on the mail server’s page; an update never turns it on.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">A mailbox’s largest size is typed and shown in GB, with “No limit” beside it; a hosting plan’s largest mailbox still applies. The form for a new mailbox starts at 1 GB every time. The copy tool guards the disk for every mailbox and shows its progress while the old mailbox is still being read.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">Mailboxes are not part of the panel’s backups. Mail delivered to a mailbox is added to the search index at its next search or by the daily look. The plans’ rights editor still shows the largest mailbox in MB.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.5.md">Full release notes of v0.1.0-beta.5</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.4" aria-labelledby="h-v0.1.0-beta.4">
 <header><span class="num">2026-12-20</span><h2 id="h-v0.1.0-beta.4">v0.1.0-beta.4</h2></header>
 <div>
