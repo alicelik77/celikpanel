@@ -160,9 +160,10 @@ const (
 	mailSearchAptCore    = "dovecot-core"
 	mailSearchHeader     = "# Managed by CelikPanel: search inside messages. sha256="
 	// mailSearchMemoryLimit bounds the address space of one indexing run of
-	// the Panel's pass. Measured with fts_message_max_size = 2M: 30 MiB
-	// resident on 20,000 messages; 93 MiB on a 17 MB message of random words,
-	// and that run passed under a 256 MiB limit. The run's limit is twice that.
+	// the Panel's pass. Measured with fts_message_max_size = 512K and
+	// commit_limit = 10: 25 MiB resident on 15,000 ordinary messages; 96 MiB
+	// on 150 messages of 2 MB of random words in one mailbox, and that run
+	// passed under a 256 MiB limit. The run's limit is twice that.
 	mailSearchMemoryLimit = 512 << 20
 	// mailSearchPrivateName is the private settings file of the indexing
 	// command.
@@ -265,12 +266,14 @@ fts_search_add_missing = yes
 # (15,000 messages not indexed: 24 s); longer, and the mail program is told to
 # try again shortly while the indexing goes on.
 fts_search_timeout = 2 min
-# The text of a message is indexed up to 2 MB, so one message of any size
-# keeps an indexing process under its memory limit (a 17 MB message of
-# random words: 93 MiB resident). The rest of such a message is not indexed;
-# the other messages are. Attachments are not decoded (no PDF or office file
-# is read), only text parts are indexed.
-fts_message_max_size = 2M
+# The first 512 KB of a message's text is indexed (a long book's worth), and
+# the index is written out every ten messages (commit_limit below), so the
+# memory of an indexing process stays bounded whatever a sender sends: 150
+# messages of 2 MB of random words in one mailbox, 96 MiB resident. The rest
+# of a longer message is not indexed; the other messages are. Attachments
+# are not decoded (no PDF or office file is read), only text parts are
+# indexed.
+fts_message_max_size = 512K
 fts_decoder_driver =
 language_tokenizers = generic email-address
 language_tokenizer_generic_algorithm = simple
@@ -293,9 +296,13 @@ language_filters = normalizer-icu snowball stopwords
 `)
 	}
 	text.WriteString(`# Whole words and their beginnings are found; parts inside a word are not
-# (substring search makes the index several times larger).
+# (substring search makes the index several times larger). The index keeps
+# changes in memory until it writes them out: every ten messages, not the
+# default 500 (with 500, 150 messages of random words took a process past
+# 512 MiB; ordinary mail indexes about as fast either way).
 fts flatcurve {
   substring_search = no
+  commit_limit = 10
 }
 # Two mailboxes are indexed at a time, so one large mailbox does not make
 # another person's search wait; each process is held to 256 MiB of address
@@ -495,8 +502,9 @@ func (s dovecot24Search) ensurePackage(ctx context.Context) (bool, error) {
 	// package's own file never turns the index on; the mail store's whole
 	// settings are checked and it must be running afterwards.
 	if out, err := mailSearchCheckConf(); err != nil {
-		return true, mailSearchFail(transport.MailSearchCodeRefused,
-			"the package was installed, but the mail store's settings no longer pass its own check: "+boundedNativeDetail(dovecotFirstError(string(out))))
+		return true, mailSearchFail(transport.MailSearchCodeStoreCheckFailed,
+			"the package was installed, but the mail store's settings no longer pass its own check, so it may not be running; the server administrator runs `sudo doveconf -n`, corrects what it names and runs `sudo systemctl start dovecot`: "+
+				boundedNativeDetail(dovecotFirstError(string(out))))
 	}
 	state, err := mailSearchReload(ctx)
 	switch {
@@ -535,7 +543,27 @@ func (s dovecot24Search) apply(ctx context.Context, enabled bool) (bool, []strin
 	}
 	steps := []string{"the mail store's settings say " + map[bool]string{true: "on", false: "off"}[enabled] + " (" + path + ")"}
 	more, err := mailSearchReloadChecked(ctx, "the settings are written and checked")
+	if err != nil && enabled {
+		// The on form is never left on disk unwatched: the next reload by any
+		// other change, or a reboot, would put it in force with no disk floor.
+		return true, nil, putMailSearchOffBack(ctx, mailSearchFailureOf(err, transport.MailSearchCodeReloadFailed))
+	}
 	return true, append(steps, more...), err
+}
+
+// putMailSearchOffBack writes the off form again after the on form's reload
+// failed or its result is not known, and reloads once more. The answer keeps
+// the first failure's code and says what was put back.
+func putMailSearchOffBack(ctx context.Context, failure *mailSearchFailure) error {
+	off := mailSearchSettings(false, mailSearchTurkish())
+	if err := mailSearchApplyConf(mailSearchDropInPath, off); err != nil {
+		return mailSearchFail(failure.code, failure.detail+"; the off settings could not be written back ("+boundedNativeDetail(err.Error())+
+			"), so the on settings stay on disk: the server administrator moves "+mailSearchDropInPath+" aside before the mail store is reloaded")
+	}
+	if _, err := mailSearchReload(ctx); err != nil {
+		return mailSearchFail(failure.code, failure.detail+"; CelikPanel wrote the off settings back, so the next reload or start uses them")
+	}
+	return mailSearchFail(failure.code, failure.detail+"; CelikPanel wrote the off settings back and the mail store reloaded them, so searches read the messages as before")
 }
 
 // mailSearchReloadChecked reloads the mail store and says how it went. what

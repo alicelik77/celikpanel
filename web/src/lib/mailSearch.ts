@@ -68,6 +68,7 @@ export function mailSearchCodeWords(code: string, detail: string, t: T, store = 
         case 'MAIL_SEARCH_RELOAD_FAILED':
         case 'MAIL_SEARCH_RELOAD_UNKNOWN': return t('msearch.code.reload', { detail });
         case 'MAIL_SEARCH_STORE_STOPPED': return t('msearch.code.storeStopped', { detail });
+        case 'MAIL_SEARCH_STORE_CHECK_FAILED': return t('msearch.code.storeCheckFailed', { detail });
         case 'MAIL_SEARCH_DISK_LOW': return t('msearch.code.diskLow', { free });
         case 'MAIL_SEARCH_NOT_MANAGED': return t('msearch.code.notManaged');
         case 'MAIL_SEARCH_INTERRUPTED': return t('msearch.code.lost');

@@ -84,7 +84,8 @@ func TestDovecotSearchIndexFirstThenOn(t *testing.T) {
 
 	// Mailboxes: box (word forms), big (not indexed, many messages), small
 	// (another user), huge (a 17 MB message of random words and one of
-	// exactly the size limit beside ordinary messages).
+	// exactly the size limit beside ordinary messages), flood (150 messages of
+	// 2 MB of random words: what a stranger can send to one mailbox).
 	writeBox := func(user string, messages []string) {
 		t.Helper()
 		box := filepath.Join(root, "ex.test", user)
@@ -144,14 +145,19 @@ func TestDovecotSearchIndexFirstThenOn(t *testing.T) {
 	}
 	huge = append(huge, randomWords(17<<20, "hugestartmarker", "hugeendmarker"))
 	writeBox("huge", huge)
-	// Exactly the limit (2 MiB) as a whole file.
+	var flood []string
+	for i := range 150 {
+		flood = append(flood, randomWords(2<<20, fmt.Sprintf("floodmarker%d", i), "floodend"))
+	}
+	writeBox("flood", flood)
+	// Exactly the limit (512 KiB) as a whole file.
 	limitHeader := "From: a@ex.test\nTo: huge@ex.test\nSubject: at the limit\nMessage-ID: <limit@ex.test>\nContent-Type: text/plain; charset=utf-8\n\n"
-	limitBody := randomWords((2<<20)-len(limitHeader), "limitstartmarker", "limitendmarker")
+	limitBody := randomWords((512<<10)-len(limitHeader), "limitstartmarker", "limitendmarker")
 	must(os.WriteFile(filepath.Join(root, "ex.test", "huge", "new", "1700099999.M1P1.lab"), []byte(limitHeader+limitBody), 0o644))
-	if info, err := os.Stat(filepath.Join(root, "ex.test", "huge", "new", "1700099999.M1P1.lab")); err != nil || info.Size() != 2<<20 {
+	if info, err := os.Stat(filepath.Join(root, "ex.test", "huge", "new", "1700099999.M1P1.lab")); err != nil || info.Size() != 512<<10 {
 		t.Fatalf("the message at the limit is %d bytes: %v", info.Size(), err)
 	}
-	must(os.WriteFile(users, []byte("box@ex.test:{PLAIN}x::::::\nbig@ex.test:{PLAIN}x::::::\nsmall@ex.test:{PLAIN}x::::::\nsub@ex.test:{PLAIN}x::::::\nhuge@ex.test:{PLAIN}x::::::\n"), 0o644))
+	must(os.WriteFile(users, []byte("box@ex.test:{PLAIN}x::::::\nbig@ex.test:{PLAIN}x::::::\nsmall@ex.test:{PLAIN}x::::::\nsub@ex.test:{PLAIN}x::::::\nhuge@ex.test:{PLAIN}x::::::\nflood@ex.test:{PLAIN}x::::::\n"), 0o644))
 	must(exec.Command("chown", "-R", vmailUID+":"+vmailGID, root).Run())
 
 	// The one place points at the private instance.
@@ -309,6 +315,17 @@ func TestDovecotSearchIndexFirstThenOn(t *testing.T) {
 	if count(private, "huge", "hugestartmarker") != 1 || count(private, "huge", "limitstartmarker") != 1 {
 		t.Fatal("the beginning of a large message is not found")
 	}
+	if count(private, "huge", "hugeendmarker") != 0 {
+		t.Fatal("text after the first 512 KB of a message was indexed")
+	}
+	// A sender cannot make a mailbox impossible to index: 150 messages of 2 MB
+	// of random words pass under the command's memory limit (with the
+	// default commit limit of 500 the same command ran out of memory).
+	run("flood", false)
+	if count(private, "flood", "floodmarker77") != 1 || count(private, "flood", "floodmarker149") != 1 {
+		t.Fatal("the flood mailbox was not indexed whole")
+	}
+	t.Logf("index size of the flood mailbox (150 messages of 2 MB of random words): %s", mailSearchDu(indexOf("flood")))
 
 	// (c) On through the same checked step: the search answers from the index.
 	if changed, _, err := search.apply(ctx, true); !changed || err != nil {
@@ -351,6 +368,14 @@ func TestDovecotSearchIndexFirstThenOn(t *testing.T) {
 	if count(mainConf, "huge", "normalmarker8") != 1 {
 		t.Fatal("the indexing worker did not index the mailbox with the large message")
 	}
+	// And the flood mailbox through a search: the worker (256 MiB) indexes it
+	// whole without running out of memory.
+	run("flood", true)
+	started = time.Now()
+	if count(mainConf, "flood", "floodmarker149") != 1 {
+		t.Fatal("the indexing worker did not index the flood mailbox")
+	}
+	t.Logf("the worker indexed the flood mailbox through a search in %.1f s", time.Since(started).Seconds())
 	if log, _ := os.ReadFile(logPath); strings.Contains(string(log), "Out of memory") {
 		t.Fatalf("an indexing process ran out of memory:\n%s", mailSearchLogTail(string(log)))
 	}

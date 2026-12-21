@@ -56,12 +56,12 @@ Açıldıktan sonra:
 - Posta sunucusu üzerinden kaydedilen posta (örneğin Gönderilenler'e) hemen dizine eklenir. Posta sunucusunun teslim ettiği posta ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan her kopyalamadan sonra yeniden bakılır.
 - Bir posta kutusunun dizinini iki dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir kopyalamadan hemen sonra), dizinleme sürerken posta programında "biraz sonra yeniden deneyin" yanıtı alır; biraz sonra yeniden denemek işe yarar.
 - Bütün sözcükler ve başları bulunur, bir sözcüğün başka biçimleri de bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de: ödeme, ödemeler'i de bulur). Bir sözcüğün ortasından bir parça, örneğin bir sipariş numarasının bir kısmı, bulunmaz.
-- Bir iletinin metni 2 MB'a kadar dizine eklenir; daha büyük bir iletinin geri kalanı eklenmez, kutunun öteki iletileri eklenir. Ekler okunmaz.
+- Bir iletinin metninin ilk 512 KB'ı dizine eklenir (uzun bir kitap kadar); daha uzun bir iletinin geri kalanı eklenmez, kutunun öteki iletileri eklenir. Ekler okunmaz.
 - Dizine eklenemeyen bir posta kutusu bölümde sayılır ve bir sonraki günlük bakışta yeniden denenir.
 
 Boyutlar ve disk:
 
-- Dizin genellikle postanın metninin yaklaşık beşte biri kadar yer tutar (ölçüldü: 352 MB olağan posta, 75 MB dizin). Hiç yinelenen sözcüğü olmayan, rastgele sözcüklerden oluşan posta kendi boyutunun birkaç katı yer tutabilir (ölçüldü: 24 MB böyle posta, 121 MB dizin).
+- Dizin genellikle postanın metninin yaklaşık beşte biri kadar yer tutar (ölçüldü: 125 MB olağan posta, 28 MB dizin). Hiç yinelenen sözcüğü olmayan, rastgele sözcüklerden oluşan posta kendi boyutunun birkaç katı yer tutabilir (ölçüldü: 2 MB'lık 150 rastgele ileti, 336 MB dizin).
 - Dizin, posta kutusunun boyut sınırına sayılmaz.
 - Postanın tutulduğu diskte 2 GB kaldığında dizinleme durur. Arama açıkken disk bu kadar dolarsa panel bir dakika içinde aramayı kapatır ve dizin dosyalarını korur; postanın kendisi etkilenmez (iletiler eskisi gibi gelir ve okunur; aramalar iletileri okur). O diskte yer açın, sonra **Sürdür**'e basın: panel her posta kutusuna yeniden bakar ve aramayı açar. Arama asla kendiliğinden yeniden açılmaz; diskte 2 GB ya da daha az boş yer varken **Aç** ve **Sürdür** reddedilir.
 

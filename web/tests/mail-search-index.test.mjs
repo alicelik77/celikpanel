@@ -83,6 +83,20 @@ test('each state says who acts and what comes next', () => {
   assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_DISK_LOW', '', en, '', '1.2'), /1\.2 GB free.*nothing was changed.*free space on that disk/);
   assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_DISK_LOW', '', tr, '', '1.2'), /1\.2 GB boş.*yer açın/);
   assert.match(lib.mailSearchCodeWords('MAIL_SEARCH_STORE_STOPPED', 'x', tr), /çalışmıyor.*Sunucu yöneticisi/);
+  // After the package install the mail store's own check failed: nothing
+  // was put back, it may not be running, who acts and what to run.
+  for (const [dict, words] of [
+    [en, /may not be running.*not delivered to the mailboxes until it runs.*server administrator.*doveconf -n.*systemctl start dovecot.*Turn on again/],
+    [tr, /çalışmıyor olabilir.*teslim edilmez.*Sunucu yöneticisi.*doveconf -n.*systemctl start dovecot.*Aç'a/],
+  ]) {
+    const said = lib.mailSearchCodeWords('MAIL_SEARCH_STORE_CHECK_FAILED', 'x', dict);
+    assert.match(said, words);
+    assert.doesNotMatch(said, /put back|geri kondu|works as before|eskisi gibi çalışıyor/);
+  }
+  // A mailbox that failed in the pass: other mailboxes are not affected; its
+  // own user may be told "try again shortly"; the daily look tries again.
+  assert.match(enMailConfig['msearch.state.failed'], /Other mailboxes are not affected.*read the messages as before.*its own user "try again shortly".*daily look tries them again/);
+  assert.match(trMailConfig['msearch.state.failed'], /Öteki posta kutuları etkilenmez.*iletileri okur.*kendi kullanıcısına "biraz sonra yeniden deneyin".*günlük bakış onları yeniden dener/);
   assert.equal(lib.mailSearchGB(undefined), '—');
   assert.equal(lib.mailSearchCodeWords('SOMETHING_ELSE', '', en), null);
 });

@@ -56,12 +56,12 @@ After it is on:
 - Mail saved through the mail server (for example to Sent) is indexed at once. Mail the mail server delivers is indexed at its first search, and every mailbox is looked at again once a day and after every copy from another server.
 - A search that has to wait more than two minutes for a mailbox's index (for example right after a large copy) is answered "try again shortly" in the mail program while the indexing goes on; trying again a little later works.
 - Whole words and their beginnings are found, and other forms of a word too (English by default, Turkish too where the system has its language data: payment also finds payments). A piece from the middle of a word, such as part of an order number, is not found.
-- The text of a message is indexed up to 2 MB; the rest of a larger message is not, its other messages are. Attachments are not read.
+- The first 512 KB of a message's text is indexed (about the length of a long book); the rest of a longer message is not, the mailbox's other messages are. Attachments are not read.
 - A mailbox that could not be indexed is counted in the part and tried again at the next daily look.
 
 Sizes and the disk:
 
-- The index usually takes about a fifth of the size of the mail's text (measured: 352 MB of ordinary mail, 75 MB of index). Mail made of random words, which has no repeated words, can take several times its own size (measured: 24 MB of such mail, 121 MB of index).
+- The index usually takes about a fifth of the size of the mail's text (measured: 125 MB of ordinary mail, 28 MB of index). Mail made of random words, which has no repeated words, can take several times its own size (measured: 150 random messages of 2 MB, 336 MB of index).
 - The index is not counted in a mailbox's size limit.
 - Indexing stops when the disk that keeps the mail has 2 GB left. If the search is on and the disk comes that near full, the panel switches the search off within a minute and keeps the index files; mail itself is not affected (messages arrive and are read as before; searches read the messages). Free space on that disk, then press **Continue**: the panel looks at every mailbox again and switches it on. It never switches on again by itself, and **Turn on** and **Continue** are refused while the disk has 2 GB or less free.
 

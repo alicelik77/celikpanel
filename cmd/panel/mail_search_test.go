@@ -264,6 +264,118 @@ func TestMailSearchANearlyFullDiskSwitchesItOffAndRefusesOnAndContinue(t *testin
 	}
 }
 
+// The one-minute look goes by what the server holds, not by the row's active:
+// the answer of the switch to on can be lost while the server already searches
+// from the index, and the Agent's on form can stay on disk when it could not
+// put the off form back after a failed reload.
+func TestMailSearchGuardGoesByWhatTheServerHolds(t *testing.T) {
+	ctx := context.Background()
+	switchOnWith := func(t *testing.T, on func() (transport.MailSearchApplyResponse, error)) *mailSearchFixture {
+		t.Helper()
+		f := newMailSearchFixture(t)
+		f.status = transport.MailSearchStatus{State: transport.MailSearchOff, PackageInstalled: true, Managed: true, FreeKnown: true, FreeBytes: 50 << 30}
+		if rec := f.post(t, "on"); rec.Code != http.StatusOK {
+			t.Fatalf("on: %d %s", rec.Code, rec.Body)
+		}
+		saved := mailSearchAgentApply
+		t.Cleanup(func() { mailSearchAgentApply = saved })
+		mailSearchAgentApply = func(_ *Panel, _ context.Context, enabled bool) (transport.MailSearchApplyResponse, error) {
+			f.calls = append(f.calls, map[bool]string{true: "apply-on", false: "apply-off"}[enabled])
+			if enabled {
+				return on()
+			}
+			return transport.MailSearchApplyResponse{Applied: true, Changed: true, State: transport.MailSearchOff}, nil
+		}
+		f.p.runMailSearchPass(ctx, time.Now())
+		if row := f.row(t); row.Active || row.State != mailSearchHeld {
+			t.Fatalf("the switch to on was not held: %+v", row)
+		}
+		f.calls = nil
+		return f
+	}
+	lost := func() (transport.MailSearchApplyResponse, error) {
+		return transport.MailSearchApplyResponse{}, errors.New("connection reset")
+	}
+
+	t.Run("lost answer, the on form in force: recorded as on", func(t *testing.T) {
+		f := switchOnWith(t, lost)
+		if row := f.row(t); row.ReasonCode != transport.MailSearchCodeInterrupted {
+			t.Fatalf("lost: %+v", row)
+		}
+		f.status.State = transport.MailSearchOn
+		f.p.guardMailSearch(ctx)
+		row := f.row(t)
+		if strings.Join(f.calls, ",") != "status" || !row.Active || row.State != mailSearchIdle || row.ReasonCode != "" || row.FinishedAt == "" {
+			t.Fatalf("after the look: %v %+v", f.calls, row)
+		}
+		if view := f.view(t); !view.Active || !view.Enabled {
+			t.Fatalf("the screen does not say on: %+v", view)
+		}
+		// From then on the daily look and the disk floor work as usual.
+		f.status.FreeBytes = 1 << 30
+		f.calls = nil
+		f.p.guardMailSearch(ctx)
+		if strings.Join(f.calls, ",") != "status,apply-off" || f.row(t).ReasonCode != transport.MailSearchCodeDiskLow {
+			t.Fatalf("disk after the record: %v %+v", f.calls, f.row(t))
+		}
+	})
+
+	t.Run("lost answer, the disk near full: switched off at once", func(t *testing.T) {
+		f := switchOnWith(t, lost)
+		f.status.State, f.status.FreeBytes = transport.MailSearchOn, (2<<30)-1
+		f.p.guardMailSearch(ctx)
+		row := f.row(t)
+		if strings.Join(f.calls, ",") != "status,apply-off" || row.Active || row.State != mailSearchHeld ||
+			row.ReasonCode != transport.MailSearchCodeDiskLow || !strings.Contains(row.Detail, "GB free") {
+			t.Fatalf("lost answer near full: %v %+v", f.calls, row)
+		}
+	})
+
+	t.Run("reload failed, the Agent put the off form back: nothing to do", func(t *testing.T) {
+		f := switchOnWith(t, func() (transport.MailSearchApplyResponse, error) {
+			return transport.MailSearchApplyResponse{Code: transport.MailSearchCodeReloadFailed, Class: transport.MailSearchVerifiedFailure,
+				Error: "the mail store did not reload; CelikPanel wrote the off settings back"}, nil
+		})
+		f.status.FreeBytes = 1 << 30
+		f.p.guardMailSearch(ctx)
+		row := f.row(t)
+		if strings.Join(f.calls, ",") != "status" || row.Active || row.State != mailSearchHeld || row.ReasonCode != transport.MailSearchCodeReloadFailed {
+			t.Fatalf("reload failed, off on disk: %v %+v", f.calls, row)
+		}
+	})
+
+	t.Run("reload failed, the on form stayed: the disk floor still applies", func(t *testing.T) {
+		f := switchOnWith(t, func() (transport.MailSearchApplyResponse, error) {
+			return transport.MailSearchApplyResponse{Code: transport.MailSearchCodeReloadFailed, Class: transport.MailSearchVerifiedFailure,
+				Error: "the off settings could not be written back"}, nil
+		})
+		f.status.State, f.status.FreeBytes = transport.MailSearchOn, 1<<30
+		f.p.guardMailSearch(ctx)
+		if row := f.row(t); strings.Join(f.calls, ",") != "status,apply-off" || row.Active || row.ReasonCode != transport.MailSearchCodeDiskLow {
+			t.Fatalf("on form stayed near full: %v %+v", f.calls, row)
+		}
+	})
+
+	t.Run("a Stop's hold stays while the on form is in force", func(t *testing.T) {
+		f := switchOnWith(t, lost)
+		f.exec(t, `UPDATE mail_search_index SET reason_code = ?, failure_class = '' WHERE id = 1`, transport.MailSearchCodeStopped)
+		f.status.State = transport.MailSearchOn
+		f.p.guardMailSearch(ctx)
+		if row := f.row(t); !row.Active || row.State != mailSearchHeld || row.ReasonCode != transport.MailSearchCodeStopped {
+			t.Fatalf("stop's hold: %+v", row)
+		}
+	})
+
+	t.Run("the wish is off: the look changes nothing", func(t *testing.T) {
+		f := newMailSearchFixture(t)
+		f.status = transport.MailSearchStatus{State: transport.MailSearchOn, PackageInstalled: true, FreeKnown: true, FreeBytes: 1 << 30}
+		f.p.guardMailSearch(ctx)
+		if len(f.calls) != 0 || f.row(t).Active {
+			t.Fatalf("wish off: %v %+v", f.calls, f.row(t))
+		}
+	})
+}
+
 func TestMailSearchGuardSendsAStopAgainWhileARunIsSeen(t *testing.T) {
 	f := newMailSearchFixture(t)
 	f.post(t, "on")

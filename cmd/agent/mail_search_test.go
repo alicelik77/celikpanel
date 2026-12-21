@@ -22,8 +22,8 @@ func TestMailSearchSettingsSayWhatTheMeasurementsChose(t *testing.T) {
 	for _, want := range []string{
 		"\n  fts = yes\n", "\n  fts_flatcurve = yes\n",
 		"fts_autoindex = yes\n", "fts_search_add_missing = yes\n",
-		"fts_message_max_size = 2M\n", "fts_search_timeout = 2 min\n", "fts_decoder_driver =\n",
-		"language en {\n  default = yes\n", "substring_search = no\n",
+		"fts_message_max_size = 512K\n", "fts_search_timeout = 2 min\n", "fts_decoder_driver =\n",
+		"language en {\n  default = yes\n", "fts flatcurve {\n  substring_search = no\n  commit_limit = 10\n}\n",
 		"service indexer-worker {\n  process_limit = 2\n  vsz_limit = 256M\n",
 	} {
 		if !strings.Contains(on, want) {
@@ -266,7 +266,12 @@ func TestMailSearchPackageStepRefusesWhatWouldChangeTheMailStore(t *testing.T) {
 	mailSearchCheckConf = func() ([]byte, error) {
 		return []byte("doveconf: Fatal: Plugin 'fts' not found"), errors.New("exit 89")
 	}
-	if _, err := search.ensurePackage(ctx); mailSearchFailureOf(err, "").code != transport.MailSearchCodeRefused {
+	// Nothing is put back here (the package is installed, and on Ubuntu its
+	// own restart has already failed): a code of its own, not "refused".
+	if _, err := search.ensurePackage(ctx); mailSearchFailureOf(err, "").code != transport.MailSearchCodeStoreCheckFailed ||
+		transport.MailSearchClassOf(transport.MailSearchCodeStoreCheckFailed) != transport.MailSearchVerifiedFailure ||
+		!strings.Contains(err.Error(), "doveconf -n") || !strings.Contains(err.Error(), "systemctl start dovecot") ||
+		strings.Contains(err.Error(), "put back") {
 		t.Fatalf("settings refused after the install: %v", err)
 	}
 }
@@ -350,10 +355,50 @@ func TestMailSearchApplyKeepsTheAdministratorsFileAndReportsTheReload(t *testing
 		transport.MailSearchClassOf(transport.MailSearchCodeReloadUnknown) != transport.MailSearchUnknownResult {
 		t.Fatalf("reload unknown: %v", err)
 	}
+	// The on form is never left on disk after its reload failed or is not
+	// known: the next reload or a reboot would put it in force unwatched.
+	onDisk := func() mailSearchFileState {
+		content, err := os.ReadFile(mailSearchDropInPath)
+		return classifyMailSearchFile(content, err == nil)
+	}
+	if got := onDisk(); got != mailSearchFileOff {
+		t.Fatalf("after an unknown reload of the on form the file is %s", got)
+	}
+	failedOnce := false
+	s.reload = func() (string, error) {
+		if failedOnce {
+			return "reloaded", nil
+		}
+		failedOnce = true
+		return "", &mailServiceError{service: "dovecot", stage: mailServiceStageReload, detail: "failed"}
+	}
+	if _, _, err := search.apply(ctx, true); mailSearchFailureOf(err, "").code != transport.MailSearchCodeReloadFailed ||
+		!strings.Contains(err.Error(), "wrote the off settings back and the mail store reloaded them") || onDisk() != mailSearchFileOff {
+		t.Fatalf("reload of the on form failed: %v, file %s", err, onDisk())
+	}
 	s.reload = func() (string, error) {
 		return "", &mailServiceError{service: "dovecot", stage: mailServiceStageReload, detail: "failed"}
 	}
-	if _, _, err := search.apply(ctx, false); mailSearchFailureOf(err, "").code != transport.MailSearchCodeReloadFailed {
+	if _, _, err := search.apply(ctx, true); mailSearchFailureOf(err, "").code != transport.MailSearchCodeReloadFailed ||
+		!strings.Contains(err.Error(), "next reload or start uses them") || onDisk() != mailSearchFileOff {
+		t.Fatalf("both reloads failed: %v, file %s", err, onDisk())
+	}
+	// Writing the off form back refused too: the on form stays and the words
+	// say so (the panel's one-minute look goes by what the server holds).
+	writes := 0
+	mailSearchApplyConf = func(path, content string) error {
+		writes++
+		if writes > 1 {
+			return errors.New("disk full")
+		}
+		return os.WriteFile(path, []byte(content), 0o644)
+	}
+	if _, _, err := search.apply(ctx, true); mailSearchFailureOf(err, "").code != transport.MailSearchCodeReloadFailed ||
+		!strings.Contains(err.Error(), "aside") || onDisk() != mailSearchFileOn {
+		t.Fatalf("off could not be written back: %v, file %s", err, onDisk())
+	}
+	mailSearchApplyConf = func(path, content string) error { return os.WriteFile(path, []byte(content), 0o644) }
+	if _, _, err := search.apply(ctx, false); mailSearchFailureOf(err, "").code != transport.MailSearchCodeReloadFailed || onDisk() != mailSearchFileOff {
 		t.Fatalf("reload failed: %v", err)
 	}
 	mailSearchApplyConf = func(string, string) error { return errors.New("doveconf: Fatal: unknown setting") }
@@ -592,10 +637,14 @@ func TestMailSearchMailboxRunStopsWhenTheDiskFills(t *testing.T) {
 	fake := useFakeMailSearcher(t)
 	mailSearchWatchEvery = 10 * time.Millisecond
 	var calls int
+	var finished bool
 	var mu sync.Mutex
 	fake.free = func() (int64, error) {
 		mu.Lock()
 		defer mu.Unlock()
+		if finished {
+			t.Error("the disk watch of a finished run still looked")
+		}
 		calls++
 		if calls > 2 {
 			return 1 << 30, nil
@@ -605,6 +654,28 @@ func TestMailSearchMailboxRunStopsWhenTheDiskFills(t *testing.T) {
 	mailSearchExec = func(ctx context.Context, _ []string) (string, error) { <-ctx.Done(); return "", ctx.Err() }
 	if resp := runMailSearchBox(t, false); resp.Code != transport.MailSearchCodeDiskLow || !strings.Contains(resp.Detail, "stays") {
 		t.Fatalf("disk filled during the run: %+v", resp)
+	}
+	// A run that ends any other way also ends its watch before it answers:
+	// nothing of a finished run reads or writes later.
+	mu.Lock()
+	calls = -1 << 30
+	mu.Unlock()
+	for _, run := range []func(context.Context, []string) (string, error){
+		func(context.Context, []string) (string, error) { time.Sleep(30 * time.Millisecond); return "", nil },
+		func(context.Context, []string) (string, error) {
+			time.Sleep(30 * time.Millisecond)
+			return "x", errors.New("exit status 75")
+		},
+	} {
+		mailSearchExec = run
+		runMailSearchBox(t, false)
+		mu.Lock()
+		finished = true
+		mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+		mu.Lock()
+		finished = false
+		mu.Unlock()
 	}
 }
 

@@ -252,8 +252,19 @@ func runMailSearchMailbox(address string, remove bool, resp *transport.MailSearc
 	var watchStop *mailSearchFailure
 	var watchMu sync.Mutex
 	if !remove {
+		// The watch never outlives the run: every return below cancels it and
+		// waits for it, so nothing of a finished run reads or writes later. Its
+		// interval is read here, not inside it.
+		every := mailSearchWatchEvery
+		var watch sync.WaitGroup
+		watch.Add(1)
+		defer func() {
+			stopRun()
+			watch.Wait()
+		}()
 		go func() {
-			ticker := time.NewTicker(mailSearchWatchEvery)
+			defer watch.Done()
+			ticker := time.NewTicker(every)
 			defer ticker.Stop()
 			for {
 				select {

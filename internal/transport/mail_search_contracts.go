@@ -62,6 +62,10 @@ const (
 	MailSearchCodeTimeLimit      = "MAIL_SEARCH_TIME_LIMIT"      // unknown: one mailbox reached its upper time
 	MailSearchCodeInterrupted    = "MAIL_SEARCH_INTERRUPTED"     // unknown: the run ended without an answer
 	MailSearchCodeUnreadable     = "MAIL_SEARCH_UNREADABLE"      // unknown: the server's settings could not be read
+
+	// verified failure: after the package was installed the mail store's own
+	// check of its settings fails (nothing was put back; it may not be running)
+	MailSearchCodeStoreCheckFailed = "MAIL_SEARCH_STORE_CHECK_FAILED"
 )
 
 // MailSearchClassOf is the D-024 kind of a reason code ("" for none or a Stop).
@@ -73,7 +77,7 @@ func MailSearchClassOf(code string) string {
 		MailSearchCodeEdited, MailSearchCodeBusy, MailSearchCodeNotManaged, MailSearchCodeDiskLow, MailSearchCodeMailboxUnknown:
 		return MailSearchPrerequisite
 	case MailSearchCodeInvalid, MailSearchCodeInstallFailed, MailSearchCodeRefused, MailSearchCodeReloadFailed,
-		MailSearchCodeIndexFailed, MailSearchCodeStoreStopped:
+		MailSearchCodeIndexFailed, MailSearchCodeStoreStopped, MailSearchCodeStoreCheckFailed:
 		return MailSearchVerifiedFailure
 	}
 	return MailSearchUnknownResult

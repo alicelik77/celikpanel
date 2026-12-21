@@ -514,9 +514,12 @@ func wakeMailSearchWorker() {
 
 func (p *Panel) startMailSearchWorker() {
 	mailSearchWorkerOnce.Do(func() {
+		// Both live as long as the panel process (started once, from main
+		// only); the interval is read here, not inside them.
+		every := mailSearchTick
 		go func() {
 			ctx := context.Background()
-			ticker := time.NewTicker(mailSearchTick)
+			ticker := time.NewTicker(every)
 			defer ticker.Stop()
 			for {
 				p.runMailSearchPass(ctx, time.Now())
@@ -530,7 +533,7 @@ func (p *Panel) startMailSearchWorker() {
 		// mailbox's call for as long as that mailbox takes.
 		go func() {
 			ctx := context.Background()
-			ticker := time.NewTicker(mailSearchTick)
+			ticker := time.NewTicker(every)
 			defer ticker.Stop()
 			for range ticker.C {
 				p.guardMailSearch(ctx)
@@ -653,11 +656,12 @@ func (p *Panel) mailSearchStep(ctx context.Context, row mailSearchRow) bool {
 
 // switchMailSearchOn writes the on form once the preparing pass has looked at
 // every mailbox: through the same checked apply step (the mail store checks
-// it, reloads, and the previous file is put back when it is refused). Under
-// the presses' lock, and only while the row is still that pass, so an Off
-// pressed meanwhile is never undone. Refused or unknown: the pass waits with
-// the reason, the settings stay off and mail works as before; Continue asks
-// again.
+// it, reloads, and the off form is put back when it is refused or its reload
+// failed or is not known). Under the presses' lock, and only while the row is
+// still that pass, so an Off pressed meanwhile is never undone. Refused or
+// unknown: the pass waits with the reason, the settings stay off and mail
+// works as before; Continue asks again. A lost answer while the server took
+// the on form is found by the one-minute look (guardMailSearch).
 func (p *Panel) switchMailSearchOn(ctx context.Context, row mailSearchRow) {
 	mailSearchMu.Lock()
 	defer mailSearchMu.Unlock()
@@ -701,10 +705,12 @@ func (p *Panel) switchMailSearchOn(ctx context.Context, row mailSearchRow) {
 	}
 }
 
-// guardMailSearch is the one-minute look (its own goroutine).
+// guardMailSearch is the one-minute look (its own goroutine). It goes by what
+// the server holds, not by the row's active: after the answer of the switch
+// to on was lost the server searches from the index while the row says 0.
 func (p *Panel) guardMailSearch(ctx context.Context) {
 	row, err := p.readMailSearchRow(ctx)
-	if err != nil || (!row.Active && row.State != mailSearchHeld) {
+	if err != nil || (!row.Enabled && row.State != mailSearchHeld) {
 		return
 	}
 	status, err := mailSearchAgentStatus(p, ctx)
@@ -717,9 +723,50 @@ func (p *Panel) guardMailSearch(ctx context.Context) {
 			log.Printf("[mail-search] stop again: %v", err)
 		}
 	}
-	if row.Active && status.State == transport.MailSearchOn && mailSearchDiskLow(status) {
-		p.switchMailSearchOffForDisk(ctx, row, status.FreeBytes)
+	if !row.Enabled || status.State != transport.MailSearchOn {
+		return
 	}
+	if mailSearchDiskLow(status) {
+		p.switchMailSearchOffForDisk(ctx, row, status.FreeBytes)
+		return
+	}
+	if !row.Active {
+		p.recordMailSearchOnInForce(ctx)
+	}
+}
+
+// mailSearchSwitchHolds are the holds of the switch to on (switchMailSearchOn):
+// when the server is found holding the on form after one of them, the switch
+// happened and only its answer was lost.
+var mailSearchSwitchHolds = map[string]bool{
+	transport.MailSearchCodeInterrupted: true, transport.MailSearchCodeReloadUnknown: true,
+	transport.MailSearchCodeReloadFailed: true, transport.MailSearchCodeUnreadable: true, transport.MailSearchCodeRefused: true,
+}
+
+// recordMailSearchOnInForce writes active = 1 while the wish is on and the
+// server holds CelikPanel's on form, so the screen says "on" truthfully and
+// the daily look takes over. A hold of the switch to on ends (idle); another
+// hold (a Stop) stays as it is.
+func (p *Panel) recordMailSearchOnInForce(ctx context.Context) {
+	mailSearchMu.Lock()
+	defer mailSearchMu.Unlock()
+	now, err := p.readMailSearchRow(ctx)
+	if err != nil || !now.Enabled || now.Active || now.Mode != mailSearchModeIndex {
+		return
+	}
+	if now.State == mailSearchHeld && mailSearchSwitchHolds[now.ReasonCode] {
+		_, err = p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET active = 1, state = 'idle', current_account_id = NULL,
+			failure_class = '', reason_code = '', detail = '', finished_at = datetime('now'), updated_at = datetime('now')
+			WHERE id = 1 AND enabled = 1 AND active = 0 AND state = 'held' AND pass = ?`, now.Pass)
+	} else {
+		_, err = p.db.GetDB().ExecContext(ctx, `UPDATE mail_search_index SET active = 1, updated_at = datetime('now')
+			WHERE id = 1 AND enabled = 1 AND active = 0 AND pass = ?`, now.Pass)
+	}
+	if err != nil {
+		log.Printf("[mail-search] record the on form in force: %v", err)
+		return
+	}
+	log.Printf("[mail-search] the server holds the on form; recorded as on")
 }
 
 // switchMailSearchOffForDisk writes the off form while the disk that keeps
@@ -731,8 +778,10 @@ func (p *Panel) guardMailSearch(ctx context.Context) {
 func (p *Panel) switchMailSearchOffForDisk(ctx context.Context, row mailSearchRow, free int64) {
 	mailSearchMu.Lock()
 	defer mailSearchMu.Unlock()
+	// The caller saw the server hold the on form; the row's active is not
+	// asked (a lost answer leaves it 0 while the index is in force).
 	now, err := p.readMailSearchRow(ctx)
-	if err != nil || !now.Active || now.Pass != row.Pass {
+	if err != nil || !now.Enabled || now.Pass != row.Pass {
 		return
 	}
 	resp, callErr := mailSearchAgentApply(p, ctx, false)
