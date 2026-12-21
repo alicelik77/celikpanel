@@ -645,10 +645,11 @@ func (p *Panel) runMailProfileInstall(
 	if err != nil {
 		return result, mailProfileInstallFailure(err)
 	}
-	// A profile whose programs were already installed when this run began is
-	// not a new mail setup (a repeated setup, or one resumed after a restart):
-	// the search index then waits for the administrator's press.
-	mailWasInstalled := mailProfileAnyInstalled(profile, scanned)
+	// A server whose mail programs were already installed when this run began
+	// is not a new mail setup (a repeated setup, one resumed after a restart,
+	// or webmail added to a server that keeps mail): the search index then
+	// waits for the administrator's press.
+	mailWasInstalled := mailProgramsWereInstalled(scanned)
 	binding, err := panelMutationBinding(ctx)
 	if err != nil {
 		return result, mailProfileInstallFailure(err)
@@ -796,17 +797,19 @@ func (p *Panel) runMailProfileInstall(
 	return result, nil
 }
 
-// preflightMailProfileInstall proves the whole plan before the first package
-// or portable-application mutation. Requirements are checked against the
-// projected final set, never incrementally against client-supplied ordering.
-// mailProfileAnyInstalled: one of the profile's programs was installed when
-// the scan ran.
-func mailProfileAnyInstalled(profile mailProfileDefinition, scanned []ManagedServiceResponse) bool {
+// mailProgramsWereInstalled: a program that carries the mail itself (the mail
+// transfer program or the mail store: the core mail profile's list) was
+// installed when the scan ran. The web server and PHP of the webmail profile
+// do not count (21 Dec 2026, seen in the beta.5 check: the first setup
+// installs them before the mail step, so a new server with webmail was taken
+// for one that already had mail and the search index was never turned on).
+func mailProgramsWereInstalled(scanned []ManagedServiceResponse) bool {
+	mailPrograms, _ := core.MailProfileServiceIDs(core.MailProfileCore)
 	for _, service := range scanned {
 		if !service.Installed() {
 			continue
 		}
-		for _, id := range profile.Services {
+		for _, id := range mailPrograms {
 			if service.ID == id {
 				return true
 			}
@@ -815,6 +818,9 @@ func mailProfileAnyInstalled(profile mailProfileDefinition, scanned []ManagedSer
 	return false
 }
 
+// preflightMailProfileInstall proves the whole plan before the first package
+// or portable-application mutation. Requirements are checked against the
+// projected final set, never incrementally against client-supplied ordering.
 func (p *Panel) preflightMailProfileInstall(
 	ctx context.Context,
 	profile mailProfileDefinition,
