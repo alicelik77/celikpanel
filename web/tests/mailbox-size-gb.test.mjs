@@ -64,6 +64,11 @@ test('"no limit" has its words and its warning in both languages', () => {
   assert.match(field, /inputMode="decimal"/);
 });
 
+test('a new mailbox never inherits the size of the one created before', () => {
+  // Seen in the beta.5 check: "No limit" stayed ticked for the next mailbox.
+  assert.match(manager, /useEffect\(\(\) => \{\s*if \(!showForm\) setQuota\(sizeDraft\(MAILBOX_DEFAULT_MB\)\);\s*\}, \[showForm\]\);/);
+});
+
 test('every place that types a size uses the GB field; the plan limit is GB too', () => {
   assert.match(manager, /<MailboxSizeField value=\{quota\}/);
   assert.match(manager, /<MailboxSizeField value=\{quotaDraft\}/);

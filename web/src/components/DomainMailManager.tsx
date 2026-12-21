@@ -152,6 +152,14 @@ export function DomainMailManager({ domainId, domainName, readOnly = false }: Do
         setShowForm(false);
         setEditingQuota(null);
     }, [domainId, activeTab, readOnly]);
+    // 21 Dec 2026 (seen in the beta.5 check): the form kept "No limit" from
+    // the mailbox created before, so the next mailbox was made without a
+    // limit by accident. Every time the form closes (created, cancelled,
+    // another tab or domain) the size goes back to the default; a size is
+    // never carried from one mailbox to the next.
+    useEffect(() => {
+        if (!showForm) setQuota(sizeDraft(MAILBOX_DEFAULT_MB));
+    }, [showForm]);
     // alpha.128 (G20): "Add an alias" under a mailbox opens the forwarding
     // form with the mailbox as the destination; since 20 Dec 2026 a mailbox's
     // "Forward…" opens the same form with the mailbox as the forwarded address.
