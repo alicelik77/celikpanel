@@ -660,3 +660,40 @@ func TestMailSearchComesWithANewMailSetupOnce(t *testing.T) {
 		t.Fatalf("after no package: %+v", row)
 	}
 }
+
+// 21 Dec 2026 (beta.5 check on a real system): the first setup installs the
+// web server and PHP before the mail step, so a new server with webmail must
+// still count as a new mail setup; only a mail transfer program or a mail
+// store that is already there makes it an existing one.
+func TestOnlyMailProgramsMakeAMailSetupAnExistingOne(t *testing.T) {
+	yes, no := true, false
+	scan := func(installed ...string) []ManagedServiceResponse {
+		all := []string{"postfix", "dovecot", "nginx", "php-fpm", "roundcube", "rspamd"}
+		out := make([]ManagedServiceResponse, 0, len(all))
+		for _, id := range all {
+			state := &no
+			for _, have := range installed {
+				if have == id {
+					state = &yes
+				}
+			}
+			out = append(out, ManagedServiceResponse{ID: id, IsInstalled: state})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		installed []string
+		want      bool
+	}{
+		{nil, false},
+		{[]string{"nginx", "php-fpm"}, false},
+		{[]string{"nginx", "php-fpm", "roundcube", "rspamd"}, false},
+		{[]string{"dovecot"}, true},
+		{[]string{"postfix"}, true},
+		{[]string{"nginx", "php-fpm", "postfix", "dovecot"}, true},
+	} {
+		if got := mailProgramsWereInstalled(scan(c.installed...)); got != c.want {
+			t.Errorf("installed %v: existing mail setup = %v, want %v", c.installed, got, c.want)
+		}
+	}
+}
