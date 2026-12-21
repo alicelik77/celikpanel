@@ -601,6 +601,11 @@ export const enDashboardScreens = {
     'dashboard.audit.action.mail.relay.test': 'tested the sign-in to the mail relay',
     'dashboard.audit.action.mail.autoconfig.site': 'turned on mail program set-up',
     'dashboard.audit.action.mail.autoconfig.dns': 'added mail program set-up DNS records',
+    'audit.resource.mail_search_index': 'Search inside messages',
+    'dashboard.audit.action.mail.search.on': 'turned on search inside messages',
+    'dashboard.audit.action.mail.search.off': 'turned off search inside messages',
+    'dashboard.audit.action.mail.search.stop': 'stopped indexing the mailboxes',
+    'dashboard.audit.action.mail.search.continue': 'continued indexing the mailboxes',
 } as const;
 
 export type DashboardScreenKey = keyof typeof enDashboardScreens;

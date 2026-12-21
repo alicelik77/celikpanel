@@ -31,7 +31,20 @@
 <p>CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin.</p>
 <h2 id="own-changes">Kendi yaptığınız değişiklikler</h2>
 <p>CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:</p>
-<ul><li>Bir sitenin yapılandırma dosyası, <strong>Yapılandırma dosyası</strong> sayfasında <strong>CelikPanel dışında düzenlendi</strong> olarak görünür: <strong>CelikPanel’in metnini al</strong>, <strong>Benimkini koru</strong> ya da <strong>Elle birleştir</strong> seçeneklerinden birini seçin.</li><li>Sayfa okuduktan sonra değişen bir bileşen dosyasının üzerine yazılmaz; dosyayı yeniden yükleyip karar verin.</li><li>Sunucuda değiştirilen DNS korunur (bkz. <a href="dns-servers.html#outside">DNS ve eş sunucular</a>).</li></ul>
+<ul><li>Bir sitenin yapılandırma dosyası, <strong>Yapılandırma dosyası</strong> sayfasında <strong>CelikPanel dışında düzenlendi</strong> olarak görünür: <strong>CelikPanel’in metnini al</strong>, <strong>Benimkini koru</strong> ya da <strong>Elle birleştir</strong> seçeneklerinden birini seçin.</li><li>Sayfa okuduktan sonra değişen bir bileşen dosyasının üzerine yazılmaz; dosyayı yeniden yükleyip karar verin.</li><li>Sunucuda değiştirilen DNS korunur (bkz. <a href="dns-servers.html#outside">DNS ve eş sunucular</a>).</li><li>Posta sunucusunun arama ayarları <code>/etc/dovecot/conf.d/95-celikpanel-search.conf</code> dosyasındadır; siz düzenledikten sonra korunur, <strong>İleti içinde arama</strong> bunu söyler ve hiçbir şey değiştirmez. Panelin dosyayı yeniden yazması için dosyayı başka bir yere taşıyın.</li></ul>
+<p>İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:</p>
+<pre class="guide-code"><code>sudo doveadm index -u info@example.com '*'
+sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'</code></pre>
+<p>Elle kapatmak için iki eklentiyi de <code>no</code> yapın; ya panelin <code>/etc/dovecot/conf.d/95-celikpanel-search.conf</code> dosyasında (panel sonra düzenlenmiş dosyanızı korur ve bunu söyler) ya da <code>/etc/dovecot/local.conf</code> dosyasında. Sonra ayarları denetleyip yeniden yükleyin:</p>
+<pre class="guide-code"><code>mail_plugins {
+  fts = no
+  fts_flatcurve = no
+}</code></pre>
+<pre class="guide-code"><code>sudo doveconf -n &gt; /dev/null &amp;&amp; sudo systemctl reload dovecot</code></pre>
+<p>Dizinin paketini (<code>dovecot-flatcurve</code>) kaldırmadan önce hem panelin <code>95-celikpanel-search.conf</code> dosyasını hem de paketin dizini kendiliğinden açan <code>/etc/dovecot/conf.d/90-fts-flatcurve.conf</code> dosyasını başka bir yere taşıyın. 90 dosyası paket tamamen silindikten (purge) sonra bile diskte kalır, çünkü başka bir posta sunucusu paketinin (dovecot-ldap) adına kayıtlıdır; kalırsa posta sunucusu artık olmayan bir modülü adlandırır ve başlamaz. Sonra denetleyip yeniden yükleyin:</p>
+<pre class="guide-code"><code>sudo mv /etc/dovecot/conf.d/95-celikpanel-search.conf /etc/dovecot/conf.d/90-fts-flatcurve.conf /root/
+sudo apt-get remove dovecot-flatcurve
+sudo doveconf -n &gt; /dev/null &amp;&amp; sudo systemctl reload dovecot</code></pre>
 <p>Panelin kendisi iki servis olarak çalışır; bunları yeniden başlatmak barındırılan hizmetleri durdurmaz:</p>
 <pre class="guide-code"><code>sudo systemctl status celikpanel-panel celikpanel-agent</code></pre>
 <nav class="guide-pager" aria-label="Bölümler"><a rel="prev" href="vpn.html"><span>Önceki</span>VPN: sunucuya güvenli erişim</a><a rel="next" href="recovery.html"><span>Sonraki</span>Yönetici için kurtarmanın temelleri</a></nav>

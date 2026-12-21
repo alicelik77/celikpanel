@@ -89,6 +89,32 @@ func protectedBuildGateOperations() []buildGateOperation {
 			}
 			return ""
 		}},
+		// 21 Dec 2026: search inside messages (package, settings, one
+		// mailbox, stop).
+		{name: "MailSearchPackageV1", run: func(expected string) string {
+			var response transport.MailSearchApplyResponse
+			_ = agent.MailSearchPackageV1(&transport.MailSearchPackageRequest{ExpectedBuildCommit: expected}, &response)
+			return response.Error
+		}},
+		{name: "MailSearchApplyV1", run: func(expected string) string {
+			var response transport.MailSearchApplyResponse
+			_ = agent.MailSearchApplyV1(&transport.MailSearchApplyRequest{ExpectedBuildCommit: expected, Enabled: true}, &response)
+			return response.Error
+		}},
+		{name: "MailSearchMailboxV1", run: func(expected string) string {
+			var response transport.MailSearchMailboxResponse
+			if err := agent.MailSearchMailboxV1(&transport.MailSearchMailboxRequest{ExpectedBuildCommit: expected, Address: "box@example.test"}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailSearchStopV1", run: func(expected string) string {
+			var response transport.MailSearchStopResponse
+			if err := agent.MailSearchStopV1(&transport.MailSearchStopRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

@@ -34,6 +34,35 @@ CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:
 - Bir sitenin yapılandırma dosyası, **Yapılandırma dosyası** sayfasında **CelikPanel dışında düzenlendi** olarak görünür: **CelikPanel’in metnini al**, **Benimkini koru** ya da **Elle birleştir** seçeneklerinden birini seçin.
 - Sayfa okuduktan sonra değişen bir bileşen dosyasının üzerine yazılmaz; dosyayı yeniden yükleyip karar verin.
 - Sunucuda değiştirilen DNS korunur (bkz. [DNS ve eş sunucular](guide:dns-servers#outside)).
+- Posta sunucusunun arama ayarları `/etc/dovecot/conf.d/95-celikpanel-search.conf` dosyasındadır; siz düzenledikten sonra korunur, **İleti içinde arama** bunu söyler ve hiçbir şey değiştirmez. Panelin dosyayı yeniden yazması için dosyayı başka bir yere taşıyın.
+
+İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:
+
+```
+sudo doveadm index -u info@example.com '*'
+sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'
+```
+
+Elle kapatmak için iki eklentiyi de `no` yapın; ya panelin `/etc/dovecot/conf.d/95-celikpanel-search.conf` dosyasında (panel sonra düzenlenmiş dosyanızı korur ve bunu söyler) ya da `/etc/dovecot/local.conf` dosyasında. Sonra ayarları denetleyip yeniden yükleyin:
+
+```
+mail_plugins {
+  fts = no
+  fts_flatcurve = no
+}
+```
+
+```
+sudo doveconf -n > /dev/null && sudo systemctl reload dovecot
+```
+
+Dizinin paketini (`dovecot-flatcurve`) kaldırmadan önce hem panelin `95-celikpanel-search.conf` dosyasını hem de paketin dizini kendiliğinden açan `/etc/dovecot/conf.d/90-fts-flatcurve.conf` dosyasını başka bir yere taşıyın. 90 dosyası paket tamamen silindikten (purge) sonra bile diskte kalır, çünkü başka bir posta sunucusu paketinin (dovecot-ldap) adına kayıtlıdır; kalırsa posta sunucusu artık olmayan bir modülü adlandırır ve başlamaz. Sonra denetleyip yeniden yükleyin:
+
+```
+sudo mv /etc/dovecot/conf.d/95-celikpanel-search.conf /etc/dovecot/conf.d/90-fts-flatcurve.conf /root/
+sudo apt-get remove dovecot-flatcurve
+sudo doveconf -n > /dev/null && sudo systemctl reload dovecot
+```
 
 Panelin kendisi iki servis olarak çalışır; bunları yeniden başlatmak barındırılan hizmetleri durdurmaz:
 

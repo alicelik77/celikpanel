@@ -65,6 +65,7 @@ var serviceFailurePhaseSteps = map[string]string{
 	"mail-stack":   serviceFailureStepConfigure,
 	"submission":   serviceFailureStepConfigure,
 	"dkim-signing": serviceFailureStepConfigure,
+	"search-index": serviceFailureStepConfigure,
 	"mail-tls":     serviceFailureStepConfigure,
 	"syncing":      serviceFailureStepConfigure,
 	"syncing_dns":  serviceFailureStepConfigure,

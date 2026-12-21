@@ -45,6 +45,31 @@ Kurmak, yazılımı kimseye vermez. Müşteri bir sürümü ya da programı anca
 
 Ayrı bir geliştirici araç kutusu henüz yok; geliştiriciler PHP ve Node.js sürümlerini, planları içeriyorsa SSH'yi kullanır.
 
+## İleti içinde arama {#mail-search}
+
+**İleti içinde arama** açıkken posta sunucusu her iletinin metninin dizinini tutar; böylece büyük bir posta kutusunda arama her posta programında ve web postasında hemen yanıt verir. Yeni bir sunucu bunu posta kurulumuyla birlikte alır. Postası zaten olan bir sunucuda **Bileşenler**'den posta sunucusunun sayfasını açın ve **İleti içinde arama** bölümünde **Aç**'a basın. Bir güncelleme bunu asla kendiliğinden açmaz.
+
+Açma iki bölümde olur: önce dizin kurulur, sonra arama açılır. Panel önce posta sunucusunun arama ayarlarını kapalı biçimiyle yazar, sonra eksikse dizinin paketini kurar. Paketin kurulması posta sunucusunu yeniden başlatabilir: posta programlarının bağlantısı bir an kopar ve kendiliğinden yeniden bağlanır. Posta kutularında zaten olan posta sonra arka planda, her seferinde bir kutu, en düşük öncelikle dizine eklenir; bölüm ne kadar ilerlediğini gösterir, örneğin `Hazırlanıyor: 12 / 40 posta kutusu`. Bu sırada aramalar eskisi gibi çalışır: iletileri okur. Bütün posta kutuları bitince panel ayarları açar; posta sunucusu onları denetler ve yeniden yükler. Posta sunucusu kabul etmezse ayarlar kapalı kalır, posta eskisi gibi çalışır ve bölüm nedenini söyler. **Durdur** hazırlığı bekletir, **Sürdür** kaldığı yerden devam eder; yeniden başlatmadan sonra da.
+
+Açıldıktan sonra:
+
+- Posta sunucusu üzerinden kaydedilen posta (örneğin Gönderilenler'e) hemen dizine eklenir. Posta sunucusunun teslim ettiği posta ilk aranışında dizine eklenir; her posta kutusuna günde bir kez ve başka bir sunucudan her kopyalamadan sonra yeniden bakılır.
+- Bir posta kutusunun dizinini iki dakikadan uzun beklemesi gereken bir arama (örneğin büyük bir kopyalamadan hemen sonra), dizinleme sürerken posta programında "biraz sonra yeniden deneyin" yanıtı alır; biraz sonra yeniden denemek işe yarar.
+- Bütün sözcükler ve başları bulunur, bir sözcüğün başka biçimleri de bulunur (varsayılan İngilizce; sistemde dil verisi varsa Türkçe de: ödeme, ödemeler'i de bulur). Bir sözcüğün ortasından bir parça, örneğin bir sipariş numarasının bir kısmı, bulunmaz.
+- Bir iletinin metninin ilk 512 KB'ı dizine eklenir (uzun bir kitap kadar); daha uzun bir iletinin geri kalanı eklenmez, kutunun öteki iletileri eklenir. Ekler okunmaz.
+- Dizine eklenemeyen bir posta kutusu bölümde sayılır ve bir sonraki günlük bakışta yeniden denenir.
+
+Boyutlar ve disk:
+
+- Dizin genellikle postanın metninin yaklaşık beşte biri kadar yer tutar (ölçüldü: 125 MB olağan posta, 28 MB dizin). Hiç yinelenen sözcüğü olmayan, rastgele sözcüklerden oluşan posta kendi boyutunun birkaç katı yer tutabilir (ölçüldü: 2 MB'lık 150 rastgele ileti, 336 MB dizin).
+- Dizin, posta kutusunun boyut sınırına sayılmaz.
+- Postanın tutulduğu diskte 2 GB kaldığında dizinleme durur. Arama açıkken disk bu kadar dolarsa panel bir dakika içinde aramayı kapatır ve dizin dosyalarını korur; postanın kendisi etkilenmez (iletiler eskisi gibi gelir ve okunur; aramalar iletileri okur). O diskte yer açın, sonra **Sürdür**'e basın: panel her posta kutusuna yeniden bakar ve aramayı açar. Arama asla kendiliğinden yeniden açılmaz; diskte 2 GB ya da daha az boş yer varken **Aç** ve **Sürdür** reddedilir.
+
+Kapatma ve retler:
+
+- **Kapat** önce sorar. Aramalar sonra yeniden iletileri okur, her posta kutusunun dizin dosyaları silinir ve hiçbir iletiye dokunulmaz. Paket kurulu kalır.
+- Sistem dizin için paket sunmuyorsa (Ubuntu'da paket, paket kaynaklarının "universe" bölümündedir) ya da onu posta sunucusundan farklı bir sürümle sunuyorsa bölüm bunu söyler ve hiçbir şey değiştirilmez; o bölümü açın ya da önce sunucunun bekleyen güncellemelerini kurun, sonra yeniden **Aç**'a basın.
+
 ## Bir şey ters gittiğinde {#problems}
 
 Duran bir servis kendi satırında ve ana sayfada **İlgi istiyor** altında görünür. **Onar ve başlat** onu onarıp başlatmayı dener. Başarısız bir kurulum ya da değişiklik neyin denendiğini ve şimdi neyin yerinde olduğunu söyler.

@@ -45,6 +45,31 @@ Installing gives nothing to anyone. A customer can use a version or program only
 
 There is no separate developer toolbox yet; developers use the PHP and Node.js versions and SSH where their plan includes it.
 
+## Search inside messages {#mail-search}
+
+With **Search inside messages** on, the mail server keeps an index of the text of every message, so a search in a large mailbox answers at once in every mail program and in webmail. A new server gets it with its mail setup. On a server that already had mail, open the mail server's page from **Components** and press **Turn on** in **Search inside messages**. An update never turns it on by itself.
+
+Turning on happens in two parts: the index is built first, then it is switched on. The panel first writes the mail server's search settings in their off form, then installs the index's package if it is missing. Installing the package can restart the mail server: mail programs are disconnected for a moment and connect again by themselves. The mail already in the mailboxes is then indexed in the background, one mailbox at a time, at the lowest priority; the part shows how far it is, for example `Being prepared: 12 / 40 mailboxes`. Meanwhile searches work as before: they read the messages. When every mailbox is done, the panel switches the settings on, checked by the mail server and reloaded; if the mail server refuses them, they stay off, mail works as before and the part says why. **Stop** makes the preparation wait and **Continue** goes on from there, also after a restart.
+
+After it is on:
+
+- Mail saved through the mail server (for example to Sent) is indexed at once. Mail the mail server delivers is indexed at its first search, and every mailbox is looked at again once a day and after every copy from another server.
+- A search that has to wait more than two minutes for a mailbox's index (for example right after a large copy) is answered "try again shortly" in the mail program while the indexing goes on; trying again a little later works.
+- Whole words and their beginnings are found, and other forms of a word too (English by default, Turkish too where the system has its language data: payment also finds payments). A piece from the middle of a word, such as part of an order number, is not found.
+- The first 512 KB of a message's text is indexed (about the length of a long book); the rest of a longer message is not, the mailbox's other messages are. Attachments are not read.
+- A mailbox that could not be indexed is counted in the part and tried again at the next daily look.
+
+Sizes and the disk:
+
+- The index usually takes about a fifth of the size of the mail's text (measured: 125 MB of ordinary mail, 28 MB of index). Mail made of random words, which has no repeated words, can take several times its own size (measured: 150 random messages of 2 MB, 336 MB of index).
+- The index is not counted in a mailbox's size limit.
+- Indexing stops when the disk that keeps the mail has 2 GB left. If the search is on and the disk comes that near full, the panel switches the search off within a minute and keeps the index files; mail itself is not affected (messages arrive and are read as before; searches read the messages). Free space on that disk, then press **Continue**: the panel looks at every mailbox again and switches it on. It never switches on again by itself, and **Turn on** and **Continue** are refused while the disk has 2 GB or less free.
+
+Turning off and refusals:
+
+- **Turn off** asks first. Searches then read the messages again, the index files of every mailbox are deleted, and no message is touched. The package stays installed.
+- When the system offers no package for the index (on Ubuntu it is in the "universe" part of the package sources), or offers it at another version than the mail server's, the part says so and nothing is changed; turn that part of the sources on, or install the server's pending updates first, then press **Turn on** again.
+
 ## When something is wrong {#problems}
 
 A stopped service shows on its row and under **Needs attention** on the dashboard. **Repair and start** tries to repair and start it. A failed install or change says what was tried and what is in place now.
