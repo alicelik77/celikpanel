@@ -54,6 +54,10 @@ import (
 //     beta.3 for every kind and for scheduled tasks, taken from
 //     SiteHiddenPathsLine(), render() and TaskDirectives() built at the tag
 //     (its release record, 20 December 2026).
+//   - v0.1.0-beta.5 (release commit 366bf79d6) rendered the same line as
+//     beta.3 for every kind and for scheduled tasks, taken from
+//     SiteHiddenPathsLine(), render() and TaskDirectives() built at the tag
+//     (its release record, 21 December 2026).
 //
 // The R4b forms of the branch before beta.1 without the sandbox helper's root
 // were never published, so no other line exists on servers.
@@ -105,7 +109,7 @@ var publishedHiddenLines = []publishedHiddenLine{
 	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170},
 	{Releases: []string{"v0.1.0-alpha.170"}, Line: hiddenLineAlpha170PHP},
 	{Releases: []string{"v0.1.0-beta.1", "v0.1.0-beta.2"}, Line: hiddenLineBeta1},
-	{Releases: []string{"v0.1.0-beta.3", "v0.1.0-beta.4"}, Line: hiddenLineBeta3},
+	{Releases: []string{"v0.1.0-beta.3", "v0.1.0-beta.4", "v0.1.0-beta.5"}, Line: hiddenLineBeta3},
 }
 
 // earlierHiddenLines are the frozen lines: the forms of the one

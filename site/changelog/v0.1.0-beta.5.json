@@ -1,9 +1,9 @@
 {
   "version": "v0.1.0-beta.5",
-  "published": "",
+  "published": "2026-12-21",
   "notes": "docs/RELEASE-NOTES-v0.1.0-beta.5.md",
   "source": {
-    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:5",
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:7",
     "says": "Forward an address to several addresses, search inside messages"
   },
   "lines": [
@@ -14,7 +14,7 @@
         "tr": "Yönlendirilen bir adres, yazılarak ya da yapıştırılarak en çok 20 adrese gidebilir. “Posta kutusunda da kalsın” ile bir posta kutusunun postası yönlendirilir ve kutuda da kalır; Kaydet’ten önce form postanın nereye gideceğini söyler."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:33",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:35",
         "says": "One address can be forwarded to at most 20 addresses."
       }
     },
@@ -25,7 +25,7 @@
         "tr": "İleti içinde arama: posta sunucusunun ileti metinleri dizini sayesinde bir arama, büyük posta kutularında da her posta programında ve web postasında hemen yanıt verir. Sunucu yöneticisi onu posta sunucusunun sayfasında bir basışla açar; güncelleme onu hiçbir zaman açmaz."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:130",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:132",
         "says": "Searching in the text of messages answers at once in every mail program"
       }
     },
@@ -36,7 +36,7 @@
         "tr": "Posta kutusunun en büyük boyutu GB olarak yazılır ve gösterilir, yanında “Sınır yok” vardır; barındırma planının en büyük posta kutusu sınırı sürer. Yeni posta kutusunun formu her seferinde 1 GB ile başlar. Kopyalama aracı her posta kutusu için diski korur ve eski posta kutusu hâlâ okunurken de ilerlemesini gösterir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:90",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:92",
         "says": "A mailbox's largest size is typed and shown in GB"
       }
     },
@@ -47,7 +47,7 @@
         "tr": "Catch-all adresi olan bir alan adında, alan adının posta kutularına gelen posta, posta kutusunun kendi yönlendirmesi yoksa catch-all adresine gidiyordu. Her posta kutusu artık kendi postasını alır; güncelleme böyle bir sunucuyu kendiliğinden düzeltir. Catch-all adresine zaten gitmiş olan posta orada kalır."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:73",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:75",
         "says": "on a domain with a catch-all address, mail sent to a"
       }
     },
@@ -58,7 +58,7 @@
         "tr": "Posta kutuları panelin yedeklerine dahil değildir. Bir posta kutusuna teslim edilen posta arama dizinine, bir sonraki aranışında ya da günlük bakışta eklenir. Planların hak düzenleyicisi en büyük posta kutusunu hâlâ MB olarak gösterir."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:268",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:270",
         "says": "Mailboxes are not part of the panel's backups."
       }
     }
