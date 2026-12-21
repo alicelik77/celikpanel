@@ -2,6 +2,8 @@
 
 [Türkçe](RELEASE-NOTES-v0.1.0-beta.5.tr.md)
 
+> **Published** on 2026-12-21 (UTC): release commit `366bf79d6`, GitHub pre-release at 04:39:23Z, download portal at about 04:45Z (public check 27/27).
+
 **Forward an address to several addresses, search inside messages, and mailbox sizes in GB.**
 A forwarded address can go to several addresses, and a mailbox's mail can
 be forwarded while it stays in the mailbox too. Searching in the text of

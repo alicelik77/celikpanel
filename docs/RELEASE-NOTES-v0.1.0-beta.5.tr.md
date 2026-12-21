@@ -2,6 +2,8 @@
 
 [English](RELEASE-NOTES-v0.1.0-beta.5.md)
 
+> **Yayımlandı**, 21 Aralık 2026 (UTC): sürüm commit'i `366bf79d6`, GitHub ön sürümü 04:39:23Z, indirme portalı yaklaşık 04:45Z (dış denetim 27/27).
+
 **Bir adres birkaç adrese yönlendirilebiliyor, iletilerin içinde arama yapılabiliyor, posta kutusu boyutları GB olarak.**
 Yönlendirilen bir adres birkaç adrese gidebilir; bir posta kutusunun
 postası, kutuda da kalarak yönlendirilebilir. İletilerin metninde arama,
