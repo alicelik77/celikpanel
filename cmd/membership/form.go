@@ -30,7 +30,7 @@ func runForm(args []string) int {
 	fail := func(code int, err error) int { logLine("membership form: " + err.Error()); return code }
 	flags := flag.NewFlagSet("form", flag.ContinueOnError)
 	private := flags.String("private", "", "the member service's folder, which this process must not be able to open")
-	inside := flags.Bool("inside", false, "the limits are in place")
+	listening := flags.Int("listening", 0, "the open socket to answer on: the limits are in place")
 	if flags.Parse(args) != nil || flags.NArg() != 0 || !filepath.IsAbs(*private) {
 		return exitSettings
 	}
@@ -41,10 +41,20 @@ func runForm(args []string) int {
 	if config.Socket == "" {
 		return fail(exitSettings, errors.New("no socket was named"))
 	}
-	if !*inside {
+	if *listening == 0 {
+		// Opened now, because afterwards no Unix socket can be made.
+		listener, err := support.Listen(config)
+		if err != nil {
+			return fail(1, err)
+		}
+		defer listener.Close()
+		socket, err := keepOpen(listener)
+		if err != nil {
+			return fail(1, err)
+		}
 		_, port, _ := net.SplitHostPort(config.SMTPAddr)
 		mail, _ := strconv.ParseUint(port, 10, 16)
-		err := confine(config.DataDir, filepath.Dir(config.Socket), mail, "form", "-private="+*private, "-inside")
+		err = confine(config.DataDir, mail, "form", "-private="+*private, "-listening="+strconv.Itoa(socket))
 		return fail(exitNotConfined, errors.New("the form is closed: it cannot be shut off from the member service's files on this system: "+err.Error()))
 	}
 	// Seen, not assumed: the folder with the key is shut.
@@ -56,8 +66,13 @@ func runForm(args []string) int {
 			return fail(exitNotConfined, errors.New("the form is closed: the member service's files are not shut to it"))
 		}
 	}
+	if !callsRefused() {
+		return fail(exitNotConfined, errors.New("the form is closed: it could reach other programs on this system"))
+	}
 	debug.SetMemoryLimit(support.MemoryLimit)
-	listener, err := support.Listen(config)
+	socket := os.NewFile(uintptr(*listening), "socket")
+	listener, err := net.FileListener(socket)
+	_ = socket.Close()
 	if err != nil {
 		return fail(1, err)
 	}

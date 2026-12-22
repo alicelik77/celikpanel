@@ -246,9 +246,12 @@ arguments, and runs two parts behind that port: the member service at `/account/
   after 1, 2, 5, 15 and then every 30 seconds, and its pages answer 503 meanwhile. If the member service
   cannot start at all, the program ends, so that the panel shows the failed start.
 - **The form is shut off from the member service** by the kernel (Landlock, version 6, Linux 6.12): it can
-  open its own folder, its socket's folder, `/etc`, `/usr/share` and the name service's files, and nothing else:
-  not the signing key, the sessions, the website or what other processes show under `/proc`. It reaches no TCP
-  port but the mail server's and signals nobody outside. It checks at every start that the key's folder is shut.
+  open its own folder, `/etc`, `/usr/share` and the name service's files, and nothing else: not the signing
+  key, the sessions, the website or what other processes show under `/proc`. It reaches no TCP port but the mail
+  server's and signals nobody outside. Landlock does not look at MPTCP, Unix sockets and some other ways to
+  the same servers, PostgreSQL among them, and the panel's own limits leave them open; a filter over the system
+  calls (seccomp) refuses them, and any new listening. UDP stays open for name lookup. It checks at every start that
+  the key's folder is shut and the filter is in place.
   **Where this is not possible the form stays closed** and the member service runs; the log says why.
 - **Passwords are not shared.** The form is told only its own settings. It signs in to the same mail server
   with a mailbox of its own; without one it sends nothing, and never uses the member service's.

@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 // startedBySite: site starts its parts from its own file, which is this test's file here. A file
@@ -38,9 +42,9 @@ func startedBySite() {
 			}
 		}
 		main()
-	case "shut-off": // data, sockets, mail port, then what probe takes
-		port, _ := strconv.ParseUint(os.Args[4], 10, 16)
-		fmt.Println("not shut off:", confine(os.Args[2], os.Args[3], port, append([]string{"probe"}, os.Args[5:]...)...))
+	case "shut-off": // data, mail port, then what probe takes
+		port, _ := strconv.ParseUint(os.Args[3], 10, 16)
+		fmt.Println("not shut off:", confine(os.Args[2], port, append([]string{"probe"}, os.Args[4:]...)...))
 		os.Exit(1)
 	case "end": // counts its starts in a file, then ends with this code
 		f, _ := os.OpenFile(os.Args[2], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -80,8 +84,21 @@ func probe(tries []string) {
 			}
 		case "listen":
 			_, err = net.Listen("tcp", target)
+		case "listen-tcp": // without MPTCP, which Go prefers where the kernel has it
+			config := net.ListenConfig{}
+			config.SetMultipathTCP(false)
+			_, err = config.Listen(context.Background(), "tcp", target)
 		case "socket":
 			_, err = net.Listen("unix", target)
+		case "call":
+			err = calls[target]()
+		case "mptcp", "first-send", "unix":
+			err = reach(kind, target)
+		case "lookup":
+			var c net.Conn
+			if c, err = net.Dial("udp", target); err == nil {
+				_, err = c.Write([]byte("x"))
+			}
 		case "signal":
 			pid, _ := strconv.Atoi(target)
 			err = syscall.Kill(pid, 0)
@@ -94,12 +111,95 @@ func probe(tries []string) {
 		} else if err != nil {
 			answer = err.Error()
 		}
-		fmt.Printf("%s %s\n", kind, answer)
+		fmt.Printf("%s %s %s\n", kind, target, answer)
 	}
+}
+
+// reach sends one byte to a server past the calls that Landlock looks at.
+func reach(how, target string) error {
+	family, protocol, address := unix.AF_INET, 0, unix.Sockaddr(&unix.SockaddrUnix{Name: target})
+	if how == "unix" {
+		family = unix.AF_UNIX
+	} else {
+		at := netip.MustParseAddrPort(target)
+		address = &unix.SockaddrInet4{Port: int(at.Port()), Addr: at.Addr().As4()}
+	}
+	if how == "mptcp" {
+		protocol = unix.IPPROTO_MPTCP
+	}
+	fd, err := unix.Socket(family, unix.SOCK_STREAM, protocol)
+	if err != nil {
+		return err
+	}
+	if how == "first-send" {
+		return unix.Sendto(fd, []byte("x"), unix.MSG_FASTOPEN, address)
+	}
+	if err := unix.Connect(fd, address); err != nil {
+		return err
+	}
+	_, err = unix.Write(fd, []byte("x"))
+	return err
+}
+
+func socket(family, kind, protocol int) error {
+	_, err := unix.Socket(family, kind, protocol)
+	return err
+}
+
+func onTCP(use func(fd int) error) error {
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	if err != nil {
+		return err
+	}
+	return use(fd)
+}
+
+// calls are system calls that open another way out. Where the kernel does not know one, its own answer
+// would not be "not permitted".
+var calls = map[string]func() error{
+	"listen-unbound": func() error { return onTCP(func(fd int) error { return unix.Listen(fd, 1) }) },
+	"smc-over-tcp": func() error {
+		return onTCP(func(fd int) error { return unix.SetsockoptString(fd, unix.SOL_TCP, unix.TCP_ULP, "smc") })
+	},
+	"first-sendmsg": func() error {
+		return onTCP(func(fd int) error {
+			return unix.Sendmsg(fd, []byte("x"), nil, &unix.SockaddrInet4{Port: 1, Addr: [4]byte{127, 0, 0, 1}}, unix.MSG_FASTOPEN)
+		})
+	},
+	"first-sendmmsg": func() error {
+		return onTCP(func(fd int) error {
+			_, _, e := unix.Syscall6(unix.SYS_SENDMMSG, uintptr(fd), 0, 0, unix.MSG_FASTOPEN, 0, 0)
+			if e != 0 {
+				return e
+			}
+			return nil
+		})
+	},
+	"io_uring": func() error {
+		var parameters [120]byte
+		if _, _, e := unix.Syscall(unix.SYS_IO_URING_SETUP, 1, uintptr(unsafe.Pointer(&parameters)), 0); e != 0 {
+			return e
+		}
+		return nil
+	},
+	"smc":       func() error { return socket(unix.AF_SMC, unix.SOCK_STREAM, 0) },
+	"smc-inet":  func() error { return socket(unix.AF_INET, unix.SOCK_STREAM, 256) },
+	"sctp":      func() error { return socket(unix.AF_INET, unix.SOCK_STREAM, unix.IPPROTO_SCTP) },
+	"seqpacket": func() error { return socket(unix.AF_INET, unix.SOCK_SEQPACKET, 0) },
+	"udplite":   func() error { return socket(unix.AF_INET, unix.SOCK_DGRAM, unix.IPPROTO_UDPLITE) },
+	"netlink":   func() error { return socket(unix.AF_NETLINK, unix.SOCK_RAW, 0) },
+	"vsock":     func() error { return socket(unix.AF_VSOCK, unix.SOCK_STREAM, 0) },
+	"tcp6":      func() error { return socket(unix.AF_INET6, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, unix.IPPROTO_TCP) },
 }
 
 func TestWhatTheFormCannotReach(t *testing.T) {
 	private, sockets := t.TempDir(), t.TempDir()
+	local := filepath.Join(sockets, "database")
+	if l, err := net.Listen("unix", local); err != nil {
+		t.Fatal(err)
+	} else {
+		t.Cleanup(func() { l.Close() })
+	}
 	data := filepath.Join(private, "support")
 	for _, folder := range []string{data, filepath.Join(private, "sessions")} {
 		if err := os.Mkdir(folder, 0o700); err != nil {
@@ -130,21 +230,31 @@ func TestWhatTheFormCannotReach(t *testing.T) {
 		{fmt.Sprintf("read=/proc/%d/environ", os.Getpid()), "no"},
 		{"read=/proc/self/environ", "no"},
 		{"connect=" + database, "no"},
+		{"mptcp=" + database, "no"},
+		{"first-send=" + database, "no"},
+		{"unix=" + local, "no"},
 		{"listen=127.0.0.1:0", "no"},
+		{"listen-tcp=127.0.0.1:0", "no"},
 		{fmt.Sprintf("signal=%d", os.Getpid()), "no"},
 		{"run=/usr/bin/true", "no"},
 		{"connect=" + mail, "yes"},
 		{"write=" + filepath.Join(data, "report"), "yes"},
 		{"list=" + data, "yes"},
-		{"socket=" + filepath.Join(sockets, "s"), "yes"},
+		{"socket=" + filepath.Join(data, "s"), "no"},
+		{"lookup=" + mail, "yes"},
+		{"call=tcp6", "yes"},
 		{"read=/etc/hosts", "yes"},
 	}
-	args := []string{"shut-off", data, sockets, mailPort}
+	for name := range calls {
+		if name != "tcp6" {
+			tries = append(tries, struct{ try, want string }{"call=" + name, "no"})
+		}
+	}
+	args := []string{"shut-off", data, mailPort}
 	want := ""
 	for _, try := range tries {
 		args = append(args, try.try)
-		kind, _, _ := strings.Cut(try.try, "=")
-		want += kind + " " + try.want + "\n"
+		want += strings.Replace(try.try, "=", " ", 1) + " " + try.want + "\n"
 	}
 	out, err := exec.Command(os.Args[0], args...).CombinedOutput()
 	if abi := landlockABI(); abi < landlockNeeded {
@@ -332,12 +442,24 @@ func TestAFormThatCannotBeShutOffStaysClosed(t *testing.T) {
 	}
 }
 
-// The form sees for itself that the key's folder is shut; told so while it is open, it does not start.
+// The form sees for itself that the key's folder is shut and the call filter is in place; told so while
+// they are not, it does not start.
 func TestTheFormChecksThatTheKeyIsShut(t *testing.T) {
 	private, _, _ := privateFolder(t)
 	socket := filepath.Join(t.TempDir(), "s")
-	code, _, stderr := run(t, []string{"SUPPORT_SOCKET=" + socket, "DATA_DIR=" + t.TempDir()}, "form", "-private="+private, "-inside")
+	code, _, stderr := run(t, []string{"SUPPORT_SOCKET=" + socket, "DATA_DIR=" + t.TempDir()}, "form", "-private="+private, "-listening=3")
 	if code != exitNotConfined || !strings.Contains(stderr, "are not shut to it") {
+		t.Fatalf("%d %s", code, stderr)
+	}
+	if os.Geteuid() == 0 {
+		return // no folder is shut to root
+	}
+	if err := os.Chmod(private, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(private, 0o700)
+	code, _, stderr = run(t, []string{"SUPPORT_SOCKET=" + socket, "DATA_DIR=" + t.TempDir()}, "form", "-private="+private, "-listening=3")
+	if code != exitNotConfined || !strings.Contains(stderr, "could reach other programs") {
 		t.Fatalf("%d %s", code, stderr)
 	}
 }

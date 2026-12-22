@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"runtime"
 	"syscall"
@@ -26,23 +27,24 @@ const landlockNeeded = 6
 const (
 	landlockRead = unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_READ_DIR
 	landlockOwn  = landlockRead | unix.LANDLOCK_ACCESS_FS_WRITE_FILE | unix.LANDLOCK_ACCESS_FS_TRUNCATE |
-		unix.LANDLOCK_ACCESS_FS_MAKE_REG | unix.LANDLOCK_ACCESS_FS_MAKE_DIR | unix.LANDLOCK_ACCESS_FS_MAKE_SOCK |
+		unix.LANDLOCK_ACCESS_FS_MAKE_REG | unix.LANDLOCK_ACCESS_FS_MAKE_DIR |
 		unix.LANDLOCK_ACCESS_FS_REMOVE_FILE | unix.LANDLOCK_ACCESS_FS_REMOVE_DIR | unix.LANDLOCK_ACCESS_FS_REFER
 	landlockAllFiles = 1<<16 - 1 // every right of version 6: what no rule gives is refused
 	landlockNetPort  = 2         // LANDLOCK_RULE_NET_PORT
 )
 
 // confine shuts this process off and starts the program's own file in its place with args; it comes
-// back only with an error. Left open are: the form's data and its socket folder, reading /etc and the
-// system's shared files (certificate authorities, name lookup, time zones), its own file, and TCP to
-// the mail server's port. Shut are every other file of the site's account (the signing key, the
+// back only with an error. Left open are: the form's data, reading /etc and the system's shared files
+// (certificate authorities, name lookup, time zones), its own file, TCP to the mail server's port, and
+// UDP (name lookup). Shut are every other file of the site's account (the signing key, the
 // sessions, the website, the program folder) and what other processes show of themselves under /proc,
-// where the database password stands; TCP to anything else, the database included; listening on TCP;
-// and signals to the other processes.
+// where the database password stands; TCP to anything else, the database included; every other kind of
+// connection and listening anew (refuseCalls); and signals to the other processes. A file that is already
+// open, as the form's socket is, stays open.
 //
 // A new start of the file is needed: the kernel shuts off the one thread that asks, and only what that
 // thread starts inherits it. Go has more threads than one.
-func confine(data, sockets string, mailPort uint64, args ...string) error {
+func confine(data string, mailPort uint64, args ...string) error {
 	runtime.LockOSThread() // never given back: this thread ends with the new start
 	if abi := landlockABI(); abi < landlockNeeded {
 		return fmt.Errorf("the kernel's Landlock is version %d, %d is needed", abi, landlockNeeded)
@@ -70,7 +72,7 @@ func confine(data, sockets string, mailPort uint64, args ...string) error {
 		rights   uint64
 		optional bool
 	}{
-		{data, landlockOwn, false}, {sockets, landlockOwn, false},
+		{data, landlockOwn, false},
 		{self, unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_EXECUTE, false},
 		{"/etc", landlockRead, false}, {"/usr/share", landlockRead, true}, {"/run/systemd/resolve", landlockRead, true},
 	} {
@@ -103,5 +105,23 @@ func confine(data, sockets string, mailPort uint64, args ...string) error {
 	if _, _, e := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, set, 0, 0); e != 0 {
 		return e
 	}
+	if err := refuseCalls(); err != nil {
+		return err
+	}
 	return syscall.Exec(self, append([]string{self}, args...), os.Environ())
+}
+
+// keepOpen gives the number under which the new start of the program finds the listener.
+func keepOpen(l net.Listener) (int, error) {
+	unixListener, ok := l.(*net.UnixListener)
+	if !ok {
+		return 0, errors.New("the form answers on a Unix socket only")
+	}
+	file, err := unixListener.File()
+	if err != nil {
+		return 0, err
+	}
+	number, err := unix.Dup(int(file.Fd())) // one that a new start keeps
+	_ = file.Close()
+	return number, err
 }

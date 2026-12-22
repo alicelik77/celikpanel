@@ -264,11 +264,14 @@ argümanlarla çalışır ve o portun arkasında iki bölüm yürütür: `/accou
 - **Her bölüm ayrı bir süreçtir.** Biri sona ererse öteki sürer; biten bölüm 1, 2, 5, 15 ve sonra her 30
   saniyede bir yeniden başlatılır, bu arada sayfaları 503 yanıtı verir. Üye hizmeti hiç başlayamazsa program
   sona erer; böylece panel başlatmanın başarısız olduğunu gösterir.
-- **Form, üye hizmetinden çekirdek eliyle ayrılır** (Landlock, sürüm 6, Linux 6.12): kendi klasörünü, soketinin
-  klasörünü, `/etc`, `/usr/share` ve ad çözme dosyalarını açabilir, başka hiçbir şeyi açamaz: imzalama anahtarını,
+- **Form, üye hizmetinden çekirdek eliyle ayrılır** (Landlock, sürüm 6, Linux 6.12): kendi klasörünü,
+  `/etc`, `/usr/share` ve ad çözme dosyalarını açabilir, başka hiçbir şeyi açamaz: imzalama anahtarını,
   oturumları, web sitesini ya da öteki süreçlerin `/proc` altında gösterdiklerini. Posta sunucusunun portu
-  dışında hiçbir TCP portuna ulaşamaz, dışarıdaki hiçbir sürece sinyal gönderemez. Anahtarın klasörünün kapalı
-  olduğunu her başlangıçta denetler. **Bu mümkün değilse form kapalı kalır**, üye hizmeti çalışır; nedeni günlükte
+  dışında hiçbir TCP portuna ulaşamaz, dışarıdaki hiçbir sürece sinyal gönderemez. Landlock MPTCP'ye, Unix
+  soketlerine ve aynı sunuculara (PostgreSQL dahil) giden başka birkaç yola bakmaz, panelin kendi sınırları da
+  onları açık bırakır; bunları ve yeni bir dinlemeyi sistem çağrıları üzerindeki bir süzgeç (seccomp) reddeder.
+  UDP, ad çözme için açık kalır. Anahtarın klasörünün kapalı ve süzgecin yerinde olduğunu her başlangıçta
+  denetler. **Bu mümkün değilse form kapalı kalır**, üye hizmeti çalışır; nedeni günlükte
   yazar.
 - **Parolalar paylaşılmaz.** Forma yalnız kendi ayarları bildirilir. Aynı posta sunucusuna kendi posta
   kutusuyla girer; kutusu yoksa posta göndermez ve üye hizmetininkini asla kullanmaz.
