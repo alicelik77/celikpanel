@@ -162,10 +162,12 @@ fail-closed bitirir.
 
 Yalnız sunum içeriğini güncellemek için aynı yayıncıya `-SiteContentOnly`
 verilir; iki sürüm parametresi de o anda yayımlanan sürümü belirtir. Bu kip yalnız
-`index.html`, `assets/site.css` ve `assets/site.js` dosyalarının içeriğini
-değiştirebilir. Eski sürümler korunduktan sonra yayın kilidi altında aday ile
+üretilen sayfaların, onların stil ve betik dosyalarının, panel ekran görüntülerinin
+ve üyelik seçicisinin içeriğini değiştirebilir (`deploy/promote-download-portal.py`
+içindeki `SITE_CONTENT_FILES` ve `SITE_CONTENT_SCREENS`). Eski sürümler korunduktan sonra yayın kilidi altında aday ile
 canlı içeriğin bütün envanteri karşılaştırılır: yollar aynı kalmalı, diğer tüm
-dosyaların baytları birebir eşleşmelidir. Kurucu, imza anahtarı, imzalı manifest,
+dosyaların baytları birebir eşleşmelidir. İki ağaçta da aynı sabit bağlantılı dosya
+olan korunmuş eski sürümler yeniden okunmaz. Kurucu, imza anahtarı, imzalı manifest,
 sürüm seçicileri ve arşivler değiştirilemez. Aynı yedekleme, canlı doğrulama ve
 geri alma kuralları uygulanır. Normal sürüm yayını yeni bir sürüm gerektirir;
 mevcut sürüm dosyaları değiştirilemez. Böylece metin veya düzen düzeltmesi için
