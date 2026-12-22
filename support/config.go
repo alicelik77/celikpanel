@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"errors"
@@ -13,11 +13,16 @@ import (
 	"unicode/utf8"
 )
 
-// Config is read from environment values once, at start. Only PORT can stop the program; every other
-// missing or wrong value closes the part that needs it and is named on the desk and in the log.
+// Config is read from environment values once, at start (Load). Where to listen and under which addresses
+// to answer must be right, or the program does not start; every other missing or wrong value closes the
+// part that needs it and is named on the desk and in the log.
 //
-//	HOST, PORT            where to listen; the hosting panel sets both (HOST=127.0.0.1)
-//	SUPPORT_ADDRESS       this site's own address, e.g. https://support.example.test: the links in mails
+//	SUPPORT_SOCKET        listen on a Unix socket at this path (HOST and PORT are not used then)
+//	HOST, PORT            else: listen here (HOST=127.0.0.1)
+//	SUPPORT_PATH          the English pages and everything both languages share, e.g. /support/
+//	SUPPORT_PATH_TR       the Turkish pages, e.g. /tr/destek/; given together with SUPPORT_PATH. Without the
+//	                      two: / and /tr/. Nothing answers outside them
+//	SUPPORT_ADDRESS       the site's own address without a path, e.g. https://example.test: the links in mails
 //	SMTP_USER             the mailbox the program signs in as; also the From address
 //	SMTP_PASSWORD         that mailbox's password (secret)
 //	SMTP_TLS_NAME         the name on the mail server's certificate; the password is sent only over TLS to it
@@ -30,9 +35,12 @@ import (
 //	DATA_LIMIT_MB         the most all data together may take (default 1024)
 //	REQUEST_LIMIT_KB      the largest request the web server in front lets through (default 1024, Nginx's own
 //	                      default); the form's page makes pictures small enough for it before it sends them
-//	DATA_DIR              the program's own data (default: data beside bin)
+//	DATA_DIR              the program's own data (default: data beside bin). Nothing else is read or written
 type Config struct {
-	Listen  string
+	Socket  string // the Unix socket; "" means Listen
+	Listen  string // host:port
+	BaseEN  string // without the last slash: "" is the root
+	BaseTR  string
 	DataDir string
 	Address string // "" while SUPPORT_ADDRESS is missing or wrong
 
@@ -84,6 +92,7 @@ const (
 )
 
 func defaultLimits(c *Config) {
+	c.BaseEN, c.BaseTR = "", "/tr"
 	c.DeskLanguage = "en"
 	c.KeepClosedDays = 365
 	c.KeepHeldDays = 90
@@ -121,7 +130,8 @@ func (c Config) pictureRoom() int64 { return c.MaxBody - 100<<10 }
 func (c Config) mailOK() bool    { return len(c.MailProblems) == 0 }
 func (c Config) noticesOK() bool { return c.mailOK() && len(c.NoticeProblems) == 0 }
 
-func loadConfig(get func(string) string) (Config, error) {
+// Load reads the settings; get gives the value of a name, or "" (os.Getenv).
+func Load(get func(string) string) (Config, error) {
 	var c Config
 	defaultLimits(&c)
 	val := func(key, def string) string {
@@ -130,14 +140,27 @@ func loadConfig(get func(string) string) (Config, error) {
 		}
 		return def
 	}
-	port := val("PORT", "")
-	if port == "" {
-		return c, errors.New("missing=PORT")
+	if c.Socket = val("SUPPORT_SOCKET", ""); c.Socket == "" {
+		port := val("PORT", "")
+		if port == "" {
+			return c, errors.New("missing=PORT")
+		}
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return c, errors.New("invalid=PORT")
+		}
+		c.Listen = net.JoinHostPort(val("HOST", "127.0.0.1"), port)
+	} else if !filepath.IsAbs(c.Socket) {
+		return c, errors.New("invalid=SUPPORT_SOCKET")
 	}
-	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-		return c, errors.New("invalid=PORT")
+	if en, tr := val("SUPPORT_PATH", ""), val("SUPPORT_PATH_TR", ""); en != "" || tr != "" {
+		switch {
+		case !basePath.MatchString(en):
+			return c, errors.New("invalid=SUPPORT_PATH")
+		case !basePath.MatchString(tr) || tr == en || strings.HasPrefix(en, tr) || strings.HasPrefix(tr, en):
+			return c, errors.New("invalid=SUPPORT_PATH_TR")
+		}
+		c.BaseEN, c.BaseTR = strings.TrimSuffix(en, "/"), strings.TrimSuffix(tr, "/")
 	}
-	c.Listen = net.JoinHostPort(val("HOST", "127.0.0.1"), port)
 	c.DataDir = val("DATA_DIR", filepath.Join(appFolder(), "data"))
 
 	switch address := val("SUPPORT_ADDRESS", ""); {
@@ -211,9 +234,12 @@ func loadConfig(get func(string) string) (Config, error) {
 	number("KEEP_CLOSED_DAYS", 1, 3650, func(n int) { c.KeepClosedDays = n })
 	number("KEEP_SUSPICIOUS_DAYS", 1, 3650, func(n int) { c.KeepHeldDays = n })
 	number("DATA_LIMIT_MB", 50, 100000, c.setDataLimit)
-	number("REQUEST_LIMIT_KB", 512, (maxPictures*maxPictureFile+1<<20)>>10, func(n int) { c.MaxBody = int64(n) << 10 })
+	number("REQUEST_LIMIT_KB", 512, 8192, func(n int) { c.MaxBody = int64(n) << 10 })
 	return c, nil
 }
+
+// basePath is an address of the site as it is given in a setting: both slashes, plain words between.
+var basePath = regexp.MustCompile(`^(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+/$`)
 
 // parseSiteAddress takes "https://name" (http only on this machine, for a trial) and gives it back
 // without a trailing slash.

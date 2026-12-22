@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"crypto/hmac"
@@ -81,7 +81,7 @@ func (s *Server) showStatus(w http.ResponseWriter, status int, lang, key string,
 	for i := range rec.Pictures {
 		q := url.Values{"n": {rec.Number}, "i": {strconv.Itoa(i)}, "e": {expires}}
 		q.Set("s", s.pictureMark(q))
-		pictures = append(pictures, "/status/picture?"+q.Encode())
+		pictures = append(pictures, s.at("/status/picture?")+q.Encode())
 	}
 	reason := ""
 	if a != nil {

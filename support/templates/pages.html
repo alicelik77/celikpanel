@@ -7,8 +7,8 @@
 {{- with .Answer}}
 <div class="said bad" role="alert"><strong>{{t "form.failed"}}</strong><p>{{.Text}}</p>{{if $.HadPictures}}<p>{{t "form.pictures_again"}}</p>{{end}}</div>
 {{- end}}
-<form id="report" method="post" action="/report" enctype="multipart/form-data" novalidate
- data-room="{{.Room}}" data-work="{{asset "work.js"}}" data-ticket="/ticket"
+<form id="report" method="post" action="{{at "/report"}}" enctype="multipart/form-data" novalidate
+ data-room="{{.Room}}" data-work="{{asset "work.js"}}" data-ticket="{{at "/ticket"}}"
  data-sending="{{t "form.sending"}}" data-shrinking="{{t "form.shrinking"}}" data-failed="{{t "form.failed"}}" data-kept="{{t "form.kept"}}"
  data-unknown="{{t "form.unknown"}}" data-network="{{t "reason.network"}}" data-large="{{t "reason.too_large"}}" data-server="{{t "reason.server"}}"
  data-missing="{{t "reason.missing" "field" (t "form.what")}}" data-many="{{t "reason.too_many_pictures"}}" data-type="{{t "reason.picture_type"}}"

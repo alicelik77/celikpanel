@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -119,11 +119,12 @@ func (s *Server) funcs(lang string) template.FuncMap {
 		"t":       func(key string, pairs ...string) string { return s.texts.get(lang, key, pairs...) },
 		"lang":    func() string { return lang },
 		"other":   func() string { return map[string]string{"en": "tr", "tr": "en"}[lang] },
-		"home":    homePath,
-		"status":  statusPath,
-		"privacy": privacyPath,
+		"home":    s.cfg.homePath,
+		"status":  s.cfg.statusPath,
+		"privacy": s.cfg.privacyPath,
+		"at":      s.at,
 		// asset names a file with its content's mark, so that a new program is never seen with old styles.
-		"asset": func(name string) string { return "/assets/" + name + "?v=" + s.assets["/assets/"+name].mark },
+		"asset": func(name string) string { return s.at("/assets/") + name + "?v=" + s.assets["/assets/"+name].mark },
 		"when": func(at time.Time) string {
 			if lang == "tr" {
 				return at.UTC().Format("02.01.2006 15:04") + " UTC"
@@ -143,25 +144,33 @@ func dict(pairs ...any) map[string]any {
 	return out
 }
 
-func homePath(lang string) string {
+// The program answers under two addresses of a site and nowhere else: BaseEN holds the English pages and
+// everything both languages share, BaseTR the Turkish pages (config.go).
+func (c Config) base(lang string) string {
 	if lang == "tr" {
-		return "/tr/"
+		return c.BaseTR
 	}
-	return "/"
+	return c.BaseEN
 }
 
-func privacyPath(lang string) string {
-	if lang == "tr" {
-		return "/tr/gizlilik"
-	}
-	return "/privacy"
+func (c Config) homePath(lang string) string   { return c.base(lang) + "/" }
+func (c Config) statusPath(lang string) string { return c.base(lang) + "/status" }
+func (c Config) privacyPath(lang string) string {
+	return c.base(lang) + map[string]string{"en": "/privacy", "tr": "/gizlilik"}[lang]
 }
 
-func statusPath(lang string) string {
-	if lang == "tr" {
-		return "/tr/status"
+// at is the address of something both languages share.
+func (s *Server) at(path string) string { return s.cfg.BaseEN + path }
+
+// place says to which of the two addresses a path belongs and what is left of it. Of two that fit, the
+// longer one is meant: at the root of a site, /tr/ is the Turkish form.
+func (c Config) place(path string) (lang, rest string, ok bool) {
+	for _, l := range languages {
+		if b := c.base(l); strings.HasPrefix(path, b+"/") && (!ok || len(b) > len(c.base(lang))) {
+			lang, rest, ok = l, path[len(b):], true
+		}
 	}
-	return "/status"
+	return lang, rest, ok
 }
 
 // show writes a page. It is made whole first: an error never leaves half a page.
@@ -174,13 +183,13 @@ func (s *Server) show(w http.ResponseWriter, status int, lang, name string, data
 		other := map[string]string{"en": "tr", "tr": "en"}[lang]
 		switch key, _ := data["Key"].(string); {
 		case name == "privacy":
-			data["Switch"] = privacyPath(other)
+			data["Switch"] = s.cfg.privacyPath(other)
 		case key != "":
-			data["Switch"] = statusPath(other) + "#" + key
+			data["Switch"] = s.cfg.statusPath(other) + "#" + key
 		case name == "lookup" || name == "deleted":
-			data["Switch"] = statusPath(other)
+			data["Switch"] = s.cfg.statusPath(other)
 		default:
-			data["Switch"] = homePath(other)
+			data["Switch"] = s.cfg.homePath(other)
 		}
 	}
 	var buf bytes.Buffer
@@ -242,6 +251,7 @@ func (s *Server) openStore() bool {
 			}
 		}
 	}
+	s.desk.seedTries(s.store.getNotice().Tries)
 	if n := len(s.store.damagedReports()); n > 0 {
 		s.events.line("outcome=damaged_records count=" + strconv.Itoa(n))
 	}
@@ -250,19 +260,30 @@ func (s *Server) openStore() bool {
 
 func (s *Server) routes() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := r.URL.Path
+		lang, p, ok := s.cfg.place(r.URL.Path)
 		switch {
-		case p == "/desk" || strings.HasPrefix(p, "/desk/"):
+		case !ok:
+			s.publicHeaders(w, "same-origin")
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		case r.URL.Path == s.cfg.BaseTR: // inside the English pages, as "/tr" is at the root of a site
+			s.publicHeaders(w, "same-origin")
+			http.Redirect(w, r, s.cfg.homePath("tr"), http.StatusMovedPermanently)
+			return
+		}
+		shared := lang == "en"
+		switch {
+		case shared && (p == "/desk" || strings.HasPrefix(p, "/desk/")):
 			s.desk.ServeHTTP(w, r)
 			return
-		case p == "/report":
+		case shared && p == "/report":
 			s.handleReport(w, r)
 			return
-		case p == "/ticket":
+		case shared && p == "/ticket":
 			s.handleTicket(w, r)
 			return
-		case p == "/status" || p == "/tr/status":
-			s.handleStatus(w, r, pathLanguage(p))
+		case p == "/status":
+			s.handleStatus(w, r, lang)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -271,49 +292,38 @@ func (s *Server) routes() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if strings.HasPrefix(p, "/assets/") {
-			s.handleAsset(w, r)
+		if shared && strings.HasPrefix(p, "/assets/") {
+			s.handleAsset(w, r, p)
 			return
 		}
 		s.publicHeaders(w, "same-origin")
-		switch p {
-		case "/health":
+		switch {
+		case p == "/":
+			s.handleForm(w, r, lang)
+		case s.cfg.base(lang)+p == s.cfg.privacyPath(lang):
+			s.show(w, http.StatusOK, lang, "privacy", map[string]any{
+				"Closed": s.texts.span(lang, s.cfg.KeepClosedDays), "Held": s.texts.span(lang, s.cfg.KeepHeldDays)})
+		case shared && p == "/health":
 			// "ok" whatever the settings are: a missing one closes its own part and is named on the desk.
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = io.WriteString(w, "ok\n")
-		case "/":
-			s.handleForm(w, r, "en")
-		case "/tr/":
-			s.handleForm(w, r, "tr")
-		case "/tr":
-			http.Redirect(w, r, "/tr/", http.StatusMovedPermanently)
-		case "/privacy", "/tr/gizlilik":
-			lang := pathLanguage(p)
-			s.show(w, http.StatusOK, lang, "privacy", map[string]any{
-				"Closed": s.texts.span(lang, s.cfg.KeepClosedDays), "Held": s.texts.span(lang, s.cfg.KeepHeldDays)})
-		case "/status/picture":
+		case shared && p == "/status/picture":
 			s.handleStatusPicture(w, r)
-		case "/robots.txt":
+		case p == "/robots.txt" && s.cfg.base(lang) == "": // elsewhere it is the site's own file
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = io.WriteString(w, "User-agent: *\nDisallow: /desk\nDisallow: /status\nDisallow: /tr/status\n")
+			_, _ = io.WriteString(w, "User-agent: *\nDisallow: "+s.at("/desk")+"\nDisallow: "+s.cfg.statusPath("en")+
+				"\nDisallow: "+s.cfg.statusPath("tr")+"\n")
 		default:
-			s.show(w, http.StatusNotFound, pathLanguage(p), "missing", nil)
+			s.show(w, http.StatusNotFound, lang, "missing", nil)
 		}
 	})
 }
 
-func pathLanguage(p string) string {
-	if strings.HasPrefix(p, "/tr/") {
-		return "tr"
-	}
-	return "en"
-}
-
-func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request, name string) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	a, ok := s.assets[r.URL.Path]
+	a, ok := s.assets[name]
 	if !ok {
 		h.Set("Cache-Control", "no-store")
 		http.Error(w, "not found", http.StatusNotFound)

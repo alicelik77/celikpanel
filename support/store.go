@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -20,16 +20,16 @@ import (
 	"time"
 )
 
-// The store: one folder per report under app/data/reports/. A new report is written into a temporary
+// The store: one folder per report under DATA_DIR/reports/. A new report is written into a temporary
 // folder, synced, renamed and the parent synced before anybody is told that it was received; a change
 // replaces report.json the same way. Files are 0600, folders 0700. A folder that cannot be read is left
 // where it is, named on the desk, and hides no other. Memory holds an index without the long texts.
 //
-//	data/reports/R-2026-0001/report.json   one report
-//	data/reports/R-2026-0001/<random>.png  its pictures, redrawn (pictures.go)
-//	data/form.key                          the key that signs tickets and picture addresses, made once
-//	data/numbers.json                      the last number given in each year: none is given twice
-//	data/notice.json                       when the suspicious reports were last looked at and mailed about
+//	reports/R-2026-0001/report.json   one report
+//	reports/R-2026-0001/<random>.png  its pictures, redrawn (pictures.go)
+//	form.key                          the key that signs tickets and picture addresses, made once
+//	numbers.json                      the last number given in each year: none is given twice
+//	notice.json                       when the suspicious reports were last looked at and mailed about, and the wrong passwords of a day
 
 const (
 	stateReceived  = "received"
@@ -179,6 +179,8 @@ const (
 type notice struct {
 	Seen time.Time `json:"seen,omitzero"` // the suspicious reports were last looked at
 	Sent time.Time `json:"sent,omitzero"` // the last notice about them
+
+	Tries []time.Time `json:"tries,omitempty"` // wrong passwords for the desk in the last day, from everybody
 }
 
 type store struct {

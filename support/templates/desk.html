@@ -9,11 +9,11 @@
 <body class="desk">
 <header class="doc">
 <div class="wrap">
-<a class="brand" href="/desk">{{template "logo"}}<span>{{t "desk.name"}}</span></a>
+<a class="brand" href="{{at "/desk"}}">{{template "logo"}}<span>{{t "desk.name"}}</span></a>
 <nav aria-label="{{t "nav.label"}}"><ul>
-<li><a href="/desk/language?to={{other}}" lang="{{other}}">{{if eq lang "en"}}Türkçe{{else}}English{{end}}</a></li>
+<li><a href="{{at "/desk"}}/language?to={{other}}" lang="{{other}}">{{if eq lang "en"}}Türkçe{{else}}English{{end}}</a></li>
 {{- if .Token}}
-<li><form method="post" action="/desk/signout"><input type="hidden" name="token" value="{{.Token}}"><button class="link" type="submit">{{t "desk.signout"}}</button></form></li>
+<li><form method="post" action="{{at "/desk"}}/signout"><input type="hidden" name="token" value="{{.Token}}"><button class="link" type="submit">{{t "desk.signout"}}</button></form></li>
 {{- end}}
 </ul></nav>
 </div>
@@ -39,7 +39,7 @@
 {{- if .Error}}
 <div class="said bad" role="alert"><p>{{.Error}}</p></div>
 {{- end}}
-<form method="post" action="/desk/signin">
+<form method="post" action="{{at "/desk"}}/signin">
 <div class="field">
 <label for="d-password">{{t "desk.password"}}</label>
 <input id="d-password" name="password" type="password" class="w-m" autocomplete="current-password" required autofocus>
@@ -54,7 +54,7 @@
 <h1>{{.Title}}</h1>
 {{- if .Text}}<p>{{.Text}}</p>{{end}}
 {{- if .Problems}}<ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul>{{end}}
-<p><a href="/desk">{{t "desk.to_list"}}</a></p>
+<p><a href="{{at "/desk"}}">{{t "desk.to_list"}}</a></p>
 {{template "desk-bottom"}}
 {{- end}}
 
@@ -63,8 +63,8 @@
 <h1>{{if eq .State "held"}}{{t "desk.held"}}{{else}}{{t "desk.list"}}{{end}}</h1>
 {{- if .Deleted}}<p class="said" role="status">{{t "desk.done_delete"}}</p>{{end}}
 {{- if eq .State "held"}}<p>{{t "desk.held_text"}}</p>
-{{- else if .HeldCount}}<p><a href="/desk?state=held">{{t "desk.held_wait" "n" (num .HeldCount)}}</a></p>{{end}}
-<form class="find" method="get" action="/desk">
+{{- else if .HeldCount}}<p><a href="{{at "/desk"}}?state=held">{{t "desk.held_wait" "n" (num .HeldCount)}}</a></p>{{end}}
+<form class="find" method="get" action="{{at "/desk"}}">
 <div><label for="d-kind">{{t "desk.kind"}}</label>
 <select id="d-kind" name="kind">
 <option value="">{{t "desk.any_kind"}}</option>
@@ -90,7 +90,7 @@
 <tbody>
 {{- range .Rows}}
 <tr{{if .Unread}} class="unread"{{end}}>
-<td class="nw"><a href="/desk/r/{{.Number}}">{{.Number}}</a>{{if .Unread}} <span class="new">{{t "desk.unread"}}</span>{{end}}</td>
+<td class="nw"><a href="{{at "/desk"}}/r/{{.Number}}">{{.Number}}</a>{{if .Unread}} <span class="new">{{t "desk.unread"}}</span>{{end}}</td>
 <td class="nw">{{when .Received}}</td>
 <td>{{t (print "kind." .Kind)}}</td>
 <td>{{t (print "state." .State)}}{{if .SameAs}}<br><small>= {{.SameAs}}</small>{{end}}</td>
@@ -112,7 +112,7 @@
 {{define "desk-report" -}}
 {{$wait := and (eq .R.ReplyMail.State "waiting") (eq .R.ReplyMail.Attempts 0) -}}
 {{template "desk-top" (dict "Title" .R.Number "Token" .Token "Alerts" .Alerts "Problems" .Problems "Refresh" (and $wait .MailOK .Done))}}
-<p><a href="/desk{{if .R.Held}}?state=held{{end}}">{{t "desk.to_list"}}</a></p>
+<p><a href="{{at "/desk"}}{{if .R.Held}}?state=held{{end}}">{{t "desk.to_list"}}</a></p>
 <h1>{{.R.Number}} <span class="state">{{if .R.Held}}{{t "desk.held"}}{{else}}{{t (print "state." .R.State)}}{{end}}</span></h1>
 {{- if .Done}}<p class="said" role="status">{{.Done}}</p>{{end}}
 {{- if .Error}}<div class="said bad" role="alert"><strong>{{t "desk.not_saved"}}</strong><p>{{.Error}}</p></div>{{end}}
@@ -132,7 +132,7 @@
 {{- if .R.Before}}<h2>{{t "form.before"}}</h2><p class="words">{{.R.Before}}</p>{{end}}
 {{- if .R.Screen}}<h2>{{t "form.screen"}}</h2><p class="words mono">{{.R.Screen}}</p>{{end}}
 {{- if .R.Pictures}}<h2>{{t "form.pictures"}}</h2><div class="shots">
-{{- range $i, $p := .R.Pictures}}<a href="/desk/r/{{$.R.Number}}/picture/{{$i}}"><img src="/desk/r/{{$.R.Number}}/picture/{{$i}}" alt="{{t "status.picture"}}" width="{{$p.Width}}" height="{{$p.Height}}"></a>{{end}}</div>{{end}}
+{{- range $i, $p := .R.Pictures}}<a href="{{at "/desk"}}/r/{{$.R.Number}}/picture/{{$i}}"><img src="{{at "/desk"}}/r/{{$.R.Number}}/picture/{{$i}}" alt="{{t "status.picture"}}" width="{{$p.Width}}" height="{{$p.Height}}"></a>{{end}}</div>{{end}}
 {{- range .R.Messages}}<h2>{{t "desk.later"}} <span class="when">{{when .At}}</span></h2><p class="words">{{.Text}}</p>{{end}}
 </section>
 <section class="ours">
@@ -140,9 +140,9 @@
 <h2>{{t "desk.why_held"}}</h2>
 <ul>{{range .R.Signs}}<li>{{t (print "sign." .)}}</li>{{end}}</ul>
 <p>{{t "desk.real_text"}}</p>
-<form method="post" action="/desk/r/{{.R.Number}}/real"><input type="hidden" name="token" value="{{.Token}}"><p class="actions"><button class="btn primary" type="submit">{{t "desk.real"}}</button></p></form>
+<form method="post" action="{{at "/desk"}}/r/{{.R.Number}}/real"><input type="hidden" name="token" value="{{.Token}}"><p class="actions"><button class="btn primary" type="submit">{{t "desk.real"}}</button></p></form>
 {{- else}}
-<form method="post" action="/desk/r/{{.R.Number}}/save">
+<form method="post" action="{{at "/desk"}}/r/{{.R.Number}}/save">
 <input type="hidden" name="token" value="{{.Token}}">
 <div class="field"><label for="d-kind">{{t "desk.kind"}}</label>
 <select id="d-kind" name="kind">{{range .Kinds}}<option value="{{.}}"{{if eq . $.In.Kind}} selected{{end}}>{{t (print "kind." .)}}</option>{{end}}</select></div>
@@ -156,7 +156,7 @@
 <div class="field"><label for="d-case">{{t "desk.case"}}</label><p class="hint">{{t "desk.case_hint"}}</p><input id="d-case" name="case" type="text" class="w-s mono" maxlength="20" value="{{.In.Case}}"></div>
 <div class="field"><label for="d-fixed">{{t "desk.fixed_in"}}</label><p class="hint">{{t "desk.fixed_hint"}}</p><input id="d-fixed" name="fixed_in" type="text" class="w-m mono" maxlength="40" value="{{.In.FixedIn}}"></div>
 <div class="field"><label for="d-same">{{t "desk.same_as"}}</label><p class="hint">{{t "desk.same_hint"}}</p><input id="d-same" name="same_as" type="text" class="w-s mono" maxlength="20" value="{{.In.SameAs}}">
-{{- if .R.SameAs}}<p class="hint"><a href="/desk/r/{{.R.SameAs}}">{{t "desk.follows" "number" .R.SameAs}}</a></p>{{end}}</div>
+{{- if .R.SameAs}}<p class="hint"><a href="{{at "/desk"}}/r/{{.R.SameAs}}">{{t "desk.follows" "number" .R.SameAs}}</a></p>{{end}}</div>
 <div class="field"><label for="d-reply">{{t "desk.reply"}}</label><p class="hint">{{t "desk.reply_hint"}}</p><textarea id="d-reply" name="reply" rows="7" maxlength="{{.Max}}">
 {{.In.Reply}}</textarea></div>
 <div class="field"><label for="d-note">{{t "desk.note"}}</label><p class="hint">{{t "desk.note_hint"}}</p><textarea id="d-note" name="note" rows="4" maxlength="{{.Max}}">
@@ -175,16 +175,16 @@
 {{- else if not .MailOK}}<p>{{t "desk.error_mail_off"}}</p>
 {{- else if not .MailSame}}
 <p>{{t "desk.mail_text" "n" (num .DailyMail)}}</p>
-<form method="post" action="/desk/r/{{.R.Number}}/mail"><input type="hidden" name="token" value="{{.Token}}"><p class="actions"><button class="btn plain" type="submit">{{t "desk.mail"}}</button></p></form>
+<form method="post" action="{{at "/desk"}}/r/{{.R.Number}}/mail"><input type="hidden" name="token" value="{{.Token}}"><p class="actions"><button class="btn plain" type="submit">{{t "desk.mail"}}</button></p></form>
 {{- end}}
 {{- end}}
 {{- if .CanDraft}}
 <h2>{{t "desk.draft_title"}}</h2>
-<p><a href="/desk/r/{{.R.Number}}/draft">{{t "desk.draft_link"}}</a></p>
+<p><a href="{{at "/desk"}}/r/{{.R.Number}}/draft">{{t "desk.draft_link"}}</a></p>
 {{- end}}
 {{- end}}
 <h2>{{t "desk.delete_title"}}</h2>
-<p><a href="/desk/r/{{.R.Number}}/delete">{{t "desk.delete_link"}}</a></p>
+<p><a href="{{at "/desk"}}/r/{{.R.Number}}/delete">{{t "desk.delete_link"}}</a></p>
 </section>
 </div>
 {{template "desk-bottom"}}
@@ -195,15 +195,15 @@
 <h1>{{t "delete.title" "number" .R.Number}}</h1>
 <p>{{t "desk.delete_text"}}</p>
 <div class="actions">
-<form method="post" action="/desk/r/{{.R.Number}}/delete"><input type="hidden" name="token" value="{{.Token}}"><button class="btn danger" type="submit">{{t "delete.yes"}}</button></form>
-<a class="btn plain" href="/desk/r/{{.R.Number}}">{{t "delete.no"}}</a>
+<form method="post" action="{{at "/desk"}}/r/{{.R.Number}}/delete"><input type="hidden" name="token" value="{{.Token}}"><button class="btn danger" type="submit">{{t "delete.yes"}}</button></form>
+<a class="btn plain" href="{{at "/desk"}}/r/{{.R.Number}}">{{t "delete.no"}}</a>
 </div>
 {{template "desk-bottom"}}
 {{- end}}
 
 {{define "desk-draft" -}}
 {{template "desk-top" (dict "Title" (t "desk.draft_title") "Token" .Token)}}
-<p><a href="/desk/r/{{.R.Number}}">{{.R.Number}}</a></p>
+<p><a href="{{at "/desk"}}/r/{{.R.Number}}">{{.R.Number}}</a></p>
 <h1>{{t "desk.draft_title"}}</h1>
 <p>{{t "desk.draft_text"}}</p>
 {{- if .Error}}<div class="said bad" role="alert"><p>{{.Error}}</p></div>{{end}}
@@ -212,7 +212,7 @@
 <textarea id="d-block" class="mono" rows="18" readonly>
 {{.Block}}</textarea></div>
 {{- end}}
-<form method="post" action="/desk/r/{{.R.Number}}/draft">
+<form method="post" action="{{at "/desk"}}/r/{{.R.Number}}/draft">
 <input type="hidden" name="token" value="{{.Token}}">
 <div class="field"><label for="d-se">{{t "desk.draft_summary_en"}}</label><textarea id="d-se" name="summary_en" rows="4" maxlength="{{.Max}}">
 {{.SummaryEN}}</textarea></div>

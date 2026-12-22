@@ -1,16 +1,19 @@
-package main
+package support
 
 import (
 	"bytes"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// This program is no part of the panel: no other package can import it, and the release archive does not
-// carry it. The archive is what the Makefile's dist-assemble copies, one named source after the other.
+// This program is no part of the panel. The release archive does not carry its files: it holds what the
+// Makefile's dist-assemble copies, one named source after the other.
 func TestNotInThePanelOrItsArchive(t *testing.T) {
 	makefile, err := os.ReadFile("../Makefile")
 	if err != nil {
@@ -40,16 +43,76 @@ func TestNotInThePanelOrItsArchive(t *testing.T) {
 	if regexp.MustCompile(`(^|[^\w-])\.?/?support/`).MatchString(string(makefile)) {
 		t.Error("the Makefile names support/")
 	}
-	// Go refuses to import a "package main", so being one is the proof that nothing imports this program.
-	files, _ := filepath.Glob("*.go")
+}
+
+const module = "github.com/alicelik/celikpanel"
+
+// importsOf gives the imports of the Go files in a folder of the repository, tests left out.
+func importsOf(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	files, _ := filepath.Glob(filepath.Join("..", dir, "*.go"))
 	for _, f := range files {
-		if data, err := os.ReadFile(f); err != nil || !regexp.MustCompile(`(?m)^package main$`).Match(data) {
-			t.Errorf("%s is not of package main (%v)", f, err)
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range parsed.Imports {
+			name, _ := strconv.Unquote(i.Path.Value)
+			out = append(out, name)
 		}
 	}
-	if len(files) < 10 {
-		t.Fatal(files)
+	return out
+}
+
+// It imports the standard library and nothing else, and none of the programs that the panel's release
+// builds imports it, whatever way round.
+func TestImportsApart(t *testing.T) {
+	if len(importsOf(t, "support")) < 50 || len(importsOf(t, "support/cmd/support")) == 0 {
+		t.Fatal("this program's files are not where they were")
 	}
+	for _, dir := range []string{"support", "support/cmd/support"} {
+		for _, name := range importsOf(t, dir) {
+			if first, _, _ := strings.Cut(name, "/"); strings.Contains(first, ".") && !(dir != "support" && name == module+"/support") {
+				t.Errorf("%s imports %s", dir, name)
+			}
+		}
+	}
+	makefile, err := os.ReadFile("../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	var next []string
+	for _, m := range regexp.MustCompile(`[ \t]\./((?:cmd|deploy|tools)/[\w/-]+)`).FindAllStringSubmatch(string(makefile), -1) {
+		next = append(next, m[1])
+	}
+	for len(next) > 0 {
+		dir := next[0]
+		next = next[1:]
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if dir == "support" || strings.HasPrefix(dir, "support/") {
+			t.Error("a program of the panel imports support")
+			continue
+		}
+		for _, name := range importsOf(t, dir) {
+			if rest, ok := strings.CutPrefix(name, module+"/"); ok {
+				next = append(next, rest)
+			}
+		}
+	}
+	for _, dir := range []string{"cmd/panel", "cmd/agent", "cmd/recovery", "cmd/firewall-restore"} {
+		if !seen[dir] {
+			t.Errorf("%s is no longer among the Makefile's programs", dir)
+		}
+	}
+	t.Logf("%d packages looked at", len(seen))
 }
 
 // The fonts are the site's own files, byte for byte.

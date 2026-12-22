@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -83,14 +83,16 @@ func pngHeader(w, h uint32, depth, colour, interlace byte) []byte {
 	return append(binary.BigEndian.AppendUint32(raw, crc32.ChecksumIEEE(raw[12:29])), make([]byte, 64)...)
 }
 
+func draw(raw []byte) (cleanPicture, error) { return redraw(raw, time.Now().Add(pictureTime)) }
+
 func TestPicturesAreDrawnAnew(t *testing.T) {
 	raw := append(testPNG(20, 10), []byte("<?php system('id');")...)
-	p, err := redraw(raw)
+	p, err := draw(raw)
 	if err != nil || p.Type != typePNG || p.Width != 20 || p.Height != 10 || bytes.Contains(p.Data, []byte("php")) {
 		t.Fatal(p.Type, p.Width, err)
 	}
 	photo := append(withExif(testJPEG(corner(64, 32)), 1, binary.BigEndian), []byte("<script>")...)
-	if p, err = redraw(photo); err != nil || bytes.Contains(p.Data, []byte("GPS")) || bytes.Contains(p.Data, []byte("Exif")) || bytes.Contains(p.Data, []byte("script")) {
+	if p, err = draw(photo); err != nil || bytes.Contains(p.Data, []byte("GPS")) || bytes.Contains(p.Data, []byte("Exif")) || bytes.Contains(p.Data, []byte("script")) {
 		t.Fatal(err, "notes kept")
 	}
 }
@@ -101,7 +103,7 @@ func TestPhotoOrientation(t *testing.T) {
 	places := map[int][2]int{1: {0, 0}, 2: {1, 0}, 3: {1, 1}, 4: {0, 1}, 5: {0, 0}, 6: {1, 0}, 7: {1, 1}, 8: {0, 1}}
 	for o, at := range places {
 		for _, order := range []binary.ByteOrder{binary.BigEndian, binary.LittleEndian} {
-			p, err := redraw(withExif(testJPEG(corner(64, 32)), o, order))
+			p, err := draw(withExif(testJPEG(corner(64, 32)), o, order))
 			if err != nil {
 				t.Fatal(o, err)
 			}
@@ -127,7 +129,7 @@ func TestPhotoOrientation(t *testing.T) {
 	for i := range 60 { // broken notes never break the picture
 		cut := withExif(raw, 6, binary.BigEndian)
 		cut[2+4+i%40] ^= 0xff
-		if _, err := redraw(cut); err != nil {
+		if _, err := draw(cut); err != nil {
 			t.Fatal(i, err)
 		}
 	}
@@ -144,12 +146,12 @@ func TestHostilePictures(t *testing.T) {
 		"empty jpeg":  {[]byte("\xff\xd8\xff"), errPictureBroken},
 		"png bomb":    {pngHeader(60000, 60000, 8, 2, 0), errPictureSize},
 		"png huge":    {pngHeader(0xffffffff, 1, 8, 2, 0), errPictureSize},
-		"png 16 bit":  {pngHeader(5400, 5400, 16, 6, 0), errPictureSize},
-		"png passes":  {pngHeader(5400, 5400, 8, 6, 1), errPictureSize},
+		"png 16 bit":  {pngHeader(3500, 3500, 16, 6, 0), errPictureSize},
+		"png passes":  {pngHeader(3500, 3500, 8, 6, 1), errPictureSize},
 		"png zero":    {pngHeader(0, 10, 8, 2, 0), errPictureBroken},
 		"png no data": {pngHeader(10, 10, 8, 2, 0), errPictureBroken},
 	} {
-		if _, err := redraw(c.raw); !errors.Is(err, c.want) {
+		if _, err := draw(c.raw); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
@@ -158,22 +160,127 @@ func TestHostilePictures(t *testing.T) {
 	at := bytes.Index(big, []byte{0xff, 0xc0})
 	binary.BigEndian.PutUint16(big[at+5:], 65000)
 	binary.BigEndian.PutUint16(big[at+7:], 65000)
-	if _, err := redraw(big); !errors.Is(err, errPictureSize) {
+	if _, err := draw(big); !errors.Is(err, errPictureSize) {
 		t.Error(err)
 	}
 	progressive := testJPEG(corner(16, 16))
 	progressive[at+1] = 0xc2
-	binary.BigEndian.PutUint16(progressive[at+5:], 5400)
-	binary.BigEndian.PutUint16(progressive[at+7:], 5400)
-	if _, err := redraw(progressive); !errors.Is(err, errPictureSize) {
+	binary.BigEndian.PutUint16(progressive[at+5:], 3900)
+	binary.BigEndian.PutUint16(progressive[at+7:], 4000)
+	if _, err := draw(progressive); !errors.Is(err, errPictureSize) {
 		t.Error("progressive:", err)
 	}
 	good := testJPEG(corner(40, 40))
 	for i := range good { // every single changed byte: an error or a picture, never a panic
 		bad := bytes.Clone(good)
 		bad[i] ^= 0x5a
-		_, _ = redraw(bad)
-		_, _ = redraw(bad[:i])
+		_, _ = draw(bad)
+		_, _ = draw(bad[:i])
+	}
+}
+
+// manyScans is a progressive grey picture of w x h pixels whose data is cut into so many scans. Each has only
+// a few bytes ("nothing more in these blocks") and yet sends the decoder over every block.
+func manyScans(w, h, scans int) []byte {
+	seg := func(marker byte, body ...byte) []byte {
+		return append(binary.BigEndian.AppendUint16([]byte{0xff, marker}, uint16(len(body)+2)), body...)
+	}
+	size := binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{8}, uint16(h)), uint16(w))
+	raw := append([]byte{0xff, 0xd8}, seg(0xdb, append([]byte{0}, bytes.Repeat([]byte{1}, 64)...)...)...)
+	raw = append(raw, seg(0xc2, append(size, 1, 1, 0x11, 0)...)...)
+	one := append([]byte{1}, make([]byte, 15)...) // a table with one code, the bit 0
+	raw = append(raw, seg(0xc4, append(append([]byte{0x00}, one...), 0)...)...)
+	raw = append(raw, seg(0xc4, append(append([]byte{0x10}, one...), 0xe0)...)...)
+	blocks := (w + 7) / 8 * ((h + 7) / 8)
+	raw = append(append(raw, seg(0xda, 1, 1, 0, 0, 0, 0)...), make([]byte, (blocks+7)/8)...)
+	var scan []byte
+	bits, n := 0, 0
+	for left := blocks; left > 0 || n%8 != 0; left -= 1<<15 - 1 {
+		code, long := 1<<14-1, 15 // the run of 32767 empty blocks
+		if left <= 0 {
+			code, long = 1, 1 // filled up with ones
+		}
+		for b := long - 1; b >= 0; b-- {
+			if bits, n = bits<<1|code>>b&1, n+1; n%8 == 0 {
+				if scan = append(scan, byte(bits)); byte(bits) == 0xff {
+					scan = append(scan, 0)
+				}
+			}
+		}
+	}
+	for range scans - 1 {
+		raw = append(append(raw, seg(0xda, 1, 1, 0, 1, 63, 0)...), scan...)
+	}
+	return append(raw, 0xff, 0xd9)
+}
+
+// A small file with thousands of scans would keep the one decoder busy for minutes: it is refused before
+// it is decoded, and a decoder that got it all the same ends when its time is over.
+func TestManyScans(t *testing.T) {
+	if p, err := draw(manyScans(200, 100, maxScans)); err != nil || p.Width != 200 || p.Height != 100 {
+		t.Fatal("an ordinary number of scans:", err)
+	}
+	if _, err := draw(manyScans(200, 100, maxScans+1)); !errors.Is(err, errPictureBroken) {
+		t.Fatal(err)
+	}
+	raw := manyScans(4000, 4000, 5000)
+	start := time.Now()
+	if _, err := draw(raw); !errors.Is(err, errPictureBroken) || time.Since(start) > 2*time.Second {
+		t.Fatal(err, time.Since(start))
+	}
+	limit := 500 * time.Millisecond
+	start = time.Now()
+	_, late, err := decode(&timedReader{file: bytes.NewReader(raw), until: start.Add(limit)}, typeJPEG)
+	took := time.Since(start)
+	t.Logf("%d bytes, %d scans: refused at once; the decoder on its own ended after %v", len(raw), 5000, took)
+	if !late || err == nil || took < limit || took > limit+5*time.Second {
+		t.Fatal(late, err, took)
+	}
+	// Time over before the start: every kind of picture is refused as too much work, nothing hangs.
+	for _, raw := range [][]byte{testPNG(5, 5), testJPEG(corner(8, 8))} {
+		if _, err := redraw(raw, time.Now()); err == nil {
+			t.Fatal("drawn after its time")
+		}
+	}
+}
+
+// The decoder steps over some bytes that stand between the parts of a JPEG. A walk that reads them in
+// another way would measure another picture than the one that is decoded: such a file is refused.
+func TestOddJPEGs(t *testing.T) {
+	good := testJPEG(corner(40, 24))
+	at := bytes.Index(good, []byte{0xff, 0xc0})
+	scan := bytes.Index(good, []byte{0xff, 0xda})
+	put := func(i int, more ...byte) []byte { return append(append(bytes.Clone(good[:i]), more...), good[i:]...) }
+	frame := bytes.Clone(good[at : at+19])
+	for name, raw := range map[string][]byte{
+		"ff 00 before a part":    put(at, 0xff, 0x00),
+		"ff 00 with a length":    put(2, append([]byte{0xff, 0x00, 0x00, 0x15}, frame...)...),
+		"a restart mark outside": put(at, 0xff, 0xd3),
+		"loose bytes":            put(at, 1, 2, 3),
+		"a second start":         put(at, 0xff, 0xd8),
+		"two frames":             put(scan, frame...),
+		"no end":                 good[:len(good)-2],
+		"colours changed later":  append(bytes.Clone(good[:len(good)-2]), 0xff, 0xee, 0, 14, 'A', 'd', 'o', 'b', 'e', 0, 0, 0, 0, 0, 0, 0, 0xff, 0xd9),
+	} {
+		if _, err := draw(raw); !errors.Is(err, errPictureBroken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := draw(put(at, 0xff, 0xff)); err != nil { // fill bytes are allowed
+		t.Error("fill bytes:", err)
+	}
+	// Red, green and blue instead of brightness and colour: a second picture is made of them.
+	rgb := bytes.Clone(good)
+	rgb[at+10], rgb[at+13], rgb[at+16] = 'R', 'G', 'B'
+	rgb[scan+5], rgb[scan+7], rgb[scan+9] = 'R', 'G', 'B'
+	if p, err := draw(rgb); err != nil || p.Width != 40 {
+		t.Error("RGB:", err)
+	}
+	binary.BigEndian.PutUint16(rgb[at+5:], 3900)
+	binary.BigEndian.PutUint16(rgb[at+7:], 4000)
+	rgb[at+11] = 0x11 // no smaller colour parts: 3 bytes and 4 more for a pixel
+	if _, err := draw(rgb); !errors.Is(err, errPictureSize) {
+		t.Error("large RGB:", err)
 	}
 }
 
@@ -409,7 +516,7 @@ func TestMessages(t *testing.T) {
 
 func TestSettings(t *testing.T) {
 	env := map[string]string{"PORT": "5000"}
-	c, err := loadConfig(func(k string) string { return env[k] })
+	c, err := Load(func(k string) string { return env[k] })
 	if err != nil || c.Listen != "127.0.0.1:5000" || c.mailOK() || len(c.DeskProblems) != 1 || c.MaxBody != 1<<20 || c.Address != "" {
 		t.Fatal(err, c)
 	}
@@ -417,7 +524,7 @@ func TestSettings(t *testing.T) {
 		"SUPPORT_TO": operator, "DESK_PASSWORD": "1234567", "DESK_LANGUAGE": "TR", "KEEP_CLOSED_DAYS": "30", "KEEP_SUSPICIOUS_DAYS": "10", "DATA_LIMIT_MB": "500", "REQUEST_LIMIT_KB": "4096"} {
 		env[k] = v
 	}
-	c, err = loadConfig(func(k string) string { return env[k] })
+	c, err = Load(func(k string) string { return env[k] })
 	if err != nil || !c.noticesOK() || len(c.DeskProblems)+len(c.OtherProblems) != 0 || c.Address != "https://support.example.test" ||
 		c.DeskLanguage != "tr" || c.KeepClosedDays != 30 || c.KeepHeldDays != 10 || c.DataLimit != 500<<20 || c.MaxBody != 4<<20 {
 		t.Fatal(err, c)
@@ -428,9 +535,27 @@ func TestSettings(t *testing.T) {
 			bad[a] = b
 		}
 		bad[k] = v
-		c, err := loadConfig(func(k string) string { return bad[k] })
+		c, err := Load(func(k string) string { return bad[k] })
 		if err != nil || len(c.NoticeProblems)+len(c.DeskProblems)+len(c.OtherProblems) != 1 {
 			t.Errorf("%s=%s: %v %+v", k, v, err, c)
+		}
+	}
+	// Where to listen and to answer must be right, or the program does not start.
+	for want, env := range map[string]map[string]string{
+		"missing=PORT":            {},
+		"invalid=PORT":            {"PORT": "70000"},
+		"invalid=SUPPORT_SOCKET":  {"SUPPORT_SOCKET": "support.sock"},
+		"invalid=SUPPORT_PATH":    {"PORT": "1", "SUPPORT_PATH": "/support", "SUPPORT_PATH_TR": "/tr/destek/"},
+		"invalid=SUPPORT_PATH_TR": {"PORT": "1", "SUPPORT_PATH": "/support/"},
+	} {
+		if _, err := Load(func(k string) string { return env[k] }); err == nil || err.Error() != want {
+			t.Errorf("%v, want %s", err, want)
+		}
+	}
+	for _, tr := range []string{"/support/", "/support/tr/", "//", "/", "/a/../b/", "/a b/", "https://x/", "/Destek/"} {
+		env := map[string]string{"PORT": "1", "SUPPORT_PATH": "/support/", "SUPPORT_PATH_TR": tr}
+		if _, err := Load(func(k string) string { return env[k] }); err == nil {
+			t.Errorf("Turkish address %q taken", tr)
 		}
 	}
 	// Missing settings close only their own part.

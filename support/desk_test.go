@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"encoding/csv"
@@ -56,6 +56,15 @@ func TestSignInLimits(t *testing.T) {
 	}
 	if rec := r2.post("/desk/signin", url.Values{"password": {testPassword}}, from("192.0.2.10")); rec.Code != 429 {
 		t.Fatal(rec.Code)
+	}
+	r2.restart() // a restart gives nobody new tries: the day's total is on the disk
+	if rec := r2.post("/desk/signin", url.Values{"password": {testPassword}}, from("192.0.2.11")); rec.Code != 429 {
+		t.Fatal("tries forgotten:", rec.Code)
+	}
+	r2.clk.add(24 * time.Hour)
+	r2.restart()
+	if rec := r2.post("/desk/signin", url.Values{"password": {testPassword}}, from("192.0.2.12")); rec.Code != 303 {
+		t.Fatal("a day later:", rec.Code)
 	}
 	for _, c := range known {
 		if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/desk" {

@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"fmt"
@@ -12,12 +12,14 @@ import (
 
 // clientKey is the visitor's address as the domain's web server saw it. The web server adds it at the
 // right end of X-Forwarded-For; whatever stands to the left came from the visitor and is not read. The
-// header is believed only from a connection on this machine. IPv6 counts per /64. The address is used
-// for the limits only and stays in memory: no record and no log line holds it.
+// header is believed only on the Unix socket and from a connection on this machine. IPv6 counts per /64.
+// The address is used for the limits only and stays in memory: no record and no log line holds it.
 func clientKey(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	ip := net.ParseIP(host)
-	if ip != nil && ip.IsLoopback() {
+	local, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if local != nil && local.Network() == "unix" || ip != nil && ip.IsLoopback() {
+		ip = nil
 		if lines := r.Header.Values("X-Forwarded-For"); len(lines) > 0 {
 			last := lines[len(lines)-1]
 			last = last[strings.LastIndexByte(last, ',')+1:]

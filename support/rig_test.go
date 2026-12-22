@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -261,7 +261,7 @@ func (r *rig) status(lang, key string, pairs ...string) *httptest.ResponseRecord
 	for i := 0; i < len(pairs); i += 2 {
 		v.Set(pairs[i], pairs[i+1])
 	}
-	return r.post(statusPath(lang), v, header("Origin", "null"))
+	return r.post(r.cfg.statusPath(lang), v, header("Origin", "null"))
 }
 
 func (r *rig) record(number string) *report {

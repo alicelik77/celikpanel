@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -33,9 +33,9 @@ func (s *Server) buildNoticeOfReport(rec *report, now time.Time) ([]byte, error)
 	b.WriteString(get("desk.system") + ": " + get("system."+rec.System) + "\n\n")
 	b.WriteString(firstCharacters(rec.What, 300) + "\n\n")
 	if s.cfg.Address != "" {
-		b.WriteString(get("mail.open") + "\n" + s.cfg.Address + "/desk/r/" + rec.Number + "\n")
+		b.WriteString(get("mail.open") + "\n" + s.cfg.Address + s.at("/desk/r/") + rec.Number + "\n")
 	} else {
-		b.WriteString(get("mail.open_desk") + "\n")
+		b.WriteString(get("mail.open_desk", "desk", s.at("/desk")) + "\n")
 	}
 	return s.composeMail(s.cfg.To, get("mail.new_subject", "kind", get("kind."+rec.Kind), "number", rec.Number), strings.ToLower(rec.Number)+".report", b.String(), now)
 }
@@ -47,7 +47,7 @@ func (s *Server) buildNoticeOfHeld(waiting int, now time.Time) ([]byte, error) {
 	n := strconv.Itoa(waiting)
 	body := s.texts.get(lang, "mail.held_text", "n", n) + "\n"
 	if s.cfg.Address != "" {
-		body += s.cfg.Address + "/desk?state=held\n"
+		body += s.cfg.Address + s.at("/desk?state=held\n")
 	}
 	body += "\n" + s.texts.get(lang, "mail.held_note") + "\n"
 	return s.composeMail(s.cfg.To, s.texts.get(lang, "mail.held_subject", "n", n), randomID()+".held", body, now)

@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// The desk (/desk): where the operator reads and answers. Not linked from the public pages, never
+// The desk (/desk under BaseEN): where the operator reads and answers. Not linked from the public pages, never
 // indexed, never cached, without a script. One password (DESK_PASSWORD) opens it.
 //
 // Every change is a POST from this site's own page with the session's token. Everything a visitor typed
@@ -96,9 +96,9 @@ func (c *call) t(key string, pairs ...string) string { return c.s.texts.get(c.la
 func (d *desk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.headers(w.Header())
 	c := &call{desk: d, w: w, r: r, lang: d.language(r)}
-	path := r.URL.Path
+	path := strings.TrimPrefix(r.URL.Path, d.s.cfg.BaseEN)
 	if path == "/desk/" {
-		http.Redirect(w, r, "/desk", http.StatusMovedPermanently)
+		http.Redirect(w, r, d.s.at("/desk"), http.StatusMovedPermanently)
 		return
 	}
 	if len(d.s.cfg.DeskProblems) > 0 {
@@ -129,13 +129,13 @@ func (d *desk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.signIn()
 			return
 		}
-		http.Redirect(w, r, "/desk", http.StatusSeeOther)
+		http.Redirect(w, r, d.s.at("/desk"), http.StatusSeeOther)
 		return
 	case "/desk/language":
 		if to := r.URL.Query().Get("to"); known(languages, to) {
-			http.SetCookie(w, deskCookie(languageCookie, to, 365*24*time.Hour))
+			http.SetCookie(w, c.s.deskCookie(languageCookie, to, 365*24*time.Hour))
 		}
-		http.Redirect(w, r, "/desk", http.StatusSeeOther)
+		http.Redirect(w, r, d.s.at("/desk"), http.StatusSeeOther)
 		return
 	}
 	var ok bool
@@ -144,7 +144,7 @@ func (d *desk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case r.Method == http.MethodPost:
 			c.message(http.StatusUnauthorized, "desk.not_done", "desk.session_over")
 		case path != "/desk":
-			http.Redirect(w, r, "/desk", http.StatusSeeOther)
+			http.Redirect(w, r, d.s.at("/desk"), http.StatusSeeOther)
 		default:
 			c.show(http.StatusOK, "desk-signin", nil)
 		}
@@ -178,8 +178,8 @@ func randomToken() string {
 	return b64.EncodeToString(raw)
 }
 
-func deskCookie(name, value string, life time.Duration) *http.Cookie {
-	c := &http.Cookie{Name: name, Value: value, Path: "/desk", Secure: true, HttpOnly: true,
+func (s *Server) deskCookie(name, value string, life time.Duration) *http.Cookie {
+	c := &http.Cookie{Name: name, Value: value, Path: s.at("/desk"), Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(life / time.Second)}
 	if life <= 0 {
 		c.MaxAge = -1
@@ -214,6 +214,11 @@ func (c *call) signIn() {
 	given, right := hashOf(c.r.PostForm.Get("password")), hashOf(c.s.cfg.DeskPassword)
 	if subtle.ConstantTimeCompare(given[:], right[:]) != 1 {
 		c.s.events.count("desk_refused:password")
+		if !knownBrowser { // a restart does not give the day's tries anew
+			_ = c.s.store.setNotice(func(n *notice) {
+				n.Tries = slices.DeleteFunc(append(slices.Clone(n.Tries), now.UTC()), func(at time.Time) bool { return now.Sub(at) >= 24*time.Hour })
+			})
+		}
 		c.show(http.StatusUnauthorized, "desk-signin", map[string]any{"Error": c.t("desk.wrong_password")})
 		return
 	}
@@ -237,10 +242,10 @@ func (c *call) signIn() {
 	}
 	c.sessions[hashOf(value)] = session{expires: now.Add(sessionLife), token: randomToken()}
 	c.mu.Unlock()
-	http.SetCookie(c.w, deskCookie(sessionCookie, value, sessionLife))
-	http.SetCookie(c.w, deskCookie(knownCookie, c.knownValue(now.Add(knownLife)), knownLife))
+	http.SetCookie(c.w, c.s.deskCookie(sessionCookie, value, sessionLife))
+	http.SetCookie(c.w, c.s.deskCookie(knownCookie, c.knownValue(now.Add(knownLife)), knownLife))
 	c.s.events.count("desk_signed_in")
-	http.Redirect(c.w, c.r, "/desk", http.StatusSeeOther)
+	http.Redirect(c.w, c.r, c.s.at("/desk"), http.StatusSeeOther)
 }
 
 func (d *desk) session(r *http.Request) (session, bool) {
@@ -265,8 +270,8 @@ func (c *call) signOut() {
 		delete(c.sessions, hashOf(cookie.Value))
 		c.mu.Unlock()
 	}
-	http.SetCookie(c.w, deskCookie(sessionCookie, "", 0))
-	http.Redirect(c.w, c.r, "/desk", http.StatusSeeOther)
+	http.SetCookie(c.w, c.s.deskCookie(sessionCookie, "", 0))
+	http.Redirect(c.w, c.r, c.s.at("/desk"), http.StatusSeeOther)
 }
 
 // knownValue marks a browser that signed in with the present password. It opens nothing.
@@ -431,12 +436,12 @@ func (c *call) list() {
 		return path + "?" + q.Encode()
 	}
 	data := map[string]any{"Rows": rows, "Found": len(entries), "Kind": kind, "State": state, "Search": search, "Kinds": kinds, "General": generalStates, "OfKind": kindStates, "PageNo": page, "Pages": pages,
-		"Export": link("/desk/reports.csv", 1), "Deleted": c.r.URL.Query().Get("done") == "delete"}
+		"Export": link(c.s.at("/desk/reports.csv"), 1), "Deleted": c.r.URL.Query().Get("done") == "delete"}
 	if page > 1 {
-		data["Newer"] = link("/desk", page-1)
+		data["Newer"] = link(c.s.at("/desk"), page-1)
 	}
 	if page < pages {
-		data["Older"] = link("/desk", page+1)
+		data["Older"] = link(c.s.at("/desk"), page+1)
 	}
 	data["Total"], data["HeldCount"] = c.s.store.counts()
 	data["Alerts"], data["Problems"] = c.alerts()
@@ -515,11 +520,11 @@ func (c *call) report(number, action string) {
 	case action == "mail" && post:
 		c.mailReply(rec)
 	case action == "real" && post:
-		c.finish(c.s.store.update(number, func(r *report) error { r.Held = false; return nil }), "/desk/r/"+number+"?done=real")
+		c.finish(c.s.store.update(number, func(r *report) error { r.Held = false; return nil }), c.s.at("/desk/r/")+number+"?done=real")
 	case action == "delete" && !post:
 		c.show(http.StatusOK, "desk-delete", map[string]any{"R": rec})
 	case action == "delete":
-		target := "/desk?done=delete"
+		target := c.s.at("/desk?done=delete")
 		if rec.Held {
 			target += "&state=held"
 		}
@@ -625,7 +630,7 @@ func (c *call) save(rec *report) {
 		err := c.s.store.decide(rec.Number, in)
 		switch {
 		case err == nil:
-			c.finish(nil, "/desk/r/"+rec.Number+"?done=save")
+			c.finish(nil, c.s.at("/desk/r/")+rec.Number+"?done=save")
 			return
 		case errors.Is(err, errSameSelf), errors.Is(err, errSameMissing), errors.Is(err, errHeld):
 			problem = err.Error()
@@ -739,7 +744,17 @@ func (c *call) mailReply(rec *report) {
 		c.replies.drop(now)
 		c.mu.Unlock()
 	}
-	c.finish(err, "/desk/r/"+rec.Number+"?done=mail")
+	c.finish(err, c.s.at("/desk/r/")+rec.Number+"?done=mail")
+}
+
+// seedTries counts the wrong passwords of the last day after a restart, those of everybody together.
+func (d *desk) seedTries(tries []time.Time) {
+	now := d.s.now()
+	for _, at := range tries {
+		if now.Sub(at) < 24*time.Hour {
+			d.unknown.seed(at)
+		}
+	}
 }
 
 // seedReplies counts the answers mailed in the last day after a restart.

@@ -1,4 +1,4 @@
-package main
+package support
 
 import (
 	"crypto/hmac"
@@ -69,7 +69,7 @@ type answer struct {
 	Outcome string `json:"outcome"` // received, refused, not_received
 	Reason  string `json:"reason,omitempty"`
 	Number  string `json:"number,omitempty"`
-	Link    string `json:"link,omitempty"` // the private status link, from the site's root
+	Link    string `json:"link,omitempty"` // the private status link, from the root of the site
 	Field   string `json:"field,omitempty"`
 	Text    string `json:"text,omitempty"` // the reason in words
 	status  int
@@ -264,7 +264,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	asJSON := strings.Contains(r.Header.Get("Accept"), "application/json")
 	f := &sentForm{form: form{Kind: kindProblem, Lang: "en", System: "unknown"}}
 	if r.Method != http.MethodPost {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, s.cfg.homePath("en"), http.StatusSeeOther)
 		return
 	}
 	if !ownOrigin(r) {
@@ -435,11 +435,11 @@ func (s *Server) accept(f *sentForm, client string) *answer {
 		s.events.count("held")
 	}
 	s.poke()
-	return received(rec.Number, f.Lang, key)
+	return s.received(rec.Number, f.Lang, key)
 }
 
-func received(number, lang, key string) *answer {
-	return &answer{OK: true, Outcome: "received", Number: number, Link: statusPath(lang) + "#" + key, status: http.StatusOK}
+func (s *Server) received(number, lang, key string) *answer {
+	return &answer{OK: true, Outcome: "received", Number: number, Link: s.cfg.statusPath(lang) + "#" + key, status: http.StatusOK}
 }
 
 func (s *Server) sentBefore(ticket, print, nonce, lang string) *answer {
@@ -456,7 +456,7 @@ func (s *Server) sentBeforeLocked(ticket, print, nonce, lang string) *answer {
 	if u.print != print {
 		return refused(http.StatusConflict, "ticket")
 	}
-	return received(u.number, lang, statusKey(s.store.secret(), nonce))
+	return s.received(u.number, lang, statusKey(s.store.secret(), nonce))
 }
 
 // statusKey is the 160-bit key of a report's status page. With a ticket it is made from the ticket and
@@ -523,7 +523,7 @@ func (s *Server) handleForm(w http.ResponseWriter, r *http.Request, lang string)
 				keep.Set(k, v)
 			}
 		}
-		target := homePath(language(l))
+		target := s.cfg.homePath(language(l))
 		if len(keep) > 0 {
 			target += "?" + keep.Encode()
 		}
@@ -552,7 +552,7 @@ func (s *Server) handleForm(w http.ResponseWriter, r *http.Request, lang string)
 			}
 		}
 		if len(keep) > 0 {
-			data["Switch"] = homePath(map[string]string{"en": "tr", "tr": "en"}[lang]) + "?" + keep.Encode()
+			data["Switch"] = s.cfg.homePath(map[string]string{"en": "tr", "tr": "en"}[lang]) + "?" + keep.Encode()
 		}
 	}
 	s.show(w, http.StatusOK, lang, "form", data)
