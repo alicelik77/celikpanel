@@ -8,6 +8,7 @@ package membership
 // is written here either.
 
 import (
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,6 +23,7 @@ type page struct {
 	licenses []License
 	now      int64
 	csrf     string
+	ticket   string // of a guarded form (robots.go)
 	get      phpVars
 	post     phpVars
 }
@@ -37,6 +39,8 @@ var messages = map[string][2]string{
 	"invalid_email":           {"Geçerli bir e-posta adresi girin.", "Enter a valid email address."},
 	"password_length":         {"Parola 8 ile 128 karakter arasında olmalı, en az bir harf ve bir rakam içermeli.", "Use a password of 8 to 128 characters with at least one letter and one digit."},
 	"invalid_login":           {"E-posta veya parola doğru değil.", "The email or password is incorrect."},
+	"robot_check":             {"Otomatik kayıtlara karşı kısa denetim tamamlanamadı. Tarayıcınızda JavaScript açık olsun ve yeniden deneyin.", "The short check against automatic sign-ups was not completed. Make sure JavaScript is on in your browser and try again."},
+	"sign_up_closed":          {"Şu anda çok fazla kayıt isteği var. Lütfen birkaç saat sonra yeniden deneyin. Var olan hesaplar etkilenmez.", "There are too many sign-up requests right now. Please try again in a few hours. Existing accounts are not affected."},
 	"sign_in_paused":          {"Bu hesap için çok fazla yanlış parola denendi. 15 dakika sonra yeniden deneyin ya da “Parolamı unuttum” ile yeni bir parola belirleyin; o zaman hemen girebilirsiniz.", "Too many wrong passwords were tried for this account. Try again in 15 minutes, or choose a new password with “Forgot password”; you can then sign in at once."},
 	"password_changed":        {"Parolanız değiştirildi. Diğer bütün oturumlar kapatıldı.", "Your password was changed. Every other session was ended."},
 	"signed_out_everywhere":   {"Bütün oturumlar kapatıldı.", "Every session was ended."},
@@ -92,8 +96,18 @@ func (p *page) titles() map[string]string {
 }
 
 func (p *page) formStart(b *strings.Builder, action string) {
-	b.WriteString(`<form method="post" action="/account/?action=` + htmlEscape(action) + `&amp;lang=` + htmlEscape(p.lang) + `">`)
+	check := ""
+	if p.ticket != "" && action == p.action {
+		check = `" data-ticket="` + htmlEscape(p.ticket) + `" data-worker="/account/?action=` + robotScript + `" data-parts="` + strconv.Itoa(workParts) +
+			`" data-bits="` + strconv.Itoa(workBits) + `" data-least="` + strconv.FormatInt(ticketLeast.Milliseconds(), 10)
+	}
+	b.WriteString(`<form method="post" action="/account/?action=` + htmlEscape(action) + `&amp;lang=` + htmlEscape(p.lang) + check + `">`)
 	b.WriteString(`<input type="hidden" name="csrf" value="` + htmlEscape(p.csrf) + `">`)
+	if check != "" {
+		b.WriteString(`<input type="hidden" name="ticket" autocomplete="off"><input type="hidden" name="work" autocomplete="off">` +
+			`<p hidden><label>Website<input name="` + trapField + `" tabindex="-1" autocomplete="off"></label></p>` +
+			`<noscript><p class="member-notice member-error">` + p.t("Bu form için tarayıcınızda JavaScript açık olmalı.", "This form needs JavaScript to be on in your browser.") + `</p></noscript>`)
+	}
 }
 
 func (p *page) passwordField(b *strings.Builder, autocomplete string) {
@@ -160,7 +174,11 @@ func (p *page) render() string {
 	}
 	// view.php:44-49
 	b.WriteString(`<!doctype html><html lang="` + htmlEscape(p.lang) + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` + "\n")
-	b.WriteString(`<title>` + htmlEscape(titles[action]) + ` · CelikPanel</title><link rel="icon" href="/assets/favicon-v2.svg"><link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/account/member.css"><script src="/account/member.js" defer></script></head>` + "\n")
+	b.WriteString(`<title>` + htmlEscape(titles[action]) + ` · CelikPanel</title><link rel="icon" href="/assets/favicon-v2.svg"><link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/account/member.css"><script src="/account/member.js" defer></script>`)
+	if p.ticket != "" {
+		b.WriteString(`<script src="/account/?action=` + robotScript + `" defer></script>`)
+	}
+	b.WriteString(`</head>` + "\n")
 	b.WriteString(`<body class="member-page"><a class="member-skip" href="#main">` + p.t("İçeriğe geç", "Skip to content") + `</a>` + "\n")
 	b.WriteString(`<header class="member-header"><a href="/" class="member-brand"><img src="/assets/favicon-v2.svg" alt="" width="28" height="28">CelikPanel</a><nav aria-label="` +
 		p.t("Hesap menüsü", "Account navigation") + `"><a href="?action=` + htmlEscape(action) + `&amp;lang=` + other)

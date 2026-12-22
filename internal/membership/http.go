@@ -44,7 +44,8 @@ type Handler struct {
 	// WallClock: nil means the real clock (tests fix it).
 	WallClock func() time.Time
 	// Log receives one line per failed request: a class, never a value.
-	Log func(string)
+	Log     func(string)
+	tickets tickets
 	// beforeSave lets a test hold a request just before its session is written.
 	beforeSave func()
 }
@@ -173,6 +174,12 @@ func (x *exchange) run(get phpVars, action string, arrayAction bool) error {
 		x.respond(http.StatusRequestEntityTooLarge)
 		return nil
 	}
+	if action == robotScript && !arrayAction && x.r.Method == http.MethodGet {
+		x.w.Header().Set("Content-Type", "text/javascript; charset=UTF-8")
+		x.w.Write(checkScript)
+		x.written = true
+		return nil
+	}
 	if x.api {
 		return x.panelAPI(service, config, ip, action)
 	}
@@ -191,8 +198,12 @@ func MailSender(config Config, log func(string)) Sender {
 		if purpose == "verify" {
 			subject, intro = "CelikPanel email verification / E-posta dogrulama", "Confirm your email / E-postanizi dogrulayin:"
 		}
+		later := ""
+		if purpose == "verify" {
+			later = "\nAn address that is not confirmed is deleted after 3 days. / Dogrulanmayan adres 3 gun sonra silinir.\n"
+		}
 		body := "CelikPanel\n\n" + intro + "\n" + link +
-			"\n\nValid for 30 minutes. If you did not request this, ignore this email.\n30 dakika gecerlidir. Istegi siz yapmadiysaniz bu e-postayi yok sayin.\n"
+			"\n\nValid for 30 minutes. If you did not request this, ignore this email.\n30 dakika gecerlidir. Istegi siz yapmadiysaniz bu e-postayi yok sayin.\n" + later
 		if purpose == "changed" {
 			subject = "CelikPanel password changed / Parolaniz degisti"
 			body = "CelikPanel\n\nThe password of your account was changed and every sign-in was ended.\nIf this was not you, choose a new password now:\n" +
@@ -509,6 +520,9 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 	}
 	view := &page{lang: lang, action: action, member: member, err: errorCode, notice: notice, issued: issued,
 		licenses: licenses, now: service.Now(), csrf: data.CSRF, get: get, post: post}
+	if guardedForms[action] {
+		view.ticket = x.h.tickets.issue(action, data.CSRF, x.h.wall())
+	}
 	body := view.render()
 	x.w.Header().Set("Content-Type", "text/html; charset=UTF-8")
 	x.finishSession()
@@ -540,6 +554,9 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 	}
 	if arrayAction {
 		return "", ErrInvalidRequest
+	}
+	if guardedForms[action] && (post.str(trapField) != "" || !x.h.tickets.redeem(action, x.sess.data.CSRF, post.str("ticket"), post.str("work"), now)) {
+		return "", ErrRobotCheck
 	}
 	email, password, id := post.str("email"), post.str("password"), post.str("id")
 	data := &x.sess.data

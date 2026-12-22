@@ -214,6 +214,9 @@ func (s *Service) Register(email string) error {
 	if err != nil {
 		return err
 	}
+	if err := s.mayMail(email, "verify"); err != nil {
+		return err
+	}
 	hash, err := hashPassword(randomHex(32))
 	if err != nil {
 		return err
@@ -225,10 +228,25 @@ func (s *Service) Register(email string) error {
 		email, hash, s.Now(), "2026-10-30"); err != nil {
 		return err
 	}
-	return s.RequestToken(email, "verify")
+	return s.queueLink(email, "verify")
 }
 
-// RequestToken asks for a verify or reset mail. The mail is written to the outbox and sent by
+// mayMail counts one request for a mail with a link. The two kinds are counted apart, so that
+// nobody can use up a member's reset mails by signing up with the member's address.
+func (s *Service) mayMail(email, purpose string) error {
+	if s.send == nil {
+		return ErrMailUnavailable
+	}
+	if err := s.Limit("mail-"+purpose+":"+email, 3, 3600); err != nil {
+		return err
+	}
+	if purpose == "verify" {
+		return s.strangerMail()
+	}
+	return nil
+}
+
+// RequestToken asks for a verify or reset mail; a reset only ever goes to a confirmed address. The mail is written to the outbox and sent by
 // DeliverMail, so the answer and the time it takes are the same whether or not the address is
 // eligible, and a mail server that is away costs the member nothing but a wait.
 func (s *Service) RequestToken(email, purpose string) error {
@@ -239,15 +257,16 @@ func (s *Service) RequestToken(email, purpose string) error {
 	if purpose != "verify" && purpose != "reset" {
 		return ErrInvalidRequest
 	}
-	if s.send == nil {
-		return ErrMailUnavailable
-	}
-	if err := s.Limit("mail:"+email, 3, 3600); err != nil {
+	if err := s.mayMail(email, purpose); err != nil {
 		return err
 	}
+	return s.queueLink(email, purpose)
+}
+
+func (s *Service) queueLink(email, purpose string) error {
 	ctx, cancel := read()
 	defer cancel()
-	if _, err := s.db.ExecContext(ctx, queueMail("email=$3 AND NOT (verified=1 AND $1::text='verify')"), purpose, s.Now(), email); err != nil {
+	if _, err := s.db.ExecContext(ctx, queueMail("email=$3 AND verified=CASE WHEN $1::text='verify' THEN 0 ELSE 1 END"), purpose, s.Now(), email); err != nil {
 		return err
 	}
 	s.kickMail()

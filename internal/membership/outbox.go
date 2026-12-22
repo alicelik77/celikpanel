@@ -45,11 +45,15 @@ func (s *Service) kickMail() {
 }
 
 // DeliverMail sends what the outbox holds until ctx ends. log hears a line when a mail is
-// given up: its kind, never whose it is.
+// given up: its kind, never whose it is. Accounts whose address nobody confirmed go here too.
 func (s *Service) DeliverMail(ctx context.Context, log func(string)) {
 	ticker := time.NewTicker(mailPoll)
 	defer ticker.Stop()
+	forgotten := int64(0)
 	for {
+		if now := s.Now(); now-forgotten >= 3600 && s.Ready() == nil && s.forgetUnconfirmed() == nil {
+			forgotten = now
+		}
 		for ctx.Err() == nil && s.send != nil && s.Ready() == nil {
 			handled, err := s.deliverNext(log)
 			if err != nil || !handled {
@@ -120,4 +124,22 @@ func (s *Service) deliverNext(log func(string)) (bool, error) {
 	// Not when the member asked again meanwhile: that mail is still owed.
 	_, err = s.db.ExecContext(ctx, "DELETE FROM mail_outbox WHERE member_id=$1 AND purpose=$2 AND created=$3 AND attempts=$4", member, purpose, created, attempts)
 	return true, err
+}
+
+// forgetUnconfirmed deletes the accounts whose address was not confirmed in unconfirmedLife. One
+// whose link still works, or whose mail still waits, stays until that has ended. Such an account
+// never had a licence: signing in needs the confirmed address.
+func (s *Service) forgetUnconfirmed() error {
+	return s.atomic(func(ctx context.Context, tx *sql.Tx) error {
+		now := s.Now()
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tokens t USING members m WHERE m.id=t.member_id AND m.verified=0 AND t.expires<=$1`, now); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM members m WHERE verified=0 AND created<=$1
+			AND NOT EXISTS (SELECT 1 FROM tokens WHERE member_id=m.id)
+			AND NOT EXISTS (SELECT 1 FROM mail_outbox WHERE member_id=m.id)
+			AND NOT EXISTS (SELECT 1 FROM licenses WHERE member_id=m.id)
+			AND NOT EXISTS (SELECT 1 FROM events WHERE member_id=m.id)`, now-unconfirmedLife)
+		return err
+	})
 }

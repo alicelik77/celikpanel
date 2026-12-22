@@ -1,5 +1,5 @@
 """Exercise real HTTP sessions/CSRF/email links and activation without sending mail."""
-import http.cookiejar, json, os, re, subprocess, sys, time, urllib.request, urllib.parse, urllib.error, sqlite3
+import hashlib, http.cookiejar, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.parse, urllib.error, sqlite3
 from pathlib import Path
 base='http://127.0.0.1:8379'
 private=Path(sys.argv[1])
@@ -26,6 +26,18 @@ def request(action='home',data=None,origin=None):
  try:
   with opener.open(req,timeout=20) as r:return r.status,r.read().decode(),r.headers
  except urllib.error.HTTPError as e:return e.code,e.read().decode(),e.headers
+def checked(body):
+ '''The answer to the Go service's sign-up check, from its own script where there is a node; nothing for the PHP page.'''
+ found=re.search(r'data-ticket="([^"]+)".*?data-parts="(\d+)" data-bits="(\d+)" data-least="(\d+)"',body)
+ if not found:return {}
+ ticket,parts,bits,least=found[1],int(found[2]),int(found[3]),int(found[4]);nonce=ticket.split('.')[0];opened=time.time()
+ if shutil.which('node'):
+  run='globalThis.self={postMessage:a=>console.log(a)};require("vm").runInThisContext(require("fs").readFileSync(0,"utf8"));self.onmessage({data:%s})'%json.dumps({'nonce':nonce,'parts':parts,'bits':bits})
+  work=subprocess.run(['node','-e',run],input=request('check.js')[1],check=True,capture_output=True,text=True,timeout=60).stdout.strip()
+ else:
+  work=','.join(next(str(n) for n in range(1<<62) if int.from_bytes(hashlib.sha256(f'{nonce}:{i}:{n}'.encode()).digest()[:4],'big')>>(32-bits)==0) for i in range(parts))
+ time.sleep(max(0,least/1000+.1-(time.time()-opened)))
+ return {'ticket':ticket,'work':work}
 def csrf(body):return re.search(r'name="csrf" value="([a-f0-9]{64})"',body)[1]
 def latest(purpose,email):
  for _ in range(100): # the Go service mails a moment after its answer
@@ -44,7 +56,7 @@ check('Oturumunuz yenilendi' in bad,'CSRF rejects')
 check(not list((private/'mail').glob('*.json')),'CSRF does not send mail')
 _,bad,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad)},'https://attacker.example')
 check('İstek tamamlanamadı' in bad,'cross-origin rejected')
-_,body,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad)})
+_,body,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad),**checked(bad)})
 check('e-posta gönderildi' in body or 'e-posta yola çıktı' in body,'registration feedback')
 token=latest('verify',email)
 _,body,_=request('verify')

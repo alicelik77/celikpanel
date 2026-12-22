@@ -205,6 +205,13 @@ behind the web server of its own machine.
   or a notice is given up after a day, a password reset after half an hour. The link is made when the
   mail is sent, so none is ever stored readable. The answer is the same for an address without an
   account and does not depend on the mail server.
+- **Signing up is guarded**, because it mails an address nobody has confirmed. The two forms that can do
+  so (create an account, send the confirmation again) need a short silent computation by the page's
+  script; without scripts they say so and cannot be used. A ticket counts once, for one form and one
+  session, for half an hour, and not before three seconds; a field no person sees must stay empty.
+  All visitors together get 20 such mails an hour and 60 a day; past that only signing up waits. A
+  password reset goes to confirmed addresses only and is not counted there. An account whose address
+  is not confirmed is deleted after three days.
 - **Passwords** have 8 to 128 characters with a letter and a digit. For one account, ten tries in 15
   minutes from one address, and twenty wrong ones in 15 minutes from all addresses together; the second
   limit is one an outsider can reach, so it ends by itself and a new password by mail lifts it at once.

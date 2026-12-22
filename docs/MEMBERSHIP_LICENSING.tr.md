@@ -222,6 +222,13 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   ve bilgilendirmeden bir gün, parola sıfırlamadan yarım saat sonra vazgeçilir. Bağlantı posta
   gönderilirken üretilir; hiçbiri okunabilir biçimde saklanmaz. Yanıt, hesabı olmayan bir adres için de
   aynıdır ve posta sunucusuna bağlı değildir.
+- **Kayıt korunur**, çünkü kimsenin doğrulamadığı bir adrese posta gönderir. Bunu yapabilen iki form
+  (hesap oluştur, doğrulama postasını yeniden gönder) sayfanın betiğinden kısa, sessiz bir hesap ister;
+  betik kapalıysa bunu söyler ve kullanılamaz. Bir bilet bir kez, tek form ve tek oturum için, yarım
+  saat boyunca ve en erken üç saniye sonra geçerlidir; insanın görmediği bir alan boş kalmalıdır. Bütün
+  ziyaretçilere birlikte saatte 20, günde 60 böyle posta gider; aşılırsa yalnız kayıt bekler. Parola
+  sıfırlama yalnız doğrulanmış adreslere gider ve bu sayıya girmez. Adresi doğrulanmayan hesap üç gün
+  sonra silinir.
 - **Parola** 8–128 karakterdir, en az bir harf ve bir rakam içerir. Tek hesap için bir adresten 15
   dakikada on deneme, bütün adreslerden birlikte 15 dakikada yirmi yanlış deneme yapılabilir; ikinci
   sınıra dışarıdan biri ulaşabilir, bu yüzden kendiliğinden biter ve postayla belirlenen yeni parola onu

@@ -67,6 +67,8 @@ for _ in {1..50}; do
     if curl -fsS http://127.0.0.1:8379/account/ >/dev/null 2>&1; then break; fi
     sleep 0.1
 done
+# Another program on that port would have answered in its place.
+grep -q 'listening on' "$work/server.log" || { cat "$work/server.log" >&2; exit 1; }
 MEMBERSHIP_PSQL=1 python3 portal-membership/tests/http_flow_test.py "$work/private"
 kill "$server_pid"
 wait "$server_pid"

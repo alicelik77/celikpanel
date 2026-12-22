@@ -868,6 +868,9 @@ yayımlanır, sitelerinin hiçbirinde PHP kullanılmaz ve veritabanı gerekiyors
   için her yerden gelen yanlış parolalara sınır, giriş yapmışken parola değiştirme, her yerden çıkış ve
   parola değişince giden posta. Parola en az 8 karakterdir, bir harf ve bir rakam içerir (sahip, 22
   Aralık 2026; önceden herhangi 12 karakterdi).
+- **Robotlar.** Önceki hizmetteki hesapların neredeyse hepsini robotlar açtı ve hiç doğrulamadı; her kayıt
+  bir yabancıya posta gönderir. Bu yüzden kayıt tarayıcıda bir hesap ister, toplam sınırı vardır ve
+  doğrulanmayan hesaplar unutulur; betik kapalıyken kimse kaydolamaz.
 - **Boş başlar.** Önceki hizmetin üye hesapları ve lisansları taşınmaz (sahipten başka kimsenin
   yoktu). İmza anahtarı aynıdır: paneller onun açık yarısını tanır ve program başka bir anahtarla
   başlamaz. Şeması yeni bir veritabanının 1. sürümüdür; dönüştürülecek bir şey yoktur.

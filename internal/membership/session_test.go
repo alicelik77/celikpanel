@@ -26,6 +26,8 @@ type signedIn struct {
 	csrf   string
 }
 
+func newJar() http.CookieJar { jar, _ := cookiejar.New(nil); return jar }
+
 var csrfPattern = regexp.MustCompile(`name="csrf" value="([a-f0-9]{64})"`)
 
 func (s *signedIn) page(t *testing.T, method, query string, form url.Values) (int, string) {

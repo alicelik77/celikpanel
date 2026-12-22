@@ -879,6 +879,9 @@ CelikPanel, none of his sites uses PHP, and a database, where one is needed, is 
   everywhere, and a mail after a password change. A password has at least 8 characters with a letter
   and a digit (the owner, 22 December 2026; before, 12 characters of any kind).
   [MEMBERSHIP_LICENSING.md](MEMBERSHIP_LICENSING.md) holds its settings and its safeguards.
+- **Robots.** Nearly every account of the earlier service was made by one and never confirmed, and each
+  sign-up mails a stranger. Signing up therefore requires a computation in the browser, has a total
+  limit, and forgets unconfirmed accounts; without scripts nobody can sign up.
 - **It starts empty.** Member accounts and licences of the earlier service are not carried over
   (nobody but the owner had one). The signing key is the same: panels pin its public half, and the
   program refuses to start with any other. Its schema is version 1 of a new database, so there is
