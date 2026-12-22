@@ -1228,6 +1228,10 @@
     ],
     "spec.systems.v_html": [
       {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
+        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+      },
+      {
         "cite": "internal/supportdata/os-releases.json:6",
         "says": "\"version\": \"13\", \"codename\":"
       },
@@ -1481,6 +1485,10 @@
       }
     ],
     "systems.table.note": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
+        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+      },
       {
         "cite": "internal/supportdata/os-releases.json:4",
         "says": "development: a rolling release used for development, supported as it is today"
