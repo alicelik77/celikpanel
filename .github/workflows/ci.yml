@@ -603,6 +603,9 @@ jobs:
           show_php
       - name: Verify membership and server license protocol
         run: bash deploy/test-membership.sh
+      # The runner image ships PostgreSQL; the script starts a private one on a socket.
+      - name: Verify the member service on PostgreSQL
+        run: bash deploy/test-membership-go.sh
       - name: Verify fresh and resumed installer license entry with real panel
         run: |
           go build -o "$RUNNER_TEMP/license-entry-panel" ./cmd/panel

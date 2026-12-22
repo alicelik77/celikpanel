@@ -865,6 +865,42 @@ ordinary licence path at the next request. Evidence: tests only; the owner's own
 of his servers is the first run on real systems. This amendment does not authorize contacting
 the live licence service, changing the live portal or updating installed panels.
 
+**Amendment, 22 December 2026 (the owner): the member service runs on PostgreSQL, beside the
+website.** Changed by the owner on 22 December 2026: celikpanel.net is served by a server that runs
+CelikPanel, none of his sites uses PHP, and a database, where one is needed, is PostgreSQL.
+
+- **What is built.** `cmd/membership` with `internal/membership`: accounts, e-mail confirmation,
+  sign-in, password reset, licences, activation, refresh and release from a server, with the pages
+  and the panel API of `portal-membership/`. It is one program with its tables in a PostgreSQL
+  database of its own; no payment, order or renewal by payment is in it. It answers at `/account/`
+  of celikpanel.net itself; there is no second name for it.
+- **Added to what the pages did before:** mail that waits for a mail server that is away, a limit on
+  wrong passwords for one account from everywhere, a password change while signed in, signing out
+  everywhere, and a mail after a password change. A password has at least 8 characters with a letter
+  and a digit (the owner, 22 December 2026; before, 12 characters of any kind).
+  [MEMBERSHIP_LICENSING.md](MEMBERSHIP_LICENSING.md) holds its settings and its safeguards.
+- **It starts empty.** Member accounts and licences of the earlier service are not carried over
+  (nobody but the owner had one). The signing key is the same: panels pin its public half, and the
+  program refuses to start with any other. Its schema is version 1 of a new database, so there is
+  no migration and nothing to convert.
+- **What an installed panel meets.** Until the new database holds a licence, and afterwards for a
+  licence it does not know, a panel that shows a token made by our key is answered 503, not a
+  rejection: it keeps its receipt for its seven days. Its administrator then enters a new key.
+  Hosted sites are not touched at any point (D-022).
+- **The store comes later, on this base.** The payment work keeps the same packages; its tables
+  become schema version 2 of this database, made by an explicit command, and its SQL is written for
+  PostgreSQL. This amendment sells nothing and changes no price or term.
+
+**Resilience (D-025).** Affected: the availability of the licence service (never of hosted
+workloads) and the persisted record of accounts and licences. Schema: a new database at version 1;
+a database with another version is answered 503 and never altered. Recovery: the program keeps
+running while its database is away and answers again when it returns; after a restart of the machine
+it starts by itself. Evidence: tests on PostgreSQL that race the deciding changes, the page and API
+flow test, and one check on Ubuntu 26.04 with a panel that had been activated at the earlier
+service. Open: tables made by a later version need their own explicit step; no copy of the database
+outside the server's own backups. This amendment does not authorize contacting the live licence
+service, changing the live portal or updating installed panels.
+
 ## D-046 · No mail without a password: sites send only through authenticated submission
 
 *2026-11-04 (owner's decision: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · phase 1 (read-only report and sending mailboxes) for alpha.124, phase 2 (closing) for alpha.125; lab check of phase 2 recorded on lab/alpha114-acceptance (a125-mail)*

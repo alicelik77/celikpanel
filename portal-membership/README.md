@@ -1,5 +1,8 @@
 # Central membership application
 
+This is the PHP form of the member service. Its successor on PostgreSQL is `cmd/membership`; see
+[docs/MEMBERSHIP_LICENSING.md](../docs/MEMBERSHIP_LICENSING.md).
+
 The public account entry selects a content-addressed application staged outside
 `httpdocs`. Member data, sessions, the license signing key and mail credentials
 belong in the private directory. They must never enter source control or a portal

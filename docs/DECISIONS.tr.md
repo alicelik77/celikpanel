@@ -854,6 +854,41 @@ lisans yoluna döndürür. Kanıt: yalnız testler; sunucuların sahibin kendisi
 kurulması gerçek sistemlerdeki ilk çalıştırmadır. Bu değişiklik canlı lisans hizmetine
 bağlanmaya, canlı portalı değiştirmeye ya da kurulu panelleri güncellemeye izin vermez.
 
+**Değişiklik, 22 Aralık 2026 (sahip): üye hizmeti PostgreSQL üzerinde, web sitesinin yanında
+çalışır.** Sahip 22 Aralık 2026'da değiştirdi: celikpanel.net CelikPanel çalıştıran bir sunucudan
+yayımlanır, sitelerinin hiçbirinde PHP kullanılmaz ve veritabanı gerekiyorsa PostgreSQL'dir.
+
+- **Yapılan.** `cmd/membership` ve `internal/membership`: hesaplar, e-posta doğrulaması, giriş,
+  parola sıfırlama, lisanslar, etkinleştirme, yenileme ve sunucudan çıkarma; sayfaları ve panel
+  API'si `portal-membership/` ile aynıdır. Tek bir programdır, tabloları kendi PostgreSQL
+  veritabanındadır; içinde ödeme, sipariş ya da ödemeyle yenileme yoktur. Doğrudan celikpanel.net'in
+  `/account/` adresinde yanıt verir; ayrı bir adı yoktur. Ayarları ve korumaları
+  [MEMBERSHIP_LICENSING.tr.md](MEMBERSHIP_LICENSING.tr.md) dosyasındadır.
+- **Sayfaların önceden yaptıklarına eklenen:** ulaşılamayan posta sunucusunu bekleyen posta, tek hesap
+  için her yerden gelen yanlış parolalara sınır, giriş yapmışken parola değiştirme, her yerden çıkış ve
+  parola değişince giden posta. Parola en az 8 karakterdir, bir harf ve bir rakam içerir (sahip, 22
+  Aralık 2026; önceden herhangi 12 karakterdi).
+- **Boş başlar.** Önceki hizmetin üye hesapları ve lisansları taşınmaz (sahipten başka kimsenin
+  yoktu). İmza anahtarı aynıdır: paneller onun açık yarısını tanır ve program başka bir anahtarla
+  başlamaz. Şeması yeni bir veritabanının 1. sürümüdür; dönüştürülecek bir şey yoktur.
+- **Kurulu bir panelin karşılaştığı.** Yeni veritabanında lisans olana kadar, sonra da tanımadığı
+  bir lisans için, bizim anahtarımızla yapılmış bir belirteç gösteren panele ret değil 503 yanıtı
+  verilir: panel kaydını yedi gününün sonuna kadar korur. Yöneticisi sonra yeni anahtarı girer.
+  Barındırılan sitelere hiçbir aşamada dokunulmaz (D-022).
+- **Satış sonra, bu temelin üstüne gelir.** Ödeme işi aynı paketleri kullanır; tabloları bu
+  veritabanının açık bir komutla yapılan 2. şema sürümü olur ve SQL'i PostgreSQL için yazılır. Bu
+  değişiklik hiçbir şey satmaz, fiyat ya da koşul değiştirmez.
+
+**Dayanıklılık (D-025).** Etkilenen: lisans hizmetinin erişilebilirliği (barındırılan hizmetlerin
+hiçbir zaman) ve hesaplarla lisansların kalıcı kaydı. Şema: 1. sürümde yeni bir veritabanı; başka
+sürümdeki bir veritabanına 503 yanıtı verilir ve o asla değiştirilmez. Kurtarma: veritabanı yokken
+program çalışmayı sürdürür, geri gelince yeniden yanıt verir; makine yeniden başlayınca kendiliğinden
+başlar. Kanıt: karar veren değişiklikleri yarıştıran PostgreSQL testleri, sayfa ve API akış testi ve
+önceki hizmette etkinleştirilmiş bir panelle Ubuntu 26.04 üzerinde tek deneme. Açık: sonraki bir
+sürümün tabloları kendi açık adımını ister; veritabanının sunucunun kendi yedekleri dışında kopyası
+yoktur. Bu değişiklik canlı lisans hizmetine bağlanmaya, canlı portalı değiştirmeye ya da kurulu
+panelleri güncellemeye izin vermez.
+
 ## D-046 · Parolasız posta yok: siteler yalnız kimlik doğrulamalı gönderimle posta gönderir
 
 *2026-11-04 (sahibin kararı: "parolasız posta kesinlikle yasak. spam sorunu olabilir.") · 1. aşama (salt okunur rapor ve gönderim posta kutuları) alpha.124, 2. aşama (kapatma) alpha.125; 2. aşamanın laboratuvar denetimi lab/alpha114-acceptance dalında (a125-mail)*

@@ -174,9 +174,50 @@ bounded refresh, with a 15-minute backoff after failure and no idle retry timer.
 Provisioning used the local signed receipt; login and maintenance remained open.
 This paragraph is historical evidence, not a promise of those exemptions today.
 
+## The member service as a program (PostgreSQL)
+
+`cmd/membership` serves the account pages and the panel API at `/account/` (D-047's amendment of 22
+December 2026). It listens on the loopback, or with `-listen=unix:/PATH` on a socket file,
+behind the web server of its own machine.
+
+- **Start:** `membership serve -private=DIR -behind-web-server -create-tables`. `HOST` and `PORT`
+  come from the environment. `membership public-key -private=DIR` prints the public half of the key
+  in `DIR` and ends with an error when it is not the one installed panels know.
+- **`DIR`** is private to the program's own account and outside every web folder. It holds
+  `signing.key` (base64, mode 0600; a link or a wider mode is refused) and the session files. The
+  program never makes or writes a key. A backup that contains `DIR` contains the key.
+- **Environment:** `SITE_ORIGIN`; `PGDATABASE`, `PGUSER`, `PGPASSWORD` and, when needed, `PGHOST`
+  and `PGPORT`; `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and, when needed, `SMTP_PORT` (465) and
+  `MAIL_SENDER` (the mailbox that signs in). A database on another machine needs
+  `PGSSLMODE=verify-full`. Mail leaves only over verified TLS with a signed-in mailbox.
+- **Tables** are made by `-create-tables` only, only in a completely empty database, all or none. A
+  database that holds anything else is refused and left alone; one that already holds the tables is
+  used as it is.
+- **Changes that decide from what they read** (registration, activation, the one-server rule, release,
+  replacement, removal) take one lock for the database first; the tables' own constraints refuse
+  what must never be true.
+- **The visitor's address** is the last value of `X-Forwarded-For`, and only from the machine's own
+  web server, which must write that header itself (`proxy_set_header X-Forwarded-For $remote_addr`).
+  Without a usable value the answer is 503. Another program on the same machine that can reach the
+  port could name an address of its choice: do not run programs you do not trust beside it.
+- **Mail waits in an outbox.** A request only records that a member is owed a mail; the program sends
+  it, and tries again after 1, 5, 15, 60 and 180 minutes when the mail server is away. A confirmation
+  or a notice is given up after a day, a password reset after half an hour. The link is made when the
+  mail is sent, so none is ever stored readable. The answer is the same for an address without an
+  account and does not depend on the mail server.
+- **Passwords** have 8 to 128 characters with a letter and a digit. For one account, ten tries in 15
+  minutes from one address, and twenty wrong ones in 15 minutes from all addresses together; the second
+  limit is one an outsider can reach, so it ends by itself and a new password by mail lifts it at once.
+  An IPv6 address counts as its /64 in every request limit.
+- **A member** changes the password (the present one is asked) or signs out everywhere on the account
+  page. Every other session ends, unused reset links with it, and after a change a notice is mailed.
+- **When the database does not answer**, is of another version, or holds no licence yet, the answer
+  is 503 and panels keep their receipts. So is the answer to a token made by our key for a licence
+  this database does not know. `-database-is-authority` ends the last rule after a deliberate restore.
+
 ## IP binding and retained receipt compatibility
 
-The central API takes the source IP only from web-server REMOTE_ADDR, never client
+The PHP service takes the source IP only from web-server REMOTE_ADDR, never client
 JSON or forwarded headers. Its front proxy must reliably restore the real peer IP.
 IPv4-mapped IPv6 is normalized. Private/reserved source addresses are rejected.
 The explicit loopback development mail fixture maps its local peer to a fixed test
