@@ -90,7 +90,7 @@ func TestPasswordWorkHoldsNoWriteLock(t *testing.T) {
 	if err := h.s.Register("lock@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", "lock-password-12345"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "verify", "lock-password-12345", "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(h.s.Login("lock@example.com", "lock-password-12345", "8.8.8.8"))

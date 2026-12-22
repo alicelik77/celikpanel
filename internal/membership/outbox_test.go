@@ -68,7 +68,7 @@ func TestTheOutboxWaitsForTheMailServer(t *testing.T) {
 	h.sendWith(sent)
 	token := h.lastMail().Token
 	h.now += 1799
-	if err := h.s.ConsumeToken(token, "reset", "after-the-wait-1"); err != nil {
+	if err := h.s.ConsumeToken(token, "reset", "after-the-wait-1", "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,7 +196,7 @@ func TestWrongPasswordsAreHeldBackWithoutLockingTheOwnerOut(t *testing.T) {
 	if err := h.s.RequestToken(email, "reset"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "owner-password-2"); err != nil {
+	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "owner-password-2", "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 	if err := try("9.9.9.9", email, "owner-password-2"); err != nil {
@@ -246,7 +246,7 @@ func TestChangingThePasswordAndSigningOutEverywhere(t *testing.T) {
 	if must(h.s.MemberByEpoch(m.ID, m.Epoch)) != nil || must(h.s.MemberByEpoch(m.ID, epoch)) == nil {
 		t.Fatal("the old sessions must end and the caller's go on")
 	}
-	if err := h.s.ConsumeToken(oldLink, "reset", "stolen-password-3"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(oldLink, "reset", "stolen-password-3", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("a reset link from before the change: %v", err)
 	}
 	before := len(h.mail)

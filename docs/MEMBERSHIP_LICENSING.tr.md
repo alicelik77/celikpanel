@@ -221,7 +221,8 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   gönderir, posta sunucusu yoksa 1, 5, 15, 60 ve 180 dakika sonra yeniden dener. Doğrulama postasından
   ve bilgilendirmeden bir gün, parola sıfırlamadan yarım saat sonra vazgeçilir. Bağlantı posta
   gönderilirken üretilir; hiçbiri okunabilir biçimde saklanmaz. Yanıt, hesabı olmayan bir adres için de
-  aynıdır ve posta sunucusuna bağlı değildir.
+  aynıdır ve posta sunucusuna bağlı değildir; posta doğurabilen formlar en az saniyenin onda biri kadar
+  sonra yanıt verir, böylece süre de ikisini ayırt ettirmez.
 - **Bir posta kutusuna kaç posta gideceği**, posta gerçekten gönderildiğinde ve her tür için ayrı sayılır:
   saatte üç doğrulama (`ad+herhangi@`, `ad@` sayılır) ve tek hesap için, bağlantının geçerli olduğu yarım
   saatte üç sıfırlama. Böylece durmadan istek yapan biri, üyeyi çalışan bir bağlantıdan yoksun
@@ -235,11 +236,13 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   sonra silinir.
 - **Parola** 8–128 karakterdir, en az bir harf ve bir rakam içerir. Tek hesap için bir adresten 15
   dakikada on deneme, bütün adreslerden birlikte 15 dakikada yirmi yanlış deneme yapılabilir; ikinci
-  sınıra dışarıdan biri ulaşabilir, bu yüzden kendiliğinden biter ve postayla belirlenen yeni parola onu
-  hemen kaldırır; hep yeni ağlardan denemeyi sürdüren biri ona yeniden ulaşabilir. Giriş yapmışken parola
+  sınıra dışarıdan biri ulaşabilir, bu yüzden kendiliğinden biter ve postayla belirlenen yeni parola onu,
+  belirlendiği adres için birinci sınırı da hemen kaldırır; hep yeni ağlardan denemeyi sürdüren biri ona yeniden ulaşabilir. Giriş yapmışken parola
   soran bütün formlar 15 dakikada on denemeyi paylaşır.
 - **Adrese göre istek sınırları:** bir IPv6 adresi /64 ağıyla sayılır. Panellerin bir adresten dakikada 60
   isteği vardır ve aynı /64 içindeki sunucular bunu paylaşır; hakkı bitmiş bulan panel sonra yeniden sorar.
+  Sayfaların formları /64 başına (15 dakikada 30) ve /48 başına (120) sayılır. Birlikte davranan çok sayıda
+  IPv4 adresi girişi yine de yavaşlatabilir, çünkü aynı anda yalnız iki parola denetlenir; durduklarında düzelir.
 - **Oturumlar.** Yalnız giriş yapmış üyenin, en çok 12 saatlik bir oturum dosyası vardır. Ziyaretçinin
   form değeri, dili ve bildirimi imzalı bir çerezdedir; onun için hiçbir şey saklanmaz. Tek oturumun
   istekleri sırayla yanıtlanır; sekizden fazlası beklerse ya da bekleme beş saniyeyi geçerse yanıt 503'tür.

@@ -204,7 +204,8 @@ behind the web server of its own machine.
   it, and tries again after 1, 5, 15, 60 and 180 minutes when the mail server is away. A confirmation
   or a notice is given up after a day, a password reset after half an hour. The link is made when the
   mail is sent, so none is ever stored readable. The answer is the same for an address without an
-  account and does not depend on the mail server.
+  account and does not depend on the mail server; the forms that may owe a mail take at least a tenth of a
+  second to answer, so that the time does not tell the two apart.
 - **How many mails one mailbox gets** is counted when a mail was really sent, each kind for itself: three
   confirmations in an hour, `name+anything@` counted as `name@`, and three resets of one account in the
   half hour a link works. So an outsider who asks again and again cannot leave a member without a link
@@ -218,11 +219,14 @@ behind the web server of its own machine.
   is not confirmed is deleted after three days.
 - **Passwords** have 8 to 128 characters with a letter and a digit. For one account, ten tries in 15
   minutes from one address, and twenty wrong ones in 15 minutes from all addresses together. An outsider
-  can reach the second limit, so it ends by itself and a new password by mail lifts it at once; who goes
+  can reach the second limit, so it ends by itself. A new password by mail lifts it at once, and the first one for the
+  address it is set from; who goes
   on trying from ever new networks can reach it again. Signed in, every form that asks for the password
   shares ten tries in 15 minutes.
 - **Request limits by address:** an IPv6 address counts as its /64. Panels have 60 requests a minute from
-  one address, which servers in one /64 share; one that finds it used up asks again later.
+  one address, which servers in one /64 share; one that finds it used up asks again later. The pages'
+  forms are counted per /64 (30 in 15 minutes) and per /48 (120). Many IPv4 addresses together can still
+  slow signing in, because only two passwords are checked at a time; it recovers when they stop.
 - **Sessions.** Only a signed-in member has a session file, for 12 hours at most. A visitor's form value,
   language and notice are in a signed cookie; nothing is stored for him. Requests of one session are
   answered one after the other; past eight waiting, or five seconds, the answer is 503.

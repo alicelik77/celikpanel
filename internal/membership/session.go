@@ -100,6 +100,13 @@ func (k *sessions) lock(ctx context.Context, id string) (func(), error) {
 	return nil, errSessionBusy
 }
 
+// busy says whether a request has the session id now.
+func (k *sessions) busy(id string) bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.held[id] != nil
+}
+
 func (k *sessions) sign(body string) string {
 	k.mu.Lock()
 	if !k.made {
@@ -141,6 +148,7 @@ type session struct {
 	id     string // of the member's session file, "" while there is none
 	data   sessionData
 	now    func() time.Time
+	ended  bool   // the browser's session ended while this request was on its way
 	unlock func() // gives the browser's session back after the save
 }
 
@@ -156,7 +164,9 @@ func (k *sessions) start(ctx context.Context, dir, cookie string, now func() tim
 		s.data, _ = k.readVisitor(cookie, now().Unix())
 		return s, nil
 	}
-	if _, err := os.Stat(s.path(cookie)); err != nil {
+	// Asked first: a request that is moving the session to a new id has already removed the file.
+	busy := k.busy(cookie)
+	if _, err := os.Stat(s.path(cookie)); err != nil && !busy {
 		return s, nil
 	}
 	unlock, err := k.lock(ctx, cookie)
@@ -172,7 +182,9 @@ func (k *sessions) start(ctx context.Context, dir, cookie string, now func() tim
 		}
 	}
 	if err != nil {
-		s.data = sessionData{}
+		// The file was here when this request came: the request before this one ended the session, or went on
+		// under a new id. Its answer told the browser so; a cookie from here would undo that.
+		s.data, s.ended = sessionData{}, true
 		unlock()
 		return s, nil
 	}
