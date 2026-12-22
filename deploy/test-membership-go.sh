@@ -33,6 +33,8 @@ pg_ctl -D "$work/data" -s -w -l "$work/postgresql.log" -o "-k '$work' -c listen_
 export PGHOST="$work" PGUSER=members PGDATABASE=postgres
 printf 'PostgreSQL %s\n' "$(psql -XAtqc 'SHOW server_version')"
 
+# Without cgo, as the program is published; the tests of the two parts (site_linux_test.go) need it so.
+export CGO_ENABLED=0
 MEMBERSHIP_TEST_POSTGRESQL=1 go test -count=1 -v ./internal/membership ./cmd/membership >"$work/go-test.log" 2>&1 || {
     grep -vE '^(=== |--- PASS|    --- PASS)' "$work/go-test.log" >&2
     exit 1

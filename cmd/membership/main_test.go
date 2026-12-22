@@ -31,6 +31,7 @@ func TestMain(m *testing.M) {
 		os.Args = append([]string{"membership"}, strings.Split(os.Getenv("MEMBERSHIP_ARGS"), "\n")...)
 		main()
 	}
+	startedBySite() // the parts, and what the tests of site.go let run in their place
 	os.Exit(m.Run())
 }
 

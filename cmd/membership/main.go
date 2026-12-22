@@ -4,7 +4,11 @@
 //
 //	membership serve -private DIR [-behind-web-server] [-create-tables]
 //	                 [-database-is-authority] [-listen 127.0.0.1:PORT | -listen unix:/PATH]
+//	membership site -private DIR [the same, but -listen]
 //	membership public-key -private DIR
+//
+// site is what celikpanel.net runs: this service and the support form behind one port, each in a
+// process of its own (site.go).
 //
 // serve listens on HOST and PORT from the environment, or on -listen; on the loopback only.
 // -private names the folder with signing.key and the session files. -behind-web-server
@@ -47,10 +51,14 @@ func main() {
 	switch {
 	case len(os.Args) > 1 && os.Args[1] == "serve":
 		code = runServe(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "site":
+		code = runSite(os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "form": // started by site alone
+		code = runForm(os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "public-key":
 		code = runPublicKey(os.Args[2:])
 	default:
-		logLine("usage: membership serve -private DIR [-behind-web-server] [-create-tables] [-database-is-authority] [-listen 127.0.0.1:PORT] | public-key -private DIR")
+		logLine("usage: membership serve|site -private DIR [-behind-web-server] [-create-tables] [-database-is-authority] [-listen 127.0.0.1:PORT] | public-key -private DIR")
 	}
 	os.Exit(code)
 }
@@ -94,39 +102,50 @@ func listenAddress(flagValue string) (string, error) {
 	return address, nil
 }
 
+type serveFlags struct {
+	private, listen, testHex, testMail *string
+	proxied, create, authority         *bool
+}
+
+func addServeFlags(flags *flag.FlagSet) serveFlags {
+	return serveFlags{
+		private:   flags.String("private", "", "the folder with signing.key and the sessions (absolute)"),
+		listen:    flags.String("listen", "", "loopback address to listen on, or unix:/PATH for a socket file (default: HOST and PORT)"),
+		proxied:   flags.Bool("behind-web-server", false, "the visitor's address is the last value of X-Forwarded-For, written by this machine's web server"),
+		create:    flags.Bool("create-tables", false, "make the tables in a completely empty database"),
+		authority: flags.Bool("database-is-authority", false, "reject a panel whose licence this database does not know (after a deliberate restore)"),
+		testHex:   flags.String("test-signing-public-key", "", "accept this throwaway key instead of the production key (tests)"),
+		testMail:  flags.String("test-mail-dir", "", "write mails to this folder; only while SITE_ORIGIN is http://127.0.0.1:PORT (tests)"),
+	}
+}
+
 func runServe(args []string) int {
 	fail := func(code int, err error) int { logLine("membership serve: " + err.Error()); return code }
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
-	private := flags.String("private", "", "the folder with signing.key and the sessions (absolute)")
-	listen := flags.String("listen", "", "loopback address to listen on, or unix:/PATH for a socket file (default: HOST and PORT)")
-	proxied := flags.Bool("behind-web-server", false, "the visitor's address is the last value of X-Forwarded-For, written by this machine's web server")
-	create := flags.Bool("create-tables", false, "make the tables in a completely empty database")
-	authority := flags.Bool("database-is-authority", false, "reject a panel whose licence this database does not know (after a deliberate restore)")
-	testHex := flags.String("test-signing-public-key", "", "accept this throwaway key instead of the production key (tests)")
-	testMail := flags.String("test-mail-dir", "", "write mails to this folder; only while SITE_ORIGIN is http://127.0.0.1:PORT (tests)")
+	options := addServeFlags(flags)
 	if flags.Parse(args) != nil || flags.NArg() != 0 {
 		return 2
 	}
-	testKey, err := parseTestKey(*testHex)
+	testKey, err := parseTestKey(*options.testHex)
 	if err != nil {
 		return fail(2, err)
 	}
-	address, err := listenAddress(*listen)
+	address, err := listenAddress(*options.listen)
 	if err != nil {
 		return fail(2, err)
 	}
-	if !filepath.IsAbs(*private) {
+	if !filepath.IsAbs(*options.private) {
 		return fail(2, errors.New("name the private folder by its absolute path: -private DIR"))
 	}
-	config, err := membership.LoadConfig(*private, os.Getenv)
+	config, err := membership.LoadConfig(*options.private, os.Getenv)
 	if err != nil {
 		return fail(1, err)
 	}
 	if err := membership.CheckSigningKey(config.SigningKey, testKey); err != nil {
 		return fail(1, err)
 	}
-	config.TestMailDir = *testMail
-	sessions := filepath.Join(*private, "sessions")
+	config.TestMailDir = *options.testMail
+	sessions := filepath.Join(*options.private, "sessions")
 	if err := os.Mkdir(sessions, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return fail(1, errors.New("the sessions folder cannot be made in the private folder"))
 	}
@@ -139,8 +158,8 @@ func runServe(args []string) int {
 	if err != nil {
 		return fail(1, err)
 	}
-	service.SetDatabaseIsAuthority(*authority)
-	if *create {
+	service.SetDatabaseIsAuthority(*options.authority)
+	if *options.create {
 		switch created, err := membership.CreateTables(db); {
 		case errors.Is(err, membership.ErrOtherTables):
 			return fail(1, err)
@@ -161,7 +180,7 @@ func runServe(args []string) int {
 	network := "tcp"
 	if path, ok := strings.CutPrefix(address, "unix:"); ok {
 		network, address = "unix", path
-		if !*proxied {
+		if !*options.proxied {
 			return fail(2, errors.New("a socket file has no visitor address of its own: add -behind-web-server"))
 		}
 		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
@@ -169,7 +188,7 @@ func runServe(args []string) int {
 		}
 	}
 	remote := membership.PeerAddress
-	if *proxied {
+	if *options.proxied {
 		remote = membership.ForwardedAddress
 		if network == "unix" {
 			remote = membership.SocketAddress

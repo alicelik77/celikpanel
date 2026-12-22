@@ -255,6 +255,31 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   panel kaydını korur ve yeniden sorar. Bağ değişmez; kalıcı olarak değişen sunucu için lisansın
   sunucudan çıkarılması gerekir. Aynı ailenin başka bir adresi önceki gibi reddedilir.
 
+### Destek formuyla birlikte
+
+Bir sitenin tek programı ve tek portu vardır. `membership site`, `membership serve` yerine aynı
+argümanlarla çalışır ve o portun arkasında iki bölüm yürütür: `/account/` adresinde üye hizmeti,
+`/support/` ve `/tr/destek/` adreslerinde destek formu (`support/`). Başka her adresin yanıtı 404'tür.
+
+- **Her bölüm ayrı bir süreçtir.** Biri sona ererse öteki sürer; biten bölüm 1, 2, 5, 15 ve sonra her 30
+  saniyede bir yeniden başlatılır, bu arada sayfaları 503 yanıtı verir. Üye hizmeti hiç başlayamazsa program
+  sona erer; böylece panel başlatmanın başarısız olduğunu gösterir.
+- **Form, üye hizmetinden çekirdek eliyle ayrılır** (Landlock, sürüm 6, Linux 6.12): kendi klasörünü, soketinin
+  klasörünü, `/etc`, `/usr/share` ve ad çözme dosyalarını açabilir, başka hiçbir şeyi açamaz: imzalama anahtarını,
+  oturumları, web sitesini ya da öteki süreçlerin `/proc` altında gösterdiklerini. Posta sunucusunun portu
+  dışında hiçbir TCP portuna ulaşamaz, dışarıdaki hiçbir sürece sinyal gönderemez. Anahtarın klasörünün kapalı
+  olduğunu her başlangıçta denetler. **Bu mümkün değilse form kapalı kalır**, üye hizmeti çalışır; nedeni günlükte
+  yazar.
+- **Parolalar paylaşılmaz.** Forma yalnız kendi ayarları bildirilir. Aynı posta sunucusuna kendi posta
+  kutusuyla girer; kutusu yoksa posta göndermez ve üye hizmetininkini asla kullanmaz.
+- **Bellek:** 300 MB'de forma daha fazlası verilmez ve yalnız o sona erer. Bu, panel sınırının bütün programı
+  sona erdireceği 512 MB'nin altındadır.
+- **Ek ortam değişkenleri:** `SUPPORT_SMTP_USER`, `SUPPORT_SMTP_PASSWORD`, `SUPPORT_TO`, `DESK_PASSWORD` ve gerekirse
+  `DESK_LANGUAGE`, `KEEP_CLOSED_DAYS`, `KEEP_SUSPICIOUS_DAYS`, `DATA_LIMIT_MB`, `REQUEST_LIMIT_KB`
+  ([support/README.md](../support/README.md)). Mesajlar, özel klasörün içindeki `support` klasöründedir.
+- **Web sunucusu** bu üç adresi programa göndermeli ve başlıklarına dokunmamalıdır. Panelin kendi düzeninde
+  yanıtı 60 saniye bekler; aynı anda sekiz gönderenle form 10 saniyeden az sürdü.
+
 ## IP bağı ve korunan imzalı kayıtların uyumluluğu
 
 PHP hizmeti kaynak IP'yi yalnız web sunucusunun REMOTE_ADDR değerinden alır;
