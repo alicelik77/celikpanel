@@ -1,0 +1,236 @@
+{{define "form" -}}
+{{template "top" .}}
+<div id="ask">
+<h1>{{t "form.title"}}</h1>
+<p class="lead">{{t "form.lead"}}</p>
+<p class="aside"><strong>{{t "form.security_title"}}</strong> {{t "form.security"}} <a href="{{t "site.security"}}">{{t "form.security_link"}}</a></p>
+{{- with .Answer}}
+<div class="said bad" role="alert"><strong>{{t "form.failed"}}</strong><p>{{.Text}}</p>{{if $.HadPictures}}<p>{{t "form.pictures_again"}}</p>{{end}}</div>
+{{- end}}
+<form id="report" method="post" action="/report" enctype="multipart/form-data" novalidate
+ data-room="{{.Room}}" data-work="{{asset "work.js"}}" data-ticket="/ticket"
+ data-sending="{{t "form.sending"}}" data-shrinking="{{t "form.shrinking"}}" data-failed="{{t "form.failed"}}" data-kept="{{t "form.kept"}}"
+ data-unknown="{{t "form.unknown"}}" data-network="{{t "reason.network"}}" data-large="{{t "reason.too_large"}}" data-server="{{t "reason.server"}}"
+ data-missing="{{t "reason.missing" "field" (t "form.what")}}" data-many="{{t "reason.too_many_pictures"}}" data-type="{{t "reason.picture_type"}}"
+ data-remove="{{t "form.remove"}}">
+<input type="hidden" name="lang" value="{{lang}}">
+<input type="hidden" name="t" value="nojs">
+<input type="hidden" name="ticket" value="">
+<input type="hidden" name="work" value="">
+<div class="gone" aria-hidden="true"><label for="f-leave">{{t "form.leave_empty"}}</label><input id="f-leave" name="leave_empty" type="text" tabindex="-1" autocomplete="off"></div>
+
+<fieldset class="kinds">
+<legend>{{t "form.kind"}}</legend>
+{{- range .Kinds}}
+<label><input type="radio" name="kind" value="{{.}}" id="k-{{.}}"{{if eq . $.Form.Kind}} checked{{end}}><span>{{t (print "kind." .)}}</span></label>
+{{- end}}
+</fieldset>
+{{template "area" (dict "Name" "what" "Value" .Form.What "Max" .Max.what "Rows" 6 "Required" true "Answer" .Answer)}}
+{{template "area" (dict "Name" "before" "Value" .Form.Before "Max" .Max.before "Rows" 3 "Only" true "Answer" .Answer)}}
+{{template "area" (dict "Name" "screen" "Value" .Form.Screen "Max" .Max.screen "Rows" 4 "Only" true "Answer" .Answer)}}
+<p class="aside">{{t "form.secrets"}}</p>
+
+<div class="field" id="pictures-field">
+<label for="f-pictures">{{t "form.pictures"}} <span class="opt">{{t "form.optional"}}</span></label>
+<p class="hint" id="h-pictures">{{t "form.pictures_hint"}}</p>
+<noscript><p class="hint">{{t "form.pictures_nojs" "size" .Size}}</p></noscript>
+<input id="f-pictures" name="picture" type="file" accept="image/png,image/jpeg" multiple aria-describedby="h-pictures">
+<ul id="chosen" class="chosen" hidden></ul>
+</div>
+
+{{template "line" (dict "Name" "version" "Value" .Form.Version "Max" .Max.version "Class" "w-m" "Answer" .Answer)}}
+<div class="field only-problem">
+<label for="f-system">{{t "form.system"}}</label>
+<select id="f-system" name="system">
+{{- range .Systems}}
+<option value="{{.}}"{{if eq . $.Form.System}} selected{{end}}>{{t (print "system." .)}}</option>
+{{- end}}
+</select>
+</div>
+{{- if .Form.Page}}
+{{template "line" (dict "Name" "page" "Value" .Form.Page "Max" .Max.page "Class" "w-l" "Answer" .Answer)}}
+{{- end}}
+{{template "line" (dict "Name" "email" "Value" .Form.Email "Max" .Max.email "Class" "w-l" "Type" "email" "Answer" .Answer)}}
+
+<div class="data">
+<h2>{{t "form.data_title"}}</h2>
+<p>{{t "form.data" "closed" .Closed "held" .Held}} <a href="{{privacy lang}}">{{t "form.data_link"}}</a></p>
+</div>
+<p class="actions"><button class="btn primary" type="submit">{{t "form.send"}}</button></p>
+<div id="said" class="said" role="status" tabindex="-1" hidden></div>
+</form>
+</div>
+<div id="sent" hidden>{{template "sent-box" (dict "Number" "" "Link" "")}}</div>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "area" -}}
+{{$bad := and .Answer (eq .Answer.Field .Name) -}}
+<div class="field{{if .Only}} only-problem{{end}}">
+<label for="f-{{.Name}}">{{t (print "form." .Name)}} <span class="opt">{{if .Required}}{{t "form.required"}}{{else}}{{t "form.optional"}}{{end}}</span></label>
+<p class="hint" id="h-{{.Name}}">{{t (print "form." .Name "_hint")}}</p>
+<textarea id="f-{{.Name}}" placeholder=" " name="{{.Name}}" rows="{{.Rows}}" maxlength="{{.Max}}" aria-describedby="h-{{.Name}}"{{if .Required}} required{{end}}{{if $bad}} aria-invalid="true"{{end}}>
+{{.Value}}</textarea>
+</div>
+{{- end}}
+
+{{define "line" -}}
+{{$bad := and .Answer (eq .Answer.Field .Name) -}}
+<div class="field">
+<label for="f-{{.Name}}">{{t (print "form." .Name)}} <span class="opt">{{t "form.optional"}}</span></label>
+<p class="hint" id="h-{{.Name}}">{{t (print "form." .Name "_hint")}}</p>
+<input id="f-{{.Name}}" name="{{.Name}}" type="{{or .Type "text"}}" class="{{.Class}}" maxlength="{{.Max}}" value="{{.Value}}" aria-describedby="h-{{.Name}}"{{if $bad}} aria-invalid="true"{{end}}>
+</div>
+{{- end}}
+
+{{define "sent" -}}
+{{template "top" .}}
+{{template "sent-box" .}}
+{{template "bottom" .}}
+{{- end}}
+
+{{define "lookup" -}}
+{{template "top" .}}
+<h1>{{t "lookup.title"}}</h1>
+<p class="lead">{{t "lookup.lead"}}</p>
+{{- if .Reason}}
+<div class="said bad" role="alert"><p>{{t (print "reason." .Reason)}}</p></div>
+{{- end}}
+<form id="lookup" method="post" action="{{status lang}}"{{if .Open}} data-open{{end}}>
+<div class="field">
+<label for="f-key">{{t "lookup.key"}}</label>
+<p class="hint" id="h-key">{{t "lookup.key_hint"}}</p>
+<input id="f-key" name="key" type="text" class="w-full mono" maxlength="400" autocomplete="off" spellcheck="false" aria-describedby="h-key">
+</div>
+<p class="actions"><button class="btn primary" type="submit">{{t "lookup.show"}}</button></p>
+</form>
+<p>{{t "lookup.lost"}}</p>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "status" -}}
+{{template "top" .}}
+<p class="number">{{t "status.report"}} <strong>{{.R.Number}}</strong></p>
+<h1>{{t (print "state." .R.State)}}</h1>
+<p class="lead">{{t (print "state." .R.State "_text")}}</p>
+<dl class="facts">
+<div><dt>{{t "status.kind"}}</dt><dd>{{t (print "kind." .R.Kind)}}</dd></div>
+<div><dt>{{t "status.received"}}</dt><dd>{{when .R.Received}}</dd></div>
+{{- if .R.Case}}
+<div><dt>{{t "status.case"}}</dt><dd><a href="{{t "site.problems"}}">{{.R.Case}}</a></dd></div>
+{{- end}}
+{{- if .R.FixedIn}}
+<div><dt>{{if eq .R.Kind "suggestion"}}{{t "status.done_in"}}{{else}}{{t "status.fixed_in"}}{{end}}</dt><dd class="mono">{{.R.FixedIn}}</dd></div>
+{{- end}}
+</dl>
+{{- if .R.Reply}}
+<section>
+<h2>{{t "status.reply"}}</h2>
+<p class="when">{{when .R.ReplyAt}}</p>
+<p class="words">{{.R.Reply}}</p>
+</section>
+{{- end}}
+<section>
+<h2>{{t "status.yours"}}</h2>
+<h3>{{t "form.what"}}</h3>
+<p class="words">{{.R.What}}</p>
+{{- if .R.Before}}
+<h3>{{t "form.before"}}</h3>
+<p class="words">{{.R.Before}}</p>
+{{- end}}
+{{- if .R.Screen}}
+<h3>{{t "form.screen"}}</h3>
+<p class="words">{{.R.Screen}}</p>
+{{- end}}
+{{- if .Pictures}}
+<h3>{{t "form.pictures"}}</h3>
+<div class="shots">
+{{- range $i, $src := .Pictures}}
+<img src="{{$src}}" alt="{{t "status.picture"}}" width="{{(index $.R.Pictures $i).Width}}" height="{{(index $.R.Pictures $i).Height}}">
+{{- end}}
+</div>
+{{- end}}
+{{- range .R.Messages}}
+<h3>{{t "status.added"}} <span class="when">{{when .At}}</span></h3>
+<p class="words">{{.Text}}</p>
+{{- end}}
+</section>
+<section>
+<h2>{{t "status.add"}}</h2>
+{{- if .Reason}}
+<div class="said bad" role="alert"><strong>{{t "status.not_added"}}</strong><p>{{.Reason}}</p></div>
+{{- end}}
+{{- if gt .Left 0}}
+<form method="post" action="{{status lang}}#{{.Key}}">
+<input type="hidden" name="key" value="{{.Key}}">
+<input type="hidden" name="do" value="message">
+<div class="field">
+<label for="f-message">{{t "form.message"}}</label>
+<p class="hint" id="h-message">{{t "status.add_hint"}}</p>
+<textarea id="f-message" name="message" rows="4" maxlength="{{.Max}}" aria-describedby="h-message" required>
+{{.Typed}}</textarea>
+</div>
+<p class="actions"><button class="btn primary" type="submit">{{t "status.add_send"}}</button></p>
+</form>
+{{- else}}
+<p>{{t "reason.messages_full"}}</p>
+{{- end}}
+</section>
+<section>
+<h2>{{t "status.delete_title"}}</h2>
+<p>{{t "status.delete_text" "closed" .Closed}}</p>
+<form method="post" action="{{status lang}}#{{.Key}}">
+<input type="hidden" name="key" value="{{.Key}}">
+<input type="hidden" name="do" value="ask">
+<p class="actions"><button class="btn plain" type="submit">{{t "status.delete"}}</button></p>
+</form>
+</section>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "delete" -}}
+{{template "top" .}}
+<h1>{{t "delete.title" "number" .Number}}</h1>
+<p class="lead">{{t "delete.text"}}</p>
+<div class="actions">
+<form method="post" action="{{status lang}}#{{.Key}}">
+<input type="hidden" name="key" value="{{.Key}}">
+<input type="hidden" name="do" value="delete">
+<button class="btn danger" type="submit">{{t "delete.yes"}}</button>
+</form>
+<form method="post" action="{{status lang}}#{{.Key}}">
+<input type="hidden" name="key" value="{{.Key}}">
+<button class="btn plain" type="submit">{{t "delete.no"}}</button>
+</form>
+</div>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "deleted" -}}
+{{template "top" .}}
+<h1>{{t "deleted.title"}}</h1>
+<p class="lead">{{t "deleted.text" "number" .Number}}</p>
+<p><a href="{{home lang}}">{{t "nav.report"}}</a></p>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "missing" -}}
+{{template "top" .}}
+<h1>{{t "missing.title"}}</h1>
+<p class="lead">{{t "missing.text"}}</p>
+<p><a href="{{home lang}}">{{t "nav.report"}}</a></p>
+{{template "bottom" .}}
+{{- end}}
+
+{{define "privacy" -}}
+{{template "top" .}}
+<h1>{{t "privacy.title"}}</h1>
+<p class="lead">{{t "privacy.lead"}}</p>
+<section><h2>{{t "privacy.kept_title"}}</h2><p>{{t "privacy.kept"}}</p><p>{{t "privacy.pictures"}}</p></section>
+<section><h2>{{t "privacy.not_title"}}</h2><p>{{t "privacy.not"}}</p><p>{{t "privacy.address"}}</p></section>
+<section><h2>{{t "privacy.why_title"}}</h2><p>{{t "privacy.why"}}</p><p>{{t "privacy.email"}}</p></section>
+<section><h2>{{t "privacy.where_title"}}</h2><p>{{t "privacy.where"}}</p><p>{{t "privacy.public"}}</p></section>
+<section><h2>{{t "privacy.long_title"}}</h2><p>{{t "privacy.long" "closed" .Closed "held" .Held}}</p></section>
+<section><h2>{{t "privacy.delete_title"}}</h2><p>{{t "privacy.delete"}} <a href="{{status lang}}">{{t "nav.status"}}</a></p><p>{{t "privacy.copies"}}</p></section>
+{{template "bottom" .}}
+{{- end}}

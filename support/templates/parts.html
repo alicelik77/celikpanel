@@ -1,0 +1,71 @@
+{{define "head" -}}
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · CelikPanel</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="{{asset "favicon.svg"}}">
+<link rel="stylesheet" href="{{asset "support.css"}}">
+{{- end}}
+
+{{define "logo"}}<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg>{{end}}
+
+{{define "top" -}}
+{{template "head" (dict "Title" (t (print "title." .Page)))}}
+{{- if or (eq .Page "form") (eq .Page "privacy")}}
+<meta name="description" content="{{t "site.description"}}">
+{{- else}}
+<meta name="robots" content="noindex, nofollow">
+{{- end}}
+{{- if eq .Page "form"}}
+<script src="{{asset "copy.js"}}" defer></script>
+<script src="{{asset "form.js"}}" defer></script>
+{{- else if or (eq .Page "lookup") (eq .Page "sent")}}
+<script src="{{asset "copy.js"}}" defer></script>
+<script src="{{asset "status.js"}}" defer></script>
+{{- end}}
+</head>
+<body>
+<a class="skip" href="#main">{{t "nav.skip"}}</a>
+<header class="doc">
+<div class="wrap">
+<a class="brand" href="{{t "site.home"}}">{{template "logo"}}<span>CelikPanel</span></a>
+<nav aria-label="{{t "nav.label"}}"><ul>
+<li><a href="{{home lang}}"{{if eq .Page "form"}} aria-current="page"{{end}}>{{t "nav.report"}}</a></li>
+<li><a href="{{status lang}}"{{if eq .Page "lookup"}} aria-current="page"{{end}}>{{t "nav.status"}}</a></li>
+<li><a href="{{.Switch}}" lang="{{other}}" hreflang="{{other}}">{{if eq lang "en"}}Türkçe{{else}}English{{end}}</a></li>
+</ul></nav>
+</div>
+</header>
+<main id="main" class="page">
+{{- end}}
+
+{{define "bottom" -}}
+</main>
+<footer class="foot">
+<div class="wrap">
+<p><strong>CelikPanel</strong> {{t "footer.tagline"}}</p>
+<ul>
+<li><a href="{{t "site.home"}}">{{t "footer.home"}}</a></li>
+<li><a href="{{t "site.problems"}}">{{t "footer.problems"}}</a></li>
+<li><a href="{{t "site.security"}}">{{t "footer.security"}}</a></li>
+<li><a href="{{privacy lang}}">{{t "footer.privacy"}}</a></li>
+</ul>
+</div>
+</footer>
+</body>
+</html>
+{{end}}
+
+{{define "sent-box" -}}
+<h1 tabindex="-1" id="sent-title">{{t "sent.title"}}</h1>
+<p class="number">{{t "sent.number"}} <strong id="sent-number">{{.Number}}</strong></p>
+<h2>{{t "sent.keep"}}</h2>
+<p>{{t "sent.why"}}</p>
+<p class="link"><a id="sent-link" href="{{.Link}}">{{.Link}}</a></p>
+<p class="actions"><button class="btn primary" type="button" id="copy" hidden data-copied="{{t "sent.copied"}}" data-failed="{{t "sent.copy_failed"}}">{{t "sent.copy"}}</button></p>
+<p role="status" id="copy-said"></p>
+<p>{{t "sent.next"}}</p>
+{{- end}}
