@@ -33,6 +33,7 @@ var pages = []struct {
 	Paths map[string]string
 }{
 	{"home", map[string]string{"en": "index.html", "tr": "tr/index.html"}},
+	{"technical", map[string]string{"en": "technical-details.html", "tr": "tr/teknik-bilgiler.html"}},
 	{"pricing", map[string]string{"en": "pricing.html", "tr": "tr/fiyat.html"}},
 	{"download", map[string]string{"en": "download.html", "tr": "tr/indir.html"}},
 	{"systems", map[string]string{"en": "systems.html", "tr": "tr/sistemler.html"}},
@@ -53,26 +54,30 @@ var moved = []struct {
 // Files copied verbatim from assets/ into <out>/assets/.
 var assetFiles = []string{"public.css", "home.css", "pages.css", "public.js", "boot.js"}
 
-// Product screens: assets/shots/<name>-<lang>-<theme>.webp, taken from the
-// panel build of 28 November 2026 with sample data (web/tools/browser-inspect,
-// batch 37). Each screen exists per language and theme as
-// <name>-<lang>-<theme>.webp (1280x680, cropped to the content), -2x.webp
-// (2560x1360) and -phone.webp (780x1688, a 390-wide phone at twice the
-// density). The "figure" template shows a screen by its name only, so a new
-// capture replaces these files and changes no template; a new screen is one
-// line here and one figure line in a page.
-//
-// Screens planned from the lab, not captured yet (sample data, TR and EN):
-// dashboard, a domain's mail tab, DNS records, backups, the panel's update
-// screen, monitoring, users and plans, the setup wizard's DNS choice.
-var shots = map[string][2]int{
-	"domains":   {1280, 680},
-	"domain":    {1280, 680},
-	"databases": {1280, 680},
+// The panel's screens: parts of the v0.1.0-beta.5 interface at the size it
+// draws them, with sample data (web/tools/browser-inspect, batch 42;
+// site/tools/shots.py makes the files). Per language: the drawn width and
+// height, then the phone cut's pixels, or zero for a screen the page leaves out
+// on a phone. The files are assets/shots/<name>-<lang>-light{,-2x,-phone}.webp;
+// there is one set, light, for both of the visitor's themes. A new capture
+// replaces files; a new screen is one line here, in site/tools/shots.py and in
+// deploy/build-download-portal.sh's list.
+var parts = map[string][4]int{
+	"overview-en": {1280, 800, 780, 1040},
+	"overview-tr": {1280, 800, 780, 1040},
+	"apps-en":     {770, 668, 632, 760},
+	"apps-tr":     {770, 684, 632, 760},
+	"mail-en":     {1058, 344, 0, 0},
+	"mail-tr":     {1058, 360, 0, 0},
+	"copy-en":     {758, 246, 0, 0},
+	"copy-tr":     {758, 286, 0, 0},
+	"backups-en":  {784, 576, 0, 0},
+	"backups-tr":  {784, 576, 0, 0},
+	"security-en": {742, 432, 0, 0},
+	"security-tr": {742, 432, 0, 0},
+	"data-en":     {912, 453, 0, 0},
+	"data-tr":     {912, 453, 0, 0},
 }
-
-// The phone screens' size in pixels.
-var phoneShot = [2]int{780, 1688}
 
 const manifestName = "site.sha256"
 
@@ -227,19 +232,18 @@ func (r *renderer) funcs(v view) template.FuncMap {
 		"repo": func(file string) string {
 			return "https://github.com/alicelik77/celikpanel/blob/main/" + file
 		},
-		"shot": func(name string) (map[string]any, error) {
-			size, ok := shots[name]
+		"screen": func(name string) (map[string]any, error) {
+			size, ok := parts[name+"-"+v.Lang]
 			if !ok {
-				return nil, fmt.Errorf("no product screen %q", name)
+				return nil, fmt.Errorf("no panel screen %q", name)
 			}
-			prefix := v.root() + "assets/shots/" + name + "-" + v.Lang
-			result := map[string]any{"Width": size[0], "Height": size[1]}
-			for _, theme := range []string{"light", "dark"} {
-				result[theme] = map[string]string{
-					"One": prefix + "-" + theme + ".webp", "Two": prefix + "-" + theme + "-2x.webp", "Phone": prefix + "-" + theme + "-phone.webp",
-				}
+			file := v.root() + "assets/shots/" + name + "-" + v.Lang + "-light"
+			phone := ""
+			if size[2] > 0 {
+				phone = file + "-phone.webp"
 			}
-			return result, nil
+			return map[string]any{"One": file + ".webp", "Two": file + "-2x.webp", "Phone": phone,
+				"Width": size[0], "Height": size[1], "TwoWidth": 2 * size[0], "PhoneWidth": size[2], "PhoneHeight": size[3]}, nil
 		},
 		"current": func(key string) bool { return key == v.Key },
 		"root":    v.root,

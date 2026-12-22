@@ -53,19 +53,22 @@ AT_FDCWD = -100
 RENAME_NOREPLACE = 1
 RENAME_EXCHANGE = 2
 SUCCESS_MARKER = "CELIKPANEL_DOWNLOAD_PORTAL_PUBLISHED"
-# What a site-content-only update may change: the generated public site
-# (`go run ./site`, listed in download-portal/site.sha256), the stylesheet the
-# guide and account pages share, the product screens and the membership
-# selector. Paths are never added or removed by such an update; release
-# files, the bootstrap, the key and security.txt stay protected.
-SITE_CONTENT_FILES = frozenset({
+# What a site-content-only update may change.  The first group is the public
+# site itself: the generated pages (`go run ./site`, listed in
+# download-portal/site.sha256) with their own style sheets and scripts.
+# Together with the panel screens it is also all that such an update may add
+# or remove, and only as regular files: a directory never appears or goes.
+# The style sheet the guide and account pages share and the membership
+# selector may change but not appear or go; release files, the bootstrap, the
+# key, security.txt, the guide and the typefaces stay protected.
+SITE_OWN_FILES = frozenset({
     "index.html", "pricing.html", "download.html", "systems.html", "releases.html", "technical.html",
-    "changelog.html", "problems.html",
+    "technical-details.html", "changelog.html", "problems.html",
     "tr/index.html", "tr/fiyat.html", "tr/indir.html", "tr/sistemler.html", "tr/surumler.html",
-    "tr/degisiklikler.html", "tr/sorunlar.html",
-    "assets/public.css", "assets/home.css", "assets/pages.css", "assets/public.js", "assets/boot.js", "assets/site.css",
-    "account/index.php",
+    "tr/teknik-bilgiler.html", "tr/degisiklikler.html", "tr/sorunlar.html",
+    "assets/public.css", "assets/home.css", "assets/pages.css", "assets/public.js", "assets/boot.js",
 })
+SITE_CONTENT_FILES = SITE_OWN_FILES | {"assets/site.css", "account/index.php"}
 SITE_CONTENT_SCREENS = re.compile(r"^assets/shots/[a-z]+-(en|tr)-(light|dark)(-2x|-phone)?\.webp$")
 TRANSACTION_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
 
@@ -617,12 +620,16 @@ def _copy_history_directory(source_fd: int, destination_fd: int, display: Path) 
 
 
 def verify_site_content_update(live: Path, stage: Path) -> None:
-    """Permit presentation and the immutable membership app selector; protect release bytes."""
+    """Permit the site's own files and the immutable membership app selector; protect the rest."""
     before = {entry[0]: entry[1:] for entry in content_inventory(live, stage)}
     after = {entry[0]: entry[1:] for entry in content_inventory(stage, live)}
-    if before.keys() != after.keys():
-        fail("site content update cannot add or remove portal paths")
+    for relative in sorted(before.keys() ^ after.keys()):
+        kind = (before.get(relative) or after[relative])[0]
+        if kind != "f" or not (relative in SITE_OWN_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)):
+            fail(f"site content update cannot add or remove portal path: {relative}")
     for relative, entry in before.items():
+        if relative not in after:
+            continue
         if (relative in SITE_CONTENT_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)) \
                 and entry[0] == after[relative][0] == "f":
             if relative == "account/index.php":

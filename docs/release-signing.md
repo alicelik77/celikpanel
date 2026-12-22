@@ -147,9 +147,9 @@ package, then streams that promoter exactly once for the atomic transaction.
 
 The transaction runs one public verification pass after the live exchange and
 none after publishing the rollback backup. That pass never requests a path
-under an older release: it performs at most 23 GET requests, including the
-technical page, versioned favicon, and six Turkish/English product screenshots,
-fetches the new authoritative platform archive exactly once, and permits at most
+under an older release: it performs at most 27 GET requests, including the
+old technical address, the versioned favicon and the first panel screen in both
+languages, fetches the new authoritative platform archive exactly once, and permits at most
 that archive's signed size plus 1 MiB of response data. Previous releases and the rollback
 backup are instead proved locally from their pinned inode and inventory while
 the publication lock is held. Redirects, encoded responses, missing or
@@ -159,11 +159,19 @@ overruns fail the transaction closed.
 For a presentation-only update, pass `-SiteContentOnly` to the same publisher
 with both version arguments set to the currently published release. This mode
 permits byte changes only to the generated pages, their style sheets and scripts,
-the panel screens and the membership selector (`SITE_CONTENT_FILES` and
-`SITE_CONTENT_SCREENS` in `deploy/promote-download-portal.py`).
+the panel screens, the style sheet the guide and account pages share and the
+membership selector (`SITE_CONTENT_FILES` and `SITE_CONTENT_SCREENS` in
+`deploy/promote-download-portal.py`). It may add or remove a path only when that
+path is a regular file and is one of the site's own generated files, named one by
+one in `SITE_OWN_FILES`, or a panel screen whose name fits `SITE_CONTENT_SCREENS`
+(`assets/shots/<name>-<en|tr>-<light|dark>[-2x|-phone].webp`). Every other added
+or removed path refuses the update, and so does a directory that would appear or
+go. A new page is therefore named in `SITE_OWN_FILES` in the same change; a test
+compares that list with `download-portal/site.sha256`. The guide is protected: a
+changed guide page is published with the next release.
 After preserving historical releases, the transaction compares the complete
-candidate and live content inventories under the publication lock: all paths
-must match, and every other file must retain exactly the same bytes. A preserved
+candidate and live content inventories under the publication lock: every other
+path must exist on both sides, and every other file must retain exactly the same bytes. A preserved
 release that is the same hard-linked file in both trees is not read again. Bootstrap,
 signing key, signed manifests, selectors and release archives cannot change.
 The same backup, public verification and rollback rules apply. A normal release

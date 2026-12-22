@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CelikPanel · Hosting control panel for Linux servers</title>
-<meta name="description" content="CelikPanel is a hosting control panel for Linux servers: websites, mail, DNS, databases and backups, run as the system’s own services. Systems, customer separation, measurements, licence and release on one page.">
+<meta name="description" content="Your sites and mail keep running even when the panel stops. CelikPanel is a hosting control panel for Linux servers: websites, mail, databases, backups and copying from your old server in one panel. Free today, no card needed.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
@@ -24,91 +24,218 @@
 <header class="doc">
 <div class="wrap">
 <a class="brand" href="./" aria-current="page"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> home</span></a>
-<span class="docid">Datasheet · @@CP_RELEASE_VERSION@@ · <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_EN@@</time></span>
-<nav aria-label="Main"><ul>
-<li><a href="systems.html">Systems</a></li>
-<li><a href="download.html">Install</a></li>
-<li><a href="pricing.html">Licence</a></li>
-<li><a href="releases.html">Releases</a></li>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menu</button>
+<nav id="menu" aria-label="Main"><ul>
+<li><a href="./#features">Features</a></li>
+<li><a href="pricing.html">Pricing</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
 <li><a href="guide/en/">Guide</a></li>
-<li><a href="account/?action=login&amp;lang=en">Sign in</a></li>
+</ul><ul class="side">
 <li><a href="tr/" hreflang="tr" lang="tr" data-set-lang="tr" aria-label="Türkçe">TR</a></li>
+<li><a href="account/?action=login&amp;lang=en">Sign in</a></li>
 </ul></nav>
+<a class="btn primary go" href="download.html">Install</a>
 </div>
 </header>
 <main id="main">
-<div class="lead">
+<div class="hero">
 <div class="wrap">
-<h1>A hosting control panel for Linux servers</h1>
-<p class="def">It manages websites, mail, DNS, databases and backups with the server’s own services, so sites, mail, DNS and databases keep running when the panel stops.</p>
+<div class="hero-text">
+<div>
+<p class="kind">A hosting control panel for Linux servers</p>
+<h1>Your sites and mail keep running, even when the panel stops. <span>Your server, your control.</span></h1>
+</div>
+<div>
+<p class="say">Run your websites, mail, databases and backups on your own server, from your browser.</p>
 <div class="actions">
-<a class="btn primary" href="download.html">Install on a clean server</a>
-<a class="btn plain" href="pricing.html">Licence terms</a>
+<a class="btn light" href="#install">Install on my server</a>
+<a class="btn line" href="#price">Free today, no card needed</a>
 </div>
-<div class="sheet">
-<dl class="spec" aria-label="Specifications">
-<div><dt>Systems</dt><dd>Ubuntu 26.04 <small>(the current release was tested on it)</small><br>Debian 13, Ubuntu 24.04, Debian 12, Ubuntu 22.04 <small>(supported)</small><br>Arch Linux <small>(experimental, releases are not tried on it)</small><br>amd64</dd></div>
-<div><dt>Web</dt><dd>Nginx; PHP-FPM with the PHP version chosen per site; static sites; Node.js and Python apps (optional)</dd></div>
-<div><dt>Mail</dt><dd>Postfix, Dovecot, Rspamd; Roundcube webmail</dd></div>
-<div><dt>DNS</dt><dd>BIND on this server (on some systems also PowerDNS), or an outside provider; a second server with a copy of the DNS is optional</dd></div>
-<div><dt>Databases</dt><dd>MariaDB, PostgreSQL</dd></div>
-<div><dt>Backups</dt><dd>Site backups by hand or on a schedule, kept on the server; a remote copy (S3-compatible storage or SFTP) is optional</dd></div>
-<div><dt>Users</dt><dd>Administrator, reseller, customer and a customer’s team members; plans with limits</dd></div>
-<div><dt>Licence</dt><dd>Per server, per year. Free until version 1.0; 99 USD from version 1.0</dd></div>
-<div><dt>Release</dt><dd><a class="mono" href="releases.html">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_EN@@</time>; signed with Ed25519</dd></div>
-<div><dt>Status</dt><dd>Beta: in daily use on our own servers; try it with your own workload before you depend on it</dd></div>
-</dl>
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/domain-en-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="assets/shots/domain-en-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="assets/shots/domain-en-dark.webp 1280w, assets/shots/domain-en-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="assets/shots/domain-en-light.webp" srcset="assets/shots/domain-en-light.webp 1280w, assets/shots/domain-en-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="Overview tab of the domain magaza.celikpanel.net: connected, DNS served by this server; its name servers and the address it resolves to; certificate valid for 78 more days; mail sending and authentication complete; last backup today." decoding="async">
+</div>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="assets/shots/overview-en-light-phone.webp" width="780" height="1040">
+<img src="assets/shots/overview-en-light.webp" srcset="assets/shots/overview-en-light.webp 1280w, assets/shots/overview-en-light-2x.webp 2560w" sizes="(max-width: 1320px) 94vw, 1256px" width="1280" height="800" alt="The overview of the domain magaza.celikpanel.net in CelikPanel: the domain is connected, its certificate is valid for 78 more days, mail is complete and the last backup is from today." fetchpriority="high" decoding="async">
 </picture>
-<figcaption><b>Fig. 1.</b> A domain’s overview. The real panel with sample data; screen taken on 28 November 2026.</figcaption>
-</figure>
 </div>
 </div>
-</div>
+<section class="band who" aria-labelledby="h-who">
 <div class="wrap">
-<section class="part" aria-labelledby="h-screens">
-<header><span class="num">2</span><h2 id="h-screens">Screens</h2><p>The panel’s own screens, unedited.</p></header>
-<div class="figs">
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/domains-en-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="assets/shots/domains-en-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="assets/shots/domains-en-dark.webp 1280w, assets/shots/domains-en-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="assets/shots/domains-en-light.webp" srcset="assets/shots/domains-en-light.webp 1280w, assets/shots/domains-en-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="The Domains page: six sample domains with their type, PHP version, disk use, monthly traffic and state." loading="lazy" decoding="async">
-</picture>
-<figcaption><b>Fig. 2.</b> Domains: type, PHP version, disk and monthly traffic. Sample data.</figcaption>
-</figure>
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/databases-en-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="assets/shots/databases-en-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="assets/shots/databases-en-dark.webp 1280w, assets/shots/databases-en-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="assets/shots/databases-en-light.webp" srcset="assets/shots/databases-en-light.webp 1280w, assets/shots/databases-en-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="The Databases page: five sample MariaDB and PostgreSQL databases with their owner, reseller, domain, type and size." loading="lazy" decoding="async">
-</picture>
-<figcaption><b>Fig. 3.</b> Databases: owner, reseller, engine and size. Sample data.</figcaption>
-</figure>
+<p class="shots-note">The screens on this page are the panel’s own; the domains and numbers in them are samples.</p>
+<h2 id="h-who">Who it is for</h2>
+<div class="thirds">
+<div><h3>Your own sites</h3><p>Set up a site, its mail and its database in one place. Free certificates renew by themselves, and backups can run every day.</p></div>
+<div><h3>Your customers’ sites</h3><p>Give each customer an account of their own; they see only their own sites. They can give a teammate, or you, a separate login for just the areas they pick.</p></div>
+<div><h3>People who sell hosting</h3><p>Plans set limits for domains, mailboxes, databases, disk and traffic. Your resellers manage their own customers, within the rights you give them.</p></div>
+</div>
 </div>
 </section>
-<section class="part" id="install" aria-labelledby="h-install">
-<header><span class="num">3</span><h2 id="h-install">Install and systems</h2><p>One command on a clean server. Go, Node.js or Git are not needed.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Table 1 · Installation steps</caption>
-<thead><tr><th scope="col" class="n">Step</th><th scope="col">What to do</th><th scope="col">Where</th></tr></thead>
-<tbody>
-<tr><td class="v" data-k="Step">1</td><td data-k="What to do">Create an account and take a licence for the server</td><td data-k="Where">celikpanel.net</td></tr>
-<tr><td class="v" data-k="Step">2</td><td data-k="What to do">Prepare a clean server with a supported system</td><td data-k="Where">Your server provider</td></tr>
-<tr><td class="v" data-k="Step">3</td><td data-k="What to do">Run the install command; the installer checks the release’s signature and SHA-256 before it installs anything</td><td data-k="Where">The server’s root terminal</td></tr>
-<tr><td class="v" data-k="Step">4</td><td data-k="What to do">Sign in at the address the installer shows and enter your licence key; the setup wizard then asks for your domain and where DNS lives</td><td data-k="Where">The panel, in a browser</td></tr>
-</tbody>
-</table>
+<section class="band tint" id="features" aria-labelledby="h-sites">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-sites">Install WordPress from the panel</h2>
+<p class="big">WordPress, PrestaShop, Nextcloud, Drupal, Joomla and MediaWiki install from the panel. It downloads the official release of each, checks it, prepares the database and starts the setup.</p>
+<ul class="facts">
+<li>Update WordPress from the panel and a backup is made first. If the update fails, the site is put back as it was.</li>
+<li>Try a change on a copy of the site first; the live site is left alone.</li>
+<li>Each site uses its own PHP version. Node.js sites and Python apps run too.</li>
+</ul>
 </div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="assets/shots/apps-en-light-phone.webp" width="632" height="760">
+<img src="assets/shots/apps-en-light.webp" srcset="assets/shots/apps-en-light.webp 770w, assets/shots/apps-en-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="668" alt="The Applications section: WordPress, PrestaShop, Nextcloud, Drupal, Joomla and MediaWiki, each with an Install button." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band" aria-labelledby="h-mail">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-mail">Mail for your domain, on your own server</h2>
+<p class="big">Create mailboxes and set their sizes. The settings for your phone, Outlook or Thunderbird are on the screen.</p>
+</div>
+<picture class="shot wide-only">
+<img src="assets/shots/mail-en-light.webp" srcset="assets/shots/mail-en-light.webp 1058w, assets/shots/mail-en-light-2x.webp 2116w" sizes="(max-width: 1320px) 94vw, 1256px" width="1058" height="344" alt="The Mail section: four mailboxes with their sizes and use; mail to one of them also goes to two more addresses." loading="lazy" decoding="async">
+</picture>
+<div class="thirds under">
+<div><h3>Read it in the browser</h3><p>Webmail needs no panel account: the address and its password are enough. The panel gives webmail its own address, and you can change it.</p></div>
+<div><h3>Forward to several people</h3><p>Mail to one address can go to as many as 20 others. It can stay in the mailbox too.</p></div>
+<div><h3>Search inside messages</h3><p>On Ubuntu 26.04 and Debian 13 the mail server keeps an index of the text, so a search answers without a wait, also in a large mailbox. Attachments are not searched.</p></div>
+</div>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
+<div class="wrap beside flip">
+<div class="words">
+<h2 id="h-backups">Put your site back to yesterday</h2>
+<p class="big">The panel takes the backup by itself, daily or weekly; you say how many copies to keep.</p>
+<ul class="facts">
+<li>Back up the files, one database, or everything together, and download the backup.</li>
+<li>Before a restore, the current state is backed up too; if you do not like the result, go back to it.</li>
+<li>Optional: send encrypted copies elsewhere, to S3-compatible storage or an SFTP server.</li>
+<li>A site backup does not include mailboxes.</li>
+</ul>
+</div>
+<picture class="shot wide-only">
+<img src="assets/shots/backups-en-light.webp" srcset="assets/shots/backups-en-light.webp 784w, assets/shots/backups-en-light-2x.webp 1568w" sizes="(max-width: 1000px) 94vw, 780px" width="784" height="576" alt="The Backups section: a daily automatic backup with seven copies kept; under it the last three backups, each ready to restore." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band" aria-labelledby="h-security">
+<div class="wrap safe">
+<div class="words">
+<h2 id="h-security">Every customer stays in their own space</h2>
+<p class="big">Every site has its own system account. A site’s PHP, programs and scheduled tasks do not see other customers’ accounts, processes or mailbox lists.</p>
+<picture class="shot wide-only">
+<img src="assets/shots/security-en-light.webp" srcset="assets/shots/security-en-light.webp 742w, assets/shots/security-en-light-2x.webp 1484w" sizes="(max-width: 1000px) 94vw, 700px" width="742" height="432" alt="The Security page: the firewall is on with its open ports listed; automatic security updates are on and none are waiting." loading="lazy" decoding="async">
+</picture>
+</div>
+<dl class="ruled">
+<div><dt>Firewall</dt><dd>Turn it on and only the ports of the panel, SSH and running services stay open.</dd></div>
+<div><dt>Password guessing</dt><dd>Fail2ban blocks addresses that keep failing to sign in.</dd></div>
+<div><dt>System updates</dt><dd>See the security updates that are waiting. On Debian and Ubuntu, let them install by themselves from the panel.</dd></div>
+<div><dt>Harmful files</dt><dd>ClamAV scans your sites and you move what it finds to quarantine. Nothing is deleted by itself.</dd></div>
+<div><dt>In detail</dt><dd>One table lists every separation measure, and what they do not cover: <a href="technical-details.html">Technical details</a></dd></div>
+</dl>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-copy">
+<div class="wrap">
+<h2 id="h-copy" class="wide">Copy from your old server; nothing there is deleted</h2>
+<div class="copying">
+<ol class="numbered">
+<li><h3>Copy the sites</h3><p>Put the old account’s archive, in cpmove format, on the server. The panel copies its site files, databases, mail accounts, forwarders and DNS records here. You create the database users again.</p></li>
+<li><h3>Copy the mail</h3><p>Enter the old mail server’s name and the mailboxes’ passwords. Messages come with their folders, and the copy goes on if you close the window.</p></li>
+<li><h3>Switch the DNS, then copy again</h3><p>Mail that reached the old server in the meantime comes over too; what was copied before is not copied again.</p></li>
+</ol>
+<div>
+<picture class="shot wide-only">
+<img src="assets/shots/copy-en-light.webp" srcset="assets/shots/copy-en-light.webp 758w, assets/shots/copy-en-light-2x.webp 1516w" sizes="(max-width: 1000px) 94vw, 740px" width="758" height="246" alt="A mail copy in progress: the first mailbox is done, two are being copied with their folder and message counts, the fourth is waiting for its turn." loading="lazy" decoding="async">
+</picture>
+<p class="small">Copying mail works on Ubuntu 26.04 and Debian 13. <a href="guide/en/mail.html#copy">Step by step</a></p>
+</div>
+</div>
+</div>
+</section>
+<section class="band" aria-labelledby="h-data">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-data">Open your database in one click</h2>
+<p class="big">MariaDB and PostgreSQL share one list. Open takes you into the database in CelikDBManager, already signed in; the tool comes with CelikPanel.</p>
+</div>
+<div class="narrower">
+<picture class="shot wide-only">
+<img src="assets/shots/data-en-light.webp" srcset="assets/shots/data-en-light.webp 912w, assets/shots/data-en-light-2x.webp 1824w" sizes="(max-width: 1000px) 94vw, 912px" width="912" height="453" alt="The Databases page: five databases with their owner, domain, type, size and an Open button." loading="lazy" decoding="async">
+</picture>
+</div>
+</div>
+</section>
+<section class="band navy" aria-labelledby="h-stops">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-stops">The panel stops, your sites do not</h2>
+<p class="big">Sites, mail, DNS and databases are the server’s own services. CelikPanel manages them, but it does not stand between your site and its visitors. They keep running when the panel is stopped, and when its licence has ended.</p>
+</div>
+<div class="map">
+<div class="box off"><strong>CelikPanel</strong><span class="state">stopped</span><p>The management screens are closed</p></div>
+<div class="wire broken" aria-hidden="true"></div>
+<div class="box on"><strong>Your server</strong>
+<ul>
+<li>Websites <span class="state">running</span></li>
+<li>Mail and webmail <span class="state">running</span></li>
+<li>DNS <span class="state">running</span></li>
+<li>Databases <span class="state">running</span></li>
+<li>Scheduled tasks <span class="state">running</span></li>
+<li>Renewal of site certificates <span class="state">running</span></li>
+</ul></div>
+<div class="wire" aria-hidden="true"></div>
+<div class="box people"><strong>Your visitors</strong><p>Reach your site and mail directly</p></div>
+</div>
+<p class="small">What waits until the panel is back: renewing the panel’s and the mail server’s own certificates, the firewall rules if the server restarts, and optional remote backups. <a href="guide/en/without-panel.html">Running the server without the panel</a></p>
+</div>
+</section>
+<section class="band" aria-labelledby="h-choose">
+<div class="wrap choose">
+<div>
+<h2 id="h-choose">Programs you can choose</h2>
+<p class="big">Many of the programs on the server are your choice, though not all of them. If you edit a configuration file by hand, CelikPanel notices and does not silently overwrite it.</p>
+<p class="small">What is offered depends on the operating system. <a href="systems.html">The list by system</a></p>
+</div>
+<dl class="roles">
+<div><dt>Database</dt><dd>MariaDB, PostgreSQL or both</dd></div>
+<div><dt>DNS</dt><dd>BIND, PowerDNS or an outside provider</dd></div>
+<div><dt>Spam filter</dt><dd>Rspamd or SpamAssassin</dd></div>
+<div><dt>Cache</dt><dd>Redis, Valkey or Memcached</dd></div>
+<div><dt>Site languages</dt><dd>PHP and Node.js versions side by side, Python</dd></div>
+<div><dt>Fixed</dt><dd>Nginx as the web server, Postfix and Dovecot as the mail server</dd></div>
+</dl>
+</div>
+</section>
+<section class="band tint" id="price" aria-labelledby="h-price">
+<div class="wrap">
+<h2 id="h-price">One server, one price</h2>
+<div class="prices">
+<div><p class="when">Today</p><p class="sum">Free</p><p>Every feature is open during the beta. No card is needed and nothing is charged automatically.</p></div>
+<div><p class="when">When version 1.0 is out</p><p class="sum">Your first year is still free</p><p>For everyone who starts using CelikPanel on a server during the beta.</p></div>
+<div><p class="when">After that</p><p class="sum">99 USD per server per year</p><p>No limit on sites, accounts or domains. Your price does not rise as long as you renew without a break.</p></div>
+</div>
+<div class="prices more-price">
+<div><h3>What does beta mean?</h3><p>We use CelikPanel every day on our own servers; until version 1.0 it carries the name beta. Try it with your own load before you depend on it.</p></div>
+<div><h3>If you come after 1.0</h3><p>You try CelikPanel for 30 days, without a card. If you like it, you take a licence.</p></div>
+<div><h3>What happens without a licence?</h3><p>Without a licence, the panel’s screens are closed until the licence is renewed or a new one is entered; entering a licence and installing the panel’s own updates stay possible. Your sites, mail, DNS and databases keep running. <a href="pricing.html">The licence terms in full</a></p></div>
+</div>
+</div>
+</section>
+<section class="band" id="install" aria-labelledby="h-install">
+<div class="wrap install">
+<div>
+<h2 id="h-install">Install it in three steps</h2>
+<ol class="numbered">
+<li><h3>Create an account</h3><p>Create the free licence for your server in your celikpanel.net account. <a href="account/?action=register&amp;lang=en">Create an account</a></p></li>
+<li><h3>Run the command</h3><p>Run the install command on a clean server. The installer checks the release’s signature before it installs anything.</p></li>
+<li><h3>Go on in your browser</h3><p>Open the address the installer shows and paste your licence key. The setup wizard asks for your domain and where its DNS will be.</p></li>
+</ol>
+</div>
+<div>
 <div class="cmd">
 <div class="cmd-head"><h3 id="cmd-title-home">Install command</h3><button class="copy" type="button" hidden data-copy="cmd-home" data-copied="Copied" data-failed="Select the text to copy it">Copy</button></div>
 <pre tabindex="0" aria-labelledby="cmd-title-home"><code id="cmd-home">timedatectl set-ntp true
@@ -117,150 +244,32 @@ sh celikpanel-install.sh</code></pre>
 <p class="note">Run the three lines together in the server’s root terminal. The first line turns on clock synchronisation.</p>
 <p class="sr-only" role="status" data-copy-status></p>
 </div>
-<div class="table">
-<table class="stack">
-<caption>Table 2 · Operating systems (distribution dates checked on 24 October 2026)</caption>
-<thead><tr><th scope="col">System</th><th scope="col">Status</th><th scope="col">Patched by the distribution until</th><th scope="col">System updates</th></tr></thead>
-<tbody>
-<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Status"><span class="tag ok">Tested</span></td><td class="v" data-k="Patched by the distribution until">See ubuntu.com/about/release-cycle</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2030-06-30</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2029-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2028-06-30</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Status"><span class="tag no">Supported</span></td><td class="v" data-k="Patched by the distribution until">2027-05</td><td data-k="System updates">Automatic or by hand, your choice</td></tr>
-<tr><th scope="row">Arch Linux <span class="code-name">rolling release</span></th><td data-k="Status"><span class="tag no">Experimental</span></td><td data-k="Patched by the distribution until">No end date</td><td data-k="System updates">By hand, as a full upgrade</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">Tested: the current release was run on it before it was published. Supported: CelikPanel installs and runs on it; the current release was not run on it before it was published. Experimental (Arch Linux): CelikPanel installs and runs on it as it is today; releases are not tried on it, and a rolling update can change what works. It is for trying CelikPanel out, not for a server you depend on. Debian dates include Debian LTS; Ubuntu dates are standard support, without ESM. The release package is built for amd64.</p>
-<p class="more"><a href="systems.html">What each system offers, and how its updates work</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-separation">
-<header><span class="num">4</span><h2 id="h-separation">Separation between customers</h2><p>What keeps one account from reaching another, and what it does not cover.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Table 3 · Separation between accounts, as the release notes up to 0.1.0-beta.1 state it</caption>
-<thead><tr><th scope="col">Measure</th><th scope="col">Status</th><th scope="col">Since</th></tr></thead>
-<tbody>
-<tr><td data-k="Measure">Each site has its own system account, and its PHP runs as that account</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.82 or earlier</td></tr>
-<tr><td data-k="Measure">Node.js sites, Python apps and uploaded programs (optional programs) run in a sandbox under the site’s own account; existing Node.js sites move in when the administrator moves them</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.127</td></tr>
-<tr><td data-k="Measure">Extra FTP and SFTP logins see one folder of their site and never a command line</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.128</td></tr>
-<tr><td data-k="Measure">No customer or reseller can take another account’s domain name or site account, or a port of the server’s own services (names that overlapped before alpha.142 are listed for the administrator)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.142</td></tr>
-<tr><td data-k="Measure">A link in a site’s folder does not serve another account’s files</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.142</td></tr>
-<tr><td data-k="Measure">SQL from a backup, a copy or an import runs with the database owner’s rights, not the administrator’s</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.141</td></tr>
-<tr><td data-k="Measure">PostgreSQL databases are closed to other accounts: new ones from the start; older ones by the panel after a day in which no other account was seen using them, otherwise when the administrator closes them on the PostgreSQL page</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.143</td></tr>
-<tr><td data-k="Measure">Outgoing mail is signed only for the sender’s own domain (except on Arch Linux, whose OpenDKIM cannot tie signing to the login)</td><td data-k="Status"><span class="tag ok">Yes, except Arch Linux</span></td><td class="v" data-k="Since">alpha.143</td></tr>
-<tr><td data-k="Measure">Webmail’s local door on the server answers only CelikPanel’s own checks, not other accounts asking for Roundcube’s files</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.145</td></tr>
-<tr><td data-k="Measure">Webmail runs under its own system account, not as the web server’s account, which can read every site (webmail needs a file system with access-control lists; without them it stays on the web server’s account and the panel says so)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.147</td></tr>
-<tr><td data-k="Measure">phpMyAdmin and phpPgAdmin are no longer installed: CelikDBManager, which comes with CelikPanel, takes their place, and a new server’s first setup that installs MariaDB or PostgreSQL turns it on; on a server that has one of them, its removal is offered in Components and never done silently</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.169</td></tr>
-<tr><td data-k="Measure">Site accounts cannot schedule jobs with at (an at.allow the owner wrote is kept, and the site accounts it names are shown to the administrator); crontab lines added outside the panel are marked for the administrator</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.147</td></tr>
-<tr><td data-k="Measure">The distribution’s shared PHP pool, which runs as the web server’s account, is turned off where nothing uses it</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.147</td></tr>
-<tr><td data-k="Measure">A site’s programs (the Node.js application, Python apps, uploaded programs, service apps and their install, build and deploy steps) and its scheduled tasks share one memory, process and processor limit, and so does the PHP of a site made since alpha.157; the panel moves sites made before these limits into them by itself, except a program whose unit the server’s owner changed and the tasks of an account named in the owner’s own cron.allow</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.148</td></tr>
-<tr><td data-k="Measure">A site’s PHP and scheduled tasks run in the site’s own sandbox, under its account and inside its limits (PHP sites made before alpha.157 keep the shared PHP service)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">alpha.157</td></tr>
-<tr><td data-k="Measure">A site’s own PHP, programs and scheduled tasks do not see other customers’ accounts, processes or mailbox lists, or other sites’ folders in the mount table (a site’s SSH, SFTP and FTP sessions and the PHP of a site made before alpha.157 are not inside this view; a scheduled task can still confirm that a domain it guesses has a site on the server)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">beta.1</td></tr>
-<tr><td data-k="Measure">Mail address lists hidden from other accounts: Postfix’s mailbox and forwarding lists can be read only by root and Postfix (the autoresponder’s list still names the mailboxes that have an autoresponder)</td><td data-k="Status"><span class="tag ok">Yes</span></td><td class="v" data-k="Since">beta.1</td></tr>
-<tr><td data-k="Measure">Outgoing mail limits per mailbox, domain and hosting account (optional; off until the administrator turns them on)</td><td data-k="Status"><span class="tag no">Optional</span></td><td class="v" data-k="Since">alpha.128</td></tr>
-<tr><td data-k="Measure">Processor and memory limits for a whole hosting account, its sites’ PHP and scheduled tasks included (today: each site has one set of limits for its programs, its scheduled tasks and, for a site made since alpha.157, its PHP; PHP also has memory, run time and process count per site)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-<tr><td data-k="Measure">Each site with its own web-server group (today the web server’s group can read every site’s folder; the link rule is the barrier)</td><td data-k="Status"><span class="tag warn">No</span></td><td class="v" data-k="Since">—</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">No: not in the current release.</p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-stops">
-<header><span class="num">5</span><h2 id="h-stops">When the panel stops</h2><p>The services are the system’s own; CelikPanel manages them.</p></header>
-<div>
-<div class="split">
-<div><h3>Keeps running</h3><ul class="plain">
-<li>Websites and Node.js apps</li>
-<li>Mail and webmail</li>
-<li>DNS, including the copy on an optional backup DNS server</li>
-<li>Databases</li>
-<li>Scheduled tasks</li>
-<li>Renewal of site certificates, by the system’s own certbot timer</li>
-</ul></div>
-<div><h3>Still needs the panel</h3><ul class="plain">
-<li>Renewing the panel’s and the mail server’s own certificates</li>
-<li>Site certificates from older releases, until they are issued again</li>
-<li>Restoring the firewall at boot</li>
-<li>Sending scheduled remote backups (an optional feature)</li>
-<li>Monitoring alerts</li>
-</ul></div>
-</div>
-<p class="note">Removing CelikPanel from a server is not supported. <a href="guide/en/without-panel.html">Running the server without the panel</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-measured">
-<header><span class="num">6</span><h2 id="h-measured">Measurements</h2><p>Measured on real machines under the condition shown. They describe those tests, not a guarantee for every server.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Table 4 · Recovery tests on builds of September 2026</caption>
-<thead><tr><th scope="col">Measurement</th><th scope="col">Value</th><th scope="col">Condition</th><th scope="col">Date</th></tr></thead>
-<tbody>
-<tr><th scope="row">From a dead server to the panel serving again (DNS answered 15 s later)</th><td class="v" data-k="Value">105 s</td><td data-k="Condition">The first server was stopped by a power cut; a new machine was provisioned and restored from one sealed archive</td><td class="v" data-k="Date">2026-09-05</td></tr>
-<tr><th scope="row">Archive age at the cut, data lost</th><td class="v" data-k="Value">40.9 s · 0</td><td data-k="Condition">Nothing was written in that window, so nothing was lost</td><td class="v" data-k="Date">2026-09-05</td></tr>
-<tr><th scope="row">Queries unanswered while taking over a running BIND</th><td class="v" data-k="Value">0 / 2508</td><td data-k="Condition">A hand-installed BIND answering its own zone on Debian 13, adopted through the panel</td><td class="v" data-k="Date">2026-09-04</td></tr>
-<tr><th scope="row">Time to settle unfinished work after a power cut</th><td class="v" data-k="Value">≤ 7 s</td><td data-k="Condition">Four power cuts on a real virtual machine; each time the work was finished or rolled back with nobody touching it</td><td class="v" data-k="Date">2026-09-04</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">The conditions and the open risks are recorded in the repository. <a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RISK-REGISTER.md">Risk register</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-licence">
-<header><span class="num">7</span><h2 id="h-licence">Licence</h2><p>One licence per server. Accounts, domains and sites are not counted.</p></header>
-<div>
-<div class="table">
-<table class="stack kv">
-<caption>Table 5 · The licence today and from version 1.0</caption>
-<thead><tr><th scope="col">Item</th><th scope="col">Today, beta</th><th scope="col">From version 1.0</th></tr></thead>
-<tbody>
-<tr><th scope="row">Price</th><td data-k="Today, beta">Free</td><td data-k="From version 1.0">99 USD per server per year</td></tr>
-<tr><th scope="row">Term</th><td data-k="Today, beta">One year from creation; renewed free from your account</td><td data-k="From version 1.0">One year; your price does not rise while you renew before the end date</td></tr>
-<tr><th scope="row">If celikpanel.net cannot be reached</th><td data-k="Today, beta">Management stays open for up to 7 days</td><td data-k="From version 1.0">The panel keeps working for up to 30 days</td></tr>
-<tr><th scope="row">When a licence ends</th><td data-k="Today, beta">The panel’s screens close until it is renewed; sites, mail, DNS and databases keep running</td><td data-k="From version 1.0">As today, with reminders 30, 7 and 1 day before the end date</td></tr>
-<tr><th scope="row">Trial</th><td data-k="Today, beta">—</td><td data-k="From version 1.0">30 days the first time, without a card</td></tr>
-<tr><th scope="row">Payment</th><td data-k="Today, beta">None</td><td data-k="From version 1.0">By card, through Stripe</td></tr>
-</tbody>
-</table>
-</div>
-<p class="more"><a href="pricing.html">The licence terms in full</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-release">
-<header><span class="num">8</span><h2 id="h-release">Release and limits</h2><p>Only the owner updates an installed panel, from the panel’s own update screen.</p></header>
-<div class="split">
-<div>
-<h3>Current release: <span class="mono">@@CP_RELEASE_VERSION@@</span>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_EN@@</time></h3>
-<p>Signed with Ed25519. Its notes name the release commit, what was tried in the lab, what was not, and the known limits.</p>
-<p>If an update fails after it has replaced the installed version, the panel puts back the previous version and its database by itself (changes made in the panel after the update are lost); if it stops earlier, nothing was changed. The update screen says which happened.</p>
-<p><a href="releases.html">Release notes, files and how to check them</a></p>
-<p><a href="changelog.html">Changes by version</a><span class="sep" aria-hidden="true">·</span><a href="problems.html">Known problems and how to report one</a></p>
-</div>
-<div>
-<h3>Not included</h3>
-<ul class="plain">
-<li>Apache and Exim: CelikPanel uses Nginx and Postfix</li>
-<li>A whole-server backup in the panel: use your provider’s snapshots for the system</li>
-<li>Removing the panel from a server</li>
-<li>Processor and memory limits per account</li>
-<li>Processors other than amd64</li>
-</ul>
+<p class="small"><strong>Systems:</strong> Ubuntu 26.04 (the current release was tested here); Debian 13, Ubuntu 24.04, Debian 12 and Ubuntu 22.04 are supported; Arch Linux is experimental. Processor: amd64. <a href="systems.html">What each system offers, and how its updates work</a></p>
 </div>
 </div>
 </section>
+<section class="band tint" aria-labelledby="h-ask">
+<div class="wrap ask">
+<h2 id="h-ask">Questions</h2>
+<div>
+<details><summary>Can I use it without technical knowledge?</summary><p>To install it, you run three lines in the server’s terminal. The rest is in the browser: when something goes wrong, the screen says why, who has to act and how the work goes on.</p></details>
+<details><summary>Can I install it on the server my sites already run on?</summary><p>No, CelikPanel installs on a clean server. Install it on a new one and copy your sites and mail from the old one.</p></details>
+<details><summary>Who updates the panel?</summary><p>Only you, from the panel’s update screen. If an update fails after it has replaced the installed version, the panel puts the previous one back by itself.</p></details>
+<details><summary>Do I need a second server?</summary><p>No, one server is enough. A second server that keeps a copy of the DNS is optional.</p></details>
+<details><summary>Can I remove CelikPanel later?</summary><p>Removing the panel from a server is not supported. You can stop it: your sites, mail and databases keep running, and you can look after them with the system’s standard tools.</p></details>
+<details><summary>Where do I get help?</summary><p>The user guide is in English and Turkish, and opens inside the panel too. You can report a bug to us directly. <a href="guide/en/">User guide</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_en.yml">Report a bug</a></p></details>
 </div>
+</div>
+</section>
 </main>
 <footer class="foot">
 <div class="wrap">
 <div><p class="foot-name">CelikPanel</p><p>A hosting control panel for Linux servers.</p><p>© 2026 CELIKBROS</p></div>
 <nav aria-labelledby="f-product"><h2 id="f-product">Product</h2><ul>
 <li><a href="systems.html">Systems</a></li>
+<li><a href="technical-details.html">Technical details</a></li>
 <li><a href="download.html">Install</a></li>
-<li><a href="pricing.html">Licence</a></li>
+<li><a href="pricing.html">Pricing</a></li>
 <li><a href="releases.html">Releases</a></li>
 <li><a href="changelog.html">Changelog</a></li>
 <li><a href="guide/en/">User guide</a></li>

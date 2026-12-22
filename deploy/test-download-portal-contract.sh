@@ -39,8 +39,8 @@ while read -r digest file; do
          || fail "site asset bytes changed: $file" ;;
   esac
 done < "$site_manifest"
-for page in index.html pricing.html download.html systems.html releases.html technical.html \
-  tr/index.html tr/fiyat.html tr/indir.html tr/sistemler.html tr/surumler.html; do
+for page in index.html technical-details.html pricing.html download.html systems.html releases.html technical.html \
+  tr/index.html tr/teknik-bilgiler.html tr/fiyat.html tr/indir.html tr/sistemler.html tr/surumler.html; do
   grep -Fq "  $page" "$site_manifest" || fail "site page is not in the manifest: $page"
   ! grep -Eq '@@CP_|cp:/?signed' "$tmp/site/$page" || fail "release placeholder left in: $page"
   ! grep -Eq '<script>|<script [^>]*>[^<]' "$tmp/site/$page" || fail "inline script in: $page"
@@ -119,8 +119,8 @@ grep -Fq 'href="../guide/tr/"' "$tmp/site/tr/index.html" || fail "Turkish home d
 for asset in public.css home.css pages.css public.js boot.js site.css guide.css favicon-v2.svg \
   fonts/overpass-latin.woff2 fonts/overpass-latin-ext.woff2 fonts/overpass-mono-latin.woff2 fonts/overpass-mono-latin-ext.woff2 \
   fonts/OFL-Overpass.txt fonts/OFL-OverpassMono.txt \
-  shots/domains-en-light-2x.webp shots/domain-en-dark-phone.webp shots/domain-tr-light.webp shots/databases-tr-dark-2x.webp \
-  shots/domains-en-light.webp shots/domains-tr-dark.webp shots/databases-en-light.webp shots/databases-tr-dark.webp; do
+  shots/overview-en-light-2x.webp shots/overview-en-light-phone.webp shots/overview-tr-light.webp shots/apps-tr-light-phone.webp \
+  shots/mail-en-light.webp shots/copy-tr-light.webp shots/backups-en-light-2x.webp shots/security-tr-light.webp shots/data-tr-light-2x.webp; do
   [[ -s "$tmp/site/assets/$asset" ]] || fail "required asset was not shipped: $asset"
   cmp -s -- "$repo_root/download-portal/assets/$asset" "$tmp/site/assets/$asset" \
     || fail "portal asset bytes changed: $asset"
@@ -160,7 +160,7 @@ import pathlib
 import sys
 
 site = pathlib.Path(sys.argv[1])
-pairs = {"index.html": "tr/index.html", "pricing.html": "tr/fiyat.html", "download.html": "tr/indir.html",
+pairs = {"index.html": "tr/index.html", "technical-details.html": "tr/teknik-bilgiler.html", "pricing.html": "tr/fiyat.html", "download.html": "tr/indir.html",
          "systems.html": "tr/sistemler.html", "releases.html": "tr/surumler.html"}
 
 class Page(HTMLParser):

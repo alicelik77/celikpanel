@@ -117,8 +117,8 @@ var (
 
 // Titles, descriptions, headings and captions never tie the product to two
 // distributions: CelikPanel is a panel for Linux servers (owner, 23 November
-// 2026). The home page says so in its title and first heading, in both
-// languages.
+// 2026). The home page says so in its title and in the line above its first
+// heading, in both languages.
 func TestHeadlinesSayLinuxServers(t *testing.T) {
 	files, _ := rendered(t)
 	for _, name := range pageNames(files) {
@@ -142,8 +142,8 @@ func TestHeadlinesSayLinuxServers(t *testing.T) {
 		}
 	}
 	for page, wants := range map[string][]string{
-		"index.html":    {"<title>CelikPanel · Hosting control panel for Linux servers</title>", "<h1>A hosting control panel for Linux servers</h1>"},
-		"tr/index.html": {"<title>CelikPanel · Linux sunucular için hosting kontrol paneli</title>", "<h1>Linux sunucular için hosting kontrol paneli</h1>"},
+		"index.html":    {"<title>CelikPanel · Hosting control panel for Linux servers</title>", `<p class="kind">A hosting control panel for Linux servers</p>`},
+		"tr/index.html": {"<title>CelikPanel · Linux sunucular için hosting kontrol paneli</title>", `<p class="kind">Linux sunucular için hosting kontrol paneli</p>`},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(string(files[page]), want) {
@@ -299,10 +299,10 @@ func TestNoUndecidedTalk(t *testing.T) {
 func TestPagesSayTheDatabaseToolReplacedThePHPTools(t *testing.T) {
 	files, _ := rendered(t)
 	for page, gone := range map[string][]string{
-		"index.html":        {"phpMyAdmin, phpPgAdmin and webmail run under their own"},
-		"tr/index.html":     {"phpMyAdmin, phpPgAdmin ve web postası"},
-		"systems.html":      {"Manage PostgreSQL with psql"},
-		"tr/sistemler.html": {"PostgreSQL’i psql ile yönetin"},
+		"technical-details.html":  {"phpMyAdmin, phpPgAdmin and webmail run under their own"},
+		"tr/teknik-bilgiler.html": {"phpMyAdmin, phpPgAdmin ve web postası"},
+		"systems.html":            {"Manage PostgreSQL with psql"},
+		"tr/sistemler.html":       {"PostgreSQL’i psql ile yönetin"},
 	} {
 		for _, needle := range gone {
 			if strings.Contains(string(files[page]), needle) {
@@ -311,10 +311,10 @@ func TestPagesSayTheDatabaseToolReplacedThePHPTools(t *testing.T) {
 		}
 	}
 	for page, want := range map[string][]string{
-		"index.html":        {"phpMyAdmin and phpPgAdmin are no longer installed: CelikDBManager, which comes with CelikPanel, takes their place", "its removal is offered in Components and never done silently", "alpha.169"},
-		"tr/index.html":     {"phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen CelikDBManager alır", "hiçbir zaman sessizce yapılmaz"},
-		"systems.html":      {"phpMyAdmin and phpPgAdmin are no longer installed on any system: CelikDBManager, which comes with CelikPanel, manages MariaDB and PostgreSQL."},
-		"tr/sistemler.html": {"phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen CelikDBManager yönetir."},
+		"technical-details.html":  {"phpMyAdmin and phpPgAdmin are no longer installed: CelikDBManager, which comes with CelikPanel, takes their place", "its removal is offered in Components and never done silently", "alpha.169"},
+		"tr/teknik-bilgiler.html": {"phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen CelikDBManager alır", "hiçbir zaman sessizce yapılmaz"},
+		"systems.html":            {"phpMyAdmin and phpPgAdmin are no longer installed on any system: CelikDBManager, which comes with CelikPanel, manages MariaDB and PostgreSQL."},
+		"tr/sistemler.html":       {"phpMyAdmin ve phpPgAdmin artık hiçbir sistemde kurulmaz: MariaDB ve PostgreSQL’i CelikPanel ile gelen CelikDBManager yönetir."},
 	} {
 		for _, needle := range want {
 			if !strings.Contains(string(files[page]), needle) {

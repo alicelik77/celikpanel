@@ -27,9 +27,13 @@
 {{template "masthead" .}}
 <main id="main">
 {{template "lead" .}}
+{{- if eq .Key "home"}}
+{{template "main" .}}
+{{- else}}
 <div class="wrap">
 {{template "main" .}}
 </div>
+{{- end}}
 </main>
 {{template "footer" .}}
 </body>

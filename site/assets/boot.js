@@ -5,6 +5,7 @@
 // page works without this file.
 (function () {
   var root = document.documentElement;
+  root.classList.add("js"); // the phone's menu folds only where the button can open it
   var chosen = null;
   try { chosen = window.localStorage.getItem("celikpanel-language"); } catch (error) { chosen = null; }
   var here = root.getAttribute("lang");

@@ -827,3 +827,11 @@ checkpoint) and the main server's run waiting at the peer join for the same
 cause (`y41overlapwait`). The mock has no join state, so the join card above
 the sentence shows its generic text; that is the mock, not the screen. Same
 conventions as batch 30.
+
+`scenarios-batch42.mjs` takes the screens of the public website's home page
+(`sitehome`): a domain's Overview, the application catalogue, mailboxes, a
+running mail copy, a site's backups, Security and the Databases page, desktop
+and phone, each cut to its own card. The PNG files go to
+`BROWSER_INSPECT_SITE`; `site/tools/shots.py` makes the site's WebP files from
+them. Some Security cards further down are not answered by the mock and say so;
+they are outside the cut.

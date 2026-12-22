@@ -2,18 +2,19 @@
 <header class="doc">
 <div class="wrap">
 <a class="brand" href="{{link "home"}}"{{if current "home"}} aria-current="page"{{end}}><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> {{t "nav.home"}}</span></a>
-<span class="docid">{{t "common.docid"}} · @@CP_RELEASE_VERSION@@ · <time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time></span>
-<nav aria-label="{{t "nav.label"}}"><ul>
-<li><a href="{{link "systems"}}"{{if current "systems"}} aria-current="page"{{end}}>{{t "nav.systems"}}</a></li>
-<li><a href="{{link "download"}}"{{if current "download"}} aria-current="page"{{end}}>{{t "nav.download"}}</a></li>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>{{t "nav.menu"}}</button>
+<nav id="menu" aria-label="{{t "nav.label"}}"><ul>
+<li><a href="{{link "home" (t "nav.features.id")}}">{{t "nav.features"}}</a></li>
 <li><a href="{{link "pricing"}}"{{if current "pricing"}} aria-current="page"{{end}}>{{t "nav.pricing"}}</a></li>
-<li><a href="{{link "releases"}}"{{if current "releases"}} aria-current="page"{{end}}>{{t "nav.releases"}}</a></li>
+<li><a href="{{link "technical"}}"{{if current "technical"}} aria-current="page"{{end}}>{{t "nav.technical"}}</a></li>
 <li><a href="{{guide ""}}">{{t "nav.guide"}}</a></li>
-<li><a href="{{account "login"}}">{{t "nav.signin"}}</a></li>
+</ul><ul class="side">
 {{- range langs}}{{if ne . $.Lang}}
 <li><a href="{{in .}}" hreflang="{{.}}" lang="{{.}}" data-set-lang="{{.}}" aria-label="{{if eq . "en"}}English{{else}}Türkçe{{end}}">{{if eq . "en"}}EN{{else}}TR{{end}}</a></li>
 {{- end}}{{end}}
+<li><a href="{{account "login"}}">{{t "nav.signin"}}</a></li>
 </ul></nav>
+<a class="btn primary go" href="{{link "download"}}"{{if current "download"}} aria-current="page"{{end}}>{{t "nav.download"}}</a>
 </div>
 </header>
 {{- end}}
@@ -24,6 +25,7 @@
 <div><p class="foot-name">CelikPanel</p><p>{{t "footer.tagline"}}</p><p>{{t "footer.copyright"}}</p></div>
 <nav aria-labelledby="f-product"><h2 id="f-product">{{t "footer.product"}}</h2><ul>
 <li><a href="{{link "systems"}}">{{t "nav.systems"}}</a></li>
+<li><a href="{{link "technical"}}">{{t "nav.technical"}}</a></li>
 <li><a href="{{link "download"}}">{{t "nav.download"}}</a></li>
 <li><a href="{{link "pricing"}}">{{t "nav.pricing"}}</a></li>
 <li><a href="{{link "releases"}}">{{t "nav.releases"}}</a></li>
@@ -48,22 +50,6 @@
 {{/* A part's side heading: number, title and one plain sentence. */}}
 {{define "head" -}}
 <header>{{if .Num}}<span class="num">{{.Num}}</span>{{end}}<h2 id="{{.ID}}">{{.Title}}</h2>{{if .Text}}<p>{{.Text}}</p>{{end}}</header>
-{{- end}}
-
-{{/* Screen frame. A screen is one name in site.go's shots; its captures are
-   assets/shots/<name>-<lang>-<light|dark>[-2x|-phone].webp, so a new capture
-   replaces files and changes no template. */}}
-{{define "figure" -}}
-{{$s := shot .Name}}
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="{{$s.dark.Phone}}" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="{{$s.light.Phone}}" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="{{$s.dark.One}} 1280w, {{$s.dark.Two}} 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="{{$s.Width}}" height="{{$s.Height}}">
-<img src="{{$s.light.One}}" srcset="{{$s.light.One}} 1280w, {{$s.light.Two}} 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="{{$s.Width}}" height="{{$s.Height}}" alt="{{.Alt}}"{{if not .Eager}} loading="lazy"{{end}} decoding="async">
-</picture>
-<figcaption><b>{{t "common.fig"}} {{.Num}}.</b> {{.Caption}}</figcaption>
-</figure>
 {{- end}}
 
 {{define "command" -}}

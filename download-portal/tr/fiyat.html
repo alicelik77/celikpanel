@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lisans ve fiyat · CelikPanel</title>
-<meta name="description" content="Sunucu başına yıllık bir lisans. 1.0 sürümüne kadar ücretsiz; 1.0 sürümünden itibaren sunucu başına yıllık 99 USD, kartla ödenir, 30 günlük deneme vardır.">
+<meta name="description" content="Bugün ücretsiz, kart istenmez. 1.0 sürümü çıktığında, beta sırasında başlayanların ilk yılı yine ücretsiz; sonra sunucu başına yılda 99 USD. Site, hesap ve alan adı sınırı yok.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
@@ -24,23 +24,24 @@
 <header class="doc">
 <div class="wrap">
 <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
-<span class="docid">Teknik bilgi sayfası · @@CP_RELEASE_VERSION@@ · <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_TR@@</time></span>
-<nav aria-label="Ana menü"><ul>
-<li><a href="sistemler.html">Sistemler</a></li>
-<li><a href="indir.html">Kurulum</a></li>
-<li><a href="fiyat.html" aria-current="page">Lisans</a></li>
-<li><a href="surumler.html">Sürümler</a></li>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html" aria-current="page">Fiyat</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="../guide/tr/">Kılavuz</a></li>
-<li><a href="../account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul><ul class="side">
 <li><a href="../pricing.html" hreflang="en" lang="en" data-set-lang="en" aria-label="English">EN</a></li>
+<li><a href="../account/?action=login&amp;lang=tr">Giriş yap</a></li>
 </ul></nav>
+<a class="btn primary go" href="indir.html">Kurulum</a>
 </div>
 </header>
 <main id="main">
 <div class="lead">
 <div class="wrap">
-<h1>Lisans: sunucu başına, yıllık</h1>
-<p class="def">Sunucu başına bir lisans; hesap, alan adı ve site sayılmaz. 1.0 sürümüne kadar ücretsiz; 1.0 sürümünden itibaren sunucu başına yıllık 99 USD.</p>
+<h1>Bugün ücretsiz, kart istenmez</h1>
+<p class="def">Beta süresince bütün özellikler açık, kendiliğinden ücret alınmaz. 1.0 sürümü çıktığında ilk yılınız yine ücretsiz: CelikPanel’i beta sırasında bir sunucuda kullanmaya başlayanlar için. Sonra sunucu başına yılda 99 USD; site, hesap ve alan adı sınırı yok, lisansınızı ara vermeden yeniledikçe fiyatınız artmaz.</p>
 <div class="actions">
 <a class="btn primary" href="../account/?action=register&amp;lang=tr">Ücretsiz hesap oluştur</a>
 <a class="btn plain" href="indir.html">Temiz bir sunucuya kur</a>
@@ -81,7 +82,7 @@
 <tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td>Panel son başarılı denetimine dayanarak 30 gün çalışır; lisansın bitiş tarihini hiçbir zaman aşmaz. Bir sunucunun lisansı başka bir sunucunun işini hiçbir zaman engellemez.</td></tr>
 <tr><th scope="row">Başka sunucuya taşıma</th><td>Hesabınızdan, ücretsiz, gerektiği kadar sık; lisans başına bir etkin sunucu.</td></tr>
 <tr><th scope="row">Ömür boyu lisans</th><td>Yok.</td></tr>
-<tr><th scope="row">Beta katılımcıları</th><td>Ücretlendirme başladıktan sonraki ilk yılları ücretsizdir.</td></tr>
+<tr><th scope="row">Beta katılımcıları</th><td>CelikPanel’i beta sırasında bir sunucuda kullanmaya başlayanlar için 1.0 çıktıktan sonraki ilk yıl ücretsizdir.</td></tr>
 </tbody>
 </table>
 </div>
@@ -108,8 +109,9 @@
 <div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
 <nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
 <li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="indir.html">Kurulum</a></li>
-<li><a href="fiyat.html">Lisans</a></li>
+<li><a href="fiyat.html">Fiyat</a></li>
 <li><a href="surumler.html">Sürümler</a></li>
 <li><a href="degisiklikler.html">Değişiklikler</a></li>
 <li><a href="../guide/tr/">Kullanım kılavuzu</a></li>

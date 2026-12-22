@@ -151,8 +151,8 @@ stream eder.
 
 Transaction, live exchange sonrasında bir public verification pass çalıştırır;
 rollback backup yayımlandıktan sonra hiçbir pass çalıştırmaz. Bu pass eski bir
-release altındaki yolu hiçbir zaman istemez: teknik sayfa, sürümlü favicon ve
-altı Türkçe/İngilizce ürün ekran görüntüsü dahil en fazla 23 GET isteği yapar, yeni
+release altındaki yolu hiçbir zaman istemez: eski teknik adres, sürümlü favicon ve
+iki dildeki ilk panel ekranı dahil en fazla 27 GET isteği yapar, yeni
 yetkili platform archive'ı tam bir kez getirir ve en fazla arşivin imzalı boyutu
 artı 1 MiB response data'ya izin verir. Önceki release'ler ve rollback backup,
 publication lock tutulurken pinned inode ve inventory üzerinden yerel olarak
@@ -162,11 +162,19 @@ fail-closed bitirir.
 
 Yalnız sunum içeriğini güncellemek için aynı yayıncıya `-SiteContentOnly`
 verilir; iki sürüm parametresi de o anda yayımlanan sürümü belirtir. Bu kip yalnız
-üretilen sayfaların, onların stil ve betik dosyalarının, panel ekran görüntülerinin
-ve üyelik seçicisinin içeriğini değiştirebilir (`deploy/promote-download-portal.py`
-içindeki `SITE_CONTENT_FILES` ve `SITE_CONTENT_SCREENS`). Eski sürümler korunduktan sonra yayın kilidi altında aday ile
-canlı içeriğin bütün envanteri karşılaştırılır: yollar aynı kalmalı, diğer tüm
-dosyaların baytları birebir eşleşmelidir. İki ağaçta da aynı sabit bağlantılı dosya
+üretilen sayfaların, onların stil ve betik dosyalarının, panel ekran görüntülerinin,
+kılavuz ile hesap sayfalarının ortak stil dosyasının ve üyelik seçicisinin içeriğini
+değiştirebilir (`deploy/promote-download-portal.py` içindeki `SITE_CONTENT_FILES` ve
+`SITE_CONTENT_SCREENS`). Bir yolu ancak şu durumda ekleyebilir ya da kaldırabilir: yol
+normal bir dosyadır ve ya sitenin `SITE_OWN_FILES` içinde tek tek adı yazılı, üretilen
+kendi dosyalarından biridir ya da adı `SITE_CONTENT_SCREENS` kalıbına uyan bir panel
+ekranıdır (`assets/shots/<ad>-<en|tr>-<light|dark>[-2x|-phone].webp`). Eklenen ya da
+kaldırılan başka her yol güncellemeyi reddeder; ortaya çıkacak ya da yok olacak bir dizin
+de öyle. Bu yüzden yeni bir sayfanın adı aynı değişiklikte `SITE_OWN_FILES` içine yazılır;
+bir test bu listeyi `download-portal/site.sha256` ile karşılaştırır. Kılavuz korunur:
+değişen bir kılavuz sayfası bir sonraki sürümle yayımlanır. Eski sürümler korunduktan sonra
+yayın kilidi altında aday ile canlı içeriğin bütün envanteri karşılaştırılır: diğer her yol
+iki tarafta da bulunmalı, diğer tüm dosyaların baytları birebir eşleşmelidir. İki ağaçta da aynı sabit bağlantılı dosya
 olan korunmuş eski sürümler yeniden okunmaz. Kurucu, imza anahtarı, imzalı manifest,
 sürüm seçicileri ve arşivler değiştirilemez. Aynı yedekleme, canlı doğrulama ve
 geri alma kuralları uygulanır. Normal sürüm yayını yeni bir sürüm gerektirir;

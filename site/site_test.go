@@ -352,28 +352,48 @@ func TestReleasePlaceholders(t *testing.T) {
 	}
 }
 
-// The files the pages show are present: the product screens in both
-// languages and themes at the size the pages declare, and the typefaces.
+// The files the pages show are present: the panel screens in both languages at
+// the size the pages declare, and the typefaces. No other screen lies beside
+// them: a file no page shows would be published all the same.
 func TestRequiredFilesArePresent(t *testing.T) {
-	for name, size := range shots {
-		for _, lang := range languages {
-			for _, theme := range []string{"light", "dark"} {
-				for suffix, want := range map[string][2]int{"": size, "-2x": {size[0] * 2, size[1] * 2}, "-phone": phoneShot} {
-					file := filepath.Join(portal, "assets", "shots", fmt.Sprintf("%s-%s-%s%s.webp", name, lang, theme, suffix))
-					raw, err := os.ReadFile(file)
-					if err != nil {
-						t.Errorf("product screen missing: %v", err)
-						continue
-					}
-					width, height, err := webpSize(raw)
-					if err != nil || width != want[0] || height != want[1] {
-						t.Errorf("%s: %dx%d (%v), the pages declare %dx%d", file, width, height, err, want[0], want[1])
-					}
-					if len(raw) > 120*1024 {
-						t.Errorf("%s weighs %d bytes; keep a screen under 120 KiB", file, len(raw))
-					}
-				}
+	files, _ := rendered(t)
+	expected := map[string]bool{}
+	for name, size := range parts {
+		sizes := map[string][2]int{"": {size[0], size[1]}, "-2x": {2 * size[0], 2 * size[1]}}
+		if size[2] > 0 {
+			sizes["-phone"] = [2]int{size[2], size[3]}
+		}
+		for suffix, want := range sizes {
+			expected[name+"-light"+suffix+".webp"] = true
+			file := filepath.Join(portal, "assets", "shots", name+"-light"+suffix+".webp")
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Errorf("panel screen missing: %v", err)
+				continue
 			}
+			width, height, err := webpSize(raw)
+			if err != nil || width != want[0] || height != want[1] {
+				t.Errorf("%s: %dx%d (%v), the page declares %dx%d", file, width, height, err, want[0], want[1])
+			}
+			if len(raw) > 120*1024 {
+				t.Errorf("%s weighs %d bytes; keep a screen under 120 KiB", file, len(raw))
+			}
+		}
+	}
+	present, err := os.ReadDir(filepath.Join(portal, "assets", "shots"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range present {
+		if !expected[entry.Name()] {
+			t.Errorf("assets/shots/%s is not a screen of the site", entry.Name())
+		}
+		shown := false
+		for name, body := range files {
+			shown = shown || strings.HasSuffix(name, ".html") && bytes.Contains(body, []byte("assets/shots/"+entry.Name()))
+		}
+		if !shown {
+			t.Errorf("no page shows assets/shots/%s", entry.Name())
 		}
 	}
 	for _, font := range []string{"overpass-latin.woff2", "overpass-latin-ext.woff2", "overpass-mono-latin.woff2", "overpass-mono-latin-ext.woff2", "OFL-Overpass.txt", "OFL-OverpassMono.txt"} {
@@ -381,7 +401,6 @@ func TestRequiredFilesArePresent(t *testing.T) {
 			t.Errorf("typeface file missing: %v", err)
 		}
 	}
-	files, _ := rendered(t)
 	// The styles a page loads: the shared sheet plus its own.
 	for _, own := range []string{"home.css", "pages.css"} {
 		if size := len(files["assets/public.css"]) + len(files["assets/"+own]); size > 40*1024 {
