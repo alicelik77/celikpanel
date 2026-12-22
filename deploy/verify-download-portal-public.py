@@ -30,7 +30,7 @@ SMALL_RESPONSE_BUDGET = 1024 * 1024
 # when that surface exists. No historical paths are fetched. The root files
 # are the generated site's entry pages in both languages (including the kept
 # /systems.html and /technical.html addresses), its shared and home
-# stylesheets, the stylesheet the guide and account pages share, the first product
+# stylesheets, the stylesheet the guide and account pages share, the first panel
 # screen in both languages, and the trust files; the other site files ship in
 # the same verified package.
 HARD_REQUEST_LIMIT = 27
@@ -51,8 +51,8 @@ ROOT_CRITICAL = (
     "assets/home.css",
     "assets/site.css",
     "assets/favicon-v2.svg",
-    "assets/shots/domains-en-light.webp",
-    "assets/shots/domains-tr-light.webp",
+    "assets/shots/overview-en-light.webp",
+    "assets/shots/overview-tr-light.webp",
     "get.sh",
     "release-signing-ed25519.pem",
     ".well-known/security.txt",

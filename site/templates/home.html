@@ -1,137 +1,220 @@
-{{define "lead" -}}
-<div class="lead">
-<div class="wrap">
-<h1>{{t "home.h1"}}</h1>
-<p class="def">{{t "home.def"}}</p>
-<div class="actions">
-<a class="btn primary" href="{{link "download"}}">{{t "home.install"}}</a>
-<a class="btn plain" href="{{link "pricing"}}">{{t "home.licence"}}</a>
-</div>
-<div class="sheet">
-<dl class="spec" aria-label="{{t "spec.label"}}">
-{{- range $k := (list "systems" "web" "mail" "dns" "databases" "backups" "users" "licence")}}
-<div><dt>{{t (print "spec." $k)}}</dt><dd>{{th (print "spec." $k ".v_html")}}</dd></div>
+{{/* The home page: what the product is, who it is for, what is done with it,
+   what sets it apart, what it costs and how it is installed. Every screen is
+   a part of the real interface (site.go, parts); a screen without a phone cut
+   is left out on a phone, its words are not. Tables, measurements and
+   release data live on the technical page. */}}
+{{define "screen" -}}
+{{$s := screen .Name}}
+<picture class="shot{{if not $s.Phone}} wide-only{{end}}">
+{{- if $s.Phone}}
+<source media="(max-width: 640px)" srcset="{{$s.Phone}}" width="{{$s.PhoneWidth}}" height="{{$s.PhoneHeight}}">
 {{- end}}
-<div><dt>{{t "spec.release"}}</dt><dd><a class="mono" href="{{link "releases"}}">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time>; {{t "spec.release.signed"}}</dd></div>
-<div><dt>{{t "spec.status"}}</dt><dd>{{t "spec.status.v"}}</dd></div>
-</dl>
-{{template "figure" (dict "Name" "domain" "Num" "1" "Caption" (t "fig.domain.caption") "Alt" (t "fig.domain.alt") "Eager" true)}}
+<img src="{{$s.One}}" srcset="{{$s.One}} {{$s.Width}}w, {{$s.Two}} {{$s.TwoWidth}}w" sizes="{{.Sizes}}" width="{{$s.Width}}" height="{{$s.Height}}" alt="{{t (print "front." .Name ".alt")}}"{{if .Eager}} fetchpriority="high"{{else}} loading="lazy"{{end}} decoding="async">
+</picture>
+{{- end}}
+
+{{define "lead" -}}
+<div class="hero">
+<div class="wrap">
+<div class="hero-text">
+<div>
+<p class="kind">{{t "front.kind"}}</p>
+<h1>{{t "front.h1.runs"}} <span>{{t "front.h1.choose"}}</span></h1>
 </div>
+<div>
+<p class="say">{{t "front.say"}}</p>
+<div class="actions">
+<a class="btn light" href="#{{t "front.install.id"}}">{{t "front.install.button"}}</a>
+<a class="btn line" href="#{{t "front.price.id"}}">{{t "front.price.button"}}</a>
+</div>
+</div>
+</div>
+{{template "screen" (dict "Name" "overview" "Sizes" "(max-width: 1320px) 94vw, 1256px" "Eager" true)}}
 </div>
 </div>
 {{- end}}
 
 {{define "main" -}}
-<section class="part" aria-labelledby="h-screens">
-{{template "head" (dict "Num" "2" "ID" "h-screens" "Title" (t "home.screens.title") "Text" (t "home.screens.text"))}}
-<div class="figs">
-{{template "figure" (dict "Name" "domains" "Num" "2" "Caption" (t "fig.domains.caption") "Alt" (t "fig.domains.alt"))}}
-{{template "figure" (dict "Name" "databases" "Num" "3" "Caption" (t "fig.databases.caption") "Alt" (t "fig.databases.alt"))}}
-</div>
-</section>
-
-<section class="part" id="{{t "home.install.id"}}" aria-labelledby="h-install">
-{{template "head" (dict "Num" "3" "ID" "h-install" "Title" (t "home.install.title") "Text" (t "home.install.text"))}}
-<div>
-{{template "steps" (dict "Num" "1")}}
-{{template "command" (dict "ID" "home")}}
-{{template "systems-table" (dict "Num" "2")}}
-<p class="more"><a href="{{link "systems"}}">{{t "home.install.systems"}}</a></p>
-</div>
-</section>
-
-<section class="part" aria-labelledby="h-separation">
-{{template "head" (dict "Num" "4" "ID" "h-separation" "Title" (t "home.sep.title") "Text" (t "home.sep.text"))}}
-<div>
-<div class="table">
-<table class="stack">
-<caption>{{t "common.table"}} 3 · {{t "home.sep.caption"}}</caption>
-<thead><tr><th scope="col">{{t "home.sep.what"}}</th><th scope="col">{{t "home.sep.status"}}</th><th scope="col">{{t "home.sep.since"}}</th></tr></thead>
-<tbody>
-{{- $state := dict "account" "ok" "sandbox" "ok" "logins" "ok" "names" "ok" "links" "ok" "restore" "ok" "postgres" "ok" "signing" "part" "webmaildoor" "ok" "tools" "ok" "dbtool" "ok" "at" "ok" "stockpool" "ok" "sitelimits" "ok" "php" "ok" "visible" "ok" "mailmaps" "ok" "mail" "no" "limits" "warn" "webgroup" "warn"}}
-{{- range $k := (list "account" "sandbox" "logins" "names" "links" "restore" "postgres" "signing" "webmaildoor" "tools" "dbtool" "at" "stockpool" "sitelimits" "php" "visible" "mailmaps" "mail" "limits" "webgroup")}}
-{{- $s := index $state $k}}
-<tr><td data-k="{{t "home.sep.what"}}">{{t (print "sep." $k)}}</td><td data-k="{{t "home.sep.status"}}"><span class="tag {{if eq $s "part"}}ok{{else}}{{$s}}{{end}}">{{if eq $s "ok"}}{{t "sep.yes"}}{{else if eq $s "part"}}{{t "sep.yes.notarch"}}{{else if eq $s "no"}}{{t "common.optional"}}{{else}}{{t "sep.no"}}{{end}}</span></td><td class="v" data-k="{{t "home.sep.since"}}">{{t (print "sep." $k ".since")}}</td></tr>
+<section class="band who" aria-labelledby="h-who">
+<div class="wrap">
+<p class="shots-note">{{t "front.shots"}}</p>
+<h2 id="h-who">{{t "front.who.title"}}</h2>
+<div class="thirds">
+{{- range $k := (list "own" "agency" "seller")}}
+<div><h3>{{t (print "front.who." $k)}}</h3><p>{{t (print "front.who." $k ".text")}}</p></div>
 {{- end}}
-</tbody>
-</table>
 </div>
-<p class="note">{{t "home.sep.note"}}</p>
 </div>
 </section>
 
-<section class="part" aria-labelledby="h-stops">
-{{template "head" (dict "Num" "5" "ID" "h-stops" "Title" (t "home.stops.title") "Text" (t "home.stops.text"))}}
-<div>
-<div class="split">
-<div><h3>{{t "home.stops.runs"}}</h3><ul class="plain">
-{{- range $k := (list "1" "2" "3" "4" "5" "6")}}
-<li>{{t (print "home.stops.runs." $k)}}</li>
-{{- end}}
-</ul></div>
-<div><h3>{{t "home.stops.needs"}}</h3><ul class="plain">
-{{- range $k := (list "1" "2" "3" "4" "5")}}
-<li>{{t (print "home.stops.needs." $k)}}</li>
-{{- end}}
-</ul></div>
-</div>
-<p class="note">{{t "home.stops.note"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a></p>
-</div>
-</section>
-
-<section class="part" aria-labelledby="h-measured">
-{{template "head" (dict "Num" "6" "ID" "h-measured" "Title" (t "home.measured.title") "Text" (t "home.measured.text"))}}
-<div>
-<div class="table">
-<table class="stack">
-<caption>{{t "common.table"}} 4 · {{t "home.measured.caption"}}</caption>
-<thead><tr><th scope="col">{{t "home.measured.what"}}</th><th scope="col">{{t "home.measured.value"}}</th><th scope="col">{{t "home.measured.condition"}}</th><th scope="col">{{t "home.measured.date"}}</th></tr></thead>
-<tbody>
-{{- range $k := (list "restore" "age" "bind" "power")}}
-<tr><th scope="row">{{t (print "measured." $k)}}</th><td class="v" data-k="{{t "home.measured.value"}}">{{t (print "measured." $k ".value")}}</td><td data-k="{{t "home.measured.condition"}}">{{t (print "measured." $k ".condition")}}</td><td class="v" data-k="{{t "home.measured.date"}}">{{t (print "measured." $k ".date")}}</td></tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-<p class="note">{{t "home.measured.note"}} <a href="{{repo "docs/RISK-REGISTER.md"}}">{{t "home.measured.register"}}</a></p>
-</div>
-</section>
-
-<section class="part" aria-labelledby="h-licence">
-{{template "head" (dict "Num" "7" "ID" "h-licence" "Title" (t "home.licence.title") "Text" (t "home.licence.text"))}}
-<div>
-<div class="table">
-<table class="stack kv">
-<caption>{{t "common.table"}} 5 · {{t "home.licence.caption"}}</caption>
-<thead><tr><th scope="col">{{t "licence.term"}}</th><th scope="col">{{t "licence.today"}}</th><th scope="col">{{t "licence.from"}}</th></tr></thead>
-<tbody>
-{{- range $k := (list "price" "period" "offline" "ends" "trial" "payment")}}
-<tr><th scope="row">{{t (print "licence." $k)}}</th><td data-k="{{t "licence.today"}}">{{t (print "licence." $k ".today")}}</td><td data-k="{{t "licence.from"}}">{{t (print "licence." $k ".from")}}</td></tr>
-{{- end}}
-</tbody>
-</table>
-</div>
-<p class="more"><a href="{{link "pricing"}}">{{t "home.licence.more"}}</a></p>
-</div>
-</section>
-
-<section class="part" aria-labelledby="h-release">
-{{template "head" (dict "Num" "8" "ID" "h-release" "Title" (t "home.release.title") "Text" (t "home.release.text"))}}
-<div class="split">
-<div>
-<h3>{{t "home.release.current"}} <span class="mono">@@CP_RELEASE_VERSION@@</span>, <time datetime="@@CP_RELEASE_DATETIME@@">{{t "release.date"}}</time></h3>
-<p>{{t "home.release.about"}}</p>
-<p>{{t "home.release.update"}}</p>
-<p><a href="{{link "releases"}}">{{t "home.release.link"}}</a></p>
-<p><a href="{{link "changelog"}}">{{t "home.release.changelog"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{link "problems"}}">{{t "home.release.problems"}}</a></p>
-</div>
-<div>
-<h3>{{t "limits.title"}}</h3>
-<ul class="plain">
-{{- range $k := (list "1" "2" "3" "4" "5")}}
-<li>{{t (print "limits." $k)}}</li>
+<section class="band tint" id="{{t "nav.features.id"}}" aria-labelledby="h-sites">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-sites">{{t "front.sites.title"}}</h2>
+<p class="big">{{t "front.sites.text"}}</p>
+<ul class="facts">
+{{- range $k := (list "1" "2" "3")}}
+<li>{{t (print "front.sites." $k)}}</li>
 {{- end}}
 </ul>
+</div>
+{{template "screen" (dict "Name" "apps" "Sizes" "(max-width: 1000px) 94vw, 770px")}}
+</div>
+</section>
+
+<section class="band" aria-labelledby="h-mail">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-mail">{{t "front.mail.title"}}</h2>
+<p class="big">{{t "front.mail.text"}}</p>
+</div>
+{{template "screen" (dict "Name" "mail" "Sizes" "(max-width: 1320px) 94vw, 1256px")}}
+<div class="thirds under">
+{{- range $k := (list "webmail" "forward" "search")}}
+<div><h3>{{t (print "front.mail." $k)}}</h3><p>{{t (print "front.mail." $k ".text")}}</p></div>
+{{- end}}
+</div>
+</div>
+</section>
+
+<section class="band tint" aria-labelledby="h-backups">
+<div class="wrap beside flip">
+<div class="words">
+<h2 id="h-backups">{{t "front.backups.title"}}</h2>
+<p class="big">{{t "front.backups.text"}}</p>
+<ul class="facts">
+{{- range $k := (list "1" "2" "3" "4")}}
+<li>{{t (print "front.backups." $k)}}</li>
+{{- end}}
+</ul>
+</div>
+{{template "screen" (dict "Name" "backups" "Sizes" "(max-width: 1000px) 94vw, 780px")}}
+</div>
+</section>
+
+<section class="band" aria-labelledby="h-security">
+<div class="wrap safe">
+<div class="words">
+<h2 id="h-security">{{t "front.security.title"}}</h2>
+<p class="big">{{t "front.security.text"}}</p>
+{{template "screen" (dict "Name" "security" "Sizes" "(max-width: 1000px) 94vw, 700px")}}
+</div>
+<dl class="ruled">
+{{- range $k := (list "firewall" "logins" "updates" "malware")}}
+<div><dt>{{t (print "front.security." $k)}}</dt><dd>{{t (print "front.security." $k ".text")}}</dd></div>
+{{- end}}
+<div><dt>{{t "front.security.limits"}}</dt><dd>{{t "front.security.limits.text"}} <a href="{{link "technical"}}">{{t "nav.technical"}}</a></dd></div>
+</dl>
+</div>
+</section>
+
+<section class="band tint" aria-labelledby="h-copy">
+<div class="wrap">
+<h2 id="h-copy" class="wide">{{t "front.copy.title"}}</h2>
+<div class="copying">
+<ol class="numbered">
+{{- range $k := (list "sites" "mail" "again")}}
+<li><h3>{{t (print "front.copy." $k)}}</h3><p>{{t (print "front.copy." $k ".text")}}</p></li>
+{{- end}}
+</ol>
+<div>
+{{template "screen" (dict "Name" "copy" "Sizes" "(max-width: 1000px) 94vw, 740px")}}
+<p class="small">{{t "front.copy.where"}} <a href="{{guide "mail"}}#copy">{{t "front.copy.guide"}}</a></p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" aria-labelledby="h-data">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-data">{{t "front.data.title"}}</h2>
+<p class="big">{{t "front.data.text"}}</p>
+</div>
+<div class="narrower">
+{{template "screen" (dict "Name" "data" "Sizes" "(max-width: 1000px) 94vw, 912px")}}
+</div>
+</div>
+</section>
+
+<section class="band navy" aria-labelledby="h-stops">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-stops">{{t "front.stops.title"}}</h2>
+<p class="big">{{t "front.stops.text"}}</p>
+</div>
+<div class="map">
+<div class="box off"><strong>CelikPanel</strong><span class="state">{{t "front.stops.off"}}</span><p>{{t "front.stops.panel"}}</p></div>
+<div class="wire broken" aria-hidden="true"></div>
+<div class="box on"><strong>{{t "front.stops.server"}}</strong>
+<ul>
+{{- range $k := (list "sites" "mail" "dns" "data" "tasks" "certs")}}
+<li>{{t (print "front.stops." $k)}} <span class="state">{{t "front.stops.on"}}</span></li>
+{{- end}}
+</ul></div>
+<div class="wire" aria-hidden="true"></div>
+<div class="box people"><strong>{{t "front.stops.people"}}</strong><p>{{t "front.stops.people.text"}}</p></div>
+</div>
+<p class="small">{{t "front.stops.waits"}} <a href="{{guide "without-panel"}}">{{t "home.stops.guide"}}</a></p>
+</div>
+</section>
+
+<section class="band" aria-labelledby="h-choose">
+<div class="wrap choose">
+<div>
+<h2 id="h-choose">{{t "front.choose.title"}}</h2>
+<p class="big">{{t "front.choose.text"}}</p>
+<p class="small">{{t "front.choose.systems"}} <a href="{{link "systems"}}">{{t "front.choose.link"}}</a></p>
+</div>
+<dl class="roles">
+{{- range $k := (list "data" "dns" "spam" "cache" "code" "fixed")}}
+<div><dt>{{t (print "front.choose." $k)}}</dt><dd>{{t (print "front.choose." $k ".v")}}</dd></div>
+{{- end}}
+</dl>
+</div>
+</section>
+
+<section class="band tint" id="{{t "front.price.id"}}" aria-labelledby="h-price">
+<div class="wrap">
+<h2 id="h-price">{{t "front.price.title"}}</h2>
+<div class="prices">
+{{- range $k := (list "today" "one" "then")}}
+<div><p class="when">{{t (print "front.price." $k)}}</p><p class="sum">{{t (print "front.price." $k ".sum")}}</p><p>{{t (print "front.price." $k ".text")}}</p></div>
+{{- end}}
+</div>
+<div class="prices more-price">
+{{- range $k := (list "beta" "new")}}
+<div><h3>{{t (print "front.price." $k)}}</h3><p>{{t (print "front.price." $k ".text")}}</p></div>
+{{- end}}
+<div><h3>{{t "front.price.without"}}</h3><p>{{t "pricing.ends.panel"}} <a href="{{link "pricing"}}">{{t "home.licence.more"}}</a></p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="{{t "front.install.id"}}" aria-labelledby="h-install">
+<div class="wrap install">
+<div>
+<h2 id="h-install">{{t "front.install.title"}}</h2>
+<ol class="numbered">
+<li><h3>{{t "front.install.1"}}</h3><p>{{t "front.install.1.text"}} <a href="{{account "register"}}">{{t "footer.register"}}</a></p></li>
+<li><h3>{{t "front.install.2"}}</h3><p>{{t "front.install.2.text"}}</p></li>
+<li><h3>{{t "front.install.3"}}</h3><p>{{t "front.install.3.text"}}</p></li>
+</ol>
+</div>
+<div>
+{{template "command" (dict "ID" "home")}}
+<p class="small"><strong>{{t "spec.systems"}}:</strong> {{t "front.install.systems"}} <a href="{{link "systems"}}">{{t "home.install.systems"}}</a></p>
+</div>
+</div>
+</section>
+
+<section class="band tint" aria-labelledby="h-ask">
+<div class="wrap ask">
+<h2 id="h-ask">{{t "front.ask.title"}}</h2>
+<div>
+{{- range $k := (list "skill" "existing" "updates" "second" "leave" "help")}}
+<details><summary>{{t (print "front.ask." $k)}}</summary><p>{{t (print "front.ask." $k ".a")}}{{if eq $k "help"}} <a href="{{guide ""}}">{{t "footer.guide"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{feedback "bug"}}">{{t "footer.bug"}}</a>{{end}}</p></details>
+{{- end}}
 </div>
 </div>
 </section>

@@ -1836,6 +1836,8 @@ const scenarios = {
 (await import('./scenarios-batch39.mjs')).default(scenarios, { base, vp, locale, theme, out, viewport, ctl, reset, drainLog, newPage, closePage, shot, into, clickByText, waitFor, pause, quiet });
 // alpha.139: the setup review's zone-wide rule said in its own words.
 (await import('./scenarios-batch41.mjs')).default(scenarios, { base, vp, locale, theme, out, viewport, ctl, reset, drainLog, newPage, closePage, shot, into, clickByText, waitFor, pause, quiet });
+// The public website's new home page (2026-12-22).
+(await import('./scenarios-batch42.mjs')).default(scenarios, { base, vp, locale, theme, out, viewport, ctl, reset, drainLog, newPage, closePage, shot, into, clickByText, waitFor, pause, quiet });
 // --- end of batch 30 ---
 
 for (const [name, run] of Object.entries(scenarios)) {

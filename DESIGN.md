@@ -372,6 +372,14 @@ The primary button uses navy with a white face, a restrained radius and a darker
 
 The header is sticky, opaque white, with a bottom rule and no backdrop blur. Its desktop minimum height is 88px. The monochrome mark and weighted wordmark anchor the left edge. Navigation links remain visible when the header wraps; mobile navigation does not depend on a hidden horizontal scroll area. Language buttons provide 44px targets, `aria-pressed` selection and a pale selected background. The footer now has grouped link columns, which wrap and stack at smaller widths.
 
+### The public site (December 2026)
+
+The home page is read by a person who runs or wants a hosting server, not only by a technician. It says what the product is, shows it, says what it costs and how to install it; tables, measurements and limits in detail live on the Technical details page.
+
+- **Surfaces:** wide flat bands of paper, tint and navy (`--navy`, `--band` in `site/assets/home.css`); navy is for the first screen and the "panel stops" drawing only. Overpass, large statements, no gradient, shadow, icon cards or movement.
+- **Pictures:** parts of the real panel with sample data, never drawn or altered, one light set for both themes. On a phone only the first screen, the applications and the "panel stops" drawing stay; every word stays, above all a limit or "optional".
+- **Price:** the same words on every page: free today without a card, the first year after 1.0 free for those who started during the beta, then 99 USD per server per year.
+
 ### Product tabs and enlarged viewing
 
 The product tabs are text controls with a strong navy underline on the selected tab. Roving tabindex, Left/Right arrows, Home and End expose the three views to keyboard users. The selected screenshot, description, accessible label and enlarged image follow the selected view and language. A bordered frame holds the capture; its caption explicitly distinguishes the real interface from its sample data. A separate labelled control opens the native dialog, with a visible close action and native Escape handling.

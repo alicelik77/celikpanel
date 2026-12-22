@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CelikPanel · Linux sunucular için hosting kontrol paneli</title>
-<meta name="description" content="CelikPanel, Linux sunucular için hosting kontrol panelidir: web siteleri, e-posta, DNS, veritabanları ve yedekler, sistemin kendi hizmetleriyle. Sistemler, müşteri ayırma, ölçümler, lisans ve sürüm tek sayfada.">
+<meta name="description" content="Siteleriniz ve postanız panel dursa da çalışır. CelikPanel, Linux sunucular için hosting kontrol panelidir: web siteleri, e-posta, veritabanları, yedekler ve eski sunucudan kopyalama tek panelde. Bugün ücretsiz, kart istenmez.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
@@ -24,91 +24,218 @@
 <header class="doc">
 <div class="wrap">
 <a class="brand" href="./" aria-current="page"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span>CelikPanel</span><span class="sr-only"> ana sayfa</span></a>
-<span class="docid">Teknik bilgi sayfası · @@CP_RELEASE_VERSION@@ · <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_TR@@</time></span>
-<nav aria-label="Ana menü"><ul>
-<li><a href="sistemler.html">Sistemler</a></li>
-<li><a href="indir.html">Kurulum</a></li>
-<li><a href="fiyat.html">Lisans</a></li>
-<li><a href="surumler.html">Sürümler</a></li>
+<button class="menu" type="button" aria-expanded="false" aria-controls="menu" data-menu>Menü</button>
+<nav id="menu" aria-label="Ana menü"><ul>
+<li><a href="./#ozellikler">Özellikler</a></li>
+<li><a href="fiyat.html">Fiyat</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="../guide/tr/">Kılavuz</a></li>
-<li><a href="../account/?action=login&amp;lang=tr">Giriş yap</a></li>
+</ul><ul class="side">
 <li><a href="../" hreflang="en" lang="en" data-set-lang="en" aria-label="English">EN</a></li>
+<li><a href="../account/?action=login&amp;lang=tr">Giriş yap</a></li>
 </ul></nav>
+<a class="btn primary go" href="indir.html">Kurulum</a>
 </div>
 </header>
 <main id="main">
-<div class="lead">
+<div class="hero">
 <div class="wrap">
-<h1>Linux sunucular için hosting kontrol paneli</h1>
-<p class="def">Web sitelerini, e-postayı, DNS’i, veritabanlarını ve yedekleri sunucunun kendi hizmetleriyle yönetir; bu yüzden siteler, e-posta, DNS ve veritabanları panel durduğunda da çalışır.</p>
+<div class="hero-text">
+<div>
+<p class="kind">Linux sunucular için hosting kontrol paneli</p>
+<h1>Panel dursa da siteleriniz ve postanız çalışır. <span>Sunucu sizin, kontrol sizde.</span></h1>
+</div>
+<div>
+<p class="say">Sitelerinizi, e-postanızı, veritabanlarınızı ve yedeklerinizi kendi sunucunuzda, tarayıcıdan yönetin.</p>
 <div class="actions">
-<a class="btn primary" href="indir.html">Temiz bir sunucuya kur</a>
-<a class="btn plain" href="fiyat.html">Lisans koşulları</a>
+<a class="btn light" href="#kurulum">Sunucuma kur</a>
+<a class="btn line" href="#fiyat">Bugün ücretsiz, kart istenmez</a>
 </div>
-<div class="sheet">
-<dl class="spec" aria-label="Özellikler">
-<div><dt>Sistemler</dt><dd>Ubuntu 26.04 <small>(geçerli sürüm burada denendi)</small><br>Debian 13, Ubuntu 24.04, Debian 12, Ubuntu 22.04 <small>(desteklenir)</small><br>Arch Linux <small>(deneysel, sürümler burada denenmez)</small><br>amd64</dd></div>
-<div><dt>Web</dt><dd>Nginx; site başına seçilen PHP sürümüyle PHP-FPM; statik siteler; Node.js ve Python uygulamaları (isteğe bağlı)</dd></div>
-<div><dt>E-posta</dt><dd>Postfix, Dovecot, Rspamd; Roundcube web posta</dd></div>
-<div><dt>DNS</dt><dd>Bu sunucuda BIND (bazı sistemlerde PowerDNS de), ya da dış bir sağlayıcı; DNS’in kopyasını tutan ikinci sunucu isteğe bağlıdır</dd></div>
-<div><dt>Veritabanı</dt><dd>MariaDB, PostgreSQL</dd></div>
-<div><dt>Yedek</dt><dd>Elle ya da zamanlanmış site yedekleri, sunucuda saklanır; uzak kopya (S3 uyumlu depolama ya da SFTP) isteğe bağlıdır</dd></div>
-<div><dt>Kullanıcılar</dt><dd>Yönetici, bayi, müşteri ve müşterinin ekip üyeleri; sınırları olan planlar</dd></div>
-<div><dt>Lisans</dt><dd>Sunucu başına, yıllık. 1.0 sürümüne kadar ücretsiz; 1.0 sürümünden itibaren 99 USD</dd></div>
-<div><dt>Sürüm</dt><dd><a class="mono" href="surumler.html">@@CP_RELEASE_VERSION@@</a>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_TR@@</time>; Ed25519 ile imzalı</dd></div>
-<div><dt>Durum</dt><dd>Beta: kendi sunucularımızda her gün kullanılıyor; işinizi ona bağlamadan önce kendi yükünüzle deneyin</dd></div>
-</dl>
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../assets/shots/domain-tr-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="../assets/shots/domain-tr-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="../assets/shots/domain-tr-dark.webp 1280w, ../assets/shots/domain-tr-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="../assets/shots/domain-tr-light.webp" srcset="../assets/shots/domain-tr-light.webp 1280w, ../assets/shots/domain-tr-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="magaza.celikpanel.net alan adının Genel Bakış sekmesi: bağlı, DNS bu sunucudan sunuluyor; ad sunucuları ve çözüldüğü adres; sertifika 78 gün daha geçerli; posta gönderimi ve kimlik doğrulaması tamam; son yedek bugün." decoding="async">
+</div>
+</div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/overview-tr-light-phone.webp" width="780" height="1040">
+<img src="../assets/shots/overview-tr-light.webp" srcset="../assets/shots/overview-tr-light.webp 1280w, ../assets/shots/overview-tr-light-2x.webp 2560w" sizes="(max-width: 1320px) 94vw, 1256px" width="1280" height="800" alt="CelikPanel’de magaza.celikpanel.net alan adının genel bakışı: alan adı bağlı, sertifika 78 gün daha geçerli, posta tamam, son yedek bugün." fetchpriority="high" decoding="async">
 </picture>
-<figcaption><b>Şekil 1.</b> Bir alan adının genel bakışı. Gerçek panel, örnek veriler; ekran 28 Kasım 2026’da alındı.</figcaption>
-</figure>
 </div>
 </div>
-</div>
+<section class="band who" aria-labelledby="h-who">
 <div class="wrap">
-<section class="part" aria-labelledby="h-screens">
-<header><span class="num">2</span><h2 id="h-screens">Ekranlar</h2><p>Panelin kendi ekranları, değiştirilmeden.</p></header>
-<div class="figs">
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../assets/shots/domains-tr-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="../assets/shots/domains-tr-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="../assets/shots/domains-tr-dark.webp 1280w, ../assets/shots/domains-tr-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="../assets/shots/domains-tr-light.webp" srcset="../assets/shots/domains-tr-light.webp 1280w, ../assets/shots/domains-tr-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="Alan Adları sayfası: altı örnek alan adı; türü, PHP sürümü, disk kullanımı, aylık trafiği ve durumu." loading="lazy" decoding="async">
-</picture>
-<figcaption><b>Şekil 2.</b> Alan Adları: tür, PHP sürümü, disk ve aylık trafik. Örnek veriler.</figcaption>
-</figure>
-<figure class="fig">
-<picture>
-<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="../assets/shots/databases-tr-dark-phone.webp" width="780" height="1688">
-<source media="(max-width: 640px)" srcset="../assets/shots/databases-tr-light-phone.webp" width="780" height="1688">
-<source media="(prefers-color-scheme: dark)" srcset="../assets/shots/databases-tr-dark.webp 1280w, ../assets/shots/databases-tr-dark-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680">
-<img src="../assets/shots/databases-tr-light.webp" srcset="../assets/shots/databases-tr-light.webp 1280w, ../assets/shots/databases-tr-light-2x.webp 2560w" sizes="(max-width: 1100px) 100vw, 980px" width="1280" height="680" alt="Veritabanları sayfası: beş örnek MariaDB ve PostgreSQL veritabanı; sahibi, bayisi, alan adı, türü ve boyutu." loading="lazy" decoding="async">
-</picture>
-<figcaption><b>Şekil 3.</b> Veritabanları: sahibi, bayisi, motoru ve boyutu. Örnek veriler.</figcaption>
-</figure>
+<p class="shots-note">Bu sayfadaki ekranlar panelin kendisinden alındı; içindeki alan adları ve sayılar örnektir.</p>
+<h2 id="h-who">Kimler için</h2>
+<div class="thirds">
+<div><h3>Kendi siteleriniz</h3><p>Sitenizi, postasını ve veritabanını aynı yerden açarsınız. Ücretsiz sertifikalar kendiliğinden yenilenir, yedekler her gün alınabilir.</p></div>
+<div><h3>Müşterilerinizin siteleri</h3><p>Her müşteriye kendi hesabını açarsınız; yalnız kendi sitelerini görür. Müşteriniz de ekibine ya da size, alan alan seçtiği işler için ayrı bir giriş verebilir.</p></div>
+<div><h3>Hosting satanlar</h3><p>Planlarla alan adı, posta kutusu, veritabanı, disk ve trafik sınırı koyarsınız. Bayileriniz kendi müşterilerini, sizin verdiğiniz haklar içinde yönetir.</p></div>
+</div>
 </div>
 </section>
-<section class="part" id="kurulum" aria-labelledby="h-install">
-<header><span class="num">3</span><h2 id="h-install">Kurulum ve sistemler</h2><p>Temiz bir sunucuda tek komut. Go, Node.js ya da Git gerekmez.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Tablo 1 · Kurulum adımları</caption>
-<thead><tr><th scope="col" class="n">Adım</th><th scope="col">Yapılacak</th><th scope="col">Nerede</th></tr></thead>
-<tbody>
-<tr><td class="v" data-k="Adım">1</td><td data-k="Yapılacak">Hesap oluşturun ve sunucu için lisans alın</td><td data-k="Nerede">celikpanel.net</td></tr>
-<tr><td class="v" data-k="Adım">2</td><td data-k="Yapılacak">Desteklenen bir sistemle temiz bir sunucu hazırlayın</td><td data-k="Nerede">Sunucu sağlayıcınız</td></tr>
-<tr><td class="v" data-k="Adım">3</td><td data-k="Yapılacak">Kurulum komutunu çalıştırın; kurucu, hiçbir şey kurmadan önce sürümün imzasını ve SHA-256 özetini denetler</td><td data-k="Nerede">Sunucunun root terminalinde</td></tr>
-<tr><td class="v" data-k="Adım">4</td><td data-k="Yapılacak">Kurucunun gösterdiği adresten giriş yapın ve lisans anahtarınızı girin; ardından kurulum sihirbazı alan adınızı ve DNS’in nerede olacağını sorar</td><td data-k="Nerede">Panel, tarayıcıda</td></tr>
-</tbody>
-</table>
+<section class="band tint" id="ozellikler" aria-labelledby="h-sites">
+<div class="wrap beside">
+<div class="words">
+<h2 id="h-sites">WordPress’i panelden kurun</h2>
+<p class="big">WordPress, PrestaShop, Nextcloud, Drupal, Joomla ve MediaWiki panelden kurulur. Panel her birinin resmî sürümünü indirir, doğrular, veritabanını hazırlar ve kurulumu başlatır.</p>
+<ul class="facts">
+<li>WordPress’i panelden güncellerseniz önce yedek alınır. Güncelleme başarısız olursa site eski hâline döner.</li>
+<li>Değişikliği önce sitenin bir kopyasında deneyin; canlı siteye dokunulmaz.</li>
+<li>Her site kendi PHP sürümünü kullanır. Node.js siteleri ve Python uygulamaları da çalışır.</li>
+</ul>
 </div>
+<picture class="shot">
+<source media="(max-width: 640px)" srcset="../assets/shots/apps-tr-light-phone.webp" width="632" height="760">
+<img src="../assets/shots/apps-tr-light.webp" srcset="../assets/shots/apps-tr-light.webp 770w, ../assets/shots/apps-tr-light-2x.webp 1540w" sizes="(max-width: 1000px) 94vw, 770px" width="770" height="684" alt="Uygulamalar bölümü: WordPress, PrestaShop, Nextcloud, Drupal, Joomla ve MediaWiki, her birinin yanında Kur düğmesi." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band" aria-labelledby="h-mail">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-mail">Alan adınızın postası kendi sunucunuzda</h2>
+<p class="big">Posta kutularını açın, boyutlarını belirleyin. Telefonunuz, Outlook ya da Thunderbird için gereken ayarlar ekranda yazar.</p>
+</div>
+<picture class="shot wide-only">
+<img src="../assets/shots/mail-tr-light.webp" srcset="../assets/shots/mail-tr-light.webp 1058w, ../assets/shots/mail-tr-light-2x.webp 2116w" sizes="(max-width: 1320px) 94vw, 1256px" width="1058" height="360" alt="E-posta bölümü: dört posta kutusu, boyutları ve doluluğu; birinin postası iki adrese daha gidiyor." loading="lazy" decoding="async">
+</picture>
+<div class="thirds under">
+<div><h3>Tarayıcıdan okuyun</h3><p>Web posta için panel hesabı gerekmez: adres ve parola yeter. Web postanın adresini panel kendisi verir, siz değiştirebilirsiniz.</p></div>
+<div><h3>Birden çok kişiye yönlendirin</h3><p>Bir adrese gelen posta 20 adrese kadar gider. İsterseniz posta kutusunda da kalır.</p></div>
+<div><h3>İletilerin içinde arayın</h3><p>Ubuntu 26.04 ve Debian 13’te posta sunucusu ileti metinlerinin dizinini tutar; büyük bir kutuda da arama beklemeden yanıt verir. Eklerin içi aranmaz.</p></div>
+</div>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-backups">
+<div class="wrap beside flip">
+<div class="words">
+<h2 id="h-backups">Sitenizi dünkü hâline döndürün</h2>
+<p class="big">Panel yedeği her gün ya da her hafta kendiliğinden alır; kaç kopya tutulacağını siz yazarsınız.</p>
+<ul class="facts">
+<li>Dosyaları, bir veritabanını ya da hepsini birlikte yedekleyin; yedeği bilgisayarınıza indirin.</li>
+<li>Geri yüklemeden önce şimdiki durumun da yedeği alınır; sonucu beğenmezseniz ona dönersiniz.</li>
+<li>İsteğe bağlı: şifrelenmiş kopyaları başka bir yere, S3 uyumlu bir depoya ya da SFTP sunucusuna gönderin.</li>
+<li>Site yedeği posta kutularını içermez.</li>
+</ul>
+</div>
+<picture class="shot wide-only">
+<img src="../assets/shots/backups-tr-light.webp" srcset="../assets/shots/backups-tr-light.webp 784w, ../assets/shots/backups-tr-light-2x.webp 1568w" sizes="(max-width: 1000px) 94vw, 780px" width="784" height="576" alt="Yedekler bölümü: her gün alınan otomatik yedek, yedi kopya; altında geri yüklenebilen son üç yedek." loading="lazy" decoding="async">
+</picture>
+</div>
+</section>
+<section class="band" aria-labelledby="h-security">
+<div class="wrap safe">
+<div class="words">
+<h2 id="h-security">Her müşteri kendi alanında kalır</h2>
+<p class="big">Her sitenin kendi sistem hesabı vardır. Bir sitenin PHP’si, programları ve zamanlanmış görevleri başka müşterilerin hesaplarını, süreçlerini ve posta kutusu listelerini görmez.</p>
+<picture class="shot wide-only">
+<img src="../assets/shots/security-tr-light.webp" srcset="../assets/shots/security-tr-light.webp 742w, ../assets/shots/security-tr-light-2x.webp 1484w" sizes="(max-width: 1000px) 94vw, 700px" width="742" height="432" alt="Güvenlik sayfası: güvenlik duvarı açık ve açık portlar listeli; otomatik güvenlik güncellemeleri açık, bekleyen güncelleme yok." loading="lazy" decoding="async">
+</picture>
+</div>
+<dl class="ruled">
+<div><dt>Güvenlik duvarı</dt><dd>Açtığınızda yalnız panelin, SSH’nin ve çalışan hizmetlerin portları açık kalır.</dd></div>
+<div><dt>Parola denemeleri</dt><dd>Fail2ban, girişte sürekli başarısız olan adresleri engeller.</dd></div>
+<div><dt>Sistem güncellemeleri</dt><dd>Bekleyen güvenlik güncellemelerini görürsünüz. Debian ve Ubuntu’da kendiliğinden kurulmalarını panelden açarsınız.</dd></div>
+<div><dt>Zararlı dosyalar</dt><dd>ClamAV sitelerinizi tarar, bulunan dosyayı karantinaya alırsınız. Hiçbir şey kendiliğinden silinmez.</dd></div>
+<div><dt>Ayrıntısı</dt><dd>Ayırma önlemlerinin tamamı ve kapsamadıkları tek tabloda yazar: <a href="teknik-bilgiler.html">Teknik bilgiler</a></dd></div>
+</dl>
+</div>
+</section>
+<section class="band tint" aria-labelledby="h-copy">
+<div class="wrap">
+<h2 id="h-copy" class="wide">Eski sunucunuzdan kopyalayın; orada hiçbir şey silinmez</h2>
+<div class="copying">
+<ol class="numbered">
+<li><h3>Siteleri kopyalayın</h3><p>Eski hesabın cpmove biçimindeki arşivini sunucuya koyun. Panel site dosyalarını, veritabanlarını, posta hesaplarını, yönlendirmeleri ve DNS kayıtlarını buraya kopyalar. Veritabanı kullanıcılarını yeniden oluşturursunuz.</p></li>
+<li><h3>Postayı kopyalayın</h3><p>Eski posta sunucusunun adını ve kutuların parolalarını yazın. İletiler klasörleriyle gelir; pencereyi kapatsanız da kopyalama sürer.</p></li>
+<li><h3>DNS’i çevirin, yeniden kopyalayın</h3><p>Arada eski sunucuya gelen iletiler de buraya gelir; daha önce kopyalananlar yeniden kopyalanmaz.</p></li>
+</ol>
+<div>
+<picture class="shot wide-only">
+<img src="../assets/shots/copy-tr-light.webp" srcset="../assets/shots/copy-tr-light.webp 758w, ../assets/shots/copy-tr-light-2x.webp 1516w" sizes="(max-width: 1000px) 94vw, 740px" width="758" height="286" alt="Posta kopyalama sürüyor: ilk kutu bitti, iki kutu klasör ve ileti sayılarıyla kopyalanıyor, dördüncüsü sırasını bekliyor." loading="lazy" decoding="async">
+</picture>
+<p class="small">Posta kopyalama Ubuntu 26.04 ve Debian 13’te çalışır. <a href="../guide/tr/mail.html#copy">Adım adım anlatımı</a></p>
+</div>
+</div>
+</div>
+</section>
+<section class="band" aria-labelledby="h-data">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-data">Veritabanınız tek tıkla açılsın</h2>
+<p class="big">MariaDB ve PostgreSQL aynı listede durur. Aç düğmesi, veritabanını CelikDBManager’da giriş yapılmış olarak açar; bu araç CelikPanel ile birlikte gelir.</p>
+</div>
+<div class="narrower">
+<picture class="shot wide-only">
+<img src="../assets/shots/data-tr-light.webp" srcset="../assets/shots/data-tr-light.webp 912w, ../assets/shots/data-tr-light-2x.webp 1824w" sizes="(max-width: 1000px) 94vw, 912px" width="912" height="453" alt="Veritabanları sayfası: beş veritabanı; sahibi, alan adı, türü, kapladığı yer ve Aç düğmesiyle." loading="lazy" decoding="async">
+</picture>
+</div>
+</div>
+</section>
+<section class="band navy" aria-labelledby="h-stops">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-stops">Panel durur, siteleriniz durmaz</h2>
+<p class="big">Siteler, posta, DNS ve veritabanları sunucunun kendi hizmetleridir. CelikPanel onları yönetir ama ziyaretçiyle siteniz arasında durmaz. Panel kapansa da, lisansı bitse de çalışmaya devam ederler.</p>
+</div>
+<div class="map">
+<div class="box off"><strong>CelikPanel</strong><span class="state">durdu</span><p>Yönetim ekranları kapalı</p></div>
+<div class="wire broken" aria-hidden="true"></div>
+<div class="box on"><strong>Sunucunuz</strong>
+<ul>
+<li>Web siteleri <span class="state">çalışıyor</span></li>
+<li>E-posta ve web posta <span class="state">çalışıyor</span></li>
+<li>DNS <span class="state">çalışıyor</span></li>
+<li>Veritabanları <span class="state">çalışıyor</span></li>
+<li>Zamanlanmış görevler <span class="state">çalışıyor</span></li>
+<li>Site sertifikalarının yenilenmesi <span class="state">çalışıyor</span></li>
+</ul></div>
+<div class="wire" aria-hidden="true"></div>
+<div class="box people"><strong>Ziyaretçileriniz</strong><p>Sitenize ve postanıza doğrudan ulaşır</p></div>
+</div>
+<p class="small">Panel yeniden açılana kadar bekleyenler: panelin ve posta sunucusunun kendi sertifikalarının yenilenmesi, sunucu yeniden başlarsa güvenlik duvarı kuralları ve isteğe bağlı uzak yedekler. <a href="../guide/tr/without-panel.html">Sunucuyu panelsiz yönetmek</a></p>
+</div>
+</section>
+<section class="band" aria-labelledby="h-choose">
+<div class="wrap choose">
+<div>
+<h2 id="h-choose">Seçebileceğiniz programlar</h2>
+<p class="big">Sunucudaki programların birçoğunu siz seçersiniz, hepsini değil. Bir yapılandırma dosyasını elle değiştirirseniz CelikPanel bunu fark eder ve sessizce üzerine yazmaz.</p>
+<p class="small">Hangilerinin sunulduğu işletim sistemine göre değişir. <a href="sistemler.html">Sistemlere göre liste</a></p>
+</div>
+<dl class="roles">
+<div><dt>Veritabanı</dt><dd>MariaDB, PostgreSQL ya da ikisi</dd></div>
+<div><dt>DNS</dt><dd>BIND, PowerDNS ya da dış bir sağlayıcı</dd></div>
+<div><dt>Spam süzgeci</dt><dd>Rspamd ya da SpamAssassin</dd></div>
+<div><dt>Önbellek</dt><dd>Redis, Valkey ya da Memcached</dd></div>
+<div><dt>Sitelerin dili</dt><dd>Yan yana PHP ve Node.js sürümleri, Python</dd></div>
+<div><dt>Sabit olanlar</dt><dd>Web sunucusu Nginx, posta sunucusu Postfix ve Dovecot</dd></div>
+</dl>
+</div>
+</section>
+<section class="band tint" id="fiyat" aria-labelledby="h-price">
+<div class="wrap">
+<h2 id="h-price">Bir sunucu, bir fiyat</h2>
+<div class="prices">
+<div><p class="when">Bugün</p><p class="sum">Ücretsiz</p><p>Beta süresince bütün özellikler açık. Kart istenmez, kendiliğinden ücret alınmaz.</p></div>
+<div><p class="when">1.0 sürümü çıktığında</p><p class="sum">İlk yılınız yine ücretsiz</p><p>CelikPanel’i beta sırasında bir sunucuda kullanmaya başlayanlar için.</p></div>
+<div><p class="when">Sonra</p><p class="sum">Sunucu başına yılda 99 USD</p><p>Site, hesap ve alan adı sınırı yok. Lisansınızı ara vermeden yeniledikçe fiyatınız artmaz.</p></div>
+</div>
+<div class="prices more-price">
+<div><h3>Beta ne demek?</h3><p>CelikPanel’i kendi sunucularımızda her gün kullanıyoruz; 1.0 sürümüne kadar beta adını taşır. İşinizi ona bağlamadan önce kendi yükünüzle deneyin.</p></div>
+<div><h3>1.0’dan sonra gelirseniz</h3><p>CelikPanel’i 30 gün denersiniz, kart istenmez. Beğenirseniz lisans alırsınız.</p></div>
+<div><h3>Lisans yokken ne olur?</h3><p>Lisans yokken panelin ekranları, lisans yenilenene ya da yeni bir lisans girilene kadar kapalıdır; lisans girmek ve panelin kendi güncellemelerini kurmak mümkün kalır. Siteleriniz, postanız, DNS’iniz ve veritabanlarınız çalışmaya devam eder. <a href="fiyat.html">Lisans koşullarının tamamı</a></p></div>
+</div>
+</div>
+</section>
+<section class="band" id="kurulum" aria-labelledby="h-install">
+<div class="wrap install">
+<div>
+<h2 id="h-install">Üç adımda kurun</h2>
+<ol class="numbered">
+<li><h3>Hesap açın</h3><p>celikpanel.net hesabınızda sunucunuz için ücretsiz lisansı oluşturun. <a href="../account/?action=register&amp;lang=tr">Hesap oluştur</a></p></li>
+<li><h3>Komutu çalıştırın</h3><p>Temiz bir sunucuda kurulum komutunu çalıştırın. Kurucu, hiçbir şey kurmadan önce sürümün imzasını denetler.</p></li>
+<li><h3>Tarayıcıdan devam edin</h3><p>Kurucunun gösterdiği adresten girin, lisans anahtarınızı yapıştırın. Kurulum sihirbazı alan adınızı ve DNS’in nerede olacağını sorar.</p></li>
+</ol>
+</div>
+<div>
 <div class="cmd">
 <div class="cmd-head"><h3 id="cmd-title-home">Kurulum komutu</h3><button class="copy" type="button" hidden data-copy="cmd-home" data-copied="Kopyalandı" data-failed="Kopyalamak için metni seçin">Kopyala</button></div>
 <pre tabindex="0" aria-labelledby="cmd-title-home"><code id="cmd-home">timedatectl set-ntp true
@@ -117,150 +244,32 @@ sh celikpanel-install.sh</code></pre>
 <p class="note">Üç satırı birlikte sunucunun root terminalinde çalıştırın. İlk satır saat eşitlemesini açar.</p>
 <p class="sr-only" role="status" data-copy-status></p>
 </div>
-<div class="table">
-<table class="stack">
-<caption>Tablo 2 · İşletim sistemleri (dağıtım tarihleri 24 Ekim 2026’da kontrol edildi)</caption>
-<thead><tr><th scope="col">Sistem</th><th scope="col">Durum</th><th scope="col">Dağıtımın güvenlik desteği bitişi</th><th scope="col">Sistem güncellemeleri</th></tr></thead>
-<tbody>
-<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Durum"><span class="tag ok">Denendi</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">ubuntu.com/about/release-cycle sayfasına bakın</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2030-06-30</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2029-05</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2028-06-30</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2027-05</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Arch Linux <span class="code-name">sürekli sürüm</span></th><td data-k="Durum"><span class="tag no">Deneysel</span></td><td data-k="Dağıtımın güvenlik desteği bitişi">Bitiş tarihi yok</td><td data-k="Sistem güncellemeleri">Elle, tam yükseltme olarak</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">Denendi: geçerli sürüm yayımlanmadan önce orada çalıştırıldı. Desteklenen: CelikPanel orada kurulur ve çalışır; geçerli sürüm yayımlanmadan önce orada çalıştırılmadı. Deneysel (Arch Linux): CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürümler orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir. CelikPanel’i denemek içindir, güvendiğiniz bir sunucu için değil. Debian tarihleri Debian LTS’i içerir; Ubuntu tarihleri ESM olmadan standart destektir. Sürüm paketi amd64 için hazırlanır.</p>
-<p class="more"><a href="sistemler.html">Her sistemde neler var, güncellemeler nasıl işler</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-separation">
-<header><span class="num">4</span><h2 id="h-separation">Müşterileri birbirinden ayırma</h2><p>Bir hesabın başka bir hesaba ulaşmasını önleyen önlemler ve kapsamadıkları.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Tablo 3 · Hesaplar arası ayırma, 0.1.0-beta.1’e kadarki sürüm notlarına göre</caption>
-<thead><tr><th scope="col">Önlem</th><th scope="col">Durum</th><th scope="col">İlk sürüm</th></tr></thead>
-<tbody>
-<tr><td data-k="Önlem">Her sitenin kendi sistem hesabı vardır; sitenin PHP’si bu hesapla çalışır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.82 ya da öncesi</td></tr>
-<tr><td data-k="Önlem">Node.js siteleri, Python uygulamaları ve yüklenen programlar (isteğe bağlı programlar) sitenin kendi hesabıyla bir kum havuzunda çalışır; mevcut Node.js sitelerini yönetici taşıdığında içeri girerler</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.127</td></tr>
-<tr><td data-k="Önlem">Ek FTP ve SFTP girişleri sitelerinin yalnız bir klasörünü görür, komut satırı açamaz</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.128</td></tr>
-<tr><td data-k="Önlem">Hiçbir müşteri ya da bayi başka bir hesabın alan adını ya da site hesabını, sunucunun kendi hizmetlerinin portlarını alamaz (alpha.142’den önce çakışmış adlar yöneticiye listelenir)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.142</td></tr>
-<tr><td data-k="Önlem">Bir sitenin klasöründeki bağlantı, başka bir hesabın dosyalarını sunmaz</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.142</td></tr>
-<tr><td data-k="Önlem">Yedekten, kopyadan ya da içe aktarmadan gelen SQL, yöneticinin değil veritabanı sahibinin yetkisiyle çalışır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.141</td></tr>
-<tr><td data-k="Önlem">PostgreSQL veritabanları başka hesaplara kapalıdır: yeniler baştan; eskiler, başka bir hesabın kullandığı görülmeyen bir günün ardından panel tarafından, aksi hâlde yönetici PostgreSQL sayfasında kapattığında</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.143</td></tr>
-<tr><td data-k="Önlem">Giden posta yalnız gönderenin kendi alan adı için imzalanır (Arch Linux hariç: oradaki OpenDKIM imzayı girişe bağlayamıyor)</td><td data-k="Durum"><span class="tag ok">Var, Arch Linux hariç</span></td><td class="v" data-k="İlk sürüm">alpha.143</td></tr>
-<tr><td data-k="Önlem">Web postanın sunucudaki yerel kapısı yalnız CelikPanel’in kendi denetimlerine cevap verir, Roundcube’un dosyalarını isteyen başka hesaplara değil</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.145</td></tr>
-<tr><td data-k="Önlem">Web postası, her siteyi okuyabilen web sunucusu hesabıyla değil, kendi sistem hesabıyla çalışır (web postası erişim listelerini destekleyen bir dosya sistemi ister; yoksa web sunucusu hesabında kalır ve panel bunu söyler)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
-<tr><td data-k="Önlem">phpMyAdmin ve phpPgAdmin artık kurulmaz: yerlerini CelikPanel ile gelen CelikDBManager alır ve yeni bir sunucunun MariaDB ya da PostgreSQL kuran ilk kurulumu onu çalıştırır; bunlardan biri kurulu olan sunucuda kaldırılması Bileşenler’de önerilir ve hiçbir zaman sessizce yapılmaz</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.169</td></tr>
-<tr><td data-k="Önlem">Site hesapları at ile iş zamanlayamaz (sahibin yazdığı bir at.allow korunur ve andığı site hesapları yöneticiye gösterilir); panel dışında eklenen crontab satırları yönetici için işaretlenir</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
-<tr><td data-k="Önlem">Dağıtımın web sunucusu hesabıyla çalışan ortak PHP havuzu, hiçbir şey kullanmıyorsa kapatılır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.147</td></tr>
-<tr><td data-k="Önlem">Bir sitenin programları (Node.js uygulaması, Python uygulamaları, yüklenen programlar, hizmet uygulamaları ve bunların kurulum, derleme ve dağıtım adımları) ve zamanlanmış görevleri tek bir bellek, işlem ve işlemci sınırını paylaşır; alpha.157’den beri açılan bir sitenin PHP’si de öyle; bu sınırlardan önce açılan siteleri panel kendiliğinden içeri alır, yalnız sunucunun sahibinin birimini değiştirdiği bir program ve sahibin kendi cron.allow dosyasında adı geçen bir hesabın görevleri dışarıda kalır</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.148</td></tr>
-<tr><td data-k="Önlem">Bir sitenin PHP’si ve zamanlanmış görevleri sitenin kendi kum havuzunda, kendi hesabıyla ve sınırlarının içinde çalışır (alpha.157’den önce açılan PHP siteleri paylaşılan PHP hizmetinde kalır)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">alpha.157</td></tr>
-<tr><td data-k="Önlem">Bir sitenin kendi PHP’si, programları ve zamanlanmış görevleri başka müşterilerin hesaplarını, süreçlerini ya da posta kutusu listelerini, bağlama tablosunda da başka sitelerin klasörlerini görmez (sitenin SSH, SFTP ve FTP oturumları ve alpha.157’den önce açılan bir sitenin PHP’si bu görünümün içinde değildir; bir zamanlanmış görev, tahmin ettiği bir alan adının sunucuda bir sitesi olduğunu hâlâ doğrulayabilir)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">beta.1</td></tr>
-<tr><td data-k="Önlem">Posta adres listelerinin diğer hesaplardan gizlenmesi: Postfix’in posta kutusu ve yönlendirme listelerini yalnız root ve Postfix okuyabilir (otomatik yanıtlayıcının listesi, otomatik yanıtı olan posta kutularını hâlâ adıyla anar)</td><td data-k="Durum"><span class="tag ok">Var</span></td><td class="v" data-k="İlk sürüm">beta.1</td></tr>
-<tr><td data-k="Önlem">Posta kutusu, alan adı ve hosting hesabı başına giden posta sınırları (isteğe bağlı; yönetici açana kadar kapalı)</td><td data-k="Durum"><span class="tag no">İsteğe bağlı</span></td><td class="v" data-k="İlk sürüm">alpha.128</td></tr>
-<tr><td data-k="Önlem">Bütün bir barındırma hesabı için, sitelerinin PHP’si ve zamanlanmış görevleri de içinde, işlemci ve bellek sınırı (bugün: her sitenin programları, zamanlanmış görevleri ve alpha.157’den beri açılan bir sitede PHP’si için tek bir sınır takımı var; PHP’de ayrıca site başına bellek, çalışma süresi ve işlem sayısı)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-<tr><td data-k="Önlem">Her site için ayrı web sunucusu grubu (bugün web sunucusunun grubu her sitenin klasörünü okuyabilir; aradaki engel bağlantı kuralıdır)</td><td data-k="Durum"><span class="tag warn">Yok</span></td><td class="v" data-k="İlk sürüm">—</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">Yok: güncel sürümde bulunmaz.</p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-stops">
-<header><span class="num">5</span><h2 id="h-stops">Panel durduğunda</h2><p>Hizmetler sistemin kendi hizmetleridir; CelikPanel onları yönetir.</p></header>
-<div>
-<div class="split">
-<div><h3>Çalışmaya devam eder</h3><ul class="plain">
-<li>Web siteleri ve Node.js uygulamaları</li>
-<li>E-posta ve web posta</li>
-<li>DNS, isteğe bağlı yedek DNS sunucusundaki kopya dahil</li>
-<li>Veritabanları</li>
-<li>Zamanlanmış görevler</li>
-<li>Site sertifikalarının yenilenmesi, sistemin kendi certbot zamanlayıcısıyla</li>
-</ul></div>
-<div><h3>Hâlâ panele bağlı</h3><ul class="plain">
-<li>Panelin ve posta sunucusunun kendi sertifikalarının yenilenmesi</li>
-<li>Eski sürümlerden kalan site sertifikaları, yeniden alınana kadar</li>
-<li>Açılışta güvenlik duvarının geri yüklenmesi</li>
-<li>Zamanlanmış uzak yedeklerin gönderilmesi (isteğe bağlı bir özellik)</li>
-<li>İzleme uyarıları</li>
-</ul></div>
-</div>
-<p class="note">CelikPanel’i bir sunucudan kaldırmak desteklenmiyor. <a href="../guide/tr/without-panel.html">Sunucuyu panelsiz yönetmek</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-measured">
-<header><span class="num">6</span><h2 id="h-measured">Ölçümler</h2><p>Gerçek makinelerde, gösterilen koşulda ölçüldü. O denemeleri anlatır; her sunucu için garanti değildir.</p></header>
-<div>
-<div class="table">
-<table class="stack">
-<caption>Tablo 4 · Eylül 2026 derlemeleriyle kurtarma denemeleri</caption>
-<thead><tr><th scope="col">Ölçüm</th><th scope="col">Değer</th><th scope="col">Koşul</th><th scope="col">Tarih</th></tr></thead>
-<tbody>
-<tr><th scope="row">Çöken bir sunucudan panelin yeniden hizmet vermesine (DNS 15 sn sonra cevap verdi)</th><td class="v" data-k="Değer">105 sn</td><td data-k="Koşul">Birinci sunucu elektrik kesintisiyle durdu; yeni bir makine açılıp mühürlü tek bir arşivden geri yüklendi</td><td class="v" data-k="Tarih">2026-09-05</td></tr>
-<tr><th scope="row">Kesinti anında arşivin yaşı, kaybolan veri</th><td class="v" data-k="Değer">40,9 sn · 0</td><td data-k="Koşul">O aralıkta hiçbir şey yazılmamıştı; hiçbir şey kaybolmadı</td><td class="v" data-k="Tarih">2026-09-05</td></tr>
-<tr><th scope="row">Çalışan bir BIND devralınırken cevapsız kalan sorgu</th><td class="v" data-k="Değer">0 / 2508</td><td data-k="Koşul">Debian 13’te kendi bölgesini cevaplayan, elle kurulmuş bir BIND, panelden devralındı</td><td class="v" data-k="Tarih">2026-09-04</td></tr>
-<tr><th scope="row">Elektrik kesintisinden sonra yarım kalan işin sonuçlanma süresi</th><td class="v" data-k="Değer">≤ 7 sn</td><td data-k="Koşul">Gerçek bir sanal makinede dört kesinti; her defasında iş kimse dokunmadan tamamlandı ya da geri alındı</td><td class="v" data-k="Tarih">2026-09-04</td></tr>
-</tbody>
-</table>
-</div>
-<p class="note">Koşullar ve açık riskler depoda kayıtlıdır. <a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RISK-REGISTER.md">Risk kaydı</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-licence">
-<header><span class="num">7</span><h2 id="h-licence">Lisans</h2><p>Sunucu başına bir lisans. Hesap, alan adı ve site sayılmaz.</p></header>
-<div>
-<div class="table">
-<table class="stack kv">
-<caption>Tablo 5 · Bugünkü ve 1.0 sürümünden itibaren geçerli lisans</caption>
-<thead><tr><th scope="col">Konu</th><th scope="col">Bugün (beta)</th><th scope="col">1.0 sürümünden itibaren</th></tr></thead>
-<tbody>
-<tr><th scope="row">Fiyat</th><td data-k="Bugün (beta)">Ücretsiz</td><td data-k="1.0 sürümünden itibaren">Sunucu başına yıllık 99 USD</td></tr>
-<tr><th scope="row">Süre</th><td data-k="Bugün (beta)">Oluşturulduğundan itibaren bir yıl; hesabınızdan ücretsiz yenilenir</td><td data-k="1.0 sürümünden itibaren">Bir yıl; bitiş tarihinden önce yenilediğiniz sürece fiyatınız artmaz</td></tr>
-<tr><th scope="row">celikpanel.net’e ulaşılamazsa</th><td data-k="Bugün (beta)">Yönetim en çok 7 gün açık kalır</td><td data-k="1.0 sürümünden itibaren">Panel en çok 30 gün çalışmaya devam eder</td></tr>
-<tr><th scope="row">Lisans biterse</th><td data-k="Bugün (beta)">Panelin ekranları lisans yenilenene kadar kapanır; siteler, posta, DNS ve veritabanları çalışmaya devam eder</td><td data-k="1.0 sürümünden itibaren">Bugünkü gibi; bitiş tarihinden 30, 7 ve 1 gün önce hatırlatmayla</td></tr>
-<tr><th scope="row">Deneme</th><td data-k="Bugün (beta)">—</td><td data-k="1.0 sürümünden itibaren">İlk seferde 30 gün, kart istenmez</td></tr>
-<tr><th scope="row">Ödeme</th><td data-k="Bugün (beta)">Yok</td><td data-k="1.0 sürümünden itibaren">Stripe üzerinden kartla</td></tr>
-</tbody>
-</table>
-</div>
-<p class="more"><a href="fiyat.html">Lisans koşullarının tamamı</a></p>
-</div>
-</section>
-<section class="part" aria-labelledby="h-release">
-<header><span class="num">8</span><h2 id="h-release">Sürüm ve sınırlar</h2><p>Kurulu paneli yalnız sahibi, panelin kendi güncelleme ekranından günceller.</p></header>
-<div class="split">
-<div>
-<h3>Son sürüm: <span class="mono">@@CP_RELEASE_VERSION@@</span>, <time datetime="@@CP_RELEASE_DATETIME@@">@@CP_RELEASE_DATE_TR@@</time></h3>
-<p>Ed25519 ile imzalı. Sürüm notları sürümün commit’ini, laboratuvarda neyin denendiğini, neyin denenmediğini ve bilinen sınırları yazar.</p>
-<p>Güncelleme kurulu sürümü değiştirdikten sonra başarısız olursa panel önceki sürümü ve veritabanını kendisi geri koyar (güncellemeden sonra panelde yapılanlar kaybolur); daha önce durursa hiçbir şey değişmemiştir. Hangisinin olduğunu güncelleme ekranı söyler.</p>
-<p><a href="surumler.html">Sürüm notları, dosyalar ve nasıl denetlenecekleri</a></p>
-<p><a href="degisiklikler.html">Sürümlere göre değişiklikler</a><span class="sep" aria-hidden="true">·</span><a href="sorunlar.html">Bilinen sorunlar ve sorun bildirmek</a></p>
-</div>
-<div>
-<h3>Kapsamda olmayanlar</h3>
-<ul class="plain">
-<li>Apache ve Exim: CelikPanel Nginx ve Postfix kullanır</li>
-<li>Panelde sunucunun tamamının yedeği: sistem için sağlayıcınızın anlık görüntülerini kullanın</li>
-<li>Paneli bir sunucudan kaldırmak</li>
-<li>Hesap başına işlemci ve bellek sınırları</li>
-<li>amd64 dışındaki işlemciler</li>
-</ul>
+<p class="small"><strong>Sistemler:</strong> Ubuntu 26.04 (geçerli sürüm burada denendi); Debian 13, Ubuntu 24.04, Debian 12 ve Ubuntu 22.04 desteklenir; Arch Linux deneyseldir. İşlemci: amd64. <a href="sistemler.html">Her sistemde neler var, güncellemeler nasıl işler</a></p>
 </div>
 </div>
 </section>
+<section class="band tint" aria-labelledby="h-ask">
+<div class="wrap ask">
+<h2 id="h-ask">Sık sorulanlar</h2>
+<div>
+<details><summary>Teknik bilgim yoksa kullanabilir miyim?</summary><p>Kurulum için sunucunun terminalinde üç satır çalıştırmanız gerekir. Sonrası tarayıcıdadır: bir sorun olduğunda ekran nedenini, kimin ne yapacağını ve işin nasıl süreceğini yazar.</p></details>
+<details><summary>Sitelerimin çalıştığı sunucuya kurabilir miyim?</summary><p>Hayır, CelikPanel temiz bir sunucuya kurulur. Yeni bir sunucuya kurun, sitelerinizi ve postanızı eskisinden kopyalayın.</p></details>
+<details><summary>Paneli kim günceller?</summary><p>Yalnız siz, panelin güncelleme ekranından. Güncelleme kurulu sürümü değiştirdikten sonra başarısız olursa panel önceki sürümü kendisi geri koyar.</p></details>
+<details><summary>İkinci bir sunucu gerekir mi?</summary><p>Hayır, tek sunucu yeter. DNS’in bir kopyasını tutan ikinci sunucu isteğe bağlıdır.</p></details>
+<details><summary>CelikPanel’i sonradan kaldırabilir miyim?</summary><p>Paneli sunucudan kaldırmak desteklenmiyor. Paneli durdurabilirsiniz; siteleriniz, postanız ve veritabanlarınız çalışmaya devam eder ve onlara sistemin standart araçlarıyla bakabilirsiniz.</p></details>
+<details><summary>Yardımı nereden alırım?</summary><p>Kullanım kılavuzu Türkçe ve İngilizcedir; panelin içinden de açılır. Bir hatayı doğrudan bize bildirebilirsiniz. <a href="../guide/tr/">Kullanım kılavuzu</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/alicelik77/celikpanel-feedback/issues/new?template=bug_tr.yml">Hata bildir</a></p></details>
 </div>
+</div>
+</section>
 </main>
 <footer class="foot">
 <div class="wrap">
 <div><p class="foot-name">CelikPanel</p><p>Linux sunucular için hosting kontrol paneli.</p><p>© 2026 CELIKBROS</p></div>
 <nav aria-labelledby="f-product"><h2 id="f-product">Ürün</h2><ul>
 <li><a href="sistemler.html">Sistemler</a></li>
+<li><a href="teknik-bilgiler.html">Teknik bilgiler</a></li>
 <li><a href="indir.html">Kurulum</a></li>
-<li><a href="fiyat.html">Lisans</a></li>
+<li><a href="fiyat.html">Fiyat</a></li>
 <li><a href="surumler.html">Sürümler</a></li>
 <li><a href="degisiklikler.html">Değişiklikler</a></li>
 <li><a href="../guide/tr/">Kullanım kılavuzu</a></li>

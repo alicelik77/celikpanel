@@ -151,37 +151,10 @@
         "says": "An active server license issued by"
       }
     ],
-    "fig.domain.alt": [
-      {
-        "cite": "download-portal/assets/shots/domain-en-light.webp"
-      },
-      {
-        "cite": "download-portal/assets/shots/domain-tr-light.webp"
-      }
-    ],
-    "fig.domain.caption": [
-      {
-        "cite": "web/tools/browser-inspect/README.md:803",
-        "says": "2026-11-28, from the alpha.150 release content"
-      },
-      {
-        "cite": "web/tools/browser-inspect/scenarios-batch37.mjs:1",
-        "says": "names and date renewed 2026-11-28"
-      },
-      {
-        "cite": "download-portal/assets/shots/domain-en-light.webp"
-      }
-    ],
     "footer.copyright": [
       {
         "cite": "LICENSE:4",
         "says": "Copyright (c) 2026 CELIKBROS"
-      }
-    ],
-    "home.def": [
-      {
-        "cite": "docs/guide/en/31-without-panel.md:13",
-        "says": "When the panel is stopped, unreachable"
       }
     ],
     "home.licence.caption": [
@@ -350,6 +323,14 @@
     ],
     "licence.price.from": [
       {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
+      },
+      {
         "cite": "docs/DECISIONS.md:696",
         "says": "List price 99 USD per year"
       }
@@ -476,30 +457,38 @@
     ],
     "pricing.def": [
       {
-        "cite": "docs/DECISIONS.md:695",
-        "says": "1. One flat price per server"
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
       },
       {
         "cite": "docs/DECISIONS.md:696",
         "says": "List price 99 USD per year"
       },
       {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
+        "cite": "docs/DECISIONS.md:697",
+        "says": "2. Price lock: the price a"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
       }
     ],
     "pricing.description": [
       {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
+      },
+      {
         "cite": "docs/DECISIONS.md:696",
         "says": "List price 99 USD per year"
-      },
-      {
-        "cite": "docs/DECISIONS.md:796",
-        "says": "Payment by card through Stripe is the first"
-      },
-      {
-        "cite": "docs/DECISIONS.md:816",
-        "says": "the 30-day trial, the first time, stays"
       }
     ],
     "pricing.ends.panel": [
@@ -536,8 +525,16 @@
     ],
     "pricing.from.beta.text": [
       {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
         "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
+        "says": "Beta participants get their first year free"
+      },
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "List price 99 USD per year"
       }
     ],
     "pricing.from.caption": [
@@ -1180,20 +1177,16 @@
     ],
     "spec.licence.v_html": [
       {
-        "cite": "docs/DECISIONS.md:683",
-        "says": "Context.** Every licence is free today"
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
       },
       {
         "cite": "docs/DECISIONS.md:696",
         "says": "List price 99 USD per year"
-      },
-      {
-        "cite": "docs/DECISIONS.md:713",
-        "says": "Free during the beta"
-      },
-      {
-        "cite": "docs/DECISIONS.md:714",
-        "says": "starts with 1.0"
       }
     ],
     "spec.mail.v_html": [
@@ -1552,6 +1545,612 @@
       {
         "cite": "docs/guide/en/31-without-panel.md:13",
         "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "home.description": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "pricing.h1": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "front.h1.runs": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.h1.choose": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:9",
+        "says": "it does not own your services"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:9",
+        "says": "look after them with the standard tools"
+      }
+    ],
+    "front.say": [
+      {
+        "cite": "docs/guide/en/01-getting-started.md:9",
+        "says": "CelikPanel runs your websites, mail, domains and databases"
+      }
+    ],
+    "front.price.button": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "front.shots": [
+      {
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:16",
+        "says": "Every name, address and number is SAMPLE data"
+      }
+    ],
+    "front.overview.alt": [
+      {
+        "cite": "web/tools/browser-inspect/scenarios-batch42.mjs:70",
+        "says": "code: 'valid', days: 78"
+      }
+    ],
+    "front.who.own.text": [
+      {
+        "cite": "docs/guide/en/10-domains-websites.md:64",
+        "says": "A free certificate renews by itself"
+      },
+      {
+        "cite": "docs/guide/en/16-backups.md:21",
+        "says": "**Automatic backups** takes a backup by itself"
+      }
+    ],
+    "front.who.agency.text": [
+      {
+        "cite": "docs/guide/en/23-customers.md:9",
+        "says": "holds the accounts you manage"
+      },
+      {
+        "cite": "docs/guide/en/18-team-members.md:9",
+        "says": "A team member is a colleague"
+      },
+      {
+        "cite": "docs/guide/en/18-team-members.md:25",
+        "says": "Access is given per area"
+      }
+    ],
+    "front.who.seller.text": [
+      {
+        "cite": "docs/guide/en/22-plans-rights.md:13",
+        "says": "monthly traffic. `0`"
+      },
+      {
+        "cite": "docs/guide/en/22-plans-rights.md:31",
+        "says": "You can only narrow"
+      }
+    ],
+    "front.sites.title": [
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:23",
+        "says": "The panel creates the database"
+      }
+    ],
+    "front.sites.text": [
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:13",
+        "says": "Each is the official release"
+      },
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:23",
+        "says": "The panel creates the database"
+      }
+    ],
+    "front.sites.1": [
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:48",
+        "says": "Before every update a backup is made"
+      }
+    ],
+    "front.sites.2": [
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:53",
+        "says": "**Copy to another site (staging)**"
+      }
+    ],
+    "front.sites.3": [
+      {
+        "cite": "docs/guide/en/21-components.md:35",
+        "says": "side by side"
+      },
+      {
+        "cite": "docs/guide/en/10-domains-websites.md:55",
+        "says": "**Programs and Python apps**"
+      }
+    ],
+    "front.mail.title": [
+      {
+        "cite": "docs/guide/en/12-mail.md:9",
+        "says": "Mailboxes belong to a domain"
+      }
+    ],
+    "front.mail.text": [
+      {
+        "cite": "docs/guide/en/12-mail.md:49",
+        "says": "shows **Mail client setup**"
+      }
+    ],
+    "front.mail.webmail.text": [
+      {
+        "cite": "docs/guide/en/12-mail.md:45",
+        "says": "no panel account is needed"
+      }
+    ],
+    "front.mail.forward.text": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:35",
+        "says": "One address can be forwarded to at most 20 addresses"
+      },
+      {
+        "cite": "docs/guide/en/12-mail.md:35",
+        "says": "**Keep it in the mailbox too**"
+      }
+    ],
+    "front.mail.search.text": [
+      {
+        "cite": "docs/guide/en/21-components.md:50",
+        "says": "the mail server keeps an index"
+      },
+      {
+        "cite": "docs/guide/en/21-components.md:59",
+        "says": "Attachments are not read"
+      },
+      {
+        "cite": "cmd/agent/mail_store_search.go:189",
+        "says": "cannot keep this search index yet"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:242",
+        "says": "on Debian 13 and Ubuntu 26.04). On a server"
+      }
+    ],
+    "front.backups.title": [
+      {
+        "cite": "docs/guide/en/16-backups.md:21",
+        "says": "**Automatic backups** takes a backup by itself"
+      }
+    ],
+    "front.backups.text": [
+      {
+        "cite": "docs/guide/en/16-backups.md:21",
+        "says": "**Automatic backups** takes a backup by itself"
+      }
+    ],
+    "front.backups.1": [
+      {
+        "cite": "docs/guide/en/16-backups.md:17",
+        "says": "**Full backup**"
+      },
+      {
+        "cite": "docs/guide/en/16-backups.md:19",
+        "says": "**Existing backups** lists them"
+      }
+    ],
+    "front.backups.2": [
+      {
+        "cite": "docs/guide/en/16-backups.md:25",
+        "says": "keeps a safety backup of the current state"
+      }
+    ],
+    "front.backups.3": [
+      {
+        "cite": "docs/guide/en/16-backups.md:29",
+        "says": "S3-compatible storage (AWS"
+      },
+      {
+        "cite": "docs/guide/en/16-backups.md:35",
+        "says": "Every copy is encrypted"
+      }
+    ],
+    "front.backups.4": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:270",
+        "says": "Mailboxes are not part of the panel"
+      }
+    ],
+    "front.security.title": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
+        "says": "A site's own PHP, programs and scheduled tasks no longer see other"
+      }
+    ],
+    "front.security.text": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:142",
+        "says": "A site's own PHP, programs and scheduled tasks no longer see other"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.1.md:143",
+        "says": "customers' processes, accounts or mailbox lists"
+      }
+    ],
+    "front.security.firewall.text": [
+      {
+        "cite": "docs/guide/en/25-security.md:13",
+        "says": "The firewall closes every incoming port except"
+      }
+    ],
+    "front.security.logins.text": [
+      {
+        "cite": "docs/guide/en/25-security.md:19",
+        "says": "Fail2ban blocks"
+      }
+    ],
+    "front.security.updates.text": [
+      {
+        "cite": "docs/guide/en/25-security.md:44",
+        "says": "**Automatic or manual updates**"
+      }
+    ],
+    "front.security.malware.text": [
+      {
+        "cite": "docs/guide/en/14-apps-wordpress.md:59",
+        "says": "Nothing is deleted automatically"
+      }
+    ],
+    "front.copy.title": [
+      {
+        "cite": "docs/guide/en/12-mail.md:65",
+        "says": "The old server is only read"
+      }
+    ],
+    "front.copy.sites.text": [
+      {
+        "cite": "docs/guide/en/29-import.md:20",
+        "says": "website files, mail accounts and forwarders"
+      },
+      {
+        "cite": "docs/guide/en/29-import.md:29",
+        "says": "Database users"
+      }
+    ],
+    "front.copy.mail.text": [
+      {
+        "cite": "docs/guide/en/12-mail.md:73",
+        "says": "You may close the window or the browser"
+      }
+    ],
+    "front.copy.again.text": [
+      {
+        "cite": "docs/guide/en/12-mail.md:84",
+        "says": "Only what reached the old server in the meantime is copied"
+      }
+    ],
+    "front.copy.where": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:241",
+        "says": "**The copy needs this server's mail store in version 2.4**"
+      },
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.4.md:242",
+        "says": "on Debian 13 and Ubuntu 26.04). On a server"
+      }
+    ],
+    "front.data.title": [
+      {
+        "cite": "docs/guide/en/13-databases.md:26",
+        "says": "- **Open** opens the database"
+      }
+    ],
+    "front.data.text": [
+      {
+        "cite": "docs/guide/en/13-databases.md:26",
+        "says": "- **Open** opens the database"
+      },
+      {
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
+      }
+    ],
+    "front.stops.title": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.text": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:9",
+        "says": "it does not own your services"
+      }
+    ],
+    "front.stops.sites": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.mail": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.dns": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.data": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.tasks": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.stops.certs": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:20",
+        "says": "renewal of site certificates"
+      }
+    ],
+    "front.stops.waits": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:22",
+        "says": "What still needs the panel {#needs-panel}"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:25",
+        "says": "restoring the firewall policy at boot"
+      }
+    ],
+    "front.choose.text": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:32",
+        "says": "does not silently overwrite them"
+      }
+    ],
+    "front.choose.systems": [
+      {
+        "cite": "docs/DISTRO-SUPPORT.md:133",
+        "says": "SpamAssassin is not offered on Arch Linux"
+      }
+    ],
+    "front.choose.data.v": [
+      {
+        "cite": "docs/guide/en/13-databases.md:9",
+        "says": "MariaDB (MySQL) and PostgreSQL"
+      }
+    ],
+    "front.choose.dns.v": [
+      {
+        "cite": "docs/DISTRO-SUPPORT.md:84",
+        "says": "`pdns-server` `pdns-backend-sqlite3`"
+      }
+    ],
+    "front.choose.spam.v": [
+      {
+        "cite": "docs/DISTRO-SUPPORT.md:55",
+        "says": "`spamass-milter`"
+      }
+    ],
+    "front.choose.cache.v": [
+      {
+        "cite": "docs/DISTRO-SUPPORT.md:97",
+        "says": "`valkey-server`"
+      }
+    ],
+    "front.choose.code.v": [
+      {
+        "cite": "docs/guide/en/21-components.md:35",
+        "says": "side by side"
+      }
+    ],
+    "front.choose.fixed.v": [
+      {
+        "cite": "docs/guide/en/21-components.md:13",
+        "says": "Conflicts with Nginx"
+      }
+    ],
+    "front.price.title": [
+      {
+        "cite": "docs/DECISIONS.md:695",
+        "says": "1. One flat price per server"
+      }
+    ],
+    "front.price.today": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "front.price.today.sum": [
+      {
+        "cite": "docs/DECISIONS.md:713",
+        "says": "8. Free during the beta"
+      }
+    ],
+    "front.price.today.text": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "unlimited. One edition with every feature"
+      },
+      {
+        "cite": "docs/DECISIONS.md:691",
+        "says": "payment, invoice or reminder exists"
+      }
+    ],
+    "front.price.one": [
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "starts with 1.0. Beta"
+      }
+    ],
+    "front.price.one.sum": [
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
+      }
+    ],
+    "front.price.one.text": [
+      {
+        "cite": "docs/DECISIONS.md:714",
+        "says": "Beta participants get their first year free"
+      }
+    ],
+    "front.price.then.sum": [
+      {
+        "cite": "docs/DECISIONS.md:696",
+        "says": "List price 99 USD per year"
+      },
+      {
+        "cite": "docs/DECISIONS.md:695",
+        "says": "1. One flat price per server"
+      }
+    ],
+    "front.price.then.text": [
+      {
+        "cite": "docs/DECISIONS.md:695",
+        "says": "1. One flat price per server"
+      },
+      {
+        "cite": "docs/DECISIONS.md:697",
+        "says": "2. Price lock: the price a"
+      }
+    ],
+    "front.price.beta.text": [
+      {
+        "cite": "README.md:57",
+        "says": "**Beta: in daily use on our own servers.**"
+      }
+    ],
+    "front.price.new": [
+      {
+        "cite": "docs/DECISIONS.md:710",
+        "says": "6. A 30-day trial without a card"
+      }
+    ],
+    "front.price.new.text": [
+      {
+        "cite": "docs/DECISIONS.md:710",
+        "says": "6. A 30-day trial without a card"
+      },
+      {
+        "cite": "docs/DECISIONS.md:816",
+        "says": "the 30-day trial, the first time, stays"
+      }
+    ],
+    "front.install.1.text": [
+      {
+        "cite": "README.md:120",
+        "says": "obtain a free annual server license"
+      }
+    ],
+    "front.install.2.text": [
+      {
+        "cite": "download-portal/get.sh:550",
+        "says": "openssl pkeyutl -verify"
+      }
+    ],
+    "front.install.3.text": [
+      {
+        "cite": "README.md:122",
+        "says": "paste the key"
+      }
+    ],
+    "front.install.systems": [
+      {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:296",
+        "says": "**This release was checked on Ubuntu 26.04 only; Debian 13 was not"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:6",
+        "says": "\"version\": \"13\", \"codename\":"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:8",
+        "says": "\"version\": \"12\", \"codename\":"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:10",
+        "says": "\"version\": \"26.04\", \"codename\":"
+      },
+      {
+        "cite": "internal/supportdata/os-releases.json:11",
+        "says": "\"level\": \"development\""
+      },
+      {
+        "cite": "docs/DECISIONS.md:429",
+        "says": "**experimental** (\"deneysel\"): CelikPanel installs and runs on it as it is today."
+      },
+      {
+        "cite": "README.md:117",
+        "says": "targets Linux x86_64/amd64."
+      }
+    ],
+    "front.ask.skill.a": [
+      {
+        "cite": "docs/guide/en/02-reading-states.md:9",
+        "says": "Every screen in CelikPanel tells you the same four things"
+      }
+    ],
+    "front.ask.existing.a": [
+      {
+        "cite": "README.md:143",
+        "says": "for a clean first installation"
+      }
+    ],
+    "front.ask.updates.a": [
+      {
+        "cite": "docs/guide/en/26-panel-settings.md:21",
+        "says": "Only you, the owner, update the panel"
+      },
+      {
+        "cite": "docs/guide/en/26-panel-settings.md:32",
+        "says": "previous version restored"
+      }
+    ],
+    "front.ask.second.a": [
+      {
+        "cite": "docs/guide/en/20-server-setup.md:18",
+        "says": "**Number of servers:**"
+      }
+    ],
+    "front.ask.leave.a": [
+      {
+        "cite": "docs/guide/en/31-without-panel.md:28",
+        "says": "Removing CelikPanel from a server is"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:13",
+        "says": "When the panel is stopped, unreachable"
+      }
+    ],
+    "front.ask.help.a": [
+      {
+        "cite": "docs/guide/en/01-getting-started.md:28",
+        "says": "has the help button"
       }
     ]
   }

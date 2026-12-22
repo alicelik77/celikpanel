@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -377,12 +378,144 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         self.assertIn("protected content: get.sh", result.stderr)
         self.assertEqual(len(self.public_calls()), 0)
 
+    def load_module(self):
+        spec = importlib.util.spec_from_file_location("promoter_content_rule", PROMOTER_PATH)
+        promoter = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = promoter
+        self.addCleanup(sys.modules.pop, spec.name)
+        spec.loader.exec_module(promoter)
+        return promoter
+
+    def content_trees(self):
+        """Two equal portal trees holding one path of every kind."""
+        files = ("index.html", "tr/index.html", "changelog.html", "get.sh", "release-signing-ed25519.pem",
+                 ".htaccess", ".well-known/security.txt", "account/index.php", "account/member.css",
+                 "guide/en/index.html", "assets/site.css", "assets/guide.css", "assets/public.css",
+                 "assets/home.css", "assets/public.js", "assets/favicon-v2.svg",
+                 "assets/fonts/overpass-latin.woff2", "assets/shots/domains-en-light.webp",
+                 "assets/shots/domains-en-dark-2x.webp", "releases/latest.txt", "releases/v1/old.bin")
+        trees = []
+        for name in ("live", "stage"):
+            tree = Path(tempfile.mkdtemp(prefix=f"content-{name}-", dir=self.fixture.base))
+            for relative in files:
+                (tree / relative).parent.mkdir(parents=True, exist_ok=True)
+                text = self.membership_selector("a" * 64) if relative == "account/index.php" else f"{relative}\n"
+                (tree / relative).write_text(text, encoding="utf-8")
+            trees.append(tree)
+        return trees
+
+    # What the site generator writes, plus the panel screens' names.
+    OWN_ADDED = ("technical-details.html", "tr/teknik-bilgiler.html", "pricing.html", "assets/pages.css",
+                 "assets/boot.js", "assets/shots/overview-tr-light.webp", "assets/shots/overview-en-light-2x.webp",
+                 "assets/shots/apps-tr-light-phone.webp")
+    OWN_REMOVED = ("changelog.html", "assets/home.css", "assets/public.js", "assets/shots/domains-en-dark-2x.webp")
+    PROTECTED_ADDED = ("extra.sh", "extra.html", "tr/extra.html", "assets/extra.css", "assets/extra.js",
+                       "assets/extra.webp", "assets/shots/overview.webp", "assets/shots/overview-de-light.webp",
+                       "assets/shots/overview-en-light.webp.php", "assets/shots/Overview-en-light.webp",
+                       "assets/shots/overview-en-light-3x.webp", "assets/fonts/other.woff2", "account/extra.php",
+                       "guide/en/extra.html", "guide/index.html", "releases/v1/new.bin", "releases/latest.json",
+                       ".well-known/other.txt")
+    PROTECTED_REMOVED = ("get.sh", "release-signing-ed25519.pem", ".htaccess", ".well-known/security.txt",
+                         "account/index.php", "account/member.css", "guide/en/index.html", "assets/site.css",
+                         "assets/guide.css", "assets/favicon-v2.svg", "assets/fonts/overpass-latin.woff2",
+                         "releases/latest.txt", "releases/v1/old.bin")
+
+    def test_site_content_rule_adds_and_removes_own_files(self):
+        promoter = self.load_module()
+        live, stage = self.content_trees()
+        for relative in self.OWN_ADDED:
+            (stage / relative).write_text("new\n", encoding="utf-8")
+        for relative in self.OWN_REMOVED:
+            (stage / relative).unlink()
+        promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_refuses_any_other_added_path(self):
+        promoter = self.load_module()
+        for relative in self.PROTECTED_ADDED:
+            with self.subTest(path=relative):
+                live, stage = self.content_trees()
+                (stage / relative).write_text("new\n", encoding="utf-8")
+                with self.assertRaisesRegex(promoter.PromotionError, f"cannot add or remove portal path: {re.escape(relative)}$"):
+                    promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_refuses_any_other_removed_path(self):
+        promoter = self.load_module()
+        for relative in self.PROTECTED_REMOVED:
+            with self.subTest(path=relative):
+                live, stage = self.content_trees()
+                (stage / relative).unlink()
+                with self.assertRaisesRegex(promoter.PromotionError, f"cannot add or remove portal path: {re.escape(relative)}$"):
+                    promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_refuses_directories_that_appear_or_go(self):
+        promoter = self.load_module()
+        # An empty directory, also under the name of a page or a screen.
+        for relative in ("extra", "pricing.html", "assets/shots/overview-en-light.webp"):
+            with self.subTest(added=relative):
+                live, stage = self.content_trees()
+                (stage / relative).mkdir()
+                with self.assertRaisesRegex(promoter.PromotionError, f"cannot add or remove portal path: {re.escape(relative)}$"):
+                    promoter.verify_site_content_update(live, stage)
+        live, stage = self.content_trees()
+        shutil.rmtree(stage / "assets" / "shots")
+        with self.assertRaisesRegex(promoter.PromotionError, "cannot add or remove portal path: assets/shots$"):
+            promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_refuses_a_type_change(self):
+        promoter = self.load_module()
+        for relative in ("index.html", "assets/shots/domains-en-light.webp"):
+            with self.subTest(directory=relative):
+                live, stage = self.content_trees()
+                (stage / relative).unlink()
+                (stage / relative).mkdir()
+                with self.assertRaisesRegex(promoter.PromotionError, f"protected content: {re.escape(relative)}$"):
+                    promoter.verify_site_content_update(live, stage)
+        for relative in ("index.html", "technical-details.html"):
+            with self.subTest(link=relative):
+                live, stage = self.content_trees()
+                (stage / relative).unlink(missing_ok=True)
+                (stage / relative).symlink_to("get.sh")
+                with self.assertRaisesRegex(promoter.PromotionError, "unsupported candidate object"):
+                    promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_names_every_generated_file(self):
+        # A page or style sheet the generator starts to write must be named
+        # in the rule, or its first publication is refused.
+        listed = {line.split()[1] for line in
+                  (DEPLOY.parent / "download-portal" / "site.sha256").read_text("utf-8").splitlines()}
+        promoter = self.load_module()
+        self.assertEqual(listed, set(promoter.SITE_OWN_FILES))
+        for screen in (DEPLOY.parent / "download-portal" / "assets" / "shots").iterdir():
+            self.assertRegex(f"assets/shots/{screen.name}", promoter.SITE_CONTENT_SCREENS)
+
+    def test_site_content_update_publishes_added_and_removed_own_files(self):
+        shots = self.fixture.live / "assets" / "shots"
+        shots.mkdir(parents=True)
+        (shots / "domains-en-light.webp").write_bytes(b"old screen")
+        (self.fixture.live / "tr").mkdir(exist_ok=True)
+        self.fixture.old_live_inode = self.fixture.live.stat().st_ino
+        source = self.prepare_site_content_update()
+        (source / "technical-details.html").write_text("new page\n")
+        (source / "tr" / "teknik-bilgiler.html").write_text("yeni sayfa\n")
+        (source / "assets" / "shots" / "overview-en-light.webp").write_bytes(b"new screen")
+        (source / "assets" / "shots" / "domains-en-light.webp").unlink()
+        result = self.run_site_content_update(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.fixture.live / "technical-details.html").read_text(), "new page\n")
+        self.assertEqual((self.fixture.live / "tr" / "teknik-bilgiler.html").read_text(), "yeni sayfa\n")
+        self.assertEqual([item.name for item in (self.fixture.live / "assets" / "shots").iterdir()],
+                         ["overview-en-light.webp"])
+        backup = next(self.fixture.backups.iterdir())
+        self.assertFalse((backup / "technical-details.html").exists())
+        self.assertEqual((backup / "assets" / "shots" / "domains-en-light.webp").read_bytes(), b"old screen")
+
     def test_site_content_update_rejects_removed_or_added_paths(self):
         source = self.prepare_site_content_update()
         (source / "extra.sh").write_text("unexpected file\n")
         result = self.run_site_content_update(source)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("cannot add or remove", result.stderr)
+        self.assertIn("cannot add or remove portal path: extra.sh", result.stderr)
+        self.assertEqual(self.fixture.live.stat().st_ino, self.fixture.old_live_inode)
         self.assertEqual(len(self.public_calls()), 0)
 
     def test_site_content_public_failure_restores_previous_site(self):
