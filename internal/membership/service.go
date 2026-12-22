@@ -207,6 +207,10 @@ func checkPassword(password string) error {
 	return nil
 }
 
+// noPassword stands in place of a hash until the owner of the address chooses a password. No
+// password matches it, and Login spends the usual work on it.
+const noPassword = "!"
+
 // Register: the owner chooses the password only after proving the address. A
 // duplicate registration never replaces the password of an unverified account.
 func (s *Service) Register(email string) error {
@@ -214,31 +218,24 @@ func (s *Service) Register(email string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.mayMail(email, "verify"); err != nil {
-		return err
-	}
-	hash, err := hashPassword(randomHex(32))
-	if err != nil {
+	if err := s.mayMail("verify"); err != nil {
 		return err
 	}
 	ctx, cancel := read()
 	defer cancel()
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO members(email,password,created,accepted_terms) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING",
-		email, hash, s.Now(), "2026-10-30"); err != nil {
+		email, noPassword, s.Now(), "2026-10-30"); err != nil {
 		return err
 	}
 	return s.queueLink(email, "verify")
 }
 
-// mayMail counts one request for a mail with a link. The two kinds are counted apart, so that
-// nobody can use up a member's reset mails by signing up with the member's address.
-func (s *Service) mayMail(email, purpose string) error {
+// mayMail says whether a mail with a link can be asked for now. How many of them one mailbox
+// gets is decided when they are sent (mailLimit).
+func (s *Service) mayMail(purpose string) error {
 	if s.send == nil {
 		return ErrMailUnavailable
-	}
-	if err := s.Limit("mail-"+purpose+":"+email, 3, 3600); err != nil {
-		return err
 	}
 	if purpose == "verify" {
 		return s.strangerMail()
@@ -246,9 +243,10 @@ func (s *Service) mayMail(email, purpose string) error {
 	return nil
 }
 
-// RequestToken asks for a verify or reset mail; a reset only ever goes to a confirmed address. The mail is written to the outbox and sent by
-// DeliverMail, so the answer and the time it takes are the same whether or not the address is
-// eligible, and a mail server that is away costs the member nothing but a wait.
+// RequestToken asks for a verify or reset mail; a reset only ever goes to a confirmed address.
+// The mail is written to the outbox and sent by DeliverMail, so the answer and the time it takes
+// are the same whether or not the address is eligible or has had its share of mails, and a mail
+// server that is away costs the member nothing but a wait.
 func (s *Service) RequestToken(email, purpose string) error {
 	email, err := normalEmail(email)
 	if err != nil {
@@ -257,7 +255,7 @@ func (s *Service) RequestToken(email, purpose string) error {
 	if purpose != "verify" && purpose != "reset" {
 		return ErrInvalidRequest
 	}
-	if err := s.mayMail(email, purpose); err != nil {
+	if err := s.mayMail(purpose); err != nil {
 		return err
 	}
 	return s.queueLink(email, purpose)
@@ -284,6 +282,12 @@ func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
 	if err := checkPassword(newPassword); err != nil {
 		return err
 	}
+	// A link that is not ours costs no password work; the transaction below asks again.
+	if known, err := s.tokenWorks(token, purpose); err != nil {
+		return err
+	} else if !known {
+		return ErrInvalidToken
+	}
 	hash, err := hashPassword(newPassword)
 	if err != nil {
 		return err
@@ -308,7 +312,7 @@ func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
 			return err
 		}
 		// Whoever reads the member's mail gets in at once, however many wrong passwords others tried.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM rate_limits WHERE bucket=$1", sha256Hex(wrongPasswords+email)); err != nil {
+		if err := freshStart(ctx, tx, email); err != nil {
 			return err
 		}
 		if purpose == "reset" {
@@ -319,6 +323,21 @@ func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
 		_, err = tx.ExecContext(ctx, "DELETE FROM tokens WHERE member_id=$1 AND purpose=$2", member, purpose)
 		return err
 	})
+}
+
+// freshStart forgets the wrong passwords and the reset mails counted against a member who just
+// chose a password: his links are gone with it, so the next one must not have to wait.
+func freshStart(ctx context.Context, tx *sql.Tx, email string) error {
+	resets, _, _ := mailLimit("reset", email)
+	_, err := tx.ExecContext(ctx, "DELETE FROM rate_limits WHERE bucket IN ($1,$2)", sha256Hex(wrongPasswords+email), sha256Hex(resets))
+	return err
+}
+
+func (s *Service) tokenWorks(token, purpose string) (works bool, err error) {
+	ctx, cancel := read()
+	defer cancel()
+	err = s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM tokens WHERE hash=$1 AND purpose=$2 AND expires>$3)", sha256Hex(token), purpose, s.Now()).Scan(&works)
+	return works, err
 }
 
 // Member is a signed-in member as the session carries it.
@@ -371,8 +390,8 @@ func (s *Service) Login(email, password, address string) (Member, error) {
 	if passwordTooLong(candidate) {
 		candidate = "" // refused below, after the same work
 	}
-	if !found {
-		hash = dummyHash
+	if !found || hash == noPassword {
+		found, hash = false, dummyHash
 	}
 	valid, err := verifyPassword(candidate, hash)
 	if err != nil {
@@ -393,9 +412,6 @@ func (s *Service) Login(email, password, address string) (Member, error) {
 // ChangePassword replaces the password of a signed-in member who gives the present one. Every
 // session ends; the answer is the epoch the caller's own session goes on with.
 func (s *Service) ChangePassword(member int64, present, next string) (int64, error) {
-	if err := s.Limit("password:"+strconv.FormatInt(member, 10), 10, 900); err != nil {
-		return 0, err
-	}
 	if err := checkPassword(next); err != nil {
 		return 0, err
 	}
@@ -409,12 +425,16 @@ func (s *Service) ChangePassword(member int64, present, next string) (int64, err
 	}
 	var epoch int64
 	err = s.atomic(func(ctx context.Context, tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "UPDATE members SET password=$1,epoch=epoch+1 WHERE id=$2 AND verified=1 AND password=$3 RETURNING epoch",
-			hash, member, verified).Scan(&epoch)
+		var email string
+		err := tx.QueryRowContext(ctx, "UPDATE members SET password=$1,epoch=epoch+1 WHERE id=$2 AND verified=1 AND password=$3 RETURNING epoch,email",
+			hash, member, verified).Scan(&epoch, &email)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidLogin // changed by another request meanwhile
 		}
 		if err != nil {
+			return err
+		}
+		if err := freshStart(ctx, tx, email); err != nil {
 			return err
 		}
 		// A reset link asked for before this change must not undo it.
@@ -576,7 +596,14 @@ func scanRow(r *sql.Row) (*row, error) {
 // verifyMember is the password half of Service::owned(), done before any transaction so
 // the database's write lock is never held while the password work runs or waits for a
 // slot (second review of #361, 6). It answers the hash it verified.
+//
+// Every action that asks a signed-in member for the password comes through here, so ten tries in
+// 15 minutes is the limit of all of them together: whoever finds a session open cannot go on
+// guessing with the next form.
 func (s *Service) verifyMember(member int64, password string) (string, error) {
+	if err := s.Limit("password:"+strconv.FormatInt(member, 10), 10, 900); err != nil {
+		return "", err
+	}
 	var hash string
 	ctx, cancel := read()
 	defer cancel()
@@ -670,9 +697,6 @@ func (s *Service) decryptKey(id, stored, keyHash string) (string, error) {
 
 // Reveal shows a saved key again after the member's password.
 func (s *Service) Reveal(member int64, id, password string) (Issued, error) {
-	if err := s.Limit("key-access:"+strconv.FormatInt(member, 10), 10, 900); err != nil {
-		return Issued{}, err
-	}
 	verified, err := s.verifyMember(member, password)
 	if err != nil {
 		return Issued{}, err
@@ -975,6 +999,9 @@ func (s *Service) Refresh(id, server, token, observedIP string) (Envelope, error
 			return ErrInvalidActivation
 		}
 		if l.ServerIP.Valid && !hmac.Equal([]byte(l.ServerIP.String), []byte(ip)) {
+			if strings.Contains(l.ServerIP.String, ":") != strings.Contains(ip, ":") {
+				return ErrOtherFamily // a deliberate difference from PHP (which answers 400 here)
+			}
 			return ErrLicenseInUse
 		}
 		if !l.ServerIP.Valid {
@@ -990,6 +1017,13 @@ func (s *Service) Refresh(id, server, token, observedIP string) (Envelope, error
 	})
 	return out, err
 }
+
+// ErrOtherFamily: the bound server itself, by its id and its activation token, called over IPv6
+// while its licence is bound to its IPv4 address, or the other way round. A healthy server with
+// both does that when one of the two ways is down for a while. It is not another server's use of
+// the key, so the answer is 503: the panel keeps its receipt and asks again, where a 400 would be
+// stored as a refusal. The binding does not change.
+var ErrOtherFamily = errors.New("membership: the licence's own server called from its other address family")
 
 // ErrDatabaseBehind: a panel presented an activation token that our signing key made, for
 // a state this database does not know yet (the licence row is missing, or the token's

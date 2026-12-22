@@ -200,8 +200,8 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   ortamdan gelir. `membership public-key -private=DIR`, `DIR` içindeki anahtarın açık yarısını yazar
   ve kurulu panellerin tanıdığı anahtar değilse hatayla biter.
 - **`DIR`** yalnız programın kendi hesabına açıktır ve bütün web klasörlerinin dışındadır. İçinde
-  `signing.key` (base64, izin 0600; bağlantı ya da daha geniş izin reddedilir) ve oturum dosyaları
-  bulunur. Program anahtar üretmez ve yazmaz. `DIR` klasörünü içeren yedek, anahtarı da içerir.
+  `signing.key` (base64, izin 0600; bağlantı ya da daha geniş izin reddedilir) ve giriş yapmış
+  üyelerin oturum dosyaları bulunur. Program anahtar üretmez ve yazmaz. `DIR` klasörünü içeren yedek, anahtarı da içerir.
 - **Ortam:** `SITE_ORIGIN`; `PGDATABASE`, `PGUSER`, `PGPASSWORD` ve gerekirse `PGHOST`, `PGPORT`;
   `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` ve gerekirse `SMTP_PORT` (465), `MAIL_SENDER` (giriş
   yapan posta kutusu). Başka makinedeki veritabanı `PGSSLMODE=verify-full` ister. Posta yalnız
@@ -222,6 +222,10 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   ve bilgilendirmeden bir gün, parola sıfırlamadan yarım saat sonra vazgeçilir. Bağlantı posta
   gönderilirken üretilir; hiçbiri okunabilir biçimde saklanmaz. Yanıt, hesabı olmayan bir adres için de
   aynıdır ve posta sunucusuna bağlı değildir.
+- **Bir posta kutusuna kaç posta gideceği**, posta gerçekten gönderildiğinde ve her tür için ayrı sayılır:
+  saatte üç doğrulama (`ad+herhangi@`, `ad@` sayılır) ve tek hesap için, bağlantının geçerli olduğu yarım
+  saatte üç sıfırlama. Böylece durmadan istek yapan biri, üyeyi çalışan bir bağlantıdan yoksun
+  bırakamaz. Sınır aşılınca posta gitmez, yanıt aynı kalır.
 - **Kayıt korunur**, çünkü kimsenin doğrulamadığı bir adrese posta gönderir. Bunu yapabilen iki form
   (hesap oluştur, doğrulama postasını yeniden gönder) sayfanın betiğinden kısa, sessiz bir hesap ister;
   betik kapalıysa bunu söyler ve kullanılamaz. Bir bilet bir kez, tek form ve tek oturum için, yarım
@@ -232,7 +236,13 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
 - **Parola** 8–128 karakterdir, en az bir harf ve bir rakam içerir. Tek hesap için bir adresten 15
   dakikada on deneme, bütün adreslerden birlikte 15 dakikada yirmi yanlış deneme yapılabilir; ikinci
   sınıra dışarıdan biri ulaşabilir, bu yüzden kendiliğinden biter ve postayla belirlenen yeni parola onu
-  hemen kaldırır. Bütün istek sınırlarında bir IPv6 adresi /64 ağıyla sayılır.
+  hemen kaldırır; hep yeni ağlardan denemeyi sürdüren biri ona yeniden ulaşabilir. Giriş yapmışken parola
+  soran bütün formlar 15 dakikada on denemeyi paylaşır.
+- **Adrese göre istek sınırları:** bir IPv6 adresi /64 ağıyla sayılır. Panellerin bir adresten dakikada 60
+  isteği vardır ve aynı /64 içindeki sunucular bunu paylaşır; hakkı bitmiş bulan panel sonra yeniden sorar.
+- **Oturumlar.** Yalnız giriş yapmış üyenin, en çok 12 saatlik bir oturum dosyası vardır. Ziyaretçinin
+  form değeri, dili ve bildirimi imzalı bir çerezdedir; onun için hiçbir şey saklanmaz. Tek oturumun
+  istekleri sırayla yanıtlanır; sekizden fazlası beklerse ya da bekleme beş saniyeyi geçerse yanıt 503'tür.
 - **Üye**, hesap sayfasında parolasını değiştirir (şimdiki parola sorulur) ya da her yerden çıkış yapar.
   Diğer bütün oturumlar ve kullanılmamış sıfırlama bağlantıları biter; değişiklikten sonra bilgilendirme
   postası gider.
@@ -240,6 +250,10 @@ ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
   paneller kayıtlarını korur. Bizim anahtarımızla yapılmış, bu veritabanının tanımadığı bir lisansa
   ait belirtecin yanıtı da budur. `-database-is-authority`, bilerek yapılan bir geri yüklemeden sonra
   bu son kuralı kaldırır.
+- **Lisansın kendi sunucusu öteki adres ailesinden bağlanırsa** (IPv4'e bağlıyken IPv6'dan ya da tersi) ve
+  bunu sunucu kimliği ile belirteci kanıtlarsa, yenileme isteği `license_in_use` değil 503 yanıtı alır:
+  panel kaydını korur ve yeniden sorar. Bağ değişmez; kalıcı olarak değişen sunucu için lisansın
+  sunucudan çıkarılması gerekir. Aynı ailenin başka bir adresi önceki gibi reddedilir.
 
 ## IP bağı ve korunan imzalı kayıtların uyumluluğu
 

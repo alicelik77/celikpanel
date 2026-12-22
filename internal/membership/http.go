@@ -44,8 +44,9 @@ type Handler struct {
 	// WallClock: nil means the real clock (tests fix it).
 	WallClock func() time.Time
 	// Log receives one line per failed request: a class, never a value.
-	Log     func(string)
-	tickets tickets
+	Log      func(string)
+	tickets  tickets
+	sessions sessions
 	// beforeSave lets a test hold a request just before its session is written.
 	beforeSave func()
 }
@@ -64,14 +65,15 @@ func (h *Handler) log(class string) {
 }
 
 type exchange struct {
-	h       *Handler
-	w       http.ResponseWriter
-	r       *http.Request
-	api     bool
-	sess    *session
-	cookie  string
-	secure  bool
-	written bool
+	h        *Handler
+	w        http.ResponseWriter
+	r        *http.Request
+	api      bool
+	sess     *session
+	cookie   string
+	incoming string // the cookie's value as the browser sent it, "" for none
+	secure   bool
+	written  bool
 }
 
 // ServeHTTP answers one request.
@@ -116,6 +118,10 @@ func (x *exchange) fail(err error) {
 		class = "the database could not be read (a read error, busy or I/O; 503)"
 	case errors.Is(err, ErrNoDatabase):
 		class = "no usable database (not reachable, or without the service's tables; 503)"
+	case errors.Is(err, ErrOtherFamily):
+		class = "a licence's own server called from its other address family (IPv4 or IPv6; 503, receipt kept)"
+	case errors.Is(err, errSessionBusy):
+		class = "too many requests at once in one session (503)"
 	case errors.Is(err, errNoVisitorAddress):
 		class = "no visitor address (does the web server set X-Forwarded-For?; 503)"
 	}
@@ -148,14 +154,14 @@ func (x *exchange) finishSession() {
 	if x.sess == nil {
 		return
 	}
-	if x.sess.cookieChanged() {
-		http.SetCookie(x.w, &http.Cookie{Name: x.cookie, Value: x.sess.id, Path: "/", Secure: x.secure, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	}
 	if x.h.beforeSave != nil {
 		x.h.beforeSave()
 	}
-	if err := x.sess.save(); err != nil {
+	value, err := x.sess.save()
+	if err != nil {
 		x.h.log("session")
+	} else if value != x.incoming {
+		http.SetCookie(x.w, &http.Cookie{Name: x.cookie, Value: value, Path: "/", Secure: x.secure, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	x.sess.unlock()
 	x.sess = nil
@@ -440,23 +446,20 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 	if x.secure {
 		x.cookie = "__Host-celikpanel_member"
 	}
-	incoming := ""
 	if c, err := x.r.Cookie(x.cookie); err == nil {
-		incoming = c.Value
+		x.incoming = c.Value
 	}
 	now := x.h.wall()
-	x.sess = startSession(x.h.Sessions, incoming, x.h.wall)
+	sess, err := x.h.sessions.start(x.r.Context(), x.h.Sessions, x.incoming, x.h.wall)
+	if err != nil {
+		return err
+	}
+	x.sess = sess
 	// session_start() with the default "nocache" limiter.
 	x.w.Header().Set("Expires", "Thu, 19 Nov 1981 08:52:00 GMT")
 	x.w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	x.w.Header().Set("Pragma", "no-cache")
 	data := &x.sess.data
-	if data.Created == nil || *data.Created < now.Unix()-sessionLifetime {
-		*data = sessionData{}
-		x.sess.regenerate()
-		created := now.Unix()
-		data.Created = &created
-	}
 	if data.CSRF == "" {
 		data.CSRF = randomHex(32)
 	}
@@ -469,16 +472,11 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 		lang = "en"
 	}
 	data.Lang = lang
-	var memberID, epoch int64
-	if data.Member != nil {
-		memberID = *data.Member
-	}
-	if data.Epoch != nil {
-		epoch = *data.Epoch
-	}
-	member, err := service.MemberByEpoch(memberID, epoch)
-	if err != nil {
-		return err
+	var member *Member
+	if data.Member != nil && data.Epoch != nil {
+		if member, err = service.MemberByEpoch(*data.Member, *data.Epoch); err != nil {
+			return err
+		}
 	}
 	if member == nil {
 		data.Member, data.Epoch = nil, nil
@@ -591,7 +589,7 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		if err != nil {
 			return "", err
 		}
-		x.sess.regenerate()
+		x.sess.renew()
 		created := now.Unix()
 		*data = sessionData{Member: &m.ID, Epoch: &m.Epoch, Lang: lang, Created: &created, CSRF: randomHex(32)}
 		return "home", nil
@@ -604,7 +602,7 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 			return "", err
 		}
 		// This browser stays signed in, under a new session id; every other session has ended.
-		x.sess.regenerate()
+		x.sess.renew()
 		data.Epoch, data.CSRF, data.Notice = &next, randomHex(32), "password_changed"
 		return "account", nil
 	case "sign-out-everywhere":
@@ -614,12 +612,10 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		if err := service.SignOutEverywhere(member.ID); err != nil {
 			return "", err
 		}
-		created := now.Unix()
-		*data = sessionData{Notice: "signed_out_everywhere", Lang: lang, Created: &created}
-		x.sess.regenerate()
+		x.sess.end()
+		data.Notice, data.Lang = "signed_out_everywhere", lang
 	case "logout":
-		*data = sessionData{}
-		x.sess.regenerate()
+		x.sess.end()
 	case "issue", "release", "renew", "reveal", "rotate", "remove":
 		if member == nil {
 			return "", ErrAuthenticationRequired

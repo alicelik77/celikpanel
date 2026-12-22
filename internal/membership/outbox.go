@@ -13,6 +13,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -69,13 +70,31 @@ func (s *Service) DeliverMail(ctx context.Context, log func(string)) {
 	}
 }
 
+// mailLimit is how many mails with a link one mailbox gets in how many seconds. Only a mail that
+// was sent counts (deliverNext), and each kind for itself.
+//
+// Reset: by account, and the time is the life of a link. So however often an outsider asks, the
+// member always has a link that works or gets one for the asking. Verify: the address is not
+// confirmed, so name+1@ and name+2@ count as the one mailbox they are; behind it stands the total
+// of strangerMail.
+func mailLimit(purpose, email string) (bucket string, most, seconds int64) {
+	if purpose == "reset" {
+		return "reset-mail:" + email, 3, linkLife
+	}
+	name, domain, _ := strings.Cut(email, "@")
+	if plain, _, tagged := strings.Cut(name, "+"); tagged && plain != "" {
+		name = plain
+	}
+	return "verify-mail:" + name + "@" + domain, 3, 3600
+}
+
 // deliverNext sends one due mail; false when none is due. The next try is written down before
 // the mail goes out, so a program that ends in between tries again and never at once.
 func (s *Service) deliverNext(log func(string)) (bool, error) {
 	var member, created int64
 	var purpose, email, token string
 	var attempts int
-	due := false
+	due, spent := false, false
 	err := s.atomic(func(ctx context.Context, tx *sql.Tx) error {
 		now := s.Now()
 		// A mail nobody waits for any more, or no longer owed.
@@ -100,6 +119,15 @@ func (s *Service) deliverNext(log func(string)) (bool, error) {
 		if purpose == "changed" {
 			return nil
 		}
+		bucket, most, _ := mailLimit(purpose, email)
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM rate_limits WHERE bucket=$1 AND count>=$2 AND expires>$3)",
+			sha256Hex(bucket), most, now).Scan(&spent); err != nil {
+			return err
+		}
+		if spent { // the links sent before stay as they are
+			_, err := tx.ExecContext(ctx, "DELETE FROM mail_outbox WHERE member_id=$1 AND purpose=$2", member, purpose)
+			return err
+		}
 		token = randomHex(32)
 		if _, err := tx.ExecContext(ctx, "DELETE FROM tokens WHERE (member_id=$1 AND purpose=$2) OR expires<=$3", member, purpose, now); err != nil {
 			return err
@@ -107,8 +135,8 @@ func (s *Service) deliverNext(log func(string)) (bool, error) {
 		_, err = tx.ExecContext(ctx, "INSERT INTO tokens(hash,member_id,purpose,expires) VALUES($1,$2,$3,$4)", sha256Hex(token), member, purpose, now+linkLife)
 		return err
 	})
-	if err != nil || !due {
-		return false, err
+	if err != nil || !due || spent {
+		return due && err == nil, err
 	}
 	// The link's fragment never enters an access log. The browser submits it via POST.
 	if err := s.send(email, purpose, token); err != nil {
@@ -117,6 +145,10 @@ func (s *Service) deliverNext(log func(string)) (bool, error) {
 		}
 		if log != nil {
 			log("CelikPanel membership mail given up: " + purpose)
+		}
+	} else if purpose != "changed" {
+		if err := s.Limit(mailLimit(purpose, email)); err != nil && !errors.Is(err, ErrRateLimited) {
+			return true, err
 		}
 	}
 	ctx, cancel := read()

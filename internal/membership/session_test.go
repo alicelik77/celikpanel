@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -97,9 +96,6 @@ func withCookie(t *testing.T, target string, cookie *http.Cookie, method string,
 }
 
 func TestSignOutIsNotUndoneByARequestInFlight(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the session lock is flock; the service runs on Linux")
-	}
 	s := signIn(t)
 	handler := s.a.handler
 	held, release := make(chan struct{}), make(chan struct{})

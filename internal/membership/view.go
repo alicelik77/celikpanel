@@ -58,7 +58,7 @@ var messages = map[string][2]string{
 	"server_released":         {"Sunucu eşlemesi kaldırıldı. Aynı anahtarı yeni sunucuda kullanabilirsiniz; bitiş tarihi değişmedi.", "The server binding was released. Use the same key on the new server; the expiry date is unchanged."},
 	"license_not_found":       {"Lisans bulunamadı.", "License not found."},
 	"renewal_not_due":         {"Lisansınızı bitiş tarihinden önceki son 30 günde veya süresi dolduktan sonra yenileyebilirsiniz.", "Renew during the last 30 days of the license or after it expires."},
-	"mail_sent":               {"Bu adres için işlem yapılabiliyorsa e-posta yola çıktı. Birkaç dakika sürebilir; gelen kutunuzu ve spam klasörünü kontrol edin.", "If this address is eligible, an email is on its way. It can take a few minutes; check your inbox and spam folder."},
+	"mail_sent":               {"Bu adres için işlem yapılabiliyorsa e-posta yola çıktı. Birkaç dakika sürebilir; gelen kutunuzu ve spam klasörünü kontrol edin. Kısa sürede en çok üç e-posta gönderilir; en son gelen bağlantı geçerlidir.", "If this address is eligible, an email is on its way. It can take a few minutes; check your inbox and spam folder. At most three are sent within a short time; the link in the newest one is the one that works."},
 	"email_verified":          {"E-postanız doğrulandı. Şimdi giriş yapabilirsiniz.", "Your email is verified. You can now sign in."},
 	"password_reset":          {"Parolanız değiştirildi. Yeni parolanızla giriş yapın.", "Your password has changed. Sign in with your new password."},
 	"license_removed":         {"Lisans kaldırıldı. Anahtarı artık hiçbir sunucuda kullanılamaz.", "The license was removed. Its key no longer works on any server."},

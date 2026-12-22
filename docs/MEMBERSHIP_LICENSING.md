@@ -184,8 +184,8 @@ behind the web server of its own machine.
   come from the environment. `membership public-key -private=DIR` prints the public half of the key
   in `DIR` and ends with an error when it is not the one installed panels know.
 - **`DIR`** is private to the program's own account and outside every web folder. It holds
-  `signing.key` (base64, mode 0600; a link or a wider mode is refused) and the session files. The
-  program never makes or writes a key. A backup that contains `DIR` contains the key.
+  `signing.key` (base64, mode 0600; a link or a wider mode is refused) and the session files of
+  signed-in members. The program never makes or writes a key. A backup that contains `DIR` contains the key.
 - **Environment:** `SITE_ORIGIN`; `PGDATABASE`, `PGUSER`, `PGPASSWORD` and, when needed, `PGHOST`
   and `PGPORT`; `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` and, when needed, `SMTP_PORT` (465) and
   `MAIL_SENDER` (the mailbox that signs in). A database on another machine needs
@@ -205,6 +205,10 @@ behind the web server of its own machine.
   or a notice is given up after a day, a password reset after half an hour. The link is made when the
   mail is sent, so none is ever stored readable. The answer is the same for an address without an
   account and does not depend on the mail server.
+- **How many mails one mailbox gets** is counted when a mail was really sent, each kind for itself: three
+  confirmations in an hour, `name+anything@` counted as `name@`, and three resets of one account in the
+  half hour a link works. So an outsider who asks again and again cannot leave a member without a link
+  that works. Past the limit nothing is sent and the answer stays the same.
 - **Signing up is guarded**, because it mails an address nobody has confirmed. The two forms that can do
   so (create an account, send the confirmation again) need a short silent computation by the page's
   script; without scripts they say so and cannot be used. A ticket counts once, for one form and one
@@ -213,14 +217,24 @@ behind the web server of its own machine.
   password reset goes to confirmed addresses only and is not counted there. An account whose address
   is not confirmed is deleted after three days.
 - **Passwords** have 8 to 128 characters with a letter and a digit. For one account, ten tries in 15
-  minutes from one address, and twenty wrong ones in 15 minutes from all addresses together; the second
-  limit is one an outsider can reach, so it ends by itself and a new password by mail lifts it at once.
-  An IPv6 address counts as its /64 in every request limit.
+  minutes from one address, and twenty wrong ones in 15 minutes from all addresses together. An outsider
+  can reach the second limit, so it ends by itself and a new password by mail lifts it at once; who goes
+  on trying from ever new networks can reach it again. Signed in, every form that asks for the password
+  shares ten tries in 15 minutes.
+- **Request limits by address:** an IPv6 address counts as its /64. Panels have 60 requests a minute from
+  one address, which servers in one /64 share; one that finds it used up asks again later.
+- **Sessions.** Only a signed-in member has a session file, for 12 hours at most. A visitor's form value,
+  language and notice are in a signed cookie; nothing is stored for him. Requests of one session are
+  answered one after the other; past eight waiting, or five seconds, the answer is 503.
 - **A member** changes the password (the present one is asked) or signs out everywhere on the account
   page. Every other session ends, unused reset links with it, and after a change a notice is mailed.
 - **When the database does not answer**, is of another version, or holds no licence yet, the answer
   is 503 and panels keep their receipts. So is the answer to a token made by our key for a licence
   this database does not know. `-database-is-authority` ends the last rule after a deliberate restore.
+- **When a licence's own server calls from its other address family** (IPv6 while it is bound to IPv4, or
+  the other way round), proved by its server id and its token, a refresh is answered 503, not
+  `license_in_use`: the panel keeps its receipt and asks again. The binding stays; a server that has
+  changed for good needs the licence released. Another address of the same family is refused as before.
 
 ## IP binding and retained receipt compatibility
 
