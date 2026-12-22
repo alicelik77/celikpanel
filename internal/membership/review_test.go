@@ -123,8 +123,6 @@ func TestVisitorsLeaveNoSessionFile(t *testing.T) {
 	if n := files(); n != 0 {
 		t.Fatalf("%d files after 200 visitors", n)
 	}
-	now := time.Now()
-	a.handler.WallClock = func() time.Time { return now }
 	member := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar()}}
 	login := func() {
 		t.Helper()
@@ -146,9 +144,16 @@ func TestVisitorsLeaveNoSessionFile(t *testing.T) {
 		if err := os.WriteFile(path, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_ = os.Chtimes(path, now, now)
+		// The files are made old, not the clock moved: a session is also as old as its file, and the
+		// system dates a new file by its own clock.
+		old := time.Now().Add(-(sessionLifetime + 1) * time.Second)
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
 	}
-	now = now.Add((sessionLifetime + 1) * time.Second)
+	a.handler.sessions.mu.Lock()
+	a.handler.sessions.swept -= sessionSweep
+	a.handler.sessions.mu.Unlock()
 	login()
 	if n := files(); n != 2 { // the member's and "keep"
 		t.Fatalf("%d files after the clean-up", n)
