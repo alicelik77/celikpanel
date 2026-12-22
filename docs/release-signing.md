@@ -158,10 +158,13 @@ overruns fail the transaction closed.
 
 For a presentation-only update, pass `-SiteContentOnly` to the same publisher
 with both version arguments set to the currently published release. This mode
-permits byte changes only to `index.html`, `assets/site.css` and `assets/site.js`.
+permits byte changes only to the generated pages, their style sheets and scripts,
+the panel screens and the membership selector (`SITE_CONTENT_FILES` and
+`SITE_CONTENT_SCREENS` in `deploy/promote-download-portal.py`).
 After preserving historical releases, the transaction compares the complete
 candidate and live content inventories under the publication lock: all paths
-must match, and every other file must retain exactly the same bytes. Bootstrap,
+must match, and every other file must retain exactly the same bytes. A preserved
+release that is the same hard-linked file in both trees is not read again. Bootstrap,
 signing key, signed manifests, selectors and release archives cannot change.
 The same backup, public verification and rollback rules apply. A normal release
 publication still requires a new version; existing versioned assets cannot be

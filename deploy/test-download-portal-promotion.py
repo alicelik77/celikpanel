@@ -292,6 +292,35 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         self.assertIn("protected content: assets/fonts/overpass-latin.woff2", result.stderr)
         self.assertEqual(self.fixture.live.stat().st_ino, before)
 
+    def test_site_content_check_reads_no_hard_linked_history(self):
+        spec = importlib.util.spec_from_file_location("promoter_inventory", PROMOTER_PATH)
+        promoter = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = promoter
+        self.addCleanup(sys.modules.pop, spec.name)
+        spec.loader.exec_module(promoter)
+        live = self.fixture.base / "inventory-live"
+        stage = self.fixture.base / "inventory-stage"
+        for tree in (live, stage):
+            (tree / "releases").mkdir(parents=True)
+            (tree / "index.html").write_text("page\n", encoding="utf-8")
+            (tree / "get.sh").write_text("bootstrap\n", encoding="utf-8")
+        (live / "releases" / "old.bin").write_bytes(b"historical-bytes")
+        os.link(live / "releases" / "old.bin", stage / "releases" / "old.bin")
+        read = []
+        original = promoter.hash_path
+        promoter.hash_path = lambda path, value: (read.append(path.name), original(path, value))[1]
+        promoter.verify_site_content_update(live, stage)
+        self.assertEqual(sorted(read), ["get.sh", "get.sh", "index.html", "index.html"])
+
+        # A separate file at the same place is read and compared, also when
+        # its size and time are the same.
+        value = (live / "releases" / "old.bin").stat()
+        (stage / "releases" / "old.bin").unlink()
+        (stage / "releases" / "old.bin").write_bytes(b"historical-bytez")
+        os.utime(stage / "releases" / "old.bin", ns=(value.st_atime_ns, value.st_mtime_ns))
+        with self.assertRaisesRegex(promoter.PromotionError, "protected content: releases/old.bin"):
+            promoter.verify_site_content_update(live, stage)
+
     def test_same_version_still_requires_explicit_content_mode(self):
         result = self.run_site_content_update(self.prepare_site_content_update(), enabled=False)
         self.assertNotEqual(result.returncode, 0)

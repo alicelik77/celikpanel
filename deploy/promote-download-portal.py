@@ -367,7 +367,26 @@ def hash_path(path: Path, expected: os.stat_result) -> str:
         os.close(descriptor)
 
 
-def content_inventory(root: Path) -> tuple[tuple[str, str, int, str], ...]:
+def is_same_file(value: os.stat_result, other: Path) -> bool:
+    """Whether other is a hard link to the very file that value describes."""
+    try:
+        linked = os.lstat(other)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return stat.S_ISREG(linked.st_mode) and (
+        linked.st_dev, linked.st_ino, linked.st_size, linked.st_mtime_ns
+    ) == (value.st_dev, value.st_ino, value.st_size, value.st_mtime_ns)
+
+
+def content_inventory(
+    root: Path, linked_with: Path | None = None
+) -> tuple[tuple[str, str, int, str], ...]:
+    """List a tree with the SHA-256 of every file.
+
+    With linked_with, a file that is one hard-linked inode in both trees is
+    named by its inode and not read: its bytes cannot differ.  The preserved
+    historical releases are such files, gigabytes of them.
+    """
     result: list[tuple[str, str, int, str]] = []
     pending = [root]
     while pending:
@@ -379,7 +398,11 @@ def content_inventory(root: Path) -> tuple[tuple[str, str, int, str], ...]:
                 result.append((relative, "d", 0, ""))
                 pending.append(child)
             elif stat.S_ISREG(value.st_mode) and not stat.S_ISLNK(value.st_mode):
-                result.append((relative, "f", value.st_size, hash_path(child, value)))
+                if linked_with is not None and is_same_file(value, linked_with / relative):
+                    digest = f"inode:{value.st_dev}:{value.st_ino}"
+                else:
+                    digest = hash_path(child, value)
+                result.append((relative, "f", value.st_size, digest))
             else:
                 fail(f"unsupported candidate object: {child}")
     return tuple(sorted(result))
@@ -595,8 +618,8 @@ def _copy_history_directory(source_fd: int, destination_fd: int, display: Path) 
 
 def verify_site_content_update(live: Path, stage: Path) -> None:
     """Permit presentation and the immutable membership app selector; protect release bytes."""
-    before = {entry[0]: entry[1:] for entry in content_inventory(live)}
-    after = {entry[0]: entry[1:] for entry in content_inventory(stage)}
+    before = {entry[0]: entry[1:] for entry in content_inventory(live, stage)}
+    after = {entry[0]: entry[1:] for entry in content_inventory(stage, live)}
     if before.keys() != after.keys():
         fail("site content update cannot add or remove portal paths")
     for relative, entry in before.items():

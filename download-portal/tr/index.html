@@ -47,7 +47,7 @@
 </div>
 <div class="sheet">
 <dl class="spec" aria-label="Özellikler">
-<div><dt>Sistemler</dt><dd>Debian 13, Ubuntu 24.04 <small>(her sürüm adayında denenir)</small><br>Ubuntu 26.04, Debian 12, Ubuntu 22.04 <small>(desteklenir)</small><br>Arch Linux <small>(deneysel, sürüm adaylarında denenmez)</small><br>amd64</dd></div>
+<div><dt>Sistemler</dt><dd>Ubuntu 26.04 <small>(geçerli sürüm burada denendi)</small><br>Debian 13, Ubuntu 24.04, Debian 12, Ubuntu 22.04 <small>(desteklenir)</small><br>Arch Linux <small>(deneysel, sürümler burada denenmez)</small><br>amd64</dd></div>
 <div><dt>Web</dt><dd>Nginx; site başına seçilen PHP sürümüyle PHP-FPM; statik siteler; Node.js ve Python uygulamaları (isteğe bağlı)</dd></div>
 <div><dt>E-posta</dt><dd>Postfix, Dovecot, Rspamd; Roundcube web posta</dd></div>
 <div><dt>DNS</dt><dd>Bu sunucuda BIND (bazı sistemlerde PowerDNS de), ya da dış bir sağlayıcı; DNS’in kopyasını tutan ikinci sunucu isteğe bağlıdır</dd></div>
@@ -122,16 +122,16 @@ sh celikpanel-install.sh</code></pre>
 <caption>Tablo 2 · İşletim sistemleri (dağıtım tarihleri 24 Ekim 2026’da kontrol edildi)</caption>
 <thead><tr><th scope="col">Sistem</th><th scope="col">Durum</th><th scope="col">Dağıtımın güvenlik desteği bitişi</th><th scope="col">Sistem güncellemeleri</th></tr></thead>
 <tbody>
-<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Durum"><span class="tag ok">Her sürümde denenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2030-06-30</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Durum"><span class="tag ok">Her sürümde denenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2029-05</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
-<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">ubuntu.com/about/release-cycle sayfasına bakın</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
+<tr><th scope="row">Ubuntu 26.04 LTS <span class="code-name">resolute</span></th><td data-k="Durum"><span class="tag ok">Denendi</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">ubuntu.com/about/release-cycle sayfasına bakın</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
+<tr><th scope="row">Debian 13 <span class="code-name">trixie</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2030-06-30</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
+<tr><th scope="row">Ubuntu 24.04 LTS <span class="code-name">noble</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2029-05</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
 <tr><th scope="row">Debian 12 <span class="code-name">bookworm</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2028-06-30</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
 <tr><th scope="row">Ubuntu 22.04 LTS <span class="code-name">jammy</span></th><td data-k="Durum"><span class="tag no">Desteklenen</span></td><td class="v" data-k="Dağıtımın güvenlik desteği bitişi">2027-05</td><td data-k="Sistem güncellemeleri">Otomatik ya da elle, sizin seçiminiz</td></tr>
 <tr><th scope="row">Arch Linux <span class="code-name">sürekli sürüm</span></th><td data-k="Durum"><span class="tag no">Deneysel</span></td><td data-k="Dağıtımın güvenlik desteği bitişi">Bitiş tarihi yok</td><td data-k="Sistem güncellemeleri">Elle, tam yükseltme olarak</td></tr>
 </tbody>
 </table>
 </div>
-<p class="note">Her sürümde denenen: her sürüm adayı yayımlanmadan önce orada çalıştırılır. Desteklenen: CelikPanel orada kurulur ve çalışır; sürüm adayları orada çalıştırılmaz. Deneysel (Arch Linux): CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürüm adayları orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir. CelikPanel’i denemek içindir, güvendiğiniz bir sunucu için değil. Debian tarihleri Debian LTS’i içerir; Ubuntu tarihleri ESM olmadan standart destektir. Sürüm paketi amd64 için hazırlanır.</p>
+<p class="note">Denendi: geçerli sürüm yayımlanmadan önce orada çalıştırıldı. Desteklenen: CelikPanel orada kurulur ve çalışır; geçerli sürüm yayımlanmadan önce orada çalıştırılmadı. Deneysel (Arch Linux): CelikPanel bugünkü hâliyle orada kurulur ve çalışır; sürümler orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir. CelikPanel’i denemek içindir, güvendiğiniz bir sunucu için değil. Debian tarihleri Debian LTS’i içerir; Ubuntu tarihleri ESM olmadan standart destektir. Sürüm paketi amd64 için hazırlanır.</p>
 <p class="more"><a href="sistemler.html">Her sistemde neler var, güncellemeler nasıl işler</a></p>
 </div>
 </section>
