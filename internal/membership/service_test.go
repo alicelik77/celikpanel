@@ -171,11 +171,11 @@ func TestServicePHPChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.deliver()
-	h.rejects(ErrInvalidToken, s.ConsumeToken(firstToken, "verify", password))
-	if err := s.ConsumeToken(h.mail[1].Token, "verify", password); err != nil {
+	h.rejects(ErrInvalidToken, s.ConsumeToken(firstToken, "verify", password, "8.8.8.8"))
+	if err := s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
-	h.rejects(ErrInvalidToken, s.ConsumeToken(h.mail[1].Token, "verify", password))
+	h.rejects(ErrInvalidToken, s.ConsumeToken(h.mail[1].Token, "verify", password, "8.8.8.8"))
 	member := must(s.Login("alice@example.com", password, "8.8.8.8"))
 	_, err = s.Login("alice@example.com", "attacker-password-123", "8.8.8.8")
 	h.rejects(ErrInvalidLogin, err)
@@ -294,21 +294,21 @@ func TestServicePHPChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	reset := h.lastMail().Token
-	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "verify", password))
-	if err := s.ConsumeToken(reset, "reset", "a-new-password-12345"); err != nil {
+	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "verify", password, "8.8.8.8"))
+	if err := s.ConsumeToken(reset, "reset", "a-new-password-12345", "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 	h.check(must(s.MemberByEpoch(member.ID, member.Epoch)) == nil, "reset revokes all sessions")
 	_, err = s.Login("alice@example.com", password, "8.8.8.8")
 	h.rejects(ErrInvalidLogin, err)
 	must(s.Login("alice@example.com", "a-new-password-12345", "8.8.8.8"))
-	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "reset", "another-password-12345"))
+	h.rejects(ErrInvalidToken, s.ConsumeToken(reset, "reset", "another-password-12345", "8.8.8.8"))
 	if err := s.RequestToken("alice@example.com", "reset"); err != nil {
 		t.Fatal(err)
 	}
 	late := h.lastMail().Token
 	h.now += 1800
-	h.rejects(ErrInvalidToken, s.ConsumeToken(late, "reset", "another-password-12345"))
+	h.rejects(ErrInvalidToken, s.ConsumeToken(late, "reset", "another-password-12345", "8.8.8.8"))
 	plain := false
 	for _, table := range []string{"members", "tokens", "licenses", "events", "rate_limits", "mail_outbox"} {
 		for _, line := range dumpRows(t, s, "SELECT * FROM "+table) {

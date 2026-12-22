@@ -244,9 +244,10 @@ func (s *Service) mayMail(purpose string) error {
 }
 
 // RequestToken asks for a verify or reset mail; a reset only ever goes to a confirmed address.
-// The mail is written to the outbox and sent by DeliverMail, so the answer and the time it takes
-// are the same whether or not the address is eligible or has had its share of mails, and a mail
-// server that is away costs the member nothing but a wait.
+// The mail is written to the outbox and sent by DeliverMail, so the answer is the same whether or not
+// the address is eligible or has had its share of mails, and a mail server that is away costs the
+// member nothing but a wait. Writing takes a little longer than finding nobody to write for; the pages
+// answer no sooner than mailAnswer, which covers it.
 func (s *Service) RequestToken(email, purpose string) error {
 	email, err := normalEmail(email)
 	if err != nil {
@@ -274,8 +275,8 @@ func (s *Service) queueLink(email, purpose string) error {
 var hex64 = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // ConsumeToken verifies the address (choosing the password) or resets the
-// password; either way every existing session ends (epoch+1).
-func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
+// password; either way every existing session ends (epoch+1). address is where the visitor is.
+func (s *Service) ConsumeToken(token, purpose, newPassword, address string) error {
 	if !hex64.MatchString(token) || (purpose != "verify" && purpose != "reset") {
 		return ErrInvalidToken
 	}
@@ -311,8 +312,9 @@ func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
 			verified, hash, member).Scan(&email); err != nil {
 			return err
 		}
-		// Whoever reads the member's mail gets in at once, however many wrong passwords others tried.
-		if err := freshStart(ctx, tx, email); err != nil {
+		// Whoever reads the member's mail gets in at once, however many wrong passwords others tried
+		// or he himself from here.
+		if err := freshStart(ctx, tx, email, loginTries(email, address)); err != nil {
 			return err
 		}
 		if purpose == "reset" {
@@ -326,12 +328,20 @@ func (s *Service) ConsumeToken(token, purpose, newPassword string) error {
 }
 
 // freshStart forgets the wrong passwords and the reset mails counted against a member who just
-// chose a password: his links are gone with it, so the next one must not have to wait.
-func freshStart(ctx context.Context, tx *sql.Tx, email string) error {
+// chose a password: his links are gone with it, so the next one must not have to wait. more are
+// other counts to forget.
+func freshStart(ctx context.Context, tx *sql.Tx, email string, more ...string) error {
 	resets, _, _ := mailLimit("reset", email)
-	_, err := tx.ExecContext(ctx, "DELETE FROM rate_limits WHERE bucket IN ($1,$2)", sha256Hex(wrongPasswords+email), sha256Hex(resets))
-	return err
+	for _, bucket := range append(more, wrongPasswords+email, resets) {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM rate_limits WHERE bucket=$1", sha256Hex(bucket)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
+
+// loginTries counts the tries for one account from one address.
+func loginTries(email, address string) string { return "login:" + email + " " + limitAddress(address) }
 
 func (s *Service) tokenWorks(token, purpose string) (works bool, err error) {
 	ctx, cancel := read()
@@ -366,7 +376,7 @@ func (s *Service) Login(email, password, address string) (Member, error) {
 	if err != nil {
 		return Member{}, err
 	}
-	if err := s.Limit("login:"+email+" "+limitAddress(address), 10, 900); err != nil {
+	if err := s.Limit(loginTries(email, address), 10, 900); err != nil {
 		return Member{}, err
 	}
 	if err := s.Limit(wrongPasswords+email, maxWrongPasswords, wrongPasswordWindow); err != nil {

@@ -58,9 +58,17 @@ func lastForwarded(r *http.Request, without string) string {
 // limitAddress is the name an address has in the request limits. One subscriber is usually
 // given a whole IPv6 /64; counted by the full address, one machine would have 2^64 counters.
 func limitAddress(address string) string {
+	if network := limitNetwork(address, 64); network != "" {
+		return network
+	}
+	return address
+}
+
+// limitNetwork is the IPv6 network of that many bits an address is in, "" for any other address.
+func limitNetwork(address string, bits int) string {
 	ip, err := netip.ParseAddr(address)
 	if err != nil || ip.Is4() {
-		return address
+		return ""
 	}
-	return netip.PrefixFrom(ip.WithZone(""), 64).Masked().String()
+	return netip.PrefixFrom(ip.WithZone(""), bits).Masked().String()
 }

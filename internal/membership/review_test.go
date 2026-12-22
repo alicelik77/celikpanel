@@ -222,7 +222,7 @@ func TestAnOutsiderCannotLockAMemberOut(t *testing.T) {
 				t.Fatalf("minute %d: the member asks for a new password: %v", minute, err)
 			}
 			// lastMail is the newest mail with a link in the member's mailbox.
-			if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "locked-password-0"); err != nil {
+			if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "locked-password-0", "8.8.8.8"); err != nil {
 				t.Fatalf("minute %d: no link in the mailbox works: %v", minute, err)
 			}
 			if _, err := h.s.Login(email, "locked-password-0", "9.9.9.9"); err != nil {
@@ -345,14 +345,14 @@ func TestNoPasswordWorkForStrangers(t *testing.T) {
 	work := 0
 	passwordWorkHook = func() { work++ }
 	defer func() { passwordWorkHook = nil }()
-	if err := h.s.ConsumeToken(strings.Repeat("a", 64), "reset", "any-password-1"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(strings.Repeat("a", 64), "reset", "any-password-1", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal(err)
 	}
 	if err := h.s.Register("work@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	token := h.lastMail().Token
-	if err := h.s.ConsumeToken(token, "reset", "any-password-1"); !errors.Is(err, ErrInvalidToken) {
+	if err := h.s.ConsumeToken(token, "reset", "any-password-1", "8.8.8.8"); !errors.Is(err, ErrInvalidToken) {
 		t.Fatal(err)
 	}
 	if work != 0 {
@@ -369,7 +369,7 @@ func TestNoPasswordWorkForStrangers(t *testing.T) {
 			t.Fatalf("%s: %d times", address, work)
 		}
 	}
-	if err := h.s.ConsumeToken(token, "verify", "any-password-1"); err != nil {
+	if err := h.s.ConsumeToken(token, "verify", "any-password-1", "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -401,5 +401,179 @@ func TestOneLimitForEveryPasswordForm(t *testing.T) {
 	h.now += 900
 	if _, err := h.s.Reveal(m.ID, l.ID, password); err != nil {
 		t.Fatalf("after the pause: %v", err)
+	}
+}
+
+// Second review, 1: one customer's /48 has 65536 networks of /64, and all of them together get 120
+// forms in 15 minutes; a page view costs him nothing of it, and others are not touched.
+func TestFormsPerLargeNetwork(t *testing.T) {
+	a := newAPIServer(t)
+	from := ""
+	a.handler.RemoteAddr = func(*http.Request) string { return from }
+	work := atomic.Int64{}
+	passwordWorkHook = func() { work.Add(1) }
+	defer func() { passwordWorkHook = nil }()
+	try := func(address, email string) string {
+		from = address
+		v := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar()}}
+		v.page(t, http.MethodGet, "action=login", nil)
+		_, body := v.page(t, http.MethodPost, "action=login", url.Values{"csrf": {v.csrf}, "email": {email}, "password": {"wrong"}})
+		return body
+	}
+	for i := range 119 { // without an address to look up, so without password work: the test is quicker
+		try(fmt.Sprintf("2001:db8:5:%x::1", i), "nobody")
+	}
+	for i, want := range []bool{true, false} {
+		if answered := strings.Contains(try(fmt.Sprintf("2001:db8:5:ff0%d::1", i), "nobody@example.com"), "doğru değil"); answered != want {
+			t.Fatalf("form %d of the /48: answered %v", 120+i, answered)
+		}
+	}
+	if n := work.Load(); n != 1 {
+		t.Fatalf("password work %d times", n)
+	}
+	for _, address := range []string{"2001:db8:6::1", "8.8.8.8"} {
+		if !strings.Contains(try(address, "nobody@example.com"), "doğru değil") {
+			t.Fatalf("%s pays for the other network", address)
+		}
+	}
+}
+
+// Second review, 2: the time of an answer does not show whether the address has an account.
+func TestAnswersThatMayOweAMailTakeTheirTime(t *testing.T) {
+	a := newAPIServer(t)
+	a.handler.Service.send = func(string, string, string) error { return nil }
+	a.issueKey()
+	v := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	v.page(t, http.MethodGet, "action=forgot", nil)
+	for _, action := range []string{"forgot", "resend", "register"} {
+		for _, email := range []string{"api@example.com", "nobody@example.com", "not an address"} {
+			start := time.Now()
+			v.page(t, http.MethodPost, "action="+action, url.Values{"csrf": {v.csrf}, "email": {email}, "terms": {"yes"}})
+			if took := time.Since(start); took < mailAnswer {
+				t.Errorf("%s for %s answered after %v", action, email, took)
+			}
+		}
+	}
+	// It waits with nothing in its hands: another request of the same member goes on meanwhile.
+	s := signIn(t)
+	s.a.handler.Service.send = func(string, string, string) error { return nil }
+	left, done := make(chan struct{}), atomic.Bool{}
+	s.a.handler.beforeSave = func() { done.Store(true) }
+	go func() {
+		withCookie(t, s.a.url+"?action=forgot", s.cookie, http.MethodPost, url.Values{"csrf": {s.csrf}, "email": {"nobody@example.com"}})
+		close(left)
+	}()
+	for {
+		select {
+		case <-left:
+			t.Fatal("the session was held until the answer")
+		default:
+		}
+		s.a.handler.sessions.mu.Lock()
+		held := len(s.a.handler.sessions.held)
+		s.a.handler.sessions.mu.Unlock()
+		if done.Load() && held == 0 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	<-left
+}
+
+// Second review, 3: ten wrong tries of the member himself do not stand in the way of the password he
+// then chooses by mail, from where he is; another address's own tries stay counted.
+func TestANewPasswordWorksWhereItWasChosen(t *testing.T) {
+	h := newHarness(t)
+	const email = "forgetful@example.com"
+	h.member(email, "first-password-1")
+	for _, from := range []string{"8.8.8.8", "9.9.9.9"} {
+		for range 10 {
+			_, _ = h.s.Login(email, "wrong", from)
+		}
+	}
+	if err := h.s.RequestToken(email, "reset"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.ConsumeToken(h.lastMail().Token, "reset", "second-password-2", "8.8.8.8"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.Login(email, "second-password-2", "8.8.8.8"); err != nil {
+		t.Fatalf("the member with his new password: %v", err)
+	}
+	if _, err := h.s.Login(email, "second-password-2", "9.9.9.9"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("the other address: %v", err)
+	}
+}
+
+// Second review, 4: a form sent twice. The second one waits, finds that the first moved the session
+// to a new id, and says nothing about cookies, so the browser stays signed in. A cookie whose session
+// ended before is replaced as ever.
+func TestAFormSentTwiceKeepsTheMemberSignedIn(t *testing.T) {
+	for _, moment := range []string{"while the password is checked", "after the old id is gone"} {
+		t.Run(moment, func(t *testing.T) { formSentTwice(t, moment == "after the old id is gone") })
+	}
+}
+
+func formSentTwice(t *testing.T, late bool) {
+	s := signIn(t)
+	h := s.a.handler
+	held, release := make(chan struct{}), make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	defer letGo()
+	hold := sync.OnceFunc(func() { close(held); <-release })
+	if late {
+		h.beforeSave = hold
+	} else {
+		passwordWorkHook = hold
+		defer func() { passwordWorkHook = nil }()
+	}
+	send := func() []*http.Cookie {
+		form := url.Values{"csrf": {s.csrf}, "password": {"api-test-password-123"}, "new-password": {"next-password-1"}}
+		request, _ := http.NewRequest(http.MethodPost, s.a.url+"?action=password", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(s.cookie)
+		response, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(request)
+		if err != nil {
+			t.Error(err)
+			return nil
+		}
+		response.Body.Close()
+		return response.Cookies()
+	}
+	first, second := make(chan []*http.Cookie, 1), make(chan []*http.Cookie, 1)
+	go func() { first <- send() }()
+	<-held
+	go func() { second <- send() }()
+	for end := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		h.sessions.mu.Lock()
+		l := h.sessions.held[s.cookie.Value]
+		waiting := l != nil && l.users == 2
+		h.sessions.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(end) {
+			letGo()
+			t.Fatalf("the second request did not wait: %v", <-second)
+		}
+	}
+	letGo()
+	moved := <-first
+	if len(moved) != 1 || !sessionID.MatchString(moved[0].Value) {
+		t.Fatalf("the first answer's cookie: %v", moved)
+	}
+	if cookies := <-second; len(cookies) != 0 {
+		t.Fatalf("the second answer's cookie: %v", cookies)
+	}
+	h.beforeSave = nil
+	if body := withCookie(t, s.a.url+"?action=home", moved[0], http.MethodGet, nil); !strings.Contains(body, "Lisanslarınız") {
+		t.Fatal("the member is signed out")
+	}
+	old := &signedIn{a: s.a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar()}}
+	old.client.Jar.SetCookies(must(url.Parse(s.a.url)), []*http.Cookie{{Name: s.cookie.Name, Value: s.cookie.Value, Path: "/"}}) // ended long before
+	old.page(t, http.MethodGet, "action=login", nil)
+	if _, body := old.page(t, http.MethodPost, "action=login", url.Values{"csrf": {old.csrf}, "email": {"api@example.com"}, "password": {"next-password-1"}}); !strings.Contains(body, "Lisanslarınız") {
+		t.Fatal("no sign-in with an old cookie")
 	}
 }

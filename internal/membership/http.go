@@ -74,7 +74,13 @@ type exchange struct {
 	incoming string // the cookie's value as the browser sent it, "" for none
 	secure   bool
 	written  bool
+	began    time.Time
+	soonest  time.Time // the answer is not given before this moment
 }
+
+// mailAnswer is the least time an answer to a form takes that may owe somebody a mail: what is
+// written for a member and not for a stranger would show in a quicker one.
+const mailAnswer = 100 * time.Millisecond
 
 // ServeHTTP answers one request.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +95,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if v, ok := get["action"]; ok {
 		action, arrayAction = v.str, v.array
 	}
-	x := &exchange{h: h, w: w, r: r, api: !arrayAction && (action == "activate" || action == "refresh")}
+	x := &exchange{h: h, w: w, r: r, began: time.Now(), api: !arrayAction && (action == "activate" || action == "refresh")}
 	if err := x.run(get, action, arrayAction); err != nil {
 		x.fail(err)
 	}
@@ -160,11 +166,18 @@ func (x *exchange) finishSession() {
 	value, err := x.sess.save()
 	if err != nil {
 		x.h.log("session")
-	} else if value != x.incoming {
+	} else if value != x.incoming && !x.sess.ended {
 		http.SetCookie(x.w, &http.Cookie{Name: x.cookie, Value: value, Path: "/", Secure: x.secure, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	x.sess.unlock()
 	x.sess = nil
+	// Here, because nothing is held any more: no session, no transaction, no password slot.
+	if wait := time.Until(x.soonest); wait > 0 {
+		select {
+		case <-time.After(wait):
+		case <-x.r.Context().Done():
+		}
+	}
 }
 
 func (x *exchange) run(get phpVars, action string, arrayAction bool) error {
@@ -535,6 +548,10 @@ var memberPages = map[string]bool{"account": true, "password": true, "sign-out-e
 
 // form is the POST switch of http.php:66-94; it answers the action to redirect to.
 func (x *exchange) form(service *Service, config Config, ip string, post phpVars, action string, arrayAction bool, lang string, member *Member, now time.Time) (string, error) {
+	switch action {
+	case "register", "resend", "forgot":
+		x.soonest = x.began.Add(mailAnswer)
+	}
 	if values, ok := x.r.Header["Origin"]; ok && strings.Join(values, ", ") != config.Origin {
 		return "", ErrInvalidRequest
 	}
@@ -549,6 +566,12 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 	}
 	if err := service.Limit("form:"+limitAddress(ip), 30, 900); err != nil {
 		return "", err
+	}
+	// One customer may hold a /48, 65536 times a /64: enough to keep every password slot busy.
+	if network := limitNetwork(ip, 48); network != "" {
+		if err := service.Limit("form:"+network, 120, 900); err != nil {
+			return "", err
+		}
 	}
 	if arrayAction {
 		return "", ErrInvalidRequest
@@ -577,7 +600,7 @@ func (x *exchange) form(service *Service, config Config, ip string, post phpVars
 		}
 		data.Notice = "mail_sent"
 	case "verify", "reset":
-		if err := service.ConsumeToken(post.str("token"), action, password); err != nil {
+		if err := service.ConsumeToken(post.str("token"), action, password, ip); err != nil {
 			return "", err
 		}
 		data.Notice = "email_verified"

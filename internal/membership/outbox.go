@@ -2,7 +2,8 @@ package membership
 
 // The mail outbox. A request only writes that a member is owed a mail; DeliverMail sends it,
 // one at a time, and tries again when the mail server is away. The request's answer therefore
-// neither waits for the mail server nor shows whether an address has an account.
+// does not wait for the mail server, and with mailAnswer it does not show, by its words or its time,
+// whether an address has an account.
 //
 // Model: the account mail outbox of galatawave (platform/internal/mail/outbox.go and
 // migrations/010_email.sql, read 22 December 2026; catalogue entry T): the token is made when

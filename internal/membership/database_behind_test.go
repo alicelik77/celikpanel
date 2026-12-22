@@ -22,7 +22,7 @@ func TestRefreshWhenTheDatabaseIsBehind(t *testing.T) {
 	if err := s.Register("behind@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ConsumeToken(h.lastMail().Token, "verify", password); err != nil {
+	if err := s.ConsumeToken(h.lastMail().Token, "verify", password, "8.8.8.8"); err != nil {
 		t.Fatal(err)
 	}
 	m := must(s.Login("behind@example.com", password, "8.8.8.8"))

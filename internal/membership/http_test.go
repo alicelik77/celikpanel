@@ -94,7 +94,7 @@ func (a *apiServer) issueKey() (Issued, *Service) {
 		a.t.Fatal(err)
 	}
 	must(s.deliverNext(nil))
-	if err := s.ConsumeToken(token, "verify", "api-test-password-123"); err != nil {
+	if err := s.ConsumeToken(token, "verify", "api-test-password-123", "8.8.8.8"); err != nil {
 		a.t.Fatal(err)
 	}
 	m := must(s.Login("api@example.com", "api-test-password-123", "8.8.8.8"))
