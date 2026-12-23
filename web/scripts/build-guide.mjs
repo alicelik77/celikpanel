@@ -651,7 +651,7 @@ const PORTAL = {
         lede: 'How to use CelikPanel, chapter by chapter. The same guide is in the panel: press ? at the top right of any page.',
         groups: { all: 'For everyone', admin: 'For administrators', reseller: 'For resellers', customer: 'For customers' },
         nav: [['Explore the panel', '/#panel'], ['Features', '/#ozellikler'], ['Technical evidence', '/technical.html'], ['Supported systems', '/systems.html'], ['User guide', '/guide/en/'], ['My account', '/account/']],
-        tagline: 'Your server. Your control.', bottom: 'Free during the beta · Linux amd64',
+        tagline: 'Your server. Your control.', bottom: 'Free · Linux amd64',
         choose: 'Choose a language',
     },
     tr: {
@@ -662,7 +662,7 @@ const PORTAL = {
         lede: 'CelikPanel’in kullanımı, bölüm bölüm. Aynı kılavuz panelde de var: herhangi bir sayfanın sağ üstündeki ? düğmesine basın.',
         groups: { all: 'Herkes için', admin: 'Yöneticiler için', reseller: 'Bayiler için', customer: 'Müşteriler için' },
         nav: [['Paneli keşfet', '/#panel'], ['Özellikler', '/#ozellikler'], ['Teknik kanıtlar', '/technical.html'], ['Desteklenen sistemler', '/systems.html'], ['Kullanım kılavuzu', '/guide/tr/'], ['Hesabım', '/account/']],
-        tagline: 'Sunucunuz sizin. Yönetimi de öyle.', bottom: 'Beta boyunca ücretsiz · Linux amd64',
+        tagline: 'Sunucunuz sizin. Yönetimi de öyle.', bottom: 'Ücretsiz · Linux amd64',
         choose: 'Bir dil seçin',
     },
 };

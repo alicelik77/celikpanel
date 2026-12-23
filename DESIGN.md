@@ -378,7 +378,7 @@ The home page is read by a person who runs or wants a hosting server, not only b
 
 - **Surfaces:** wide flat bands of paper, tint and navy (`--navy`, `--band` in `site/assets/home.css`); navy is for the first screen and the "panel stops" drawing only. Overpass, large statements, no gradient, shadow, icon cards or movement.
 - **Pictures:** parts of the real panel and of CelikDBManager with sample data, never drawn or painted over, one light set for both themes. Version numbers are taken out of the open page before the picture is taken, so that a picture does not age with them. On a phone only the first screen, the applications, CelikDBManager and the "panel stops" drawing stay; every word stays, above all a limit or "optional".
-- **Free:** the same words on every page: free during the beta, no card needed. No page names a price or says anything about the time after the beta. The licence's conditions stand on the page about what is free, not on the home page.
+- **Free:** the same words on every page: CelikPanel is free, no card needed. No page names a price, ties the word free to the beta or promises "always". The licence's conditions stand on the page about what is free, not on the home page.
 
 ### Product tabs and enlarged viewing
 

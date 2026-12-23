@@ -298,7 +298,13 @@ func TestTicketsAndRobots(t *testing.T) {
 	expect(t, r.plain(good("t", "soon"), nil), 400, "refused", "bad_form", "")
 
 	ticket, work := r.ticket()
-	for _, bad := range [][2]string{{ticket + "x", work}, {ticket, "1,1"}, {ticket, ""}, {"a.b.c", work}, {strings.Replace(ticket, ".", ".1", 1), work}} {
+	// The rig's puzzle is so small that a fixed answer is right for one ticket in 256: take one that is wrong for this ticket.
+	nonce, _, _ := strings.Cut(ticket, ".")
+	wrong := "1,1"
+	for n := 2; checkWork(nonce, wrong, r.cfg.WorkParts, r.cfg.WorkBits) == nil; n++ {
+		wrong = fmt.Sprintf("%d,%d", n, n)
+	}
+	for _, bad := range [][2]string{{ticket + "x", work}, {ticket, wrong}, {ticket, ""}, {"a.b.c", work}, {strings.Replace(ticket, ".", ".1", 1), work}} {
 		expect(t, r.plain(good("ticket", bad[0], "work", bad[1]), nil), 409, "refused", "ticket", "")
 	}
 	// The same form again with the same ticket: the same number and link, stored once. Also after a restart.
