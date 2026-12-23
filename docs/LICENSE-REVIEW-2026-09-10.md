@@ -2,6 +2,11 @@
 
 [Türkçe](LICENSE-REVIEW-2026-09-10.tr.md)
 
+> A record of its day. The 45 and 60 seconds below no longer apply: since
+> 29 October 2026 (D-039) a panel in use checks its license about once an hour
+> and stays open for up to seven days when the license service cannot be
+> reached. Current rules: [membership and licensing](MEMBERSHIP_LICENSING.md).
+
 ## Finding and live evidence
 
 The reported behavior is a server-side authorization defect in Alpha63, not

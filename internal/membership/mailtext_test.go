@@ -73,14 +73,14 @@ func TestEachMailIsInOneLanguage(t *testing.T) {
 		if subject != c.subject {
 			t.Errorf("%s %s: subject %q", c.purpose, c.lang, subject)
 		}
-		start, other := "Merhaba,\n\n", english
+		start, home, other := "Merhaba,\n\n", "https://celikpanel.net\n", english
 		if c.lang == "en" {
-			start, other = "Hello,\n\n", turkish
+			start, home, other = "Hello,\n\n", "https://celikpanel.net/en/\n", turkish
 			if strings.ContainsAny(subject+body, "çğıöşüÇĞİÖŞÜ") {
 				t.Errorf("%s en: Turkish letters: %s", c.purpose, body)
 			}
 		}
-		if !strings.HasPrefix(body, start) || !strings.HasSuffix(body, "\n\nCelikPanel\nhttps://celikpanel.net\n") {
+		if !strings.HasPrefix(body, start) || !strings.HasSuffix(body, "\n\nCelikPanel\n"+home) {
 			t.Errorf("%s %s: greeting or closing: %s", c.purpose, c.lang, body)
 		}
 		if strings.Count(body, "\n"+c.link+"\n") != 1 || strings.Count(body, origin) != 1 {

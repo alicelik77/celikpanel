@@ -377,11 +377,12 @@ func TestDBManagerWriteAfterAnIdleCloseArrives(t *testing.T) {
 }
 
 // Addition B: the door's deadline for one proxied request stays above the
-// tool's longest bounded request (330 s), and the door's listener does not
+// tool's longest bounded request (330 s, and 15 s for a commit's late
+// answer), and the door's listener does not
 // cut a request before it.
 func TestDBManagerProxyDeadlineIsAboveTheTools(t *testing.T) {
-	const toolLongestRequest = 330 * time.Second
-	if dbmProxyDeadline <= toolLongestRequest || dbmProxyDeadline != 345*time.Second {
+	const toolLongestRequest = 345 * time.Second
+	if dbmProxyDeadline <= toolLongestRequest || dbmProxyDeadline != 360*time.Second {
 		t.Fatalf("deadline %s", dbmProxyDeadline)
 	}
 	server := newDBManagerDoorServer("127.0.0.1:0", http.NotFoundHandler())

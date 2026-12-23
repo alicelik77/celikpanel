@@ -14,17 +14,17 @@ Posta kutuları bir alan adına aittir. Alan adını, sonra **E-posta** bölüm�
 
 1. `@` işaretinden önceki kısmı **Kullanıcı adı** olarak yazın.
 2. Bir **Parola** belirleyin.
-3. Posta kutusunun boyutunu **Kota (MB)** olarak girin. 1024 ile başlar.
+3. Posta kutusunun boyutunu **En büyük boyut** alanına GB olarak yazın; 1 GB ile başlar. **Sınır yok** seçilirse kutu, sunucunun diski dolana kadar büyüyebilir.
 4. **Oluştur** düğmesine basın.
 
-Her satır posta kutusunun **Kullanım** ve **Kota** bilgisini gösterir. Yanındaki düğmelerle parolayı değiştirir (en az 8 karakter), **Kotayı düzenle** ile boyutu değiştirir, otomatik yanıt ayarlar ya da posta kutusunu silersiniz.
+Her satır posta kutusunun **Kullanılan** ve **En büyük boyut** bilgisini gösterir. Yanındaki düğmelerle parolayı değiştirir (en az 8 karakter), **En büyük boyutu değiştir** ile boyutu ayarlar, otomatik yanıt ayarlar ya da posta kutusunu silersiniz.
 
 ## Posta kutusu dolunca {#full}
 
 - **%90** dolulukta posta kutusuna Türkçe ve İngilizce tek bir uyarı iletisi gelir.
 - **%100** dolulukta yeni postalar reddedilir; gönderen "posta kutusu dolu" iadesi alır. Kutudaki hiçbir ileti kaybolmaz.
 
-Kim yapar: posta kutusunun sahibi eski iletileri siler ya da siz **Kotayı düzenle** ile boyutu büyütürsünüz. Posta hemen yeniden kabul edilir. Bunu posta sunucusunun kendisi yapar; panel dururken de çalışır.
+Kim yapar: posta kutusunun sahibi eski iletileri siler ya da siz **En büyük boyutu değiştir** ile boyutu büyütürsünüz. Posta hemen yeniden kabul edilir. Bunu posta sunucusunun kendisi yapar; panel dururken de çalışır.
 
 E-posta bölümü Dovecot kota eklentisinin etkin olmadığını söylüyorsa boyutlar kayıtlıdır ama henüz uygulanmaz; eklentiyi yönetici açar.
 

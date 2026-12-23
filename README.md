@@ -54,7 +54,7 @@ The privilege split is deliberate: the web-facing Panel never runs as root. Only
 
 ## Status — v0.1.0 beta
 
-> **Beta: in daily use on our own servers.** It installs on the systems listed on the [systems page](https://celikpanel.net/systems.html). Try it with your own workload before you depend on it, and keep backups of your data. The known limits of this release are in its [release notes](docs/RELEASE-NOTES-v0.1.0-beta.5.md).
+> **Beta: in daily use on our own servers.** It installs on the systems listed on the [systems page](https://celikpanel.net/en/systems.html). Try it with your own workload before you depend on it, and keep backups of your data. The known limits of this release are in its [release notes](docs/RELEASE-NOTES-v0.1.0-beta.5.md).
 
 **Working today** (functional, being hardened): domain & site management · PHP version selection and FPM pools · SSL (Let's Encrypt + custom certificates) · authoritative DNS (independently selected PowerDNS or BIND on each node, with previewed and recoverable standalone or paired switching) · e-mail accounts and forwarding · database management with multi-server support (MariaDB/PostgreSQL) · file manager · backup/restore · cron jobs · log viewer · service control for 14 services.
 
@@ -116,7 +116,7 @@ checkout and not an operator-specific bundle. It contains the matching panel,
 agent and web application, so the target server needs no Go, Node or Git.
 The current beta archive targets Linux x86_64/amd64.
 
-Before installation, [create a CelikPanel account](https://celikpanel.net/account/),
+Before installation, [create a CelikPanel account](https://celikpanel.net/account/?lang=en),
 verify your email and obtain a free annual server license. Installation creates
 your local administrator in the terminal without asking for a license key.
 After installation, sign in to the panel as administrator and paste the key
@@ -132,11 +132,13 @@ one, the administrator can activate or renew the license; other users must
 contact their administrator. Management screens and APIs are locked, including
 firewall changes, service installation, manual backups and read-only management.
 Sign-in, sign-out and own-password recovery remain available. Existing websites,
-mail, databases and scheduled jobs continue without a license check. A connection
-failure cannot extend the 60-second verification window or the annual expiry.
-Each management request checks shared license state, renewing after 45 seconds
-of authenticated use. An explicit central rejection immediately locks access
-and persists across restart. Idle servers do not contact the license service.
+mail, databases and scheduled jobs continue without a license check. While the
+panel is in use, it checks the license with the license service about once an
+hour. If the service cannot be reached, the panel stays open for up to seven
+days after its last successful check, never past the license's annual expiry.
+If the service answers that the license was removed, replaced or moved to
+another server, access closes at once and stays closed after a restart. Idle
+servers do not contact the license service.
 
 Published releases are distributed from the public CelikPanel download channel
 at `https://celikpanel.net`. The public `get.sh` bootstrap is supported only
