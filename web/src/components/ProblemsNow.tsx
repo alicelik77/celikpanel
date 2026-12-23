@@ -500,7 +500,8 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
         const group = ['engine_missing', 'engine_unsupported', 'engine_no_package', 'engine_install_failed', 'engine_box'].includes(reason) ? 'program'
             : reason.startsWith('REMOTE_') || reason === 'DESTINATION_NOT_AVAILABLE' || reason === 'remote_store_locked' ? 'place'
             : reason === 'remote_passphrase' ? 'passphrase'
-            : ['remote_store_missing', 'remote_store_other', 'remote_store_damaged', 'remote_other_mailbox', 'remote_not_newest'].includes(reason) ? 'store'
+            : ['remote_store_missing', 'remote_store_other', 'remote_store_damaged', 'remote_other_mailbox', 'remote_store_too_large'].includes(reason) ? 'store'
+            : reason === 'remote_foreign_copies' ? 'foreign' : reason === 'remote_not_newest' ? 'ahead'
             : reason === 'remote_no_new_night' ? 'night'
             : ['remote_waiting', 'remote_time_limit', 'remote_interrupted', 'remote_stopped'].includes(reason) ? 'slow' : '';
         return (group ? `pnow.mail_remote.body_${group}` : 'pnow.mail_remote.body') as TranslationKey;
@@ -516,6 +517,8 @@ export function problemActionKey(problem: { kind: string; name?: string; reason?
 
 /** The catalogue key of a problem's title (22 Nov 2026: one signing state signs nothing). */
 export function problemTitleKey(problem: { kind: string; name?: string; subject?: string; value?: number; reason?: string; way?: string }): TranslationKey {
+    // The mail does arrive there; only older copies are not cleared.
+    if (problem.kind === 'mail_remote' && ['remote_foreign_copies', 'remote_not_newest'].includes(problem.reason ?? '')) return 'pnow.mail_remote.title_kept' as TranslationKey;
     if (problem.kind === 'reach_seen' && problem.way === 'dropped') return 'pnow.reach_seen.title_dropped' as TranslationKey;
     if (problem.kind === 'reach_seen' && problem.reason === 'unlisted') return 'pnow.reach_seen.title_unlisted' as TranslationKey;
     // R4a review S1: the kind is the line's reason; an alert carries none, and CelikPanel's own

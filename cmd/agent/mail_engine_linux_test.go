@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,6 +39,7 @@ type memoryEngine struct {
 	hold    chan struct{}
 	asked   []string // what the last fetch named
 	dirs    []string // what was sent
+	filling int64    // what a check writes into its cache before it waits
 }
 
 func (e *memoryEngine) state(context.Context) transport.MailEngineState {
@@ -47,7 +49,12 @@ func (e *memoryEngine) install(context.Context) error               { return nil
 func (e *memoryEngine) create(context.Context, mailEngineRun) error { return e.refuse }
 func (e *memoryEngine) clear()                                      {}
 
-func (e *memoryEngine) check(ctx context.Context, _ mailEngineRun, _, _ int) error {
+func (e *memoryEngine) check(ctx context.Context, run mailEngineRun, _, _ int) error {
+	if e.filling > 0 {
+		if err := os.WriteFile(filepath.Join(run.cache, "list"), make([]byte, e.filling), 0o600); err != nil {
+			return err
+		}
+	}
 	if e.hold != nil {
 		e.entered <- struct{}{}
 		select {
@@ -93,7 +100,12 @@ func (e *memoryEngine) copies(context.Context, mailEngineRun) ([]transport.MailE
 	return out, nil
 }
 
-func (e *memoryEngine) keep(context.Context, mailEngineRun, string, int, int) (int, error) {
+func (e *memoryEngine) keep(_ context.Context, _ mailEngineRun, newest string, known []string, _, _ int) (int, error) {
+	for id := range e.stores {
+		if id != newest && !slices.Contains(known, id) {
+			return 0, mailNightFail(transport.MailEngineCodeForeign, "unknown")
+		}
+	}
 	return 0, e.refuse
 }
 
@@ -218,6 +230,92 @@ func TestMailEngineSendsTheFinishedCopyOnly(t *testing.T) {
 	}
 }
 
+// What this server sent is known by its nights, also when nothing was written
+// down; what another machine sent is not, and then nothing is taken away.
+func TestMailEngineTellsItsOwnCopies(t *testing.T) {
+	root, box, _, engine := configureEngineTest(t)
+	nightMessage(t, box, "cur/one:2,S", backMail("one", "One"))
+	keptNight(t, root, 7, 31, 14)
+	sent := runEngine(t, engineRequest(transport.MailEngineSend))
+	if len(sent.Copies) != 1 || !sent.Copies[0].Here {
+		t.Fatalf("its own copy: %+v", sent.Copies)
+	}
+	other := strings.Repeat("a", 64)
+	engine.stores[other] = transport.MailEngineCopy{ID: other, At: "2026-01-01T00:00:00Z", Kind: transport.MailNightKindNight}
+	keep := func(known ...string) transport.MailEngineRunState {
+		req := engineRequest(transport.MailEngineKeep)
+		req.Newest, req.Known, req.KeepDaily = sent.Sent, known, 7
+		return runEngine(t, req)
+	}
+	if state := keep(); state.Code != transport.MailEngineCodeForeign || len(state.Copies) != 2 || state.Copies[1].Here || !state.Copies[0].Here {
+		t.Fatalf("a copy of another machine: %+v", state)
+	}
+	if state := keep(other); state.Code != "" || !state.Listed {
+		t.Fatalf("all are known: %+v", state)
+	}
+	bad := engineRequest(transport.MailEngineKeep)
+	bad.Newest, bad.Known, bad.KeepDaily = sent.Sent, []string{"--all"}, 7
+	if startEngine(t, bad).Accepted {
+		t.Fatal("an option among the known copies")
+	}
+}
+
+// What the place sends may not fill the disk everybody shares.
+func TestMailEngineCacheIsBound(t *testing.T) {
+	_, _, _, engine := configureEngineTest(t)
+	savedMost, savedAll, savedLook, savedFree := mailEngineCacheMost, mailEngineCachesMost, mailEngineCacheLook, mailEngineFreeBytes
+	defer func() {
+		mailEngineCacheMost, mailEngineCachesMost, mailEngineCacheLook, mailEngineFreeBytes = savedMost, savedAll, savedLook, savedFree
+	}()
+	mailEngineCacheMost, mailEngineCachesMost, mailEngineCacheLook = 1000, 2500, 5*time.Millisecond
+	var free atomic.Int64
+	free.Store(1 << 40)
+	mailEngineFreeBytes = func(string) (int64, error) { return free.Load(), nil }
+	engine.entered, engine.hold, engine.filling = make(chan struct{}, 9), make(chan struct{}), 2000
+	if state := runEngine(t, engineRequest(transport.MailEngineCheck)); state.Code != transport.MailEngineCodeTooLarge || state.Class != transport.MailNightClassFailed {
+		t.Fatalf("a store that lists too much: %+v", state)
+	}
+	if _, err := os.Stat(filepath.Join(mailEngineCacheDir, "s1")); err == nil {
+		t.Fatal("what it wrote stays")
+	}
+	engine.filling = 10
+	req := engineRequest(transport.MailEngineCheck)
+	if !startEngine(t, req).Accepted {
+		t.Fatal("refused")
+	}
+	<-engine.entered
+	<-engine.entered
+	free.Store(1 << 30)
+	for i := 0; !engineState(t, req.RunID).Ended; i++ {
+		if i > 500 {
+			t.Fatal("the disk fills")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if state := engineState(t, req.RunID); state.Code != transport.MailEngineCodeDisk {
+		t.Fatalf("a full disk: %+v", state)
+	}
+	if state := runEngine(t, engineRequest(transport.MailEngineCheck)); state.Code != transport.MailEngineCodeDisk {
+		t.Fatalf("a full disk before it begins: %+v", state)
+	}
+	free.Store(1 << 40)
+	close(engine.hold)
+	mustDo(t, os.RemoveAll(filepath.Join(mailEngineCacheDir, "s1")))
+	// The longest unused caches go while all together are too large.
+	for i, size := range []int{900, 900, 900} {
+		dir := filepath.Join(mailEngineCacheDir, fmt.Sprintf("s%d", i+50))
+		at := time.Now().Add(time.Duration(i-9) * time.Hour)
+		mustDo(t, errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "x"), make([]byte, size), 0o600), os.Chtimes(dir, at, at)))
+	}
+	if state := runEngine(t, engineRequest(transport.MailEngineCheck)); state.Code != "" {
+		t.Fatalf("an ordinary run: %+v", state)
+	}
+	left, _ := filepath.Glob(filepath.Join(mailEngineCacheDir, "s5?"))
+	if len(left) != 2 || filepath.Base(left[0]) != "s51" {
+		t.Fatalf("caches that stay: %v", left)
+	}
+}
+
 func TestMailEngineRunsAreBoundAndNamed(t *testing.T) {
 	_, _, _, engine := configureEngineTest(t)
 	engine.entered, engine.hold = make(chan struct{}, 20), make(chan struct{})
@@ -312,10 +410,23 @@ func TestMailEngineFetchesWhatIsMissing(t *testing.T) {
 	// Not enough disk, more than the mailbox may hold, another mailbox.
 	savedFree := mailNightFreeBytes
 	mailNightFreeBytes = func(*os.File) (int64, error) { return 1 << 30, nil }
-	if state := runEngine(t, request()); state.Code != transport.MailNightCodeDiskLow || len(engine.asked) != 0 {
+	if state := runEngine(t, request()); state.Code != transport.MailEngineCodeDisk || len(engine.asked) != 0 {
 		t.Fatalf("a full disk: %+v, asked %v", state, engine.asked)
 	}
+	// A fetch leaves more than the floor below which nights go.
+	mailNightFreeBytes = func(*os.File) (int64, error) { return transport.MailNightDiskFloorBytes + mailFetchSpare/2, nil }
+	if state := runEngine(t, request()); state.Code != transport.MailEngineCodeDisk || len(engine.asked) != 0 {
+		t.Fatalf("a fetch that would cost nights: %+v", state)
+	}
 	mailNightFreeBytes = savedFree
+	// The small files beside the messages are looked at before, too.
+	account := engine.files[sent.Sent]["/"+mailNightAccountFile]
+	engine.files[sent.Sent]["/mail/"+mailStoreKeywordsFile] = strings.Repeat("x", mailNightAccountLimit+1)
+	if state := runEngine(t, request()); state.Code != transport.MailEngineCodeFailed || len(engine.asked) != 0 {
+		t.Fatalf("a side file without measure: %+v", state)
+	}
+	delete(engine.files[sent.Sent], "/mail/"+mailStoreKeywordsFile)
+	engine.files[sent.Sent]["/"+mailNightAccountFile] = account
 	store.limit = 10
 	if state := runEngine(t, request()); state.Code != transport.MailBackCodeMailboxFull || len(engine.asked) != 0 {
 		t.Fatalf("more than the mailbox: %+v", state)
@@ -505,7 +616,7 @@ func TestResticEndings(t *testing.T) {
 // is sound, and what would go is known and not everything.
 func TestResticKeepsWhenInDoubt(t *testing.T) {
 	r, run := configureResticTest(t)
-	newest, older, oldest := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
+	newest, older, oldest, foreign := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("d", 64)
 	removes := func(ids ...string) string {
 		list := []string{}
 		for _, id := range ids {
@@ -524,6 +635,7 @@ func TestResticKeepsWhenInDoubt(t *testing.T) {
 		"another is the newest":  {snapshotLine(older, newest), removes(oldest), sound, transport.MailEngineCodeNotNewest, 0},
 		"no copy at all":         {"[]\n", removes(), sound, transport.MailEngineCodeNotNewest, 0},
 		"the newest would go":    {snapshotLine(newest, older), removes(newest), sound, transport.MailEngineCodeFailed, 0},
+		"somebody else's copy":   {snapshotLine(newest, foreign, older), removes(older), sound, transport.MailEngineCodeForeign, 0},
 		"an unknown one":         {snapshotLine(newest, older), removes(oldest), sound, transport.MailEngineCodeFailed, 0},
 		"the store is not sound": {snapshotLine(newest, older, oldest), removes(oldest), `{"message_type":"summary","num_errors":2}` + "\n", transport.MailEngineCodeDamaged, 0},
 	} {
@@ -531,7 +643,7 @@ func TestResticKeepsWhenInDoubt(t *testing.T) {
 		r.says(t, "snapshots", one.listed, "", 0)
 		r.says(t, "forget", one.removes, "", 0)
 		r.says(t, "check", one.check, "", 0)
-		removed, err := resticEngine{}.keep(t.Context(), run, newest, 7, 4)
+		removed, err := resticEngine{}.keep(t.Context(), run, newest, []string{older, oldest}, 7, 4)
 		reason := ""
 		if err != nil {
 			reason = mailEngineFailureOf(err).code

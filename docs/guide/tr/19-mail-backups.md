@@ -35,11 +35,12 @@ Kopyalar bu sunucudan çıkmadan önce uzak yerin parola cümlesiyle şifrelenir
 :::
 
 - **İşi yapan program.** Sistemin kendi paketlerindeki `restic`. Uzak kopya ilk açıldığında kurulur; Debian 13, Ubuntu 26.04 ya da sonrası gerekir. Kaldırılırsa yönetici **Yeniden kur** düğmesine basana kadar yalnız uzak kopya durur.
-- **Ne saklanır.** Belirlediğiniz sayıda günlük ve haftalık kopya. Eski bir kopya, ancak yenisi oraya ulaşıp kopyalar sağlam bulunduktan sonra silinir. Haftada bir kez kopyaların bir bölümü denetim için geri okunur.
+- **Ne saklanır.** Belirlediğiniz sayıda günlük ve haftalık kopya. Eski bir kopya, ancak yenisi oraya ulaşıp kopyalar sağlam bulunduktan sonra silinir. Haftada bir kez kopyaların bir bölümü denetim için geri okunur. Yönetici de bu postaları aynı yere gönderiyorsa günlük ve haftalık için büyük olan sayı geçerlidir.
 - **Önceden kurulmuş bir zamanlama** posta göndermeye kendiliğinden başlamaz: **Posta yedekleri** bir kez, boyutuyla birlikte sorar.
 - **Bir sorun olduğunda.** Kutunun satırı nedenini ve sonraki adımı söyler. İki gündür orada yeni kopyası olmayan bir kutu **Şu anki sorunlar** listesinde de görünür.
 - **Kaybolan ya da bozulan bir depo.** CelikPanel yenisini kendiliğinden başlatmaz: onu geri koyun ya da **Yeni bir depo başlat…** düğmesine basın.
-- **Orada kalan kopyalar.** Bir kutu silinince ya da postası başka bir yere gidince kopyaları, siz **Oradan sil…** düğmesine basana kadar orada kalır.
+- **Çoğaltılmış bir sunucu.** Bu sunucunun bir eşi, onunla aynı depoya gönderir. CelikPanel orada bu sunucunun göndermediği kopyalar görünce hiçbir eski kopyayı silmez ve bunu söyler; gönderme sürer. Öteki artık göndermiyorsa yönetici **Orada bu sunucu devam etsin…**, ikisi de sürecekse **Yeni bir depo başlat…** düğmesine basar. Aynı satır, sunucu eski bir durumuna döndürüldükten sonra da çıkabilir.
+- **Orada kalan kopyalar.** Bir kutu silinince ya da postası başka bir yere gidince kopyaları, siz **Oradan sil…** düğmesine basana kadar orada kalır. Eklenmiş başka bir yer de aynı depoya çıkıyorsa ya da kopyaların bazılarını başka bir sunucu gönderdiyse düğme **Listeden çıkar…** olur: yalnız satır gider, orada hiçbir şey silinmez.
 
 ## Posta geri getirmek {#bring-back}
 
@@ -49,7 +50,7 @@ Alan adının **Posta** bölümünde **Posta yedekleri** sekmesindeki **Posta ge
 2. **Eksikleri göster** düğmesine basın. Sayfa kopyayı kutuyla karşılaştırır; kopyada olup artık kutuda olmayan iletileri klasör klasör, gönderen, konu ve tarihle listeler. İletinin metni gösterilmez ve her bakış işlem kaydına yazılır.
 3. İletileri, bütün bir klasörü ya da hepsini işaretleyip **Geri koy** düğmesine basın.
 
-Bir ileti bulunduğu klasöre, tarihi ve işaretleriyle geri gelir; silinmiş bir klasör yeniden açılır. Kutudaki hiçbir şey değiştirilmez, üzerine yazılmaz, silinmez. Zaten kutuda olan bir ileti ikinci kez getirilmez; aynı düğmeye iki kez basmak hiçbir şeyi iki kez eklemez. Uzak yerden yalnız kutuda eksik olan getirilir; bunun için diskte 2 GB boş kalmalıdır. Bir ileti kutunun herhangi bir klasöründeyse, **Çöp** de buna girer, kutuda sayılır: listede göremezseniz önce oraya bakın.
+Bir ileti bulunduğu klasöre, tarihi ve işaretleriyle geri gelir; silinmiş bir klasör yeniden açılır. Kutudaki hiçbir şey değiştirilmez, üzerine yazılmaz, silinmez. Zaten kutuda olan bir ileti ikinci kez getirilmez; aynı düğmeye iki kez basmak hiçbir şeyi iki kez eklemez. Uzak yerden yalnız kutuda eksik olan getirilir; bunun için diskte yaklaşık 3 GB boş kalmalıdır. Bir ileti kutunun herhangi bir klasöründeyse, **Çöp** de buna girer, kutuda sayılır: listede göremezseniz önce oraya bakın.
 
 Posta geri gelirken sayfadan ayrılabilir ya da işi durdurabilirsiniz; geri gelenler kalır. İletiler kutunun boyut sınırına sığmalıdır; yeni posta için küçük bir pay, diskte de 2 GB boş bırakılır. Posta programı onları kutuyu bir sonraki okuyuşunda gösterir.
 

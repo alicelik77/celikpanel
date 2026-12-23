@@ -53,7 +53,10 @@ const (
 	// checksum is known. The engine's objects are about 16 MB, never more
 	// than a few times that.
 	maxObject = 128 << 20
-	listType  = "application/vnd.x.restic.rest.v2"
+	// maxSmall bounds what is no mail and no list of it: the settings, a key,
+	// a lock, the head of a copy. They are some hundred bytes.
+	maxSmall = 1 << 20
+	listType = "application/vnd.x.restic.rest.v2"
 )
 
 // Work names what the engine was started for.
@@ -86,6 +89,7 @@ type Bridge struct {
 	dead  chan struct{}
 	shut  bool
 
+	broken         atomic.Bool
 	sent, received atomic.Int64
 }
 
@@ -111,6 +115,10 @@ func (b *Bridge) Dead() <-chan struct{} { return b.dead }
 
 // Moved is how many bytes went to the place and came from it.
 func (b *Bridge) Moved() (sent, received int64) { return b.sent.Load(), b.received.Load() }
+
+// Broken: something could not be stored whole. What the place did not take
+// may lie there as a half file under a hidden name.
+func (b *Bridge) Broken() bool { return b.broken.Load() }
 
 // Close ends every connection to the place; nothing is answered any more.
 func (b *Bridge) Close() {
@@ -166,7 +174,7 @@ func (b *Bridge) with(ctx context.Context, do func(remotebackup.PartStore) error
 		b.fault = nil
 	default:
 		b.fault = err
-		if !remotebackup.Transient(err) && kind != remotebackup.KindIntegrity {
+		if errors.Is(err, errTooMuch) || !remotebackup.Transient(err) && kind != remotebackup.KindIntegrity {
 			select {
 			case <-b.dead:
 			default:
@@ -256,7 +264,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodHead:
 		b.head(w, r, key)
 	case http.MethodGet:
-		b.get(w, r, key)
+		b.get(w, r, key, largest(kind))
 	case http.MethodPost:
 		if !b.mayStore(kind) {
 			http.Error(w, "refused", http.StatusForbidden)
@@ -335,7 +343,18 @@ func (b *Bridge) list(w http.ResponseWriter, r *http.Request, kind string) {
 
 var askedPart = regexp.MustCompile(`^bytes=([0-9]{1,18})-([0-9]{0,18})$`)
 
-func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string) {
+// largest is what one object of a kind may have. What the place sends is
+// written to this server's disk by the engine before it looks at it.
+func largest(kind string) int64 {
+	if kind == "data" || kind == "index" {
+		return maxObject
+	}
+	return maxSmall
+}
+
+var errTooMuch = &remotebackup.Error{Kind: remotebackup.KindIntegrity, Op: "get", Message: "the storage sends more than was stored there"}
+
+func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string, most int64) {
 	offset, length, status := int64(0), int64(-1), http.StatusOK
 	if asked := r.Header.Get("Range"); asked != "" {
 		part := askedPart.FindStringSubmatch(asked)
@@ -354,6 +373,10 @@ func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string) {
 		}
 		status = http.StatusPartialContent
 	}
+	if length > most {
+		http.Error(w, "refused", http.StatusRequestedRangeNotSatisfiable)
+		return
+	}
 	begun := false
 	err := b.with(r.Context(), func(s remotebackup.PartStore) error {
 		var body io.ReadCloser
@@ -367,13 +390,28 @@ func (b *Bridge) get(w http.ResponseWriter, r *http.Request, key string) {
 			return err
 		}
 		defer body.Close()
+		// What was asked for, or what the place announces, is what goes on:
+		// not a byte more, and less is a broken answer.
+		length := length
+		if sized, ok := body.(interface{ Size() int64 }); ok && length < 0 {
+			length = sized.Size()
+		}
+		if length > most {
+			return errTooMuch
+		}
 		if length >= 0 {
 			w.Header().Set("Content-Length", strconv.FormatInt(length, 10))
+			most = length
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		begun = true
 		w.WriteHeader(status)
-		n, err := io.Copy(w, countedBody{body, &b.received})
+		n, err := io.Copy(w, io.LimitReader(countedBody{body, &b.received}, most))
+		if err == nil && n == most {
+			if more, _ := io.ReadFull(body, make([]byte, 1)); more > 0 {
+				err = errTooMuch
+			}
+		}
 		if err == nil && length >= 0 && n != length {
 			err = &remotebackup.Error{Kind: remotebackup.KindProvider, Op: "get", Message: "the storage sent less than was asked for"}
 		}
@@ -432,6 +470,9 @@ func (b *Bridge) put(w http.ResponseWriter, r *http.Request, kind, name, key str
 			}
 		}
 		_, err := s.Put(r.Context(), key, bytes.NewReader(body))
+		if err != nil {
+			b.broken.Store(true)
+		}
 		return err
 	})
 	switch {

@@ -569,10 +569,15 @@ func (e resticEngine) copies(ctx context.Context, run mailEngineRun) ([]transpor
 	return copies, err
 }
 
-func (e resticEngine) keep(ctx context.Context, run mailEngineRun, newest string, daily, weekly int) (int, error) {
+func (e resticEngine) keep(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (int, error) {
 	copies, err := e.copies(ctx, run)
 	if err != nil {
 		return 0, err
+	}
+	for _, one := range copies {
+		if one.ID != newest && !slices.Contains(known, one.ID) {
+			return 0, mailNightFail(transport.MailEngineCodeForeign, "the store holds a copy from "+one.At+" that this server did not send, so nothing was taken away")
+		}
 	}
 	if len(copies) == 0 || copies[0].ID != newest {
 		return 0, mailNightFail(transport.MailEngineCodeNotNewest, "the store's newest copy is not the one sent just now, so nothing was taken away")

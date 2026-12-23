@@ -51,6 +51,9 @@ const (
 	MailEngineCodeDamaged      = "remote_store_damaged"
 	MailEngineCodeOtherMailbox = "remote_other_mailbox"
 	MailEngineCodeNotNewest    = "remote_not_newest"
+	MailEngineCodeForeign      = "remote_foreign_copies"
+	MailEngineCodeTooLarge     = "remote_store_too_large"
+	MailEngineCodeDisk         = "engine_disk_low"
 	MailEngineCodeRemoteGone   = "remote_copy_gone"
 	MailEngineCodeTimeLimit    = "remote_time_limit"
 	MailEngineCodeStopped      = "remote_stopped"
@@ -67,10 +70,10 @@ func MailEngineClassOf(code string) string {
 		return MailNightClassUnknown
 	case MailEngineCodeMissing, MailEngineCodeUnsupported, MailEngineCodeNoPackage, MailEngineCodeMemory, MailEngineCodeBusy,
 		MailEngineCodeNoCopy, MailEngineCodeStoreMissing, MailEngineCodeStoreOther, MailEngineCodePassphrase, MailEngineCodeLocked,
-		MailEngineCodeOtherMailbox, MailEngineCodeRemoteGone:
+		MailEngineCodeOtherMailbox, MailEngineCodeRemoteGone, MailEngineCodeForeign, MailEngineCodeNotNewest, MailEngineCodeDisk:
 		return MailNightClassPrerequisite
 	case MailEngineCodeBox, MailEngineCodeFailed, MailEngineCodeInstall, MailEngineCodeCopyChanged, MailEngineCodeDamaged,
-		MailEngineCodeNotNewest:
+		MailEngineCodeTooLarge:
 		return MailNightClassFailed
 	}
 	return MailBackClassOf(code)
@@ -116,6 +119,9 @@ type MailEngineRunRequest struct {
 	Newest     string `json:"newest,omitempty"`
 	KeepDaily  int    `json:"keep_daily,omitempty"`
 	KeepWeekly int    `json:"keep_weekly,omitempty"`
+	// Known (keep): the copies this server sent. One the store holds beside
+	// them came from somebody else, and nothing is taken away.
+	Known []string `json:"known,omitempty"`
 	// Part (check): 1 to MailEngineCheckParts.
 	Part int `json:"part,omitempty"`
 	// Copy, At, Kind and BackJob (fetch): which copy, and the job of
@@ -133,7 +139,13 @@ type MailEngineCopy struct {
 	Kind  string `json:"kind,omitempty"`
 	Files int    `json:"files,omitempty"`
 	Bytes int64  `json:"bytes,omitempty"`
+	// Here: it is of a nightly copy this server has, so this server sent it,
+	// also when the answer to that was lost.
+	Here bool `json:"here,omitempty"`
 }
+
+// MailEngineKnownMost bounds the copies of one store this server knows.
+const MailEngineKnownMost = 2000
 
 type MailEngineRunState struct {
 	Known bool `json:"known"`

@@ -73,7 +73,7 @@ const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value
 globalThis.remoteWords = { locale: 'en', t: say };
 const stub = dataModule(`
   import React from '${reactURL}';
-  ${['ArrowLeft', 'Copy', 'Download', 'Eye', 'KeyRound', 'Mail', 'MailCheck', 'Plus', 'Send', 'Trash2', 'UploadCloud', 'ShieldAlert', 'ShieldCheck', 'ShieldQuestion', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle'].map((name) => `export const ${name} = () => null;`).join('\n')}
+  ${['ArrowLeft', 'CheckCheck', 'Copy', 'Download', 'Eye', 'KeyRound', 'Mail', 'MailCheck', 'Plus', 'Send', 'Trash2', 'UploadCloud', 'ShieldAlert', 'ShieldCheck', 'ShieldQuestion', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle'].map((name) => `export const ${name} = () => null;`).join('\n')}
   export const useI18n = () => globalThis.remoteWords;
   export const useMailRemoteWords = useI18n;
   export const useAuth = () => ({ role: globalThis.remoteTest.role });
@@ -202,6 +202,46 @@ test('a new store and the deletion of copies left there are asked first and name
     assert.deepEqual(sent(calls).map((call) => [call.url.split('/mail/remote')[1], call.body]), [['/renew', { store: 11 }], ['/remove', { store: 21 }], ['/send', {}]]);
   });
   globalThis.confirm = kept;
+});
+
+test('copies another server sent: sending counts as good, only the administrator says who goes on, and such a line is only taken off the list', async () => {
+  const kept = globalThis.confirm;
+  const foreign = box({ state: 'problem', code: 'remote_foreign_copies', class: 'prerequisite', who: 'administrator', kept: true, foreign: 2 });
+  const answer = view({ mailboxes: [foreign], left: [box({ store: 21, address: 'old@example.test', state: 'deleted', foreign: 1, only_entry: true }), box({ store: 22, address: 'twice@example.test', state: 'off', only_entry: true })] });
+  assert.equal(lib.remoteStands(lib.decodeMailRemote(answer)), 'kept');
+  assert.equal(lib.boxWord(lib.decodeMailRemote(answer).boxes[0]), 'mrem.state.kept');
+  for (const role of ['customer', 'admin']) {
+    await mounted(Page, { domainId: role === 'admin' ? 361 : 362, onClose() {} }, (call) => (call.method === 'POST' ? {} : answer), async (tree, calls) => {
+      assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.why.remote_foreign_copies']));
+      assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.left.foreign']));
+      assert.equal(marked(tree, 'data-mail-remote-remove').length, 0);
+      assert.equal(marked(tree, 'data-mail-remote-own').length > 0, role === 'admin');
+      if (role !== 'admin') return;
+      const asked = [];
+      globalThis.confirm = (text) => { asked.push(text); return false; };
+      await press(tree, 'data-mail-remote-own');
+      for (const button of marked(tree, 'data-mail-remote-unlist')) await act(async () => { button.props.onClick(); await settled(); });
+      assert.equal(sent(calls).length, 0);
+      assert.ok(asked[0].includes(enMailRemote['mrem.own.message']) && asked[0].includes(enMailRemote['mrem.own.first']), asked[0]);
+      assert.ok(asked.some((text) => text.includes(enMailRemote['mrem.unlist.foreign'])) && asked.some((text) => text.includes(enMailRemote['mrem.unlist.shared'])));
+      globalThis.confirm = () => true;
+      await act(async () => { marked(tree, 'data-mail-remote-own')[0].props.onClick(); await settled(); });
+      await act(async () => { marked(tree, 'data-mail-remote-unlist')[1].props.onClick(); await settled(); });
+      assert.deepEqual(sent(calls).map((call) => [call.url.split('/mail/remote')[1], call.body]), [['/own', {}], ['/remove', { store: 22 }]]);
+    }, role);
+  }
+  globalThis.confirm = kept;
+});
+
+test('a place of the earlier owner is said without its name, and what to do stands beside it', async () => {
+  const answer = view({ plan: { ...plan, destination_id: 9, destination: '', earlier: true }, covered: 0, current: 0, mailboxes: [] });
+  await mounted(Page, { domainId: 371, onClose() {} }, () => answer, async (tree) => {
+    assert.ok(tree.root.findAll((node) => node.type === 'option').some((node) => words(node) === enMailRemote['mrem.earlier']));
+    assert.equal(marked(tree, 'data-mail-remote-earlier').length, 1);
+  });
+  await mounted(Note, { domainId: 372, onOpen() {} }, () => answer, async (tree) => {
+    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.earlier']));
+  });
 });
 
 test('a removed program says so; only who may installs it again, and there is no Send', async () => {

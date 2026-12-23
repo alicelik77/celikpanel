@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -129,6 +130,39 @@ func countMailCopyFiles(ctx context.Context, nights *mailNights, dir string) (in
 	return files, err
 }
 
+// mailEngineFreeBytes is the space left where the engine keeps its lists (a
+// seam for tests).
+var mailEngineFreeBytes = func(dir string) (int64, error) {
+	var stat unix.Statfs_t
+	if err := unix.Statfs(dir, &stat); err != nil {
+		return 0, err
+	}
+	return int64(stat.Bavail) * int64(stat.Bsize), nil
+}
+
+// markMailCopiesHere marks the stored copies of nights this server has. Such a
+// copy was sent from here, also when the run was cut off before that was
+// written down, or the Panel's records went back to an earlier state: another
+// machine makes its nights at other moments. One it has in common with this
+// server, from before it was cloned, is the same copy.
+func markMailCopiesHere(copies []transport.MailEngineCopy, req *transport.MailEngineRunRequest) error {
+	nights, err := openMailNights(false)
+	if err != nil || nights == nil {
+		return err
+	}
+	defer nights.close()
+	here, err := nights.copiesOf(mailNightAccountDir(req.DomainID, req.Mailbox.AccountID), req.Mailbox)
+	if err != nil {
+		return err
+	}
+	for i := range copies {
+		copies[i].Here = slices.ContainsFunc(here, func(night mailNightCopy) bool {
+			return night.kind == copies[i].Kind && night.at.UTC().Format(time.RFC3339) == copies[i].At
+		})
+	}
+	return nil
+}
+
 // mailEngineCopyIsOf: the copy's own record is this mailbox's, by the same rule
 // as for the copies on this server.
 func mailEngineCopyIsOf(ctx context.Context, engine mailBackupEngine, run mailEngineRun, copy string, box transport.MailBackMailbox) error {
@@ -156,6 +190,9 @@ const (
 	// mailFetchNamesMost bounds the names read of one copy: some 600,000
 	// messages.
 	mailFetchNamesMost = 64 << 20
+	// mailFetchSpare stays free above the floor of the disk: below the floor
+	// the oldest nights of all mailboxes go, and a fetch never costs a night.
+	mailFetchSpare = 1 << 30
 )
 
 var mailFetchLive = struct {
@@ -232,11 +269,17 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 	wanted := map[string]int64{}
 	var there strings.Builder
 	var bytes, needed int64
-	names := 0
+	names, beside := 0, int64(0)
 	err = engine.list(ctx, run, req.Copy, func(entry mailEngineEntry) error {
 		dir, name := path.Split(entry.path)
 		sub := path.Base(dir)
 		mail := strings.HasPrefix(dir, "/mail/")
+		if side := entry.path == "/"+mailNightAccountFile || entry.path == "/"+mailNightManifestFile || mail && name == mailStoreKeywordsFile; side {
+			if entry.size < 0 || entry.size > mailNightAccountLimit {
+				return mailNightFail(transport.MailEngineCodeFailed, "a small file beside the messages of the copy is larger than it can be")
+			}
+			beside += entry.size
+		}
 		if !mail || name != mailStoreKeywordsFile && sub != "new" && sub != "cur" {
 			return nil
 		}
@@ -269,13 +312,13 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 	} else if limit > 0 && needed > limit {
 		return mailNightFail(transport.MailBackCodeMailboxFull, "what is missing is more than the mailbox may hold")
 	}
-	bytes = needed
+	bytes = needed + beside
 	if len(wanted) <= mailFetchNamed {
 		for name := range wanted {
 			paths = append(paths, name)
 		}
 	} else {
-		bytes = 0
+		bytes = beside
 		for name := range wanted {
 			dir, _ := path.Split(name)
 			if size, once := folders[dir]; once {
@@ -290,7 +333,7 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 		return err
 	}
 	defer fetched.close()
-	if err := fetched.floorFor(bytes); err != nil {
+	if err := mailFetchRoom(fetched, bytes+mailFetchSpare); err != nil {
 		return err
 	}
 	at, err := time.Parse(time.RFC3339, req.At)
@@ -322,7 +365,7 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 			case <-watched.Done():
 				return
 			case <-time.After(2 * time.Second):
-				if short := fetched.floorFor(0); short != nil {
+				if short := mailFetchRoom(fetched, mailFetchSpare/2); short != nil {
 					stop(short)
 				}
 			}
@@ -345,6 +388,13 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 		return mailNightRootFailure(err)
 	}
 	keep = true
+	return nil
+}
+
+func mailFetchRoom(fetched *mailNights, bytes int64) error {
+	if err := fetched.floorFor(bytes); err != nil {
+		return mailNightFail(transport.MailEngineCodeDisk, "a copy is fetched only while about 3 GB stay free on the disk that keeps the mail")
+	}
 	return nil
 }
 

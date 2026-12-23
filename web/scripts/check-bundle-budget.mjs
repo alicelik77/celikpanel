@@ -723,6 +723,10 @@ const screenPartBudgets = {
   // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
   // larger built file (Turkish, measured 3.89 KiB raw / 1.39 KiB gzip).
   mailRemoteLines: kib(5, 1.75),
+  // 23 December 2026: the refusals of the managed package repositories (err.REPO_*), moved out of
+  // "errors", whose Turkish file had filled it (52.00 KiB before, 50.78 after). A new part, set with at
+  // least 25% headroom from its larger built files: 1.33 / 0.66 KiB.
+  repoErrors: kib(2, 1),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

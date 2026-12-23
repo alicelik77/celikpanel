@@ -14,16 +14,20 @@
 -- known store that is missing or another one is never replaced by itself.
 -- retired = 1: a person had a new store started beside it. locks are the
 -- names of the locks this server put into the store and may take back.
--- newest_at is the copy sent last, sent_at when it was proven to be there;
--- code says why the last run did not do its work, next_try_at when it is
--- tried again.
+-- newest_at is the newest copy that lies there, night_at the nightly copy
+-- sent last, sent_at when that was proven to be there; the two differ after
+-- a night with the clock ahead. code says why the last run did not do its
+-- work, next_try_at when it is tried again. broken_at: since when an upload
+-- may have left a half file there; it is removed a day later.
 --
 -- mail_remote_copies is the list of a store's copies as last read there.
+-- own = 0: this server did not send it (a cloned machine writes there too);
+-- while there is one, no copy is taken away.
 --
 -- mail_remote_engine is the server's one row about the backup program:
 -- program is its name, wanted_at is a person's wish to have it installed (it is never installed
--- otherwise), installed_once stops a program its owner removed from coming
--- back without the administrator. runs are the engine's runs going on, so
+-- otherwise), install_tried_at when that was last begun, installed_once stops
+-- a program its owner removed from coming back without the administrator. runs are the engine's runs going on, so
 -- that a restarted panel can end them.
 --
 -- No passphrase or credential is stored here; they stay in
@@ -63,7 +67,9 @@ CREATE TABLE mail_remote_stores (
     newest_at TEXT NOT NULL DEFAULT '',
     oldest_at TEXT NOT NULL DEFAULT '',
     bytes INTEGER NOT NULL DEFAULT 0 CHECK (bytes >= 0),
+    night_at TEXT NOT NULL DEFAULT '',
     sent_at TEXT NOT NULL DEFAULT '',
+    broken_at TEXT NOT NULL DEFAULT '',
     checked_at TEXT NOT NULL DEFAULT '',
     check_part INTEGER NOT NULL DEFAULT 0 CHECK (check_part >= 0),
     code TEXT NOT NULL DEFAULT '' CHECK (length(code) <= 64),
@@ -88,12 +94,14 @@ CREATE TABLE mail_remote_copies (
     kind TEXT NOT NULL DEFAULT '',
     files INTEGER NOT NULL DEFAULT 0,
     bytes INTEGER NOT NULL DEFAULT 0,
+    own INTEGER NOT NULL DEFAULT 1 CHECK (own IN (0, 1)),
     PRIMARY KEY (store_id, copy_id)
 );
 
 CREATE TABLE mail_remote_engine (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     wanted_at TEXT NOT NULL DEFAULT '',
+    install_tried_at TEXT NOT NULL DEFAULT '',
     program TEXT NOT NULL DEFAULT '' CHECK (length(program) <= 100),
     installed_once INTEGER NOT NULL DEFAULT 0 CHECK (installed_once IN (0, 1)),
     version TEXT NOT NULL DEFAULT '' CHECK (length(version) <= 100),

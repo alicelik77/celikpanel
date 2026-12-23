@@ -185,6 +185,17 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 	}()
 	p := m.p
 	p.noteMailEngineRun(req.RunID, true)
+	// An upload may break off now, also with the Panel itself; that nothing
+	// did is known at a good end only.
+	if m.store.BrokenAt == "" && p.writeMailRemoteStore(ctx, m.store.ID, `broken_at = ?`, mailNightStamp(mailRemoteNow())) {
+		defer func() {
+			if state.Ended && state.Code == "" && !bridge.Broken() {
+				p.writeMailRemoteStore(context.WithoutCancel(ctx), m.store.ID, `broken_at = ''`)
+			} else {
+				m.store.BrokenAt = mailNightStamp(mailRemoteNow())
+			}
+		}()
+	}
 	defer func() {
 		end()
 		<-served
@@ -194,7 +205,7 @@ func (m *mailRemotePlace) runFollowed(ctx context.Context, req transport.MailEng
 			clean, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 			defer cancel()
 			if err := m.unlock(clean); err != nil {
-				log.Printf("[mail-remote] a lock of store #%d stays until the next run: %v", m.store.ID, err)
+				log.Printf("[mail-remote] a lock of store #%d stays until the next run: %s", m.store.ID, mailRemoteFailureOf(err).code)
 			}
 		}
 	}()
@@ -347,28 +358,56 @@ func (p *Panel) startMailRemoteFetch(f *mailRemoteFetch) *transport.MailBackAnsw
 	return nil
 }
 
-// mailRemoteFetchTurn: the longest waiting may start when a place is free
-// and no other fetch of its customer runs.
+// mailRemoteFetchTurn: two fetches run at once, never two of one customer, and
+// two from one remote place only while nobody waits for another place. Among
+// those that may start the longest waiting does.
 func mailRemoteFetchTurn(f *mailRemoteFetch) bool {
 	mailRemoteFetches.Lock()
 	defer mailRemoteFetches.Unlock()
-	running, busy := 0, map[int]bool{}
+	running, busy, places := 0, map[int]bool{}, map[int64]bool{}
 	for _, one := range mailRemoteFetches.jobs {
 		if one.running && !one.over {
 			running++
-			busy[one.customer] = true
+			busy[one.customer], places[one.destination] = true, true
 		}
 	}
 	if running >= mailRemoteFetchesAtOnce || busy[f.customer] {
 		return false
 	}
 	for _, one := range mailRemoteFetches.jobs {
-		if !one.running && !one.over && !busy[one.customer] && one.at.Before(f.at) {
+		if one == f || one.running || one.over || busy[one.customer] {
+			continue
+		}
+		if places[one.destination] == places[f.destination] && one.at.Before(f.at) || places[f.destination] && !places[one.destination] {
 			return false
 		}
 	}
 	f.running = true
 	return true
+}
+
+// mailRemoteFetchYield is asked between two mailboxes of a domain: when both
+// fetches that run are from one remote place and somebody waits for another,
+// the one that began later gives its turn back and waits again.
+func mailRemoteFetchYield(f *mailRemoteFetch) bool {
+	mailRemoteFetches.Lock()
+	defer mailRemoteFetches.Unlock()
+	beside, waits := false, false
+	busy := map[int]bool{}
+	for _, one := range mailRemoteFetches.jobs {
+		if one != f && one.running && !one.over {
+			beside = beside || one.destination == f.destination && one.at.Before(f.at)
+			busy[one.customer] = true
+		}
+	}
+	for _, one := range mailRemoteFetches.jobs {
+		waits = waits || !one.running && !one.over && one.destination != f.destination && !busy[one.customer]
+	}
+	if beside && waits {
+		f.running = false
+		return true
+	}
+	return false
 }
 
 func (f *mailRemoteFetch) set(change func()) {
@@ -384,7 +423,7 @@ func (p *Panel) runMailRemoteFetch(ctx context.Context, f *mailRemoteFetch) {
 		f.over, f.ended = true, time.Now()
 		if err != nil {
 			f.failure = mailRemoteFailureOf(err)
-			log.Printf("[mail-remote] fetching a copy of domain #%d: %s: %s", f.domainID, f.failure.code, f.failure.detail)
+			log.Printf("[mail-remote] fetching a copy of domain #%d: %s", f.domainID, f.failure.code)
 		} else {
 			f.handed = true
 		}
@@ -400,10 +439,16 @@ func (p *Panel) fetchMailRemote(ctx context.Context, f *mailRemoteFetch) error {
 			return nil
 		}
 	}
-	for !mailRemoteFetchTurn(f) {
-		if err := wait(); err != nil {
-			return err
+	turn := func() error {
+		for !mailRemoteFetchTurn(f) {
+			if err := wait(); err != nil {
+				return err
+			}
 		}
+		return nil
+	}
+	if err := turn(); err != nil {
+		return err
 	}
 	fetched := 0
 	for i, box := range f.boxes {
@@ -413,6 +458,14 @@ func (p *Panel) fetchMailRemote(ctx context.Context, f *mailRemoteFetch) error {
 		}
 		if store == nil {
 			continue // it has no copy from that time there; the comparison says so
+		}
+		if fetched > 0 && mailRemoteFetchYield(f) {
+			if err := wait(); err != nil {
+				return err
+			}
+			if err := turn(); err != nil {
+				return err
+			}
 		}
 		f.set(func() { f.address, f.number, f.done, f.total = box.Address, i+1, 0, 0 })
 		if err := p.fetchMailRemoteBox(ctx, f, store.ID, copied, wait); err != nil {
@@ -483,12 +536,12 @@ func (p *Panel) fetchMailRemoteBox(ctx context.Context, f *mailRemoteFetch, stor
 func (p *Panel) mailRemoteCopyFor(ctx context.Context, destination int64, domainID int, box transport.MailBackMailbox, until string) (*mailRemoteStore, transport.MailEngineCopy, error) {
 	var copied transport.MailEngineCopy
 	stores, err := p.mailRemoteStores(ctx, `JOIN mail_remote_copies c ON c.store_id = s.id WHERE s.destination_id = ? AND s.domain_id = ? AND s.account_id = ? AND s.address = ?
-		AND s.account_created_at = ? AND s.removing = 0 AND c.at <= ? ORDER BY c.at DESC, s.retired LIMIT 1`,
+		AND s.account_created_at = ? AND s.removing = 0 AND c.at <> '' AND c.at <= ? ORDER BY c.at DESC, s.retired LIMIT 1`,
 		destination, domainID, box.AccountID, box.Address, box.CreatedAt, until)
 	if err != nil || len(stores) == 0 {
 		return nil, copied, err
 	}
-	err = p.db.GetDB().QueryRowContext(ctx, `SELECT copy_id, at, kind FROM mail_remote_copies WHERE store_id = ? AND at <= ? ORDER BY at DESC LIMIT 1`, stores[0].ID, until).
+	err = p.db.GetDB().QueryRowContext(ctx, `SELECT copy_id, at, kind FROM mail_remote_copies WHERE store_id = ? AND at <> '' AND at <= ? ORDER BY at DESC LIMIT 1`, stores[0].ID, until).
 		Scan(&copied.ID, &copied.At, &copied.Kind)
 	return &stores[0], copied, err
 }

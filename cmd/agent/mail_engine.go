@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,8 +62,9 @@ type mailBackupEngine interface {
 	// copies lists this server's copies in the store, newest first.
 	copies(ctx context.Context, run mailEngineRun) ([]transport.MailEngineCopy, error)
 	// keep checks the whole store and takes away what neither number holds;
-	// the newest copy always stays, and must be the one named.
-	keep(ctx context.Context, run mailEngineRun, newest string, daily, weekly int) (removed int, err error)
+	// the newest copy always stays, and must be the one named. A copy that is
+	// not known was sent by somebody else: nothing is taken away then.
+	keep(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (removed int, err error)
 	// check checks the store and reads one part of so many of its content.
 	check(ctx context.Context, run mailEngineRun, part, parts int) error
 	// read reads one small file of a copy.
@@ -83,6 +86,16 @@ const (
 	mailEngineEndedMost = 64 // ended ones still to be read
 	mailEngineKeepEnded = time.Hour
 	mailEngineCacheIdle = 10 * 24 * time.Hour // longer than a week, and than any run
+)
+
+// What the engine keeps of the stores on this server's disk is written as the
+// remote place sends it, so it has bounds of its own (seams for tests). A
+// mailbox of half a million messages needs some 300 MB.
+var (
+	mailEngineCacheMost    int64 = 2 << 30 // of one store
+	mailEngineCachesMost   int64 = 4 << 30 // of the stores nothing works on
+	mailEngineCacheLook          = 2 * time.Second
+	mailEngineCacheMeasure       = 5 // every so many looks its size is counted
 )
 
 var (
@@ -185,7 +198,8 @@ func validMailEngineRun(req *transport.MailEngineRunRequest) bool {
 	}
 	switch req.Work {
 	case transport.MailEngineKeep:
-		return mailEngineCopyID.MatchString(req.Newest) && req.KeepDaily >= 0 && req.KeepDaily <= remotebackup.MaxKeepDaily &&
+		return mailEngineCopyID.MatchString(req.Newest) && len(req.Known) <= transport.MailEngineKnownMost &&
+			!slices.ContainsFunc(req.Known, func(id string) bool { return !mailEngineCopyID.MatchString(id) }) && req.KeepDaily >= 0 && req.KeepDaily <= remotebackup.MaxKeepDaily &&
 			req.KeepWeekly >= 0 && req.KeepWeekly <= remotebackup.MaxKeepWeekly
 	case transport.MailEngineCheck:
 		return req.Part >= 1 && req.Part <= transport.MailEngineCheckParts
@@ -285,12 +299,33 @@ func (j *mailEngineJob) run(ctx context.Context, req transport.MailEngineRunRequ
 		err = mailNightFail(state.Code, state.Detail)
 		return
 	}
-	sweepMailEngineCaches(req.StoreNumber)
+	sweepMailEngineCaches(mailEngineBusyCaches())
 	if err = os.MkdirAll(run.cache, 0o700); err != nil {
 		return
 	}
 	now := time.Now()
 	_ = os.Chtimes(run.cache, now, now)
+	if err = mailEngineRoom(); err != nil {
+		return
+	}
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		watchMailEngineCache(ctx, stop, run.cache)
+	}()
+	defer func() {
+		// Why it was stopped says more than that it was.
+		if f := (*mailNightFailure)(nil); errors.As(context.Cause(ctx), &f) {
+			err = f
+		}
+		stop(nil)
+		<-watched
+		if f := (*mailNightFailure)(nil); errors.As(err, &f) && f.code == transport.MailEngineCodeTooLarge {
+			_ = os.RemoveAll(run.cache)
+		}
+	}()
 	switch req.Work {
 	case transport.MailEngineCreate:
 		err = engine.create(ctx, run)
@@ -298,42 +333,128 @@ func (j *mailEngineJob) run(ctx context.Context, req transport.MailEngineRunRequ
 		err = j.send(ctx, engine, run, &req)
 	case transport.MailEngineKeep:
 		var removed int
-		removed, err = engine.keep(ctx, run, req.Newest, req.KeepDaily, req.KeepWeekly)
-		if err == nil {
+		removed, err = engine.keep(ctx, run, req.Newest, req.Known, req.KeepDaily, req.KeepWeekly)
+		if f := (*mailNightFailure)(nil); errors.As(err, &f) && f.code == transport.MailEngineCodeForeign {
+			err = errors.Join(err, j.listed(ctx, engine, run, &req)) // whose they are is for the Panel to show
+		} else if err == nil {
 			j.set(func(s *transport.MailEngineRunState) { s.Removed = removed })
-			err = j.listed(ctx, engine, run)
+			err = j.listed(ctx, engine, run, &req)
 		}
 	case transport.MailEngineCheck:
 		if err = engine.check(ctx, run, req.Part, transport.MailEngineCheckParts); err == nil {
-			err = j.listed(ctx, engine, run)
+			err = j.listed(ctx, engine, run, &req)
 		}
 	case transport.MailEngineFetch:
 		err = fetchMailCopy(ctx, engine, run, &req)
 	}
 }
 
+func mailEngineBusyCaches() map[string]bool {
+	mailEngineBook.Lock()
+	defer mailEngineBook.Unlock()
+	busy := map[string]bool{}
+	for _, job := range mailEngineBook.runs {
+		job.mu.Lock()
+		if !job.state.Ended {
+			busy[fmt.Sprintf("s%d", job.store)] = true
+		}
+		job.mu.Unlock()
+	}
+	return busy
+}
+
 // sweepMailEngineCaches removes what the engine remembered about stores it
-// has not worked on for a week and a half: turned off, or removed. One that is
-// worked on again is read anew from the place.
-func sweepMailEngineCaches(but int64) {
+// has not worked on for a week and a half (turned off, or removed), and the
+// longest unused ones while all of them together are too large or the disk is
+// short. One that is worked on again is read anew from the place.
+func sweepMailEngineCaches(busy map[string]bool) {
 	entries, err := os.ReadDir(mailEngineCacheDir)
 	if err != nil {
 		return
 	}
+	type idle struct {
+		path string
+		used time.Time
+		size int64
+	}
+	var all []idle
+	sum := int64(0)
 	for _, entry := range entries {
 		info, err := entry.Info()
-		if err != nil || entry.Name() == fmt.Sprintf("s%d", but) || time.Since(info.ModTime()) < mailEngineCacheIdle {
+		if err != nil || busy[entry.Name()] {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(mailEngineCacheDir, entry.Name())); err != nil {
+		one := idle{path: filepath.Join(mailEngineCacheDir, entry.Name()), used: info.ModTime()}
+		one.size = mailEngineCacheSize(one.path)
+		all, sum = append(all, one), sum+one.size
+	}
+	slices.SortFunc(all, func(a, b idle) int { return a.used.Compare(b.used) })
+	for _, one := range all {
+		if time.Since(one.used) < mailEngineCacheIdle && sum <= mailEngineCachesMost && mailEngineRoom() == nil {
+			return
+		}
+		if err := os.RemoveAll(one.path); err != nil {
 			log.Printf("mail engine: an unused cache was not removed: %v", err)
+			continue
+		}
+		sum -= one.size
+	}
+}
+
+func mailEngineCacheSize(dir string) int64 {
+	size := int64(0)
+	_ = filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			if info, err := entry.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+		return nil // what vanishes meanwhile takes no room
+	})
+	return size
+}
+
+// mailEngineRoom: nil while the disk of the caches has its floor.
+func mailEngineRoom() error {
+	free, err := mailEngineFreeBytes(mailEngineCacheDir)
+	if err != nil {
+		return mailNightFail(transport.MailEngineCodeDisk, "the free space of the disk could not be read: "+boundedNativeDetail(err.Error()))
+	}
+	if free < transport.MailNightDiskFloorBytes {
+		return mailNightFail(transport.MailEngineCodeDisk, "less than 2 GB is free on the disk with "+mailEngineCacheDir)
+	}
+	return nil
+}
+
+// watchMailEngineCache ends a run that would fill the disk everybody shares.
+func watchMailEngineCache(ctx context.Context, stop context.CancelCauseFunc, cache string) {
+	for look := 1; ; look++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(mailEngineCacheLook):
+		}
+		if short := mailEngineRoom(); short != nil {
+			stop(short)
+			return
+		}
+		if look%mailEngineCacheMeasure == 0 && mailEngineCacheSize(cache) > mailEngineCacheMost {
+			stop(mailNightFail(transport.MailEngineCodeTooLarge, fmt.Sprintf("what the store lists about its copies takes more than %d GB", mailEngineCacheMost>>30)))
+			return
 		}
 	}
 }
 
-func (j *mailEngineJob) listed(ctx context.Context, engine mailBackupEngine, run mailEngineRun) error {
+func (j *mailEngineJob) listed(ctx context.Context, engine mailBackupEngine, run mailEngineRun, req *transport.MailEngineRunRequest) error {
 	copies, err := engine.copies(ctx, run)
 	if err != nil {
+		return err
+	}
+	return j.tell(copies, req)
+}
+
+func (j *mailEngineJob) tell(copies []transport.MailEngineCopy, req *transport.MailEngineRunRequest) error {
+	if err := markMailCopiesHere(copies, req); err != nil {
 		return err
 	}
 	j.set(func(s *transport.MailEngineRunState) { s.Copies, s.Listed = copies, true })
@@ -356,10 +477,9 @@ func (j *mailEngineJob) send(ctx context.Context, engine mailBackupEngine, run m
 	}
 	j.set(func(s *transport.MailEngineRunState) { s.Sent, s.SentAt = sent.ID, sent.At })
 	if again {
-		j.set(func(s *transport.MailEngineRunState) { s.Copies, s.Listed = copies, true })
-		return nil
+		return j.tell(copies, req)
 	}
-	return j.listed(ctx, engine, run)
+	return j.listed(ctx, engine, run, req)
 }
 
 func (a *Agent) MailEngineRunStateV1(req *transport.MailEngineRunRef, resp *transport.MailEngineRunState) error {

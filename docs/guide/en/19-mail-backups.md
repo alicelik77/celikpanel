@@ -35,11 +35,12 @@ The copies are encrypted with the passphrase of the place before they leave this
 :::
 
 - **What does the work.** The program `restic`, from the system's own packages. It is installed when the remote copy is first turned on, and needs Debian 13, Ubuntu 26.04 or later. If it is removed, only the remote copy stops until the administrator presses **Install again**.
-- **What is kept.** The daily and weekly copies you set. An older copy is deleted only after a newer one has arrived and the copies were found sound. Once a week a part of the copies is read back as a check.
+- **What is kept.** The daily and weekly copies you set. An older copy is deleted only after a newer one has arrived and the copies were found sound. Once a week a part of the copies is read back as a check. When the administrator sends this mail to the same place too, the larger number of each kind counts.
 - **A schedule that was there before** does not start sending mail by itself: **Mail backups** asks once, with the size.
 - **When something is wrong.** The mailbox's row gives the reason and the next step. A mailbox without a new copy there for two days is also under **Problems now**.
 - **A store that is gone or damaged.** CelikPanel never starts a new one by itself: put it back, or press **Start a new store…**.
-- **Copies that stay there.** When a mailbox is deleted, or its mail goes to another place, its copies stay until you press **Delete there…**.
+- **A cloned server.** A copy of this server sends to the same store as this one. CelikPanel sees copies there that this server did not send, deletes no older copy and says so, while sending goes on. The administrator then presses **This server goes on there…** when the other one no longer sends, or **Start a new store…** when both go on. The same line can appear after the server was put back to an earlier state.
+- **Copies that stay there.** When a mailbox is deleted, or its mail goes to another place, its copies stay until you press **Delete there…**. When another entered place leads to the same storage, or another server sent some of them, the button is **Take off the list…**: only the line goes, nothing is deleted there.
 
 ## Bring mail back {#bring-back}
 
@@ -49,7 +50,7 @@ On the domain's **Mail** section, **Mail backups**, press **Bring mail back…**
 2. Press **Show what is missing**. The page compares the copy with the mailbox and lists, folder by folder, the messages that are in the copy and no longer in the mailbox, with sender, subject and date. The text of a message is not shown, and each look is written to the activity log.
 3. Tick messages, whole folders or everything, and press **Put back**.
 
-A message goes back to the folder it was in, with its date and its marks; a folder that was deleted is made again. Nothing that is in the mailbox is changed, replaced or deleted, and a message that is there already is not brought a second time, so the same press twice adds nothing twice. From a remote place only what the mailbox lacks is fetched, and only while 2 GB of the disk stay free. A message counts as there when it is in any folder of the mailbox, also in **Trash**: look there first when the list does not show it.
+A message goes back to the folder it was in, with its date and its marks; a folder that was deleted is made again. Nothing that is in the mailbox is changed, replaced or deleted, and a message that is there already is not brought a second time, so the same press twice adds nothing twice. From a remote place only what the mailbox lacks is fetched, and only while about 3 GB of the disk stay free. A message counts as there when it is in any folder of the mailbox, also in **Trash**: look there first when the list does not show it.
 
 You can leave the page while mail comes back, or stop it; what came back stays. The messages must fit below the mailbox's size limit, with a small part kept free for new mail, and 2 GB of the disk stay free. A mail program shows them the next time it reads the mailbox.
 

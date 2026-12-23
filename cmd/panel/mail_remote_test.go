@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +53,13 @@ func (m *memStore) GetPart(ctx context.Context, key string, offset, length int64
 
 func (m *memStore) RemoveFolder(context.Context, string) error { return nil }
 
+func (m *memStore) RemovePartials(_ context.Context, prefix string, _ time.Duration) error {
+	m.mu.Lock()
+	m.tidied = append(m.tidied, prefix)
+	m.mu.Unlock()
+	return nil
+}
+
 func (m *memStore) under(prefix string) []string {
 	found, _ := m.List(context.Background(), prefix)
 	out := []string{}
@@ -77,18 +85,26 @@ type mailRemoteFixture struct {
 	installs      int
 	installAnswer transport.MailBackAnswer
 	// fail names the reason a kind of work ends with; hold keeps one going.
-	fail  map[string]string
-	hold  map[string]bool
-	ended map[string]transport.MailEngineRunState
-	stops int
-	open  error
+	fail   map[string]string
+	detail string
+	hold   map[string]bool
+	ended  map[string]transport.MailEngineRunState
+	stops  int
+	open   error
+	// here are the copies the Agent finds among this server's nights; hangs is
+	// how many of the next openings of the place never end by themselves;
+	// before is asked when a run begins.
+	here   map[string]bool
+	hangs  atomic.Int32
+	before func(transport.MailEngineRunRequest)
 }
 
 func newMailRemoteFixture(t *testing.T) *mailRemoteFixture {
 	t.Helper()
 	f := &mailRemoteFixture{mailBackFixture: newMailBackFixture(t), store: newMemStore(), fail: map[string]string{}, hold: map[string]bool{},
 		ended: map[string]transport.MailEngineRunState{}, state: transport.MailEngineState{Name: "engine", Package: "engine", Available: true, Code: transport.MailEngineCodeMissing},
-		installAnswer: transport.MailBackAnswer{Accepted: true}}
+		installAnswer: transport.MailBackAnswer{Accepted: true}, here: map[string]bool{}}
+	mailRemoteServed.order, mailRemoteServed.turns, mailRemoteServed.checks = map[int64]int{}, 0, 0
 	key := make([]byte, 32)
 	rand.Read(key)
 	box, err := secrets.New(key)
@@ -96,7 +112,11 @@ func newMailRemoteFixture(t *testing.T) *mailRemoteFixture {
 	f.panel.secrets = box
 	mustDo(t, f.panel.setSetting(context.Background(), settingRemoteBackupServerTag, "panel.example"))
 	oldOpen := openRemoteBackupStore
-	openRemoteBackupStore = func(context.Context, string, remoteDestinationConfig, remoteDestinationSecret, string, *netguard.Guard) (remotebackup.Store, error) {
+	openRemoteBackupStore = func(ctx context.Context, _ string, _ remoteDestinationConfig, _ remoteDestinationSecret, _ string, _ *netguard.Guard) (remotebackup.Store, error) {
+		if f.hangs.Add(-1) >= 0 {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
 		return f.store, f.open
 	}
 	withRemoteDestinationSeams(t, map[string][]string{"s3.example": {"203.0.114.20"}}, []string{"198.51.101.9"})
@@ -167,9 +187,12 @@ func (f *mailRemoteFixture) engine(t *testing.T) func(*Panel, context.Context, s
 			if work.Passphrase != remoteTestPass {
 				t.Errorf("%s: another passphrase", work.Work)
 			}
+			if f.before != nil {
+				f.before(work)
+			}
 			state := transport.MailEngineRunState{Known: true, Ended: true}
 			if code := f.fail[work.Work]; code != "" {
-				state.Code = code
+				state.Code, state.Detail = code, f.detail
 			} else if f.hold[work.Work] {
 				state.Ended = false
 			} else {
@@ -199,35 +222,48 @@ func (f *mailRemoteFixture) work(t *testing.T, p *Panel, work transport.MailEngi
 	var folder string
 	mustDo(t, p.db.GetDB().QueryRow(`SELECT folder FROM mail_remote_stores WHERE id = ?`, work.StoreNumber).Scan(&folder))
 	copies := func() {
-		found := f.store.under(folder + "/snapshots/")
-		slices.Reverse(found)
 		state.Listed, state.Copies = true, nil
-		for _, key := range found {
-			at := strings.TrimPrefix(key, folder+"/snapshots/")
-			state.Copies = append(state.Copies, transport.MailEngineCopy{ID: remoteCopyID(at), At: at, Kind: transport.MailNightKindNight, Files: 3, Bytes: 100})
+		for _, key := range f.store.under(folder + "/snapshots/") {
+			body, err := f.store.Get(context.Background(), key)
+			mustDo(t, err)
+			at, _ := io.ReadAll(body)
+			id := strings.TrimPrefix(key, folder+"/snapshots/")
+			state.Copies = append(state.Copies, transport.MailEngineCopy{ID: id, At: string(at), Kind: transport.MailNightKindNight, Files: 3, Bytes: 100, Here: f.here[id]})
 		}
+		slices.SortFunc(state.Copies, func(a, b transport.MailEngineCopy) int { return strings.Compare(b.At, a.At) })
 	}
 	switch work.Work {
 	case transport.MailEngineCreate:
 		f.store.set(folder+"/config", "store "+work.RunID)
 	case transport.MailEngineSend:
 		mustDo(t, p.db.GetDB().QueryRow(`SELECT newest_at FROM mail_night_copies WHERE account_id = ?`, work.Mailbox.AccountID).Scan(&state.SentAt))
-		f.store.set(folder+"/snapshots/"+state.SentAt, work.Mailbox.Address)
-		state.Sent = remoteCopyID(state.SentAt)
+		state.Sent = f.put(folder, state.SentAt)
 		copies()
 	case transport.MailEngineKeep:
 		copies()
+		if slices.ContainsFunc(state.Copies, func(one transport.MailEngineCopy) bool {
+			return one.ID != work.Newest && !slices.Contains(work.Known, one.ID)
+		}) {
+			state.Code = transport.MailEngineCodeForeign
+			return
+		}
 		if state.Copies[0].ID != work.Newest {
 			state.Code = transport.MailEngineCodeNotNewest
 			return
 		}
 		for _, one := range state.Copies[min(len(state.Copies), max(work.KeepDaily, 1)):] {
-			f.store.Delete(context.Background(), folder+"/snapshots/"+one.At)
+			f.store.Delete(context.Background(), folder+"/snapshots/"+one.ID)
 		}
 		copies()
 	case transport.MailEngineCheck:
 		copies()
 	}
+}
+
+// put lays a copy into a store, as this server or another one does.
+func (f *mailRemoteFixture) put(folder, at string) string {
+	f.store.set(folder+"/snapshots/"+remoteCopyID(at), at)
+	return remoteCopyID(at)
 }
 
 func remoteCopyID(at string) string {

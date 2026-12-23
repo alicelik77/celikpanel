@@ -290,7 +290,7 @@ func (p *Panel) mailBackPlaces(r *http.Request, domainID int, boxes []transport.
 		if s.DestinationID != place || !shown[place] {
 			continue
 		}
-		rows, err := p.db.GetDB().QueryContext(ctx, `SELECT at, kind FROM mail_remote_copies WHERE store_id = ?`, s.ID)
+		rows, err := p.db.GetDB().QueryContext(ctx, `SELECT at, kind FROM mail_remote_copies WHERE store_id = ? AND at <> ''`, s.ID)
 		if err != nil {
 			return nil, nil, err
 		}

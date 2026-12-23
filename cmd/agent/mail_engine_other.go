@@ -28,6 +28,12 @@ func fetchMailCopy(context.Context, mailBackupEngine, mailEngineRun, *transport.
 	return errMailBackLinux()
 }
 
+func markMailCopiesHere([]transport.MailEngineCopy, *transport.MailEngineRunRequest) error {
+	return nil
+}
+
+var mailEngineFreeBytes = func(string) (int64, error) { return 1 << 40, nil }
+
 func mailEngineCopyIsOf(context.Context, mailBackupEngine, mailEngineRun, string, transport.MailBackMailbox) error {
 	return errMailBackLinux()
 }

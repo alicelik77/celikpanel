@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Download, Mail, MailCheck, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Download, Mail, MailCheck, Plus, Send, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useMailRemoteWords } from '../i18n/mailRemote';
 import { apiErrorText, readApiError, type ApiError } from '../lib/apiError';
@@ -97,6 +97,7 @@ function Where({ domainId, view, url, stale, reading, admin, turnOn, reread }: {
     if (!draft.values || !draft.base) return null;
     const typed = draft.values;
     const place = places.find((one) => String(one.id) === typed.place);
+    const planPlace = plan?.earlier ? t('mrem.earlier') : plan?.destination ?? '';
     const wrong = typed.daily.trim() === '' || typed.weekly.trim() === '' ? 'rbak.sched.keepNone' : keepCountProblem(Number(typed.daily), Number(typed.weekly));
     const save = () => draft.save(async (_, values) => {
         setRefusal(null);
@@ -144,16 +145,19 @@ function Where({ domainId, view, url, stale, reading, admin, turnOn, reread }: {
                         <div className={row('place')}>
                             <label htmlFor="mail-remote-place" className="mb-1 block text-xs text-fg-muted">{t('mrem.place')}{draft.isChanged('place') && <ChangedMark />}</label>
                             <select id="mail-remote-place" value={typed.place} disabled={draft.saving} onChange={(event) => draft.set('place', event.target.value)} className={`${inputClass} field-lg`}>
-                                {plan && !places.some((one) => one.id === plan.destinationId) && <option value={plan.destinationId}>{plan.destination}</option>}
+                                {plan && !places.some((one) => one.id === plan.destinationId) && <option value={plan.destinationId}>{planPlace}</option>}
                                 {places.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
                             </select>
-                            {plan?.enabled && draft.isChanged('place') && <p className="mt-1 max-w-[75ch] text-xs text-fg-muted">{t('mrem.placeChanged', { place: plan.destination })}</p>}
+                            {plan?.enabled && draft.isChanged('place') && <p className="mt-1 max-w-[75ch] text-xs text-fg-muted">{t('mrem.placeChanged', { place: planPlace })}</p>}
+                            {plan?.enabled && plan.earlier && !draft.isChanged('place') && (
+                                <p className="mt-1 max-w-[75ch] text-xs text-warning" data-mail-remote-earlier="">{t('mrem.why.DESTINATION_NOT_AVAILABLE')} {t('mrem.next.DESTINATION_NOT_AVAILABLE')}</p>
+                            )}
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-2">
                             {number('daily', 'rbak.sched.keepDaily', MAX_KEEP_DAILY)}
                             {number('weekly', 'rbak.sched.keepWeekly', MAX_KEEP_WEEKLY)}
                         </div>
-                        <p id="mail-remote-keep-hint" className="max-w-[75ch] px-2 text-xs text-fg-subtle">{t('mrem.keepHint')}</p>
+                        <p id="mail-remote-keep-hint" className="max-w-[75ch] px-2 text-xs text-fg-subtle">{t('mrem.keepHint')}{view.every && typed.place === String(view.every.destinationId) && ` ${t('mrem.keepLarger')}`}</p>
                         {place && <MailPassphrase key={place.id} place={place} />}
                     </>
                 )}
@@ -231,9 +235,9 @@ function BoxRow({ box, view, url, admin, reread }: { box: RemoteBox; view: View;
 /** One press about one store, inside the panel's own window. */
 function usePress(reread: () => Promise<unknown>) {
     const { t } = useMailRemoteWords();
-    return async (url: string, store: number, done: string, failed: string): Promise<OperationEnd> => {
+    return async (url: string, store: number | null, done: string, failed: string): Promise<OperationEnd> => {
         try {
-            const res = await fetch(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ store }) });
+            const res = await fetch(url, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(store === null ? {} : { store }) });
             if (!res.ok) return { state: 'failed', reason: `${failed} ${apiErrorText(await readApiError(res), t)}` };
             return { state: 'done', title: done };
         } catch {
@@ -296,10 +300,44 @@ function Boxes({ domainId, view, url, stale, admin, reread }: {
     );
 }
 
+/**
+ * Copies there that this server did not send: the administrator says that it
+ * goes on there. Asked first, because from then on all of them are cleared
+ * together.
+ */
+function Own({ view, url, admin, reread }: { view: View; url: string; admin: boolean; reread: () => Promise<unknown> }) {
+    const { t } = useMailRemoteWords();
+    const press = usePress(reread);
+    if (!admin || ![...view.boxes, ...view.left].some((box) => box.foreign > 0)) return null;
+    const own = () => void confirmAction({
+        title: t('mrem.own.title'),
+        message: `${t('mrem.own.message')}\n${t('mrem.own.first')}`,
+        lost: [t('mrem.own.lostDay'), t('mrem.own.lostOld')],
+        kept: [t('mrem.left.kept')],
+        confirmLabel: t('mrem.own.confirm'),
+        tone: 'danger',
+        action: () => press(`${url}/own`, null, t('mrem.own.done'), t('mrem.own.failed')),
+    });
+    return (
+        <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" icon={CheckCheck} onClick={own} className="max-sm:min-h-11" data-mail-remote-own="">{t('mrem.own')}</Button>
+            <p className="min-w-0 max-w-[60ch] flex-1 basis-60 text-xs text-fg-muted">{t('mrem.own.hint')}</p>
+        </div>
+    );
+}
+
 function Left({ view, url, admin, reread }: { view: View; url: string; admin: boolean; reread: () => Promise<unknown> }) {
     const { t, locale } = useMailRemoteWords();
     const press = usePress(reread);
     if (view.left.length === 0) return null;
+    // Another entry or another server uses the same copies: only the line goes.
+    const unlist = (box: RemoteBox) => void confirmAction({
+        title: t('mrem.unlist.title', { address: box.address, place: box.destination }),
+        message: t(box.foreign > 0 ? 'mrem.unlist.foreign' : 'mrem.unlist.shared'),
+        kept: [t('mrem.unlist.kept', { n: box.copies.toLocaleString(locale) })],
+        confirmLabel: t('mrem.unlist.confirm'),
+        action: () => press(`${url}/remove`, box.store, t('mrem.unlist.done'), t('mrem.unlist.failed')),
+    });
     const remove = (box: RemoteBox) => void confirmAction({
         title: t('mrem.left.title', { address: box.address, place: box.destination }),
         message: t('mrem.left.message'),
@@ -319,10 +357,12 @@ function Left({ view, url, admin, reread }: { view: View; url: string; admin: bo
                         <div className="min-w-0 flex-1 basis-60">
                             <p className="font-medium text-fg [overflow-wrap:anywhere]">{box.address} <span className="font-normal text-fg-muted">({t(boxWord(box))})</span></p>
                             <Copies box={box} />
+                            {box.foreign > 0 && <p className="mt-1 max-w-[75ch] text-warning">{t('mrem.left.foreign')}</p>}
                             <Reason box={box} view={view} admin={admin} />
                         </div>
                         {view.mayManage && box.state !== 'removing' && (
-                            <Button type="button" variant="danger" icon={Trash2} onClick={() => remove(box)} className="max-sm:min-h-11" data-mail-remote-remove="">{t('mrem.left.remove')}</Button>
+                            box.onlyEntry ? <Button type="button" onClick={() => unlist(box)} className="max-sm:min-h-11" data-mail-remote-unlist="">{t('mrem.unlist')}</Button>
+                                : <Button type="button" variant="danger" icon={Trash2} onClick={() => remove(box)} className="max-sm:min-h-11" data-mail-remote-remove="">{t('mrem.left.remove')}</Button>
                         )}
                     </li>
                 ))}
@@ -367,7 +407,7 @@ export function MailRemote({ domainId, readOnly = false, turnOn = false, onClose
                             </p>
                             <Engine view={value} url={url} admin={admin} reread={read.retry} />
                             {every && <p className="max-w-[75ch] text-sm text-fg" data-mail-remote-every="">{t('mrem.every', { place: every.destination, daily: every.keepDaily, weekly: every.keepWeekly })}</p>}
-                            {plan?.held && <p className="max-w-[75ch] text-sm text-fg" data-mail-remote-held="">{t('mrem.held', { place: plan.destination })}</p>}
+                            {plan?.held && <p className="max-w-[75ch] text-sm text-fg" data-mail-remote-held="">{t('mrem.held', { place: plan.earlier ? t('mrem.earlier') : plan.destination })}</p>}
                             {(every || plan?.held) && value.places.filter((one) => one.id === (plan?.enabled ? plan : every)?.destinationId).map((one) => <MailPassphrase key={one.id} place={one} />)}
                             {value.mayManage && !plan?.held && (engine.state !== 'unsupported' || plan?.enabled) && (
                                 <Where domainId={domainId} view={value} url={url} stale={stale} reading={read.reading} admin={admin} turnOn={turnOn} reread={read.retry} />
@@ -376,6 +416,7 @@ export function MailRemote({ domainId, readOnly = false, turnOn = false, onClose
                                 <KnownEmpty of={{ value, observedAt }} icon={Mail} title={t('mnight.empty')} hint={t('mnight.emptyHint')} />
                             )}
                             <Boxes domainId={domainId} view={value} url={url} stale={stale} admin={admin} reread={read.retry} />
+                            <Own view={value} url={url} admin={admin} reread={read.retry} />
                             <Left view={value} url={url} admin={admin} reread={read.retry} />
                         </>
                     );

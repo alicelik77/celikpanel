@@ -24,6 +24,8 @@ export interface RemotePlan {
     keepWeekly: number;
     enabled: boolean;
     held: boolean;
+    /** A place of the domain's earlier owner; the server does not say its name. */
+    earlier: boolean;
 }
 
 export interface RemotePlace {
@@ -52,6 +54,12 @@ export interface RemoteBox {
     detail: string;
     nextTryAt: string;
     mayRenew: boolean;
+    /** The newest copy is there; only older ones are not cleared. */
+    kept: boolean;
+    /** Copies there that this server did not send. */
+    foreign: number;
+    /** Deleting takes the entry away and nothing at the place. */
+    onlyEntry: boolean;
 }
 
 export interface RemoteAsk {
@@ -111,7 +119,7 @@ const planOf = (raw: unknown): RemotePlan | null => {
     if (!raw) return null;
     const plan = object(raw);
     return { destinationId: need(plan.destination_id), destination: text(plan.destination), keepDaily: need(plan.keep_daily), keepWeekly: need(plan.keep_weekly),
-        enabled: plan.enabled === true, held: plan.held === true };
+        enabled: plan.enabled === true, held: plan.held === true, earlier: plan.earlier === true };
 };
 const boxOf = (box: Raw): RemoteBox => ({
     store: need(box.store), address: text(box.address), domain: text(box.domain), destinationId: need(box.destination_id), destination: text(box.destination),
@@ -120,6 +128,7 @@ const boxOf = (box: Raw): RemoteBox => ({
     // A class or an actor this page does not know is no proof of a failure, and is the administrator's to look at.
     class: box.class === 'failed' || box.class === 'prerequisite' ? box.class : 'unknown', who: WHO.has(text(box.who)) ? box.who as RemoteBoxWho : 'administrator',
     detail: text(box.detail), nextTryAt: text(box.next_try_at), mayRenew: box.may_renew === true,
+    kept: box.kept === true, foreign: count(box.foreign), onlyEntry: box.only_entry === true,
 });
 
 export function decodeMailRemote(raw: unknown): MailRemote {
@@ -141,17 +150,18 @@ export function decodeMailRemote(raw: unknown): MailRemote {
 }
 
 /** How the whole stands: off (nothing is sent), none (turned on, no mailbox yet), or the worst of the mailboxes. */
-export function remoteStands(view: MailRemote): 'off' | 'none' | 'late' | 'problem' | 'waiting' | 'current' {
+export function remoteStands(view: MailRemote): 'off' | 'none' | 'late' | 'problem' | 'waiting' | 'kept' | 'current' {
     if (!view.plan?.enabled && !view.every?.enabled) return 'off';
     if (view.covered === 0) return 'none';
     if (view.late > 0) return 'late';
-    if (view.boxes.some((box) => box.state === 'problem') || (view.engine.state !== 'ready' && view.engine.state !== 'installing')) return 'problem';
-    return view.current < view.covered ? 'waiting' : 'current';
+    if (view.boxes.some((box) => box.state === 'problem' && !box.kept) || (view.engine.state !== 'ready' && view.engine.state !== 'installing')) return 'problem';
+    if (view.current < view.covered) return 'waiting';
+    return view.boxes.some((box) => box.kept) ? 'kept' : 'current';
 }
 
-/** The names of the places the mail goes to. */
-export function remotePlaces(view: MailRemote): string {
-    return [...new Set([view.plan, view.every].filter((plan) => plan?.enabled).map((plan) => plan!.destination))].join(', ');
+/** The names of the places the mail goes to; earlier: the words for a place whose name is not said. */
+export function remotePlaces(view: MailRemote, earlier: string): string {
+    return [...new Set([view.plan, view.every].filter((plan) => plan?.enabled).map((plan) => (plan!.earlier ? earlier : plan!.destination)))].join(', ');
 }
 
 /** How often the page reads again: often while something is under way. */
@@ -163,7 +173,7 @@ export function remoteReadEvery(view: MailRemote | null): number {
 
 const OWN = new Set(['engine_missing', 'engine_unsupported', 'engine_no_package', 'engine_install_failed', 'engine_box', 'engine_memory', 'engine_failed', 'engine_busy',
     'remote_no_local_copy', 'remote_copy_changed', 'remote_store_missing', 'remote_store_other', 'remote_passphrase', 'remote_store_locked', 'remote_store_damaged',
-    'remote_other_mailbox', 'remote_not_newest', 'remote_copy_gone', 'remote_time_limit', 'remote_stopped', 'remote_interrupted', 'remote_no_new_night', 'remote_waiting',
+    'remote_other_mailbox', 'remote_not_newest', 'remote_foreign_copies', 'remote_store_too_large', 'engine_disk_low', 'remote_copy_gone', 'remote_time_limit', 'remote_stopped', 'remote_interrupted', 'remote_no_new_night', 'remote_waiting',
     'DESTINATION_NOT_AVAILABLE']);
 
 /** Whether a reason is one of the remote copies' (also of a remote place itself, in the words of the remote backups). */
@@ -184,6 +194,7 @@ export const workWord = (work: string): MailRemoteWordKey => `mrem.work.${WORK.h
 
 export function boxWord(box: RemoteBox): MailRemoteWordKey {
     if (box.state === 'working') return workWord(box.work);
+    if (box.kept) return 'mrem.state.kept' as MailRemoteWordKey;
     if (box.state === 'problem') return `mrem.state.${box.class}` as MailRemoteWordKey;
     if (box.state === 'current' || box.state === 'waiting') return `mrem.state.${box.state}` as MailRemoteWordKey;
     return `mrem.left.${box.state}` as MailRemoteWordKey;

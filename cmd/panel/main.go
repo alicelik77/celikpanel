@@ -542,7 +542,7 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 	case "mail/remote":
 		// The remote copies of those (mail_remote_handlers.go).
 		match.kind, match.methods = mailRemoteRoute, []string{http.MethodGet, http.MethodPut}
-	case "mail/remote/send", "mail/remote/renew", "mail/remote/remove":
+	case "mail/remote/send", "mail/remote/renew", "mail/remote/remove", "mail/remote/own":
 		match.kind, match.methods = mailRemoteRoute, []string{http.MethodPost}
 	case "mail/restore/status", "mail/restore/messages":
 		match.kind, match.methods = mailBackRoute, []string{http.MethodGet}

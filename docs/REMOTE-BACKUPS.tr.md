@@ -344,14 +344,26 @@ en yenisini günde bir kez, geceden sonra alabilir. Kullanımı ve panelsiz yolu
   standart girdisinden alır: bir argümanda, ortamda ya da dosyada durmaz.
 - **Her kutuya bir depo**, hedefin klasörü altında:
   `<sunucu>/mail-<numara>/<alan adı>-d<alan adı no>/box-<ad>-m<kutu no>`, `restic`'in kendi düzeninde.
-  Numara, aynı adlı iki sunucuyu birbirinden ayırır.
+  Numara, aynı adlı iki sunucuyu birbirinden ayırır. Çoğaltılmış bir makinenin numarası aynıdır;
+  "Başka bir sunucunun kopyaları" maddesine bakın.
 - **Saklama.** Eski kopyalar, ancak en yenisi orada bulunup depo denetimden geçtikten sonra silinir.
-  Haftada bir kez verinin bir bölümü geri okunur.
+  Haftada bir kez verinin bir bölümü geri okunur. Yönetici ile alan adı aynı hedefe gönderiyorsa
+  günlük ve haftalık için büyük olan sayı geçerlidir.
+- **Başka bir sunucunun kopyaları.** Bir depoda bu sunucunun göndermediği bir kopya göründüğü sürece
+  oradan hiçbir şey silinmez; bu, Panel'in yazdıklarından ve bu sunucudaki gecelerden anlaşılır.
+  Gönderme sürer; orada bu sunucunun mu devam edeceğini, yeni bir depo mu başlatılacağını yönetici
+  söyler. Panelin veritabanı eski bir günden geri konduğunda da aynısı görülür. "Oradan sil" o zaman
+  yalnız satırı kaldırır; iki hedef aynı depoya çıkıyorsa da öyledir.
+- **Sıra.** Kutular birbiri ardına gider; sıra, en uzun süredir hizmet almayan müşteriye geçer.
+- **Sınırlar.** Beş dakika boyunca tek bir bayt bile ilerlemeyen hedeften vazgeçilir; yavaş olan sürer.
+  Hedefin yanıtı istenen ya da bildirilen uzunlukla, bir liste sayfa sayısıyla sınırlıdır. Bir deponun
+  bu sunucudaki önbelleği en çok 2 GB, kullanılmayanların toplamı en çok 4 GB yer tutar; diskte
+  2 GB'tan az boş yer kalınca iş durur.
 - **Sessiz bir şey yok.** Kaybolan, bozulan, parola cümlesi değişen ya da başka bir kutunun olan bir
   depo o kutunun uzak kopyasını nedeniyle durdurur; yeni depo yalnız bir düğmeyle başlar. Bir kilit,
   ancak bu sunucunun bitmiş bir çalışmasından kaldıysa kaldırılır.
-- **Geri getirmek** gecelik kopyalarla aynı yoldan yürür: yalnız eksik olan getirilir; diskte 2 GB boş
-  kalmayacaksa hiçbir şey getirilmez.
+- **Geri getirmek** gecelik kopyalarla aynı yoldan yürür: yalnız eksik olan getirilir, o da
+  ancak diskte yaklaşık 3 GB boş kalıyorsa; böylece hiçbir gecelik kopyanın yerini almaz.
 
 Yapılmayan: postayı bir hedeften panel üzerinden yeni bir sunucuya getirmek. Bunu kılavuzdaki komutlar yapar.
 

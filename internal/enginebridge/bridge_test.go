@@ -26,6 +26,7 @@ type place struct {
 	objects map[string][]byte
 	fail    error
 	short   bool
+	endless bool
 	folders []string
 	closed  int
 }
@@ -65,8 +66,17 @@ func (p *place) GetPart(_ context.Context, key string, offset, length int64) (io
 		}
 		return nil
 	})
+	if p.endless && err == nil {
+		return io.NopCloser(io.MultiReader(bytes.NewReader(out), endlessBody{})), nil
+	}
 	return io.NopCloser(bytes.NewReader(out)), err
 }
+
+type endlessBody struct{}
+
+func (endlessBody) Read(b []byte) (int, error) { return len(b), nil }
+
+func (p *place) RemovePartials(context.Context, string, time.Duration) error { return nil }
 
 func (p *place) Stat(_ context.Context, key string) (object remotebackup.Object, err error) {
 	return object, p.do(func() error {
@@ -322,6 +332,39 @@ func TestDead(t *testing.T) {
 	}
 }
 
+// The engine writes to this server's disk what it is sent before it looks at
+// it: an object that does not end is broken off, and the run with it.
+func TestWhatComesBackIsBounded(t *testing.T) {
+	for kind, most := range map[string]int64{"snapshots": maxSmall, "keys": maxSmall, "locks": maxSmall, "index": maxObject, "data": maxObject} {
+		b, p, _ := bridgeOf(Work{})
+		p.endless = true
+		name := named("x")
+		p.objects[b.key(kind, name)] = []byte("x")
+		func() {
+			defer func() {
+				if recover() != http.ErrAbortHandler {
+					t.Error(kind, "an endless object looked like a whole one")
+				}
+			}()
+			ask(b, http.MethodGet, Path+kind+"/"+name, "", "")
+		}()
+		if _, received := b.Moved(); received > most+64<<10 {
+			t.Errorf("%s: %d bytes were taken", kind, received)
+		}
+		if remotebackup.KindOf(b.Fault()) != remotebackup.KindIntegrity {
+			t.Errorf("%s: fault %v", kind, b.Fault())
+		}
+		select {
+		case <-b.Dead():
+		default:
+			t.Errorf("%s: the run goes on asking", kind)
+		}
+		if got := ask(b, http.MethodGet, Path+kind+"/"+name, "", "bytes=0-999999999"); got.Code != http.StatusRequestedRangeNotSatisfiable {
+			t.Errorf("%s: a part larger than an object: %d", kind, got.Code)
+		}
+	}
+}
+
 func TestLookAndRemove(t *testing.T) {
 	_, p, _ := bridgeOf(Work{})
 	look := func() Found {
@@ -343,6 +386,10 @@ func TestLookAndRemove(t *testing.T) {
 	p.objects[box+"/config"] = []byte("settings")
 	if found := look(); found.Identity != named("settings") || found.Other {
 		t.Fatalf("a store: %+v", found)
+	}
+	p.objects[box+"/snapshots/"+named("s")] = nil
+	if copies, err := Copies(t.Context(), p, box); err != nil || !slices.Equal(copies, []string{named("s")}) {
+		t.Fatalf("copies: %v, %v", copies, err)
 	}
 	p.objects[box+"/snapshots/"+named("s")], p.objects["srv/other"], p.objects[box+"-2/config"] = nil, nil, nil
 	if err := Remove(t.Context(), p, box); err != nil || len(p.objects) != 2 || !slices.Equal(p.folders, []string{box}) {

@@ -48,6 +48,8 @@ type fakeSFTPServer struct {
 	authAttempts atomic.Int32
 	subsystems   atomic.Int32
 	corruptWrite atomic.Bool
+	hang         atomic.Int32 // a request of this type is never answered
+	emptyLists   atomic.Bool  // a listing goes on for ever, with nothing in it
 
 	mu    sync.Mutex
 	conns []net.Conn
@@ -255,6 +257,15 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 		}
 		id := r.u32()
 		ok := true
+		if s.hang.Load() == int32(typ) {
+			continue
+		}
+		if typ == fxpReaddir && s.emptyLists.Load() {
+			if !send(fxpName, id, func(b *sftpBuf) { b.u32(0) }) {
+				return
+			}
+			continue
+		}
 		switch typ {
 		case fxpOpen:
 			name := string(r.str())

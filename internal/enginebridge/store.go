@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"strings"
 
 	"github.com/alicelik/celikpanel/internal/remotebackup"
 )
@@ -52,6 +53,19 @@ func Look(ctx context.Context, store remotebackup.Store, folder string) (Found, 
 		}
 	}
 	return Found{}, removeAll(ctx, store, folder+"/keys/")
+}
+
+// Copies names every copy that lies in the store, whoever sent it: the
+// engine keeps one object for each, named as the copy.
+func Copies(ctx context.Context, store remotebackup.Store, folder string) ([]string, error) {
+	objects, err := list(ctx, store, folder+"/snapshots/")
+	names := []string{}
+	for _, one := range objects {
+		if name := one.Key[strings.LastIndexByte(one.Key, '/')+1:]; objectName.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	return names, err
 }
 
 func list(ctx context.Context, store remotebackup.Store, prefix string) ([]remotebackup.Object, error) {

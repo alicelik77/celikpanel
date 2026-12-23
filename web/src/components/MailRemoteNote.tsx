@@ -86,7 +86,7 @@ export function MailRemoteNote({ domainId, readOnly = false, onOpen }: {
             <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${well ? 'text-success' : calm ? 'text-fg-muted' : 'text-warning'}`} aria-hidden="true" />
             <div className="min-w-0 space-y-2">
                 <p className="max-w-[75ch] [overflow-wrap:anywhere]" role="status">
-                    {t(`mrem.note.${stands}`, { place: remotePlaces(view), current: number(view.current), covered: number(view.covered), late: number(view.late) })}
+                    {t(`mrem.note.${stands}`, { place: remotePlaces(view, t('mrem.earlier')), current: number(view.current), covered: number(view.covered), late: number(view.late) })}
                 </p>
                 <Button type="button" icon={UploadCloud} onClick={() => onOpen(false)} className="max-sm:min-h-11" data-mail-remote-open="">{t('mrem.note.open')}</Button>
             </div>

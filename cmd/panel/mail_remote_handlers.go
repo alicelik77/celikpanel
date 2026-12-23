@@ -24,6 +24,7 @@ import (
 //	POST /api/v1/domains/<id>/mail/remote/send     {} "Send now"
 //	POST /api/v1/domains/<id>/mail/remote/renew    {store} a new store beside one that cannot be used
 //	POST /api/v1/domains/<id>/mail/remote/remove   {store} deletes copies nothing sends to any more
+//	POST /api/v1/domains/<id>/mail/remote/own      {} "This server goes on there" (administrator)
 //	     /api/v1/mail/remote...                    the same for every domain (administrator), and
 //	POST /api/v1/mail/remote/install               {} "Install again"
 //	POST /api/v1/remote-backup/destinations/<id>/passphrase  {password, code}
@@ -121,6 +122,8 @@ func (p *Panel) routeMailRemote(w http.ResponseWriter, r *http.Request, site *re
 		p.renewMailRemote(w, r, site, body.Store)
 	case step == "remove":
 		p.removeMailRemote(w, r, site, body.Store)
+	case step == "own" && callerIsAdministrator(r):
+		p.ownMailRemote(w, r, site)
 	case step == "install" && site == nil:
 		if p.writeMailRemoteEngine(r.Context(), `wanted_at = ?, code = '', detail = ''`, mailNightStamp(mailRemoteNow())) {
 			p.audit(r, "mail.remote.engine:install", "mail_remote_engine", 1)
@@ -285,10 +288,12 @@ func (p *Panel) writeMailRemotePlan(r *http.Request, site *remoteDomain, body ma
 		action = "mail.remote.plan:on"
 		// The program comes with the first remote copy that is turned on. One
 		// that was here and was removed comes back only by "Install again",
-		// or when the administrator turns a copy on.
+		// or when the administrator turns a copy on. After an installation that
+		// failed the worker begins again once a day, not at every Save.
 		if engine, err := p.readMailRemoteEngine(ctx); err != nil {
 			return err
-		} else if engine.Code != "" && engine.Version == "" && (!engine.InstalledOnce || c.hasAccountRole(roleAdmin)) {
+		} else if engine.Code != "" && engine.Version == "" && (!engine.InstalledOnce || c.hasAccountRole(roleAdmin)) &&
+			mailRemoteSince(engine.InstallTriedAt, mailRemoteNow(), mailRemoteInstallEach) {
 			p.writeMailRemoteEngine(ctx, `wanted_at = ?`, mailNightStamp(mailRemoteNow()))
 		}
 	}
@@ -338,7 +343,7 @@ func (p *Panel) sendMailRemoteNow(w http.ResponseWriter, r *http.Request, site *
 	// Only what has something new, or did not go well; and nobody holds up
 	// the others by pressing again and again.
 	stores, err := p.mailRemoteStores(ctx, `JOIN `+mailRemoteLiving+` LEFT JOIN mail_night_copies n ON n.account_id = s.account_id AND n.copies > 0
-		WHERE `+mailRemoteCovered+` AND s.removing = 0 AND `+domain+` AND (s.code <> '' OR COALESCE(n.newest_at, '') > s.newest_at)
+		WHERE `+mailRemoteCovered+` AND s.removing = 0 AND `+domain+` AND (s.code <> '' OR COALESCE(n.newest_at, '') NOT IN ('', s.night_at))
 			AND (s.tried_at = '' OR s.tried_at <= ? OR s.tried_at > ?)`,
 		mailNightStamp(mailRemoteNow().Add(-time.Minute)), mailNightStamp(mailRemoteNow()))
 	if err != nil {
@@ -367,15 +372,15 @@ func (p *Panel) renewMailRemote(w http.ResponseWriter, r *http.Request, site *re
 	if !ok {
 		return
 	}
-	if s.Retired || s.Removing || !mailRemoteMayRenew(s.Code) {
-		writeCodedError(w, http.StatusConflict, errCodeMailRemoteChanged, "nothing was changed: this remote copy is no longer as the page showed it", "")
+	if s.Retired || s.Removing || !mailRemoteMayRenew(s.reason()) {
+		writeMailRemoteChanged(w)
 		return
 	}
 	if !p.writeMailRemoteStore(r.Context(), s.ID, `retired = 1, requested_at = '', next_try_at = ''`) {
 		writeServerError(w, errors.New("the new store could not be written down"))
 		return
 	}
-	p.auditDetailed(r, "mail.remote.renew", "domain", s.DomainID, map[string]any{"mailbox": s.Address, "code": s.Code})
+	p.auditDetailed(r, "mail.remote.renew", "domain", s.DomainID, map[string]any{"mailbox": s.Address, "code": s.reason()})
 	if err := p.makeMailRemoteStores(r.Context()); err != nil {
 		writeServerError(w, err)
 		return
@@ -384,9 +389,42 @@ func (p *Panel) renewMailRemote(w http.ResponseWriter, r *http.Request, site *re
 	p.answerMailRemote(w, r, site)
 }
 
+func writeMailRemoteChanged(w http.ResponseWriter) {
+	writeCodedError(w, http.StatusConflict, errCodeMailRemoteChanged, "nothing was changed: this remote copy is no longer as the page showed it", "")
+}
+
+// ownMailRemote: the administrator says that this server goes on where copies
+// of another one lie, a cloned machine. From now on they count as its own; the
+// number of copies kept is applied to all of them together. The screen asks
+// first and says what that takes away.
+func (p *Panel) ownMailRemote(w http.ResponseWriter, r *http.Request, site *remoteDomain) {
+	ctx := r.Context()
+	domain, resource := `1 = 1`, 0
+	if site != nil {
+		domain, resource = `domain_id = `+strconv.Itoa(site.ID), site.ID
+	}
+	changed, err := p.db.GetDB().ExecContext(ctx, `UPDATE mail_remote_copies SET own = 1 WHERE own = 0 AND store_id IN (SELECT id FROM mail_remote_stores WHERE `+domain+`)`)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	copies, err := changed.RowsAffected()
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if copies == 0 {
+		writeMailRemoteChanged(w)
+		return
+	}
+	p.auditDetailed(r, "mail.remote.own", "domain", resource, map[string]any{"copies": copies})
+	p.answerMailRemote(w, r, site)
+}
+
 // removeMailRemote deletes the copies of one store at the place: of a deleted
 // mailbox, of a store a new one stands beside, or after sending was turned
-// off. The screen asks first.
+// off. When another entry or another server uses the same store, only the row
+// goes. The screen asks first and says which of the two it is.
 func (p *Panel) removeMailRemote(w http.ResponseWriter, r *http.Request, site *remoteDomain, id int64) {
 	s, ok := p.mailRemoteStoreFor(w, r, site, id)
 	if !ok {
@@ -402,7 +440,7 @@ func (p *Panel) removeMailRemote(w http.ResponseWriter, r *http.Request, site *r
 		writeCodedError(w, http.StatusConflict, errCodeMailRemoteInUse, "nothing was deleted: this mailbox is still sent there; turn the remote copy off first", "")
 		return
 	}
-	if !p.writeMailRemoteStore(ctx, s.ID, `removing = 1, next_try_at = '', tried_at = '', code = '', detail = '', tries = 0`) {
+	if !p.writeMailRemoteStore(ctx, s.ID, `removing = 1, next_try_at = '', code = '', detail = '', tries = 0`) {
 		writeServerError(w, errors.New("the deletion could not be written down"))
 		return
 	}
@@ -421,6 +459,8 @@ type mailRemotePlanView struct {
 	Enabled       bool   `json:"enabled"`
 	// Held: set by the administrator; only the administrator changes it.
 	Held bool `json:"held,omitempty"`
+	// Earlier: a place of the domain's earlier owner; its name is not said.
+	Earlier bool `json:"earlier,omitempty"`
 }
 
 type mailRemoteBox struct {
@@ -448,6 +488,14 @@ type mailRemoteBox struct {
 	Detail    string `json:"detail,omitempty"`
 	NextTryAt string `json:"next_try_at,omitempty"`
 	MayRenew  bool   `json:"may_renew,omitempty"`
+	// Foreign: copies there that this server did not send. OnlyEntry: deleting
+	// takes the row away and nothing at the place; Shared names the other
+	// entry that leads there.
+	Foreign   int  `json:"foreign,omitempty"`
+	OnlyEntry bool `json:"only_entry,omitempty"`
+	// Kept: the newest copy is there; only older ones are not cleared.
+	Kept   bool   `json:"kept,omitempty"`
+	Shared string `json:"shared,omitempty"`
 }
 
 type mailRemoteEngineView struct {
@@ -496,7 +544,11 @@ func mailRemoteEngineViewOf(e mailRemoteEngine, used, admin bool) mailRemoteEngi
 // be sent at all, night the mailbox's newest copy on this server.
 func mailRemoteBoxOf(s mailRemoteStore, d remoteDestination, covered, living bool, engine, night string, doing mailRemoteDoing, now time.Time, admin bool) mailRemoteBox {
 	box := mailRemoteBox{Store: s.ID, Address: s.Address, Domain: s.Domain, DomainID: s.DomainID, DestinationID: s.DestinationID, Destination: d.Name,
-		Copies: s.Copies, NewestAt: s.NewestAt, OldestAt: s.OldestAt, SentAt: s.SentAt, Code: s.Code, State: "current"}
+		Copies: s.Copies, NewestAt: s.NewestAt, OldestAt: s.OldestAt, SentAt: s.SentAt, Code: s.reason(), State: "current",
+		Foreign: s.Foreign, OnlyEntry: s.onlyEntry()}
+	if admin {
+		box.Shared = s.SharedWith
+	}
 	explain := func() {
 		box.Class, box.Who = mailRemoteClass(box.Code), mailRemoteWho(box.Code, d.serverWide())
 		if box.Code == s.Code {
@@ -517,9 +569,9 @@ func mailRemoteBoxOf(s mailRemoteStore, d remoteDestination, covered, living boo
 		box.State = "off"
 	}
 	if box.State != "current" {
-		if box.State != "removing" {
+		if box.State != "removing" || s.Code == "" {
 			box.Code = ""
-		} else if box.Code != "" {
+		} else {
 			explain()
 		}
 		return box
@@ -534,7 +586,7 @@ func mailRemoteBoxOf(s mailRemoteStore, d remoteDestination, covered, living boo
 	switch {
 	case engine != "":
 		box.Code = engine
-	case box.Code == "" && box.LateSince != "" && night <= s.NewestAt:
+	case box.Code == "" && box.LateSince != "" && !s.fresh(night):
 		box.Code = mailRemoteCodeNoNight
 	case box.Code == "" && box.LateSince != "":
 		box.Code = mailRemoteCodeWaiting
@@ -543,13 +595,14 @@ func mailRemoteBoxOf(s mailRemoteStore, d remoteDestination, covered, living boo
 	case doing.Store == s.ID:
 		box.State, box.Work, box.Done, box.Total = "working", doing.Work, doing.Done, doing.Total
 	case box.Code != "":
-		box.State = "problem"
+		box.State, box.Kept = "problem", s.Code == "" && box.Code == s.reason()
 	case s.SentAt == "":
 		box.State = "waiting"
 	}
 	if box.Code != "" {
 		explain()
-		box.MayRenew = mailRemoteMayRenew(box.Code)
+		// Which of two servers goes on is the administrator's to know.
+		box.MayRenew = mailRemoteMayRenew(box.Code) && (admin || box.Code != transport.MailEngineCodeForeign)
 	}
 	return box
 }
@@ -627,7 +680,11 @@ func (p *Panel) mailRemoteAnswer(r *http.Request, site *remoteDomain) (map[strin
 		if err != nil {
 			return nil, err
 		}
-		return &mailRemotePlanView{DestinationID: plan.DestinationID, Destination: d.Name, KeepDaily: plan.KeepDaily, KeepWeekly: plan.KeepWeekly, Enabled: plan.Enabled,
+		earlier := site != nil && !d.serverWide() && !p.mailRemoteShown(r, *site, d.ID)
+		if earlier {
+			d.Name = ""
+		}
+		return &mailRemotePlanView{DestinationID: plan.DestinationID, Destination: d.Name, Earlier: earlier, KeepDaily: plan.KeepDaily, KeepWeekly: plan.KeepWeekly, Enabled: plan.Enabled,
 			Held: site != nil && plan.Enabled && !c.hasAccountRole(roleAdmin) && p.userIsAdministrator(ctx, plan.CreatedBy)}, nil
 	}
 	used, err := p.mailRemotePlans(ctx, `enabled = 1`)
@@ -714,6 +771,10 @@ func (p *Panel) mailRemoteAnswer(r *http.Request, site *remoteDomain) (map[strin
 			continue
 		case "current":
 			current++
+		case "problem":
+			if box.Kept && box.LateSince == "" {
+				current++
+			}
 		}
 		if box.LateSince != "" {
 			late++

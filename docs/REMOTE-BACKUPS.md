@@ -347,14 +347,26 @@ also receive the newest of them, once a day after the night. The guide describes
   an environment or a file.
 - **One store for each mailbox**, below the destination's folder:
   `<server>/mail-<number>/<domain>-d<domain id>/box-<name>-m<mailbox id>`, in `restic`'s own layout.
-  The number keeps two servers with the same name apart.
+  The number keeps two servers with the same name apart. A cloned machine has the same number; see
+  "Another server's copies".
 - **Keeping.** Old copies are removed only after the newest one was found there and the store passed
-  a check. Once a week a part of the data is read back.
+  a check. Once a week a part of the data is read back. When the administrator and the domain send to
+  one destination, the larger number of each kind counts.
+- **Another server's copies.** Nothing is deleted from a store while it lists a copy that this server
+  did not send, which is seen from what the Panel wrote down and from the nights on this server.
+  Sending goes on, and the administrator says whether this server goes on there or a new store is
+  started. The same is seen after a panel database was put back from an older day. "Delete there" then
+  takes only the entry away, as it does when two destinations lead to one storage.
+- **Turns.** One mailbox after the other; the turn goes to the customer served longest ago.
+- **Bounds.** A destination that stops answering is given up after five minutes without a single byte;
+  a slow one goes on. What it answers is held to the length asked for or announced, a listing to a
+  number of pages. A store's cache may take 2 GB on this server, those not in use 4 GB together, and
+  the work stops when less than 2 GB of the disk are free.
 - **Nothing silent.** A store that is gone, damaged, of another passphrase or of another mailbox stops the
   mailbox's remote copy with the reason; a new store is started only by a button. A lock is removed
   only when it is one of this server's own whose run has ended.
-- **Bringing back** uses the same path as the nightly copies: only what is missing is fetched, below a
-  floor of 2 GB of free disk nothing is.
+- **Bringing back** uses the same path as the nightly copies: only what is missing is fetched, and
+  only while about 3 GB of the disk stay free, so that no nightly copy has to give way.
 
 Not built: bringing mail from a destination into a new server through the panel. The guide's commands do it.
 

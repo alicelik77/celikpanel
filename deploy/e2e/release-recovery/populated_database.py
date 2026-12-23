@@ -171,7 +171,7 @@ MIGRATIONS = {
     # mail_remote_plans, mail_remote_stores, mail_remote_copies and
     # mail_remote_engine (one row). No column is added to an old table, no old
     # table or row is changed.
-    88: '7252af119af42955c739cfa5ac8e58f5d2a909dc20d1431f3fe0760f4ca93d4c',
+    88: '51a83da93deec68b8415c176fd3e48c7ca0b65ba2392f2a8775c4909ba2dea28',
 }
 # Exact sqlite_schema SQL from the released SQL, including triggers and indexes.
 # Tests reconstruct it from unmodified migration bytes, never a downgraded ledger.
@@ -223,7 +223,7 @@ SCHEMAS = {
     85: 'd02e5923a83040a4acc31b7fc9725f34113de88dda117d4f35874ca4e8fcf683',
     86: '9c4886243f698fb78a55840b0c22cccd8432df107488756913babea52b5c05e8',
     87: '0287661ba86be8104eb563d797ab3c1c51c893dee7944e22d7129afa224496f4',
-    88: '5c91170c9b1ec594a4dc3eded915c2695ccb13ab39201759a7a24d9ec6555fa8',
+    88: '6c56c10964cf31f828377929a02c8412f8deeecd585e9a3a364ca266fc3aa52d',
 }
 ADMISSION_SCHEMA = 'celikpanel/lab-populated-database-admission/v1'
 MANIFEST_SCHEMA = 'celikpanel/lab-populated-database-manifest/v1'
