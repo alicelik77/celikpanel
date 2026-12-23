@@ -518,6 +518,8 @@ export const enSettingsScreens = {
     'panelUpdate.outcome.preflightStep.bootstrap_state': "Reason: the panel database is not at the exact earlier version this update starts from.",
     // D-053: the version keeps websites in a new place; it is installed on a newly installed server.
     'panelUpdate.outcome.preflightStep.site_layout': "Reason: this server holds the folders of an earlier version, and this version is installed only on a newly installed server. Starting it again here stops the same way.",
+    // A program a package left running in the Agent's group (23 Dec 2026).
+    'panelUpdate.outcome.preflightStep.agent_processes': "Reason: another program is still running under the panel's Agent. Nothing was changed. Wait a few minutes and start the update again; if it stops here again, restart the server first.",
     'panelUpdate.outcome.preflightClass.concurrent_write': "Reason: the panel was saving data while the check read its database, and again when it was read 2 seconds later. Nothing is wrong on the server.",
     'panelUpdate.outcome.preflightClass.operation_active': "Reason: another panel operation was still queued or running. Let it finish before you start the update again.",
     'panelUpdate.checkFailed': 'The update could not be checked.',

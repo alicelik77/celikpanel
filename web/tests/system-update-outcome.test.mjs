@@ -486,6 +486,29 @@ test('a refused mail/DNS state says nothing changed, who acts and that the same 
     assert.deepEqual(other.lines.slice(-2).map((value) => value.key), ['panelUpdate.outcome.stoppedNext', 'panelUpdate.outcome.stoppedResume']);
 });
 
+// A program a package left running stands in the Agent's group (beta.6 check,
+// 23 Dec 2026): the reason line says what helps, and the generic "nothing needs
+// to be done on the server" line, which says the opposite, is not shown.
+test('a program left under the Agent says what is running, that nothing changed and what helps', () => {
+    const detail = "Another program is still running under the panel's Agent and nothing was changed. Wait a few minutes and start the update again, or restart the server first (processes in its group: 5236,40777).";
+    const message = 'reviewed updater failed: exit status 1: ' + refusedSummary('agent_processes', 'check_failed', detail);
+    const stop = observed('failed', { failure_code: 'update_preflight_refused' });
+    for (const observation of [stop, null]) {
+        const guidance = failedUpdateGuidance(observation, input({ message }));
+        assert.equal(guidance.state, 'unchanged');
+        assert.deepEqual(guidance.lines.map((value) => value.key), ['panelUpdate.outcome.stopped', 'panelUpdate.outcome.preflightStep.agent_processes', 'panelUpdate.outcome.stoppedResume']);
+        assert.equal(guidance.serverMessage, detail);
+        const english = primary(enAll, guidance).join('\n');
+        assert.match(english, /another program is still running under the panel's Agent\. Nothing was changed\./);
+        assert.match(english, /restart the server first/);
+        assert.doesNotMatch(english, /Nothing needs to be done|class=|step=|\{/);
+        const turkish = primary(trAll, guidance).join('\n');
+        assert.match(turkish, /başka bir program hâlâ çalışıyor\. Hiçbir şey değiştirilmedi\./);
+        assert.match(turkish, /sunucuyu yeniden başlatın/);
+        assert.doesNotMatch(turkish, /\b(The|Reason|Nothing)\b|class=|step=|\{/);
+    }
+});
+
 // D-053: this version keeps websites in a new place and is installed on a
 // newly installed server. A server that holds an earlier version's folders
 // (with or without websites: the lab's R2) is refused: nothing changed, the websites keep running on the current

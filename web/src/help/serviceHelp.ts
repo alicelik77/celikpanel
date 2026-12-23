@@ -726,6 +726,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
                 'Deneyimden öğrenir; doğruluğunu değerlendirmeden önce birkaç gün gerçek posta akışı tanıyın.',
                 'Her iletinin puanı aşağıdaki günlükte görünür — bir şeyin neden işaretlendiğini görmek için göndericiye göre filtreleyin.',
                 'İzin ve engel listeleri aşağıdaki yapılandırma dosyalarındadır; düzenledikten sonra yeni kuralların geçerli olması için yeniden başlatın.',
+                'Kuralları her gün yenilenir: panel SpamAssassin\'i posta sunucusuna ilk bağladığında paketin günlük yenilemesini açar (Ubuntu 22.04\'ün paketinde bu yenileme yoktur).',
                 'Rspamd\'ye göre hatırı sayılır ölçüde fazla bellek kullanır — küçük sunucularda bunu göz önünde bulundurun.',
             ],
             troubleshoot: [
@@ -741,6 +742,7 @@ export const SERVICE_HELP: Record<string, LocalizedHelp> = {
                 'It learns from experience; give it a few days of real mail before judging its accuracy.',
                 'Each message\'s score appears in the journal below — filter by sender to see why something was flagged.',
                 'Allow and block lists live in the config files below; restart after editing so the new rules apply.',
+                'Its rules are renewed every day: the panel switches on the package\'s daily renewal when it first connects SpamAssassin to the mail server (Ubuntu 22.04\'s package has no such renewal).',
                 'It uses noticeably more memory than Rspamd — worth keeping in mind on a small server.',
             ],
             troubleshoot: [

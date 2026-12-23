@@ -4,7 +4,7 @@ import { systemUpdatePackageManagerBusy, systemUpdatePreflightStop, systemUpdate
 /** Preflight steps with reviewed owner wording; any other step uses the generic line. */
 export const preflightSteps = ['mode', 'owner', 'compatibility', 'panel_database_check', 'agent_ledger_check', 'owner_metadata_probe', 'runtime_selection',
     'runtime_revalidation', 'release_boundary', 'material_support', 'database_support', 'database_metadata',
-    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state', 'site_layout'] as const;
+    'idle_probe', 'agent_idle', 'bind_compatibility', 'application_compatibility', 'bootstrap_state', 'site_layout', 'agent_processes'] as const;
 type PreflightStep = typeof preflightSteps[number];
 /** Reason classes of a refused update check whose own wording replaces the server's line. */
 export const preflightReasonClasses = ['concurrent_write', 'operation_active'] as const;
@@ -313,8 +313,15 @@ export function failedUpdateGuidance(observation: RecoveryObservation | null, in
         // would suggest it could work here, are not shown.
         // Bu sürüm yeni kurulmuş sunucuya kurulur; aynı sürüm aynı yerde durur.
         const refusedLayout = !translated && preflight?.step === 'site_layout';
+        // A program a package left running still stands in the Agent's group:
+        // its reason line says what helps, so the generic "nothing needs to be
+        // done" line, which would say the opposite, is not shown.
+        // Agent'ın altında kalan program: ne yapılacağını neden satırı söyler.
+        const leftBehind = !translated && preflight?.step === 'agent_processes';
         const next: OutcomeText[] = refusedLayout
             ? []
+            : leftBehind
+            ? [{ key: 'panelUpdate.outcome.stoppedResume', vars: versions }]
             : refusedState
             ? [{ key: 'panelUpdate.outcome.preflightNext.application_compatibility', vars: versions },
                 { key: 'panelUpdate.outcome.preflightResume.application_compatibility', vars: versions }]

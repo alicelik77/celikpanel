@@ -2474,8 +2474,17 @@ require_literal "$UPDATE" 'mutation lock pathname disappeared before controlled 
 require_literal "$UPDATE" 'mutation lock was not handed back after controlled agent start; update refused'
 reject_literal "$UPDATE" 'flock -w'
 reject_literal "$UPDATE" 'unset MUTATION_LOCK_IDENTITY'
-# Includes the read-only BIND preflight before the durable quiesce barrier.
-require_regex_count "$UPDATE" '^[[:space:]]*acquire_release_mutation_lock$' 6
+# Includes the read-only BIND preflight before the durable quiesce barrier, and
+# the proof and move of processes a package left in the Agent's group.
+require_regex_count "$UPDATE" '^[[:space:]]*acquire_release_mutation_lock$' 7
+require_function_sequence "$UPDATE" move_left_behind_processes \
+    'before=$(read_left_behind_processes "$unit" "$main_pid")' \
+    'acquire_release_mutation_lock' \
+    '--check-service-mutation-idle-under-external-lock' \
+    'now=$(read_left_behind_processes "$unit" "$main_pid")' \
+    'StartTransientUnit' \
+    'release_release_mutation_lock' \
+    '[[ "$moved" -eq 1 ]] || return 1'
 require_regex_count "$UPDATE" '^[[:space:]]*acquire_release_mutation_lock handoff$' 2
 require_count "$UPDATE" 'cannot hand the mutation lock to' 2
 require_active_agent_handoff_blocks "$UPDATE" 2

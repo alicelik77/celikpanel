@@ -1843,6 +1843,24 @@ coordinator_cgroup_contains_pid() {
     return 1
 }
 
+# The coordinator is still the exact captured one: same state, main PID and
+# start time, neither frozen nor gone.
+# Koordinatör hâlâ kaydedilenin aynısıdır; donmuş ya da kaybolmuş değildir.
+quiesce_capture_identity_unchanged() {
+    local unit=$1 expected_state=$2 expected_pid=$3 expected_start=$4
+    local state main_pid start_time process_state
+    state=$(systemctl show --property=ActiveState --value "$unit") || return 1
+    main_pid=$(systemctl show --property=MainPID --value "$unit") || return 1
+    start_time=$(coordinator_process_start_time "$main_pid") || return 1
+    process_state=$(awk '/^State:/ {print $2}' "/proc/$main_pid/status" 2>/dev/null || true)
+    if [[ "$state" != "$expected_state" || "$main_pid" != "$expected_pid" ||
+          "$start_time" != "$expected_start" || -z "$process_state" ||
+          "$process_state" == T || "$process_state" == t ]]; then
+        update_failure_detail="coordinator identity or process state changed while waiting: $unit"
+        return 1
+    fi
+}
+
 # Before publishing quiesce, let short-lived status helpers exit naturally.
 # Every observation stays bound to the original state/PID/starttime; neither a
 # timeout nor an unreadable cgroup permits publication. Later frozen proofs
@@ -1853,21 +1871,13 @@ coordinator_cgroup_contains_pid() {
 # Tanı bilgisi yalnız PID içerir, komut argümanlarını içermez.
 wait_for_quiesce_cgroup_capture() {
     local unit=$1 expected_state=$2 expected_pid=$3 expected_start=$4
-    local attempt matches state main_pid start_time process_state
+    local attempt matches
+    coordinator_extra_processes_remain=0
     for ((attempt = 0; attempt < 20; attempt++)); do
         matches=0
         coordinator_cgroup_matches_pid "$unit" "$expected_pid" && matches=1
         update_failure_detail=$coordinator_cgroup_detail
-        state=$(systemctl show --property=ActiveState --value "$unit") || return 1
-        main_pid=$(systemctl show --property=MainPID --value "$unit") || return 1
-        start_time=$(coordinator_process_start_time "$main_pid") || return 1
-        process_state=$(awk '/^State:/ {print $2}' "/proc/$main_pid/status" 2>/dev/null || true)
-        if [[ "$state" != "$expected_state" || "$main_pid" != "$expected_pid" ||
-              "$start_time" != "$expected_start" || -z "$process_state" ||
-              "$process_state" == T || "$process_state" == t ]]; then
-            update_failure_detail="coordinator identity or process state changed while waiting: $unit"
-            return 1
-        fi
+        quiesce_capture_identity_unchanged "$unit" "$expected_state" "$expected_pid" "$expected_start" || return 1
         if [[ "$matches" -eq 1 ]]; then
             update_failure_detail=
             return 0
@@ -1881,7 +1891,127 @@ wait_for_quiesce_cgroup_capture() {
             sleep 0.1
         fi
     done
+    [[ "$coordinator_cgroup_detail" != *observed_pids=*,* ]] || coordinator_extra_processes_remain=1
     return 1
+}
+
+# Parent PID and start time of one process, both from one read of its stat
+# (fields 4 and 22; the name before them may contain spaces or parentheses).
+# Bir sürecin üst PID'si ve başlangıç zamanı, stat dosyasının tek okumasından.
+process_parent_and_start_time() {
+    local pid=$1 process_stat process_tail
+    local -a process_fields=()
+    [[ "$pid" =~ ^[0-9]+$ && "$pid" -gt 1 ]] || return 1
+    process_stat=$(cat -- "/proc/$pid/stat" 2>/dev/null) || return 1
+    process_tail=${process_stat##*) }
+    read -r -a process_fields <<< "$process_tail"
+    [[ ${#process_fields[@]} -ge 20 && "${process_fields[1]}" =~ ^[0-9]+$ &&
+       "${process_fields[19]}" =~ ^[0-9]+$ ]] || return 1
+    printf '%s %s\n' "${process_fields[1]}" "${process_fields[19]}"
+}
+
+# One reading of the processes left behind in a coordinator's group: every
+# process there except its exact main process, as "PID starttime" rows. Each of
+# them must have PID 1 as its parent. The program that started it is then gone,
+# and it is not a descendant of the coordinator or of another process of the
+# group. One that does not qualify, or cannot be read, fails the whole reading.
+# Koordinatör grubunda geride kalan süreçlerin tek okuması. Hepsinin üst süreci
+# PID 1 olmalıdır; uymayan ya da okunamayan tek süreç bütün okumayı geçersiz kılar.
+read_left_behind_processes() {
+    local unit=$1 main_pid=$2 pid_output pid identity parent start_time main_seen=0 rows=
+    pid_output=$(service_cgroup_pids "$unit") || return 1
+    while IFS= read -r pid; do
+        [[ -n "$pid" ]] || continue
+        if [[ "$pid" == "$main_pid" ]]; then
+            main_seen=1
+            continue
+        fi
+        identity=$(process_parent_and_start_time "$pid") || return 1
+        read -r parent start_time <<< "$identity"
+        [[ "$parent" == 1 ]] || return 1
+        rows+="$pid $start_time"$'\n'
+    done <<< "$pid_output"
+    [[ "$main_seen" -eq 1 && -n "$rows" ]] || return 1
+    printf '%s' "$rows" | LC_ALL=C sort -n
+}
+
+# The unified control group of one process is the named systemd scope.
+# Sürecin birleşik denetim grubu adı verilen systemd kapsamıdır.
+process_is_in_scope() {
+    local pid=$1 scope=$2 line
+    { while IFS= read -r line; do
+        [[ "$line" == 0::/*"/$scope" ]] && return 0
+    done < "/proc/$pid/cgroup"; } 2>/dev/null
+    return 1
+}
+
+# A package can start a daemon while the Agent installs it (SpamAssassin's
+# signing-key import starts gpg-agent, beta.6 check, 23 Dec 2026). The daemon
+# then stays in the Agent's group for as long as it runs and would refuse every
+# update. It is not killed and its name is not looked at. It is moved, still
+# running, into a systemd scope of its own, only when all of this is proven:
+# the common mutation lock is held here, and under it the Agent's ledger and
+# the package manager are idle (nothing can start until the lock is released);
+# and two readings, one before and one under that proof, show the same left
+# behind processes with the same start times. The scope belongs to no
+# CelikPanel unit and is gone, with systemd's own record of it, when its last
+# process ends.
+# The caller asks the strict one-process question again after this.
+# Bir paket, Agent onu kurarken arka planda bir program başlatabilir; program
+# Agent'ın grubunda kalır ve her güncellemeyi engellerdi. Öldürülmez, adına
+# bakılmaz: süren işlem olmadığı kilit altında kanıtlanır, iki okuma aynıysa
+# çalışmayı sürdürerek kendi systemd kapsamına taşınır. Katı soru yeniden sorulur.
+move_left_behind_processes() {
+    local unit=$1 main_pid=$2 before now row pid start_time scope attempt moved=0
+    local detail=$update_failure_detail
+    local -a rows=() pids=()
+    [[ $BOOTSTRAP_PRE_LEDGER -eq 0 ]] || return 1
+    before=$(read_left_behind_processes "$unit" "$main_pid") || return 1
+    acquire_release_mutation_lock
+    if ! CELIKPANEL_AGENT_STATE_DIR="$AGENT_STATE_DIR" CELIKPANEL_MUTATION_LOCK="$MUTATION_LOCK" \
+        CELIKPANEL_MUTATION_LOCK_FD="$MUTATION_LOCK_FD" \
+        run_update_idle_probe "$PREFLIGHT_AGENT" --check-service-mutation-idle-under-external-lock >&2; then
+        release_release_mutation_lock || die "cannot release mutation lock after the left-behind process check"
+        fail_update_preflight agent_idle "an existing server operation requires completion or exact recovery before update; coordinators remain available"
+    fi
+    update_failure_detail=$detail
+    if now=$(read_left_behind_processes "$unit" "$main_pid") && [[ "$now" == "$before" ]]; then
+        mapfile -t rows <<< "$now"
+        for row in "${rows[@]}"; do pids+=("${row%% *}"); done
+        scope="left-behind-${rows[0]/ /-}.scope"
+        if busctl --system --timeout=10 call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+            org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$scope" fail 3 \
+            Description s "Programs a package left running, moved out of $unit" \
+            CollectMode s inactive-or-failed \
+            PIDs au "${#pids[@]}" "${pids[@]}" 0 >/dev/null; then
+            # The call only queues the move; wait, bounded, until it is seen.
+            for ((attempt = 0; attempt < 50 && moved == 0; attempt++)); do
+                [[ "$attempt" -eq 0 ]] || sleep 0.1
+                moved=1
+                for pid in "${pids[@]}"; do
+                    process_is_in_scope "$pid" "$scope" || moved=0
+                done
+            done
+        fi
+        for row in "${rows[@]}"; do
+            start_time=$(process_parent_and_start_time "${row%% *}") || moved=0
+            [[ "${start_time##* }" == "${row##* }" ]] || moved=0
+        done
+    fi
+    release_release_mutation_lock || die "cannot release mutation lock after the left-behind process check"
+    [[ "$moved" -eq 1 ]] || return 1
+    echo "==> Left-behind processes moved out of $unit, still running / Geride kalan süreçler çalışır durumda ayrıldı: pids=$(IFS=,; printf '%s' "${pids[*]}") scope=$scope" >&2
+}
+
+# The Agent's group still holds another process. The detail is a sentence of
+# its own: the panel that shows it may be an older one with no words for this
+# step. Agent'ın grubunda başka süreç var; ayrıntı kendi başına okunur bir cümledir.
+refuse_extra_agent_processes() {
+    local observed=${update_failure_detail##*observed_pids=}
+    local reason="coordinator cgroup changed during quiesce capture: celikpanel-agent.service $update_failure_detail"
+    [[ ${#observed} -le 40 ]] || observed="${observed:0:37}..."
+    update_failure_detail="Another program is still running under the panel's Agent and nothing was changed. Wait a few minutes and start the update again, or restart the server first (processes in its group: $observed)."
+    fail_update_preflight agent_processes "$reason"
 }
 
 # Capture a stable coordinator identity before quiesce publication. Active-like
@@ -1905,8 +2035,19 @@ capture_quiesce_coordinator_identity() {
         process_state=$(awk '/^State:/ {print $2}' "/proc/$main_pid/status" 2>/dev/null || true)
         [[ -n "$process_state" && "$process_state" != T && "$process_state" != t ]] \
             || die "coordinator is frozen before quiesce capture: $unit"
-        wait_for_quiesce_cgroup_capture "$unit" "$state" "$main_pid" "$start_time" \
-            || die "coordinator cgroup changed during quiesce capture: $unit"
+        if ! wait_for_quiesce_cgroup_capture "$unit" "$state" "$main_pid" "$start_time"; then
+            [[ "$unit" == celikpanel-agent.service && "$coordinator_extra_processes_remain" -eq 1 ]] \
+                || die "coordinator cgroup changed during quiesce capture: $unit"
+            move_left_behind_processes "$unit" "$main_pid" || refuse_extra_agent_processes
+            # Asked once more, as strictly as before, for the same coordinator.
+            # Aynı koordinatör için katı soru bir kez daha sorulur.
+            if ! coordinator_cgroup_matches_pid "$unit" "$main_pid"; then
+                update_failure_detail=$coordinator_cgroup_detail
+                refuse_extra_agent_processes
+            fi
+            quiesce_capture_identity_unchanged "$unit" "$state" "$main_pid" "$start_time" \
+                || die "coordinator cgroup changed during quiesce capture: $unit"
+        fi
         update_failure_detail=
         state_after=$(systemctl show --property=ActiveState --value "$unit") \
             || die "cannot recheck coordinator state before quiesce: $unit"
