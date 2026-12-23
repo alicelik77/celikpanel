@@ -3,8 +3,8 @@ set -eu
 umask 077
 
 base_url=https://celikpanel.net
-bootstrap_release_sequence=175
-bootstrap_release_version=v0.1.0-beta.5
+bootstrap_release_sequence=176
+bootstrap_release_version=v0.1.0-beta.6
 bootstrap_release_public_key_sha256=7eadeb0b156f1a821575c4293fe664b44b8004bcdb5e9e770122cb5c144c68bb
 requested_version=latest
 requested_action=auto
@@ -1124,7 +1124,7 @@ os_release_value() {
 }
 
 # Supported-system gate for a new installation. The list is exactly the one on
-# https://celikpanel.net/systems.html and the decision uses ID and VERSION_ID
+# https://celikpanel.net/en/systems.html and the decision uses ID and VERSION_ID
 # only, never ID_LIKE. It only reads os-release, and it runs before this script
 # creates any file, lock or record, so a refusal changes nothing. install.sh
 # checks the same list again.
@@ -1142,8 +1142,8 @@ require_supported_platform() {
     | tr -cd '[:alnum:] ._/()+:-' | awk '{ $1 = $1; print substr($0, 1, 60) }')
   [ -n "$platform_name" ] || platform_name=unknown
   fail \
-    "This system is not supported: $platform_name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
-    "Bu sistem desteklenmiyor: $platform_name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
+    "This system is not supported: $platform_name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/en/systems.html" \
+    "Bu sistem desteklenmiyor: $platform_name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/sistemler.html"
 }
 
 marker_state=absent

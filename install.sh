@@ -1238,7 +1238,7 @@ bootstrap_platform_display_name() {
 }
 
 # The one supported-system gate. The list is exactly the one on
-# https://celikpanel.net/systems.html. The decision uses ID and VERSION_ID only;
+# https://celikpanel.net/en/systems.html. The decision uses ID and VERSION_ID only;
 # ID_LIKE never admits a derivative (Kali, Mint, Rocky and so on are refused).
 # Arch is rolling and has no version number. This only reads os-release, so a
 # refusal happens before anything on the server is changed.
@@ -1250,8 +1250,8 @@ require_supported_platform() {
         arch:*) return 0 ;;
     esac
     name=$(bootstrap_platform_display_name "$os_release")
-    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/systems.html" \
-        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/systems.html"
+    die "This system is not supported: $name. Nothing was changed on this server. CelikPanel runs on Debian 12 and 13, Ubuntu 22.04, 24.04 and 26.04, and Arch Linux. Install one of these on a clean server and run the command again. Full list: https://celikpanel.net/en/systems.html" \
+        "Bu sistem desteklenmiyor: $name. Bu sunucuda hiçbir şey değiştirilmedi. CelikPanel Debian 12 ve 13, Ubuntu 22.04, 24.04 ve 26.04 ile Arch Linux üzerinde çalışır. Bunlardan birini temiz bir sunucuya kurup komutu yeniden çalıştırın. Tam liste: https://celikpanel.net/sistemler.html"
 }
 
 preflight_bootstrap_platform() {
@@ -2694,8 +2694,8 @@ elif [[ $APPLY_ONLY -eq 0 ]] && [ "${SKIP_DEPS:-0}" != "1" ] && [ "${SKIP_SECURI
     # D-051: Arch Linux is experimental; release candidates are tried on Debian
     # and Ubuntu. One line, nothing asked, nothing refused.
     # D-051: Arch Linux deneyseldir; sürüm adayları Debian ve Ubuntu'da denenir.
-    warn "Arch Linux is experimental: release candidates are not tried on it and a rolling update can change what works; use it to try CelikPanel out, not for a server you depend on (https://celikpanel.net/systems.html)" \
-        "Arch Linux deneyseldir: sürüm adayları orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir; CelikPanel'i denemek için kullanın, güvendiğiniz bir sunucu için değil (https://celikpanel.net/systems.html)"
+    warn "Arch Linux is experimental: release candidates are not tried on it and a rolling update can change what works; use it to try CelikPanel out, not for a server you depend on (https://celikpanel.net/en/systems.html)" \
+        "Arch Linux deneyseldir: sürüm adayları orada denenmez ve sürekli güncellemeler çalışanı değiştirebilir; CelikPanel'i denemek için kullanın, güvendiğiniz bir sunucu için değil (https://celikpanel.net/sistemler.html)"
 fi
 
 # 2. Service user & group ----------------------------------------------------

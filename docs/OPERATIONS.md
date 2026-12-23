@@ -116,7 +116,8 @@ advances Git.
 
 The firewall restore path is boot-critical. A release that changes installation,
 systemd, firewall persistence, update, bootstrap, or rollback behavior must also
-pass disposable real-VM tests on **Debian 13** and **Ubuntu 24.04**. Arch Linux
+pass disposable real-VM tests, for now on **Ubuntu 26.04** (the owner's decision
+of 20 December 2026); a release's notes say which systems were tried. Arch Linux
 is experimental ([D-051](DECISIONS.md)): release candidates are not tried on it,
 and a problem that exists only on Arch Linux does not hold a release back. These
 are acceptance fixtures for the implemented package ecosystems, not distro-name

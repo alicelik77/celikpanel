@@ -77,7 +77,9 @@ hold; otherwise nothing is moved and the update is refused as before:
   the same start time.
 
 Still nothing is killed and no program name is exempted. The later frozen identity,
-ledger and lock proofs are unchanged. One log line names the PIDs and the scope. The
+ledger and lock proofs are unchanged. The journal keeps systemd's own
+line, which names the scope; the updater's line with the PIDs is not kept after a
+successful update. The
 scope belongs to no CelikPanel unit and nothing is written to disk for it: systemd
 keeps its record under `/run` and removes it when the last process ends. Stopping or restarting the Agent no longer ends that daemon; it runs until it
 ends by itself, is stopped by the owner, or the server restarts.
@@ -109,4 +111,5 @@ gone once the daemon ended.
 **Not proven.** What the moved program does: a process whose parent is gone could
 belong to work that neither the ledger nor the package manager check knows. It ran
 before and runs on. The Agent still leaves such daemons in its group; only the update
-moves them out. Whole updates on a real server are the release's own check.
+moves them out. The whole update was checked once for
+v0.1.0-beta.6, on Ubuntu 26.04 (December 23, 2026).

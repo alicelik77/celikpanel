@@ -65,7 +65,7 @@
         "says": "administrator password is never shared with"
       },
       {
-        "cite": "README.md:184",
+        "cite": "README.md:186",
         "says": "The installer interactively creates the first"
       }
     ],
@@ -119,11 +119,11 @@
         "says": "🌐 BIND | Service | `bind9`"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:849",
+        "cite": "cmd/panel/server_setup_components.go:860",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:829",
+        "cite": "cmd/panel/server_setup_components.go:840",
         "says": "func serverSetupPDNSMainSystemTested(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -239,7 +239,7 @@
         "says": "7eadeb0b156f1a821575c4293fe664b44b8004bcdb5e9e770122cb5c144c68bb"
       },
       {
-        "cite": "README.md:145",
+        "cite": "README.md:147",
         "says": "exact archive size and SHA-256 digest"
       }
     ],
@@ -845,7 +845,7 @@
     ],
     "spec.dns.v_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:849",
+        "cite": "cmd/panel/server_setup_components.go:860",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1021,7 +1021,7 @@
     ],
     "systems.deb.notoffered.text_html": [
       {
-        "cite": "cmd/panel/server_setup_components.go:849",
+        "cite": "cmd/panel/server_setup_components.go:860",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1075,7 +1075,7 @@
         "says": "// Debian/Ubuntu ship NO netdata package at all"
       },
       {
-        "cite": "cmd/panel/server_setup_components.go:849",
+        "cite": "cmd/panel/server_setup_components.go:860",
         "says": "func pdnsSystemCertified(host core.ManagedServiceHostProfile) bool {"
       },
       {
@@ -1105,7 +1105,7 @@
         "says": "`/etc/apt/apt.conf.d/20auto-upgrades`."
       },
       {
-        "cite": "docs/guide/en/25-security.md:44",
+        "cite": "docs/guide/en/25-security.md:56",
         "says": "Security updates** lists pending updates and"
       }
     ],
@@ -1449,7 +1449,7 @@
     ],
     "front.security.updates.text": [
       {
-        "cite": "docs/guide/en/25-security.md:44",
+        "cite": "docs/guide/en/25-security.md:56",
         "says": "**Automatic or manual updates**"
       }
     ],
@@ -1461,7 +1461,7 @@
     ],
     "front.copy.title": [
       {
-        "cite": "docs/guide/en/12-mail.md:65",
+        "cite": "docs/guide/en/12-mail.md:76",
         "says": "The old server is only read"
       }
     ],
@@ -1477,13 +1477,13 @@
     ],
     "front.copy.mail.text": [
       {
-        "cite": "docs/guide/en/12-mail.md:73",
+        "cite": "docs/guide/en/12-mail.md:84",
         "says": "You may close the window or the browser"
       }
     ],
     "front.copy.again.text": [
       {
-        "cite": "docs/guide/en/12-mail.md:84",
+        "cite": "docs/guide/en/12-mail.md:95",
         "says": "Only what reached the old server in the meantime is copied"
       }
     ],
@@ -1679,7 +1679,7 @@
     ],
     "front.ask.existing.a": [
       {
-        "cite": "README.md:143",
+        "cite": "README.md:145",
         "says": "for a clean first installation"
       }
     ],
