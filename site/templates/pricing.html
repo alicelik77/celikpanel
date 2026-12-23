@@ -12,15 +12,15 @@
 {{- end}}
 
 {{define "main" -}}
-<section class="part" id="{{t "pricing.today.id"}}" aria-labelledby="h-today">
-{{template "head" (dict "Num" "1" "ID" "h-today" "Title" (t "pricing.today.title") "Text" (t "pricing.today.text"))}}
+<section class="part" id="{{t "pricing.get.id"}}" aria-labelledby="h-get">
+{{template "head" (dict "Num" "1" "ID" "h-get" "Title" (t "pricing.get.title") "Text" (t "pricing.get.text"))}}
 <div>
 <div class="table">
 <table class="stack kv">
-<caption>{{t "common.table"}} 1 · {{t "pricing.today.caption"}}</caption>
+<caption>{{t "common.table"}} 1 · {{t "pricing.get.caption"}}</caption>
 <tbody>
-{{- range $k := (list "price" "dbtool" "period" "check" "offline")}}
-<tr><th scope="row">{{t (print "pricing.today." $k)}}</th><td>{{t (print "pricing.today." $k ".text")}}</td></tr>
+{{- range $k := (list "features" "unlimited" "dbtool" "start")}}
+<tr><th scope="row">{{t (print "pricing.get." $k)}}</th><td>{{t (print "pricing.get." $k ".text")}}</td></tr>
 {{- end}}
 </tbody>
 </table>
@@ -28,15 +28,15 @@
 </div>
 </section>
 
-<section class="part" id="{{t "pricing.from.id"}}" aria-labelledby="h-from">
-{{template "head" (dict "Num" "2" "ID" "h-from" "Title" (t "pricing.from.title") "Text" (t "pricing.from.text"))}}
+<section class="part" id="{{t "pricing.licence.id"}}" aria-labelledby="h-licence">
+{{template "head" (dict "Num" "2" "ID" "h-licence" "Title" (t "pricing.licence.title") "Text" (t "pricing.licence.text"))}}
 <div>
 <div class="table">
 <table class="stack kv">
-<caption>{{t "common.table"}} 2 · {{t "pricing.from.caption"}}</caption>
+<caption>{{t "common.table"}} 2 · {{t "pricing.licence.caption"}}</caption>
 <tbody>
-{{- range $k := (list "price" "counted" "payment" "trial" "refund" "lock" "renewal" "offline" "move" "lifetime" "beta")}}
-<tr><th scope="row">{{t (print "pricing.from." $k)}}</th><td>{{t (print "pricing.from." $k ".text")}}</td></tr>
+{{- range $k := (list "create" "period" "move" "check" "offline")}}
+<tr><th scope="row">{{t (print "pricing.licence." $k)}}</th><td>{{t (print "pricing.licence." $k ".text")}}</td></tr>
 {{- end}}
 </tbody>
 </table>
@@ -47,16 +47,9 @@
 <section class="part" aria-labelledby="h-ends">
 {{template "head" (dict "Num" "3" "ID" "h-ends" "Title" (t "pricing.ends.title") "Text" "")}}
 <div>
-<p>{{t "pricing.ends.text"}}</p>
+<p>{{t "pricing.ends.sites"}}</p>
 <p>{{t "pricing.ends.panel"}}</p>
-</div>
-</section>
-
-<section class="part" aria-labelledby="h-never">
-{{template "head" (dict "Num" "4" "ID" "h-never" "Title" (t "pricing.never.title") "Text" "")}}
-<div>
-<p>{{t "pricing.never.text"}}</p>
-<p class="more"><a href="{{guide "without-panel"}}">{{t "systems.yours.guide"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{repo "LICENSE"}}">{{t "pricing.never.licence"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{account "terms"}}">{{t "footer.terms"}}</a></p>
+<p class="more"><a href="{{guide "without-panel"}}">{{t "systems.yours.guide"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{repo "LICENSE"}}">{{t "pricing.ends.licence"}}</a><span class="sep" aria-hidden="true">·</span><a href="{{account "terms"}}">{{t "footer.terms"}}</a></p>
 </div>
 </section>
 {{- end}}

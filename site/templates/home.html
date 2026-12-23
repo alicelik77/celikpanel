@@ -1,5 +1,5 @@
 {{/* The home page: what the product is, who it is for, what is done with it,
-   what sets it apart, what it costs and how it is installed. Every screen is
+   what sets it apart, what is free and how it is installed. Every screen is
    a part of the real interface or of CelikDBManager (site.go, parts); a screen without a phone cut
    is left out on a phone, its words are not. Tables, measurements and
    release data live on the technical page. */}}
@@ -25,7 +25,7 @@
 <p class="say">{{t "front.say"}}</p>
 <div class="actions">
 <a class="btn light" href="#{{t "front.install.id"}}">{{t "front.install.button"}}</a>
-<a class="btn line" href="#{{t "front.price.id"}}">{{t "front.price.button"}}</a>
+<a class="btn line" href="#{{t "front.free.id"}}">{{t "front.free.button"}}</a>
 </div>
 </div>
 </div>
@@ -177,19 +177,18 @@
 </div>
 </section>
 
-<section class="band tint" id="{{t "front.price.id"}}" aria-labelledby="h-price">
+<section class="band tint" id="{{t "front.free.id"}}" aria-labelledby="h-free">
 <div class="wrap">
-<h2 id="h-price">{{t "front.price.title"}}</h2>
-<div class="prices">
-{{- range $k := (list "today" "one" "then")}}
-<div><p class="when">{{t (print "front.price." $k)}}</p><p class="sum">{{t (print "front.price." $k ".sum")}}</p><p>{{t (print "front.price." $k ".text")}}</p></div>
+<h2 id="h-free">{{t "front.free.title"}}</h2>
+<div class="gifts">
+{{- range $k := (list "all" "card" "dbtool")}}
+<div><h3>{{t (print "front.free." $k)}}</h3><p>{{t (print "front.free." $k ".text")}}</p></div>
 {{- end}}
 </div>
-<div class="prices more-price">
-{{- range $k := (list "beta" "new")}}
-<div><h3>{{t (print "front.price." $k)}}</h3><p>{{t (print "front.price." $k ".text")}}</p></div>
-{{- end}}
-<div><h3>{{t "front.price.without"}}</h3><p>{{t "pricing.ends.panel"}} <a href="{{link "pricing"}}">{{t "home.licence.more"}}</a></p></div>
+<div class="beta">
+<h3>{{t "front.free.beta"}}</h3>
+<p>{{t "front.free.beta.text"}}</p>
+<p><a href="{{link "pricing"}}">{{t "front.free.more"}}</a></p>
 </div>
 </div>
 </section>
