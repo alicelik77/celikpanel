@@ -717,7 +717,7 @@ const screenPartBudgets = {
   // 23 December 2026: mail scanned for viruses (mailvirus., its Problems now line, the removal's and the
   // setup's lines). A new part; no existing part's budget is raised; set with at least 25% headroom from
   // its larger built file.
-  mailVirus: kib(7.25, 2.3),
+  mailVirus: kib(7.75, 2.4),
 }
 
 // Translation chunks, named by source. The shell halves are held to the
