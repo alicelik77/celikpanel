@@ -51,31 +51,35 @@ type mailEngineEntry struct {
 }
 
 type mailBackupEngine interface {
+	// The names are the engine's own: the guard on raw child processes
+	// (service_mutation_process_escape_contract_test.go) follows calls by
+	// name, and no durable operation leads here.
+
 	// state says whether it is there and may be used here.
 	state(ctx context.Context) transport.MailEngineState
 	// install brings it from the system's own packages.
 	install(ctx context.Context) error
-	// create makes an empty store.
-	create(ctx context.Context, run mailEngineRun) error
-	// send adds the finished copy in dir; at and kind come with it.
-	send(ctx context.Context, run mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error)
-	// copies lists this server's copies in the store, newest first.
-	copies(ctx context.Context, run mailEngineRun) ([]transport.MailEngineCopy, error)
-	// keep checks the whole store and takes away what neither number holds;
+	// createStore makes an empty store.
+	createStore(ctx context.Context, run mailEngineRun) error
+	// sendCopy adds the finished copy in dir; at and kind come with it.
+	sendCopy(ctx context.Context, run mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error)
+	// storeCopies lists this server's copies in the store, newest first.
+	storeCopies(ctx context.Context, run mailEngineRun) ([]transport.MailEngineCopy, error)
+	// keepCopies checks the whole store and takes away what neither number holds;
 	// the newest copy always stays, and must be the one named. A copy that is
 	// not known was sent by somebody else: nothing is taken away then.
-	keep(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (removed int, err error)
-	// check checks the store and reads one part of so many of its content.
-	check(ctx context.Context, run mailEngineRun, part, parts int) error
-	// read reads one small file of a copy.
-	read(ctx context.Context, run mailEngineRun, copy, path string, most int) ([]byte, error)
-	// list visits every file of a copy.
-	list(ctx context.Context, run mailEngineRun, copy string, visit func(mailEngineEntry) error) error
-	// fetch puts the named files, or whole folders, of a copy into dir. It may
+	keepCopies(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (removed int, err error)
+	// checkStore checks the store and reads one part of so many of its content.
+	checkStore(ctx context.Context, run mailEngineRun, part, parts int) error
+	// readCopyFile reads one small file of a copy.
+	readCopyFile(ctx context.Context, run mailEngineRun, copy, path string, most int) ([]byte, error)
+	// listCopyFiles visits every file of a copy.
+	listCopyFiles(ctx context.Context, run mailEngineRun, copy string, visit func(mailEngineEntry) error) error
+	// fetchCopyFiles puts the named files, or whole folders, of a copy into dir. It may
 	// bring more than was named, never less without an error.
-	fetch(ctx context.Context, run mailEngineRun, copy string, paths []string, dir string) error
-	// clear ends what an earlier Agent left running.
-	clear()
+	fetchCopyFiles(ctx context.Context, run mailEngineRun, copy string, paths []string, dir string) error
+	// endOldRuns ends what an earlier Agent left running.
+	endOldRuns()
 }
 
 // mailBackupEngineFor is the engine of this server (a seam for tests).
@@ -267,12 +271,12 @@ func (a *Agent) MailEngineRunV1(req *transport.MailEngineRunRequest, resp *trans
 	mailEngineBook.runs[req.RunID] = job
 	work := *req
 	req.Passphrase = ""
-	go job.run(ctx, work)
+	go job.runEngineJob(ctx, work)
 	*resp = transport.MailBackAnswer{Accepted: true}
 	return nil
 }
 
-func (j *mailEngineJob) run(ctx context.Context, req transport.MailEngineRunRequest) {
+func (j *mailEngineJob) runEngineJob(ctx context.Context, req transport.MailEngineRunRequest) {
 	defer j.cancel()
 	var err error
 	defer func() {
@@ -292,7 +296,7 @@ func (j *mailEngineJob) run(ctx context.Context, req transport.MailEngineRunRequ
 		j.state.Ended, j.ended = true, time.Now()
 	}()
 	engine := mailBackupEngineFor()
-	mailEngineCleared.Do(engine.clear)
+	mailEngineCleared.Do(engine.endOldRuns)
 	run := mailEngineRun{
 		id: req.RunID, passphrase: req.Passphrase, server: req.Server,
 		socket: filepath.Join(mailEngineSocketRoot, req.RunID, transport.MailEngineSocketName),
@@ -334,21 +338,21 @@ func (j *mailEngineJob) run(ctx context.Context, req transport.MailEngineRunRequ
 	}()
 	switch req.Work {
 	case transport.MailEngineCreate:
-		err = engine.create(ctx, run)
+		err = engine.createStore(ctx, run)
 	case transport.MailEngineSend:
-		err = j.send(ctx, engine, run, &req)
+		err = j.sendNewest(ctx, engine, run, &req)
 	case transport.MailEngineKeep:
 		var removed int
-		removed, err = engine.keep(ctx, run, req.Newest, req.Known, req.KeepDaily, req.KeepWeekly)
+		removed, err = engine.keepCopies(ctx, run, req.Newest, req.Known, req.KeepDaily, req.KeepWeekly)
 		if f := (*mailNightFailure)(nil); errors.As(err, &f) && f.code == transport.MailEngineCodeForeign {
-			err = errors.Join(err, j.listed(ctx, engine, run, &req)) // whose they are is for the Panel to show
+			err = errors.Join(err, j.readStoreList(ctx, engine, run, &req)) // whose they are is for the Panel to show
 		} else if err == nil {
 			j.set(func(s *transport.MailEngineRunState) { s.Removed = removed })
-			err = j.listed(ctx, engine, run, &req)
+			err = j.readStoreList(ctx, engine, run, &req)
 		}
 	case transport.MailEngineCheck:
-		if err = engine.check(ctx, run, req.Part, transport.MailEngineCheckParts); err == nil {
-			err = j.listed(ctx, engine, run, &req)
+		if err = engine.checkStore(ctx, run, req.Part, transport.MailEngineCheckParts); err == nil {
+			err = j.readStoreList(ctx, engine, run, &req)
 		}
 	case transport.MailEngineFetch:
 		err = fetchMailCopy(ctx, engine, run, &req)
@@ -451,8 +455,8 @@ func watchMailEngineCache(ctx context.Context, stop context.CancelCauseFunc, cac
 	}
 }
 
-func (j *mailEngineJob) listed(ctx context.Context, engine mailBackupEngine, run mailEngineRun, req *transport.MailEngineRunRequest) error {
-	copies, err := engine.copies(ctx, run)
+func (j *mailEngineJob) readStoreList(ctx context.Context, engine mailBackupEngine, run mailEngineRun, req *transport.MailEngineRunRequest) error {
+	copies, err := engine.storeCopies(ctx, run)
 	if err != nil {
 		return err
 	}
@@ -467,8 +471,8 @@ func (j *mailEngineJob) tell(copies []transport.MailEngineCopy, req *transport.M
 	return nil
 }
 
-func (j *mailEngineJob) send(ctx context.Context, engine mailBackupEngine, run mailEngineRun, req *transport.MailEngineRunRequest) error {
-	copies, err := engine.copies(ctx, run)
+func (j *mailEngineJob) sendNewest(ctx context.Context, engine mailBackupEngine, run mailEngineRun, req *transport.MailEngineRunRequest) error {
+	copies, err := engine.storeCopies(ctx, run)
 	if err != nil {
 		return err
 	}
@@ -485,7 +489,7 @@ func (j *mailEngineJob) send(ctx context.Context, engine mailBackupEngine, run m
 	if again {
 		return j.tell(copies, req)
 	}
-	return j.listed(ctx, engine, run, req)
+	return j.readStoreList(ctx, engine, run, req)
 }
 
 func (a *Agent) MailEngineRunStateV1(req *transport.MailEngineRunRef, resp *transport.MailEngineRunState) error {

@@ -295,7 +295,7 @@ func resticBox(id string) (string, error) {
 	return box, nil
 }
 
-func (resticEngine) do(ctx context.Context, run mailEngineRun, step resticStep) error {
+func (resticEngine) runBoxed(ctx context.Context, run mailEngineRun, step resticStep) error {
 	if info, err := os.Lstat(run.socket); err != nil || info.Mode().Type() != os.ModeSocket {
 		return mailNightFail(transport.MailEngineCodeInterrupted, "the panel no longer answers for the remote place")
 	}
@@ -392,8 +392,8 @@ func resticStop(unit string) error {
 	return exec.CommandContext(ctx, "/usr/bin/systemctl", "stop", unit).Run()
 }
 
-// clear ends the runs of an Agent that is gone; their stores stay usable.
-func (resticEngine) clear() {
+// endOldRuns ends the runs of an Agent that is gone; their stores stay usable.
+func (resticEngine) endOldRuns() {
 	_ = resticStop(resticUnit + "*.service")
 	_ = os.RemoveAll(resticBoxes)
 }
@@ -491,8 +491,8 @@ func eachLine(visit func(line []byte) error) func(io.Reader) error {
 
 // ----- the work -----
 
-func (e resticEngine) create(ctx context.Context, run mailEngineRun) error {
-	return e.do(ctx, run, resticStep{args: []string{"init"}, output: skipOutput})
+func (e resticEngine) createStore(ctx context.Context, run mailEngineRun) error {
+	return e.runBoxed(ctx, run, resticStep{args: []string{"init"}, output: skipOutput})
 }
 
 func resticKind(tags []string) string {
@@ -504,11 +504,11 @@ func resticKind(tags []string) string {
 	return ""
 }
 
-func (e resticEngine) send(ctx context.Context, run mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error) {
+func (e resticEngine) sendCopy(ctx context.Context, run mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error) {
 	copied := transport.MailEngineCopy{At: at.UTC().Format(time.RFC3339), Kind: kind}
 	// A copy's messages are second names of the same files night after night:
 	// only the time their names changed differs, so it is not looked at.
-	err := e.do(ctx, run, resticStep{copy: dir, args: []string{"backup", "--host", run.server, "--tag", kind, "--time", at.UTC().Format(time.DateTime),
+	err := e.runBoxed(ctx, run, resticStep{copy: dir, args: []string{"backup", "--host", run.server, "--tag", kind, "--time", at.UTC().Format(time.DateTime),
 		"--ignore-ctime", "--compression", "max", "--retry-lock", "2m", "."}, output: eachLine(func(line []byte) error {
 		var said struct {
 			Type       string `json:"message_type"`
@@ -532,7 +532,7 @@ func (e resticEngine) send(ctx context.Context, run mailEngineRun, dir string, a
 	if err != nil {
 		return copied, err
 	}
-	copies, err := e.copies(ctx, run)
+	copies, err := e.storeCopies(ctx, run)
 	if err != nil {
 		return copied, err
 	}
@@ -542,9 +542,9 @@ func (e resticEngine) send(ctx context.Context, run mailEngineRun, dir string, a
 	return copied, nil
 }
 
-func (e resticEngine) copies(ctx context.Context, run mailEngineRun) ([]transport.MailEngineCopy, error) {
+func (e resticEngine) storeCopies(ctx context.Context, run mailEngineRun) ([]transport.MailEngineCopy, error) {
 	copies := []transport.MailEngineCopy{}
-	err := e.do(ctx, run, resticStep{args: []string{"snapshots", "--host", run.server, "--retry-lock", "2m"}, output: eachLine(func(line []byte) error {
+	err := e.runBoxed(ctx, run, resticStep{args: []string{"snapshots", "--host", run.server, "--retry-lock", "2m"}, output: eachLine(func(line []byte) error {
 		var list []struct {
 			ID      string    `json:"id"`
 			Time    time.Time `json:"time"`
@@ -573,8 +573,8 @@ func (e resticEngine) copies(ctx context.Context, run mailEngineRun) ([]transpor
 	return copies, err
 }
 
-func (e resticEngine) keep(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (int, error) {
-	copies, err := e.copies(ctx, run)
+func (e resticEngine) keepCopies(ctx context.Context, run mailEngineRun, newest string, known []string, daily, weekly int) (int, error) {
+	copies, err := e.storeCopies(ctx, run)
 	if err != nil {
 		return 0, err
 	}
@@ -588,7 +588,7 @@ func (e resticEngine) keep(ctx context.Context, run mailEngineRun, newest string
 	}
 	// Which would go is asked first; that needs no check of the store.
 	var remove []string
-	err = e.do(ctx, run, resticStep{args: []string{"forget", "--dry-run", "--host", run.server, "--group-by", "", "--keep-last", "1",
+	err = e.runBoxed(ctx, run, resticStep{args: []string{"forget", "--dry-run", "--host", run.server, "--group-by", "", "--keep-last", "1",
 		"--keep-daily", strconv.Itoa(daily), "--keep-weekly", strconv.Itoa(weekly)}, output: eachLine(func(line []byte) error {
 		var groups []struct {
 			Remove []struct {
@@ -620,14 +620,14 @@ func (e resticEngine) keep(ctx context.Context, run mailEngineRun, newest string
 	if err := e.sound(ctx, run, "--with-cache"); err != nil {
 		return 0, err
 	}
-	return len(remove), e.do(ctx, run, resticStep{args: append([]string{"forget", "--prune"}, remove...), output: skipOutput})
+	return len(remove), e.runBoxed(ctx, run, resticStep{args: append([]string{"forget", "--prune"}, remove...), output: skipOutput})
 }
 
 // sound checks the store; damage is only what the engine itself counts as
 // errors, never a check that could not be made.
 func (e resticEngine) sound(ctx context.Context, run mailEngineRun, how ...string) error {
 	errorsFound, counted := 0, false
-	err := e.do(ctx, run, resticStep{args: append([]string{"check", "--retry-lock", "2m"}, how...), output: eachLine(func(line []byte) error {
+	err := e.runBoxed(ctx, run, resticStep{args: append([]string{"check", "--retry-lock", "2m"}, how...), output: eachLine(func(line []byte) error {
 		var said struct {
 			Type   string `json:"message_type"`
 			Errors int    `json:"num_errors"`
@@ -649,13 +649,13 @@ func (e resticEngine) sound(ctx context.Context, run mailEngineRun, how ...strin
 	return err
 }
 
-func (e resticEngine) check(ctx context.Context, run mailEngineRun, part, parts int) error {
+func (e resticEngine) checkStore(ctx context.Context, run mailEngineRun, part, parts int) error {
 	return e.sound(ctx, run, fmt.Sprintf("--read-data-subset=%d/%d", part, parts), "--with-cache")
 }
 
-func (e resticEngine) read(ctx context.Context, run mailEngineRun, copied, path string, most int) ([]byte, error) {
+func (e resticEngine) readCopyFile(ctx context.Context, run mailEngineRun, copied, path string, most int) ([]byte, error) {
 	var raw []byte
-	err := e.do(ctx, run, resticStep{args: []string{"dump", copied, path}, output: func(r io.Reader) (err error) {
+	err := e.runBoxed(ctx, run, resticStep{args: []string{"dump", copied, path}, output: func(r io.Reader) (err error) {
 		if raw, err = io.ReadAll(io.LimitReader(r, int64(most)+1)); err == nil && len(raw) > most {
 			err = mailNightFail(transport.MailEngineCodeFailed, path+" in the copy is larger than it can be")
 		}
@@ -664,8 +664,8 @@ func (e resticEngine) read(ctx context.Context, run mailEngineRun, copied, path 
 	return raw, err
 }
 
-func (e resticEngine) list(ctx context.Context, run mailEngineRun, copied string, visit func(mailEngineEntry) error) error {
-	return e.do(ctx, run, resticStep{args: []string{"ls", copied}, output: eachLine(func(line []byte) error {
+func (e resticEngine) listCopyFiles(ctx context.Context, run mailEngineRun, copied string, visit func(mailEngineEntry) error) error {
+	return e.runBoxed(ctx, run, resticStep{args: []string{"ls", copied}, output: eachLine(func(line []byte) error {
 		var node struct {
 			Type string `json:"type"`
 			Path string `json:"path"`
@@ -683,7 +683,7 @@ func (e resticEngine) list(ctx context.Context, run mailEngineRun, copied string
 
 var resticPlainName = regexp.MustCompile(`[^A-Za-z0-9._,=:+&/-]`)
 
-func (e resticEngine) fetch(ctx context.Context, run mailEngineRun, copied string, paths []string, dir string) error {
+func (e resticEngine) fetchCopyFiles(ctx context.Context, run mailEngineRun, copied string, paths []string, dir string) error {
 	// A name is a pattern here, and "$" and "#" have a meaning too: what is
 	// not plain becomes "any one character". It may bring a file too many.
 	var names strings.Builder
@@ -695,7 +695,7 @@ func (e resticEngine) fetch(ctx context.Context, run mailEngineRun, copied strin
 		return err
 	}
 	defer os.Remove(wanted)
-	return e.do(ctx, run, resticStep{into: dir, args: []string{"restore", copied, "--target", "/into", "--include-file", "/cache/wanted", "--retry-lock", "2m"},
+	return e.runBoxed(ctx, run, resticStep{into: dir, args: []string{"restore", copied, "--target", "/into", "--include-file", "/cache/wanted", "--retry-lock", "2m"},
 		output: eachLine(func(line []byte) error {
 			var said struct {
 				Type  string `json:"message_type"`

@@ -45,11 +45,11 @@ type memoryEngine struct {
 func (e *memoryEngine) state(context.Context) transport.MailEngineState {
 	return transport.MailEngineState{Name: "memory", Installed: true, Version: "1"}
 }
-func (e *memoryEngine) install(context.Context) error               { return nil }
-func (e *memoryEngine) create(context.Context, mailEngineRun) error { return e.refuse }
-func (e *memoryEngine) clear()                                      {}
+func (e *memoryEngine) install(context.Context) error                    { return nil }
+func (e *memoryEngine) createStore(context.Context, mailEngineRun) error { return e.refuse }
+func (e *memoryEngine) endOldRuns()                                      {}
 
-func (e *memoryEngine) check(ctx context.Context, run mailEngineRun, _, _ int) error {
+func (e *memoryEngine) checkStore(ctx context.Context, run mailEngineRun, _, _ int) error {
 	if e.filling > 0 {
 		if err := os.WriteFile(filepath.Join(run.cache, "list"), make([]byte, e.filling), 0o600); err != nil {
 			return err
@@ -66,7 +66,7 @@ func (e *memoryEngine) check(ctx context.Context, run mailEngineRun, _, _ int) e
 	return e.refuse
 }
 
-func (e *memoryEngine) send(_ context.Context, _ mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error) {
+func (e *memoryEngine) sendCopy(_ context.Context, _ mailEngineRun, dir string, at time.Time, kind string) (transport.MailEngineCopy, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.dirs = append(e.dirs, dir)
@@ -89,7 +89,7 @@ func (e *memoryEngine) send(_ context.Context, _ mailEngineRun, dir string, at t
 	return copied, errors.Join(err, e.refuse)
 }
 
-func (e *memoryEngine) copies(context.Context, mailEngineRun) ([]transport.MailEngineCopy, error) {
+func (e *memoryEngine) storeCopies(context.Context, mailEngineRun) ([]transport.MailEngineCopy, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	out := []transport.MailEngineCopy{}
@@ -100,7 +100,7 @@ func (e *memoryEngine) copies(context.Context, mailEngineRun) ([]transport.MailE
 	return out, nil
 }
 
-func (e *memoryEngine) keep(_ context.Context, _ mailEngineRun, newest string, known []string, _, _ int) (int, error) {
+func (e *memoryEngine) keepCopies(_ context.Context, _ mailEngineRun, newest string, known []string, _, _ int) (int, error) {
 	for id := range e.stores {
 		if id != newest && !slices.Contains(known, id) {
 			return 0, mailNightFail(transport.MailEngineCodeForeign, "unknown")
@@ -109,11 +109,11 @@ func (e *memoryEngine) keep(_ context.Context, _ mailEngineRun, newest string, k
 	return 0, e.refuse
 }
 
-func (e *memoryEngine) read(_ context.Context, _ mailEngineRun, copied, path string, _ int) ([]byte, error) {
+func (e *memoryEngine) readCopyFile(_ context.Context, _ mailEngineRun, copied, path string, _ int) ([]byte, error) {
 	return []byte(e.files[copied][path]), nil
 }
 
-func (e *memoryEngine) list(_ context.Context, _ mailEngineRun, copied string, visit func(mailEngineEntry) error) error {
+func (e *memoryEngine) listCopyFiles(_ context.Context, _ mailEngineRun, copied string, visit func(mailEngineEntry) error) error {
 	for path, text := range e.files[copied] {
 		if err := visit(mailEngineEntry{path: path, size: int64(len(text))}); err != nil {
 			return err
@@ -122,7 +122,7 @@ func (e *memoryEngine) list(_ context.Context, _ mailEngineRun, copied string, v
 	return nil
 }
 
-func (e *memoryEngine) fetch(_ context.Context, _ mailEngineRun, copied string, paths []string, dir string) error {
+func (e *memoryEngine) fetchCopyFiles(_ context.Context, _ mailEngineRun, copied string, paths []string, dir string) error {
 	e.asked = slices.Sorted(slices.Values(paths))
 	for path, text := range e.files[copied] {
 		if !slices.ContainsFunc(paths, func(one string) bool { return path == one || strings.HasPrefix(path, one+"/") }) {
@@ -557,12 +557,12 @@ func TestResticIsBoxedAndThePassphraseIsNotSeen(t *testing.T) {
 	id := strings.Repeat("b", 64)
 	r.says(t, "backup", `{"message_type":"summary","snapshot_id":"`+id+`","total_files_processed":3,"total_bytes_processed":9}`+"\n", "", 0)
 	r.says(t, "snapshots", snapshotLine(id), "", 0)
-	sent, err := resticEngine{}.send(t.Context(), run, "/srv/night/copy", time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC), transport.MailNightKindNight)
+	sent, err := resticEngine{}.sendCopy(t.Context(), run, "/srv/night/copy", time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC), transport.MailNightKindNight)
 	if err != nil || sent.ID != id || sent.Files != 3 {
 		t.Fatalf("sent %+v, %v", sent, err)
 	}
 	mustDo(t, os.MkdirAll(filepath.Join(r.dir, "into"), 0o700))
-	mustDo(t, resticEngine{}.fetch(t.Context(), run, id, []string{"/mail/cur/a#b$c*[d]:2,S", "/account.json"}, filepath.Join(r.dir, "into")))
+	mustDo(t, resticEngine{}.fetchCopyFiles(t.Context(), run, id, []string{"/mail/cur/a#b$c*[d]:2,S", "/account.json"}, filepath.Join(r.dir, "into")))
 	args, env := r.read("args"), r.read("env")
 	if r.read("stdin") != enginePass+"\n" {
 		t.Fatal("the passphrase did not reach the program")
@@ -583,7 +583,7 @@ func TestResticIsBoxedAndThePassphraseIsNotSeen(t *testing.T) {
 		t.Fatal("the names of the messages stay in the cache")
 	}
 	run.socket += "-gone"
-	if f := mailEngineFailureOf(resticEngine{}.create(t.Context(), run)); f.code != transport.MailEngineCodeInterrupted {
+	if f := mailEngineFailureOf(resticEngine{}.createStore(t.Context(), run)); f.code != transport.MailEngineCodeInterrupted {
 		t.Fatalf("without the panel: %+v", f)
 	}
 }
@@ -606,7 +606,7 @@ func TestResticEndings(t *testing.T) {
 		{226, "", transport.MailEngineCodeBox},
 	} {
 		r.says(t, "init", "", one.stderr+"\n", one.code)
-		f := mailEngineFailureOf(resticEngine{}.create(t.Context(), run))
+		f := mailEngineFailureOf(resticEngine{}.createStore(t.Context(), run))
 		if f.code != one.reason || transport.MailEngineClassOf(f.code) == "" || strings.Contains(f.detail, enginePass) {
 			t.Errorf("%d %q: %s (%s), want %s", one.code, one.stderr, f.code, f.detail, one.reason)
 		}
@@ -615,7 +615,7 @@ func TestResticEndings(t *testing.T) {
 	// end and found errors does.
 	for code, reason := range map[int]string{130: transport.MailEngineCodeInterrupted, 1: transport.MailEngineCodeDamaged} {
 		r.says(t, "check", `{"message_type":"summary","num_errors":1}`+"\n", "", code)
-		if f := mailEngineFailureOf(resticEngine{}.check(t.Context(), run, 1, 7)); f == nil || f.code != reason {
+		if f := mailEngineFailureOf(resticEngine{}.checkStore(t.Context(), run, 1, 7)); f == nil || f.code != reason {
 			t.Errorf("check ended with %d: %v, want %s", code, f, reason)
 		}
 	}
@@ -652,7 +652,7 @@ func TestResticKeepsWhenInDoubt(t *testing.T) {
 		r.says(t, "snapshots", one.listed, "", 0)
 		r.says(t, "forget", one.removes, "", 0)
 		r.says(t, "check", one.check, "", 0)
-		removed, err := resticEngine{}.keep(t.Context(), run, newest, []string{older, oldest}, 7, 4)
+		removed, err := resticEngine{}.keepCopies(t.Context(), run, newest, []string{older, oldest}, 7, 4)
 		reason := ""
 		if err != nil {
 			reason = mailEngineFailureOf(err).code

@@ -18,7 +18,7 @@ func (noMailBackupEngine) state(context.Context) transport.MailEngineState {
 
 func (noMailBackupEngine) install(context.Context) error { return errMailBackLinux() }
 
-func (noMailBackupEngine) clear() {}
+func (noMailBackupEngine) endOldRuns() {}
 
 func sendMailCopy(context.Context, mailBackupEngine, mailEngineRun, *transport.MailEngineRunRequest, []transport.MailEngineCopy) (transport.MailEngineCopy, bool, error) {
 	return transport.MailEngineCopy{}, false, errMailBackLinux()

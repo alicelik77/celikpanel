@@ -100,7 +100,7 @@ func sendMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineRu
 	if err != nil {
 		return none, false, err
 	}
-	sent, err = engine.send(ctx, run, filepath.Join(rootPath, mailNightsFolder, dir, newest.name), newest.at, newest.kind)
+	sent, err = engine.sendCopy(ctx, run, filepath.Join(rootPath, mailNightsFolder, dir, newest.name), newest.at, newest.kind)
 	if ctx.Err() != nil {
 		return none, false, ctx.Err()
 	}
@@ -166,7 +166,7 @@ func markMailCopiesHere(copies []transport.MailEngineCopy, req *transport.MailEn
 // mailEngineCopyIsOf: the copy's own record is this mailbox's, by the same rule
 // as for the copies on this server.
 func mailEngineCopyIsOf(ctx context.Context, engine mailBackupEngine, run mailEngineRun, copy string, box transport.MailBackMailbox) error {
-	raw, err := engine.read(ctx, run, copy, "/"+mailNightAccountFile, mailNightAccountLimit)
+	raw, err := engine.readCopyFile(ctx, run, copy, "/"+mailNightAccountFile, mailNightAccountLimit)
 	if err != nil {
 		return err
 	}
@@ -270,7 +270,7 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 	var there strings.Builder
 	var bytes, needed int64
 	names, beside := 0, int64(0)
-	err = engine.list(ctx, run, req.Copy, func(entry mailEngineEntry) error {
+	err = engine.listCopyFiles(ctx, run, req.Copy, func(entry mailEngineEntry) error {
 		dir, name := path.Split(entry.path)
 		sub := path.Base(dir)
 		mail := strings.HasPrefix(dir, "/mail/")
@@ -371,7 +371,7 @@ func fetchMailCopy(ctx context.Context, engine mailBackupEngine, run mailEngineR
 			}
 		}
 	}()
-	err = engine.fetch(watched, run, req.Copy, paths, filepath.Join(rootPath, mailFetchedFolder, req.BackJob, work))
+	err = engine.fetchCopyFiles(watched, run, req.Copy, paths, filepath.Join(rootPath, mailFetchedFolder, req.BackJob, work))
 	if cause := context.Cause(watched); cause != nil {
 		return cause
 	}
