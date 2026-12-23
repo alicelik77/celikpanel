@@ -2,8 +2,8 @@
 id: mail
 title: E-posta ve web postası
 roles: [admin, reseller, customer]
-topics: [domain.mail#mailboxes, mail-backups#nightly]
-keywords: [e-posta, posta kutusu, kota, dolu, yönlendirme, yönlendirici, web postası, webmail, roundcube, imap, smtp, outlook, thunderbird, otomatik yanıt, catch-all, yedek, gecelik kopya, silinen ileti]
+topics: [domain.mail#mailboxes]
+keywords: [e-posta, posta kutusu, kota, dolu, yönlendirme, yönlendirici, web postası, webmail, roundcube, imap, smtp, outlook, thunderbird, otomatik yanıt, catch-all]
 ---
 
 Posta kutuları bir alan adına aittir. Alan adını, sonra **E-posta** bölümünü açın. Bölüm, sunucuda posta hizmeti varsa görünür. Planınız e-postayı kapsamıyorsa soluk görünür ve kimin ekleyebileceğini söyler.
@@ -86,20 +86,6 @@ Sonra:
 
 Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer.
 
-## Postaların gecelik kopyaları {#nightly}
+## Postaların gecelik kopyaları {#copies}
 
-Her posta kutusu, sunucu saatiyle 02.30 dolayından başlayarak her gece bir kez, sırayla ve kendiliğinden kopyalanır. Açmanız gereken bir şey yoktur. Son 14 gece saklanır; yönetici Sunucu menüsündeki **Posta yedekleri** sayfasında 3 ile 60 arasında bir sayı seçebilir. Kopya alınırken posta gelmeye devam eder.
-
-:::warning
-Kopyalar postalarla aynı sunucuda, aynı diskte durur. Yanlışlıkla silinen bir ileti içindir. Disk kaybolursa postalar da bu kopyalar da birlikte kaybolur.
-:::
-
-Bir kopyada bütün klasörlerdeki bütün iletiler, süzgeçler, kutunun buradaki ayarları (özet olarak parola, boyut, yönlendirme, otomatik yanıt) ve web postası kuruluysa oradaki kişiler ile ayarlar bulunur. Kopyalar paketin alanından sayılmaz. Kutuda duran bir ileti ikinci kez yer kaplamaz; silinen bir iletinin yeri, onu tutan son kopya silinince boşalır.
-
-Alan adının **Posta** bölümündeki **Posta yedekleri** sekmesi her kutu için kaç kopya olduğunu, en yenisini, en eskisini ve kapladıkları yeri gösterir. **Şimdi yedekle**, alan adının bütün kutularından hemen bir kopya daha alır. Böyle alınanların en yeni üçü gecelerin yanında saklanır. Böyle kopyalanan bir kutu, düğmeyle bir saat sonra yeniden kopyalanabilir.
-
-Bir kutu kopyalanamadıysa satırı nedenini, kimin ne yapacağını ve ne zaman yeniden deneneceğini söyler; önceki kopyalar durur. Diskte 2 GB'den az boş yer varsa ya da dosya numarası neredeyse kalmadıysa kopya alınmaz, çünkü posta durur: önce en eski kopyalar silinir, her kutunun en yeni üçü kalır. Diske her saat bakılır. Bu yetmezse yönetici, disk dolmak üzereyken **Posta yedekleri** sayfasında **En yenisi dışındaki kopyaları sil…** düğmesini bulur. Bir kopya tuttuğu sürece posta silmek tek başına yer açmaz.
-
-Bir kutu ya da alan adı silinince gecelik kopyaları da postası gibi 30 gün saklanır; **Bakım** sayfasındaki **Silmelerden kalanlar** listesindedir.
-
-Sunucunun yöneticisinin bir iletiyi kopyadan nasıl çıkaracağı [Sunucuyu CelikPanel'siz yönetmek](guide:without-panel#mail-copies) bölümünde yazar.
+Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız [Postaların gecelik kopyaları](guide:backups#nightly).

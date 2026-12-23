@@ -39,14 +39,8 @@ const chapter = {
     ["p","Sonra:"],
     ["ol",["Alan adının DNS'ini (MX kaydını) bu sunucuya çevirin. Yeni postalar artık buraya gelir.",["Birkaç gün sonra ",["b","Yeniden kopyala"]," düğmesine basın. Yalnızca arada eski sunucuya gelenler kopyalanır: bu aracın daha önce kopyaladığı posta yeniden kopyalanmaz, o zamandan beri orada silinenler burada da silinir. Pencere sorduğunda onaylayın. Parolalar saklanmadığı için yeniden sorulur."],"Eski hesabı kapatmadan önce iki hafta daha tutun."]],
     ["p","Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlış parolayı ya da başka adlara verilmiş bir sertifikayı siz düzeltirsiniz; küçük kalan posta kutusuna daha büyük bir boyut verilir; yarıda kalan kopyalama yeniden başlatılır ve kaldığı yerden sürer."],
-    ["h",2,"nightly","Postaların gecelik kopyaları"],
-    ["p",["Her posta kutusu, sunucu saatiyle 02.30 dolayından başlayarak her gece bir kez, sırayla ve kendiliğinden kopyalanır. Açmanız gereken bir şey yoktur. Son 14 gece saklanır; yönetici Sunucu menüsündeki ",["b","Posta yedekleri"]," sayfasında 3 ile 60 arasında bir sayı seçebilir. Kopya alınırken posta gelmeye devam eder."]],
-    ["warn",[["p","Kopyalar postalarla aynı sunucuda, aynı diskte durur. Yanlışlıkla silinen bir ileti içindir. Disk kaybolursa postalar da bu kopyalar da birlikte kaybolur."]]],
-    ["p","Bir kopyada bütün klasörlerdeki bütün iletiler, süzgeçler, kutunun buradaki ayarları (özet olarak parola, boyut, yönlendirme, otomatik yanıt) ve web postası kuruluysa oradaki kişiler ile ayarlar bulunur. Kopyalar paketin alanından sayılmaz. Kutuda duran bir ileti ikinci kez yer kaplamaz; silinen bir iletinin yeri, onu tutan son kopya silinince boşalır."],
-    ["p",["Alan adının ",["b","Posta"]," bölümündeki ",["b","Posta yedekleri"]," sekmesi her kutu için kaç kopya olduğunu, en yenisini, en eskisini ve kapladıkları yeri gösterir. ",["b","Şimdi yedekle"],", alan adının bütün kutularından hemen bir kopya daha alır. Böyle alınanların en yeni üçü gecelerin yanında saklanır. Böyle kopyalanan bir kutu, düğmeyle bir saat sonra yeniden kopyalanabilir."]],
-    ["p",["Bir kutu kopyalanamadıysa satırı nedenini, kimin ne yapacağını ve ne zaman yeniden deneneceğini söyler; önceki kopyalar durur. Diskte 2 GB'den az boş yer varsa ya da dosya numarası neredeyse kalmadıysa kopya alınmaz, çünkü posta durur: önce en eski kopyalar silinir, her kutunun en yeni üçü kalır. Diske her saat bakılır. Bu yetmezse yönetici, disk dolmak üzereyken ",["b","Posta yedekleri"]," sayfasında ",["b","En yenisi dışındaki kopyaları sil…"]," düğmesini bulur. Bir kopya tuttuğu sürece posta silmek tek başına yer açmaz."]],
-    ["p",["Bir kutu ya da alan adı silinince gecelik kopyaları da postası gibi 30 gün saklanır; ",["b","Bakım"]," sayfasındaki ",["b","Silmelerden kalanlar"]," listesindedir."]],
-    ["p",["Sunucunun yöneticisinin bir iletiyi kopyadan nasıl çıkaracağı ",["g","without-panel","mail-copies","Sunucuyu CelikPanel'siz yönetmek"]," bölümünde yazar."]],
+    ["h",2,"copies","Postaların gecelik kopyaları"],
+    ["p",["Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız ",["g","backups","nightly","Postaların gecelik kopyaları"],"."]],
   ],
 } as unknown as GuideChapter;
 

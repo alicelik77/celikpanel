@@ -262,7 +262,7 @@ func (n *mailNights) makeRoom() ([]transport.MailNightEvicted, error) {
 		if short == nil {
 			break
 		}
-		if err := n.root.RemoveAll(path.Join(mailNightAccountDir(one.domainID, one.accountID), one.copy.name)); err != nil {
+		if err := n.removeCopy(mailNightAccountDir(one.domainID, one.accountID), one.copy.name); err != nil {
 			return nil, err
 		}
 		touched[one.accountID] = one.domainID
@@ -325,7 +325,7 @@ func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, re
 	}
 	var failed error
 	for i := 0; i < len(copies)-1; i++ {
-		if err := nights.root.RemoveAll(path.Join(dir, copies[i].name)); err != nil {
+		if err := nights.removeCopy(dir, copies[i].name); err != nil {
 			failed = errors.Join(failed, err)
 			continue
 		}
@@ -340,6 +340,7 @@ func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, re
 
 // keepMailNightFloor is makeRoom without a copy to be made.
 func keepMailNightFloor() ([]transport.MailNightEvicted, error) {
+	sweepMailBack()
 	nights, err := openMailNights(false)
 	if err != nil || nights == nil {
 		return nil, err
@@ -526,7 +527,7 @@ func finishMailNight(req *transport.MailNightFinishRequest, resp *transport.Mail
 		return err
 	}
 	for _, one := range mailNightsToPrune(copies, req.Nights) {
-		if err := nights.root.RemoveAll(path.Join(dir, one.name)); err != nil {
+		if err := nights.removeCopy(dir, one.name); err != nil {
 			log.Printf("mail copy: an old copy of mailbox #%d was not removed and is tried again: %v", req.AccountID, err)
 		}
 	}

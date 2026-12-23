@@ -147,6 +147,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstalledServiceIDsStrict Agent.ListBackups Agent.ListCronJobs Agent.ListFiles
 		Agent.CheckMailCopyV1 Agent.MailCopyStatusV1
 		Agent.MailSearchStatusV1
+		Agent.MailBackCopiesV1 Agent.MailBackStatusV1 Agent.MailBackMessagesV1
 		Agent.ListNodeLTS Agent.ListNodeVersions Agent.ListServiceInstances
 		Agent.ListSystemSQLiteDatabases Agent.MailFilterWiringState Agent.MailHealth
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
@@ -266,6 +267,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.MailSearchPackageV1 Agent.MailSearchApplyV1 Agent.MailSearchMailboxV1 Agent.MailSearchStopV1
 		Agent.MailNightMakeV1 Agent.MailNightFinishV1
 		Agent.MailNightFloorV1 Agent.MailNightThinV1
+		Agent.MailBackLookV1 Agent.MailBackPutV1 Agent.MailBackStopV1
 	`),
 	agentRPCAuthGroup(agentRPCEffectHostMutation, agentRPCCapabilityFilesystem, `
 		Agent.ChmodFile Agent.ClearLogs Agent.CreateFileOrDir Agent.DeleteFileOrDir
@@ -514,10 +516,18 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.MailSearchStopV1":    agentRPCMutationTimeout,
 	// Nightly copies: making one links every message of one mailbox; giving
 	// it its name writes the disk out and removes old copies.
-	"Agent.MailNightMakeV1":              agentRPCMailNightTimeout,
-	"Agent.MailNightFinishV1":            agentRPCMailNightTimeout,
-	"Agent.MailNightFloorV1":             agentRPCMailNightTimeout,
-	"Agent.MailNightThinV1":              agentRPCMailNightTimeout,
+	"Agent.MailNightMakeV1":   agentRPCMailNightTimeout,
+	"Agent.MailNightFinishV1": agentRPCMailNightTimeout,
+	"Agent.MailNightFloorV1":  agentRPCMailNightTimeout,
+	"Agent.MailNightThinV1":   agentRPCMailNightTimeout,
+	// Bringing mail back: starting and stopping answer at once; the list of
+	// copies reads a small file of each (the Agent bounds it at 40 seconds).
+	"Agent.MailBackCopiesV1":             agentRPCStandardReadTimeout,
+	"Agent.MailBackMessagesV1":           agentRPCStandardReadTimeout,
+	"Agent.MailBackStatusV1":             agentRPCQuickReadTimeout,
+	"Agent.MailBackLookV1":               agentRPCMutationTimeout,
+	"Agent.MailBackPutV1":                agentRPCMutationTimeout,
+	"Agent.MailBackStopV1":               agentRPCMutationTimeout,
 	"Agent.TogglePHPExtension":           agentRPCMutationTimeout,
 	"Agent.UpdateConfig":                 agentRPCMutationTimeout,
 	"Agent.UpdateCronJob":                agentRPCMutationTimeout,

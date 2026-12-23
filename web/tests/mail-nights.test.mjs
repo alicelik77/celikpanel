@@ -1,6 +1,5 @@
-// Nightly mail copies (23 Dec 2026): the words exist in both languages and
-// promise no way to bring mail back that is not on the screen; the sentence
-// about the same disk is first; a mailbox that could not be copied says why,
+// Nightly mail copies (23 Dec 2026): the words exist in both languages; the
+// sentence about the same disk is first; a mailbox that could not be copied says why,
 // what comes next and when it is tried again, and is called a failure only
 // when it is one; "Back up now" sends once and reads again; the number of
 // nights is saved only by Save.
@@ -28,11 +27,9 @@ test('every word exists in English and Turkish with the same values', () => {
   }
 });
 
-test('no text promises to bring mail back, and the disk sentence says what is lost', () => {
-  for (const [key, text] of Object.entries({ ...enMailNights })) assert.doesNotMatch(text, /restor|bring|get .* back/i, key);
-  for (const [key, text] of Object.entries({ ...trMailNights })) assert.doesNotMatch(text, /geri (yükle|getir|al(?!ınamaz))/i, key);
-  assert.match(enMailNights['mnight.sameDisk'], /If the disk is lost, the mail and these copies are lost together/);
-  assert.match(trMailNights['mnight.sameDisk'], /Disk kaybolursa postalar da bu kopyalar da birlikte kaybolur/);
+test('the disk sentence says what can come back and what is lost', () => {
+  assert.equal(enMailNights['mnight.sameDisk'], 'This mail is kept only on this server. A deleted message can be brought back, but if the server’s disk is lost, the mail and these copies are lost together.');
+  assert.equal(trMailNights['mnight.sameDisk'], 'Bu postalar yalnız bu sunucuda saklanıyor. Silinen bir ileti geri getirilebilir; ama sunucunun diski kaybolursa postalar da bu kopyalar da birlikte kaybolur.');
 });
 
 test('every reason the server can give has its own two sentences', () => {
@@ -65,9 +62,10 @@ const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value
 globalThis.nightWords = { locale: 'en', t: say };
 const stub = dataModule(`
   import React from '${reactURL}';
-  ${['Archive', 'Mail', 'ShieldAlert', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'Trash2'].map((name) => `export const ${name} = () => null;`).join('\n')}
+  ${['Archive', 'Mail', 'Undo2', 'ShieldAlert', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'Trash2'].map((name) => `export const ${name} = () => null;`).join('\n')}
   export const useI18n = () => globalThis.nightWords;
   export const useMailNightsWords = useI18n;
+  export const useMailBackWords = useI18n;
   export const useAuth = () => ({ role: globalThis.nightTest.role });
   export const useNavigate = () => () => true;
   export const Link = (props) => React.createElement('a', { href: props.to }, props.children);
@@ -76,7 +74,7 @@ const stub = dataModule(`
 `);
 const shared = sharedLayer(stub);
 const partsURL = shared.compile('components/MailNightsParts.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL });
-const tab = (await import(shared.compile('components/DomainMailBackups.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL }))).DomainMailBackups;
+const tab = (await import(shared.compile('components/DomainMailBackups.tsx', { '/i18n/mailNights': stub, '/i18n/mailBack': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL }))).DomainMailBackups;
 const page = (await import(shared.compile('components/MailBackupsPage.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL }))).MailBackupsPage;
 
 const words = (node) => (typeof node === 'string' ? node : (node?.children ?? []).map(words).join(' '));
@@ -108,7 +106,7 @@ test('the tab says the disk sentence first, then each mailbox; Back up now sends
   let queued = false;
   await mounted(tab, { domainId: 101 }, { answers: { GET: () => domainView({ mailboxes: [box({ state: queued ? 'queued' : 'done' })] }), POST: () => { queued = true; return { queued: 1 }; } } }, async (tree, calls) => {
     const text = words(tree.toJSON());
-    assert.ok(text.indexOf('If the disk is lost') < text.indexOf('info@example.test'));
+    assert.ok(text.indexOf('disk is lost') < text.indexOf('info@example.test'));
     assert.match(text, /Copies kept: 3; newest/);
     assert.match(text, /The copies take 2\.0 KB of their own/);
     const button = marked(tree, 'data-mail-night-start').find((node) => node.type === 'button');

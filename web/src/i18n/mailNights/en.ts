@@ -1,13 +1,12 @@
 // Route-scoped copy of the nightly mail copies (23 Dec 2026, like ../mailCopy):
 // the "Mail backups" tab of a domain's Mail section and the administrator's
-// "Mail backups" page. It ships with those lazy chunks. Until bringing mail
-// back is on the screen, no text here promises it.
+// "Mail backups" page. It ships with those lazy chunks.
 //
 // Gecelik posta kopyalarının kendi metni: tembel paketle gelir.
 
 export const enMailNights = {
     'mnight.title': 'Mail backups',
-    'mnight.sameDisk': 'These copies are on this server’s own disk, beside the mail. They are for a message deleted by mistake. If the disk is lost, the mail and these copies are lost together.',
+    'mnight.sameDisk': 'This mail is kept only on this server. A deleted message can be brought back, but if the server’s disk is lost, the mail and these copies are lost together.',
     'mnight.intro': 'Every mailbox is copied once a night by itself. The last {n} nights are kept; older ones are deleted by themselves. The copies do not count against the plan.',
     'mnight.next': 'Next night: {date}.',
     'mnight.runningNow': 'Tonight’s copies are being made now.',

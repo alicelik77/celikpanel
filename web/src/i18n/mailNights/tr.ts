@@ -5,7 +5,7 @@ import type { MailNightsKey } from './en';
 
 export const trMailNights: Record<MailNightsKey, string> = {
     'mnight.title': 'Posta yedekleri',
-    'mnight.sameDisk': 'Bu kopyalar bu sunucunun kendi diskinde, postaların yanında durur. Yanlışlıkla silinen bir ileti içindir. Disk kaybolursa postalar da bu kopyalar da birlikte kaybolur.',
+    'mnight.sameDisk': 'Bu postalar yalnız bu sunucuda saklanıyor. Silinen bir ileti geri getirilebilir; ama sunucunun diski kaybolursa postalar da bu kopyalar da birlikte kaybolur.',
     'mnight.intro': 'Her posta kutusu her gece bir kez kendiliğinden kopyalanır. Son {n} gece saklanır, daha eskileri kendiliğinden silinir. Kopyalar paketin alanından sayılmaz.',
     'mnight.next': 'Sıradaki gece: {date}.',
     'mnight.runningNow': 'Bu gecenin kopyaları şimdi alınıyor.',

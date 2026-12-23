@@ -88,7 +88,7 @@ sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored a
 sudo rm -r back
 ```
 
-`all` brings back every message; `mailbox Sent` in its place brings back one folder. Without the panel no new copies are made, and none is deleted.
+`all` brings back every message; `mailbox Sent` in its place brings back one folder. Without the panel no new copies are made, and none is deleted. A folder `.celikpanel-mail-back` beside the copies is left only when bringing mail back in the panel was cut off; it holds second names of messages and can be deleted.
 
 When the panel's data was put back to an earlier state, a new mailbox can get a number that another mailbox had. The panel then copies nothing for it and names the folder of the other mailbox's copies. Move that folder to another place, and the copies of the new mailbox begin by themselves:
 

@@ -586,7 +586,7 @@ export const trDashboardScreens: Record<DashboardScreenKey, string> = {
     'audit.resource.mail_night_settings': 'Posta yedekleri',
     'dashboard.audit.action.mail.night.settings': 'saklanan posta yedeği gecelerinin sayısını değiştirdi',
     'dashboard.audit.action.mail.night.thin': 'her kutunun en yenisi dışındaki posta kopyalarını sildi',
-    'dashboard.audit.action.mail.night.start': '{target} posta kutularının yedeğini başlattı',
+    'dashboard.audit.action.mail.night.start': 'posta kutularının yedeğini başlattı',
     'dashboard.audit.action.mail.search.on': 'ileti içinde aramayı açtı',
     'dashboard.audit.action.mail.search.off': 'ileti içinde aramayı kapattı',
     'dashboard.audit.action.mail.search.stop': 'posta kutularının dizinlenmesini durdurdu',

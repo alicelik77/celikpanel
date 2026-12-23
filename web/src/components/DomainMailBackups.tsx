@@ -1,5 +1,6 @@
-import { Archive, Mail } from 'lucide-react';
+import { Archive, Mail, Undo2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { useMailBackWords } from '../i18n/mailBack';
 import { useMailNightsWords } from '../i18n/mailNights';
 import { apiErrorText, readApiError } from '../lib/apiError';
 import { formatDateTime } from '../lib/dateFormat';
@@ -51,8 +52,13 @@ function BoxRow({ box }: { box: NightBox }) {
     );
 }
 
-export function DomainMailBackups({ domainId, readOnly = false }: { domainId: number; readOnly?: boolean }) {
-    const { t, locale } = useMailNightsWords();
+export function DomainMailBackups({ domainId, readOnly = false, onBringBack }: {
+    domainId: number;
+    readOnly?: boolean;
+    /** Opens "Bring mail back" for these mailboxes. */
+    onBringBack: (boxes: Array<{ id: number; address: string }>) => void;
+}) {
+    const { t, locale } = useMailBackWords();
     const { role } = useAuth();
     const url = domainMailNightsURL(domainId);
     const read = useRemote(url, decodeDomainNights);
@@ -107,6 +113,12 @@ export function DomainMailBackups({ domainId, readOnly = false }: { domainId: nu
                                             {nightsUnderWay(value) > 0 && !value.paused ? t('mnight.working', { n: nightsUnderWay(value) })
                                                 : value.pressAgainAt ? t('mnight.again', { date: formatDateTime(value.pressAgainAt, locale) }) : t('mnight.nowHint')}
                                         </p>
+                                    </div>
+                                )}
+                                {!readOnly && value.mayStart && (
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <Button type="button" icon={Undo2} onClick={() => onBringBack(value.boxes)} className="max-sm:min-h-11" data-mail-back-open="">{t('mback.open')}</Button>
+                                        <p className="min-w-0 max-w-[60ch] flex-1 basis-60 text-xs text-fg-muted">{t('mback.openHint')}</p>
                                     </div>
                                 )}
                                 <ul className="divide-y divide-border rounded-lg border border-border bg-surface">

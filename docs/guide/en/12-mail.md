@@ -2,8 +2,8 @@
 id: mail
 title: Mail and webmail
 roles: [admin, reseller, customer]
-topics: [domain.mail#mailboxes, mail-backups#nightly]
-keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all, backup, nightly copy, deleted message]
+topics: [domain.mail#mailboxes]
+keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all]
 ---
 
 Mailboxes belong to a domain. Open the domain, then its **Mail** section. The section is there when the server has a mail service. If your plan does not include mail, it is shown faded and says who can add it.
@@ -86,20 +86,6 @@ Then:
 
 When a line cannot go on, it says why and who acts. A wrong password or a certificate for other names is yours to correct; a mailbox that is too small needs a larger size; an interrupted copy is started again and goes on from where it was.
 
-## Nightly copies of the mail {#nightly}
+## Nightly copies of the mail {#copies}
 
-Every mailbox is copied once a night by itself, from about 02:30 server time, one mailbox after the other. There is nothing to turn on. The last 14 nights are kept; the administrator can choose from 3 to 60 on **Mail backups** in the Server menu. Mail goes on arriving while a copy is made.
-
-:::warning
-The copies are on the same server and the same disk as the mail. They are for a message deleted by mistake. When the disk is lost, the mail and these copies are lost together.
-:::
-
-A copy holds every message in every folder, the filters, the mailbox's settings here (password as a hash, size, forwarding, out-of-office reply) and, when webmail is installed, its contacts and settings. The copies do not count against the plan. A message still in the mailbox takes no room twice; the room of a deleted message is freed only when the last copy that has it goes.
-
-On the domain's **Mail** section, **Mail backups** shows for each mailbox how many copies there are, the newest and the oldest, and how much room they take. **Back up now** makes one more copy of every mailbox of the domain at once. The newest three made this way are kept beside the nights. A mailbox copied this way can be copied by the button again after an hour.
-
-When a mailbox could not be copied, its row says why, who acts and when it is tried again; the earlier copies stay. Below 2 GB of free disk, or when the disk has almost no file numbers left, no copy is made, because mail would stop: the oldest copies are deleted first, and the newest three of each mailbox stay. The disk is looked at every hour. If that is not enough, the administrator finds the button **Delete all copies but the newest…** on **Mail backups** while the disk is nearly full. Deleting mail alone frees no room while a copy still holds it.
-
-When a mailbox or a domain is deleted, its nightly copies are kept 30 days like its mail, on **Maintenance**, **What deletions left**.
-
-How the server's administrator gets a message out of a copy is in [Running the server without CelikPanel](guide:without-panel#mail-copies).
+Every mailbox is copied each night by itself, and a deleted message can be brought back: see [Nightly copies of the mail](guide:backups#nightly).

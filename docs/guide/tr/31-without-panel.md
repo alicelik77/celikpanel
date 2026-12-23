@@ -88,7 +88,7 @@ sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored a
 sudo rm -r back
 ```
 
-`all` bütün iletileri getirir; yerine `mailbox Sent` yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez.
+`all` bütün iletileri getirir; yerine `mailbox Sent` yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez. Kopyaların yanındaki `.celikpanel-mail-back` klasörü, yalnız paneldeki bir geri getirme yarıda kesildiyse kalır; iletilerin ikinci adlarını tutar ve silinebilir.
 
 Panelin verileri eski bir duruma döndürüldüyse yeni bir kutu, daha önce başka bir kutunun olan numarayı alabilir. Panel o zaman bu kutu için hiçbir şey kopyalamaz ve öteki kutunun kopyalarının klasörünü yazar. O klasörü başka bir yere koyun; yeni kutunun kopyaları kendiliğinden başlar:
 

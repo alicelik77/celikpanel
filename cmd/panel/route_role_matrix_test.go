@@ -567,6 +567,12 @@ func TestAlpha114DomainSubroutesFollowTheirTeamCapability(t *testing.T) {
 		{http.MethodPut, "/api/v1/domains/7/mail/autoresponder", "mail", core.TeamCapabilityMail, core.TeamPermissionManage},
 		{http.MethodGet, "/api/v1/domains/7/mail/backups", "mail-backups", core.TeamCapabilityMail, core.TeamPermissionView},
 		{http.MethodPost, "/api/v1/domains/7/mail/backups", "mail-backups", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore/status", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodGet, "/api/v1/domains/7/mail/restore/messages", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore/put", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
+		{http.MethodPost, "/api/v1/domains/7/mail/restore/stop", "mail-restore", core.TeamCapabilityMail, core.TeamPermissionManage},
 	}
 	for _, row := range rows {
 		match, ok := matchDomainSubroute(httptest.NewRequest(row.method, row.path, nil))

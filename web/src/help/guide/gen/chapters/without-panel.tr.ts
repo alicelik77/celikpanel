@@ -31,7 +31,7 @@ const chapter = {
     ["pre","cd /var/mail/vhosts\nsudo grep -rl --include=account.json '\"info@example.com\"' .celikpanel-mail-nights"],
     ["p",["Adındaki sayı daha büyük olan kopya daha yenidir. İletileri kutuya, ",["b","Restored"]," altındaki klasörlere geri getirmek için ikinci bir kopya üzerinde çalışın, çünkü posta sunucusu okuduğu yere yazar; iletilerin boyutu kadar boş yer gerekir:"]],
     ["pre","sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back\nsudo chown -R vmail:vmail back\nsudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all\nsudo rm -r back"],
-    ["p",[["c","all"]," bütün iletileri getirir; yerine ",["c","mailbox Sent"]," yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez."]],
+    ["p",[["c","all"]," bütün iletileri getirir; yerine ",["c","mailbox Sent"]," yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez. Kopyaların yanındaki ",["c",".celikpanel-mail-back"]," klasörü, yalnız paneldeki bir geri getirme yarıda kesildiyse kalır; iletilerin ikinci adlarını tutar ve silinebilir."]],
     ["p","Panelin verileri eski bir duruma döndürüldüyse yeni bir kutu, daha önce başka bir kutunun olan numarayı alabilir. Panel o zaman bu kutu için hiçbir şey kopyalamaz ve öteki kutunun kopyalarının klasörünü yazar. O klasörü başka bir yere koyun; yeni kutunun kopyaları kendiliğinden başlar:"],
     ["pre","sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34"],
   ],

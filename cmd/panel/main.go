@@ -536,6 +536,13 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 		// 23 Dec 2026: the nightly copies of the domain's mailboxes. Mail and
 		// backup rights are both needed (mail_nights.go).
 		match.kind, match.methods = mailNightRoute, getPost
+	case "mail/restore":
+		// Bringing mail back from those copies (mail_back.go).
+		match.kind, match.methods = mailBackRoute, getPost
+	case "mail/restore/status", "mail/restore/messages":
+		match.kind, match.methods = mailBackRoute, []string{http.MethodGet}
+	case "mail/restore/put", "mail/restore/stop":
+		match.kind, match.methods = mailBackRoute, []string{http.MethodPost}
 	case "mail/copy/check", "mail/copy/start", "mail/copy/stop":
 		// Check reads only, Start and Stop change runs: all three are the
 		// mail right's management (POST), never read-only access.
@@ -763,6 +770,8 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleMailHealth(w, r, match.domainID)
 	case mailNightRoute:
 		p.handleDomainMailNights(w, r, match.domainID)
+	case mailBackRoute:
+		p.handleDomainMailBack(w, r, match.domainID)
 	case "mail":
 		p.handleDomainMail(w, r)
 	case "app-install":

@@ -56,7 +56,7 @@ sudo grep -rl --include=account.json '&quot;info@example.com&quot;' .celikpanel-
 sudo chown -R vmail:vmail back
 sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
 sudo rm -r back</code></pre>
-<p><code>all</code> brings back every message; <code>mailbox Sent</code> in its place brings back one folder. Without the panel no new copies are made, and none is deleted.</p>
+<p><code>all</code> brings back every message; <code>mailbox Sent</code> in its place brings back one folder. Without the panel no new copies are made, and none is deleted. A folder <code>.celikpanel-mail-back</code> beside the copies is left only when bringing mail back in the panel was cut off; it holds second names of messages and can be deleted.</p>
 <p>When the panel's data was put back to an earlier state, a new mailbox can get a number that another mailbox had. The panel then copies nothing for it and names the folder of the other mailbox's copies. Move that folder to another place, and the copies of the new mailbox begin by themselves:</p>
 <pre class="guide-code"><code>sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34</code></pre>
 <nav class="guide-pager" aria-label="Chapters"><a rel="prev" href="vpn.html"><span>Previous</span>VPN: secure access to the server</a><a rel="next" href="recovery.html"><span>Next</span>Recovery basics for the administrator</a></nav>

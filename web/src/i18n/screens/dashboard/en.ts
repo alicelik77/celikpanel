@@ -605,7 +605,7 @@ export const enDashboardScreens = {
     'audit.resource.mail_night_settings': 'Mail backups',
     'dashboard.audit.action.mail.night.settings': 'changed how many nights of mail backups are kept',
     'dashboard.audit.action.mail.night.thin': 'deleted all mail copies but the newest of each mailbox',
-    'dashboard.audit.action.mail.night.start': 'started a backup of the mailboxes of {target}',
+    'dashboard.audit.action.mail.night.start': 'started a backup of the mailboxes',
     'dashboard.audit.action.mail.search.on': 'turned on search inside messages',
     'dashboard.audit.action.mail.search.off': 'turned off search inside messages',
     'dashboard.audit.action.mail.search.stop': 'stopped indexing the mailboxes',

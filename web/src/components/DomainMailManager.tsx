@@ -90,6 +90,7 @@ const MailCopySection = lazy(() => import('./MailCopy'));
 const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
 // 23 Dec 2026: the nightly copies of the mailboxes (own chunk, with its copy).
 const DomainMailBackups = lazy(() => import('./DomainMailBackups'));
+const MailBack = lazy(() => import('./MailBack'));
 // alpha.130: a mailbox's recovery address (own chunk).
 const MailboxRecoveryDialog = lazy(() => import('./MailboxRecoveryDialog'));
 // alpha.138: one mailbox's connection settings, from the Settings tab's own read (own chunk).
@@ -102,6 +103,9 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     const { t, locale } = useI18n();
     const { role } = useAuth();
     const [activeTab, setActiveTab] = useState<'accounts' | 'forwarding' | 'auth' | 'settings' | 'backups'>('accounts');
+    // "Bring mail back" is a page of its own: it stands in the place of the tabs.
+    const [backFor, setBackFor] = useState<Array<{ id: number; address: string }> | null>(null);
+    useEffect(() => setBackFor(null), [domainId]);
     // The two lists are read once for the screen, so the number beside each
     // tab is the server's and not a zero for a tab nobody opened yet. Each is
     // being read, could not be read, or known (9 Oct 2026): a failed read used
@@ -569,6 +573,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     const passwordInRange = passwordAcceptable(newPassword, 'mailbox');
     const passwordMatches = passwordConfirmation.length > 0 && newPassword === passwordConfirmation;
 
+    if (backFor) return <Suspense fallback={null}><MailBack domainId={domainId} boxes={backFor} onClose={() => setBackFor(null)} /></Suspense>;
     return (
         <div>
             <WebmailAccess domainId={domainId} />
@@ -594,7 +599,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
                     <Suspense fallback={null}><DomainMailOptions domainId={domainId} domainName={domainName} readOnly={readOnly} /></Suspense>
                 </>
             ) : activeTab === 'backups' ? (
-                <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} /></Suspense>
+                <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} onBringBack={setBackFor} /></Suspense>
             ) : (
                 <>
             <div className="mb-3 flex min-h-[2.25rem] items-center justify-between gap-3">

@@ -266,7 +266,13 @@ func (p *Panel) listEntitlements(w http.ResponseWriter, r *http.Request, subscri
 }
 
 func decodeStrictJSON(w http.ResponseWriter, r *http.Request, target any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return decodeStrictJSONWithin(w, r, target, 64<<10)
+}
+
+// decodeStrictJSONWithin is decodeStrictJSON for a body of at most that many
+// bytes.
+func decodeStrictJSONWithin(w http.ResponseWriter, r *http.Request, target any, most int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, most)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil {
