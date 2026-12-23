@@ -149,14 +149,14 @@ func TestProblemsAndChangelog(t *testing.T) {
 
 	// The pages show every release and every case, with working anchors.
 	files, _ := rendered(t)
-	for _, page := range []string{"changelog.html", "tr/degisiklikler.html"} {
+	for _, page := range []string{"en/changelog.html", "degisiklikler.html"} {
 		for _, release := range releases {
 			if !strings.Contains(string(files[page]), `id="`+release.Version+`"`) {
 				t.Errorf("%s has no block for %s", page, release.Version)
 			}
 		}
 	}
-	for _, page := range []string{"problems.html", "tr/sorunlar.html"} {
+	for _, page := range []string{"en/problems.html", "sorunlar.html"} {
 		for _, c := range cases {
 			if !strings.Contains(string(files[page]), `id="`+c.ID+`"`) {
 				t.Errorf("%s does not list %s", page, c.ID)

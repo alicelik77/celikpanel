@@ -13,8 +13,10 @@ python3 - "$portal" > "$tmp/command" <<'PY'
 import html, pathlib, re, sys
 portal = pathlib.Path(sys.argv[1])
 commands = set()
-for name, words in (("index.html", "root terminal"), ("download.html", "root terminal"),
-                    ("tr/index.html", "root terminalinde"), ("tr/indir.html", "root terminalinde")):
+for name, words in [("index.html", "root terminalinde"), ("indir.html", "root terminalinde"),
+                    ("en/index.html", "root terminal"), ("en/download.html", "root terminal")] + [
+                    (f"{lang}/{page}.html", "root") for lang in ("de", "fr", "cn", "ar", "ru", "es", "pt")
+                    for page in ("index", "download")]:
     text = (portal / name).read_text(encoding="utf-8")
     found = re.findall(r'<code id="(cmd-[a-z]+)">(.*?)</code>', text, re.S)
     assert found, (name, "no install command")
@@ -23,7 +25,7 @@ for name, words in (("index.html", "root terminal"), ("download.html", "root ter
         assert text.count(f'data-copy="{ident}"') == 1, (name, ident)
         commands.add(html.unescape(re.sub(r'<[^>]+>', '', body)))
     assert 'exact-command' not in text and 'command-disclosure' not in text, name
-    assert words in text, name
+    assert words in text.lower(), name
 assert len(commands) == 1, "pages show different install commands"
 print(commands.pop())
 PY

@@ -57,17 +57,33 @@ SUCCESS_MARKER = "CELIKPANEL_DOWNLOAD_PORTAL_PUBLISHED"
 # site itself: the generated pages (`go run ./site`, listed in
 # download-portal/site.sha256) with their own style sheets and scripts.
 # Together with the panel screens it is also all that such an update may add
-# or remove, and only as regular files: a directory never appears or goes.
+# or remove, and only as regular files.  The one directory that may appear or
+# go is the folder of one of the site's languages, and it holds these pages only.
 # The style sheet the guide and account pages share and the membership
 # selector may change but not appear or go; release files, the bootstrap, the
 # key, security.txt, the guide and the typefaces stay protected.
 SITE_OWN_FILES = frozenset({
-    "index.html", "pricing.html", "download.html", "systems.html", "releases.html", "technical.html",
+    # The Turkish pages, at the root.
+    "index.html", "teknik-bilgiler.html", "fiyat.html", "indir.html", "sistemler.html",
+    "surumler.html", "degisiklikler.html", "sorunlar.html",
+    # English has all of them, the other seven languages the first five.
+    "en/index.html", "en/technical-details.html", "en/pricing.html", "en/download.html", "en/systems.html",
+    "en/releases.html", "en/changelog.html", "en/problems.html",
+    "de/index.html", "de/technical-details.html", "de/pricing.html", "de/download.html", "de/systems.html",
+    "fr/index.html", "fr/technical-details.html", "fr/pricing.html", "fr/download.html", "fr/systems.html",
+    "cn/index.html", "cn/technical-details.html", "cn/pricing.html", "cn/download.html", "cn/systems.html",
+    "ar/index.html", "ar/technical-details.html", "ar/pricing.html", "ar/download.html", "ar/systems.html",
+    "ru/index.html", "ru/technical-details.html", "ru/pricing.html", "ru/download.html", "ru/systems.html",
+    "es/index.html", "es/technical-details.html", "es/pricing.html", "es/download.html", "es/systems.html",
+    "pt/index.html", "pt/technical-details.html", "pt/pricing.html", "pt/download.html", "pt/systems.html",
+    # The addresses of the site in two languages, which lead to the new ones.
+    "pricing.html", "download.html", "systems.html", "releases.html", "technical.html",
     "technical-details.html", "changelog.html", "problems.html",
     "tr/index.html", "tr/fiyat.html", "tr/indir.html", "tr/sistemler.html", "tr/surumler.html",
     "tr/teknik-bilgiler.html", "tr/degisiklikler.html", "tr/sorunlar.html",
     "assets/public.css", "assets/home.css", "assets/pages.css", "assets/public.js", "assets/boot.js",
 })
+SITE_OWN_FOLDERS = frozenset({"en", "de", "fr", "cn", "ar", "ru", "es", "pt"})
 SITE_CONTENT_FILES = SITE_OWN_FILES | {"assets/site.css", "account/index.php"}
 SITE_CONTENT_SCREENS = re.compile(r"^assets/shots/[a-z]+-(en|tr)-(light|dark)(-2x|-phone)?\.webp$")
 # SIGHUP does not exist on Windows, where publish-hosted-portal.py imports the
@@ -635,6 +651,8 @@ def check_site_content_update(
     """
     for relative in sorted(before.keys() ^ after.keys()):
         kind = (before.get(relative) or after[relative])[0]
+        if kind == "d" and relative in SITE_OWN_FOLDERS:
+            continue
         if kind != "f" or not (relative in SITE_OWN_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)):
             fail(f"site content update cannot add or remove portal path: {relative}")
     for relative, entry in before.items():

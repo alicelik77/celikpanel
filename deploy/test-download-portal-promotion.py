@@ -388,7 +388,7 @@ class DownloadPortalPromotionTests(unittest.TestCase):
 
     def content_trees(self):
         """Two equal portal trees holding one path of every kind."""
-        files = ("index.html", "tr/index.html", "changelog.html", "get.sh", "release-signing-ed25519.pem",
+        files = ("index.html", "tr/index.html", "en/index.html", "changelog.html", "get.sh", "release-signing-ed25519.pem",
                  ".htaccess", ".well-known/security.txt", "account/index.php", "account/member.css",
                  "guide/en/index.html", "assets/site.css", "assets/guide.css", "assets/public.css",
                  "assets/home.css", "assets/public.js", "assets/favicon-v2.svg",
@@ -407,9 +407,10 @@ class DownloadPortalPromotionTests(unittest.TestCase):
     # What the site generator writes, plus the panel screens' names.
     OWN_ADDED = ("technical-details.html", "tr/teknik-bilgiler.html", "pricing.html", "assets/pages.css",
                  "assets/boot.js", "assets/shots/overview-tr-light.webp", "assets/shots/overview-en-light-2x.webp",
-                 "assets/shots/apps-tr-light-phone.webp")
+                 "assets/shots/apps-tr-light-phone.webp",
+                 "teknik-bilgiler.html", "en/problems.html", "de/index.html", "cn/pricing.html", "ar/systems.html")
     OWN_REMOVED = ("changelog.html", "assets/home.css", "assets/public.js", "assets/shots/domains-en-dark-2x.webp")
-    PROTECTED_ADDED = ("extra.sh", "extra.html", "tr/extra.html", "assets/extra.css", "assets/extra.js",
+    PROTECTED_ADDED = ("extra.sh", "extra.html", "tr/extra.html", "en/extra.html", "en/get.sh", "assets/extra.css", "assets/extra.js",
                        "assets/extra.webp", "assets/shots/overview.webp", "assets/shots/overview-de-light.webp",
                        "assets/shots/overview-en-light.webp.php", "assets/shots/Overview-en-light.webp",
                        "assets/shots/overview-en-light-3x.webp", "assets/fonts/other.woff2", "account/extra.php",
@@ -424,6 +425,7 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         promoter = self.load_module()
         live, stage = self.content_trees()
         for relative in self.OWN_ADDED:
+            (stage / relative).parent.mkdir(exist_ok=True)
             (stage / relative).write_text("new\n", encoding="utf-8")
         for relative in self.OWN_REMOVED:
             (stage / relative).unlink()
@@ -459,6 +461,42 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         live, stage = self.content_trees()
         shutil.rmtree(stage / "assets" / "shots")
         with self.assertRaisesRegex(promoter.PromotionError, "cannot add or remove portal path: assets/shots$"):
+            promoter.verify_site_content_update(live, stage)
+
+    def test_site_content_rule_knows_the_folders_of_the_languages(self):
+        promoter = self.load_module()
+        languages = {"en", "de", "fr", "cn", "ar", "ru", "es", "pt"}
+        self.assertEqual(promoter.SITE_OWN_FOLDERS, languages)
+        # Every folder of the rule holds pages of the rule, and no page's
+        # folder is missing from it (tr/ was there before and stays).
+        self.assertEqual({name.split("/")[0] for name in promoter.SITE_OWN_FILES if "/" in name},
+                         languages | {"tr", "assets"})
+        for folder in sorted(languages - {"en"}):
+            with self.subTest(added=folder):
+                live, stage = self.content_trees()
+                (stage / folder).mkdir()
+                for page in ("index", "technical-details", "pricing", "download", "systems"):
+                    (stage / folder / f"{page}.html").write_text("page\n", encoding="utf-8")
+                promoter.verify_site_content_update(live, stage)
+                promoter.verify_site_content_update(stage, live)
+        # A file beside the pages, a folder below, another folder, and a file
+        # under a folder's name.
+        for relative in ("de/extra.html", "de/releases.html", "de/get.sh", "de/index.php", "de/.htaccess",
+                         "de/assets/index.html", "it/index.html", "zh/index.html", "DE/index.html"):
+            with self.subTest(refused=relative):
+                live, stage = self.content_trees()
+                (stage / relative).parent.mkdir(parents=True, exist_ok=True)
+                (stage / relative).write_text("page\n", encoding="utf-8")
+                with self.assertRaisesRegex(promoter.PromotionError, "cannot add or remove portal path: "):
+                    promoter.verify_site_content_update(live, stage)
+        live, stage = self.content_trees()
+        (stage / "de").write_text("not a folder\n", encoding="utf-8")
+        with self.assertRaisesRegex(promoter.PromotionError, "cannot add or remove portal path: de$"):
+            promoter.verify_site_content_update(live, stage)
+        live, stage = self.content_trees()
+        shutil.rmtree(stage / "en")
+        (stage / "en").write_text("not a folder\n", encoding="utf-8")
+        with self.assertRaises(promoter.PromotionError):
             promoter.verify_site_content_update(live, stage)
 
     def test_site_content_rule_refuses_a_type_change(self):
@@ -497,12 +535,15 @@ class DownloadPortalPromotionTests(unittest.TestCase):
         source = self.prepare_site_content_update()
         (source / "technical-details.html").write_text("new page\n")
         (source / "tr" / "teknik-bilgiler.html").write_text("yeni sayfa\n")
+        (source / "de").mkdir()
+        (source / "de" / "index.html").write_text("neue Seite\n")
         (source / "assets" / "shots" / "overview-en-light.webp").write_bytes(b"new screen")
         (source / "assets" / "shots" / "domains-en-light.webp").unlink()
         result = self.run_site_content_update(source)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.fixture.live / "technical-details.html").read_text(), "new page\n")
         self.assertEqual((self.fixture.live / "tr" / "teknik-bilgiler.html").read_text(), "yeni sayfa\n")
+        self.assertEqual((self.fixture.live / "de" / "index.html").read_text(), "neue Seite\n")
         self.assertEqual([item.name for item in (self.fixture.live / "assets" / "shots").iterdir()],
                          ["overview-en-light.webp"])
         backup = next(self.fixture.backups.iterdir())

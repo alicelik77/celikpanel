@@ -1,11 +1,11 @@
 {{define "layout" -}}
 <!doctype html>
-<html lang="{{.Lang}}" data-page="{{.Key}}">
+<html lang="{{tag}}"{{if eq dir "rtl"}} dir="rtl"{{end}} data-page="{{.Key}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{t (print .Key ".title")}}</title>
-<meta name="description" content="{{t (print .Key ".description")}}">
+<title>{{tp (print .Key ".title")}}</title>
+<meta name="description" content="{{tp (print .Key ".description")}}">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a1528" media="(prefers-color-scheme: dark)">
@@ -16,9 +16,10 @@
 <link rel="stylesheet" href="{{asset "public.css"}}">
 <link rel="stylesheet" href="{{if eq .Key "home"}}{{asset "home.css"}}{{else}}{{asset "pages.css"}}{{end}}">
 <link rel="canonical" href="{{canonical}}">
-<link rel="alternate" hreflang="en" href="{{in "en"}}">
-<link rel="alternate" hreflang="tr" href="{{in "tr"}}">
-<link rel="alternate" hreflang="x-default" href="{{in "en"}}">
+{{- range langs}}
+<link rel="alternate" hreflang="{{.Tag}}" href="{{.Address}}">
+{{- end}}
+<link rel="alternate" hreflang="x-default" href="{{default}}">
 <script src="{{asset "boot.js"}}"></script>
 <script src="{{asset "public.js"}}" defer></script>
 </head>
@@ -42,27 +43,25 @@
 
 {{define "moved" -}}
 <!doctype html>
-<html lang="en" data-page="moved">
+<html lang="{{.To.Tag}}" data-page="moved" data-to="{{.To.Href}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.TitleEN}} · CelikPanel</title>
-<meta name="robots" content="noindex">
+<title>{{.To.Title}} · CelikPanel</title>
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/svg+xml" href="{{.Icon}}">
 <link rel="stylesheet" href="{{.CSS}}">
 <link rel="stylesheet" href="{{.Pages}}">
-<link rel="alternate" hreflang="en" href="{{.EN}}">
-<link rel="alternate" hreflang="tr" href="{{.TR}}">
+<link rel="canonical" href="{{.To.Address}}">
 <script src="{{.Boot}}"></script>
-<noscript><meta http-equiv="refresh" content="2; url={{.EN}}"></noscript>
+<noscript><meta http-equiv="refresh" content="0; url={{.To.Href}}"></noscript>
 </head>
 <body>
 <main id="main" class="moved-sign">
-<h1 lang="en">{{.TitleEN}}</h1>
-<p lang="en">{{.TextEN}} <a href="{{.EN}}">{{.LinkEN}}</a></p>
-<h2 lang="tr">{{.TitleTR}}</h2>
-<p lang="tr">{{.TextTR}} <a href="{{.TR}}">{{.LinkTR}}</a></p>
+{{- range $i, $way := .Ways}}
+{{if eq $i 0}}<h1>{{$way.Title}}</h1>{{else}}<h2 lang="{{$way.Tag}}">{{$way.Title}}</h2>{{end}}
+<p lang="{{$way.Tag}}">{{$way.Text}} <a href="{{$way.Href}}">{{$way.Link}}</a></p>
+{{- end}}
 </main>
 </body>
 </html>

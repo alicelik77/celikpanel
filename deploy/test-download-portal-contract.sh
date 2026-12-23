@@ -39,10 +39,16 @@ while read -r digest file; do
          || fail "site asset bytes changed: $file" ;;
   esac
 done < "$site_manifest"
-for page in index.html technical-details.html pricing.html download.html systems.html releases.html technical.html \
-  tr/index.html tr/teknik-bilgiler.html tr/fiyat.html tr/indir.html tr/sistemler.html tr/surumler.html; do
+turkish="index.html teknik-bilgiler.html fiyat.html indir.html sistemler.html surumler.html degisiklikler.html sorunlar.html"
+english="en/index.html en/technical-details.html en/pricing.html en/download.html en/systems.html en/releases.html en/changelog.html en/problems.html"
+translated=$(for lang in de fr cn ar ru es pt; do
+  printf '%s ' "$lang/index.html" "$lang/technical-details.html" "$lang/pricing.html" "$lang/download.html" "$lang/systems.html"; done)
+# Every address the site had in two languages; none of them may go.
+old="technical-details.html pricing.html download.html systems.html releases.html changelog.html problems.html technical.html
+  tr/index.html tr/teknik-bilgiler.html tr/fiyat.html tr/indir.html tr/sistemler.html tr/surumler.html tr/degisiklikler.html tr/sorunlar.html"
+for page in $turkish $english $translated $old; do
   grep -Fq "  $page" "$site_manifest" || fail "site page is not in the manifest: $page"
-  ! grep -Eq '@@CP_|cp:/?signed' "$tmp/site/$page" || fail "release placeholder left in: $page"
+  ! grep -Eq 'CP_RELEASE|cp:/?signed' "$tmp/site/$page" || fail "release placeholder left in: $page"
   ! grep -Eq '<script>|<script [^>]*>[^<]' "$tmp/site/$page" || fail "inline script in: $page"
   ! grep -Eq ' style="|<style' "$tmp/site/$page" || fail "inline style in: $page"
   ! grep -Eq '(src|href)="(https?:)?//[^"]*\.(css|js|woff2|webp|png|svg)"' "$tmp/site/$page" \
@@ -67,12 +73,15 @@ for line in (source / "site.sha256").read_text(encoding="utf-8").splitlines():
     if "@@CP_RELEASE_VERSION@@" in reviewed:
         assert version in shipped, name
 PY
-grep -Fq 'v1.2.3-alpha.4' "$tmp/site/releases.html" || fail "releases page does not name the release"
-grep -Fq '3 August 2026' "$tmp/site/releases.html" || fail "releases page does not date the release in English"
-grep -Fq '3 Ağustos 2026' "$tmp/site/tr/surumler.html" || fail "releases page does not date the release in Turkish"
-grep -Fq "/releases/$version/$archive" "$tmp/site/releases.html" || fail "releases page does not link the archive"
-! grep -Fq '.sig"' "$tmp/site/releases.html" || fail "unsigned release links a signature"
-# The supported-systems page keeps its address and names every supported
+grep -Fq 'v1.2.3-alpha.4' "$tmp/site/en/releases.html" || fail "releases page does not name the release"
+grep -Fq '3 August 2026' "$tmp/site/en/releases.html" || fail "releases page does not date the release in English"
+grep -Fq '3 Ağustos 2026' "$tmp/site/surumler.html" || fail "releases page does not date the release in Turkish"
+for lang in de fr cn ar ru es pt; do
+  grep -Fq '2026-08-03' "$tmp/site/$lang/technical-details.html" || fail "the $lang technical details do not date the release"
+done
+grep -Fq "/releases/$version/$archive" "$tmp/site/en/releases.html" || fail "releases page does not link the archive"
+! grep -Fq '.sig"' "$tmp/site/en/releases.html" || fail "unsigned release links a signature"
+# The supported-systems page names every supported
 # system, what Arch does not offer and how updates work, in both languages;
 # the other pages link to it.
 for needle in 'Debian 13 <span class="code-name">trixie' 'Debian 12 <span class="code-name">bookworm' \
@@ -81,19 +90,37 @@ for needle in 'Debian 13 <span class="code-name">trixie' 'Debian 12 <span class=
   'sudo pacman -Syu' 'archlinux.org/news' 'phpPgAdmin' 'SpamAssassin' 'Valkey' 'unattended-upgrades' \
   'Supported operating systems' 'How updates work' 'is a separate program and not an update' \
   'on every apt system, Ubuntu 26.04 included'; do
-  grep -Fq -- "$needle" "$tmp/site/systems.html" || fail "systems page lacks: $needle"
+  grep -Fq -- "$needle" "$tmp/site/en/systems.html" || fail "systems page lacks: $needle"
 done
 for needle in 'Desteklenen işletim sistemleri' 'Güncellemeler nasıl işler' 'ayrı bir programdır, güncelleme değildir' 'sudo pacman -Syu' \
   'Ubuntu 26.04 dahil her apt sisteminde'; do
-  grep -Fq -- "$needle" "$tmp/site/tr/sistemler.html" || fail "Turkish systems page lacks: $needle"
+  grep -Fq -- "$needle" "$tmp/site/sistemler.html" || fail "Turkish systems page lacks: $needle"
 done
-for page in index.html pricing.html download.html releases.html; do
+for page in en/index.html en/pricing.html en/download.html en/releases.html de/index.html ar/pricing.html cn/download.html; do
   grep -Fq 'href="systems.html"' "$tmp/site/$page" || fail "portal page does not link to the supported systems: $page"
 done
-grep -Fq 'href="sistemler.html"' "$tmp/site/tr/index.html" || fail "Turkish home does not link to the supported systems"
-# The old technical page points to its new place in both languages.
-grep -Fq 'href="download.html#how"' "$tmp/site/technical.html" || fail "technical.html does not point to the download page"
-grep -Fq 'href="tr/indir.html#nasil"' "$tmp/site/technical.html" || fail "technical.html does not point to the Turkish download page"
+grep -Fq 'href="sistemler.html"' "$tmp/site/index.html" || fail "Turkish home does not link to the supported systems"
+# Every old address leads to its page's new one, by script with the part of the
+# page it names, without script by itself, and says which address is the real one.
+python3 - "$tmp/site" $old <<'PY'
+import pathlib, re, sys
+site = pathlib.Path(sys.argv[1])
+for name in sys.argv[2:]:
+    text = (site / name).read_text(encoding="utf-8")
+    to = re.search(r'<html lang="(en|tr)" data-page="moved" data-to="([^"]+)">', text)
+    assert to, (name, "is not a page that leads on")
+    assert to[1] == ("tr" if name.startswith("tr/") else "en"), name
+    assert f'<noscript><meta http-equiv="refresh" content="0; url={to[2]}"></noscript>' in text, name
+    assert text.count(f'<a href="{to[2]}"') == 1 and "assets/boot.js" in text, name
+    file, _, part = to[2].partition("#")
+    target = (site / name).parent / file
+    target = target / "index.html" if target.is_dir() else target
+    page = target.read_text(encoding="utf-8")
+    assert f'<html lang="{to[1]}"' in page and 'data-page="moved"' not in page, (name, to[2])
+    assert not part or f' id="{part}"' in page, (name, part)
+    canonical = r'<link rel="canonical" href="([^"]+)">'
+    assert re.search(canonical, text)[1] == re.search(canonical, page)[1], name
+PY
 # alpha.119: the user guide. Every page of its reviewed manifest is shipped
 # byte for byte, in both languages, without script; the manifest itself is
 # not; the other pages link to the guide in the visitor's language.
@@ -112,10 +139,10 @@ for page in index.html en/index.html tr/index.html en/getting-started.html tr/ge
 done
 grep -Fq '<html lang="tr">' "$tmp/site/guide/tr/files-access.html" || fail "Turkish guide page is not marked Turkish"
 grep -Fq '<html lang="en">' "$tmp/site/guide/en/files-access.html" || fail "English guide page is not marked English"
-for page in index.html pricing.html download.html systems.html releases.html; do
-  grep -Fq 'href="guide/en/"' "$tmp/site/$page" || fail "portal page does not link to the guide: $page"
+for page in en/index.html en/pricing.html en/download.html en/systems.html en/releases.html de/index.html ar/systems.html; do
+  grep -Fq 'href="../guide/en/"' "$tmp/site/$page" || fail "portal page does not link to the guide: $page"
 done
-grep -Fq 'href="../guide/tr/"' "$tmp/site/tr/index.html" || fail "Turkish home does not link to the Turkish guide"
+grep -Fq 'href="guide/tr/"' "$tmp/site/index.html" || fail "Turkish home does not link to the Turkish guide"
 for asset in public.css home.css pages.css public.js boot.js site.css guide.css favicon-v2.svg \
   fonts/overpass-latin.woff2 fonts/overpass-latin-ext.woff2 fonts/overpass-mono-latin.woff2 fonts/overpass-mono-latin-ext.woff2 \
   fonts/OFL-Overpass.txt fonts/OFL-OverpassMono.txt \
@@ -151,50 +178,67 @@ PY
 
 grep -Fq "Options -Indexes" "$tmp/site/.htaccess" || fail "directory listing is not disabled"
 grep -Fq "Content-Security-Policy" "$tmp/site/.htaccess" || fail "CSP header is missing"
-# Language: each page links its other-language page, marks the current one
-# and says which language each link opens; the choice is remembered only by
-# the small progressive script.
+# Language: each page links the same page in every language it exists in, by
+# plain links in each language's own name, marks the current one and names
+# English for all others; the choice is remembered only by the small script,
+# and nothing sends a visitor to another language.
 python3 - "$tmp/site" <<'PY'
 from html.parser import HTMLParser
 import pathlib
 import sys
 
 site = pathlib.Path(sys.argv[1])
-pairs = {"index.html": "tr/index.html", "technical-details.html": "tr/teknik-bilgiler.html", "pricing.html": "tr/fiyat.html", "download.html": "tr/indir.html",
-         "systems.html": "tr/sistemler.html", "releases.html": "tr/surumler.html"}
+names = {"tr": "Türkçe", "en": "English", "de": "Deutsch", "fr": "Français", "zh-Hans": "简体中文",
+         "ar": "العربية", "ru": "Русский", "es": "Español", "pt": "Português"}
+folders = {"en": "en", "de": "de", "fr": "fr", "zh-Hans": "cn", "ar": "ar", "ru": "ru", "es": "es", "pt": "pt"}
+turkish = {"index.html": "index.html", "technical-details.html": "teknik-bilgiler.html", "pricing.html": "fiyat.html",
+           "download.html": "indir.html", "systems.html": "sistemler.html", "releases.html": "surumler.html",
+           "changelog.html": "degisiklikler.html", "problems.html": "sorunlar.html"}
+two = {"releases.html", "changelog.html", "problems.html"}
 
 class Page(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.lang = None
+        self.lang = self.dir = None
+        self.inside = None
         self.alternates = {}
         self.switch = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if tag == "html":
-            self.lang = values.get("lang")
+            self.lang, self.dir = values.get("lang"), values.get("dir")
         if tag == "link" and values.get("rel") == "alternate":
             self.alternates[values.get("hreflang")] = values.get("href")
         if tag == "a" and "data-set-lang" in values:
             self.switch.append(values)
+            self.inside = values
+    def handle_data(self, data):
+        if self.inside is not None:
+            self.inside["text"] = data
+            self.inside = None
 
-for en, tr in pairs.items():
-    for name, lang, other in ((en, "en", "tr"), (tr, "tr", "en")):
+for english, own in turkish.items():
+    versions = {"tr": own, **{tag: f"{folder}/{english}" for tag, folder in folders.items()
+                              if english not in two or tag == "en"}}
+    address = {tag: "https://celikpanel.net/" + path.removesuffix("index.html") for tag, path in versions.items()}
+    for tag, name in versions.items():
         page = Page()
         page.feed((site / name).read_text(encoding="utf-8"))
-        assert page.lang == lang, (name, page.lang)
-        assert set(page.alternates) == {"en", "tr", "x-default"}, (name, page.alternates)
-        assert len(page.switch) == 1 and page.switch[0]["data-set-lang"] == other, (name, page.switch)
-        assert page.switch[0]["lang"] == other and page.switch[0]["hreflang"] == other, name
-        assert page.switch[0]["aria-label"] == ("Türkçe" if other == "tr" else "English"), name
-        target = (site / name).parent / page.switch[0]["href"]
-        target = target / "index.html" if page.switch[0]["href"].endswith("/") else target
-        assert target.resolve() == (site / (tr if lang == "en" else en)).resolve(), (name, page.switch[0]["href"])
+        assert page.lang == tag and page.dir == ("rtl" if tag == "ar" else None), (name, page.lang, page.dir)
+        assert page.alternates == address | {"x-default": address["en"]}, (name, page.alternates)
+        assert [item["data-set-lang"] for item in page.switch] == [t for t in names if t in versions], (name, page.switch)
+        for item in page.switch:
+            other = item["data-set-lang"]
+            assert item["lang"] == item["hreflang"] == other and item["text"] == names[other], (name, item)
+            assert (item.get("aria-current") == "true") == (other == tag), (name, item)
+            target = (site / name).parent / item["href"]
+            target = target / "index.html" if target.is_dir() else target
+            assert target.resolve() == (site / versions[other]).resolve(), (name, item["href"])
 PY
 grep -Fq 'celikpanel-language' "$tmp/site/assets/public.js" || fail "language preference persistence is missing"
-grep -Fq 'celikpanel-language' "$tmp/site/assets/boot.js" || fail "remembered language is not applied"
-grep -Fq 'A hosting control panel for Linux servers' "$tmp/site/index.html" || fail "English product copy is missing"
-grep -Fq 'Linux sunucular için hosting kontrol paneli' "$tmp/site/tr/index.html" || fail "Turkish product copy is missing"
+! grep -Fq 'navigator.language' "$tmp/site/assets/boot.js" || fail "a visitor is sent to another language"
+grep -Fq 'A hosting control panel for Linux servers' "$tmp/site/en/index.html" || fail "English product copy is missing"
+grep -Fq 'Linux sunucular için hosting kontrol paneli' "$tmp/site/index.html" || fail "Turkish product copy is missing"
 [[ -f "$tmp/site/assets/fonts/overpass-latin-ext.woff2" ]] \
   || fail "self-hosted typeface with Turkish coverage was not shipped"
 [[ -f "$tmp/site/assets/fonts/OFL-Overpass.txt" ]] \
@@ -206,7 +250,7 @@ grep -Fq "style-src 'self'" "$tmp/site/.htaccess" || fail "CSP does not keep sty
 grep -Fq 'Cache-Control "no-cache, must-revalidate"' "$tmp/site/.htaccess" \
   || fail "the page and its stylesheet may be served stale from cache"
 for lang in en tr; do
-  page=$([[ $lang == en ]] && echo index.html || echo tr/index.html)
+  page=$([[ $lang == en ]] && echo en/index.html || echo index.html)
   grep -Fq "alicelik77/celikpanel-feedback/issues/new?template=bug_$lang.yml" "$tmp/site/$page" \
     || fail "bug report link is missing ($lang)"
   grep -Fq "alicelik77/celikpanel-feedback/issues/new?template=feature_$lang.yml" "$tmp/site/$page" \
@@ -220,12 +264,12 @@ for lang in en tr; do
 done
 # Free: no page names a price, and no page offers a purchase
 # or a trial that does not exist.
-grep -Fq 'CelikPanel is free' "$tmp/site/pricing.html" || fail "the page about what is free does not say that CelikPanel is free"
-grep -Fq 'CelikPanel ücretsiz' "$tmp/site/tr/fiyat.html" || fail "the Turkish page about what is free does not say that CelikPanel is free"
-for page in index.html pricing.html technical-details.html tr/index.html tr/fiyat.html tr/teknik-bilgiler.html; do
+grep -Fq 'CelikPanel is free' "$tmp/site/en/pricing.html" || fail "the page about what is free does not say that CelikPanel is free"
+grep -Fq 'CelikPanel ücretsiz' "$tmp/site/fiyat.html" || fail "the Turkish page about what is free does not say that CelikPanel is free"
+for page in index.html fiyat.html teknik-bilgiler.html en/index.html en/pricing.html en/technical-details.html $translated; do
   ! grep -Eq '\bUSD\b' "$tmp/site/$page" || fail "page names a price: $page"
 done
-for page in index.html pricing.html tr/index.html tr/fiyat.html; do
+for page in index.html fiyat.html en/index.html en/pricing.html; do
   ! grep -Eiq '<(a|button)[^>]*>[^<]*(buy|satın al|start a (30-day )?trial|denemeyi başlat|deneme başlat)' "$tmp/site/$page" \
     || fail "page offers a purchase or trial that does not exist yet: $page"
 done
@@ -273,7 +317,7 @@ grep -Fq "Usage:" "$bootstrap" || fail "English usage text is missing"
 grep -Fq "Kullanım:" "$bootstrap" || fail "Turkish usage text is missing"
 grep -Fq "Installing CelikPanel" "$bootstrap" || fail "English install progress is missing"
 grep -Fq "doğrulanmış" "$bootstrap" || fail "Turkish install progress is missing"
-for page in index.html download.html tr/index.html tr/indir.html; do
+for page in index.html indir.html en/index.html en/download.html $translated; do
   if grep -Eq 'curl[^\n]*\|[[:space:]]*(ba)?sh' "$repo_root/download-portal/$page"; then
     fail "page recommends curl-pipe-shell: $page"
   fi

@@ -1,12 +1,51 @@
 // Small progressive additions; every page reads and works without them.
-// - A language the visitor picks is remembered (boot.js reads it).
+// - A page in another language than the reader's says at the top that it exists
+//   in theirs. The line can be closed; that, and a language the reader picks,
+//   is remembered in this browser only.
 // - On a phone the menu folds behind a button (without this script it is open).
 // - The install command gets a Copy button that copies exactly its text.
 (function () {
   "use strict";
-  document.querySelectorAll("[data-set-lang]").forEach(function (link) {
-    link.addEventListener("click", function () {
-      try { window.localStorage.setItem("celikpanel-language", link.getAttribute("data-set-lang")); } catch (error) { /* a preference only */ }
+  var recall = function (key) { try { return window.localStorage.getItem(key); } catch (error) { return null; } };
+  var remember = function (key, value) { try { window.localStorage.setItem(key, value); } catch (error) { /* a preference only */ } };
+  var base = function (tag) { return String(tag || "").toLowerCase().split("-")[0]; };
+
+  var choices = Array.prototype.slice.call(document.querySelectorAll("[data-set-lang]"));
+  var pick = function () { remember("celikpanel-language", this.getAttribute("data-set-lang")); };
+  choices.forEach(function (link) { link.addEventListener("click", pick); });
+
+  (function () {
+    if (recall("celikpanel-offer") === "closed") return;
+    var here = base(document.documentElement.lang);
+    var wanted = [recall("celikpanel-language")].concat(navigator.languages || [navigator.language]);
+    for (var i = 0; i < wanted.length; i++) {
+      var tag = base(wanted[i]);
+      if (tag && tag === here) return;
+      var link = tag && choices.filter(function (choice) { return base(choice.hreflang) === tag; })[0];
+      if (!link) continue;
+      var line = document.createElement("div"), offer = document.createElement("a"), close = document.createElement("button");
+      line.className = "offer";
+      line.lang = link.lang;
+      line.dir = link.dir;
+      offer.href = link.getAttribute("href") + window.location.hash;
+      offer.textContent = link.getAttribute("data-offer");
+      offer.setAttribute("data-set-lang", link.hreflang);
+      offer.addEventListener("click", pick);
+      close.type = "button";
+      close.textContent = link.getAttribute("data-close");
+      close.addEventListener("click", function () { remember("celikpanel-offer", "closed"); line.remove(); });
+      line.append(offer, close);
+      document.querySelector("header.doc").before(line);
+      return;
+    }
+  })();
+
+  document.querySelectorAll("[data-lang]").forEach(function (list) {
+    document.addEventListener("click", function (event) { if (!list.contains(event.target)) list.open = false; });
+    list.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !list.open) return;
+      list.open = false;
+      list.querySelector("summary").focus();
     });
   });
 
