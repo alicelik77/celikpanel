@@ -1056,6 +1056,25 @@ func (c *sftpConn) fsync(op, subject, h string) error {
 	}
 }
 
+// fsyncName asks for the disk once more after a rename: the new name is only in
+// the server's memory until then, and a power cut would leave the file under
+// its temporary name. A place that lets nobody open a stored file for writing
+// is used as before.
+func (c *sftpConn) fsyncName(op, p string) error {
+	if c.exts[fsyncExt] != "1" {
+		return nil
+	}
+	h, err := c.open(op, p, fxfWrite, 0) // neither created nor emptied
+	if err != nil {
+		if KindOf(err) == KindPermission {
+			return nil
+		}
+		return err
+	}
+	err = c.fsync(op, p, h)
+	return errors.Join(err, c.closeHandle(op, p, h))
+}
+
 // ---- store ------------------------------------------------------------------
 
 type sftpStore struct {
@@ -1224,6 +1243,9 @@ func (s *sftpStore) put(ctx context.Context, op, key string, r io.Reader) (PutRe
 		return PutResult{}, err
 	}
 	committed = true
+	if err := s.conn.fsyncName(op, final); err != nil {
+		return PutResult{}, err
+	}
 	return PutResult{Size: int64(off), SHA256: want, Verified: "size+sha256"}, nil
 }
 

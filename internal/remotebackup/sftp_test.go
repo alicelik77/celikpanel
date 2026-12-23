@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,7 +51,8 @@ type fakeSFTPServer struct {
 	corruptWrite atomic.Bool
 	noFsync      atomic.Bool  // fsync@openssh.com is not offered
 	fsyncAnswer  atomic.Int32 // the status an fsync is answered with
-	fsyncs       atomic.Int32 // fsyncs of open, complete files
+	fsynced      atomic.Value // []string: the names an fsync was asked under
+	noRewrite    atomic.Bool  // a stored file cannot be opened for writing again
 	hang         atomic.Int32 // a request of this type is never answered
 	emptyLists   atomic.Bool  // a listing goes on for ever, with nothing in it
 
@@ -294,6 +296,10 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 			if pf&fxfExcl != 0 {
 				fl |= os.O_EXCL
 			}
+			if fl == os.O_WRONLY && s.noRewrite.Load() {
+				ok = status(id, fxPermissionDenied)
+				break
+			}
 			f, err := os.OpenFile(s.local(name), fl, 0o600)
 			if err != nil {
 				ok = status(id, errCode(err))
@@ -435,11 +441,13 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 		case fxpExtended:
 			name := string(r.str())
 			if name == fsyncExt && !s.noFsync.Load() {
-				if h := handles[string(r.str())]; h == nil || h.f == nil {
+				h := handles[string(r.str())]
+				if h == nil || h.f == nil {
 					ok = status(id, fxFailure)
 					break
 				}
-				s.fsyncs.Add(1)
+				before, _ := s.fsynced.Load().([]string)
+				s.fsynced.Store(append(slices.Clone(before), filepath.Base(h.f.Name())))
 				ok = status(id, uint32(s.fsyncAnswer.Load()))
 				break
 			}
@@ -575,25 +583,29 @@ func TestSFTPWrongPassword(t *testing.T) {
 	}
 }
 
-// What is reported as stored must be on the server's disk: after a power cut
-// there, files that were only in its memory came back empty.
+// What is reported as stored must be on the server's disk, its content and its
+// name: after a power cut there, files came back empty, or whole but under their
+// temporary name.
 func TestSFTPPutAsksForTheDisk(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		answer  int32
 		noFsync bool
 		stored  bool
+		asked   int
 	}{
-		{"on the disk", fxOK, false, true},
-		{"not offered", fxOK, true, true},
-		{"the file system cannot", fxBadMessage, false, true},
-		{"the server cannot", fxOpUnsupported, false, true},
-		{"the disk fails", fxFailure, false, false},
+		{"on the disk", fxOK, false, true, 2},
+		{"not offered", fxOK, true, true, 0},
+		{"the file system cannot", fxBadMessage, false, true, 2},
+		{"the server cannot", fxOpUnsupported, false, true, 2},
+		{"the disk fails", fxFailure, false, false, 1},
+		{"stored files are closed for writing", fxOK, false, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := startFakeSFTP(t, true)
 			srv.noFsync.Store(tc.noFsync)
 			srv.fsyncAnswer.Store(tc.answer)
+			srv.noRewrite.Store(tc.name == "stored files are closed for writing")
 			st, err := DialSFTP(testCtx(t), srv.config())
 			if err != nil {
 				t.Fatal(err)
@@ -603,8 +615,9 @@ func TestSFTPPutAsksForTheDisk(t *testing.T) {
 			if (err == nil) != tc.stored {
 				t.Fatalf("stored = %v, %v", err == nil, err)
 			}
-			if asked := srv.fsyncs.Load(); (asked == 0) != tc.noFsync {
-				t.Fatalf("fsyncs = %d", asked)
+			asked, _ := srv.fsynced.Load().([]string)
+			if len(asked) != tc.asked || len(asked) > 0 && !strings.Contains(asked[0], ".partial-") || len(asked) == 2 && asked[1] != "b" {
+				t.Fatalf("fsyncs = %q", asked)
 			}
 			if left, err := os.ReadDir(filepath.Join(srv.root, "backups", "a")); err != nil || (len(left) == 1) != tc.stored {
 				t.Fatalf("left at the place: %v, %v", left, err)
