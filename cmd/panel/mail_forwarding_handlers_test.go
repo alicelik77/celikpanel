@@ -27,6 +27,10 @@ type forwardTestAgent struct {
 	deleteCalls   []transport.DeleteMailAccountRequest
 }
 
+func (a *forwardTestAgent) MailBackRunningV1(*transport.MailBackRunningRequest, *transport.MailBackRunningResponse) error {
+	return nil
+}
+
 func (a *forwardTestAgent) DeleteMailAccount(request *transport.DeleteMailAccountRequest, response *transport.MailMutationResponse) error {
 	a.deleteMu.Lock()
 	defer a.deleteMu.Unlock()

@@ -23,7 +23,7 @@ type backTestStore struct {
 	t           *testing.T
 	box         string
 	used, limit int64
-	before      func(identities bool)  // before each look
+	before      func()                 // before each look
 	put         func(number int) error // instead of an ordinary end of a batch
 	batches     *[]string              // the folders each batch was asked to make
 }
@@ -32,11 +32,11 @@ func (s backTestStore) usage(context.Context, string) (int64, int64, error) {
 	return s.used, s.limit, nil
 }
 
-func (s backTestStore) look(ctx context.Context, address string, present *mailBackPresent, identities bool) error {
+func (s backTestStore) look(ctx context.Context, address string, present *mailBackPresent, need uint8) error {
 	if s.before != nil {
-		s.before(identities)
+		s.before()
 	}
-	return s.dovecot24Returner.look(ctx, address, present, identities)
+	return s.dovecot24Returner.look(ctx, address, present, need)
 }
 
 func (s backTestStore) putBack(_ context.Context, _, tree string, makeFolders bool) error {
@@ -63,35 +63,44 @@ func configureBackTest(t *testing.T) (root, box string, store *backTestStore) {
 	t.Helper()
 	root, box = configureNightTest(t)
 	store = &backTestStore{t: t, box: box, batches: &[]string{}}
-	savedStore, savedBatch, savedRows, savedEntries := mailStoreReturnerFor, mailBackBatchMessages, mailBackRowsMost, mailBackEntriesMost
+	savedStore, savedBatch, savedRows, savedEntries, savedLooks := mailStoreReturnerFor, mailBackBatchMessages, mailBackRowsMost, mailBackEntriesMost, mailBackLooksMost
 	mailStoreReturnerFor = func() (mailStoreReturner, error) { return *store, nil }
 	t.Cleanup(func() {
-		mailStoreReturnerFor, mailBackBatchMessages, mailBackRowsMost, mailBackEntriesMost = savedStore, savedBatch, savedRows, savedEntries
+		mailStoreReturnerFor, mailBackBatchMessages, mailBackRowsMost, mailBackEntriesMost, mailBackLooksMost = savedStore, savedBatch, savedRows, savedEntries, savedLooks
 		mailBackBook.Lock()
 		clear(mailBackBook.jobs)
 		mailBackBook.Unlock()
-		mailBackEntries.Store(0)
-		clear(mailBackFacts.known)
+		mailBackShares.Clear()
+		clear(mailBackStarted)
 	})
 	return root, box, store
 }
 
 func backMail(id, subject string) string {
-	return "From: Someone <someone@example.test>\nSubject: " + subject + "\nMessage-ID: <" + id + "@example.test>\n\ntext of " + id + "\n"
+	return "From: Someone <someone@example.test>\nDate: Tue, 22 Dec 2026 10:00:00 +0300\nSubject: " + subject + "\nMessage-ID: <" + id + "@example.test>\n\ntext of " + id + "\n"
 }
 
 var backTestJobs int
 
 func backLook(t *testing.T, domainID int, mailboxes ...transport.MailBackMailbox) string {
 	t.Helper()
+	id, answer := backLookAs(t, domainID, domainID, domainID, mailboxes...)
+	if !answer.Accepted {
+		t.Fatalf("look: %+v", answer)
+	}
+	return id
+}
+
+func backLookAs(t *testing.T, customer, person, domainID int, mailboxes ...transport.MailBackMailbox) (string, transport.MailBackAnswer) {
+	t.Helper()
 	backTestJobs++
 	id := fmt.Sprintf("%032x", backTestJobs)
 	var answer transport.MailBackAnswer
 	if err := (&Agent{}).MailBackLookV1(&transport.MailBackLookRequest{ExpectedBuildCommit: buildCommit, JobID: id, DomainID: domainID,
-		Mailboxes: mailboxes, Until: time.Now().Add(time.Hour).Format(time.RFC3339)}, &answer); err != nil || !answer.Accepted {
-		t.Fatalf("look: %+v %v", answer, err)
+		Customer: customer, Person: person, Mailboxes: mailboxes, Until: time.Now().Add(time.Hour).Format(time.RFC3339)}, &answer); err != nil {
+		t.Fatal(err)
 	}
-	return id
+	return id, answer
 }
 
 func backStatus(t *testing.T, domainID int, id string) transport.MailBackStatusResponse {
@@ -352,7 +361,7 @@ func TestACopyDeletedDuringTheComparisonIsNotTakenForAnEmptyOne(t *testing.T) {
 	nightMessage(t, box, "cur/1.a:2,S", backMail("a", "a"))
 	copied, _ := keptNight(t, root, 7, 31, 14)
 	mustDo(t, os.Remove(filepath.Join(box, "cur/1.a:2,S")))
-	store.before = func(bool) {
+	store.before = func() {
 		nights, err := openMailNights(false)
 		mustDo(t, err)
 		defer nights.close()
@@ -438,8 +447,8 @@ func TestAJobIsBoundedAndAnswersOnlyItsOwnDomain(t *testing.T) {
 	}
 	mailBackRowsMost = 3
 	id, part := backMissing(t)
-	if status := backStatus(t, 7, id); part.Missing != 3 || !status.More {
-		t.Fatalf("the list: %+v", status)
+	if part.Missing != 3 || part.Unlisted != 2 {
+		t.Fatalf("the list: %+v", part)
 	}
 	var status transport.MailBackStatusResponse
 	mustDo(t, (&Agent{}).MailBackStatusV1(&transport.MailBackStatusRequest{DomainID: 8, JobID: id}, &status))
@@ -455,13 +464,13 @@ func TestAJobIsBoundedAndAnswersOnlyItsOwnDomain(t *testing.T) {
 	}
 	// A list nobody reads is dropped, and gives back what it remembered.
 	mailBackBook.jobs[id].used = time.Now().Add(-mailBackIdle - time.Minute)
-	if mailBackEntries.Load() == 0 {
+	if mailBackShare("all").Load() == 0 {
 		t.Fatal("nothing was counted")
 	}
 	if answer := backPut(t, id, transport.MailBackChoice{All: true}); answer.Code != transport.MailBackCodeGone {
 		t.Fatalf("a dropped list was used: %+v", answer)
 	}
-	if left := mailBackEntries.Load(); left != 0 {
+	if left := mailBackShare("all").Load(); left != 0 {
 		t.Fatalf("remembered after the end: %d", left)
 	}
 	mailBackEntriesMost = 2
@@ -477,7 +486,7 @@ func TestANewComparisonEndsTheDomainsEarlierOne(t *testing.T) {
 	keptNight(t, root, 7, 31, 14)
 	entered, release := make(chan struct{}), make(chan struct{})
 	first := true
-	store.before = func(bool) {
+	store.before = func() {
 		if first {
 			first = false
 			close(entered)

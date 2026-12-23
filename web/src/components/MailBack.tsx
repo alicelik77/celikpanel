@@ -102,6 +102,7 @@ function Missing({ domainId, job, view, onPut, onAgain }: { domainId: number; jo
     const sender = useSaveRun();
     const number = (value: number) => value.toLocaleString(locale);
     const missing = view.parts.reduce((sum, part) => sum + part.missing, 0);
+    const unlisted = view.parts.reduce((sum, part) => sum + part.unlisted, 0);
     const count = chosenCount(chosen, view.parts);
     const folders = view.parts.flatMap((part, p) => part.folders.map((_, f): [number, number] => [p, f]));
     const again = <Button type="button" icon={MailSearch} onClick={onAgain}>{t('mback.again')}</Button>;
@@ -129,12 +130,12 @@ function Missing({ domainId, job, view, onPut, onAgain }: { domainId: number; jo
         }
     });
 
-    if (missing === 0 && view.parts.every((part) => !part.reason)) {
+    if (missing === 0 && unlisted === 0 && view.parts.every((part) => !part.reason)) {
         return <KnownEmpty of={{ value: view, observedAt: 0 }} icon={MailCheck} title={t('mback.nothing')} hint={t('mback.nothingHint')} action={again} />;
     }
     return (
         <div className="space-y-3">
-            {view.more && <p className="max-w-[75ch] text-sm text-warning">{t('mback.more')}</p>}
+            {unlisted > 0 && <p className="max-w-[75ch] text-sm text-warning" data-mail-back-unlisted="">{t('mback.more', { n: number(unlisted) })}</p>}
             {missing > 0 && (
                 <Tick on={count === missing} some={count > 0} onChange={(on) => setChosen(chooseFolders(chosen, folders, on))}>
                     <span className="text-sm font-medium text-fg">{t('mback.everything')} <span className="font-normal text-fg-muted">({number(missing)})</span></span>
@@ -147,7 +148,8 @@ function Missing({ domainId, job, view, onPut, onAgain }: { domainId: number; jo
                             <p className="font-medium text-fg [overflow-wrap:anywhere]">{part.address}</p>
                             {part.reason ? <div className="mt-2"><Reason reason={part.reason} part={part} title={t('mback.notReady')} /></div> : (
                                 <p className="text-fg-muted">
-                                    {part.missing > 0 ? t('mback.missing', { n: number(part.missing) }) : t('mback.partNothing')}{part.copyAt && ` (${t('mback.copyOf', { date: formatDateTime(part.copyAt, locale) })})`}
+                                    {part.missing > 0 ? t('mback.missing', { n: number(part.missing) }) : part.unlisted === 0 && t('mback.partNothing')}
+                                    {part.unlisted > 0 && ` ${t('mback.partUnlisted', { n: number(part.unlisted) })}`}{part.copyAt && ` (${t('mback.copyOf', { date: formatDateTime(part.copyAt, locale) })})`}
                                 </p>
                             )}
                         </div>

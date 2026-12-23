@@ -3,15 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"hash/maphash"
+	"fmt"
 	"io"
 	"log"
 	"mime"
-	"os"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,25 +29,27 @@ import (
 // read. The chosen messages are given a second name in a folder of the job's
 // own, and the mail store takes them from there (mail_store_back.go).
 //
-// Bounds, so that nobody's mailbox can hold up the server: two comparisons
-// and two returns at a time, one comparison for each domain (a new one ends
-// the earlier), a time limit for each, a number of remembered messages for
-// all jobs together, and a list that is dropped when nobody reads it.
+// Bounds, so that nobody's mailbox can hold up the server or another
+// customer (mail_back_turns.go): two comparisons and two returns at a time,
+// each of another customer; a time limit for each; a number of remembered
+// messages, together and for each domain, customer and person; a number of
+// comparisons in a quarter of an hour; and a list that is dropped when nobody
+// reads it.
 //
 // Gecelik kopyalardan posta geri getirme: işler bellektedir; kopya yalnız
 // okunur, seçilen iletiler işin kendi klasöründe ikinci bir ad alır.
 
 const (
-	mailBackIdle           = 20 * time.Minute
-	mailBackKeepEnded      = 6 * time.Hour
-	mailBackLooks          = 2
-	mailBackPuts           = 2
-	mailBackReadyPerDomain = 3
-	mailBackJobsMost       = 64
-	mailBackBatchBytes     = 256 << 20
-	mailBackHeaderLimit    = 128 << 10
-	mailBackFieldLimit     = 8 << 10
-	mailBackTextRunes      = 200
+	mailBackIdle        = 20 * time.Minute
+	mailBackKeepEnded   = 6 * time.Hour
+	mailBackPlaces      = 2
+	mailBackListsMost   = 16 // open lists of one person, and of one customer
+	mailBackJobsMost    = 128
+	mailBackWindow      = 15 * time.Minute
+	mailBackBatchBytes  = 256 << 20
+	mailBackHeaderLimit = 128 << 10
+	mailBackFieldLimit  = 8 << 10
+	mailBackTextRunes   = 200
 )
 
 // Seams for tests.
@@ -64,9 +62,9 @@ var (
 	// mailBackEntriesMost bounds what all jobs remember together: some 40
 	// bytes for each entry, three entries for each message of a mailbox.
 	mailBackEntriesMost int64 = 6_000_000
+	// mailBackLooksMost comparisons of one customer or person in one window.
+	mailBackLooksMost = 30
 )
-
-var mailBackEntries atomic.Int64
 
 // mailBackRow is one missing message of a copy.
 type mailBackRow struct {
@@ -74,8 +72,9 @@ type mailBackRow struct {
 	fresh    bool // lies in new/: nobody has seen it yet
 	size, at int64
 	inode    uint64
-	identity uint64
-	same     int32 // the earlier folder that holds the very same file; -1
+	id, who  uint64 // mail_back_match.go
+	content  bool   // its content decides, and who is that
+	same     int32  // the earlier folder that holds the very same file; -1
 }
 
 type mailBackFolder struct {
@@ -89,12 +88,20 @@ type mailBackPart struct {
 	copy         mailNightCopy
 	folders      []mailBackFolder
 	present      *mailBackPresent
+	mark         string // which folder the mailbox was when it was compared
+	created      string
 	missing      int
+	unlisted     int
 	chosen       int
 	restored     int
 	skipped      int
 	needed, room int64
+	finished     bool
 	code, detail string
+}
+
+func (p *mailBackPart) box() transport.MailBackMailbox {
+	return transport.MailBackMailbox{AccountID: p.accountID, Address: p.address, CreatedAt: p.created}
 }
 
 func (p *mailBackPart) fail(f *mailNightFailure) { p.code, p.detail = f.code, f.detail }
@@ -102,8 +109,11 @@ func (p *mailBackPart) fail(f *mailNightFailure) { p.code, p.detail = f.code, f.
 type mailBackJob struct {
 	id       string
 	domainID int
+	customer int
+	person   int
 	until    time.Time
 	entries  atomic.Int64
+	shared   []mailBackShared
 	cancel   context.CancelFunc
 
 	mu      sync.Mutex
@@ -114,7 +124,6 @@ type mailBackJob struct {
 	total   int
 	rows    int
 	current string
-	more    bool
 	code    string
 	detail  string
 	used    time.Time
@@ -124,9 +133,9 @@ var mailBackBook = struct {
 	sync.Mutex
 	jobs    map[string]*mailBackJob
 	watched bool
-	looks   chan struct{}
-	puts    chan struct{}
-}{jobs: map[string]*mailBackJob{}, looks: make(chan struct{}, mailBackLooks), puts: make(chan struct{}, mailBackPuts)}
+	looks   *mailBackTurns
+	puts    *mailBackTurns
+}{jobs: map[string]*mailBackJob{}, looks: &mailBackTurns{places: mailBackPlaces}, puts: &mailBackTurns{places: mailBackPlaces}}
 
 func (j *mailBackJob) set(change func()) {
 	j.mu.Lock()
@@ -134,21 +143,12 @@ func (j *mailBackJob) set(change func()) {
 	j.mu.Unlock()
 }
 
-// grow counts what the job remembers.
-func (j *mailBackJob) grow() error {
-	j.entries.Add(1)
-	if mailBackEntries.Add(1) > mailBackEntriesMost {
-		return mailNightFail(transport.MailBackCodeBusy, "the comparisons of this server together hold the most messages they may")
-	}
-	return nil
-}
-
 // forget gives back what the job remembers; its summary stays.
 func (j *mailBackJob) forget() {
 	for _, part := range j.parts {
 		part.folders, part.present = nil, nil
 	}
-	mailBackEntries.Add(-j.entries.Swap(0))
+	_ = j.grow(-j.entries.Load())
 }
 
 // mailBackForget drops lists nobody reads and jobs that ended long ago. The
@@ -245,6 +245,29 @@ func (a *Agent) MailBackCopiesV1(req *transport.MailBackCopiesRequest, resp *tra
 	return nil
 }
 
+// MailBackRunningV1 names the mailboxes a return waits or works for. It only
+// reads; the Panel asks before it deletes one of them.
+func (a *Agent) MailBackRunningV1(req *transport.MailBackRunningRequest, resp *transport.MailBackRunningResponse) error {
+	if req == nil || resp == nil {
+		return errors.New("mail back running request and response are required")
+	}
+	*resp = transport.MailBackRunningResponse{}
+	mailBackBook.Lock()
+	defer mailBackBook.Unlock()
+	for _, job := range mailBackBook.jobs {
+		job.mu.Lock()
+		if job.domainID == req.DomainID && job.state == transport.MailBackPutting {
+			for _, part := range job.parts {
+				if part.chosen > 0 && !part.finished {
+					resp.Mailboxes = append(resp.Mailboxes, part.box())
+				}
+			}
+		}
+		job.mu.Unlock()
+	}
+	return nil
+}
+
 // MailBackLookV1 starts a comparison and returns at once.
 func (a *Agent) MailBackLookV1(req *transport.MailBackLookRequest, resp *transport.MailBackAnswer) error {
 	if req == nil || resp == nil {
@@ -262,9 +285,11 @@ func (a *Agent) MailBackLookV1(req *transport.MailBackLookRequest, resp *transpo
 		*resp = mailBackRefusal(err)
 		return nil
 	}
-	job := &mailBackJob{id: req.JobID, domainID: req.DomainID, until: until, state: transport.MailBackWaiting, used: time.Now()}
+	job := &mailBackJob{id: req.JobID, domainID: req.DomainID, customer: req.Customer, person: req.Person, until: until,
+		state: transport.MailBackWaiting, used: time.Now()}
+	job.share()
 	for _, one := range req.Mailboxes {
-		job.parts = append(job.parts, &mailBackPart{accountID: one.AccountID, address: one.Address})
+		job.parts = append(job.parts, &mailBackPart{accountID: one.AccountID, address: one.Address, created: one.CreatedAt})
 	}
 	mailBackBook.Lock()
 	defer mailBackBook.Unlock()
@@ -273,7 +298,11 @@ func (a *Agent) MailBackLookV1(req *transport.MailBackLookRequest, resp *transpo
 		*resp = transport.MailBackAnswer{Accepted: existing.domainID == job.domainID}
 		return nil
 	}
-	if !mailBackMakeWay(job.domainID) {
+	if mailBackTooOften(job, time.Now()) {
+		*resp = mailBackRefusal(mailNightFail(transport.MailBackCodeTooOften, fmt.Sprintf("more than %d comparisons in %s", mailBackLooksMost, mailBackWindow)))
+		return nil
+	}
+	if !mailBackMakeWay(job) {
 		*resp = mailBackRefusal(mailNightFail(transport.MailBackCodeBusy, "the server already works on as many mailboxes as it may"))
 		return nil
 	}
@@ -283,48 +312,6 @@ func (a *Agent) MailBackLookV1(req *transport.MailBackLookRequest, resp *transpo
 	go job.look(ctx)
 	*resp = transport.MailBackAnswer{Accepted: true}
 	return nil
-}
-
-// mailBackMakeWay ends the domain's earlier comparison and drops the oldest
-// lists when there are too many. The book is locked by the caller.
-func mailBackMakeWay(domainID int) bool {
-	type list struct {
-		id     string
-		used   time.Time
-		domain bool
-	}
-	var lists []list
-	mine := 0
-	for id, job := range mailBackBook.jobs {
-		job.mu.Lock()
-		switch job.state {
-		case transport.MailBackWaiting, transport.MailBackComparing:
-			if job.domainID == domainID {
-				job.stop = true
-				job.cancel()
-			}
-		case transport.MailBackPutting:
-		default:
-			own := job.domainID == domainID && job.state == transport.MailBackReady
-			if own {
-				mine++
-			}
-			lists = append(lists, list{id, job.used, own})
-		}
-		job.mu.Unlock()
-	}
-	sort.Slice(lists, func(i, k int) bool { return lists[i].used.Before(lists[k].used) })
-	for _, one := range lists {
-		if (one.domain && mine >= mailBackReadyPerDomain) || len(mailBackBook.jobs) >= mailBackJobsMost {
-			job := mailBackBook.jobs[one.id]
-			job.set(job.forget)
-			delete(mailBackBook.jobs, one.id)
-			if one.domain {
-				mine--
-			}
-		}
-	}
-	return len(mailBackBook.jobs) < mailBackJobsMost
 }
 
 // end writes how the job ended.
@@ -354,16 +341,23 @@ func (j *mailBackJob) recovered(what string) {
 func (j *mailBackJob) look(ctx context.Context) {
 	defer j.cancel()
 	defer j.recovered("a comparison")
-	select {
-	case mailBackBook.looks <- struct{}{}:
-	case <-ctx.Done():
+	give := mailBackBook.looks.take(ctx, j.customer)
+	if give == nil {
 		j.end(transport.MailBackStopped, ctx.Err())
 		return
 	}
-	defer func() { <-mailBackBook.looks }()
+	defer give()
 	ctx, cancel := context.WithTimeout(ctx, mailBackLookTime)
 	defer cancel()
 	j.set(func() { j.state = transport.MailBackComparing })
+	// Like the nightly copy: whatever else the server does goes first.
+	quietly(func() { j.compare(ctx) }, func(v any) {
+		log.Printf("mail back: a comparison ended by an internal error: %v", v)
+		j.end(transport.MailBackStopped, mailNightFail(transport.MailBackCodeStoreFailed, "an internal error ended it"))
+	})
+}
+
+func (j *mailBackJob) compare(ctx context.Context) {
 	for _, part := range j.parts {
 		j.set(func() { j.current, j.done, j.total = part.address, 0, 0 })
 		err := compareMailBack(ctx, j, part)
@@ -396,10 +390,10 @@ func (a *Agent) MailBackStatusV1(req *transport.MailBackStatusRequest, resp *tra
 	job.mu.Lock()
 	defer job.mu.Unlock()
 	job.used = time.Now()
-	*resp = transport.MailBackStatusResponse{Known: true, State: job.state, Done: job.done, Total: job.total, Current: job.current, More: job.more,
+	*resp = transport.MailBackStatusResponse{Known: true, State: job.state, Done: job.done, Total: job.total, Current: job.current,
 		Code: job.code, Class: transport.MailBackClassOf(job.code), Detail: job.detail}
 	for _, part := range job.parts {
-		view := transport.MailBackPart{AccountID: part.accountID, Address: part.address, Missing: part.missing, Chosen: part.chosen,
+		view := transport.MailBackPart{AccountID: part.accountID, Address: part.address, Missing: part.missing, Unlisted: part.unlisted, Chosen: part.chosen,
 			Restored: part.restored, Skipped: part.skipped, NeededBytes: part.needed, RoomBytes: part.room,
 			Code: part.code, Class: transport.MailBackClassOf(part.code), Detail: part.detail}
 		if !part.copy.at.IsZero() {
@@ -574,13 +568,12 @@ func (a *Agent) MailBackPutV1(req *transport.MailBackPutRequest, resp *transport
 func (j *mailBackJob) put(ctx context.Context, picked map[*mailBackPart][]mailBackChosen) {
 	defer j.cancel()
 	defer j.recovered("a return")
-	select {
-	case mailBackBook.puts <- struct{}{}:
-	case <-ctx.Done():
+	give := mailBackBook.puts.take(ctx, j.customer)
+	if give == nil {
 		j.end(transport.MailBackStopped, ctx.Err())
 		return
 	}
-	defer func() { <-mailBackBook.puts }()
+	defer give()
 	ctx, cancel := context.WithTimeout(ctx, mailBackPutTime)
 	defer cancel()
 	var first error
@@ -595,7 +588,7 @@ func (j *mailBackJob) put(ctx context.Context, picked map[*mailBackPart][]mailBa
 		if err == nil {
 			err = putMailBack(ctx, j, part, rows)
 		}
-		j.set(func() { j.done = before + len(rows) })
+		j.set(func() { j.done, part.finished = before+len(rows), true })
 		if err == nil {
 			continue
 		}
@@ -646,86 +639,7 @@ func (a *Agent) MailBackStopV1(req *transport.MailBackStopRequest, resp *transpo
 	return nil
 }
 
-// ----- what the mailbox holds now -----
-
-// mailBackPresent is what a mailbox holds now: the file numbers and names of
-// its messages and, once they are asked for, who they are. A second look adds
-// only what is new since.
-type mailBackPresent struct {
-	seed       maphash.Seed
-	files      map[uint64]struct{}
-	names      map[uint64]bool // true: its identity was read too
-	identities map[uint64]struct{}
-	// sizes of the missing messages without a Message-ID: only a message of
-	// the same size is read to its end.
-	sizes map[int64]struct{}
-	grow  func() error
-	step  func()
-}
-
-func newMailBackPresent(grow func() error) *mailBackPresent {
-	return &mailBackPresent{seed: maphash.MakeSeed(), files: map[uint64]struct{}{}, names: map[uint64]bool{},
-		identities: map[uint64]struct{}{}, sizes: map[int64]struct{}{}, grow: grow, step: func() {}}
-}
-
-func (p *mailBackPresent) key(text string) uint64 { return maphash.String(p.seed, text) }
-
-// addFile notes a message's file.
-func (p *mailBackPresent) addFile(base string, inode uint64) error {
-	key := p.key(base)
-	if _, known := p.names[key]; !known {
-		p.names[key] = false
-		if err := p.grow(); err != nil {
-			return err
-		}
-	}
-	if _, known := p.files[inode]; !known {
-		p.files[inode] = struct{}{}
-		return p.grow()
-	}
-	return nil
-}
-
-func (p *mailBackPresent) addIdentity(identity string) error {
-	if identity == "" {
-		return nil
-	}
-	key := p.key(identity)
-	if _, known := p.identities[key]; known {
-		return nil
-	}
-	p.identities[key] = struct{}{}
-	return p.grow()
-}
-
-func (p *mailBackPresent) holds(identity uint64) bool {
-	_, there := p.identities[identity]
-	return there
-}
-
-// mailBackIdentity is who a message is: its Message-ID or, without one, its
-// content. With sizes, a message without a Message-ID whose size is not among
-// them cannot be one that is looked for and is not read; its answer is "".
-func mailBackIdentity(file *os.File, size int64, sizes map[int64]struct{}) (identity string, byContent bool, err error) {
-	header, err := readMailBackHeader(file)
-	if err != nil {
-		return "", false, err
-	}
-	if id := normalizeMessageID(mailBackField(header, "message-id")); id != "" && id != "<>" {
-		return "id:" + id, false, nil
-	}
-	if _, wanted := sizes[size]; sizes != nil && !wanted {
-		return "", true, nil
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", true, err
-	}
-	sum := sha256.New()
-	if _, err := io.Copy(sum, file); err != nil {
-		return "", true, err
-	}
-	return "sum:" + hex.EncodeToString(sum.Sum(nil)), true, nil
-}
+// ----- what a header says -----
 
 // readMailBackHeader reads a message up to its first empty line, or up to a
 // limit.
@@ -792,6 +706,12 @@ func mailBackText(value string) string {
 	if decoded, err := mailBackWords.DecodeHeader(value); err == nil {
 		value = decoded
 	}
+	return mailBackLine(value)
+}
+
+// mailBackLine is mailBackText for what is not a header field, like a
+// folder's name.
+func mailBackLine(value string) string {
 	value = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		switch {
 		case r == '\t' || r == '\n' || r == '\r':

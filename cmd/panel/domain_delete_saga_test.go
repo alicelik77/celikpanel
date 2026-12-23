@@ -17,6 +17,7 @@ import (
 )
 
 type domainDeletionRPCAgent struct {
+	mailComesBack []transport.MailBackMailbox
 	durableMutationRPCFixture
 	verifiedAPTAgentRPCFixture
 
@@ -143,6 +144,11 @@ func (a *domainDeletionRPCAgent) DeleteSite(
 		return nil
 	}
 	resp.Success = true
+	return nil
+}
+
+func (a *domainDeletionRPCAgent) MailBackRunningV1(_ *transport.MailBackRunningRequest, response *transport.MailBackRunningResponse) error {
+	response.Mailboxes = a.mailComesBack
 	return nil
 }
 
@@ -435,6 +441,32 @@ func TestDomainDeletionMarkerIsIdempotentRestorableAndRequiredForFinalize(t *tes
 	}
 	if domainCount != 1 {
 		t.Fatalf("domains after refused finalize = %d", domainCount)
+	}
+}
+
+// While mail is brought back into one of its mailboxes a domain is not
+// deleted, and nothing of the deletion has begun.
+func TestDeleteDomainWaitsForMailBeingBroughtBack(t *testing.T) {
+	p := newDNSPanelForTest(t)
+	domain := "mail-back.example"
+	domainID, _ := seedDomainDeletionLedger(t, p, domain, "static")
+	if _, err := p.db.GetDB().Exec(`INSERT INTO email_accounts (domain_id, address, password_hash) VALUES (?, ?, 'x')`, domainID, "user@"+domain); err != nil {
+		t.Fatal(err)
+	}
+	withPanelBuildCommit(t, "domain-delete-test")
+	agent := &domainDeletionRPCAgent{commit: "domain-delete-test", mailComesBack: []transport.MailBackMailbox{{AccountID: 1, Address: "user@" + domain}}}
+	attachDomainDeletionRPCAgent(t, p, agent)
+	recorder := deleteDomainForSagaTest(t, p, domainID)
+	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), errCodeMailBackActive) {
+		t.Fatalf("delete = %d %s", recorder.Code, recorder.Body.String())
+	}
+	var begun int
+	if err := p.db.GetDB().QueryRow(`SELECT COUNT(*) FROM domain_deletion_operations WHERE domain_id = ?`, domainID).Scan(&begun); err != nil || begun != 0 {
+		t.Fatalf("a deletion began: %d %v", begun, err)
+	}
+	agent.mailComesBack = nil
+	if recorder := deleteDomainForSagaTest(t, p, domainID); recorder.Code != http.StatusOK {
+		t.Fatalf("delete afterwards = %d %s", recorder.Code, recorder.Body.String())
 	}
 }
 

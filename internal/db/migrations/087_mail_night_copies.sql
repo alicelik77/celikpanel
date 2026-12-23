@@ -15,8 +15,8 @@
 --
 -- mail_night_copies has one row for each mailbox that was copied or whose copy
 -- failed: what copies it has and how the last run ended. requested_at is a
--- press of "Back up now" that waits for its turn, pressed_at the last copy a
--- press made, retry_kind what the try at next_try_at is: the night's copy or
+-- press of "Back up now" that waits for its turn, pressed_at when the last press
+-- was worked on, retry_kind what the try at next_try_at is: the night's copy or
 -- the press again. account_id and domain_id are kept without a reference on
 -- purpose: a mailbox put back after a deletion that failed finds its row
 -- again, and the copies of a deleted mailbox are named by them until they are

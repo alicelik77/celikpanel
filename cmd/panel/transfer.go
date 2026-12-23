@@ -578,6 +578,9 @@ func transferMessage(p *transferPreview) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("The subscription \"%s\" moves from %s to %s with everything in it. Sites, mail, databases, certificates and scheduled tasks keep running as they are.",
 		p.SubscriptionName, p.From.Username, p.To.Username))
+	if p.Moves.Mailboxes > 0 {
+		b.WriteString(" The nightly copies of the mailboxes move with them: the new owner can also bring back mail that was deleted earlier, as far as those copies go back.")
+	}
 	if p.PlanConverted {
 		b.WriteString(fmt.Sprintf(" The plan \"%s\" belongs to another reseller, so the subscription becomes Custom with the same items and numbers.", p.RightsFromPlanName))
 	}

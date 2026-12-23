@@ -44,7 +44,8 @@ func TestMailBackHeaderStopsAtTheEmptyLineAndAtItsLimit(t *testing.T) {
 }
 
 func TestFolderTitlesAreReadable(t *testing.T) {
-	for folder, want := range map[string]string{"": "", ".Sent": "Sent", ".Ar&AV8-iv.2025": "Arşiv/2025", ".A&-B": "A&B", ".broken&AV8": "broken&AV8", ".&!!-": "&!!-"} {
+	for folder, want := range map[string]string{"": "", ".Sent": "Sent", ".Ar&AV8-iv.2025": "Arşiv/2025", ".A&-B": "A&B", ".broken&AV8": "broken&AV8", ".&!!-": "&!!-",
+		".a&IC4-gpj.exe&AAoAGw-": "agpj/exe", ".&IC4-": ".&IC4-", ".=?utf-8?Q?x?=": "=?utf-8?Q?x?="} {
 		if got := (dovecot24Returner{}).folderTitle(folder); got != want {
 			t.Errorf("%q = %q, want %q", folder, got, want)
 		}

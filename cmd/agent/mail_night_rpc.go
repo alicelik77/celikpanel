@@ -105,7 +105,7 @@ func (a *Agent) MailNightThinV1(req *transport.MailNightThinRequest, resp *trans
 	refuse := func(f *mailNightFailure) {
 		resp.Code, resp.Class, resp.Detail = f.code, transport.MailNightClassOf(f.code), f.detail
 	}
-	if req.DomainID < 1 || req.AccountID < 1 {
+	if !validMailBackMailboxes(req.DomainID, []transport.MailBackMailbox{req.Mailbox}) {
 		refuse(mailNightFail(transport.MailNightCodeInvalid, "the mailbox was not named correctly"))
 		return nil
 	}

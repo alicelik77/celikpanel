@@ -1068,6 +1068,10 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 	step := func(stage string) { p.deletionsRunning.setStep(domainID, stage) }
 	step("mail_tls_cleanup")
 	p.mailMutationMu.Lock()
+	if p.refuseWhileMailBackRuns(w, ctx, domainID, 0) {
+		p.mailMutationMu.Unlock()
+		return
+	}
 	firstDeletionAttempt, err := p.markDomainDeletionPending(ctx, domainID)
 	if err != nil {
 		p.mailMutationMu.Unlock()

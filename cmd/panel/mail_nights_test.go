@@ -75,7 +75,7 @@ func newMailNightFixture(t *testing.T) *mailNightFixture {
 		return transport.MailNightThinResponse{Removed: 2, MailNightHeld: transport.MailNightHeld{Copies: 1, NewestAt: mailNightStamp(f.now), OldestAt: mailNightStamp(f.now), Bytes: 10}}, nil
 	}
 	mailNightAgentThin = func(_ *Panel, _ context.Context, req transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
-		f.thins = append(f.thins, req.AccountID)
+		f.thins = append(f.thins, req.Mailbox.AccountID)
 		return f.thin(req)
 	}
 	t.Cleanup(func() {
@@ -653,7 +653,7 @@ func TestMailNightThinIsTheAdministratorsAndOnlyWhileTheDiskIsLow(t *testing.T) 
 	}
 	good := f.thin
 	f.thin = func(req transport.MailNightThinRequest) (transport.MailNightThinResponse, error) {
-		if req.AccountID == nightBoxTwo {
+		if req.Mailbox.AccountID == nightBoxTwo {
 			return transport.MailNightThinResponse{Code: transport.MailNightCodeFailed, Detail: "input/output error"}, nil
 		}
 		return good(req)
@@ -688,4 +688,19 @@ func TestHeldMailNightsBusyIsNoFailure(t *testing.T) {
 	if kept, ok := f.panel.readHoldingRecord(context.Background(), rec.ID); !ok || kept.Failure != nil || kept.Attempts != 0 || kept.NextTryAt != "" {
 		t.Fatalf("record = %+v %v", kept, ok)
 	}
+}
+
+// A press that made no copy cost as much as one that did.
+func TestMailNightARefusedPressWaitsItsHourToo(t *testing.T) {
+	f := newMailNightFixture(t)
+	f.run()
+	f.answer = func(transport.MailNightMakeRequest) (transport.MailNightMakeResponse, error) {
+		return transport.MailNightMakeResponse{Code: transport.MailNightCodeMailboxBusy}, nil
+	}
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
+	f.run()
+	f.now = f.now.Add(time.Minute)
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusConflict, errCodeMailNightJust)
+	f.now = f.now.Add(time.Hour)
+	wantStatus(t, f.as(t, authzMatrixCustomerID, http.MethodPost, nightPressPath, `{}`), http.StatusOK, "")
 }

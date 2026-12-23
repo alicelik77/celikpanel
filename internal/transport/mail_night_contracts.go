@@ -220,11 +220,11 @@ type MailNightFloorResponse struct {
 
 // MailNightThinRequest deletes every copy of one mailbox but the newest: the
 // administrator's confirmed press while the disk is nearly full, never the
-// pass's own decision.
+// pass's own decision. Copies that are not of this mailbox stay.
 type MailNightThinRequest struct {
-	ExpectedBuildCommit string `json:"expected_build_commit"`
-	DomainID            int    `json:"domain_id"`
-	AccountID           int    `json:"account_id"`
+	ExpectedBuildCommit string          `json:"expected_build_commit"`
+	DomainID            int             `json:"domain_id"`
+	Mailbox             MailBackMailbox `json:"mailbox"`
 }
 
 type MailNightThinResponse struct {

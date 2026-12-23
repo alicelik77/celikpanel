@@ -25,6 +25,7 @@ const nightTestAddress = "info@example.test"
 // configureNightTest gives the mail root and the mailbox's folder.
 func configureNightTest(t *testing.T) (root, box string) {
 	t.Helper()
+	clear(mailBackFacts.known) // the copies of two tests can have one name
 	configureMailMutationTest(t)
 	withLifecycleTestBuild(t)
 	root = mailRootDir
@@ -569,7 +570,7 @@ func TestMailNightRefusesAWrongRequest(t *testing.T) {
 func thinNights(t *testing.T, domainID, accountID int) transport.MailNightThinResponse {
 	t.Helper()
 	var resp transport.MailNightThinResponse
-	if err := (&Agent{}).MailNightThinV1(&transport.MailNightThinRequest{ExpectedBuildCommit: buildCommit, DomainID: domainID, AccountID: accountID}, &resp); err != nil {
+	if err := (&Agent{}).MailNightThinV1(&transport.MailNightThinRequest{ExpectedBuildCommit: buildCommit, DomainID: domainID, Mailbox: transport.MailBackMailbox{AccountID: accountID, Address: nightTestAddress}}, &resp); err != nil {
 		t.Fatal(err)
 	}
 	return resp

@@ -26,8 +26,10 @@ func putMailBack(context.Context, *mailBackJob, *mailBackPart, []mailBackChosen)
 	return errMailBackLinux()
 }
 
-func (dovecot24Returner) look(context.Context, string, *mailBackPresent, bool) error {
+func (dovecot24Returner) look(context.Context, string, *mailBackPresent, uint8) error {
 	return errMailBackLinux()
 }
+
+func (dovecot24Returner) mark(string) (string, error) { return "", errMailBackLinux() }
 
 func (dovecot24Returner) hasFolder(string, string) bool { return false }

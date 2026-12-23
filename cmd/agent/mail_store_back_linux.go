@@ -23,7 +23,7 @@ import (
 // look reads the mailbox's folders until a whole pass finds nothing it did
 // not know: a message being renamed while the folder is read shows up in the
 // next pass.
-func (dovecot24Returner) look(ctx context.Context, address string, present *mailBackPresent, identities bool) error {
+func (dovecot24Returner) look(ctx context.Context, address string, present *mailBackPresent, need uint8) error {
 	_, local, domain, err := canonicalAgentMailbox(address)
 	if err != nil {
 		return mailNightFail(transport.MailNightCodeInvalid, "the mailbox's address is not one the mail store keeps mail for")
@@ -75,11 +75,11 @@ func (dovecot24Returner) look(ctx context.Context, address string, present *mail
 					}
 					base, _, _ := strings.Cut(name, ":")
 					read, known := present.names[present.key(base)]
-					if _, file := present.files[inode]; known && file && (read || !identities) {
+					if _, file := present.files[inode]; known && file && read&need == need {
 						return nil
 					}
-					if identities && !read {
-						there, err := readMailIdentity(dir, name, present)
+					if read&need != need {
+						there, err := readMailBoxMessage(dir, name, base, inode, present, need)
 						if err != nil {
 							return err
 						}
@@ -87,13 +87,9 @@ func (dovecot24Returner) look(ctx context.Context, address string, present *mail
 							again = true
 							return nil
 						}
-					}
-					if err := present.addFile(base, inode); err != nil {
-						return err
-					}
-					if identities && !read {
-						present.names[present.key(base)] = true
 						present.step()
+					} else if err := present.addFile(base, inode); err != nil {
+						return err
 					}
 					if !known && !again {
 						var stat unix.Stat_t
@@ -129,9 +125,9 @@ func openMailBoxSub(box int, folder, sub string) (int, error) {
 	return openMailDirectoryAt(parent, sub)
 }
 
-// readMailIdentity notes who one message of the mailbox is; there is false
+// readMailBoxMessage notes who one message of the mailbox is; there is false
 // when it is no longer under that name.
-func readMailIdentity(dir int, name string, present *mailBackPresent) (there bool, err error) {
+func readMailBoxMessage(dir int, name, base string, inode uint64, present *mailBackPresent, need uint8) (there bool, err error) {
 	fd, err := unix.Openat2(dir, name, &unix.OpenHow{
 		Flags:   uint64(unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NOFOLLOW | unix.O_NONBLOCK),
 		Resolve: secureMaildirResolve,
@@ -139,12 +135,17 @@ func readMailIdentity(dir int, name string, present *mailBackPresent) (there boo
 	if errors.Is(err, unix.ENOENT) {
 		return false, nil
 	}
-	if errors.Is(err, unix.ELOOP) || errors.Is(err, unix.ENXIO) {
-		return true, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, unix.ELOOP) && !errors.Is(err, unix.ENXIO) {
 		return false, mailNightEntryFailure(err, name)
 	}
+	noted := present.addFile(base, inode)
+	if noted != nil || err != nil { // no ordinary file is no message
+		if err == nil {
+			unix.Close(fd)
+		}
+		return true, noted
+	}
+	defer func() { present.names[present.key(base)] |= need }()
 	file := os.NewFile(uintptr(fd), name)
 	defer file.Close()
 	info, err := file.Stat()
@@ -154,11 +155,41 @@ func readMailIdentity(dir int, name string, present *mailBackPresent) (there boo
 	if !info.Mode().IsRegular() {
 		return true, nil
 	}
-	identity, _, err := mailBackIdentity(file, info.Size(), present.sizes)
-	if err != nil {
+	if err := present.read(file, base, inode, info.Size(), need); err != nil {
+		var full *mailNightFailure
+		if errors.As(err, &full) {
+			return true, err
+		}
 		return false, mailNightEntryFailure(err, name)
 	}
-	return true, present.addIdentity(identity)
+	return true, nil
+}
+
+// mark is the mailbox folder's file number and the moment it was made: a
+// file number alone can be given again once a folder is deleted.
+func (dovecot24Returner) mark(address string) (string, error) {
+	_, local, domain, err := canonicalAgentMailbox(address)
+	if err != nil {
+		return "", mailNightFail(transport.MailNightCodeInvalid, "the mailbox's address is not one the mail store keeps mail for")
+	}
+	mailRoot, err := autoresponderOpenMailRoot()
+	if err != nil {
+		return "", mailNightFolderFailure(err, "the mail folder")
+	}
+	defer unix.Close(mailRoot)
+	box, err := openMailboxDirAt(mailRoot, domain, local, false)
+	if errors.Is(err, unix.ENOENT) {
+		return "", nil
+	}
+	if err != nil {
+		return "", mailNightFolderFailure(err, "the mailbox's folder")
+	}
+	defer unix.Close(box)
+	var stat unix.Statx_t
+	if err := unix.Statx(box, "", unix.AT_EMPTY_PATH, unix.STATX_INO|unix.STATX_BTIME, &stat); err != nil {
+		return "", mailNightFolderFailure(err, "the mailbox's folder")
+	}
+	return fmt.Sprintf("%d:%d:%d:%d.%d", stat.Dev_major, stat.Dev_minor, stat.Ino, stat.Btime.Sec, stat.Btime.Nsec), nil
 }
 
 func (dovecot24Returner) hasFolder(address, folder string) bool {

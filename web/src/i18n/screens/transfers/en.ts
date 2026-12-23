@@ -29,6 +29,7 @@ export const enTransfersScreens = {
     'transfer.done': 'The subscription {name} now belongs to {owner}.',
     'transfer.resultUnknown': 'The answer did not arrive, so it is not known whether the transfer happened. Press Transfer again: the same request is never applied twice.',
     'transfer.summary': '“{name}” moves from {from} to {to} with everything in it.',
+    'transfer.nights': 'The nightly copies of the mailboxes move with them: the new owner can also bring back mail that was deleted earlier, as far as those copies go back.',
     'transfer.moves': 'It takes along {domains} domains, {sites} sites, {mailboxes} mailboxes, {databases} databases, {certificates} certificates and {vpn} VPN devices.',
     'transfer.rightsStay': 'Its rights stay as they are: {state}.',
     'transfer.state.unlimited': 'Unlimited',

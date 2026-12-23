@@ -4,9 +4,10 @@ import "regexp"
 
 // Bringing mail back from the nightly copies (23 Dec 2026, design "Mail
 // backup", slice 2). One rule: only what is missing comes back. A message of
-// the chosen copy is missing when the mailbox has neither its file nor its
-// Message-ID now; without a Message-ID the content is compared. Nothing in
-// the mailbox is changed, replaced or deleted.
+// the chosen copy is there when the mailbox has its file, or a message whose
+// Message-ID, Date, From and Subject agree with it; where one of them is
+// missing or the Message-ID repeats, the content decides. Nothing in the
+// mailbox is changed, replaced or deleted.
 //
 // The work is one job in the Agent's memory: MailBackLookV1 starts it and
 // compares (one mailbox, or every mailbox of a domain), MailBackMessagesV1
@@ -50,6 +51,10 @@ const (
 	MailBackCodeInterrupted = "interrupted"
 	MailBackCodeStoreFailed = "put_failed"
 	MailBackCodeUnsupported = "back_unsupported"
+	MailBackCodeTooOften    = "too_often"
+	// MailBackCodeOtherBox: the mailbox is no longer the one that was
+	// compared; it was deleted, or deleted and made again.
+	MailBackCodeOtherBox = "mailbox_changed"
 )
 
 // MailBackClassOf is the class (D-024) of a reason.
@@ -58,7 +63,7 @@ func MailBackClassOf(code string) string {
 	case MailBackCodeInterrupted:
 		return MailNightClassUnknown
 	case MailBackCodeGone, MailBackCodeNoCopy, MailBackCodeCopyGone, MailBackCodeMailboxFull, MailBackCodeRunning, MailBackCodeBusy,
-		MailBackCodePerson, MailBackCodeUnsupported:
+		MailBackCodePerson, MailBackCodeUnsupported, MailBackCodeTooOften, MailBackCodeOtherBox:
 		return MailNightClassPrerequisite
 	}
 	return MailNightClassOf(code)
@@ -73,6 +78,9 @@ func ValidMailBackJobID(id string) bool { return mailBackJobID.MatchString(id) }
 type MailBackMailbox struct {
 	AccountID int    `json:"account_id"`
 	Address   string `json:"address"`
+	// CreatedAt tells it from another mailbox that had the same number and
+	// address before the Panel's database went back to an earlier state.
+	CreatedAt string `json:"created_at,omitempty"`
 }
 
 // MailBackCopiesRequest asks which copies there are to choose from.
@@ -108,6 +116,20 @@ type MailBackLookRequest struct {
 	DomainID            int               `json:"domain_id"`
 	Mailboxes           []MailBackMailbox `json:"mailboxes"`
 	Until               string            `json:"until"`
+	// Customer is whose domain it is, Person who looks: the bounds are for
+	// each of them (cmd/agent/mail_back_turns.go).
+	Customer int `json:"customer,omitempty"`
+	Person   int `json:"person,omitempty"`
+}
+
+// MailBackRunningRequest asks which mailboxes of a domain a return waits or
+// works for.
+type MailBackRunningRequest struct {
+	DomainID int `json:"domain_id"`
+}
+
+type MailBackRunningResponse struct {
+	Mailboxes []MailBackMailbox `json:"mailboxes"`
 }
 
 // MailBackAnswer is the answer of the calls that start or stop something.
@@ -132,13 +154,16 @@ type MailBackFolder struct {
 
 // MailBackPart is one mailbox of a job.
 type MailBackPart struct {
-	AccountID int              `json:"account_id"`
-	Address   string           `json:"address"`
-	CopyAt    string           `json:"copy_at,omitempty"`
-	Missing   int              `json:"missing"`
-	Folders   []MailBackFolder `json:"folders,omitempty"`
-	Chosen    int              `json:"chosen,omitempty"`
-	Restored  int              `json:"restored,omitempty"`
+	AccountID int    `json:"account_id"`
+	Address   string `json:"address"`
+	CopyAt    string `json:"copy_at,omitempty"`
+	Missing   int    `json:"missing"`
+	// Unlisted are missing too, but beyond the most one job lists. They are
+	// found by looking again after these came back.
+	Unlisted int              `json:"unlisted,omitempty"`
+	Folders  []MailBackFolder `json:"folders,omitempty"`
+	Chosen   int              `json:"chosen,omitempty"`
+	Restored int              `json:"restored,omitempty"`
 	// Skipped: chosen, but in the mailbox by then, or the same file as
 	// another chosen one.
 	Skipped     int    `json:"skipped,omitempty"`
@@ -157,14 +182,11 @@ type MailBackStatusResponse struct {
 	Done  int `json:"done,omitempty"`
 	Total int `json:"total,omitempty"`
 	// Current is the mailbox being worked on.
-	Current string `json:"current,omitempty"`
-	// More: the list holds the most one job can; what is not in it is found
-	// by looking again after these came back.
-	More   bool           `json:"more,omitempty"`
-	Parts  []MailBackPart `json:"parts,omitempty"`
-	Code   string         `json:"code,omitempty"`
-	Class  string         `json:"class,omitempty"`
-	Detail string         `json:"detail,omitempty"`
+	Current string         `json:"current,omitempty"`
+	Parts   []MailBackPart `json:"parts,omitempty"`
+	Code    string         `json:"code,omitempty"`
+	Class   string         `json:"class,omitempty"`
+	Detail  string         `json:"detail,omitempty"`
 }
 
 // MailBackMessagesRequest reads one page of a folder's missing messages, the

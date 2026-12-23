@@ -42,6 +42,7 @@ const (
 	errCodeMailBackNoBox  = "MAIL_BACK_NO_MAILBOX"
 	errCodeMailBackMany   = "MAIL_BACK_TOO_MANY_MAILBOXES"
 	errCodeMailBackNotNow = "MAIL_BACK_MAILBOX_CHANGED"
+	errCodeMailBackActive = "MAIL_BACK_ACTIVE"
 	mailBackLooksKept     = 1024
 	mailBackAuditNames    = 20
 )
@@ -64,6 +65,8 @@ var (
 			return p.callAgentContext(ctx, "Agent.MailBackPutV1", req, resp)
 		case "stop":
 			return p.callAgentContext(ctx, "Agent.MailBackStopV1", req, resp)
+		case "running":
+			return p.callAgentContext(ctx, "Agent.MailBackRunningV1", req, resp)
 		}
 		return fmt.Errorf("mail back: unknown call %q", call)
 	}
@@ -109,7 +112,7 @@ func ownMailBackLook(r *http.Request, job string) bool {
 // mailBackBoxes are the living mailboxes a request names: one, or with 0
 // every mailbox of the domain.
 func (p *Panel) mailBackBoxes(ctx context.Context, domainID, mailbox int) ([]transport.MailBackMailbox, error) {
-	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT id, address FROM email_accounts WHERE domain_id = ? AND (? = 0 OR id = ?) ORDER BY address`,
+	rows, err := p.db.GetDB().QueryContext(ctx, `SELECT id, address, COALESCE(created_at, '') FROM email_accounts WHERE domain_id = ? AND (? = 0 OR id = ?) ORDER BY address`,
 		domainID, mailbox, mailbox)
 	if err != nil {
 		return nil, err
@@ -118,12 +121,42 @@ func (p *Panel) mailBackBoxes(ctx context.Context, domainID, mailbox int) ([]tra
 	boxes := []transport.MailBackMailbox{}
 	for rows.Next() {
 		var box transport.MailBackMailbox
-		if err := rows.Scan(&box.AccountID, &box.Address); err != nil {
+		if err := rows.Scan(&box.AccountID, &box.Address, &box.CreatedAt); err != nil {
 			return nil, err
 		}
 		boxes = append(boxes, box)
 	}
 	return boxes, rows.Err()
+}
+
+// refuseWhileMailBackRuns answers a refusal when mail is being brought back,
+// or waits to be, into a mailbox that is to be deleted (accountID 0: any
+// mailbox of the domain). The caller holds p.mailMutationMu until the mailbox
+// is gone or the domain is marked; a return starts under the same lock, so
+// none begins in between.
+func (p *Panel) refuseWhileMailBackRuns(w http.ResponseWriter, ctx context.Context, domainID, accountID int) bool {
+	boxes, err := p.mailBackBoxes(ctx, domainID, accountID)
+	if err != nil {
+		writeServerError(w, err)
+		return true
+	}
+	if len(boxes) == 0 {
+		return false
+	}
+	var running transport.MailBackRunningResponse
+	if err := mailBackAgent(p, ctx, "running", &transport.MailBackRunningRequest{DomainID: domainID}, &running); err != nil {
+		writeServerError(w, fmt.Errorf("whether mail is being brought back could not be read, so nothing was deleted: %w", err))
+		return true
+	}
+	for _, one := range running.Mailboxes {
+		if accountID == 0 || one.AccountID == accountID {
+			writeCodedErrorVars(w, http.StatusConflict, errCodeMailBackActive,
+				"mail is being brought back into "+one.Address+", so nothing was deleted; stop it first (Mail, Mail backups, Bring mail back) or wait until it is done, then delete",
+				"", nil, map[string]string{"address": one.Address})
+			return true
+		}
+	}
+	return false
 }
 
 // boundMailBackBoxes answers the request when there is nothing, or too much,
@@ -244,9 +277,15 @@ func (p *Panel) startMailBackLook(w http.ResponseWriter, r *http.Request, domain
 		return
 	}
 	job := hex.EncodeToString(random)
+	var customer int
+	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT s.owner_id FROM domains d JOIN subscriptions s ON s.id = d.subscription_id WHERE d.id = ?`, domainID).Scan(&customer); err != nil {
+		writeServerError(w, err)
+		return
+	}
+	person, _ := auditPerson(r)
 	var answer transport.MailBackAnswer
 	if err := mailBackAgent(p, ctx, "look", &transport.MailBackLookRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
-		JobID: job, DomainID: domainID, Mailboxes: boxes, Until: body.Until}, &answer); err != nil {
+		JobID: job, DomainID: domainID, Mailboxes: boxes, Until: body.Until, Customer: customer, Person: person}, &answer); err != nil {
 		writeServerError(w, err)
 		return
 	}
@@ -338,6 +377,10 @@ func (p *Panel) startMailBackPut(w http.ResponseWriter, r *http.Request, domainI
 		return
 	}
 	ctx := r.Context()
+	// From here until the Agent has started no mailbox and no domain is
+	// deleted; both ask, under the same lock, whether a return runs.
+	p.mailMutationMu.Lock()
+	defer p.mailMutationMu.Unlock()
 	if err := p.ensureMailDomainMutable(ctx, domainID); err != nil {
 		writeMailDomainMutationError(w, err)
 		return
@@ -366,7 +409,9 @@ func (p *Panel) startMailBackPut(w http.ResponseWriter, r *http.Request, domainI
 			return
 		}
 		part := status.Parts[choice.Part]
-		if !slices.Contains(living, transport.MailBackMailbox{AccountID: part.AccountID, Address: part.Address}) {
+		if !slices.ContainsFunc(living, func(box transport.MailBackMailbox) bool {
+			return box.AccountID == part.AccountID && box.Address == part.Address
+		}) {
 			writeCodedErrorVars(w, http.StatusConflict, errCodeMailBackNotNow, "the mailbox was deleted or made again since the comparison", "", nil,
 				map[string]string{"address": part.Address})
 			return

@@ -125,6 +125,7 @@ var siteStepExceptions = map[string]string{
 	"MailBackCopiesV1":                "reads the names of nightly copies in the folder made of the two numbers; only copies whose own record carries the mailbox's address are named",
 	"MailBackLookV1":                  "compares a mailbox with its nightly copy, never a site's home: only a copy whose own record carries the mailbox's address is opened",
 	"MailBackStatusV1":                "reads a job in the Agent's memory, named by its random id and the domain it was started for",
+	"MailBackRunningV1":               "names the mailboxes a return in the Agent's memory waits or works for",
 	"MailBackMessagesV1":              "reads one page of a job's list, named by its random id and the domain it was started for",
 	"MailBackPutV1":                   "adds messages to the mailbox the job was started for, through the mail store; never a site's home",
 	"MailBackStopV1":                  "ends a job in the Agent's memory, named by its random id and the domain it was started for",

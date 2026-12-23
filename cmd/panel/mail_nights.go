@@ -356,8 +356,10 @@ func (p *Panel) keepMailNightFloor(ctx context.Context, s mailNightSettings, now
 // but the newest", or ends it and has the disk looked at again.
 func (p *Panel) thinNextMailbox(ctx context.Context, s mailNightSettings, now time.Time) bool {
 	var id, domainID int64
-	err := p.db.GetDB().QueryRowContext(ctx, `SELECT c.account_id, c.domain_id FROM mail_night_copies c JOIN email_accounts a ON a.id = c.account_id
-		WHERE c.account_id > ? ORDER BY c.account_id LIMIT 1`, s.ThinCursor).Scan(&id, &domainID)
+	var box transport.MailBackMailbox
+	err := p.db.GetDB().QueryRowContext(ctx, `SELECT c.account_id, c.domain_id, a.address, COALESCE(a.created_at, '') FROM mail_night_copies c
+		JOIN email_accounts a ON a.id = c.account_id WHERE c.account_id > ? ORDER BY c.account_id LIMIT 1`, s.ThinCursor).
+		Scan(&id, &domainID, &box.Address, &box.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p.writeMailNightSettings(ctx, `thin_requested_at = '', thin_finished_at = ?, floor_next_at = ''`, mailNightStamp(now))
 	}
@@ -365,8 +367,9 @@ func (p *Panel) thinNextMailbox(ctx context.Context, s mailNightSettings, now ti
 		log.Printf("[mail-nights] next mailbox to thin: %v", err)
 		return false
 	}
+	box.AccountID = int(id)
 	answer, err := mailNightAgentThin(p, ctx, transport.MailNightThinRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
-		DomainID: int(domainID), AccountID: int(id)})
+		DomainID: int(domainID), Mailbox: box})
 	if err == nil && answer.Code == transport.MailNightCodeBusy {
 		return false
 	}
@@ -494,11 +497,13 @@ func (p *Panel) mailNightRefused(ctx context.Context, accountID, domainID int64,
 		next = mailNightStamp(now.Add(mailNightRetry))
 	}
 	again, args := mailNightTryAgain(kind, next)
+	args = append([]any{boundText(code, 64), boundText(detail, 400), mailNightStamp(now)}, args...)
 	if kind == transport.MailNightKindPressed {
-		again += `, requested_at = ''`
+		// A press that made no copy cost as much: the next waits its hour too.
+		again += `, requested_at = '', pressed_at = ?`
+		args = append(args, mailNightStamp(now))
 	}
-	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = ?, unanswered = 0, tried_at = ?, `+again,
-		append([]any{boundText(code, 64), boundText(detail, 400), mailNightStamp(now)}, args...)...); err != nil {
+	if err := p.writeMailNightRow(ctx, accountID, domainID, `reason_code = ?, detail = ?, unanswered = 0, tried_at = ?, `+again, args...); err != nil {
 		log.Printf("[mail-nights] record mailbox #%d: %v", accountID, err)
 	}
 }
@@ -541,11 +546,10 @@ func (p *Panel) mailNightUnanswered(ctx context.Context, accountID, domainID int
 	if err := p.db.GetDB().QueryRowContext(ctx, `SELECT unanswered FROM mail_night_copies WHERE account_id = ?`, accountID).Scan(&times); err != nil || times < 2 {
 		return false
 	}
-	done := `unanswered = 0`
 	if kind == transport.MailNightKindPressed {
-		done += `, requested_at = ''`
+		return p.writeMailNightRow(ctx, accountID, domainID, `unanswered = 0, requested_at = '', pressed_at = ?`, mailNightStamp(now)) == nil
 	}
-	return p.writeMailNightRow(ctx, accountID, domainID, done) == nil
+	return p.writeMailNightRow(ctx, accountID, domainID, `unanswered = 0`) == nil
 }
 
 // mailNightAccount reads what the Panel holds about a mailbox and its folder
@@ -696,7 +700,7 @@ func (p *Panel) queueDomainMailNights(w http.ResponseWriter, r *http.Request, do
 	}
 	if mailboxes > 0 && just == mailboxes {
 		writeCodedErrorVars(w, http.StatusConflict, errCodeMailNightJust,
-			"every mailbox of this domain was copied by a press within the last hour", "", nil, map[string]string{"at": againAt})
+			"for every mailbox of this domain this button was pressed within the last hour", "", nil, map[string]string{"at": againAt})
 		return
 	}
 	since, until := mailNightJustRange(now)
@@ -721,15 +725,15 @@ func (p *Panel) queueDomainMailNights(w http.ResponseWriter, r *http.Request, do
 	_ = json.NewEncoder(w).Encode(map[string]any{"queued": queued, "just_copied": just, "press_again_at": againAt})
 }
 
-// mailNightJustRange: a press that made its copy after since and not after
+// mailNightJustRange: a press that was worked on after since and not after
 // until (a clock set back leaves times to come behind) was less than an hour
-// ago.
+// ago, whether or not it made a copy.
 func mailNightJustRange(now time.Time) (since, until string) {
 	return mailNightStamp(now.Add(-mailNightPressAgain)), mailNightStamp(now)
 }
 
-// mailNightJustPressed: how many of a domain's mailboxes a press copied
-// within the last hour, and when the first of them can be pressed again.
+// mailNightJustPressed: for how many of a domain's mailboxes a press was
+// worked on within the last hour, and when the first of them can be pressed again.
 func (p *Panel) mailNightJustPressed(ctx context.Context, domainID int, now time.Time) (mailboxes, just int, againAt string, err error) {
 	since, until := mailNightJustRange(now)
 	var first string

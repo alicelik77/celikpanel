@@ -188,4 +188,16 @@ test('a refusal, no copy, and nothing missing each say what comes next', async (
     assert.match(words(tree.toJSON()), /No message is missing.*look in its other folders, such as Trash/s);
     assert.equal(marked(tree, 'data-mail-back-put').length, 0);
   });
+  // A list that is full, also with nothing in it, never says "nothing".
+  const full = job({ parts: [part({ missing: 2, folders: [{ name: '', missing: 2 }], unlisted: 1500 }), part({ address: 'b@example.test', missing: 0, folders: [], unlisted: 7 })] });
+  await mounted(207, (method, path) => (method === 'POST' ? { job: ID, accepted: true } : path.startsWith('/status') ? full : copies), async (tree) => {
+    await press(tree, 'data-mail-back-look');
+    assert.match(words(tree.toJSON()), /1,507 messages are not in it.*look again for the rest/s);
+    assert.match(words(tree.toJSON()), /not in this list: 7/);
+    assert.doesNotMatch(words(tree.toJSON()), /No message is missing/);
+  });
+  await mounted(208, (method, path) => (method === 'POST' ? { job: ID, accepted: true } : path.startsWith('/status') ? job({ parts: [part({ missing: 0, folders: [], unlisted: 7 })] }) : copies), async (tree) => {
+    await press(tree, 'data-mail-back-look');
+    assert.doesNotMatch(words(tree.toJSON()), /No message is missing/);
+  });
 });

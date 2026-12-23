@@ -147,7 +147,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.InstalledServiceIDsStrict Agent.ListBackups Agent.ListCronJobs Agent.ListFiles
 		Agent.CheckMailCopyV1 Agent.MailCopyStatusV1
 		Agent.MailSearchStatusV1
-		Agent.MailBackCopiesV1 Agent.MailBackStatusV1 Agent.MailBackMessagesV1
+		Agent.MailBackCopiesV1 Agent.MailBackStatusV1 Agent.MailBackMessagesV1 Agent.MailBackRunningV1
 		Agent.ListNodeLTS Agent.ListNodeVersions Agent.ListServiceInstances
 		Agent.ListSystemSQLiteDatabases Agent.MailFilterWiringState Agent.MailHealth
 		Agent.NginxInspect Agent.PanelRenewalReadiness Agent.MailHostCertificateStatus Agent.MailEnrollmentStatusV1 Agent.MailEnrollmentPreviewV1 Agent.PkgFamily
@@ -525,6 +525,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.MailBackCopiesV1":             agentRPCStandardReadTimeout,
 	"Agent.MailBackMessagesV1":           agentRPCStandardReadTimeout,
 	"Agent.MailBackStatusV1":             agentRPCQuickReadTimeout,
+	"Agent.MailBackRunningV1":            agentRPCQuickReadTimeout,
 	"Agent.MailBackLookV1":               agentRPCMutationTimeout,
 	"Agent.MailBackPutV1":                agentRPCMutationTimeout,
 	"Agent.MailBackStopV1":               agentRPCMutationTimeout,

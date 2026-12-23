@@ -15,6 +15,8 @@ export const enMailboxSizeScreens = {
     'err.MAILBOX_SIZE_ABOVE_PLAN': 'This hosting plan allows mailboxes of at most {limit}, so nothing was changed. Choose {limit} or less, or ask your provider or administrator for a larger plan.',
     'err.MAILBOX_SIZE_ABOVE_PLAN.no_limit': 'This hosting plan allows mailboxes of at most {limit}, so a mailbox without a size limit cannot be chosen and nothing was changed. Choose {limit} or less, or ask your provider or administrator.',
     'mail.row.copyMail': 'Copy its mail…',
+    // 23 Dec 2026: a mailbox or a domain is not deleted while mail comes back into it.
+    'err.MAIL_BACK_ACTIVE': 'Mail is being brought back into {address}, so nothing was deleted. Stop it first (the domain\'s Mail section, Mail backups, Bring mail back, Stop) or wait until it is done, then delete.',
 } as const;
 
 export type MailboxSizeScreenKey = keyof typeof enMailboxSizeScreens;

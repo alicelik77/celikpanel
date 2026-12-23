@@ -156,7 +156,7 @@ test('the administrator page changes the number of nights only with Save and ref
 test('Back up now is closed for an hour after it copied every mailbox and says until when', async () => {
   await mounted(tab, { domainId: 104 }, { answers: { GET: () => domainView({ press_again_at: '2026-12-23T11:00:00Z' }) } }, async (tree) => {
     assert.equal(marked(tree, 'data-mail-night-start').find((node) => node.type === 'button').props.disabled, true);
-    assert.match(words(tree.toJSON()), /copied every mailbox within the last hour\. It can be pressed again after/);
+    assert.match(words(tree.toJSON()), /was pressed for every mailbox within the last hour\. It can be pressed again after/);
   });
 });
 

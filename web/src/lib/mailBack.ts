@@ -34,6 +34,8 @@ export interface BackPart {
     address: string;
     copyAt: string;
     missing: number;
+    /** Missing too, but beyond the most one list holds. */
+    unlisted: number;
     folders: Array<{ name: string; missing: number }>;
     chosen: number;
     restored: number;
@@ -49,7 +51,6 @@ export interface BackJob {
     done: number;
     total: number;
     current: string;
-    more: boolean;
     parts: BackPart[];
     reason: BackReason | null;
 }
@@ -98,9 +99,9 @@ export function decodeBackJob(raw: unknown): BackJob {
     if (typeof body.known !== 'boolean' || (body.known && !STATES.has(text(body.state)))) throw new Error('shape');
     return {
         known: body.known, state: body.known ? text(body.state) as BackState : 'stopped', done: count(body.done), total: count(body.total),
-        current: text(body.current), more: body.more === true, reason: backReasonOf(body),
+        current: text(body.current), reason: backReasonOf(body),
         parts: list(body.parts).map((part) => ({
-            address: text(part.address), copyAt: text(part.copy_at), missing: count(part.missing),
+            address: text(part.address), copyAt: text(part.copy_at), missing: count(part.missing), unlisted: count(part.unlisted),
             folders: list(part.folders).map((folder) => ({ name: text(folder.name), missing: count(folder.missing) })),
             chosen: count(part.chosen), restored: count(part.restored), skipped: count(part.skipped), needed: count(part.needed_bytes), room: count(part.room_bytes),
             reason: backReasonOf(part),
@@ -172,7 +173,7 @@ export function choicesOf(chosen: BackChosen, parts: BackPart[]): Array<{ part: 
 // ----- the words of a reason -----
 
 const OWN = new Set(['look_gone', 'no_copy', 'copy_gone', 'mailbox_full', 'running', 'server_busy', 'stopped', 'interrupted', 'put_failed', 'back_unsupported',
-    'store_unsupported', 'disk_low', 'files_low', 'mailbox_busy', 'time_limit', 'other_mailbox', 'folder_missing', 'copy_failed']);
+    'store_unsupported', 'too_often', 'mailbox_changed', 'disk_low', 'files_low', 'mailbox_busy', 'time_limit', 'other_mailbox', 'folder_missing', 'copy_failed']);
 // Facts about the mailbox that are the same for making a copy.
 const SHARED = new Set(['no_hard_links', 'other_file_system', 'unsafe_folder', 'too_many_messages', 'too_many_folders', 'invalid']);
 

@@ -311,15 +311,16 @@ func (n *mailNights) copyOf(dir string, one mailNightCopy, address string) (bool
 	return account.Address != "" && account.Address == address, nil
 }
 
-// thinMailNights deletes every copy of one mailbox but the newest.
+// thinMailNights deletes every copy of one mailbox but the newest. What the
+// folder holds of another mailbox is left alone.
 func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, resp *transport.MailNightThinResponse) error {
 	nights, err := openMailNights(false)
 	if err != nil || nights == nil {
 		return err
 	}
 	defer nights.close()
-	dir := mailNightAccountDir(req.DomainID, req.AccountID)
-	copies, _, err := nights.copies(dir)
+	dir := mailNightAccountDir(req.DomainID, req.Mailbox.AccountID)
+	copies, err := nights.copiesOf(dir, req.Mailbox)
 	if err != nil {
 		return err
 	}
@@ -331,7 +332,7 @@ func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, re
 		}
 		resp.Removed++
 	}
-	if copies, _, err = nights.copies(dir); err != nil {
+	if copies, err = nights.copiesOf(dir, req.Mailbox); err != nil {
 		return errors.Join(failed, err)
 	}
 	resp.MailNightHeld = mailNightHeldOf(copies, nights.measureInTime(ctx, []string{dir}, true))

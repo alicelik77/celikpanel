@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +30,8 @@ type mailBackFixture struct {
 	put    transport.MailBackPutRequest
 	status transport.MailBackStatusResponse
 	refuse string
+	runs   []transport.MailBackMailbox
+	asked  func() // while the Agent answers which returns run
 }
 
 func newMailBackFixture(t *testing.T) *mailBackFixture {
@@ -65,6 +69,11 @@ func newMailBackFixture(t *testing.T) *mailBackFixture {
 			*resp.(*transport.MailBackAnswer) = answer
 		case "stop":
 			*resp.(*transport.MailBackAnswer) = answer
+		case "running":
+			resp.(*transport.MailBackRunningResponse).Mailboxes = f.runs
+			if f.asked != nil {
+				f.asked()
+			}
 		default:
 			return errors.New(call)
 		}
@@ -109,7 +118,8 @@ func TestMailBackFromTheListToTheLog(t *testing.T) {
 		t.Fatalf("every mailbox of the domain: %+v", f.look.Mailboxes)
 	}
 	job := f.start(t, authzMatrixCustomerID, backLookOne)
-	if f.look.JobID != job || f.look.DomainID != 9902 || !slices.Equal(f.look.Mailboxes, []transport.MailBackMailbox{{AccountID: nightBoxOne, Address: "info@customer.matrix.test"}}) {
+	if f.look.JobID != job || f.look.DomainID != 9902 || len(f.look.Mailboxes) != 1 || f.look.Mailboxes[0].AccountID != nightBoxOne ||
+		f.look.Mailboxes[0].Address != "info@customer.matrix.test" || f.look.Mailboxes[0].CreatedAt == "" || f.look.Customer != authzMatrixCustomerID || f.look.Person != authzMatrixCustomerID {
 		t.Fatalf("look = %+v", f.look)
 	}
 	status := f.as(t, authzMatrixCustomerID, http.MethodGet, backPath+"/status?job="+job, "")
@@ -229,5 +239,57 @@ func TestMailBackNeedsBothRightsToReadToo(t *testing.T) {
 	for _, right := range []string{rightMail, rightBackups} {
 		rightsFixture{accountsFixture: f.accountsFixture}.setCustom(t, 9802, newRightsSet(false, true, everyPermissionBut(right)...))
 		closed("a plan without "+right, f.tokens[authzMatrixCustomerID])
+	}
+}
+
+// No mailbox and no domain goes while mail comes back into it: the return
+// would go on into a mailbox somebody else gets under the same address.
+func TestNothingIsDeletedWhileMailComesBackIntoIt(t *testing.T) {
+	f := newMailBackFixture(t)
+	account := fmt.Sprintf("/api/v1/domains/9902/mail/accounts?id=%d", nightBoxOne)
+	f.runs = []transport.MailBackMailbox{{AccountID: nightBoxOne, Address: "info@customer.matrix.test"}}
+	recorder := f.as(t, authzMatrixCustomerID, http.MethodDelete, account, "")
+	wantStatus(t, recorder, http.StatusConflict, errCodeMailBackActive)
+	if !strings.Contains(recorder.Body.String(), "info@customer.matrix.test") {
+		t.Fatalf("the mailbox is not named: %s", recorder.Body.String())
+	}
+	if f.count(t, `SELECT COUNT(*) FROM email_accounts WHERE id = ?`, nightBoxOne) != 1 {
+		t.Fatal("the mailbox was deleted")
+	}
+	// The question is asked while the lock is held under which a return
+	// starts; the guard itself is the same for a mailbox and a domain.
+	held := false
+	f.asked = func() {
+		if held = !f.panel.mailMutationMu.TryLock(); !held {
+			f.panel.mailMutationMu.Unlock()
+		}
+	}
+	f.as(t, authzMatrixCustomerID, http.MethodDelete, account, "")
+	if !held {
+		t.Fatal("a return could start between the question and the deletion")
+	}
+	f.asked = nil
+	for account, refused := range map[int]bool{0: true, nightBoxOne: true, nightBoxTwo: false} {
+		recorder := httptest.NewRecorder()
+		if got := f.panel.refuseWhileMailBackRuns(recorder, context.Background(), 9902, account); got != refused {
+			t.Errorf("mailbox %d: refused %v, want %v (%s)", account, got, refused, recorder.Body.String())
+		}
+	}
+	// And a return waits for a deletion that has begun.
+	job := f.start(t, authzMatrixCustomerID, backLookOne)
+	f.panel.mailMutationMu.Lock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.as(t, authzMatrixCustomerID, http.MethodPost, backPath+"/put", `{"job":"`+job+`","choices":[{"part":0,"folder":0,"all":true}]}`)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	started := slices.Contains(f.calls, "put")
+	f.mu.Unlock()
+	f.panel.mailMutationMu.Unlock()
+	<-done
+	if started {
+		t.Fatal("a return started during a deletion")
 	}
 }

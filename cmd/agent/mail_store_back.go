@@ -37,8 +37,11 @@ type mailStoreReturner interface {
 	// usage is the mailbox's size and limit in bytes (limit 0: none).
 	usage(ctx context.Context, address string) (used, limit int64, err error)
 	// look adds to present what the mailbox holds now and present does not
-	// know yet; with identities it also reads who each message is.
-	look(ctx context.Context, address string, present *mailBackPresent, identities bool) error
+	// know yet; need is what of each message is read (mail_back_match.go).
+	look(ctx context.Context, address string, present *mailBackPresent, need uint8) error
+	// mark tells this mailbox from one made later under the same address; ""
+	// is a mailbox that has no folder.
+	mark(address string) (string, error)
 	// hasFolder: the mailbox has this folder now (its name as in the tree).
 	hasFolder(address, folder string) bool
 	// folderTitle is a folder's name as a person reads it ("" for the inbox).
@@ -91,7 +94,11 @@ func (dovecot24Returner) putBack(ctx context.Context, address, tree string, make
 }
 
 func (dovecot24Returner) folderTitle(folder string) string {
-	return strings.ReplaceAll(decodeMailUTF7(strings.TrimPrefix(folder, ".")), ".", "/")
+	title := mailBackLine(strings.ReplaceAll(decodeMailUTF7(strings.TrimPrefix(folder, ".")), ".", "/"))
+	if title == "" && folder != "" {
+		return mailBackLine(folder) // nothing readable is in its name; "" is the inbox
+	}
+	return title
 }
 
 // decodeMailUTF7 reads a folder name as IMAP writes it (RFC 3501, 5.1.3); a

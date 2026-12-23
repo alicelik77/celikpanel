@@ -35,6 +35,7 @@ const mailBackFolderName = ".celikpanel-mail-back"
 // changes after it got its name, so it is read once.
 type mailBackCopyFact struct {
 	address  string
+	created  string
 	messages int
 }
 
@@ -64,7 +65,8 @@ func (n *mailNights) fact(dir string, one mailNightCopy) (mailBackCopyFact, erro
 		return json.Unmarshal(raw, into)
 	}
 	var account struct {
-		Address string `json:"address"`
+		Address   string `json:"address"`
+		CreatedAt string `json:"created_at"`
 	}
 	var manifest struct {
 		Messages int `json:"messages"`
@@ -72,7 +74,7 @@ func (n *mailNights) fact(dir string, one mailNightCopy) (mailBackCopyFact, erro
 	if err := errors.Join(read(mailNightAccountFile, &account), read(mailNightManifestFile, &manifest)); err != nil {
 		return fact, err
 	}
-	fact = mailBackCopyFact{address: account.Address, messages: manifest.Messages}
+	fact = mailBackCopyFact{address: account.Address, created: account.CreatedAt, messages: manifest.Messages}
 	mailBackFacts.Lock()
 	if len(mailBackFacts.known) > 50_000 {
 		clear(mailBackFacts.known)
@@ -82,11 +84,14 @@ func (n *mailNights) fact(dir string, one mailNightCopy) (mailBackCopyFact, erro
 	return fact, nil
 }
 
-// copiesOf lists a mailbox's copies, oldest first, that hold this mailbox's
-// address. One with another address, or whose address cannot be read, is not
-// offered and not opened: a Panel database that went back to an earlier state
-// can give a number a second time.
-func (n *mailNights) copiesOf(dir, address string) ([]mailNightCopy, error) {
+// copiesOf lists a mailbox's copies, oldest first. A copy belongs to the
+// mailbox with the number in its folder's name, and the Panel gives a number
+// once: a mailbox made again under the same address has another number and
+// another folder. A Panel database that went back to an earlier state can
+// give a number a second time, so the copy's own record has to agree too,
+// with the address and with the day the mailbox was made; one that does not,
+// or cannot be read, is not offered, not opened and not deleted.
+func (n *mailNights) copiesOf(dir string, box transport.MailBackMailbox) ([]mailNightCopy, error) {
 	copies, _, err := n.copies(dir)
 	if err != nil {
 		return nil, err
@@ -96,7 +101,8 @@ func (n *mailNights) copiesOf(dir, address string) ([]mailNightCopy, error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			log.Printf("mail back: the copy %s is not offered: %v", path.Join(dir, one.name), err)
 		}
-		return err != nil || address == "" || fact.address != address
+		return err != nil || box.Address == "" || fact.address != box.Address ||
+			(fact.created != "" && box.CreatedAt != "" && fact.created != box.CreatedAt)
 	}), nil
 }
 
@@ -113,7 +119,7 @@ func mailBackCopies(ctx context.Context, domainID int, mailboxes []transport.Mai
 			return nil, mailNightFail(transport.MailNightCodeTimeLimit, "reading the copies took too long; one mailbox alone takes less")
 		}
 		dir := mailNightAccountDir(domainID, one.AccountID)
-		copies, err := nights.copiesOf(dir, one.Address)
+		copies, err := nights.copiesOf(dir, one)
 		if err != nil {
 			return nil, err
 		}
@@ -134,8 +140,8 @@ func mailBackCopies(ctx context.Context, domainID int, mailboxes []transport.Mai
 }
 
 // pick is the newest copy of a mailbox that is not newer than until.
-func (n *mailNights) pick(dir, address string, until time.Time) (mailNightCopy, bool, error) {
-	copies, err := n.copiesOf(dir, address)
+func (n *mailNights) pick(dir string, box transport.MailBackMailbox, until time.Time) (mailNightCopy, bool, error) {
+	copies, err := n.copiesOf(dir, box)
 	var best mailNightCopy
 	found := false
 	for _, one := range copies {
@@ -259,7 +265,7 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 	}
 	defer nights.close()
 	dir := mailNightAccountDir(j.domainID, part.accountID)
-	copied, found, err := nights.pick(dir, part.address, j.until)
+	copied, found, err := nights.pick(dir, part.box(), j.until)
 	if err != nil {
 		return err
 	}
@@ -273,18 +279,22 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 	}
 	defer tree.close()
 
+	mark, err := store.mark(part.address)
+	if err != nil {
+		return err
+	}
 	// First by file: a message still in the mailbox, wherever it was moved,
 	// has the file or the name the copy has. Nothing is opened for that.
 	present := newMailBackPresent(j.grow)
-	if err := store.look(ctx, part.address, present, false); err != nil {
+	if err := store.look(ctx, part.address, present, 0); err != nil {
 		return err
 	}
-	folders, more, err := tree.missing(ctx, j, present)
+	folders, err := tree.missing(ctx, j, present)
 	if err = tree.whole(err); err != nil {
 		return err
 	}
 	if len(folders) > 0 {
-		// Then by Message-ID, or by content without one.
+		// Then by what they say of themselves.
 		candidates := 0
 		for _, folder := range folders {
 			candidates += len(folder.rows)
@@ -294,18 +304,33 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 		if err := tree.whole(tree.identify(ctx, folders, present)); err != nil {
 			return err
 		}
-		if err := store.look(ctx, part.address, present, true); err != nil {
+		if err := store.look(ctx, part.address, present, mailBackHeaderRead); err != nil {
 			return err
+		}
+		undecided, err := tree.readContents(ctx, j, folders, present)
+		if err = tree.whole(err); err != nil {
+			return err
+		}
+		if undecided {
+			if err := store.look(ctx, part.address, present, present.need()); err != nil {
+				return err
+			}
 		}
 		present.step = func() {}
 	}
-	missing := 0
+	if now, err := store.mark(part.address); err != nil || now != mark {
+		return errors.Join(err, errMailBackOtherBox)
+	}
+	var there int64
 	for i := range folders {
 		folder := &folders[i]
 		folder.title = store.folderTitle(folder.dir)
-		folder.rows = slices.DeleteFunc(folder.rows, func(row mailBackRow) bool { return present.holds(row.identity) })
+		before := len(folder.rows)
+		folder.rows = slices.DeleteFunc(folder.rows, present.holds)
+		there += int64(before - len(folder.rows))
 		slices.SortStableFunc(folder.rows, func(a, b mailBackRow) int { return int(max(min(b.at-a.at, 1), -1)) })
 	}
+	_ = j.grow(-there * mailBackRowEntries)
 	folders = slices.DeleteFunc(folders, func(folder mailBackFolder) bool { return len(folder.rows) == 0 })
 	slices.SortStableFunc(folders, func(a, b mailBackFolder) int { return strings.Compare(a.title, b.title) })
 	// One file in two folders of the copy is one message: it was moved while
@@ -313,30 +338,54 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 	// were two messages that night, also with one Message-ID (sent to oneself,
 	// for example), and each comes back to its own folder.
 	first := map[uint64]int32{}
+	missing, unlisted := 0, 0
 	for i := range folders {
-		for k := range folders[i].rows {
-			row := &folders[i].rows[k]
-			if at, known := first[row.inode]; known {
+		listed := folders[i].rows[:0]
+		for _, row := range folders[i].rows {
+			at, known := first[row.inode]
+			if !known {
+				if at = int32(i); j.rows+missing >= mailBackRowsMost {
+					at = -1
+				}
+				first[row.inode] = at
+				if at < 0 {
+					unlisted++
+				} else {
+					missing++
+				}
+			} else {
 				row.same = at
-				continue
 			}
-			first[row.inode] = int32(i)
-			missing++
+			if at >= 0 {
+				listed = append(listed, row)
+			}
 		}
+		_ = j.grow(int64(len(listed)-len(folders[i].rows)) * mailBackRowEntries)
+		folders[i].rows = slices.Clip(listed)
 	}
+	// Only what comes back needs to know what is there.
+	if missing == 0 {
+		_ = j.grow(-present.held)
+		present = nil
+	}
+	j.rows += missing
 	j.set(func() {
-		part.folders, part.missing, part.present = folders, missing, present
-		j.more = j.more || more
+		part.folders, part.missing, part.unlisted, part.present, part.mark = folders, missing, unlisted, present, mark
 	})
 	return nil
 }
 
+var errMailBackOtherBox = mailNightFail(transport.MailBackCodeOtherBox, "the mailbox's folder is not the one that was compared")
+
+// mailBackRowEntries is what one row weighs in mailBackEntriesMost.
+const mailBackRowEntries = 3
+
 // missing lists the copy's messages whose file and name the mailbox does not
 // have.
-func (t *mailBackCopyTree) missing(ctx context.Context, j *mailBackJob, present *mailBackPresent) (out []mailBackFolder, more bool, err error) {
+func (t *mailBackCopyTree) missing(ctx context.Context, j *mailBackJob, present *mailBackPresent) (out []mailBackFolder, err error) {
 	dirs, err := t.folders()
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	looked := 0
 	for _, dir := range dirs {
@@ -347,7 +396,7 @@ func (t *mailBackCopyTree) missing(ctx context.Context, j *mailBackJob, present 
 				continue
 			}
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 			err = readMailNightDir(int(from.Fd()), func(name string, inode uint64, kind byte) error {
 				if looked++; looked%512 == 0 {
@@ -359,58 +408,85 @@ func (t *mailBackCopyTree) missing(ctx context.Context, j *mailBackJob, present 
 					return nil
 				}
 				base, _, _ := strings.Cut(name, ":")
-				_, sameFile := present.files[inode]
-				if _, sameName := present.names[present.key(base)]; sameFile || sameName {
+				if present.hasFile(base, inode) {
 					return nil
 				}
-				if j.rows >= mailBackRowsMost {
-					more = true
-					return nil
-				}
-				j.rows++
 				folder.rows = append(folder.rows, mailBackRow{name: name, fresh: fresh, inode: inode, same: -1})
-				return j.grow()
+				return j.grow(mailBackRowEntries)
 			})
 			from.Close()
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
 		}
 		if len(folder.rows) > 0 {
 			out = append(out, folder)
 		}
 	}
-	return out, more, nil
+	return out, nil
 }
 
 // identify reads who each listed message is, how large and from when.
 func (t *mailBackCopyTree) identify(ctx context.Context, folders []mailBackFolder, present *mailBackPresent) error {
+	noted := map[uint64]bool{}
 	for i := range folders {
-		folder := &folders[i]
-		kept := folder.rows[:0]
-		for _, row := range folder.rows {
+		for k := range folders[i].rows {
+			row := &folders[i].rows[k]
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			present.step()
-			file, info, err := t.openMessage(folder.dir, row)
+			file, info, err := t.openMessage(folders[i].dir, *row)
 			if err != nil {
 				return err
 			}
-			identity, byContent, err := mailBackIdentity(file, info.Size(), nil)
+			header, err := readMailBackHeader(file)
 			file.Close()
 			if err != nil {
 				return err
 			}
-			row.identity, row.size, row.at = present.key(identity), info.Size(), info.ModTime().Unix()
-			if byContent {
-				present.sizes[row.size] = struct{}{}
-			}
-			kept = append(kept, row)
+			row.size, row.at = info.Size(), info.ModTime().Unix()
+			present.want(row, header, !noted[row.inode])
+			noted[row.inode] = true
 		}
-		folder.rows = kept
 	}
 	return nil
+}
+
+// readContents reads the listed messages their content decides; undecided
+// says that there are such.
+func (t *mailBackCopyTree) readContents(ctx context.Context, j *mailBackJob, folders []mailBackFolder, present *mailBackPresent) (undecided bool, err error) {
+	var rows []*mailBackRow
+	var dirs []string
+	for i := range folders {
+		for k := range folders[i].rows {
+			if row := &folders[i].rows[k]; row.content || present.twice(row.id) {
+				rows, dirs = append(rows, row), append(dirs, folders[i].dir)
+			}
+		}
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	j.set(func() { j.total += len(rows) + len(present.names) })
+	for i, row := range rows {
+		if err := ctx.Err(); err != nil {
+			return true, err
+		}
+		present.step()
+		file, _, err := t.openMessage(dirs[i], *row)
+		if err != nil {
+			return true, err
+		}
+		row.content = true
+		row.who, err = present.content(file)
+		file.Close()
+		if err != nil {
+			return true, err
+		}
+		present.sizes[row.size] = struct{}{}
+	}
+	return true, nil
 }
 
 // mailBackHeaders reads the headers of one page.
@@ -462,16 +538,29 @@ func putMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart, chosen
 	if err != nil {
 		return err
 	}
+	// The mail goes into the mailbox that was compared and into no other: one
+	// that was deleted and made again under the same address is another
+	// person's. The Panel deletes no mailbox while this runs; this holds also
+	// when one goes by another way. Looked at before every batch.
+	same := func() error {
+		if now, err := store.mark(part.address); err != nil || now != part.mark {
+			return errors.Join(err, errMailBackOtherBox)
+		}
+		return nil
+	}
+	if err := same(); err != nil {
+		return err
+	}
 	// What came into the mailbox since the comparison is not doubled, nor is
 	// one file chosen in two folders.
-	if err := store.look(ctx, part.address, part.present, true); err != nil {
+	if err := store.look(ctx, part.address, part.present, part.present.need()); err != nil {
 		return err
 	}
 	taken := map[uint64]bool{}
 	var needed int64
 	rows := make([]mailBackChosen, 0, len(chosen))
 	for _, one := range chosen {
-		if taken[one.row.inode] || part.present.holds(one.row.identity) {
+		if taken[one.row.inode] || part.present.holds(one.row) {
 			continue
 		}
 		taken[one.row.inode] = true
@@ -530,8 +619,12 @@ func putMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart, chosen
 	if err != nil {
 		return err
 	}
+	given := 0
 	for _, batch := range batches {
 		if failed = ctx.Err(); failed != nil {
+			break
+		}
+		if failed = same(); failed != nil {
 			break
 		}
 		if failed = errors.Join(nights.floorFor(batch.bytes), room(batch.bytes)); failed != nil {
@@ -544,18 +637,27 @@ func putMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart, chosen
 		if failed != nil {
 			break
 		}
+		given += batch.rows
+		if part.mark == "" { // the mailbox had no folder yet; now it has one
+			part.mark, _ = store.mark(part.address)
+		}
 		j.set(func() { j.done += batch.rows })
 		_ = trees.root.RemoveAll(path.Join(j.id, batch.name))
 	}
 	// What is back is read from the mailbox, not from the mail store's word.
 	last, done := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer done()
-	if err := store.look(last, part.address, part.present, true); err != nil {
+	if err := same(); err != nil {
+		// What another mailbox holds says nothing about this return.
+		j.set(func() { part.restored = given })
+		return err
+	}
+	if err := store.look(last, part.address, part.present, part.present.need()); err != nil {
 		return errors.Join(failed, err)
 	}
 	back := 0
 	for _, one := range rows {
-		if part.present.holds(one.row.identity) {
+		if part.present.holds(one.row) {
 			back++
 		}
 	}
