@@ -31,7 +31,7 @@ import types
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable
+from typing import Callable, Iterable
 
 try:
     import fcntl
@@ -70,7 +70,12 @@ SITE_OWN_FILES = frozenset({
 })
 SITE_CONTENT_FILES = SITE_OWN_FILES | {"assets/site.css", "account/index.php"}
 SITE_CONTENT_SCREENS = re.compile(r"^assets/shots/[a-z]+-(en|tr)-(light|dark)(-2x|-phone)?\.webp$")
-TRANSACTION_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+# SIGHUP does not exist on Windows, where publish-hosted-portal.py imports the
+# package and content rules of this file; the transaction itself is Linux-only.
+TRANSACTION_SIGNALS = tuple(
+    getattr(signal, name) for name in ("SIGHUP", "SIGINT", "SIGTERM") if hasattr(signal, name)
+)
+BINARY = getattr(os, "O_BINARY", 0)
 
 
 class PromotionError(RuntimeError):
@@ -181,7 +186,7 @@ def open_pinned_regular(path: Path, expected_size: int, expected_sha: str, label
         fail(f"{label} size must be positive")
     if not SHA256_RE.fullmatch(expected_sha):
         fail(f"{label} SHA-256 is invalid")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | BINARY | getattr(os, "O_NOFOLLOW", 0)
     try:
         descriptor = os.open(path, flags)
     except OSError as exc:
@@ -339,7 +344,7 @@ def safe_archive_relative(name: str) -> str:
 
 def hash_path(path: Path, expected: os.stat_result) -> str:
     digest = hashlib.sha256()
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    descriptor = os.open(path, os.O_RDONLY | BINARY | getattr(os, "O_NOFOLLOW", 0))
     try:
         opened = os.fstat(descriptor)
         identity = (expected.st_dev, expected.st_ino, expected.st_size, expected.st_mtime_ns)
@@ -460,7 +465,7 @@ def extract_candidate(package: PinnedFile, stage: Path) -> tuple[tuple[str, str,
                 try:
                     descriptor = os.open(
                         target,
-                        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL | BINARY | getattr(os, "O_NOFOLLOW", 0),
                         0o600,
                     )
                 except OSError as exc:
@@ -619,10 +624,15 @@ def _copy_history_directory(source_fd: int, destination_fd: int, display: Path) 
             fail(f"historical release contains a link or special object: {display / name}")
 
 
-def verify_site_content_update(live: Path, stage: Path) -> None:
-    """Permit the site's own files and the immutable membership app selector; protect the rest."""
-    before = {entry[0]: entry[1:] for entry in content_inventory(live, stage)}
-    after = {entry[0]: entry[1:] for entry in content_inventory(stage, live)}
+def check_site_content_update(
+    before: dict[str, tuple], after: dict[str, tuple], read_selector: Callable[[], bytes]
+) -> None:
+    """The one rule of a site-content-only update, over two inventories.
+
+    Each inventory maps a path to a tuple whose first field is "d" or "f" and
+    whose other fields pin the bytes.  Permit the site's own files and the
+    immutable membership app selector; protect the rest.
+    """
     for relative in sorted(before.keys() ^ after.keys()):
         kind = (before.get(relative) or after[relative])[0]
         if kind != "f" or not (relative in SITE_OWN_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)):
@@ -633,15 +643,43 @@ def verify_site_content_update(live: Path, stage: Path) -> None:
         if (relative in SITE_CONTENT_FILES or SITE_CONTENT_SCREENS.fullmatch(relative)) \
                 and entry[0] == after[relative][0] == "f":
             if relative == "account/index.php":
-                with (stage / relative).open("rb") as selector:
-                    raw = selector.read(4097)
                 template = b"<?php\ndeclare(strict_types=1);\nrequire dirname(__DIR__,2).'/membership-app/releases/"
                 if not re.fullmatch(re.escape(template) + rb"[a-f0-9]{64}" +
-                                    re.escape(b"/http.php';\n"), raw):
+                                    re.escape(b"/http.php';\n"), read_selector()):
                     fail("membership selector must name one immutable app release")
             continue
         if after[relative] != entry:
             fail(f"site content update changed protected content: {relative}")
+
+
+def verify_site_content_update(live: Path, stage: Path) -> None:
+    """Apply the site-content-only rule to two trees on this machine."""
+    def read_selector() -> bytes:
+        with (stage / "account/index.php").open("rb") as selector:
+            return selector.read(4097)
+
+    check_site_content_update(
+        {entry[0]: entry[1:] for entry in content_inventory(live, stage)},
+        {entry[0]: entry[1:] for entry in content_inventory(stage, live)},
+        read_selector,
+    )
+
+
+def require_public_ok(verifier, public_result: object) -> None:
+    """Accept only the verifier's explicit ok, inside its own request limit."""
+    request_limit = getattr(verifier, "HARD_REQUEST_LIMIT", None)
+    if (
+        not isinstance(public_result, dict)
+        or public_result.get("status") != "ok"
+        or not isinstance(request_limit, int)
+        or request_limit <= 0
+        or request_limit > 27
+        or not isinstance(public_result.get("requests"), int)
+        or not 0 < public_result["requests"] <= request_limit
+        or public_result.get("request_limit") != request_limit
+        or public_result.get("archive_gets") != 1
+    ):
+        fail("bounded public verifier did not return an explicit ok result")
 
 
 def preserve_historical_releases(
@@ -945,19 +983,7 @@ def run_transaction(args: argparse.Namespace) -> dict:
                 args.target_version,
                 timeout=args.public_timeout,
             )
-        request_limit = getattr(verifier, "HARD_REQUEST_LIMIT", None)
-        if (
-            not isinstance(public_result, dict)
-            or public_result.get("status") != "ok"
-            or not isinstance(request_limit, int)
-            or request_limit <= 0
-            or request_limit > 27
-            or not isinstance(public_result.get("requests"), int)
-            or not 0 < public_result["requests"] <= request_limit
-            or public_result.get("request_limit") != request_limit
-            or public_result.get("archive_gets") != 1
-        ):
-            fail("bounded public verifier did not return an explicit ok result")
+        require_public_ok(verifier, public_result)
 
         state.backup = unique_path(args.backups, f"httpdocs.before-{args.target_version}")
         with block_transaction_signals():

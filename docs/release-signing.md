@@ -139,8 +139,9 @@ Go bundle sources, the build guards) still ship.
 
 ### Production portal publication
 
-`deploy/publish-download-portal.ps1` is the only supported production portal
-entry point. Version-specific promoters and scripts assembled below `.tmp/`
+`deploy/publish-download-portal.ps1` is the supported production portal entry
+point for a host with a shell and Python, and `deploy/publish-hosted-portal.py`
+for a website that CelikPanel hosts (below); there is no other. Version-specific promoters and scripts assembled below `.tmp/`
 are not release mechanisms. The tracked publisher snapshots the exact generic
 promoter bytes, uploads and pins the bounded public verifier and candidate
 package, then streams that promoter exactly once for the atomic transaction.
@@ -178,6 +179,45 @@ The same backup, public verification and rollback rules apply. A normal release
 publication still requires a new version; existing versioned assets cannot be
 replaced. This lets a copy or layout correction ship without inventing a new
 software release.
+
+#### A website that CelikPanel hosts
+
+`deploy/publish-hosted-portal.py` runs on the operator's own computer and uses
+nothing but the website's own SFTP login with a key; no command runs on the
+server. The package and content-only rules and the public pass are the ones
+above, from the same files.
+
+    python deploy/publish-hosted-portal.py --identity-file KEY --target LOGIN@SERVER \
+      --port PORT --known-hosts FILE --site-folder DOMAIN \
+      --package portal.tar.gz --package-size BYTES --package-sha256 SHA256 \
+      --previous-version LIVE_VERSION --target-version VERSION \
+      --public-base-url https://DOMAIN [--site-content-only]
+
+`--previous-version none` is for the first publication. The new site is built in
+`.stage-portal-…` beside `public_html`, with the older releases as hard links of
+the live files, and every uploaded file is read back. Files are set to 0644
+(`get.sh` 0755) and folders to 0755 by the publisher itself, so that the web
+server never depends on the group a folder hands down. Two renames in one
+message put the new site in place; the former one goes to
+`portal-backups/public_html.before-…` and stays there until somebody deletes it.
+Between the two renames an address can for a moment have no file. When the public
+pass fails, the former site goes back.
+
+`.portal-deploy.lock` keeps a second publication out. Exit code 0 means published,
+1 not published and the former site is live, 3 that the connection was lost and
+the outcome is unknown. After 3, or when the program itself was ended, run the
+same connection options with `--settle` instead of the publication: it keeps the
+new site only if its public pass had passed, otherwise puts the former one back,
+and opens the lock.
+
+The member service of such a website is a program (`membership`), so
+`account/index.php` of the package is not uploaded; the public pass asks the
+running program at that address, which must therefore run before the first
+publication. `deploy/portal-nginx-directives.conf` is the text for the website's
+own additional nginx directives: the headers of the package's `.htaccess` files,
+and which addresses go to the program.
+
+### The public installation command
 
 The public homepage shows one two-line command to download `get.sh` and execute
 it in a root terminal only after curl succeeds. It deliberately leaves the

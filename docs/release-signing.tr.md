@@ -142,8 +142,10 @@ paket kaynakları, derleme denetimleri) arşivde kalır.
 
 ### Production portal publication
 
-`deploy/publish-download-portal.ps1` desteklenen tek production portal giriş
-noktasıdır. Sürüme özel promoter'lar ve `.tmp/` altında assembled scriptler
+`deploy/publish-download-portal.ps1`, kabuğu ve Python'u olan bir sunucu için
+desteklenen production portal giriş noktasıdır; CelikPanel'in barındırdığı bir web
+sitesi için bu, `deploy/publish-hosted-portal.py` dosyasıdır (aşağıda). Başka yol
+yoktur. Sürüme özel promoter'lar ve `.tmp/` altında assembled scriptler
 release mekanizması değildir. Tracked publisher tam generic promoter byte'larının
 snapshot'ını alır, sınırlandırılmış public verifier ve candidate package'ı
 upload edip sabitler, sonra atomic transaction için bu promoter'ı tam bir kez
@@ -180,6 +182,42 @@ sürüm seçicileri ve arşivler değiştirilemez. Aynı yedekleme, canlı doğr
 geri alma kuralları uygulanır. Normal sürüm yayını yeni bir sürüm gerektirir;
 mevcut sürüm dosyaları değiştirilemez. Böylece metin veya düzen düzeltmesi için
 yeni bir yazılım sürümü oluşturmak gerekmez.
+
+#### CelikPanel'in barındırdığı bir web sitesi
+
+`deploy/publish-hosted-portal.py` operatörün kendi bilgisayarında çalışır ve web
+sitesinin kendi SFTP girişi ile bir anahtardan başka bir şey kullanmaz; sunucuda hiçbir
+komut çalışmaz. Paket ve yalnız içerik kuralları ile canlı doğrulama yukarıdakilerdir ve
+aynı dosyalardan gelir.
+
+    python deploy/publish-hosted-portal.py --identity-file ANAHTAR --target GIRIS@SUNUCU \
+      --port PORT --known-hosts DOSYA --site-folder ALAN_ADI \
+      --package portal.tar.gz --package-size BAYT --package-sha256 SHA256 \
+      --previous-version CANLI_SURUM --target-version SURUM \
+      --public-base-url https://ALAN_ADI [--site-content-only]
+
+`--previous-version none` ilk yayın içindir. Yeni site, `public_html` yanındaki
+`.stage-portal-…` klasöründe kurulur; eski sürümler canlı dosyaların sabit
+bağlantılarıdır ve yüklenen her dosya geri okunur. Dosyaları 0644 (`get.sh` 0755),
+klasörleri 0755 yapan yayıncının kendisidir; böylece web sunucusu bir klasörün aktardığı
+gruba hiç bağlı kalmaz. Tek iletideki iki yeniden adlandırma yeni siteyi yerine koyar;
+önceki site `portal-backups/public_html.before-…` olur ve biri silene kadar orada kalır.
+İki adlandırma arasında bir adres bir an için dosyasız kalabilir. Canlı doğrulama
+başarısız olursa önceki site geri döner.
+
+`.portal-deploy.lock` ikinci bir yayını dışarıda tutar. Çıkış kodu 0 yayımlandı, 1
+yayımlanmadı ve önceki site canlı, 3 bağlantı koptu ve sonuç bilinmiyor demektir. 3'ten
+sonra ya da programın kendisi sonlandırıldıysa yayını yinelemeyin; aynı bağlantı
+seçenekleriyle `--settle` çalıştırın: yeni siteyi yalnız canlı doğrulaması geçmişse tutar,
+geçmemişse öncekini geri koyar ve kilidi açar.
+
+Böyle bir sitede üye hizmeti bir programdır (`membership`); bu yüzden paketteki
+`account/index.php` yüklenmez. Canlı doğrulama o adreste çalışan programa sorar; program
+bu nedenle ilk yayından önce çalışıyor olmalıdır. `deploy/portal-nginx-directives.conf`,
+web sitesinin kendi ek nginx yönergelerine yazılacak metindir: paketteki `.htaccess`
+dosyalarının başlıkları ve hangi adreslerin programa gittiği.
+
+### Herkese açık kurulum komutu
 
 Ana sayfa, `get.sh` dosyasını indirip yalnız curl başarılı olduğunda root
 terminalinde çalıştıran tek bir iki satırlık komut gösterir. İndirilen

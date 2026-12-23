@@ -122,6 +122,7 @@ jobs:
       - run: bash deploy/test-download-portal-contract.sh
       - run: python3 deploy/test-download-portal-public-verifier.py
       - run: python3 deploy/test-download-portal-promotion.py
+      - run: python3 deploy/test-hosted-portal-publisher.py
       - name: Verify production portal publisher syntax
         shell: pwsh
         run: |
