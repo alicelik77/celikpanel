@@ -31,7 +31,7 @@ const chapter = {
     ["pre","sudo systemctl status celikpanel-panel celikpanel-agent"],
     ["h",2,"mail-copies","Postaların gecelik kopyaları"],
     ["p",["Kopyalar postaların yanında duran sıradan klasörlerdir ve panel olmadan da okunur: ",["c","/var/mail/vhosts/.celikpanel-mail-nights/d<alan adı>/m<kutu>/<kopya>/"],". Her kopyada ",["c","mail"],", posta sunucusunun tuttuğu biçimiyle kutunun kendisidir; ",["c","account.json"]," adresini ve ayarlarını, ",["c","night.json"]," ne zaman alındığını söyler; ",["c","webmail"]," web postasındaki kişileri ve ayarları tutar. Bunları yalnız root açabilir. Bir kutunun kopyalarını bulmak için:"]],
-    ["pre","cd /var/mail/vhosts\nsudo grep -rl --include=account.json '\"info@example.com\"' .celikpanel-mail-nights"],
+    ["pre","sudo -i\ncd /var/mail/vhosts\nsudo grep -rl --include=account.json '\"info@example.com\"' .celikpanel-mail-nights"],
     ["p",["Adındaki sayı daha büyük olan kopya daha yenidir. İletileri kutuya, ",["b","Restored"]," altındaki klasörlere geri getirmek için ikinci bir kopya üzerinde çalışın, çünkü posta sunucusu okuduğu yere yazar; iletilerin boyutu kadar boş yer gerekir:"]],
     ["pre","sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back\nsudo chown -R vmail:vmail back\nsudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all\nsudo rm -r back"],
     ["p",[["c","all"]," bütün iletileri getirir; yerine ",["c","mailbox Sent"]," yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez. Kopyaların yanındaki ",["c",".celikpanel-mail-back"]," klasörü, yalnız paneldeki bir geri getirme yarıda kesildiyse kalır; iletilerin ikinci adlarını tutar ve silinebilir."]],

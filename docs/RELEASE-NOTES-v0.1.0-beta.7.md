@@ -155,6 +155,10 @@ server taken before the update.
 - **When the other place goes away in the middle of sending,** the page may go
   on saying "Sending" for about half an hour before it gives the reason. Mail
   is not affected, and it is tried again by itself.
+- **After a power cut at the other place** a lock of `restic` may remain there.
+  New copies still go there, but old ones are not deleted until you remove the
+  lock with the guide's `restic unlock`. The page says that the copies are
+  locked.
 - **When the server's clock was ahead,** older copies at the other place are not
   deleted until that date has passed or you start a new store. The page says so.
 - **The passphrase of a remote place cannot be changed** in the panel.
@@ -177,4 +181,21 @@ accepted one arrived once.
 
 ## Checked on real systems
 
-CHECK-SENTENCES-HERE
+- On Ubuntu 26.04 a server was updated from beta.6 to this version from its own
+  update screen. Mail, websites, DNS and webmail answered throughout, and 1,204
+  messages in four mailboxes were the same afterwards, byte for byte.
+- Deleted messages were brought back from a nightly copy and from an SFTP
+  server, each one once, in its folder and with its marks and date.
+- While mail was being sent to the SFTP server, that server was switched off,
+  its power was cut, and the panel was restarted. Sending went on by itself each
+  time, and the newest copy could then be restored completely from there.
+- With the panel stopped, mail went on arriving, and the commands of the guide
+  brought back every message from a nightly copy and from the SFTP server.
+- PHP `mail()` changed from "sent" to "not sent" for refused messages by itself,
+  ten minutes after the panel's start.
+- After a restart of the whole server all services came back by themselves and
+  the next night was planned.
+- These were tried on builds made while the version was being finished; the
+  update, the power cut and the restart on the last one.
+- Not tried with this version: the update on Debian 13, a real S3 provider, and
+  a remote copy of several gigabytes.

@@ -217,7 +217,7 @@
         "says": "email. With the panel or server"
       },
       {
-        "cite": "docs/guide/en/31-without-panel.md:99",
+        "cite": "docs/guide/en/31-without-panel.md:100",
         "says": "Without the panel no new copies are made"
       }
     ],
@@ -1587,7 +1587,7 @@
         "says": "restoring the firewall policy at boot"
       },
       {
-        "cite": "docs/guide/en/31-without-panel.md:99",
+        "cite": "docs/guide/en/31-without-panel.md:100",
         "says": "Without the panel no new copies are made"
       }
     ],

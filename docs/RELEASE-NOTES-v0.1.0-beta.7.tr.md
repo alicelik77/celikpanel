@@ -153,6 +153,10 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
 - **Gönderme sürerken uzak yere ulaşılamaz olursa** sayfa, nedenini yazmadan
   önce yaklaşık yarım saat "Gönderiliyor" diyebilir. Posta bundan etkilenmez;
   gönderme kendiliğinden yeniden denenir.
+- **Uzak yerde elektrik kesilirse** orada `restic` programının bir kilidi
+  kalabilir. Yeni kopyalar gitmeyi sürdürür, ama kılavuzdaki `restic unlock`
+  komutuyla kilidi kaldırana kadar eskiler silinmez. Sayfa kopyaların kilitli
+  olduğunu söyler.
 - **Sunucunun saati bir ara ileri gitmişse** uzak yerdeki eski kopyalar, o tarih
   geçene ya da siz yeni bir depo başlatana kadar silinmez. Sayfa bunu söyler.
 - **Uzak bir yerin parola cümlesi** panelde değiştirilemez.
@@ -175,4 +179,21 @@ PHP'nin yanıtı Ubuntu 26.04'te PHP 8.5 ve Postfix ile denendi: reddedilen ilet
 
 ## Gerçek sistemlerde denenenler
 
-CHECK-SENTENCES-HERE
+- Ubuntu 26.04'te bir sunucu, kendi güncelleme ekranından beta.6'dan bu sürüme
+  güncellendi. Posta, siteler, DNS ve web postası bu sırada hep yanıt verdi;
+  dört kutudaki 1.204 ileti sonrasında baytı baytına aynıydı.
+- Silinen iletiler bir gecelik kopyadan ve bir SFTP sunucusundan geri getirildi;
+  her biri bir kez, kendi klasörüne, işaretleri ve tarihiyle geldi.
+- Postalar SFTP sunucusuna gönderilirken o sunucu kapatıldı, elektriği kesildi
+  ve panel yeniden başlatıldı. Gönderme her seferinde kendiliğinden sürdü;
+  ardından en yeni kopya oradan eksiksiz geri yüklenebildi.
+- Panel durdurulmuşken posta gelmeyi sürdürdü; kılavuzdaki komutlar bir gecelik
+  kopyadaki ve SFTP sunucusundaki bütün iletileri geri getirdi.
+- PHP `mail()`, reddedilen iletiler için "gönderildi" yerine "gönderilmedi"
+  demeye, panel açıldıktan on dakika sonra kendiliğinden başladı.
+- Sunucunun tamamı yeniden başlatıldıktan sonra bütün hizmetler kendiliğinden
+  geri geldi ve sıradaki gece planlandı.
+- Bunlar, sürüm tamamlanırken hazırlanan derlemelerde denendi; güncelleme,
+  elektrik kesintisi ve yeniden başlatma son derlemede de denendi.
+- Bu sürümle denenmeyenler: Debian 13'te güncelleme, gerçek bir S3 sağlayıcısı
+  ve birkaç gigabaytlık bir uzak kopya.
