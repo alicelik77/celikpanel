@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -70,9 +69,9 @@ var (
 	// the server is still starting, for one), and what stands here must not
 	// be taken down on that.
 	clamAVPresent = func() (present, known bool) {
-		out, err := exec.Command("systemctl", "show", "--property=LoadState", "--value", clamAVDaemonUnit+".service").Output()
-		state := strings.TrimSpace(string(out))
-		if err != nil || state == "" {
+		out, err := runMailTLSCommand("systemctl", "show", "--property=LoadState", clamAVDaemonUnit+".service")
+		_, state, found := strings.Cut(string(out), "LoadState=")
+		if state = strings.TrimSpace(state); err != nil || !found || state == "" {
 			return false, false
 		}
 		return state != "not-found", true

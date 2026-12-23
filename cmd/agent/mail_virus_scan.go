@@ -350,9 +350,7 @@ func writeMailVirusFiles(files []mailVirusFile) (changed []string, note string, 
 // an antivirus now, and if not, which of the known reasons it is. systemd is
 // asked before the antivirus: connecting to its socket would start it.
 func (a *Agent) MailVirusScanStateV1(_ *transport.Empty, resp *transport.MailVirusScanState) error {
-	*resp = readMailVirusScanState(func(name string, args ...string) ([]byte, error) {
-		return exec.Command(name, args...).CombinedOutput()
-	})
+	*resp = readMailVirusScanState(runMailTLSCommand)
 	return nil
 }
 
