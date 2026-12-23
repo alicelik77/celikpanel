@@ -183,6 +183,7 @@ var privilegedCommandAllowlist = map[string]string{
 	"cmd/agent/instance_rpc.go:systemctl":           "drives an instance's unit - debt",
 	"cmd/agent/introspect_rpc.go:systemctl":         "drives units from the introspection RPC - debt",
 	"cmd/agent/introspect_rpc.go:postsuper":         "deletes queued mail - debt",
+	"cmd/membership/site.go:<computed>":             "no privileged command and nothing of the panel's: the program of the project's own website, hosted as one site's program under that site's account, starts its own running file (os.Executable) again for its two parts, with fixed arguments (serve, form) and an environment built for each; both live as long as it does and write their log lines straight to its own standard error, so no failure is hidden: how each ended is logged and it is started again; the panel's launchers belong to the panel and the Agent, which this program is no part of",
 	"cmd/agent/introspect_rpc.go:fail2ban-client":   "unbans an address - debt",
 	"cmd/agent/main.go:<computed>":                  "the legacy configuration validator's runner, which predates every launcher above - debt",
 	// The database configuration editor (9 Oct 2026). Each of these needs what

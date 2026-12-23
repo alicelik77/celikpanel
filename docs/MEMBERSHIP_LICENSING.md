@@ -240,6 +240,41 @@ behind the web server of its own machine.
   `license_in_use`: the panel keeps its receipt and asks again. The binding stays; a server that has
   changed for good needs the licence released. Another address of the same family is refused as before.
 
+### Together with the support form
+
+A site has one program and one port. `membership site` takes the place of `membership serve`, with the same
+arguments, and runs two parts behind that port: the member service at `/account/` and the support form
+(`support/`) at `/support/` and `/tr/destek/`. Every other address answers 404.
+
+- **Each part is a process of its own.** When one ends, the other goes on; the ended one is started again
+  after 1, 2, 5, 15 and then every 30 seconds, and its pages answer 503 meanwhile. If the member service
+  cannot start at all, the program ends, so that the panel shows the failed start.
+- **The form is shut off from the member service** by the kernel (Landlock, version 6, Linux 6.12): it can
+  open its own folder, `/etc`, `/usr/share` and the name service's files, and nothing else: not the signing
+  key, the sessions, the website or what other processes show under `/proc`. It reaches no TCP port but the mail
+  server's and signals nobody outside. Landlock does not look at everything; a filter over the system calls
+  (seccomp) refuses the rest: MPTCP, Unix sockets and other ways to the same servers, PostgreSQL among them,
+  which the panel's own limits leave open; any new listening; changing the mode, owner or attributes of any
+  file, the signing key's among them; and setting another process's limits or priority. What stays open: UDP, for
+  name lookup; seeing that a file of a known name exists, its size and owner; and setting such a file's times. It
+  checks at every start that the key's folder is shut and the filter is in place.
+  **Where this is not possible the form stays closed** and the member service runs; the log says why.
+- **Passwords are not shared.** The form is told only its own settings. It signs in to the same mail server
+  with a mailbox of its own; without one it sends nothing, and never uses the member service's.
+- **The member's session does not reach the form.** Both parts are one origin, so the browser sends the session
+  cookie to both; the program takes it out of what the form gets, and the form cannot set one either. A page of
+  the form still belongs to the same origin as the account pages.
+- **Memory:** the form is refused more at 300 MB and ends alone; the member service gives memory back above
+  180 MB. With a flood of heavy pictures and one of sign-ins at once all parts together reached 407 MB; at 512 MB
+  the panel's limit would end the whole program.
+- **The parts' sockets** are in two folders of the temporary folder, held with a lock (`flock`) for as long as the
+  program runs: the system's daily clean-up (`systemd-tmpfiles`) passes by such a folder.
+- **More environment:** `SUPPORT_SMTP_USER`, `SUPPORT_SMTP_PASSWORD`, `SUPPORT_TO`, `DESK_PASSWORD` and, when needed,
+  `DESK_LANGUAGE`, `KEEP_CLOSED_DAYS`, `KEEP_SUSPICIOUS_DAYS`, `DATA_LIMIT_MB`, `REQUEST_LIMIT_KB`
+  ([support/README.md](../support/README.md)). The messages are in `support` inside the private folder.
+- **The web server** must send the three addresses to the program and leave their headers alone. It waits 60
+  seconds for an answer in the panel's own setup; the form has needed under 10 with eight senders at once.
+
 ## IP binding and retained receipt compatibility
 
 The PHP service takes the source IP only from web-server REMOTE_ADDR, never client

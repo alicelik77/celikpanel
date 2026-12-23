@@ -51,6 +51,11 @@ type Handler struct {
 	beforeSave func()
 }
 
+const cookieHTTPS, cookieDev = "__Host-celikpanel_member", "celikpanel_member_dev"
+
+// SessionCookies are the names under which a browser may hold a member's session.
+var SessionCookies = []string{cookieHTTPS, cookieDev}
+
 func (h *Handler) wall() time.Time {
 	if h.WallClock != nil {
 		return h.WallClock()
@@ -455,9 +460,9 @@ func (x *exchange) pages(service *Service, config Config, ip string, get phpVars
 		return err
 	}
 	x.secure = strings.HasPrefix(config.Origin, "https://")
-	x.cookie = "celikpanel_member_dev"
+	x.cookie = cookieDev
 	if x.secure {
-		x.cookie = "__Host-celikpanel_member"
+		x.cookie = cookieHTTPS
 	}
 	if c, err := x.r.Cookie(x.cookie); err == nil {
 		x.incoming = c.Value
