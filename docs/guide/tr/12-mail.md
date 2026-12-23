@@ -3,7 +3,7 @@ id: mail
 title: E-posta ve web postası
 roles: [admin, reseller, customer]
 topics: [domain.mail#mailboxes]
-keywords: [e-posta, posta kutusu, kota, dolu, yönlendirme, yönlendirici, web postası, webmail, roundcube, imap, smtp, outlook, thunderbird, otomatik yanıt, catch-all]
+keywords: [e-posta, posta kutusu, kota, dolu, yönlendirme, yönlendirici, web postası, webmail, roundcube, imap, smtp, outlook, thunderbird, otomatik yanıt, catch-all, virüs, ek]
 ---
 
 Posta kutuları bir alan adına aittir. Alan adını, sonra **E-posta** bölümünü açın. Bölüm, sunucuda posta hizmeti varsa görünür. Planınız e-postayı kapsamıyorsa soluk görünür ve kimin ekleyebileceğini söyler.
@@ -59,6 +59,16 @@ E-posta bölümündeki **Web posta** kutusunda **Webmail’i Aç** düğmesi var
 ## Spam'e düşen postalar {#authentication}
 
 **Kimlik doğrulama** sekmesi SPF, DKIM ve DMARC kayıtlarını gösterir; bunlar postanızın gerçek olduğunu kanıtlar. DNS bu sunucudan sunuluyorsa sizin için yayımlanır. Başka bir sağlayıcıdaysa gösterilen kayıtları kopyalayıp oraya ekleyin.
+
+## Virüslü postalar {#viruses}
+
+Sunucuda antivirüs varsa gelen, giden ve posta kutuları arasındaki her ileti ekleriyle birlikte taranır; açılıp kapatılacak bir ayarı yoktur. Virüslü ileti kabul edilmez:
+
+- size gönderilen virüslü iletiyi karşı taraf teslim edemez, posta kutunuza düşmez;
+- siz virüslü bir dosya gönderirseniz posta programınız sunucunun iletiyi reddettiğini söyler;
+- sitenizin gönderdiği virüslü ileti teslim edilmez ve teslim sorgusunda **Düşürüldü** olarak görünür.
+
+Parolayla korunan arşivlerin içi taranamaz. Beklemediğiniz bir eki, tanıdığınız birinden gelse bile açmayın.
 
 ## Postayı başka bir sağlayıcıdan kopyalamak {#copy}
 

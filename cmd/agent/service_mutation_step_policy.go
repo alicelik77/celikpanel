@@ -149,9 +149,8 @@ func serviceMutationMailProfileContains(job *ServiceMutationJob, serviceID strin
 		core.MailProfileContainsService(job.Target, serviceID)
 }
 
-func serviceMutationSpamFilter(serviceID string) bool {
-	service := core.GetManagedServiceByID(serviceID)
-	return service != nil && service.ConflictGroup == "spam-filter"
+func serviceMutationMailFilter(serviceID string) bool {
+	return core.FillsSeat(serviceID, core.SeatSpamFilter) || core.FillsSeat(serviceID, core.SeatAntivirus)
 }
 
 // serviceMutationRemoveTogetherMembers (alpha.123, D-045): the components a
@@ -557,11 +556,11 @@ func serviceMutationStepAllowed(job *ServiceMutationJob, claim serviceMutationSt
 			return false
 		}
 		return (job.Kind == "mail_filter_wire" && job.PackageName == "" &&
-			(job.Target == "startup" || serviceMutationSpamFilter(job.Target))) ||
+			(job.Target == "startup" || serviceMutationMailFilter(job.Target))) ||
 			(job.Kind == "service_install" && job.PackageName == "" &&
-				serviceMutationSpamFilter(job.Target)) ||
-			(serviceMutationSpamFilter(job.Target) && serviceMutationInstallTogetherTarget(job, job.Target)) ||
-			serviceMutationRemoveTogetherAny(job, serviceMutationSpamFilter) ||
+				serviceMutationMailFilter(job.Target)) ||
+			(serviceMutationMailFilter(job.Target) && serviceMutationInstallTogetherTarget(job, job.Target)) ||
+			serviceMutationRemoveTogetherAny(job, serviceMutationMailFilter) ||
 			serviceMutationJobMatches(job, "mail_profile_install", core.MailProfileProtected, "")
 
 	case serviceMutationStepConfigureMailSubmission:

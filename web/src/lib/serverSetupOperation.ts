@@ -26,7 +26,7 @@ export interface ServerSetupPlan {
 export interface ServerSetupExecution {
     id: string; request_id: string; plan_id: string;
     status: 'running' | 'waiting' | 'failed' | 'succeeded'; phase: string;
-    steps: (SetupPlanStep & { status: 'pending' | 'running' | 'failed' | 'succeeded'; main_site?: SetupMainSiteOutcome; database_tool?: unknown })[];
+    steps: (SetupPlanStep & { status: 'pending' | 'running' | 'failed' | 'succeeded'; main_site?: SetupMainSiteOutcome; database_tool?: unknown; antivirus?: unknown })[];
     error?: SetupExecutionError; panel_url?: string; checks?: ServerSetupCheck[];
     context?: SetupExecutionContext;
     // The run succeeded and belongs to a completed setup that is now being
@@ -57,6 +57,10 @@ export function setupMainSiteOutcome(execution: ServerSetupExecution | null | un
 // What the database tool's turn-on step came to (slice S4, a new server only); never fails setup. Off carries the
 // panel's sentence (why, and the action) in both languages. Unknown: the step ended with an error and nothing shows
 // whether the tool was turned on (never said as off; 14 December 2026).
+// The antivirus of a setup with mail could not be installed (23 Dec 2026): mail works, unscanned.
+export function setupAntivirusLeftOut(execution: ServerSetupExecution | null | undefined): boolean {
+    return !!execution?.steps.some(item => item.kind === 'service' && isRecord(item.antivirus) && item.antivirus.state === 'failed');
+}
 export interface SetupDatabaseToolOutcome { state: 'on' | 'off' | 'unknown'; listening: boolean; code?: string; words?: { en: string; tr: string } }
 export function setupDatabaseToolOutcome(execution: ServerSetupExecution | null | undefined): SetupDatabaseToolOutcome | null {
     const value = execution?.steps.find(item => item.kind === 'database_tool' && item.status === 'succeeded')?.database_tool;

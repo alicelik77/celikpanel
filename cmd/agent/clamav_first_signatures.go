@@ -146,6 +146,7 @@ func clamAVAwaitFirstSignatures(ctx context.Context, systemctl string, helpers [
 // conditions, also after an earlier start skipped them. A first-start path
 // unit left by an earlier install is retired: the daemon runs.
 func clamAVStartWithSignatures(ctx context.Context, systemctl, unit string) (string, error) {
+	clamAVAllowStart(ctx, systemctl)
 	if clamAVUnitFileFound(systemctl, clamAVDaemonSocket) {
 		if err := clamAVEnableUnit(ctx, systemctl, clamAVDaemonSocket, true); err != nil {
 			return "", fmt.Errorf("the ClamAV socket could not be started: %w", err)

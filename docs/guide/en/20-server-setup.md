@@ -16,7 +16,7 @@ On first sign-in the panel asks how to prepare the server. **Set up with the wiz
 
 1. **This server:** **The first server**, or **Join an existing server** for a second one. The first server asks for your main domain.
 2. **Number of servers:** **One server** or **Two servers**. With two, the second keeps a copy of the DNS.
-3. **What it will do:** tick **Websites**, **Email**, **DNS (domain list)**. Each shows what it installs. A firewall that keeps SSH and panel access, and certificate renewal, are always included.
+3. **What it will do:** tick **Websites**, **Email**, **DNS (domain list)**. Each shows what it installs. On a server with 4 GB of memory or more, **Email** also installs ClamAV, so mail is scanned for viruses. A firewall that keeps SSH and panel access, and certificate renewal, are always included.
 4. **Names:** the panel address and the mail server address.
 5. **Where the DNS list lives:** see [DNS choices](#dns).
 6. **Summary:** what will be set up and what will not be touched. Tick the confirmation and press **Start reviewed setup**.

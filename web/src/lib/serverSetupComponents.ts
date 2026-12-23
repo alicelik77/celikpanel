@@ -41,6 +41,8 @@ export interface SetupComponent {
     // Kurulum bu programı, sildikleri önce gösterilerek, sahibin ekranda
     // onayladığı işlem olarak kaldırmayı önerebilir. Yalnız Panel karar verir.
     remove_offer?: boolean;
+    // Additive (23 Dec 2026): why an offered row is not chosen beforehand.
+    advice?: string;
 }
 export interface SetupDNSEngineChoice {
     id: 'bind' | 'pdns';
@@ -93,6 +95,7 @@ export function decodeSetupComponentCatalog(value: unknown): SetupComponentCatal
             || !/^(apt-get (purge|remove)|pacman -R|dnf remove)( [a-z0-9][a-z0-9.+-]{0,63}){1,8}$/.test(item.remove_command))) delete item.remove_command;
         if (item.remove_deletes !== undefined && (typeof item.remove_deletes !== 'string' || !item.remove_command
             || !/^\/[a-z0-9][a-z0-9_-]{0,31}(\/[a-z0-9][a-z0-9_.-]{0,31}){0,3}$/.test(item.remove_deletes))) delete item.remove_deletes;
+        if (item.advice !== undefined && item.advice !== 'antivirus_low_memory') delete item.advice;
         if (item.remove_offer !== undefined && (item.remove_offer !== true || !item.remove_command)) delete item.remove_offer;
     }
     if (value.dns_engines !== undefined && (!Array.isArray(value.dns_engines) || value.dns_engines.length > 8 || value.dns_engines.some(engine => !isRecord(engine)

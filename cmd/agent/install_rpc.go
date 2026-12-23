@@ -397,6 +397,9 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	// official package comes with nginx (named, so the owner's install check
 	// shows it) and stays when nginx is removed: it is a base system tool.
 	pkgs = withLogrotateCompanion(svc.ID, pkgs, trafficLogrotatePresent())
+	// 23 Dec 2026: ClamAV and Postfix together bring the bridge between them,
+	// whichever of the two comes second (mail_virus_clamav.go).
+	pkgs = withMailVirusCompanion(svc.ID, family, pkgs, installed["postfix"], installed["clamav"])
 	requiresRepo, err := core.InstallRequiresManagedRepository(svc, req.Package)
 	if err != nil {
 		resp.Error = fmt.Sprintf("repository policy failed: %v", err)
@@ -984,6 +987,11 @@ type serviceUninstallOps struct {
 	// keepOwnerFiles copies the owner's files a purge may reach aside
 	// (alpha.130 lab; nil: none, tests and previews).
 	keepOwnerFiles func(component string, packages, units []string) (*ownerFilesKeep, error)
+	// beforeStop runs once the package manager's simulation has accepted the
+	// removal and before anything is stopped (23 Dec 2026: mail is taken off
+	// the antivirus first). An error refuses the removal with nothing
+	// changed.
+	beforeStop func() error
 }
 
 func (o serviceUninstallOps) context() context.Context {
@@ -1261,7 +1269,23 @@ func (a *Agent) uninstallServiceHeld(ctx context.Context, req *InstallServiceReq
 		resp.Error = fmt.Sprintf("the units an unfinished install of %s left masked could not be released, so nothing was removed: %v", svc.Name, err)
 		return nil
 	}
+	var mailVirus mailVirusRemoval
+	if core.FillsSeat(svc.ID, core.SeatAntivirus) {
+		ops.beforeStop = func() error { return mailVirus.disconnect(ctx) }
+	}
 	err = a.uninstallServiceWithOps(req, resp, ops)
+	if note := mailVirus.finish(ctx, resp.Removed); note != "" {
+		if resp.Error != "" {
+			resp.Error += "; " + note
+		} else {
+			resp.Detail += " — " + note
+		}
+	}
+	if resp.Removed && svc.ID == "postfix" {
+		if note := removeMailVirusScanAfterPostfix(ctx); note != "" {
+			resp.Detail += " — " + note
+		}
+	}
 	// The path unit that would start ClamAV after its first signatures
 	// goes with ClamAV (only the files CelikPanel wrote unchanged).
 	// alpha.127: a removed PostgreSQL major leaves phpPgAdmin's server list
@@ -1426,6 +1450,12 @@ func planServiceRemovalWork(svc *core.ManagedService, packageName string, ops se
 		// the exim4.service systemd generates from it. A package of the set
 		// that is not installed is not named to apt.
 		pkgs = eximRemovalPackages(svc, family, ops.packageInstalled)
+	}
+	// 23 Dec 2026: the bridge between ClamAV and Postfix serves nothing once
+	// either is gone. With Postfix it goes only where CelikPanel runs it.
+	if family == "apt" && ops.packageInstalled(clamAVBridgePackage) &&
+		(svc.ID == "clamav" || svc.ID == "postfix" && fileExistsAgent(mailVirusUnitPath())) {
+		pkgs = append(pkgs, clamAVBridgePackage)
 	}
 	if len(pkgs) == 0 {
 		return work, fmt.Sprintf("%s cannot be removed automatically on this system yet", svc.Name)
@@ -1686,6 +1716,14 @@ func (a *Agent) uninstallServiceWithOps(
 	}
 	plan, _, err := ops.removePackages(work.family, work.request, removalHooks{
 		stop: func() error {
+			if ops.beforeStop != nil {
+				if err := ops.beforeStop(); err != nil {
+					return &packageRemovalRefusal{
+						Code:    errCodeRemovalMailStillConnected,
+						Message: fmt.Sprintf("mail could not be taken off %s first, so nothing was removed and mail is delivered as before: %v", svc.Name, err),
+					}
+				}
+			}
 			for _, unit := range work.units {
 				if err := ops.disableUnit(unit); err != nil {
 					disableErr, disableFailedUnit = err, unit

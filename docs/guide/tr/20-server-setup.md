@@ -16,7 +16,7 @@ Kurulum sihirbazı yeni bir sunucuyu web siteleri, e-posta ve DNS için hazırla
 
 1. **Bu sunucu:** **İlk sunucu** ya da ikinci bir sunucu için **Mevcut bir sunucuya katıl**. İlk sunucu ana alan adınızı sorar.
 2. **Sunucu sayısı:** **Bir sunucu** ya da **İki sunucu**. İki sunucuda ikincisi DNS'in bir kopyasını tutar.
-3. **Ne yapacak?** **Web siteleri**, **E-posta** ve **DNS (alan adı listesi)** arasından seçin. Her biri neleri kuracağını gösterir. SSH ve panel erişimini açık tutan bir güvenlik duvarı ile sertifika yenileme her zaman kurulur.
+3. **Ne yapacak?** **Web siteleri**, **E-posta** ve **DNS (alan adı listesi)** arasından seçin. Her biri neleri kuracağını gösterir. **E-posta**, belleği 4 GB ya da daha çok olan sunucuda ClamAV'ı da kurar; böylece postalar virüse karşı taranır. SSH ve panel erişimini açık tutan bir güvenlik duvarı ile sertifika yenileme her zaman kurulur.
 4. **Adlar:** panelin adresi ve e-posta sunucusunun adresi.
 5. **DNS listesi nerede:** bkz. [DNS seçenekleri](#dns).
 6. **Özet:** nelerin kurulacağı ve nelere dokunulmayacağı. Onay kutusunu işaretleyip **İncelenen kurulumu başlat** düğmesine basın.

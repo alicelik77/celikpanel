@@ -72,6 +72,9 @@ const (
 	// alpha.128: hourly outgoing mail limits and the security pause stop;
 	// mail keeps flowing (Postfix asks postfwd with default action DUNNO).
 	StopOutgoingLimits = "outgoing_limits"
+	// 23 Dec 2026: mail is no longer scanned for viruses; mail keeps flowing.
+	// Said only where a mail server is installed (serviceRemovalStops).
+	StopMailVirusScan = "mail_virus_scan"
 )
 
 // TogetherMalwareSchedule is a setting turned off together with ClamAV: the
@@ -116,6 +119,11 @@ const (
 	SeatSpamFilter = "spam-filter"
 	SeatDNSServer  = "dns-server"
 	SeatKVStore    = "kv-store"
+	// SeatAntivirus (23 Dec 2026): the program that scans every message, and
+	// the sites' files, for viruses. ClamAV is the only one in the supported
+	// distributions' archives; a second one adds its row here and its own half
+	// of cmd/agent/mail_virus_scan.go (D-056).
+	SeatAntivirus = "antivirus"
 )
 
 // ComponentRules is the map. Every catalogue component has exactly one entry
@@ -154,7 +162,7 @@ var ComponentRules = map[string]ComponentRule{
 	"fail2ban": {Requires: []string{"nftables"}, Stops: []string{StopBanProtection}},
 	// The panel firewall is the panel's own requirement.
 	"nftables": {UsedBy: []string{UsePanelFirewall}},
-	"clamav":   {UsedBy: []string{UseMalwareQuarantine}, Stops: []string{StopMalwareScans}, TogetherSettings: []string{TogetherMalwareSchedule}},
+	"clamav":   {Provides: []string{SeatAntivirus}, UsedBy: []string{UseMalwareQuarantine}, Stops: []string{StopMalwareScans, StopMailVirusScan}, TogetherSettings: []string{TogetherMalwareSchedule}},
 
 	"bind": {Provides: []string{SeatDNSServer}, Conflicts: []string{"pdns"}, UsedBy: []string{UseDNSZones}, OwnWorkflow: true},
 	"pdns": {Provides: []string{SeatDNSServer}, Conflicts: []string{"bind"}, UsedBy: []string{UseDNSZones}, OwnWorkflow: true},
@@ -209,6 +217,11 @@ func SeatProviders(seat string) []string {
 		}
 	}
 	return out
+}
+
+// FillsSeat reports whether the component id provides seat.
+func FillsSeat(id, seat string) bool {
+	return slices.Contains(ComponentRules[id].Provides, seat)
 }
 
 // RequiringComponents answers "which installed components require the

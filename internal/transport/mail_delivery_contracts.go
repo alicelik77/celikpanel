@@ -25,7 +25,9 @@ type MailDeliveryLookupRequest struct {
 
 // MailDeliveryEntry is one recipient of one message, newest first.
 // Status: sent, deferred (waiting, Postfix retries), bounced, expired,
-// refused (never accepted), queued (accepted, no outcome yet).
+// refused (never accepted), queued (accepted, no outcome yet), and since
+// 23 Dec 2026 dropped (made on this server, a virus was found in it; no one was
+// written to).
 type MailDeliveryEntry struct {
 	At     string `json:"at"`
 	From   string `json:"from"`

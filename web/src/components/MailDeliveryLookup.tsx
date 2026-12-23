@@ -16,7 +16,7 @@ interface Entry {
     at: string;
     from: string;
     to: string;
-    status: 'sent' | 'deferred' | 'bounced' | 'expired' | 'refused' | 'queued' | string;
+    status: 'sent' | 'deferred' | 'bounced' | 'expired' | 'refused' | 'dropped' | 'queued' | string;
     relay?: string;
     reason?: string;
     direction: 'in' | 'out';

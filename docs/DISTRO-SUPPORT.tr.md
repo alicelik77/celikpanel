@@ -71,7 +71,7 @@ Kurallar:
 | 🔐 Let's Encrypt client (certbot) | Araç | `certbot` | `certbot` | — | — |
 | 🚫 Fail2ban | Servis | `fail2ban` | `fail2ban` | — | Firewall engine |
 | 🧱 Firewall engine | Araç | `nftables` | `nftables` | — | — |
-| 🦠 ClamAV | Servis | `clamav` `clamav-daemon` | `clamav` | — | — |
+| 🦠 ClamAV | Servis | `clamav` `clamav-daemon` | `clamav` | antivirüs | — |
 
 ### DNS
 

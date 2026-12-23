@@ -594,7 +594,9 @@ func dbmPanelCallersOf(t *testing.T, match func(call *ast.CallExpr) bool) []stri
 // setup's "database_tool" step, only on a new server whose reviewed setup
 // installs a database engine (TestS4SetupTurnsTheToolOnDecisionTable);
 // it is in no mail profile and no install takes it along. No panel start and
-// no step after an update installs an entry that is not installed. The
+// no step after an update installs an entry that is not installed:
+// connectMailVirusScan (23 Dec 2026) asks for ClamAV by name, and only where
+// ClamAV is installed and one package of it is missing. The
 // Agent's side is cmd/agent TestDBManagerOnlyItsInstallCallTurnsItOn.
 func TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent(t *testing.T) {
 	asks := dbmPanelCallersOf(t, func(call *ast.CallExpr) bool {
@@ -612,7 +614,7 @@ func TestDBManagerOnlyAnAdministratorsInstallReachesTheAgent(t *testing.T) {
 		sel, ok := call.Fun.(*ast.SelectorExpr)
 		return ok && sel.Sel.Name == "runServiceInstall"
 	})
-	want := []string{"Panel.ensureServerSetupChild", "Panel.handleServiceInstall", "Panel.resumeInterruptedServiceOperationWith", "Panel.runInstallTogether", "Panel.runMailProfileInstall"}
+	want := []string{"Panel.connectMailVirusScan", "Panel.ensureServerSetupChild", "Panel.handleServiceInstall", "Panel.resumeInterruptedServiceOperationWith", "Panel.runInstallTogether", "Panel.runMailProfileInstall"}
 	if !slices.Equal(callers, want) {
 		t.Fatalf("runServiceInstall is called from %v", callers)
 	}

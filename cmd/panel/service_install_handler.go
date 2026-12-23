@@ -376,19 +376,9 @@ func (p *Panel) runServiceInstall(
 	// yön de zinciri yeniden besteler. Tetikleyici ürün listesi değil KOLTUK'tur;
 	// böylece yarın kataloğa eklenen bir spam filtresi bu dosyaya dokunmadan
 	// bağlanır.
-	if svc := core.GetManagedServiceByID(req.ServiceID); svc != nil && svc.ConflictGroup == "spam-filter" {
-		var wireResp transport.WireMailFiltersResponse
-		wireErr := p.callAgentContext(ctx, "Agent.WireMailFilters", &mutationRequest, &wireResp)
-		p.recordMailSigningCall(ctx, wireResp.Signing, wireErr)
-		if err := wireErr; err != nil {
-			return result, serviceInstallFailure(fmt.Errorf("mail filter wiring: %w", err))
-		}
-		if wireResp.Error != "" {
-			return result, serviceInstallFailure(fmt.Errorf("mail filter wiring: %s", wireResp.Error))
-		}
-		if !wireResp.Wired {
-			return result, serviceInstallFailure(errors.New("agent did not confirm mail filter wiring"))
-		}
+	// 23 Dec 2026: the antivirus's seat too (mail_virus_scan.go).
+	if err := p.wireInstalledMailFilter(ctx, req.ServiceID, &mutationRequest); err != nil {
+		return result, serviceInstallFailure(fmt.Errorf("mail filter wiring: %w", err))
 	}
 
 	// Installing WireGuard used to stop at the package: no server key, no

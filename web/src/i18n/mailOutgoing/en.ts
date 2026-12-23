@@ -118,6 +118,7 @@ export const enMailOutgoing = {
     'mdl.status.bounced': 'Not delivered: the receiving server refused it; the sender got a notice',
     'mdl.status.expired': 'Not delivered: the receiving server could not be reached for days; the sender got a notice',
     'mdl.status.refused': 'Refused before it was accepted (the sender\'s server got the reason)',
+    'mdl.status.dropped': 'Dropped: a mail filter stopped it (this is what happens to a message with a virus made on this server); it was delivered to nobody and no notice was sent',
     'mdl.status.queued': 'Accepted, no outcome yet',
 } as const;
 

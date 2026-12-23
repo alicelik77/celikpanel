@@ -66,6 +66,9 @@ type serverSetupComponentChoice struct {
 	// Uninstall. An answer without it shows the owner's command only.
 	// RemoveOffer: kurulum bu engeli sahibin onayıyla kaldırmayı önerir.
 	RemoveOffer bool `json:"remove_offer,omitempty"`
+	// Advice (additive, 23 Dec 2026): why an offered row is not chosen
+	// beforehand (server_setup_antivirus.go).
+	Advice string `json:"advice,omitempty"`
 }
 
 // serverSetupComponentRepo is the vendor repository a component can take
@@ -365,6 +368,11 @@ func serverSetupMailDependent(id string) bool {
 	if managed == nil {
 		return false
 	}
+	// 23 Dec 2026: mail is connected to the antivirus when it is installed, so
+	// it follows mail too.
+	if core.FillsSeat(id, core.SeatAntivirus) {
+		return true
+	}
 	for _, requirement := range managed.Requires {
 		if stringIn(requirement, "smtp-server", "imap-server", "postfix", "dovecot") {
 			return true
@@ -507,6 +515,8 @@ type serverSetupCatalogInputs struct {
 	// PDNSCandidate is the Agent's read of the PowerDNS build a fresh paired
 	// primary would install (nil when not read).
 	PDNSCandidate *transport.PDNSFreshPrimaryCandidateResponse
+	// MemoryMB is this server's memory; 0 when it could not be read.
+	MemoryMB int
 }
 
 func (p *Panel) handleServerSetupComponents(w http.ResponseWriter, r *http.Request) {
@@ -528,7 +538,7 @@ func (p *Panel) handleServerSetupComponents(w http.ResponseWriter, r *http.Reque
 // Nothing here installs, enables or writes anything.
 // Yalniz okuma: hicbir sey kurulmaz, acilmaz, yazilmaz.
 func (p *Panel) readServerSetupCatalogInputs(ctx context.Context) serverSetupCatalogInputs {
-	inputs := serverSetupCatalogInputs{Host: p.managedServiceHostProfile(), InstalledVersions: map[string]string{}, CandidateVersions: map[string]string{}, Repos: map[string]serverSetupRepoObservation{}}
+	inputs := serverSetupCatalogInputs{Host: p.managedServiceHostProfile(), MemoryMB: hostMemoryMB(), InstalledVersions: map[string]string{}, CandidateVersions: map[string]string{}, Repos: map[string]serverSetupRepoObservation{}}
 	inventoryErr := p.callAgentContext(ctx, "Agent.InstalledServiceIDsStrict", &transport.Empty{}, &inputs.InstalledIDs)
 	var nodeVersions transport.NodeVersionsResponse
 	if inventoryErr == nil {
@@ -749,6 +759,7 @@ func buildServerSetupComponentCatalogFrom(inputs serverSetupCatalogInputs) serve
 			row.RemoveOffer = row.RemoveCommand != "" && core.SetupOffersMailServerRemoval(managed, host.PackageFamily)
 		}
 	}
+	serverSetupCatalogAntivirus(&catalog, inputs.MemoryMB)
 	catalog.DNSEngines = serverSetupDNSEngineChoices(inputs)
 	return catalog
 }

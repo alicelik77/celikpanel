@@ -505,6 +505,9 @@ func computeRemovalPlan(ctx context.Context, db *sql.DB, svc *core.ManagedServic
 				continue
 			}
 			seen[kind] = true
+			if kind == core.StopMailVirusScan && !installed["postfix"] {
+				continue
+			}
 			n, err := removalStopCount(ctx, db, kind)
 			if err != nil {
 				return removalPlan{}, fmt.Errorf("removal plan stop %s: %w", kind, err)

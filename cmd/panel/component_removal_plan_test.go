@@ -161,6 +161,14 @@ func TestRemovalPlanWireGuardAndClamAV(t *testing.T) {
 	if !slices.Equal(plan.Together, []string{core.TogetherMalwareSchedule}) || plan.Stops[0].Kind != core.StopMalwareScans {
 		t.Fatalf("clamav together/stops: %v %v", plan.Together, plan.Stops)
 	}
+	// 23 Dec 2026: that mail is no longer scanned is said where there is mail.
+	if len(plan.Stops) != 1 {
+		t.Fatalf("clamav without a mail server: %v", plan.Stops)
+	}
+	withMail := planFor(t, db, "clamav", "", map[string]bool{"clamav": true, "postfix": true}, removalHostFacts{})
+	if len(withMail.Stops) != 2 || withMail.Stops[1].Kind != core.StopMailVirusScan {
+		t.Fatalf("clamav with a mail server: %v", withMail.Stops)
+	}
 	if _, err := db.Exec(`UPDATE malware_findings SET state = 'deleted'`); err != nil {
 		t.Fatal(err)
 	}

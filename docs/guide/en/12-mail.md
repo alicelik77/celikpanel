@@ -3,7 +3,7 @@ id: mail
 title: Mail and webmail
 roles: [admin, reseller, customer]
 topics: [domain.mail#mailboxes]
-keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all]
+keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all, virus, attachment]
 ---
 
 Mailboxes belong to a domain. Open the domain, then its **Mail** section. The section is there when the server has a mail service. If your plan does not include mail, it is shown faded and says who can add it.
@@ -59,6 +59,16 @@ The **Username** is always the full email address, such as `bilgi@magaza.celikpa
 ## Mail that lands in spam {#authentication}
 
 **Authentication** shows SPF, DKIM and DMARC: records that prove your mail is genuine. When the DNS is served by this server they are published for you. When it is at another provider, copy the records shown and add them there.
+
+## Mail with a virus {#viruses}
+
+Where the server has an antivirus, every message coming in, going out and between mailboxes is scanned with its attachments; there is nothing to switch on or off. A message with a virus is not accepted:
+
+- one sent to you is refused at the door and does not reach your mailbox;
+- if you send an infected file, your mail program says that the server refused the message;
+- an infected message sent by your site is not delivered and shows as **Dropped** in the delivery lookup.
+
+The inside of a password-protected archive cannot be scanned. Do not open an attachment you did not expect, even from someone you know.
 
 ## Copying mail from another provider {#copy}
 

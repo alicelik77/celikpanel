@@ -22,6 +22,7 @@ const stub = dataModule(`
   export const showToast = (...args) => globalThis.currentTest.toasts.push(args);
   export const ServiceShell = (props) => React.createElement('main', null, props.children);
   export const PasswordlessMailNotice = () => null;
+  export const MailVirusNotice = () => null;
   export const OutgoingMailSettings = () => null;
   export const MailPlanLimits = () => null;
   export const MailRelaySettings = () => null;

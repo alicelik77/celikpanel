@@ -208,6 +208,10 @@ func (p *Panel) handleServerSetupExtend(w http.ResponseWriter, r *http.Request) 
 			writeClientError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if !serverSetupHasSMTPServer(state.Draft) {
+			// 23 Dec 2026: a new mail setup brings the antivirus.
+			draft = p.serverSetupDraftWithAntivirus(r.Context(), draft)
+		}
 	}
 	if request.MailHostname != "" {
 		draft.MailHostname = request.MailHostname

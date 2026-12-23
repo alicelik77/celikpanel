@@ -96,6 +96,15 @@ func verifiedServiceAction(run mailServiceRunner, serviceID, unit, action string
 		// listeners its configuration names (exim_service.go).
 		state, err := eximServiceAction(run, action)
 		result = mailServiceActionResult(eximServiceName, action, state, err)
+	case serviceID == "clamav" && unit == clamAVDaemonUnit:
+		// 23 Dec 2026: its socket starts it for the next message or scan, and
+		// a start limit keeps it down (mail_virus_clamav.go). A person's Stop
+		// means stopped, and his Start is always tried.
+		if err := clamAVSocketFor(run, action); err != nil {
+			result = transport.ServiceActionResult{Outcome: transport.ServiceActionFailed, Stage: transport.ServiceActionStageCommand, Error: err.Error()}
+			break
+		}
+		result = unitServiceAction(run, serviceID, unit, action)
 	default:
 		result = unitServiceAction(run, serviceID, unit, action)
 	}
