@@ -201,7 +201,8 @@ func (c *mailVirusProblemCache) forget() {
 // with its Start, so it is not said twice. That no antivirus is installed is
 // said on the screen only (alerts is false), and only where the memory is
 // enough: it can be the owner's choice, and an alert mail is for something
-// that broke. The mail page says it on every server.
+// that broke. The mail page says it on every server. For the same reason a
+// scan its owner switched off by hand is on the screen and in no mail.
 func (p *Panel) mailVirusProblems(observations []serviceObservation, now time.Time, alerts bool) ([]monitoringProblem, *monitoringUnknown) {
 	if !postfixInstalled(observations) {
 		return nil, nil
@@ -238,6 +239,7 @@ func (p *Panel) mailVirusProblems(observations []serviceObservation, now time.Ti
 	case name == transport.MailVirusBridgeMissing, name == transport.MailVirusNotConnected:
 	case name == transport.MailVirusStopped && c.state.Reason == transport.MailVirusReasonSilent:
 		name = c.state.Reason
+	case name == transport.MailVirusSwitchedOff && !alerts:
 	case name == transport.MailVirusNoAntivirus && !alerts && !antivirusMemoryLow(hostMemoryMB()):
 	default:
 		return nil, unknown

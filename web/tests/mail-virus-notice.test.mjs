@@ -58,6 +58,7 @@ test('each state says its own sentence, and a button only where there is somethi
     [{ state: 'no_antivirus' }, 'mailvirus.none[7.8]', 'install'],
     [{ state: 'bridge_missing', ...clamav, missing_packages: ['clamav-milter'] }, 'mailvirus.bridge_missing[ClamAV|clamav-milter]', 'connect'],
     [{ state: 'not_connected', ...clamav }, 'mailvirus.not_connected[ClamAV|]', 'connect'],
+    [{ state: 'switched_off', ...clamav }, 'mailvirus.switched_off[ClamAV|]', 'connect'],
     [{ state: 'stopped', ...clamav }, 'mailvirus.stopped[ClamAV]', 'start'],
     [{ state: 'stopped', reason: 'memory', ...clamav }, 'mailvirus.stopped.memory[ClamAV]', 'start'],
     [{ state: 'stopped', reason: 'repeated', ...clamav }, 'mailvirus.stopped.repeated[ClamAV]', 'start'],
@@ -87,10 +88,12 @@ test('install opens the ordinary install window, connect is the ordinary install
     await press(find('install'));
     assert.deepEqual(globalThis.virusTest.visited, ['/components?component=clamav&install=']);
   });
-  await mounted(view({ state: 'bridge_missing', ...clamav, missing_packages: ['clamav-milter'] }), async ({ act: find, press }) => {
-    await press(find('connect'));
-    assert.deepEqual(globalThis.virusTest.installs, [{ serviceId: 'clamav', name: 'ClamAV', checkInstalls: true }]);
-  });
+  for (const answer of [{ state: 'bridge_missing', missing_packages: ['clamav-milter'] }, { state: 'switched_off' }]) {
+    await mounted(view({ ...clamav, ...answer }), async ({ act: find, press }) => {
+      await press(find('connect'));
+      assert.deepEqual(globalThis.virusTest.installs, [{ serviceId: 'clamav', name: 'ClamAV', checkInstalls: true }]);
+    });
+  }
   await mounted(view({ state: 'stopped', reason: 'silent', ...clamav }), async ({ act: find, press, calls }) => {
     await press(find('restart'));
     const sent = calls.filter((call) => call.method === 'POST');
@@ -111,7 +114,7 @@ test('Problems now has a body for each state the server sends, and names no unit
   const go = readFileSync(new URL('../../cmd/panel/mail_virus_scan.go', import.meta.url), 'utf8');
   assert.match(go, /Kind: "mail_virus_scan"/);
   for (const words of [enScreens, trScreens]) {
-    for (const state of ['bridge_missing', 'not_connected', 'silent', 'no_antivirus']) assert.ok(words[`pnow.mail_virus_scan.body_${state}`], state);
+    for (const state of ['bridge_missing', 'not_connected', 'switched_off', 'silent', 'no_antivirus']) assert.ok(words[`pnow.mail_virus_scan.body_${state}`], state);
     for (const [key, value] of Object.entries(words)) if (key.startsWith('mailvirus.') || key.startsWith('pnow.mail_virus_scan.')) assert.doesNotMatch(value, /clamd|milter_default|\.service/, key);
   }
 });

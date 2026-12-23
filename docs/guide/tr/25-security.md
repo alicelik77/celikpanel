@@ -44,7 +44,7 @@ Hiçbir şey kendiliğinden silinmez. **Karantinaya al** bulunan dosyayı kenara
 Posta sunucusu ve ClamAV birlikte kuruluysa her ileti kendiliğinden taranır. Posta sunucusunun sayfasının (**Bileşenler**, Postfix, **Yönet**) en üstündeki satır şu anki durumu ve gerekiyorsa tek adımı söyler:
 
 - **ClamAV'ı kur**: sunucuda antivirüs yok. ClamAV yaklaşık 1,1 GB bellek kullanır; 4 GB'tan az belleği olan sunucuda önerilmez.
-- **Bağla**: ClamAV kurulu, ama posta ondan geçmiyor.
+- **Bağla**: ClamAV kurulu, ama posta ondan geçmiyor ya da tarama sunucuda elle kapatılmış.
 - **Başlat** ya da **Yeniden başlat**: ClamAV durmuş ya da yanıt vermiyor.
 
 Antivirüs postayı hiçbir zaman durdurmaz: durursa, çökerse ya da kaldırılırsa posta taranmadan, en çok birkaç saniyelik gecikmeyle teslim edilir. ClamAV'ı kaldırdığınızda panel önce postayı ondan ayırır. 25 MB'tan büyük iletiler ve parolalı arşivlerin içi taranmaz.

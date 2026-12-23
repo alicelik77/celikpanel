@@ -2,7 +2,7 @@
 // cmd/panel/mail_virus_scan.go).
 export const MAIL_VIRUS_URL = '/api/v1/mail/virus-scan';
 
-export const MAIL_VIRUS_STATES = ['no_mail_server', 'unknown', 'no_antivirus', 'owner', 'bridge_missing', 'not_connected', 'signatures', 'starting', 'scanning', 'stopped'] as const;
+export const MAIL_VIRUS_STATES = ['no_mail_server', 'unknown', 'no_antivirus', 'owner', 'switched_off', 'bridge_missing', 'not_connected', 'signatures', 'starting', 'scanning', 'stopped'] as const;
 export type MailVirusState = typeof MAIL_VIRUS_STATES[number];
 
 export interface MailVirusView {

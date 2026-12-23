@@ -41,6 +41,10 @@ import (
 // passed by Postfix's own milter_default_action = accept, which the chain
 // writes. The bridge and its files keep working without CelikPanel (D-022).
 //
+// A scan its owner switched off by hand stays off (D-022). There is no record
+// of its own for that: what stands on the server says it, see
+// mailVirusSwitchedOff.
+//
 // Postaların virüse karşı taranması. Bu dosya antivirüs görevinin posta
 // tarafındaki TEK yeridir; bir programın gerektirdiği her şey o programın
 // kendi yarısındadır (ClamAV: mail_virus_clamav.go). SMTP ile gelen virüs
@@ -111,7 +115,81 @@ func prepareMailVirusScan(run postconfRunner) string {
 		// The owner composes the chain; the packaged bridge may be his.
 		return ""
 	}
+	units, err := readMailVirusUnits(run)
+	if err != nil {
+		return "whether the mail virus scan is switched on could not be read; it was left as it is: " + err.Error()
+	}
+	if mailVirusSwitchedOff(units) {
+		return "mail is not scanned for viruses: the scan was switched off on this server by hand, and it was left off"
+	}
 	return prepareClamAVMailBridge(run)
+}
+
+// mailVirusSwitchedOff: the owner switched the scan off by hand. Either he
+// masked one of the two units, which CelikPanel never does, or the scan was
+// connected once (clamAVMailConnected) and now a unit is disabled or the
+// bridge's package is gone. A connect of CelikPanel's own that did not finish
+// was never connected in this sense, so the next start finishes it.
+func mailVirusSwitchedOff(units map[string]mailVirusUnit) bool {
+	disabled := false
+	for _, name := range []string{mailVirusSMTPUnit, mailVirusLocalUnit} {
+		if strings.HasPrefix(units[name].file, "masked") {
+			return true
+		}
+		disabled = disabled || units[name].file == "disabled"
+	}
+	return clamAVMailConnected() && (disabled || !mailVirusProgramHere(clamAVBridgeProgram))
+}
+
+// switchMailVirusScanOn undoes the owner's switching off, because a person
+// asked for it: Connect on the mail page, which is an install of the antivirus.
+// The wiring that follows connects mail as the first time. The sign of a
+// finished connect goes first, so a stop halfway is finished at the next start.
+func switchMailVirusScanOn(run postconfRunner) string {
+	units, err := readMailVirusUnits(run)
+	if err != nil {
+		return "whether the mail virus scan is switched off could not be read: " + err.Error()
+	}
+	if !mailVirusSwitchedOff(units) {
+		return ""
+	}
+	removeOwnMailVirusFile(clamAVDropIn().path)
+	var notes []string
+	do := func(args ...string) {
+		if out, err := run("systemctl", args...); err != nil {
+			notes = append(notes, "the mail virus scan was not switched on: "+firstLine(string(out)))
+		}
+	}
+	for _, name := range []string{mailVirusSMTPUnit, mailVirusLocalUnit} {
+		switch units[name].file {
+		case "masked":
+			do("unmask", name)
+		case "masked-runtime":
+			do("unmask", "--runtime", name)
+		}
+	}
+	if _, err := os.Lstat(mailVirusUnitPath()); err == nil {
+		do("enable", mailVirusSMTPUnit, mailVirusLocalUnit)
+	}
+	return joinNotes(notes...)
+}
+
+func switchMailVirusScanOnAfterInstall(ctx context.Context) string {
+	if _, err := mailServerBinaryLookup("postconf"); err != nil {
+		return ""
+	}
+	mailMutex.Lock()
+	defer mailMutex.Unlock()
+	return switchMailVirusScanOn(func(name string, args ...string) ([]byte, error) {
+		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
+	})
+}
+
+// removeOwnMailVirusFile removes a file CelikPanel wrote, unless it was changed.
+func removeOwnMailVirusFile(path string) {
+	if current, err := os.ReadFile(path); err == nil && digestHeaderIntact(current, mailVirusFileHeader) {
+		_ = os.Remove(path)
+	}
 }
 
 // mailVirusListsOwners: one of the lists holds an entry CelikPanel never
@@ -202,7 +280,9 @@ const errCodeRemovalMailStillConnected = "REMOVAL_MAIL_STILL_CONNECTED"
 // before anything is stopped, and on it again when the removal did not happen.
 type mailVirusRemoval struct {
 	disconnected bool
-	note         string
+	// switchedOff: its owner had switched the scan off before.
+	switchedOff bool
+	note        string
 }
 
 func (r *mailVirusRemoval) disconnect(ctx context.Context) error {
@@ -211,9 +291,13 @@ func (r *mailVirusRemoval) disconnect(ctx context.Context) error {
 	}
 	mailMutex.Lock()
 	defer mailMutex.Unlock()
-	note, err := disconnectMailVirusScan(func(name string, args ...string) ([]byte, error) {
+	run := func(name string, args ...string) ([]byte, error) {
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
-	}, panelHasDKIM(), panelSpamMilterEndpoint(), func() error {
+	}
+	if units, err := readMailVirusUnits(run); err == nil {
+		r.switchedOff = mailVirusSwitchedOff(units)
+	}
+	note, err := disconnectMailVirusScan(run, panelHasDKIM(), panelSpamMilterEndpoint(), func() error {
 		_, err := applyPostfixVerified(mailServiceLeaseRunner(ctx), mailServiceReload)
 		return err
 	})
@@ -227,11 +311,17 @@ func (r *mailVirusRemoval) finish(ctx context.Context, removed bool) string {
 	}
 	mailMutex.Lock()
 	defer mailMutex.Unlock()
-	note := prepareMailVirusScan(func(name string, args ...string) ([]byte, error) {
+	run := func(name string, args ...string) ([]byte, error) {
 		return serviceMutationCommand(ctx, name, args...).CombinedOutput()
-	})
+	}
+	note := prepareMailVirusScan(run)
 	if _, _, err := applyMilterChainDetailed(ctx); err != nil {
 		note = joinNotes(note, "mail was not connected to the antivirus again: "+err.Error())
+	}
+	if r.switchedOff {
+		if out, err := run("systemctl", "disable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit); err != nil {
+			note = joinNotes(note, "the mail virus scan was not switched off again: "+firstLine(string(out)))
+		}
 	}
 	return joinNotes(r.note, note)
 }
@@ -259,6 +349,9 @@ func removeMailVirusFiles(run postconfRunner) string {
 	if !present {
 		return ""
 	}
+	// First, so that a removal that stops halfway is not taken for the
+	// owner's switching off (mailVirusSwitchedOff).
+	removeOwnMailVirusFile(clamAVDropIn().path)
 	if _, err := os.Lstat(mailVirusUnitPath()); err == nil {
 		if out, err := run("systemctl", "disable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit); err != nil {
 			notes = append(notes, "the mail virus scan could not be stopped: "+firstLine(string(out)))
@@ -389,6 +482,13 @@ func readMailVirusScanState(run postconfRunner) transport.MailVirusScanState {
 		state.State = transport.MailVirusOwner
 		return state
 	}
+	if mailVirusSwitchedOff(units) {
+		state.State = transport.MailVirusSwitchedOff
+		if !mailVirusProgramHere(clamAVBridgeProgram) {
+			state.MissingPackages = []string{clamAVBridgePackage}
+		}
+		return state
+	}
 	if !mailVirusProgramHere(clamAVBridgeProgram) {
 		state.State = transport.MailVirusBridgeMissing
 		state.MissingPackages = []string{clamAVBridgePackage}
@@ -408,6 +508,8 @@ func readMailVirusScanState(run postconfRunner) transport.MailVirusScanState {
 // mailVirusUnit is one unit as systemd shows it.
 type mailVirusUnit struct {
 	loaded bool
+	// file is UnitFileState: enabled, disabled, masked; empty without a file.
+	file   string
 	active string
 	result string
 	// since is when it became active, on the system's uptime clock.
@@ -416,7 +518,7 @@ type mailVirusUnit struct {
 
 func readMailVirusUnits(run postconfRunner) (map[string]mailVirusUnit, error) {
 	names := []string{clamAVDaemonUnit + ".service", clamAVDaemonSocket, mailVirusSMTPUnit, mailVirusLocalUnit}
-	out, err := run("systemctl", append([]string{"show", "--property=Id,LoadState,ActiveState,Result,ActiveEnterTimestampMonotonic"}, names...)...)
+	out, err := run("systemctl", append([]string{"show", "--property=Id,LoadState,UnitFileState,ActiveState,Result,ActiveEnterTimestampMonotonic"}, names...)...)
 	if err != nil {
 		return nil, fmt.Errorf("systemctl show: %s", firstLine(string(out)))
 	}
@@ -429,7 +531,7 @@ func readMailVirusUnits(run postconfRunner) (map[string]mailVirusUnit, error) {
 			}
 		}
 		since, _ := strconv.ParseInt(values["ActiveEnterTimestampMonotonic"], 10, 64)
-		units[values["Id"]] = mailVirusUnit{loaded: values["LoadState"] == "loaded", active: values["ActiveState"],
+		units[values["Id"]] = mailVirusUnit{loaded: values["LoadState"] == "loaded", file: values["UnitFileState"], active: values["ActiveState"],
 			result: values["Result"], since: time.Duration(since) * time.Microsecond}
 	}
 	return units, nil

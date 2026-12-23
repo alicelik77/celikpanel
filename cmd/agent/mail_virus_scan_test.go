@@ -33,6 +33,7 @@ func (h *virusHost) run(name string, args ...string) ([]byte, error) {
 	}
 	h.commands = append(h.commands, line)
 	if args[0] != "show" {
+		h.change(args)
 		return nil, nil
 	}
 	var blocks []string
@@ -41,9 +42,31 @@ func (h *virusHost) run(name string, args ...string) ([]byte, error) {
 		if unit.loaded {
 			load = "loaded"
 		}
-		blocks = append(blocks, "Id="+id+"\nLoadState="+load+"\nActiveState="+unit.active+"\nResult="+unit.result+"\nActiveEnterTimestampMonotonic=1000000")
+		blocks = append(blocks, "Id="+id+"\nLoadState="+load+"\nUnitFileState="+unit.file+"\nActiveState="+unit.active+"\nResult="+unit.result+"\nActiveEnterTimestampMonotonic=1000000")
 	}
 	return []byte(strings.Join(blocks, "\n\n") + "\n"), nil
+}
+
+// change does to the scan's two units what systemctl would.
+func (h *virusHost) change(args []string) {
+	for _, name := range []string{mailVirusSMTPUnit, mailVirusLocalUnit} {
+		if !slices.Contains(args, name) {
+			continue
+		}
+		unit := h.units[name]
+		switch args[0] {
+		case "enable":
+			unit.loaded, unit.file = true, "enabled"
+		case "disable", "unmask":
+			unit.file = "disabled"
+		case "mask":
+			unit.loaded, unit.file = false, "masked"
+		}
+		if slices.Contains(args, "--now") {
+			unit.active = map[bool]string{true: "active", false: "inactive"}[args[0] == "enable"]
+		}
+		h.units[name] = unit
+	}
 }
 
 func (h *virusHost) ran(part string) bool {
@@ -348,7 +371,13 @@ func TestMailVirusScanStates(t *testing.T) {
 		}, transport.MailVirusSignatures, ""},
 		{"bridge stopped", func(h *virusHost) { h.units[mailVirusLocalUnit] = stopped("exit-code") }, transport.MailVirusNotConnected, ""},
 		{"not in the list", func(h *virusHost) { h.main["non_smtpd_milters"] = rspamdMilter }, transport.MailVirusNotConnected, ""},
-		{"no bridge package", func(h *virusHost) { mailVirusProgramHere = func(string) bool { return false } }, transport.MailVirusBridgeMissing, ""},
+		{"never connected, no bridge package", func(h *virusHost) {
+			_ = os.Remove(clamAVDropIn().path)
+			mailVirusProgramHere = func(string) bool { return false }
+		}, transport.MailVirusBridgeMissing, ""},
+		{"bridge package taken away by hand", func(h *virusHost) { mailVirusProgramHere = func(string) bool { return false } }, transport.MailVirusSwitchedOff, ""},
+		{"disabled by hand", func(h *virusHost) { h.change([]string{"disable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit}) }, transport.MailVirusSwitchedOff, ""},
+		{"one masked by hand", func(h *virusHost) { h.change([]string{"mask", mailVirusLocalUnit}) }, transport.MailVirusSwitchedOff, ""},
 		{"no antivirus", func(h *virusHost) { h.units["clamav-daemon.service"] = mailVirusUnit{} }, transport.MailVirusNoAntivirus, ""},
 		{"no mail", func(h *virusHost) {
 			mailServerBinaryLookup = func(string) (string, error) { return "", errors.New("none") }
@@ -373,6 +402,148 @@ func TestMailVirusScanStates(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A scan its owner switched off by hand stays off at every start and every
+// mail setup, with everything else as it was, until a person presses Connect.
+func TestMailVirusScanSwitchedOffByHandStaysOff(t *testing.T) {
+	both := []string{mailVirusSMTPUnit, mailVirusLocalUnit}
+	for name, off := range map[string]func(*virusHost){
+		"disabled":        func(h *virusHost) { h.change(append([]string{"disable", "--now"}, both...)) },
+		"one disabled":    func(h *virusHost) { h.change([]string{"disable", "--now", mailVirusSMTPUnit}) },
+		"masked":          func(h *virusHost) { h.change(append([]string{"mask", "--now"}, both...)) },
+		"package removed": func(h *virusHost) { mailVirusProgramHere = func(string) bool { return false } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := newVirusHost(t, 3900)
+			host.wire(t, true)
+			lists := []string{host.main["smtpd_milters"], host.main["non_smtpd_milters"], host.params["smtp/inet/smtpd_milters"]}
+			conf := host.read(t, host.conf)
+			off(host)
+			units := map[string]mailVirusUnit{both[0]: host.units[both[0]], both[1]: host.units[both[1]]}
+			for start := 0; start < 2; start++ {
+				host.commands = nil
+				if note := host.wire(t, true); !strings.Contains(note, "by hand") {
+					t.Fatalf("note %q", note)
+				}
+				for _, command := range host.commands {
+					if !strings.HasPrefix(command, "systemctl show") {
+						t.Fatalf("the start did %s", command)
+					}
+				}
+				if host.units[both[0]] != units[both[0]] || host.units[both[1]] != units[both[1]] {
+					t.Fatalf("units %+v", host.units)
+				}
+			}
+			if got := []string{host.main["smtpd_milters"], host.main["non_smtpd_milters"], host.params["smtp/inet/smtpd_milters"]}; !slices.Equal(got, lists) || host.read(t, host.conf) != conf {
+				t.Fatalf("taken back: %v", got)
+			}
+			if state := readMailVirusScanState(host.run); state.State != transport.MailVirusSwitchedOff || state.Component != "clamav" {
+				t.Fatalf("state %+v", state)
+			}
+
+			// Connect: the install brings the package, then the wiring.
+			mailVirusProgramHere = func(string) bool { return true }
+			if note := switchMailVirusScanOn(host.run); note != "" {
+				t.Fatalf("note %q", note)
+			}
+			host.wire(t, true)
+			if state := readMailVirusScanState(host.run); state.State != transport.MailVirusScanning {
+				t.Fatalf("after Connect: %+v, units %+v", state, host.units)
+			}
+			// From here it is the owner's to switch off again.
+			host.change(append([]string{"disable", "--now"}, both...))
+			host.wire(t, true)
+			if state := readMailVirusScanState(host.run); state.State != transport.MailVirusSwitchedOff {
+				t.Fatalf("switched off again: %+v", state)
+			}
+		})
+	}
+}
+
+// CelikPanel's own connect, removal or Connect that stopped halfway is not the
+// owner's hand: the next start finishes it.
+func TestMailVirusScanHalfFinishedConnectIsFinished(t *testing.T) {
+	never := func(h *virusHost) {
+		h.units[mailVirusSMTPUnit], h.units[mailVirusLocalUnit] = mailVirusUnit{}, mailVirusUnit{}
+	}
+	disabled := func(h *virusHost) {
+		h.change([]string{"disable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit})
+	}
+	for name, halfway := range map[string]func(*testing.T, *virusHost){
+		"files written, units not enabled": func(t *testing.T, h *virusHost) {
+			never(h)
+			h.failSub = "enable --now"
+			if note := h.wire(t, false); !strings.Contains(note, "did not start") {
+				t.Fatalf("note %q", note)
+			}
+			disabled(h)
+		},
+		"stopped before the first command": func(t *testing.T, h *virusHost) {
+			never(h)
+			if _, _, err := writeMailVirusFiles(clamAVBridgeFiles(mailVirusQueueDir())); err != nil {
+				t.Fatal(err)
+			}
+			disabled(h)
+		},
+		"removal stopped after the units": func(t *testing.T, h *virusHost) {
+			h.wire(t, false)
+			removeOwnMailVirusFile(clamAVDropIn().path)
+			disabled(h)
+		},
+		"Connect stopped before the wiring": func(t *testing.T, h *virusHost) {
+			h.wire(t, false)
+			disabled(h)
+			h.failSub = "systemctl enable"
+			if note := switchMailVirusScanOn(h.run); note == "" {
+				t.Fatal("no note")
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := newVirusHost(t, 16000)
+			halfway(t, host)
+			if state := readMailVirusScanState(host.run); state.State != transport.MailVirusNotConnected {
+				t.Fatalf("halfway: %+v", state)
+			}
+			host.failSub = ""
+			if note := host.wire(t, false); note != "" {
+				t.Fatalf("note %q", note)
+			}
+			if state := readMailVirusScanState(host.run); state.State != transport.MailVirusScanning {
+				t.Fatalf("after the start: %+v", state)
+			}
+		})
+	}
+}
+
+// Whether it is switched off could not be read: nothing is touched.
+func TestMailVirusScanUnreadUnitsAreLeft(t *testing.T) {
+	host := newVirusHost(t, 16000)
+	host.wire(t, false)
+	host.commands, host.failSub = nil, "systemctl show"
+	if note := host.wire(t, false); !strings.Contains(note, "left as it is") || len(host.commands) != 0 {
+		t.Fatalf("note %q commands %v", note, host.commands)
+	}
+}
+
+// A removal that starts removes the sign of a finished connect first.
+func TestMailVirusScanRemovalTakesTheSignFirst(t *testing.T) {
+	host := newVirusHost(t, 16000)
+	host.wire(t, false)
+	seen := false
+	removeMailVirusFiles(func(name string, args ...string) ([]byte, error) {
+		if args[0] == "disable" {
+			seen = true
+			if clamAVMailConnected() {
+				t.Error("the units were disabled before the sign was gone")
+			}
+		}
+		return host.run(name, args...)
+	})
+	if !seen {
+		t.Fatal("nothing was disabled")
 	}
 }
 

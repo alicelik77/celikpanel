@@ -99,6 +99,7 @@ export function MailVirusNotice() {
                 </Box>
             );
         }
+        case 'switched_off':
         case 'bridge_missing':
         case 'not_connected':
             return (

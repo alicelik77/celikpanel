@@ -715,6 +715,12 @@ func (a *Agent) installServiceWith(ctx context.Context, req *InstallServiceReque
 	}
 	// ClamAV's daily definition one-shot beside the daemon (clamav_definition_timer.go).
 	clamAVDefinitionTimerAfterInstall(ctx, req.ID, systemctl)
+	// A mail virus scan its owner had switched off comes back when a person
+	// asks for the antivirus again (Connect on the mail page). Setup never
+	// installs a ClamAV that is already there.
+	if req.ID == "clamav" {
+		clamAVNote = joinNotes(clamAVNote, switchMailVirusScanOnAfterInstall(ctx))
+	}
 
 	// alpha.108: a PostgreSQL major runs as its own cluster on its own port;
 	// the install proves that cluster answers and names its port.

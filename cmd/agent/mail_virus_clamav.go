@@ -94,6 +94,8 @@ func clamAVReloadRecord() mailVirusFile {
 	return mailVirusFile{path: mailVirusConfDir + "/clamd-reload.conf", body: "# CelikPanel added \"" + clamAVReloadLine + "\" to " + clamAVConfPath + " and removes it with the mail virus scan.\n"}
 }
 
+// clamAVDropIn is also the sign that mail was connected once: it is written
+// last, after both units were enabled, and removed first (clamAVMailConnected).
 func clamAVDropIn() mailVirusFile {
 	return mailVirusFile{path: clamAVDropInDir + "/" + mailVirusName + ".conf", body: `# ClamAV's socket starts it for every message. Where the memory is not enough
 # it is left down after four starts, so mail does not wait for each new try:
@@ -172,19 +174,32 @@ func clamAVMailFiles(queue string) []mailVirusFile {
 	return append(clamAVBridgeFiles(queue), clamAVDropIn(), clamAVReloadRecord())
 }
 
+// clamAVMailConnected: a connect of CelikPanel's was finished here and nothing
+// of it was taken away since.
+func clamAVMailConnected() bool {
+	for _, path := range []string{mailVirusUnitPath(), clamAVDropIn().path} {
+		if _, err := os.Lstat(path); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // clamAVMailBridgeReady: ClamAV, its bridge and CelikPanel's unit are there,
-// so the chain may name the two entries.
+// so the chain may name the two entries. A scan switched off by hand keeps
+// them, whichever way its owner did it: Postfix passes mail without them.
 func clamAVMailBridgeReady() bool {
 	if _, err := os.Stat(mailVirusUnitPath()); err != nil {
 		return false
 	}
 	present, known := clamAVPresent()
-	return (present || !known) && mailVirusProgramHere(clamAVBridgeProgram)
+	return (present || !known) && (mailVirusProgramHere(clamAVBridgeProgram) || clamAVMailConnected())
 }
 
 // prepareClamAVMailBridge writes the files that differ, stands the bridge up
-// and tunes clamd. It is run at every panel start: with nothing to change it
-// only asks systemd to keep the two instances enabled and started.
+// and tunes clamd. It is run at every panel start, unless the owner switched
+// the scan off: with nothing to change it only asks systemd to keep the two
+// instances enabled and started.
 func prepareClamAVMailBridge(run postconfRunner) string {
 	if !mailVirusProgramHere(clamAVBridgeProgram) {
 		return "mail is not scanned for viruses: the package " + clamAVBridgePackage + " is not installed"
@@ -195,12 +210,10 @@ func prepareClamAVMailBridge(run postconfRunner) string {
 		}
 		return nil
 	}
-	changed, note, err := writeMailVirusFiles(append(clamAVBridgeFiles(mailVirusQueueDir()), clamAVDropIn()))
+	changed, note, err := writeMailVirusFiles(clamAVBridgeFiles(mailVirusQueueDir()))
 	if err != nil {
 		return joinNotes(note, "mail is not scanned for viruses: "+err.Error())
 	}
-	reloadChanged, reloadNote := tuneClamAVReload()
-	note = joinNotes(note, reloadNote)
 	if len(changed) > 0 {
 		if err := systemctl("daemon-reload"); err != nil {
 			return joinNotes(note, err.Error())
@@ -214,20 +227,25 @@ func prepareClamAVMailBridge(run postconfRunner) string {
 	if err := systemctl("enable", "--now", mailVirusSMTPUnit, mailVirusLocalUnit); err != nil {
 		return joinNotes(note, "the mail virus scan did not start: "+err.Error())
 	}
-	bridgeChanged, dropInChanged := false, false
-	for _, path := range changed {
-		if path == clamAVDropIn().path {
-			dropInChanged = true
-		} else {
-			bridgeChanged = true
-		}
-	}
-	if bridgeChanged {
+	if len(changed) > 0 {
 		if err := systemctl("restart", mailVirusSMTPUnit, mailVirusLocalUnit); err != nil {
 			return joinNotes(note, "the mail virus scan did not start: "+err.Error())
 		}
 	}
-	if reloadChanged || dropInChanged {
+	reloadChanged, reloadNote := tuneClamAVReload()
+	note = joinNotes(note, reloadNote)
+	// Last: from here on a disabled unit is the owner's doing.
+	dropInChanged, dropInNote, err := writeMailVirusFiles([]mailVirusFile{clamAVDropIn()})
+	note = joinNotes(note, dropInNote)
+	if err != nil {
+		note = joinNotes(note, err.Error())
+	}
+	if len(dropInChanged) > 0 {
+		if err := systemctl("daemon-reload"); err != nil {
+			note = joinNotes(note, err.Error())
+		}
+	}
+	if reloadChanged || len(dropInChanged) > 0 {
 		// This start is CelikPanel's own and must not use up the limit.
 		_ = systemctl("reset-failed", clamAVDaemonUnit+".service")
 		if err := systemctl("try-restart", clamAVDaemonUnit+".service"); err != nil {

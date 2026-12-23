@@ -44,7 +44,7 @@ Nothing is deleted automatically. **Quarantine** moves a found file aside, **Put
 Where the mail server and ClamAV are both installed, every message is scanned without anything to switch on. The line at the top of the mail server's page (**Components**, Postfix, **Manage**) says what is true now and, when needed, the one step:
 
 - **Install ClamAV**: the server has no antivirus. ClamAV uses about 1.1 GB of memory; it is not recommended on a server with less than 4 GB.
-- **Connect**: ClamAV is installed, but mail does not pass through it.
+- **Connect**: ClamAV is installed, but mail does not pass through it, or scanning was switched off by hand on the server.
 - **Start** or **Restart**: ClamAV stopped or does not answer.
 
 The antivirus never stops mail: when it stops, crashes or is removed, mail is delivered unscanned, with a delay of a few seconds at most. When you remove ClamAV, the panel takes mail off it first. Messages over 25 MB and the inside of password-protected archives are not scanned.

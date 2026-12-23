@@ -177,6 +177,7 @@ func TestMailVirusProblems(t *testing.T) {
 		{transport.MailVirusNotConnected, "", "not_connected", true},
 		{transport.MailVirusStopped, transport.MailVirusReasonSilent, "silent", true},
 		{transport.MailVirusNoAntivirus, "", "no_antivirus", false},
+		{transport.MailVirusSwitchedOff, "", "switched_off", false},
 		{transport.MailVirusStopped, "", "", false},
 		{transport.MailVirusStopped, transport.MailVirusReasonMemory, "", false},
 		{transport.MailVirusOwner, "", "", false},

@@ -13,6 +13,9 @@ const (
 	// MailVirusOwner: the server's owner composes Postfix's filter lists, and
 	// CelikPanel's entry is not in them.
 	MailVirusOwner = "owner"
+	// MailVirusSwitchedOff: the scan was connected once and its owner switched
+	// it off by hand (systemctl); CelikPanel leaves it off until Connect.
+	MailVirusSwitchedOff = "switched_off"
 	// MailVirusBridgeMissing: the packages in MissingPackages are needed.
 	MailVirusBridgeMissing = "bridge_missing"
 	// MailVirusNotConnected: everything is installed, mail does not pass it.
