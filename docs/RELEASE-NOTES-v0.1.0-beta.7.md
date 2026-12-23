@@ -95,6 +95,10 @@ sent only while the panel runs.
   that was not true: it returned true. It is true from this version on.
 - **The mail server's page now also counts the refused attempts** of sites
   that run inside their own limits.
+- **Copies sent to an SFTP server are safer there.** The server is now asked to
+  write each file to its disk before the file counts as sent. Before, a power
+  cut there could leave empty files. This also holds for site backups; the SFTP
+  server must support it, as OpenSSH does.
 - **On celikpanel.net,** the form that reports a problem no longer takes a
   report that broke off on the way as a whole one. This is not part of the
   panel.
@@ -148,6 +152,9 @@ server taken before the update.
   guide shows the way with commands.
 - **When sending is interrupted,** what was sent in about the last ten minutes is
   sent again; early in a send, all of it is.
+- **When the other place goes away in the middle of sending,** the page may go
+  on saying "Sending" for about half an hour before it gives the reason. Mail
+  is not affected, and it is tried again by itself.
 - **When the server's clock was ahead,** older copies at the other place are not
   deleted until that date has passed or you start a new store. The page says so.
 - **The passphrase of a remote place cannot be changed** in the panel.

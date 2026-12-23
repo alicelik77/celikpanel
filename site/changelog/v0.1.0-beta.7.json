@@ -47,7 +47,7 @@
         "tr": "Gecelik kopyalar postalarla aynı diskte durur; disk kaybolursa yalnız başka bir yerdeki kopya yardım eder. İki kopya arasında gelip silinen bir ileti hiçbir kopyada bulunmaz. Panel iletileri geri getirir; süzgeçleri ve web postasının kişilerini getirmez. Zamanlanmış görevlerde PHP, reddedilen bir ileti için hâlâ “gönderildi” der."
       },
       "source": {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:141",
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:145",
         "says": "**The nightly copies are on the same disk as the mail.**"
       }
     }

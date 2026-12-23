@@ -92,6 +92,10 @@ bilgisayarda açılan sıradan `restic` depolarıdır. Komutlar kılavuzun
   için bu doğru değildi: true dönüyordu. Bu sürümle birlikte doğrudur.
 - **Posta sunucusunun sayfası,** kendi sınırları içinde çalışan sitelerin
   reddedilen denemelerini de artık sayar.
+- **SFTP sunucusuna gönderilen kopyalar orada daha güvende.** Bir dosya, ancak
+  sunucu onu diskine yazdığını bildirince gönderilmiş sayılır. Önceden orada
+  elektrik kesilirse boş dosyalar kalabiliyordu. Bu, sitelerin yedekleri için de
+  geçerlidir; SFTP sunucusunun bunu desteklemesi gerekir, OpenSSH destekler.
 - **celikpanel.net'teki sorun bildirme formu,** yolda yarıda kesilen bir
   bildirimi artık tamamlanmış saymaz. Bu, panelin bir parçası değildir.
 
@@ -146,6 +150,9 @@ bütün sunucunun anlık görüntüsü ya da yedeği geri yüklenerek döner.
 - **Gönderme yarıda kesilirse** yaklaşık son on dakikada gönderilenler,
   göndermenin ilk dakikalarında kesilirse o ana kadarkilerin hepsi yeniden
   gönderilir.
+- **Gönderme sürerken uzak yere ulaşılamaz olursa** sayfa, nedenini yazmadan
+  önce yaklaşık yarım saat "Gönderiliyor" diyebilir. Posta bundan etkilenmez;
+  gönderme kendiliğinden yeniden denenir.
 - **Sunucunun saati bir ara ileri gitmişse** uzak yerdeki eski kopyalar, o tarih
   geçene ya da siz yeni bir depo başlatana kadar silinmez. Sayfa bunu söyler.
 - **Uzak bir yerin parola cümlesi** panelde değiştirilemez.
