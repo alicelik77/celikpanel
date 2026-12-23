@@ -657,6 +657,12 @@
         "says": "D-039 · One successful license check"
       }
     ],
+    "pricing.today.dbtool.text": [
+      {
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
+      }
+    ],
     "pricing.today.offline.text": [
       {
         "cite": "docs/DECISIONS.md:1579",
@@ -1849,18 +1855,18 @@
     ],
     "front.data.title": [
       {
-        "cite": "docs/guide/en/13-databases.md:26",
-        "says": "- **Open** opens the database"
+        "cite": "docs/guide/en/21-components.md:9",
+        "says": "CelikDBManager comes with CelikPanel itself"
       }
     ],
     "front.data.text": [
       {
-        "cite": "docs/guide/en/13-databases.md:26",
-        "says": "- **Open** opens the database"
+        "cite": "docs/DECISIONS.md:451",
+        "says": "owner's separate Go program CelikDBManager"
       },
       {
-        "cite": "docs/guide/en/21-components.md:9",
-        "says": "CelikDBManager comes with CelikPanel itself"
+        "cite": "docs/guide/en/13-databases.md:26",
+        "says": "- **Open** opens the database"
       }
     ],
     "front.stops.title": [

@@ -1,6 +1,6 @@
 {{/* The home page: what the product is, who it is for, what is done with it,
    what sets it apart, what it costs and how it is installed. Every screen is
-   a part of the real interface (site.go, parts); a screen without a phone cut
+   a part of the real interface or of CelikDBManager (site.go, parts); a screen without a phone cut
    is left out on a phone, its words are not. Tables, measurements and
    release data live on the technical page. */}}
 {{define "screen" -}}
@@ -62,7 +62,22 @@
 </div>
 </section>
 
-<section class="band" aria-labelledby="h-mail">
+<section class="band" aria-labelledby="h-data">
+<div class="wrap">
+<div class="opening">
+<h2 id="h-data">{{t "front.data.title"}}</h2>
+<p class="big">{{t "front.data.text"}}</p>
+</div>
+{{template "screen" (dict "Name" "dbmanager" "Sizes" "(max-width: 1320px) 94vw, 1256px")}}
+<div class="thirds under four">
+{{- range $k := (list "rows" "tables" "shown" "asks")}}
+<div><h3>{{t (print "front.data." $k)}}</h3><p>{{t (print "front.data." $k ".text")}}</p></div>
+{{- end}}
+</div>
+</div>
+</section>
+
+<section class="band tint" aria-labelledby="h-mail">
 <div class="wrap">
 <div class="opening">
 <h2 id="h-mail">{{t "front.mail.title"}}</h2>
@@ -77,7 +92,7 @@
 </div>
 </section>
 
-<section class="band tint" aria-labelledby="h-backups">
+<section class="band" aria-labelledby="h-backups">
 <div class="wrap beside flip">
 <div class="words">
 <h2 id="h-backups">{{t "front.backups.title"}}</h2>
@@ -92,7 +107,7 @@
 </div>
 </section>
 
-<section class="band" aria-labelledby="h-security">
+<section class="band tint" aria-labelledby="h-security">
 <div class="wrap safe">
 <div class="words">
 <h2 id="h-security">{{t "front.security.title"}}</h2>
@@ -108,7 +123,7 @@
 </div>
 </section>
 
-<section class="band tint" aria-labelledby="h-copy">
+<section class="band" aria-labelledby="h-copy">
 <div class="wrap">
 <h2 id="h-copy" class="wide">{{t "front.copy.title"}}</h2>
 <div class="copying">
@@ -121,18 +136,6 @@
 {{template "screen" (dict "Name" "copy" "Sizes" "(max-width: 1000px) 94vw, 740px")}}
 <p class="small">{{t "front.copy.where"}} <a href="{{guide "mail"}}#copy">{{t "front.copy.guide"}}</a></p>
 </div>
-</div>
-</div>
-</section>
-
-<section class="band" aria-labelledby="h-data">
-<div class="wrap">
-<div class="opening">
-<h2 id="h-data">{{t "front.data.title"}}</h2>
-<p class="big">{{t "front.data.text"}}</p>
-</div>
-<div class="narrower">
-{{template "screen" (dict "Name" "data" "Sizes" "(max-width: 1000px) 94vw, 912px")}}
 </div>
 </div>
 </section>

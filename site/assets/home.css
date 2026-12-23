@@ -40,6 +40,7 @@
 .thirds p{color:var(--ink-2);font-size:17px;line-height:1.55}
 .under{margin-top:44px}
 .under > div{border-top:1px solid var(--rule)}
+.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:36px}
 
 /* Words beside a screen; flip puts the screen first. */
 .beside{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,9fr);gap:56px;align-items:center}
@@ -50,7 +51,6 @@
 
 .opening{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:start;margin-bottom:44px}
 .opening p{padding-top:5px}
-.narrower{max-width:1000px;margin-left:auto}
 
 .safe{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,5fr);gap:64px}
 .safe .shot{margin-top:36px}
@@ -128,6 +128,7 @@
   .opening{gap:16px}
   .flip .words{order:0}
   .thirds{gap:32px}
+  .four{grid-template-columns:repeat(2,minmax(0,1fr))}
   .prices{gap:32px}
   .prices .sum{font-size:28px}
   .map{grid-template-columns:minmax(0,1fr);justify-items:stretch}
@@ -153,6 +154,7 @@
   .shots-note{padding-bottom:26px}
   .who h2{margin-bottom:16px}
   .thirds,.prices{grid-template-columns:minmax(0,1fr);gap:11px}
+  .shot + .under{margin-top:16px}
   .thirds > div{border-top-width:1px;border-color:var(--rule);padding-top:10px}
   .under{margin-top:0}
   .facts{margin-top:14px}
@@ -160,7 +162,6 @@
   .beside,.safe,.copying,.choose,.install,.ask{gap:20px}
   .copying{margin-top:20px}
   .opening{margin-bottom:16px;gap:10px}
-  .narrower{display:none}
   .opening p{padding-top:0}
   .ruled div{padding:8px 0 7px;font-size:16px;line-height:1.4}
   .ruled dt,.ruled dd{display:inline;margin:0;font-size:16px;line-height:1.4}

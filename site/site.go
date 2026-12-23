@@ -56,27 +56,28 @@ var assetFiles = []string{"public.css", "home.css", "pages.css", "public.js", "b
 
 // The panel's screens: parts of the v0.1.0-beta.5 interface at the size it
 // draws them, with sample data (web/tools/browser-inspect, batch 42;
-// site/tools/shots.py makes the files). Per language: the drawn width and
+// site/tools/shots.py makes the files), and of the CelikDBManager that
+// release carries, opened the way the panel opens it. Per language: the drawn width and
 // height, then the phone cut's pixels, or zero for a screen the page leaves out
 // on a phone. The files are assets/shots/<name>-<lang>-light{,-2x,-phone}.webp;
 // there is one set, light, for both of the visitor's themes. A new capture
 // replaces files; a new screen is one line here, in site/tools/shots.py and in
 // deploy/build-download-portal.sh's list.
 var parts = map[string][4]int{
-	"overview-en": {1280, 800, 780, 1040},
-	"overview-tr": {1280, 800, 780, 1040},
-	"apps-en":     {770, 668, 632, 760},
-	"apps-tr":     {770, 684, 632, 760},
-	"mail-en":     {1058, 344, 0, 0},
-	"mail-tr":     {1058, 360, 0, 0},
-	"copy-en":     {758, 246, 0, 0},
-	"copy-tr":     {758, 286, 0, 0},
-	"backups-en":  {784, 576, 0, 0},
-	"backups-tr":  {784, 576, 0, 0},
-	"security-en": {742, 432, 0, 0},
-	"security-tr": {742, 432, 0, 0},
-	"data-en":     {912, 453, 0, 0},
-	"data-tr":     {912, 453, 0, 0},
+	"dbmanager-en": {1256, 580, 780, 860},
+	"dbmanager-tr": {1256, 580, 780, 860},
+	"overview-en":  {1280, 800, 780, 1040},
+	"overview-tr":  {1280, 800, 780, 1040},
+	"apps-en":      {770, 668, 632, 760},
+	"apps-tr":      {770, 684, 632, 760},
+	"mail-en":      {1058, 344, 0, 0},
+	"mail-tr":      {1058, 360, 0, 0},
+	"copy-en":      {758, 246, 0, 0},
+	"copy-tr":      {758, 286, 0, 0},
+	"backups-en":   {784, 576, 0, 0},
+	"backups-tr":   {784, 576, 0, 0},
+	"security-en":  {742, 432, 0, 0},
+	"security-tr":  {742, 432, 0, 0},
 }
 
 const manifestName = "site.sha256"

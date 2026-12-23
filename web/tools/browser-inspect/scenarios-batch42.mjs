@@ -1,7 +1,7 @@
 // Batch 42 (2026-12-22): the product screens of the public website's new home
 // page (`site/`), from the v0.1.0-beta.5 interface: a domain's Overview, the
 // application catalogue, a domain's mailboxes, a running copy of mail from
-// another server, a site's backups, Security and the Databases page.
+// another server, a site's backups and Security.
 //
 //   sitehome     each page once, written as PNG into BROWSER_INSPECT_SITE
 //                (default: <out>/site) as home-<page>-<locale>-<theme>.png.
@@ -16,7 +16,9 @@
 // Every name, address and number is SAMPLE data (names under celikpanel.net,
 // which this harness never resolves or opens; 192.0.2.0/24). The applications
 // are the ones of internal/appcatalog at that release. Nothing is contacted but
-// the mock on 127.0.0.1, and no component of the interface is changed.
+// the mock on 127.0.0.1, and no component of the interface is changed. Version
+// numbers (the panel's, PHP's, the applications') are hidden in the open page
+// before a picture is taken, so that the site's pictures do not age with them.
 // Kırk ikinci grup: sitenin yeni ana sayfasının ekranları; hepsi örnek veri.
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -38,22 +40,6 @@ const DOMAINS = [
     domain(5, 'studyo.celikpanel.net', { php_version: '8.4', disk_usage: 2310 * MB, bandwidth: 530 * MB }),
     domain(6, 'blog.celikpanel.net', { disk_usage: 760 * MB, bandwidth: 96 * MB }),
 ];
-const owner = (id, username, role, parent = null) => ({ id, username, role, parent, self: role === 'admin' });
-const database = (id, name, engine, who, domainId, sizeMiB, users) => ({
-    id, name, engine, owner: who, domain: { id: domainId, name: DOMAINS[domainId - 1].domain_name },
-    size_bytes: Math.round(sizeMiB * MB), created_at: at(50 - id * 4), users: users.map((username, index) => ({ id: id * 10 + index, username })),
-});
-const DATABASES = {
-    databases: [
-        database(1, 'odeme_ana', 'mariadb', owner(3, 'odeme', 'customer', 'ajans'), 2, 46, ['odeme_app']),
-        database(2, 'magaza_wp', 'mariadb', owner(2, 'magaza', 'customer'), 1, 20.5, ['magaza_wp']),
-        database(3, 'ajans_kayit', 'postgresql', owner(4, 'ajansweb', 'customer'), 3, 12.2, ['kayit_rw', 'kayit_ro']),
-        database(4, 'studyo_site', 'mariadb', owner(5, 'studyo', 'customer', 'ajans'), 5, 9, ['studyo']),
-        database(5, 'blog', 'mariadb', owner(2, 'magaza', 'customer'), 6, 5, ['blog']),
-    ],
-    engines: [{ engine: 'mariadb', installed: true, running: true }, { engine: 'postgresql', installed: true, running: true }],
-    may_create: true,
-};
 const NS = ['ns1.celikpanel.net', 'ns2.celikpanel.net'];
 const CONNECTION = { domain: 'magaza.celikpanel.net', server_ip: '192.0.2.10', nameservers: NS, live_nameservers: NS, live_ips: ['192.0.2.10'], status: 'delegated', ssl_ready: true, glue_needed: false, nameservers_usable: true, propagation_pending: false, checked_at: at(0), dns_management_mode: 'local' };
 const NAMES = ['magaza.celikpanel.net', 'www.magaza.celikpanel.net'];
@@ -143,6 +129,22 @@ const OS_UPDATES = {
 };
 const ok = (body) => ({ method: 'GET', status: 200, body });
 
+// Runs in the page: takes the version elements out of the layout and returns
+// the version texts that are still drawn.
+function hideVersions(versions) {
+    const hide = (node) => { if (node) node.style.display = 'none'; };
+    document.querySelectorAll('[data-build-stamp]').forEach((node) => hide(node.parentElement));
+    document.querySelectorAll('[data-catalog-app] .font-semibold > span').forEach(hide);
+    // The fact "PHP version 8.5" under the domain's name, with the divider after it.
+    for (const node of document.querySelectorAll('main span > span:last-child')) {
+        if (node.children.length || !/^\d+\.\d+$/.test(node.textContent)) continue;
+        hide(node.parentElement);
+        if (node.parentElement.nextElementSibling?.getAttribute('aria-hidden')) hide(node.parentElement.nextElementSibling);
+    }
+    const drawn = document.body.innerText;
+    return [...versions, 'v0.1.0', '366bf79', '8.5'].filter((text) => new RegExp(`(^|\\s)${text.replaceAll('.', '\\.')}(\\s|$)`, 'm').test(drawn));
+}
+
 export default function batch42(scenarios, { base, locale, theme, out, viewport, ctl, reset, drainLog, newPage, closePage, shot, waitFor, pause, quiet }) {
     const site = resolve(process.env.BROWSER_INSPECT_SITE || join(out, 'site'));
     const phone = viewport.width <= 600;
@@ -154,6 +156,8 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
         await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('main', { timeout: 20000 });
         await quiet(page); await pause(1500);
+        const left = await page.evaluate(hideVersions, APPS.map((entry) => entry.version).filter((version) => version !== 'latest'));
+        if (left.length) throw new Error(`sitehome: ${path} still shows ${left.join(', ')}`);
         return page;
     };
     const save = async (page, name, options = {}) => {
@@ -192,13 +196,12 @@ export default function batch42(scenarios, { base, locale, theme, out, viewport,
             return [card, ...names.slice(0, 3).map((node) => node.closest('[class*=border]'))];
         }, 8, 0],
         ['security', '/security', 1030, 1500, () => [document.querySelector('[data-security-section="firewall"]').firstElementChild, window.innerWidth > 600 && document.querySelector('[data-security-section="updates"]')], 16, 0],
-        ['databases', '/databases', 1200, 1100, () => document.querySelector('main table')?.parentElement.parentElement || document.querySelector('main ul').parentElement, 16, 283],
     ];
     scenarios.sitehome = async () => {
         await reset();
         await ctl({ clearAll: true, b19: null, b12: null, b16: null, managedScan: null, componentOperation: null, infrastructureZones: [] });
         const override = {
-            '/api/v1/notifications': ok({ items: [] }), '/api/v1/security/os-updates/summary': ok(OS_SUMMARY), '/api/v1/databases/visible': ok(DATABASES),
+            '/api/v1/notifications': ok({ items: [] }), '/api/v1/security/os-updates/summary': ok(OS_SUMMARY),
             '/api/v1/panel/version': ok(VERSION), '/api/v1/domains/1/usage': ok({ disk_usage: 1843 * MB, bandwidth: 412 * MB, traffic_state: 'measured' }),
             '/api/v1/domains/1/health': ok(HEALTH), '/api/v1/domains/6/apps': ok({ apps: APPS, installed: [], site: { occupied: false, php_version: '8.5', administrator: true } }),
             '/api/v1/wordpress/6': ok({ project_type: 'php', auto_minor_core: true, operations: [], status: { detected: false, plugins: [], themes: [], updates_checked: true } }),
