@@ -146,8 +146,8 @@
 <ul class="facts">
 <li>Back up the files, one database, or everything together, and download the backup.</li>
 <li>Before a restore, the current state is backed up too; if you do not like the result, go back to it.</li>
-<li>Optional: send encrypted copies elsewhere, to S3-compatible storage or an SFTP server.</li>
-<li>A site backup does not include mailboxes.</li>
+<li>Optional: send encrypted copies of your sites and your mail elsewhere, to S3-compatible storage or an SFTP server. For mail the server needs Ubuntu 26.04 or Debian 13.</li>
+<li>Mail is not in the site backup: the panel copies every mailbox by itself each night and keeps the last 14 nights on the server.</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -212,7 +212,7 @@
 <div class="wire" aria-hidden="true"></div>
 <div class="box people"><strong>Your visitors</strong><p>Reach your site and mail directly</p></div>
 </div>
-<p class="small">What waits until the panel is back: renewing the panel’s and the mail server’s own certificates, the firewall rules if the server restarts, and optional remote backups. <a href="../guide/en/without-panel.html">Running the server without the panel</a></p>
+<p class="small">What waits until the panel is back: renewing the panel’s and the mail server’s own certificates, the firewall rules if the server restarts, and new backups of sites and mail, the optional remote ones included. <a href="../guide/en/without-panel.html">Running the server without the panel</a></p>
 </div>
 </section>
 <section class="band" aria-labelledby="h-choose">

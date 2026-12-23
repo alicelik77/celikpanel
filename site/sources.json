@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4101",
+        "cite": "docs/DECISIONS.md:4122",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -215,6 +215,10 @@
       {
         "cite": "docs/RELEASE-NOTES-v0.1.0-alpha.127.md:157",
         "says": "email. With the panel or server"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:99",
+        "says": "Without the panel no new copies are made"
       }
     ],
     "home.stops.note": [
@@ -987,7 +991,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4320",
+        "cite": "docs/DECISIONS.md:4341",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1263,7 +1267,7 @@
         "says": "A free certificate renews by itself"
       },
       {
-        "cite": "docs/guide/en/16-backups.md:21",
+        "cite": "docs/guide/en/16-backups.md:23",
         "says": "**Automatic backups** takes a backup by itself"
       }
     ],
@@ -1377,13 +1381,13 @@
     ],
     "front.backups.title": [
       {
-        "cite": "docs/guide/en/16-backups.md:21",
+        "cite": "docs/guide/en/16-backups.md:23",
         "says": "**Automatic backups** takes a backup by itself"
       }
     ],
     "front.backups.text": [
       {
-        "cite": "docs/guide/en/16-backups.md:21",
+        "cite": "docs/guide/en/16-backups.md:23",
         "says": "**Automatic backups** takes a backup by itself"
       }
     ],
@@ -1399,24 +1403,32 @@
     ],
     "front.backups.2": [
       {
-        "cite": "docs/guide/en/16-backups.md:25",
+        "cite": "docs/guide/en/16-backups.md:27",
         "says": "keeps a safety backup of the current state"
       }
     ],
     "front.backups.3": [
       {
-        "cite": "docs/guide/en/16-backups.md:29",
+        "cite": "docs/guide/en/16-backups.md:31",
         "says": "S3-compatible storage (AWS"
       },
       {
-        "cite": "docs/guide/en/16-backups.md:35",
+        "cite": "docs/guide/en/16-backups.md:37",
         "says": "Every copy is encrypted"
+      },
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:37",
+        "says": "needs Debian 13, Ubuntu 26.04 or later"
       }
     ],
     "front.backups.4": [
       {
-        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.5.md:270",
-        "says": "Mailboxes are not part of the panel"
+        "cite": "docs/guide/en/16-backups.md:21",
+        "says": "Mail is not in these backups: every mailbox has nightly copies of its own"
+      },
+      {
+        "cite": "docs/guide/en/19-mail-backups.md:13",
+        "says": "The last 14 nights are kept"
       }
     ],
     "front.security.title": [
@@ -1573,6 +1585,10 @@
       {
         "cite": "docs/guide/en/31-without-panel.md:25",
         "says": "restoring the firewall policy at boot"
+      },
+      {
+        "cite": "docs/guide/en/31-without-panel.md:99",
+        "says": "Without the panel no new copies are made"
       }
     ],
     "front.choose.text": [
@@ -1753,7 +1769,7 @@
     ],
     "licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1601",
+        "cite": "docs/DECISIONS.md:1622",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -1871,13 +1887,13 @@
     ],
     "pricing.licence.check.text": [
       {
-        "cite": "docs/DECISIONS.md:1601",
+        "cite": "docs/DECISIONS.md:1622",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1601",
+        "cite": "docs/DECISIONS.md:1622",
         "says": "D-039 · One successful license check"
       }
     ],

@@ -52,6 +52,24 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.7" aria-labelledby="h-v0.1.0-beta.7">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.7">v0.1.0-beta.7</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Değişiklikler: v0.1.0-beta.7</caption>
+<thead><tr><th scope="col">Tür</th><th scope="col">Değişiklik</th><th scope="col">Vaka</th></tr></thead>
+<tbody>
+<tr><th scope="row">Düzeltildi</th><td data-k="Değişiklik">Bir sitenin iletişim formu, posta sunucusunun reddettiği ileti için “gönderildi” yanıtı alıyor, ileti kayboluyordu. PHP’nin mail() işlevi artık “gönderilmedi” der ve form hatasını gösterebilir. Var olan siteler bunu kendiliğinden alır. Bir sitenin posta göndermesi için bir posta kutusunun kullanıcı adı ve parolası gerekir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">Her posta kutusu her gece sunucuda kendiliğinden kopyalanır; son 14 gece saklanır. Debian 13 ve Ubuntu 26.04’te silinen bir ileti ekrandan geri getirilir: yalnız eksik olan gelir, kutudaki hiçbir şey değişmez.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Yeni</th><td data-k="Değişiklik">İsteğe bağlı: postaların şifrelenmiş bir kopyası günde bir kez S3 uyumlu bir depoya ya da SFTP sunucusuna gider ve posta oradan da geri getirilebilir (Debian 13, Ubuntu 26.04 ya da sonrası). İki tür kopya da panel olmadan kullanılabilir.</td><td class="v" data-k="Vaka">—</td></tr>
+<tr><th scope="row">Bilinen sınır</th><td data-k="Değişiklik">Gecelik kopyalar postalarla aynı diskte durur; disk kaybolursa yalnız başka bir yerdeki kopya yardım eder. İki kopya arasında gelip silinen bir ileti hiçbir kopyada bulunmaz. Panel iletileri geri getirir; süzgeçleri ve web postasının kişilerini getirmez. Zamanlanmış görevlerde PHP, reddedilen bir ileti için hâlâ “gönderildi” der.</td><td class="v" data-k="Vaka">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.7.tr.md">Sürüm notlarının tamamı: v0.1.0-beta.7</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.6" aria-labelledby="h-v0.1.0-beta.6">
 <header><span class="num">2026-12-23</span><h2 id="h-v0.1.0-beta.6">v0.1.0-beta.6</h2></header>
 <div>

@@ -52,6 +52,24 @@
 </div>
 </div>
 <div class="wrap">
+<section class="part" id="v0.1.0-beta.7" aria-labelledby="h-v0.1.0-beta.7">
+<header><span class="num">@@CP_RELEASE_DAY@@</span><h2 id="h-v0.1.0-beta.7">v0.1.0-beta.7</h2></header>
+<div>
+<div class="table">
+<table class="stack kv">
+<caption>Changes in v0.1.0-beta.7</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Change</th><th scope="col">Case</th></tr></thead>
+<tbody>
+<tr><th scope="row">Fixed</th><td data-k="Change">A website’s contact form heard “sent” for a message the mail server had refused, and the message was lost. PHP’s mail() now answers “not sent”, so the form can show its error. Existing sites get this by themselves. To send, a site needs a mailbox’s user name and password.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Every mailbox is copied once a night on the server, by itself; the last 14 nights are kept. On Debian 13 and Ubuntu 26.04 a deleted message is brought back on the screen: only what is missing comes back, and nothing in the mailbox is changed.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">New</th><td data-k="Change">Optional: an encrypted copy of the mail goes once a day to S3-compatible storage or an SFTP server, and mail can be brought back from there (Debian 13, Ubuntu 26.04 or later). Both kinds of copies can be used without the panel.</td><td class="v" data-k="Case">—</td></tr>
+<tr><th scope="row">Known limit</th><td data-k="Change">The nightly copies are on the same disk as the mail; only a copy in another place helps when the disk is lost. A message that arrived and was deleted between two copies is in none of them. The panel brings back messages, not filters or webmail’s contacts. In scheduled tasks PHP still answers “sent” for a refused message.</td><td class="v" data-k="Case">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="more"><a href="https://github.com/alicelik77/celikpanel/blob/main/docs/RELEASE-NOTES-v0.1.0-beta.7.md">Full release notes of v0.1.0-beta.7</a></p>
+</div>
+</section>
 <section class="part" id="v0.1.0-beta.6" aria-labelledby="h-v0.1.0-beta.6">
 <header><span class="num">2026-12-23</span><h2 id="h-v0.1.0-beta.6">v0.1.0-beta.6</h2></header>
 <div>
