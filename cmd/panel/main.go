@@ -1700,6 +1700,9 @@ func main() {
 	// hour (site_limits.go).
 	panel.freezeSiteMemoryDefault(context.Background())
 	panel.startSiteLimitApplyRound()
+	// 23 Dec 2026: the pools of existing PHP sites get the line that makes
+	// mail() answer "not sent" for a refused message (site_php_mail.go).
+	panel.startSitePHPMail()
 
 	// Purge expired sessions on startup and then hourly.
 	// Başlangıçta ve sonra saatlik olarak süresi dolmuş oturumları temizle.

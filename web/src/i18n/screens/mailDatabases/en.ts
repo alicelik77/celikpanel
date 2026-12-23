@@ -444,7 +444,7 @@ export const enMailDatabasesScreens = {
     'pwmail.checking': 'Checking which sites send mail without a password…',
     'pwmail.coming.title': 'Mail without a password will be turned off in the next CelikPanel release.',
     'pwmail.closed.title': 'Mail without a password is turned off on this server.',
-    'pwmail.closed.why': 'Sites send mail only with a mailbox’s user name and password (SMTP on port 587 or 465). PHP mail() and sending through this server without a password are refused, so a hacked site cannot send spam in your server’s name. The server’s own system mail and mailbox out-of-office replies still go out.',
+    'pwmail.closed.why': 'Sites send mail only with a mailbox’s user name and password (SMTP on port 587 or 465). PHP mail() and sending through this server without a password are refused: a contact form that relies on them shows an error until it sends through a mailbox. This way a hacked site cannot send spam in your server’s name. The server’s own system mail and mailbox out-of-office replies still go out.',
     'pwmail.closed.none': 'No site tried to send mail without a password in the last {days} days.',
     'pwmail.closed.found': 'These sites sent or tried to send mail without a password in the last {days} days. Their mail without a password is refused now. For each one, create a sending mailbox and enter its settings in the site (for example in its SMTP plugin).',
     'pwmail.open.title': 'Mail without a password is about to be turned off: CelikPanel does it the next time the panel starts. You don’t need to do anything.',

@@ -128,6 +128,9 @@ func (p *Panel) handlePHPConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// A sendmail_path saved here is the owner's and wins (site_php_mail.go).
+		pokeSitePHPMail()
+
 		w.WriteHeader(http.StatusOK)
 		json.NewEncoder(w).Encode(map[string]string{"status": "success", "message": "Configuration saved"})
 	}

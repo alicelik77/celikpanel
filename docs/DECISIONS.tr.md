@@ -981,6 +981,29 @@ denenir. Kanıt: 1. aşama (alpha.124) için günlük okuma ve sitelere eşleme 
 2. aşama (alpha.125) için plan, geri alma ve sahip değerleri Go testleri ile
 Debian 13 laboratuvar denetimi.
 
+**Değişiklik, 23 Aralık 2026: PHP `mail()` false yanıtını verir.** Yukarıdaki "PHP `mail()` false
+döndürür" cümlesi yanlıştı. Postfix'in `sendmail` komutu bir siteyi reddedince 75 durumuyla biter,
+PHP ise 75'i gönderilmiş sayar: `mail()` true döndürüyor, ziyaretçi "gönderildi" yazısını okuyor,
+ileti kayboluyordu. Sitelerin ne gönderebileceği değişmez. CelikPanel'in site PHP havuzuna yazdığı
+metin, iki biçimde de, artık tek bir `sendmail_path` satırı taşır: sunucunun kendi `sendmail`
+komutunu çalıştırır ve her hatayı 1 durumuna çevirir; `mail()` buna false der. Kabul edilen ileti
+eskisi gibi verilir.
+
+- Bu, kararın geri çevirdiği `sendmail_path` yardımcısı değildir. O, gönderimi CelikPanel'in kendi
+  programıyla kapatacaktı. Bu satır hiçbir şeyi reddetmez, yalnız dağıtımın `perl` programını ve
+  sunucunun `sendmail` komutunu çalıştırır, panel kaldırılınca da çalışır (D-022).
+  `/usr/bin/perl` olmayan sunucuya satır yazılmaz.
+- Var olan sitelere satırı panel kendisi getirir: başlangıcından birkaç dakika sonra, ardından
+  saatlik bir denetimde. Önce PHP-FPM dosyayı denetler, sonra yeniden yükleme gelir; biri başarısız
+  olursa önceki dosya geri konur. Sahibin değiştirdiği havuz dosyası korunur (D-031). Sürümün
+  `php.ini` dosyasında ya da `conf.d` klasöründe `sendmail_path` ayarlıyken CelikPanel satır yazmaz,
+  kendi satırını da kaldırır.
+- Posta sayfası, `sendmail` komutu "open /etc/postfix/main.cf: Permission denied" ile biten, kendi
+  sınırları içindeki sitelerin denemelerini de sayar. Denemenin kime ait olduğu satırın metninden
+  değil, günlüğün kaydettiği hesaptan okunur.
+- Kapsam dışı: komut satırı PHP'si (sitenin zamanlanmış görevleri) havuzu okumaz; orada `mail()`
+  reddedilen ileti için hâlâ true yanıtını verir.
+
 ## D-045 · Bileşen bağımlılık kuralı: Linux'un paket kuralı bileşen düzeyinde; kaldırma neyin ona ihtiyaç duyduğunu sorar
 
 *2026-11-04 (sahibin kararı) · D-038 2. maddeyi ("kullanılan hiçbir şey kaldırılmaz") ve D-042'yi (sunumlar) her bileşene uygular; alpha.123'te uygulandı, laboratuvar denemesi bekliyor*

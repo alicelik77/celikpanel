@@ -32,7 +32,6 @@ const passwordlessSampleLog = `2026-10-10T08:00:00+00:00 mx postfix/pickup[100]:
 2026-10-12T13:00:00+00:00 mx postfix/smtpd[200]: AA1B2C3D4E: client=mail.outside.example[192.0.2.9]
 2026-10-12T13:00:00+00:00 mx postfix/qmgr[90]: AA1B2C3D4E: from=<x@outside.example>, size=900, nrcpt=1 (queue active)
 2026-10-12T13:00:01+00:00 mx postfix/qmgr[90]: AA1B2C3D4E: removed
-2026-11-02T07:00:00+00:00 mx postfix/sendmail[300]: fatal: User shop_example(1001) is not allowed to submit mail
 2026-11-02T07:01:00+00:00 mx postfix/smtpd[200]: NOQUEUE: reject: RCPT from localhost[127.0.0.1]: 454 4.7.1 <x@outside.example>: Relay access denied; from=<contact@blog.example> to=<x@outside.example> proto=ESMTP helo=<blog>
 2026-11-02T07:02:00+00:00 mx postfix/submission/smtpd[400]: BB1B2C3D4E: client=localhost[127.0.0.1]
 2026-11-02T07:02:00+00:00 mx postfix/qmgr[90]: BB1B2C3D4E: from=<contact@blog.example>, size=900, nrcpt=1 (queue active)
@@ -40,9 +39,25 @@ const passwordlessSampleLog = `2026-10-10T08:00:00+00:00 mx postfix/pickup[100]:
 2026-11-02T07:02:01+00:00 mx postfix/qmgr[90]: BB1B2C3D4E: removed
 `
 
+// The sendmail command's lines as `journalctl --output=json
+// --output-fields=MESSAGE,_UID` gives them (Ubuntu 26.04, Postfix 3.10). The
+// last four are not attempts, or name no account the journal vouches for.
+const passwordlessSampleRefusals = `{"__REALTIME_TIMESTAMP":"1793602800000000","MESSAGE":"fatal: User shop_example(1001) is not allowed to submit mail","_UID":"1001"}
+{"__REALTIME_TIMESTAMP":"1793602810000000","MESSAGE":"fatal: open /etc/postfix/main.cf: Permission denied","_UID":"1002"}
+{"__REALTIME_TIMESTAMP":"1793602820000000","MESSAGE":"fatal: open /etc/postfix/main.cf: Permission denied","_UID":"1002"}
+{"__REALTIME_TIMESTAMP":"1793602830000000","MESSAGE":"fatal: User shop_example(1001) is not allowed to submit mail","_UID":"1003"}
+{"__REALTIME_TIMESTAMP":"1793602840000000","MESSAGE":"warning: open /etc/postfix/main.cf: Permission denied","_UID":"1002"}
+{"__REALTIME_TIMESTAMP":"1793602850000000","MESSAGE":"fatal: User shop_example(1001) is not allowed to submit mail"}
+{"__REALTIME_TIMESTAMP":"1793602860000000","MESSAGE":[102,97,116,97,108],"_UID":"1002"}
+not json
+`
+
 func TestPasswordlessScanCountsBothWaysAndOnlyThem(t *testing.T) {
 	scan, err := scanPasswordlessLog(strings.NewReader(passwordlessSampleLog))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := scan.read(strings.NewReader(passwordlessSampleRefusals), scan.addRefusal); err != nil {
 		t.Fatal(err)
 	}
 	got := scan.result()
@@ -52,16 +67,23 @@ func TestPasswordlessScanCountsBothWaysAndOnlyThem(t *testing.T) {
 	if got.CoveredSince != "2026-10-10T08:00:00Z" {
 		t.Fatalf("covered since %q", got.CoveredSince)
 	}
-	if len(got.LocalSenders) != 2 {
+	if len(got.LocalSenders) != 4 {
 		t.Fatalf("local senders %+v", got.LocalSenders)
 	}
 	root, site := got.LocalSenders[0], got.LocalSenders[1]
 	if root.UID != 0 || root.Messages != 1 {
 		t.Fatalf("root %+v", root)
 	}
-	if site.UID != 1001 || site.Messages != 2 || site.Refused != 1 || site.User != "shop_example" ||
+	if site.UID != 1001 || site.Messages != 2 || site.Refused != 1 ||
 		site.Last != "2026-11-02T07:00:00Z" || len(site.SenderDomains) != 1 || site.SenderDomains[0] != "shop.example" {
 		t.Fatalf("site %+v", site)
+	}
+	// Inside its limits (1002: two attempts), and a site that writes another
+	// site's name and number into the log (1003): each is counted for the
+	// account the journal saw, once.
+	if inside, forger := got.LocalSenders[2], got.LocalSenders[3]; inside.UID != 1002 || inside.Refused != 2 || inside.Messages != 0 ||
+		inside.Last != "2026-11-02T07:00:20Z" || forger.UID != 1003 || forger.Refused != 1 || forger.User != "" {
+		t.Fatalf("inside %+v, forger %+v", inside, forger)
 	}
 	// Only the loopback message relayed elsewhere counts; local delivery,
 	// authenticated loopback, outside clients and submission do not. The

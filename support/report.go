@@ -1,6 +1,7 @@
 package support
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -143,6 +144,19 @@ func (f *sentForm) print() string {
 
 var errBusy = errors.New("busy")
 
+// endReader keeps the last bytes read, enough for the longest closing line (a boundary has at most 70).
+type endReader struct {
+	r    io.Reader
+	last []byte
+}
+
+func (e *endReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	e.last = append(e.last, p[max(0, n-128):n]...)
+	e.last = e.last[max(0, len(e.last)-128):]
+	return n, err
+}
+
 // readForm reads the parts one after the other. Whatever is wrong, the texts read so far come back, so
 // that the plain page can show them again.
 func readForm(body io.Reader, boundary string) (*sentForm, *answer) {
@@ -155,10 +169,19 @@ func readForm(body io.Reader, boundary string) (*sentForm, *answer) {
 		return f, refused(http.StatusBadRequest, "bad_form")
 	}
 	seen := map[string]bool{}
-	reader := multipart.NewReader(body, boundary)
+	end := &endReader{r: body}
+	reader := multipart.NewReader(end, boundary)
 	for parts := 0; ; parts++ {
 		part, err := reader.NextRawPart()
 		if errors.Is(err, io.EOF) {
+			// The reader says the same when the form ended and when it broke off
+			// between two parts: only the closing line tells them apart.
+			if _, err := io.Copy(io.Discard, end); err != nil {
+				return bad(err)
+			}
+			if !bytes.HasSuffix(bytes.TrimRight(end.last, "\r\n"), []byte("--"+boundary+"--")) {
+				return bad(nil)
+			}
 			return f, nil
 		}
 		if err != nil || parts >= 30 {

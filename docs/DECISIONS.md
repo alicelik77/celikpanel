@@ -993,6 +993,27 @@ Evidence: phase 1 (alpha.124): Go tests of the log reading and the placing on
 sites. Phase 2 (alpha.125): Go tests of the plan, the rollback and the owner's
 values, and a lab check on Debian 13.
 
+**Amendment, 23 December 2026: PHP `mail()` answers false.** The sentence above that says PHP
+`mail()` returns false was wrong. Postfix's `sendmail` ends with status 75 when it refuses a site,
+and PHP counts 75 as sent: `mail()` returned true, the visitor read "sent" and the message was
+lost. What sites may send does not change. CelikPanel's text of a site's PHP pool, in both forms,
+now carries one `sendmail_path` line that runs the server's own `sendmail` and turns every failure
+into status 1, which `mail()` answers with false. An accepted message is handed over as before.
+
+- This is not the `sendmail_path` helper this decision turned down. That one would have closed
+  sending with a program of CelikPanel's own. This line refuses nothing, starts only the
+  distribution's `perl` and the server's `sendmail`, and keeps working when the panel is removed
+  (D-022). A server without `/usr/bin/perl` gets no line.
+- Existing sites get it from the panel itself, some minutes after its start and then in an hourly
+  check. PHP-FPM checks the file first, a reload follows, and the previous file is put back when
+  either fails. A pool file the owner changed is kept (D-031). While `sendmail_path` is set in the
+  version's `php.ini` or its `conf.d` folder, CelikPanel writes no line and takes its own away.
+- The mail page now also counts the attempts of sites inside their limits, whose `sendmail` ends
+  with "open /etc/postfix/main.cf: Permission denied". Whose attempt it was comes from the account
+  the journal recorded, not from the line's text.
+- Not covered: PHP on the command line (a site's scheduled tasks) reads no pool, so `mail()` there
+  still answers true for a refused message.
+
 ## D-045 · Component dependency rule: Linux's package rule at component level; removal asks what requires it
 
 *2026-11-04 (owner's decision) · Applies D-038 point 2 ("nothing in use is removed") and D-042 (offerings) to every component; implemented in alpha.123, lab trial pending*

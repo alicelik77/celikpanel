@@ -741,7 +741,10 @@ type SitePHPSettingsState struct {
 	NginxTimeoutOwner string              `json:",omitempty"`
 	NginxTimeoutS     int                 `json:",omitempty"`
 	SettingsFileState string              `json:",omitempty"`
-	Error             string              `json:",omitempty"`
+	// MailLineDue: CelikPanel's unchanged text of the pool does not carry the
+	// mail() line it should have now (services/site_php_mail.go).
+	MailLineDue bool   `json:",omitempty"`
+	Error       string `json:",omitempty"`
 }
 
 // SitePHPSettingsResponse answers SitePHPSettingsRequest, one entry per site.
