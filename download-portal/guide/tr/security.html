@@ -8,12 +8,11 @@
 <header class="site-header"><div class="container nav-shell">
 <a class="brand" href="/" aria-label="CelikPanel ana sayfa"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a>
 <nav class="site-nav" aria-label="Ana menü">
-<a href="/#panel">Paneli keşfet</a>
 <a href="/#ozellikler">Özellikler</a>
-<a href="/technical.html">Teknik kanıtlar</a>
-<a href="/systems.html">Desteklenen sistemler</a>
+<a href="/teknik-bilgiler.html">Teknik bilgiler</a>
+<a href="/sistemler.html">Desteklenen sistemler</a>
 <a href="/guide/tr/" aria-current="true">Kullanım kılavuzu</a>
-<a href="/account/">Hesabım</a></nav>
+<a href="/account/?lang=tr">Hesabım</a></nav>
 <div class="nav-tools"><nav class="language-switch guide-language" aria-label="Dil seçimi">
 <a href="/guide/tr/security.html" lang="tr" aria-current="true">TR</a>
 <a href="/guide/en/security.html" lang="en" hreflang="en" aria-label="English">EN</a></nav></div></div></header>
@@ -37,11 +36,16 @@
 <h2 id="malware">Zararlı yazılım taraması</h2>
 <p>ClamAV'ı <strong>Bileşenler</strong> sayfasından kurun. Alan adının <strong>Zararlı yazılım taraması</strong> bölümü <strong>Bu siteyi tara</strong> ve <strong>Aboneliğin tüm sitelerini tara</strong> düğmelerini sunar; yönetici orada <strong>Her siteyi haftada bir tara (tüm abonelikler, düşük öncelikle)</strong> seçeneğini de işaretleyebilir.</p>
 <p>Hiçbir şey kendiliğinden silinmez. <strong>Karantinaya al</strong> bulunan dosyayı kenara alır, <strong>Geri koy</strong> yerine döndürür, <strong>Kalıcı olarak sil</strong> yalnız karantinadan çalışır. Müşteri, bayisi ve yöneticiler bilgilendirilir. İmzalar 7 günden eskiyse &quot;bir şey bulunmadı&quot; tam bir temiz raporu değildir.</p>
+<h2 id="mail-viruses">Postaların virüse karşı taranması</h2>
+<p>Posta sunucusu ve ClamAV birlikte kuruluysa her ileti kendiliğinden taranır. Posta sunucusunun sayfasının (<strong>Bileşenler</strong>, Postfix, <strong>Yönet</strong>) en üstündeki satır şu anki durumu ve gerekiyorsa tek adımı söyler:</p>
+<ul><li><strong>ClamAV'ı kur</strong>: sunucuda antivirüs yok. ClamAV yaklaşık 1,1 GB bellek kullanır; 4 GB'tan az belleği olan sunucuda önerilmez.</li><li><strong>Bağla</strong>: ClamAV kurulu, ama posta ondan geçmiyor ya da tarama sunucuda elle kapatılmış.</li><li><strong>Başlat</strong> ya da <strong>Yeniden başlat</strong>: ClamAV durmuş ya da yanıt vermiyor.</li></ul>
+<p>Antivirüs postayı hiçbir zaman durdurmaz: durursa, çökerse ya da kaldırılırsa posta taranmadan, en çok birkaç saniyelik gecikmeyle teslim edilir. ClamAV'ı kaldırdığınızda panel önce postayı ondan ayırır. 25 MB'tan büyük iletiler ve parolalı arşivlerin içi taranmaz.</p>
+<p>Belleği 8 GB'tan az olan sunucuda panel, imzalar yenilenirken ClamAV'ın iki kat bellek kullanmasını kapatır; kendiniz bir değer yazdıysanız ona dokunmaz.</p>
 <h2 id="os-updates">Sistem güncellemeleri</h2>
 <p><strong>Güvenlik güncellemeleri</strong> bekleyen güncellemeleri listeler ve yalnız okur. Debian ve Ubuntu'da <strong>Otomatik veya elle güncelleme</strong>, yazacağı tek dosyayı önce gösterir; <strong>Dosyayı yaz</strong> ile onaylarsınız. Sunucuyu asla yeniden başlatmaz. Arch'ta bunun yerine adım adım bir rehber verir.</p>
 <nav class="guide-pager" aria-label="Bölümler"><a rel="prev" href="dns-servers.html"><span>Önceki</span>DNS ve eş sunucular</a><a rel="next" href="panel-settings.html"><span>Sonraki</span>Panel adresi, lisans, güncellemeler ve bakım</a></nav>
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">
 <div><a class="brand" href="/" aria-label="CelikPanel"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a><p class="footer-description">Sunucunuz sizin. Yönetimi de öyle.</p></div>
-<div class="footer-links"><nav aria-label="Alt menü"><a href="/technical.html">Teknik kanıtlar</a><a href="/systems.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
+<div class="footer-links"><nav aria-label="Alt menü"><a href="/teknik-bilgiler.html">Teknik bilgiler</a><a href="/sistemler.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
 <div class="container footer-bottom"><span>© 2026 CelikPanel</span><span>Ücretsiz · Linux amd64</span></div></footer></body></html>

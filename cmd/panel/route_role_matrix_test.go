@@ -96,6 +96,7 @@ var routeRoleMatrix = map[string]string{
 	"/api/v1/import/cpanel/inspect":          gateAdmin,
 	"/api/v1/mail/configure":                 gateAdmin,
 	"/api/v1/mail/passwordless":              gateAdmin,
+	"/api/v1/mail/virus-scan":                gateAdmin,
 	"/api/v1/mail/outgoing":                  gateAdmin,
 	"/api/v1/mail/relay":                     gateAdmin,
 	"/api/v1/mail/relay/test":                gateAdmin,

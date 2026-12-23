@@ -113,7 +113,7 @@ type monitoringProblem struct {
 }
 
 type monitoringUnknown struct {
-	// Source: services, metrics, disk, certificates, mail_queue, mail_policy, security_updates.
+	// Source: services, metrics, disk, certificates, mail_queue, mail_policy, mail_virus, security_updates.
 	Source string `json:"source"`
 	// Reason: not_scanned, unreadable, checking, stale (alpha.130: only an
 	// old component scan says it, and no current reading).
@@ -331,6 +331,8 @@ var problemKindOrder = map[string]int{
 	// 20 Dec 2026: webmail's address the panel cannot give by itself; the
 	// owner's part (webmail_address_auto.go).
 	"webmail_address_waiting": 110,
+	// 23 Dec 2026: mail that no antivirus scans (mail_virus_scan.go).
+	"mail_virus_scan": 111,
 	// 23 Dec 2026: remote copies of mailboxes that are late or need somebody
 	// (mail_remote.go).
 	"mail_remote": 112,
@@ -383,6 +385,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	add(certificates, certificateUnknown)
 	add(p.mailQueueProblems(observations, now))
 	add(mailDeliveryProblems(observations))
+	add(p.mailVirusProblems(observations, now, background))
 	if background {
 		add(securityUpdateProblems(backgroundSecurityUpdates(p, now)))
 	} else {

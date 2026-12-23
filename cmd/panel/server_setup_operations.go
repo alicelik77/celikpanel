@@ -110,6 +110,9 @@ type serverSetupExecutionStep struct {
 	// DatabaseTool (slice S4) is what the database tool's turn-on step came
 	// to (server_setup_database_tool.go). Additive; older pages ignore it.
 	DatabaseTool *serverSetupDatabaseToolOutcome `json:"database_tool,omitempty"`
+	// Antivirus (23 Dec 2026): the antivirus was not connected to mail
+	// (server_setup_antivirus.go). Additive; older pages ignore it.
+	Antivirus *serverSetupAntivirusOutcome `json:"antivirus,omitempty"`
 	// MailCertificate (2 Nov 2026) is where the mail host certificate step
 	// left the certificate: staged | applied | unknown (serverSetupMailCertificate*).
 	// Additive; older pages ignore it.
@@ -1898,7 +1901,7 @@ func (p *Panel) advanceServerSetupExecution(plan serverSetupPlan, execution *ser
 				execution.Error = &serviceOperationError{Code: "server_setup_reconciling", Message: "The previous operation is being reconciled. Its saved identity will be checked before continuing."}
 				return false, p.persistServerSetupExecution(ctx, *execution)
 			}
-			if p.serverSetupSoftStep(ctx, step, err) {
+			if p.serverSetupSoftStep(ctx, step, err) || serverSetupAntivirusSoft(plan.Draft, step, err) {
 				// Slice S4: the database tool's step records what is known
 				// (on, off with its reason and action, or not known: fix
 				// round of 14 December 2026, B-S1); setup goes on (D-024).

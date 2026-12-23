@@ -90,6 +90,7 @@ func RenderDistroMatrix(lang string) string {
 		"smtp-server": "SMTP server",
 		"imap-server": "IMAP server",
 		"spam-filter": "spam filter",
+		"antivirus":   "antivirus",
 	}
 	if tr {
 		roleLabel = map[string]string{
@@ -98,6 +99,7 @@ func RenderDistroMatrix(lang string) string {
 			"smtp-server": "SMTP sunucusu",
 			"imap-server": "IMAP sunucusu",
 			"spam-filter": "spam filtresi",
+			"antivirus":   "antivirüs",
 		}
 	}
 	role := func(token string) string {

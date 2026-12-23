@@ -136,6 +136,12 @@ func TestUninstallRefusalCodesCarryTheirEvidence(t *testing.T) {
 	if !ok || code != errCodeRemovalToolsBound || !slices.Equal(details, []string{"phpMyAdmin", "Roundcube"}) {
 		t.Fatalf("tools refusal = %q %v %v", code, details, ok)
 	}
+	for _, mail := range []string{errCodeRemovalMailStillConnected, errCodeRemovalOwnerMailFilter} {
+		code, details, ok = uninstallRefusalCode(transport.UninstallServiceResponse{ErrorCode: mail, RefusalDetails: []string{"why"}})
+		if !ok || code != mail || !slices.Equal(details, []string{"why"}) {
+			t.Fatalf("code=%s details=%v ok=%v", code, details, ok)
+		}
+	}
 	if _, _, ok := uninstallRefusalCode(transport.UninstallServiceResponse{Error: "unknown service"}); ok {
 		t.Fatal("an untyped refusal was given a code")
 	}

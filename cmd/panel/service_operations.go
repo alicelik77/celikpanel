@@ -65,6 +65,9 @@ type serviceInstallRequest struct {
 	// from a request body): the exact "package=version" distribution point
 	// updates its review listed and its confirmation covered.
 	AcceptedPointUpdates []string `json:"-"`
+	// LeaveHelpersOff is set only by the panel's own automatic connect of the
+	// mail virus scan: a helper unit the owner switched off stays off.
+	LeaveHelpersOff bool `json:"-"`
 }
 
 const maxConfirmedInstalls = 64

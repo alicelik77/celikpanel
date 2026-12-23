@@ -30,6 +30,7 @@ type ServiceOperationInstallRequest struct {
 	Package              string
 	CheckInstalls        bool
 	AcceptedPointUpdates []string
+	LeaveHelpersOff      bool
 }
 
 type ServiceOperationInstallResponse struct {
@@ -188,6 +189,9 @@ type serviceOperationTestAgent struct {
 
 	installCalls atomic.Int32
 	nodeCalls    atomic.Int32
+	// The mail filter wiring an install asks for (mail_virus_scan_test.go).
+	wireMailCalls atomic.Int32
+	wireMailError string
 
 	installRPCError error
 	installError    string

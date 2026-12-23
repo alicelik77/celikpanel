@@ -1933,6 +1933,7 @@ func main() {
 	http.HandleFunc("/api/v1/postfix/queue", panel.handlePostfixQueue)
 	http.HandleFunc("/api/v1/postfix/summary", panel.handlePostfixSummary)
 	http.HandleFunc(passwordlessMailPath, panel.handlePasswordlessMail)
+	http.HandleFunc(mailVirusScanPath, panel.handleMailVirusScan)
 	http.HandleFunc("/api/v1/dovecot/stats", panel.handleDovecotStats)
 
 	http.HandleFunc("/api/v1/config", panel.handleConfig)
@@ -2196,6 +2197,9 @@ func main() {
 	// 20 Dec 2026: webmail without an address gets one by itself, carrying
 	// on from its recorded state (webmail_address_auto.go).
 	panel.startWebmailAddressAuto()
+	// 23 Dec 2026: mail and ClamAV of an earlier release are connected by the
+	// panel itself (mail_virus_scan.go).
+	panel.startMailVirusConnect()
 	panel.startVPNEntitlementReconciler()
 	// Suspensions: continue what a restart interrupted, check end dates.
 	panel.startSuspensionWorker()

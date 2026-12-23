@@ -8,12 +8,11 @@
 <header class="site-header"><div class="container nav-shell">
 <a class="brand" href="/" aria-label="CelikPanel ana sayfa"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a>
 <nav class="site-nav" aria-label="Ana menü">
-<a href="/#panel">Paneli keşfet</a>
 <a href="/#ozellikler">Özellikler</a>
-<a href="/technical.html">Teknik kanıtlar</a>
-<a href="/systems.html">Desteklenen sistemler</a>
+<a href="/teknik-bilgiler.html">Teknik bilgiler</a>
+<a href="/sistemler.html">Desteklenen sistemler</a>
 <a href="/guide/tr/" aria-current="true">Kullanım kılavuzu</a>
-<a href="/account/">Hesabım</a></nav>
+<a href="/account/?lang=tr">Hesabım</a></nav>
 <div class="nav-tools"><nav class="language-switch guide-language" aria-label="Dil seçimi">
 <a href="/guide/tr/server-setup.html" lang="tr" aria-current="true">TR</a>
 <a href="/guide/en/server-setup.html" lang="en" hreflang="en" aria-label="English">EN</a></nav></div></div></header>
@@ -26,7 +25,7 @@
 <h2 id="choice">Sihirbazla ya da elle</h2>
 <p>İlk girişte panel sunucunun nasıl hazırlanacağını sorar. Olağan yol <strong>Sihirbazla kur</strong> seçeneğidir. Kendiniz yapılandırmayı seçerseniz sihirbazı sonradan <strong>Sunucu kurulumu</strong> sayfasından açabilirsiniz.</p>
 <h2 id="steps">Adımlar</h2>
-<ol><li><strong>Bu sunucu:</strong> <strong>İlk sunucu</strong> ya da ikinci bir sunucu için <strong>Mevcut bir sunucuya katıl</strong>. İlk sunucu ana alan adınızı sorar.</li><li><strong>Sunucu sayısı:</strong> <strong>Bir sunucu</strong> ya da <strong>İki sunucu</strong>. İki sunucuda ikincisi DNS'in bir kopyasını tutar.</li><li><strong>Ne yapacak?</strong> <strong>Web siteleri</strong>, <strong>E-posta</strong> ve <strong>DNS (alan adı listesi)</strong> arasından seçin. Her biri neleri kuracağını gösterir. SSH ve panel erişimini açık tutan bir güvenlik duvarı ile sertifika yenileme her zaman kurulur.</li><li><strong>Adlar:</strong> panelin adresi ve e-posta sunucusunun adresi.</li><li><strong>DNS listesi nerede:</strong> bkz. <a href="server-setup.html#dns">DNS seçenekleri</a>.</li><li><strong>Özet:</strong> nelerin kurulacağı ve nelere dokunulmayacağı. Onay kutusunu işaretleyip <strong>İncelenen kurulumu başlat</strong> düğmesine basın.</li></ol>
+<ol><li><strong>Bu sunucu:</strong> <strong>İlk sunucu</strong> ya da ikinci bir sunucu için <strong>Mevcut bir sunucuya katıl</strong>. İlk sunucu ana alan adınızı sorar.</li><li><strong>Sunucu sayısı:</strong> <strong>Bir sunucu</strong> ya da <strong>İki sunucu</strong>. İki sunucuda ikincisi DNS'in bir kopyasını tutar.</li><li><strong>Ne yapacak?</strong> <strong>Web siteleri</strong>, <strong>E-posta</strong> ve <strong>DNS (alan adı listesi)</strong> arasından seçin. Her biri neleri kuracağını gösterir. <strong>E-posta</strong>, belleği 4 GB ya da daha çok olan sunucuda ClamAV'ı da kurar; böylece postalar virüse karşı taranır. SSH ve panel erişimini açık tutan bir güvenlik duvarı ile sertifika yenileme her zaman kurulur.</li><li><strong>Adlar:</strong> panelin adresi ve e-posta sunucusunun adresi.</li><li><strong>DNS listesi nerede:</strong> bkz. <a href="server-setup.html#dns">DNS seçenekleri</a>.</li><li><strong>Özet:</strong> nelerin kurulacağı ve nelere dokunulmayacağı. Onay kutusunu işaretleyip <strong>İncelenen kurulumu başlat</strong> düğmesine basın.</li></ol>
 <p>Başka adımlar yalnız gerektiğinde görünür; örneğin devralınacak mevcut kayıtlar. Kurulumu engelleyen bir şey varsa en başta, düzeltme ya da yeniden kontrol düğmesiyle birlikte yazar.</p>
 <h2 id="dns">DNS seçenekleri</h2>
 <div class="table-scroll guide-table-scroll" tabindex="0" role="region" aria-label="Tablo: DNS seçenekleri"><table class="guide-table"><thead><tr><th scope="col">Seçenek</th><th scope="col">Ne olur</th></tr></thead><tbody><tr><td><strong>Kendi sunucularımda</strong></td><td>Bu sunucu BIND ya da PowerDNS çalıştırır. İki sunucuda biri ana DNS sunucusu olur, diğeri kopyasını tutar.</td></tr><tr><td><strong>Harici bir DNS sağlayıcısında</strong></td><td>DNS yazılımı kurulmaz. Panel, sağlayıcınızda eklenecek kayıtları gösterir; sağlayıcıya kendisi yazmaz.</td></tr><tr><td><strong>Başka bir CelikPanel’de</strong></td><td>Alan adı listesi başka bir panelde durur; tek kullanımlık bağlantı koduyla bağlanılır.</td></tr></tbody></table></div>
@@ -42,5 +41,5 @@
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">
 <div><a class="brand" href="/" aria-label="CelikPanel"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a><p class="footer-description">Sunucunuz sizin. Yönetimi de öyle.</p></div>
-<div class="footer-links"><nav aria-label="Alt menü"><a href="/technical.html">Teknik kanıtlar</a><a href="/systems.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
+<div class="footer-links"><nav aria-label="Alt menü"><a href="/teknik-bilgiler.html">Teknik bilgiler</a><a href="/sistemler.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
 <div class="container footer-bottom"><span>© 2026 CelikPanel</span><span>Ücretsiz · Linux amd64</span></div></footer></body></html>

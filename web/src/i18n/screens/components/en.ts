@@ -505,6 +505,7 @@ export const enComponentsScreens = {
     'services.mailProfiles.role.smtp-server': 'an SMTP server',
     'services.mailProfiles.role.imap-server': 'an IMAP server',
     'services.mailProfiles.role.spam-filter': 'a spam filter',
+    'services.mailProfiles.role.antivirus': 'an antivirus',
     'services.mailProfiles.role.dns-server': 'a DNS server',
     'services.mailProfiles.role.kv-store': 'a key-value store',
     'services.mailProfiles.code.repair_to_verify': 'Components are running. Run Repair to verify and reconcile the complete mail profile, including mail TLS and authenticated submission.',

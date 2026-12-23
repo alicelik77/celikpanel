@@ -8,12 +8,11 @@
 <header class="site-header"><div class="container nav-shell">
 <a class="brand" href="/" aria-label="CelikPanel ana sayfa"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a>
 <nav class="site-nav" aria-label="Ana menü">
-<a href="/#panel">Paneli keşfet</a>
 <a href="/#ozellikler">Özellikler</a>
-<a href="/technical.html">Teknik kanıtlar</a>
-<a href="/systems.html">Desteklenen sistemler</a>
+<a href="/teknik-bilgiler.html">Teknik bilgiler</a>
+<a href="/sistemler.html">Desteklenen sistemler</a>
 <a href="/guide/tr/" aria-current="true">Kullanım kılavuzu</a>
-<a href="/account/">Hesabım</a></nav>
+<a href="/account/?lang=tr">Hesabım</a></nav>
 <div class="nav-tools"><nav class="language-switch guide-language" aria-label="Dil seçimi">
 <a href="/guide/tr/without-panel.html" lang="tr" aria-current="true">TR</a>
 <a href="/guide/en/without-panel.html" lang="en" hreflang="en" aria-label="English">EN</a></nav></div></div></header>
@@ -32,6 +31,9 @@
 <h2 id="own-changes">Kendi yaptığınız değişiklikler</h2>
 <p>CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:</p>
 <ul><li>Bir sitenin yapılandırma dosyası, <strong>Yapılandırma dosyası</strong> sayfasında <strong>CelikPanel dışında düzenlendi</strong> olarak görünür: <strong>CelikPanel’in metnini al</strong>, <strong>Benimkini koru</strong> ya da <strong>Elle birleştir</strong> seçeneklerinden birini seçin.</li><li>Sayfa okuduktan sonra değişen bir bileşen dosyasının üzerine yazılmaz; dosyayı yeniden yükleyip karar verin.</li><li>Sunucuda değiştirilen DNS korunur (bkz. <a href="dns-servers.html#outside">DNS ve eş sunucular</a>).</li><li>Posta sunucusunun arama ayarları <code>/etc/dovecot/conf.d/95-celikpanel-search.conf</code> dosyasındadır; siz düzenledikten sonra korunur, <strong>İleti içinde arama</strong> bunu söyler ve hiçbir şey değiştirmez. Panelin dosyayı yeniden yazması için dosyayı başka bir yere taşıyın.</li></ul>
+<p>Postaların virüse karşı taranması da panel olmadan sürer: <code>celikpanel-virus-scan@smtp</code> ve <code>celikpanel-virus-scan@local</code> servisleri iletileri ClamAV'a sorar. Kalıcı olarak kapatmak için aşağıdaki komutu çalıştırın; posta taranmadan teslim edilmeye devam eder. Panel yeniden açıldığında ya da güncellendiğinde de taramayı kapalı bırakır ve bunu posta sunucusunun sayfasında söyler; oradaki <strong>Bağla</strong> düğmesi taramayı yeniden açar.</p>
+<pre class="guide-code"><code>sudo systemctl disable --now celikpanel-virus-scan@smtp celikpanel-virus-scan@local</code></pre>
+<p>Posta taranırken ClamAV'a yalnız root ve <code>clamav</code> grubu ulaşabilir. Kendi kurduğunuz bir program da ona soruyorsa, o programın hesabını bu gruba ekleyin ve programı yeniden başlatın.</p>
 <p>İleti içinde arama posta sunucusunun kendi dizinidir ve panel olmadan da çalışır. Açıkken bir posta kutusunu elle dizine eklemek ya da dizinini silmek için:</p>
 <pre class="guide-code"><code>sudo doveadm index -u info@example.com '*'
 sudo doveadm -o mail_plugins/fts=yes -o mail_plugins/fts_flatcurve=yes fts flatcurve remove -u info@example.com '*'</code></pre>
@@ -84,5 +86,5 @@ sudo rm -r /var/mail/vhosts/back</code></pre>
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">
 <div><a class="brand" href="/" aria-label="CelikPanel"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a><p class="footer-description">Sunucunuz sizin. Yönetimi de öyle.</p></div>
-<div class="footer-links"><nav aria-label="Alt menü"><a href="/technical.html">Teknik kanıtlar</a><a href="/systems.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
+<div class="footer-links"><nav aria-label="Alt menü"><a href="/teknik-bilgiler.html">Teknik bilgiler</a><a href="/sistemler.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
 <div class="container footer-bottom"><span>© 2026 CelikPanel</span><span>Ücretsiz · Linux amd64</span></div></footer></body></html>

@@ -74,7 +74,7 @@ Rules:
 | 🔐 Let's Encrypt client (certbot) | Tool | `certbot` | `certbot` | — | — |
 | 🚫 Fail2ban | Service | `fail2ban` | `fail2ban` | — | Firewall engine |
 | 🧱 Firewall engine | Tool | `nftables` | `nftables` | — | — |
-| 🦠 ClamAV | Service | `clamav` `clamav-daemon` | `clamav` | — | — |
+| 🦠 ClamAV | Service | `clamav` `clamav-daemon` | `clamav` | antivirus | — |
 
 ### DNS
 

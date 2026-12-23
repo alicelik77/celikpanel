@@ -161,7 +161,7 @@ var agentRPCAuthorizationGroups = []agentRPCAuthorizationGroup{
 		Agent.PostgreSQLClustersV1 Agent.PostgreSQLClusterPortPreviewV1 Agent.PostgreSQLSourceCheckV1
 		Agent.PostgreSQLDatabaseEncodingsV1 Agent.PostgreSQLRoleNamesV1
 		Agent.SiteCertificateRenewalStateV1 Agent.PanelListenConfigV1 Agent.MailAutoresponderState
-		Agent.MailRelayStatusV1 Agent.MailServerSettingsStatusV1 Agent.PasswordlessMailReportV1 Agent.OutgoingMailLimitsStatusV1 Agent.OutgoingMailActivityV1 Agent.MailDeliveryLookupV1
+		Agent.MailRelayStatusV1 Agent.MailServerSettingsStatusV1 Agent.PasswordlessMailReportV1 Agent.OutgoingMailLimitsStatusV1 Agent.OutgoingMailActivityV1 Agent.MailDeliveryLookupV1 Agent.MailVirusScanStateV1
 		Agent.MailPasswordFingerprintV1
 		Agent.FileAccessStateV1 Agent.FileAccessPreviewV1 Agent.SuspensionInspectV1
 		Agent.FTPLoginsStateV1
@@ -413,6 +413,7 @@ var agentRPCTimeouts = map[string]time.Duration{
 	"Agent.OutgoingMailActivityV1":        agentRPCStandardReadTimeout,
 	"Agent.OutgoingMailLimitsStatusV1":    agentRPCQuickReadTimeout,
 	"Agent.MailRelayStatusV1":             agentRPCQuickReadTimeout,
+	"Agent.MailVirusScanStateV1":          agentRPCQuickReadTimeout,
 	"Agent.MailServerSettingsStatusV1":    agentRPCQuickReadTimeout,
 	"Agent.ReadFile":                      agentRPCStandardReadTimeout,
 	"Agent.InspectBackup":                 agentRPCStandardReadTimeout,

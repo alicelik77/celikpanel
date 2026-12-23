@@ -54,7 +54,7 @@ Yetki ayrımı bilinçli bir karar: internete bakan Panel asla root çalışmaz.
 
 ## Durum — v0.1.0 beta
 
-> **Beta: kendi sunucularımızda her gün kullanılıyor.** [Sistemler sayfasında](https://celikpanel.net/tr/sistemler.html) listelenen sistemlere kurulur. İşinizi ona bağlamadan önce kendi yükünüzle deneyin ve verilerinizin yedeğini tutun. Bu sürümün bilinen sınırları [sürüm notlarındadır](docs/RELEASE-NOTES-v0.1.0-beta.5.tr.md).
+> **Beta: kendi sunucularımızda her gün kullanılıyor.** [Sistemler sayfasında](https://celikpanel.net/sistemler.html) listelenen sistemlere kurulur. İşinizi ona bağlamadan önce kendi yükünüzle deneyin ve verilerinizin yedeğini tutun. Bu sürümün bilinen sınırları [sürüm notlarındadır](docs/RELEASE-NOTES-v0.1.0-beta.5.tr.md).
 
 **Bugün çalışanlar** (işlevsel, sertleştirme sürüyor): domain ve site yönetimi · PHP sürüm seçimi ve FPM havuzları · SSL (Let's Encrypt + özel sertifika) · yetkili DNS (her düğümde bağımsız seçilen PowerDNS veya BIND; önizlemeli ve kurtarılabilir tek-sunucu ya da eşli değişim) · e-posta hesapları ve yönlendirme · çoklu sunucu destekli veritabanı yönetimi (MariaDB/PostgreSQL) · dosya yöneticisi · yedekleme/geri yükleme · cron · log görüntüleme · 14 servis için servis kontrolü.
 
@@ -111,7 +111,7 @@ değil, önceden derlenmiş sürüm arşividir. Eşleşen panel, agent ve web uy
 arşivde bulunduğu için hedef sunucuda Go, Node veya Git gerekmez.
 Mevcut beta arşivi Linux x86_64/amd64 içindir.
 
-Kurulumdan önce [CelikPanel hesabı oluşturun](https://celikpanel.net/account/),
+Kurulumdan önce [CelikPanel hesabı oluşturun](https://celikpanel.net/account/?lang=tr),
 e-postanızı doğrulayın ve ücretsiz yıllık sunucu lisansınızı alın. Kurulum
 terminalde yerel yönetici hesabınızı oluşturur; lisans anahtarı istemez.
 Kurulumdan sonra panele yönetici olarak giriş yapıp anahtarı Lisans ekranına
@@ -127,11 +127,13 @@ yönetici lisansı etkinleştirebilir veya yenileyebilir; diğer kullanıcılar
 yöneticilerine başvurur. Firewall, servis kurulumu, elle yedekleme ve salt okunur
 yönetim dahil panel ekranları ve yönetim API’si kilitlenir. Giriş, çıkış ve kendi
 parolasını kurtarma erişimi korunur. Mevcut siteler, e-posta, veritabanları ve
-zamanlanmış görevler lisans kontrolüne bağlı olmadan çalışır. Bağlantı hatasında
-son doğrulamanın 60 saniyelik sınırı veya yıllık bitiş tarihi uzatılmaz.
-Her yönetim isteği ortak lisans durumunu kontrol eder; kullanım sırasında
-45 saniye sonra yenileme denenir. Merkezin açık reddi erişimi hemen kapatır
-ve yeniden başlatmada korunur. Boşta duran sunucu merkeze sorgu göndermez.
+zamanlanmış görevler lisans kontrolüne bağlı olmadan çalışır. Panel
+kullanılırken lisansını yaklaşık saatte bir lisans hizmetine sorar. Hizmete
+ulaşılamazsa panel, son başarılı kontrolden sonra en çok yedi gün açık kalır;
+bu süre lisansın yıllık bitiş tarihini geçmez. Hizmet, lisansın kaldırıldığını,
+değiştirildiğini ya da başka bir sunucuya taşındığını bildirirse erişim hemen
+kapanır ve yeniden başlatmadan sonra da kapalı kalır. Boşta duran sunucu
+hizmete sorgu göndermez.
 
 Yayımlanan sürümler `https://celikpanel.net` adresindeki herkese açık CelikPanel
 indirme kanalından dağıtılır. Herkese açık `get.sh` bootstrap betiği yalnız temiz

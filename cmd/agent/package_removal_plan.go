@@ -156,6 +156,8 @@ type packageRemovalRefusal struct {
 	Message    string
 	Collateral []transport.PackageRemovalCollateral
 	BoundTools []string
+	// Details name the cause where neither list above does.
+	Details []string
 	// AfterStop: the answer changed after the units were stopped; they were
 	// started again unless RestartFailed says why not.
 	AfterStop     bool

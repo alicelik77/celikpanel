@@ -3,7 +3,7 @@ id: mail
 title: Mail and webmail
 roles: [admin, reseller, customer]
 topics: [domain.mail#mailboxes]
-keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all]
+keywords: [email, mailbox, quota, full, forward, forwarder, webmail, roundcube, imap, smtp, outlook, thunderbird, out of office, catch-all, virus, attachment]
 ---
 
 Mailboxes belong to a domain. Open the domain, then its **Mail** section. The section is there when the server has a mail service. If your plan does not include mail, it is shown faded and says who can add it.
@@ -14,17 +14,17 @@ On **Accounts**, press **Create address**:
 
 1. Type the **Username**, the part before `@`.
 2. Choose a **Password**.
-3. Set the **Quota (MB)**, the mailbox's size. It starts at 1024.
+3. Type the mailbox's size in GB under **Largest size**; it starts at 1 GB. With **No limit** the mailbox can grow until the server's disk is full.
 4. Press **Create**.
 
-Each row shows the mailbox's **Usage** and **Quota**. Beside it you can change the password (8 or more characters), **Edit quota**, set an out-of-office reply, or delete the mailbox.
+Each row shows how much of the mailbox is **In use** and its **Largest size**. Beside it you can change the password (8 or more characters), **Change the largest size**, set an out-of-office reply, or delete the mailbox.
 
 ## When a mailbox is full {#full}
 
 - At **90%** the mailbox receives one warning message, in English and Turkish.
 - At **100%** new mail is refused, and senders get a "mailbox full" bounce. Nothing already in the mailbox is lost.
 
-Who acts: the mailbox owner deletes old mail, or you raise its size with **Edit quota**. Mail is accepted again at once. This works through the mail server itself, also when the panel is stopped.
+Who acts: the mailbox owner deletes old mail, or you raise its size with **Change the largest size**. Mail is accepted again at once. This works through the mail server itself, also when the panel is stopped.
 
 If the Mail section says the Dovecot quota plugin is not enabled, sizes are recorded but not enforced yet; the administrator turns it on.
 
@@ -59,6 +59,16 @@ The **Username** is always the full email address, such as `bilgi@magaza.celikpa
 ## Mail that lands in spam {#authentication}
 
 **Authentication** shows SPF, DKIM and DMARC: records that prove your mail is genuine. When the DNS is served by this server they are published for you. When it is at another provider, copy the records shown and add them there.
+
+## Mail with a virus {#viruses}
+
+Where the server has an antivirus, every message coming in, going out and between mailboxes is scanned with its attachments; there is nothing to switch on or off. A message with a virus is not accepted:
+
+- one sent to you is refused at the door and does not reach your mailbox;
+- if you send an infected file, your mail program says that the server refused the message;
+- an infected message sent by your site is not delivered and shows as **Dropped** in the delivery lookup.
+
+The inside of a password-protected archive cannot be scanned. Do not open an attachment you did not expect, even from someone you know.
 
 ## Copying mail from another provider {#copy}
 

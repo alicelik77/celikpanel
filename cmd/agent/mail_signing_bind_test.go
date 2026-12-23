@@ -58,6 +58,13 @@ func (f *signingPostfix) run(name string, args ...string) ([]byte, error) {
 		return nil, nil
 	case len(args) == 3 && args[0] == "-x" && args[1] == "-h":
 		return []byte(f.value(args[2]) + "\n"), nil
+	case len(args) == 2 && args[0] == "-x" && args[1] == "-P":
+		var lines []string
+		for key, value := range f.params {
+			lines = append(lines, key+" = "+value)
+		}
+		sort.Strings(lines)
+		return []byte(strings.Join(lines, "\n") + "\n"), nil
 	}
 	switch args[0] {
 	case "-h":

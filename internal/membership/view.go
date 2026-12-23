@@ -436,7 +436,7 @@ func (p *page) terms() string {
 		`<p>` + p.t("Sunucunuzun root parolası, panel yöneticisi parolası, müşteri hesapları, site dosyaları ve e-postalar lisans hizmetine gönderilmez. Giriş oturumu için gerekli bir çerez kullanılır. Doğrulama ve parola yenileme e-postaları mevcut posta hizmeti üzerinden gönderilir; bu üyelik akışı reklam veya analiz çerezi eklemez.",
 			"Your server root password, panel administrator password, customer accounts, site files and emails are not sent to the licensing service. An essential session cookie is used for sign-in. Verification and password reset emails use the existing mail service; this membership flow adds no advertising or analytics cookies.") + `</p>`,
 		`<p>` + p.t("Hesap ve lisans kayıtları hizmeti sağlamak için saklanır. Hesap, veri veya lisansla ilgili talepleriniz için websitesinin Destek bölümündeki iletişim yolunu kullanın.",
-			"Account and license records are retained to provide the service. For account, data or license requests, use the contact route in the website’s Support section.") + ` <a href="/#destek">` + p.t("Destek", "Support") + `</a></p>`,
+			"Account and license records are retained to provide the service. For account, data or license requests, use the contact route in the website’s Support section.") + ` <a href="` + p.t("/#f-help", "/en/#f-help") + `">` + p.t("Destek", "Support") + `</a></p>`,
 		`</section>`,
 	}
 	return strings.Join(lines, "\n") + "\n"

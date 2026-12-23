@@ -115,10 +115,12 @@ var problemSource = map[string]string{
 	"mail_remote":                "mail_remote",
 	// 19 Dec 2026: a read of the mail policy that failed keeps the alert.
 	"mail_delivery_blocked": "mail_policy",
-	"security_updates":      "security_updates",
-	"name_overlap":          "names",
-	"name_server_reserved":  "names",
-	"node_port_reserved":    "names",
+	// 23 Dec 2026: so does one of the mail virus scan.
+	"mail_virus_scan":      "mail_virus",
+	"security_updates":     "security_updates",
+	"name_overlap":         "names",
+	"name_server_reserved": "names",
+	"node_port_reserved":   "names",
 	// R4a (pg_peer_audit.go): a read that failed keeps the alert.
 	"postgresql_role_account": "database_roles",
 }
@@ -552,6 +554,10 @@ func alertLine(item pendingAlertMail) (string, string) {
 	case "mail_queue_deferred":
 		return fmt.Sprintf("%s messages are waiting in the mail queue. Open the mail queue to see why they are deferred.", n),
 			fmt.Sprintf("Posta kuyruğunda bekleyen %s ileti var. Neden ertelendiklerini posta kuyruğunda görün.", n)
+	case "mail_virus_scan":
+		// 23 Dec 2026 (mail_virus_scan.go).
+		return "Mail is not being scanned for viruses: ClamAV is installed, but mail does not pass through it. Mail is delivered as usual. Open the mail server's page: it says why and what to press.",
+			"Postalar virüse karşı taranmıyor: ClamAV kurulu, ama posta ondan geçmiyor. Posta her zamanki gibi teslim ediliyor. Posta sunucusunun sayfasını açın: nedenini ve hangi düğmeye basılacağını söyler."
 	case "security_updates":
 		return fmt.Sprintf("%s security updates are waiting. Install them under System updates.", n),
 			fmt.Sprintf("%s güvenlik güncellemesi bekliyor. Sistem güncellemeleri'nden kurun.", n)

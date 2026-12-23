@@ -301,13 +301,14 @@ type serviceInstallOperationData struct {
 	PHPVersion           string   `json:"install_php_version,omitempty"`
 	ConfirmedInstalls    []string `json:"install_confirmed,omitempty"`
 	AcceptedPointUpdates []string `json:"setup_accepted_point_updates,omitempty"`
+	LeaveHelpersOff      bool     `json:"leave_helpers_off,omitempty"`
 }
 
 func encodeServiceInstallOperationData(req serviceInstallRequest) string {
-	if req.PHPVersion == "" && len(req.ConfirmedInstalls) == 0 && len(req.AcceptedPointUpdates) == 0 {
+	if req.PHPVersion == "" && len(req.ConfirmedInstalls) == 0 && len(req.AcceptedPointUpdates) == 0 && !req.LeaveHelpersOff {
 		return ""
 	}
-	data, err := json.Marshal(serviceInstallOperationData{PHPVersion: req.PHPVersion, ConfirmedInstalls: req.ConfirmedInstalls, AcceptedPointUpdates: req.AcceptedPointUpdates})
+	data, err := json.Marshal(serviceInstallOperationData{PHPVersion: req.PHPVersion, ConfirmedInstalls: req.ConfirmedInstalls, AcceptedPointUpdates: req.AcceptedPointUpdates, LeaveHelpersOff: req.LeaveHelpersOff})
 	if err != nil {
 		return ""
 	}
@@ -346,6 +347,7 @@ func restoreServiceInstallChoices(req *serviceInstallRequest, raw string) {
 	}
 	candidate := *req
 	candidate.PHPVersion, candidate.ConfirmedInstalls = data.PHPVersion, data.ConfirmedInstalls
+	candidate.LeaveHelpersOff = data.LeaveHelpersOff
 	if validServiceInstallChoices(candidate) != "" {
 		return
 	}

@@ -63,6 +63,7 @@ const stub = dataModule(`
   export const RepoCard = () => null;
   // alpha.124: the passwordless mail notice on the Postfix page reads its own address; not under test here.
   export const PasswordlessMailNotice = () => null;
+  export const MailVirusNotice = () => null;
   // alpha.128: the outgoing mail sections on the Postfix page read their own addresses; not under test here.
   export const OutgoingMailSettings = () => null;
   export const MailPlanLimits = () => null;
