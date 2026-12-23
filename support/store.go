@@ -254,8 +254,13 @@ func (st *store) open() error {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		if err := os.Chmod(dir, 0o700); err != nil {
+		// Only when it is needed: a program that shuts itself off may no longer change a mode.
+		if info, err := os.Stat(dir); err != nil {
 			return err
+		} else if info.Mode().Perm() != 0o700 {
+			if err := os.Chmod(dir, 0o700); err != nil {
+				return err
+			}
 		}
 	}
 	st.reset()

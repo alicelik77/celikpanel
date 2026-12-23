@@ -39,8 +39,9 @@ const (
 // UDP (name lookup). Shut are every other file of the site's account (the signing key, the
 // sessions, the website, the program folder) and what other processes show of themselves under /proc,
 // where the database password stands; TCP to anything else, the database included; every other kind of
-// connection and listening anew (refuseCalls); and signals to the other processes. A file that is already
-// open, as the form's socket is, stays open.
+// connection and listening anew, changing any file's mode, owner or attributes, and other processes' limits
+// (refuseCalls); and signals to the other processes. A file that is already open, as the form's socket is,
+// stays open.
 //
 // A new start of the file is needed: the kernel shuts off the one thread that asks, and only what that
 // thread starts inherits it. Go has more threads than one.

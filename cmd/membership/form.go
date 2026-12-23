@@ -22,8 +22,9 @@ import (
 
 // formMemory is where this process, and it alone, is refused more memory and ends (RLIMIT_DATA). It
 // counts what Go has set aside, about 70 MB more than what is in use, and the kernel lets the one step
-// through that crosses it (64 MB as Go grows). So the form uses at most about 300 MB, which with the
-// member service's need stays under the 512 MB at which the panel's limit would end both.
+// through that crosses it (64 MB as Go grows). The panel's limit ends the whole program at 512 MB.
+// Measured with a flood of heavy pictures and one of sign-ins at once: the form 200 MB, the member service
+// 215 MB (its own limit is in runServe), all together 407 MB at the highest.
 const formMemory = 300 << 20
 
 func runForm(args []string) int {
@@ -42,6 +43,13 @@ func runForm(args []string) int {
 		return fail(exitSettings, errors.New("no socket was named"))
 	}
 	if *listening == 0 {
+		// Now, because afterwards no file's mode can be changed: folders that came back from a copy may
+		// have any.
+		for _, folder := range []string{config.DataDir, filepath.Join(config.DataDir, "reports")} {
+			if err := os.Chmod(folder, 0o700); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fail(1, errors.New("the form's folder cannot be shut to others"))
+			}
+		}
 		// Opened now, because afterwards no Unix socket can be made.
 		listener, err := support.Listen(config)
 		if err != nil {

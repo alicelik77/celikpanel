@@ -18,6 +18,16 @@ import (
 // The form opens connections to the mail server and to name servers, and answers on the one socket it
 // was given. So it may make TCP and UDP sockets, and never bind or listen.
 
+//
+// Landlock does not look either at what is done to a file by its name alone, and the key is this account's
+// own file: with another mode or owner the member service refuses to start. So the calls that change a
+// file's mode, owner or attributes are refused, whatever the file. And another process of this account can
+// be given limits or a place in the queue under which it cannot work: refused too; a process's own limits
+// may be set, as Go does.
+//
+// What stays possible: to see that a file of a known name is there, how large it is and whose, and to set
+// its times.
+
 const x32Call = 0x40000000 // amd64: a call in the x32 form, with numbers of its own
 
 var auditArch = map[string]uint32{"amd64": unix.AUDIT_ARCH_X86_64, "arm64": unix.AUDIT_ARCH_AARCH64}
@@ -57,9 +67,20 @@ func callFilter(goarch string) ([]unix.SockFilter, error) {
 		op(load, callArch), unless(equal, arch, 1), op(answer, refuse),
 		op(load, callNumber), when(atLeast, x32Call, 1), op(answer, refuse),
 	}
-	for _, call := range []uint32{unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER, unix.SYS_BIND, unix.SYS_LISTEN} {
+	refused := []uint32{unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER, unix.SYS_BIND, unix.SYS_LISTEN,
+		unix.SYS_FCHMOD, unix.SYS_FCHMODAT, unix.SYS_FCHMODAT2, unix.SYS_FCHOWN, unix.SYS_FCHOWNAT, unix.SYS_FILE_SETATTR,
+		unix.SYS_SETXATTR, unix.SYS_LSETXATTR, unix.SYS_FSETXATTR, unix.SYS_SETXATTRAT,
+		unix.SYS_REMOVEXATTR, unix.SYS_LREMOVEXATTR, unix.SYS_FREMOVEXATTR, unix.SYS_REMOVEXATTRAT,
+		unix.SYS_SETPRIORITY, unix.SYS_IOPRIO_SET, unix.SYS_SCHED_SETAFFINITY, unix.SYS_SCHED_SETSCHEDULER,
+		unix.SYS_SCHED_SETPARAM, unix.SYS_SCHED_SETATTR}
+	if goarch == "amd64" {
+		refused = append(refused, 90, 92, 94) // chmod, chown, lchown: arm64 never had them
+	}
+	for _, call := range refused {
 		filter = append(filter, when(equal, call, 1), op(answer, refuse))
 	}
+	filter = append(filter, when(equal, unix.SYS_PRLIMIT64, 4),
+		op(load, argument(0)), unless(equal, 0, 1), op(answer, refuse), op(answer, allow))
 	for _, call := range [][2]uint32{{unix.SYS_SENDTO, 3}, {unix.SYS_SENDMSG, 2}, {unix.SYS_SENDMMSG, 3}} {
 		filter = append(filter, when(equal, call[0], 4),
 			op(load, argument(call[1])), when(bits, unix.MSG_FASTOPEN, 1), op(answer, refuse), op(answer, allow))
@@ -101,5 +122,5 @@ func callsRefused() bool {
 			return false
 		}
 	}
-	return true
+	return unix.Fchmod(-1, 0) == unix.EPERM // without the filter: no such file
 }

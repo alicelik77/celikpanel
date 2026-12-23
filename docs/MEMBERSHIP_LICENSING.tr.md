@@ -270,16 +270,24 @@ argümanlarla çalışır ve o portun arkasında iki bölüm yürütür: `/accou
 - **Form, üye hizmetinden çekirdek eliyle ayrılır** (Landlock, sürüm 6, Linux 6.12): kendi klasörünü,
   `/etc`, `/usr/share` ve ad çözme dosyalarını açabilir, başka hiçbir şeyi açamaz: imzalama anahtarını,
   oturumları, web sitesini ya da öteki süreçlerin `/proc` altında gösterdiklerini. Posta sunucusunun portu
-  dışında hiçbir TCP portuna ulaşamaz, dışarıdaki hiçbir sürece sinyal gönderemez. Landlock MPTCP'ye, Unix
-  soketlerine ve aynı sunuculara (PostgreSQL dahil) giden başka birkaç yola bakmaz, panelin kendi sınırları da
-  onları açık bırakır; bunları ve yeni bir dinlemeyi sistem çağrıları üzerindeki bir süzgeç (seccomp) reddeder.
-  UDP, ad çözme için açık kalır. Anahtarın klasörünün kapalı ve süzgecin yerinde olduğunu her başlangıçta
-  denetler. **Bu mümkün değilse form kapalı kalır**, üye hizmeti çalışır; nedeni günlükte
+  dışında hiçbir TCP portuna ulaşamaz, dışarıdaki hiçbir sürece sinyal gönderemez. Landlock her şeye bakmaz;
+  kalanını sistem çağrıları üzerindeki bir süzgeç (seccomp) reddeder: MPTCP'yi, Unix soketlerini ve aynı
+  sunuculara (PostgreSQL dahil) giden, panelin kendi sınırlarının açık bıraktığı öteki yolları; yeni bir
+  dinlemeyi; imzalama anahtarı dahil herhangi bir dosyanın iznini, sahibini ya da özniteliklerini değiştirmeyi;
+  başka bir sürecin sınırlarını ya da önceliğini belirlemeyi. Açık kalanlar: ad çözme için UDP; adı bilinen bir
+  dosyanın var olduğunu, boyutunu ve sahibini görmek; böyle bir dosyanın zamanlarını değiştirmek. Anahtarın
+  klasörünün kapalı ve süzgecin yerinde olduğunu her başlangıçta denetler. **Bu mümkün değilse form kapalı kalır**, üye hizmeti çalışır; nedeni günlükte
   yazar.
 - **Parolalar paylaşılmaz.** Forma yalnız kendi ayarları bildirilir. Aynı posta sunucusuna kendi posta
   kutusuyla girer; kutusu yoksa posta göndermez ve üye hizmetininkini asla kullanmaz.
-- **Bellek:** 300 MB'de forma daha fazlası verilmez ve yalnız o sona erer. Bu, panel sınırının bütün programı
-  sona erdireceği 512 MB'nin altındadır.
+- **Üyenin oturumu forma ulaşmaz.** İki bölüm aynı adrestedir, bu yüzden tarayıcı oturum çerezini ikisine de
+  gönderir; program onu forma gidenden çıkarır, form da böyle bir çerez veremez. Formun sayfaları yine de hesap
+  sayfalarıyla aynı kaynaktadır (origin).
+- **Bellek:** 300 MB'de forma daha fazlası verilmez ve yalnız o sona erer; üye hizmeti 180 MB'nin üstünde
+  belleği geri verir. Ağır resim ve giriş denemesi yağmuru aynı anda sürerken bütün bölümler birlikte 407 MB'ye
+  ulaştı; 512 MB'de panelin sınırı bütün programı sona erdirir.
+- **Bölümlerin soketleri** geçici klasördeki iki klasördedir; program çalıştığı sürece bir kilitle (`flock`)
+  tutulur: sistemin günlük temizliği (`systemd-tmpfiles`) böyle bir klasöre dokunmaz.
 - **Ek ortam değişkenleri:** `SUPPORT_SMTP_USER`, `SUPPORT_SMTP_PASSWORD`, `SUPPORT_TO`, `DESK_PASSWORD` ve gerekirse
   `DESK_LANGUAGE`, `KEEP_CLOSED_DAYS`, `KEEP_SUSPICIOUS_DAYS`, `DATA_LIMIT_MB`, `REQUEST_LIMIT_KB`
   ([support/README.md](../support/README.md)). Mesajlar, özel klasörün içindeki `support` klasöründedir.

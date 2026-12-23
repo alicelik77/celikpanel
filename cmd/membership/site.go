@@ -27,6 +27,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,8 @@ import (
 )
 
 const (
+	formPart = "form"
+
 	formEN = "/support/"
 	formTR = "/tr/destek/"
 
@@ -83,7 +86,39 @@ func newPart(name, socket string, args, env []string) *part {
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) { unavailable(w) },
 	}
+	if name == formPart {
+		p.keepFrom(membership.SessionCookies)
+	}
 	return p
+}
+
+// keepFrom keeps these cookies from the part: both parts are one origin, so the browser sends the
+// member's session to the form too. The part neither gets such a cookie nor can set one.
+func (p *part) keepFrom(cookies []string) {
+	drop := func(h http.Header, name, separator string) {
+		lines := h.Values(name)
+		h.Del(name)
+		for _, line := range lines {
+			var kept []string
+			for _, piece := range strings.Split(line, separator) {
+				if !slices.ContainsFunc(cookies, func(c string) bool { return strings.Contains(strings.ToLower(piece), strings.ToLower(c)) }) {
+					kept = append(kept, piece)
+				}
+			}
+			if left := strings.TrimSpace(strings.Join(kept, separator)); left != "" {
+				h.Add(name, left)
+			}
+		}
+	}
+	rewrite := p.proxy.Rewrite
+	p.proxy.Rewrite = func(r *httputil.ProxyRequest) {
+		rewrite(r)
+		drop(r.Out.Header, "Cookie", ";")
+	}
+	p.proxy.ModifyResponse = func(r *http.Response) error {
+		drop(r.Header, "Set-Cookie", "\n") // a line is one cookie, and holds no line end
+		return nil
+	}
 }
 
 func unavailable(w http.ResponseWriter) {
@@ -271,8 +306,8 @@ func runSite(args []string) int {
 	if err := os.Mkdir(data, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return fail(1, errors.New("the form's folder cannot be made in the private folder"))
 	}
-	// Two folders with names nobody can guess: the form's process may enter its own only, and is
-	// not told the other's.
+	// Two folders with names nobody can guess, kept for as long as this process lives. What a hard end
+	// leaves behind is an ordinary old folder, which the system's clean-up takes.
 	var sockets [2]string
 	for i := range sockets {
 		folder, err := os.MkdirTemp("", "celikpanel-")
@@ -280,10 +315,13 @@ func runSite(args []string) int {
 			return fail(1, errors.New("no folder for the sockets can be made"))
 		}
 		defer os.RemoveAll(folder)
+		if err := holdFolder(folder); err != nil {
+			return fail(1, errors.New("the folder for the sockets cannot be kept from the clean-up of old files"))
+		}
 		sockets[i] = filepath.Join(folder, "s")
 	}
 	member := newPart("member", sockets[0], append(append([]string{"serve"}, args...), "-listen=unix:"+sockets[0], "-behind-web-server"), memberEnvironment())
-	form := newPart("form", sockets[1], []string{"form", "-private=" + *options.private}, formEnvironment(sockets[1], data))
+	form := newPart(formPart, sockets[1], []string{"form", "-private=" + *options.private}, formEnvironment(sockets[1], data))
 	form.giveUp = formGivesUp
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

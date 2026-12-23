@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -104,6 +105,17 @@ func probe(tries []string) {
 			err = syscall.Kill(pid, 0)
 		case "run":
 			err = exec.Command(target).Run()
+		case "chmod":
+			err = os.Chmod(target, 0o644)
+		case "limits":
+			pid, _ := strconv.Atoi(target)
+			none := unix.Rlimit{}
+			err = unix.Prlimit(pid, unix.RLIMIT_CORE, &none, nil)
+		case "number": // with arguments that mean nothing: the answer comes from the filter or from the call
+			number, _ := strconv.ParseUint(target, 10, 32)
+			if _, _, e := unix.Syscall6(uintptr(number), ^uintptr(0), 0, 0, 0, 0, 0); e != 0 {
+				err = e
+			}
 		}
 		answer := "yes"
 		if errors.Is(err, os.ErrPermission) {
@@ -192,7 +204,19 @@ var calls = map[string]func() error{
 	"tcp6":      func() error { return socket(unix.AF_INET6, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, unix.IPPROTO_TCP) },
 }
 
+// byName are the calls that change a file by its name or another process's place, with their numbers.
+var byName = map[string]int{"fchmod": unix.SYS_FCHMOD, "fchmodat": unix.SYS_FCHMODAT, "fchmodat2": unix.SYS_FCHMODAT2,
+	"fchown": unix.SYS_FCHOWN, "fchownat": unix.SYS_FCHOWNAT, "file_setattr": unix.SYS_FILE_SETATTR,
+	"setxattr": unix.SYS_SETXATTR, "lsetxattr": unix.SYS_LSETXATTR, "fsetxattr": unix.SYS_FSETXATTR, "setxattrat": unix.SYS_SETXATTRAT,
+	"removexattr": unix.SYS_REMOVEXATTR, "lremovexattr": unix.SYS_LREMOVEXATTR, "fremovexattr": unix.SYS_FREMOVEXATTR,
+	"removexattrat": unix.SYS_REMOVEXATTRAT, "setpriority": unix.SYS_SETPRIORITY, "ioprio_set": unix.SYS_IOPRIO_SET,
+	"sched_setaffinity": unix.SYS_SCHED_SETAFFINITY, "sched_setscheduler": unix.SYS_SCHED_SETSCHEDULER,
+	"sched_setparam": unix.SYS_SCHED_SETPARAM, "sched_setattr": unix.SYS_SCHED_SETATTR}
+
 func TestWhatTheFormCannotReach(t *testing.T) {
+	if runtime.GOARCH == "amd64" {
+		byName["chmod"], byName["chown"], byName["lchown"] = 90, 92, 94
+	}
 	private, sockets := t.TempDir(), t.TempDir()
 	local := filepath.Join(sockets, "database")
 	if l, err := net.Listen("unix", local); err != nil {
@@ -237,6 +261,11 @@ func TestWhatTheFormCannotReach(t *testing.T) {
 		{"listen-tcp=127.0.0.1:0", "no"},
 		{fmt.Sprintf("signal=%d", os.Getpid()), "no"},
 		{"run=/usr/bin/true", "no"},
+		{"chmod=" + filepath.Join(private, "signing.key"), "no"},
+		{"chmod=" + private, "no"},
+		{"chmod=" + data, "no"},
+		{fmt.Sprintf("limits=%d", os.Getpid()), "no"},
+		{"limits=0", "yes"},
 		{"connect=" + mail, "yes"},
 		{"write=" + filepath.Join(data, "report"), "yes"},
 		{"list=" + data, "yes"},
@@ -249,6 +278,9 @@ func TestWhatTheFormCannotReach(t *testing.T) {
 		if name != "tcp6" {
 			tries = append(tries, struct{ try, want string }{"call=" + name, "no"})
 		}
+	}
+	for _, number := range byName {
+		tries = append(tries, struct{ try, want string }{fmt.Sprintf("number=%d", number), "no"})
 	}
 	args := []string{"shut-off", data, mailPort}
 	want := ""
@@ -281,6 +313,7 @@ func TestTheFormsMemoryEndsWithItsLimit(t *testing.T) {
 type siteRun struct {
 	t      *testing.T
 	url    string
+	temp   string // its TMPDIR
 	cmd    *exec.Cmd
 	logs   *bytes.Buffer
 	client http.Client
@@ -301,6 +334,7 @@ func startSite(t *testing.T, prepare func(private string), env ...string) *siteR
 	s := &siteRun{t: t, url: "http://127.0.0.1:" + port, logs: &bytes.Buffer{}}
 	s.client = http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	temp := t.TempDir()
+	s.temp = temp
 	s.cmd = program(append([]string{"PORT=" + port, "SITE_ORIGIN=" + s.url, "TMPDIR=" + temp, "PGHOST=" + temp, "PGDATABASE=none", "PGUSER=none",
 		"PGPASSWORD=the-database-password", "SMTP_HOST=mail.example.test", "SMTP_USERNAME=noreply@example.test", "SMTP_PASSWORD=the-members-mailbox",
 		"SUPPORT_SMTP_USER=support@example.test", "SUPPORT_SMTP_PASSWORD=the-forms-mailbox"}, env...),
@@ -426,6 +460,56 @@ func TestOnePartEndsAndTheOtherGoesOn(t *testing.T) {
 	}
 }
 
+// The system's daily clean-up takes what is ten days old in the temporary folder, the parts' sockets among
+// it; it passes by a folder on which somebody holds a lock.
+func TestTheSocketsAreKeptFromTheCleanUp(t *testing.T) {
+	s := startSite(t, nil)
+	folders, _ := filepath.Glob(filepath.Join(s.temp, "celikpanel-*"))
+	if len(folders) != 2 {
+		t.Fatalf("the sockets' folders: %v", folders)
+	}
+	for _, folder := range folders {
+		fd, err := unix.Open(folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != unix.EWOULDBLOCK {
+			t.Errorf("%s is not held: %v", folder, err)
+		}
+		_ = unix.Close(fd)
+	}
+}
+
+// Folders that came back from a copy may be open to others. The form shuts them before it is shut off, and
+// then opens its messages without changing a mode.
+func TestTheFormsFoldersAreShut(t *testing.T) {
+	if landlockABI() < landlockNeeded {
+		t.Log("this kernel cannot shut the form off; it stays closed")
+		return
+	}
+	var folders []string
+	s := startSite(t, func(private string) {
+		folders = []string{filepath.Join(private, "support"), filepath.Join(private, "support", "reports")}
+		for _, folder := range folders {
+			if err := os.Mkdir(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(folder, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	s.wait("/support/", 200, formText)
+	for _, folder := range folders {
+		if info, err := os.Stat(folder); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v %v", folder, info.Mode(), err)
+		}
+	}
+	if !strings.Contains(s.logs.String(), "outcome=ready data=ok") {
+		t.Errorf("the messages were not opened: %s", s.logs)
+	}
+}
+
 func TestAFormThatCannotBeShutOffStaysClosed(t *testing.T) {
 	s := startSite(t, func(private string) {
 		if err := os.WriteFile(filepath.Join(private, "old-kernel"), nil, 0o600); err != nil {
@@ -515,6 +599,54 @@ func TestTheFrontGoesByThePath(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%s: %s, want %s", path, got, want)
+		}
+	}
+}
+
+// Both parts are one origin: the browser sends the member's session to the form as well.
+func TestTheFormGetsNoMemberSession(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "s")
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, line := range []string{"__Host-celikpanel_member=chosen; Path=/; Secure", "celikpanel_member_dev=chosen; Path=/",
+			"=__Host-celikpanel_member=chosen; Path=/; Secure", "desk=its-own; Path=/support/desk; Secure"} {
+			w.Header().Add("Set-Cookie", line)
+		}
+		fmt.Fprintf(w, "%q", r.Header.Values("Cookie"))
+	})}
+	go server.Serve(l)
+	defer server.Close()
+	for name, keeps := range map[string]bool{"form": true, "member": false} {
+		p := newPart(name, socket, nil, nil)
+		ask := func(lines ...string) (string, []string) {
+			r := httptest.NewRequest(http.MethodGet, "http://celik.example.test/support/", nil)
+			r.RemoteAddr = "127.0.0.1:5"
+			for _, line := range lines {
+				r.Header.Add("Cookie", line)
+			}
+			w := httptest.NewRecorder()
+			p.ServeHTTP(w, r)
+			return w.Body.String(), w.Header().Values("Set-Cookie")
+		}
+		const both = "a=1; __Host-celikpanel_member=secret; celikpanel_member_dev=secret; desk=2"
+		got, set := ask(both, "__Host-celikpanel_member=secret")
+		if !keeps {
+			if !strings.Contains(got, "secret") || len(set) != 4 {
+				t.Errorf("the member service's own part: %s %q", got, set)
+			}
+			continue
+		}
+		if got != `["a=1; desk=2"]` {
+			t.Errorf("the form was sent %s", got)
+		}
+		if len(set) != 1 || !strings.HasPrefix(set[0], "desk=") {
+			t.Errorf("the form's answer sets %q", set)
+		}
+		if got, _ := ask(); got != `[]` {
+			t.Errorf("without a cookie: %s", got)
 		}
 	}
 }

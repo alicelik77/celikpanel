@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -137,6 +138,9 @@ func runServe(args []string) int {
 	if !filepath.IsAbs(*options.private) {
 		return fail(2, errors.New("name the private folder by its absolute path: -private DIR"))
 	}
+	// Each password check takes 19 MB for a moment. Without a limit Go keeps much of what many checks at
+	// once have used, and a flood of sign-ins beside a flood of pictures came near the panel's 512 MB.
+	debug.SetMemoryLimit(180 << 20)
 	config, err := membership.LoadConfig(*options.private, os.Getenv)
 	if err != nil {
 		return fail(1, err)
