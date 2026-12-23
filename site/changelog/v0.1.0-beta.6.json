@@ -1,0 +1,88 @@
+{
+  "version": "v0.1.0-beta.6",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.6.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:5",
+    "says": "Mail is scanned for viruses, and every mail program finds the same folders."
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "Mail is scanned for viruses wherever the mail server and ClamAV are both installed, attachments included, with nothing to switch on. A message with a virus is refused; one made on the server itself is dropped. A stopped antivirus never stops mail. A new mail server gets ClamAV with it from 4 GB of memory; on a server that already has both, the update connects them by itself.",
+        "tr": "Posta sunucusu ile ClamAV’ın birlikte kurulu olduğu her yerde postalar ekleriyle birlikte virüse karşı taranır; açılacak bir ayarı yoktur. Virüslü ileti reddedilir; sunucunun kendisinde oluşturulan düşürülür. Durmuş bir antivirüs postayı durdurmaz. Yeni bir posta sunucusu, belleği 4 GB ya da daha çoksa ClamAV ile birlikte kurulur; ikisi de kurulu olan sunucuda güncelleme onları kendiliğinden bağlar."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:27",
+        "says": "every message coming in, going out and between the"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Every mailbox, existing ones included, has the folders Drafts, Sent, Junk and Trash from the start, marked so that mail programs find them. Older double folders are neither merged nor deleted.",
+        "tr": "Var olanlar dahil her posta kutusunda Drafts, Sent, Junk ve Trash klasörleri baştan vardır ve posta programlarının bulacağı biçimde işaretlidir. Eskiden oluşmuş çift klasörler birleştirilmez ve silinmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:62",
+        "says": "Every mailbox has Drafts, Sent, Junk and Trash from the start,"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "CelikDBManager v0.1.0-beta.6: views, functions, procedures and a table’s triggers are made and changed on the screens, the rows of a PostgreSQL materialized view can be read, and changes you have not run are not lost without a question.",
+        "tr": "CelikDBManager v0.1.0-beta.6: görünümler, işlevler, yordamlar ve bir tablonun tetikleyicileri ekranlardan oluşturulur ve değiştirilir, PostgreSQL’de somutlaştırılmış bir görünümün satırları okunabilir ve çalıştırmadığınız değişiklikler sorulmadan kaybolmaz."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:75",
+        "says": "Views, functions, procedures and a table's triggers"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "On Debian 13 and Ubuntu 26.04 mail passed SpamAssassin by without a score. It is now really scored: a message that scores as spam arrives marked.",
+        "tr": "Debian 13 ve Ubuntu 26.04’te posta, SpamAssassin’e uğramadan puansız geçiyordu. Artık gerçekten puanlanır: istenmeyen posta sayılan ileti işaretli gelir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:89",
+        "says": "SpamAssassin did not score mail on Debian 13 and Ubuntu 26.04."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "After SpamAssassin was installed from the panel, every later update was refused with nothing changed, because its package leaves a program running. The update now moves such a program aside and goes on.",
+        "tr": "SpamAssassin panelden kurulduktan sonra, paketi bir programı çalışır bıraktığı için sonraki her güncelleme hiçbir şey değişmeden reddediliyordu. Güncelleme artık bu programı kenara ayırır ve sürer."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:99",
+        "says": "An update is no longer blocked by a program a package left running."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "The database tool could say that nothing was changed when a time limit or a stop fell into the last moment of a change, though the change could have been made. It now says what the database answered, or that the result is not known.",
+        "tr": "Süre sınırı ya da durdurma bir değişikliğin son anına denk gelince veritabanı aracı, değişiklik yapılmış olabileceği hâlde hiçbir şeyin değişmediğini söyleyebiliyordu. Artık veritabanının yanıtını ya da sonucun bilinmediğini söyler."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:82",
+        "says": "when a time limit or a stop fell into the last moment of a"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "Messages over 25 MB and the inside of password-protected archives are not scanned. In the first seconds after ClamAV restarts a message can pass unscanned. Mailboxes are not part of the panel’s backups.",
+        "tr": "25 MB’tan büyük iletiler ve parolayla korunan arşivlerin içi taranmaz. ClamAV yeniden başladıktan sonraki ilk saniyelerde bir ileti taranmadan geçebilir. Posta kutuları panelin yedeklerine dahil değildir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.6.md:159",
+        "says": "Messages over 25 MB pass unscanned"
+      }
+    }
+  ]
+}

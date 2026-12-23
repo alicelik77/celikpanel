@@ -66,7 +66,8 @@ Where the server has an antivirus, every message coming in, going out and betwee
 
 - one sent to you is refused at the door and does not reach your mailbox;
 - if you send an infected file, your mail program says that the server refused the message;
-- an infected message sent by your site is not delivered and shows as **Dropped** in the delivery lookup.
+- your site sends its mail with a mailbox's password too (port 587 or 465), so it is told that the server refused the message;
+- mail the server itself makes, such as an automatic reply, is not delivered when it carries a virus and shows as **Dropped** in the delivery lookup.
 
 The inside of a password-protected archive cannot be scanned. Do not open an attachment you did not expect, even from someone you know.
 

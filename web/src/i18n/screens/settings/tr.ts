@@ -494,6 +494,7 @@ export const trSettingsScreens: Record<SettingsScreenKey, string> = {
     'panelUpdate.outcome.preflightStep.application_compatibility': "Neden: kayıtlı posta ve DNS durumunun yeni sürümle uyumlu olduğu doğrulanamadı.",
     'panelUpdate.outcome.preflightStep.bootstrap_state': "Neden: panel veritabanı, bu güncellemenin başladığı tam önceki sürümde değil.",
     'panelUpdate.outcome.preflightStep.site_layout': "Neden: sunucuda önceki sürümün klasörleri var; bu sürüm yalnız yeni kurulan sunucuya kurulur, yeniden başlatmak aynı yerde durur.",
+    'panelUpdate.outcome.preflightStep.agent_processes': "Neden: panelin Agent'ı altında başka bir program hâlâ çalışıyor. Hiçbir şey değiştirilmedi. Birkaç dakika bekleyip güncellemeyi yeniden başlatın; yine burada durursa önce sunucuyu yeniden başlatın.",
     'panelUpdate.outcome.preflightClass.concurrent_write': "Neden: denetim panel veritabanını okurken panel veri kaydediyordu; 2 saniye sonraki ikinci okumada da öyleydi. Sunucuda bir sorun yok.",
     'panelUpdate.outcome.preflightClass.operation_active': "Neden: başka bir panel işlemi hâlâ sırada ya da çalışıyordu. Güncellemeyi yeniden başlatmadan önce bitmesini bekleyin.",
     'panelUpdate.checkFailed': 'Güncellemeler denetlenemedi.',

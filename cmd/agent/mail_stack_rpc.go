@@ -621,7 +621,7 @@ func applyMilterChainDetailed(ctx context.Context) (string, port25Plan, error) {
 		}
 		return note, plan, fmt.Errorf("Postfix did not take the new milter settings (%v), so the earlier ones were put back and Postfix runs with them; mail is delivered as before", err)
 	}
-	return note, plan, nil
+	return joinNotes(note, renewSpamAssassinRulesOnFirstWiring(ctx, undo, panelSpamMilterEndpoint())), plan, nil
 }
 
 // milterSettingBefore is one main.cf setting as it was: set=false when
@@ -684,8 +684,11 @@ func (u milterChainUndo) undo(run postconfRunner) error {
 // taşıdıkça yeniden yazılır; sahibin genişlettiği liste üzerine yazılmaz,
 // bildirilir.
 func writeMilterChain(ctx context.Context) (string, port25Plan, error) {
-	note, _, plan, err := writeMilterChainUndoable(ctx)
-	return note, plan, err
+	note, undo, plan, err := writeMilterChainUndoable(ctx)
+	if err != nil {
+		return note, plan, err
+	}
+	return joinNotes(note, renewSpamAssassinRulesOnFirstWiring(ctx, undo, panelSpamMilterEndpoint())), plan, nil
 }
 
 // writeMilterChainUndoable is writeMilterChain that returns what it changed.

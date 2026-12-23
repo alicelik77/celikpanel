@@ -66,7 +66,8 @@ Sunucuda antivirüs varsa gelen, giden ve posta kutuları arasındaki her ileti 
 
 - size gönderilen virüslü iletiyi karşı taraf teslim edemez, posta kutunuza düşmez;
 - siz virüslü bir dosya gönderirseniz posta programınız sunucunun iletiyi reddettiğini söyler;
-- sitenizin gönderdiği virüslü ileti teslim edilmez ve teslim sorgusunda **Düşürüldü** olarak görünür.
+- siteniz de postasını bir posta kutusunun parolasıyla gönderir (587 ya da 465 numaralı port); virüslü iletide siteye, sunucunun iletiyi reddettiği bildirilir;
+- otomatik yanıt gibi sunucunun kendi oluşturduğu posta virüs taşıyorsa teslim edilmez ve teslim sorgusunda **Düşürüldü** olarak görünür.
 
 Parolayla korunan arşivlerin içi taranamaz. Beklemediğiniz bir eki, tanıdığınız birinden gelse bile açmayın.
 
