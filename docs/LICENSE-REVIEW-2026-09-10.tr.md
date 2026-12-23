@@ -2,6 +2,11 @@
 
 [English](LICENSE-REVIEW-2026-09-10.md)
 
+> O günün kaydıdır. Aşağıdaki 45 ve 60 saniye artık geçerli değildir: 29 Ekim
+> 2026'dan beri (D-039) kullanılan panel lisansını yaklaşık saatte bir denetler
+> ve lisans hizmetine ulaşılamazsa en çok yedi gün açık kalır. Güncel kurallar:
+> [üyelik ve lisans](MEMBERSHIP_LICENSING.tr.md).
+
 ## Bulgular ve canlı kanıt
 
 Bildirilen davranış Alpha63'te sunucu tarafındaki bir yetkilendirme hatasıdır;

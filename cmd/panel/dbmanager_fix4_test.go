@@ -331,14 +331,14 @@ func TestDBManagerPassAfterARemovalBesideThePanelIsOff(t *testing.T) {
 // ---- point 2: the door gives up on an instance at one stated time ----
 
 // TestDBManagerGivesUpAtOneTime: the door's deadline for one proxied request
-// is 345 s, above the tool's longest answer (330 s); it is the one time at
+// is 360 s, above the tool's longest answer (345 s); it is the one time at
 // which the door gives up: through the door's real server, on HTTP/1.1 and
 // HTTP/2, an answer that comes before it arrives, and a frozen instance is
 // answered "not answering" at the deadline, not before it and not long
 // after. The deadline is shortened for the test through its own variable;
 // the listener's read deadline follows it (newDBManagerDoorServer).
 func TestDBManagerGivesUpAtOneTime(t *testing.T) {
-	if dbmProxyDeadline != 345*time.Second || dbmProxyDeadline <= 330*time.Second {
+	if dbmProxyDeadline != 360*time.Second || dbmProxyDeadline <= 345*time.Second {
 		t.Fatalf("the door's deadline is %s", dbmProxyDeadline)
 	}
 	const deadline = 800 * time.Millisecond

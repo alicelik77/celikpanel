@@ -8,12 +8,11 @@
 <header class="site-header"><div class="container nav-shell">
 <a class="brand" href="/" aria-label="CelikPanel ana sayfa"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a>
 <nav class="site-nav" aria-label="Ana menü">
-<a href="/#panel">Paneli keşfet</a>
 <a href="/#ozellikler">Özellikler</a>
-<a href="/technical.html">Teknik kanıtlar</a>
-<a href="/systems.html">Desteklenen sistemler</a>
+<a href="/teknik-bilgiler.html">Teknik bilgiler</a>
+<a href="/sistemler.html">Desteklenen sistemler</a>
 <a href="/guide/tr/" aria-current="true">Kullanım kılavuzu</a>
-<a href="/account/">Hesabım</a></nav>
+<a href="/account/?lang=tr">Hesabım</a></nav>
 <div class="nav-tools"><nav class="language-switch guide-language" aria-label="Dil seçimi">
 <a href="/guide/tr/mail.html" lang="tr" aria-current="true">TR</a>
 <a href="/guide/en/mail.html" lang="en" hreflang="en" aria-label="English">EN</a></nav></div></div></header>
@@ -25,11 +24,11 @@
 <p>Posta kutuları bir alan adına aittir. Alan adını, sonra <strong>E-posta</strong> bölümünü açın. Bölüm, sunucuda posta hizmeti varsa görünür. Planınız e-postayı kapsamıyorsa soluk görünür ve kimin ekleyebileceğini söyler.</p>
 <h2 id="mailboxes">Posta kutuları</h2>
 <p><strong>Hesaplar</strong> sekmesinde <strong>Adres oluştur</strong> düğmesine basın:</p>
-<ol><li><code>@</code> işaretinden önceki kısmı <strong>Kullanıcı adı</strong> olarak yazın.</li><li>Bir <strong>Parola</strong> belirleyin.</li><li>Posta kutusunun boyutunu <strong>Kota (MB)</strong> olarak girin. 1024 ile başlar.</li><li><strong>Oluştur</strong> düğmesine basın.</li></ol>
-<p>Her satır posta kutusunun <strong>Kullanım</strong> ve <strong>Kota</strong> bilgisini gösterir. Yanındaki düğmelerle parolayı değiştirir (en az 8 karakter), <strong>Kotayı düzenle</strong> ile boyutu değiştirir, otomatik yanıt ayarlar ya da posta kutusunu silersiniz.</p>
+<ol><li><code>@</code> işaretinden önceki kısmı <strong>Kullanıcı adı</strong> olarak yazın.</li><li>Bir <strong>Parola</strong> belirleyin.</li><li>Posta kutusunun boyutunu <strong>En büyük boyut</strong> alanına GB olarak yazın; 1 GB ile başlar. <strong>Sınır yok</strong> seçilirse kutu, sunucunun diski dolana kadar büyüyebilir.</li><li><strong>Oluştur</strong> düğmesine basın.</li></ol>
+<p>Her satır posta kutusunun <strong>Kullanılan</strong> ve <strong>En büyük boyut</strong> bilgisini gösterir. Yanındaki düğmelerle parolayı değiştirir (en az 8 karakter), <strong>En büyük boyutu değiştir</strong> ile boyutu ayarlar, otomatik yanıt ayarlar ya da posta kutusunu silersiniz.</p>
 <h2 id="full">Posta kutusu dolunca</h2>
 <ul><li><strong>%90</strong> dolulukta posta kutusuna Türkçe ve İngilizce tek bir uyarı iletisi gelir.</li><li><strong>%100</strong> dolulukta yeni postalar reddedilir; gönderen &quot;posta kutusu dolu&quot; iadesi alır. Kutudaki hiçbir ileti kaybolmaz.</li></ul>
-<p>Kim yapar: posta kutusunun sahibi eski iletileri siler ya da siz <strong>Kotayı düzenle</strong> ile boyutu büyütürsünüz. Posta hemen yeniden kabul edilir. Bunu posta sunucusunun kendisi yapar; panel dururken de çalışır.</p>
+<p>Kim yapar: posta kutusunun sahibi eski iletileri siler ya da siz <strong>En büyük boyutu değiştir</strong> ile boyutu büyütürsünüz. Posta hemen yeniden kabul edilir. Bunu posta sunucusunun kendisi yapar; panel dururken de çalışır.</p>
 <p>E-posta bölümü Dovecot kota eklentisinin etkin olmadığını söylüyorsa boyutlar kayıtlıdır ama henüz uygulanmaz; eklentiyi yönetici açar.</p>
 <h2 id="forwarding">Yönlendirme</h2>
 <p><strong>Yönlendirme</strong> sekmesinde <strong>Yönlendirici ekle</strong> düğmesine basın, <strong>Yönlendirilen adres</strong> alanına adresi, <strong>Şunlara yönlendir</strong> alanına bir ya da birkaç adres yazın (her satıra bir tane, ya da boşluk, virgül veya noktalı virgülle ayırarak; bir liste de yapıştırabilirsiniz) ve <strong>Kaydet</strong> düğmesine basın. Kaydetmeden önce form, postanın nereye gideceğini bir cümleyle söyler. Bir adres en çok 20 adrese yönlendirilebilir. Sonradan adres eklemek ya da çıkarmak için satırındaki <strong>Değiştir…</strong> düğmesine basın.</p>
@@ -62,5 +61,5 @@
 </article></div>
 </main><footer class="site-footer"><div class="container footer-main">
 <div><a class="brand" href="/" aria-label="CelikPanel"><svg class="brand-mark" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" focusable="false"><path fill="currentColor" d="M11 3H29V10H14L10 14V18L14 22H29V29H11L3 21V11Z M20 13H29V19H20Z"/></svg><span class="brand-name">Celik<span>Panel</span></span></a><p class="footer-description">Sunucunuz sizin. Yönetimi de öyle.</p></div>
-<div class="footer-links"><nav aria-label="Alt menü"><a href="/technical.html">Teknik kanıtlar</a><a href="/systems.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
+<div class="footer-links"><nav aria-label="Alt menü"><a href="/teknik-bilgiler.html">Teknik bilgiler</a><a href="/sistemler.html">Desteklenen sistemler</a><a href="/guide/tr/">Kullanım kılavuzu</a></nav></div></div>
 <div class="container footer-bottom"><span>© 2026 CelikPanel</span><span>Ücretsiz · Linux amd64</span></div></footer></body></html>

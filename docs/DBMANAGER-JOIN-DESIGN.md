@@ -267,7 +267,7 @@ Every answer the door writes itself under `/.celikpanel/` and `/api/v1/` carries
 > |---|---|---|---|
 > | Too many: requests in flight for a window (8), activity reports (10 a minute), enters from one address (30 in 5 minutes), screen requests without a live set (120 in 5 minutes) | `429` + `Retry-After` | passing | none |
 > | The panel cannot check the sign-in or the licence right now (the admission's "status unavailable" codes) | `503` + `Retry-After` | passing | none |
-> | The instance did not answer (no socket, refused, reset, past the ~~300 s~~ 345 s deadline *(fix round 3)*) | `503` + `Retry-After` | passing | none |
+> | The instance did not answer (no socket, refused, reset, past the ~~300 s~~ ~~345 s~~ 360 s deadline *(fix round 3; 23 December 2026)*) | `503` + `Retry-After` | passing | none |
 > | An instance answer the door refuses (B.5, its headers over 64 KiB included) | `503` + `Retry-After` | passing | none |
 > | A part of the door this build does not carry (a seam's production value) | `503` + `Retry-After` | passing | none |
 > | An error caught in the door, nothing written yet | `503` + `Retry-After` | passing | none |
@@ -442,7 +442,8 @@ text body are refused.
 
 Request body at most 1 MiB plus 64 KiB headroom, the tool's own bound for signed-in routes
 (`celikdbmanager/internal/core/httpapi/server.go:24–30`); header read 10 s; one total deadline per
-proxied request of ~~300 s~~ 345 s (long queries; *fix round 3 of 11 December 2026: above the
+proxied request of ~~300 s~~ ~~345 s~~ 360 s (*23 December 2026, the amendment that names
+`v0.1.0-beta.6`*; long queries; *fix round 3 of 11 December 2026: above the
 tool's own 330 s request for a structure change or a definition run, so the tool's own answer
 comes first; the door's listener reads with a deadline of 360 s, above it*; *fix round 4 of 12
 December 2026: 345 s is the one time at which the door gives up on an instance's answer, on
@@ -918,7 +919,7 @@ Services shows it.
 time out (each under its 15 s deadline; a touch does no work, so only a hang delays it), the door
 asks the agent to
 `Stop` that subscription at once, with the same page in its windows. A proxied request that takes
-long is not a sign of a hang (a long statement may run up to the ~~300 s~~ 345 s bound, B.6); the control
+long is not a sign of a hang (a long statement may run up to the ~~300 s~~ ~~345 s~~ 360 s bound, B.6); the control
 socket answers beside it.
 
 **Admission refusals.** The present door ends a tools session only on `401`
@@ -2706,6 +2707,39 @@ only the pin.
 >   memory was not measured again in its variants, the program's code being unchanged. The
 >   page behind our real door is first looked at, and our own measurement on real systems
 >   made, in the combined check before the release.
+
+> **Amendment of 23 December 2026: the pin names `v0.1.0-beta.6`, and the door waits 360 s**
+> (nothing here changes a decision). `v0.1.0-beta.5` was never pinned; both steps are read here.
+>
+> - **The pin** names CelikDBManager `v0.1.0-beta.6`: commit `82f865a…`, the archive's,
+>   manifest's and program's SHA-256 and its source at that commit, each computed from the four
+>   files of the tool's own release. The signing key is the same file, the new manifest's
+>   signature verifies with it, and the manifest stays format 1. `make dbmanager-fetch` reads
+>   our copy, the pre-release `carried-celikdbmanager-v0.1.0-beta.6`, which has to exist before
+>   a release is built.
+> - **Unchanged, byte for byte:** the three units of the panel way (so the sandbox, the
+>   network rules and `MemoryMax=256M`), the stand-alone unit, the licence, the third-party
+>   notices, `favicon.svg`, `look.js`; at the tag also the command line, the registration, the
+>   sockets' names, the headers, `release/RELEASE.md` (two large answers), the Go modules and
+>   the page's code that talks to the door. No new right and no new network path is asked for.
+> - **Changed and without effect on us:** the control API's `about` answer carries `start_id`;
+>   the panel does not ask `about`. One route is new under `/api/v1/` (a trigger's starting
+>   text); the door passes that prefix as it did.
+> - **Changed, and the door follows:** the tool now waits for the answer to a commit it has
+>   sent, up to 15 s past the request's own end (10 s, then up to 5 s until the connection is
+>   given up). Its longest request, 330 s, can so last 345 s, exactly the door's old deadline:
+>   the door could have cut the one answer this release corrects ("made", "refused" or "not
+>   known"). `dbmProxyDeadline` is 360 s, 15 s above it as before, and the listener's read
+>   deadline, which is derived from it, is 375 s.
+> - **What the release carries for the server's owner.** A change whose time limit or stop falls
+>   into its commit is no longer said as "not made". Views, functions, procedures and a table's
+>   triggers are read, made, changed and dropped on the screens; a PostgreSQL materialized
+>   view's rows can be read; changes that were not run are asked about before a tab, the
+>   connection or the way back to the panel closes them.
+> - **`large_answers=2` and `memory_max_mib=256` stay.** The tool's own measurement with this
+>   archive peaked at 168.6 MiB under the default load, with no memory event.
+> - **Not sent:** the two members `look` and `style` of a later release. This one refuses a
+>   registration that carries them.
 
 ---
 
