@@ -156,7 +156,13 @@ const (
 	modeLink = 0o120000
 )
 
-const posixRenameExt = "posix-rename@openssh.com"
+const (
+	posixRenameExt = "posix-rename@openssh.com"
+	fsyncExt       = "fsync@openssh.com"
+	// sftpSyncEvery bounds what one fsync has to write, so that a slow disk
+	// answers it well within stallAfter.
+	sftpSyncEvery = 64 << 20
+)
 
 var (
 	errSFTPMalformed  = errors.New("sftp: malformed packet")
@@ -1022,6 +1028,34 @@ func (c *sftpConn) rename(op, from, to string) error {
 	})
 }
 
+// fsync asks the server to put what was written on its disk: without it a
+// power cut there leaves empty files under names that were already reported as
+// stored. A server that does not offer it, or whose file system cannot do it,
+// is used as before.
+func (c *sftpConn) fsync(op, subject, h string) error {
+	if c.exts[fsyncExt] != "1" {
+		return nil
+	}
+	rt, r, err := c.request(op, fxpExtended, func(b *sftpBuf) {
+		b.str(fsyncExt)
+		b.str(h)
+	})
+	if err != nil {
+		return err
+	}
+	if rt != fxpStatus {
+		return c.protocolErr(op)
+	}
+	switch code, msg := parseStatus(r); {
+	case r.bad && code == 0:
+		return c.protocolErr(op)
+	case code == fxOK, code == fxOpUnsupported, code == fxBadMessage: // OpenSSH's words for ENOSYS and EINVAL
+		return nil
+	default:
+		return sftpStatusError(op, subject, code, msg)
+	}
+}
+
 // ---- store ------------------------------------------------------------------
 
 type sftpStore struct {
@@ -1137,7 +1171,7 @@ func (s *sftpStore) put(ctx context.Context, op, key string, r io.Reader) (PutRe
 
 	sum := sha256.New()
 	buf := make([]byte, sftpChunk)
-	var off uint64
+	var off, synced uint64
 	for {
 		if err := ctx.Err(); err != nil {
 			return PutResult{}, ctxError(op, err)
@@ -1149,6 +1183,12 @@ func (s *sftpStore) put(ctx context.Context, op, key string, r io.Reader) (PutRe
 				return PutResult{}, err
 			}
 			off += uint64(n)
+			if off-synced >= sftpSyncEvery {
+				if err := s.conn.fsync(op, final, h); err != nil {
+					return PutResult{}, err
+				}
+				synced = off
+			}
 		}
 		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
 			break
@@ -1156,6 +1196,9 @@ func (s *sftpStore) put(ctx context.Context, op, key string, r io.Reader) (PutRe
 		if rerr != nil {
 			return PutResult{}, newError(KindIntegrity, op, "the backup could not be read on this server while uploading; nothing was stored under the key", rerr)
 		}
+	}
+	if err := s.conn.fsync(op, final, h); err != nil {
+		return PutResult{}, err
 	}
 	handleOpen = false
 	if err := s.conn.closeHandle(op, final, h); err != nil {

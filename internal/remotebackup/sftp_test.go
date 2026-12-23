@@ -48,6 +48,9 @@ type fakeSFTPServer struct {
 	authAttempts atomic.Int32
 	subsystems   atomic.Int32
 	corruptWrite atomic.Bool
+	noFsync      atomic.Bool  // fsync@openssh.com is not offered
+	fsyncAnswer  atomic.Int32 // the status an fsync is answered with
+	fsyncs       atomic.Int32 // fsyncs of open, complete files
 	hang         atomic.Int32 // a request of this type is never answered
 	emptyLists   atomic.Bool  // a listing goes on for ever, with nothing in it
 
@@ -249,6 +252,10 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 				b.str(posixRenameExt)
 				b.str("1")
 			}
+			if !s.noFsync.Load() {
+				b.str(fsyncExt)
+				b.str("1")
+			}
 			binary.BigEndian.PutUint32(b, uint32(len(b)-4))
 			if _, err := ch.Write(b); err != nil {
 				return
@@ -427,6 +434,15 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 			ok = status(id, errCode(os.Rename(from, to)))
 		case fxpExtended:
 			name := string(r.str())
+			if name == fsyncExt && !s.noFsync.Load() {
+				if h := handles[string(r.str())]; h == nil || h.f == nil {
+					ok = status(id, fxFailure)
+					break
+				}
+				s.fsyncs.Add(1)
+				ok = status(id, uint32(s.fsyncAnswer.Load()))
+				break
+			}
 			if name != posixRenameExt || !s.posixRename {
 				ok = status(id, fxOpUnsupported)
 				break
@@ -556,6 +572,44 @@ func TestSFTPWrongPassword(t *testing.T) {
 	wantKind(t, err, KindCredentials)
 	if strings.Contains(err.Error(), "wrong-password-xyz") {
 		t.Fatal("error leaks the password")
+	}
+}
+
+// What is reported as stored must be on the server's disk: after a power cut
+// there, files that were only in its memory came back empty.
+func TestSFTPPutAsksForTheDisk(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		answer  int32
+		noFsync bool
+		stored  bool
+	}{
+		{"on the disk", fxOK, false, true},
+		{"not offered", fxOK, true, true},
+		{"the file system cannot", fxBadMessage, false, true},
+		{"the server cannot", fxOpUnsupported, false, true},
+		{"the disk fails", fxFailure, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := startFakeSFTP(t, true)
+			srv.noFsync.Store(tc.noFsync)
+			srv.fsyncAnswer.Store(tc.answer)
+			st, err := DialSFTP(testCtx(t), srv.config())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			_, err = st.Put(testCtx(t), "a/b", strings.NewReader("mail"))
+			if (err == nil) != tc.stored {
+				t.Fatalf("stored = %v, %v", err == nil, err)
+			}
+			if asked := srv.fsyncs.Load(); (asked == 0) != tc.noFsync {
+				t.Fatalf("fsyncs = %d", asked)
+			}
+			if left, err := os.ReadDir(filepath.Join(srv.root, "backups", "a")); err != nil || (len(left) == 1) != tc.stored {
+				t.Fatalf("left at the place: %v, %v", left, err)
+			}
+		})
 	}
 }
 
