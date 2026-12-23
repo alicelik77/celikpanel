@@ -4,7 +4,7 @@ import type { DeletionHoldingScreenKey } from './en';
 
 export const trDeletionHoldingScreens: Record<DeletionHoldingScreenKey, string> = {
     'holding.title': 'Silmelerden kalanlar',
-    'holding.intro': 'Silinen alan adlarının ve posta kutularının iletileri ile silinen alan adlarının bu sunucudaki yedekleri burada 30 gün saklanır, sonra kendiliğinden silinir. Uzak yedek hedefindeki kopyalara dokunulmaz.',
+    'holding.intro': 'Silinen kutuların ve alan adlarının postası ile yedekleri burada 30 gün saklanır, sonra silinir. Posta silinince gecelik kopyaları da silinir. Uzak yedeklere dokunulmaz.',
     'holding.checking': 'Silmelerden kalanlar okunuyor…',
     'holding.unread': 'Liste okunamadı; bu yüzden hiçbir şey gösterilmiyor. Bu, listenin boş olduğu anlamına gelmez. Hiçbir şey değiştirilmedi.',
     'holding.empty': 'Silmelerden kalan bir şey yok.',
@@ -13,6 +13,7 @@ export const trDeletionHoldingScreens: Record<DeletionHoldingScreenKey, string> 
     'holding.sizeUnknown': 'boyutu bilinmiyor',
     'holding.what.mail': '{domain} postası',
     'holding.what.mailbox': '{mailbox} postası',
+    'holding.what.nights': '{owner} gecelik kopyaları ({n})',
     'holding.what.backups': '{domain} yedekleri ({n} dosya)',
     'holding.domainUnknown': 'silinmiş bir alan adı (#{id})',
     'holding.removeNow': 'Şimdi sil…',
@@ -42,7 +43,7 @@ export const trDeletionHoldingScreens: Record<DeletionHoldingScreenKey, string> 
     'holding.open': 'Listeyi aç',
     'holding.disk': 'Bunun {size} kadarı silmelerden kalanlar; beklemeden şimdi silinebilir.',
     'holding.diskAction': 'Silmelerden kalanları aç',
-    'holding.mailboxKept': 'İletileri 30 gün saklanır, sonra silinir; bu adresle yeniden açılan posta kutusu boş başlar.',
+    'holding.mailboxKept': 'İletileri ve gecelik kopyaları 30 gün saklanır, sonra silinir; bu adresle yeniden açılan kutu boş başlar.',
     'holding.mailboxKeptUntil': '{name} silindi. İletileri ({size}) {date} tarihine kadar saklanır.',
     'holding.mailboxAskProvider': 'O tarihe kadar sağlayıcınız onları geri verebilir.',
     'holding.left.row': '{size}; posta kutusu yok ama alan adının posta klasöründe duruyor: bu adresle açılan yeni kutu onu görür.',

@@ -1145,6 +1145,8 @@ func (p *Panel) handleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 			DomainID: domainID, Domain: domain.Name, Bytes: keptMail.Bytes, Path: keptMail.Path,
 		})
 	}
+	// 23 Dec 2026: and so do the nightly copies of its mailboxes.
+	kept.MailNights = p.holdMailNights(ctx, r, domainID, domain.Name, 0, "")
 	// The DKIM key CelikPanel made for this domain goes with it; a key or
 	// table line it did not make is kept and named. This never stops the
 	// deletion (domain_dkim_automatic.go).

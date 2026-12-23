@@ -18,6 +18,8 @@ Alan adının yedekleri **Yedekler** bölümündedir. **Zamanlanmış görevler*
 
 Sonra **Yedek oluştur** düğmesine basın. **Mevcut yedekler** listesinde her yedeğin yanında **Geri yükle**, **İndir** ve **Sil** bulunur. Yedekler bu sunucunun korumalı bir alanında durur ve disk sınırınızdan düşmez.
 
+Postalar bu yedeklere girmez: her posta kutusunun kendi gecelik kopyaları vardır, bakınız [Postaların gecelik kopyaları](guide:mail#nightly).
+
 **Otomatik yedekler** yedeği kendiliğinden alır: **Sıklık** (**Günlük** ya da **Haftalık**), **Ne yedeklensin** ve **Tutulacak kopya** seçip **Aç** düğmesine basın. Bu sayıyı aşan eski kopyalar silinir.
 
 ## Geri yüklemek {#restore}

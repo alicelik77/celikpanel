@@ -42,7 +42,7 @@ const iconStub = moduleURL(`
     import React from '${reactURL}';
     const Icon = (name) => (props) => React.createElement('i', { ...props, 'data-icon': name });
     ${['LayoutDashboard', 'Globe', 'Database', 'Server', 'Users', 'Settings', 'DownloadCloud', 'ScrollText', 'Package', 'Shield',
-        'Activity', 'Network', 'ShieldCheck', 'Wrench', 'UserCheck', 'ServerCog']
+        'Activity', 'Network', 'ShieldCheck', 'Wrench', 'MailCheck', 'UserCheck', 'ServerCog']
         .map((name) => `export const ${name} = Icon('${name}');`).join('\n')}
 `);
 const nav = await import(compileURL('../src/nav.ts', { 'lucide-react': iconStub }));

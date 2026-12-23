@@ -12,6 +12,7 @@ const chapter = {
     ["p",["Under ",["b","Create a new backup"],", choose:"]],
     ["ul",[[["b","Files backup"],": the website's files only;"],[["b","Database backup"],": one database linked to the domain;"],[["b","Full backup"],": the files and every linked database."]]],
     ["p",["Then press ",["b","Create backup"],". ",["b","Existing backups"]," lists them with ",["b","Restore"],", ",["b","Download"]," and ",["b","Delete"],". They are kept in a protected area of this server and do not count against your disk limit."]],
+    ["p",["Mail is not in these backups: every mailbox has nightly copies of its own, see ",["g","mail","nightly","Nightly copies of the mail"],"."]],
     ["p",[["b","Automatic backups"]," takes a backup by itself: choose ",["b","How often"]," (",["b","Daily"]," or ",["b","Weekly"],"), ",["b","What to back up"]," and ",["b","Copies to keep"],", then ",["b","Turn on"],". Older copies beyond that number are removed."]],
     ["h",2,"restore","Restoring"],
     ["p",["Press ",["b","Restore"]," beside a backup and confirm. The current files and data are replaced. Before that, CelikPanel keeps a safety backup of the current state, which appears in the list; if the result is not what you wanted, restore that one. A restore that does not fit within your disk limit is refused before anything is replaced."]],

@@ -369,6 +369,7 @@ export const en = {
     'nav.dnsPeers': 'DNS and peer servers',
     'nav.security': 'Security',
     'nav.maintenance': 'Maintenance',
+    'nav.mailBackups': 'Mail backups',
     'nav.account': 'My account',
     'nav.help': 'User guide',
     'nav.group.hosting': 'Hosting',

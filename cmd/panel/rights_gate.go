@@ -901,6 +901,7 @@ var domainSubrouteRights = map[string]domainSubrouteRight{
 	"dns":                {right: rightDNSEdit, gateDeletes: true},
 	"dnssec":             {right: rightDNSSEC, gateDeletes: true},
 	"mail":               {right: rightMail},
+	mailNightRoute:       {right: rightMail}, // and rightBackups, checked inside
 	"databases":          {right: rightDatabases},
 	"cron":               {right: rightCron},
 	"files":              {right: rightFileManager, gateReads: true, gateDeletes: true},

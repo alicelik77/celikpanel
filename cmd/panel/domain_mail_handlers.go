@@ -547,9 +547,13 @@ func (p *Panel) handleDeleteEmailAccount(w http.ResponseWriter, r *http.Request,
 	p.requestOutgoingApply()
 	p.requestDomainMailOptionsApply(r.Context())
 	result := map[string]any{"success": true}
+	var domainName string
+	_ = p.db.GetDB().QueryRowContext(r.Context(), `SELECT name FROM domains WHERE id = ?`, domainID).Scan(&domainName)
+	// 23 Dec 2026: and so do its nightly copies.
+	if nights := p.holdMailNights(r.Context(), r, domainID, domainName, id, address); nights != nil {
+		result["held_nights"] = nights
+	}
 	if answer.HeldName != "" {
-		var domainName string
-		_ = p.db.GetDB().QueryRowContext(r.Context(), `SELECT name FROM domains WHERE id = ?`, domainID).Scan(&domainName)
 		result["held"] = p.holdDomainDeletionItem(r.Context(), r, holdingRecord{
 			ID: holdingMailID(answer.HeldName), Kind: transport.HeldItemMail, Name: answer.HeldName,
 			DomainID: domainID, Domain: domainName, AccountID: id, Mailbox: address, Bytes: answer.HeldBytes,

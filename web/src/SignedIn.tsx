@@ -44,6 +44,7 @@ const Settings = lazyNamed(() => import('./components/Settings'), 'Settings');
 const AccountPage = lazyNamed(() => import('./components/AccountPage'), 'AccountPage');
 const SecurityPage = lazyNamed(() => import('./components/SecurityPage'), 'SecurityPage');
 const MaintenancePage = lazyNamed(() => import('./components/MaintenancePage'), 'MaintenancePage');
+const MailBackupsPage = lazyNamed(() => import('./components/MailBackupsPage'), 'MailBackupsPage');
 const DNSPeersPage = lazyNamed(() => import('./components/DNSPeersPage'), 'DNSPeersPage');
 const ServerSetupPage = lazyNamed(() => import('./components/ServerSetupPage'), 'ServerSetupPage');
 const UsersPage = lazyNamed(() => import('./components/UsersPage'), 'UsersPage');
@@ -298,6 +299,7 @@ function AppRoutes() {
         <Route path="/monitoring" element={<PageWithLayout><MonitoringPage /></PageWithLayout>} />
         <Route path="/security" element={<PageWithLayout><SecurityPage /></PageWithLayout>} />
         <Route path="/maintenance" element={<PageWithLayout><MaintenancePage /></PageWithLayout>} />
+        <Route path="/mail-backups" element={<PageWithLayout><MailBackupsPage /></PageWithLayout>} />
 
         {/* Users (admin + reseller) */}
         <Route path="/users" element={<PageWithLayout><UsersPage /></PageWithLayout>} />

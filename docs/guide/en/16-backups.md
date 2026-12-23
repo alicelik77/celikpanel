@@ -18,6 +18,8 @@ Under **Create a new backup**, choose:
 
 Then press **Create backup**. **Existing backups** lists them with **Restore**, **Download** and **Delete**. They are kept in a protected area of this server and do not count against your disk limit.
 
+Mail is not in these backups: every mailbox has nightly copies of its own, see [Nightly copies of the mail](guide:mail#nightly).
+
 **Automatic backups** takes a backup by itself: choose **How often** (**Daily** or **Weekly**), **What to back up** and **Copies to keep**, then **Turn on**. Older copies beyond that number are removed.
 
 ## Restoring {#restore}

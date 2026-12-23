@@ -1,4 +1,4 @@
-import { LayoutDashboard, Globe, Database, Server, Users, Settings, DownloadCloud, ScrollText, Package, Shield, Activity, Network, ShieldCheck, Wrench, UserCheck, ServerCog, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Globe, Database, Server, Users, Settings, DownloadCloud, ScrollText, Package, Shield, Activity, Network, ShieldCheck, Wrench, MailCheck, UserCheck, ServerCog, type LucideIcon } from 'lucide-react';
 import type { TranslationKey } from './i18n/en';
 import type { Role } from './auth/AuthContext';
 
@@ -89,6 +89,7 @@ export const navItems: NavItem[] = [
     { id: 'monitoring', path: '/monitoring', labelKey: 'nav.monitoring', icon: Activity, roles: ['admin'], group: 'server' },
     { id: 'security', path: '/security', labelKey: 'nav.security', icon: ShieldCheck, roles: ['admin'], group: 'server' },
     { id: 'maintenance', path: '/maintenance', labelKey: 'nav.maintenance', icon: Wrench, roles: ['admin'], group: 'server' },
+    { id: 'mailBackups', path: '/mail-backups', labelKey: 'nav.mailBackups', icon: MailCheck, roles: ['admin'], group: 'server' },
     { id: 'import', path: '/import', labelKey: 'nav.import', icon: DownloadCloud, roles: ['admin'], group: 'server' },
     { id: 'audit', path: '/audit', labelKey: 'nav.audit', icon: ScrollText, roles: ['admin'], group: 'server' },
     // Settings has nothing left for a reseller or a customer: their only

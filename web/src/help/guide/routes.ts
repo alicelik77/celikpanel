@@ -34,6 +34,7 @@ export const guideRoutes: GuideRoute[] = [
     { pattern: '/monitoring', topic: 'monitoring' },
     { pattern: '/security', topic: 'security' },
     { pattern: '/maintenance', topic: 'maintenance' },
+    { pattern: '/mail-backups', topic: 'mail-backups' },
     { pattern: '/import', topic: 'import' },
     { pattern: '/audit', topic: 'audit' },
     { pattern: '/settings', topic: 'settings' },

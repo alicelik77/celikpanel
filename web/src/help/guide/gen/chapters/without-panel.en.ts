@@ -26,6 +26,12 @@ const chapter = {
     ["pre","sudo mv /etc/dovecot/conf.d/95-celikpanel-search.conf /etc/dovecot/conf.d/90-fts-flatcurve.conf /root/\nsudo apt-get remove dovecot-flatcurve\nsudo doveconf -n > /dev/null && sudo systemctl reload dovecot"],
     ["p","The panel itself runs as two services; restarting them does not stop the hosted services:"],
     ["pre","sudo systemctl status celikpanel-panel celikpanel-agent"],
+    ["h",2,"mail-copies","The nightly copies of the mail"],
+    ["p",["The copies are ordinary folders beside the mail and can be read without the panel: ",["c","/var/mail/vhosts/.celikpanel-mail-nights/d<domain>/m<mailbox>/<copy>/"],". In each copy, ",["c","mail"]," is the mailbox as the mail server keeps it, ",["c","account.json"]," names its address and settings, ",["c","night.json"]," says when it was made, and ",["c","webmail"]," holds the contacts and settings of webmail. Only root can open them. To find a mailbox's copies:"]],
+    ["pre","cd /var/mail/vhosts\nsudo grep -rl --include=account.json '\"info@example.com\"' .celikpanel-mail-nights"],
+    ["p",["A larger number in a copy's name is a newer copy. To bring its messages back into the mailbox, into folders below ",["b","Restored"],", work on a second copy, because the mail server writes into what it reads; it needs as much free room as the messages take:"]],
+    ["pre","sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back\nsudo chown -R vmail:vmail back\nsudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all\nsudo rm -r back"],
+    ["p",[["c","all"]," brings back every message; ",["c","mailbox Sent"]," in its place brings back one folder. Without the panel no new copies are made, and none is deleted."]],
   ],
 } as unknown as GuideChapter;
 

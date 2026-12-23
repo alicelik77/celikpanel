@@ -8,7 +8,8 @@ export const DELETION_HOLDING_URL = '/api/v1/maintenance/deletion-holding';
 
 export interface HeldItem {
     id: string;
-    kind: 'mail' | 'backups';
+    /** mail_nights: the nightly copies of deleted mailboxes; `files` counts them. */
+    kind: 'mail' | 'backups' | 'mail_nights';
     domain: string;
     domainId: number;
     mailbox: string;
@@ -56,7 +57,7 @@ export function decodeDeletionHolding(raw: unknown): DeletionHolding {
     if (!body || !Array.isArray(body.items) || !body.summary || typeof body.summary !== 'object') throw new Error('shape');
     const items = body.items.map((value): HeldItem => {
         const item = (value ?? {}) as Record<string, unknown>;
-        const kind = item.kind === 'mail' || item.kind === 'backups' ? item.kind : null;
+        const kind = item.kind === 'mail' || item.kind === 'backups' || item.kind === 'mail_nights' ? item.kind : null;
         const state = STATES.has(text(item.state)) ? text(item.state) as HeldItem['state'] : null;
         if (!kind || !state || !text(item.id) || Number.isNaN(Date.parse(text(item.remove_after)))) throw new Error('shape');
         const failure = item.failure as Record<string, unknown> | undefined;
@@ -91,6 +92,7 @@ type Translate = (key: TranslationKey, vars?: Record<string, string | number>) =
 export function holdingItemWhat(item: Pick<HeldItem, 'kind' | 'domain' | 'domainId' | 'mailbox' | 'files'>, t: Translate): string {
     const domain = item.domain || t('holding.domainUnknown', { id: item.domainId || '?' });
     if (item.kind === 'backups') return t('holding.what.backups', { domain, n: item.files });
+    if (item.kind === 'mail_nights') return t('holding.what.nights', { owner: item.mailbox || domain, n: item.files });
     return item.mailbox ? t('holding.what.mailbox', { mailbox: item.mailbox }) : t('holding.what.mail', { domain });
 }
 

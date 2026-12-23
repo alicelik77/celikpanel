@@ -9,7 +9,7 @@
 
 export const enDeletionHoldingScreens = {
     'holding.title': 'What deletions left',
-    'holding.intro': 'The stored mail of deleted domains and mailboxes and the backups of deleted domains on this server are kept here 30 days, then deleted by themselves. Copies at a remote backup destination are not touched.',
+    'holding.intro': 'The stored mail of deleted domains and mailboxes, its nightly copies, and the backups of deleted domains on this server are kept here 30 days, then deleted by themselves. Deleting a mail item also deletes its nightly copies. Copies at a remote backup destination are not touched.',
     'holding.checking': 'Reading what deletions left…',
     'holding.unread': 'The list could not be read, so nothing is shown; this does not mean it is empty. Nothing was changed.',
     'holding.empty': 'Nothing is kept from deletions.',
@@ -18,6 +18,7 @@ export const enDeletionHoldingScreens = {
     'holding.sizeUnknown': 'size not known',
     'holding.what.mail': 'Mail of {domain}',
     'holding.what.mailbox': 'Mail of {mailbox}',
+    'holding.what.nights': 'Nightly mail copies of {owner} ({n})',
     'holding.what.backups': 'Backups of {domain} (files: {n})',
     'holding.domainUnknown': 'a deleted domain (#{id})',
     'holding.removeNow': 'Delete now…',
@@ -47,7 +48,7 @@ export const enDeletionHoldingScreens = {
     'holding.open': 'Open the list',
     'holding.disk': '{size} of it is what deletions left, which can be deleted now without waiting.',
     'holding.diskAction': 'Open what deletions left',
-    'holding.mailboxKept': 'Its messages are kept 30 days, then deleted; a mailbox made again with this address starts empty.',
+    'holding.mailboxKept': 'Its messages and their nightly copies are kept 30 days, then deleted; a mailbox made again with this address starts empty.',
     'holding.mailboxKeptUntil': '{name} deleted. Its messages ({size}) are kept until {date}.',
     'holding.mailboxAskProvider': 'Until then your provider can give them back.',
     'holding.left.row': '{size}; no mailbox, but still in the domain’s mail folder: a new mailbox with this address would see it.',

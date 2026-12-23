@@ -116,6 +116,7 @@ export const tr: Record<ShellKey, string> = {
     'nav.dnsPeers': 'DNS ve eş sunucular',
     'nav.security': 'Güvenlik',
     'nav.maintenance': 'Bakım',
+    'nav.mailBackups': 'Posta yedekleri',
     'nav.account': 'Hesabım',
     'nav.help': 'Kullanım kılavuzu',
     'nav.group.hosting': 'Barındırma',

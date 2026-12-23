@@ -17,7 +17,7 @@ import { trEmergencyScreens } from '../src/i18n/screens/emergency/tr.ts';
 const moduleURL = (source) => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
 const iconStub = moduleURL(['LayoutDashboard', 'Globe', 'Database', 'Server', 'Users', 'Settings', 'DownloadCloud', 'ScrollText', 'Package', 'Shield',
-  'Activity', 'Network', 'ShieldCheck', 'Wrench', 'UserCheck', 'ServerCog'].map((name) => `export const ${name} = () => null;`).join('\n'));
+  'Activity', 'Network', 'ShieldCheck', 'Wrench', 'MailCheck', 'UserCheck', 'ServerCog'].map((name) => `export const ${name} = () => null;`).join('\n'));
 const compiled = ts.transpileModule(read('../src/nav.ts'), { compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2020 } }).outputText
   .replace(/from ['"]lucide-react['"]/g, `from '${iconStub}'`);
 const nav = await import(moduleURL(compiled));

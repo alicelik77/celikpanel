@@ -115,6 +115,21 @@ func protectedBuildGateOperations() []buildGateOperation {
 			}
 			return ""
 		}},
+		// 23 Dec 2026: the nightly copies of mailboxes.
+		{name: "MailNightMakeV1", run: func(expected string) string {
+			var response transport.MailNightMakeResponse
+			if err := agent.MailNightMakeV1(&transport.MailNightMakeRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailNightFinishV1", run: func(expected string) string {
+			var response transport.MailNightFinishResponse
+			if err := agent.MailNightFinishV1(&transport.MailNightFinishRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

@@ -3,7 +3,7 @@ id: without-panel
 title: Running the server without CelikPanel
 roles: [admin]
 topics: []
-keywords: [independence, native, systemd, nginx, postfix, bind, powerdns, cron, certbot, license, outside]
+keywords: [independence, native, systemd, nginx, postfix, bind, powerdns, cron, certbot, license, outside, mail backup, doveadm import]
 ---
 
 CelikPanel operates the server for you; it does not own your services. They are the operating system's ordinary services with their usual configuration files, and you can look after them with the standard tools.
@@ -69,3 +69,23 @@ The panel itself runs as two services; restarting them does not stop the hosted 
 ```
 sudo systemctl status celikpanel-panel celikpanel-agent
 ```
+
+## The nightly copies of the mail {#mail-copies}
+
+The copies are ordinary folders beside the mail and can be read without the panel: `/var/mail/vhosts/.celikpanel-mail-nights/d<domain>/m<mailbox>/<copy>/`. In each copy, `mail` is the mailbox as the mail server keeps it, `account.json` names its address and settings, `night.json` says when it was made, and `webmail` holds the contacts and settings of webmail. Only root can open them. To find a mailbox's copies:
+
+```
+cd /var/mail/vhosts
+sudo grep -rl --include=account.json '"info@example.com"' .celikpanel-mail-nights
+```
+
+A larger number in a copy's name is a newer copy. To bring its messages back into the mailbox, into folders below **Restored**, work on a second copy, because the mail server writes into what it reads; it needs as much free room as the messages take:
+
+```
+sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back
+sudo chown -R vmail:vmail back
+sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
+sudo rm -r back
+```
+
+`all` brings back every message; `mailbox Sent` in its place brings back one folder. Without the panel no new copies are made, and none is deleted.

@@ -127,6 +127,8 @@ export interface DomainDeletionKept {
     databaseFailure: ApiError | null;
     mail: DomainDeletionHeld | null;
     backups: DomainDeletionHeld | null;
+    /** The nightly copies of its mailboxes; `files` counts them (23 Dec 2026). */
+    mailNights: DomainDeletionHeld | null;
     /**
      * The administrator's answer only: the folder at the site's name that was left because it is a later
      * site's (D-053). A folder without the mark stops the deletion before it starts (SITE_NOT_DELETED).
@@ -180,11 +182,11 @@ export async function readDomainDeletionKept(response: Response): Promise<Domain
             choice: value.choice === 'keep' || value.choice === 'delete' ? value.choice : null,
             databases: records(value.databases).map((item) => item.name as string),
             deleted: records(value.deleted_databases).map((item) => ({ name: item.name as string, answer: item })),
-            databaseFailure, mail: held(value.mail), backups: held(value.backups),
+            databaseFailure, mail: held(value.mail), backups: held(value.backups), mailNights: held(value.mail_nights),
             siteFolder: siteFolderKept(value.site_folder),
             accessUnit: typeof value.access_unit === 'string' && value.access_unit.startsWith('/') ? value.access_unit : '',
         };
-        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups ||
+        return result.choice || result.databases.length || result.deleted.length || databaseFailure || result.mail || result.backups || result.mailNights ||
             result.siteFolder || result.accessUnit ? result : null;
     } catch {
         return null;
@@ -246,8 +248,13 @@ export function domainDeletionEnd(t: Translate, kept: DomainDeletionKept | null,
         total += Math.max(kept.backups.bytes, 0);
         if (kept.backups.path) lines.push(t('domains.deleted.detail.backups', { path: kept.backups.path }));
     }
-    if (kept?.mail || kept?.backups) {
-        const until = date((kept.mail ?? kept.backups)!.removeAfter);
+    if (kept?.mailNights) {
+        rows.push(t('domains.deleted.row.mailNights', { n: kept.mailNights.files, size: amount(kept.mailNights), date: date(kept.mailNights.removeAfter) }));
+        total += Math.max(kept.mailNights.bytes, 0);
+        if (kept.mailNights.path) lines.push(t('domains.deleted.detail.mailNights', { path: kept.mailNights.path }));
+    }
+    if (kept?.mail || kept?.backups || kept?.mailNights) {
+        const until = date((kept.mail ?? kept.backups ?? kept.mailNights)!.removeAfter);
         rows.push(admin ? t('domains.deleted.row.holdingAdmin', { size: size(total) }) : t('domains.deleted.row.askProvider', { date: until }));
     }
     // D-053: what stayed on the server because it is not proved this site's;

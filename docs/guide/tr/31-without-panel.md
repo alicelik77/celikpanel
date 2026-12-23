@@ -3,7 +3,7 @@ id: without-panel
 title: Sunucuyu CelikPanel olmadan işletmek
 roles: [admin]
 topics: []
-keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, cron, certbot, lisans, panel dışı]
+keywords: [bağımsızlık, yerel, systemd, nginx, postfix, bind, powerdns, cron, certbot, lisans, panel dışı, posta yedeği, doveadm import]
 ---
 
 CelikPanel sunucuyu sizin adınıza işletir; hizmetlerinizin sahibi değildir. Hizmetler, işletim sisteminin olağan yapılandırma dosyalarıyla çalışan sıradan servisleridir; onlara standart araçlarla kendiniz bakabilirsiniz.
@@ -69,3 +69,23 @@ Panelin kendisi iki servis olarak çalışır; bunları yeniden başlatmak barı
 ```
 sudo systemctl status celikpanel-panel celikpanel-agent
 ```
+
+## Postaların gecelik kopyaları {#mail-copies}
+
+Kopyalar postaların yanında duran sıradan klasörlerdir ve panel olmadan da okunur: `/var/mail/vhosts/.celikpanel-mail-nights/d<alan adı>/m<kutu>/<kopya>/`. Her kopyada `mail`, posta sunucusunun tuttuğu biçimiyle kutunun kendisidir; `account.json` adresini ve ayarlarını, `night.json` ne zaman alındığını söyler; `webmail` web postasındaki kişileri ve ayarları tutar. Bunları yalnız root açabilir. Bir kutunun kopyalarını bulmak için:
+
+```
+cd /var/mail/vhosts
+sudo grep -rl --include=account.json '"info@example.com"' .celikpanel-mail-nights
+```
+
+Adındaki sayı daha büyük olan kopya daha yenidir. İletileri kutuya, **Restored** altındaki klasörlere geri getirmek için ikinci bir kopya üzerinde çalışın, çünkü posta sunucusu okuduğu yere yazar; iletilerin boyutu kadar boş yer gerekir:
+
+```
+sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back
+sudo chown -R vmail:vmail back
+sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
+sudo rm -r back
+```
+
+`all` bütün iletileri getirir; yerine `mailbox Sent` yazarsanız tek bir klasör gelir. Panel yokken yeni kopya alınmaz, var olanlar da silinmez.

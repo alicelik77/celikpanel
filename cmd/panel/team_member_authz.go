@@ -51,6 +51,9 @@ var teamMemberDomainRequirements = map[teamMemberRouteKey]teamMemberDomainRequir
 	{kind: "mail", method: http.MethodDelete}:     {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
 	{kind: "mail", method: http.MethodOptions}:    {capability: core.TeamCapabilityMail, mode: core.TeamPermissionView},
 	{kind: "mail-health", method: http.MethodGet}: {capability: core.TeamCapabilityMail, mode: core.TeamPermissionView},
+	// 23 Dec 2026: the Backups capability is needed as well, checked inside.
+	{kind: mailNightRoute, method: http.MethodGet}:  {capability: core.TeamCapabilityMail, mode: core.TeamPermissionView},
+	{kind: mailNightRoute, method: http.MethodPost}: {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
 
 	{kind: "deletion-status", method: http.MethodGet}: {capability: core.TeamCapabilityDNS, mode: core.TeamPermissionView},
 

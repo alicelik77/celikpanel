@@ -12,6 +12,7 @@ const chapter = {
     ["p",[["b","Yeni yedek oluştur"]," altında şunlardan birini seçin:"]],
     ["ul",[[["b","Dosya yedeği"],": yalnız sitenin dosyaları;"],[["b","Veritabanı yedeği"],": alan adına bağlı bir veritabanı;"],[["b","Tam yedek"],": dosyalar ve bağlı bütün veritabanları."]]],
     ["p",["Sonra ",["b","Yedek oluştur"]," düğmesine basın. ",["b","Mevcut yedekler"]," listesinde her yedeğin yanında ",["b","Geri yükle"],", ",["b","İndir"]," ve ",["b","Sil"]," bulunur. Yedekler bu sunucunun korumalı bir alanında durur ve disk sınırınızdan düşmez."]],
+    ["p",["Postalar bu yedeklere girmez: her posta kutusunun kendi gecelik kopyaları vardır, bakınız ",["g","mail","nightly","Postaların gecelik kopyaları"],"."]],
     ["p",[["b","Otomatik yedekler"]," yedeği kendiliğinden alır: ",["b","Sıklık"]," (",["b","Günlük"]," ya da ",["b","Haftalık"],"), ",["b","Ne yedeklensin"]," ve ",["b","Tutulacak kopya"]," seçip ",["b","Aç"]," düğmesine basın. Bu sayıyı aşan eski kopyalar silinir."]],
     ["h",2,"restore","Geri yüklemek"],
     ["p",["Bir yedeğin yanındaki ",["b","Geri yükle"]," düğmesine basıp onaylayın. Mevcut dosyaların ve verilerin üzerine yazılır. Bundan önce CelikPanel şu anki durumun bir güvenlik yedeğini alır ve listede gösterir; sonuç istediğiniz gibi değilse onu geri yükleyin. Disk sınırınıza sığmayan geri yükleme, hiçbir şey değiştirilmeden reddedilir."]],

@@ -347,6 +347,8 @@ type domainDeletionKept struct {
 	// until RemoveAfter (cmd/panel/deletion_holding.go).
 	Mail    *holdingKeptView `json:"mail,omitempty"`
 	Backups *holdingKeptView `json:"backups,omitempty"`
+	// MailNights (23 Dec 2026): the nightly copies of its mailboxes, too.
+	MailNights *holdingKeptView `json:"mail_nights,omitempty"`
 	// SiteFolder (D-053, 14 December 2026): the folder at the site's name was
 	// left because it is not proved this site's (no CelikPanel mark, or a
 	// later site's). AccessUnit (review B-M1): the file access unit file the

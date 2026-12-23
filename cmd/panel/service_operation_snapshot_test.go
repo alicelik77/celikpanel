@@ -1441,6 +1441,9 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse the nightly copies of mailboxes (migration 87).
+        DROP TABLE mail_night_copies;
+        DROP TABLE mail_night_settings;
         -- Reverse search inside messages (migration 86).
         DROP TABLE mail_search_index;
         -- Reverse the forwarding's "keep in the mailbox too" (migration 85).
