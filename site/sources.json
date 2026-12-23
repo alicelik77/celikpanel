@@ -45,7 +45,7 @@
     ],
     "download.how.once.text": [
       {
-        "cite": "docs/DECISIONS.md:4098",
+        "cite": "docs/DECISIONS.md:4096",
         "says": "D-029 · Every state-changing request carries"
       }
     ],
@@ -987,7 +987,7 @@
     ],
     "systems.arch.notoffered.4": [
       {
-        "cite": "docs/DECISIONS.md:4317",
+        "cite": "docs/DECISIONS.md:4315",
         "says": "On Arch, PowerDNS is installed only"
       }
     ],
@@ -1753,7 +1753,7 @@
     ],
     "licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1598",
+        "cite": "docs/DECISIONS.md:1596",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -1871,13 +1871,13 @@
     ],
     "pricing.licence.check.text": [
       {
-        "cite": "docs/DECISIONS.md:1598",
+        "cite": "docs/DECISIONS.md:1596",
         "says": "D-039 · One successful license check"
       }
     ],
     "pricing.licence.offline.text": [
       {
-        "cite": "docs/DECISIONS.md:1598",
+        "cite": "docs/DECISIONS.md:1596",
         "says": "D-039 · One successful license check"
       }
     ],
@@ -1951,6 +1951,12 @@
       {
         "cite": "README.md:57",
         "says": "**Beta: in daily use on our own servers.**"
+      }
+    ],
+    "pricing.licence.move.text": [
+      {
+        "cite": "internal/membership/service.go:742",
+        "says": "// Release unbinds the server: the same key works on another server"
       }
     ]
   }

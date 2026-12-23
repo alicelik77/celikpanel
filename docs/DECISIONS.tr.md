@@ -893,11 +893,10 @@ yoktur. Bu değişiklik canlı lisans hizmetine bağlanmaya, canlı portalı de�
 panelleri güncellemeye izin vermez.
 
 **Değişiklik, 23 Aralık 2026 (sahip): herkese açık sitede fiyat yok.** Sahip, beta sonrasının fiyatını
-ve koşullarını celikpanel.net'ten kaldırttı, çünkü beta sonrasının modeli yeniden açıktır: "insanlara
-hep çekici gelen şeyleri söyleyelim. para görmek duymak istemezler."
+ve koşullarını celikpanel.net'ten kaldırttı, çünkü beta sonrasının modeli yeniden açıktır.
 
 - **Sitenin söylediği.** CelikPanel beta süresince, bütün özellikleriyle ve kart istenmeden
-  ücretsizdir. Site beta sonrası için söz vermez, ücretli bir sürümün gelebileceğini de inkâr etmez.
+  ücretsizdir. Site beta sonrası için söz vermez.
   Lisansın bugünkü koşulları sitede kalır: bir yıl geçerlidir ve ücretsiz yenilenir; lisans yokken
   panelin ekranları kapalıdır, sunucu çalışır; lisans hizmetine ulaşılamazsa yedi gün.
 - **Yeniden açık olan.** Yukarıdaki maddelerde beta sonrası için yazan fiyat, deneme ve öteki koşullar
