@@ -225,7 +225,7 @@ func MailSender(config Config, log func(string)) Sender {
 			return nil
 		}
 		subject, body := mailText(config.Origin, purpose, token, lang)
-		return Mailer{Sender: config.Sender, SMTP: config.SMTP, Log: log}.Send(email, subject, body)
+		return Mailer{Sender: config.Sender, Greeting: greetingName(config.Origin), SMTP: config.SMTP, Log: log}.Send(email, subject, body)
 	}
 }
 

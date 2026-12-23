@@ -12,11 +12,11 @@ func mailLanguage(lang string) string {
 	return "en"
 }
 
-// mailText is the subject and the text of a mail. The link of a mail without a token leads to
-// the page where a new password is asked for.
+// mailText is the subject and the text of a mail. Its link opens the page in the same language;
+// the link of a mail without a token leads to the page where a new password is asked for.
 func mailText(origin, purpose, token, lang string) (subject, body string) {
 	lang = mailLanguage(lang)
-	link := origin + "/account/?action=" + purpose + "#token=" + token
+	link := origin + "/account/?action=" + purpose + "&lang=" + lang + "#token=" + token
 	if purpose == "changed" {
 		link = origin + "/account/?action=forgot&lang=" + lang
 	}

@@ -31,6 +31,17 @@ func readMail(t *testing.T, raw []byte) (subject, body string) {
 	return subject, strings.ReplaceAll(string(text), "\r\n", "\n")
 }
 
+// mailLink is the link in the text of a mail.
+func mailLink(purpose, token, lang string) string {
+	_, body := mailText("https://example.test", purpose, token, lang)
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "https://example.test/") {
+			return line
+		}
+	}
+	return ""
+}
+
 func TestEachMailIsInOneLanguage(t *testing.T) {
 	const origin = "https://example.test"
 	token := strings.Repeat("ab", 32)
@@ -40,10 +51,10 @@ func TestEachMailIsInOneLanguage(t *testing.T) {
 		purpose, lang, subject, link string
 		says                         []string
 	}{
-		{"verify", "tr", "CelikPanel: e-posta adresinizi doğrulayın", origin + "/account/?action=verify#token=" + token, []string{"hesap oluşturuldu", "30 dakika geçerlidir", "siz oluşturmadıysanız", "3 gün sonra silinir"}},
-		{"verify", "en", "CelikPanel: confirm your email address", origin + "/account/?action=verify#token=" + token, []string{"account was created", "valid for 30 minutes", "If you did not create", "deleted after 3 days"}},
-		{"reset", "tr", "CelikPanel: parolanızı yenileyin", origin + "/account/?action=reset#token=" + token, []string{"parola yenileme istendi", "30 dakika geçerlidir", "siz istemediyseniz"}},
-		{"reset", "en", "CelikPanel: reset your password", origin + "/account/?action=reset#token=" + token, []string{"password reset was requested", "valid for 30 minutes", "If you did not request"}},
+		{"verify", "tr", "CelikPanel: e-posta adresinizi doğrulayın", origin + "/account/?action=verify&lang=tr#token=" + token, []string{"hesap oluşturuldu", "30 dakika geçerlidir", "siz oluşturmadıysanız", "3 gün sonra silinir"}},
+		{"verify", "en", "CelikPanel: confirm your email address", origin + "/account/?action=verify&lang=en#token=" + token, []string{"account was created", "valid for 30 minutes", "If you did not create", "deleted after 3 days"}},
+		{"reset", "tr", "CelikPanel: parolanızı yenileyin", origin + "/account/?action=reset&lang=tr#token=" + token, []string{"parola yenileme istendi", "30 dakika geçerlidir", "siz istemediyseniz"}},
+		{"reset", "en", "CelikPanel: reset your password", origin + "/account/?action=reset&lang=en#token=" + token, []string{"password reset was requested", "valid for 30 minutes", "If you did not request"}},
 		{"changed", "tr", "CelikPanel: parolanız değiştirildi", origin + "/account/?action=forgot&lang=tr", []string{"parolası değiştirildi", "Siz değiştirmediyseniz"}},
 		{"changed", "en", "CelikPanel: your password was changed", origin + "/account/?action=forgot&lang=en", []string{"was changed", "If you did not"}},
 	} {
@@ -170,6 +181,21 @@ func TestMailsFollowTheLanguageOfThePage(t *testing.T) {
 					t.Fatalf("%s: a mail to a stranger: %v %v", action, mails, err)
 				}
 				if action == "forgot" {
+					// The link in a browser that was never here: the page, its form and what follows
+					// are in the mail's language.
+					link, _, _ := strings.Cut(strings.TrimPrefix(mailLink("reset", token, c.lang), "https://example.test/account/?"), "#")
+					elsewhere := &signedIn{a: a, client: &http.Client{Timeout: 30 * time.Second, Jar: newJar()}}
+					_, page := elsewhere.page(t, http.MethodGet, link, nil)
+					if !strings.Contains(page, `<html lang="`+c.lang+`"`) || !strings.Contains(page, `action="/account/?action=reset&amp;lang=`+c.lang+`"`) || !strings.Contains(page, `id="email-token"`) {
+						t.Fatalf("the page behind the link: %s", page)
+					}
+					_, after := elsewhere.page(t, http.MethodPost, link, url.Values{"csrf": {elsewhere.csrf}, "token": {token}, "password": {"chosen-password-0"}})
+					if want := messages["password_reset"][map[string]int{"tr": 0, "en": 1}[c.lang]]; notice(after) != want {
+						t.Fatalf("after the new password: %s", after)
+					}
+					last(known, "changed")
+					post("forgot", url.Values{"email": {known}})
+					token = last(known, "reset")
 					post("reset", url.Values{"token": {token}, "password": {"chosen-password-1"}})
 					last(known, "changed")
 				}

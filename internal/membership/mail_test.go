@@ -158,7 +158,7 @@ func probeMailer(t *testing.T, trusted bool, host, offers string, rejectAuth boo
 	t.Helper()
 	certificate, pool := testCertificate(t)
 	port, done := smtpServer(t, certificate, offers, rejectAuth)
-	mailer := Mailer{Sender: "sender@example.test", SMTP: &SMTPConfig{Host: host, Port: port, Username: "sender@example.test", Password: isolatedPassword}}
+	mailer := Mailer{Sender: "sender@example.test", Greeting: greetingName("https://panel.example.test"), SMTP: &SMTPConfig{Host: host, Port: port, Username: "sender@example.test", Password: isolatedPassword}}
 	if trusted {
 		mailer.RootCAs = pool
 	}
@@ -203,6 +203,9 @@ func deliver(t *testing.T, offers, signIn string) {
 	if len(probe.commands) < 2 || !strings.HasPrefix(probe.commands[1], signIn) {
 		t.Fatalf("offered %s, signed in otherwise", offers)
 	}
+	if probe.commands[0] != "EHLO panel.example.test" {
+		t.Fatalf("greeting: %q", probe.commands[0])
+	}
 	if !contains(probe.commands, "MAIL FROM:<sender@example.test>") || !contains(probe.commands, "RCPT TO:<recipient@example.test>") {
 		t.Fatalf("commands: %q", probe.commands)
 	}
@@ -217,6 +220,19 @@ func deliver(t *testing.T, offers, signIn string) {
 	body, _ := io.ReadAll(quotedprintable.NewReader(message.Body))
 	if !strings.Contains(string(body), ".leading dot") {
 		t.Fatalf("body %q", body)
+	}
+}
+
+func TestTheGreetingIsTheNameOfTheSite(t *testing.T) {
+	for origin, want := range map[string]string{
+		"https://example.test": "example.test", "https://Panel.Example.test:8443": "panel.example.test",
+		"http://127.0.0.1:8379": "", "https://[::1]": "", "https://localhost": "", "": "",
+		"https://-bad.test": "", "https://two..dots.test": "", "https://under_score.test": "",
+		"https://" + strings.Repeat("a", 64) + ".test": "", "https://a.test\r\nMAIL": "",
+	} {
+		if got := greetingName(origin); got != want {
+			t.Errorf("%q: %q", origin, got)
+		}
 	}
 }
 

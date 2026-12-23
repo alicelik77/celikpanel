@@ -206,8 +206,10 @@ behind the web server of its own machine.
   mail is sent, so none is ever stored readable. The answer is the same for an address without an
   account and does not depend on the mail server; the forms that may owe a mail take at least a tenth of a
   second to answer, so that the time does not tell the two apart.
-- **A mail is in one language**, Turkish or English, that of the page the person used. The program remembers
-  it in memory only: a mail still waiting when the program is started again goes out in English.
+- **A mail is in one language**, Turkish or English, that of the page the person used, and its
+  link opens the page in that language. The program remembers it in memory only: a mail still waiting
+  when the program is started again goes out in English. The mail server is greeted with the host name
+  of `SITE_ORIGIN`.
 - **How many mails one mailbox gets** is counted when a mail was really sent, each kind for itself: three
   confirmations in an hour, `name+anything@` counted as `name@`, and three resets of one account in the
   half hour a link works. So an outsider who asks again and again cannot leave a member without a link
