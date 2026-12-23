@@ -26,7 +26,7 @@
 <p>Panel durduğunda, ulaşılamadığında ya da lisansını beklerken şunlar çalışır:</p>
 <ul><li>web siteleri (nginx, PHP-FPM) ve Node.js uygulamaları;</li><li>posta (Postfix, Dovecot) ve web postası;</li><li>yedek DNS sunucusuna giden kopya dahil DNS (BIND ya da PowerDNS);</li><li>veritabanları (MariaDB, PostgreSQL);</li><li>her sitenin kendi sistem kullanıcısının sıradan crontab'ı olan zamanlanmış görevler;</li><li>sistemin kendi certbot zamanlayıcısıyla site sertifikalarının yenilenmesi.</li></ul>
 <h2 id="needs-panel">Hâlâ panele bağlı olanlar</h2>
-<ul><li>panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;</li><li>açılışta güvenlik duvarı kurallarının geri yüklenmesi;</li><li>zamanlanmış uzak yedeklerin ve postaların uzak kopyalarının gönderilmesi.</li></ul>
+<ul><li>panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;</li><li>açılışta güvenlik duvarı kurallarının geri yüklenmesi;</li><li>sitelerin zamanlanmış yedekleri, postaların gecelik kopyaları ve ikisinin de uzak bir yere gönderilmesi.</li></ul>
 <p>CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin.</p>
 <h2 id="own-changes">Kendi yaptığınız değişiklikler</h2>
 <p>CelikPanel kendi düzenlemelerinizi fark eder ve sessizce üzerine yazmaz:</p>
@@ -51,7 +51,8 @@ sudo doveconf -n &gt; /dev/null &amp;&amp; sudo systemctl reload dovecot</code><
 <pre class="guide-code"><code>sudo systemctl status celikpanel-panel celikpanel-agent</code></pre>
 <h2 id="mail-copies">Postaların gecelik kopyaları</h2>
 <p>Kopyalar postaların yanında duran sıradan klasörlerdir ve panel olmadan da okunur: <code>/var/mail/vhosts/.celikpanel-mail-nights/d&lt;alan adı&gt;/m&lt;kutu&gt;/&lt;kopya&gt;/</code>. Her kopyada <code>mail</code>, posta sunucusunun tuttuğu biçimiyle kutunun kendisidir; <code>account.json</code> adresini ve ayarlarını, <code>night.json</code> ne zaman alındığını söyler; <code>webmail</code> web postasındaki kişileri ve ayarları tutar. Bunları yalnız root açabilir. Bir kutunun kopyalarını bulmak için:</p>
-<pre class="guide-code"><code>cd /var/mail/vhosts
+<pre class="guide-code"><code>sudo -i
+cd /var/mail/vhosts
 sudo grep -rl --include=account.json '&quot;info@example.com&quot;' .celikpanel-mail-nights</code></pre>
 <p>Adındaki sayı daha büyük olan kopya daha yenidir. İletileri kutuya, <strong>Restored</strong> altındaki klasörlere geri getirmek için ikinci bir kopya üzerinde çalışın, çünkü posta sunucusu okuduğu yere yazar; iletilerin boyutu kadar boş yer gerekir:</p>
 <pre class="guide-code"><code>sudo cp -a .celikpanel-mail-nights/d12/m34/000021-20261222T023011Z-night/mail back

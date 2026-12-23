@@ -209,11 +209,15 @@ test('the copies of a remote place are chosen by the place, brought here first, 
   await mounted(209, (method, path) => {
     if (method === 'POST' && path === '') return { job: ID, accepted: true };
     if (path.startsWith('/status')) return state;
-    return { ...copies, places: [{ id: 3, name: 'Depot' }] };
+    // A remote place's copies come without their number of messages.
+    return { copies: path.includes('place=3') ? copies.copies.map(({ at }) => ({ at })) : copies.copies, places: [{ id: 3, name: 'Depot' }] };
   }, async (tree, calls, tick) => {
     const place = tree.root.findAll((node) => node.type === 'select' && node.props.id === 'mail-back-place')[0];
+    const days = () => words(tree.root.findAll((node) => node.type === 'select' && node.props.id === 'mail-back-day')[0]);
+    assert.match(days(), /9 messages/);
     await act(async () => { place.props.onChange({ target: { value: '3' } }); for (let i = 0; i < 6; i++) await settled(); });
     assert.equal(calls.at(-1).path, '?mailbox=7&place=3');
+    assert.ok(days() && !/messages/.test(days()), days());
     await press(tree, 'data-mail-back-look');
     assert.deepEqual(calls.filter((call) => call.method === 'POST').map((call) => call.body), [{ mailbox: 7, until: '2026-12-22T02:31:00Z', place: 3 }]);
     assert.match(words(tree.toJSON()), /1\.0 MB/);

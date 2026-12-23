@@ -23,7 +23,7 @@ Panel durduğunda, ulaşılamadığında ya da lisansını beklerken şunlar ça
 
 - panelin ve posta sunucusunun kendi sertifikalarının, eski sürümlerin aldığı site sertifikalarının da yeniden alınana kadar yenilenmesi;
 - açılışta güvenlik duvarı kurallarının geri yüklenmesi;
-- zamanlanmış uzak yedeklerin ve postaların uzak kopyalarının gönderilmesi.
+- sitelerin zamanlanmış yedekleri, postaların gecelik kopyaları ve ikisinin de uzak bir yere gönderilmesi.
 
 CelikPanel'i bir sunucudan kaldırmak henüz desteklenmiyor. Dosyalarını elle silmeyin.
 
@@ -83,6 +83,7 @@ sudo systemctl status celikpanel-panel celikpanel-agent
 Kopyalar postaların yanında duran sıradan klasörlerdir ve panel olmadan da okunur: `/var/mail/vhosts/.celikpanel-mail-nights/d<alan adı>/m<kutu>/<kopya>/`. Her kopyada `mail`, posta sunucusunun tuttuğu biçimiyle kutunun kendisidir; `account.json` adresini ve ayarlarını, `night.json` ne zaman alındığını söyler; `webmail` web postasındaki kişileri ve ayarları tutar. Bunları yalnız root açabilir. Bir kutunun kopyalarını bulmak için:
 
 ```
+sudo -i
 cd /var/mail/vhosts
 sudo grep -rl --include=account.json '"info@example.com"' .celikpanel-mail-nights
 ```

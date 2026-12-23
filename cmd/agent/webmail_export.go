@@ -38,6 +38,7 @@ const (
 	webmailExportMaxRows  = 100_000
 	webmailExportMaxBytes = 64 << 20
 	webmailExportMaxDB    = 2 << 30
+	webmailExportSpare    = 64 << 20
 	webmailExportPrefix   = ".webmail-export-"
 )
 
@@ -57,6 +58,20 @@ func dropWebmailExportCopy() {
 	}
 }
 
+// webmailExportLimits bounds the copy by the size the database has now, with
+// room for what is written meanwhile, and never above webmailExportMaxDB.
+func webmailExportLimits(path string) (systemsqlite.SnapshotLimits, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return systemsqlite.SnapshotLimits{}, err
+	}
+	size := info.Size()
+	if wal, err := os.Lstat(path + "-wal"); err == nil {
+		size += wal.Size()
+	}
+	return systemsqlite.SnapshotLimits{MaxBytes: min(2*size+webmailExportSpare, webmailExportMaxDB), FreeSpaceFloor: webmailExportSpare}, nil
+}
+
 // webmailExportSnapshot copies the live database into file (a seam); found is
 // false when this server has no webmail.
 var webmailExportSnapshot = func(ctx context.Context, file *os.File) (found bool, err error) {
@@ -69,8 +84,19 @@ var webmailExportSnapshot = func(ctx context.Context, file *os.File) (found bool
 		} else if err != nil {
 			return false, err
 		}
-		return true, systemSQLiteCurrentOperations{workspaceRoot: systemSQLiteOwnerWorkspaceRoot()}.Snapshot(ctx, definition, file,
-			systemsqlite.SnapshotLimits{MaxBytes: webmailExportMaxDB, FreeSpaceFloor: transport.MailNightDiskFloorBytes})
+		limits, err := webmailExportLimits(definition.Path)
+		if err != nil {
+			return true, err
+		}
+		// The mail's part of the disk stays free where the copy lies. The
+		// copy's workspace is /tmp, often a small piece of memory: only what
+		// this database needs is asked for there.
+		if free, err := mailCopyFreeBytes(filepath.Dir(file.Name())); err != nil {
+			return true, err
+		} else if free < transport.MailNightDiskFloorBytes+limits.MaxBytes {
+			return true, errors.New("the disk is too full to copy webmail's database")
+		}
+		return true, systemSQLiteCurrentOperations{workspaceRoot: systemSQLiteOwnerWorkspaceRoot()}.Snapshot(ctx, definition, file, limits)
 	}
 	return false, nil
 }

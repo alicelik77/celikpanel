@@ -23,7 +23,7 @@ When the panel is stopped, unreachable or waiting for its license, these keep wo
 
 - renewing the panel's and the mail server's own certificates, and site certificates from older releases until they are issued again;
 - restoring the firewall policy at boot;
-- sending scheduled remote backups and the remote copies of the mail.
+- scheduled backups of sites, the nightly copies of the mail, and sending either to a remote place.
 
 Removing CelikPanel from a server is not supported yet. Do not delete its files by hand.
 
@@ -83,6 +83,7 @@ sudo systemctl status celikpanel-panel celikpanel-agent
 The copies are ordinary folders beside the mail and can be read without the panel: `/var/mail/vhosts/.celikpanel-mail-nights/d<domain>/m<mailbox>/<copy>/`. In each copy, `mail` is the mailbox as the mail server keeps it, `account.json` names its address and settings, `night.json` says when it was made, and `webmail` holds the contacts and settings of webmail. Only root can open them. To find a mailbox's copies:
 
 ```
+sudo -i
 cd /var/mail/vhosts
 sudo grep -rl --include=account.json '"info@example.com"' .celikpanel-mail-nights
 ```

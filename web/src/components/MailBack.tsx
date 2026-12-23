@@ -365,9 +365,10 @@ function Choose({ domainId, boxes, mailbox, onMailbox, onJob }: {
                             {where}
                             <Field label={t('mback.day')} htmlFor="mail-back-day" hint={t(mailbox === 0 ? 'mback.dayAllHint' : 'mback.dayHint')}>
                                 <select id="mail-back-day" className={`${inputClass} field-lg`} value={at} onChange={(e) => setUntil(e.target.value)}>
+                                    {/* A remote place's copies come without their number of messages. */}
                                     {value.copies.map((copy) => (
                                         <option key={copy.at} value={copy.at}>
-                                            {mailbox === 0 ? formatDateTime(copy.at, locale) : t('mback.dayMessages', { date: formatDateTime(copy.at, locale), n: copy.messages.toLocaleString(locale) })}
+                                            {mailbox === 0 || copy.messages === 0 ? formatDateTime(copy.at, locale) : t('mback.dayMessages', { date: formatDateTime(copy.at, locale), n: copy.messages.toLocaleString(locale) })}
                                         </option>
                                     ))}
                                 </select>

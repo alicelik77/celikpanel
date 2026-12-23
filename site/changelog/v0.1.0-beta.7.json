@@ -1,0 +1,55 @@
+{
+  "version": "v0.1.0-beta.7",
+  "published": "",
+  "notes": "docs/RELEASE-NOTES-v0.1.0-beta.7.md",
+  "source": {
+    "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:5",
+    "says": "**Mail has backups of its own.**"
+  },
+  "lines": [
+    {
+      "kind": "new",
+      "text": {
+        "en": "Every mailbox is copied once a night on the server, by itself; the last 14 nights are kept. On Debian 13 and Ubuntu 26.04 a deleted message is brought back on the screen: only what is missing comes back, and nothing in the mailbox is changed.",
+        "tr": "Her posta kutusu her gece sunucuda kendiliğinden kopyalanır; son 14 gece saklanır. Debian 13 ve Ubuntu 26.04’te silinen bir ileti ekrandan geri getirilir: yalnız eksik olan gelir, kutudaki hiçbir şey değişmez."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:27",
+        "says": "**The last 14 nights are kept.**"
+      }
+    },
+    {
+      "kind": "new",
+      "text": {
+        "en": "Optional: an encrypted copy of the mail goes once a day to S3-compatible storage or an SFTP server, and mail can be brought back from there (Debian 13, Ubuntu 26.04 or later). Both kinds of copies can be used without the panel.",
+        "tr": "İsteğe bağlı: postaların şifrelenmiş bir kopyası günde bir kez S3 uyumlu bir depoya ya da SFTP sunucusuna gider ve posta oradan da geri getirilebilir (Debian 13, Ubuntu 26.04 ya da sonrası). İki tür kopya da panel olmadan kullanılabilir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:57",
+        "says": "mailbox once a day to S3-compatible storage or an SFTP server."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "en": "A website’s contact form heard “sent” for a message the mail server had refused, and the message was lost. PHP’s mail() now answers “not sent”, so the form can show its error. Existing sites get this by themselves. To send, a site needs a mailbox’s user name and password.",
+        "tr": "Bir sitenin iletişim formu, posta sunucusunun reddettiği ileti için “gönderildi” yanıtı alıyor, ileti kayboluyordu. PHP’nin mail() işlevi artık “gönderilmedi” der ve form hatasını gösterebilir. Var olan siteler bunu kendiliğinden alır. Bir sitenin posta göndermesi için bir posta kutusunun kullanıcı adı ve parolası gerekir."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:85",
+        "says": "**A contact form no longer hears \"sent\" for a message the server refused.**"
+      }
+    },
+    {
+      "kind": "limits",
+      "text": {
+        "en": "The nightly copies are on the same disk as the mail; only a copy in another place helps when the disk is lost. A message that arrived and was deleted between two copies is in none of them. The panel brings back messages, not filters or webmail’s contacts. In scheduled tasks PHP still answers “sent” for a refused message.",
+        "tr": "Gecelik kopyalar postalarla aynı diskte durur; disk kaybolursa yalnız başka bir yerdeki kopya yardım eder. İki kopya arasında gelip silinen bir ileti hiçbir kopyada bulunmaz. Panel iletileri geri getirir; süzgeçleri ve web postasının kişilerini getirmez. Zamanlanmış görevlerde PHP, reddedilen bir ileti için hâlâ “gönderildi” der."
+      },
+      "source": {
+        "cite": "docs/RELEASE-NOTES-v0.1.0-beta.7.md:145",
+        "says": "**The nightly copies are on the same disk as the mail.**"
+      }
+    }
+  ]
+}

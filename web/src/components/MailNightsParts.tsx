@@ -6,17 +6,19 @@ import { nightReason, type NightClass, type NightPause } from '../lib/mailNights
 import { Guidance } from './kit/rows/Guidance';
 import { whoWord } from './kit/words';
 
+// `server`: the administrator's page speaks for every domain, and one of them
+// may send its own mail to a remote place.
 // What the "Mail backups" tab and page share: the sentence about the same
 // disk, the reason no mailbox can be copied, and one mailbox's reason.
 // "Posta yedekleri" sekmesi ile sayfasının ortak parçaları.
 
-export function SameDiskNote({ action }: { action?: ReactNode }) {
+export function SameDiskNote({ action, server = false }: { action?: ReactNode; server?: boolean }) {
     const { t } = useMailNightsWords();
     return (
         <div className="flex items-start gap-2 rounded-lg border border-warning-mark/50 bg-warning-mark/10 p-3 text-sm text-fg" data-mail-night-disk="">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <div className="min-w-0 space-y-2">
-                <p className="max-w-[75ch]">{t('mnight.sameDisk')}</p>
+                <p className="max-w-[75ch]">{t(server ? 'mnight.sameDiskServer' : 'mnight.sameDisk')}</p>
                 {action}
             </div>
         </div>

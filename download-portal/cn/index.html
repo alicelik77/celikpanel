@@ -146,8 +146,8 @@
 <ul class="facts">
 <li>备份文件、某个数据库，或全部一起备份，并可下载备份。</li>
 <li>恢复之前，也会备份当前状态；如果您对结果不满意，可以退回到该状态。</li>
-<li>可选：把加密副本发送到其他地方，即 S3 兼容存储或 SFTP 服务器。</li>
-<li>网站备份不包含邮箱。</li>
+<li>可选：把网站和邮件的加密副本发送到其他地方，即 S3 兼容存储或 SFTP 服务器。邮件副本要求服务器运行 Ubuntu 26.04 或 Debian 13。</li>
+<li>网站备份不包含邮件：面板每晚自动复制每个邮箱，并在服务器上保留最近 14 晚的副本。</li>
 </ul>
 </div>
 <picture class="shot wide-only">
@@ -212,7 +212,7 @@
 <div class="wire" aria-hidden="true"></div>
 <div class="box people"><strong>您的访问者</strong><p>直接访问您的网站和邮件</p></div>
 </div>
-<p class="small">要等面板恢复才能进行的：面板和邮件服务器自身证书的续期、服务器重启时的防火墙规则，以及可选的远程备份。 <a href="../guide/en/without-panel.html">不使用面板来管理服务器</a> <small class="in-en">（英文）</small></p>
+<p class="small">要等面板恢复才能进行的：面板和邮件服务器自身证书的续期、服务器重启时的防火墙规则，以及网站和邮件的新备份，包括可选的远程备份。 <a href="../guide/en/without-panel.html">不使用面板来管理服务器</a> <small class="in-en">（英文）</small></p>
 </div>
 </section>
 <section class="band" aria-labelledby="h-choose">
