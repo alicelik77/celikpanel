@@ -1,25 +1,51 @@
 """Exercise real HTTP sessions/CSRF/email links and activation without sending mail."""
-import http.cookiejar, json, re, sys, urllib.request, urllib.parse, urllib.error, sqlite3
+import hashlib, http.cookiejar, json, os, re, shutil, subprocess, sys, time, urllib.request, urllib.parse, urllib.error, sqlite3
 from pathlib import Path
 base='http://127.0.0.1:8379'
 private=Path(sys.argv[1])
 jar=http.cookiejar.CookieJar();opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 checks=0
+# The web server of the machine writes this header; the PHP service never reads it.
+seen_as={'X-Forwarded-For':'8.8.8.8'}
+def key_encrypted(change=''):
+ '''The licence's saved key, after an optional change; from SQLite, or with MEMBERSHIP_PSQL from PostgreSQL.'''
+ statement=change or "SELECT coalesce(key_encrypted,'') FROM licenses WHERE id='"+license_id+"'"
+ if os.environ.get('MEMBERSHIP_PSQL'):
+  return subprocess.run(['psql','-XAtq','-v','ON_ERROR_STOP=1','-c',statement],check=True,capture_output=True,text=True).stdout.strip()
+ with sqlite3.connect(private/'members.sqlite') as db:
+  row=db.execute(statement).fetchone()
+  return row[0] if row else ''
 def check(value,label):
  global checks
  assert value,label
  checks+=1
 def request(action='home',data=None,origin=None):
- headers={}
+ headers=dict(seen_as)
  if origin:headers['Origin']=origin
  req=urllib.request.Request(base+'/account/?action='+action,data=None if data is None else urllib.parse.urlencode(data).encode(),headers=headers)
  try:
   with opener.open(req,timeout=20) as r:return r.status,r.read().decode(),r.headers
  except urllib.error.HTTPError as e:return e.code,e.read().decode(),e.headers
+def checked(body):
+ '''The answer to the Go service's sign-up check, from its own script where there is a node; nothing for the PHP page.'''
+ found=re.search(r'data-ticket="([^"]+)".*?data-parts="(\d+)" data-bits="(\d+)" data-least="(\d+)"',body)
+ if not found:return {}
+ ticket,parts,bits,least=found[1],int(found[2]),int(found[3]),int(found[4]);nonce=ticket.split('.')[0];opened=time.time()
+ if shutil.which('node'):
+  run='globalThis.self={postMessage:a=>console.log(a)};require("vm").runInThisContext(require("fs").readFileSync(0,"utf8"));self.onmessage({data:%s})'%json.dumps({'nonce':nonce,'parts':parts,'bits':bits})
+  work=subprocess.run(['node','-e',run],input=request('check.js')[1],check=True,capture_output=True,text=True,timeout=60).stdout.strip()
+ else:
+  work=','.join(next(str(n) for n in range(1<<62) if int.from_bytes(hashlib.sha256(f'{nonce}:{i}:{n}'.encode()).digest()[:4],'big')>>(32-bits)==0) for i in range(parts))
+ time.sleep(max(0,least/1000+.1-(time.time()-opened)))
+ return {'ticket':ticket,'work':work}
 def csrf(body):return re.search(r'name="csrf" value="([a-f0-9]{64})"',body)[1]
 def latest(purpose,email):
- messages=[json.loads(p.read_text()) for p in sorted((private/'mail').glob('*.json'),key=lambda p:p.stat().st_mtime_ns)]
- return [m for m in messages if m['purpose']==purpose and m['email']==email][-1]['token']
+ for _ in range(100): # the Go service mails a moment after its answer
+  messages=[json.loads(p.read_text() or '{}') for p in sorted((private/'mail').glob('*.json'),key=lambda p:p.stat().st_mtime_ns)]
+  found=[m['token'] for m in messages if m and m['purpose']==purpose and m['email']==email]
+  if found:return found[-1]
+  time.sleep(0.05)
+ raise AssertionError('no '+purpose+' mail')
 status,body,headers=request('register')
 check(status==200 and '<form' in body,'register page')
 check('no-store' in headers.get('Cache-Control',''),'no cache')
@@ -30,8 +56,8 @@ check('Oturumunuz yenilendi' in bad,'CSRF rejects')
 check(not list((private/'mail').glob('*.json')),'CSRF does not send mail')
 _,bad,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad)},'https://attacker.example')
 check('İstek tamamlanamadı' in bad,'cross-origin rejected')
-_,body,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad)})
-check('e-posta gönderildi' in body,'registration feedback')
+_,body,_=request('register',{'email':email,'terms':'yes','csrf':csrf(bad),**checked(bad)})
+check('e-posta gönderildi' in body or 'e-posta yola çıktı' in body,'registration feedback')
 token=latest('verify',email)
 _,body,_=request('verify')
 _,body,_=request('verify',{'csrf':csrf(body),'token':token,'password':password})
@@ -54,7 +80,7 @@ _,body,_=request('reveal',{'csrf':csrf(body),'id':'f'*32,'password':password})
 check(key not in body,'other license cannot be revealed')
 
 def api(action,data):
- req=urllib.request.Request(base+'/account/?action='+action,data=json.dumps(data).encode(),headers={'Content-Type':'application/json'})
+ req=urllib.request.Request(base+'/account/?action='+action,data=json.dumps(data).encode(),headers={'Content-Type':'application/json',**seen_as})
  try:
   with urllib.request.urlopen(req,timeout=20) as r:return r.status,json.load(r)
  except urllib.error.HTTPError as e:return e.code,json.load(e)
@@ -75,14 +101,12 @@ check('Remove license' in body and 'timedatectl set-ntp true' in body,'remove li
 _,body,_=request('remove&id='+license_id+'&lang=en')
 check('This license is used by fixture.example.com' in body and 'cannot be undone' in body,'removal names the bound server')
 _,body,_=request('terms&lang=en');check('Terms and data notice' in body and 'up to 7 days' in body and '60 seconds' not in body,'terms reachable')
-with sqlite3.connect(private/'members.sqlite') as db:
- db.execute('UPDATE licenses SET key_encrypted=NULL WHERE id=?',(license_id,))
+key_encrypted("UPDATE licenses SET key_encrypted=NULL WHERE id='"+license_id+"'")
 _,body,_=request('home&lang=en')
 check('This older license key cannot be displayed.' in body and 'Create replacement key' in body,'legacy key has a clear replacement path')
 check('action=remember' not in body,'no save key action')
 _,body,_=request('remember',{'csrf':csrf(body),'id':license_id,'password':password,'key':key})
-with sqlite3.connect(private/'members.sqlite') as db:
- check(db.execute('SELECT key_encrypted FROM licenses WHERE id=?',(license_id,)).fetchone()[0] is None,'removed save endpoint cannot store a key')
+check(key_encrypted()=='','removed save endpoint cannot store a key')
 _,body,_=request('remember&id='+license_id)
 check('name="key"' not in body and 'Your licenses' in body,'old save link returns to licenses without a save form')
 _,body,_=request('forgot');_,body,_=request('forgot',{'csrf':csrf(body),'email':email})

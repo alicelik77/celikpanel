@@ -190,9 +190,77 @@ zamanlayıcısı yoktu. Kaynak oluşturma işlemleri yerel imzalı kaydı kullan
 oturum açma ve bakım erişimi açık kalıyordu. Bu paragraf geçmiş davranışın
 kaydıdır; bugün bu istisnaların bulunduğu vaadi değildir.
 
+## Program olarak üye hizmeti (PostgreSQL)
+
+`cmd/membership`, hesap sayfalarını ve panel API'sini `/account/` adresinde sunar (D-047'nin 22
+Aralık 2026 değişikliği). Kendi makinesinin web sunucusunun arkasında, yalnız yerel adreste
+ya da `-listen=unix:/YOL` ile bir soket dosyasında dinler.
+
+- **Başlatma:** `membership serve -private=DIR -behind-web-server -create-tables`. `HOST` ve `PORT`
+  ortamdan gelir. `membership public-key -private=DIR`, `DIR` içindeki anahtarın açık yarısını yazar
+  ve kurulu panellerin tanıdığı anahtar değilse hatayla biter.
+- **`DIR`** yalnız programın kendi hesabına açıktır ve bütün web klasörlerinin dışındadır. İçinde
+  `signing.key` (base64, izin 0600; bağlantı ya da daha geniş izin reddedilir) ve giriş yapmış
+  üyelerin oturum dosyaları bulunur. Program anahtar üretmez ve yazmaz. `DIR` klasörünü içeren yedek, anahtarı da içerir.
+- **Ortam:** `SITE_ORIGIN`; `PGDATABASE`, `PGUSER`, `PGPASSWORD` ve gerekirse `PGHOST`, `PGPORT`;
+  `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD` ve gerekirse `SMTP_PORT` (465), `MAIL_SENDER` (giriş
+  yapan posta kutusu). Başka makinedeki veritabanı `PGSSLMODE=verify-full` ister. Posta yalnız
+  doğrulanmış TLS üzerinden ve giriş yapmış bir posta kutusuyla çıkar.
+- **Tablolar** yalnız `-create-tables` ile, yalnız tamamen boş bir veritabanında, ya hepsi ya hiçbiri
+  olarak yapılır. Başka bir şey tutan veritabanı reddedilir ve ona dokunulmaz; tabloları zaten tutan
+  veritabanı olduğu gibi kullanılır.
+- **Okuduğuna göre karar veren değişiklikler** (kayıt, etkinleştirme, tek sunucu kuralı, çıkarma,
+  değiştirme, kaldırma) önce veritabanının tek kilidini alır; asla doğru olmaması gerekeni tabloların
+  kendi kısıtları reddeder.
+- **Ziyaretçinin adresi** `X-Forwarded-For` başlığının son değeridir ve yalnız makinenin kendi web
+  sunucusundan kabul edilir; başlığı web sunucusu kendisi yazmalıdır
+  (`proxy_set_header X-Forwarded-For $remote_addr`). Kullanılabilir değer yoksa yanıt 503'tür. Aynı
+  makinede porta erişebilen başka bir program istediği adresi bildirebilir: güvenmediğiniz
+  programları yanında çalıştırmayın.
+- **Posta bir giden kutusunda bekler.** İstek yalnız üyeye bir posta gönderileceğini kaydeder; program
+  gönderir, posta sunucusu yoksa 1, 5, 15, 60 ve 180 dakika sonra yeniden dener. Doğrulama postasından
+  ve bilgilendirmeden bir gün, parola sıfırlamadan yarım saat sonra vazgeçilir. Bağlantı posta
+  gönderilirken üretilir; hiçbiri okunabilir biçimde saklanmaz. Yanıt, hesabı olmayan bir adres için de
+  aynıdır ve posta sunucusuna bağlı değildir; posta doğurabilen formlar en az saniyenin onda biri kadar
+  sonra yanıt verir, böylece süre de ikisini ayırt ettirmez.
+- **Bir posta kutusuna kaç posta gideceği**, posta gerçekten gönderildiğinde ve her tür için ayrı sayılır:
+  saatte üç doğrulama (`ad+herhangi@`, `ad@` sayılır) ve tek hesap için, bağlantının geçerli olduğu yarım
+  saatte üç sıfırlama. Böylece durmadan istek yapan biri, üyeyi çalışan bir bağlantıdan yoksun
+  bırakamaz. Sınır aşılınca posta gitmez, yanıt aynı kalır.
+- **Kayıt korunur**, çünkü kimsenin doğrulamadığı bir adrese posta gönderir. Bunu yapabilen iki form
+  (hesap oluştur, doğrulama postasını yeniden gönder) sayfanın betiğinden kısa, sessiz bir hesap ister;
+  betik kapalıysa bunu söyler ve kullanılamaz. Bir bilet bir kez, tek form ve tek oturum için, yarım
+  saat boyunca ve en erken üç saniye sonra geçerlidir; insanın görmediği bir alan boş kalmalıdır. Bütün
+  ziyaretçilere birlikte saatte 20, günde 60 böyle posta gider; aşılırsa yalnız kayıt bekler. Parola
+  sıfırlama yalnız doğrulanmış adreslere gider ve bu sayıya girmez. Adresi doğrulanmayan hesap üç gün
+  sonra silinir.
+- **Parola** 8–128 karakterdir, en az bir harf ve bir rakam içerir. Tek hesap için bir adresten 15
+  dakikada on deneme, bütün adreslerden birlikte 15 dakikada yirmi yanlış deneme yapılabilir; ikinci
+  sınıra dışarıdan biri ulaşabilir, bu yüzden kendiliğinden biter ve postayla belirlenen yeni parola onu,
+  belirlendiği adres için birinci sınırı da hemen kaldırır; hep yeni ağlardan denemeyi sürdüren biri ona yeniden ulaşabilir. Giriş yapmışken parola
+  soran bütün formlar 15 dakikada on denemeyi paylaşır.
+- **Adrese göre istek sınırları:** bir IPv6 adresi /64 ağıyla sayılır. Panellerin bir adresten dakikada 60
+  isteği vardır ve aynı /64 içindeki sunucular bunu paylaşır; hakkı bitmiş bulan panel sonra yeniden sorar.
+  Sayfaların formları /64 başına (15 dakikada 30) ve /48 başına (120) sayılır. Birlikte davranan çok sayıda
+  IPv4 adresi girişi yine de yavaşlatabilir, çünkü aynı anda yalnız iki parola denetlenir; durduklarında düzelir.
+- **Oturumlar.** Yalnız giriş yapmış üyenin, en çok 12 saatlik bir oturum dosyası vardır. Ziyaretçinin
+  form değeri, dili ve bildirimi imzalı bir çerezdedir; onun için hiçbir şey saklanmaz. Tek oturumun
+  istekleri sırayla yanıtlanır; sekizden fazlası beklerse ya da bekleme beş saniyeyi geçerse yanıt 503'tür.
+- **Üye**, hesap sayfasında parolasını değiştirir (şimdiki parola sorulur) ya da her yerden çıkış yapar.
+  Diğer bütün oturumlar ve kullanılmamış sıfırlama bağlantıları biter; değişiklikten sonra bilgilendirme
+  postası gider.
+- **Veritabanı yanıt vermezse**, başka sürümdeyse ya da henüz lisans tutmuyorsa yanıt 503'tür ve
+  paneller kayıtlarını korur. Bizim anahtarımızla yapılmış, bu veritabanının tanımadığı bir lisansa
+  ait belirtecin yanıtı da budur. `-database-is-authority`, bilerek yapılan bir geri yüklemeden sonra
+  bu son kuralı kaldırır.
+- **Lisansın kendi sunucusu öteki adres ailesinden bağlanırsa** (IPv4'e bağlıyken IPv6'dan ya da tersi) ve
+  bunu sunucu kimliği ile belirteci kanıtlarsa, yenileme isteği `license_in_use` değil 503 yanıtı alır:
+  panel kaydını korur ve yeniden sorar. Bağ değişmez; kalıcı olarak değişen sunucu için lisansın
+  sunucudan çıkarılması gerekir. Aynı ailenin başka bir adresi önceki gibi reddedilir.
+
 ## IP bağı ve korunan imzalı kayıtların uyumluluğu
 
-Merkezi API kaynak IP'yi yalnız web sunucusunun REMOTE_ADDR değerinden alır;
+PHP hizmeti kaynak IP'yi yalnız web sunucusunun REMOTE_ADDR değerinden alır;
 istemci JSON'undan veya yönlendirme başlıklarından almaz. Önündeki vekil sunucu,
 gerçek bağlantı IP'sini güvenilir biçimde sağlamalıdır. IPv4 eşlemeli IPv6
 adresleri normalleştirilir. Özel ve ayrılmış kaynak adresler reddedilir.

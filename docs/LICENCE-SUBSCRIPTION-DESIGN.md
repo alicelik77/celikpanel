@@ -655,6 +655,9 @@ EU) need anything more for these service messages is for the owner's adviser to 
 
 ### Storage, backups, what is never stored
 
+- **Changed on 22 December 2026 (D-047's amendment of that date):** the member service uses
+  PostgreSQL; the next point is kept as the record of the earlier choice. The tables of
+  sections d and e become schema version 2 of that database.
 - **SQLite stays.** One host, a handful of writes per hour, WAL and `BEGIN IMMEDIATE` already
   in place (`Service.php:26`, `:77-82`); orders and webhooks do not change the scale. A move
   to a server database is not needed and would add a service to operate.
