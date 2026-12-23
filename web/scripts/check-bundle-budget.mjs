@@ -714,6 +714,11 @@ const screenPartBudgets = {
   // over its ceiling with them; no existing part's budget is raised. Set with at least 25% headroom
   // from its larger built file (Turkish, measured 0.97 KiB raw / 0.48 KiB gzip); mailDatabases is 42.71 / 11.95 KiB after.
   mailboxSize: kib(2, 1),
+  // 23 December 2026: what the remote copy of the mail says outside its own page (pnow.mail_remote.,
+  // the activity log's words, its refusals). A new part, since "dashboard" and "errors" are near
+  // their budgets; no existing part's budget is raised; set with at least 25% headroom from its
+  // larger built file (Turkish, measured 3.89 KiB raw / 1.39 KiB gzip).
+  mailRemoteLines: kib(5, 1.75),
 }
 
 // Translation chunks, named by source. The shell halves are held to the

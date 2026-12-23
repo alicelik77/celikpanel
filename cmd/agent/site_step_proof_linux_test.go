@@ -128,6 +128,7 @@ var siteStepExceptions = map[string]string{
 	"MailBackRunningV1":               "names the mailboxes a return in the Agent's memory waits or works for",
 	"MailBackMessagesV1":              "reads one page of a job's list, named by its random id and the domain it was started for",
 	"MailBackPutV1":                   "adds messages to the mailbox the job was started for, through the mail store; never a site's home",
+	"MailEngineRunV1":                 "runs the backup program on a mailbox's nightly copy, never a site's home: the folder is made of the two numbers, and only a copy whose own record carries the mailbox's address is sent",
 	"MailBackStopV1":                  "ends a job in the Agent's memory, named by its random id and the domain it was started for",
 	"ApplySiteSlicesV1":               "every site's resource slice at once, named by site ids",
 	"SiteSlicesStatusV1":              "every site's resource slice at once; reads only",

@@ -92,7 +92,13 @@ func (n *mailNights) close() { n.root.Close(); n.dir.Close() }
 // without an error when it is not there and create is false. Every step
 // inside it goes through this one opened folder, never through its path.
 func openMailNights(create bool) (*mailNights, error) {
-	mailRoot, err := openManagedMailRoot()
+	return openMailCopies(create, mailNightsFolder)
+}
+
+// openMailCopies opens a root-only folder of copies below the mail root: the
+// nights, or one job's copies from the remote place (mail_engine_linux.go).
+func openMailCopies(create bool, names ...string) (*mailNights, error) {
+	at, err := openManagedMailRoot()
 	if errors.Is(err, unix.ENOENT) {
 		if !create {
 			return nil, nil
@@ -102,30 +108,34 @@ func openMailNights(create bool) (*mailNights, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer unix.Close(mailRoot)
-	if create {
-		if err := unix.Mkdirat(mailRoot, mailNightsFolder, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
-			return nil, mailNightEntryFailure(err, mailNightsFolder)
-		}
-	}
-	fd, err := openMailDirectoryAt(mailRoot, mailNightsFolder)
-	if errors.Is(err, unix.ENOENT) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, mailNightFolderFailure(err, "the folder of the mail copies")
-	}
 	uid, gid := quarantineOwnerIDs()
-	if err := errors.Join(unix.Fchown(fd, uid, gid), unix.Fchmod(fd, 0o700)); err != nil {
-		unix.Close(fd)
-		return nil, fmt.Errorf("close the folder of the mail copies to others: %w", err)
+	for _, name := range names {
+		if create {
+			if err := unix.Mkdirat(at, name, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+				unix.Close(at)
+				return nil, mailNightEntryFailure(err, name)
+			}
+		}
+		fd, err := openMailDirectoryAt(at, name)
+		unix.Close(at)
+		if errors.Is(err, unix.ENOENT) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, mailNightFolderFailure(err, "the folder of the mail copies")
+		}
+		if err := errors.Join(unix.Fchown(fd, uid, gid), unix.Fchmod(fd, 0o700)); err != nil {
+			unix.Close(fd)
+			return nil, fmt.Errorf("close the folder of the mail copies to others: %w", err)
+		}
+		at = fd
 	}
-	root, err := os.OpenRoot(fmt.Sprintf("/proc/self/fd/%d", fd))
+	root, err := os.OpenRoot(fmt.Sprintf("/proc/self/fd/%d", at))
 	if err != nil {
-		unix.Close(fd)
+		unix.Close(at)
 		return nil, fmt.Errorf("open the folder of the mail copies: %w", err)
 	}
-	return &mailNights{root: root, dir: os.NewFile(uintptr(fd), mailNightsFolder)}, nil
+	return &mailNights{root: root, dir: os.NewFile(uintptr(at), names[len(names)-1])}, nil
 }
 
 func mailNightDomainDir(domainID int) string { return "d" + strconv.Itoa(domainID) }
@@ -342,6 +352,7 @@ func thinMailNights(ctx context.Context, req *transport.MailNightThinRequest, re
 // keepMailNightFloor is makeRoom without a copy to be made.
 func keepMailNightFloor() ([]transport.MailNightEvicted, error) {
 	sweepMailBack()
+	sweepMailFetched()
 	nights, err := openMailNights(false)
 	if err != nil || nights == nil {
 		return nil, err

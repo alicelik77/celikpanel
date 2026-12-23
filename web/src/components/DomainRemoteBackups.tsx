@@ -319,6 +319,7 @@ function Schedules({ domainId, site, canChange, answer, onChanged }: {
             showToast('success', t('rbak.sched.saved'));
             setEditing(null);
             onChanged();
+            if (body.mail !== undefined) invalidate('mail');
         } finally {
             setWorking(null);
         }
@@ -366,7 +367,7 @@ function Schedules({ domainId, site, canChange, answer, onChanged }: {
                 ))}
             </ul>
             {canChange && (editing && editing.policy === null ? (
-                <ScheduleEditor idPrefix="rbak-site-policy-new" destinations={free} busy={working !== null}
+                <ScheduleEditor idPrefix="rbak-site-policy-new" destinations={free} busy={working !== null} mailOf={domainId}
                     onSave={(body) => void save(body)} onCancel={() => setEditing(null)} />
             ) : free.length > 0 && (
                 <Button icon={Plus} disabled={working !== null} className="max-sm:min-h-11" onClick={() => setEditing({ policy: null })}>

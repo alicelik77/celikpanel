@@ -539,6 +539,11 @@ func matchDomainSubroute(r *http.Request) (domainSubroute, bool) {
 	case "mail/restore":
 		// Bringing mail back from those copies (mail_back.go).
 		match.kind, match.methods = mailBackRoute, getPost
+	case "mail/remote":
+		// The remote copies of those (mail_remote_handlers.go).
+		match.kind, match.methods = mailRemoteRoute, []string{http.MethodGet, http.MethodPut}
+	case "mail/remote/send", "mail/remote/renew", "mail/remote/remove":
+		match.kind, match.methods = mailRemoteRoute, []string{http.MethodPost}
 	case "mail/restore/status", "mail/restore/messages":
 		match.kind, match.methods = mailBackRoute, []string{http.MethodGet}
 	case "mail/restore/put", "mail/restore/stop":
@@ -772,6 +777,8 @@ func (p *Panel) handleDomainSubroute(w http.ResponseWriter, r *http.Request) {
 		p.handleDomainMailNights(w, r, match.domainID)
 	case mailBackRoute:
 		p.handleDomainMailBack(w, r, match.domainID)
+	case mailRemoteRoute:
+		p.handleDomainMailRemote(w, r, match.domainID)
 	case "mail":
 		p.handleDomainMail(w, r)
 	case "app-install":
@@ -2066,6 +2073,8 @@ func main() {
 	http.HandleFunc(mailSearchPath, panel.handleMailSearch)
 	http.HandleFunc(mailNightsPath, panel.handleMailNights)
 	http.HandleFunc(mailNightsThinPath, panel.handleMailNightsThin)
+	http.HandleFunc(mailRemotePath, panel.handleMailRemote)
+	http.HandleFunc(mailRemotePath+"/", panel.handleMailRemote)
 	http.HandleFunc(mailOutgoingReportPath, panel.handleMailOutgoing)
 	http.HandleFunc(mailOutgoingNoticesPath, panel.handleOutgoingNotices)
 	http.HandleFunc(mailOutgoingNoticesPath+"/", panel.handleOutgoingNotices)
@@ -2181,6 +2190,7 @@ func main() {
 	panel.startRemoteBackupWorker()
 	panel.startMailSearchWorker()
 	panel.startMailNightWorker()
+	panel.startMailRemoteWorker()
 	panel.startMailCopyWorker()
 	panel.startCertRenewalScheduler()
 	// 20 Dec 2026: webmail without an address gets one by itself, carrying

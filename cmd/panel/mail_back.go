@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -21,8 +22,9 @@ import (
 // (internal/transport/mail_back_contracts.go); the Panel decides who may ask
 // and for which mailboxes, and writes the activity log.
 //
-//	GET  mail/restore?mailbox=<id, or 0 for every mailbox>  the copies to choose from
-//	POST mail/restore            {mailbox, until}            compares; answers the job
+//	GET  mail/restore?mailbox=<id, or 0 for every mailbox>&place=<remote destination>  the copies to choose from
+//	POST mail/restore            {mailbox, until, place}     compares; answers the job. With a place
+//	                             what is missing is first fetched from there (mail_remote_run.go)
 //	GET  mail/restore/status?job=
 //	GET  mail/restore/messages?job=&part=&folder=&from=      sender, subject, date
 //	POST mail/restore/put        {job, choices}
@@ -211,6 +213,13 @@ func (p *Panel) answerMailBackCopies(w http.ResponseWriter, r *http.Request, dom
 		writeClientError(w, http.StatusBadRequest, "the mailbox was not named correctly")
 		return
 	}
+	place := int64(0)
+	if named := r.URL.Query().Get("place"); named != "" {
+		if place, err = strconv.ParseInt(named, 10, 64); err != nil || place < 0 {
+			writeClientError(w, http.StatusBadRequest, "the place was not named correctly")
+			return
+		}
+	}
 	boxes, err := p.mailBackBoxes(r.Context(), domainID, mailbox)
 	if err != nil {
 		writeServerError(w, err)
@@ -224,13 +233,94 @@ func (p *Panel) answerMailBackCopies(w http.ResponseWriter, r *http.Request, dom
 		writeServerError(w, err)
 		return
 	}
+	places, copies, err := p.mailBackPlaces(r, domainID, boxes, place)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if place != 0 {
+		resp = transport.MailBackCopiesResponse{Copies: copies, Running: resp.Running}
+	}
 	if resp.Copies == nil {
 		resp.Copies = []transport.MailBackCopy{}
 	}
 	if !callerIsAdmin(r) {
 		resp.Detail = ""
 	}
-	_ = json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(struct {
+		transport.MailBackCopiesResponse
+		Places []mailBackPlace `json:"places"`
+	}{resp, places})
+}
+
+type mailBackPlace struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// mailBackPlaces are the remote places that hold copies of exactly these
+// mailboxes, and the copies at one of them: all of one mailbox, or the last
+// of each day of several. It reads what the last run listed there.
+func (p *Panel) mailBackPlaces(r *http.Request, domainID int, boxes []transport.MailBackMailbox, place int64) ([]mailBackPlace, []transport.MailBackCopy, error) {
+	ctx := r.Context()
+	places := []mailBackPlace{}
+	site, err := p.loadRemoteDomain(ctx, domainID)
+	if err != nil {
+		return nil, nil, err
+	}
+	stores, err := p.mailRemoteStores(ctx, `WHERE s.domain_id = ? AND s.removing = 0 AND s.copies > 0 ORDER BY s.destination_id, s.id`, domainID)
+	if err != nil {
+		return nil, nil, err
+	}
+	shown := map[int64]bool{}
+	last := map[string]transport.MailBackCopy{}
+	for _, s := range stores {
+		if !slices.Contains(boxes, transport.MailBackMailbox{AccountID: int(s.AccountID), Address: s.Address, CreatedAt: s.AccountMade}) {
+			continue
+		}
+		if _, known := shown[s.DestinationID]; !known {
+			d, err := p.loadRemoteDestination(ctx, s.DestinationID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if shown[s.DestinationID] = p.mailRemoteShown(r, site, s.DestinationID); shown[s.DestinationID] {
+				places = append(places, mailBackPlace{d.ID, d.Name})
+			}
+		}
+		if s.DestinationID != place || !shown[place] {
+			continue
+		}
+		rows, err := p.db.GetDB().QueryContext(ctx, `SELECT at, kind FROM mail_remote_copies WHERE store_id = ?`, s.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var one transport.MailBackCopy
+			if err := rows.Scan(&one.At, &one.Kind); err != nil {
+				return nil, nil, err
+			}
+			key := one.At
+			if len(boxes) > 1 {
+				one.Kind = ""
+				if at, err := time.Parse(time.RFC3339, one.At); err == nil {
+					key = at.UTC().Format(time.DateOnly)
+				}
+			}
+			if one.At >= last[key].At {
+				last[key] = one
+			}
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil, nil, err
+		}
+	}
+	copies := []transport.MailBackCopy{}
+	for _, one := range last {
+		copies = append(copies, one)
+	}
+	slices.SortFunc(copies, func(a, b transport.MailBackCopy) int { return strings.Compare(b.At, a.At) })
+	return places, copies, nil
 }
 
 // writeMailBackAnswer: a refusal of the Agent is an answer with its reason,
@@ -249,8 +339,9 @@ func (p *Panel) startMailBackLook(w http.ResponseWriter, r *http.Request, domain
 	var body struct {
 		Mailbox int    `json:"mailbox"`
 		Until   string `json:"until"`
+		Place   int64  `json:"place"`
 	}
-	if err := decodeStrictJSON(w, r, &body); err != nil || body.Mailbox < 0 {
+	if err := decodeStrictJSON(w, r, &body); err != nil || body.Mailbox < 0 || body.Place < 0 {
 		writeClientError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -284,7 +375,22 @@ func (p *Panel) startMailBackLook(w http.ResponseWriter, r *http.Request, domain
 	}
 	person, _ := auditPerson(r)
 	var answer transport.MailBackAnswer
-	if err := mailBackAgent(p, ctx, "look", &transport.MailBackLookRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
+	if body.Place != 0 {
+		places, _, err := p.mailBackPlaces(r, domainID, boxes, 0)
+		if err != nil {
+			writeServerError(w, err)
+			return
+		}
+		if !slices.ContainsFunc(places, func(one mailBackPlace) bool { return one.ID == body.Place }) {
+			writeMailBackAnswer(w, r, "", transport.MailBackAnswer{Code: transport.MailBackCodeNoCopy, Class: transport.MailBackClassOf(transport.MailBackCodeNoCopy)})
+			return
+		}
+		answer.Accepted = true
+		if refused := p.startMailRemoteFetch(&mailRemoteFetch{job: job, domainID: domainID, destination: body.Place, customer: customer, person: person,
+			until: body.Until, boxes: boxes}); refused != nil {
+			answer = *refused
+		}
+	} else if err := mailBackAgent(p, ctx, "look", &transport.MailBackLookRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		JobID: job, DomainID: domainID, Mailboxes: boxes, Until: body.Until, Customer: customer, Person: person}, &answer); err != nil {
 		writeServerError(w, err)
 		return
@@ -297,6 +403,9 @@ func (p *Panel) startMailBackLook(w http.ResponseWriter, r *http.Request, domain
 	if body.Mailbox != 0 {
 		details["mailbox"] = boxes[0].Address
 	}
+	if body.Place != 0 {
+		details["place"] = body.Place
+	}
 	p.auditDetailed(r, "mail.back.look", "domain", domainID, details)
 	rememberMailBackLook(r, job)
 	writeMailBackAnswer(w, r, job, answer)
@@ -308,10 +417,13 @@ func (p *Panel) answerMailBackStatus(w http.ResponseWriter, r *http.Request, dom
 		writeClientError(w, http.StatusBadRequest, "the job was not named correctly")
 		return
 	}
-	var resp transport.MailBackStatusResponse
-	if err := mailBackAgent(p, r.Context(), "status", &transport.MailBackStatusRequest{DomainID: domainID, JobID: job}, &resp); err != nil {
-		writeServerError(w, err)
-		return
+	// While its copy is fetched, the job is the Panel's; then the Agent's.
+	resp, fetching := p.mailRemoteFetchStatus(domainID, job)
+	if !fetching {
+		if err := mailBackAgent(p, r.Context(), "status", &transport.MailBackStatusRequest{DomainID: domainID, JobID: job}, &resp); err != nil {
+			writeServerError(w, err)
+			return
+		}
 	}
 	own, admin := ownMailBackLook(r, job), callerIsAdmin(r)
 	if !own && resp.State == transport.MailBackReady {
@@ -495,7 +607,9 @@ func (p *Panel) stopMailBack(w http.ResponseWriter, r *http.Request, domainID in
 		return
 	}
 	var answer transport.MailBackAnswer
-	if err := mailBackAgent(p, r.Context(), "stop", &transport.MailBackStopRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
+	if p.stopMailRemoteFetch(domainID, body.Job) {
+		answer.Accepted = true
+	} else if err := mailBackAgent(p, r.Context(), "stop", &transport.MailBackStopRequest{ExpectedBuildCommit: strings.TrimSpace(buildCommit),
 		DomainID: domainID, JobID: body.Job}, &answer); err != nil {
 		writeServerError(w, err)
 		return

@@ -1,6 +1,7 @@
 import { useI18n } from './index';
 import type { TranslationKey } from './en';
-import { mailNightsTranslation, type MailNightsKey } from './mailNights';
+import type { MailNightsKey } from './mailNights';
+import { mailRemoteTranslation, type MailRemoteKey } from './mailRemote';
 import { enMailBack, type MailBackKey } from './mailBack/en';
 import { trMailBack } from './mailBack/tr';
 
@@ -8,15 +9,15 @@ import { trMailBack } from './mailBack/tr';
 // It is bundled with the lazy chunk that uses it.
 // Sayfaya bağlı metin: önyükleme paketine girmez.
 export function mailBackTranslation(locale: string | undefined, key: string, values?: Record<string, string | number>): string | null {
-    if ((locale !== 'en' && locale !== 'tr') || !(key in enMailBack)) return mailNightsTranslation(locale, key, values);
+    if ((locale !== 'en' && locale !== 'tr') || !(key in enMailBack)) return mailRemoteTranslation(locale, key, values);
     let value: string = (locale === 'tr' ? trMailBack : enMailBack)[key as MailBackKey];
     for (const [name, replacement] of Object.entries(values || {})) value = value.split(`{${name}}`).join(String(replacement));
     return value;
 }
 
-export type MailBackWordKey = TranslationKey | MailNightsKey | MailBackKey;
+export type MailBackWordKey = TranslationKey | MailNightsKey | MailRemoteKey | MailBackKey;
 
-/** useI18n whose t also knows the copy of bringing mail back and of the nightly copies. */
+/** useI18n whose t also knows the copy of bringing mail back, of the nightly copies and of the remote ones. */
 export function useMailBackWords() {
     const i18n = useI18n();
     return {

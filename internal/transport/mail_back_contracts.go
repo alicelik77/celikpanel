@@ -32,6 +32,7 @@ const (
 // The states of a job.
 const (
 	MailBackWaiting   = "waiting"
+	MailBackFetching  = "fetching" // from the remote place; the Panel's own part
 	MailBackComparing = "comparing"
 	MailBackReady     = "ready"
 	MailBackPutting   = "putting"
@@ -120,6 +121,8 @@ type MailBackLookRequest struct {
 	// each of them (cmd/agent/mail_back_turns.go).
 	Customer int `json:"customer,omitempty"`
 	Person   int `json:"person,omitempty"`
+	// Fetched: the copies were brought from the remote place for this job.
+	Fetched bool `json:"fetched,omitempty"`
 }
 
 // MailBackRunningRequest asks which mailboxes of a domain a return waits or
@@ -183,10 +186,20 @@ type MailBackStatusResponse struct {
 	Total int `json:"total,omitempty"`
 	// Current is the mailbox being worked on.
 	Current string         `json:"current,omitempty"`
+	Fetch   *MailBackFetch `json:"fetch,omitempty"`
 	Parts   []MailBackPart `json:"parts,omitempty"`
 	Code    string         `json:"code,omitempty"`
 	Class   string         `json:"class,omitempty"`
 	Detail  string         `json:"detail,omitempty"`
+}
+
+// MailBackFetch is how far a copy came from the remote place: which of the
+// job's mailboxes, and its bytes when they are known.
+type MailBackFetch struct {
+	Mailbox   int   `json:"mailbox"`
+	Mailboxes int   `json:"mailboxes"`
+	Done      int64 `json:"done"`
+	Total     int64 `json:"total"`
 }
 
 // MailBackMessagesRequest reads one page of a folder's missing messages, the

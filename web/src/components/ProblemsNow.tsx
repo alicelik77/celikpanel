@@ -146,6 +146,7 @@ export type ProblemKind =
     | 'vpn_forward_unknown'
     | 'site_address_block'
     | 'mail_delivery_blocked'
+    | 'mail_remote'
     | 'site_view';
 
 // S4 R1 second fix round: the administrator's "close it again" runs on the
@@ -279,6 +280,9 @@ const KINDS: readonly ProblemKind[] = [
     // 19 Dec 2026: Postfix cannot deliver mail to this server's mailboxes because of its limits on one
     // mailbox file (its words: the screen part componentInstall); the line opens the Postfix page.
     'mail_delivery_blocked',
+    // 23 Dec 2026: copies of the mail that do not reach their remote place (its words: the screen
+    // part mailRemoteLines, one body per group of reasons); the line opens Mail backups.
+    'mail_remote',
     // R4b: site units not given the protection that hides other customers' processes and accounts, or one restarted with it
     // that does not run (worded by group: start_failed, waits, failed, owner, older, mount_table, unknown).
     'site_view',
@@ -342,7 +346,7 @@ export function dbLimitsLine(problem: { name?: string; reason?: string; value: n
 // The action of a site's default memory limit fixed for the server's earlier memory (S4 R2a).
 const SITE_MEMORY_DEFAULT_URL = '/api/v1/rights/site-memory-default';
 const RECLOSE = ['at', 'stock_pool', 'cron', 'linger', 'dbtools_server'];
-const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'mail_policy', 'security_updates', 'sites', 'names', 'database_roles'] as const;
+const SOURCES = ['services', 'metrics', 'disk', 'certificates', 'mail_queue', 'mail_policy', 'security_updates', 'sites', 'names', 'database_roles', 'mail_remote'] as const;
 
 /** The words of a problem's title and body; alerts use the same (alpha.127). */
 export function problemVars(
@@ -485,6 +489,18 @@ export function problemBodyKey(problem: { kind: string; name?: string; subject?:
     }
     // 19 Dec 2026: a value Postfix refuses as a number is the server owner's to correct.
     if (problem.kind === 'mail_delivery_blocked' && problem.reason === 'mailbox_file_limit_invalid') return 'pnow.mail_delivery_blocked.body_invalid' as TranslationKey;
+    // 23 Dec 2026: the remote copies of the mail by what has to be done; a reason this page does not
+    // know is the general sentence, which points to the page that has the reason.
+    if (problem.kind === 'mail_remote') {
+        const reason = problem.reason ?? '';
+        const group = ['engine_missing', 'engine_unsupported', 'engine_no_package', 'engine_install_failed', 'engine_box'].includes(reason) ? 'program'
+            : reason.startsWith('REMOTE_') || reason === 'DESTINATION_NOT_AVAILABLE' || reason === 'remote_store_locked' ? 'place'
+            : reason === 'remote_passphrase' ? 'passphrase'
+            : ['remote_store_missing', 'remote_store_other', 'remote_store_damaged', 'remote_other_mailbox', 'remote_not_newest'].includes(reason) ? 'store'
+            : reason === 'remote_no_new_night' ? 'night'
+            : ['remote_waiting', 'remote_time_limit', 'remote_interrupted', 'remote_stopped'].includes(reason) ? 'slow' : '';
+        return (group ? `pnow.mail_remote.body_${group}` : 'pnow.mail_remote.body') as TranslationKey;
+    }
     return `pnow.${problem.kind}.body` as TranslationKey;
 }
 

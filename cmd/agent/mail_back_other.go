@@ -18,7 +18,7 @@ func mailBackCopies(context.Context, int, []transport.MailBackMailbox) ([]transp
 
 func compareMailBack(context.Context, *mailBackJob, *mailBackPart) error { return errMailBackLinux() }
 
-func mailBackHeaders(int, int, string, string, []mailBackRow) ([][]byte, error) {
+func mailBackHeaders(*mailBackJob, int, string, string, []mailBackRow) ([][]byte, error) {
 	return nil, errMailBackLinux()
 }
 

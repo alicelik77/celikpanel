@@ -11,12 +11,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import { compileSource, dataModule, reactURL, remoteBackupURL, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enMailBack } from '../src/i18n/mailBack/en.ts';
 import { trMailBack } from '../src/i18n/mailBack/tr.ts';
 import { enMailNights } from '../src/i18n/mailNights/en.ts';
+import { enMailRemote } from '../src/i18n/mailRemote/en.ts';
 
-const libURL = compileSource('lib/mailBack.ts', (specifier) => { throw new Error(`lib/mailBack.ts imports ${specifier}`); });
+const only = (file, name, url) => (specifier) => { if (specifier === name) return url; throw new Error(`${file} imports ${specifier}`); };
+const libURL = compileSource('lib/mailBack.ts', only('lib/mailBack.ts', './mailRemote', compileSource('lib/mailRemote.ts', only('lib/mailRemote.ts', './remoteBackup', remoteBackupURL))));
 const lib = await import(libURL);
 const values = (text) => [...text.matchAll(/\{\w+\}/g)].map((match) => match[0]).sort();
 const source = (name) => readFileSync(new URL(`../../internal/transport/${name}`, import.meta.url), 'utf8');
@@ -72,7 +74,7 @@ test('what is chosen is counted and named exactly', () => {
   assert.equal(lib.chosenCount(lib.chooseFolders(chosen, [[0, 0], [0, 1]], false), parts), 0);
 });
 
-const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value]) => text.split(`{${name}}`).join(String(value)), enMailBack[key] ?? enMailNights[key] ?? key);
+const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value]) => text.split(`{${name}}`).join(String(value)), enMailBack[key] ?? enMailNights[key] ?? enMailRemote[key] ?? key);
 globalThis.backWords = { locale: 'en', t: say };
 const stub = dataModule(`
   import React from '${reactURL}';
@@ -199,5 +201,25 @@ test('a refusal, no copy, and nothing missing each say what comes next', async (
   await mounted(208, (method, path) => (method === 'POST' ? { job: ID, accepted: true } : path.startsWith('/status') ? job({ parts: [part({ missing: 0, folders: [], unlisted: 7 })] }) : copies), async (tree) => {
     await press(tree, 'data-mail-back-look');
     assert.doesNotMatch(words(tree.toJSON()), /No message is missing/);
+  });
+});
+
+test('the copies of a remote place are chosen by the place, brought here first, and a refusal of the place is said in its words', async () => {
+  let state = job({ state: 'fetching', parts: [], fetch: { mailbox: 1, mailboxes: 2, done: 1 << 20, total: 4 << 20 } });
+  await mounted(209, (method, path) => {
+    if (method === 'POST' && path === '') return { job: ID, accepted: true };
+    if (path.startsWith('/status')) return state;
+    return { ...copies, places: [{ id: 3, name: 'Depot' }] };
+  }, async (tree, calls, tick) => {
+    const place = tree.root.findAll((node) => node.type === 'select' && node.props.id === 'mail-back-place')[0];
+    await act(async () => { place.props.onChange({ target: { value: '3' } }); for (let i = 0; i < 6; i++) await settled(); });
+    assert.equal(calls.at(-1).path, '?mailbox=7&place=3');
+    await press(tree, 'data-mail-back-look');
+    assert.deepEqual(calls.filter((call) => call.method === 'POST').map((call) => call.body), [{ mailbox: 7, until: '2026-12-22T02:31:00Z', place: 3 }]);
+    assert.match(words(tree.toJSON()), /1\.0 MB/);
+    state = job({ state: 'stopped', parts: [], code: 'remote_passphrase', class: 'prerequisite' });
+    await tick();
+    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.why.remote_passphrase']));
+    assert.ok(words(tree.toJSON()).includes(enMailRemote['mrem.next.remote_passphrase']));
   });
 });

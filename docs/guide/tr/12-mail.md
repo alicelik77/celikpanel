@@ -88,4 +88,4 @@ Bir satır devam edemezse nedenini ve kimin işlem yapacağını söyler. Yanlı
 
 ## Postaların gecelik kopyaları {#copies}
 
-Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız [Postaların gecelik kopyaları](guide:backups#nightly).
+Her posta kutusu her gece kendiliğinden kopyalanır ve silinen bir ileti geri getirilebilir: bakınız [Postaların gecelik kopyaları](guide:mail-backups#nightly).

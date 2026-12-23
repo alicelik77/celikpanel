@@ -7,7 +7,8 @@ import { formatDateTime } from '../lib/dateFormat';
 import { decodeDomainNights, domainMailNightsURL, nightStateWord, nightsUnderWay, type NightBox } from '../lib/mailNights';
 import { useRefreshEvery, useRemote } from '../lib/remote';
 import { showToast } from './Toast';
-import { NightPauseNote, NightReason, SameDiskNote } from './MailNightsParts';
+import { MailRemoteNote } from './MailRemoteNote';
+import { NightPauseNote, NightReason } from './MailNightsParts';
 import { Button, KnownEmpty, RemoteGate, StatusDot, type StatusDotTone } from './ui';
 import { useSaveRun } from './kit/save/saveRun';
 import { sizeWord } from './kit/words';
@@ -52,11 +53,13 @@ function BoxRow({ box }: { box: NightBox }) {
     );
 }
 
-export function DomainMailBackups({ domainId, readOnly = false, onBringBack }: {
+export function DomainMailBackups({ domainId, readOnly = false, onBringBack, onRemote }: {
     domainId: number;
     readOnly?: boolean;
     /** Opens "Bring mail back" for these mailboxes. */
     onBringBack: (boxes: Array<{ id: number; address: string }>) => void;
+    /** Opens "Remote copy"; turnOn: with the switch on already, nothing saved. */
+    onRemote: (turnOn: boolean) => void;
 }) {
     const { t, locale } = useMailBackWords();
     const { role } = useAuth();
@@ -90,7 +93,7 @@ export function DomainMailBackups({ domainId, readOnly = false, onBringBack }: {
 
     return (
         <div className="space-y-4" data-mail-nights="">
-            <SameDiskNote />
+            <MailRemoteNote domainId={domainId} readOnly={readOnly} onOpen={onRemote} />
             <RemoteGate remote={read.remote} checking={t('mnight.reading')} failed={t('mnight.unread')} onRetry={() => void read.retry()} busy={read.reading}>
                 {({ value, stale, observedAt }) => (
                     <>

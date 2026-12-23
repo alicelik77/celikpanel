@@ -139,6 +139,7 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/webmailAuto/en'),
         () => import('./screens/mailForward/en'),
         () => import('./screens/mailboxSize/en'),
+        () => import('./screens/mailRemoteLines/en'),
     ],
     tr: [
         () => import('./screens/setup/tr'),
@@ -254,5 +255,6 @@ export const screenParts: Record<Locale, Array<() => Promise<Record<string, unkn
         () => import('./screens/webmailAuto/tr'),
         () => import('./screens/mailForward/tr'),
         () => import('./screens/mailboxSize/tr'),
+        () => import('./screens/mailRemoteLines/tr'),
     ],
 };

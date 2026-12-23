@@ -40,9 +40,11 @@ function Tick({ on, some, label, onChange, children }: { on: boolean; some?: boo
 function Reason({ reason, part, title, action }: { reason: BackReason; part?: BackPart; title: ReactNode; action?: ReactNode }) {
     const { t, locale } = useMailBackWords();
     const words = backReasonWords(reason.code);
+    // A copy at a remote place is weighed as a whole, before anything is fetched.
+    const whole = reason.code === 'mailbox_full' && !part?.needed;
     const values = { needed: sizeWord(part?.needed, locale), room: sizeWord(part?.room, locale) };
     return (
-        <Guidance tone={reason.class === 'failed' ? 'failed' : reason.class === 'unknown' ? 'unknown' : 'blocked'} title={title} why={t(words.why, values)} next={t(words.next)}
+        <Guidance tone={reason.class === 'failed' ? 'failed' : reason.class === 'unknown' ? 'unknown' : 'blocked'} title={title} why={t(whole ? 'mback.why.mailbox_full_all' : words.why, values)} next={t(whole ? 'mback.next.mailbox_full_all' : words.next)}
             action={action} data-mail-back-reason={reason.code}>
             {reason.detail && (
                 <details className="mt-1 text-fg-muted">
@@ -219,6 +221,15 @@ function Ended({ view, onAgain }: { view: BackJob; onAgain: () => void }) {
     );
 }
 
+function Progress({ percent, label }: { percent: number | null; label: string }) {
+    return (
+        <div className="mt-2 h-2 w-full max-w-md overflow-hidden rounded-full bg-surface" role="progressbar" aria-label={label}
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
+            <div className={`h-full rounded-full bg-primary transition-all ${percent === null ? 'w-1/4 animate-pulse' : ''}`} style={percent === null ? undefined : { width: `${percent}%` }} />
+        </div>
+    );
+}
+
 function Job({ domainId, job, onAgain }: { domainId: number; job: string; onAgain: () => void }) {
     const { t, locale } = useMailBackWords();
     const read = useRemote(mailBackStatusURL(domainId, job), decodeBackJob);
@@ -261,15 +272,27 @@ function Job({ domainId, job, onAgain }: { domainId: number; job: string; onAgai
                 if (!backUnderWay(value)) return <Ended view={value} onAgain={onAgain} />;
                 const putting = value.state === 'putting';
                 const number = (n: number) => n.toLocaleString(locale);
+                const fetch = value.state === 'fetching' ? value.fetch : null;
+                if (value.state === 'fetching') {
+                    const share = fetch && fetch.total > 0 ? Math.min(100, Math.floor(fetch.done * 100 / fetch.total)) : null;
+                    return (
+                        <Guidance tone="progress" title={t('mback.bringing')} data-mail-back-progress="fetching"
+                            action={<Button type="button" icon={Square} loading={stopper.saving} onClick={() => void stop()} data-mail-back-stop="">{t('mback.stop')}</Button>}>
+                            <Progress percent={share} label={t('mback.bringing')} />
+                            <p className="mt-1 text-xs text-fg-muted [overflow-wrap:anywhere]">
+                                {fetch && fetch.total > 0 && <>{t('mback.bringingOf', { done: sizeWord(fetch.done, locale), total: sizeWord(fetch.total, locale) })}{value.current && ' · '}</>}
+                                {value.current && t('mback.now', { address: value.current })}
+                                {fetch && fetch.mailboxes > 1 && ` (${t('mback.bringingBox', { n: number(fetch.mailbox), all: number(fetch.mailboxes) })})`}
+                            </p>
+                        </Guidance>
+                    );
+                }
                 const percent = value.total > 0 ? Math.min(100, Math.floor(value.done * 100 / value.total)) : null;
                 return (
                     <Guidance tone="progress" title={putting ? t('mback.putting', { done: number(value.done), total: number(value.total) })
                         : value.state === 'waiting' || value.total === 0 ? t('mback.fetching') : t('mback.comparing')}
                         action={<Button type="button" icon={Square} loading={stopper.saving} onClick={() => void stop()} data-mail-back-stop="">{t('mback.stop')}</Button>} data-mail-back-progress={value.state}>
-                        <div className="mt-2 h-2 w-full max-w-md overflow-hidden rounded-full bg-surface" role="progressbar" aria-label={t(putting ? 'mback.put' : 'mback.comparing')}
-                            aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
-                            <div className={`h-full rounded-full bg-primary transition-all ${percent === null ? 'w-1/4 animate-pulse' : ''}`} style={percent === null ? undefined : { width: `${percent}%` }} />
-                        </div>
+                        <Progress percent={percent} label={t(putting ? 'mback.put' : 'mback.comparing')} />
                         <p className="mt-1 text-xs text-fg-muted [overflow-wrap:anywhere]">
                             {!putting && value.total > 0 && <>{t('mback.comparingOf', { done: number(value.done), total: number(value.total) })}{value.current && ' · '}</>}
                             {value.current && t('mback.now', { address: value.current })}
@@ -287,7 +310,9 @@ function Choose({ domainId, boxes, mailbox, onMailbox, onJob }: {
     domainId: number; boxes: Array<{ id: number; address: string }>; mailbox: number; onMailbox: (id: number) => void; onJob: (job: string) => void;
 }) {
     const { t, locale } = useMailBackWords();
-    const read = useRemote(mailBackCopiesURL(domainId, mailbox), decodeBackCopies);
+    // Which copies: 0 are those on this server, otherwise a remote place's number.
+    const [place, setPlace] = useState(0);
+    const read = useRemote(mailBackCopiesURL(domainId, mailbox, place), decodeBackCopies);
     const [until, setUntil] = useState('');
     const [refused, setRefused] = useState<BackReason | null>(null);
     const starter = useSaveRun();
@@ -295,7 +320,7 @@ function Choose({ domainId, boxes, mailbox, onMailbox, onJob }: {
     const look = (at: string) => starter.run(async () => {
         setRefused(null);
         try {
-            const res = await fetch(mailBackURL(domainId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ mailbox, until: at }) });
+            const res = await fetch(mailBackURL(domainId), { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ mailbox, until: at, ...(place ? { place } : {}) }) });
             if (!res.ok) {
                 showToast('error', apiErrorText(await readApiError(res), t));
                 return 'refused';
@@ -317,18 +342,27 @@ function Choose({ domainId, boxes, mailbox, onMailbox, onJob }: {
             {running && <Guidance tone="progress" title={t('mback.runningNow')} data-mail-back-running={running}
                 action={<Button type="button" onClick={() => onJob(running)}>{t('mback.showProgress')}</Button>} />}
             <Field label={t('mback.mailbox')} htmlFor="mail-back-box">
-                <select id="mail-back-box" className={`${inputClass} field-lg`} value={mailbox} onChange={(e) => { setUntil(''); setRefused(null); onMailbox(Number(e.target.value)); }}>
+                <select id="mail-back-box" className={`${inputClass} field-lg`} value={mailbox} onChange={(e) => { setUntil(''); setRefused(null); setPlace(0); onMailbox(Number(e.target.value)); }}>
                     {boxes.length > 1 && <option value={0}>{t('mback.all')}</option>}
                     {boxes.map((box) => <option key={box.id} value={box.id}>{box.address}</option>)}
                 </select>
             </Field>
             <RemoteGate remote={read.remote} checking={t('mback.reading')} failed={t('mback.unread')} onRetry={() => void read.retry()} busy={read.reading}>
                 {({ value, observedAt }) => {
-                    if (value.reason) return <Reason reason={value.reason} title={t('mback.notReady')} />;
-                    if (value.copies.length === 0) return <KnownEmpty of={{ value, observedAt }} icon={MailSearch} title={t('mback.none')} hint={t('mback.noneHint')} />;
+                    const where = value.places.length === 0 ? <SameDiskNote /> : (
+                        <Field label={t('mback.place')} htmlFor="mail-back-place" hint={place ? t('mback.placeHint') : undefined}>
+                            <select id="mail-back-place" className={`${inputClass} field-lg`} value={place} onChange={(e) => { setUntil(''); setRefused(null); setPlace(Number(e.target.value)); }}>
+                                <option value={0}>{t('mback.place.here')}</option>
+                                {value.places.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+                            </select>
+                        </Field>
+                    );
+                    if (value.reason) return <>{where}<Reason reason={value.reason} title={t('mback.notReady')} /></>;
+                    if (value.copies.length === 0) return <>{where}<KnownEmpty of={{ value, observedAt }} icon={MailSearch} title={t('mback.none')} hint={t('mback.noneHint')} /></>;
                     const at = value.copies.some((copy) => copy.at === until) ? until : value.copies[0].at;
                     return (
                         <>
+                            {where}
                             <Field label={t('mback.day')} htmlFor="mail-back-day" hint={t(mailbox === 0 ? 'mback.dayAllHint' : 'mback.dayHint')}>
                                 <select id="mail-back-day" className={`${inputClass} field-lg`} value={at} onChange={(e) => setUntil(e.target.value)}>
                                     {value.copies.map((copy) => (
@@ -363,7 +397,6 @@ export function MailBack({ domainId, boxes, onClose }: { domainId: number; boxes
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />{t('mback.back')}
             </button>
             <h2 ref={heading} tabIndex={-1} className="w-fit text-lg font-semibold text-fg outline-none">{t('mback.title')}</h2>
-            <SameDiskNote />
             <p className="max-w-[75ch] text-sm text-fg-muted">{t('mback.intro')}</p>
             {job ? <Job key={job} domainId={domainId} job={job} onAgain={() => setJob('')} />
                 : <Choose domainId={domainId} boxes={boxes} mailbox={mailbox} onMailbox={setMailbox} onJob={setJob} />}

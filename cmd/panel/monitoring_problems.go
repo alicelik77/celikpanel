@@ -331,6 +331,9 @@ var problemKindOrder = map[string]int{
 	// 20 Dec 2026: webmail's address the panel cannot give by itself; the
 	// owner's part (webmail_address_auto.go).
 	"webmail_address_waiting": 110,
+	// 23 Dec 2026: remote copies of mailboxes that are late or need somebody
+	// (mail_remote.go).
+	"mail_remote": 112,
 }
 
 // collectMonitoringProblems builds the list. Each source is independent: one
@@ -385,6 +388,7 @@ func (p *Panel) collectMonitoringProblemsFor(ctx context.Context, now time.Time,
 	} else {
 		add(securityUpdateProblems(monitoringSecurityUpdates(p)))
 	}
+	add(p.mailRemoteProblems(ctx))
 	// alpha.127: the sites as the server itself reaches them.
 	add(siteProblems(ctx, db, now, certificates))
 	// Security release (20 November 2026): names and Node.js ports an

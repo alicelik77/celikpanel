@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useMailNightsWords } from '../i18n/mailNights';
 import { apiErrorText, readApiError } from '../lib/apiError';
@@ -7,7 +7,8 @@ import { formatDateTime } from '../lib/dateFormat';
 import { MAIL_NIGHTS_THIN_URL, MAIL_NIGHTS_URL, decodeServerNights, type ServerNights } from '../lib/mailNights';
 import { readRemote, useRefreshEvery, useRemote } from '../lib/remote';
 import { Link } from '../router';
-import { NightPauseNote, NightReason, SameDiskNote } from './MailNightsParts';
+import { MailRemoteNote } from './MailRemoteNote';
+import { NightPauseNote, NightReason } from './MailNightsParts';
 import { PageHeader } from './PageHeader';
 import { showToast } from './Toast';
 import { Button, RemoteGate, inputClass } from './ui';
@@ -15,6 +16,9 @@ import { useDraft } from './kit/save/draft';
 import { ChangedMark, SaveBar, ServerMovedNote, changedRowClass } from './kit/save/SaveBar';
 import { useSaveWords } from './kit/save/words';
 import { sizeWord } from './kit/words';
+
+// "Remote copy" is a page of its own: it stands in the place of this one.
+const MailRemote = lazy(() => import('./MailRemote'));
 
 // Server → Mail backups (23 Dec 2026), administrator only: how the last night
 // went over the whole server, which mailboxes have no new copy and why, and
@@ -156,11 +160,14 @@ export function MailBackupsPage() {
     const read = useRemote(MAIL_NIGHTS_URL, decodeServerNights);
     const running = read.remote.state === 'known' && ((read.remote.value.running && !read.remote.value.paused) || read.remote.value.thin.running);
     useRefreshEvery(read, running ? 3000 : 60_000);
+    const [remote, setRemote] = useState<'' | 'open' | 'on'>('');
     return (
         <div className="p-4 sm:p-6 md:p-8">
             <PageHeader title={t('nav.mailBackups')} breadcrumb={[t('common.home'), t('nav.mailBackups')]} />
-            <div className="max-w-5xl space-y-5">
-                <SameDiskNote />
+            {remote ? (
+                <div className="max-w-5xl"><Suspense fallback={null}><MailRemote domainId={null} turnOn={remote === 'on'} onClose={() => setRemote('')} /></Suspense></div>
+            ) : <div className="max-w-5xl space-y-5">
+                <MailRemoteNote domainId={null} onOpen={(turnOn) => setRemote(turnOn ? 'on' : 'open')} />
                 <RemoteGate remote={read.remote} checking={t('mnight.reading')} failed={t('mnight.unread')} onRetry={() => void read.retry()} busy={read.reading}>
                     {({ value, stale }) => (
                         <>
@@ -176,7 +183,7 @@ export function MailBackupsPage() {
                         </>
                     )}
                 </RemoteGate>
-            </div>
+            </div>}
         </div>
     );
 }

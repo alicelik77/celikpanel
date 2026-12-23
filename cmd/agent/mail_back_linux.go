@@ -39,6 +39,11 @@ type mailBackCopyFact struct {
 	messages int
 }
 
+// isOf: the copy was made of this mailbox.
+func (f mailBackCopyFact) isOf(box transport.MailBackMailbox) bool {
+	return f.address != "" && f.address == box.Address && (f.created == "" || box.CreatedAt == "" || f.created == box.CreatedAt)
+}
+
 var mailBackFacts = struct {
 	sync.Mutex
 	known map[string]mailBackCopyFact
@@ -101,8 +106,7 @@ func (n *mailNights) copiesOf(dir string, box transport.MailBackMailbox) ([]mail
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			log.Printf("mail back: the copy %s is not offered: %v", path.Join(dir, one.name), err)
 		}
-		return err != nil || box.Address == "" || fact.address != box.Address ||
-			(fact.created != "" && box.CreatedAt != "" && fact.created != box.CreatedAt)
+		return err != nil || !fact.isOf(box)
 	}), nil
 }
 
@@ -256,7 +260,7 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 		return err
 	}
 	noCopy := mailNightFail(transport.MailBackCodeNoCopy, "the mailbox has no copy from that time")
-	nights, err := openMailNights(false)
+	nights, err := j.openCopies()
 	if err != nil {
 		return err
 	}
@@ -288,6 +292,11 @@ func compareMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart) er
 	present := newMailBackPresent(j.grow)
 	if err := store.look(ctx, part.address, present, 0); err != nil {
 		return err
+	}
+	if j.fetched {
+		if err := tree.whole(nights.notFetched(tree.path, present)); err != nil {
+			return err
+		}
 	}
 	folders, err := tree.missing(ctx, j, present)
 	if err = tree.whole(err); err != nil {
@@ -490,8 +499,9 @@ func (t *mailBackCopyTree) readContents(ctx context.Context, j *mailBackJob, fol
 }
 
 // mailBackHeaders reads the headers of one page.
-func mailBackHeaders(domainID, accountID int, copied, folder string, rows []mailBackRow) ([][]byte, error) {
-	nights, err := openMailNights(false)
+func mailBackHeaders(j *mailBackJob, accountID int, copied, folder string, rows []mailBackRow) ([][]byte, error) {
+	domainID := j.domainID
+	nights, err := j.openCopies()
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +581,7 @@ func putMailBack(ctx context.Context, j *mailBackJob, part *mailBackPart, chosen
 	if len(rows) == 0 {
 		return nil
 	}
-	nights, err := openMailNights(false)
+	nights, err := j.openCopies()
 	if err != nil {
 		return err
 	}

@@ -27,7 +27,7 @@ export const trRemoteBackupScreens: Record<RemoteBackupScreenKey, string> = {
     'rbak.offered': 'Hesaplara sunuluyor',
     'rbak.offeredByAdmin': 'Yönetici bu hedefleri sunuyor; her sitenin sayfasında Gelişmiş → Yedekler bölümünde seçebilirsiniz:',
     'rbak.passCheck': 'Parola cümlesi etiketi {check}',
-    'rbak.passCheckHint': 'Bu hedefin parola cümlesinin kısa etiketi; hangi parola cümlesini kullandığını ayırt etmenizi sağlar. Parola cümlesinin kendisi hiçbir zaman gösterilmez.',
+    'rbak.passCheckHint': 'Bu hedefin parola cümlesinin kısa etiketi; hangi parola cümlesini kullandığını ayırt etmenizi sağlar.',
     'rbak.fingerprint': 'Sunucu anahtarı {fingerprint}',
     'rbak.lastTest.ok': 'Son deneme başarılı: {time}',
     'rbak.lastTest.failed': 'Son denetim başarısız ({time}): {what}',

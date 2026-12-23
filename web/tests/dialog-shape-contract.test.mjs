@@ -220,6 +220,8 @@ test('every dialogue in the product is the shared one', () => {
     // copying mail from another server: the window of old server, mailboxes and check.
     'MailCopy.tsx': 1,
     'MailSetupDialog.tsx': 1,
+    // 23 Dec 2026: the passphrase of a remote place, asked for and shown.
+    'MailPassphrase.tsx': 2,
     'MailboxRecoveryDialog.tsx': 1,
     // alpha.138: one mailbox's connection settings, each ready to copy.
     'MailboxConnectionDialog.tsx': 1,

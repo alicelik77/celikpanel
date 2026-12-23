@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { compileSource, dataModule, reactURL, sharedLayer } from './fixtures/shared-layer.mjs';
+import { compileSource, dataModule, reactURL, remoteBackupURL, sharedLayer } from './fixtures/shared-layer.mjs';
 import { enMailNights } from '../src/i18n/mailNights/en.ts';
 import { trMailNights } from '../src/i18n/mailNights/tr.ts';
 
@@ -62,10 +62,11 @@ const say = (key, vars) => Object.entries(vars ?? {}).reduce((text, [name, value
 globalThis.nightWords = { locale: 'en', t: say };
 const stub = dataModule(`
   import React from '${reactURL}';
-  ${['Archive', 'Mail', 'Undo2', 'ShieldAlert', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'Trash2'].map((name) => `export const ${name} = () => null;`).join('\n')}
+  ${['Archive', 'Mail', 'Undo2', 'ShieldAlert', 'ShieldCheck', 'ShieldQuestion', 'UploadCloud', 'AlertTriangle', 'CheckCircle2', 'HelpCircle', 'Hourglass', 'Loader2', 'XCircle', 'Trash2'].map((name) => `export const ${name} = () => null;`).join('\n')}
   export const useI18n = () => globalThis.nightWords;
   export const useMailNightsWords = useI18n;
   export const useMailBackWords = useI18n;
+  export const useMailRemoteWords = useI18n;
   export const useAuth = () => ({ role: globalThis.nightTest.role });
   export const useNavigate = () => () => true;
   export const Link = (props) => React.createElement('a', { href: props.to }, props.children);
@@ -74,8 +75,12 @@ const stub = dataModule(`
 `);
 const shared = sharedLayer(stub);
 const partsURL = shared.compile('components/MailNightsParts.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL });
-const tab = (await import(shared.compile('components/DomainMailBackups.tsx', { '/i18n/mailNights': stub, '/i18n/mailBack': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL }))).DomainMailBackups;
-const page = (await import(shared.compile('components/MailBackupsPage.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL }))).MailBackupsPage;
+const remoteLibURL = compileSource('lib/mailRemote.ts', (specifier) => { if (specifier === './remoteBackup') return remoteBackupURL; throw new Error(`lib/mailRemote.ts imports ${specifier}`); });
+// How the remote copy stands has its own test (mail-remote.test.mjs); here nothing is sent anywhere.
+const noteURL = shared.compile('components/MailRemoteNote.tsx', { '/i18n/mailRemote': stub, '/lib/mailRemote': remoteLibURL, '/MailNightsParts': partsURL });
+const remoteOff = { engine: { state: 'none', program: 'restic' }, destinations: [], may_manage: true, accounts: 1, covered: 0, current: 0, late: 0, mailboxes: [], left: [] };
+const tab = (await import(shared.compile('components/DomainMailBackups.tsx', { '/i18n/mailNights': stub, '/i18n/mailBack': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL, '/MailRemoteNote': noteURL }))).DomainMailBackups;
+const page = (await import(shared.compile('components/MailBackupsPage.tsx', { '/i18n/mailNights': stub, '/lib/mailNights': libURL, '/MailNightsParts': partsURL, '/MailRemoteNote': noteURL }))).MailBackupsPage;
 
 const words = (node) => (typeof node === 'string' ? node : (node?.children ?? []).map(words).join(' '));
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -87,6 +92,7 @@ async function mounted(component, props, { role = 'customer', answers }, body) {
   globalThis.document = { addEventListener() {}, removeEventListener() {}, body: {} };
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
+    if (url.endsWith('/mail/remote')) return Response.json(remoteOff);
     calls.push({ method, url, body: options.body });
     return Response.json(answers[method]());
   };

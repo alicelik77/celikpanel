@@ -3,7 +3,7 @@ id: without-panel
 title: Running the server without CelikPanel
 roles: [admin]
 topics: []
-keywords: [independence, native, systemd, nginx, postfix, bind, powerdns, cron, certbot, license, outside, mail backup, doveadm import]
+keywords: [independence, native, systemd, nginx, postfix, bind, powerdns, cron, certbot, license, outside, mail backup, doveadm import, restic, unlock]
 ---
 
 CelikPanel operates the server for you; it does not own your services. They are the operating system's ordinary services with their usual configuration files, and you can look after them with the standard tools.
@@ -23,7 +23,7 @@ When the panel is stopped, unreachable or waiting for its license, these keep wo
 
 - renewing the panel's and the mail server's own certificates, and site certificates from older releases until they are issued again;
 - restoring the firewall policy at boot;
-- sending scheduled remote backups.
+- sending scheduled remote backups and the remote copies of the mail.
 
 Removing CelikPanel from a server is not supported yet. Do not delete its files by hand.
 
@@ -94,4 +94,51 @@ When the panel's data was put back to an earlier state, a new mailbox can get a 
 
 ```
 sudo mv /var/mail/vhosts/.celikpanel-mail-nights/d12/m34 /var/mail/vhosts/.celikpanel-mail-nights/kept-m34
+```
+
+## The remote copies of the mail {#mail-remote-copies}
+
+The copies at a [remote place](guide:mail-backups#mail-remote) are ordinary stores of the program `restic`, one for each mailbox. They can be opened on any computer with `restic` 0.14 or later (`sudo apt install restic`), the access to the place and the passphrase of the place. This server is not needed.
+
+A mailbox's store is the folder `SERVER/mail-NUMBER/DOMAIN-dNUMBER/box-NAME-mNUMBER` below the folder you gave the place. Look for it with the provider's web page or with `sftp`; a name that ends in `-2` is the second store of the same mailbox. At an SFTP server:
+
+```
+P='sftp:backup@storage.example.com:/backups/panel.example.com/mail-0a1b2c3d/example.com-d12/box-info-m34'
+```
+
+When the server uses another port, write `sftp://backup@storage.example.com:2222//backups/…` instead, with two slashes before the folder. At S3-compatible storage, with the address, the bucket and the folder of the place:
+
+```
+read -r -p 'Access key ID: ' AWS_ACCESS_KEY_ID
+read -r -s -p 'Secret: ' AWS_SECRET_ACCESS_KEY
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+P='s3:https://s3.example.com/BUCKET/panel.example.com/mail-0a1b2c3d/example.com-d12/box-info-m34'
+```
+
+Then list the copies and bring the newest one back. `restic` asks for the passphrase:
+
+```
+restic -r "$P" snapshots
+restic -r "$P" restore latest --target mail-back
+```
+
+An older copy is named by its ID from the list in place of `latest`. In `mail-back` you find what a nightly copy holds: `mail` is the mailbox as the mail server keeps it, one file for each message, which opens as plain text too. To put the messages into a mailbox of a server, into folders below **Restored**:
+
+```
+sudo mv mail-back/mail /var/mail/vhosts/back
+sudo chown -R vmail:vmail /var/mail/vhosts/back
+sudo doveadm import -u info@example.com maildir:/var/mail/vhosts/back Restored all
+sudo rm -r /var/mail/vhosts/back
+```
+
+When `restic` was cut off, its lock can stay, and the panel says that another program has locked the copies. The panel takes away only its own locks. When nobody works with the copies, take the other one away. `restic` removes a lock whose run has ended on the same computer, and any lock older than half an hour:
+
+```
+restic -r "$P" unlock
+```
+
+When somebody gave the copies another passphrase, the panel cannot open them. Whoever knows it gives them the passphrase of the place again; `restic` asks for the present one and then twice for the new one:
+
+```
+restic -r "$P" key passwd
 ```

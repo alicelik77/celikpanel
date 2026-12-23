@@ -91,6 +91,7 @@ const DomainMailOptions = lazy(() => import('./DomainMailOptions'));
 // 23 Dec 2026: the nightly copies of the mailboxes (own chunk, with its copy).
 const DomainMailBackups = lazy(() => import('./DomainMailBackups'));
 const MailBack = lazy(() => import('./MailBack'));
+const MailRemote = lazy(() => import('./MailRemote'));
 // alpha.130: a mailbox's recovery address (own chunk).
 const MailboxRecoveryDialog = lazy(() => import('./MailboxRecoveryDialog'));
 // alpha.138: one mailbox's connection settings, from the Settings tab's own read (own chunk).
@@ -105,7 +106,9 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     const [activeTab, setActiveTab] = useState<'accounts' | 'forwarding' | 'auth' | 'settings' | 'backups'>('accounts');
     // "Bring mail back" is a page of its own: it stands in the place of the tabs.
     const [backFor, setBackFor] = useState<Array<{ id: number; address: string }> | null>(null);
-    useEffect(() => setBackFor(null), [domainId]);
+    // So is "Remote copy" ('on': with its switch on already, nothing saved).
+    const [remote, setRemote] = useState<'' | 'open' | 'on'>('');
+    useEffect(() => { setBackFor(null); setRemote(''); }, [domainId]);
     // The two lists are read once for the screen, so the number beside each
     // tab is the server's and not a zero for a tab nobody opened yet. Each is
     // being read, could not be read, or known (9 Oct 2026): a failed read used
@@ -574,6 +577,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
     const passwordMatches = passwordConfirmation.length > 0 && newPassword === passwordConfirmation;
 
     if (backFor) return <Suspense fallback={null}><MailBack domainId={domainId} boxes={backFor} onClose={() => setBackFor(null)} /></Suspense>;
+    if (remote) return <Suspense fallback={null}><MailRemote domainId={domainId} readOnly={readOnly} turnOn={remote === 'on'} onClose={() => setRemote('')} /></Suspense>;
     return (
         <div>
             <WebmailAccess domainId={domainId} />
@@ -599,7 +603,7 @@ export function DomainMailManager({ domainId, domainName, readOnly = false, show
                     <Suspense fallback={null}><DomainMailOptions domainId={domainId} domainName={domainName} readOnly={readOnly} /></Suspense>
                 </>
             ) : activeTab === 'backups' ? (
-                <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} onBringBack={setBackFor} /></Suspense>
+                <Suspense fallback={null}><DomainMailBackups domainId={domainId} readOnly={readOnly} onBringBack={setBackFor} onRemote={(turnOn) => setRemote(turnOn ? 'on' : 'open')} /></Suspense>
             ) : (
                 <>
             <div className="mb-3 flex min-h-[2.25rem] items-center justify-between gap-3">

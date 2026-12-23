@@ -57,6 +57,10 @@ var teamMemberDomainRequirements = map[teamMemberRouteKey]teamMemberDomainRequir
 	// Reading too shows who wrote to a mailbox: only who manages it.
 	{kind: mailBackRoute, method: http.MethodGet}:  {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
 	{kind: mailBackRoute, method: http.MethodPost}: {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
+	// Remote copies; the Backups capability is checked inside.
+	{kind: mailRemoteRoute, method: http.MethodGet}:  {capability: core.TeamCapabilityMail, mode: core.TeamPermissionView},
+	{kind: mailRemoteRoute, method: http.MethodPut}:  {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
+	{kind: mailRemoteRoute, method: http.MethodPost}: {capability: core.TeamCapabilityMail, mode: core.TeamPermissionManage},
 
 	{kind: "deletion-status", method: http.MethodGet}: {capability: core.TeamCapabilityDNS, mode: core.TeamPermissionView},
 

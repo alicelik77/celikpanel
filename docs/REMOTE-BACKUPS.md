@@ -21,12 +21,13 @@ On top of these you get the following:
 - A list of the backups held at the destination.
 - Restore through the existing restore path.
 
-Everything is native Go inside the panel. CelikPanel never runs rclone, restic or any other
-external tool.
+The site backups described here are native Go inside the panel. CelikPanel runs no external tool
+for them. The **remote copies of the mail** (23 December 2026) are the exception: they are made by
+`restic` from the system's own packages, see [Remote copies of the mail](#remote-copies-of-the-mail).
 
 **What is not built.**
 
-- **Incremental backups.** Every remote copy is a full package.
+- **Incremental site backups.** Every remote copy of a site is a full package.
 - **Resuming an interrupted upload part-way after a panel restart.** The operation runs again
   under the same id and sends the package again.
 - **Restoring onto a different server or into another site through the panel.** For that, use
@@ -123,7 +124,9 @@ and Arch core. It is normally already installed.
   it nobody can open these backups, and CelikPanel cannot recover it if the server is lost.
 - **The panel stores the passphrase sealed** (AES-256-GCM under the panel's secret key, like
   other panel credentials), so it can encrypt scheduled backups and decrypt during a restore. It
-  is never shown again, never written to logs and never sent to a screen.
+  is never written to logs. Who manages the destination can see it again under Mail backups, after
+  entering the password of their own account (and the code, with two-step sign-in); each time is in
+  the activity log. In "Log in as" the password asked for is that of the account itself.
 - **The passphrase of a destination cannot be changed,** because the backups already there need
   it. For a new passphrase, add a new destination.
 - **Each destination shows a short check tag,** for example `3F2A-91C0`. The same tag is written
@@ -327,6 +330,34 @@ panel lists only its own backups and refuses the earlier site's package as anoth
 
 These steps work on any server with `gpg` and `tar`, with or without CelikPanel.
 
+## Remote copies of the mail
+
+Mail is not in the site backups. Every mailbox has nightly copies on the server; a destination can
+also receive the newest of them, once a day after the night. The guide describes the use
+(`docs/guide/en/19-mail-backups.md`) and the way without the panel (`docs/guide/en/31-without-panel.md`).
+
+- **The program.** `restic`, 0.18 or later, from the distribution's official packages only: Debian
+  13, Ubuntu 26.04 and later. It is installed when somebody turns the remote copy on. Older systems
+  are refused with the reason. Another program can take its place in one spot (`mailBackupEngine` in
+  `cmd/agent/mail_engine.go`).
+- **Its box.** The Agent runs it as a temporary unit with a file system of its own: the one nightly
+  copy (read only), its cache and one socket. It has no network. The Panel answers the socket and
+  carries the parts to and from the S3 or SFTP destination, so `restic` never has the
+  destination's credentials. It gets the passphrase on its standard input: never in an argument,
+  an environment or a file.
+- **One store for each mailbox**, below the destination's folder:
+  `<server>/mail-<number>/<domain>-d<domain id>/box-<name>-m<mailbox id>`, in `restic`'s own layout.
+  The number keeps two servers with the same name apart.
+- **Keeping.** Old copies are removed only after the newest one was found there and the store passed
+  a check. Once a week a part of the data is read back.
+- **Nothing silent.** A store that is gone, damaged, of another passphrase or of another mailbox stops the
+  mailbox's remote copy with the reason; a new store is started only by a button. A lock is removed
+  only when it is one of this server's own whose run has ended.
+- **Bringing back** uses the same path as the nightly copies: only what is missing is fetched, below a
+  floor of 2 GB of free disk nothing is.
+
+Not built: bringing mail from a destination into a new server through the panel. The guide's commands do it.
+
 ## Settings reference
 
 - **S3:**
@@ -357,7 +388,7 @@ These steps work on any server with `gpg` and `tar`, with or without CelikPanel.
 
 The following are not built:
 
-- incremental or deduplicated backups;
+- incremental or deduplicated site backups;
 - resuming an upload part-way after a restart;
 - restoring through the panel onto a rebuilt server or into a different site;
 - an administrator's choice of which accounts see an offered destination (today: all accounts);

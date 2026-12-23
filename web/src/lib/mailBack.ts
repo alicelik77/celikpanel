@@ -1,5 +1,7 @@
 import type { MailBackKey } from '../i18n/mailBack';
 import type { MailNightsKey } from '../i18n/mailNights';
+import type { MailRemoteWordKey } from '../i18n/mailRemote';
+import { isRemoteReason, remoteReason } from './mailRemote';
 import type { NightClass } from './mailNights';
 
 // Bringing mail back (23 Dec 2026; cmd/panel/mail_back.go): the addresses,
@@ -9,7 +11,8 @@ import type { NightClass } from './mailNights';
 // Posta geri getirme: adresler, çözücüler, seçim ve neden sözleri.
 
 export const mailBackURL = (domainId: number) => `/api/v1/domains/${domainId}/mail/restore`;
-export const mailBackCopiesURL = (domainId: number, mailbox: number) => `${mailBackURL(domainId)}?mailbox=${mailbox}`;
+/** place: a remote place's number; 0 for the copies on this server. */
+export const mailBackCopiesURL = (domainId: number, mailbox: number, place = 0) => `${mailBackURL(domainId)}?mailbox=${mailbox}${place ? `&place=${place}` : ''}`;
 export const mailBackStatusURL = (domainId: number, job: string) => `${mailBackURL(domainId)}/status?job=${encodeURIComponent(job)}`;
 export const MAIL_BACK_PAGE = 100;
 export const mailBackMessagesURL = (domainId: number, job: string, part: number, folder: number, from: number) =>
@@ -23,12 +26,14 @@ export interface BackReason {
 
 export interface BackCopies {
     copies: Array<{ at: string; messages: number }>;
+    /** Remote places that hold copies of these mailboxes too. */
+    places: Array<{ id: number; name: string }>;
     /** The job that is bringing mail back in this domain now; "" when none is. */
     running: string;
     reason: BackReason | null;
 }
 
-export type BackState = 'waiting' | 'comparing' | 'ready' | 'putting' | 'done' | 'stopped';
+export type BackState = 'waiting' | 'fetching' | 'comparing' | 'ready' | 'putting' | 'done' | 'stopped';
 
 export interface BackPart {
     address: string;
@@ -53,6 +58,8 @@ export interface BackJob {
     current: string;
     parts: BackPart[];
     reason: BackReason | null;
+    /** How far a copy came from its remote place: which mailbox, and its bytes when they are known. */
+    fetch: { mailbox: number; mailboxes: number; done: number; total: number } | null;
 }
 
 export interface BackMessage {
@@ -64,7 +71,7 @@ export interface BackMessage {
 }
 
 type Raw = Record<string, unknown>;
-const STATES = new Set(['waiting', 'comparing', 'ready', 'putting', 'done', 'stopped']);
+const STATES = new Set(['waiting', 'fetching', 'comparing', 'ready', 'putting', 'done', 'stopped']);
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 const object = (raw: unknown): Raw => {
@@ -90,16 +97,26 @@ export function decodeBackCopies(raw: unknown): BackCopies {
             if (!text(copy.at)) throw new Error('shape');
             return { at: text(copy.at), messages: count(copy.messages) };
         }),
+        places: list(body.places ?? []).map((place) => {
+            if (typeof place.id !== 'number' || !text(place.name)) throw new Error('shape');
+            return { id: place.id, name: text(place.name) };
+        }),
         running: text(body.running), reason: backReasonOf(body),
     };
 }
+
+const fetchOf = (raw: unknown): BackJob['fetch'] => {
+    if (!raw) return null;
+    const one = object(raw);
+    return { mailbox: count(one.mailbox), mailboxes: count(one.mailboxes), done: count(one.done), total: count(one.total) };
+};
 
 export function decodeBackJob(raw: unknown): BackJob {
     const body = object(raw);
     if (typeof body.known !== 'boolean' || (body.known && !STATES.has(text(body.state)))) throw new Error('shape');
     return {
         known: body.known, state: body.known ? text(body.state) as BackState : 'stopped', done: count(body.done), total: count(body.total),
-        current: text(body.current), reason: backReasonOf(body),
+        current: text(body.current), reason: backReasonOf(body), fetch: fetchOf(body.fetch),
         parts: list(body.parts).map((part) => ({
             address: text(part.address), copyAt: text(part.copy_at), missing: count(part.missing), unlisted: count(part.unlisted),
             folders: list(part.folders).map((folder) => ({ name: text(folder.name), missing: count(folder.missing) })),
@@ -120,7 +137,7 @@ export function decodeBackMessages(raw: unknown): { messages: BackMessage[]; rea
     };
 }
 
-export const backUnderWay = (job: BackJob | null): boolean => job !== null && job.known && (job.state === 'waiting' || job.state === 'comparing' || job.state === 'putting');
+export const backUnderWay = (job: BackJob | null): boolean => job !== null && job.known && (job.state === 'waiting' || job.state === 'fetching' || job.state === 'comparing' || job.state === 'putting');
 
 // ----- what is chosen: of each folder either some messages, or all but some -----
 
@@ -177,7 +194,9 @@ const OWN = new Set(['look_gone', 'no_copy', 'copy_gone', 'mailbox_full', 'runni
 // Facts about the mailbox that are the same for making a copy.
 const SHARED = new Set(['no_hard_links', 'other_file_system', 'unsafe_folder', 'too_many_messages', 'too_many_folders', 'invalid']);
 
-export function backReasonWords(code: string): { why: MailBackKey | MailNightsKey; next: MailBackKey | MailNightsKey } {
+export function backReasonWords(code: string): { why: MailBackKey | MailNightsKey | MailRemoteWordKey; next: MailBackKey | MailNightsKey | MailRemoteWordKey } {
+    // The copy was to come from a remote place.
+    if (!OWN.has(code) && !SHARED.has(code) && isRemoteReason(code)) return remoteReason(code);
     if (SHARED.has(code)) return { why: `mnight.why.${code}` as MailNightsKey, next: `mnight.next.${code}` as MailNightsKey };
     const known = OWN.has(code) ? code : 'copy_failed';
     return { why: `mback.why.${known}` as MailBackKey, next: `mback.next.${known}` as MailBackKey };

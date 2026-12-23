@@ -112,6 +112,7 @@ type mailBackJob struct {
 	customer int
 	person   int
 	until    time.Time
+	fetched  bool // its copies came from the remote place, into its own folder
 	entries  atomic.Int64
 	shared   []mailBackShared
 	cancel   context.CancelFunc
@@ -285,7 +286,7 @@ func (a *Agent) MailBackLookV1(req *transport.MailBackLookRequest, resp *transpo
 		*resp = mailBackRefusal(err)
 		return nil
 	}
-	job := &mailBackJob{id: req.JobID, domainID: req.DomainID, customer: req.Customer, person: req.Person, until: until,
+	job := &mailBackJob{id: req.JobID, domainID: req.DomainID, customer: req.Customer, person: req.Person, until: until, fetched: req.Fetched,
 		state: transport.MailBackWaiting, used: time.Now()}
 	job.share()
 	for _, one := range req.Mailboxes {
@@ -443,10 +444,10 @@ func (a *Agent) MailBackMessagesV1(req *transport.MailBackMessagesRequest, resp 
 	}
 	// The rows are never changed once the list is ready.
 	rows := folder.rows[min(req.From, len(folder.rows)):min(req.From+req.Limit, len(folder.rows))]
-	domainID, accountID, copied := job.domainID, part.accountID, part.copy.name
+	accountID, copied := part.accountID, part.copy.name
 	job.mu.Unlock()
 
-	headers, err := mailBackHeaders(domainID, accountID, copied, folder.dir, rows)
+	headers, err := mailBackHeaders(job, accountID, copied, folder.dir, rows)
 	if err != nil {
 		return refuse(err)
 	}

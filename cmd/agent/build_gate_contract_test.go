@@ -165,6 +165,27 @@ func protectedBuildGateOperations() []buildGateOperation {
 			}
 			return ""
 		}},
+		{name: "MailEngineInstallV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineInstallV1(&transport.MailEngineInstallRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailEngineRunV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineRunV1(&transport.MailEngineRunRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
+		{name: "MailEngineStopV1", run: func(expected string) string {
+			var response transport.MailBackAnswer
+			if err := agent.MailEngineStopV1(&transport.MailEngineStopRequest{ExpectedBuildCommit: expected}, &response); err != nil {
+				return err.Error()
+			}
+			return ""
+		}},
 		// alpha.144: reading a mailbox found on the server without a record.
 		{name: "MailboxOnServerV1", run: func(expected string) string {
 			var response transport.MailboxOnServerResponse

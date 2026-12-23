@@ -1441,6 +1441,11 @@ func createPreLedgerPanelDatabaseInDirectory(t *testing.T, directory string) str
 		t.Fatal(err)
 	}
 	if _, err := database.GetDB().Exec(`
+        -- Reverse the remote copies of mailboxes (migration 88).
+        DROP TABLE mail_remote_engine;
+        DROP TABLE mail_remote_copies;
+        DROP TABLE mail_remote_stores;
+        DROP TABLE mail_remote_plans;
         -- Reverse the nightly copies of mailboxes (migration 87).
         DROP TABLE mail_night_copies;
         DROP TABLE mail_night_settings;

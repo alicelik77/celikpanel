@@ -903,6 +903,7 @@ var domainSubrouteRights = map[string]domainSubrouteRight{
 	"mail":               {right: rightMail},
 	mailNightRoute:       {right: rightMail},                  // and rightBackups, checked inside
 	mailBackRoute:        {right: rightMail, gateReads: true}, // the same
+	mailRemoteRoute:      {right: rightMail},                  // the same
 	"databases":          {right: rightDatabases},
 	"cron":               {right: rightCron},
 	"files":              {right: rightFileManager, gateReads: true, gateDeletes: true},

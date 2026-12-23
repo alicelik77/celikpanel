@@ -396,6 +396,17 @@ func (s *fakeSFTPServer) serveSFTP(ch ssh.Channel) {
 			p := s.local(string(r.str()))
 			r.attrs()
 			ok = status(id, errCode(os.Mkdir(p, 0o755)))
+		case fxpRmdir:
+			p := s.local(string(r.str()))
+			if fi, err := os.Lstat(p); err != nil || !fi.IsDir() {
+				ok = status(id, fxFailure)
+				break
+			}
+			if os.Remove(p) != nil {
+				ok = status(id, fxFailure) // not empty
+				break
+			}
+			ok = status(id, fxOK)
 		case fxpRename:
 			from, to := s.local(string(r.str())), s.local(string(r.str()))
 			if _, err := os.Lstat(to); err == nil {
